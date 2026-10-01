@@ -663,6 +663,28 @@ export function loadRecentSelectedUrls(
 }
 
 /**
+ * "7 Oct — 13 Apr": the SGT calendar days of the earliest and latest start.
+ *
+ * Call it on the events a post actually SHOWS. queryEvents returns up to 3x
+ * the target so the filters and cluster cap can narrow it; a range computed on
+ * that pool started at a candidate narrowCandidates then dropped (the
+ * 2026-10-01 live-music posts said "6 Oct" and "5 Oct" for a first show on 7 Oct).
+ */
+export function dateRangeOf(events: ReadonlyArray<{ start_time: string }>): string {
+  if (events.length === 0) return "";
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleDateString("en-SG", {
+      day: "numeric",
+      month: "short",
+      timeZone: "Asia/Singapore",
+    });
+  const sorted = [...events].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
+  const first = fmt(sorted[0]!.start_time);
+  const last = fmt(sorted[sorted.length - 1]!.start_time);
+  return first === last ? first : `${first} — ${last}`;
+}
+
+/**
  * Compute the SGT-anchored `[start, end)` window for a theme's date filter,
  * relative to a release date (post publish date, NOT today).
  *
@@ -866,19 +888,7 @@ export async function queryEvents(
   // produced reversed ranges like "23 May — 21 May" when the top-scored
   // event happened to fall later than the last-ranked one. Compute the
   // chronological min/max from actual timestamps instead.
-  let dateRange = "";
-  if (selected.length > 0) {
-    const fmt = (iso: string) =>
-      new Date(iso).toLocaleDateString("en-SG", {
-        day: "numeric",
-        month: "short",
-        timeZone: "Asia/Singapore",
-      });
-    const sorted = [...selected].sort((a, b) => a.start_time.localeCompare(b.start_time));
-    const first = fmt(sorted[0]!.start_time);
-    const last = fmt(sorted[sorted.length - 1]!.start_time);
-    dateRange = first === last ? first : `${first} — ${last}`;
-  }
+  const dateRange = dateRangeOf(selected);
 
   // Enrich each selected event's image_url by fetching the source detail page
   // and pulling the higher-resolution hero (sistic / eventbrite). On any

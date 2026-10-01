@@ -8,10 +8,10 @@ import {
   comboSuits,
   type SlideData,
 } from "../ps/index.js";
-import { renderCover, type CoverData } from "../ps/covers.js";
-import { calibrateFamily } from "../text-metrics.js";
-import { parsePlacement, type PlacedElement } from "../placement.js";
-import { lintSlide } from "../slide-lint.js";
+import { renderCover, type CoverData } from "../../ps/covers.js";
+import { calibrateFamily } from "../../text-metrics.js";
+import { parsePlacement, type PlacedElement } from "../../placement.js";
+import { lintSlide } from "../../slide-lint.js";
 
 // Fixes driven by 24 independent audits of one regenerated week (12 posts
 // through this library, 12 through the hand-written baseline). Each test here
@@ -66,9 +66,12 @@ function en(over: Partial<SlideData> = {}): SlideData {
   });
 }
 
+// Calibrating every PS_STACKS family takes ~2.4s alone but passed the 10s
+// default hook timeout under the full parallel suite (2026-09-30, twice in a
+// row). Same ceiling ps.test.ts has used for the identical hook since 56fd60fa.
 beforeAll(async () => {
   for (const s of PS_STACKS) await calibrateFamily(s.family, { weight: s.weight });
-});
+}, 180_000);
 
 const texts = async (svg: string): Promise<PlacedElement[]> =>
   (await parsePlacement(svg)).elements.filter((e) => e.kind === "text");

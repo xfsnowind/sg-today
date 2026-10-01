@@ -8,8 +8,15 @@
 // `slice` appears in exactly two treatments (P02, P07) because their
 // definitions require the photo to reach a canvas edge — there the crop IS the
 // instruction. Everywhere else it is `meet`, the zero-crop rule.
-import { containRect } from "../render-harness.js";
-import type { PhotoTreatment, PlacedPhoto, Rect, Size, Slots, SlideData } from "./contract.js";
+import { containRect } from "../../render-harness.js";
+import type {
+  PhotoTreatment,
+  PlacedPhoto,
+  Rect,
+  Size,
+  Slots,
+  SlideData,
+} from "../../ps/contract.js";
 
 const MARGIN = 72;
 

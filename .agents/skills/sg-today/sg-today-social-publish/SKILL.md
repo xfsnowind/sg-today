@@ -1,6 +1,6 @@
 ---
 name: sg-today-social-publish
-description: Publish pre-generated SG Today social posts to Xiaohongshu (RedNote) by walking the rendered carousel images + caption through the platform's web composer using CDP browser automation, setting the location to 新加坡 and arming XHS's own 定时发布 timer at the theme's slot. The post is SCHEDULED, not saved as a draft — it goes public unattended, so the human review happens BEFORE the run. Reads from `apps/scraper/output/social/{date}/rednote/{theme}/`. Use whenever the user wants to "publish today's social post", "push to RedNote", "schedule the 小红书 post", "upload the weekend-guide post to 小红书", or any phrasing that means "take the rendered post.json + images + caption.md and queue them on the platform". **Instagram is NOT handled here** — IG reels publish automatically through `/sg-today-ig-schedule` and the Cloudflare worker; route any IG request there. **Facebook and Threads are NOT handled here either** — their captions are still generated upstream but are posted by hand. Depends on the `web-access` skill for CDP control and assumes the RedNote account is already logged into the user's daily Chrome.
+description: Publish pre-generated SG Today social posts to Xiaohongshu (RedNote) by walking the rendered carousel images + caption through the platform's web composer using CDP browser automation, setting the location to 新加坡 and arming XHS's own 定时发布 timer at the theme's slot. The post is SCHEDULED, not saved as a draft — it goes public unattended, so the human review happens BEFORE the run. Reads from `apps/scraper/output/social/{date}/rednote/{theme}/`. Use whenever the user wants to "publish today's social post", "push to RedNote", "schedule the 小红书 post", "upload the weekend-guide post to 小红书", or any phrasing that means "take the rendered post.json + images + caption.md and queue them on the platform". Also use it to replace an already-scheduled RedNote post or edit an already-published one ("replace Friday's 小红书 post", "fix the published note's caption", "swap the slides on the live note"). **Instagram is NOT handled here** — IG reels publish automatically through `/sg-today-ig-schedule` and the Cloudflare worker; route any IG request there. **Facebook is NOT handled here either** — its caption is still generated upstream but is posted by hand (Threads was dropped on 2026-10-01). Depends on the `web-access` skill for CDP control and assumes the RedNote account is already logged into the user's daily Chrome.
 ---
 
 # SG Today — Social Publish (Scheduled)
@@ -29,12 +29,12 @@ So the confirmation step is the review, not paperwork:
 
 ## Why this skill exists
 
-We already produce images + captions deterministically (`/sg-today-instagram`, `/sg-today-rednote`, etc.). The remaining manual work — open the browser, upload up to eighteen images, paste the right caption section, attach the 话题 chips, set the location, arm the timer — is repetitive, error-prone (wrong theme, wrong date, hashtags dropped as gray plain text, timer left off), and burns human attention on every post day. This skill collapses that into one command.
+Upstream skills (`/sg-today-rednote`, `/sg-today-instagram`, `/sg-today-weekly-batch`) already produce reviewed, model-designed HTML slides rendered to JPG plus their captions (direct design since 2026-09-30). The remaining manual work — open the browser, upload up to eighteen images, paste the right caption section, attach the 话题 chips, set the location, arm the timer — is repetitive, error-prone (wrong theme, wrong date, hashtags dropped as gray plain text, timer left off), and burns human attention on every post day. This skill collapses that into one command.
 
 RedNote is the only platform it drives:
 
 - **Instagram** — its reels publish unattended via `/sg-today-ig-schedule`; the CDP web composer cannot upload a Reel at all.
-- **Facebook + Threads** — not automated. Their `caption.md` files are still generated upstream by `/sg-today-weekly-batch` Phase C, but posting them is a manual copy-paste. FB's modern Page composer has no inline draft, and Threads' Lexical editor needs a fragile multi-editor "Add to thread" chain.
+- **Facebook** — not automated. Its `caption.md` is still generated upstream by `/sg-today-weekly-batch` Phase C, but posting it is a manual copy-paste: FB's modern Page composer has no inline draft. (Threads was dropped on 2026-10-01; older `threads/` folders are history only.)
 
 Instagram and RedNote behave the same way: generate → review → schedule → it ships itself.
 
@@ -46,8 +46,10 @@ Trigger on phrases like:
 - "Schedule the 09-01 tech post on RedNote"
 - "Push the weekend-guide post to 小红书"
 - "Queue the weekend-essentials carousel for its Friday slot"
+- "Replace the scheduled 10-03 小红书 post with the new slides"
+- "Edit the published family note — fix the caption / swap slide 4"
 
-Do NOT trigger on phrases like "generate the social images" / "write the rednote caption" — those go to `/sg-today-rednote`, which is this skill's *upstream*. Requests aimed at Instagram go to `/sg-today-ig-schedule`. Requests aimed at Facebook or Threads have no automation — say so and point the user at the generated `caption.md` to copy by hand.
+Do NOT trigger on phrases like "generate the social images" / "write the rednote caption" — those go to `/sg-today-rednote`, which is this skill's *upstream*. Requests aimed at Instagram go to `/sg-today-ig-schedule`. Requests aimed at Facebook have no automation — say so and point the user at the generated `caption.md` to copy by hand. Threads is no longer generated.
 
 ## Invocation
 
@@ -69,7 +71,7 @@ Read from `apps/scraper/output/social/{DATE}/`:
 
 | Platform | Folder | Files used |
 |---|---|---|
-| RedNote | `rednote/{theme}/` | `caption.md`, `cover.jpg`, `event-1.jpg` … `event-N.jpg` — carousel. **N is up to 17** (`eventTarget` in `src/social/types.ts`), so a full post uploads **18 images**. |
+| RedNote | `rednote/{theme}/` | `caption.md`, `post.json`, and the images **in `post.json` order**: `cover` first, then `images[]` — carousel. **Up to 17 events** (`eventTarget` in `src/social/types.ts`), so a full post uploads **18 images**. |
 
 > **Instagram is not published here.** IG reels go out automatically via
 > `/sg-today-ig-schedule` → the `sgtoday-ig-publisher` Cloudflare worker → the
@@ -78,16 +80,26 @@ Read from `apps/scraper/output/social/{DATE}/`:
 > flow could only post the `reel/*.jpg` stills as an image carousel — the wrong
 > format for a reel-first account.
 >
-> **Facebook and Threads are not published here either.** Their `caption.md`
-> files live under `facebook/{theme}/` and `threads/{theme}/`, and the media they
-> reuse lives in `instagram/{theme}/` (`reel/00-cover.jpg` … `reel/NN.jpg`, plus
-> `reel-{date}.mp4` for FB). Post them by hand from those files.
+> **Facebook is not published here either.** Its `caption.md` lives under
+> `facebook/{theme}/`, and the media it reuses lives in `instagram/{theme}/`
+> (`reel/00-cover.jpg` … `reel/NN.jpg`, plus `reel-{date}.mp4`). Post it by hand
+> from those files.
 
-**Refuse to run** if `rednote/{theme}/caption.md` is missing — print the path and exit.
+**Refuse to run** if `rednote/{theme}/caption.md` or `post.json` is missing, or
+if any file in `[post.cover, ...post.images]` is missing — print the paths and
+exit. A gap shifts every `NN / TOTAL` page number against its slide, so there is
+no partial upload.
 
 **18 images is Xiaohongshu's hard cap for a 图文 note**, and a full post sits
 exactly on it (`cover.jpg` + `event-1..17.jpg`). Two consequences:
 
+- **Upload in `post.json` order, never by file number.** Direct-design posts
+  (`/sg-today-rednote`) name files `event-{n}.jpg` by `_persist.json` number but
+  order the carousel chronologically — the `NN / TOTAL` on each slide and the
+  caption's numbered list follow `post.json.images`. Uploading `event-1..N` in
+  numeric order ships a carousel whose page numbers and caption disagree with
+  its slides (it would have on 2026-10-01). Build the file list as
+  `[post.cover, ...post.images]`.
 - **Count the files before uploading.** More than 18 means the extras are
   silently dropped or the upload errors — either way the post ships wrong.
   `eventTarget` is 17 precisely so cover + events lands on 18, and
@@ -101,8 +113,6 @@ exactly on it (`cover.jpg` + `event-1..17.jpg`). Two consequences:
   phone preview, a thumbnail strip and sidebar icons, so the number is
   meaningless (35 `<img>` for a 7-image post, 57 for an 18-image one).
 
-**Warn-and-continue** if a cover or event image is missing. The upload uses whatever images do exist.
-
 ## Caption parsing
 
 Use `scripts/parse_caption.py`:
@@ -115,7 +125,7 @@ python3 .claude/skills/sg-today-social-publish/scripts/parse_caption.py \
 
 | Platform | What the parser returns |
 |---|---|
-| xiaohongshu | JSON `{"title": "…", "body": "…"}`. **Body must be ≤ 900 chars** — XHS's hard limit is 1000, and the 100 of headroom absorbs paragraph breaks plus the 话题 chips appended after paste. At ~950+ chars the editor drops `\n` during paste and renders a wall of text. |
+| xiaohongshu | JSON `{"title": "…", "body": "…"}`. Upstream `caption-lint` (`src/social/caption-lint.ts`) caps 正文 at **600–800 chars**, so a body over **900** means caption-lint was skipped. XHS's hard limit is 1000; at ~950+ chars the editor drops `\n` during paste and renders a wall of text. |
 
 ⚠️ **The parser does NOT strip hashtags and does NOT return a `tags` array** — it
 returns exactly `{title, body}` with the trailing `#tag #tag …` line still in
@@ -137,7 +147,7 @@ XHS's number is the one that matters and it is neither `innerText.length` nor
 `<span class="content-hide">[话题]#</span>` that inflates both. Budget **~7 chars
 per chip** on top of the body when checking headroom.
 
-The parser also exposes `facebook`, `threads`, `instagram`, and
+The parser also exposes `facebook`, `instagram`, `threads` (historical files), and
 `instagram-hashtags` so those captions can be extracted for manual posting. This
 skill only calls `xiaohongshu`.
 
@@ -152,7 +162,7 @@ inconsistently to break commands:
 
 `scripts/smart_paste.py` emits a self-checking JS expression that tries break
 methods in order, stops at the first one producing ≥ 80% of the expected newline
-count, and returns `{method, len, nl, expected, sample}` so the orchestrator can
+count **and** ≥ 50% of the expected text length, and returns `{method, len, nl, expected, sample}` so the orchestrator can
 verify before continuing.
 
 **Pass the single known-good method — never the default 5-method chain.**
@@ -181,7 +191,8 @@ platform's editor is unknown.
 
 Treat the script's return value as a **gate**:
 
-- `nl >= floor(expected*0.8)` → continue.
+- `nl >= floor(expected*0.8)` and `len >= floor(expectedLen*0.5)` (method
+  ends `(perfect)`) → continue.
 - Every method below the threshold → the paste failed. Report
   `[x] RedNote — newline paste failed (method=X tried, nl=N, expected=M); please paste manually`
   and stop.
@@ -215,6 +226,13 @@ Two things are mandatory before touching the browser, per the `web-access` skill
 
 The RedNote account must already be logged in inside the user's daily Chrome — this skill does NOT log in.
 
+- **`web-access`'s `check-deps.mjs` can exit 2** asking for a browser
+  preference. Ask the user which browser, or re-run it with `--browser chrome` as
+  a one-off override (it does not write `config.env`).
+- **A redirect to `/login?redirectReason=401`** means the creator session
+  expired. Ask the user to log in again in their Chrome and wait; never log in
+  yourself.
+
 ### The proxy takes URLs by POST body, not query string
 
 `GET /new?url=…` and `GET /navigate?target=…&url=…` return **HTTP 400 with a
@@ -234,7 +252,9 @@ For one invocation:
 
 1. **Resolve args** — DATE + THEME (defaults applied).
 
-2. **Verify inputs** — print `[ok]` / `[missing]` table for `caption.md`, `cover.jpg`, `event-N.jpg`. Refuse if caption.md is missing.
+2. **Verify inputs** — print an `[ok]` / `[missing]` table for `caption.md`,
+   `post.json` and every file in `[post.cover, ...post.images]`, in that order.
+   Refuse if any of them is missing.
 
 3. **Capture user's existing tabs** via `/targets` — record their `targetId`s as off-limits. Never operate on them; only operate on tabs created by this skill's `/new` calls.
 
@@ -242,14 +262,19 @@ For one invocation:
 
 5. **Pre-flight the caption** (don't open the browser yet — fail fast on caption parsing):
    - Parse the XHS caption to `/tmp/sgp-{date}/xhs.json` with `{title, body, tags}` where body has hashtags stripped to a separate tags array.
-   - **If the body is > 900 chars after stripping hashtags, trim from the end** (drop the last `📌 收藏…` / `更多活动 👉` lines first; never truncate mid-sentence). The upstream `/sg-today-rednote` generator should also clamp 正文 to 900 so the post-strip trim is never needed.
+   - **If the body is > 900 chars after stripping hashtags, stop and send it back.**
+     caption-lint caps 正文 at 600–800, so this means it was skipped upstream —
+     re-run `/sg-today-rednote`'s lint. Trim here (drop the last `📌 收藏…` /
+     `更多活动 👉` lines first; never mid-sentence) only with the user's OK.
 
 6. **Check 笔记管理 for an already-armed slot before filling anything.** XHS does
    not deduplicate, so a second commit for the same theme+date ships two posts.
    Open `https://creator.xiaohongshu.com/new/note-manager` and look for a card
    whose time block already reads `定时发布 {date} {HH:MM}`. If the slot is taken,
-   report it and stop — editing the existing card (pencil → `/publish/update`) is
-   the repair path, not a fresh compose.
+   report it and stop — editing the existing card (pencil → `/publish/update`,
+   see "Editing a published note") is the repair path, not a fresh compose. **Exception — the user asked to replace
+   the scheduled post:** follow "Replacing an already-scheduled note" below
+   (delete, verify, then compose), never compose first.
 
 7. **Run the RedNote flow** — mechanics in `references/xiaohongshu.md`:
    - Open a new CDP tab: `curl -X POST --data-raw '<url>' .../new`.
@@ -260,7 +285,8 @@ For one invocation:
      **location 新加坡** → 关联活动 check → **定时发布 at the theme's slot** →
      原创声明 **last** (its dismissed modal blocks real mouse clicks over the
      middle of the form for up to a minute) → publish bar's right half (定时发布).
-   - Leave the tab open.
+   - Keep the tab open until step 9's 笔记管理 verification passes, then `/close`
+     it (only tabs this skill opened).
    - Print one line summary.
 
 8. **Gate the commit on the DOM, not on a screenshot.** Collect the whole form
@@ -272,6 +298,17 @@ For one invocation:
    | Timer armed | `xhs-publish-btn[submit-text]` | `定时发布` (`发布` means it publishes IMMEDIATELY — stop) |
    | 原创声明 ticked | the card's `.d-switch-simulator` class | contains `checked --color-bg-primary` |
    | Location set | `.address-card-select .d-select-content` innerText | `新加坡` |
+
+   **Re-read the datetime input immediately before the commit** and re-drive the
+   panel if it differs from the slot: on 2026-09-30 it read `17:30` after the
+   timer step and `17:14` after 原创声明, with nothing touching it in between.
+
+   **After the click, stay on the tab.** Poll `location.href` for
+   `/publish/success` for up to ~25s. Do not navigate anywhere until it arrives
+   or you have read why not — on 2026-09-30 a commit that did not take was
+   followed by a navigation to 笔记管理, and the filled form (17 images, 8 chips,
+   location, timer) was lost and had to be redone from scratch. Before clicking,
+   hit-test the proxy point: `elementFromPoint` there must be `XHS-PUBLISH-BTN`.
 
 9. **Verify the armed state after committing — do not trust the toast.**
    `保存成功` fires for a plain draft too. Open 笔记管理 and confirm the card
@@ -319,6 +356,61 @@ Every selector, click method, popover quirk and verification probe:
 |---|---|
 | `references/xiaohongshu.md` | Before the RedNote flow — mandatory, not optional |
 
+## Replacing an already-scheduled note
+
+Only when the user has asked for it, per post, after looking at the new slides.
+XHS has no replace; it is delete, then a fresh compose.
+
+1. In 笔记管理, find the card by **both** its title (the old `caption.md` title —
+   `git show HEAD:…/caption.md` if the file was already replaced) **and**
+   `定时发布 {date} {HH:MM}`. A scheduled card has exactly three
+   `.note-card__action-btn`; the delete one carries `--del`. No match or two
+   matches — stop and report. Five buttons means the note is already
+   **published**: never delete it (it loses its views and saves) — follow
+   "Editing a published note" below.
+2. `/click` the `--del` span. Read `.d-modal-content` before confirming: it
+   reads `删除后将无法恢复，确定要删除《{title, truncated}》这篇笔记吗`. Confirm
+   with `/click` on the single visible `确定` only if the truncated title matches.
+3. Re-read the scheduled cards: the old one gone, every other one untouched.
+4. Compose the new post as normal, into the same slot.
+
+## Editing a published note
+
+Only when the user has asked for it. A published note is edited in place,
+never deleted and re-posted — deleting loses its views and saves, and an edit
+keeps them. Facts verified on 2026-10-01:
+
+1. **Find the pencil by icon, not by index.** A published card has five
+   `.note-card__action-btn`. The edit button is the one whose `svg path` matches
+   the **middle** button of a scheduled card (it was index 3 on 2026-10-01, but
+   match the icon — never trust the index alone).
+2. **It opens `/publish/update?id=…` in the same tab.** That is a navigation:
+   re-patch `requestAnimationFrame` before touching anything.
+3. **Images cannot be replaced in place.** The tile hover mask offers only the
+   删除 `close-btn` and an image editor. Delete tiles with `close-btn` and
+   re-upload, but **never drop to 0 images**: keep one old tile, delete the
+   rest, upload every new image but the last in order (kept tile + uploads stay
+   within 18), delete the kept tile, then append the last new image. Screenshot
+   the tile list afterwards to confirm the order matches
+   `[post.cover, ...post.images]`.
+4. **Uploads here take ~20s before `.status` updates.** `/setFiles` returns
+   success immediately; wait and re-read — do not re-upload, or the images
+   double.
+5. **The page has ONE publish button, at `cx`** (`is-save-draft="false"`).
+   Success redirects to `/publish/editSuccess`.
+6. **Back in 笔记管理 the card shows 审核中 with the OLD title** until review
+   passes. That is expected, not a failed edit; views and saves are kept.
+
+## Never drive a tab the human is using
+
+If you hand a step to the user (see the location fallback in
+`references/xiaohongshu.md`), stop all automation on that tab until they say
+they are done. On 2026-09-30 the chip loop ran while the user was picking the
+location in the same tab: their clicks moved focus, every topic dropdown closed
+before it could be read, and seven tags failed. The same loop succeeded 8/8
+once they had left. `document.visibilityState === "visible"` or
+`document.hasFocus() === true` on a tab you opened means someone is in it.
+
 ## Safety rules — these always hold
 
 - **Never click the right button while `submit-text` reads `发布`.** That is
@@ -332,7 +424,7 @@ Every selector, click method, popover quirk and verification probe:
 - **Re-verify the tab before each step.** The proxy hands a tab back to the user
   if they click it in their daily Chrome. `/info?target=$T` returning empty means
   the tab is gone — report `[x] tab closed mid-flow` and stop.
-- **Never auto-confirm a destructive dialog.** If asked "Replace existing draft?" / "Discard changes?", surface to the user and wait.
+- **Never auto-confirm a destructive dialog.** If asked "Replace existing draft?" / "Discard changes?", surface to the user and wait. The one exception is the 删除 confirm in "Replacing an already-scheduled note", and only after the truncated title in the dialog matched.
 - **Never log in.** If the platform shows a login screen, stop with `[x] RedNote — login required`.
 - **If the flow fails** (image upload stalls, button selector not found, unexpected modal), stop and print one line of failure context to stdout.
 
@@ -356,8 +448,11 @@ running the publish flow.
 {DATE}/
 ├── facebook/{theme}/caption.md                # generated upstream, posted by hand
 ├── instagram/{theme}/{caption.md, reel/00-cover.jpg, reel/01..NN.jpg, reel-{DATE}.mp4, post.json}
-├── threads/{theme}/caption.md                 # generated upstream, posted by hand
-└── rednote/{theme}/{caption.md, cover.jpg, event-1..N.jpg, post.json}   # ← this skill
+└── rednote/{theme}/                          # ← this skill
+    ├── caption.md, post.json                  # read
+    ├── cover.jpg, event-*.jpg                 # uploaded, in [post.cover, ...post.images] order
+    └── slides/, base.css, selection.json, _facts.json,
+        _render.json, _persist.json, raw/      # direct-design working files — present, never uploaded
 ```
 
 ## Output to the user

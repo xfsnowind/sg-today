@@ -10,8 +10,8 @@
 import { existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
-import { checkCombos, rawIndexFor, type ComboPick } from "../src/social/combo-check.js";
-import { POSTER_SOURCES } from "../src/social/cover-signals.js";
+import { checkCombos, rawIndexFor, type ComboPick } from "../combo-check.js";
+import { POSTER_SOURCES } from "../../cover-signals.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 if (args.length === 0) {

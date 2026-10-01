@@ -4,9 +4,12 @@
 // This script always falls through to the LAYOUTS module (one-size-fits-all
 // templated chassis), which produces visibly "templated" carousels. The
 // /sg-today-rednote, /sg-today-instagram, and /sg-today-weekly-batch skills
-// are the supported path — they orchestrate the bespoke P×S SVG pipeline
-// (one slide = one self-contained SVG drawing from
-// .agents/skills/sg-today/_shared/single-image-templates.md).
+// are the supported path — since 2026-09-30 they orchestrate DIRECT DESIGN
+// (the model writes each slide as HTML from one template thumbnail per event;
+// `social:render-html` renders and gates it — see
+// .agents/skills/sg-today/_shared/direct-design.md). The bespoke P×S SVG
+// pipeline (.agents/skills/sg-today/legacy/_shared/single-image-templates.md)
+// is kept as the -fixed skills.
 //
 // This file is kept ONLY for:
 //   - legacy reference / git blame
@@ -20,8 +23,8 @@
 // See:
 //   - .agents/skills/sg-today/sg-today-rednote/SKILL.md       — single theme, Chinese
 //   - .agents/skills/sg-today/sg-today-instagram/SKILL.md     — single theme, English
-//   - .agents/skills/sg-today/sg-today-weekly-batch/SKILL.md  — full week, 5×4 in one shot
-//   - CLAUDE.md → "Social Media Post Generator"
+//   - .agents/skills/sg-today/sg-today-weekly-batch/SKILL.md  — full week, 6×4 in one shot
+//   - docs/deployment-and-ops.md §3 (social media post generator)
 // =============================================================================
 
 import { THEMES, BATCH_THEMES } from "./types.js";

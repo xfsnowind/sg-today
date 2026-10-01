@@ -1,0 +1,695 @@
+---
+name: sg-today-rednote-fixed
+description: FIXED-TEMPLATE PIPELINE — kept for comparison; the default is /sg-today-rednote. Use only when the user names this -fixed skill. Generate Xiaohongshu (RedNote) posts by querying Supabase, rendering each event slide through the P×S library (Photo Treatment × Style Example, `_shared/single-image-templates.md`) from a per-post `_slides.json` plan via `social:render-ps`. Image-unusable events are dropped during selection or rendered with a photo-light P×S combo (P14-encircled / S13-industrial-top-text). Writes a Chinese caption — no AI image generation.
+---
+
+# SG Today — Xiaohongshu Post Generator
+
+Produces ready-to-publish Xiaohongshu carousel slides — one slide per selected event — and a Chinese caption with tags.
+
+**Pipeline at a glance:**
+
+1. Fetch events from Supabase (Chinese-flavoured selection, venue extraction, hi-res image enrichment).
+2. **For every event, pick a P×S pairing and write its row in `_slides.json`; the library renders it.** The Photo Treatment `P01-P16` follows the source photo's aspect/subject, the Style Example `S01-S14` the event's tone — both defined in `../_shared/single-image-templates.md`. `social:render-ps` draws every row through `renderPS` and `writeSlide`; you write no SVG. Vary combos across the carousel so adjacent slides don't share both P and S.
+3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event from the carousel (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). The legacy `LAYOUTS` module fallback is **deprecated** (see Step 2.E) — do not use it for new posts.
+4. Write the Chinese caption + tags (and companion captions for instagram / facebook / threads).
+
+**Caption limits are a HARD budget you write TO, not a check you run after.**
+Full table + reasoning: `.agents/skills/sg-today/_shared/caption-limits.md`.
+
+| Field | Limit | Note |
+| --- | --- | --- |
+| `## 标题` first line | **≤ 20 chars, STRICT** | Emoji count. Xiaohongshu truncates past 20 — a cut title is the first thing a reader sees |
+| `## 正文` | **600–800 chars** | Measured 39 files: min 404, median 688, max 1059. 800 sits near where XHS folds the body behind 展开 |
+| tags | **≤ 10** | Only 10 slots exist |
+| `#SGToday` | **forbidden** | Zero search volume in the Chinese index — it would waste one of the 10 |
+
+**Count the title as you write it.** 20 chars is tight in Chinese and emoji are
+expensive: `📚 带娃打卡图书馆！8月第3周12场亲子活动全整理` is **26** and gets cut.
+Drop the leading emoji before dropping words — it costs 1-2 chars and adds nothing
+a reader can search.
+
+Verify with `pnpm --filter @sg-today/scraper social:caption-lint -- {date}`, `pnpm --filter @sg-today/scraper social:image-lint -- {date}` and `pnpm --filter @sg-today/scraper social:check-combos -- {date}`.
+A violation is a FAIL, but the linter is the BACKSTOP — writing inside the budget
+first time is the requirement, because a rewrite loop wastes a render cycle.
+5. Write `post.json`.
+6. Self-audit every slide against the six-axis checklist (A–F), then report to the user.
+
+**No AI image generation, no per-slide CTA pill, no shared SVG skeleton across slides.** A post is N event slides plus a leading `cover.jpg` (mandatory for every multi-event compilation — see Step 2.F). Bases are the official source posters/photos already stored in `events.image_url` (the image-enricher upgrades each to its hi-res variant before composition). Each event slide is a deterministic SVG → JPG render (sharp `.jpeg({ quality: 85, progressive: true, mozjpeg: true })`) — identical inputs produce identical output across runs.
+
+## Output Location
+
+`apps/scraper/output/social/{YYYY-MM-DD}/rednote/{theme}/`
+
+Files written: `event-1.jpg` … `event-N.jpg`, `caption.md`, `post.json` (plus `cover.jpg` for multi-event themes).
+
+## Themes
+
+| User input | theme | dateFilter | categoryFilter | valueBias |
+|-----------|-------|------------|----------------|-----------|
+| `weekend essentials` / `weekend picks` | `weekend-essentials` | weekend | **all** | free (+1 soft boost) |
+| `weekend` / `weekend guide` | `weekend-guide` | weekend | all | value |
+| `week` / `week preview` | `week-preview` | week | all | balanced |
+| `tech` | `tech` | week | **tech** | balanced |
+| `family` | `family` | weekend-lookahead | family | balanced |
+| `live music` / `concert` / `festival` | `live-music` | weekend-lookahead | **music** | value |
+| `next week` / `next-week` | `next-week` | next-week | all | balanced |
+| `batch` | runs the 6 cadence themes (week-preview + tech + family + live-music + weekend-essentials + next-week) | — | — | — |
+| (no args) | `weekend-essentials` | — | — | — |
+
+Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).
+
+**Free is a soft signal, never a hard filter** — applies to ALL themes including `weekend-essentials`. The bias gives free events a small score boost (`free` +1 / `balanced` +1 / `value` +0) but never excludes paid picks at query time. A marquee concert / signature-venue exhibition routinely earns a slot when its photo + venue + audience-bonus stack outscores. Full rule and reasoning: `docs/marketing/strategy/overview.md` → "Event selection — shared scoring rules across platforms".
+
+**Free is nice-to-have, not a target count.** `valueBias=free` is a soft `+1` score boost — intentionally small. The carousel may still lean budget-friendly because free events get the nudge, but the output mix is whatever the score ranking produces. There is no required free/paid ratio, no requirement to include any paid event, and no requirement to include any free event. If the ranked top N for the date window happens to be all free, ship all free; if a signature-venue paid show outscores three of the free picks, ship the paid show in their place. Write the caption to reflect whatever the carousel actually contains — don't headline a price claim ("100% 免费" / "$0 weekend") unless the carousel actually delivers it.
+
+**Event count has a TARGET and a FLOOR, and they are different numbers.** Read both from `src/social/types.ts` — never hardcode:
+
+- `eventTarget(theme, "rednote")` = **17** (tech: 6) — what to aim for. **17 events + `cover.jpg` = 18 images, which is Xiaohongshu's hard per-note cap.** That is why the target is 17 and not 18: an 18th event slide makes a 19th image and the composer rejects it. Owner's call 2026-09-05 ("RedNote max should be 18").
+- `eventFloor(theme, "rednote")` = **12** (tech: 6) — the only number that makes the post invalid. `social:image-lint` and a fresh audit FAIL below it.
+
+So: aim for 17, backfill from the wider candidate pool if lead-time / cluster-cap / image-quality filtering drains the set (`queryEvents` is called with `max * 3` candidates for exactly this), widen the date window before relaxing the cluster cap. **But a 14-slide carousel is valid output, not a defect** — do not pad to reach 17 by duplicating an event or splitting one across two slides. Shipping under **12** is the defect. `tech` stays at 6 for both numbers because its category pool cannot honestly fill more.
+
+⚠️ **The `## 正文` budget does not grow with the slide count.** `caption-lint` still enforces 600–800 chars. At 12 events the per-event line ran ~43 chars; at 17 it must come down to **~30** or the body overruns (measured: `live-music` would land ~947, past even the 900-char paste-safety line where XHS starts dropping newlines). Buy the difference by dropping bilingual title duplication and using compact times (`周四 下午4:00` → `周四16:00`), not by dropping the venue — on RN the venue is often the hook."
+
+Optional flags the user may specify:
+- `--max-events N` — event count per post (default = `eventTarget` = 17, tech 6; the FLOOR is 12, tech 6). 17 + cover = 18 images = XHS's cap, so do NOT raise it further; going below the floor is not for normal generation.
+- `--date YYYY-MM-DD` — override the reference date for the date filter.
+
+## Event Selection — persona-driven (Chinese student / visitor / PRC immigrant)
+
+### Audience persona
+
+**Who reads rednote posts about Singapore?** Three overlapping groups:
+
+1. **Chinese students** (NUS / NTU / SMU / SUTD / SIM / local poly), ages 18–28.
+2. **Short-term visitors** from mainland China, ages 25–45, here for 3–10 day trips, looking for "must-photograph" spots.
+3. **PRC new immigrants** working in SG (tech, finance, EP/PR holders) + their dependents — including **陪读妈妈** (mothers accompanying school-age children).
+
+They search 小红书 for: `新加坡周末` / `新加坡免费` / `新加坡亲子` / `新加坡演唱会` / `新加坡打卡` / `小众景点` / `薅羊毛新加坡`.
+
+### What this persona is drawn to (boost score)
+
+| Signal | Example events | Why |
+|---|---|---|
+| **CJK title** | `余天告别演唱会`, `新春灯会`, `亲子旅游手帐` | Reads like "home"; instant trust |
+| **K-pop / 华语 marquee concerts** | IVE / BTS / BLACKPINK world tours; G.E.M., Mayday, JJ Lin SG legs | Highly photo-worthy + 群发笔记 reflex |
+| **Photogenic landmark events** | Gardens by the Bay light show, MBS art-science exhibitions, Sentosa beach festival, ArtScience Museum specials, teamLab | "Must photograph for the feed" |
+| **Chinese cultural events** | CNY 灯会, Mid-Autumn / mooncake fairs, Lion dance, 茶道, 书法 workshop, Chinese opera | Cultural anchor in a foreign city |
+| **Affordable / free wins** | Free museum days, NLB free events, library workshops, "薅羊毛" deals | Deal-hunter mindset on 小红书 |
+| **Parent-child / 妈妈拍娃** | NLB Chinese storytime, kid art workshops, family museum days, handcraft | Large 陪读妈妈 segment |
+| **Trendy / immersive / IG-able** | Pop-up cafes, themed cafes, art markets, sensory experiences | "Did you go?" social proof |
+
+### What this persona is NOT drawn to (skip or de-prioritise)
+
+- Local civic / community policing events (`Coffee with a Cop`, neighbourhood watch, residents' committee mixers).
+- Pure English networking / business mixers without cultural draw.
+- Local hawker / wet market discovery posts (PRC visitors don't see these as exotic — they've seen better in China).
+- Local league sports (S-League, Lions, SPL) — no following.
+- **Learn-Mandarin / Learn-Chinese / 华语练习 / Mandarin Practice / Chinese-as-a-second-language classes.** The audience already speaks Mandarin natively. Promoting "learn your mother tongue" is insulting and gets scrolled past. Hard skip — never include. Title-token blacklist: `learn mandarin`, `learn chinese`, `mandarin practice`, `mandarin class`, `chinese practice`, `华语练习`, `学中文`, `学华语`, `普通话练习`. Apply case-insensitively to both `title` and `description`. (Inverse: events teaching *English / Japanese / Korean / Malay* TO Mandarin speakers — `日本語 & English Practice`, `English conversation club` — are fine; the audience wants to learn those.)
+
+### How to apply during selection
+
+Use `audience: "cn"` when calling `selectEvents()`. The query helper applies a **+2 Chinese-friendly keyword bonus** (see `CN_FRIENDLY_KEYWORDS` in `apps/scraper/src/social/query.ts`). Beyond that automated bonus, when you have a tie or are picking the highlight event, **apply the persona table above** as a tiebreaker — pick the one that's more photogenic / more culturally Chinese / more "deal-hunt rewarding".
+
+If a generated rednote post looks too "western" (e.g. all English-titled jazz nights at heartland community centres), the fix is in TWO places: (a) grow the keyword list in `query.ts` so future runs catch more CJK-flavoured events automatically; (b) re-pick during composition using the persona table.
+
+### Topic-cluster cap (mandatory)
+
+A reader scrolling 12 slides expects a *guide*, not a campaign. Across the 12 selected events:
+
+- **No single topic cluster may appear in more than 2 slides.** Cluster by the **event's primary activity**, not by the campaign tag it carries. World Book Day (WBD2026) is a *campaign*, not a cluster — `Read Chinese`, `Little Bookworm Club`, `导读《某本书》`, `新书发布会` are all the same cluster (*reading / books*) even though their titles differ.
+- Concrete clusters to police: `reading / books / 导读 / 新书发布 / Bookworm`, `language learning` (one event max — see persona blacklist above), `temple / religious open-house`, `library storytime`, `craft / 手账`, `food market`, `tour / walk`, `concert / live music`.
+- **How to enforce during selection.** After `queryEvents()` returns the ranked list, walk it in order and assign each candidate a cluster label. If the running count for that cluster is already 2, skip the candidate and pull the next one. Keep going until you have the 12-event floor. If the pool drains, widen the date window first — and only as a last resort relax the cluster cap so the 12-event floor is met (a cluster-3 slide is preferable to shipping fewer than 12). **Never lower the count below 12 to keep the cluster cap.**
+- **Why this matters.** rednote readers swipe through a carousel to *discover variety*. 3+ reading events in a weekend guide reads as "we couldn't find anything else," not "here are the best weekend picks." Visual variety from P×S diversity can't rescue topical monotony.
+
+Record the cluster assignment (cluster → events) in your Step 6 report, so a self-audit can verify the cap held — there is no per-post render script to annotate any more.
+
+## Workflow
+
+### Step 1 — Fetch events from Supabase
+
+**Future-events-only rule (mandatory).** A post published on release date `R` must include only events whose `event_date >= R`. Past events (`event_date < R`) are excluded even if they would otherwise score highly. Concrete checks before composing slides:
+
+- The output directory `apps/scraper/output/social/{YYYY-MM-DD}/` IS the release date `R`. Use that date as the cutoff.
+- For each event, compute `weekday(event_date)` from the real ISO date — **never** infer the weekday from a free-form string like `"Mon, 1:30 pm"`. The free-form string can lie.
+- If after filtering you have fewer than the 12-event floor, expand the date window (and, last resort, relax the cluster cap) to backfill up to 12 — never ship fewer than 12, and never backfill with past events.
+
+**How the rule is mechanically enforced.** Three layers stack so a regression at any one layer is caught by the next:
+
+1. **Window math (`computeDateWindow`)** — clamps `start` to `>= releaseDate` in the `week` filter. Verified by `tests/social/query-date-window.test.ts`.
+2. **Caller plumbing (`generate.ts`)** — passes the post directory date as `releaseDate` to `queryEvents`. NOT `new Date()` — the post date and today can differ (e.g. Tue generation for Wed publish).
+3. **Defence-in-depth assert (`queryEvents`)** — after the Supabase fetch, throws if any returned row has `start_time < releaseDate`. This is the last gate; if it ever fires, layer 1 or 2 drifted again and the SKILL claim ('future-events-only') has been silently violated.
+
+**Stop using today as the baseline.** Whenever the prep / render skill code calls `new Date()` to decide what's "future", that's the bug shape. Use the directory date instead — that's what the reader sees as "now" when they swipe the post.
+
+**Hardcoded prep scripts MUST call `assertEventsAreFuture` before writing manifest.json.** Prep scripts (`apps/scraper/scripts/_prep-*.mjs`, gitignored) that hardcode an event list copied from a previous date's prep BYPASS `queryEvents` and its built-in guard. Whenever you write a prep / render script that constructs an event list by hand (not via `queryEvents`), end the script with:
+
+```ts
+import { assertEventsAreFuture } from "../src/social/query.js";
+
+const RELEASE = "2026-05-20"; // ← MUST be the parent output dir name
+assertEventsAreFuture(events, RELEASE, "_prep-2026-05-20-rednote-family");
+```
+
+The helper throws with a labelled count + first 3 violations if any event has `start_time < releaseDate`. Run it BEFORE any image download / SVG render / manifest write — failing fast saves a 30-second image download loop on a broken event list.
+
+**Lead-time buffer (mandatory).** Future is not enough — the event must also be **far enough in the future for the reader to act**. Treat the release datetime as `R = YYYY-MM-DD 09:00 SGT` (typical morning publish time, derived from the directory date). For each candidate:
+
+```
+event.start_time >= R + 12 hours
+```
+
+Reject events with `< 12h` of lead time even if their `start_time` is technically after `R`. A reader who sees the post in the morning needs time to plan, save, and decide before the event.
+
+**Exceptions:**
+
+- **Multi-day events / exhibitions / running tours**: use `end_time >= R + 12h` instead. Frame the schedule as the date range, not a single moment that's already passed.
+- **Recurring series**: pick the next future occurrence whose `start_time >= R + 12h`. Query Supabase for the next session, not the series-first start. Display that occurrence's date on the slide.
+
+See `../_shared/social-post-self-audit.md` Pre-flight #4 for the full anti-pattern catalog.
+
+Run a one-off tsx script to call `queryEvents()` and `toSelectedEvent()` with `audience: "cn"`. The query helper does three things:
+
+1. **Selects events** by date filter / category / value bias / Chinese-flavour bonus. The `dateFilter` (`week`, `weekend`, `next-week`, `today`) enforces `start_time >= releaseDate` (the post directory date you passed in, NOT today). If you forget to pass `releaseDate` in the options bag, it falls back to `SIMULATE_DATE`, then to today's SGT date — that fallback is convenient for one-off scripts but **incorrect for normal generation**: a Tue script writing a Wed post must use Wed as the baseline. See `computeDateWindow` in `query.ts` for the exact window math. The defence-in-depth assert in `queryEvents` will throw if any past event somehow slips through; trust the throw, fix the caller.
+2. **Extracts venue** (`extractVenueFromDescription`) — many events have `venue_id = NULL` but encode the venue inside `events.description` in a recognisable shape (sistic short-line, sportshub trailing parens, onepa CC parens, nlb `📍 Library —`). Falls back to `"Singapore"` only when no rule matches.
+3. **Enriches image_url** (`resolveBestImage` in `image-enricher.ts`) — fetches each selected event's source detail page and pulls a higher-resolution hero. On any failure the original `image_url` is preserved.
+
+```bash
+cd apps/scraper && pnpm exec tsx --env-file=../../.env -e '
+  (async () => {
+    const { THEMES } = await import("./src/social/types.js");
+    const { queryEvents, toSelectedEvent } = await import("./src/social/query.js");
+    const theme = process.argv[1];
+    const maxEvents = parseInt(process.argv[2] ?? "17", 10);   // eventTarget("<theme>", "rednote")
+    const { events, dateRange } = await queryEvents(THEMES[theme], maxEvents, "cn");
+    console.log(JSON.stringify({ theme, dateRange, events: events.map(toSelectedEvent) }, null, 2));
+  })();
+' weekend-guide 12
+```
+
+Capture stdout — that is the canonical event list for this run. Each `SelectedEvent` carries `title`, `venue` (already extracted), `time`, `price`, `category`, `source_url`, `image_url` (already enriched), `is_free`. See `apps/scraper/src/social/types.ts`.
+
+Download each event's enriched `image_url` to `raw/event-{i+1}.jpg` for use as the base in Step 2.
+
+### Step 2 — Render each event slide through the P×S library
+
+**This is the default and only rendering path for event slides.** The drawing is the library's — `src/social/legacy/ps/` holds the 15 photo treatments and 14 style examples as code, gated on both canvases; the decisions are yours. For every event:
+
+1. Read the source photo's pixel size (`sharp(raw).metadata()` on `raw/event-N.jpg`); the render script measures the same file for its own verdict.
+2. Pick a **Photo Treatment** `P01-P16` from Step 2.A (driven by photo signals).
+3. Pick a **Style Example** `S01-S14` from Step 2.B (driven by event tone).
+4. Cross-check per Step 2.C — the library's mechanical vetoes first, then the content vetoes; reroll if the pairing is refused.
+5. **Compose the editorial body slot** (see "Editorial body slot" below) — up to three bullets from the event's `description` / `category` / `venue`. Mandatory content, not optional flourish.
+6. Write the slide's row in `_slides.json` (Step 2.D): the pairing, the Chinese title, schedule, `venue_zh`, `price_fact.text`, bullets.
+7. Run `pnpm --filter @sg-today/scraper social:render-ps -- <post dir>`. It renders every row through `renderPS` and `writeSlide`, prints the gate's verdict per slide, and exits 1 on any slide that did not land. Re-pick or fix the row, re-run with `--only N`.
+
+You write no SVG and rasterise nothing. What the library decides from the data — title wrapping, body growth and leading, band placement by row count, footer scrims over a bleed, type scale per canvas — is listed in `../_shared/single-image-templates.md` § "The P×S library"; what stays yours is the table in Step 2.D.
+
+**P×S combos can repeat across the carousel — and often should.** If 3 events naturally want `P10-centered × S01-cover-classic` (saturated marquee concert treatment), use it 3 times. As long as each slide's editorial body slot carries different cast strips / `推荐看点` bullets / sub-line copy, the chassis can repeat. **The constraint is "no shared visual skeleton" (Pre-flight #5), not "no repeated P×S".** Force-diversifying chassis when the cargo can carry the variety wastes render budget and degrades each slide.
+
+### Editorial body slot (mandatory)
+
+Every slide carries event-specific copy *beyond* hero photo + title + schedule + `sgtoday.sg`. A slide without it reads as a stub — visually finished but giving the reader no reason to pause. Pick one of three forms per slide; mixing forms across the carousel is fine and encouraged:
+
+- **Bullet list of 3-5 hooks.** `推荐看点 / WHY THIS? / 适合谁 / WHAT TO BRING / 必看亮点 / 看点速览`. Each bullet ≤ 14 CJK chars (~28 Latin chars). Write from the event description, not generic — `水彩 · 速写笔 · 材料全包` (Urban Sketching workshop) survives where `带好心情` (generic) does not.
+- **Cast / line-up / programme strip.** Concerts → 5-8 small artist portraits or name pills (`张惠妹 · 周杰伦 · 李宗盛`). Workshops → trainer name + credential line. Exhibitions → 2-3 work titles or curator name.
+- **Pull-quote / curator's note / 编辑寄语.** 1-3 italic lines, ≤ 60 CJK chars total. `"一本书，一个宇宙，一个安静的下午"` works because it sets a mood the bullet list can't.
+
+**Source data**: `SelectedEvent.description` is the original scraped body — extract 3-5 specific facts from it (truncate sentences to fit). If `description` is short / generic (one-liner from the source), upgrade with category-appropriate defaults: workshops → `推荐看点` listing 3 verbs (做什么 / 学什么 / 带回什么); nature → `带什么`; concerts → cast strip from title's parenthetical / venue's lineup page. **Do not** invent specifics that aren't in the source.
+
+**Failure mode this rule prevents:** every slide is hero photo + CJK title + `周X · 时刻` schedule + `详情请访问 sgtoday.sg` and stops there, leaving 300-400px of empty whitespace in the middle. Without the editorial body slot a carousel reads as a placeholder; with it (3-bullet `推荐看点` block + tag strip + watermark glyph + italic sub-line) the same chassis renders as 8 distinct cards.
+
+**Catalog reference:** `../_shared/single-image-templates.md` — 16 photo treatments + 14 style examples, each with `Best when / Avoid when / Frame ratio / What to borrow` rules. Thumbnails live under `../../_shared/template-thumbs/<slug>.jpg` — that directory is the canonical visual reference. **Always re-read the thumbnail before writing the SVG for a combo** so the renderer actually matches the catalog entry (S09 has pink daisies + handwritten title + tilted strips; if your S09 has none of those, the renderer doesn't match S09).
+
+**The library draws; you decide.** The rules that used to govern hand-written renderers — one complete SVG per slide, no shared chrome, the litmus test of deleting the photo and the palette — are now properties the library is tested for: `ps-styles.test.ts` pins each style's catalog features and refuses any title-class node shared by three styles on one treatment. Your variety duty moved up a level — vary the pairings across the carousel, and give every slide bullets that are its own.
+
+**For event slides and the cover alike the library satisfies the rules below and `writeSlide` measures them.** They stay here as the audit's vocabulary — what to look for when you read a JPG back — not as things you build.
+
+**Text overflow / clipping check** (mandatory — applies to EVERY text row, not just the title):
+
+CJK and Latin text — title, **sub-line**, schedule, venue, bullets, CTA — can be far longer than the visual width you allocated. The renderer has no automatic ellipsis or shrink-to-fit. You MUST verify EVERY `<text>` node fits the canvas before AND after rasterising.
+
+- **Sizing is the library's, not yours.** `fitTitle` wraps a title large before it shrinks it, body rows wrap to their band and grow toward the row target, sub-lines and slogans wrap or are left out whole, and every width is `measureTextExact` on a calibrated stack. You size no type and estimate no width. A row that still reads wrong on the read-back — cut, cramped, too small — is a LIBRARY defect: report it with the pairing and the string (Step 6), do not work around it slide by slide.
+- **Read-back is targeted, not total.** `writeSlide` measures edges, overlaps, contrast and full-width voids on every slide as it writes. Read back with the `Read` tool the slides the script marked with advisories, the cover, and the slide with the longest title; the full pass over every JPG happens ONCE, in Step 5 (in the weekly batch that pass is Phase D's independent auditor, and the Phase B renderer stops here — one measured week spent 328 renderer image reads on top of the auditors'). On each slide you read, confirm:
+  - No character is half-visible at the left edge (look at the leading glyph of each line)
+  - No character is half-visible at the right edge (look at the trailing glyph)
+  - No descender / accent / quotation mark is cut at the bottom of the line
+  - Sub-lines and schedule lines under wide chrome bars get checked too — not just the title
+  If ANY edge is clipped → rewrite the renderer (shrink font, wrap, or shorten copy) and re-render. The post-render PNG read stays mandatory — exact measurement removes the arithmetic error but cannot see a substituted glyph, a `tspan` that inherited the wrong size, or text drawn outside the viewBox.
+
+**Line-height & vertical rhythm** (mandatory — Axis F in self-audit):
+
+Tight line-heights between schedule / venue / price / editorial heading / bullet rows make the entire cluster look like one block of compressed type. Force every adjacent text row to advance by ≥ `1.4 × max(fontSize)` between baselines:
+
+```js
+const LH = 1.4;
+const gap = (fs) => Math.round(fs * LH);
+// schedule 44px → y += 62
+// bullet 26px → y += 37
+// editorial heading 24px → y += 40 (extra breathing before first bullet)
+```
+
+Hard-coded `y` values that violate this rule (e.g. `<text y="1100">schedule</text>` followed by `<text y="1136">venue</text>` with both at 30-40px) **fail Axis F** and must be rewritten to use `y += gap(prevFs)` cursors. If the vertical budget overflows, delete a bullet or move the editorial slot — never compress line-height. **Common failure:** schedule (48px) + venue (28px) + editorial heading (22px) + first bullet (26px) packed in 200px with 30-50px gaps reads as one mashed block.
+
+**Text bounding box MUST NOT intersect photo bounding box** (mandatory — Axis B.1 in self-audit):
+
+The schedule / title / sub-slogan / editorial heading / bullets / pull-quote / CTA URL — none of them may have their rendered bounding rect intersect any `<image>` node's rendered rect. Even if the text is "readable" on the rendered PNG, the photo carries its own burned-in type (artist names, programme times, organiser logos) that fights the SVG type at thumbnail size and the reader cannot tell which number belongs to which layer.
+
+Procedure: for each renderer, compute the photo's rect `(x, y, x+w, y+h)` and the text's rect — height ≈ `fontSize × 1.2`, and **width from `measureTextExact(text, fontSize, {family, weight, letterSpacing})`**, never from an em ratio (a ratio-based box reported two elements 90px apart that were actually touching). Assert zero intersection. If the schedule sits at `y=180` and the photo strip starts at `y=320` but extends `x=360..720` while the schedule's right edge runs to `x=1000`, the rects intersect — BLOCKING fail.
+
+The only documented exception: a single reverse-text element layered on a photo with a darkening gradient between (e.g. `P02-edge-bleed × S14-dual-tone-stack`). Multiple chrome rows over a photo, or schedule text adjacent to a strip with no gradient, is not the exception.
+
+**No `preserveAspectRatio="xMidYMid slice"` on event posters** (mandatory — Pre-flight #2 zero-crop rule):
+
+Every event poster image MUST be rendered with `preserveAspectRatio="xMidYMid meet"` so the entire poster is visible (zero-crop). When the frame aspect doesn't match the source, **letterbox with `palette.paper` or `palette.ink`** — never crop. `slice` is only allowed on:
+
+- The `cover.jpg` mosaic (multi-event cover slide).
+- Pure decorative backdrop / blur layers, when the main photo is ALSO rendered on the same slide with `meet`.
+
+Per-slide event renderers using `slice` to fit a square poster into a tall band cut off the artist names / dates / cast strip at the top or bottom — the reader loses the source poster's burned-in metadata.
+
+Event slides come from the library, where `slice` is used only where a treatment's definition IS a bleed (P02, P07); covers come from the library too and may crop. Nothing else may, and nothing is hand-written.
+
+**Schedule font-size minimums** (mandatory):
+
+The schedule + venue line is the *single most actionable* piece of metadata on the slide — the reader needs 日期、时间、地点 at a glance. Tiny captions like `周六 · 上午 11:00 · $60` rendered at 22-28px lose against the hero photo and effectively waste the slide.
+
+- Schedule + venue + price MUST render at ≥ **40px** on the 1080-wide canvas (≥ 36px is the absolute floor only when wrapped to 2+ lines for a long venue name; below that, re-design).
+- Visual weight target: schedule line ≥ 60% of the title's visual weight (font-size × stroke). A 110px bold CJK title paired with a 28px regular schedule fails this — the eye reads the title, swipes past, and never absorbs 时间/地点.
+- This is enforced in `../_shared/social-post-self-audit.md` Axis A (font size & legibility) — the schedule line gets a dedicated minimum, not just "is the title big enough".
+- **Make the 60% target structural, not aspirational.** Call `schedulePxFor(titleFs)` from `src/social/render-kit.ts` rather than retyping the formula — the floor there (40px) is the one specified for the 1080-wide canvas that actually ships, and a hand-copied `Math.max(44, …)` drifts from it. Then **check the returned value actually reaches a `<text font-size>`** — one renderer computed exactly that and never used it, printing a hardcoded 26px while the code read as compliant.
+- **The CJK hero title has its own floor: ≥72px at weight ≥800 on this 1080 canvas** (the shared table is specified at 1200 wide; 80px there ⇒ 72px here). If shrink-to-fit would drop below it, the remedy is "drop chrome, not type" — wrap to 2–3 lines, never shrink under 72px.
+- **These three rules were all already written down and still shipped broken**, because nothing measured them: a 2026-09-05 sweep across 118 slides found ~68 under the 60% ratio and ~21 CJK titles under the floor, several on posts already scored "Axis A ✅". Measure every slide, cover included.
+
+**Nothing on the slide may come from the poster image.** `description` / `category` / `venue` / `price` / `is_free` / `time` / `title` are the only sources. A time, host, support act, cast list, employer or job title that is legible on the artwork but absent from those fields **counts as invented** — print `详情见官网` instead, and never look it up on the web. Re-check this **after** any layout restructure and in `caption.md` / `post.json` too: unsourced copy has passed one audit and only surfaced when a later pass rewrote the slide around it.
+
+**Post-render diversity check** (also runs as Pre-flight #5 in self-audit; doing it before rasterising every slide saves a render loop):
+
+After writing the SVG body for each renderer, scan the 8 final SVG strings as plain text:
+- Pick 4 fixed coordinate windows: top-left 0..240 × 0..240, top-right 960..1200 × 0..240, bottom-left 0..240 × 1260..1500, bottom-right 960..1200 × 1260..1500.
+- For each window, list the `<text>` / `<rect>` nodes whose `x,y` falls inside.
+- If ≥3 slides have the same nodes (same string content modulo `NN/08` index, same font-size, same fill colour, same position rounded to 20px) in the SAME corner window, the carousel has a shared visual skeleton. Rewrite the offending renderers to move the elements somewhere else for some slides — e.g. drop the top-left `SG TODAY · NN/08` on 3 of 8 slides and let those slides anchor the kicker somewhere completely different (corner badge, no kicker at all, slogan in place of kicker).
+
+The target: across the 8-slide carousel, **no single chrome element appears in the same corner-window on more than 2 slides**.
+
+#### Step 2.A — Photo Treatment (`P01-P16`) — driven by the source photo
+
+Walk the table top-to-bottom; first matching row wins.
+
+| Image / event signal | P-treatment candidates (in order) |
+|---------------------|-----------------------------------|
+| Source aspect ≥ 4:3 landscape **with multi-subject content** | `P04-strip-cut` → `P12-grid-split` → `P01-flat` |
+| Source aspect ≥ 4:3 landscape, **single subject / poster** | `P01-flat` → `P02-edge-bleed` → `P10-centered` |
+| Source aspect 1:1 or 4:5 near-square | `P10-centered` → `P01-flat` → `P02-edge-bleed` |
+| Source aspect 3:4 portrait (or taller) | `P10-centered` → `P01-flat` → `P02-edge-bleed` |
+| Two complementary source photos for the same event (requires `image_url_a` + `image_url_b`) | `P03-dual` → `P11-left-right` |
+| Photo + descriptive body copy on opposite halves | `P11-left-right` |
+| Three-act narrative or hero subject + side-rail copy | `P08-triptych` |
+| Symmetric heritage object (porcelain, calligraphy, classical architecture) | `P09-mirror-symmetry` → `P10-centered` |
+| "Then-and-now" mood / photography exhibition / cinema | `P06-stacked-dual-tone` |
+| Tribute / curated multi-facet collection (anniversary, in-memoriam) | `P12-grid-split` → `P01-flat` |
+| Poetic / lyrical / sparse poster (tea, calligraphy, garden walk) | `P13-scattered` |
+| Biographical / profile with body copy that should wrap | `P14-encircled` |
+| Energetic / cinematic motion (concert, sports, festival anniversary) | `P15-diagonal` |
+| Soft / wellness / lifestyle flow (spring promo, yoga, garden tour) | `P16-curve` |
+| Information-dense, saturate-the-feed weekly hero | `P07-full-bleed-text` → `P12-grid-split` → `P01-flat` |
+| Experimental tone + landscape source with vertical depth | `P05-staggered` → `P04-strip-cut` |
+| Image is unusable (`image_url` null, HTTP 4xx/5xx on fetch, file `< 1KB`, or filename matches `/placeholder\|default\|missing/i`) | Fall through to Step 2.E |
+| Aspect ratio is pathological (`> 3.0` ultra-wide panorama, `< 0.4` ultra-tall) | Fall through to Step 2.E |
+| Aspect is merely "unusual but within `[0.4, 3.0]`" (e.g. 16:9 widescreen, 2:3 portrait) | **Stay in P×S.** Pick `P10-centered` or `P01-flat` — both contain any aspect inside the frame |
+
+P-treatments never fight the photo. If the only fit is `P04` / `P05` / `P15` but the photo is portrait or the subject is asymmetric, fall through to the next row rather than force-fit. When in doubt, `P10-centered` is the safest universal choice; `P01-flat` is the second safest.
+
+#### Step 2.B — Style Example (`S01-S14`) — driven by event tone
+
+Pick the aesthetic reference based on category / title keywords / venue. List candidates in priority order — pick the 1st unless that style was used on the adjacent slide (then fall through).
+
+| Event signal | S-example candidates (in order) |
+|--------------|----------------------------------|
+| Family / kids / lifestyle / casual (`category=family`, or `is_free=true` + family keywords) | `S02-oval-frame` → `S10-handwriting-note` → `S01-cover-classic` |
+| Workshop / class / hands-on (`category=workshops`) | `S10-handwriting-note` → `S11-handwriting-note-alt` → `S09-collage-strips` |
+| Food / tasting / culinary (`category=food`) | `S10-handwriting-note` → `S02-oval-frame` → `S09-collage-strips` |
+| Heritage / talks / literature / quiet cultural (`category=arts` + `heritage` / `lecture` / `talk` / `literature`) | `S05-mega-letter-frame` → `S07-edge-anchored` → `S12-side-edge-photo` |
+| Exhibition / museum / gallery (`category=arts` + `exhibition` / `gallery` / `museum`) | `S03-quiet-grid` → `S13-industrial-top-text` → `S12-side-edge-photo` → `S07-edge-anchored` |
+| Photography exhibition / cinema / film screening | `S14-dual-tone-stack` → `S03-quiet-grid` → `S04-color-block` |
+| Civic / heritage / museum-of-progress / talks-of-record | `S13-industrial-top-text` → `S03-quiet-grid` → `S12-side-edge-photo` |
+| K-pop / world tour / marquee concert (`category=music` + K-pop name or `world tour`) | `S04-color-block` → `S06-crossing-type` → `S01-cover-classic` |
+| Local concert / live music (`category=music`, no K-pop markers) | `S06-crossing-type` → `S04-color-block` → `S01-cover-classic` |
+| Outdoor / nature / destination (`category=sports` or venue contains `Sentosa` / `Gardens` / `Park` / `Bay`) | `S12-side-edge-photo` → `S03-quiet-grid` → `S02-oval-frame` |
+| Marquee promo / launch / festival (`festival` / `sale` / `launch` / `celebration` in title) | `S04-color-block` → `S06-crossing-type` → `S09-collage-strips` |
+| Information-dense weekly compilation / multi-tag hero | `S01-cover-classic` → `S08-edge-anchored-alt` → `S03-quiet-grid` |
+| Generalist / fallback | `S01-cover-classic` → `S03-quiet-grid` → `S07-edge-anchored` |
+
+#### Step 2.C — Compatibility check before rendering
+
+Some `P × S` combos clash. Reject and reroll if any of these apply:
+
+- `P02-edge-bleed × S05-mega-letter-frame` — four corner glyphs fight the bleed.
+- `P04-strip-cut × S05-mega-letter-frame` — both want corner real estate.
+- `P03-dual × S05 / S06 / S07` — anchors expect a single-frame photo.
+- `P07-full-bleed-text × S03-quiet-grid` — saturation fights minimalism.
+- `P13-scattered × S01-cover-classic` — scattered layout fights dense chrome rails.
+- `P15-diagonal × S05-mega-letter-frame` — diagonal motion breaks the corner-glyph frame.
+- `P16-curve × S04-color-block` — saturated block fights organic flow.
+
+**Source-photo-aware vetoes.** The catalog rules above are P×S-only — they ignore what the photo actually contains. The following vetoes look at the SOURCE photo's content/aspect and override any earlier pick:
+
+- **Wide poster with bottom-baked text** (aspect ≥ 1.4, the source illustration has its OWN title text in the lower third — e.g. NLB programme posters, library event cards with embedded copy) → REJECT `S02-oval-frame`, `S12-side-edge-photo`. The oval/side crop slices off the poster's own bottom text and produces an event card that looks broken. Use `S01-cover-classic` instead — it puts the whole poster in a full-width photo band, the source text stays readable.
+- **Very wide landscape banner** (aspect ≥ 2.0 — concert / show / festival banners that read like a movie still) → REJECT `S04-color-block`, `S12-side-edge-photo`, `P10-centered × S04` specifically. Forcing a 2:1 photo into a half-canvas column letterboxes it to a thumbnail. Use `P07-full-bleed-text × S01-cover-classic` — the photo gets the full canvas width and breathes.
+- **Information-dense hero poster** (text + illustration + date all baked into the source image — common for workshop / mindfulness / library-programme posters) → REJECT `S12-side-edge-photo`, `S07-edge-anchored`. Treating an info-dense poster as a side accent loses every piece of content the source already provided for free. Use `S01-cover-classic` to keep the poster intact and full-size.
+- **Square illustration / icon-style art** (aspect ≈ 1.0, no text, hero illustration) → S02-oval-frame, S03-quiet-grid, S05-mega-letter-frame all work well; this is the only case where `S02-oval-frame` is actually safe.
+
+**Mechanical vetoes come first, and the library makes them.** Before any of the judgement calls below, two calls from `src/social/legacy/ps/index.ts` decide what the geometry itself refuses — run them per event, with the RAW photo's pixel size, before you write a line of the renderer:
+
+```js
+import { comboSuits, incompatibleCombos } from "../src/social/legacy/ps/index.js";
+const slug = `${treatment}|${style}`;
+const why = incompatibleCombos()[slug];                          // 4 pairings whose zones cannot meet
+if (why !== undefined || !comboSuits(slug, { w: meta.width, h: meta.height })) reroll();
+```
+
+`comboSuits` also says no to `P11-left-right` on any source wider than 0.8:1 (a landscape photo in a half-column leaves a 300-400px void beside the type, whatever the style does — three Instagram slides in one week) and, for an event with no usable photo, to every style but the type-led five (`S04`, `S05`, `S06`, `S13`, `S14`). After the picks are in `post.json`, `pnpm --filter @sg-today/scraper social:check-combos -- <post dir>` re-runs the same verdicts against the raw photos and exits 1 on any that is not `ok`; Phase D runs it again as a gate. Neither call knows what a photo CONTAINS — the content vetoes below stay yours.
+
+**When in doubt, use `P07-full-bleed-text × S01-cover-classic`** — the most-forgiving template: full-width photo band with letterbox tolerance, title strip above, meta + body slot below. It's the canonical "fallback when nothing else fits" pairing.
+
+**Canonical pairings** (use these unless an explicit reason to vary): `P06-stacked-dual-tone × S14-dual-tone-stack`; `P08-triptych × S05-mega-letter-frame`; `P09-mirror-symmetry × S13-industrial-top-text` for civic / museum tone.
+
+If the picked `P × S` is rejected, fall through to the 2nd-priority entry on whichever side caused the conflict.
+
+**Vary compositions across the 8-slide carousel.** Even when 3 events hit the same row, pick the 2nd / 3rd choice on the duplicates so no two adjacent slides share BOTH the same P and the same S. Visual rhythm matters more than perfect 1st-choice fidelity.
+
+Rendering is Step 2.D's command. The zero-crop photo rule (`meet`, never `slice`) and the catalog's salience anchors are the library's to keep; the six-axis self-audit in Step 5 still applies to what it produces.
+
+#### Step 2.D — The slide plan (`_slides.json`) and the render command
+
+Write `apps/scraper/output/social/{date}/rednote/{theme}/_slides.json` — one row per event, in carousel order:
+
+```json
+{
+  "platform": "rednote",
+  "kicker": "亲子周末",
+  "slides": [
+    {
+      "title": "<exactly the title in _persist.json — the join key to raw/event-N.jpg>",
+      "combo": "P01-flat|S03-quiet-grid",
+      "titleZh": "亲子故事会",
+      "titleLatin": "Storytime at Punggol",
+      "schedule": "周六 · 10:30",
+      "venue": "榜鹅图书馆",
+      "price": "免费",
+      "bullets": ["适合 4-8 岁", "免费入场，先到先得"]
+    }
+  ]
+}
+```
+
+| field | comes from | rule |
+|---|---|---|
+| `title` | `_persist.json` | verbatim — `raw/event-N.jpg` is numbered by DOWNLOAD order and `post.json` by publish order (they differed on 7 of 16 slides of one post); the script joins on the title |
+| `combo` | Steps 2.A–2.C | must pass `incompatibleCombos` / `comboSuits`; the script refuses the row otherwise |
+| `titleZh` | you, via `resolveTitleZh` | the headline; the library wraps it to three lines at display size and never shrinks it under the hero floor |
+| `titleLatin` | `event.title` | the styles that carry a bracket slogan or sub-line draw it |
+| `schedule` | `localizeTimeZh(event.time)` | e.g. `周六 · 10:30` |
+| `venue` | `venue_zh` | verbatim; English stays English when unlisted; the placeholder when unknown |
+| `price` | `price_fact.text` | `unknown` → `详情见官网` |
+| `bullets` | `description` / `category` / `venue` | ≤ 3, each ≤ 30 characters, every one traceable to the fields — the poster image is not a source |
+| `poster` | the script, from `_persist.json` (`source` in `POSTER_SOURCES`); set `true` yourself when a photo is plainly a poster | a poster is never cropped or bled: P02, P07, P14, P15 and P16 are refused for the row (`comboSuits` and `social:check-combos` say so), and the title keeps clear of its top edge |
+
+Then:
+
+```bash
+pnpm --filter @sg-today/scraper social:render-ps -- output/social/{date}/rednote/{theme}
+pnpm --filter @sg-today/scraper social:render-ps -- output/social/{date}/rednote/{theme} --only 3,7   # after a re-pick
+```
+
+Per slide the script prints `✓` with the gate's advisories, or `✗` with the axis and the message, and writes `event-{i}.jpg`. A `✗` is a re-pick or a copy fix in `_slides.json` — never a hand edit of a JPG, never your own `sharp(Buffer.from(svg))`. `_slides.json` stays next to `post.json`: it is the render manifest a fix round re-runs from, and the reason a fix costs one command rather than a re-read of every slide.
+
+**Palette discipline** is the script's: `derivePaletteFromImage(raw)` seeds `paper / ink / brand`, and every fill — the URL accent included — is contrast-checked inside the library. Persist `photo_treatment` / `style_example` on `events[i]` in `post.json` (Step 4) so `social:check-combos` and retrospective analysis can read them.
+
+#### Step 2.E — `LAYOUTS` module fallback (DEPRECATED — do not use for new posts)
+
+> **DEPRECATED.** The `LAYOUTS` module path is kept only for historical reference and existing scraper-side smoke tests. **Do not use it for new posts.** Its template-driven chassis produces visibly "same-template" carousels that are exactly what the P×S catalog path is designed to replace. The `pnpm generate:social` CLI that drove this path is also deprecated — see `apps/scraper/package.json` and the deprecation warning at the top of `apps/scraper/src/social/generate.ts`.
+>
+> **Replacement for image-unusable events.** When `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`, do ONE of the following — never fall through to `LAYOUTS`:
+>
+> 1. **Drop the event from the carousel** (preferred). `selectEvents` in `query.ts` already filters `image_url=null` at line 115. If your event got past that and the image still won't load, drop it from the candidate list and re-query for a backfill — never rendering it is better than rendering it badly.
+> 2. **Pick a photo-light P×S combo** that treats the photo as a small decorative element rather than the canvas. Recommended pairs: `P14-encircled × S05-mega-letter-frame` (small circular photo, four corner glyphs do the design work), `P10-centered × S13-industrial-top-text` (small middle photo band, oversized type carries the slide), `P01-flat × S10-handwriting-note` (paper bg, handwritten title + meta — photo is incidental).
+>
+> The "Image is unusable" / "Aspect is pathological" rows in Step 2.A still apply — they now route to one of the above two responses, not to `LAYOUTS`.
+>
+> The catalog reference below is preserved so you can read what the LAYOUTS chassis was supposed to express. If you find yourself reaching for one of these keys for a new post, stop and pick the P×S equivalent instead.
+
+`LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Seventeen styles ship — 16 photo-driven and 1 illustration-driven.
+
+**Photo-driven** (use the event's `image_url` as the base):
+
+| Key | Visual | Font | Best for |
+|-----|--------|------|----------|
+| `collage` | Magazine / scrapbook — circular cutout + cream paper + brand disc + brand-tinted secondary cutout | Baoli SC (clerical) | Strongest hero shot. Default for marquee events (concerts, exhibitions). |
+| `overlay` | Full-bleed image (auto fit + blur letterbox) + bottom dark gradient + reversed text + Memphis confetti + edge tape on margins | Hiragino Sans (modern sans) | Photo-led events with a clean composition. |
+| `block` | Top brand masthead + image (auto fit) + bottom frosted rounded card | Hiragino Sans | When the photo is busy; the card isolates type. |
+| `whitespace` | Full-bleed image + text in the photo's natural negative space + brand-coloured stars + botanical sprig in margins | Yuanti SC (rounded) | Photographic bases with a clean top region (sky / wall / glass roof). **Avoid for promotional poster bases**. |
+| `card` | Framed-card layout — image card + decorative halo (corner ribbon, hairline grid, micro accents) + meta row below | Hiragino Sans | Safe fallback if other layouts misbehave on a particular base. |
+| `polaroid` | Centred polaroid card on paper bg with 4 washi tape strips + star + heart sticker decorations, `-3°` rotation, handwriting-style date | Hannotate SC (handwritten) | Single strong photographic event (food, candid scenes). |
+| `editorial` | Magazine cover — huge ⅓-of-canvas headline left, image window bottom-right, oversize translucent issue number + decorative quote glyph | Songti SC (serif) | "Quiet" cultural events (talks, exhibitions, literature, theatre). |
+| `frame` | Non-rotated polaroid: thick white frame around the full photo, title + meta in the paper margin + scattered margin stars + corner fleurette clusters | Songti SC | Cleaner / more usable polaroid alternative. Works for posters too. |
+| `tape` | Photo "taped" to paper bg with two washi strips + scattered stars + heart doodles + squiggle underline, italic title above | Hannotate SC | Workshops, family events, casual outdoor activities — handmade journal feel. |
+| `duotone` | Photo posterised to two colours (surface shadows + brand highlights) + Memphis confetti scatter + left-edge "TITLE" tape | Hiragino Sans | Strong unified colour identity. **Avoid for posters with on-poster type**. |
+| `quote` | Darkened photo + giant brand-coloured Latin `"` + mirrored closing quote + issue badge + italic pull-quote title + side dot column | Songti SC | Cultural / talks / literature / theatre — events with a "voice". |
+| `magazine` | Brand-coloured top masthead bar + huge editorial headline + photo bottom 60% + white info card | Songti SC | Generalist formal magazine cover. Works across event types. |
+| `stamp` | Photo + giant rotated VISITED passport stamp + smaller DESTINATION stamp + dotted route line with airplane | Baoli SC | Travel / outdoor / "destination" events (Sentosa, parks, sailing). |
+| `notebook` | Lined-notebook page (cream + ruled lines + red margin + binder holes) + photo "taped" diagonally + scattered sticker decorations + plant doodle + washi tape | Hannotate SC | Journaling vibe — workshops, casual outings, family activities. |
+| `ribbon` | Full-bleed photo + diagonal brand-coloured ribbon banner (rotated -15°) + sparkle clusters at ribbon corners | Baoli SC | Marquee events that want immediate visual impact (concerts, festivals). |
+| `clipping` | Newspaper-clipping aesthetic — aged paper + tilted photo + two-column body + 4-corner printer's-mark ornaments + issue stamps | Songti SC | Heritage, talks, literature, traditional crafts. **Avoid for K-pop / contemporary events**. |
+
+**Illustration-driven** (the photo argument is ignored — use when there is no usable source image):
+
+| Key | Visual | Font | Best for |
+|-----|--------|------|----------|
+| `bubble` | Soft saturated bg + sticker-bubble title (white fill + thick dark outline + drop shadow) + balloon bouquet illustration + yellow info card + LIMITED EVENT ribbon + QR sticker + scattered daisies/stars | Smiley Sans (trendy) | Warm / playful events — markets, family days, casual workshops, product launches. **Avoid for formal events**. |
+
+##### `LAYOUTS` auto-pick decision matrix (within Step 2.E — fallback only)
+
+Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row triggered. Read each event's `category` / `title` / `venue` and walk the matrix top-to-bottom; first matching row wins. List candidates in priority order — pick the 1st choice unless that key was used on the previous slide (then fall through to the 2nd).
+
+| Event signal | Layout candidates (in order) |
+|--------------|------------------------------|
+| Image unusable — only `bubble` is illustration-driven | `bubble` (only option; the query-time `image_url` pre-filter is the real safety net) |
+| K-pop / world tour / marquee concert (`category=music` + K-pop name in title or `world tour` keyword) | `collage` → `ribbon` → `magazine` |
+| Local concert / live music (`category=music`, no K-pop markers) | `magazine` → `overlay` → `collage` |
+| Heritage / talks / literature / quiet cultural (`category=arts` + keywords like `heritage`, `lecture`, `talk`, `literature`) | `editorial` → `quote` → `clipping` |
+| Exhibition / museum / gallery (`category=arts` + `exhibition` / `gallery` / `museum` in title or venue) | `frame` → `editorial` → `magazine` |
+| Workshop / class / hands-on (`category=workshops`) | `notebook` → `tape` → `polaroid` |
+| Family / kids / casual (`category=family`, or `is_free=true` + `kids` / `family` keywords) | `bubble` → `notebook` → `tape` |
+| Food / tasting / culinary tour (`category=food`) | `polaroid` → `frame` → `tape` |
+| Outdoor / nature / sailing / destination (`category=sports` or venue contains `Sentosa` / `Gardens` / `Park` / `Bay`) | `stamp` → `whitespace` → `frame` |
+| Marquee promo / sale / launch / festival (`festival` / `sale` / `launch` / `celebration` in title) | `magazine` → `ribbon` → `collage` |
+| Generalist / fallback (no clear signal) | `card` → `block` → `overlay` |
+
+**Always pass `derivePaletteFromImage(base)` output as `ctx.palette`** — so the fallback path inherits the same event-driven palette discipline as the P×S path. See `apps/scraper/src/social/layouts/types.ts` for the `LayoutContext` shape and `apps/scraper/src/social/layouts/palettes.ts` for the named presets if you need to override individual keys.
+
+### Step 2.F — The cover (mandatory for multi-event compilations)
+
+Whenever the post is a **multi-event compilation** (≥ 2 event slides — every cadence theme), the carousel opens with a cover. The cover is NOT a P×S composition: it teases the whole carousel at once, and it comes from its own layer of the library — `src/social/ps/covers.ts` holds `C02–C07` as code (`_shared/single-image-templates.md` § "Layer 3 — Cover Templates" is the catalog; `C01` is legacy and not implemented). You decide the template and the copy; the library draws.
+
+**Template: read `cover_template` from `/tmp/rednote-{theme}.json`** — Phase A chose it via the signal-driven selector (`pickCoverTemplate` in `covers.ts` is that selector as code: `nDistinct ≤ 1 → C03`, marquee hero with `≤ 3` distinct → C04, low photo appeal → C05, `≥ 4` distinct and `≥ 3` similar → C06, count headline → C07, `≥ 6` distinct → C02, else C06). Do NOT default to C02. Ad-hoc (outside the batch) compute the same signals yourself and apply the same rules.
+
+**Write the `cover` block into `_slides.json`** (Step 2.D) and render it with the same command:
+
+```json
+{
+  "platform": "rednote", "kicker": "…", "slides": [ … ],
+  "cover": {
+    "template": "C06-photo-grid-stacked",
+    "titleL1": "图书馆遛娃周历",
+    "titleL2": "十六场精选",
+    "dateRange": "9 月 24 日 — 27 日",
+    "tags": ["亲子", "免费", "图书馆", "阅读"],
+    "countWord": "精选",
+    "issue": "№ 39",
+    "photoOrder": [1, 3, 9, 16],
+    "listings": [{ "day": "周四 · 下午", "title": "把爱说出口", "venue": "淡滨尼" }]
+  }
+}
+```
+
+| field | comes from | rule |
+|---|---|---|
+| `template` | Phase A's `cover_template` | one of `C02-grid-overlay`, `C03-duotone-type`, `C04-editorial-masthead`, `C05-programme-listing`, `C06-photo-grid-stacked`, `C07-swiss-color-block` |
+| `titleL1` / `titleL2` | you | the strong line and the accent line (the italic half — `本周末` / `十六场精选`); C07 sets both roman |
+| `dateRange` | `dateRange` in the `/tmp` file | the carousel's window as the cover says it — the per-event slides carry per-event times |
+| `tags` | the post's categories | 3–5 words; the tag row / pills |
+| `countWord` | you | after the event count: `精选` — C07's big word, C03's numeral caption |
+| `issue` | week of year | `№ 39`, stable across the run |
+| `photoOrder` | you | 1-based slide indexes, hero first — the 4 visually strongest for C06, the hero for C04, all for C02; default carousel order |
+| `listings` | the 3–5 most calendar-actionable events | C05 only: `{day, title, venue}` rows, chronological; `day` = `周六 · 上午` |
+
+```bash
+pnpm --filter @sg-today/scraper social:render-ps -- output/social/{date}/rednote/{theme} --only cover
+```
+
+It writes `cover.jpg` through `writeSlide` — the same gate as a slide — with the palette derived from the hero photo. Photo cells crop (`slice`); that is allowed on a cover and nowhere else. Language follows the platform: Chinese chrome, Latin brand mark and URL.
+
+### Step 3 — Generate the Chinese caption
+
+Using the events captured in Step 1, write a fresh Xiaohongshu caption.
+
+**Format:**
+- **Title (`## 标题` section): max 20 CJK chars.** Xiaohongshu's title field silently truncates anything past 20 characters when the post is saved as a draft via 暂存离开 — the truncated tail is lost permanently. CJK chars, Latin chars, digits, punctuation, and `｜｜·` all count equally. Test by counting the visible title; if it exceeds 20 chars (`新加坡周末 12 件必看｜华乐 + 经典金曲 + 亲子手帐，5 月 16–17 一次排完` is 34+ chars → too long), shorten — drop the second clause after `｜`, or compress the noun phrases. Target: 12–18 chars for safety margin. Examples that fit: `新加坡周末 12 件必看` (10c), `本周新加坡 9 件好去处` (11c), `周末打卡 · 5 件免费亲子` (12c).
+- **Body (`## 正文` section): up to 900 Chinese characters.** The platform's hard limit is 1000, but the rednote web composer drops paragraph breaks when pasted text exceeds ~900 chars, producing a wall-of-text rendering. Aim for 400–800 for readability; **never exceed 900**. **The 900 ceiling includes the hashtag line** because the body is everything inside `## 正文` until EOF. If the body bumps against 900, trim in this order: (1) drop the long opening intro paragraph and keep only a short one-liner; (2) drop the "📌 本周看点" / "💡 tip" lines at the end; (3) compress each event's `💰` descriptor (`💰 免费 · 4-7 岁亲子华文阅读` → `💰 免费 · 4-7 岁`). Keep all N events and the closing CTA — those are the post's payload.
+- **No markdown formatting in the body.** Rednote renders captions as plain text — `**bold**`, `# heading`, and `[link](url)` all render literally. Use only:
+  - Emoji (✅ render natively)
+  - Line breaks (✅)
+  - Plain punctuation including `·` `《》` `「」` etc (✅)
+  - Hashtags at the end of the body (✅ — these are platform-native, not markdown)
+- **Two file-structure headers only:** the `caption.md` file uses `## 标题` and `## 正文` as pipeline markers — both get stripped when pasting into the rednote composer. **Do NOT** add `## 标签` / `## tags` / any third header. Hashtags follow the body directly after one blank line.
+- **No `——` or `---` separators between sections.** Line breaks alone are enough white space. Use `1️⃣` `2️⃣` numbered emoji and blank lines between events.
+- Numbered emoji list for events (1️⃣ 2️⃣ etc.).
+- Each event: title, 📍 venue, 🕐 time, 💰 price.
+- End with a CTA encouraging saves (收藏) and mention `更多活动 👉 sgtoday.sg`.
+- **Hashtag block MUST be a separate paragraph from the CTA.** The closing CTA line (e.g. `📌 收藏转发，工作日也能精彩！详情 👉 sgtoday.sg`) and the hashtag line must be separated by **exactly one empty line in caption.md**. The hashtags do NOT follow the CTA inline — they go on their own line, after a blank-line gap. Concrete shape:
+  ```
+  ...
+  📌 收藏转发，周末有伴！详情 👉 sgtoday.sg
+  
+  #新加坡周末 #新加坡活动 #新加坡演唱会 ...
+  ```
+  **What "separate paragraph" means here:**
+  1. caption.md source: blank line between `sgtoday.sg` and the `#tag` line (markdown convention).
+  2. Rendered RN post (post-publish): the hashtag chips appear on a NEW LINE below the CTA, not glued to the right of `sgtoday.sg`.
+
+  **Why this matters:** without the blank-line gap the rendered RN post wraps `... sgtoday.sg #tag1 #tag2 ...` as one continuous run — the URL gets visually swallowed by the immediately-following `#tag` chips and readers miss the CTA. The `/sg-today-social-publish` hashtag-stripping regex (`\n\s*(#\S+(?:\s+#\S+)+)\s*$`) still matches with or without the blank line, so the rule is purely about readability of the rendered post, not parsing.
+
+  **Verification (do this for every caption.md you produce):** after writing the file, eyeball the last two non-empty lines — the second-to-last must end with `sgtoday.sg` (or another CTA URL), the last must be the `#tag1 #tag2 …` line, and there must be ≥1 blank line between them. If there's no blank line, INSERT one before committing.
+
+**Style — vary every time:**
+- Write as a friendly local who loves discovering events.
+- Pick a hook style for the opening line — question / exclamation / data / suspense — and rotate across runs.
+- Vary the CTA each time.
+- Identify what makes THIS set of events special and build the narrative around it.
+- Include a personal tip or recommendation.
+
+**Tags:** Select **up to 10** from this pool, picking a different subset each time. Source of truth: `docs/marketing/strategy/overview.md` Tag strategy table.
+
+```
+#新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略
+#新加坡活动 #新加坡周末 #新加坡展览 #新加坡演唱会
+#免费活动 #新加坡免费 #薅羊毛新加坡 #省钱攻略
+#新加坡亲子 #新加坡遛娃 #亲子活动 #新加坡带娃
+#周末去哪玩 #新加坡探店 #新加坡打卡 #小众景点
+#新加坡周末好去处 #今天做什么 #下雨天去哪
+```
+
+**Never use `#SGToday` on rednote captions.** `#SGToday` is an English brand tag with 0 search volume in 小红书's Chinese-language index — spending a tag slot on it costs reach without delivering discovery. Brand presence comes from the image watermark + bio link, not the tag. Replace any SGToday slot with a `#新加坡{vertical}` Chinese tag (e.g. `#新加坡打卡`, `#新加坡探店`, `#新加坡省钱`). This rule does NOT apply to Instagram.
+
+**Companion captions on other platforms (mandatory).** Whenever you write the rednote `caption.md`, you ALSO produce companion captions for the other three platforms in the same release day. Captions don't share text — each platform has its own voice — but the underlying event list is shared. Outputs:
+
+- `apps/scraper/output/social/{date}/rednote/{theme}/caption.md` — this skill's job.
+- `apps/scraper/output/social/{date}/instagram/{theme}/caption.md` — Instagram English (200-500 chars, ≤20 hashtags, `#SGToday` OK). See `sg-today-instagram-fixed` SKILL.
+- `apps/scraper/output/social/{date}/facebook/{theme}/caption.md` — Facebook English. **Reuses Instagram's image set** (no own images). Body opens with a 60-80 char hook visible above the fold. UTM: `?utm_source=facebook&utm_medium=page&utm_campaign={theme}`. Also produce a group-cross-post variant (`utm_medium=group`) targeted at parent/expat groups.
+- `apps/scraper/output/social/{date}/threads/{theme}/caption.md` — Threads English. Conversational, text-only, no hashtags (Threads convention). UTM: `?utm_source=threads&utm_medium=post`.
+
+`mkdir -p` the `facebook/{theme}/` and `threads/{theme}/` directories if they don't exist. Skip a platform only on explicit opt-out ("rednote only"). Strategy reference: `docs/marketing/strategy/overview.md`.
+
+**caption.md heading contract for companion platforms (MANDATORY — downstream parser depends on it).** The `sg-today-social-publish` skill parses each `caption.md` via `parse_caption.py`, which keys off `## H2` section names + `**Bold label:**` markers. Use these headings VERBATIM — any deviation makes the parser return empty and breaks the publish flow silently.
+
+| Platform | Required headings | Required body markers |
+|---|---|---|
+| **rednote** (this skill) | `## 标题` (single line) + `## 正文` (body block ending with hashtag line) | none |
+| **instagram** | `## Caption` + `## Hashtags` | none |
+| **facebook** | `## Page post` + `## Group post` (both required) | `**Body (Page post):**` and `**Body (Group post):**` immediately above each body |
+| **threads** | `## Threads post` + optional `## Reply-bait variants` | `**Main thread:**` above main body; each variant as `**Variant A (curiosity):**` / `**Variant B (practical):**` |
+
+Common mistakes the parser silently rejects (do NOT repeat):
+- `## Caption (Page)` instead of `## Page post` → FB parser returns empty
+- Instagram `caption.md` with body but no `## Caption` heading → IG parser returns empty
+- Facebook `## Group variant` instead of `## Group post` → group body lost
+- Threads with `## Main thread` H2 instead of `## Threads post` + `**Main thread:**` marker → parser returns empty
+
+**Pre-write verification (MANDATORY for every run).** After writing all four `caption.md` files, run this sanity check from the skill itself before reporting to the user:
+
+```bash
+# 1) Heading contract check
+for p in rednote facebook instagram threads; do
+  f="apps/scraper/output/social/{date}/$p/{theme}/caption.md"
+  echo "=== $p ==="
+  case $p in
+    rednote)   grep -E '^## (标题|正文)' "$f" || echo "✗ rednote headings missing" ;;
+    facebook)  grep -E '^## (Page post|Group post)' "$f" || echo "✗ facebook headings missing" ;;
+    instagram) grep -E '^## (Caption|Hashtags)' "$f" || echo "✗ instagram headings missing" ;;
+    threads)   grep -E '^## (Threads post|Reply-bait)' "$f" || echo "✗ threads headings missing" ;;
+  esac
+done
+
+# 2) RN body length check (≤ 900 chars, where body = everything inside `## 正文` until EOF)
+python3 -c "
+import sys
+text = open('apps/scraper/output/social/{date}/rednote/{theme}/caption.md').read()
+in_body = False
+body = []
+for ln in text.split('\n'):
+    if ln.strip().startswith('## 正文'):
+        in_body = True; continue
+    if in_body and ln.strip().startswith('## '):
+        break
+    if in_body:
+        body.append(ln)
+b = '\n'.join(body).strip()
+n = len(b)
+print(f'  正文 body: {n}c  ' + ('✓' if n <= 900 else '✗ OVER 900'))
+sys.exit(0 if n <= 900 else 1)
+"
+```
+
+A passing run shows the required headings AND the RN body length ≤ 900. If ANY check fails, fix the caption before reporting — never leave a broken caption.md for the publish skill to choke on.
+
+### Step 4 — Write post.json
+
+Write `apps/scraper/output/social/{date}/rednote/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "rednote"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.jpg", …]`, `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/query.ts`).
+
+**Why `source_url` is mandatory.** `queryEvents` auto-scans a 7-day rolling window of post.json files on the same platform (the release date directory itself plus the 6 prior days — `offset 0..6` in `loadRecentSelectedUrls`) and feeds the union of `events[].source_url` into `scoreEvent` as a `-5` penalty (cross-post dedup). Per-platform isolation: rednote's post.json files never affect instagram's dedup set and vice versa. A post.json that omits `source_url` is invisible to the dedup scan — the next post still happily reselects the same marquee event. The penalty is soft (a strong marquee survives) but the scan must HAVE the keys to make the decision. The `offset=0` inclusion is what makes `/sg-today-weekly-batch-fixed`'s Phase A serial selection work even within the same calendar day (defence-in-depth — in normal weekly cadence each theme writes to a different publish date so cross-day scans pick up the prior themes).
+
+### Step 5 — Self-audit every rendered slide
+
+Before reporting success, audit each `event-N.jpg` against the checklist in `../_shared/social-post-self-audit.md`. The checklist has two phases:
+
+1. **Pre-flight (all BLOCKING)** — event-driven palette · `contain` photo with no `slice` · source-image identity · lead-time buffer · per-combo independent SVG · persona / cluster fit · editorial body slot.
+2. **Six post-render axes (A–F)** — font size · collisions (incl. B.1 text-bbox ≠ photo-bbox) · empty space · spacing rhythm · salience of title / schedule / `sgtoday.sg` · line-height ≥ 1.4×.
+
+Read each rendered PNG back (`Read` tool), then write the verdict to the user response in this exact format:
+
+```
+**Axis A — Font size**: …
+**Axis B — Collisions**: …
+**Axis C — Empty space**: …
+**Axis D — Spacing rhythm**: …
+**Axis E — Salience**: …
+**Axis F — Line-height**: …
+```
+
+If any axis is ❌ or any pre-flight rule fails, fix the renderer (palette / context / pick a different combo / rewrite cursor with `gap(fs)`) and re-render. Loop until every slide reports ✅ across all six axes. **Don't proceed to Step 6 with a single ❌ slide.**
+
+The same checklist applies whether the slide came from the P×S catalog path or the Step 2.E `LAYOUTS` fallback. For a P×S slide, also cross-check that the photo treatment was honoured (zero-crop `meet`, photo positioned per the treatment's spec) and the style example was honoured (typography family, palette accents, decoration density).
+
+### Step 6 — Report to user
+
+Display:
+- Number of events selected and slides generated.
+- Output directory absolute path.
+- The full caption text (for copy-paste into Xiaohongshu).
+- The tags (for copy-paste).
+- **Per slide**: which renderer produced it — `P×S: <P-slug> × <S-slug>` (default) or `LAYOUTS fallback: <key>` (image-unusable case) — so the user can request rerolls of either kind.
+- The per-slide six-axis audit verdict (from Step 5).
+
+## Requirements
+
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env`.
+- macOS: Hiragino Sans GB / Heiti TC are pre-installed. Linux/CI: install Noto CJK SC (`apt-get install fonts-noto-cjk`). The font stack in `layouts/types.ts` and `image.ts` falls through these in order.
+- No external API keys, no browser automation, no AI image generation. The only network calls are to Supabase (event query) and source detail pages (image enrichment, ~N HTTP GETs per run).
+
+## Notes
+
+- **Sub-agent model: always `sonnet`.** Whenever this skill's generation work is delegated to sub-agents — parallel slide-render chunks, or the whole post as a Phase B renderer inside `/sg-today-weekly-batch-fixed` — every `Agent` call MUST set `model: "sonnet"`. Post generation is high-volume templated work; running it on the session's default Opus-class model exhausts the account session limit mid-run (2026-07-12: 4 of 10 weekly-batch renderers died on the session limit before writing any output).
+- **Bases are official source posters/photos** from `events.image_url`. The image-enricher upgrades each to its hi-res variant before composition.
+- **Event slides AND the cover are rendered by the committed `social:render-ps` from `_slides.json`.** No per-post render script exists any more; a fix is an edit to the plan and a re-run.

@@ -5,22 +5,28 @@
 // per combination needed 69 of them and would need 224 for the whole catalog;
 // this covers all 210 of the used layers' cross product, including the ones
 // that week did not reach for.
-import { composeSlide } from "./contract.js";
+import { composeSlide } from "../../ps/contract.js";
 import { TREATMENTS } from "./photo-treatments.js";
 import { STYLES } from "./style-examples.js";
-import type { SlideData } from "./contract.js";
+import type { SlideData } from "../../ps/contract.js";
 import {
   FONT_ZH,
   FONT_ZH_BRUSH,
   FONT_ZH_DISPLAY,
   FONT_ZH_ROUND,
   FONT_ZH_SERIF,
-} from "../layouts/types.js";
+} from "../../layouts/types.js";
 
 export { TREATMENTS } from "./photo-treatments.js";
 export { STYLES } from "./style-examples.js";
-export { composeSlide } from "./contract.js";
-export type { SlideData, Slots, PhotoTreatment, StyleExample, PlacedPhoto } from "./contract.js";
+export { composeSlide } from "../../ps/contract.js";
+export type {
+  SlideData,
+  Slots,
+  PhotoTreatment,
+  StyleExample,
+  PlacedPhoto,
+} from "../../ps/contract.js";
 
 /**
  * Font stacks any combination may measure in.

@@ -18,6 +18,20 @@ curl -s -X POST --data-raw 'https://creator.xiaohongshu.com/new/note-manager' \
 `target` still travels in the query string (it is an opaque id with no special
 characters).
 
+**Verify the navigation landed; fall back to `location.href`.** On 2026-09-30
+`/new` returned a `targetId` but left the tab on `about:blank`, and `/navigate`
+answered HTTP 200 with an empty body and did not move it either. Check
+`/info?target=$T` and, if the URL is still `about:blank`, navigate from inside
+the page — then re-check `/info` before any other step:
+
+```bash
+curl -s -X POST "http://localhost:3456/eval?target=$T" \
+     --data-raw 'location.href="https://creator.xiaohongshu.com/new/note-manager";"ok"'
+```
+
+A navigation is a new document: **re-patch `requestAnimationFrame` after every
+one** (step zero below).
+
 ## ⛔ Step zero: unfreeze requestAnimationFrame
 
 A tab made by `/new` is a **background** tab (`document.visibilityState ===
@@ -125,7 +139,10 @@ proxy for the thing you care about.** Four checks look right and are not:
   Gate on the 原创声明 switch's simulator class instead. (The same hit-test IS
   the right tool for the opposite question — *is my click target reachable?*)
 - reading the datetime input's `value` — a display, not the component state. Gate
-  on `xhs-publish-btn[submit-text]`.
+  on `xhs-publish-btn[submit-text]`. It cannot prove the armed time, but it can
+  disprove it: **re-read it right before the commit** and re-drive the panel if
+  it differs from the slot (it drifted `17:30` → `17:14` on 2026-09-30 with
+  nothing touching it). The proof of the time is 笔记管理.
 
 ## The page does not scroll; the inner container does
 
@@ -141,8 +158,11 @@ parser returns exactly `{"title": …, "body": …}`; **hashtags are left in `bo
 and there is no `tags` array. Split the trailing `#tag #tag …` line off yourself
 and feed the names to the 话题 flow below.
 
-Images: `cover.jpg` + `event-1.jpg` … `event-N.jpg` from the same folder, cover
-first so it becomes slide 1. `eventTarget` is 17, so a full post uploads **18
+Images: `[post.cover, ...post.images]` from the folder's `post.json` — **that
+order, not `event-1..N` by file number**. Direct-design posts number their files
+by `_persist.json` but order the carousel chronologically, and the slides'
+`NN / TOTAL` and the caption's list follow `post.json.images`. Cover first so it
+becomes slide 1. `eventTarget` is 17, so a full post uploads **18
 files — exactly XHS's cap**, which the composer itself shows as `18` in `.status`.
 
 ## Hard limits
@@ -152,8 +172,9 @@ files — exactly XHS's cap**, which the composer itself shows as `18` in `.stat
   there is no HTML-level cap to read. Longer titles truncate silently.
 - **Body:** hard limit 1000 (`.editor-length-wrapper`), **working ceiling 900**.
   Between 900 and 1000 the contenteditable drops paragraph breaks during paste
-  and renders a wall of text. Clamp upstream in `/sg-today-rednote`; trim
-  defensively here.
+  and renders a wall of text. Upstream `caption-lint` caps 正文 at 600–800, so a
+  body over 900 means the lint was skipped — stop and send it back; trim here
+  only with the user's OK.
 - **Scheduling window: today through +14 days, inclusive.** The calendar marks
   every other day `disabled`. A theme folder more than 14 days out cannot be
   armed at all — report and stop rather than picking a nearby day.
@@ -166,9 +187,11 @@ files — exactly XHS's cap**, which the composer itself shows as `18` in `.stat
 2. **Switch to the 图文 tab** — `/click` on the visible `上传图文` span's **parent
    DIV**. Verify by the file input's `accept`.
 3. **Upload the images** to `input[type=file][accept*=jpg]` via `/setFiles`.
-   Wait ~8s, then check `.status` reads `{N}/18`.
+   Wait ~8s (~20s on `/publish/update`), then check `.status` reads `{N}/18`.
 4. **Set the title** via the native-setter trick.
 5. **Paste the body** (hashtag line stripped) with `smart_paste.py --methods insertParagraph`.
+   Its gate needs ≥ 80% of the expected newlines **and** `len` ≥ 50% of
+   `expectedLen`.
 6. **Attach the 话题 chips** — type each tag one character at a time, poll the
    dropdown, `/click` the exact row. See below; this is the step that breaks.
 7. **Set the location to 新加坡** — 添加组件 → 添加地点.
@@ -178,9 +201,14 @@ files — exactly XHS's cap**, which the composer itself shows as `18` in `.stat
     modal keeps swallowing real mouse clicks over the middle of the form for up
     to a minute, so no control in that region may be clicked after it.
 11. **Verify everything from the DOM** (table above), including
-    `submit-text === "定时发布"`.
+    `submit-text === "定时发布"`, and **re-read the datetime input** right
+    before committing — re-drive the panel if it drifted from the slot.
 12. **Click the right half of the publish bar** via a proxy div at `cx + 72`.
     The bar sits below the dead modal's box, so it is unaffected by step 10.
+    Hit-test first: `elementFromPoint` at the proxy point must be
+    `XHS-PUBLISH-BTN`. Then **stay on the tab**, polling `location.href` for
+    `/publish/success` for up to ~25s — navigating away early loses the whole
+    filled form.
 13. **Confirm in 笔记管理** that the card carries `.note-card__schedule` and the
     expected timestamp.
 
@@ -207,11 +235,15 @@ file input's `accept`; the tab's active styling lags, and the URL picks up
 ```bash
 curl -s -X POST "http://localhost:3456/setFiles?target=$T" -d '{
   "selector": "input[type=file][accept*=jpg]",
-  "files": ["/abs/.../cover.jpg", "/abs/.../event-1.jpg", "…"]
+  "files": ["/abs/.../<post.cover>", "/abs/.../<post.images[0]>", "…"]
 }'
 ```
 
-Then wait ~8s and verify:
+Build `files` as `[post.cover, ...post.images]` — never `event-1..N` by file
+number.
+
+Then wait ~8s (~20s on `/publish/update` — `/setFiles` returns success
+immediately there, so do not re-upload) and verify:
 
 ```js
 JSON.stringify({
@@ -292,31 +324,29 @@ def type_tag(tag):
         ev(f"(()=>{{const e={CE};e.focus();document.execCommand('insertText',false,{json.dumps(ch)});return 1}})()")
         time.sleep(0.3)
 
-def await_items(timeout=15.0):
-    """Poll the VISIBLE tippy-box. '加载中' means keep waiting."""
+def pick_exact(tag, timeout=20.0):
+    """Poll the VISIBLE tippy-box until the EXACT row is in it, and tag it.
+
+    Do not wait for "any rows" and then pick: rows from the previous query
+    linger for a moment, so a list that is non-empty is not yet the list for
+    THIS tag. And never fall back to row 0 — on 2026-09-30 that turned
+    #周末去哪玩 into a real #原神 chip."""
     waited = 0.0
     while waited < timeout:
         time.sleep(0.5); waited += 0.5
         r = ev("(()=>{const b=[...document.querySelectorAll('.tippy-box')].filter(x=>x.offsetParent).pop();"
-               "if(!b)return'NOBOX';"
-               "return JSON.stringify({n:b.querySelectorAll('.item').length,t:b.innerText.slice(0,6)})})()")
-        try:
-            d = json.loads(r)
-        except Exception:
-            continue
-        if d['n'] > 0:
-            return d['n'], waited
-    return 0, waited
+               "if(!b)return'NO_ITEM';"
+               "const ex=[...b.querySelectorAll('.item')].find(i=>i.innerText.split('\\n')[0].trim()==='#%s');"
+               "if(!ex)return'NO_ITEM';"
+               "document.querySelectorAll('[data-sgp-topic]').forEach(x=>x.removeAttribute('data-sgp-topic'));"
+               "ex.setAttribute('data-sgp-topic','1');return 'EXACT'})()" % tag)
+        if r == 'EXACT':
+            return True
+    return False
 
 def commit(tag):
-    mk = ev("(()=>{const it=[...document.querySelectorAll('.tippy-box .item')];"
-            "const ex=it.find(i=>i.innerText.split('\\n')[0].trim()==='#%s');"
-            "const p=ex||it[0];if(!p)return'NO_ITEM';"
-            "document.querySelectorAll('[data-sgp-topic]').forEach(x=>x.removeAttribute('data-sgp-topic'));"
-            "p.setAttribute('data-sgp-topic','1');"
-            "return (ex?'EXACT ':'FIRST ')+p.innerText.split('\\n')[0]})()" % tag)
-    if mk == 'NO_ITEM':
-        return False
+    if not pick_exact(tag):
+        return False                       # then sweep the typed ' #tag' text (below)
     click('[data-sgp-topic="1"]')          # /click — a real mouse is swallowed by tippy
     for _ in range(10):
         time.sleep(0.4)
@@ -330,12 +360,18 @@ Rules for this step:
 - **`/click`, not `/clickAt`.** `/clickAt` lands on the right row (the proxy
   echoes back `#新加坡活动2142.7万浏览`), the row highlights, the dropdown stays
   open, and no chip is created. `/click` converts first time.
-- **Match the exact row.** The list is prefix-ranked, so `#新加坡亲子` sits above
-  `#新加坡亲子游`; take `item.innerText.split('\n')[0] === '#' + tag` and fall back
-  to row 0 only when there is no exact hit. Rows read `#新加坡\n71.9亿浏览`.
-- **Poll, don't sleep.** The dropdown's own states are `加载中` → rows, or
-  `无结果`. A fixed sleep either wastes 6s per tag or fires early; polling for
-  `.item > 0` with a ~15s ceiling handles both.
+- **Match the exact row, and only the exact row.** The list is prefix-ranked,
+  so `#新加坡亲子` sits above `#新加坡亲子游`; take
+  `item.innerText.split('\n')[0] === '#' + tag`. **No fallback to row 0**: when
+  the exact row never appears, sweep the typed text and report the tag as
+  failed. Rows read `#新加坡\n71.9亿浏览`.
+- **Poll for the exact row, not for "any rows".** The dropdown's own states are
+  `加载中` → rows, or `无结果`, and the previous query's rows linger briefly. A
+  fixed sleep either wastes 6s per tag or fires early; polling for the exact
+  row with a ~20s ceiling handles all three.
+- **A dropdown that keeps closing means someone else is in the tab.** Every tag
+  failing `NO_ITEM` in a row, while a one-off probe shows the rows fine, was the
+  user clicking in the same tab (2026-09-30). Stop and wait for them.
 - **Scope to the VISIBLE `.tippy-box`.** A stale hidden box keeps its nodes.
 - **XHS appends its own trailing space** after each committed chip, so the next
   tag's leading `' #'` is all the separation needed — don't add another space.
@@ -446,6 +482,26 @@ const dd = [...document.querySelectorAll('.d-dropdown')]
 The same trap applies to "is the dropdown still open?" — counting `.option-item`
 proves nothing either way.
 
+### When the search answers from the wrong country
+
+Some sessions the POI search is geo-shifted: `Esplanade` returns
+`弦海 The Esplanade 香港…` instead of `Esplanade Mall 8 Raffles Ave., Singapore`,
+and `新加坡` returns `新加坡鸡饭 北京…` plus the three Yunnan counties but **no
+country row**, in all 51 results. It is not the machine's egress (SG on
+2026-09-30), and it flipped between one post and the next in one session.
+
+- **The picker toggles on every click.** Read `.address-card-select
+  .d-select-input-filter.show` before clicking the row; clicking an open picker
+  closes it and the next query types into nothing.
+- **Close, reopen, retry a couple of times.** Blur, click the page body, then
+  `/clickAt` the row and query again; the SG context came back that way once.
+- **Then hand it to the human.** Ask them to pick 新加坡 in that tab, and do not
+  run any automation on the tab until they say they are done (see "Never drive
+  a tab the human is using" in SKILL.md). Their pick shows up as
+  `.address-card-select .d-select-content` = `新加坡`; carry on from there.
+- **Never type into the filter input after a pick.** A diagnostic query run
+  after the location was set cleared it back to empty (2026-09-30).
+
 ### Pick the exact match, not the first row
 
 Searching `新加坡` returns POIs whose *names* merely contain the string
@@ -543,9 +599,17 @@ Real clicks on the panel move the state:
 1. **Open** with `/clickAt` directly on `.d-datepicker-wrapper` — no proxy div
    needed. A second click toggles it shut, so check `.d-datepicker-calendar`
    before clicking rather than clicking blind.
-2. **Day.** Check the calendar's header contains `{year}年` and `{month}月` and
-   abort if not — the grid shows trailing days of both neighbouring months, so
-   9/8 and 10/8 both read `"8"`. Then take the cell by class, not by offset
+2. **Month first, then day.** The calendar opens on the CURRENT month, so a
+   slot in the next month needs navigating. The header `.d-datepicker-header`
+   reads exactly `{year}年 {month}月` (e.g. `2026年 10月`); compare the whole
+   string — `includes('1月')` is also true for 10月, 11月 and 12月. Its
+   `.d-clickable` children are, in order, «, ‹, year, month, ›, » — so index
+   **4** is next month. JS `.click()` it until the header matches, then pick
+   the day. **If the header never matches, stop: do not click the hour or
+   minute.** On 2026-09-30 a script that aborted the day on a wrong month still
+   clicked 18:00, and the form armed for TODAY 18:00 — minutes from committing.
+   The grid also shows trailing days of both neighbouring months, so 9/8 and
+   10/8 both read `"8"`. Then take the cell by class, not by offset
    arithmetic: **every unselectable cell carries `disabled`**, so
    `.d-datepicker-cell:not(.disabled)` whose text equals the day is unambiguous.
    The 42-cell grid has exactly 15 enabled cells — **today through +14 days**.
@@ -565,7 +629,8 @@ Real clicks on the panel move the state:
 // day
 (() => {
   const c = document.querySelector('.d-datepicker-calendar');
-  if (!(c.innerText.includes('2026年') && c.innerText.includes('9月'))) return 'WRONGMONTH';
+  const h = document.querySelector('.d-datepicker-header').innerText.replace(/\s+/g, ' ').trim();
+  if (h !== '2026年 9月') return 'WRONGMONTH:' + h;   // navigate with .d-clickable[4] first
   const p = [...c.querySelectorAll('.d-datepicker-cell')]
               .filter(e => !e.classList.contains('disabled') && e.textContent.trim() === '15')[0];
   if (!p) return 'NOCELL';          // outside the 14-day window, or wrong month
@@ -751,16 +816,20 @@ Card structure:
   `"定时发布\n2026-09-15 08:00"`. Assert on both the marker's presence and the
   expected `{date} {HH:MM}`.
 - A **scheduled** card has three `.note-card__action-btn` spans (the last is
-  `--del`, the middle is the pencil). An **already-published** card has five. So
-  "the pencil is the middle of three" only holds for scheduled cards — never
-  index blind; check the count first.
+  `--del`, the middle is the pencil). An **already-published** card has five;
+  its pencil is the one whose `svg path` matches a scheduled card's middle
+  button (index 3 on 2026-10-01 — match by icon, never by index alone). Check
+  the count first. Never delete a published note — edit it (SKILL.md "Editing a
+  published note").
 - `保存成功` proves nothing: it fires for a plain draft too.
 
 ### Fixing a wrongly-armed timer
 
 The pencil opens `/publish/update?id=…` carrying every image, chip and setting
 intact. The datetime flow above applies unchanged; the publish bar there has a
-single button, at `cx`, and success redirects to `/publish/editSuccess`.
+single button, at `cx` (`is-save-draft="false"`), and success redirects to
+`/publish/editSuccess`. Images there cannot be replaced in place — see SKILL.md
+"Editing a published note" for the delete/re-upload order.
 
 ## Drafts, if you ever need one
 
@@ -786,6 +855,6 @@ schedules rather than drafts, so this is background only.
   public). 允许合拍 and 允许正文复制 arrive on by default.
 - With 5+ managed tabs open, `/eval` starts returning HTTP 400 mid-loop and the
   CDP connection can drop (`/health` shows `connected:false`; re-run
-  `web-access`'s `check-deps.mjs`). Wrap calls in a retry, close each post's tab
-  once committed, and make the tag loop resumable by reading the chips already
+  `web-access`'s `check-deps.mjs`). Wrap calls in a retry, `/close` each post's tab
+  (only tabs this skill opened) once its 笔记管理 check passes, and make the tag loop resumable by reading the chips already
   present.

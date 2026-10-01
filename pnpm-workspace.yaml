@@ -73,10 +73,19 @@ overrides:
   # entry; the patched range keeps moving inside the 4.3.x line.
   js-yaml: "^4.3.2"
   nanoid: "^3.3.18"
-  "undici@7": "^7.29.0"
+  # FLOORS RAISED 2026-10-01 (2026-10 wave; CI high gate failed on PR #68, run
+  # 36805601005). Same trap as above — every entry existed and fixed nothing:
+  # - brace-expansion GHSA-6j4f-fj2g-mc7p (<1.1.19, >=4 <5.0.10) and
+  #   GHSA-qhr7-859c-m2p7 (<1.1.20, >=4 <5.0.11): 1.1.18 → 1.1.20, 5.0.9 → 5.0.11.
+  # - undici GHSA-rfgv-xxqx-mfg5 (>=6.7.0 <6.28.1, >=7.0.0 <7.29.1) and
+  #   GHSA-w293-vg96-wgc3 (>=7.24.1 <7.29.1): 7.29.0 → 7.29.1, and a NEW
+  #   "undici@6" entry (the tree resolved 6.27.0) — scoped per major for the
+  #   same reason as "undici@7": 5.x consumers must not be force-jumped.
+  "undici@7": "^7.29.1"
+  "undici@6": "^6.28.1"
   ip-address: "^10.3.1"
-  "brace-expansion@1": "^1.1.18"
-  "brace-expansion@5": "^5.0.9"
+  "brace-expansion@1": "^1.1.20"
+  "brace-expansion@5": "^5.0.11"
   # 2026-09 advisory wave — override rather than allow-list, same reasoning as
   # every entry above: an actual fix beats an ignore, and 4.28.7 is a
   # same-minor patch bump so no consumer is force-jumped.
@@ -123,3 +132,12 @@ auditConfig:
     - "GHSA-vmh5-mc38-953g" # undici
     - "GHSA-vrm6-8vpv-qv8q" # undici
     - "GHSA-vxpw-j846-p89q" # undici
+minimumReleaseAgeExclude:
+  - '@cloudflare/workerd-darwin-64@1.20260930.2'
+  - '@cloudflare/workerd-darwin-arm64@1.20260930.2'
+  - '@cloudflare/workerd-linux-64@1.20260930.2'
+  - '@cloudflare/workerd-linux-arm64@1.20260930.2'
+  - '@cloudflare/workerd-windows-64@1.20260930.2'
+  - miniflare@5.20260930.0-alpha
+  - workerd@1.20260930.2
+  - wrangler@4.145.0

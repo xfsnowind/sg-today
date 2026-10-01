@@ -10,10 +10,10 @@
 // caps). Both would have shipped as instructions.
 //
 // Anything printed as a measurement in these files belongs here:
-//   .agents/skills/sg-today/_shared/single-image-templates.md
+//   .agents/skills/sg-today/legacy/_shared/single-image-templates.md
 //       § "Text width, slide writing, and the shared helpers"
-//   .agents/skills/sg-today/_shared/social-post-self-audit.md  Axis A / Axis B / Axis C
-//   .agents/skills/sg-today/sg-today-{rednote,instagram,weekly-batch}/SKILL.md
+//   .agents/skills/sg-today/legacy/_shared/social-post-self-audit.md  Axis A / Axis B / Axis C
+//   .agents/skills/sg-today/legacy/sg-today-{rednote,instagram,weekly-batch}-fixed/SKILL.md
 //   docs/deployment-and-ops.md  § 3 (same figures, restated for the ops reader)
 //
 // Run: pnpm social:verify-docs
@@ -21,10 +21,10 @@
 // On a machine where fontconfig cannot resolve the reference stacks (a bare
 // Linux container), the raster figures are not comparable and the run reports
 // SKIPPED rather than failing — the same gate the unit tests use.
-import { measureTextExact, fitFontSizeExact, calibrateFamily } from "../src/social/text-metrics.js";
-import { rasterInkWidth, familyResolvesInRaster } from "../src/social/glyph-raster.js";
-import { visualLen, schedulePxFor } from "../src/social/render-kit.js";
-import { FONT_ZH, FONT_ZH_SERIF } from "../src/social/layouts/types.js";
+import { measureTextExact, fitFontSizeExact, calibrateFamily } from "../../text-metrics.js";
+import { rasterInkWidth, familyResolvesInRaster } from "../../glyph-raster.js";
+import { visualLen, schedulePxFor } from "../../render-kit.js";
+import { FONT_ZH, FONT_ZH_SERIF } from "../../layouts/types.js";
 
 const GEORGIA = "Georgia, serif";
 const HIRAGINO = '"Hiragino Sans GB", sans-serif';

@@ -1,6 +1,6 @@
 // The two-layer catalog, as two layers of code.
 //
-// `_shared/single-image-templates.md` is explicit that a slide is `P0n × S0m`
+// `legacy/_shared/single-image-templates.md` is explicit that a slide is `P0n × S0m`
 // — "two independent layers that you combine, not pick one of". One real week
 // used **69 distinct combinations across 199 slides, drawn from 15 photo
 // treatments and 14 style examples**. Writing a file per combination needs 69

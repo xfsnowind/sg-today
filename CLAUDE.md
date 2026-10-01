@@ -49,6 +49,8 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 #   /sg-today-rednote weekend essentials
 #   /sg-today-instagram family
 # See docs/deployment-and-ops.md §3. Do NOT call `pnpm generate:social`.
+# Default = direct design (model writes HTML slides, social:render-html gates them).
+# The P×S code-library pipeline is kept as /sg-today-{rednote,instagram,weekly-batch}-fixed.
 ```
 
 **Pre-commit gate:** `/sg-today-precommit-checks` runs tsc + lint + unit + Playwright and reports a green/red summary.
@@ -60,7 +62,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - `apps/scraper` — TypeScript scrapers (tsx), one file per source in `src/sources/`
 - `apps/scraper/src/lib/` — Shared utilities: date parsing, rule engine, validation, categorization, DeepSeek
 - `apps/scraper/src/lib/handlers/` — Source-specific edge case handlers
-- `apps/scraper/src/social/` — Social post generator (sharp + @napi-rs/canvas + Claude API)
+- `apps/scraper/src/social/` — Social post generator (direct design: model-written HTML rendered by `social:render-html`; P×S SVG library in `src/social/legacy/`)
 - `apps/web/e2e/` — Playwright E2E specs
 - `packages/types` — Shared types: `Event`, `Venue`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `DateFormatRule`, `DeepSeekResponse`
 - `packages/supabase-client` — `getEvents()` dual-path query (see `docs/web-architecture.md`)
@@ -131,4 +133,4 @@ Full list incl. DeepSeek tuning and migration escape hatches: `docs/data-pipelin
 
 ## Test coverage
 
-3,800+ unit tests. Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web `lib/` 100%. E2E: 55 Playwright tests across 16 specs (desktop/mobile split via `testMatch`/`testIgnore`). Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.
+4,170+ scraper unit tests (258 files). Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web `lib/` 100%. E2E: 55 Playwright tests across 16 specs (desktop/mobile split via `testMatch`/`testIgnore`). Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.

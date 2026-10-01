@@ -1,6 +1,7 @@
 # Caption limits — one table, mechanically enforced
 
-Source of truth for caption length/shape across all four platforms. The numbers
+Source of truth for caption length/shape across the platforms we write
+(rednote, instagram, facebook; Threads was dropped on 2026-10-01). The numbers
 here are the same ones in `apps/scraper/src/social/caption-lint.ts`; if you change
 one, change both (a test pins the platform list so a new platform can't silently
 skip linting).
@@ -20,7 +21,6 @@ is asked to police itself against.
 | Platform | Limit | What breaks |
 | --- | --- | --- |
 | Instagram | 2200 chars, 30 hashtags | Refuses to publish past either |
-| Threads | **500 chars PER POST** | Past 500 it silently sets `aria-disabled` on "Add to thread", so the publish skill cannot chain reply variants |
 | Xiaohongshu | title 20 chars | Title truncates in-feed |
 
 **Editorial** (ours, for a consistent voice) — everything else below.
@@ -31,7 +31,7 @@ is asked to police itself against.
 | --- | --- | --- | --- | --- |
 | `instagram` | `## Caption` | **150–500** | ≤ 30 (aim ≤ 20) | — |
 | `rednote` | `## 正文` | **600–800** | ≤ 10 | `## 标题` first line **≤ 20 chars, strict**; `#SGToday` **forbidden** |
-| `threads` | `## Threads post` | section 80–2600; **each post ≤ 500** (main and every `Variant N` independently) | none (Threads convention) | — |
+| `threads` | *retired 2026-10-01* | still linted (each post ≤ 500) only so the historical `threads/` files pass — write no new ones | — | — |
 | `facebook` | `## Page post` | 200–2500 | none | hook (first line) **60–80 chars**; `## Group post` section required |
 
 Notes on the traps behind specific numbers:
@@ -53,10 +53,6 @@ Notes on the traps behind specific numbers:
   difference by dropping bilingual title duplication and using compact times
   (`周四 下午4:00` → `周四16:00`), not by dropping the venue — on RN the venue is
   often the hook.
-- **Threads caps PER POST, not per section.** `## Threads post` holds the main
-  post *plus* its chained variants, so the section total is only a loose sanity
-  band (80–2600); what matters is that the main post and **each** `Variant N`
-  independently clear 500.
 - **RedNote title is the FIRST LINE only.** Emoji count toward the 20 — a title
   like `📚 带娃打卡图书馆！8月第3周12场亲子活动全整理` is 26 and truncates.
 - **`#SGToday` on RedNote wastes one of only 10 tag slots** — it has no search

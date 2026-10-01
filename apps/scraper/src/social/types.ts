@@ -243,6 +243,12 @@ export interface PostOutput {
     style_example?: string;
     /** Legacy `LAYOUTS` key; null on the bespoke P×S path. */
     layout?: string | null;
+    /**
+     * The one template thumbnail (`P07-full-bleed-text`, `S05-mega-letter-frame`…)
+     * a direct-design slide was composed from — `_shared/direct-design.md`. Set
+     * instead of `photo_treatment` / `style_example`, which are the -fixed path's.
+     */
+    template?: string;
     palette_preset?: string;
     palette_brand?: string;
   }>;

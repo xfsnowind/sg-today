@@ -116,7 +116,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 | Reddit | 技术群体、外籍人士 | r/singapore 非常活跃；"边做边分享" 的风格很受欢迎 | **P1** |
 | Instagram | 年轻本地人、游客 | 视觉优先；活动发现天然适合图片展示 | P2 |
 | Facebook | 30-55 岁本地用户、家长群、外籍社区群 | 触达家长画像最强的渠道；新加坡 Facebook 群组（如 "Singapore Mums"、"Expats in Singapore"）至今仍能产生可量化的引流；现有 Open Graph 体系已可直接复用 | P2 |
-| Threads | 已在 Instagram 上的年轻本地人、外籍人士 | Instagram 的低成本文字陪伴渠道（同 Meta 账号、原生支持转发）；用作 "今晚有什么活动" 的对话式信息流；可在 Meta 生态内做类 Reddit 风格的评论触达 | P3 |
+| ~~Threads~~ | — | **2026-10-01 起停用** — 不再生成，也不再发布 | — |
 
 ### 事件选择 — 跨平台共享评分规则
 
@@ -141,7 +141,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 - `image_url` 是高清可用（不能是 `null`、不能是占位图）。
 - `is_sold_out=false` 且 `status='active'`。
-- 仅未来活动 + 提前量缓冲（发布时刻 + 12 小时）。详见 `_shared/social-post-self-audit.md` Pre-flight #4。
+- 仅未来活动 + 提前量缓冲（发布时刻 + 12 小时）。详见 `legacy/_shared/social-post-self-audit.md` Pre-flight #4。
 - 主题集群上限：单个主活动类型（reading / 语言学习 / 寺庙 / 手作 / 食物市集 / tour / 演唱会）在 8 个 slot 里最多占 2 个。
 
 偏好决定**怎么排序**；底线决定**谁有资格**。
@@ -190,14 +190,35 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 | 日期 | 时间 (SGT) | 内容 |
 |------|-----------|------|
 | 周一 | 12:00 PM | 本周活动预览 |
+| 周二 | 12:00 PM | 科技活动 (Tech) |
 | 周三 | 12:00 PM | 亲子/家庭活动 |
+| 周四 | 12:00 PM | 演出现场（Live Music —— 演唱会 / 派对 / 音乐节） |
 | 周五 | 11:00 AM | 周末活动攻略 — **最佳发布时段** |
 | 周日 | 6:00 PM | 下周值得期待 |
 
-> 排期变更史：2026-07-25 删去周六「免费活动合集」（周五晚的「周末活动攻略」已覆盖周末）；周一「本周活动预览」曾在同次精简中删去，2026-07-26 恢复。
+> 没有周六时段 —— 周五晚的「周末活动攻略」已覆盖周末。排期变更史：2026-07-25 删去周六「免费活动合集」；周一「本周活动预览」曾在同次精简中删去，2026-07-26 恢复。
+
+> **`tech` 有意比其他主题短。** 它是唯一只筛一个窄分类的主题，实测每周可用
+> 活动约 5–14 个，而「全分类」主题是 12 个。它的 slide 下限是 6
+> （`apps/scraper/src/social/types.ts` 的 `eventFloor`）；用泛泛的数字技能
+> 工作坊凑数，代价比帖子短一点更大。
+
+> **`live-music` 没有自己的分类。** 它筛 `music` 分类，并靠 `scoreEvent` 里的
+> +2 关键词加分（festival / concert / party / live / gig / tour / night）把真正的
+> 演出排到社区乐队活动之上，`valueBias: "value"` 让售票的大牌演出压过泛泛的免费活动。
+> 由于 `music` 分类有意涵盖各类演出，该主题还会额外剔除 detail API `primary_genre`
+> 属于 `NON_MUSIC_SISTIC_GENRES` 的 SISTIC 活动（`apps/scraper/src/social/live-music.ts`，
+> 由 `social:select` / `social:phase-a` 中的 `liveMusicPool` 执行）—— 例如归为
+> "Family Entertainment" 的恐龙秀。
+
+> **上表是小红书的排期。** Instagram 在同样的日子发布，但**时间不同** ——
+> 周一 08:00、周二 08:00、周三 08:00、周四 08:00、周五 17:30、周日 17:30 SGT。
+> 有意分成两套：受众不同，而周五 11:00 AM 是小红书实测的最佳时段，不该为了
+> 统一而覆盖。Instagram 时间以 `workers/ig-publisher/src/slots.ts` 为准（自动
+> 发布器直接读取它）—— 在那里保持同步，而不是在这里。
 
 **发布格式最佳实践：**
-- **封面图：** 明亮、简洁，叠加中文标题。使用 Canva 模板。
+- **封面图：** 明亮、简洁，叠加中文标题。由 `/sg-today-rednote` 中的模型以 HTML 设计（不用 Canva）。
   - 尺寸：1080×1440px（3:4 比例，小红书信息流最佳）
   - 包含活动照片 + 标题文字 + 表情符号
   - 避免纯文字封面 — 点击率低
@@ -207,13 +228,13 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
   - 个人点评或推荐
   - CTA："收藏这篇笔记，周末就靠它了！"
 - **图片：** 每篇6-9张。混合活动照片 + 信息图 + sgtoday.sg 截图
-- **标签：** 每篇15-20个（小红书允许最多20个）
+- **标签：** 每篇最多 10 个，不用 `#SGToday` —— 这个标签在小红书中文索引里搜索量为 0，把名额留给 `#新加坡{垂类}` 标签。品牌露出靠图片水印 + 简介链接，而不是标签。
 
 **标签策略：**
 
 | 类别 | 标签 |
 |------|------|
-| 核心 | #新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略 #SGToday |
+| 核心 | #新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略 |
 | 活动 | #新加坡活动 #新加坡周末 #新加坡展览 #新加坡演唱会 |
 | 免费 | #免费活动 #新加坡免费 #薅羊毛新加坡 #省钱攻略 |
 | 亲子 | #新加坡亲子 #新加坡遛娃 #亲子活动 #新加坡带娃 |
@@ -238,11 +259,10 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 - 粉丝增长速度（目标：前3个月 +200/月）
 
 **发布工作流：**
-1. 每周一上午：使用 sgtoday.sg 活动数据批量制作本周5篇帖子
-2. 用 Canva 设计封面图（保持模板一致）
-3. 通过小红书创作者中心网页版发布（草稿 → 审核 → 发布）
-4. URL：https://creator.xiaohongshu.com/publish/publish
-5. 发布后：分享到微信朋友圈获取初始互动
+1. 周五晚–周日：`/sg-today-weekly-batch` 生成下一周的 6 个主题（小红书轮播 + IG reel + FB 文案），每个主题写入各自的发布日目录
+2. 人工审核每张 slide、每个 reel 和每篇文案
+3. `/sg-today-social-publish` 用小红书自带的「定时发布」把每篇帖子定到对应时段（创作者中心：https://creator.xiaohongshu.com/publish/publish）；`/sg-today-ig-schedule` 把 IG reel 排进自动发布队列；FB 手动发布
+4. 发布后：分享到微信朋友圈获取初始互动
 
 ### Reddit 计划
 
@@ -264,7 +284,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 - **内容支柱：** "Today's Pick" 限时动态、"Free This Weekend" Reels、"This Week in SG" 轮播图、"Hidden Gem" 帖子
 - **标签：** #SGToday #SingaporeEvents #ThingsToDoSG #SGWeekend #SGFree
 - **UGC：** 鼓励用户使用 #SGToday 标签，转发用户内容
-- **跨平台：** 复用小红书内容（翻译为英文，调整为 1080×1080 或 9:16 Reels 格式）
+- **跨平台：** 与小红书相同的主题，英文版 —— reel 优先（1080×1920 的 `reel/` 帧 + `reel-{date}.mp4`）；不做 1080×1080 轮播
 
 ### Facebook 计划
 
@@ -280,38 +300,19 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
   - **社区群：** Telok Blangah Mums、Tampines Families 等（长尾、互动高）
 - **格式：** 原生 FB 链接帖 — 第一段是 hook（折叠线之上仅可见 60-80 字符），由 OG 预览卡承担视觉。避免用 `bit.ly` 等短链 — 会被降权。
 - **UTM：** `?utm_source=facebook&utm_medium={page|group}&utm_campaign={post_theme}`
-- **内容复用：** Instagram 轮播图（1080×1080）正好可裁剪为 Facebook 链接分享缩略图。**无需新增素材管线** — Facebook 直接复用 Instagram 的图片集。
+- **内容复用：** Facebook 复用 Instagram 的 reel —— 同一套 `reel/` 帧（1080×1920）和 `reel-{date}.mp4`。**无需新增素材管线。**
 - **指标：** 群组帖子触达（每条可见）、GA4 引流会话（`source=facebook`）、主页帖子保存/评论数。不要追主页粉丝数 — 在 FB 上属于虚荣指标。
 - **风险：** FB 群组对自我推广有严格规则。先提供价值（精选周末活动列表本身**就是**价值），不要写 "来看我的网站"。每群每周最多发一条有用的清单。
 
 ### Threads 计划
 
-- **账号：** `@sgtoday.sg`（自动与 Instagram 账号绑定 — 同一 Meta 登录）
-- **为什么 P3 而非 P2：** Threads 以对话驱动，而非发现驱动。它是 Instagram 的便宜**陪伴账号**（同名一键转发即可发布），不是主要获客渠道。定位是 "你本来要发到 r/singapore 评论区的那条内容，但发布在 Threads"。
-- **内容风格：**
-  - 实时 "今晚新加坡有什么活动" 一句话（Threads 算法青睐自发性、对话式文字）
-  - 在别人的 "things to do" 帖子下回复，附一条具体活动建议 + 链接
-  - 投票：本周五 "去 Esplanade 看免费户外爵士乐 vs 去夜间野生动物园 — 你选哪个？"
-- **节奏：** 每周 3-5 条，机会主义式发布。多数应来自 Instagram 评论/标题文案后转发 — **不要单独维护一份内容日历**。
-- **跨发开关：** 在 Instagram 发 Reels/帖子时，若标题文案能独立成立则勾选 "分享到 Threads"。图片重的轮播帖跳过转发（在 Threads 上读起来很平）。
-- **回复式分发：** Threads 算法会把你对大账号的回复推给你的关注者。当 TimeOut SG、Visit Singapore、外籍创作者发活动相关内容时去回复 — 既提供价值又获得曝光。
-- **UTM：** `?utm_source=threads&utm_medium=post`
-- **指标：** Threads 带来的主页访问、GA4 引流会话。不把粉丝数作为目标 — 单帖互动率才是真信号。
-- **风险：** 写本文时 Threads 还没有原生定时器 — 需要手动发。在 Meta 开放 API 之前不要做自动化；低质自动帖的代价大于收益。
+2026-10-01 起停用 — 每周批量不再生成 Threads 文案，也不再在 Threads 发布。旧的 `threads/` 文案目录作为历史保留。
 
 ### 自动化内容生成（每周热点分析）
 
-利用抓取的活动数据自动生成每周社交媒体内容。每周一早上，系统分析本周活动数据，识别热门分类、热门场馆和亮点事件。
+利用抓取的活动数据生成每周社交媒体内容：每篇帖子的选题会对时间窗内的活动排序，挖出热门分类、热门场馆和亮点事件。
 
-**流程：**
-
-1. **数据提取** — 从 Supabase 查询本周活动，按分类/场馆/日期分组
-2. **热点分析** — 按活动数量增长排名分类；识别亮点事件（新场馆、高票价演出、免费活动周末）；检测时间模式（"本周六5个免费活动"、"3个新展览开幕"）
-3. **内容生成** — 使用 Claude API 生成：
-   - **Instagram（英文）：** 每周5张带文字图片帖。格式：活动照片背景 + 粗体英文标题 + 日期/场馆副标题。尺寸：1080×1080（信息流）或 1080×1920（动态/Reels）
-   - **小红书（中文）：** 每周5篇图文。格式：活动照片 + 中文标题 + 表情符号。尺寸：1080×1440（3:4）。正文300-500字含活动详情、个人推荐、CTA
-4. **图片生成** — 使用 Canva API 或 sharp/canvas 库将活动图片与文字叠加，使用品牌字体（Outfit）和橙色（#FF6B35）强调色
-5. **审核队列** — 生成内容保存为草稿（JSON + 图片文件），人工审核后发布
+**流程：** 见 `docs/deployment-and-ops.md` §3（skill、选题、direct-design 渲染、闸门、审计、输出）。
 
 **热点输出示例：**
 
@@ -322,7 +323,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 | 3个新艺术展 | "3 New Art Exhibitions Opening This Week" | "本周新开3个艺术展！免费入场的也有 🖼️" |
 | 花园活动激增 | "Gardens by the Bay Has 5 Events This Week" | "滨海湾花园本周5个活动 有免费的！🌿" |
 
-**排期：** 内容周一 6AM SGT 生成 → 10AM 前人工审核 → 通过平台 API 自动发布（Instagram Graph API、小红书创作者中心）
+**排期：** 周五–周日通过 `/sg-today-weekly-batch` 生成 → 人工审核 → `/sg-today-social-publish`（小红书定时发布）和 `/sg-today-ig-schedule`（Instagram Graph API worker）；FB 手动发布
 
 ---
 
@@ -560,7 +561,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | **P2** | Instagram 账号 + 内容节奏 | 营销 | 🔲 计划中 | 品牌建设 |
 | **P2** | Facebook 主页 + 家长 / 外籍社区群分发 | 营销 | 🔲 计划中 | 触达家庭画像；复用 Instagram 素材 |
 | **P2** | 邮件 Newsletter 搭建 | 营销 | 🔲 计划中 | 用户留存渠道 |
-| **P3** | Threads 陪伴账号（从 IG 转发） | 营销 | 🔲 未来 | Instagram 的低成本文字陪伴；对话式触达 |
+| ~~**P3**~~ | ~~Threads 陪伴账号~~ | 营销 | ❌ 2026-10-01 停用 | — |
 | **P2** | 联盟链接集成（Eventbrite） | 技术 | 🔲 计划中 | 早期收入 |
 | **P2** | Cloudflare analytics / GA4 配置 | 技术 | 🔲 计划中 | 流量 + 转化追踪 |
 | **P3** | 小红书内容运营 | 营销 | 🔲 未来 | 覆盖华人游客/本地华人 |

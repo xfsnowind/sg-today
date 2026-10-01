@@ -24,7 +24,7 @@ E2E frontend tests are **not** part of this skill — run `/sg-today-e2e-audit` 
 
 This skill audits **event data quality** in Supabase (date / time / price / category / occurrences vs source URLs). It does **not** audit social-post images.
 
-If you came here looking to audit a rendered social-post carousel for **text edge-clipping, photo cropping, font-size, layout collisions, or palette discipline**, the right reference is `.agents/skills/sg-today/_shared/social-post-self-audit.md` (the 6-axis post-render checklist used by `sg-today-instagram` and `sg-today-rednote`). That checklist's Axis A ("Font size & legibility") includes the **mandatory text-overflow / clipping check** — every text row (title, sub-line, schedule, venue, bullets, CTA) must be measured before render AND visually verified after rasterising by reading the PNG back via the `Read` tool. Always read every rendered PNG back and confirm no row's leading/trailing glyph is half-visible at the canvas edge.
+If you came here looking to audit a rendered social post for **text edge-clipping, photo cropping, font-size, layout collisions, or wrong facts**: the default direct-design pipeline (`/sg-today-rednote`, `/sg-today-instagram`, `/sg-today-weekly-batch`, since 2026-09-30) is audited by the independent `sg-today-slide-auditor` agent plus the `social:render-html` and `social:image-lint` gates. The legacy 6-axis checklist `.agents/skills/sg-today/legacy/_shared/social-post-self-audit.md` now serves only the `-fixed` (P×S) skills.
 
 ## Guardrails — avoid known false-positive families
 
@@ -181,6 +181,7 @@ Subagents MUST follow them to keep the report signal high:
 | sports | Running, yoga, fitness, martial arts, tai chi, esports |
 | family | Kids events, storytelling, playground, toddler activities |
 | workshops | Workshops, seminars, conferences, craft sessions, courses |
+| tech | Tech talks and meetups, hackathons, AI/ML, coding, data, cybersecurity, robotics |
 | free | `is_free=true` OR both `price_min` and `price_max` are null |
 | others | Fallback — no specific category fits |
 
@@ -372,7 +373,7 @@ For larger audits (>1500 events) at the 10-agent cap, push further on host-disti
 
 Per-source price extraction already lives in `apps/scraper/scripts/audit-prices.ts`. Tell agents to read that file and call into its helpers (`extractEventbrite`, `extractSistic`, `extractNatGallery`, `extractNparks`, `extractMeetup`, `extractGenericFromHtml`, `findJsonLdOffers`, etc.) rather than re-implementing the logic. Per-source HTML/API patterns are already encoded there.
 
-For SISTIC: prefer the detail API for date/time (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}` → parse `event_date_notes` for EXPLICIT/RECURRING/GROUPED schedules) AND for price (the API response includes `tickets[].price`). The static HTML reader from `audit-prices.ts` will return UNKNOWN for SISTIC — accept that for price unless you wire in headless rendering.
+For SISTIC: prefer the detail API for date/time (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}` → parse `event_date_notes` for EXPLICIT/RECURRING/GROUPED schedules) AND for price (its `ticket_pricing` names every tier). The scraper's price comes from the listing API's `min_price` / `max_price`, with `price_min` raised past wheelchair-only tiers via `ticket_pricing` (`publicPriceFloor`, `src/lib/handlers/sistic-price.ts`, since `ea21d1c4`) — so compare against the cheapest public tier, not the cheapest tier overall. The static HTML reader from `audit-prices.ts` will return UNKNOWN for SISTIC — accept that for price unless you wire in headless rendering.
 
 For OnePA: detail-page inline JSON (`"minPrice":N,"maxPrice":N`) is the trustworthy price signal — the list API returns 0 for everything. The on-event scraper already lifts this; verify the same path.
 
@@ -646,9 +647,16 @@ makes that drift impossible by construction.
   `ticket_availability.minimum_ticket_price` / `maximum_ticket_price`. HTML JSON-LD
   fallback if the API key is missing or the call fails.
 - **Meetup** — `extractMeetup()`: JSON-LD offers first, then `feeSettings` inline JSON.
-- **SISTIC** — for price, use the detail API's `tickets[].price` (the static HTML reader
-  in `extractSistic()` does NOT see the SPA-rendered prices and will return UNKNOWN —
-  expected). Take min/max across all tickets.
+- **SISTIC** — the static HTML reader in `extractSistic()` does NOT see the
+  SPA-rendered prices and will return UNKNOWN — expected. The scraper's price
+  comes from the listing API's `min_price` / `max_price` (`/api/events`), and
+  since `ea21d1c4` `price_min` is raised past wheelchair-only tiers using the
+  detail API's `ticket_pricing` (`publicPriceFloor`,
+  `src/lib/handlers/sistic-price.ts`; raise-only, within `[min, max]`). So the
+  expected `price_min` is the cheapest **public** tier, not the minimum across
+  all tiers — under a min-of-all-tiers rule the correct dino2026 `52` (public
+  floor S$52 over "Wheelchair : S$38") would be flagged wrong. Expected
+  `price_max` is the listing `max_price`.
 - **OnePA** — fetch source_url and look for inline `"minPrice":N,"maxPrice":N` JSON.
   This is the canonical price; the list API returns 0 for everything. Static HTML
   often returns UNKNOWN — accept that classification when the inline JSON is absent.
@@ -1001,7 +1009,8 @@ per-request `sleep 5` and applied uniformly by the retry agent.
    WebFetch, fetch the detail API
    (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}`)
    and parse `event_date_notes` for date/time + the EXPLICIT/RECURRING/GROUPED
-   session list for occurrences + `tickets[].price` for price.
+   session list for occurrences + `ticket_pricing` for price (cheapest public
+   tier — wheelchair-only tiers excluded, see the SISTIC price rule above).
 3. **No date on page** — re-fetch and look for `<script type="application/ld+json">`,
    `<meta property="og:*">`, `<time datetime="...">`, any `subEvent[]` array.
 4. **Eventbrite "Multiple dates"** — check `raw_date_text` in DB OR call
@@ -1082,7 +1091,7 @@ CDP run: "部分站点对浏览器自动化操作检测严格，存在账号封�
 | ----- | ---------------- | --- |
 | meetup price (Cloudflare-blocked) | ✅ huge win | CDP gets full JSON-LD; `is_free=true` + no `$` body text → `price_correct` (absence-of-price = free) |
 | meetup datetime (Cloudflare-blocked) | ✅ huge win | JSON-LD `startDate`/`endDate` present once Cloudflare resolves |
-| sistic price on SPA-only pages | ✅ partial | Hydrated DOM has `S$X — S$Y` body text; extract min/max |
+| sistic price on SPA-only pages | ✅ partial | Hydrated DOM has `S$X — S$Y` body text; extract min/max — but the displayed low end may be a wheelchair-only tier, which the scraper deliberately skips (`publicPriceFloor`); check `ticket_pricing` before calling `price_wrong` |
 | sistic datetime on "Daily" attractions | ❌ skip | Page itself says "Daily" with no concrete next session — genuinely unverifiable |
 | natgallery placeholder JSON-LD ranges | ❌ skip | Source itself emits `endDate: 3000-…` placeholder — CDP sees the same |
 | visitsg social/ticketing URLs (instagram, ticketmaster, livenation, facebook) | ❌ skip | These pages are non-event UIs; CDP can't synthesize a date |

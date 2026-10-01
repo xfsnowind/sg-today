@@ -1,6 +1,6 @@
 ---
 name: sg-today-ig-schedule
-description: Confirm which already-reviewed Instagram reels are ready, build next week's publish timetable, and hand it to the Cloudflare `sgtoday-ig-publisher` worker so each reel auto-posts at its slot via the Instagram Graph API. Use this AFTER /sg-today-weekly-batch has generated the week's posts and you have watched the reels yourself — phrases like "schedule next week's IG posts", "queue the reels", "set up the publish timer", "排下周的 IG 发布", "push the schedule to Cloudflare", "auto-post the reels". Also use it to inspect or cancel an existing schedule ("what's queued?", "cancel Friday's post"). This skill only touches INSTAGRAM; RedNote goes through /sg-today-social-publish, while FB/Threads are posted by hand. It does NOT generate posts and does NOT re-render reels.
+description: Confirm which already-reviewed Instagram reels are ready, build next week's publish timetable, and hand it to the Cloudflare `sgtoday-ig-publisher` worker so each reel auto-posts at its slot via the Instagram Graph API. Use this AFTER /sg-today-weekly-batch has generated the week's posts and you have watched the reels yourself — phrases like "schedule next week's IG posts", "queue the reels", "set up the publish timer", "排下周的 IG 发布", "push the schedule to Cloudflare", "auto-post the reels". Also use it to inspect or cancel an existing schedule ("what's queued?", "cancel Friday's post"). This skill only touches INSTAGRAM; RedNote goes through /sg-today-social-publish, while Facebook is posted by hand. It does NOT generate posts and does NOT re-render reels.
 ---
 
 # SG Today — Instagram publish scheduling
@@ -8,16 +8,16 @@ description: Confirm which already-reviewed Instagram reels are ready, build nex
 Hands a reviewed week of reels to the `sgtoday-ig-publisher` Cloudflare Worker,
 which posts each one at its slot through the Instagram Graph API.
 
-## ⚠️  This is the one skill that publishes without a human present
+## ⚠️  This publishes without a human present
 
-`sg-today-social-publish` deliberately stops at a draft and never clicks Share.
-This skill is the exception, by the owner's decision (2026-08-26): the human gate
-moves **earlier** rather than disappearing. You watch the reels, then hand them
-over. Once scheduled, they go out unattended.
+By the owner's decision (2026-08-26) the human gate moves **earlier** rather than
+disappearing: you watch the reels, then hand them over, and once scheduled they
+go out unattended. `/sg-today-social-publish` works the same way for RedNote —
+it arms XHS's own 定时发布 timer rather than stopping at a draft.
 
 That changes what your job is here. You are the last person who sees these reels
 before they are public, so the confirmation step below is not paperwork — it is
-the review. A mistake you wave through will be on the account at 09:00 on a
+the review. A mistake you wave through will be on the account at 08:00 on a
 Monday with nobody watching.
 
 Two consequences worth internalising:
@@ -172,6 +172,26 @@ curl -sS -X POST "$WORKER_URL/cancel" -H "Authorization: Bearer $SCHEDULE_TOKEN"
 
 To change a time, re-schedule the same `id` — no need to cancel first.
 
+### Replacing a scheduled reel
+
+When a reel changes after it was queued:
+
+1. **Re-render** the frames via `/sg-today-instagram` (`social:render-html`),
+   then compose with `pnpm --filter @sg-today/scraper social:reel`. Watch the
+   new mp4.
+2. **Push to R2** with `pnpm --filter @sg-today/scraper social:r2-push -- --date
+   {date} --platform instagram --theme {theme}`. The same key overwrites, but
+   push never deletes — if the frame count shrank, delete the
+   `{date}/instagram/{theme}/` prefix first (see `/sg-today-social-sync`
+   "Replacing a post").
+3. **Verify the CDN serves the new file**: the md5 of
+   `https://cdn.sgtoday.sg/{date}/instagram/{theme}/reel-{date}.mp4` must match
+   the local file's. A cached old copy is what Meta would fetch.
+4. **Re-schedule the SAME `id`** with `publishAtFor`'s slot and the current
+   caption — the queue stores its own caption copy, so this is also how a
+   caption edit reaches the worker. Confirm `total` in the response is
+   unchanged (a higher `total` means a new id was added, not replaced).
+
 `pnpm ig:queue` reads `/status` and prints slot (SGT) / post / attempts, pulling
 warnings to the top: a pending post past its slot, pending posts with no alarm
 armed, dry-run mode, and a token near expiry. Captions are omitted by default —
@@ -257,9 +277,9 @@ deploy with `--var PUBLISH_ENABLED:1`, then confirm `publishEnabled: true` in
 ## What this skill does not do
 
 - **Generate posts** → `/sg-today-weekly-batch`
-- **Upload to R2** → `pnpm social:r2-push`
-- **Other platforms** → `/sg-today-social-publish` (RedNote only; FB / Threads are manual copy-paste from their generated `caption.md`)
-- **Re-render a reel** → `pnpm social:reel`
+- **Upload to R2** → `pnpm --filter @sg-today/scraper social:r2-push` (`/sg-today-social-sync`)
+- **Other platforms** → `/sg-today-social-publish` (RedNote only; Facebook is manual copy-paste from its generated `caption.md`)
+- **Re-render a reel** → re-render the frames via `/sg-today-instagram` (`social:render-html`), then `pnpm --filter @sg-today/scraper social:reel`
 
 Instagram-only is a licence constraint, not a scope choice: the reel's audio bed
 comes from the Meta Sound Collection, which may only ship in content published to

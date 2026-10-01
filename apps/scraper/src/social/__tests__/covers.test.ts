@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { COVERS, renderCover, pickCoverTemplate, type CoverData } from "../ps/covers.js";
-import { PS_STACKS } from "../ps/index.js";
+import { PS_STACKS } from "../legacy/ps/index.js";
 import { calibrateFamily } from "../text-metrics.js";
 import { lintSlide } from "../slide-lint.js";
 import { parsePlacement } from "../placement.js";
@@ -53,9 +53,12 @@ const EN: Partial<CoverData> = {
   ],
 };
 
+// Calibrating every PS_STACKS family takes ~2.4s alone but passed the 10s
+// default hook timeout under the full parallel suite (2026-09-30, twice in a
+// row). Same ceiling ps.test.ts has used for the identical hook since 56fd60fa.
 beforeAll(async () => {
   for (const s of PS_STACKS) await calibrateFamily(s.family, { weight: s.weight });
-});
+}, 180_000);
 
 const images = (svg: string): number => (svg.match(/<image /g) ?? []).length;
 

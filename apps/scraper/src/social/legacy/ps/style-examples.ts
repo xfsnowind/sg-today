@@ -27,16 +27,16 @@ import {
   metaRows,
   urlFill,
   wrapByWidth,
-} from "./type-helpers.js";
+} from "../../ps/type-helpers.js";
 import {
   FONT_ZH,
   FONT_ZH_BRUSH,
   FONT_ZH_DISPLAY,
   FONT_ZH_ROUND,
   FONT_ZH_SERIF,
-} from "../layouts/types.js";
-import { HERO_TITLE_MIN_PX, SCHEDULE_MIN_PX, schedulePxFor } from "../render-kit.js";
-import type { SlideData, Slots, StyleExample } from "./contract.js";
+} from "../../layouts/types.js";
+import { HERO_TITLE_MIN_PX, SCHEDULE_MIN_PX, schedulePxFor } from "../../render-kit.js";
+import type { SlideData, Slots, StyleExample } from "../../ps/contract.js";
 
 const T = (
   opts: {

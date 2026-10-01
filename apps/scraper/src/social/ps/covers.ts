@@ -1,7 +1,7 @@
 // Layer 3 — the cover templates `C02–C07`, as code.
 //
 // A cover is not a `P × S` slide: it teases the whole carousel at once, so it
-// has its own decision space (`_shared/single-image-templates.md` § "Layer 3 —
+// has its own decision space (`legacy/_shared/single-image-templates.md` § "Layer 3 —
 // Cover Templates"). Until now each post's cover was a one-shot script an
 // agent wrote from that catalog — six geometries, re-derived twelve times a
 // week. The geometry is the reusable half and lives here; what varies — which

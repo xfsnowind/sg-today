@@ -16,6 +16,19 @@ describe("RENDER_RUN_RE", () => {
     }
   });
 
+  // The direct-design pipeline renders through social:render-html. The
+  // 2026-09-30/10-01 runs (24 + 39 renders by the designer agents) all counted
+  // as zero until this matched it too.
+  it("counts a render through the HTML renderer, however it is invoked", () => {
+    for (const cmd of [
+      "pnpm --filter @sg-today/scraper social:render-html -- output/social/x/rednote/family",
+      "pnpm social:render-html -- output/social/x/instagram/family --only 08",
+      "pnpm tsx scripts/social-render-html.ts output/social/x/rednote/family",
+    ]) {
+      expect(RENDER_RUN_RE.test(cmd), cmd).toBe(true);
+    }
+  });
+
   it("still counts the legacy per-post render drivers", () => {
     expect(RENDER_RUN_RE.test("pnpm tsx scripts/_render-2026-09-06-rednote-next-week.mjs")).toBe(
       true,

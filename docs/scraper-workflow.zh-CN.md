@@ -1260,7 +1260,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
 | **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/?expand=ticket_availability` | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
-| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `tickets[].price`（cap `MAX_DETAIL_FETCHES=350`、`MAX_PAGES=11`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | API `tickets[].price` | 当 extractDateTime AND parseDateField 都漏时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
+| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
 | **onepa** | API-first 多会话 | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail 页内联 JSON 拿 `"minPrice":N,"maxPrice":N` + sessions 数组（覆盖 `start_time`）（cap `MAX_DETAIL_FETCHES=500`） | `item.startDate` + `item.sessionTime` | Detail 页内联 JSON（list API 永远返回 0） | 通过 per-run `needsAutoFix` Set 内联跑 `applyDateAutoFix`；条目在每个 detail 页恢复分支（sessions / 显式日期 / 工作日范围 / "Date & Time:" 散文）里被删除。多日 DeepSeek fallback cap 10/run，答案 memoize 到 `deepseek_date_cache`。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50` | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文 | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
@@ -1330,6 +1330,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
   occurrence 写失败不会拖死整批。
+- **最低价跳过仅限轮椅的票档。** listing 的 `min_price` 是**所有**
+  票档的最小值，包括只卖给轮椅用户的无障碍票档 —— dino2026 的
+  listing 给出 38（即 `Wheelchair : S$38` 票档），而公众最低价是
+  S$52，网站于是印出 "from $38"。`publicPriceFloor`
+  （`src/lib/handlers/sistic-price.ts`）从 detail 的 `ticket_pricing`
+  中排除这些票档后重新取最低价。只升不降：仅当 API 最低价**正是**
+  受限票档的价格时才替换 `price_min`，绝不调低、绝不超过
+  `price_max`；其他情况（或本轮没有拿到 detail 的事件）保留 listing
+  的数值。
 - **上限：** `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`、batch=5
   并发 detail 抓取。`PAGE_SIZE=30` 是 API 自身上限 ——
   `limit=50` 与 `limit=100` 都返回空 body。**两个上限都会自我
@@ -1598,52 +1607,21 @@ cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
 
 ### 4.4 社交媒体海报生成器（相关但独立）
 
-- **必须通过 skill** —— 单主题一次性贴用
-  `/sg-today-rednote`（中文）或 `/sg-today-instagram`（英文）；
-  整周 cadence 用 `/sg-today-weekly-batch`（一次跑 4 主题 × 4 平台）。
-  三者都编排 P×S 定制 SVG pipeline（每张 slide 是一个独立 SVG，
-  从 `_shared/single-image-templates.md` 选 Photo Treatment × Style Example）。
-- **`/sg-today-weekly-batch` 架构** —— 三阶段：
-  **Phase A** 主线程串行事件选择（8 个 job：4 主题 ×
-  {rednote, instagram}，每个 job 用自己的 publish_date 写 placeholder
-  post.json，让下一主题的 `loadRecentSelectedUrls` 扫描时看到 source_url
-  并应用 −5 score penalty）；**Phase B** 8 个 sub-agent 并行
-  （每个 `theme × platform` 一个，独立完成渲染 slides + 写 caption +
-  finalize post.json）；**Phase C** 主线程写 4 FB + 4 Threads caption
-  （复用 IG 图片集）。每个主题写到自己的发布日目录，匹配
-  `docs/marketing/strategy/overview.md` §2 cadence
-  （week-preview→周一、family→周三、weekend-essentials→周五、
-  next-week→周日；周六 weekend-guide 已于 2026-07-25 从排期删去 ——
-  周五晚的 weekend-essentials 已覆盖周末；week-preview 曾短暂删去，
-  2026-07-26 恢复）—— 不是 4 主题都塞到同一天。
-  停在「草稿就绪」（不推 R2、不发布）。
-- **跨主题事件去重** —— `loadRecentSelectedUrls`
-  （`apps/scraper/src/social/query.ts`）扫描
-  `output/social/{date}/{platform}/*/post.json`，7 天滚动窗口
-  （release date + 之前 6 天，平台间隔离）。`queryEvents` 把得到的
-  `Set<source_url>` 作为 `dedupUrls` 传给 `scoreEvent`，命中即 **−5 score
-  penalty**（软退让，强 marquee 仍能胜出）。这是 weekly-batch 4 主题
-  之间不会再选到同一 marquee 的机制 —— 周三 family 看到周一
-  week-preview，周五 weekend-essentials 看到周一+周三，周日
-  next-week 看到周一+周三+周五，而周一 week-preview 看到
-  上一周的周五+周日帖子。
-- **不要使用 `pnpm generate:social`。** 底层的
-  `apps/scraper/src/social/generate.ts` 会回退到已废弃的
-  `LAYOUTS` 模板路径，产出同模板 carousel。
-  脚本 + LAYOUTS 模块仅保留作历史参考。
-- **输出：** `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`
-  （cover.jpg、event-*.jpg、post.json、caption.md —— 2026-06-03 起改用 JPG，
-  q=85 progressive mozjpeg；R2 同步同时支持遗留 .png）。weekly-batch
-  下 `publish_date` 每主题不同（4 个日期 × 4 个平台 = 单次跑 16 个目录）。
-- **依赖：** `sharp`（图像合成）、`@napi-rs/canvas`（文本）。
-  Caption 由 skill 手写，不调 Claude API。
+- **必须通过 skill** —— `/sg-today-rednote`、`/sg-today-instagram`、
+  `/sg-today-weekly-batch`。2026-09-30 起它们走 **direct design**
+  （模型把每张 slide 写成 HTML，由 `social:render-html` 渲染并把关）。
+  P×S 代码库 pipeline 作为 `-fixed` skill 保留在
+  `.agents/skills/sg-today/legacy/`。永远不要调用
+  `pnpm generate:social`。
+- **完整细节**（主题、weekly-batch 各阶段、跨帖去重、输出目录结构、
+  reel、R2 同步）：`docs/deployment-and-ops.md` §3。
 - **不写 DB。** 纯读端。
 
 ### 4.5 相关文档
 
-- `CLAUDE.md` → "Architecture" / "Code Conventions" /
-  "Date/Time Extraction (Self-Healing System)" /
-  "Local audit (shadow Supabase)"
+- `CLAUDE.md` → "Architecture in one page" / "Code Conventions"
+- `docs/data-pipeline.md` §2 —— 日期/时间提取（自愈系统）
+- `docs/deployment-and-ops.md` §2 —— 本地审计（shadow Supabase）
 - `docs/data-quality-rules.md` —— 判定定义
 - `docs/legal-compliance-audit.md` —— 单源 ToS / robots.txt 状态
   （Reddit 当前按本审计禁用）

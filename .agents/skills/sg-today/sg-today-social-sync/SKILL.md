@@ -1,21 +1,21 @@
 ---
 name: sg-today-social-sync
-description: Sync generated SG Today social-post assets (JPG/PNG slides & covers, reel-{date}.mp4, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish (RedNote) or /sg-today-ig-schedule (Instagram, automated); FB / Threads are posted by hand.
+description: Sync generated SG Today social-post assets (JPG/PNG slides & covers, reel-{date}.mp4, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish (RedNote) or /sg-today-ig-schedule (Instagram, automated); Facebook is posted by hand.
 ---
 
 # SG Today — Social Asset Sync (R2)
 
 Moves generated slide/cover images (`.jpg` / `.jpeg` / `.png`), the composed
-Instagram/Facebook `reel-{date}.mp4`, and `post.json` metadata between the local
-working tree and the Cloudflare R2 bucket `$R2_BUCKET` (typically
-`sgtoday-social-posts`). Hand-written `caption.md` stays in git; binary assets
-live in R2. The walk is recursive, so the IG **`reel/` subfolder**
+Instagram/Facebook `reel-{date}.mp4`, and the JSON metadata between the local
+working tree and the Cloudflare R2 bucket named by `R2_BUCKET` in `.env`
+(code default `sgtoday-social`, `scripts/social-r2-shared.ts`). Hand-written
+`caption.md` stays in git; binary assets live in R2. The walk is recursive, so the IG **`reel/` subfolder**
 (`reel/00-cover.jpg`, `reel/01.jpg` …) is synced along with everything else.
 
 **Per-platform asset shapes** (what a whole-day push moves):
-- **rednote/{theme}/** — `cover.jpg`, `event-1.jpg` … `event-N.jpg`, `post.json` (1080×1440 carousel).
+- **rednote/{theme}/** — `cover.jpg`, `event-*.jpg`, `post.json` (1080×1440 carousel), plus the direct-design working files `selection.json`, `_facts.json`, `_render.json`, `_persist.json` and `raw/*.jpg`.
 - **instagram/{theme}/** — `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg`, `reel-{date}.mp4` (legacy runs: `reel.mp4`; the walk matches any `.mp4`), `post.json` (reel-first, 1080×1920). No top-level `cover.jpg`/`event-*.jpg`.
-- **facebook/{theme}/**, **threads/{theme}/** — `caption.md` only (git-tracked; reuse IG's reel assets at publish time), so nothing here is pushed to R2.
+- **facebook/{theme}/** — `caption.md` only (git-tracked; reuses IG's reel assets at publish time), so nothing here is pushed to R2. Older dates also carry **threads/{theme}/** captions (dropped 2026-10-01), same rule.
 
 ## Why this skill exists
 
@@ -39,7 +39,7 @@ Trigger on phrases like:
 Do NOT trigger on:
 
 - "Generate the rednote slides" / "render the IG reel" → `/sg-today-rednote`, `/sg-today-instagram`
-- "Publish to RedNote" → `/sg-today-social-publish` (FB / Threads: manual)
+- "Publish to RedNote" → `/sg-today-social-publish` (Facebook: manual)
 - "Schedule / publish the IG reels" → `/sg-today-ig-schedule` (IG is automated; it needs assets on R2 FIRST, because Meta fetches the video from a public URL)
 - "Edit the caption" → that's a manual `.md` edit; this skill never touches `caption.md`
 
@@ -60,8 +60,14 @@ pnpm --filter @sg-today/scraper social:r2-push -- --date <YYYY-MM-DD> [--platfor
 Walks `apps/scraper/output/social/<date>/[<platform>/[<theme>/]]` (recursively,
 so the IG `reel/` subfolder is included) and uploads every `*.jpg` / `*.jpeg` /
 `*.png` / `*.mp4` / `*.json` to `r2://<bucket>/<date>/<platform>/<theme>/...`
-using the same relative path as the R2 key. `caption.md` and other extensions
-are skipped. (MIME map lives in `apps/scraper/scripts/social-r2-shared.ts`.)
+using the same relative path as the R2 key. That includes `selection.json`,
+`_facts.json`, `_render.json`, `_persist.json` and `raw/*.jpg`, not just the
+slides. `caption.md` and other extensions are skipped — notably the
+direct-design `slides/*.html` and `base.css`. (MIME map lives in
+`apps/scraper/scripts/social-r2-shared.ts`.)
+
+**Push never deletes.** A file removed locally stays on R2; see "Replacing a
+post".
 
 **Flags:**
 
@@ -151,12 +157,28 @@ The push/pull scripts require four env vars in `.env` at the project root:
 R2_ACCOUNT_ID=<32-char hex from R2 endpoint URL>
 R2_ACCESS_KEY_ID=<from "Manage R2 API Tokens" → S3 credentials>
 R2_SECRET_ACCESS_KEY=<from same screen>
-R2_BUCKET=sgtoday-social-posts
+R2_BUCKET=<bucket name; code default sgtoday-social>
 ```
 
 If any are missing, the script throws on first invocation with a list of the
 missing keys. Direct the user to Cloudflare Dashboard → R2 → Manage API
 Tokens to mint them.
+
+### Replacing a post
+
+Because push only uploads, a post that LOST a file leaves an orphan on R2 —
+e.g. the 2026-10-02 RN post went from 17 events to 16, and the old 17th slide
+would stay on R2 and come back on the next pull. To replace a post:
+
+1. Delete the `{date}/{platform}/{theme}/` prefix on R2 first.
+2. Then push that scope as normal.
+
+There is no committed delete tool. Write a one-off script (scratchpad, not the
+repo) that imports `createR2Client` and `R2_BUCKET` from
+`apps/scraper/scripts/social-r2-shared.ts`, lists the prefix with
+`ListObjectsV2Command`, and removes it with `DeleteObjectsCommand`. **List the
+keys for the user and get a yes before deleting** — scope the prefix to the one
+theme, never a whole date.
 
 ## Reporting
 
@@ -184,16 +206,22 @@ those verbatim, then add the summary line.
 
 ## Tracked vs synced
 
-Only `caption.md` and directory placeholders are tracked in git; the binary
-assets (`*.jpg` / `*.png` / `*.mp4`) and the generated `post.json` are
-gitignored and live in R2. This includes the whole IG `reel/` subfolder and the
-composed `reel-{date}.mp4`. If a contributor has these in their working tree, `git
-status` will not flag them — they stay on disk and sync via this skill.
+Only `caption.md`, `**/*.md` and `**/*.mjs` under `output/social/` (campaign
+READMEs and render scripts) are tracked in git, plus directories; everything
+else is gitignored. The binary assets (`*.jpg` / `*.png` / `*.mp4`) and the
+JSON files live in R2 — including the whole IG `reel/` subfolder and the
+composed `reel-{date}.mp4`. If a contributor has these in their working tree,
+`git status` will not flag them — they stay on disk and sync via this skill.
+
+**`slides/*.html` and `base.css` are in neither.** They are gitignored and not
+pushed, so they exist only on the machine that rendered the post. A re-render
+on another machine starts from the designer, not from these files.
 
 ## Related skills
 
 | Skill                                      | Relationship                                                                                            |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | `/sg-today-rednote`, `/sg-today-instagram` | Upstream — produce the assets this skill syncs. Common pattern: run them, then this skill to push.      |
+| `/sg-today-weekly-batch`                   | Upstream — produces a whole week's assets but does NOT sync; push afterwards with this skill.           |
 | `/sg-today-social-publish`                 | Downstream — reads the local file tree. If the tree is empty, pull first via this skill.                |
 | `/sg-today-precommit-checks`               | Adjacent — does not interact, but a typical pre-publish sequence is: pull → precommit-checks → publish. |

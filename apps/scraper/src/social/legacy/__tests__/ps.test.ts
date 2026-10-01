@@ -11,9 +11,9 @@ import {
   type SlideData,
 } from "../ps/index.js";
 import { bodyBlock } from "../ps/style-examples.js";
-import { calibrateFamily } from "../text-metrics.js";
-import { lintSlide } from "../slide-lint.js";
-import { parsePlacement } from "../placement.js";
+import { calibrateFamily } from "../../text-metrics.js";
+import { lintSlide } from "../../slide-lint.js";
+import { parsePlacement } from "../../placement.js";
 
 const PALETTE = { paper: "#f3ece1", ink: "#241c10", brand: "#a8642a", accent: "#8c3b1f" };
 const photo = (w: number, h: number): SlideData["photo"] => ({
@@ -48,7 +48,7 @@ beforeAll(async () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // The point of the two-layer split.
 //
-// `_shared/single-image-templates.md` models a slide as `P0n × S0m` — "two
+// `legacy/_shared/single-image-templates.md` models a slide as `P0n × S0m` — "two
 // independent layers that you combine, not pick one of". One real week drew 69
 // distinct combinations across 199 slides using 15 treatments and 14 styles. A
 // file per combination needs 69 of them (224 for the full catalog); a function

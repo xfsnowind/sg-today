@@ -4,17 +4,20 @@
 // Frame source, in priority order (see generateReel):
 //   1. `reel/` subfolder of bespoke, native-1080×1920 slides — used verbatim
 //      (numeric sort). This is the CANONICAL path: the sg-today-instagram skill
-//      renders the reel's frames directly at reel size (same bespoke P×S design
-//      language as the carousel, re-laid-out to fill the vertical frame) into
-//      `reel/`, and the reel is composed from them. See Step 2.G in the skill.
+//      has the designer write `slides/00-cover.html`, `slides/01.html` … and
+//      `social:render-html` renders them into `reel/00-cover.jpg`,
+//      `reel/01.jpg` …, and the reel is composed from them. See "Step 5 —
+//      Compose the reel" in the skill (Step 2.G in the -fixed P×S skill).
 //   2. Fallback (headless / legacy): pad each already-finished 4:5 carousel
 //      slide (`cover.jpg` / `event-*.jpg`) onto a 1080×1920 canvas with
 //      edge-sampled colour bars. Used only when a run has finished carousel
 //      slides but no `reel/` set. This leaves colour bands top/bottom, so it is
 //      a last resort — prefer rendering `reel/` slides via the skill.
 //
-// SILENT BY DESIGN: trending audio drives Reel reach and must be added in the
-// platform app at publish time. The MP4 is the visual track only.
+// AUDIO: for instagram/facebook the reel mixes in a royalty-free audio bed
+// (`./reel-audio.ts`, tracks under `assets/audio/`). `--silent` (opts.silent)
+// skips it, and rednote reels stay silent. Trending audio can still be layered
+// in the platform app at publish time.
 
 import { writeFile, mkdir, rm, readdir } from "node:fs/promises";
 import { existsSync, renameSync, rmSync } from "node:fs";

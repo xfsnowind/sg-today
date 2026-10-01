@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { PS_STACKS, STYLES, renderPS, type SlideData } from "../ps/index.js";
-import { calibrateFamily } from "../text-metrics.js";
-import { parsePlacement, type PlacedElement } from "../placement.js";
+import { calibrateFamily } from "../../text-metrics.js";
+import { parsePlacement, type PlacedElement } from "../../placement.js";
 
 // Two independent audits of a regenerated week reached the same finding on
 // layer 2: "every style catalog entry collapses to one generic skeleton" —
@@ -31,9 +31,12 @@ function slide(over: Partial<SlideData> = {}): SlideData {
   };
 }
 
+// Calibrating every PS_STACKS family takes ~2.4s alone but passed the 10s
+// default hook timeout under the full parallel suite (2026-09-30, twice in a
+// row). Same ceiling ps.test.ts has used for the identical hook since 56fd60fa.
 beforeAll(async () => {
   for (const s of PS_STACKS) await calibrateFamily(s.family, { weight: s.weight });
-});
+}, 180_000);
 
 async function texts(svg: string): Promise<PlacedElement[]> {
   return (await parsePlacement(svg)).elements.filter((e) => e.kind === "text");

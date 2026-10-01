@@ -47,7 +47,7 @@
     "typescript": "^5",
     "vercel": "54.20.1",
     "vitest": "^2",
-    "wrangler": "^4.80.0"
+    "wrangler": "^4.145.0"
   },
   "browserslist": [
     "Chrome >= 100",
