@@ -12,4 +12,5 @@
  * appear in real transcripts, and deliberately NOT `social:reel` or
  * `social:image-lint`, which render nothing.
  */
-export const RENDER_RUN_RE = /(?:tsx\s+\S*scripts\/(?:_render|social-render-ps)|social:render-ps)/;
+export const RENDER_RUN_RE =
+  /(?:tsx\s+\S*scripts\/(?:_render|social-render-(?:ps|html))|social:render-(?:ps|html))/;
