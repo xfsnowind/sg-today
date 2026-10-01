@@ -116,7 +116,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 | Reddit | 技术群体、外籍人士 | r/singapore 非常活跃；"边做边分享" 的风格很受欢迎 | **P1** |
 | Instagram | 年轻本地人、游客 | 视觉优先；活动发现天然适合图片展示 | P2 |
 | Facebook | 30-55 岁本地用户、家长群、外籍社区群 | 触达家长画像最强的渠道；新加坡 Facebook 群组（如 "Singapore Mums"、"Expats in Singapore"）至今仍能产生可量化的引流；现有 Open Graph 体系已可直接复用 | P2 |
-| Threads | 已在 Instagram 上的年轻本地人、外籍人士 | Instagram 的低成本文字陪伴渠道（同 Meta 账号、原生支持转发）；用作 "今晚有什么活动" 的对话式信息流；可在 Meta 生态内做类 Reddit 风格的评论触达 | P3 |
+| ~~Threads~~ | — | **2026-10-01 起停用** — 不再生成，也不再发布 | — |
 
 ### 事件选择 — 跨平台共享评分规则
 
@@ -259,9 +259,9 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 - 粉丝增长速度（目标：前3个月 +200/月）
 
 **发布工作流：**
-1. 周五晚–周日：`/sg-today-weekly-batch` 生成下一周的 6 个主题（小红书轮播 + IG reel + FB/Threads 文案），每个主题写入各自的发布日目录
+1. 周五晚–周日：`/sg-today-weekly-batch` 生成下一周的 6 个主题（小红书轮播 + IG reel + FB 文案），每个主题写入各自的发布日目录
 2. 人工审核每张 slide、每个 reel 和每篇文案
-3. `/sg-today-social-publish` 用小红书自带的「定时发布」把每篇帖子定到对应时段（创作者中心：https://creator.xiaohongshu.com/publish/publish）；`/sg-today-ig-schedule` 把 IG reel 排进自动发布队列；FB / Threads 手动发布
+3. `/sg-today-social-publish` 用小红书自带的「定时发布」把每篇帖子定到对应时段（创作者中心：https://creator.xiaohongshu.com/publish/publish）；`/sg-today-ig-schedule` 把 IG reel 排进自动发布队列；FB 手动发布
 4. 发布后：分享到微信朋友圈获取初始互动
 
 ### Reddit 计划
@@ -306,18 +306,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 
 ### Threads 计划
 
-- **账号：** `@sgtoday.sg`（自动与 Instagram 账号绑定 — 同一 Meta 登录）
-- **为什么 P3 而非 P2：** Threads 以对话驱动，而非发现驱动。它是 Instagram 的便宜**陪伴账号**（同名一键转发即可发布），不是主要获客渠道。定位是 "你本来要发到 r/singapore 评论区的那条内容，但发布在 Threads"。
-- **内容风格：**
-  - 实时 "今晚新加坡有什么活动" 一句话（Threads 算法青睐自发性、对话式文字）
-  - 在别人的 "things to do" 帖子下回复，附一条具体活动建议 + 链接
-  - 投票：本周五 "去 Esplanade 看免费户外爵士乐 vs 去夜间野生动物园 — 你选哪个？"
-- **节奏：** 每周 3-5 条，机会主义式发布。多数应来自 Instagram 评论/标题文案后转发 — **不要单独维护一份内容日历**。
-- **跨发开关：** 在 Instagram 发 Reels/帖子时，若标题文案能独立成立则勾选 "分享到 Threads"。图片重的轮播帖跳过转发（在 Threads 上读起来很平）。
-- **回复式分发：** Threads 算法会把你对大账号的回复推给你的关注者。当 TimeOut SG、Visit Singapore、外籍创作者发活动相关内容时去回复 — 既提供价值又获得曝光。
-- **UTM：** `?utm_source=threads&utm_medium=post`
-- **指标：** Threads 带来的主页访问、GA4 引流会话。不把粉丝数作为目标 — 单帖互动率才是真信号。
-- **风险：** 写本文时 Threads 还没有原生定时器 — 需要手动发。在 Meta 开放 API 之前不要做自动化；低质自动帖的代价大于收益。
+2026-10-01 起停用 — 每周批量不再生成 Threads 文案，也不再在 Threads 发布。旧的 `threads/` 文案目录作为历史保留。
 
 ### 自动化内容生成（每周热点分析）
 
@@ -334,7 +323,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 | 3个新艺术展 | "3 New Art Exhibitions Opening This Week" | "本周新开3个艺术展！免费入场的也有 🖼️" |
 | 花园活动激增 | "Gardens by the Bay Has 5 Events This Week" | "滨海湾花园本周5个活动 有免费的！🌿" |
 
-**排期：** 周五–周日通过 `/sg-today-weekly-batch` 生成 → 人工审核 → `/sg-today-social-publish`（小红书定时发布）和 `/sg-today-ig-schedule`（Instagram Graph API worker）；FB / Threads 手动发布
+**排期：** 周五–周日通过 `/sg-today-weekly-batch` 生成 → 人工审核 → `/sg-today-social-publish`（小红书定时发布）和 `/sg-today-ig-schedule`（Instagram Graph API worker）；FB 手动发布
 
 ---
 
@@ -572,7 +561,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | **P2** | Instagram 账号 + 内容节奏 | 营销 | 🔲 计划中 | 品牌建设 |
 | **P2** | Facebook 主页 + 家长 / 外籍社区群分发 | 营销 | 🔲 计划中 | 触达家庭画像；复用 Instagram 素材 |
 | **P2** | 邮件 Newsletter 搭建 | 营销 | 🔲 计划中 | 用户留存渠道 |
-| **P3** | Threads 陪伴账号（从 IG 转发） | 营销 | 🔲 未来 | Instagram 的低成本文字陪伴；对话式触达 |
+| ~~**P3**~~ | ~~Threads 陪伴账号~~ | 营销 | ❌ 2026-10-01 停用 | — |
 | **P2** | 联盟链接集成（Eventbrite） | 技术 | 🔲 计划中 | 早期收入 |
 | **P2** | Cloudflare analytics / GA4 配置 | 技术 | 🔲 计划中 | 流量 + 转化追踪 |
 | **P3** | 小红书内容运营 | 营销 | 🔲 未来 | 覆盖华人游客/本地华人 |

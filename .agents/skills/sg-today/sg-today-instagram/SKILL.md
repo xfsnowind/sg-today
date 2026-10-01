@@ -1,6 +1,6 @@
 ---
 name: sg-today-instagram
-description: Generate one Instagram/Facebook vertical Reel for SG Today — selects events from Supabase, then the model designs every 1080×1920 frame itself as HTML (one template thumbnail per event as the composition reference), renders them with `social:render-html` into `reel/`, composes reel-{date}.mp4 with its audio bed, writes the English IG caption plus the Facebook and Threads companion captions, and runs an independent audit + fix loop. Use for "make the IG reel", "instagram family post", "generate this week's reel", or any single-theme Instagram/Facebook/Threads post. For the whole week use /sg-today-weekly-batch. The P×S code-library pipeline is /sg-today-instagram-fixed.
+description: Generate one Instagram/Facebook vertical Reel for SG Today — selects events from Supabase, then the model designs every 1080×1920 frame itself as HTML (one template thumbnail per event as the composition reference), renders them with `social:render-html` into `reel/`, composes reel-{date}.mp4 with its audio bed, writes the English IG caption plus the Facebook companion caption, and runs an independent audit + fix loop. Use for "make the IG reel", "instagram family post", "generate this week's reel", or any single-theme Instagram/Facebook post. For the whole week use /sg-today-weekly-batch. The P×S code-library pipeline is /sg-today-instagram-fixed.
 model: claude-opus-5-5
 effort: medium
 ---
@@ -8,12 +8,12 @@ effort: medium
 # SG Today — Instagram / Facebook Reel (direct design)
 
 One post = `reel/00-cover.jpg` + one 1080×1920 frame per event, composed into
-`reel-{date}.mp4`, plus `caption.md` for Instagram, Facebook and Threads (FB and
-Threads reuse this reel and its frames). **The model designs every frame.** The
-contract is `../_shared/direct-design.md` — read it before Step 3.
+`reel-{date}.mp4`, plus `caption.md` for Instagram and Facebook (FB reuses this
+reel and its frames; Threads was dropped on 2026-10-01). **The model designs every
+frame.** The contract is `../_shared/direct-design.md` — read it before Step 3.
 
 Output: `apps/scraper/output/social/{date}/instagram/{theme}/` (and
-`facebook/{theme}/`, `threads/{theme}/` for their captions). `{date}` is the PUBLISH
+`facebook/{theme}/` for its caption). `{date}` is the PUBLISH
 date.
 
 ## Themes and counts
@@ -109,12 +109,6 @@ Budgets are hard (`../_shared/caption-limits.md`, `social:caption-lint` backstop
   `https://sgtoday.sg/events/{filter}?utm_source=facebook&utm_medium=page&utm_campaign={theme}`,
   an engagement prompt; then `## Group post` with `**Body (Group post):**` — a softer
   "quick share" rewrite (groups enforce no-spam), `utm_medium=group`.
-- **Threads** `../../threads/{theme}/caption.md`: `## Threads post` with
-  `**Main thread:**` (conversational, not marketing, **≤ 500 chars**, link
-  `sgtoday.sg/events/{filter}?utm_source=threads&utm_medium=post`), then
-  `**Reply-bait variants:**` and 2–4 `**Variant A (curiosity):**` /
-  `**Variant B (practical):**` blocks — letters are the convention, and every
-  Variant A/B/… is capped at **500 chars independently**. No hashtags.
 
 Headings are parsed downstream — use them verbatim.
 

@@ -1,6 +1,6 @@
 ---
 name: sg-today-social-sync
-description: Sync generated SG Today social-post assets (JPG/PNG slides & covers, reel-{date}.mp4, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish (RedNote) or /sg-today-ig-schedule (Instagram, automated); FB / Threads are posted by hand.
+description: Sync generated SG Today social-post assets (JPG/PNG slides & covers, reel-{date}.mp4, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish (RedNote) or /sg-today-ig-schedule (Instagram, automated); Facebook is posted by hand.
 ---
 
 # SG Today — Social Asset Sync (R2)
@@ -15,7 +15,7 @@ working tree and the Cloudflare R2 bucket named by `R2_BUCKET` in `.env`
 **Per-platform asset shapes** (what a whole-day push moves):
 - **rednote/{theme}/** — `cover.jpg`, `event-*.jpg`, `post.json` (1080×1440 carousel), plus the direct-design working files `selection.json`, `_facts.json`, `_render.json`, `_persist.json` and `raw/*.jpg`.
 - **instagram/{theme}/** — `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg`, `reel-{date}.mp4` (legacy runs: `reel.mp4`; the walk matches any `.mp4`), `post.json` (reel-first, 1080×1920). No top-level `cover.jpg`/`event-*.jpg`.
-- **facebook/{theme}/**, **threads/{theme}/** — `caption.md` only (git-tracked; reuse IG's reel assets at publish time), so nothing here is pushed to R2.
+- **facebook/{theme}/** — `caption.md` only (git-tracked; reuses IG's reel assets at publish time), so nothing here is pushed to R2. Older dates also carry **threads/{theme}/** captions (dropped 2026-10-01), same rule.
 
 ## Why this skill exists
 
@@ -39,7 +39,7 @@ Trigger on phrases like:
 Do NOT trigger on:
 
 - "Generate the rednote slides" / "render the IG reel" → `/sg-today-rednote`, `/sg-today-instagram`
-- "Publish to RedNote" → `/sg-today-social-publish` (FB / Threads: manual)
+- "Publish to RedNote" → `/sg-today-social-publish` (Facebook: manual)
 - "Schedule / publish the IG reels" → `/sg-today-ig-schedule` (IG is automated; it needs assets on R2 FIRST, because Meta fetches the video from a public URL)
 - "Edit the caption" → that's a manual `.md` edit; this skill never touches `caption.md`
 

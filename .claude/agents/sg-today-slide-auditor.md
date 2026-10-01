@@ -1,7 +1,7 @@
 ---
 name: sg-today-slide-auditor
 description: Independent, adversarial auditor for one rendered SG Today post (rednote carousel or instagram reel). Did not design the slides; views every image, verifies every sourced fact, and returns PASS/FAIL with a MUST-FIX list. Read-only — it never edits slides.
-model: claude-opus-5-5
+model: claude-sonnet-5-5
 effort: medium
 tools: Read, Bash, WebFetch
 ---

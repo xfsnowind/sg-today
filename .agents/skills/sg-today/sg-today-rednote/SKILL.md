@@ -122,7 +122,7 @@ including the tag line; **≤ 10 tags, never `#SGToday`**. The title is the them
 - Every fact in the caption follows the same sourcing as the slides.
 
 Heading contract (the publish skill parses it): exactly `## 标题` and `## 正文`.
-Companion FB / Threads captions come from the Instagram post (`/sg-today-instagram`),
+The companion Facebook caption comes from the Instagram post (`/sg-today-instagram`),
 not from here.
 
 ### Step 6 — `post.json`

@@ -1,6 +1,6 @@
 ---
 name: sg-today-social-publish
-description: Publish pre-generated SG Today social posts to Xiaohongshu (RedNote) by walking the rendered carousel images + caption through the platform's web composer using CDP browser automation, setting the location to 新加坡 and arming XHS's own 定时发布 timer at the theme's slot. The post is SCHEDULED, not saved as a draft — it goes public unattended, so the human review happens BEFORE the run. Reads from `apps/scraper/output/social/{date}/rednote/{theme}/`. Use whenever the user wants to "publish today's social post", "push to RedNote", "schedule the 小红书 post", "upload the weekend-guide post to 小红书", or any phrasing that means "take the rendered post.json + images + caption.md and queue them on the platform". Also use it to replace an already-scheduled RedNote post or edit an already-published one ("replace Friday's 小红书 post", "fix the published note's caption", "swap the slides on the live note"). **Instagram is NOT handled here** — IG reels publish automatically through `/sg-today-ig-schedule` and the Cloudflare worker; route any IG request there. **Facebook and Threads are NOT handled here either** — their captions are still generated upstream but are posted by hand. Depends on the `web-access` skill for CDP control and assumes the RedNote account is already logged into the user's daily Chrome.
+description: Publish pre-generated SG Today social posts to Xiaohongshu (RedNote) by walking the rendered carousel images + caption through the platform's web composer using CDP browser automation, setting the location to 新加坡 and arming XHS's own 定时发布 timer at the theme's slot. The post is SCHEDULED, not saved as a draft — it goes public unattended, so the human review happens BEFORE the run. Reads from `apps/scraper/output/social/{date}/rednote/{theme}/`. Use whenever the user wants to "publish today's social post", "push to RedNote", "schedule the 小红书 post", "upload the weekend-guide post to 小红书", or any phrasing that means "take the rendered post.json + images + caption.md and queue them on the platform". Also use it to replace an already-scheduled RedNote post or edit an already-published one ("replace Friday's 小红书 post", "fix the published note's caption", "swap the slides on the live note"). **Instagram is NOT handled here** — IG reels publish automatically through `/sg-today-ig-schedule` and the Cloudflare worker; route any IG request there. **Facebook is NOT handled here either** — its caption is still generated upstream but is posted by hand (Threads was dropped on 2026-10-01). Depends on the `web-access` skill for CDP control and assumes the RedNote account is already logged into the user's daily Chrome.
 ---
 
 # SG Today — Social Publish (Scheduled)
@@ -34,7 +34,7 @@ Upstream skills (`/sg-today-rednote`, `/sg-today-instagram`, `/sg-today-weekly-b
 RedNote is the only platform it drives:
 
 - **Instagram** — its reels publish unattended via `/sg-today-ig-schedule`; the CDP web composer cannot upload a Reel at all.
-- **Facebook + Threads** — not automated. Their `caption.md` files are still generated upstream by `/sg-today-weekly-batch` Phase C, but posting them is a manual copy-paste. FB's modern Page composer has no inline draft, and Threads' Lexical editor needs a fragile multi-editor "Add to thread" chain.
+- **Facebook** — not automated. Its `caption.md` is still generated upstream by `/sg-today-weekly-batch` Phase C, but posting it is a manual copy-paste: FB's modern Page composer has no inline draft. (Threads was dropped on 2026-10-01; older `threads/` folders are history only.)
 
 Instagram and RedNote behave the same way: generate → review → schedule → it ships itself.
 
@@ -49,7 +49,7 @@ Trigger on phrases like:
 - "Replace the scheduled 10-03 小红书 post with the new slides"
 - "Edit the published family note — fix the caption / swap slide 4"
 
-Do NOT trigger on phrases like "generate the social images" / "write the rednote caption" — those go to `/sg-today-rednote`, which is this skill's *upstream*. Requests aimed at Instagram go to `/sg-today-ig-schedule`. Requests aimed at Facebook or Threads have no automation — say so and point the user at the generated `caption.md` to copy by hand.
+Do NOT trigger on phrases like "generate the social images" / "write the rednote caption" — those go to `/sg-today-rednote`, which is this skill's *upstream*. Requests aimed at Instagram go to `/sg-today-ig-schedule`. Requests aimed at Facebook have no automation — say so and point the user at the generated `caption.md` to copy by hand. Threads is no longer generated.
 
 ## Invocation
 
@@ -80,10 +80,10 @@ Read from `apps/scraper/output/social/{DATE}/`:
 > flow could only post the `reel/*.jpg` stills as an image carousel — the wrong
 > format for a reel-first account.
 >
-> **Facebook and Threads are not published here either.** Their `caption.md`
-> files live under `facebook/{theme}/` and `threads/{theme}/`, and the media they
-> reuse lives in `instagram/{theme}/` (`reel/00-cover.jpg` … `reel/NN.jpg`, plus
-> `reel-{date}.mp4` for FB). Post them by hand from those files.
+> **Facebook is not published here either.** Its `caption.md` lives under
+> `facebook/{theme}/`, and the media it reuses lives in `instagram/{theme}/`
+> (`reel/00-cover.jpg` … `reel/NN.jpg`, plus `reel-{date}.mp4`). Post it by hand
+> from those files.
 
 **Refuse to run** if `rednote/{theme}/caption.md` or `post.json` is missing, or
 if any file in `[post.cover, ...post.images]` is missing — print the paths and
@@ -147,7 +147,7 @@ XHS's number is the one that matters and it is neither `innerText.length` nor
 `<span class="content-hide">[话题]#</span>` that inflates both. Budget **~7 chars
 per chip** on top of the body when checking headroom.
 
-The parser also exposes `facebook`, `threads`, `instagram`, and
+The parser also exposes `facebook`, `instagram`, `threads` (historical files), and
 `instagram-hashtags` so those captions can be extracted for manual posting. This
 skill only calls `xiaohongshu`.
 
@@ -448,7 +448,6 @@ running the publish flow.
 {DATE}/
 ├── facebook/{theme}/caption.md                # generated upstream, posted by hand
 ├── instagram/{theme}/{caption.md, reel/00-cover.jpg, reel/01..NN.jpg, reel-{DATE}.mp4, post.json}
-├── threads/{theme}/caption.md                 # generated upstream, posted by hand
 └── rednote/{theme}/                          # ← this skill
     ├── caption.md, post.json                  # read
     ├── cover.jpg, event-*.jpg                 # uploaded, in [post.cover, ...post.images] order

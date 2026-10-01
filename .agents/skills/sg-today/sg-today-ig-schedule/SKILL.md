@@ -1,6 +1,6 @@
 ---
 name: sg-today-ig-schedule
-description: Confirm which already-reviewed Instagram reels are ready, build next week's publish timetable, and hand it to the Cloudflare `sgtoday-ig-publisher` worker so each reel auto-posts at its slot via the Instagram Graph API. Use this AFTER /sg-today-weekly-batch has generated the week's posts and you have watched the reels yourself — phrases like "schedule next week's IG posts", "queue the reels", "set up the publish timer", "排下周的 IG 发布", "push the schedule to Cloudflare", "auto-post the reels". Also use it to inspect or cancel an existing schedule ("what's queued?", "cancel Friday's post"). This skill only touches INSTAGRAM; RedNote goes through /sg-today-social-publish, while FB/Threads are posted by hand. It does NOT generate posts and does NOT re-render reels.
+description: Confirm which already-reviewed Instagram reels are ready, build next week's publish timetable, and hand it to the Cloudflare `sgtoday-ig-publisher` worker so each reel auto-posts at its slot via the Instagram Graph API. Use this AFTER /sg-today-weekly-batch has generated the week's posts and you have watched the reels yourself — phrases like "schedule next week's IG posts", "queue the reels", "set up the publish timer", "排下周的 IG 发布", "push the schedule to Cloudflare", "auto-post the reels". Also use it to inspect or cancel an existing schedule ("what's queued?", "cancel Friday's post"). This skill only touches INSTAGRAM; RedNote goes through /sg-today-social-publish, while Facebook is posted by hand. It does NOT generate posts and does NOT re-render reels.
 ---
 
 # SG Today — Instagram publish scheduling
@@ -278,7 +278,7 @@ deploy with `--var PUBLISH_ENABLED:1`, then confirm `publishEnabled: true` in
 
 - **Generate posts** → `/sg-today-weekly-batch`
 - **Upload to R2** → `pnpm --filter @sg-today/scraper social:r2-push` (`/sg-today-social-sync`)
-- **Other platforms** → `/sg-today-social-publish` (RedNote only; FB / Threads are manual copy-paste from their generated `caption.md`)
+- **Other platforms** → `/sg-today-social-publish` (RedNote only; Facebook is manual copy-paste from its generated `caption.md`)
 - **Re-render a reel** → re-render the frames via `/sg-today-instagram` (`social:render-html`), then `pnpm --filter @sg-today/scraper social:reel`
 
 Instagram-only is a licence constraint, not a scope choice: the reel's audio bed

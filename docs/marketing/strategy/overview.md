@@ -126,7 +126,7 @@ As events update daily, these pages stay fresh — a strong signal for Google.
 | Reddit | Tech-savvy locals, expats | r/singapore is highly active; "building in public" resonates | **P1** |
 | Instagram | Young locals, tourists | Visual-first; event discovery is highly visual | P2 |
 | Facebook | 30-55yo locals, parent groups, expat community groups | Strongest channel for parent-targeted family events; Singapore Facebook groups (e.g. "Singapore Mums", "Expats in Singapore") still drive measurable referral traffic; share previews work well off the existing Open Graph stack | P2 |
-| Threads | Young locals, expats already on Instagram | Lower-cost text companion to Instagram (same Meta login, cross-post supported); works as conversational "what's on tonight" feed; useful for Reddit-style comment surfaces without leaving the Meta ecosystem | P3 |
+| ~~Threads~~ | — | **Dropped 2026-10-01** — no longer generated or posted | — |
 
 ### Event selection — shared scoring rules across platforms
 
@@ -274,9 +274,9 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 - Followers growth rate (目标: +200/month first 3 months)
 
 **Publishing workflow:**
-1. Fri evening–Sun: `/sg-today-weekly-batch` generates the coming week's 6 themes (RN carousel + IG reel + FB/Threads captions), each in its own publish-date directory
+1. Fri evening–Sun: `/sg-today-weekly-batch` generates the coming week's 6 themes (RN carousel + IG reel + FB captions), each in its own publish-date directory
 2. Human review of every slide, reel and caption
-3. `/sg-today-social-publish` arms each RedNote post with XHS's own 定时发布 at its slot (creator center: https://creator.xiaohongshu.com/publish/publish); `/sg-today-ig-schedule` queues the IG reels for auto-posting; FB / Threads are posted by hand
+3. `/sg-today-social-publish` arms each RedNote post with XHS's own 定时发布 at its slot (creator center: https://creator.xiaohongshu.com/publish/publish); `/sg-today-ig-schedule` queues the IG reels for auto-posting; FB is posted by hand
 4. After publishing: share to WeChat moments for initial engagement boost
 
 ### Reddit Plan
@@ -321,18 +321,7 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 
 ### Threads Plan
 
-- **Account:** `@sgtoday.sg` (auto-linked from the Instagram account — same Meta login)
-- **Why P3, not P2:** Threads is conversation-driven, not discovery-driven. It's a cheap **companion** to Instagram (same handle, one-click cross-post on publish), not a primary acquisition channel. Treat it as: "the post you'd write into r/singapore as a comment, but published".
-- **Content style:**
-  - Real-time "What's on tonight in SG" one-liners (Threads rewards spontaneous, conversational text)
-  - Reply to other accounts' "things to do" threads with a single specific event recommendation + link
-  - Polls: "Free outdoor jazz at Esplanade or night safari at Mandai — which would you pick this Friday?"
-- **Cadence:** 3-5 posts/week, opportunistic. Most should originate as Instagram replies/captions, then cross-post — **avoid running it as a separate content calendar**.
-- **Cross-post toggle:** Use the Instagram → Threads "share" toggle on Reels/posts when the caption stands alone as text. Skip toggling for image-heavy carousel posts (they read flat on Threads).
-- **Replies-as-distribution:** Threads' algorithm surfaces replies on big accounts to your followers. Reply to TimeOut SG, Visit Singapore, expat creator accounts when they post about events — adds value, gets seen.
-- **UTM:** `?utm_source=threads&utm_medium=post`
-- **Metrics:** Profile visits from Threads, referral sessions in GA4. Don't track follower count as a target — engagement-per-post is the relevant signal.
-- **Risk:** Threads has no native scheduler (as of writing) — it's manual. Don't build automation here until Meta opens the API; the cost of low-quality auto-posts is higher than the upside.
+Dropped on 2026-10-01 — the weekly batch no longer writes Threads captions and nothing is posted there. Older `threads/` caption folders are kept as history.
 
 ### Automated Content Generation (Weekly Hotspot Analysis)
 
@@ -349,7 +338,7 @@ Leverage scraped event data to generate weekly social media content: each post's
 | 3 new art exhibitions | "3 New Art Exhibitions Opening This Week" | "本周新开3个艺术展！免费入场的也有 🖼️" |
 | Garden events surge | "Gardens by the Bay Has 5 Events This Week" | "滨海湾花园本周5个活动 有免费的！🌿" |
 
-**Scheduling:** generated Fri–Sun via `/sg-today-weekly-batch` → human review → `/sg-today-social-publish` (XHS 定时发布) and `/sg-today-ig-schedule` (Instagram Graph API worker); FB / Threads by hand
+**Scheduling:** generated Fri–Sun via `/sg-today-weekly-batch` → human review → `/sg-today-social-publish` (XHS 定时发布) and `/sg-today-ig-schedule` (Instagram Graph API worker); FB by hand
 
 ---
 
@@ -590,7 +579,7 @@ function tagAffiliateUrl(url: string, source: string): string {
 | **P2** | Instagram account + content rhythm | Marketing | 🔲 Planned | Brand building |
 | **P2** | Facebook Page + parent / expat group distribution | Marketing | 🔲 Planned | Reaches family persona; reuses Instagram assets |
 | **P2** | Newsletter setup (Buttondown) | Marketing | 🔲 Planned | User retention channel |
-| **P3** | Threads companion account (cross-post from IG) | Marketing | 🔲 Future | Low-cost text companion to Instagram; conversational reach |
+| ~~**P3**~~ | ~~Threads companion account~~ | Marketing | ❌ Dropped 2026-10-01 | — |
 | **P2** | Affiliate link integration (Eventbrite) | Technical | 🔲 Planned | Early revenue |
 | **P2** | Cloudflare analytics / GA4 setup | Technical | 🔲 Planned | Track traffic + conversions |
 | **P3** | Xiaohongshu content | Marketing | 🔲 Future | Chinese tourist/local segment |

@@ -1,13 +1,13 @@
 ---
 name: sg-today-weekly-batch
-description: Batch-generate SG Today social posts for the upcoming week — six cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → weekend-essentials Fri) × four platforms (Xiaohongshu carousel, Instagram reel, Facebook + Threads captions reusing the reel). Phase A selects all 12 RN/IG posts serially (cross-post dedup), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C writes the FB/Threads captions, Phase D runs the lints and one independent auditor per post, looping fixes back to the designer until every post passes. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all six themes", "rednote + IG + FB + Threads". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
+description: Batch-generate SG Today social posts for the upcoming week — six cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → weekend-essentials Fri) × three platforms (Xiaohongshu carousel, Instagram reel, Facebook captions reusing the reel). Phase A selects all 12 RN/IG posts serially (cross-post dedup), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C writes the Facebook captions, Phase D runs the lints and one independent Sonnet auditor per post, looping fixes back to the designer until every post passes. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all six themes", "rednote + IG + FB". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
 model: claude-opus-5-5
 effort: medium
 ---
 
 # SG Today — Weekly batch (direct design)
 
-6 themes × 4 platforms = 24 `caption.md` + 6 RedNote carousels + 6 Instagram reels.
+6 themes × 3 platforms = 18 `caption.md` + 6 RedNote carousels + 6 Instagram reels.
 Slides are designed by the model per `../_shared/direct-design.md`; this file is the
 orchestration. Everything about selection, dates and dedup is unchanged from the
 `-fixed` batch and lives in committed, tested code — call it, never re-derive it.
@@ -25,7 +25,7 @@ date (`resolveBatchAnchor` / `computePublishDates` in `src/social/phase-a.ts`).
 | Monday–Thursday | **refused** — relay the warning and stop; `--date <a Sunday>` only if the user asks |
 
 Each theme writes to ITS OWN publish date:
-`apps/scraper/output/social/{publish_date}/{rednote|instagram|facebook|threads}/{theme}/`.
+`apps/scraper/output/social/{publish_date}/{rednote|instagram|facebook}/{theme}/`.
 Never bundle the week under one folder — the publish skill walks dates.
 
 ## Step 0 — Plan
@@ -95,7 +95,7 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
 3. {instagram only: `pnpm --filter @sg-today/scraper social:reel -- --date {publish_date}
    --platform instagram --theme {theme}`; an AUDIO MISSING exit is a failure.}
 4. caption.md — {rednote: /sg-today-rednote Step 5 | instagram: /sg-today-instagram
-   Step 6, Instagram section ONLY — Phase C writes Facebook and Threads}.
+   Step 6, Instagram section ONLY — Phase C writes Facebook}.
    Theme voice: {tech: practitioners, concrete about what you build or learn; a
    6-slide post is correct | live-music: going-out audience, lead with who plays and
    the room, price is a feature | otherwise: the platform persona}.
@@ -106,13 +106,12 @@ Return ≤ 250 words: per slide template + one line, _facts.json rows, caption t
 tags, anything unresolved.
 ```
 
-## Phase C — Facebook + Threads captions (main thread)
+## Phase C — Facebook captions (main thread)
 
 For each theme, from the finished Instagram `caption.md` + `post.json`, write
-`facebook/{theme}/caption.md` and `threads/{theme}/caption.md` exactly as
-`/sg-today-instagram` Step 6 specifies (FB hook 60–80 chars, Page + Group posts;
-Threads main and every variant ≤ 500 chars, no hashtags). No rendering — both reuse
-the Instagram reel.
+`facebook/{theme}/caption.md` exactly as `/sg-today-instagram` Step 6 specifies
+(hook 60–80 chars, Page + Group posts). No rendering — it reuses the Instagram reel.
+Threads was dropped on 2026-10-01: write no `threads/` captions.
 
 ## Phase D — Gates, independent audit, modify
 
@@ -125,9 +124,13 @@ pnpm social:image-lint   -- {publish_date}
 
 Fix what they name first (canvas, dead bands, reel size + aac, counts vs `post.json`,
 `source_url`, floors, caption lengths are computable — no auditor should spend a look
-on them). Then one **`sg-today-slide-auditor`** per RN/IG post, all in one message
-(brief: post directory, platform, the caption paths — for IG include the FB and Threads
-captions). Its rubric is `direct-design.md` §6; weight **rhythm** heavily — at a
+on them). Then one **`sg-today-slide-auditor`** per RN/IG post, all in one message.
+The agent definition pins **`claude-sonnet-5-5` at effort `medium`** — the owner's
+choice (2026-10-01): a side-by-side run on 2026-10-01 live-music found Sonnet audits
+as sharp as Opus (rhythm, misread dates, wrong roles, overprinted type) while Opus
+stays the designer
+(brief: post directory, platform, the caption paths — for IG include the FB
+caption). Its rubric is `direct-design.md` §6; weight **rhythm** heavily — at a
 17-wide target the cluster cap is often relaxed, and four storytimes in a row reads
 broken even when every count passes.
 
@@ -150,7 +153,7 @@ Re-audit only the posts whose pixels changed. Do not go on with an unresolved FA
 Every theme has: RN `cover.jpg` + `event-*.jpg` + `caption.md` (`## 标题` / `## 正文`) +
 `post.json`; IG `reel/00-cover.jpg` + `reel/NN.jpg` (1080×1920) + `reel-{date}.mp4`
 with aac + `caption.md` (`## Caption` / `## Hashtags`) + `post.json`; FB `## Page post` +
-`## Group post`; Threads `## Threads post`. Soft warnings: a `source_url` in ≥ 3 themes
+`## Group post`. Soft warnings: a `source_url` in ≥ 3 themes
 on one platform (thin pool); RN↔IG overlap > 70% for a theme (persona separation).
 
 Report per theme: RN and IG slide counts, audit rounds and verdict, `_facts.json`
