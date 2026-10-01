@@ -139,7 +139,10 @@ proxy for the thing you care about.** Four checks look right and are not:
   Gate on the 原创声明 switch's simulator class instead. (The same hit-test IS
   the right tool for the opposite question — *is my click target reachable?*)
 - reading the datetime input's `value` — a display, not the component state. Gate
-  on `xhs-publish-btn[submit-text]`.
+  on `xhs-publish-btn[submit-text]`. It cannot prove the armed time, but it can
+  disprove it: **re-read it right before the commit** and re-drive the panel if
+  it differs from the slot (it drifted `17:30` → `17:14` on 2026-09-30 with
+  nothing touching it). The proof of the time is 笔记管理.
 
 ## The page does not scroll; the inner container does
 
@@ -169,8 +172,9 @@ files — exactly XHS's cap**, which the composer itself shows as `18` in `.stat
   there is no HTML-level cap to read. Longer titles truncate silently.
 - **Body:** hard limit 1000 (`.editor-length-wrapper`), **working ceiling 900**.
   Between 900 and 1000 the contenteditable drops paragraph breaks during paste
-  and renders a wall of text. Clamp upstream in `/sg-today-rednote`; trim
-  defensively here.
+  and renders a wall of text. Upstream `caption-lint` caps 正文 at 600–800, so a
+  body over 900 means the lint was skipped — stop and send it back; trim here
+  only with the user's OK.
 - **Scheduling window: today through +14 days, inclusive.** The calendar marks
   every other day `disabled`. A theme folder more than 14 days out cannot be
   armed at all — report and stop rather than picking a nearby day.
@@ -183,9 +187,11 @@ files — exactly XHS's cap**, which the composer itself shows as `18` in `.stat
 2. **Switch to the 图文 tab** — `/click` on the visible `上传图文` span's **parent
    DIV**. Verify by the file input's `accept`.
 3. **Upload the images** to `input[type=file][accept*=jpg]` via `/setFiles`.
-   Wait ~8s, then check `.status` reads `{N}/18`.
+   Wait ~8s (~20s on `/publish/update`), then check `.status` reads `{N}/18`.
 4. **Set the title** via the native-setter trick.
 5. **Paste the body** (hashtag line stripped) with `smart_paste.py --methods insertParagraph`.
+   Its gate needs ≥ 80% of the expected newlines **and** `len` ≥ 50% of
+   `expectedLen`.
 6. **Attach the 话题 chips** — type each tag one character at a time, poll the
    dropdown, `/click` the exact row. See below; this is the step that breaks.
 7. **Set the location to 新加坡** — 添加组件 → 添加地点.
@@ -195,9 +201,14 @@ files — exactly XHS's cap**, which the composer itself shows as `18` in `.stat
     modal keeps swallowing real mouse clicks over the middle of the form for up
     to a minute, so no control in that region may be clicked after it.
 11. **Verify everything from the DOM** (table above), including
-    `submit-text === "定时发布"`.
+    `submit-text === "定时发布"`, and **re-read the datetime input** right
+    before committing — re-drive the panel if it drifted from the slot.
 12. **Click the right half of the publish bar** via a proxy div at `cx + 72`.
     The bar sits below the dead modal's box, so it is unaffected by step 10.
+    Hit-test first: `elementFromPoint` at the proxy point must be
+    `XHS-PUBLISH-BTN`. Then **stay on the tab**, polling `location.href` for
+    `/publish/success` for up to ~25s — navigating away early loses the whole
+    filled form.
 13. **Confirm in 笔记管理** that the card carries `.note-card__schedule` and the
     expected timestamp.
 
@@ -224,11 +235,15 @@ file input's `accept`; the tab's active styling lags, and the URL picks up
 ```bash
 curl -s -X POST "http://localhost:3456/setFiles?target=$T" -d '{
   "selector": "input[type=file][accept*=jpg]",
-  "files": ["/abs/.../cover.jpg", "/abs/.../event-1.jpg", "…"]
+  "files": ["/abs/.../<post.cover>", "/abs/.../<post.images[0]>", "…"]
 }'
 ```
 
-Then wait ~8s and verify:
+Build `files` as `[post.cover, ...post.images]` — never `event-1..N` by file
+number.
+
+Then wait ~8s (~20s on `/publish/update` — `/setFiles` returns success
+immediately there, so do not re-upload) and verify:
 
 ```js
 JSON.stringify({
@@ -801,16 +816,20 @@ Card structure:
   `"定时发布\n2026-09-15 08:00"`. Assert on both the marker's presence and the
   expected `{date} {HH:MM}`.
 - A **scheduled** card has three `.note-card__action-btn` spans (the last is
-  `--del`, the middle is the pencil). An **already-published** card has five. So
-  "the pencil is the middle of three" only holds for scheduled cards — never
-  index blind; check the count first.
+  `--del`, the middle is the pencil). An **already-published** card has five;
+  its pencil is the one whose `svg path` matches a scheduled card's middle
+  button (index 3 on 2026-10-01 — match by icon, never by index alone). Check
+  the count first. Never delete a published note — edit it (SKILL.md "Editing a
+  published note").
 - `保存成功` proves nothing: it fires for a plain draft too.
 
 ### Fixing a wrongly-armed timer
 
 The pencil opens `/publish/update?id=…` carrying every image, chip and setting
 intact. The datetime flow above applies unchanged; the publish bar there has a
-single button, at `cx`, and success redirects to `/publish/editSuccess`.
+single button, at `cx` (`is-save-draft="false"`), and success redirects to
+`/publish/editSuccess`. Images there cannot be replaced in place — see SKILL.md
+"Editing a published note" for the delete/re-upload order.
 
 ## Drafts, if you ever need one
 
@@ -836,6 +855,6 @@ schedules rather than drafts, so this is background only.
   public). 允许合拍 and 允许正文复制 arrive on by default.
 - With 5+ managed tabs open, `/eval` starts returning HTTP 400 mid-loop and the
   CDP connection can drop (`/health` shows `connected:false`; re-run
-  `web-access`'s `check-deps.mjs`). Wrap calls in a retry, close each post's tab
-  once committed, and make the tag loop resumable by reading the chips already
+  `web-access`'s `check-deps.mjs`). Wrap calls in a retry, `/close` each post's tab
+  (only tabs this skill opened) once its 笔记管理 check passes, and make the tag loop resumable by reading the chips already
   present.

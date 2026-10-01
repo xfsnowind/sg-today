@@ -11,7 +11,7 @@ The project's standing rule is: before every commit, run **tsc + lint + unit tes
 
 | Step | Command | Why |
 |---|---|---|
-| 1 | `npx tsc --noEmit` (from `apps/web`) | TypeScript correctness; web is the only app with strict checking that catches React/Next types. |
+| 1 | `pnpm --filter @sg-today/web exec tsc --noEmit && pnpm --filter @sg-today/scraper exec tsc --noEmit` (root) | TypeScript correctness for both apps — the same two commands `ci.yml`'s Type check step runs. |
 | 2 | `pnpm lint` (root) | oxlint across the monorepo (web, scraper, packages). Note: web's lint script needs `--ignore-path .oxlintignore` to skip Next.js's auto-generated `next-env.d.ts` — already wired in `apps/web/package.json`. |
 | 3 | `pnpm test` (root) | vitest across web + scraper + packages. |
 | 4 | `pnpm test:e2e` (root alias) | Playwright, auto-starts a Turbopack dev server on `:3000`. The root `test:e2e` script forwards to `--filter @sg-today/web test:e2e`. |
@@ -24,7 +24,7 @@ Steps 1–3 are independent — dispatch those three sub-agents in a **single me
 
 ```
 [single message, 3 parallel sub-agents]
-  agent: tsc      ← npx tsc --noEmit, cwd apps/web
+  agent: tsc      ← web + scraper tsc --noEmit via pnpm --filter, repo root
   agent: lint     ← pnpm lint, repo root
   agent: unit     ← pnpm test, repo root
         ↓ all green
@@ -49,7 +49,7 @@ Return ≤150 words:
 
 | Sub-agent | Command | cwd | `{fail-detail}` to return on FAIL |
 |---|---|---|---|
-| tsc | `npx tsc --noEmit` | `apps/web` | every error's `file:line` + one-line message (cap at 20) |
+| tsc | `pnpm --filter @sg-today/web exec tsc --noEmit && pnpm --filter @sg-today/scraper exec tsc --noEmit` | repo root | which app, then every error's `file:line` + one-line message (cap at 20) |
 | lint | `pnpm lint` | repo root | rule + `file:line` per **error**; warnings as counts only |
 | unit | `pnpm test` | repo root | failed test file + test name + the assertion diff |
 | e2e | `pnpm test:e2e` | repo root | failed spec + step name + screenshot paths under `apps/web/test-results/` |
@@ -76,12 +76,14 @@ Sub-agents only report; the **main thread** applies fixes, then re-dispatches ON
 - **tsc failure:** show the offending file:line, propose the minimal fix.
 - **lint failure:** if it's a pre-existing warning the change didn't introduce, surface it but don't block (warnings ≠ errors). Real errors → fix.
 - **test failure:** read the failed test, locate the assertion, fix the underlying behavior or update the test if the spec changed legitimately.
+- **test timeout:** scraper vitest runs with `testTimeout: 20_000` / `hookTimeout: 60_000` (`apps/scraper/vitest.config.ts`), already sized for the slow social render warm-up. A timeout now means a real hang — investigate it; do not re-run until it goes green.
 - **E2E failure:** check `apps/web/test-results/` for screenshots; consider Turbopack first-compile races (test6's `/contact` prewarm pattern is the canonical fix for those) before assuming a real regression.
 
 ## Performance notes
 
-- Step 3 is fast (~5s) — turbo caches results, so re-runs after a single-file change are nearly instant.
+- Step 3 is the 3,800+-test suite; turbo caches per package, so a re-run after a single-file change only re-tests the touched package.
 - Step 4 is the slow link (~40s warm, longer cold). The dev server stays running between specs because of `webServer` config in `playwright.config.ts`.
+- CI (`.github/workflows/ci.yml`) also runs gates this skill does not: two `pnpm audit --prod` gates (`--audit-level=critical` and `--audit-level=high`, both blocking) and `pnpm --filter @sg-today/web exec next build`. A dependency change can pass here and still red CI — run `pnpm audit --prod --audit-level=high` locally when `package.json` / `pnpm-lock.yaml` changed.
 - On CI, the serial 1-worker config in `playwright.config.ts` (`workers: process.env.CI ? 1 : undefined`) means E2E takes longer there than locally.
 
 ## When NOT to run this skill
