@@ -3,11 +3,12 @@
 //   pnpm --filter @sg-today/scraper social:reel -- \
 //     --date 2026-07-12 --platform instagram --theme next-week
 //
-// Optional: --max-events N, --per-frame S, --transition S, --fps N.
+// Optional: --max-events N, --per-frame S, --transition S, --fps N, --silent.
 // Composes reel-{date}.mp4 from output/social/{date}/{platform}/{theme}/: prefers the
 // skill-rendered reel/ set of 1080×1920 slides (used verbatim); falls back to
-// padding the finished 4:5 carousel slides (cover.jpg / event-*.jpg). The MP4
-// is SILENT by design — add trending audio in the platform app at publish time.
+// padding the finished 4:5 carousel slides (cover.jpg / event-*.jpg). For
+// instagram/facebook it mixes in a royalty-free audio bed
+// (src/social/reel-audio.ts); --silent skips the bed, and rednote stays silent.
 
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";

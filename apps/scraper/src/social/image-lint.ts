@@ -30,11 +30,15 @@
  * WHAT THIS DELIBERATELY DOES NOT CHECK. Font sizes — the Axis A type-size
  * table (CJK hero title ≥72px at this canvas, schedule ≥40px AND ≥60% of the
  * title) is invisible from the pixels alone. That sweep found ~68 slides
- * breaching the ratio and ~21 titles under the floor, so it is worth gating
- * too, but it needs the renderers to record `title_px` / `sched_px` per event in
- * `post.json` (which already carries `photo_treatment` / `style_example`, so
- * there is precedent). Until they do, that axis stays a human/auditor check —
- * see `legacy/_shared/social-post-self-audit.md` Axis A.
+ * breaching the ratio and ~21 titles under the floor. On the direct-design
+ * HTML path the browser measures every computed font size, so
+ * `src/social/html-gates.ts` gates it there (error under 18px, advisory under
+ * 22px). The title/schedule RATIO is still not computed anywhere: it would need
+ * the renderers to record `title_px` / `sched_px` per event in `post.json`
+ * (which already carries `photo_treatment` / `style_example`, or `template` on
+ * the direct-design path, so there is precedent). Until they do, that axis
+ * stays an auditor check — see `legacy/_shared/social-post-self-audit.md`
+ * Axis A.
  *
  * This module is pure: measurements in, violation strings out. All IO —
  * sharp, ffprobe, globbing — lives in `scripts/social-image-lint.ts`.
