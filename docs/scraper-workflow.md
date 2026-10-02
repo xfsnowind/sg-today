@@ -1416,7 +1416,7 @@ The 14 active sources fall into 4 ergonomic groups:
 
 | Source | Group | Listing endpoint | Detail enrichment | Primary date signal | Price signal | Notable risk-tags |
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
-| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/?expand=ticket_availability` | `GET /v3/events/{id}/?expand=ticket_availability` (cap 250/run) for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
+| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` (5 pages × 50; body `"expand.destination_event": ["primary_venue"]`), then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_availability` (cap 250/run) for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
 | **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`) | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail page inline JSON for `"minPrice":N,"maxPrice":N` + sessions array (overrides `start_time`) (cap `MAX_DETAIL_FETCHES=500`) | `item.startDate` + `item.sessionTime` | Detail-page inline JSON (list API always returns 0) | `applyDateAutoFix` inline via per-run `needsAutoFix` Set; entry deleted by each detail-page recovery branch (sessions / explicit-date / weekday-range / "Date & Time:" prose). DeepSeek multi-day fallback cap 10/run, answers memoized to `deepseek_date_cache`. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50` | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
@@ -1458,6 +1458,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`eb.timezone` may not be SGT.** `toISOTimestamp(date, time, tz)`
   uses `Intl.DateTimeFormat` to convert non-SGT to UTC correctly.
   Mistakes here surface as wrong_time off by 60–150 min.
+- **`q: "Singapore"` is a keyword match, not a location filter.**
+  From the CI runner's egress about a third of every run was overseas
+  — SimpliAxis SAFe trainings in America/Toronto showed on the weekend
+  page as 9pm–2am SGT rows; a mahjong club in Illinois; expos in Johor
+  Bahru. Running the same query locally returns almost only Singapore
+  events, so the problem does not reproduce on a laptop.
+  `isSingaporeEvent()` keeps a result by, strongest signal first: the
+  `locations` country → `primary_venue.address.country` (some physical
+  SG events have empty `locations`, e.g. a Pulau Hantu tour filed under
+  Asia/Jakarta) → `timezone` (the only signal an online event carries).
+  Validated 2026-10-02 on a 4,966-event sweep with zero Singapore
+  events dropped. `expand` must be in the request BODY — a URL
+  `?expand=` is ignored by this endpoint. A run where no result carries
+  a location records a structure warning (the filter has silently
+  degraded to timezone-only). Rows ingested before the filter:
+  `pnpm --filter @sg-today/scraper retire:non-sg-eventbrite` (dry-run;
+  `--apply` soft-cancels).
 - **Multi-day recurring detection.** `daysDiff > 2` AND
   `(RECURRING_PATTERN | MONTH_IN_TITLE)` triggers description fetch
   + parser/DeepSeek fallback. The DeepSeek call is in

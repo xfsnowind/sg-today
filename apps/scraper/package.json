@@ -36,6 +36,7 @@
     "social:select": "tsx --env-file=../../.env scripts/social-select.ts",
     "social:phase-a": "tsx --env-file=../../.env scripts/social-phase-a.ts",
     "retire:abandoned": "tsx --env-file=../../.env scripts/retire-abandoned-rows.ts",
+    "retire:non-sg-eventbrite": "tsx --env-file=../../.env scripts/retire-non-sg-eventbrite.ts",
     "social:verify-docs": "tsx src/social/legacy/scripts/social-verify-doc-claims.ts",
     "social:run-stats": "tsx scripts/social-run-stats.ts"
   },

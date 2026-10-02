@@ -69,12 +69,15 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainStructureWarnings } from "../../src/lib/structure-warnings.js";
 import {
   scrapeEventbrite,
   toISOTimestamp,
   isMidnightUTC,
   fetchImageUrl,
   fetchEventbriteDescription,
+  isSingaporeEvent,
+  isSingaporeEventDetail,
 } from "../../src/sources/eventbrite.js";
 
 function makeSearchResponse(
@@ -1009,18 +1012,20 @@ describe("scrapeEventbrite", () => {
   });
 
   it("converts non-SGT event times using the event timezone", async () => {
-    // An Australian event with timezone "Australia/Sydney"
+    // A Singapore-located event whose organiser timezone is "Australia/Sydney"
+    // (real shape: "Let's Meditate Singapore", Sahaja Yoga, venue country SG).
     // 13:00 AEST (UTC+10) = 03:00 UTC
     const aestEvent = [
       {
         id: "au-evt-1",
-        name: "Sydney Tech Talk",
-        summary: "A tech talk in Sydney, Australia",
+        name: "Let's Meditate Singapore",
+        summary: "Guided meditation for Singapore beginners",
         start_date: "2026-05-06",
         start_time: "13:00",
         end_date: "2026-05-06",
         end_time: "15:00",
         timezone: "Australia/Sydney",
+        primary_venue: { address: { country: "SG" } },
         is_free: false,
         image: { url: "https://img.evbuc.com/sydney.jpg" },
         ticket_availability: { is_sold_out: false },
@@ -1045,6 +1050,32 @@ describe("scrapeEventbrite", () => {
     expect(inserted[0].start_time).toBe("2026-05-06T03:00:00.000Z");
     // 15:00 AEST = 05:00 UTC
     expect(inserted[0].end_time).toBe("2026-05-06T05:00:00.000Z");
+  });
+
+  it("drops an event located in Sydney (deliberate change, 2026-10-02)", async () => {
+    // Until 2026-10-02 this exact fixture was kept and only time-converted
+    // (0ba5fa20). It is now dropped: `q: "Singapore"` is a keyword match, and
+    // overseas rows were a third of every CI run. See isSingaporeEvent.
+    const sydneyEvent = {
+      id: "au-evt-2",
+      name: "Sydney Tech Talk",
+      summary: "A tech talk in Sydney, Australia",
+      start_date: "2026-05-06",
+      start_time: "13:00",
+      end_date: "2026-05-06",
+      end_time: "15:00",
+      timezone: "Australia/Sydney",
+      is_free: false,
+    };
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return { ok: true, json: async () => makeSearchResponse([sydneyEvent], null) };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+    expect(result.found).toBe(0);
   });
 
   it("does not set start date before API start_date for recurring events", async () => {
@@ -2022,5 +2053,243 @@ describe("eventbrite date fixes reach the digest", () => {
     ]);
 
     vi.doUnmock("../../src/lib/deepseek.js");
+  });
+});
+
+// Shapes below are copied from live /destination/search/ responses (2026-10-02
+// sweep of 4,966 events). `q: "Singapore"` is a keyword match, not a location
+// filter, and from the CI runner's egress it returned overseas online courses
+// (SimpliAxis SAFe trainings in America/Toronto) that rendered as 9pm–2am SGT
+// rows on the weekend page.
+const SG_LOCATIONS = [
+  { type: "continent", id: "102191569", name: "Asia" },
+  { type: "country", id: "85632605", name: "Singapore" },
+  { type: "region", id: "85677041", name: "Central Singapore" },
+  { type: "locality", id: "102032341", name: "Singapore" },
+];
+const JB_LOCATIONS = [
+  { type: "continent", id: "102191569", name: "Asia" },
+  { type: "country", id: "85632509", name: "Malaysia" },
+];
+
+describe("isSingaporeEvent", () => {
+  it("keeps an event whose search `locations` country is Singapore", () => {
+    expect(isSingaporeEvent({ timezone: "Asia/Singapore", locations: SG_LOCATIONS })).toBe(true);
+  });
+
+  it("trusts a Singapore location over a wrong organiser timezone", () => {
+    // Teacher 2026 conference at Suntec, organiser timezone Asia/Calcutta.
+    expect(isSingaporeEvent({ timezone: "Asia/Calcutta", locations: SG_LOCATIONS })).toBe(true);
+  });
+
+  it("drops a physical event located outside Singapore", () => {
+    // TECHSPO Johor Bahru 2027 — matched the keyword, venue is in Malaysia.
+    expect(
+      isSingaporeEvent({
+        timezone: "Asia/Kuala_Lumpur",
+        locations: JB_LOCATIONS,
+        primary_venue: { address: { country: "MY" } },
+      }),
+    ).toBe(false);
+  });
+
+  it("falls back to the venue country when `locations` is empty", () => {
+    // Pulau Hantu intertidal tour: locations [], venue SG, timezone Asia/Jakarta.
+    // A locations-or-timezone rule alone would drop it.
+    expect(
+      isSingaporeEvent({
+        timezone: "Asia/Jakarta",
+        locations: [],
+        primary_venue: { address: { country: "SG" } },
+      }),
+    ).toBe(true);
+  });
+
+  it("drops a venue-only event whose venue is abroad", () => {
+    expect(
+      isSingaporeEvent({
+        timezone: "America/Chicago",
+        locations: [],
+        primary_venue: { address: { country: "US" } },
+      }),
+    ).toBe(false);
+  });
+
+  it("drops an online event with no location in an overseas timezone", () => {
+    // SimpliAxis SAFe POPM training: online, locations [], America/Toronto.
+    expect(
+      isSingaporeEvent({ timezone: "America/Toronto", is_online_event: true, locations: [] }),
+    ).toBe(false);
+  });
+
+  it("keeps an online event with no location in the Singapore timezone", () => {
+    // Singapore Hospice Council webinars carry no location at all.
+    expect(
+      isSingaporeEvent({ timezone: "Asia/Singapore", is_online_event: true, locations: [] }),
+    ).toBe(true);
+  });
+
+  it("keeps an event with no location and no timezone (same default as toISOTimestamp)", () => {
+    expect(isSingaporeEvent({})).toBe(true);
+  });
+});
+
+describe("scrapeEventbrite location filter", () => {
+  const sgEvent = {
+    ...sampleEvents[0],
+    id: "sg-1",
+    timezone: "Asia/Singapore",
+    locations: SG_LOCATIONS,
+  };
+  const safeTraining = {
+    ...sampleEvents[0],
+    id: "safe-1",
+    name: "AI-Empowered SAFe® 6.0 Product Owner/Product Manager(POPM-30-Sep,1-2-Oct,26",
+    start_date: "2026-09-30",
+    start_time: "09:00",
+    end_date: "2026-10-02",
+    end_time: "14:00",
+    timezone: "America/Toronto",
+    is_online_event: true,
+    locations: [],
+  };
+  const jbExpo = {
+    ...sampleEvents[0],
+    id: "jb-1",
+    name: "TECHSPO Johor Bahru 2027 Technology Expo",
+    timezone: "Asia/Kuala_Lumpur",
+    locations: JB_LOCATIONS,
+  };
+
+  it("upserts only Singapore events and excludes the dropped ones from `found`", async () => {
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => makeSearchResponse([sgEvent, safeTraining, jbExpo], null),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const result = await scrapeEventbrite();
+
+    const upserted = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(upserted.map((e) => e.source_id)).toEqual(["sg-1"]);
+    expect(result.found).toBe(1);
+  });
+
+  it("asks the search API for primary_venue in the request body", async () => {
+    // A URL `?expand=` is ignored by /destination/search/; only the body key
+    // returns primary_venue, which the venue-country fallback depends on.
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return { ok: true, json: async () => makeSearchResponse([sgEvent], null) };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeEventbrite();
+
+    const post = mockFetch.mock.calls.find((c: [string, RequestInit?]) => c[1]?.method === "POST");
+    const body = JSON.parse(String(post![1]!.body));
+    expect(body["expand.destination_event"]).toContain("primary_venue");
+  });
+
+  it("records a structure warning when no result carries any location signal", async () => {
+    // If Eventbrite stops returning `locations` and `primary_venue`, the filter
+    // silently degrades to timezone-only — that must reach the digest.
+    drainStructureWarnings();
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () =>
+            makeSearchResponse(
+              [{ ...sgEvent, locations: undefined, primary_venue: undefined }],
+              null,
+            ),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeEventbrite();
+
+    const warnings = drainStructureWarnings().filter((w) => w.source === "eventbrite");
+    expect(warnings).toEqual([expect.objectContaining({ selector: "locations|primary_venue" })]);
+  });
+
+  it("does not warn when results carry locations", async () => {
+    drainStructureWarnings();
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return { ok: true, json: async () => makeSearchResponse([sgEvent, safeTraining], null) };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeEventbrite();
+
+    expect(drainStructureWarnings().filter((w) => w.source === "eventbrite")).toEqual([]);
+  });
+
+  it("pages up to 5 search pages (was 3) so dropped rows don't eat the budget", async () => {
+    // Deliberate change: every run hit the old 3-page cap at exactly 150
+    // results, a third of which were overseas rows this filter now discards.
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return { ok: true, json: async () => makeSearchResponse([sgEvent], "next") };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeEventbrite();
+
+    const postCalls = mockFetch.mock.calls.filter(
+      (c: [string, RequestInit?]) => c[1]?.method === "POST",
+    );
+    expect(postCalls.length).toBe(5);
+  });
+});
+
+describe("isSingaporeEventDetail", () => {
+  // The /v3/events/{id}/?expand=venue shape, used by the one-off retirement
+  // script for rows already in the DB. It has no `locations`, so the venue
+  // country and start.timezone carry the same decision as the search filter.
+  it("drops an online overseas training (live 1998861680093)", () => {
+    expect(
+      isSingaporeEventDetail({
+        online_event: true,
+        start: { timezone: "America/Toronto" },
+        venue: null,
+      }),
+    ).toBe(false);
+  });
+
+  it("drops a physical event in the US (live 1997503334244)", () => {
+    expect(
+      isSingaporeEventDetail({
+        online_event: false,
+        start: { timezone: "America/Chicago" },
+        venue: { address: { country: "US" } },
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps a Singapore venue under a wrong organiser timezone (live 1992107164154)", () => {
+    expect(
+      isSingaporeEventDetail({
+        online_event: false,
+        start: { timezone: "Asia/Calcutta" },
+        venue: { address: { country: "SG" } },
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps an online event in the Singapore timezone", () => {
+    expect(
+      isSingaporeEventDetail({ online_event: true, start: { timezone: "Asia/Singapore" } }),
+    ).toBe(true);
   });
 });

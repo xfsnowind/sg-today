@@ -6,6 +6,7 @@ import { parseRecurringSchedule, parseMultiSessionNotes } from "../lib/schedule-
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
@@ -150,6 +151,56 @@ export function toISOTimestamp(date: string, time: string, timezone?: string): s
   return new Date(utcGuess.getTime() - offsetMs).toISOString();
 }
 
+type SearchLocationFields = {
+  timezone?: string;
+  is_online_event?: boolean;
+  locations?: { type?: string; name?: string }[];
+  primary_venue?: { address?: { country?: string | null } | null } | null;
+};
+
+/**
+ * Whether a /destination/search/ result takes place in Singapore.
+ *
+ * `q: "Singapore"` is a keyword match, not a location filter, and the result
+ * set depends on the caller's egress: from the CI runner a third of each run
+ * was overseas — SimpliAxis SAFe trainings in America/Toronto rendered as
+ * 9pm–2am SGT rows, plus physical events in Illinois and Johor Bahru.
+ *
+ * Signals, strongest first (validated on a 4,966-event sweep, 2026-10-02):
+ * 1. `locations` country — present on physical events, empty on online ones.
+ * 2. `primary_venue.address.country` — covers the physical events whose
+ *    `locations` is empty (a Pulau Hantu tour filed under Asia/Jakarta).
+ * 3. `timezone` — the only signal an online event carries. A missing timezone
+ *    means Singapore, the same default `toISOTimestamp` applies.
+ */
+export function isSingaporeEvent(eb: SearchLocationFields): boolean {
+  const country = eb.locations?.find((l) => l.type === "country")?.name;
+  if (country) return country === "Singapore";
+  const venueCountry = eb.primary_venue?.address?.country;
+  if (venueCountry) return venueCountry === "SG";
+  return !eb.timezone || eb.timezone === "Asia/Singapore";
+}
+
+/**
+ * The same decision for a /v3/events/{id}/?expand=venue response, which has no
+ * `locations` — used to retire rows ingested before the search filter existed.
+ */
+export function isSingaporeEventDetail(detail: {
+  online_event?: boolean;
+  start?: { timezone?: string };
+  venue?: { address?: { country?: string | null } | null } | null;
+}): boolean {
+  return isSingaporeEvent({
+    timezone: detail.start?.timezone,
+    is_online_event: detail.online_event,
+    primary_venue: detail.venue,
+  });
+}
+
+function hasLocationSignal(eb: SearchLocationFields): boolean {
+  return (eb.locations?.length ?? 0) > 0 || !!eb.primary_venue?.address?.country;
+}
+
 export function isMidnightUTC(iso: string): boolean {
   return iso.endsWith("T00:00:00.000Z");
 }
@@ -164,7 +215,12 @@ export async function scrapeEventbrite(): Promise<{
   const rawEvents: { eb: any; insert: ScraperEvent }[] = [];
   let continuation: string | null = null;
   let page = 0;
-  const MAX_PAGES = 3;
+  // 5, not 3: every run hit 3 × 50 = 150 exactly, and a third of those were
+  // overseas rows that isSingaporeEvent now drops.
+  const MAX_PAGES = 5;
+  let searched = 0;
+  let withLocation = 0;
+  const dropped: string[] = [];
 
   while (page < MAX_PAGES) {
     const body: Record<string, unknown> = {
@@ -174,6 +230,8 @@ export async function scrapeEventbrite(): Promise<{
         q: "Singapore",
         ...(continuation ? { continuation } : {}),
       },
+      // Must be in the body — a URL `?expand=` is ignored by this endpoint.
+      "expand.destination_event": ["primary_venue"],
     };
 
     const res = await politeFetch(`${SEARCH_URL}?token=${API_KEY}&expand=ticket_availability`, {
@@ -189,6 +247,12 @@ export async function scrapeEventbrite(): Promise<{
     const pagination = data.events?.pagination ?? {};
 
     for (const eb of results) {
+      searched++;
+      if (hasLocationSignal(eb)) withLocation++;
+      if (!isSingaporeEvent(eb)) {
+        dropped.push(`${eb.name ?? eb.id} (${eb.timezone ?? "no tz"})`);
+        continue;
+      }
       const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00", eb.timezone);
       let endTime = eb.end_date
         ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00", eb.timezone)
@@ -265,6 +329,19 @@ export async function scrapeEventbrite(): Promise<{
     page++;
 
     if (!continuation || results.length === 0) break;
+  }
+
+  if (dropped.length > 0) {
+    console.log(
+      `[eventbrite] Dropped ${dropped.length}/${searched} non-Singapore results, e.g. ${dropped.slice(0, 3).join("; ")}`,
+    );
+  }
+  if (searched > 0 && withLocation === 0) {
+    recordStructureWarning({
+      source: "eventbrite",
+      selector: "locations|primary_venue",
+      detail: `none of ${searched} search results carried a location; the Singapore filter fell back to timezone only`,
+    });
   }
 
   // Batch fetch images for events missing image_url but having image_id
