@@ -6,6 +6,7 @@ import type { Event } from "@sg-today/types";
 import {
   assertEventsAreFuture,
   computeDateWindow,
+  loadPreviousThemeUrls,
   loadRecentSelectedUrls,
   scoreEvent,
   selectEvents,
@@ -501,5 +502,62 @@ describe("assertEventsAreFuture — timezone-aware compare", () => {
       { start_time: "2026-06-06T02:00:00+08:00", title: "Good row" },
     ];
     expect(() => assertEventsAreFuture(events, "2026-06-06")).not.toThrow();
+  });
+});
+
+// The 2026-10-08 live-music picks repeated 8 of 17 from the 2026-10-01 post.
+// The cadence is weekly, so the previous live-music post is always exactly 7
+// days back — one past loadRecentSelectedUrls' window. Other themes don't care
+// (their events are inside a 7-day window and already past by then), but
+// live-music's window runs months ahead, so the same arena shows came back.
+describe("loadPreviousThemeUrls", () => {
+  let tmpRoot: string;
+
+  beforeEach(() => {
+    tmpRoot = mkdtempSync(join(tmpdir(), "sg-social-prev-theme-"));
+  });
+
+  afterEach(() => {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  function writePost(date: string, platform: string, theme: string, urls: string[]): void {
+    const dir = join(tmpRoot, date, platform, theme);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "post.json"),
+      JSON.stringify({ events: urls.map((source_url) => ({ source_url })) }),
+    );
+  }
+
+  it("reads the same theme's post from 7 days back", () => {
+    writePost("2026-10-01", "rednote", "live-music", ["https://x/westlife"]);
+    const urls = loadPreviousThemeUrls("2026-10-08", "rednote", "live-music", tmpRoot);
+    expect([...urls]).toEqual(["https://x/westlife"]);
+  });
+
+  it("covers a cadence that slipped a few days, up to 13 days back", () => {
+    writePost("2026-09-25", "rednote", "live-music", ["https://x/old"]);
+    writePost("2026-09-24", "rednote", "live-music", ["https://x/too-old"]);
+    const urls = loadPreviousThemeUrls("2026-10-08", "rednote", "live-music", tmpRoot);
+    expect([...urls]).toEqual(["https://x/old"]);
+  });
+
+  it("ignores other themes and other platforms", () => {
+    writePost("2026-10-01", "rednote", "family", ["https://x/family"]);
+    writePost("2026-10-01", "instagram", "live-music", ["https://x/ig"]);
+    expect(loadPreviousThemeUrls("2026-10-08", "rednote", "live-music", tmpRoot).size).toBe(0);
+  });
+
+  it("leaves the 0-6 day window to loadRecentSelectedUrls", () => {
+    writePost("2026-10-02", "rednote", "live-music", ["https://x/recent"]);
+    expect(loadPreviousThemeUrls("2026-10-08", "rednote", "live-music", tmpRoot).size).toBe(0);
+  });
+
+  it("tolerates a malformed post.json", () => {
+    const dir = join(tmpRoot, "2026-10-01", "rednote", "live-music");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "post.json"), "{not json");
+    expect(loadPreviousThemeUrls("2026-10-08", "rednote", "live-music", tmpRoot).size).toBe(0);
   });
 });

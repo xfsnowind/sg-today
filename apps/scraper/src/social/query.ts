@@ -663,6 +663,45 @@ export function loadRecentSelectedUrls(
 }
 
 /**
+ * `source_url`s from the SAME theme's previous post, 7-13 days back.
+ *
+ * The cadence is weekly, so a theme's previous post is exactly 7 days before
+ * its next one — one day past `loadRecentSelectedUrls`' window. That never
+ * mattered for themes whose events sit inside a 7-day window (last week's
+ * picks are already over), but live-music admits shows months ahead, and the
+ * 2026-10-08 posts repeated 8 of 17 picks from 2026-10-01. Up to 13 days back
+ * so a slipped cadence still finds it. Same tolerance as loadRecentSelectedUrls.
+ */
+export function loadPreviousThemeUrls(
+  releaseDate: string,
+  platform: "rednote" | "instagram",
+  theme: string,
+  outputBase?: string,
+): Set<string> {
+  const urls = new Set<string>();
+  const base = outputBase ?? join(__dirname, "..", "..", "output", "social");
+  const releaseDay = new Date(`${releaseDate}T12:00:00+08:00`);
+  for (let offset = 7; offset <= 13; offset++) {
+    const d = new Date(releaseDay);
+    d.setUTCDate(d.getUTCDate() - offset);
+    const dateDir = d.toISOString().slice(0, 10);
+    const postPath = join(base, dateDir, platform, theme, "post.json");
+    if (!existsSync(postPath)) continue;
+    try {
+      const post = JSON.parse(readFileSync(postPath, "utf8")) as {
+        events?: Array<{ source_url?: string }>;
+      };
+      for (const ev of post.events ?? []) {
+        if (ev.source_url) urls.add(ev.source_url);
+      }
+    } catch {
+      // Malformed post.json — skip, don't fail the generator.
+    }
+  }
+  return urls;
+}
+
+/**
  * "7 Oct — 13 Apr": the SGT calendar days of the earliest and latest start.
  *
  * Call it on the events a post actually SHOWS. queryEvents returns up to 3x
@@ -861,6 +900,11 @@ export async function queryEvents(
     dedupUrls = options.dedupUrls ?? null;
   } else if (options.platform) {
     dedupUrls = loadRecentSelectedUrls(releaseDate, options.platform);
+    if (theme.key === "live-music") {
+      for (const u of loadPreviousThemeUrls(releaseDate, options.platform, theme.key)) {
+        dedupUrls.add(u);
+      }
+    }
   } else {
     dedupUrls = null;
   }

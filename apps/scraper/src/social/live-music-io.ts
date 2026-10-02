@@ -19,7 +19,7 @@ export async function liveMusicPool<
     if (!detail.primary_genre) throw new Error("SISTIC detail carries no primary_genre");
     return detail.primary_genre;
   });
-  for (const d of verdict.dropped) log(`  − not music (SISTIC genre "${d.genre}"): ${d.title}`);
+  for (const d of verdict.dropped) log(`  − not music (genre "${d.genre}"): ${d.title}`);
   for (const u of verdict.unknown) log(`  ⚠ genre unreadable, kept: ${u.title} — ${u.reason}`);
   return verdict.kept;
 }

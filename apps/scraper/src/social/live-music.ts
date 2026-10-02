@@ -17,7 +17,15 @@
 export const NON_MUSIC_SISTIC_GENRES = new Set([
   "Family Entertainment", // dino2026 — DINO-A-LIVE dinosaur show
   "Experience", // mclaren1026 — McLaren Racing Live, an on-stage conversation
+  "Comedy", // standupcomedy1026 — Stand-Up Comedy and Friends, 2026-10-08 batch
 ]);
+
+/**
+ * Stand-up from a source that states no genre (Eventbrite's "East Coast Comedy
+ * Presents : Carmen Lynch", 2026-10-08 batch). Same arms as `clusterOf`'s
+ * comedy cluster in phase-a.ts, plus 脱口秀.
+ */
+const COMEDY_TITLE = /comedy|stand-?up|improv|脱口秀/i;
 
 /** The alias in `https://www.sistic.com.sg/events/{alias}`, or null. */
 export function sisticAlias(sourceUrl: string | null | undefined): string | null {
@@ -40,7 +48,8 @@ export async function dropNonMusicShows<
   for (const e of events) {
     const alias = e.source === "sistic" ? sisticAlias(e.source_url) : null;
     if (!alias) {
-      out.kept.push(e);
+      if (COMEDY_TITLE.test(e.title)) out.dropped.push({ title: e.title, genre: "comedy (title)" });
+      else out.kept.push(e);
       continue;
     }
     let genre: string | null;
