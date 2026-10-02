@@ -18,6 +18,7 @@ import { narrowCandidates, clusterOf } from "../src/social/phase-a.js";
 import { dateRangeOf, queryEvents, toSelectedEvent } from "../src/social/query.js";
 import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
 import { liveMusicPool } from "../src/social/live-music-io.js";
+import { availablePool } from "../src/social/availability-io.js";
 import { THEMES, eventFloor, eventTarget, type ThemeKey } from "../src/social/types.js";
 
 function arg(name: string): string | undefined {
@@ -52,7 +53,9 @@ const { events: candidates } = await queryEvents(THEMES[themeKey], max * 3, audi
   platform,
 });
 // live-music is the category narrowed to actual music; see src/social/live-music.ts.
-const pool = theme === "live-music" ? await liveMusicPool(candidates) : candidates;
+const musicPool = theme === "live-music" ? await liveMusicPool(candidates) : candidates;
+// Full / sold-out / taken-down events never reach a slide; see src/social/availability.ts.
+const pool = await availablePool(musicPool);
 const picked = narrowCandidates(pool, max);
 // The range of what the post shows, not of the 3x candidate pool.
 const dateRange = dateRangeOf(picked);

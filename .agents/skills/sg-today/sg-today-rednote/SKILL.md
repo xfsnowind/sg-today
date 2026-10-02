@@ -60,8 +60,10 @@ Same selection as a weekly Phase A job (`queryEvents` at 3× target →
 `narrowCandidates`: cancelled / networking / online / learn-language / sales-pitch /
 non-SG filters, activity collapse, ≤ 2 per cluster with backfill toward the TARGET →
 `price_fact` + `venue_zh`), hi-res images already resolved by `resolveBestImage`.
-live-music first drops SISTIC events whose `primary_genre` is not music
-(`src/social/live-music.ts`); report every `⚠ genre unreadable, kept` line.
+live-music first drops SISTIC events whose `primary_genre` is not music, and stand-up
+(`src/social/live-music.ts`); report every `⚠ genre unreadable, kept` line. Every theme
+drops full / sold-out / taken-down events (`src/social/availability.ts`); report every
+`⚠ availability unreadable, kept` line.
 `dateRange` is computed from the picks (`dateRangeOf`), not the candidate pool.
 Writes `/tmp/rednote-{theme}.json` and a placeholder `post.json` (the cross-post
 dedup key). `⚠ UNDER FLOOR` → tell the user; never pad.

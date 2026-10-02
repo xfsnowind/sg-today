@@ -49,8 +49,9 @@ next theme's `queryEvents` — that is what makes the −5 cross-post dedup pena
 `/tmp/{platform}-{theme}.json` (events with `price_fact`, `venue_zh`, enriched
 `image_url`) and a `cover_template` per post, de-collided in feed order. Targets
 17 RN / 14 IG (tech 6); floors 12 / 9 (tech 6). live-music first drops SISTIC events
-whose `primary_genre` is not music (`live-music.ts`) — surface every `⚠ genre
-unreadable, kept`. Each post's `dateRange` is computed from its picks (`dateRangeOf`).
+whose `primary_genre` is not music, and stand-up (`live-music.ts`) — surface every `⚠ genre
+unreadable, kept`. Every theme then drops full / sold-out / taken-down events from
+the source page (`availability.ts`) — surface every `⚠ availability unreadable, kept`. Each post's `dateRange` is computed from its picks (`dateRangeOf`).
 Surface every `⚠ UNDER FLOOR`; never pad. Read the `cover:` lines — if a proxy is
 plainly wrong, edit `cover_template` in that `/tmp` file and say why.
 
@@ -144,7 +145,7 @@ broken even when every count passes.
 | A wrong price | the SOURCE price handler (e.g. `src/lib/handlers/sistic-price.ts`) + a test; it lands on the next scrape, then re-run Phase A / prep — never hand-edit `price_fact` |
 | Selection-level (duplicate event, off-persona lead) | Phase A logic, or surface as a known limitation — never silently shipped |
 | Content off-theme | a Phase A filter like `live-music.ts`; never retitle |
-| Source page shows registration closed / sold out | the main thread drops it (if the post stays ≥ floor) or reselects |
+| Source page shows registration closed / sold out | should not happen for NLB / Eventbrite / NParks (`availability.ts` filters them in Phase A) — if one slips through, ADD the rule there + a test. Drop it AND backfill the slot (owner's call, 2026-10-02: don't ship under target just because the floor is met): rank the theme's remaining candidates with the same `queryEvents` + `availablePool` + `narrowCandidates`, skip any URL already used on that platform this week, append to `_persist.json` with the next free `n`, and send the designer the additions |
 
 Re-audit only the posts whose pixels changed. Do not go on with an unresolved FAIL.
 
