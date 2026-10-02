@@ -26,5 +26,25 @@
   "2026-09-27/instagram/next-week": {
     "file": "next-week/don-t-bleach.m4a",
     "offsetSec": 4
+  },
+  "2026-10-06/instagram/tech": {
+    "file": "tech/attention.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-05/instagram/week-preview": {
+    "file": "week-preview/big-leagues.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-08/instagram/live-music": {
+    "file": "live-music/bad-guy-instrumental.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-07/instagram/family": {
+    "file": "family/be-happy.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-09/instagram/weekend-essentials": {
+    "file": "weekend-essentials/amaka.m4a",
+    "offsetSec": 4
   }
 }
