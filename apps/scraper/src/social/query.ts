@@ -424,16 +424,32 @@ export function formatEventTime(isoTime: string): string {
   return `${day}, ${time}`;
 }
 
+/**
+ * Prefix for a non-SGD amount. A bare "$" reads as SGD to a Singapore
+ * audience: the 2026-10-06 tech posts printed "$9–$53" for an Eventbrite
+ * event priced in USD. SGD and a missing currency keep the bare "$".
+ */
+const CURRENCY_PREFIX: Record<string, string> = { USD: "US$", AUD: "A$" };
+function currencyPrefix(currency: string | null | undefined): string {
+  const code = (currency ?? "").trim().toUpperCase();
+  if (code === "" || code === "SGD") return "$";
+  return CURRENCY_PREFIX[code] ?? `${code} `;
+}
+
 export function formatEventPrice(
   isFree: boolean,
   priceMin: number | null,
   priceMax: number | null,
+  currency?: string | null,
 ): string {
+  const $ = currencyPrefix(currency);
+  // "$52.2" read as a typo on the 2026-10-07 family posts; cents get two digits.
+  const amt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
   if (isFree || (priceMin == null && priceMax == null)) return "Free";
   if (priceMin != null && priceMax != null && priceMin !== priceMax) {
-    return `$${priceMin}–$${priceMax}`;
+    return `${$}${amt(priceMin)}–${$}${amt(priceMax)}`;
   }
-  if (priceMin != null) return `$${priceMin}`;
+  if (priceMin != null) return `${$}${amt(priceMin)}`;
   return "Free";
 }
 
@@ -511,7 +527,7 @@ export function toSelectedEvent(event: Event): SelectedEvent {
     venue: cleanVenue(venueFromTable) || cleanVenue(venueFromDescription) || "",
     time: formatEventTime(event.start_time),
     start_time: event.start_time,
-    price: formatEventPrice(event.is_free, event.price_min, event.price_max),
+    price: formatEventPrice(event.is_free, event.price_min, event.price_max, event.currency),
     category: event.category,
     source_url: event.source_url ?? "",
     image_url: event.image_url,

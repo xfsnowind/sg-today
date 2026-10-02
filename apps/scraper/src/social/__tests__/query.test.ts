@@ -240,4 +240,23 @@ describe("formatEventPrice", () => {
   it("returns single price", () => {
     expect(formatEventPrice(false, 50, 50)).toBe("$50");
   });
+
+  // 2026-10-06 tech posts printed "$9–$53" for an Eventbrite event priced in
+  // USD — a Singapore reader takes a bare "$" as SGD.
+  it("names a non-SGD currency", () => {
+    expect(formatEventPrice(false, 9, 53, "USD")).toBe("US$9–US$53");
+    expect(formatEventPrice(false, 7, 7, "AUD")).toBe("A$7");
+    expect(formatEventPrice(false, 10, 20, "EUR")).toBe("EUR 10–EUR 20");
+  });
+
+  // 2026-10-07 family posts printed "$29–$52.2".
+  it("prints a fractional amount with two decimals", () => {
+    expect(formatEventPrice(false, 29, 52.2)).toBe("$29–$52.20");
+    expect(formatEventPrice(false, 12.5, 12.5)).toBe("$12.50");
+  });
+
+  it("keeps the bare $ for SGD or an unknown currency", () => {
+    expect(formatEventPrice(false, 20, 80, "SGD")).toBe("$20–$80");
+    expect(formatEventPrice(false, 20, 80, null)).toBe("$20–$80");
+  });
 });
