@@ -3,50 +3,59 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
-// round-3 H6 / round-4 M5: CI must run a production-dependency vulnerability
-// audit so a future prod CVE is surfaced on every run. Both `critical` and
-// `high` gates are now BLOCKING (round-4 M5). The only build-toolchain-only
-// high advisories (under @cloudflare/next-on-pages > vercel) are allow-listed
-// by GHSA in pnpm-workspace.yaml `auditConfig.ignoreGhsas`, and the one
-// runtime-reachable high (ws <8.21.0 via @supabase) is patched via a pnpm
-// `overrides` bump — so the high gate is green today AND a new runtime high
-// fails the build instead of only warning.
+// round-3 H6 / round-4 M5: CI must run a BLOCKING production-dependency audit so
+// a new runtime CVE fails the build (and so deploy.yml, which runs only on a
+// green CI). Since 2026-10-03 the gate is scripts/audit-gate.mjs instead of two
+// `pnpm audit --audit-level=…` steps: it classifies each advisory by its
+// dependency paths, so a high/critical that reaches the site's runtime still
+// blocks while one confined to the @cloudflare/next-on-pages build toolchain
+// only warns — the toolchain's weekly new highs had been reddening main and
+// stopping deploys until a GHSA was hand-ignored. The gate's own behaviour is
+// pinned by scripts/audit-gate.test.mjs; this file pins the WIRING.
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const CI_PATH = resolve(__dirname, "../../../.github/workflows/ci.yml");
-const WORKSPACE_PATH = resolve(__dirname, "../../../pnpm-workspace.yaml");
+const ROOT = resolve(__dirname, "../../..");
+const CI = readFileSync(resolve(ROOT, ".github/workflows/ci.yml"), "utf-8");
+const WORKSPACE = readFileSync(resolve(ROOT, "pnpm-workspace.yaml"), "utf-8");
+const GATE = readFileSync(resolve(ROOT, "scripts/audit-gate.mjs"), "utf-8");
+const PRE_PUSH = readFileSync(resolve(ROOT, ".husky/pre-push"), "utf-8");
 
 describe("CI production-dependency audit gate (H6 / M5)", () => {
-  const yaml = readFileSync(CI_PATH, "utf-8");
-  const workspace = readFileSync(WORKSPACE_PATH, "utf-8");
-
-  it("runs a blocking prod audit gated at the critical level", () => {
-    expect(yaml).toMatch(/pnpm audit --prod --audit-level=critical/);
+  it("runs the audit gate and its tests in CI", () => {
+    expect(CI).toMatch(/run: node scripts\/audit-gate\.mjs/);
+    // Name the file: Node 24 (CI) treats `node --test <dir>` as a module and
+    // fails with "Cannot find module" — run 37089845663.
+    expect(CI).toMatch(/run: node --test scripts\/audit-gate\.test\.mjs/);
+    expect(CI).not.toMatch(/node --test scripts\/\s*$/m);
   });
 
-  it("runs a BLOCKING high-severity prod audit (M5 — no continue-on-error)", () => {
-    expect(yaml).toMatch(/pnpm audit --prod --audit-level=high/);
-    // The high gate must not be skipped over: no continue-on-error anywhere in
-    // the CI workflow now that the toolchain highs are allow-listed by GHSA.
-    expect(yaml).not.toMatch(/continue-on-error/);
+  it("is BLOCKING — nothing in CI is allowed to continue on error (M5)", () => {
+    expect(CI).not.toMatch(/continue-on-error/);
   });
 
-  it("retries the audit so a transient advisory-endpoint outage does not red CI (REL-1)", () => {
-    // Both audit steps wrap the command in an until-retry loop; a real advisory
-    // still fails the final attempt, but a transient npm-endpoint blip self-heals.
-    expect(yaml).toMatch(/until \[ \$n -ge 3 \]/);
+  it("blocks on runtime high AND critical, audits prod deps only", () => {
+    expect(GATE).toMatch(/BLOCKING = new Set\(\["high", "critical"\]\)/);
+    expect(GATE).toMatch(/\["audit", "--prod", "--json"\]/);
   });
 
-  it("allow-lists build-toolchain high GHSAs (by structure) and patches the ws runtime DoS (M5/REL-2)", () => {
-    // Assert the STRUCTURE, not a specific GHSA id: the exact toolchain GHSA set
-    // churns as the vercel CLI bumps its transitives (round-5 REL-2/REL-3 — a
-    // pinned id forced keeping a dead entry). The real guard is the blocking
-    // `pnpm audit` step in CI itself.
-    expect(workspace).toMatch(/auditConfig:/);
-    expect(workspace).toMatch(/ignoreGhsas:/);
-    expect(workspace).toMatch(/GHSA-[a-z0-9-]+/); // at least one allow-listed GHSA, id-agnostic
-    // The runtime-reachable ws advisory is fixed by an override, NOT ignored.
-    expect(workspace).toMatch(/overrides:/);
-    expect(workspace).toMatch(/ws:\s*["']\^8\.21\.0["']/);
-    expect(workspace).not.toMatch(/GHSA-96hv-2xvq-fx4p/); // ws GHSA must NOT be ignored
+  it("retries the audit, and never reads a failed audit as clean (REL-1)", () => {
+    expect(GATE).toMatch(/attempt <= 3/);
+    expect(GATE).toMatch(/treating as a failure, not a clean result/);
+  });
+
+  it("does not hide advisories behind a GHSA ignore list", () => {
+    // An ignore would also drop a toolchain advisory from the warning list,
+    // and the path classification makes the hand-kept list unnecessary.
+    expect(WORKSPACE).not.toMatch(/ignoreGhsas:/);
+  });
+
+  it("fixes the ws runtime DoS with an override, not an ignore (M5/REL-2)", () => {
+    expect(WORKSPACE).toMatch(/overrides:/);
+    expect(WORKSPACE).toMatch(/ws:\s*["']\^8\.21\.0["']/);
+    expect(WORKSPACE).not.toMatch(/GHSA-96hv-2xvq-fx4p/);
+  });
+
+  it("runs the same gate before every push", () => {
+    expect(PRE_PUSH).toMatch(/node --test scripts\/audit-gate\.test\.mjs/);
+    expect(PRE_PUSH).toMatch(/node scripts\/audit-gate\.mjs/);
   });
 });

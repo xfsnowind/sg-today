@@ -18,7 +18,7 @@
  * Category is safe to read either side: it is assigned at parse time, before
  * any detail fetch.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
@@ -76,10 +76,20 @@ async function runScrape(detailFixture: string) {
   return vi.mocked(upsertEvents).mock.calls.at(-1)![0];
 }
 
+// The listing fixture is the 2026-08-24 page. The scraper drops events whose
+// start has passed, so on the real clock every fixture row aged out and this
+// suite started failing in October with nothing changed. Pin the clock to
+// the day the fixture was captured; fake Date only, so timers still run.
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-08-24T12:00:00+08:00"));
   getCachedOnSale.mockReset().mockResolvedValue(null);
   putCachedOnSale.mockReset().mockResolvedValue({ cached: true });
   delete process.env.ON_SALE_COLUMN;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("sportshub on-sale wiring", () => {
