@@ -76,7 +76,7 @@ jobs:
       # (which runs only on a green CI) until a GHSA was hand-ignored — 5 of
       # 12 CI failures between 2026-09-06 and 10-02. Policy: owner's call, 2026-10-03.
       - name: Test audit gate
-        run: node --test scripts/
+        run: node --test scripts/audit-gate.test.mjs
 
       - name: Security audit (prod deps; runtime high/critical blocks, toolchain warns)
         run: node scripts/audit-gate.mjs

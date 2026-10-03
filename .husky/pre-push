@@ -3,7 +3,7 @@
 # Build-toolchain-only advisories print as warnings and never block.
 # Needs the network (~5s). Offline, the audit retries 3x and then blocks;
 # bypass a single push with `git push --no-verify` if you must.
-node --test scripts/ >/dev/null || { echo "pre-push: audit-gate tests failed — run 'node --test scripts/'"; exit 1; }
+node --test scripts/audit-gate.test.mjs >/dev/null || { echo "pre-push: audit-gate tests failed — run 'node --test scripts/audit-gate.test.mjs'"; exit 1; }
 node scripts/audit-gate.mjs >/tmp/sg-today-audit-gate.log 2>&1 || {
   cat /tmp/sg-today-audit-gate.log
   echo
