@@ -106,32 +106,12 @@ overrides:
   # instead of growing the ignore list. The tree carries a single 1.x line, so
   # an unscoped override is safe.
   smol-toml: "^1.7.1"
-# round-4 M5: the remaining prod-high advisories are ALL build-toolchain-only
-# transitives under @cloudflare/next-on-pages > vercel > @vercel/* (path-to-regexp,
-# minimatch, undici) — build-time, never on the request path. They cannot be
-# removed while @cloudflare/next-on-pages stays in `dependencies` (required by the
-# CF toolchain, see CLAUDE.md). Allow-list them BY GHSA so the CI `high` gate can
-# be BLOCKING for everything else — a new high in a first-party runtime dep
-# (next / @supabase / next-intl) now fails CI instead of only warning. Re-check
-# this list whenever the vercel CLI is bumped; drop entries the upstream fixes.
-# (2026-07: the three tar GHSAs were dropped — the tar "^7.5.19" override above
-# fixes them outright, so they no longer fire.)
-auditConfig:
-  ignoreGhsas:
-    - "GHSA-9wv6-86v2-598j" # path-to-regexp
-    - "GHSA-j3q9-mxjg-w52f" # path-to-regexp
-    - "GHSA-23c5-xmqv-rm74" # minimatch
-    - "GHSA-3ppc-4f35-3m26" # minimatch
-    - "GHSA-7r86-cg39-jmmj" # minimatch
-    # NOTE (2026-08): the brace-expansion 1.x ignore (GHSA-mh99-v99m-4gvg) was
-    # DROPPED here. It existed only because that advisory had no 1.x backport;
-    # upstream has since shipped 1.1.18, so the "brace-expansion@1" override
-    # above fixes it outright and an ignore would now mask a real fix.
-    - "GHSA-hm92-r4w5-c3mj" # undici
-    - "GHSA-v9p9-hfj2-hcw8" # undici
-    - "GHSA-vmh5-mc38-953g" # undici
-    - "GHSA-vrm6-8vpv-qv8q" # undici
-    - "GHSA-vxpw-j846-p89q" # undici
+# No `auditConfig.ignoreGhsas` (removed 2026-10-03): the CI gate
+# (scripts/audit-gate.mjs) now classifies advisories by their dependency paths,
+# so build-toolchain-only advisories under @cloudflare/next-on-pages are reported
+# as warnings without being hidden, and runtime high/critical still fail CI. Keep
+# fixing what has a same-major patch via `overrides` above; do not re-add GHSA
+# ignores — an ignore would also hide a toolchain advisory from the warning list.
 minimumReleaseAgeExclude:
   - '@cloudflare/workerd-darwin-64@1.20260930.2'
   - '@cloudflare/workerd-darwin-arm64@1.20260930.2'

@@ -60,39 +60,26 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Production-dependency vulnerability audit (round-3 H6). BLOCKING at the
-      # `critical` level (currently clean) so a future prod CVE — like the
-      # Next.js middleware/SSRF advisories that prompted the 15.5.20 bump —
-      # fails the build. Wrapped in a 3-attempt retry (round-5 REL-1) so a
-      # TRANSIENT npm advisory-endpoint outage doesn't hard-fail CI and block
-      # every merge on infra flake; a real advisory still fails all 3 attempts
-      # and reds the build.
-      - name: Security audit (prod deps, blocking on critical)
-        run: |
-          n=0; until [ $n -ge 3 ]; do
-            pnpm audit --prod --audit-level=critical && exit 0
-            n=$((n+1)); echo "prod audit (critical) attempt $n failed — retrying in 10s"; sleep 10
-          done
-          pnpm audit --prod --audit-level=critical
+      # Production-dependency vulnerability audit. scripts/audit-gate.mjs runs
+      # `pnpm audit --prod --json` (3 attempts, so a transient advisory-endpoint
+      # outage is a retry, and a payload that never parses is a FAILURE, never
+      # a clean pass) and classifies each advisory by its dependency paths:
+      #   - any path that reaches the site's runtime (next / @supabase /
+      #     next-intl / …, including `next-on-pages > next`) at high or critical
+      #     → BLOCKS, as the old critical + high gates did;
+      #   - every path inside the Cloudflare build toolchain
+      #     (@cloudflare/next-on-pages > vercel / miniflare / chokidar / …)
+      #     → a warning annotation + job-summary row, never a failure.
+      # The toolchain must stay in `dependencies` (see deployment-and-ops.md),
+      # so new highs land in it most weeks; under the old plain
+      # `--audit-level=high` each one reddened main AND stopped deploy.yml
+      # (which runs only on a green CI) until a GHSA was hand-ignored — 5 of
+      # 12 CI failures between 2026-09-06 and 10-02. Policy: owner's call, 2026-10-03.
+      - name: Test audit gate
+        run: node --test scripts/
 
-      # High gate is BLOCKING too (round-4 M5). The previously non-blocking
-      # sweep let a NEW high in a first-party RUNTIME dep (next / @supabase /
-      # next-intl) slip through as a mere warning — and did: `ws` <8.21.0 (a
-      # memory-exhaustion DoS) shipped via @supabase/realtime-js, hidden by the
-      # non-blocking gate. That is now patched via a pnpm `overrides` bump, and
-      # the ONLY remaining prod-high advisories — build-toolchain transitives
-      # under @cloudflare/next-on-pages > vercel (path-to-regexp, tar, minimatch,
-      # undici; build-time, never on the request path) — are allow-listed BY
-      # GHSA in pnpm-workspace.yaml `auditConfig.ignoreGhsas`. So this gate is
-      # green today and a genuinely new runtime high now fails the build. Same
-      # 3-attempt retry as the critical gate (round-5 REL-1).
-      - name: Security audit (prod deps, blocking on high; toolchain GHSAs allow-listed)
-        run: |
-          n=0; until [ $n -ge 3 ]; do
-            pnpm audit --prod --audit-level=high && exit 0
-            n=$((n+1)); echo "prod audit (high) attempt $n failed — retrying in 10s"; sleep 10
-          done
-          pnpm audit --prod --audit-level=high
+      - name: Security audit (prod deps; runtime high/critical blocks, toolchain warns)
+        run: node scripts/audit-gate.mjs
 
       - name: Type check
         run: |

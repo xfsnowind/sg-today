@@ -1,0 +1,14 @@
+# Same audit gate as CI (.github/workflows/ci.yml), so a runtime high/critical
+# advisory stops the push here instead of reddening main and blocking deploy.yml.
+# Build-toolchain-only advisories print as warnings and never block.
+# Needs the network (~5s). Offline, the audit retries 3x and then blocks;
+# bypass a single push with `git push --no-verify` if you must.
+node --test scripts/ >/dev/null || { echo "pre-push: audit-gate tests failed — run 'node --test scripts/'"; exit 1; }
+node scripts/audit-gate.mjs >/tmp/sg-today-audit-gate.log 2>&1 || {
+  cat /tmp/sg-today-audit-gate.log
+  echo
+  echo "pre-push: blocked — a RUNTIME high/critical advisory (see above). Fix it with a"
+  echo "pnpm-workspace.yaml override or a dependency bump, as CI would fail on it too."
+  exit 1
+}
+grep -E "^\*\*Passed\*\*|^### " /tmp/sg-today-audit-gate.log | sed 's/^/pre-push audit: /'
