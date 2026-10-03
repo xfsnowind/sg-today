@@ -14,27 +14,53 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # list earlier Deploy runs for the baseline below
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # deploy-scope diffs against the last deployed commit
+
+      # CI runs on scraper changes, but the web build never reads
+      # apps/scraper/**, so skip the build + deploy when everything that
+      # changed since the last SUCCESSFUL deploy is under apps/scraper
+      # (scripts/deploy-scope.mjs). A manual workflow_dispatch always deploys.
+      - name: Decide whether the site changed
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"; echo "deploy=true — manual dispatch"; exit 0
+          fi
+          base=$(gh run list --repo "${{ github.repository }}" --workflow Deploy --branch main \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          node scripts/deploy-scope.mjs "$base" HEAD
 
       - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.deploy == 'true'
 
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.deploy == 'true'
         with:
           node-version: 24
           cache: pnpm
 
       - name: Install dependencies
+        if: steps.scope.outputs.deploy == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Build for Cloudflare Pages
+        if: steps.scope.outputs.deploy == 'true'
         run: pnpm --filter @sg-today/web build:cf
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
 
       - name: Deploy to Cloudflare Pages
+        if: steps.scope.outputs.deploy == 'true'
         run: pnpm --filter @sg-today/web exec wrangler pages deploy .vercel/output/static --project-name=sg-today --branch=main
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

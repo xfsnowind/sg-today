@@ -19,11 +19,17 @@ name: CI
 # when EVERY changed file matches). The pull_request trigger is left
 # unfiltered on purpose so PRs always get full coverage — never a stuck
 # required-check.
+#
+# Scraper CODE changes DO run CI (restored 2026-10-03: a 2026-08-16 commit
+# had widened this to apps/scraper/**, so no scraper test ran on main for
+# scraper-only commits and a broken test went unnoticed for days). They do
+# not redeploy the site: deploy.yml skips the build when everything changed
+# since the last deploy is under apps/scraper (scripts/deploy-scope.mjs).
 on:
   push:
     branches: [main]
     paths-ignore:
-      - "apps/scraper/**"
+      - "apps/scraper/output/social/**"
   pull_request:
 
 # Cancel in-progress runs when a new commit lands on the same ref —
@@ -75,8 +81,8 @@ jobs:
       # `--audit-level=high` each one reddened main AND stopped deploy.yml
       # (which runs only on a green CI) until a GHSA was hand-ignored — 5 of
       # 12 CI failures between 2026-09-06 and 10-02. Policy: owner's call, 2026-10-03.
-      - name: Test audit gate
-        run: node --test scripts/audit-gate.test.mjs
+      - name: Test CI scripts (audit gate, deploy scope)
+        run: node --test scripts/audit-gate.test.mjs scripts/deploy-scope.test.mjs
 
       - name: Security audit (prod deps; runtime high/critical blocks, toolchain warns)
         run: node scripts/audit-gate.mjs
