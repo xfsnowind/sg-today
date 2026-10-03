@@ -1,4 +1,4 @@
-import { slotFor, THEME_SLOTS } from "./slots.js";
+import { slotsFor, THEME_SLOTS } from "./slots.js";
 
 /**
  * Pure scheduling logic — kept out of the Durable Object so it is testable
@@ -88,11 +88,17 @@ export function validatePost(p: Partial<ScheduledPost>, now: number): string[] {
   }
   // A theme with a fixed slot must land on it — see matchesSlot.
   if (p.theme && typeof p.publishAt === "number" && !matchesSlot(p)) {
-    const slot = slotFor(p.theme);
-    if (slot) {
+    const slots = slotsFor(p.theme);
+    if (slots.length) {
       const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const allowed = slots
+        .map(
+          (s) =>
+            `${days[s.weekday]} ${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")} SGT`,
+        )
+        .join(" or ");
       errs.push(
-        `publishAt does not match the ${p.theme} slot (${days[slot.weekday]} ${String(slot.hour).padStart(2, "0")}:${String(slot.minute).padStart(2, "0")} SGT) — use publishAtFor() rather than converting by hand`,
+        `publishAt does not match the ${p.theme} slot (${allowed}) — use publishAtFor() rather than converting by hand`,
       );
     }
   }
@@ -115,15 +121,17 @@ export function validatePost(p: Partial<ScheduledPost>, now: number): string[] {
  */
 export function matchesSlot(p: { theme?: string; publishAt?: number }): boolean {
   if (!p.theme || typeof p.publishAt !== "number") return true;
-  const slot = slotFor(p.theme);
-  if (!slot) return true;
+  const slots = slotsFor(p.theme);
+  if (slots.length === 0) return true;
 
-  // Compare in SGT wall-clock, which is what the slot is expressed in.
+  // Compare in SGT wall-clock, which is what the slots are expressed in. A
+  // theme with a repeat slot (weekend-essentials, Sat 09:00) may land on any.
   const sgt = new Date(p.publishAt + 8 * 3_600_000);
-  return (
-    sgt.getUTCDay() === slot.weekday &&
-    sgt.getUTCHours() === slot.hour &&
-    sgt.getUTCMinutes() === slot.minute
+  return slots.some(
+    (slot) =>
+      sgt.getUTCDay() === slot.weekday &&
+      sgt.getUTCHours() === slot.hour &&
+      sgt.getUTCMinutes() === slot.minute,
   );
 }
 

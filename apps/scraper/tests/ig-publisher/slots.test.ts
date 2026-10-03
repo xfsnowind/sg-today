@@ -18,7 +18,13 @@
  * than infer it.
  */
 import { describe, expect, it } from "vitest";
-import { slotFor, publishAtFor, THEME_SLOTS } from "../../../../workers/ig-publisher/src/slots.js";
+import {
+  slotFor,
+  slotsFor,
+  publishAtFor,
+  THEME_SLOTS,
+  REPEAT_SLOTS,
+} from "../../../../workers/ig-publisher/src/slots.js";
 
 describe("THEME_SLOTS", () => {
   it("covers all six cadence themes", () => {
@@ -90,5 +96,42 @@ describe("publishAtFor", () => {
   it("produces an integer, since the API takes epoch ms", () => {
     const at = publishAtFor("next-week", "2026-09-13")!; // Sunday
     expect(Number.isInteger(at)).toBe(true);
+  });
+});
+
+// Owner's call 2026-10-03: the Friday weekend-essentials post goes out again on
+// Saturday 09:00 SGT, as its own post (new cover + caption, same event slides)
+// from the Saturday publish-date folder.
+describe("repeat slots", () => {
+  it("repeats only weekend-essentials, on Saturday 09:00", () => {
+    expect(REPEAT_SLOTS).toEqual({ "weekend-essentials": [{ weekday: 6, hour: 9, minute: 0 }] });
+  });
+
+  it("slotsFor lists the primary slot first, then the repeats", () => {
+    expect(slotsFor("weekend-essentials")).toEqual([
+      { weekday: 5, hour: 17, minute: 30 },
+      { weekday: 6, hour: 9, minute: 0 },
+    ]);
+    expect(slotsFor("family")).toEqual([{ weekday: 3, hour: 8, minute: 0 }]);
+    expect(slotsFor("weekend-guide")).toEqual([]);
+  });
+
+  it("slotFor still returns the primary slot", () => {
+    expect(slotFor("weekend-essentials")).toEqual({ weekday: 5, hour: 17, minute: 30 });
+  });
+
+  it("publishAtFor picks the slot whose weekday matches the date", () => {
+    // 2026-10-09 is a Friday, 2026-10-10 a Saturday.
+    expect(new Date(publishAtFor("weekend-essentials", "2026-10-09")!).toISOString()).toBe(
+      "2026-10-09T09:30:00.000Z",
+    );
+    expect(new Date(publishAtFor("weekend-essentials", "2026-10-10")!).toISOString()).toBe(
+      "2026-10-10T01:00:00.000Z",
+    );
+  });
+
+  it("still rejects a weekday that has no slot for the theme", () => {
+    expect(publishAtFor("weekend-essentials", "2026-10-11")).toBeNull(); // Sunday
+    expect(publishAtFor("family", "2026-10-10")).toBeNull(); // Saturday, family has no repeat
   });
 });

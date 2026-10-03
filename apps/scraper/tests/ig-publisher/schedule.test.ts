@@ -188,6 +188,32 @@ describe("slot cross-check", () => {
     expect(matchesSlot({ theme: "week-preview", publishAt: at })).toBe(false);
   });
 
+  it("accepts the Saturday 09:00 repeat of weekend-essentials", () => {
+    const at = publishAtFor("weekend-essentials", "2026-10-10")!;
+    expect(matchesSlot({ theme: "weekend-essentials", publishAt: at })).toBe(true);
+  });
+
+  it("rejects Saturday at the Friday time — each repeat has its own time", () => {
+    // Sat 2026-10-10 17:30 SGT = 09:30 UTC: right theme, right day, wrong hour.
+    const at = Date.UTC(2026, 9, 10, 9, 30);
+    expect(matchesSlot({ theme: "weekend-essentials", publishAt: at })).toBe(false);
+  });
+
+  it("names every allowed slot when a repeat-theme post misses them all", () => {
+    const at = Date.UTC(2026, 9, 10, 9, 30);
+    const errs = validatePost(
+      {
+        id: "2026-10-10/weekend-essentials",
+        publishAt: at,
+        videoUrl: "https://cdn.sgtoday.sg/x.mp4",
+        caption: "c",
+        theme: "weekend-essentials",
+      },
+      Date.UTC(2026, 9, 1),
+    );
+    expect(errs.join(" ")).toMatch(/Fri 17:30 SGT or Sat 09:00 SGT/);
+  });
+
   it("passes themes with no fixed slot rather than blocking them", () => {
     // weekend-guide is ad-hoc only; refusing it would break manual scheduling.
     expect(matchesSlot({ theme: "weekend-guide", publishAt: Date.now() })).toBe(true);
