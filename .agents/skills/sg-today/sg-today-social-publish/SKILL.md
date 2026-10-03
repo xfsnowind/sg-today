@@ -334,10 +334,17 @@ For one invocation:
 | `family` | Wed 08:00 |
 | `live-music` | Thu 08:00 |
 | `weekend-essentials` | Fri 17:30 |
+| `weekend-essentials` (repeat) | **Sat 09:00** — from the `{saturday}/` folder |
 | `next-week` | Sun 17:30 |
 
-These mirror `workers/ig-publisher/src/slots.ts` so both platforms surface at the
-same moment. The publish date is the directory name, so
+These mirror `workers/ig-publisher/src/slots.ts` (`THEME_SLOTS` + `REPEAT_SLOTS`) so
+both platforms surface at the same moment. The **Saturday repeat** (owner's call,
+2026-10-03) is the Friday weekend-essentials post published again from its own
+`{saturday}/rednote/weekend-essentials/` folder, with a new cover and caption and the
+same event slides — so it is a separate note with its own 笔记管理 card, and arming it
+never touches Friday's. A folder whose `post.json` still has `_repost_pending` is
+unfinished: refuse it like a missing `caption.md`. For this theme the weekday picks
+the slot — Friday → 17:30, Saturday → 09:00, anything else is the wrong folder. The publish date is the directory name, so
 `{date}/rednote/tech` schedules for that Tuesday 08:00. **Sanity check the
 weekday against the theme before arming**: the directory name is the source of
 truth and a mismatch means the wrong folder was picked.

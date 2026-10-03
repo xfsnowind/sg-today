@@ -53,8 +53,12 @@ is the single most common way a schedule fails hours later instead of now.
 ### Step 1 — Find what is ready
 
 Look under `apps/scraper/output/social/{date}/instagram/{theme}/` for the target
-week. For each candidate report: theme, publish date, reel duration, whether it
-has an audio track, and the caption's first line. Present that as a table.
+week — including the **Saturday repeat** of weekend-essentials, which lives in its
+own `{saturday}/instagram/weekend-essentials/` folder (its `post.json` carries
+`repost_of`). For each candidate report: theme, publish date, reel duration, whether
+it has an audio track, and the caption's first line. Present that as a table. A
+Saturday folder whose `post.json` still has `_repost_pending` is unfinished — exclude
+it.
 
 ### Step 2 — Confirm with the user, one post at a time
 
@@ -76,7 +80,16 @@ The slots are fixed (owner), all **Asia/Singapore**:
 | `family` | **Wednesday 08:00** |
 | `live-music` | **Thursday 08:00** |
 | `weekend-essentials` | **Friday 17:30** |
+| `weekend-essentials` (repeat) | **Saturday 09:00** — from the `{saturday}/` folder |
 | `next-week` | **Sunday 17:30** |
+
+The Saturday repeat (owner's call, 2026-10-03) is the same theme published again
+from its own folder, so its queue id is `{saturday}/weekend-essentials` and it never
+replaces Friday's `{friday}/weekend-essentials`. `publishAtFor("weekend-essentials",
+saturday)` returns the 09:00 slot (`REPEAT_SLOTS` in `slots.ts`). **The deployed worker
+must include `REPEAT_SLOTS`**, or `/schedule` rejects the Saturday post with "publishAt
+does not match the weekend-essentials slot" — redeploy with `--var PUBLISH_ENABLED:1`
+(see below) and confirm `publishEnabled: true`.
 
 **Do not hand-convert these to epoch milliseconds.** Use
 `publishAtFor(theme, "YYYY-MM-DD")` from
@@ -96,13 +109,15 @@ cat > /tmp/slots-check.mts <<EOF
 import { publishAtFor } from "$ROOT/workers/ig-publisher/src/slots.js";
 for (const [t, d] of [["week-preview","2026-08-31"],["tech","2026-09-01"],
                       ["family","2026-09-02"],["live-music","2026-09-03"],
-                      ["weekend-essentials","2026-09-04"],["next-week","2026-09-06"]])
+                      ["weekend-essentials","2026-09-04"],["weekend-essentials","2026-09-05"],
+                      ["next-week","2026-09-06"]])
   console.log(t.padEnd(20), d, publishAtFor(t, d));
 EOF
 cd "$ROOT/apps/scraper" && pnpm exec tsx /tmp/slots-check.mts
 ```
 
-A `null` means the theme is unknown, the date is malformed, or the weekday is
+(2026-09-05 is the Saturday repeat → 09:00.) A `null` means the theme is unknown,
+the date is malformed, or the weekday is
 wrong — fix the input rather than working around it.
 
 Then sanity-check before sending:

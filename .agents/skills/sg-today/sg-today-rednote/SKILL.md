@@ -32,6 +32,12 @@ Source of truth: `THEMES` in `apps/scraper/src/social/types.ts`. Free is a soft 
 never a filter or a quota — ship whatever the ranking produces, and never headline
 a price claim (免费 / 0元) the carousel does not deliver.
 
+**Saturday repeat.** weekend-essentials also goes out again on **Saturday 09:00 SGT**
+(RedNote + Instagram, owner's call 2026-10-03) from its own `{saturday}/` folder — same
+event slides, new cover and caption. `/sg-today-weekly-batch` Phase E does it; for a
+single-theme run, follow that Phase E after this post passes audit
+(`pnpm social:repost -- --date {friday} --theme weekend-essentials`).
+
 **Counts:** `eventTarget(theme, "rednote")` = 17 (tech 6) — 17 events + cover = 18
 images, Xiaohongshu's per-note cap. `eventFloor` = 12 (tech 6) is the only number
 that makes a post invalid. A 14-slide post is valid; never pad (no duplicated event,

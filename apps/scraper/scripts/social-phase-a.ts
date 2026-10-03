@@ -37,6 +37,7 @@ import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
 import { liveMusicPool } from "../src/social/live-music-io.js";
 import { availablePool } from "../src/social/availability-io.js";
 import { eventFloor } from "../src/social/types.js";
+import { REPOSTS, repostDate } from "../src/social/repost.js";
 import { THEMES } from "../src/social/types.js";
 
 function arg(name: string): string | undefined {
@@ -117,6 +118,16 @@ async function main() {
     console.log(
       `  ${j.platform.padEnd(9)} ${j.theme.padEnd(19)} pub ${publishDates[j.theme]}` +
         `  target ${j.max}  floor ${eventFloor(j.theme, j.platform)}`,
+    );
+  }
+  // Repeat posts are NOT Phase A jobs: they reuse their source post's audited
+  // events (`social:repost`, after Phase D) — listed so the plan shows them.
+  const themesInRun = new Set(jobs.map((j) => j.theme));
+  for (const r of REPOSTS.filter((r) => themesInRun.has(r.theme))) {
+    const hhmm = `${String(r.hour).padStart(2, "0")}:${String(r.minute).padStart(2, "0")}`;
+    console.log(
+      `  repost    ${r.theme.padEnd(19)} pub ${repostDate(publishDates[r.theme], r)} ${hhmm}` +
+        `  (${r.platforms.join(" + ")}; social:repost after Phase D, no selection)`,
     );
   }
   if (dryRun) {
