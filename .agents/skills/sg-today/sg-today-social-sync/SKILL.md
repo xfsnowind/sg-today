@@ -164,6 +164,19 @@ If any are missing, the script throws on first invocation with a list of the
 missing keys. Direct the user to Cloudflare Dashboard → R2 → Manage API
 Tokens to mint them.
 
+### Repeat posts reference their source date
+
+The Saturday repeat of weekend-essentials (`{saturday}/{rednote|instagram}/weekend-essentials/`,
+`post.json` carries `repost_of`) does NOT hold its event images: its `post.json`
+`images` point into the Friday post's folder (`../../../{friday}/…`). So:
+
+- **Push** of the Saturday date uploads only its own files — cover, caption-adjacent
+  JSON, `reel-{saturday}.mp4`. That is complete: Meta fetches the mp4, and the event
+  images are already on R2 under the Friday date.
+- **Pull** of the Saturday date alone is NOT enough to publish it to RedNote or
+  re-run `social:reel` / `social:image-lint`: pull the Friday date too
+  (`--date {friday}`), or the referenced images are missing.
+
 ### Replacing a post
 
 Because push only uploads, a post that LOST a file leaves an orphan on R2 —

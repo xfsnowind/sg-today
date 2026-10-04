@@ -85,6 +85,13 @@ Read from `apps/scraper/output/social/{DATE}/`:
 > (`reel/00-cover.jpg` … `reel/NN.jpg`, plus `reel-{date}.mp4`). Post it by hand
 > from those files.
 
+**A Saturday repeat's images live in the Friday folder.** Its `post.json` (with
+`repost_of`) lists `images` as `../../../{friday}/rednote/weekend-essentials/event-N.jpg`;
+resolve every entry against the post's own folder — `[post.cover, ...post.images]`
+joined to the folder already does — and `/setFiles` the resolved absolute paths. If
+the Friday folder is not on disk, pull it first (`/sg-today-social-sync`, `--date
+{friday}`).
+
 **Refuse to run** if `rednote/{theme}/caption.md` or `post.json` is missing, or
 if any file in `[post.cover, ...post.images]` is missing — print the paths and
 exit. A gap shifts every `NN / TOTAL` page number against its slide, so there is

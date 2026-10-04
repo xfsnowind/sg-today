@@ -19,11 +19,12 @@
 // skips it, and rednote reels stay silent. Trending audio can still be layered
 // in the platform app at publish time.
 
-import { writeFile, mkdir, rm, readdir } from "node:fs/promises";
+import { writeFile, mkdir, rm, readdir, readFile } from "node:fs/promises";
 import { existsSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import sharp from "sharp";
+import { repostFrames } from "./repost.js";
 import {
   loadManifest,
   loadUsage,
@@ -152,6 +153,24 @@ export async function collectFinishedSlides(dir: string, maxEvents: number): Pro
 export async function collectReelSlides(dir: string): Promise<string[]> {
   const reelDir = join(dir, "reel");
   if (!existsSync(reelDir)) return [];
+  // A repeat post (src/social/repost.ts) keeps only its own cover frame; its
+  // post.json images point at the source post's frames, in play order.
+  const postPath = join(dir, "post.json");
+  if (existsSync(postPath)) {
+    const post = JSON.parse(await readFile(postPath, "utf8")) as {
+      repost_of?: string;
+      images?: string[];
+    };
+    if (post.repost_of) {
+      const cover = join(reelDir, "00-cover.jpg");
+      const frames = [...(existsSync(cover) ? [cover] : []), ...repostFrames(dir, post)];
+      const missing = frames.filter((f) => !existsSync(f));
+      if (missing.length) {
+        throw new Error(`repeat post ${dir}: referenced frame(s) missing — ${missing.join(", ")}`);
+      }
+      return frames;
+    }
+  }
   const entries = await readdir(reelDir);
   return entries
     .filter((f) => /\.(jpe?g|png)$/i.test(f))

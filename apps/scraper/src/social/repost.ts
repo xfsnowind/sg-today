@@ -13,9 +13,17 @@
  * the repeat carries Friday's audited events, minus any that have already
  * started by the Saturday slot (`pastEvents`, for the designer to drop).
  *
+ * The event images are NOT copied (owner, 2026-10-03): the repeat's post.json
+ * `images` point into the source post's folder (`../../../{friday}/…`), and
+ * `repostFrames` resolves them for `social:reel` and image-lint. Only when an
+ * event has already started does the repeat fall back to copying ("copy"
+ * mode): dropping a slide changes every other slide's printed "NN / TOTAL", so
+ * those slides must be re-rendered, which a reference cannot do.
+ *
  * The IG worker's REPEAT_SLOTS (workers/ig-publisher/src/slots.ts) must agree;
  * repost.test.ts pins that.
  */
+import { resolve } from "node:path";
 import type { Platform, ThemeKey } from "./types.js";
 
 export interface Repost {
@@ -54,6 +62,9 @@ export function repostInstant(date: string, r: Repost): number {
   return Date.UTC(y, m - 1, d, r.hour - 8, r.minute);
 }
 
+/** Small data files the repeat's designer and auditor read — copied in either mode. */
+const DATA_FILES = new Set(["_persist.json", "_facts.json", "selection.json"]);
+
 /** Files that belong to the Friday post's cover, caption or build output — never copied. */
 function isOwnedBySource(path: string): boolean {
   return (
@@ -74,6 +85,11 @@ interface PostEvent {
 }
 
 export interface RepostPlan {
+  /**
+   * "reference": images stay in the source folder and post.json points at them.
+   * "copy": an event already started, so slides must be re-rendered — copy them.
+   */
+  mode: "reference" | "copy";
   /** Paths relative to the post directory, to copy unchanged. */
   copy: string[];
   /** The repeat's post.json: same events/images, caption fields cleared for the designer. */
@@ -89,14 +105,23 @@ export function planRepost(
   sourceDate: string,
   slotInstant: number,
 ): RepostPlan {
-  const copy = files.filter((f) => !isOwnedBySource(f));
   const events = post.events ?? [];
   const pastEvents = events.filter((e) => e.start_time && Date.parse(e.start_time) < slotInstant);
+  const mode = pastEvents.length > 0 ? "copy" : "reference";
+  const copy =
+    mode === "copy"
+      ? files.filter((f) => !isOwnedBySource(f))
+      : files.filter((f) => DATA_FILES.has(f));
+  // From {repeat date}/{platform}/{theme}/ back up to output/social/.
+  const src = `../../../${sourceDate}/${platform}/${post.theme}`;
+  const images = (post.images as string[] | undefined) ?? [];
   const { hook_style: _hook, ...rest } = post;
   return {
+    mode,
     copy,
     post: {
       ...rest,
+      images: mode === "copy" ? images : images.map((img) => `${src}/${img}`),
       generated_at: new Date().toISOString(),
       repost_of: `${sourceDate}/${platform}/${post.theme}`,
       // Cleared until the repeat's designer writes its own cover and caption;
@@ -109,4 +134,14 @@ export function planRepost(
     },
     pastEvents,
   };
+}
+
+/**
+ * A post's event images as absolute paths, resolved against its own folder.
+ * A repeat's entries point into the source post's folder; an ordinary post's
+ * are local. `social:reel` and image-lint read the frames from here so neither
+ * needs a copy of them.
+ */
+export function repostFrames(postDir: string, post: { images?: string[] }): string[] {
+  return (post.images ?? []).map((img) => resolve(postDir, img));
 }

@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { REPOSTS, repostFor, repostDate, repostInstant, planRepost } from "../repost.js";
+import {
+  REPOSTS,
+  repostFor,
+  repostDate,
+  repostInstant,
+  planRepost,
+  repostFrames,
+} from "../repost.js";
 import { BATCH_THEMES } from "../types.js";
 
 // Owner's call 2026-10-03: the Friday weekend-essentials post repeats on
@@ -103,8 +110,63 @@ describe("planRepost", () => {
   });
   const at = Date.parse("2026-10-10T01:00:00Z");
 
-  it("copies the event slides and the post's data, never the cover, caption or render output", () => {
+  // Without past events nothing is re-rendered, so the repeat REFERENCES the
+  // Friday images (owner, 2026-10-03: "do not hard copy them"): only the small
+  // data files are copied and post.json points into the source folder.
+  const future = (platform: string) => ({
+    ...post(platform),
+    events: post(platform).events.slice(1),
+  });
+  const SRC = "../../../2026-10-09";
+
+  it("reference mode: copies only the data files, never an image, slide or the caption", () => {
+    const p = planRepost("rednote", rnFiles, future("rednote"), "2026-10-09", at);
+    expect(p.mode).toBe("reference");
+    expect(p.copy.sort()).toEqual(["_facts.json", "_persist.json", "selection.json"]);
+  });
+
+  it("reference mode: images point at the source post's files", () => {
+    const rn = planRepost("rednote", rnFiles, future("rednote"), "2026-10-09", at);
+    expect(rn.post.images).toEqual([
+      `${SRC}/rednote/weekend-essentials/event-3.jpg`,
+      `${SRC}/rednote/weekend-essentials/event-1.jpg`,
+    ]);
+    const ig = planRepost("instagram", igFiles, future("instagram"), "2026-10-09", at);
+    expect(ig.mode).toBe("reference");
+    expect(ig.copy.sort()).toEqual(["_facts.json", "_persist.json", "selection.json"]);
+    expect(ig.post.images).toEqual([
+      `${SRC}/instagram/weekend-essentials/reel/01.jpg`,
+      `${SRC}/instagram/weekend-essentials/reel/02.jpg`,
+    ]);
+    // the cover is the repeat's own
+    expect(ig.post.cover).toBe("reel/00-cover.jpg");
+  });
+
+  it("rewrites post.json as a pending repost: same events, caption fields cleared", () => {
+    const p = planRepost("rednote", rnFiles, future("rednote"), "2026-10-09", at);
+    expect(p.post.repost_of).toBe("2026-10-09/rednote/weekend-essentials");
+    expect(p.post._repost_pending).toBe(true);
+    expect(p.post.events).toHaveLength(2);
+    expect(p.post.cover).toBe("cover.jpg");
+    expect(p.post.title).toBe("");
+    expect(p.post.text).toBe("");
+    expect(p.post.tags).toEqual([]);
+    expect(p.post.cover_template).toBeNull();
+    expect(p.post.hook_style).toBeUndefined();
+  });
+
+  // The Friday window starts on Friday, so a Friday-evening event is already
+  // over by the Saturday slot. Dropping its slide changes every other slide's
+  // printed "NN / TOTAL", so the event slides must be re-rendered — a reference
+  // to Friday's pixels cannot be renumbered. Fall back to copying them.
+  it("lists events that start before the repost slot", () => {
     const p = planRepost("rednote", rnFiles, post("rednote"), "2026-10-09", at);
+    expect(p.pastEvents.map((e) => e.title)).toEqual(["Fri night gig"]);
+  });
+
+  it("copy mode when an event already started: event slides and their HTML are copied", () => {
+    const p = planRepost("rednote", rnFiles, post("rednote"), "2026-10-09", at);
+    expect(p.mode).toBe("copy");
     expect(p.copy.sort()).toEqual(
       [
         "_facts.json",
@@ -119,43 +181,37 @@ describe("planRepost", () => {
         "slides/event-3.html",
       ].sort(),
     );
-    for (const f of ["caption.md", "cover.jpg", "slides/cover.html", "_render.json", "post.json"]) {
-      expect(p.copy).not.toContain(f);
-    }
-  });
-
-  it("on Instagram also leaves out the reel cover frame and the Friday mp4", () => {
-    const p = planRepost("instagram", igFiles, post("instagram"), "2026-10-09", at);
-    expect(p.copy).toContain("reel/01.jpg");
-    expect(p.copy).toContain("slides/02.html");
+    expect(p.post.images).toEqual(["event-3.jpg", "event-1.jpg"]);
+    const ig = planRepost("instagram", igFiles, post("instagram"), "2026-10-09", at);
+    expect(ig.copy).toContain("reel/01.jpg");
     for (const f of [
       "reel/00-cover.jpg",
       "slides/00-cover.html",
       "reel-2026-10-09.mp4",
       "caption.md",
+      "_render.json",
+      "post.json",
     ]) {
-      expect(p.copy).not.toContain(f);
+      expect(ig.copy).not.toContain(f);
     }
   });
+});
 
-  it("rewrites post.json as a pending repost: same events and images, caption fields cleared", () => {
-    const p = planRepost("rednote", rnFiles, post("rednote"), "2026-10-09", at);
-    expect(p.post.repost_of).toBe("2026-10-09/rednote/weekend-essentials");
-    expect(p.post._repost_pending).toBe(true);
-    expect(p.post.events).toHaveLength(3);
-    expect(p.post.images).toEqual(["event-3.jpg", "event-1.jpg"]);
-    expect(p.post.cover).toBe("cover.jpg");
-    expect(p.post.title).toBe("");
-    expect(p.post.text).toBe("");
-    expect(p.post.tags).toEqual([]);
-    expect(p.post.cover_template).toBeNull();
-    expect(p.post.hook_style).toBeUndefined();
+describe("repostFrames", () => {
+  it("resolves a repeat's images relative to its own folder", () => {
+    const dir = "/x/output/social/2026-10-10/instagram/weekend-essentials";
+    expect(
+      repostFrames(dir, {
+        images: ["../../../2026-10-09/instagram/weekend-essentials/reel/01.jpg"],
+      }),
+    ).toEqual(["/x/output/social/2026-10-09/instagram/weekend-essentials/reel/01.jpg"]);
   });
 
-  // The Friday window starts on Friday, so a Friday-evening event is already
-  // over by the Saturday slot; the designer must drop its slide.
-  it("lists events that start before the repost slot", () => {
-    const p = planRepost("rednote", rnFiles, post("rednote"), "2026-10-09", at);
-    expect(p.pastEvents.map((e) => e.title)).toEqual(["Fri night gig"]);
+  it("resolves plain local images too (copy mode, or any ordinary post)", () => {
+    expect(repostFrames("/p", { images: ["event-1.jpg", "reel/02.jpg"] })).toEqual([
+      "/p/event-1.jpg",
+      "/p/reel/02.jpg",
+    ]);
+    expect(repostFrames("/p", {})).toEqual([]);
   });
 });

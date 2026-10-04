@@ -110,6 +110,49 @@ describe("reel generator", () => {
     expect(reelFileName()).toBe("reel.mp4");
   });
 
+  // The Saturday repeat (src/social/repost.ts) keeps only its own cover frame;
+  // its post.json images point at the Friday post's frames.
+  it("builds a repeat from its own cover + the source post's frames, in post.json order", async () => {
+    const root = await mkdtemp(join(tmpdir(), "reel-repost-"));
+    const fri = join(root, "2026-10-09", "instagram", "weekend-essentials");
+    const sat = join(root, "2026-10-10", "instagram", "weekend-essentials");
+    await mkdir(join(fri, "reel"), { recursive: true });
+    await mkdir(join(sat, "reel"), { recursive: true });
+    for (const n of ["00-cover", "01", "02"])
+      await slide(join(fri, "reel", `${n}.jpg`), 1080, 1920);
+    await slide(join(sat, "reel", "00-cover.jpg"), 1080, 1920);
+    const ref = "../../../2026-10-09/instagram/weekend-essentials/reel";
+    await writeFile(
+      join(sat, "post.json"),
+      JSON.stringify({
+        repost_of: "2026-10-09/instagram/weekend-essentials",
+        images: [`${ref}/02.jpg`, `${ref}/01.jpg`],
+      }),
+    );
+    expect(await collectReelSlides(sat)).toEqual([
+      join(sat, "reel", "00-cover.jpg"),
+      join(fri, "reel", "02.jpg"),
+      join(fri, "reel", "01.jpg"),
+    ]);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("refuses a repeat whose referenced frame is missing rather than shipping a short reel", async () => {
+    const root = await mkdtemp(join(tmpdir(), "reel-repost-missing-"));
+    const sat = join(root, "2026-10-10", "instagram", "weekend-essentials");
+    await mkdir(join(sat, "reel"), { recursive: true });
+    await slide(join(sat, "reel", "00-cover.jpg"), 1080, 1920);
+    await writeFile(
+      join(sat, "post.json"),
+      JSON.stringify({
+        repost_of: "2026-10-09/instagram/weekend-essentials",
+        images: ["../../../2026-10-09/instagram/weekend-essentials/reel/01.jpg"],
+      }),
+    );
+    await expect(collectReelSlides(sat)).rejects.toThrow(/missing.*2026-10-09.*reel\/01\.jpg/);
+    await rm(root, { recursive: true, force: true });
+  });
+
   it("prefers a bespoke reel/ set over the finished posts (numeric sort)", async () => {
     const withReel = await mkdtemp(join(tmpdir(), "reel-provided-"));
     await slide(join(withReel, "cover.jpg"));

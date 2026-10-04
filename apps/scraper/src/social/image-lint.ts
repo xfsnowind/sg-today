@@ -228,6 +228,11 @@ export interface PostImageInput {
   strayFiles: string[];
   /** `post.json`'s events array, for the count and source_url cross-checks. */
   events: { source_url?: string }[];
+  /**
+   * A repeat post's (src/social/repost.ts) `post.json` images point into its
+   * source post's folder; the ones that do not resolve. Absent for ordinary posts.
+   */
+  missingFiles?: string[];
 }
 
 export function lintPostImages(input: PostImageInput): string[] {
@@ -249,6 +254,8 @@ export function lintPostImages(input: PostImageInput): string[] {
       );
     }
   }
+
+  for (const f of input.missingFiles ?? []) errs.push(`referenced image missing: ${f}`);
 
   const eventSlides = input.slides.filter((s) => !s.isCover);
 

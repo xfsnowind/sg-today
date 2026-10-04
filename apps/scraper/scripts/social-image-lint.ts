@@ -88,12 +88,27 @@ async function collect(postJson: string): Promise<PostImageInput | null> {
   if (!geometryFor(platform)) return null; // facebook / threads: caption-only
 
   let events: { source_url?: string }[] = [];
+  let repostImages: string[] | null = null;
   try {
-    const parsed = JSON.parse(readFileSync(postJson, "utf8")) as { events?: unknown };
+    const parsed = JSON.parse(readFileSync(postJson, "utf8")) as {
+      events?: unknown;
+      repost_of?: string;
+      images?: unknown;
+    };
     if (Array.isArray(parsed.events)) events = parsed.events as { source_url?: string }[];
+    // A repeat post references its source post's event images instead of
+    // copying them (src/social/repost.ts) — measure those, in post.json order.
+    if (parsed.repost_of && Array.isArray(parsed.images)) repostImages = parsed.images as string[];
   } catch {
     events = [];
   }
+  const missingFiles: string[] = [];
+  const measureRefs = async (refs: string[]) => {
+    for (const rel of refs) {
+      if (existsSync(join(dir, rel))) slides.push(await measureSlide(dir, rel, false));
+      else missingFiles.push(rel);
+    }
+  };
 
   const slides: SlideMeasurement[] = [];
   let reel: ReelMeasurement | null = null;
@@ -102,27 +117,33 @@ async function collect(postJson: string): Promise<PostImageInput | null> {
   if (platform === "instagram") {
     const cover = join(dir, "reel", "00-cover.jpg");
     if (existsSync(cover)) slides.push(await measureSlide(dir, "reel/00-cover.jpg", true));
-    const frames = globSync(join(dir, "reel", "[0-9][0-9].jpg")).sort(
-      (a, b) => numFromName(a) - numFromName(b),
-    );
-    for (const f of frames) slides.push(await measureSlide(dir, `reel/${basename(f)}`, false));
+    if (repostImages) await measureRefs(repostImages);
+    else {
+      const frames = globSync(join(dir, "reel", "[0-9][0-9].jpg")).sort(
+        (a, b) => numFromName(a) - numFromName(b),
+      );
+      for (const f of frames) slides.push(await measureSlide(dir, `reel/${basename(f)}`, false));
+    }
     reel = measureReel(dir, date);
     strayFiles = [...globSync(join(dir, "cover.jpg")), ...globSync(join(dir, "event-*.jpg"))].map(
       (f) => basename(f),
     );
   } else {
     if (existsSync(join(dir, "cover.jpg"))) slides.push(await measureSlide(dir, "cover.jpg", true));
-    const events_ = globSync(join(dir, "event-*.jpg")).sort(
-      (a, b) => numFromName(a) - numFromName(b),
-    );
-    for (const f of events_) slides.push(await measureSlide(dir, basename(f), false));
+    if (repostImages) await measureRefs(repostImages);
+    else {
+      const events_ = globSync(join(dir, "event-*.jpg")).sort(
+        (a, b) => numFromName(a) - numFromName(b),
+      );
+      for (const f of events_) slides.push(await measureSlide(dir, basename(f), false));
+    }
     const mp4 = globSync(join(dir, "reel-*.mp4"));
     if (mp4.length > 0) {
       reel = { file: basename(mp4[0]), exists: true, width: 0, height: 0, audioCodec: null };
     }
   }
 
-  return { platform, theme, slides, reel, strayFiles, events };
+  return { platform, theme, slides, reel, strayFiles, events, missingFiles };
 }
 
 async function main(): Promise<void> {

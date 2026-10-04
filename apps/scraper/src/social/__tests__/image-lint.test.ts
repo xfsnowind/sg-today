@@ -206,6 +206,30 @@ describe("lintPostImages", () => {
     expect(lintPostImages(igPost())).toEqual([]);
   });
 
+  // A Saturday repeat references the Friday post's event images instead of
+  // copying them (src/social/repost.ts). A reference that does not resolve is a
+  // broken carousel, not a shorter one.
+  it("flags a referenced image that does not exist", () => {
+    const missing = "../../../2026-10-09/rednote/weekend-essentials/event-3.jpg";
+    const errs = lintPostImages(rnPost({ missingFiles: [missing] }));
+    expect(errs.join("\n")).toMatch(/referenced image missing: .*2026-10-09.*event-3\.jpg/);
+  });
+
+  it("passes a repeat whose event slides are referenced from another folder", () => {
+    const ref = (n: number) => `../../../2026-10-09/rednote/weekend-essentials/event-${n}.jpg`;
+    expect(
+      lintPostImages(
+        rnPost({
+          slides: [
+            slide({ file: "cover.jpg", isCover: true }),
+            ...Array.from({ length: 12 }, (_, i) => slide({ file: ref(i + 1) })),
+          ],
+          missingFiles: [],
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   it("flags a slide rendered at the wrong size, naming actual and expected", () => {
     const errs = lintPostImages(rnPost({ slides: [slide({ width: 1080, height: 1350 })] }));
     expect(errs.join("\n")).toMatch(/event-1\.jpg.*1080×1350.*1080×1440/);

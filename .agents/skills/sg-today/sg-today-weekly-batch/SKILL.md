@@ -169,17 +169,25 @@ Start only after weekend-essentials has passed Phase D on BOTH platforms:
 cd apps/scraper && pnpm social:repost -- --date {friday} --theme weekend-essentials
 ```
 
-It scaffolds `{saturday}/{rednote|instagram}/weekend-essentials/`: copies the event
-slides, slide HTML, `_persist.json` / `_facts.json` / `selection.json` and `raw/`, and
-writes a pending `post.json` (same `events` / `images`, `repost_of`, `_repost_pending:
-true`, title / text / tags cleared). It does NOT copy the cover, the caption,
+It scaffolds `{saturday}/{rednote|instagram}/weekend-essentials/` WITHOUT copying any
+image (owner, 2026-10-03): it copies only `_persist.json` / `_facts.json` /
+`selection.json` and writes a pending `post.json` (same `events`, `repost_of`,
+`_repost_pending: true`, title / text / tags cleared) whose `images` **reference the
+Friday post's event images** (`../../../{friday}/{platform}/weekend-essentials/…`).
+`social:reel` and `social:image-lint` follow those references (`repostFrames` in
+`src/social/repost.ts`), and the RedNote publish skill uploads `[post.cover,
+...post.images]`, which resolves into the Friday folder — so the Friday folder must
+stay on disk until the repeat has published. It never copies the cover, the caption,
 `_render.json` or the reel, and refuses to overwrite a folder that already has a new
 cover slide or caption (`--force`).
 
 - `⚠ starts before the 09:00 slot` — the Friday window starts on Friday, so a
-  Friday-evening event is over by Saturday morning. The designer drops that slide
-  (and its `post.json` / `_persist.json` / `_facts.json` entries) and renumbers every
-  `NN / TOTAL`. `✗ under the floor` stops the repeat: report it, never pad.
+  Friday-evening event is over by Saturday morning. Dropping its slide changes every
+  other slide's printed `NN / TOTAL`, which a reference to Friday's pixels cannot fix,
+  so that platform falls back to **copy mode** (the script says so): the event slides,
+  slide HTML and `raw/` are copied, the designer drops the slide (and its `post.json`
+  / `_persist.json` / `_facts.json` entries), renumbers and re-renders every event
+  slide. `✗ under the floor` stops the repeat: report it, never pad.
 
 One designer per platform — the Friday designer via `SendMessage` if its session is
 still alive (it knows the post), otherwise a fresh `sg-today-slide-designer`:
@@ -194,25 +202,29 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md.
 It must read as a NEW post, not a copy of Friday's ({friday} folder):
 1. Cover — a different cover template from Friday's ({friday cover_template}) and
    different hero photos; a Saturday-morning angle (today / this weekend, never
-   "Friday" or "tonight"). Kicker 周末精选 / Weekend Picks. Write {rednote:
-   slides/cover.html | instagram: slides/00-cover.html} and render ONLY it:
+   "Friday" or "tonight"). Kicker 周末精选 / Weekend Picks. Photos come from the
+   Friday folder: `<img src="../../../../{friday}/{platform}/weekend-essentials/raw/event-N.jpg">`
+   (no raw/ is copied; the renderer's broken-image check catches a wrong path). Write
+   {rednote: slides/cover.html | instagram: slides/00-cover.html} and render ONLY it:
    `pnpm --filter @sg-today/scraper social:render-html -- <post dir> --only {cover|00-cover}`
    (_render.json then lists only the cover — expected).
 2. {instagram only: `pnpm --filter @sg-today/scraper social:reel -- --date {saturday}
-   --platform instagram --theme weekend-essentials`; a fresh audio bed is assigned;
-   AUDIO MISSING is a failure.}
+   --platform instagram --theme weekend-essentials` — it plays the new cover, then the
+   Friday frames from post.json `images`; a fresh audio bed is assigned; AUDIO
+   MISSING is a failure.}
 3. caption.md — a NEW title and body, not a reword of Friday's opening: lead with what
    is on today and tomorrow. Same limits ({rednote: /sg-today-rednote Step 5 |
    instagram: /sg-today-instagram Step 6, Instagram section only}).
 4. post.json — fill title, text, tags, hook_style, cover_template; delete
-   `_repost_pending`; keep events, images and repost_of.
+   `_repost_pending`; keep events, images (the Friday references) and repost_of.
 Return ≤ 150 words: cover template + one line, caption title + tags, anything unresolved.
 ```
 
 Then gate and audit it like any post: `social:caption-lint` + `social:image-lint` for
 `{saturday}`, and one `sg-today-slide-auditor` per platform. Brief the auditor that
-the event slides already passed on Friday, so it judges the **cover, the caption and
-the reel's first seconds** — and that the post reads as new against `{friday}`'s
+the event slides already passed on Friday and are the Friday files themselves (post.json
+`images` reference them), so it judges the **cover, the caption and the reel's first
+seconds** — and that the post reads as new against `{friday}`'s
 cover and caption, with no Saturday-morning claim that is false (an event already
 over, "tonight", a sold-out session).
 
@@ -221,10 +233,10 @@ over, "tonight", a sold-out session).
 Every theme has: RN `cover.jpg` + `event-*.jpg` + `caption.md` (`## 标题` / `## 正文`) +
 `post.json`; IG `reel/00-cover.jpg` + `reel/NN.jpg` (1080×1920) + `reel-{date}.mp4`
 with aac + `caption.md` (`## Caption` / `## Hashtags`) + `post.json`; FB `## Page post` +
-`## Group post`. The Saturday repeat has RN `cover.jpg` + `event-*.jpg` + `caption.md`
-+ `post.json` and IG `reel/00-cover.jpg` + `reel/NN.jpg` + `reel-{saturday}.mp4` with aac
-+ `caption.md` + `post.json`, under `{saturday}/`, with no `_repost_pending` left in
-either `post.json`. Soft warnings: a `source_url` in ≥ 3 themes
+`## Group post`. The Saturday repeat has RN `cover.jpg` + `caption.md` + `post.json`
+and IG `reel/00-cover.jpg` + `reel-{saturday}.mp4` with aac + `caption.md` + `post.json`
+under `{saturday}/`, with every `post.json` `images` entry resolving into the Friday
+folder (image-lint fails a missing one) and no `_repost_pending` left. Soft warnings: a `source_url` in ≥ 3 themes
 on one platform (thin pool); RN↔IG overlap > 70% for a theme (persona separation).
 
 Report per theme: RN and IG slide counts, audit rounds and verdict, `_facts.json`

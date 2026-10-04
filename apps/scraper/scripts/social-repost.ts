@@ -2,11 +2,15 @@
 //
 //   pnpm social:repost -- --date 2026-10-09 --theme weekend-essentials [--force]
 //
-// For each platform in the theme's REPOSTS entry, copies the finished Friday
-// post at output/social/{date}/{platform}/{theme}/ into the repeat's own
-// publish-date folder — event slides, slide HTML, _persist/_facts/selection,
-// raw/ — and writes a pending post.json (same events + images, caption fields
-// cleared). It does NOT copy the cover, the caption, _render.json or the reel:
+// For each platform in the theme's REPOSTS entry, scaffolds the repeat's own
+// publish-date folder from the finished Friday post at
+// output/social/{date}/{platform}/{theme}/: copies _persist/_facts/selection
+// and writes a pending post.json (same events, caption fields cleared) whose
+// `images` REFERENCE the Friday post's event images — no image is copied
+// (owner, 2026-10-03). If an event already started by the repeat's slot, its
+// slide must be dropped and the rest renumbered, so that platform falls back
+// to copying the event slides + slide HTML + raw/ ("copy" mode). It never
+// copies the cover, the caption, _render.json or the reel:
 // the repeat's designer makes a new cover and caption, renders the cover with
 // `social:render-html --only`, and (IG) rebuilds the reel with `social:reel
 // --date {repeat date}`. Selection is not re-run.
@@ -94,10 +98,13 @@ for (const platform of repost.platforms as Platform[]) {
   const remaining = (post.events?.length ?? 0) - plan.pastEvents.length;
   const floor = eventFloor(theme as ThemeKey, platform);
   console.log(
-    `✓ ${label}: ${date} → ${toDate} ${hhmm} SGT — copied ${plan.copy.length} files, ${post.events?.length ?? 0} events`,
+    `✓ ${label}: ${date} → ${toDate} ${hhmm} SGT — ${plan.mode} mode, copied ${plan.copy.length} file(s), ${post.events?.length ?? 0} events` +
+      (plan.mode === "reference" ? ` (images stay in ${date}/${platform}/${theme})` : ""),
   );
   for (const e of plan.pastEvents) {
-    console.log(`  ⚠ starts before the ${hhmm} slot, drop its slide: ${e.title} (${e.start_time})`);
+    console.log(
+      `  ⚠ starts before the ${hhmm} slot, drop its slide and renumber the rest: ${e.title} (${e.start_time})`,
+    );
   }
   if (remaining < floor) {
     console.error(
@@ -109,7 +116,10 @@ for (const platform of repost.platforms as Platform[]) {
 
 if (!failed) {
   console.log(
-    `\nNext: design the new cover + caption in each ${toDate}/{platform}/${theme}/ folder,`,
+    `\nNext: design the new cover + caption in each ${toDate}/{platform}/${theme}/ folder`,
+  );
+  console.log(
+    `(cover photos: reference ../../../../${date}/{platform}/${theme}/raw/… from slides/),`,
   );
   console.log(
     `render the cover with social:render-html --only, then (IG) social:reel --date ${toDate}.`,

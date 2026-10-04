@@ -240,7 +240,9 @@ curl -s -X POST "http://localhost:3456/setFiles?target=$T" -d '{
 ```
 
 Build `files` as `[post.cover, ...post.images]` — never `event-1..N` by file
-number.
+number. Resolve each entry against the post folder to a normalized absolute path
+(`os.path.realpath(os.path.join(post_dir, f))`): a Saturday repeat's `images` are
+`../../../{friday}/rednote/weekend-essentials/event-N.jpg`, while its `cover` is its own.
 
 Then wait ~8s (~20s on `/publish/update` — `/setFiles` returns success
 immediately there, so do not re-upload) and verify:
