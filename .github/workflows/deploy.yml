@@ -39,7 +39,7 @@ jobs:
             --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
           node scripts/deploy-scope.mjs "$base" HEAD
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6.1.0
         if: steps.scope.outputs.deploy == 'true'
 
       - uses: actions/setup-node@v4
