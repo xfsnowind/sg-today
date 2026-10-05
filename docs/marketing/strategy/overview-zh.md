@@ -487,62 +487,57 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 
 | 模式 | 说明 | 时机 | 预估月收入 |
 |------|------|------|----------|
-| 联盟链接 | 在 Eventbrite/Klook 票务链接中附加追踪参数 | 现在就申请 | SGD 100-500 |
+| 联盟链接 | 景点类活动（Mandai、滨海湾花园、圣淘沙）加 Klook 链接；SISTIC 走直接合作 | 现在可做 —— 但需先拿到真实的 Klook affiliate ID | 当前流量下很低（见 6.1） |
 | Google Ads | 活动页面展示广告（AdSense 或直投） | 月访问量 > 10K 后 | SGD 200-1,000 |
 | 付费置顶 | 活动主办方付费购买首页推荐位 | 月活 > 10K | SGD 500-2,000 |
 | Newsletter 赞助 | 周报中的赞助板块 | 订阅者 > 1K 后 | SGD 200-500 |
 | B2B API | 酒店/旅行社调用 SG Today 活动数据接口 | Phase 3 | SGD 500-2,000 |
 
-### 联盟计划详情
+### 6.1 流量基线（2026-10-05）
 
-| 平台 | 项目 | 佣金比例 | Cookie 时长 | 平均客单价 | 每100次点击预估收入 |
-|------|------|---------|------------|-----------|-------------------|
-| Eventbrite | Eventbrite Affiliate Program | 5-10% | 30天 | SGD 30-80 | SGD 15-80 |
-| Klook | Klook Affiliate Partner | 最高 5% | 30天 | SGD 20-60 | SGD 10-30 |
-| SISTIC | 待确认（申请 partner@sistic.com.sg） | 待确认 | 待确认 | SGD 30-150 | SGD 15-75 |
-| Trip.com | Trip.com Affiliate | 3-5% | 14天 | SGD 40-100 | SGD 12-50 |
+上表的门槛按**真人**访客衡量，而现有三个工具的数字相差约 20 倍：
 
-### 追踪标签实现
+| 来源 | 数字 | 统计的是什么 |
+|------|------|-------------|
+| GA4 | 28 天 1.1K 活跃用户（每天约 30-80） | 执行了 gtag JS 的浏览器。最接近真人；广告拦截和未同意的欧盟用户会漏算，估计偏低 20-40% |
+| Cloudflare Zone Analytics | 30 天 2.25 万"独立访客" | 边缘节点上的不同 IP —— 含 Googlebot、AI 爬虫（站点提供 `llms.txt` 和 markdown 副本，被抓得很勤）、监控和扫描器。其 Visitors 标签同样是边缘统计（不是 beacon 数据）：2.25 万 pageviews / 2.11 万 visits，每次访问 1.07 页，是典型的单次命中爬虫特征；美国（1.15 万）排在新加坡（5.5K）前面 |
+| Cloudflare Web Analytics（RUM beacon，排除爬虫、排除欧盟） | 30 天 2.98K visits / 5.91K pageviews（每天约 100 次访问，每次约 2 页） | 执行了 beacon 的浏览器。印证了真人规模：边缘统计的 2.1 万 visits 里约 86% 是爬虫。不写 cookie，因此没有独立用户数。热门页面：`/`、`/events/today`、`/events/weekend`、`/concerts`、`/events/today/family` |
+| AITDK（浏览器插件样本） | 3.54K 访问（2026 年 8 月） | 由极小样本推算，这个流量级别下不可用 |
 
-联盟追踪在抓取器管道中实现，在写入 Supabase 前给 URL 添加标签。
+当前估计：**每月约 1.1-1.5K 真人访客**，约为 AdSense 门槛的 1/8。两个基于 JS 的工具结论一致（GA4 约 1.1K 用户，RUM 约 3K 次访问）；边缘统计的数字衡量的不是人。RUM 入口在 Analytics & Logs → Web Analytics，不是 zone 的 Visitors 标签。RUM 同时显示 LCP P75 为 2,380 ms —— 刚好低于 2.5 秒的"良好"线，`/` 最差 —— 所以任何广告脚本都不能进入关键渲染路径。GA4 目前 **Key events 为 0** —— `event_card_click` 已在发送（`apps/web/components/event-card.tsx`），但没有标为 Key event，所以外链点击量（任何联盟收入的上限）没有被记为转化。
 
-**Eventbrite：**
-- 项目：https://www.eventbrite.com/platform/affiliate
-- 标签格式：在 `ticket_url` 后追加 `?aff=sgtoday`（Eventbrite 内置联盟参数）
-- 或者：Impact Radius 集成 — `https://eventbrite.pxf.io/c/{publisher_id}/{creative_id}?u={encoded_event_url}`
-- 申请：在 Impact Radius 注册 → 搜索"Eventbrite" → 获取 publisher ID
-- 追踪面板：Impact Radius 报表（点击、转化、收入）
+### 6.2 联盟链接现状 —— 2026-10-05 核查
 
-**Klook：**
-- 项目：https://affiliate.klook.com/
-- 标签格式：在任何 `klook.com` URL 后追加 `?aid={affiliate_id}`
-- 深链：`https://www.klook.com/activity/{id}/?aid={affiliate_id}&aff_adid={creative_id}`
-- 申请：填写 Klook 联盟表单 → 3-5个工作日审批 → 获取 affiliate ID
-- 追踪面板：Klook 联盟后台（实时点击 + 确认预订）
+`tagAffiliateUrl()`（`apps/scraper/src/lib/affiliate.ts`，自 `f4cc008f` 起）在 upsert 时执行，但**目前拿不到任何佣金**。全部 16,200 条 active 记录的核查结果：
 
-**UTM 追踪（所有数据源）：**
-- 给所有 `source_url` 和 `ticket_url` 追加：`?utm_source=sgtoday&utm_medium=event_card&utm_campaign={source}`
-- 示例：`https://www.eventbrite.sg/e/12345?aff=sgtoday&utm_source=sgtoday&utm_medium=event_card&utm_campaign=eventbrite`
-- GA4 自动追踪 UTM 参数用于转化归因
+| 外链域名 | 条数 | 写入的参数 | 有佣金吗 |
+|----------|------|-----------|---------|
+| onepa.gov.sg | 8,762 | 仅 UTM | 否（政府站点） |
+| nlb.libcal.com | 2,426 | 仅 UTM | 否 |
+| meetup.com | 2,409 | 仅 UTM | 否 |
+| sistic.com.sg | 883 | 仅 UTM | 否 —— 无公开联盟计划 |
+| eventbrite.sg | 182 | 180 条带 `aff=sgtoday` + UTM | 否 —— 见下 |
+| klook.com | 0 | —— | `klook` 分支从未执行 |
+| 其他（nparks、esplanade、gbtb、sentosa、mandai 等） | 约 1,500 | 仅 UTM | 否（官方售票） |
 
-**代码实现：**
-```typescript
-// 在 apps/scraper/src/lib/upsert.ts 中，写入数据库前：
-function tagAffiliateUrl(url: string, source: string): string {
-  const u = new URL(url);
-  if (source === 'eventbrite') u.searchParams.set('aff', 'sgtoday');
-  if (source === 'klook') u.searchParams.set('aid', KLOOK_AFFILIATE_ID);
-  u.searchParams.set('utm_source', 'sgtoday');
-  u.searchParams.set('utm_medium', 'event_card');
-  u.searchParams.set('utm_campaign', source);
-  return u.toString();
-}
-```
+逐项原因：
 
-**收入追踪：**
-- 月度对账：交叉比对 Impact Radius/Klook 报表与 GA4 event_card_click 事件
-- 归因窗口：Eventbrite 30天，Trip.com 14天
-- 收入目标：前3个月 SGD 100/月（需约2K月点击联盟链接，2%转化率）
+- **Eventbrite。** `aff=` 是**主办方**的销售来源追踪码，不是发布者佣金 ID。Eventbrite 没有面向全站门票的联盟计划：只有主办方在某个活动上开启 "Affiliate Programs" 并邀请你，才有佣金。本节原先的方案（Impact Radius publisher ID、`eventbrite.pxf.io` 链接）对门票销售不成立。**`aff=sgtoday` 仍然保留** —— 它会让 "sgtoday" 出现在主办方自己的 Eventbrite 销售报表里，可作为对主办方和 B2B 洽谈的证据。另外 Eventbrite 只占 active 活动约 1%。
+- **Klook。** 没有任何数据源产出 klook.com 链接，`if (source === "klook")` 是死代码；`sgtoday` 也不是 Klook 分配的 ID。
+- **SISTIC。** 未找到公开联盟计划，`partner@sistic.com.sg` 未经核实。仍是价值最高的目标（883 条，票价 SGD 30-150）—— 按直接合作去谈。
+- **UTM** 已写入全部 16,200 条，工作正常。
+
+### 6.3 真正能产生收入的做法
+
+| 平台 | 计划 | 佣金 | Cookie | 适用活动 |
+|------|------|------|--------|---------|
+| Klook | Klook Affiliate（直接申请，或经 Involve Asia / Travelpayouts） | 新加坡景点约 5.5% | 30 天 | Mandai（32 条）、滨海湾花园（90 条）、圣淘沙（64 条）—— 这些门票 Klook 上有售 |
+| SISTIC | 直接合作，条款待定 | 待定 | 待定 | 883 条 |
+| Trip.com | Trip.com Affiliate | 3-5% | 14 天 | 尚未对应到具体活动 |
+
+Klook 实施方案（ADD，不改现有逻辑）：拿到真实 affiliate ID 后，在匹配的景点卡片上**新增**一个"在 Klook 购票"链接，官方 `source_url` 仍是主链接；同一次改动里删掉死掉的 `klook` 分支。这不涉及 Eventbrite ToS §3.2 的直链要求，那条只约束 Eventbrite 活动。
+
+**收入追踪：** 先在 GA4 把 `event_card_click` 标为 Key event；上线后每月与 Klook 后台对账。以每月约 1.2K 访客计，预期每月个位数到十几新币 —— 现在做的意义是跑通转化路径，而不是收入本身。
 
 ---
 
@@ -562,8 +557,8 @@ function tagAffiliateUrl(url: string, source: string): string {
 | **P2** | Facebook 主页 + 家长 / 外籍社区群分发 | 营销 | 🔲 计划中 | 触达家庭画像；复用 Instagram 素材 |
 | **P2** | 邮件 Newsletter 搭建 | 营销 | 🔲 计划中 | 用户留存渠道 |
 | ~~**P3**~~ | ~~Threads 陪伴账号~~ | 营销 | ❌ 2026-10-01 停用 | — |
-| **P2** | 联盟链接集成（Eventbrite） | 技术 | 🔲 计划中 | 早期收入 |
-| **P2** | Cloudflare analytics / GA4 配置 | 技术 | 🔲 计划中 | 流量 + 转化追踪 |
+| **P2** | 联盟链接 —— 景点活动加 Klook；SISTIC 直接合作（Eventbrite `aff=` 无佣金，见 6.2） | 技术 | 🔲 计划中 | 早期收入 |
+| **P2** | Cloudflare Web Analytics beacon + GA4 Key events | 技术 | 🟡 GA4 已上线、0 个 Key event；CF RUM beacon 已上线（排除欧盟），与 GA4 一致 | 统计真实访客 + 转化 |
 | **P3** | 小红书内容运营 | 营销 | 🔲 未来 | 覆盖华人游客/本地华人 |
 | **P3** | 酒店二维码合作 | 营销 | 🔲 未来 | 旅游场景获客 |
 | **P4** | STB 合作申请 | 营销 | 🔲 未来 | 不确定性高，但回报大 |

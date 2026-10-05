@@ -503,64 +503,57 @@ Long-form evergreen content for organic search traffic:
 
 | Model | Description | When | Est. Monthly Revenue |
 |-------|-------------|------|---------------------|
-| Affiliate links | Append tracking tags to Eventbrite/Klook ticket URLs | Now (apply immediately) | SGD 100-500 |
+| Affiliate links | Klook links on attraction events (Mandai, Gardens by the Bay, Sentosa); SISTIC by direct partnership | Now — needs a real Klook affiliate ID first | Low at current traffic (see §6.1) |
 | Google Ads | Display ads on event pages (AdSense or direct) | After 10K monthly visitors | SGD 200-1,000 |
 | Featured placement | Event organizers pay for promoted card position | Monthly active users > 10K | SGD 500-2,000 |
 | Newsletter sponsorship | Sponsored section in weekly email | After 1K subscribers | SGD 200-500 |
 | B2B API | Hotels/travel apps consume SG Today event data | Phase 3 | SGD 500-2,000 |
 
-### Affiliate Details
+### 6.1 Traffic baseline (2026-10-05)
 
-| Platform | Program | Commission | Cookie Duration | Avg. Ticket | Est. Revenue per 100 clicks |
-|----------|---------|-----------|----------------|-------------|---------------------------|
-| Eventbrite | Eventbrite Affiliate Program | 5-10% of ticket price | 30 days | SGD 30-80 | SGD 15-80 |
-| Klook | Klook Affiliate Partner | up to 5% | 30 days | SGD 20-60 | SGD 10-30 |
-| SISTIC | TBD (apply via partner@sistic.com.sg) | TBD | TBD | SGD 30-150 | SGD 15-75 |
-| Trip.com | Trip.com Affiliate | 3-5% | 14 days | SGD 40-100 | SGD 12-50 |
+The thresholds above are measured against **human** visitors, and the three tools we have disagree by ~20×:
 
-### Tracking Tag Implementation
+| Source | Number | What it counts |
+|--------|--------|----------------|
+| GA4 | 1.1K active users / 28 days (~30-80/day) | Browsers that ran the gtag JS. Closest to humans; under-counts ad-blockers and non-consenting EEA users by an estimated 20-40% |
+| Cloudflare zone analytics | 22.5K "unique visitors" / 30 days | Distinct IPs at the edge — includes Googlebot, AI crawlers (the site serves `llms.txt` + markdown twins, so it is crawled hard), monitors and scanners. Its Visitors tab (edge-counted, not the beacon) shows 22.5K pageviews / 21.1K visits, a 1.07 pages-per-visit ratio typical of single-hit bots, with the US (11.5K) ahead of Singapore (5.5K) |
+| Cloudflare Web Analytics (RUM beacon, bots excluded, EU excluded) | 2.98K visits / 5.91K pageviews / 30 days (~100 visits/day, ~2 pages per visit) | Browsers that ran the beacon. Confirms the human scale: ~86% of the 21K edge "visits" were bots. Cookieless, so it has no unique-user count. Top pages: `/`, `/events/today`, `/events/weekend`, `/concerts`, `/events/today/family` |
+| AITDK (browser-extension panel) | 3.54K visits (Aug 2026) | Extrapolated from a tiny panel; not usable at this traffic level |
 
-Affiliate tracking is implemented in the scraper pipeline, tagging URLs before Supabase upsert.
+Working estimate: **~1.1-1.5K real visitors per month**, roughly 1/8 of the AdSense threshold. The two JS-based tools agree (GA4 ~1.1K users, RUM ~3K visits); the edge numbers do not measure people. RUM lives under Analytics & Logs → Web Analytics, not the zone Visitors tab. RUM also reports LCP P75 at 2,380 ms — just under the 2.5 s "good" line, with `/` the worst page — so any ad script must not land in the critical path. GA4 currently has **0 key events** — `event_card_click` fires (`apps/web/components/event-card.tsx`) but is not marked as a key event, so outbound-click volume (the ceiling on any affiliate revenue) is not being recorded as a conversion.
 
-**Eventbrite:**
-- Program: https://www.eventbrite.com/platform/affiliate
-- Tag format: append `?aff=sgtoday` to `ticket_url` (Eventbrite's built-in affiliate param)
-- Alternatively: Impact Radius integration — `https://eventbrite.pxf.io/c/{publisher_id}/{creative_id}?u={encoded_event_url}`
-- Apply: Sign up at Impact Radius → search "Eventbrite" → get publisher ID
-- Tracking dashboard: Impact Radius reports (clicks, conversions, revenue)
+### 6.2 Affiliate status — audited 2026-10-05
 
-**Klook:**
-- Program: https://affiliate.klook.com/
-- Tag format: append `?aid={affiliate_id}` to any `klook.com` URL
-- Deep linking: `https://www.klook.com/activity/{id}/?aid={affiliate_id}&aff_adid={creative_id}`
-- Apply: Fill Klook affiliate form → approval in 3-5 business days → get affiliate ID
-- Tracking dashboard: Klook affiliate portal (real-time clicks + confirmed bookings)
+`tagAffiliateUrl()` (`apps/scraper/src/lib/affiliate.ts`, since `f4cc008f`) runs at upsert, but **it earns no commission today**. Audit of all 16,200 active rows:
 
-**UTM tracking (all sources):**
-- Append to all `source_url` and `ticket_url`: `?utm_source=sgtoday&utm_medium=event_card&utm_campaign={source}`
-- Example: `https://www.eventbrite.sg/e/12345?aff=sgtoday&utm_source=sgtoday&utm_medium=event_card&utm_campaign=eventbrite`
-- GA4 tracks UTM params automatically for conversion attribution
+| Outbound host | Rows | Params written | Commission? |
+|---------------|------|----------------|-------------|
+| onepa.gov.sg | 8,762 | UTM only | No (government) |
+| nlb.libcal.com | 2,426 | UTM only | No |
+| meetup.com | 2,409 | UTM only | No |
+| sistic.com.sg | 883 | UTM only | No — no public programme |
+| eventbrite.sg | 182 | `aff=sgtoday` on 180 + UTM | No — see below |
+| klook.com | 0 | — | The `klook` branch never fires |
+| others (nparks, esplanade, gbtb, sentosa, mandai, …) | ~1,500 | UTM only | No (official box offices) |
 
-**Implementation in code:**
-```typescript
-// In apps/scraper/src/lib/upsert.ts, before DB write:
-function tagAffiliateUrl(url: string, source: string): string {
-  const u = new URL(url);
-  // Affiliate params
-  if (source === 'eventbrite') u.searchParams.set('aff', 'sgtoday');
-  if (source === 'klook') u.searchParams.set('aid', KLOOK_AFFILIATE_ID);
-  // UTM params (all sources)
-  u.searchParams.set('utm_source', 'sgtoday');
-  u.searchParams.set('utm_medium', 'event_card');
-  u.searchParams.set('utm_campaign', source);
-  return u.toString();
-}
-```
+Why each one pays nothing:
 
-**Revenue tracking:**
-- Monthly reconciliation: cross-reference Impact Radius/Klook reports with GA4 event_card_click events
-- Attribution window: 30 days for Eventbrite, 14 days for Trip.com
-- Revenue target: SGD 100/month in first 3 months (requires ~2K monthly clicks to affiliate links at 2% conversion)
+- **Eventbrite.** `aff=` is the **organizer's** sales-attribution code, not a publisher commission ID. Eventbrite has no sitewide ticket-affiliate programme: a commission exists only when an organizer enables "Affiliate Programs" on a specific event and invites the affiliate. The earlier plan here (Impact Radius publisher ID, `eventbrite.pxf.io` links) was wrong for ticket sales. **Keep `aff=sgtoday` anyway** — it makes "sgtoday" appear in organizers' own Eventbrite sales reports, which is evidence for organizer and B2B pitches. Eventbrite is also only ~1% of active events.
+- **Klook.** No source emits klook.com URLs, so `if (source === "klook")` is dead code, and `sgtoday` is not a Klook-issued ID anyway.
+- **SISTIC.** No public affiliate programme was found; the `partner@sistic.com.sg` contact is unverified. Still the highest-value target (883 rows, SGD 30-150 tickets) — approach as a direct partnership.
+- **UTM** is applied to all 16,200 rows and works as intended.
+
+### 6.3 What would actually earn
+
+| Platform | Programme | Commission | Cookie | Applies to |
+|----------|-----------|-----------|--------|------------|
+| Klook | Klook Affiliate (direct, or via Involve Asia / Travelpayouts) | ~5.5% on Singapore attractions | 30 days | Mandai (32 rows), Gardens by the Bay (90), Sentosa (64) — tickets for these are sold on Klook |
+| SISTIC | Direct partnership, terms TBD | TBD | TBD | 883 rows |
+| Trip.com | Trip.com Affiliate | 3-5% | 14 days | Not yet mapped to any events |
+
+Implementation plan for Klook (an ADD, not a modification): once a real affiliate ID exists, add a separate "Buy on Klook" link on matching attraction cards, keeping the official `source_url` as the primary link. Remove the dead `klook` branch in the same change. This does not touch Eventbrite's ToS §3.2 direct-link requirement, which governs Eventbrite events only.
+
+**Revenue tracking:** mark `event_card_click` as a GA4 key event first; reconcile monthly against the Klook dashboard once live. At ~1.2K monthly visitors, expect single- to low-double-digit SGD per month — the point of shipping it now is to prove the conversion path, not the revenue.
 
 ---
 
@@ -580,8 +573,8 @@ function tagAffiliateUrl(url: string, source: string): string {
 | **P2** | Facebook Page + parent / expat group distribution | Marketing | 🔲 Planned | Reaches family persona; reuses Instagram assets |
 | **P2** | Newsletter setup (Buttondown) | Marketing | 🔲 Planned | User retention channel |
 | ~~**P3**~~ | ~~Threads companion account~~ | Marketing | ❌ Dropped 2026-10-01 | — |
-| **P2** | Affiliate link integration (Eventbrite) | Technical | 🔲 Planned | Early revenue |
-| **P2** | Cloudflare analytics / GA4 setup | Technical | 🔲 Planned | Track traffic + conversions |
+| **P2** | Affiliate links — Klook on attraction events; SISTIC partnership (Eventbrite `aff=` earns nothing, see §6.2) | Technical | 🔲 Planned | Early revenue |
+| **P2** | Cloudflare Web Analytics beacon + GA4 key events | Technical | 🟡 GA4 live, 0 key events; CF RUM beacon live (EU excluded), agrees with GA4 | Track real visitors + conversions |
 | **P3** | Xiaohongshu content | Marketing | 🔲 Future | Chinese tourist/local segment |
 | **P3** | Hotel QR code partnerships | Marketing | 🔲 Future | Tourist acquisition |
 | **P4** | STB partnership application | Marketing | 🔲 Future | High uncertainty, high upside |

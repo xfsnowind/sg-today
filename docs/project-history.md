@@ -89,6 +89,7 @@ Sections:
   - Keywords were tuned against 1,459 live events to avoid hits like "dress code" and "Cloud Forest".
   - 2026-08-17 · PR #58 · `a0e54e6c`.
 - **Affiliate tagging.** Eventbrite (`aff=sgtoday`), Klook and UTM parameters are added at upsert.
+  - Audit 2026-10-05: no commission is earned — `aff=` is Eventbrite's organizer attribution code, no source emits klook.com URLs, and SISTIC is UTM only. See `docs/marketing/strategy/overview.md` §6.2.
   - 2026-04-24 · `f4cc008f`.
 
 ### Self-healing data pipeline
