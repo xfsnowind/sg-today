@@ -99,4 +99,11 @@ describe("renderPrivacyMarkdown", () => {
     expect(md).toContain("PDPA");
     expect(md).toContain("ops@sgtoday.sg");
   });
+
+  it("discloses Cloudflare Web Analytics: cookieless, EU excluded", () => {
+    const md = renderPrivacyMarkdown();
+    expect(md).toContain("Cloudflare Web Analytics");
+    expect(md).toMatch(/doesn't set cookies/);
+    expect(md).toMatch(/European Union/);
+  });
 });

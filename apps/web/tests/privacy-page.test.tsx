@@ -28,6 +28,8 @@ vi.mock("next-intl/server", () => ({
         collectGaCookie2: "_ga_*",
         collectGaPost:
           " cookies in your browser. We don't collect any personal information beyond what you choose to submit through the contact or feedback forms.",
+        collectCfPara:
+          "We also use Cloudflare Web Analytics to measure page views and page speed. It doesn't set cookies or track you across sites, and it isn't loaded for visitors in the European Union.",
         collectConsentPara:
           "Even before you accept the cookie notice, anonymised pings without cookies are sent so we can measure how many people see this site (Consent Mode v2 default).",
         cookiesH2: "Cookies",
@@ -157,6 +159,12 @@ describe("/privacy page", () => {
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/before you accept the cookie notice/i);
     expect(text).toMatch(/consent mode v2/i);
+  });
+
+  it("discloses the Cloudflare Web Analytics beacon", async () => {
+    render(await PrivacyPage());
+    const text = document.body.textContent ?? "";
+    expect(text).toMatch(/Cloudflare Web Analytics/);
   });
 
   it("renders a 'Reset cookie preferences' button (#150)", async () => {

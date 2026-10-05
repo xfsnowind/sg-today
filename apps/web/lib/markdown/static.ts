@@ -110,6 +110,8 @@ SG Today is a non-commercial events aggregator. We keep data collection to the m
 
 We use Google Analytics (GA4) to understand anonymised site usage — pages viewed, approximate region, device type. GA4 sets \`_ga\` and \`_ga_*\` cookies in your browser. We don't collect any personal information beyond what you choose to submit through the contact or feedback forms.
 
+We also use Cloudflare Web Analytics to measure page views and page speed. It doesn't set cookies or track you across sites, and it isn't loaded for visitors in the European Union.
+
 Even before you accept the cookie notice, anonymised pings without cookies are sent so we can measure how many people see this site (Consent Mode v2 default).
 
 ## Cookies

@@ -54,6 +54,7 @@ export default async function PrivacyPage() {
             <code>{t("collectGaCookie2")}</code>
             {t("collectGaPost")}
           </p>
+          <p className="text-[var(--color-text-secondary)] mt-3">{t("collectCfPara")}</p>
           <p className="text-[var(--color-text-secondary)] mt-3">{t("collectConsentPara")}</p>
 
           <h2 className="text-xl font-semibold mt-10 mb-2">{t("cookiesH2")}</h2>
