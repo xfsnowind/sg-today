@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
+import { RailHeader } from "./rail-header";
 import { concertBadge } from "@/lib/concert-badge";
 import { dedupConcerts, fillRailQuota, HEADLINER_SOURCE } from "@/lib/concert-rail-rank";
 import { ConcertCard } from "./concert-card";
@@ -63,31 +63,19 @@ export function ConcertRail({
 
   return (
     <section className="mb-6" aria-label={t("ariaLabel")}>
-      <header className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <div className="inline-flex items-baseline gap-1.5">
-            <span aria-hidden>🎤</span>
-            <h2 className="font-[family-name:var(--font-display)] font-bold text-base tracking-tight text-[var(--color-text-primary)]">
-              {t("title")}
-            </h2>
-          </div>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            {t("upcoming", { count: totalCount })}
-          </p>
-        </div>
-        <Link
-          href="/concerts"
-          onClick={() =>
-            trackEvent("concert_see_all_click", {
-              placement: "rail_header",
-              remaining: totalCount,
-            })
-          }
-          className="text-xs font-semibold text-[var(--color-orange)] hover:underline"
-        >
-          {t("seeAll", { count: totalCount })}
-        </Link>
-      </header>
+      <RailHeader
+        icon="🎤"
+        title={t("title")}
+        countLabel={t("upcoming", { count: totalCount })}
+        href="/concerts"
+        seeAllLabel={t("seeAll", { count: totalCount })}
+        onSeeAllClick={() =>
+          trackEvent("concert_see_all_click", {
+            placement: "rail_header",
+            remaining: totalCount,
+          })
+        }
+      />
 
       <div
         role="list"

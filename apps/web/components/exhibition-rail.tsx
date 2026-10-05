@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
 import type { Event, DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
+import { RailHeader } from "./rail-header";
 import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
 import { getTimeDisplay, type TimeKind } from "@/lib/exhibition-time";
 import { ExhibitionCard } from "./exhibition-card";
@@ -84,31 +84,19 @@ export function ExhibitionRail({
 
   return (
     <section className="mb-6" aria-label={t("ariaLabel")}>
-      <header className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <div className="inline-flex items-baseline gap-1.5">
-            <span aria-hidden>🏛️</span>
-            <h2 className="font-[family-name:var(--font-display)] font-bold text-base tracking-tight text-[var(--color-text-primary)]">
-              {t("title")}
-            </h2>
-          </div>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            {t("ongoing", { count: totalCount })}
-          </p>
-        </div>
-        <Link
-          href="/exhibitions"
-          onClick={() =>
-            trackEvent("exhibition_see_all_click", {
-              placement: "rail_header",
-              remaining: totalCount,
-            })
-          }
-          className="text-xs font-semibold text-[var(--color-orange)] hover:underline"
-        >
-          {t("seeAll", { count: totalCount })}
-        </Link>
-      </header>
+      <RailHeader
+        icon="🏛️"
+        title={t("title")}
+        countLabel={t("ongoing", { count: totalCount })}
+        href="/exhibitions"
+        seeAllLabel={t("seeAll", { count: totalCount })}
+        onSeeAllClick={() =>
+          trackEvent("exhibition_see_all_click", {
+            placement: "rail_header",
+            remaining: totalCount,
+          })
+        }
+      />
 
       <div
         role="list"
