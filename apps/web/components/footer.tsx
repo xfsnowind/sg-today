@@ -71,6 +71,29 @@ export function Footer() {
           <LocaleSwitcher variant="footer" />
         </nav>
       </div>
+      {/*
+        NewName.ai listing badge. Their detector scans the homepage for this
+        exact embed, so it stays verbatim: the data attribute, `?ref=`, and a
+        plain <img> — next/image would rewrite src to /_next/image?url=….
+        The image request is disclosed on /privacy.
+      */}
+      <div className="mt-4 flex justify-center">
+        <a
+          href="https://newname.ai/badge?ref=sg-today"
+          target="_blank"
+          rel="noopener"
+          data-newname-badge="sg-today"
+        >
+          {/* oxlint-disable-next-line nextjs/no-img-element */}
+          <img
+            src="https://newname.ai/badge/listed.svg"
+            alt="Listed on NewName.ai"
+            width={200}
+            height={54}
+            loading="lazy"
+          />
+        </a>
+      </div>
       <CookieNotice />
     </footer>
   );

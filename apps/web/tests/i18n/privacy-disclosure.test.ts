@@ -30,3 +30,18 @@ describe("privacy copy discloses every analytics tool", () => {
     expect(zh.privacy.collectCfPara).toMatch(/欧盟/);
   });
 });
+
+// The footer's NewName.ai badge is an <img> hot-linked from newname.ai on every
+// page (served no-store), so each visit hands newname.ai the visitor's IP and
+// the page address. That third-party request must be named on /privacy.
+describe("privacy copy discloses the NewName.ai footer badge", () => {
+  it("en names NewName.ai and what the image request reveals", () => {
+    expect(en.privacy.collectBadgePara).toContain("NewName.ai");
+    expect(en.privacy.collectBadgePara).toMatch(/IP address/);
+  });
+
+  it("zh names NewName.ai and what the image request reveals", () => {
+    expect(zh.privacy.collectBadgePara).toContain("NewName.ai");
+    expect(zh.privacy.collectBadgePara).toMatch(/IP 地址/);
+  });
+});

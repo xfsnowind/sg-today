@@ -112,6 +112,8 @@ We use Google Analytics (GA4) to understand anonymised site usage — pages view
 
 We also use Cloudflare Web Analytics to measure page views and page speed. It doesn't set cookies or track you across sites, and it isn't loaded for visitors in the European Union.
 
+The footer shows a "Listed on NewName.ai" badge. The badge image is loaded from newname.ai, so like any image from another site, your browser sends NewName.ai your IP address and the address of the page you're on. We don't send them anything else.
+
 Even before you accept the cookie notice, anonymised pings without cookies are sent so we can measure how many people see this site (Consent Mode v2 default).
 
 ## Cookies

@@ -106,4 +106,10 @@ describe("renderPrivacyMarkdown", () => {
     expect(md).toMatch(/doesn't set cookies/);
     expect(md).toMatch(/European Union/);
   });
+
+  it("discloses the NewName.ai footer badge image request", () => {
+    const md = renderPrivacyMarkdown();
+    expect(md).toContain("NewName.ai");
+    expect(md).toMatch(/IP address/);
+  });
 });

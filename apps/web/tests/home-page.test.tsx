@@ -2668,6 +2668,23 @@ describe("Footer", () => {
       "/events/today/music",
     );
   });
+
+  // NewName.ai's detector scans the homepage for this exact embed — the
+  // data attribute, ref, and unproxied img src must match what they issued.
+  it("renders the NewName.ai listing badge verbatim", () => {
+    render(<Footer />);
+
+    const link = screen.getByRole("link", { name: "Listed on NewName.ai" });
+    expect(link).toHaveAttribute("href", "https://newname.ai/badge?ref=sg-today");
+    expect(link).toHaveAttribute("data-newname-badge", "sg-today");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener");
+
+    const img = screen.getByRole("img", { name: "Listed on NewName.ai" });
+    expect(img).toHaveAttribute("src", "https://newname.ai/badge/listed.svg");
+    expect(img).toHaveAttribute("width", "200");
+    expect(img).toHaveAttribute("height", "54");
+  });
 });
 
 // ==========================================================================
