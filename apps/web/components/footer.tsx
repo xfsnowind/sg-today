@@ -86,7 +86,7 @@ export function Footer() {
         >
           {/* oxlint-disable-next-line nextjs/no-img-element */}
           <img
-            src="https://newname.ai/badge/listed.svg"
+            src="https://newname.ai/badge/listed-light.svg"
             alt="Listed on NewName.ai"
             width={200}
             height={54}

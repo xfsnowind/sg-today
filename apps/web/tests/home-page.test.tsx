@@ -2681,7 +2681,9 @@ describe("Footer", () => {
     expect(link).toHaveAttribute("rel", "noopener");
 
     const img = screen.getByRole("img", { name: "Listed on NewName.ai" });
-    expect(img).toHaveAttribute("src", "https://newname.ai/badge/listed.svg");
+    // Light variant — the site has no dark mode, and the dark badge read as a
+    // heavy black block on the light footer.
+    expect(img).toHaveAttribute("src", "https://newname.ai/badge/listed-light.svg");
     expect(img).toHaveAttribute("width", "200");
     expect(img).toHaveAttribute("height", "54");
   });
