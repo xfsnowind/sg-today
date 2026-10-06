@@ -106,6 +106,12 @@ overrides:
   # instead of growing the ignore list. The tree carries a single 1.x line, so
   # an unscoped override is safe.
   smol-toml: "^1.7.1"
+  # GHSA-68fv-2mgg-jv7q (HIGH): source-map-js >=1.0.0 <1.2.2, event-loop DoS via
+  # indexed source-map section offsets. RUNTIME-classified by the audit gate —
+  # 3 of 4 paths are apps/web > next > postcss > source-map-js, not the CF
+  # toolchain (blocked the pre-push hook on 2026-10-06). postcss asks for
+  # "^1.2.1", so ^1.2.2 is a same-minor patch bump; single 1.x line in the tree.
+  source-map-js: "^1.2.2"
 # No `auditConfig.ignoreGhsas` (removed 2026-10-03): the CI gate
 # (scripts/audit-gate.mjs) now classifies advisories by their dependency paths,
 # so build-toolchain-only advisories under @cloudflare/next-on-pages are reported
