@@ -326,6 +326,55 @@ describe("narrowCandidates", () => {
     expect(out.map((e) => e.id)).toEqual(["d"]);
   });
 
+  it("drops a separator-suffixed online marker at the END of the title", () => {
+    // Observed in the 2026-10-09 batch: "AWS User Group Trichy: MCP Edition |
+    // Online Event" (a meetup in India) reached a rendered tech slide. The
+    // marker is unbracketed but set off by a separator at the end of the
+    // title, which is a format label, not subject matter.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "AWS User Group Trichy: MCP Edition | Online Event",
+          description: "Join us to explore MCP Servers for AWS.",
+        }),
+        makeEvent({
+          id: "b",
+          title: "Intro to Rust – Online",
+          description: "Learn the basics of ownership and borrowing.",
+        }),
+        makeEvent({
+          id: "c",
+          title: "Mid-Autumn Festival Learning Painting Workshop",
+          description: "Paint lanterns at the Visual Arts Centre.",
+        }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["c"]);
+  });
+
+  it("keeps a title that only STARTS with or mentions 'online' as a subject", () => {
+    // The separator + end-of-title anchor is what makes it a format label;
+    // "Online Safety for Parents" is an in-person talk about the topic.
+    const out = narrowCandidates(
+      [
+        makeEvent({
+          id: "a",
+          title: "Online Safety for Parents | Bedok Library",
+          description: "An in-person talk on keeping kids safe online.",
+        }),
+        makeEvent({
+          id: "b",
+          title: "Selling Online: A Hands-on Shopfront Workshop",
+          description: "Bring a laptop to the Programme Zone.",
+        }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["a", "b"]);
+  });
+
   it("keeps an in-person event whose title merely mentions virtual SUBJECT matter", () => {
     // "See a Virtual Team in Action" is a live demo ABOUT an AI team — the word
     // describes the subject, not the format. Judging on an unbracketed keyword
@@ -421,6 +470,24 @@ describe("narrowCandidates", () => {
       12,
     );
     expect(out.map((e) => e.id)).toEqual(["d"]);
+  });
+
+  it("drops a pay-to-meet-investors pitch event", () => {
+    // 2026-10-09 batch: "First Cheque: Singapore X Gulf | Meet Investors 1-1"
+    // was listed free, but its page says "After payment we will book your
+    // meeting" — the same lead-gen shape as the VC panel above.
+    const out = narrowCandidates(
+      [
+        makeEvent({ id: "a", title: "First Cheque: Singapore X Gulf | Meet Investors 1-1" }),
+        makeEvent({
+          id: "b",
+          title: "Meet the Investors Behind Singapore's Hawker Revival: A Talk",
+        }),
+        makeEvent({ id: "c", title: "Storytime at Sengkang Library" }),
+      ],
+      12,
+    );
+    expect(out.map((e) => e.id)).toEqual(["b", "c"]);
   });
 
   it("drops NLB online-only events, which the feed marks as venue N/A", () => {

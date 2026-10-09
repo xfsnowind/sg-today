@@ -272,6 +272,14 @@ Sections:
   - 2026-10-01 · `a78d8e7e`.
 - **Headlines use the theme's own words** (`rednoteTitleHint` / `instagramTitleHint`), never a frame drawn from the picks.
   - 2026-10-01 · `9aae7de7`.
+- **Phase A drops online, cancelled, full and adult-audience picks from the source page.** The 2026-10-11..16 batch shipped 20+ such picks to designed slides before the audit caught them.
+  - New `availability.ts` signals:
+    - Eventbrite and Meetup: structured online attendance.
+    - Meetup: a non-empty waitlist.
+    - NLB: "programme has been cancelled", "Registrations are fully booked!" and "Event not found".
+  - The family theme also drops NLB programmes whose audience list has no child tier, and stated 16+ age floors (`family.ts`).
+  - `narrowCandidates` drops "| Online Event" titles and "Meet Investors" pitches.
+  - 2026-10-09.
 - **P×S template catalog, then a full code library.**
   - Started as 16 photo treatments × 14 style examples, with a five-axis self-audit.
   - Became 29 functions covering all 210 combinations, with a geometry gate.
@@ -339,6 +347,11 @@ These are the fixes with a real incident behind them.
   - 2026-09-04 · `1d700baf`.
 - **Invented weekly cadences.** GBTB's Botero, open daily, showed "Every Thu".
   - 2026-07-06 · `e332c6fb`.
+
+### Wrong prices shown
+
+- **NatGallery free talks priced at $436.** The tier-anchored fallback read "We charge $436 per group of 8 people" from a booking-widget `<script>` present on every page. Script and style bodies are now stripped before the scan.
+  - 2026-10-09.
 
 ### Missing, duplicate or stale events
 

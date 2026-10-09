@@ -15,11 +15,18 @@
  * that appears on every page of a source is not a signal — see the tests.
  */
 
-export type AvailabilityState = "open" | "full" | "gone" | "unknown";
+/**
+ * `online` is not about seats: the event runs on a stream, so it is not a
+ * Singapore outing. It is read here only because this is where the source
+ * page is already fetched.
+ */
+export type AvailabilityState = "open" | "full" | "gone" | "online" | "adult" | "unknown";
 
 export interface Availability {
   state: AvailabilityState;
   reason: string;
+  /** NLB's structured audience tiers, e.g. "Children (7-12 yo)". */
+  audiences?: string[];
 }
 
 export interface FetchedPage {
@@ -30,7 +37,7 @@ export interface FetchedPage {
 }
 
 /** Sources with a rule. Others are not probed. ADD a source only after seeing its real markup. */
-export const PROBED_SOURCES = new Set(["nlb", "eventbrite", "nparks"]);
+export const PROBED_SOURCES = new Set(["nlb", "eventbrite", "nparks", "meetup"]);
 
 export function readAvailability(
   source: string | null | undefined,
@@ -40,14 +47,25 @@ export function readAvailability(
   if (source === "nparks" && /page-not-found/i.test(page.url)) {
     return { state: "gone", reason: "redirected to page-not-found" };
   }
+  // libcal answers a deleted event with 400 + "Event not found." — not transient.
+  if (source === "nlb" && page.status === 400 && /Event not found/i.test(page.html)) {
+    return { state: "gone", reason: "event not found" };
+  }
   if (page.status >= 400) return { state: "unknown", reason: `HTTP ${page.status}` };
 
   switch (source) {
     case "nlb": {
+      // A cancellation lives only on the libcal page; the listing API row the
+      // DB description comes from is never updated.
+      if (/This programme has been cancelled/i.test(page.html))
+        return { state: "gone", reason: "programme cancelled" };
+      const audiences = [...page.html.matchAll(/audience%5B%5D=\d+">([^<]+)</g)].map((m) =>
+        m[1].trim(),
+      );
       // libcal: "There are no seats available but a waiting list is available."
-      if (/There are no seats available/i.test(page.html))
-        return { state: "full", reason: "no seats available" };
-      return { state: "open", reason: "seats or walk-in" };
+      if (/There are no seats available|Registrations are fully booked/i.test(page.html))
+        return { state: "full", reason: "no seats available", audiences };
+      return { state: "open", reason: "seats or walk-in", audiences };
     }
     case "eventbrite": {
       // Every Eventbrite page carries "Sold out" / "Sales ended" in template
@@ -56,7 +74,22 @@ export function readAvailability(
       if (!m) return { state: "unknown", reason: "no salesStatus on page" };
       if (m[1] === "sold_out" || m[1] === "sales_ended")
         return { state: "full", reason: `salesStatus ${m[1]}` };
+      // The structured attendance mode, not the "Online event" template label.
+      if (/"isOnline":true|OnlineEventAttendanceMode/.test(page.html))
+        return { state: "online", reason: "online attendance mode" };
       return { state: "open", reason: `salesStatus ${m[1]}` };
+    }
+    case "meetup": {
+      // No seat rule: Meetup is probed only for the structured attendance mode.
+      if (/"eventType":"ONLINE"|OnlineEventAttendanceMode/.test(page.html))
+        return { state: "online", reason: "online attendance mode" };
+      // Anyone on the waitlist means the RSVP limit is reached.
+      const waiting = /"waitingCount":\{"__typename":"RsvpConnection","totalCount":(\d+)\}/.exec(
+        page.html,
+      );
+      if (waiting && Number(waiting[1]) > 0)
+        return { state: "full", reason: `${waiting[1]} on the waitlist` };
+      return { state: "open", reason: "physical or hybrid" };
     }
     case "nparks": {
       // Not "Event has been cancelled." — that is a JS alert on every page —
@@ -70,9 +103,11 @@ export function readAvailability(
   return { state: "open", reason: "no rule" };
 }
 
+const CHILD_AUDIENCE = /child|preschool|toddler|bab(?:y|ies)|famil|kid|all ages/i;
+
 export interface AvailabilityVerdict<E> {
   kept: E[];
-  dropped: Array<{ title: string; state: "full" | "gone"; reason: string }>;
+  dropped: Array<{ title: string; state: "full" | "gone" | "online" | "adult"; reason: string }>;
   /** Kept because the page could not be read — the caller prints them. */
   unknown: Array<{ title: string; reason: string }>;
 }
@@ -82,6 +117,7 @@ export async function dropUnavailable<
 >(
   events: E[],
   probe: (e: E & { source_url: string }) => Promise<Availability>,
+  opts: { childAudience?: boolean } = {},
 ): Promise<AvailabilityVerdict<E>> {
   const out: AvailabilityVerdict<E> = { kept: [], dropped: [], unknown: [] };
   for (const e of events) {
@@ -100,7 +136,22 @@ export async function dropUnavailable<
       });
       continue;
     }
-    if (verdict.state === "full" || verdict.state === "gone") {
+    // Family theme: an NLB event that lists its audience with no child or
+    // family tier is an adult programme, whatever its category says.
+    if (
+      opts.childAudience &&
+      verdict.state === "open" &&
+      verdict.audiences?.length &&
+      !verdict.audiences.some((a) => CHILD_AUDIENCE.test(a))
+    ) {
+      verdict = { ...verdict, state: "adult", reason: verdict.audiences.join(", ") };
+    }
+    if (
+      verdict.state === "full" ||
+      verdict.state === "gone" ||
+      verdict.state === "online" ||
+      verdict.state === "adult"
+    ) {
       out.dropped.push({ title: e.title, state: verdict.state, reason: verdict.reason });
     } else {
       out.kept.push(e);

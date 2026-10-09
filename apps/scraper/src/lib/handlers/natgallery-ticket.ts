@@ -89,7 +89,10 @@ const TIER_ANCHOR_RE =
   /(?:S\$|\$)\s*(\d+(?:\.\d+)?)\s*(?:[a-z]+\s+)?(?:Standard|Concession|Group\s+Discount|Member|Adult|Child|Senior|Student|Family|Foreign(?:er)?|Local|Tourist|Singaporean|Permanent\s+Resident|PR\b|Citizen|per\s+(?:participant|pax|adult|child|person|head|group|ticket))/gi;
 
 function extractTierAnchoredPrices(html: string): string | null {
-  const text = normaliseProse(html);
+  // Script/style bodies are never visible. Every page embeds a booking-widget
+  // config whose "$436 per group of 8 people" (photography package) once
+  // priced two free talks.
+  const text = normaliseProse(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " "));
   const matches: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = TIER_ANCHOR_RE.exec(text)) !== null && matches.length < 12) {

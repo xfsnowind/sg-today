@@ -219,7 +219,11 @@ const isVietnameseOrOnline = (e: Event) => {
   if (
     /\((?:online|virtual)\)/i.test(title) ||
     /\[(?:online|virtual|live\s+webinar|webinar)\]/i.test(title) ||
-    /\bwebinar\b/i.test(title)
+    /\bwebinar\b/i.test(title) ||
+    // A separator-suffixed label at the END: "AWS User Group Trichy: MCP
+    // Edition | Online Event" (2026-10-09). The separator + end anchor is what
+    // keeps "Online Safety for Parents | Bedok Library" in.
+    /\s[|–—-]\s*online(?:\s+(?:event|session|only))?\s*$/i.test(title)
   ) {
     return true;
   }
@@ -264,7 +268,9 @@ const isSalesPitch = (e: Event) => {
       t,
     ) ||
     /forex|crypto trading|trading (?:masterclass|bootcamp|workshop)|financial freedom/.test(t) ||
-    /\bvcs? across\b|startup founder meetup/.test(t);
+    /\bvcs? across\b|startup founder meetup/.test(t) ||
+    // "Meet Investors 1-1": a paid investor-meeting booking (2026-10-09).
+    /\bmeet investors\b/.test(t);
   if (titleHit) return true;
 
   // Title keywords alone are not enough: "Singapore Stocks Are Hitting Record

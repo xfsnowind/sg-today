@@ -197,6 +197,33 @@ describe("extractTicketBlock — tier-anchored fallback", () => {
     expect(extractTicketBlock(html)).toBeNull();
   });
 
+  // 2026-10-09 batch: two free Fan Chang Tien programmes reached slides as
+  // "$436". Every NatGallery page embeds a booking-widget config in a
+  // <script> ("We charge $436 per group of 8 people" — the photography
+  // package), and the fallback scanned it as if it were visible prose,
+  // overriding the page's own "Ticket information: Free, registration required".
+  it("ignores tier-anchored amounts inside <script>, which are never visible", () => {
+    const html = `<html><body>
+      <span class="icon-ngs icon-ticket"></span> Ticket information: Free, registration required
+      <script>window.cfg = { selectionFamilyDescription: ' Please include the photography crew in the total number of people. We charge $436 per group of 8 people (including GST). ' };</script>
+    </body></html>`;
+    const block = extractTicketBlock(html);
+    expect(block).toContain("Free, registration required");
+    expect(parseTicketPrice(block ?? "")).toBeNull();
+  });
+
+  it("still reads a visible tier table on a page that also carries the widget script", () => {
+    const html = `<html><body>
+      <ul><li>$35 Standard</li><li>$30 Concession</li></ul>
+      <script>var t = 'We charge $436 per group of 8 people';</script>
+    </body></html>`;
+    expect(parseTicketPrice(extractTicketBlock(html)!)).toEqual({
+      min: 30,
+      max: 35,
+      currency: "SGD",
+    });
+  });
+
   it("falls through to firstNonEmpty when no number matches", () => {
     const html = `<html><body>
       <span><b>Admission:</b> Free for Singapore citizens</span>

@@ -1,4 +1,5 @@
 import type { Event } from "@sg-today/types";
+import { isAdultOnly } from "./family.js";
 import type { SelectedEvent, ThemeConfig, ThemeKey } from "./types.js";
 import { THEMES } from "./types.js";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
@@ -964,7 +965,9 @@ export async function queryEvents(
   const pool =
     theme.key === "live-music"
       ? liveMusicPool((data ?? []) as Event[], releaseDate, { start, end })
-      : ((data ?? []) as Event[]);
+      : theme.key === "family"
+        ? ((data ?? []) as Event[]).filter((e) => !isAdultOnly(e))
+        : ((data ?? []) as Event[]);
 
   const selected = selectEvents(
     pool,

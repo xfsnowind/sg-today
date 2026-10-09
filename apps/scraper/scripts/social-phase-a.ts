@@ -164,7 +164,10 @@ async function main() {
     // live-music is the category narrowed to actual music; see src/social/live-music.ts.
     const musicPool = job.theme === "live-music" ? await liveMusicPool(candidates) : candidates;
     // Full / sold-out / taken-down events never reach a slide; see src/social/availability.ts.
-    const pool = await availablePool(musicPool);
+    // Family: NLB programmes whose audience lists no child tier are dropped.
+    const pool = await availablePool(musicPool, console.log, {
+      childAudience: job.theme === "family",
+    });
     const picked = narrowCandidates(pool, job.max);
     // The range of what the post shows, not of the 3x candidate pool.
     const dateRange = dateRangeOf(picked);

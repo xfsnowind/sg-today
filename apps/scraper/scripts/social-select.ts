@@ -55,7 +55,8 @@ const { events: candidates } = await queryEvents(THEMES[themeKey], max * 3, audi
 // live-music is the category narrowed to actual music; see src/social/live-music.ts.
 const musicPool = theme === "live-music" ? await liveMusicPool(candidates) : candidates;
 // Full / sold-out / taken-down events never reach a slide; see src/social/availability.ts.
-const pool = await availablePool(musicPool);
+// Family: NLB programmes whose audience lists no child tier are dropped.
+const pool = await availablePool(musicPool, console.log, { childAudience: theme === "family" });
 const picked = narrowCandidates(pool, max);
 // The range of what the post shows, not of the 3x candidate pool.
 const dateRange = dateRangeOf(picked);

@@ -59,8 +59,8 @@ next theme's `queryEvents` — that is what makes the −5 cross-post dedup pena
 8 / 6). friday-night's window is the Friday's 17:00 to midnight (`tonight` in
 `computeDateWindow`) — one evening, hence the lower numbers. live-music first drops SISTIC events
 whose `primary_genre` is not music, and stand-up (`live-music.ts`) — surface every `⚠ genre
-unreadable, kept`. Every theme then drops full / sold-out / taken-down events from
-the source page (`availability.ts`) — surface every `⚠ availability unreadable, kept`. Each post's `dateRange` is computed from its picks (`dateRangeOf`).
+unreadable, kept`. Every theme then drops full / sold-out / taken-down / cancelled / online events from
+the source page (`availability.ts`; family also drops NLB programmes whose audience has no child tier) — surface every `⚠ availability unreadable, kept`. Each post's `dateRange` is computed from its picks (`dateRangeOf`).
 Surface every `⚠ UNDER FLOOR`; never pad. Read the `cover:` lines — if a proxy is
 plainly wrong, edit `cover_template` in that `/tmp` file and say why.
 

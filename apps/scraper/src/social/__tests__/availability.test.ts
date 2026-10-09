@@ -29,6 +29,77 @@ describe("readAvailability", () => {
     ).toBe("open");
   });
 
+  // 2026-10-09 batch: "Silver Explorer Project" was cancelled on 25 Sep, but
+  // only on the libcal page — the listing API row (and so the DB description
+  // `isCancelled` reads) never changed. Checked on 3 open pages: absent.
+  it("NLB: the page's own cancellation notice means the event is gone", () => {
+    const html =
+      '<meta name="description" content="[Updated on 25 September 2026: This programme has been cancelled]. NOTE: You only need to register ONCE">';
+    expect(readAvailability("nlb", page("https://nlb.libcal.com/event/5972263", html)).state).toBe(
+      "gone",
+    );
+  });
+
+  // Same batch: a ManageEngine Malaysia "Live Webinar" and an Indian AWS user
+  // group reached slides. Meetup pages carry the structured attendance mode.
+  it("Meetup: a structured online attendance mode is online, physical is open", () => {
+    const online =
+      '"eventType":"ONLINE" "eventAttendanceMode":"https://schema.org/OnlineEventAttendanceMode"';
+    const physical =
+      '"eventType":"PHYSICAL" "eventAttendanceMode":"https://schema.org/OfflineEventAttendanceMode"';
+    expect(
+      readAvailability("meetup", page("https://www.meetup.com/x/events/1/", online)).state,
+    ).toBe("online");
+    expect(
+      readAvailability("meetup", page("https://www.meetup.com/x/events/2/", physical)).state,
+    ).toBe("open");
+  });
+
+  // 2026-10-09 audit: a Tampines storytime returned HTTP 400 in two Phase A
+  // runs and was kept as "unreadable"; the body says "Event not found." —
+  // libcal's answer for a deleted event, not a transient error.
+  it("NLB: a 400 with 'Event not found' is gone; a bare 400 stays unknown", () => {
+    expect(
+      readAvailability(
+        "nlb",
+        page("https://nlb.libcal.com/event/5863211", "<h1>Event not found.</h1>", 400),
+      ).state,
+    ).toBe("gone");
+    expect(readAvailability("nlb", page("https://nlb.libcal.com/event/1", "", 400)).state).toBe(
+      "unknown",
+    );
+  });
+
+  // Same audit: a beach volleyball session (8 going, 4 waiting) led a reel.
+  // People on the waitlist means the RSVP limit is reached.
+  it("Meetup: a non-empty waitlist is full, an empty one is open", () => {
+    const at = (n: number) =>
+      `"eventType":"PHYSICAL" "waitingCount":{"__typename":"RsvpConnection","totalCount":${n}}`;
+    expect(
+      readAvailability("meetup", page("https://www.meetup.com/x/events/1/", at(4))).state,
+    ).toBe("full");
+    expect(
+      readAvailability("meetup", page("https://www.meetup.com/x/events/2/", at(0))).state,
+    ).toBe("open");
+  });
+
+  it("NLB: reads the structured audience list", () => {
+    const html =
+      'Registration is not required. <a href="/calendar/public?&t=g&cal%5B%5D=11498&audience%5B%5D=2274">Adults (36-49 yo)</a>, <a href="/calendar/public?&t=g&audience%5B%5D=2363">Young Adults (18-35 yo)</a>';
+    expect(
+      readAvailability("nlb", page("https://nlb.libcal.com/event/5975766", html)).audiences,
+    ).toEqual(["Adults (36-49 yo)", "Young Adults (18-35 yo)"]);
+  });
+
+  // 2026-10-09 audit: a MakeIT 3D printing session with no waitlist shows
+  // "Registrations are fully booked!" instead of the "no seats" line.
+  it("NLB: 'Registrations are fully booked!' is full", () => {
+    const html = '<div class="row" id="s-lc-event-reg-req-full"> Registrations are fully booked!';
+    expect(readAvailability("nlb", page("https://nlb.libcal.com/event/5974704", html)).state).toBe(
+      "full",
+    );
+  });
+
   it("NLB: a walk-in session with no seat line is open", () => {
     expect(
       readAvailability(
@@ -56,6 +127,27 @@ describe("readAvailability", () => {
     expect(
       readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", "no json")).state,
     ).toBe("unknown");
+  });
+
+  // 2026-10-09 batch: "Managing in the Age of AI: NUS MSc in EDTM" and three
+  // Simpliaxis SAFe certifications reached the tech pool with no venue and a
+  // one-line description. The ONLY online signal is the page's structured
+  // attendance mode, so it is read here, where the page is already fetched.
+  it("Eventbrite: a structured online attendance mode is online, offline is not", () => {
+    const status = '"salesStatus":{"salesStatus":"on_sale"}';
+    const online = `${status} "eventAttendanceMode":"https://schema.org/OnlineEventAttendanceMode" "isOnline":true`;
+    const offline = `${status} "eventAttendanceMode":"https://schema.org/OfflineEventAttendanceMode" "isOnline":false`;
+    expect(
+      readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", online)).state,
+    ).toBe("online");
+    expect(
+      readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", offline)).state,
+    ).toBe("open");
+    // Sold out still wins: the event is unreachable either way.
+    const soldOnline = '"salesStatus":{"salesStatus":"sold_out"} "isOnline":true';
+    expect(
+      readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", soldOnline)).state,
+    ).toBe("full");
   });
 
   // Every NParks page ships `alert("Event has been cancelled.")` in its JS, and
@@ -117,6 +209,52 @@ describe("dropUnavailable", () => {
       ["Line Dance", "full"],
       ["Walk", "gone"],
     ]);
+  });
+
+  it("drops an online event like a full one, and names the state", async () => {
+    const { kept, dropped } = await dropUnavailable(
+      [
+        ev("SAFe POPM", "eventbrite", "https://e/1"),
+        ev("Data Connect", "eventbrite", "https://e/2"),
+      ],
+      async (e) => ({
+        state: e.source_url === "https://e/1" ? "online" : "open",
+        reason: "test",
+      }),
+    );
+    expect(kept.map((e) => e.title)).toEqual(["Data Connect"]);
+    expect(dropped.map((d) => [d.title, d.state])).toEqual([["SAFe POPM", "online"]]);
+  });
+
+  // 2026-10-09 audit: a film screening (Adults / Young Adults), a Mandarin
+  // singer-songwriter set (Adults / Teenagers) and a trivia night (Young
+  // Adults) reached the family post through the "family" category.
+  it("family: drops an NLB event whose audience has no child or family tier", async () => {
+    const audiences: Record<string, string[]> = {
+      "https://n/1": ["Adults (36-49 yo)", "Young Adults (18-35 yo)"],
+      "https://n/2": ["Children (7-12 yo)", "Preschoolers (4-6 yo)"],
+      "https://n/3": ["Adults (36-49 yo)", "Teenagers (13-17 yo)"],
+      "https://n/4": [],
+    };
+    const probe = async (e: { source_url: string }) => ({
+      state: "open" as const,
+      reason: "",
+      audiences: audiences[e.source_url],
+    });
+    const events = [
+      ev("Film Screening", "nlb", "https://n/1"),
+      ev("Storytime", "nlb", "https://n/2"),
+      ev("Open Stage", "nlb", "https://n/3"),
+      ev("No audience listed", "nlb", "https://n/4"),
+    ];
+    const family = await dropUnavailable(events, probe, { childAudience: true });
+    expect(family.kept.map((e) => e.title)).toEqual(["Storytime", "No audience listed"]);
+    expect(family.dropped.map((d) => [d.title, d.state])).toEqual([
+      ["Film Screening", "adult"],
+      ["Open Stage", "adult"],
+    ]);
+    // Other themes keep all four.
+    expect((await dropUnavailable(events, probe)).kept).toHaveLength(4);
   });
 
   // A failed lookup must not silently shrink the post — keep it and report it.

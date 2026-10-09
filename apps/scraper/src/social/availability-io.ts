@@ -32,12 +32,16 @@ function probe(e: { source: string | null; source_url: string }): Promise<Availa
 
 export async function availablePool<
   E extends { title: string; source: string | null; source_url: string | null },
->(candidates: E[], log: (line: string) => void = console.log): Promise<E[]> {
+>(
+  candidates: E[],
+  log: (line: string) => void = console.log,
+  opts: { childAudience?: boolean } = {},
+): Promise<E[]> {
   // Warm the cache in parallel; dropUnavailable then reads it in order.
   await Promise.allSettled(
     candidates.filter((e) => e.source_url).map((e) => probe(e as E & { source_url: string })),
   );
-  const verdict = await dropUnavailable(candidates, probe);
+  const verdict = await dropUnavailable(candidates, probe, opts);
   for (const d of verdict.dropped) log(`  − unavailable (${d.state}: ${d.reason}): ${d.title}`);
   for (const u of verdict.unknown)
     log(`  ⚠ availability unreadable, kept: ${u.title} — ${u.reason}`);
