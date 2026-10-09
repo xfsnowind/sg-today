@@ -140,7 +140,7 @@ Sections:
   - The window stops at midnight because date-only listings are stored at 00:00. A later end would let Saturday's all-day events in as "tonight".
   - Target 12 RN / 10 IG, floor 8 / 6, because one evening is a thin pool. A theme-scoped +2 `nightOutBonus` lifts night-out titles.
   - IG slot Fri 08:00; the reel audio pool is borrowed from `live-music` and `weekend-guide`.
-  - 2026-10-09.
+  - 2026-10-09 · `0ee43d92`.
 - **Direct-design slides.** The default since 2026-09-30.
   - The model writes each slide as HTML from one template thumbnail per event.
   - `social:render-html` screenshots it in Playwright and runs gates: off-canvas, clipped text, overflow, text under 18px, upscale over 2×, missing URL or index.
