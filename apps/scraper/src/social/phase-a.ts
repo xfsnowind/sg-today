@@ -33,7 +33,8 @@ const THEME_DAY_OFFSET: Record<ThemeKey, number> = {
   tech: 2, // Tue
   family: 3, // Wed
   "live-music": 4, // Thu
-  "weekend-essentials": 5, // Fri
+  "friday-night": 5, // Fri 08:00 — same folder as weekend-essentials
+  "weekend-essentials": 5, // Fri 17:30
   "weekend-guide": 6, // Sat — not in BATCH_THEMES; ad-hoc only
 };
 

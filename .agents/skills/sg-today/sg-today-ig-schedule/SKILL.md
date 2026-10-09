@@ -79,9 +79,18 @@ The slots are fixed (owner), all **Asia/Singapore**:
 | `tech` | **Tuesday 08:00** |
 | `family` | **Wednesday 08:00** |
 | `live-music` | **Thursday 08:00** |
+| `friday-night` | **Friday 08:00** |
 | `weekend-essentials` | **Friday 17:30** |
 | `weekend-essentials` (repeat) | **Saturday 09:00** — from the `{saturday}/` folder |
 | `next-week` | **Sunday 17:30** |
+
+Friday carries two posts (2026-10-09): `friday-night` at 08:00 and
+`weekend-essentials` at 17:30, both from the `{friday}/` folder, queue ids
+`{friday}/friday-night` and `{friday}/weekend-essentials`. Same weekday, so the
+weekday check cannot tell them apart — `publishAtFor` resolves the time from the
+theme, which is why the theme string must be exact. **A worker deployed before
+2026-10-09 has no `friday-night` slot** and accepts any `publishAt` for it unchecked
+(`matchesSlot` passes a theme with no slot), so redeploy before scheduling one.
 
 The Saturday repeat (owner's call, 2026-10-03) is the same theme published again
 from its own folder, so its queue id is `{saturday}/weekend-essentials` and it never
@@ -109,6 +118,7 @@ cat > /tmp/slots-check.mts <<EOF
 import { publishAtFor } from "$ROOT/workers/ig-publisher/src/slots.js";
 for (const [t, d] of [["week-preview","2026-08-31"],["tech","2026-09-01"],
                       ["family","2026-09-02"],["live-music","2026-09-03"],
+                      ["friday-night","2026-09-04"],
                       ["weekend-essentials","2026-09-04"],["weekend-essentials","2026-09-05"],
                       ["next-week","2026-09-06"]])
   console.log(t.padEnd(20), d, publishAtFor(t, d));
@@ -116,7 +126,8 @@ EOF
 cd "$ROOT/apps/scraper" && pnpm exec tsx /tmp/slots-check.mts
 ```
 
-(2026-09-05 is the Saturday repeat → 09:00.) A `null` means the theme is unknown,
+(2026-09-04 carries both Friday themes — 08:00 and 17:30; 2026-09-05 is the
+Saturday repeat → 09:00.) A `null` means the theme is unknown,
 the date is malformed, or the weekday is
 wrong — fix the input rather than working around it.
 

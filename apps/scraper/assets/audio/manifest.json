@@ -1,5 +1,5 @@
 {
-  "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) — see README. NOT for RedNote or any non-Meta platform. One folder per post theme; feature-launch is an ad-hoc pool that borrows files. Rule: record every play, pick the least-played; no cap.",
+  "_note": "Meta Sound Collection tracks. Licence permits commercial use on Meta products ONLY (Instagram/Facebook) — see README. NOT for RedNote or any non-Meta platform. One folder per post theme; feature-launch and friday-night are pools that borrow files from other folders. Rule: record every play, pick the least-played; no cap.",
   "_source": "https://www.facebook.com/sound/collection",
   "_downloaded": "2026-08-26 (24 tracks), 2026-09-20 (88 + 41 tracks)",
   "themes": {
@@ -540,6 +540,83 @@
         "file": "live-music/live-it-up.m4a",
         "title": "Live It Up",
         "duration_sec": 124.4
+      }
+    ],
+    "friday-night": [
+      {
+        "file": "live-music/let-the-rhythm.m4a",
+        "title": "Let The Rhythm",
+        "duration_sec": 123.6
+      },
+      {
+        "file": "live-music/show-me-how-to-pop.m4a",
+        "title": "Show Me How To Pop",
+        "duration_sec": 70.8
+      },
+      {
+        "file": "live-music/drop-em-low.m4a",
+        "title": "Drop Em Low",
+        "duration_sec": 66.3
+      },
+      {
+        "file": "live-music/freeze.m4a",
+        "title": "Freeze (feat. Dellfire)",
+        "duration_sec": 152.6
+      },
+      {
+        "file": "live-music/pour-fire-instrumental.m4a",
+        "title": "Pour Fire (Pop Champagne) (Instrumental)",
+        "duration_sec": 189.4
+      },
+      {
+        "file": "live-music/you-know-you-wanna.m4a",
+        "title": "You Know You Wanna",
+        "duration_sec": 63.6
+      },
+      {
+        "file": "live-music/don-t-stop.m4a",
+        "title": "Don't Stop",
+        "duration_sec": 67.3
+      },
+      {
+        "file": "live-music/work-it-out.m4a",
+        "title": "Work It Out",
+        "duration_sec": 64.2
+      },
+      {
+        "file": "live-music/live-it-up.m4a",
+        "title": "Live It Up",
+        "duration_sec": 124.4
+      },
+      {
+        "file": "live-music/this-what-we-doin-instrumental.m4a",
+        "title": "This What We Doin (Instrumental)",
+        "duration_sec": 156.1
+      },
+      {
+        "file": "live-music/come-on-instrumental.m4a",
+        "title": "Come On (Instrumental)",
+        "duration_sec": 174.4
+      },
+      {
+        "file": "weekend-guide/don-t-wake-me-up.m4a",
+        "title": "Don't Wake Me Up (feat. Emilio Rojas)",
+        "duration_sec": 172.6
+      },
+      {
+        "file": "weekend-guide/hold-on.m4a",
+        "title": "Hold On",
+        "duration_sec": 176
+      },
+      {
+        "file": "weekend-guide/hold-on-instrumental.m4a",
+        "title": "Hold On (Instrumental)",
+        "duration_sec": 176
+      },
+      {
+        "file": "weekend-guide/need-somebody-instrumental.m4a",
+        "title": "Need Somebody (Instrumental)",
+        "duration_sec": 161.8
       }
     ],
     "feature-launch": [

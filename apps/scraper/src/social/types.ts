@@ -5,6 +5,7 @@ export type ThemeKey =
   | "tech"
   | "family"
   | "live-music"
+  | "friday-night"
   | "weekend-essentials"
   | "weekend-guide"
   | "next-week";
@@ -44,6 +45,19 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
     categoryFilter: "family",
     rednoteTitleHint: "亲子活动推荐",
     instagramTitleHint: "Family Events This Week",
+    valueBias: "balanced",
+  },
+  // Fri 08:00 slot — what to do THIS evening, after work. `weekend` starts on
+  // Saturday for a Friday release, so before this theme no post covered Friday
+  // night. The window is the release day 17:00 to midnight (`tonight` in
+  // computeDateWindow); `nightOutBonus` in query.ts lifts the actual nights
+  // out above the evening library talks that share the slot.
+  "friday-night": {
+    key: "friday-night",
+    dateFilter: "tonight",
+    categoryFilter: "all",
+    rednoteTitleHint: "周五晚去哪",
+    instagramTitleHint: "Friday Night in SG",
     valueBias: "balanced",
   },
   "weekend-essentials": {
@@ -126,6 +140,8 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
  */
 export function eventFloor(theme: ThemeKey, platform: Platform): number {
   if (theme === "tech") return 6;
+  // One evening, not a weekend — see eventTarget for the measurement.
+  if (theme === "friday-night") return platform === "rednote" ? 8 : 6;
   return platform === "rednote" ? 12 : 9;
 }
 
@@ -154,13 +170,21 @@ export function eventFloor(theme: ThemeKey, platform: Platform): number {
  */
 export function eventTarget(theme: ThemeKey, platform: Platform): number {
   if (theme === "tech") return 6;
+  // `friday-night` covers one evening. Measured for Fri 2026-10-16 a week out:
+  // 25 events start after 17:00, 22 survive the availability check, and a
+  // 17-wide ask filled picks 13-17 with "Individual Consultations" and a
+  // palliative-care talk. 12 / 10 stops above that tail.
+  if (theme === "friday-night") return platform === "rednote" ? 12 : 10;
   return platform === "rednote" ? 17 : 14;
 }
 
-// Publish-date order across one batch: Sun, then Mon, Tue, Wed, Thu, Fri of the
-// week after. The batch runs Friday evening or at the weekend, so `next-week`
-// (Sunday) goes out first. This order is also Phase A's selection order, which
-// the read-after-write dedup and the cover de-collision both depend on.
+// Publish-date order across one batch: Sun, then Mon, Tue, Wed, Thu, Fri, Fri of
+// the week after. The batch runs Friday evening or at the weekend, so
+// `next-week` (Sunday) goes out first. This order is also Phase A's selection
+// order, which the read-after-write dedup and the cover de-collision both
+// depend on. Friday carries two themes, in feed order: `friday-night` (08:00)
+// then `weekend-essentials` (17:30), so each cover de-collides against the post
+// a reader saw just before it.
 // `weekend-guide` (Sat) is deliberately absent — ad-hoc only.
 export const BATCH_THEMES: ThemeKey[] = [
   "next-week",
@@ -168,6 +192,7 @@ export const BATCH_THEMES: ThemeKey[] = [
   "tech",
   "family",
   "live-music",
+  "friday-night",
   "weekend-essentials",
 ];
 

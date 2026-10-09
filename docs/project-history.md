@@ -133,8 +133,14 @@ Sections:
   - **Phase B** runs one designer per post in parallel.
   - **Phase C** writes the Facebook Page and Group captions, which reuse the IG reel (`166a175f`).
   - **Phase D** is a mandatory independent audit with a fix loop.
-  - Each theme writes to its own publish-date folder. The cadence is six themes: next-week Sun, week-preview Mon, tech Tue, family Wed, live-music Thu, weekend-essentials Fri.
+  - Each theme writes to its own publish-date folder. The cadence is seven themes: next-week Sun, week-preview Mon, tech Tue, family Wed, live-music Thu, friday-night Fri 08:00, weekend-essentials Fri 17:30.
   - 2026-06-07, 06-22, 08-28 · `93d50f3e`, `de4d4436`, `2d252b5f`, `d172d08f`.
+- **`friday-night` theme (Fri 08:00).** What's on that evening, from 17:00 to midnight, in every category.
+  - Why: on a Friday the `weekend` window starts on Saturday, so no post ever covered Friday night.
+  - The window stops at midnight because date-only listings are stored at 00:00. A later end would let Saturday's all-day events in as "tonight".
+  - Target 12 RN / 10 IG, floor 8 / 6, because one evening is a thin pool. A theme-scoped +2 `nightOutBonus` lifts night-out titles.
+  - IG slot Fri 08:00; the reel audio pool is borrowed from `live-music` and `weekend-guide`.
+  - 2026-10-09.
 - **Direct-design slides.** The default since 2026-09-30.
   - The model writes each slide as HTML from one template thumbnail per event.
   - `social:render-html` screenshots it in Playwright and runs gates: off-canvas, clipped text, overflow, text under 18px, upscale over 2×, missing URL or index.

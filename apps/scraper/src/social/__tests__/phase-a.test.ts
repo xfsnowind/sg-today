@@ -116,13 +116,16 @@ describe("isSunday", () => {
 });
 
 describe("computePublishDates", () => {
-  it("maps the six themes onto Sun, then Mon/Tue/Wed/Thu/Fri of the week after", () => {
+  // friday-night and weekend-essentials share Friday — 08:00 and 17:30 — so
+  // the Friday folder holds two themes.
+  it("maps the seven themes onto Sun, then Mon/Tue/Wed/Thu/Fri/Fri of the week after", () => {
     expect(computePublishDates("2026-09-27")).toEqual({
       "next-week": "2026-09-27",
       "week-preview": "2026-09-28",
       tech: "2026-09-29",
       family: "2026-09-30",
       "live-music": "2026-10-01",
+      "friday-night": "2026-10-02",
       "weekend-essentials": "2026-10-02",
     });
   });
@@ -148,7 +151,7 @@ describe("buildJobs — platform scoping", () => {
   // the job list is the fix: no job, no overwrite.
   it("restricts to one platform when asked", () => {
     const jobs = buildJobs(undefined, "instagram");
-    expect(jobs).toHaveLength(6);
+    expect(jobs).toHaveLength(7);
     expect(jobs.every((j) => j.platform === "instagram")).toBe(true);
   });
 
@@ -171,8 +174,8 @@ describe("buildJobs — platform scoping", () => {
 });
 
 describe("buildJobs", () => {
-  it("produces 12 jobs — 6 themes x 2 platforms", () => {
-    expect(buildJobs()).toHaveLength(12);
+  it("produces 14 jobs — 7 themes x 2 platforms", () => {
+    expect(buildJobs()).toHaveLength(14);
   });
 
   // `max` is the TARGET, not the floor — Phase A aims high and reports what it
@@ -188,6 +191,11 @@ describe("buildJobs", () => {
     const famIg = jobs.find((j) => j.theme === "family" && j.platform === "instagram");
     expect(famRn?.max).toBe(17);
     expect(famIg?.max).toBe(14);
+
+    const friRn = jobs.find((j) => j.theme === "friday-night" && j.platform === "rednote");
+    const friIg = jobs.find((j) => j.theme === "friday-night" && j.platform === "instagram");
+    expect(friRn?.max).toBe(12);
+    expect(friIg?.max).toBe(10);
   });
 
   it("uses the cn audience for rednote and general for instagram", () => {
@@ -206,6 +214,7 @@ describe("buildJobs", () => {
       "tech",
       "family",
       "live-music",
+      "friday-night",
       "weekend-essentials",
     ]);
   });

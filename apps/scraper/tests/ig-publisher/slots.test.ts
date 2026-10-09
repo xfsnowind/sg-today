@@ -3,7 +3,10 @@
  *
  * Owner's slots (2026-08-26), all Asia/Singapore:
  *   week-preview        Monday    08:00
+ *   tech                Tuesday   08:00
  *   family              Wednesday 08:00
+ *   live-music          Thursday  08:00
+ *   friday-night        Friday    08:00   (added 2026-10-09)
  *   weekend-essentials  Friday    17:30
  *   next-week           Sunday    17:30
  *
@@ -27,9 +30,10 @@ import {
 } from "../../../../workers/ig-publisher/src/slots.js";
 
 describe("THEME_SLOTS", () => {
-  it("covers all six cadence themes", () => {
+  it("covers all seven cadence themes", () => {
     expect(Object.keys(THEME_SLOTS).sort()).toEqual([
       "family",
+      "friday-night",
       "live-music",
       "next-week",
       "tech",
@@ -43,8 +47,25 @@ describe("THEME_SLOTS", () => {
     expect(slotFor("tech")).toEqual({ weekday: 2, hour: 8, minute: 0 });
     expect(slotFor("family")).toEqual({ weekday: 3, hour: 8, minute: 0 });
     expect(slotFor("live-music")).toEqual({ weekday: 4, hour: 8, minute: 0 });
+    expect(slotFor("friday-night")).toEqual({ weekday: 5, hour: 8, minute: 0 });
     expect(slotFor("weekend-essentials")).toEqual({ weekday: 5, hour: 17, minute: 30 });
     expect(slotFor("next-week")).toEqual({ weekday: 0, hour: 17, minute: 30 });
+  });
+
+  // Two themes now share Friday. The weekday alone no longer identifies the
+  // post, so the slot is resolved from the theme AND the date.
+  it("gives the two Friday themes different instants on the same date", () => {
+    expect(new Date(publishAtFor("friday-night", "2026-10-16")!).toISOString()).toBe(
+      "2026-10-16T00:00:00.000Z",
+    );
+    expect(new Date(publishAtFor("weekend-essentials", "2026-10-16")!).toISOString()).toBe(
+      "2026-10-16T09:30:00.000Z",
+    );
+  });
+
+  it("does not repeat friday-night on Saturday", () => {
+    expect(slotsFor("friday-night")).toEqual([{ weekday: 5, hour: 8, minute: 0 }]);
+    expect(publishAtFor("friday-night", "2026-10-17")).toBeNull();
   });
 
   it("returns null for an unknown theme rather than guessing", () => {

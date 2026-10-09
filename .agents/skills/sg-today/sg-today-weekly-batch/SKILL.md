@@ -1,13 +1,13 @@
 ---
 name: sg-today-weekly-batch
-description: Batch-generate SG Today social posts for the upcoming week — six cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → weekend-essentials Fri) × three platforms (Xiaohongshu carousel, Instagram reel, Facebook captions reusing the reel), plus a Saturday 09:00 repeat of weekend-essentials on Xiaohongshu and Instagram (new cover + caption, same event slides). Phase A selects all 12 RN/IG posts serially (cross-post dedup), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C writes the Facebook captions, Phase D runs the lints and one independent Sonnet auditor per post, looping fixes back to the designer until every post passes, and Phase E scaffolds and designs the Saturday repeat. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all six themes", "rednote + IG + FB". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
+description: Batch-generate SG Today social posts for the upcoming week — seven cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → friday-night Fri 08:00 → weekend-essentials Fri 17:30) × three platforms (Xiaohongshu carousel, Instagram reel, Facebook captions reusing the reel), plus a Saturday 09:00 repeat of weekend-essentials on Xiaohongshu and Instagram (new cover + caption, same event slides). Phase A selects all 14 RN/IG posts serially (cross-post dedup), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C writes the Facebook captions, Phase D runs the lints and one independent Sonnet auditor per post, looping fixes back to the designer until every post passes, and Phase E scaffolds and designs the Saturday repeat. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all seven themes", "rednote + IG + FB". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
 model: claude-opus-5-5
 effort: medium
 ---
 
 # SG Today — Weekly batch (direct design)
 
-6 themes × 3 platforms = 18 `caption.md` + 6 RedNote carousels + 6 Instagram reels,
+7 themes × 3 platforms = 21 `caption.md` + 7 RedNote carousels + 7 Instagram reels,
 plus the **Saturday repeat** of weekend-essentials (Phase E): 2 more `caption.md`, 1
 RedNote carousel and 1 Instagram reel, from the Saturday publish-date folder.
 Slides are designed by the model per `../_shared/direct-design.md`; this file is the
@@ -28,7 +28,9 @@ date (`resolveBatchAnchor` / `computePublishDates` in `src/social/phase-a.ts`).
 
 Each theme writes to ITS OWN publish date:
 `apps/scraper/output/social/{publish_date}/{rednote|instagram|facebook}/{theme}/`.
-Never bundle the week under one folder — the publish skill walks dates. The Saturday
+Never bundle the week under one folder — the publish skill walks dates. Friday is the
+one date that holds two themes — `friday-night` (08:00) and `weekend-essentials`
+(17:30) — because both publish that day; that is the only exception. The Saturday
 repeat follows the same rule: `{saturday}/{rednote|instagram}/weekend-essentials/`
 (no Facebook repeat). The dry run prints it as a `repost` line.
 
@@ -39,7 +41,7 @@ repeat follows the same rule: `{saturday}/{rednote|instagram}/weekend-essentials
    is not a batch theme — point to the single-theme skills).
 3. If any target `caption.md` exists, list them and ask: skip existing / overwrite /
    cancel (default cancel). Never regenerate a post that is already scheduled.
-4. Echo the 20 target directories before starting (18 for the six themes + the two
+4. Echo the 23 target directories before starting (21 for the seven themes + the two
    Saturday-repeat folders).
 
 ## Phase A — Select (main thread, serial)
@@ -48,19 +50,21 @@ repeat follows the same rule: `{saturday}/{rednote|instagram}/weekend-essentials
 cd apps/scraper && pnpm social:phase-a            # [--themes a,b] [--date <Sunday>] [--force]
 ```
 
-Twelve jobs, strictly serial, so each placeholder `post.json` is on disk before the
+Fourteen jobs, strictly serial, so each placeholder `post.json` is on disk before the
 next theme's `queryEvents` — that is what makes the −5 cross-post dedup penalty
 (`loadRecentSelectedUrls`, publish date + 6 prior days, per platform) fire. It writes
 `/tmp/{platform}-{theme}.json` (events with `price_fact`, `venue_zh`, enriched
 `image_url`) and a `cover_template` per post, de-collided in feed order. Targets
-17 RN / 14 IG (tech 6); floors 12 / 9 (tech 6). live-music first drops SISTIC events
+17 RN / 14 IG (tech 6, friday-night 12 / 10); floors 12 / 9 (tech 6, friday-night
+8 / 6). friday-night's window is the Friday's 17:00 to midnight (`tonight` in
+`computeDateWindow`) — one evening, hence the lower numbers. live-music first drops SISTIC events
 whose `primary_genre` is not music, and stand-up (`live-music.ts`) — surface every `⚠ genre
 unreadable, kept`. Every theme then drops full / sold-out / taken-down events from
 the source page (`availability.ts`) — surface every `⚠ availability unreadable, kept`. Each post's `dateRange` is computed from its picks (`dateRangeOf`).
 Surface every `⚠ UNDER FLOOR`; never pad. Read the `cover:` lines — if a proxy is
 plainly wrong, edit `cover_template` in that `/tmp` file and say why.
 
-Then prep all twelve (cheap, main thread):
+Then prep all fourteen (cheap, main thread):
 
 ```bash
 pnpm social:prep -- output/social/{publish_date}/{platform}/{theme}     # per post
@@ -68,7 +72,7 @@ pnpm social:prep -- output/social/{publish_date}/{platform}/{theme}     # per po
 
 A `✗` (no usable photo) goes into that post's brief.
 
-## Phase B — Design (12 parallel `sg-today-slide-designer` agents)
+## Phase B — Design (14 parallel `sg-today-slide-designer` agents)
 
 One **`sg-today-slide-designer`** per post, all in a single message. The agent
 definition pins **`claude-opus-5-5` at effort `medium`** — the owner's choice
@@ -79,7 +83,8 @@ rather than restarting it.
 
 Kickers: next-week `下周预告` / `Next Week` · week-preview `本周看点` / `This Week` ·
 tech `科技周` / `Tech Week` · family `亲子周末` / `Family` · live-music `现场音乐` /
-`Live Music` · weekend-essentials `周末精选` / `Weekend Picks`.
+`Live Music` · friday-night `周五晚` / `Friday Night` · weekend-essentials `周末精选` /
+`Weekend Picks`.
 
 Brief per post (adapt):
 
@@ -104,7 +109,10 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
    Step 6, Instagram section ONLY — Phase C writes Facebook}.
    Theme voice: {tech: practitioners, concrete about what you build or learn; a
    6-slide post is correct | live-music: going-out audience, lead with who plays and
-   the room, price is a feature | otherwise: the platform persona}.
+   the room, price is a feature | friday-night: after-work audience planning tonight
+   at 8 a.m.; lead with the start time and what you would actually do there, "tonight"
+   is correct here (it never is on the Saturday repeat); a 12 / 10-slide post is the
+   target, not a short one | otherwise: the platform persona}.
 5. post.json — overwrite the placeholder (/sg-today-rednote Step 6 /
    /sg-today-instagram Step 7); images[] chronological; source_url on every event,
    `template` per event.
@@ -181,8 +189,9 @@ stay on disk until the repeat has published. It never copies the cover, the capt
 `_render.json` or the reel, and refuses to overwrite a folder that already has a new
 cover slide or caption (`--force`).
 
-- `⚠ starts before the 09:00 slot` — the Friday window starts on Friday, so a
-  Friday-evening event is over by Saturday morning. Dropping its slide changes every
+- `⚠ starts before the 09:00 slot` — the weekend window opens at Saturday 00:00, so a
+  Saturday event before 09:00 (including a date-only listing stored at midnight) has
+  started by the slot. Friday-evening events are `friday-night`'s, not this post's. Dropping its slide changes every
   other slide's printed `NN / TOTAL`, which a reference to Friday's pixels cannot fix,
   so that platform falls back to **copy mode** (the script says so): the event slides,
   slide HTML and `raw/` are copied, the designer drops the slide (and its `post.json`
@@ -243,8 +252,8 @@ Report per theme: RN and IG slide counts, audit rounds and verdict, `_facts.json
 counts, any floor / photo / skipped-Sunday limitation; the `translation` facts that
 passed audit (add them to `VENUE_ZH` with a test); then next steps for the user —
 `/sg-today-social-sync` (R2 push, required before IG scheduling — include the Saturday
-date), watch the reels, then `/sg-today-ig-schedule` (seven slots, Saturday 09:00
-included) and `/sg-today-social-publish {date} {theme}` per post, including
+date), watch the reels, then `/sg-today-ig-schedule` (eight slots — Friday 08:00 and
+Saturday 09:00 included) and `/sg-today-social-publish {date} {theme}` per post, including
 `{saturday} weekend-essentials`.
 
 ## Does not

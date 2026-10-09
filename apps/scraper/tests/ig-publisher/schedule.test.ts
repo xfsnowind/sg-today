@@ -188,6 +188,16 @@ describe("slot cross-check", () => {
     expect(matchesSlot({ theme: "week-preview", publishAt: at })).toBe(false);
   });
 
+  // The two Friday themes share a weekday, so a swapped slot passes the
+  // weekday check and would post the evening guide at 17:30, too late to plan.
+  it("accepts friday-night at Fri 08:00 and rejects it at the weekend-essentials time", () => {
+    const morning = publishAtFor("friday-night", "2026-10-16")!;
+    const evening = publishAtFor("weekend-essentials", "2026-10-16")!;
+    expect(matchesSlot({ theme: "friday-night", publishAt: morning })).toBe(true);
+    expect(matchesSlot({ theme: "friday-night", publishAt: evening })).toBe(false);
+    expect(matchesSlot({ theme: "weekend-essentials", publishAt: morning })).toBe(false);
+  });
+
   it("accepts the Saturday 09:00 repeat of weekend-essentials", () => {
     const at = publishAtFor("weekend-essentials", "2026-10-10")!;
     expect(matchesSlot({ theme: "weekend-essentials", publishAt: at })).toBe(true);

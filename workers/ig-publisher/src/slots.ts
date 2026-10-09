@@ -7,6 +7,7 @@
  *   tech                Tuesday   08:00
  *   family              Wednesday 08:00
  *   live-music          Thursday  08:00
+ *   friday-night        Friday    08:00  (added 2026-10-09)
  *   weekend-essentials  Friday    17:30  (+ Saturday 09:00, see REPEAT_SLOTS)
  *   next-week           Sunday    17:30
  *
@@ -36,6 +37,7 @@ export const THEME_SLOTS: Record<string, Slot> = {
   tech: { weekday: 2, hour: 8, minute: 0 },
   family: { weekday: 3, hour: 8, minute: 0 },
   "live-music": { weekday: 4, hour: 8, minute: 0 },
+  "friday-night": { weekday: 5, hour: 8, minute: 0 },
   "weekend-essentials": { weekday: 5, hour: 17, minute: 30 },
   "next-week": { weekday: 0, hour: 17, minute: 30 },
 };

@@ -9,8 +9,8 @@ import {
 } from "../types.js";
 
 describe("social types", () => {
-  it("has all 7 themes defined", () => {
-    expect(Object.keys(THEMES)).toHaveLength(7);
+  it("has all 8 themes defined", () => {
+    expect(Object.keys(THEMES)).toHaveLength(8);
     expect(THEMES["weekend-essentials"].dateFilter).toBe("weekend");
     // weekend-essentials does not hard-filter by category — `free` is a SOFT
     // signal applied via valueBias only. See docs/marketing/strategy/overview.md
@@ -58,6 +58,23 @@ describe("social types", () => {
     expect(BATCH_THEMES).toContain("live-music");
   });
 
+  // `friday-night` (Fri 08:00) sells that evening across every category; the
+  // window is the release day's 17:00 to midnight — see computeDateWindow.
+  it("friday-night is an all-category theme over the release evening", () => {
+    expect(THEMES["friday-night"].dateFilter).toBe("tonight");
+    expect(THEMES["friday-night"].categoryFilter).toBe("all");
+    expect(THEMES["friday-night"].valueBias).toBe("balanced");
+  });
+
+  // Same publish date as weekend-essentials, earlier slot. BATCH_THEMES is the
+  // feed order Phase A's cover de-collision walks (each cover avoids the one
+  // just before it), so the Friday pair must sit in publish-time order.
+  it("runs friday-night immediately before weekend-essentials", () => {
+    const i = BATCH_THEMES.indexOf("friday-night");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(BATCH_THEMES[i + 1]).toBe("weekend-essentials");
+  });
+
   // The 12/9 floor assumes an "all"-category pool. Measured tech pools ran
   // 14 usable events in the nearest week but only 5 in each of the two after,
   // so a uniform 12 would force either padding or a short post.
@@ -66,8 +83,19 @@ describe("social types", () => {
     expect(eventFloor("tech", "instagram")).toBe(6);
   });
 
+  // One evening is a far thinner pool than a weekend: measured for Fri
+  // 2026-10-16 a week out, 25 events start after 17:00, 22 survive the
+  // availability check, and picks 13-17 were "Individual Consultations" and a
+  // palliative-care talk. 12 / 10 stops above that tail; 8 / 6 is the floor.
+  it("friday-night carries its own floor and target", () => {
+    expect(eventFloor("friday-night", "rednote")).toBe(8);
+    expect(eventFloor("friday-night", "instagram")).toBe(6);
+    expect(eventTarget("friday-night", "rednote")).toBe(12);
+    expect(eventTarget("friday-night", "instagram")).toBe(10);
+  });
+
   it("every other theme keeps the 12 / 9 floor", () => {
-    for (const t of BATCH_THEMES.filter((k) => k !== "tech")) {
+    for (const t of BATCH_THEMES.filter((k) => k !== "tech" && k !== "friday-night")) {
       expect(eventFloor(t, "rednote")).toBe(12);
       expect(eventFloor(t, "instagram")).toBe(9);
     }
@@ -78,7 +106,7 @@ describe("social types", () => {
   // Xiaohongshu's hard per-note image cap — an 18th event slide would make a
   // 19th image that the composer rejects.
   it("targets 17 rednote / 14 instagram events for the all-category themes", () => {
-    for (const t of BATCH_THEMES.filter((k) => k !== "tech")) {
+    for (const t of BATCH_THEMES.filter((k) => k !== "tech" && k !== "friday-night")) {
       expect(eventTarget(t, "rednote")).toBe(17);
       expect(eventTarget(t, "instagram")).toBe(14);
     }

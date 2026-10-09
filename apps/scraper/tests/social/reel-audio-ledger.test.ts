@@ -58,6 +58,9 @@ describe("loadManifest", () => {
       // new ones, because Meta Sound Collection requires a real user gesture
       // to download — the same reason `tech` and `live-music` borrow.
       "feature-launch",
+      // Fri 08:00 cadence theme (2026-10-09). Borrows club-feel tracks from
+      // live-music and pop ones from weekend-guide for the same download reason.
+      "friday-night",
       "live-music",
       "next-week",
       "tech",

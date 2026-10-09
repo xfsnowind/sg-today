@@ -1,7 +1,7 @@
 # Reel audio beds — Meta Sound Collection
 
 Royalty-free tracks for the Instagram reel generator, one folder per post theme
-(the seven `ThemeKey`s in `src/social/types.ts`), allocated by each track's name
+(the `ThemeKey`s in `src/social/types.ts`), allocated by each track's name
 and feel. `manifest.json` is the authority on which pool a file belongs to; the
 folder is where it lives. 24 tracks were added on 2026-08-26 and 130 on
 2026-09-20 in two batches (the 14 clips under 45 s from those downloads — the
@@ -40,8 +40,14 @@ Manager and is outside the account's licence.
 Folders match the post themes: `week-preview` (Mon, forward-looking, driving),
 `tech` (Tue, electronic, glitchy), `family` (Wed, warm, sunny), `live-music`
 (Thu, rhythmic, club and band feel), `weekend-essentials` (Fri, upbeat leisure),
+`friday-night` (Fri 08:00, night-out energy — a borrowed pool, see below),
 `weekend-guide` (Sat, ad-hoc), `next-week` (Sun, calm, lo-fi anticipation).
 `feature-launch` is an ad-hoc pool in the manifest that borrows files.
+`friday-night` (added 2026-10-09) has no folder of its own either: its pool lists 11
+club-feel tracks from `live-music/` and 4 pop tracks from `weekend-guide/` (the
+quieter `weekend-guide` tracks were left out). Plays are counted per FILE, so a
+track Thursday's reel used counts against it on Friday too, and least-played steers
+Friday away from the bed Thursday just used.
 
 ## Selection rules
 

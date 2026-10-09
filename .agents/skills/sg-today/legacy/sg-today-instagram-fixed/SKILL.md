@@ -43,8 +43,9 @@ No top-level 4:5 `cover.jpg` / `event-*.jpg` — Instagram/Facebook are reel-fir
 | `tech` | `tech` | week | **tech** | balanced |
 | `family` | `family` | weekend-lookahead | family | balanced |
 | `live music` / `concert` / `festival` | `live-music` | weekend-lookahead | **music** | value |
+| `friday night` / `tonight` | `friday-night` | tonight (publish day 17:00 to midnight) | **all** | balanced (+2 night-out title lift) |
 | `next week` / `next-week` | `next-week` | next-week | all | balanced |
-| `batch` | runs the 6 cadence themes (week-preview + tech + family + live-music + weekend-essentials + next-week) | — | — | — |
+| `batch` | runs the 7 cadence themes (week-preview + tech + family + live-music + friday-night + weekend-essentials + next-week) | — | — | — |
 | (no args) | `weekend-essentials` | — | — | — |
 
 Source of truth: `apps/scraper/src/social/types.ts` (`THEMES`).

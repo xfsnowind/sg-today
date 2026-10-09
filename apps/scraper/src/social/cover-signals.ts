@@ -42,6 +42,7 @@ const MARQUEE_CLUSTERS: ReadonlySet<string> = new Set([
 /** Themes whose post leads with a count (`16 场精选`, `9 picks`). */
 const COUNT_THEMES: ReadonlySet<string> = new Set([
   "week-preview",
+  "friday-night",
   "weekend-essentials",
   "next-week",
   "weekend-guide",

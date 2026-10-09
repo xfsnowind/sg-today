@@ -26,6 +26,7 @@ measure against it).
 | `tech` | `tech` | week | tech | balanced |
 | `family` | `family` | weekend-lookahead | family | balanced |
 | `live music` / `concert` | `live-music` | next-week (+ ticket-news, `isTicketNews` in `query.ts`) | music | value |
+| `friday night` / `tonight` / `周五晚` | `friday-night` | tonight — the publish day 17:00 to midnight | all | balanced (+2 night-out title lift, `nightOutBonus`) |
 | `next week` | `next-week` | next-week | all | balanced |
 
 Source of truth: `THEMES` in `apps/scraper/src/social/types.ts`. Free is a soft +1,
@@ -38,8 +39,9 @@ event slides, new cover and caption. `/sg-today-weekly-batch` Phase E does it; f
 single-theme run, follow that Phase E after this post passes audit
 (`pnpm social:repost -- --date {friday} --theme weekend-essentials`).
 
-**Counts:** `eventTarget(theme, "rednote")` = 17 (tech 6) — 17 events + cover = 18
-images, Xiaohongshu's per-note cap. `eventFloor` = 12 (tech 6) is the only number
+**Counts:** `eventTarget(theme, "rednote")` = 17 (tech 6, friday-night 12) — 17 events
++ cover = 18 images, Xiaohongshu's per-note cap. `eventFloor` = 12 (tech 6,
+friday-night 8) is the only number
 that makes a post invalid. A 14-slide post is valid; never pad (no duplicated event,
 no event split across two slides).
 

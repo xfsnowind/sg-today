@@ -86,6 +86,24 @@ function liveMusicBonus(event: Event): number {
 }
 
 /**
+ * Titles that mark a night out rather than an evening listing. The `friday-night`
+ * theme's window is one evening across every category, so after-work library
+ * talks and career consultations compete with gigs and comedy on image + price
+ * alone — measured for 2026-10-16, "Storytime at Choa Chu Kang Library" ranked
+ * fourth with no lift.
+ *
+ * Whole words only: "bar" must not match barbecue, "live" must not match
+ * delivery. Same SOFT flat +2 as `liveMusicBonus`, for the same reason — a
+ * strong untitled pick must still win on its other signals.
+ */
+const NIGHT_OUT_RE =
+  /\b(party|parties|live|gig|gigs|concert|comedy|stand-?up|drinks?|bar|bars|cocktails?|jazz|dj|rave|night|festival)\b/i;
+
+function nightOutBonus(event: Event): number {
+  return NIGHT_OUT_RE.test(event.title ?? "") ? 2 : 0;
+}
+
+/**
  * How recently a concert's tickets must have gone on sale to count as news.
  *
  * Mirrors `JUST_ON_SALE_DAYS` in `apps/web/lib/concert-badge.ts` — the badge a
@@ -305,6 +323,7 @@ export function scoreEvent(
     score += liveMusicBonus(event);
     score += justOnSaleBonus(event, releaseDate);
   }
+  if (theme === "friday-night") score += nightOutBonus(event);
 
   // Cross-post dedup penalty. Applied last so it competes with audience +
   // signature bonuses on equal footing. See JSDoc on scoreEvent.
@@ -797,6 +816,21 @@ export function computeDateWindow(
       start = sod.getTime() > monOfWeek.getTime() ? new Date(sod) : monOfWeek;
       end = new Date(monOfWeek);
       end.setDate(end.getDate() + 7);
+      break;
+    }
+    case "tonight": {
+      // [release 17:00, release+1 00:00) — the `friday-night` evening.
+      //
+      // 🚨 The end is midnight, NOT the small hours. A date-only listing is
+      // stored at SGT 00:00, so reaching into the next morning admits the
+      // next day's all-day events as "tonight": measured 2026-10-09, 18 future
+      // events sat exactly on midnight against 3 genuinely starting
+      // 00:01-05:59 (Sentosa's Saturday K-POP Random Play Dance came first).
+      // Fixed-ms offset, not setHours: setHours works in the HOST zone, and a
+      // DST host would shift 17:00 SGT by an hour on a transition day.
+      start = new Date(sod.getTime() + 17 * 3_600_000);
+      end = new Date(sod);
+      end.setDate(end.getDate() + 1);
       break;
     }
     case "next-week": {

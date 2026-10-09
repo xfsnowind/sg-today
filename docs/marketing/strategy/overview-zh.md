@@ -193,6 +193,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 | 周二 | 12:00 PM | 科技活动 (Tech) |
 | 周三 | 12:00 PM | 亲子/家庭活动 |
 | 周四 | 12:00 PM | 演出现场（Live Music —— 演唱会 / 派对 / 音乐节） |
+| 周五 | 8:00 AM | 周五晚去哪（Friday Night —— 当晚 17:00 起的活动） |
 | 周五 | 11:00 AM | 周末活动攻略 — **最佳发布时段** |
 | 周日 | 6:00 PM | 下周值得期待 |
 
@@ -203,6 +204,14 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 > （`apps/scraper/src/social/types.ts` 的 `eventFloor`）；用泛泛的数字技能
 > 工作坊凑数，代价比帖子短一点更大。
 
+> **`friday-night` 只卖一个晚上，所以也比较短**（2026-10-09 新增）。周五发帖时
+> `weekend` 窗口从周六开始，所以此前没有任何帖子覆盖周五晚上这个下班后的时段。
+> 它的窗口是发布当天 17:00 到午夜，不限分类；目标 小红书 12 / IG 10，下限 8 / 6
+> （`eventTarget` / `eventFloor`）。标题含夜生活关键词（party / live / gig /
+> concert / comedy / drinks / bar / jazz / dj / night …，按整词匹配）加 +2，
+> 把真正的夜间活动排到晚间图书馆讲座之上。08:00 发出，方便读者安排当晚；
+> weekend-essentials 在 17:30 跟上。
+
 > **`live-music` 没有自己的分类。** 它筛 `music` 分类，并靠 `scoreEvent` 里的
 > +2 关键词加分（festival / concert / party / live / gig / tour / night）把真正的
 > 演出排到社区乐队活动之上，`valueBias: "value"` 让售票的大牌演出压过泛泛的免费活动。
@@ -212,7 +221,8 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 > "Family Entertainment" 的恐龙秀。
 
 > **上表是小红书的排期。** Instagram 在同样的日子发布，但**时间不同** ——
-> 周一 08:00、周二 08:00、周三 08:00、周四 08:00、周五 17:30、周日 17:30 SGT。
+> 周一 08:00、周二 08:00、周三 08:00、周四 08:00、周五 08:00（friday-night）、
+> 周五 17:30（weekend-essentials）、周日 17:30 SGT。
 > 有意分成两套：受众不同，而周五 11:00 AM 是小红书实测的最佳时段，不该为了
 > 统一而覆盖。Instagram 时间以 `workers/ig-publisher/src/slots.ts` 为准（自动
 > 发布器直接读取它）—— 在那里保持同步，而不是在这里。
@@ -259,7 +269,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 - 粉丝增长速度（目标：前3个月 +200/月）
 
 **发布工作流：**
-1. 周五晚–周日：`/sg-today-weekly-batch` 生成下一周的 6 个主题（小红书轮播 + IG reel + FB 文案），每个主题写入各自的发布日目录
+1. 周五晚–周日：`/sg-today-weekly-batch` 生成下一周的 7 个主题（小红书轮播 + IG reel + FB 文案），每个主题写入各自的发布日目录
 2. 人工审核每张 slide、每个 reel 和每篇文案
 3. `/sg-today-social-publish` 用小红书自带的「定时发布」把每篇帖子定到对应时段（创作者中心：https://creator.xiaohongshu.com/publish/publish）；`/sg-today-ig-schedule` 把 IG reel 排进自动发布队列；FB 手动发布
 4. 发布后：分享到微信朋友圈获取初始互动

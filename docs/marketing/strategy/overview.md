@@ -203,6 +203,7 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 | Tuesday | 12:00 PM | 科技活动 (Tech) |
 | Wednesday | 12:00 PM | 亲子/家庭活动 (Family Events) |
 | Thursday | 12:00 PM | 演出现场 (Live Music — concerts / parties / festivals) |
+| Friday | 8:00 AM | 周五晚去哪 (Friday Night — what's on tonight, from 17:00) |
 | Friday | 11:00 AM | 周末活动攻略 (Weekend Guide) — **best performing slot** |
 | Sunday | 6:00 PM | 下周值得期待 (Next Week Preview) |
 
@@ -213,6 +214,15 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 > events per week against 12 for the "all"-category themes. Its slide floor is 6
 > (`eventFloor` in `apps/scraper/src/social/types.ts`); padding it out with generic
 > digital-skills workshops would cost more than the shorter post does.
+
+> **`friday-night` sells one evening, so it ships shorter too** (added 2026-10-09).
+> The `weekend` window starts on Saturday for a Friday release, so before it no
+> post covered Friday night — the after-work slot. Its window is the publish day
+> 17:00 to midnight across every category; target 12 RN / 10 IG, floor 8 / 6
+> (`eventTarget` / `eventFloor`). A +2 night-out title bonus (party / live / gig /
+> concert / comedy / drinks / bar / jazz / dj / night …, whole words only) lifts the
+> actual nights out above evening library talks. It goes out at 08:00 so readers
+> can plan the evening; weekend-essentials follows at 17:30.
 
 > **`live-music` has no category of its own.** It filters on `music` and leans on a
 > +2 keyword bonus (festival / concert / party / live / gig / tour / night) in
@@ -225,8 +235,8 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 > filed as "Family Entertainment".
 
 > **The table above is Xiaohongshu's.** Instagram publishes on the same days at
-> **different times** — Mon 08:00, Tue 08:00, Wed 08:00, Thu 08:00, Fri 17:30,
-> Sun 17:30 SGT. Two sets on purpose: the audiences differ, and Friday 11:00 AM is
+> **different times** — Mon 08:00, Tue 08:00, Wed 08:00, Thu 08:00, Fri 08:00
+> (friday-night), Fri 17:30 (weekend-essentials), Sun 17:30 SGT. Two sets on purpose: the audiences differ, and Friday 11:00 AM is
 > RedNote's measured best-performing slot, so it is not something to overwrite for
 > consistency's sake. The Instagram times are the source of truth in
 > `workers/ig-publisher/src/slots.ts`, which the auto-publisher reads directly —
@@ -274,7 +284,7 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 - Followers growth rate (目标: +200/month first 3 months)
 
 **Publishing workflow:**
-1. Fri evening–Sun: `/sg-today-weekly-batch` generates the coming week's 6 themes (RN carousel + IG reel + FB captions), each in its own publish-date directory
+1. Fri evening–Sun: `/sg-today-weekly-batch` generates the coming week's 7 themes (RN carousel + IG reel + FB captions), each in its own publish-date directory
 2. Human review of every slide, reel and caption
 3. `/sg-today-social-publish` arms each RedNote post with XHS's own 定时发布 at its slot (creator center: https://creator.xiaohongshu.com/publish/publish); `/sg-today-ig-schedule` queues the IG reels for auto-posting; FB is posted by hand
 4. After publishing: share to WeChat moments for initial engagement boost

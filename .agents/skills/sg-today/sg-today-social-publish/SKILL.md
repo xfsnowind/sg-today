@@ -58,8 +58,8 @@ Do NOT trigger on phrases like "generate the social images" / "write the rednote
 ```
 
 - `DATE` — `YYYY-MM-DD`. Defaults to today's date in SGT.
-- `THEME` — one of the six weekly-cadence themes `week-preview` | `tech` |
-  `family` | `live-music` | `weekend-essentials` | `next-week`, or
+- `THEME` — one of the seven weekly-cadence themes `week-preview` | `tech` |
+  `family` | `live-music` | `friday-night` | `weekend-essentials` | `next-week`, or
   `weekend-guide` (ad-hoc only — not in the weekly cadence). Default:
   `weekend-essentials`.
 
@@ -340,6 +340,7 @@ For one invocation:
 | `tech` | Tue 08:00 |
 | `family` | Wed 08:00 |
 | `live-music` | Thu 08:00 |
+| `friday-night` | Fri 08:00 |
 | `weekend-essentials` | Fri 17:30 |
 | `weekend-essentials` (repeat) | **Sat 09:00** — from the `{saturday}/` folder |
 | `next-week` | Sun 17:30 |
@@ -352,7 +353,10 @@ same event slides — so it is a separate note with its own 笔记管理 card, a
 never touches Friday's. A folder whose `post.json` still has `_repost_pending` is
 unfinished: refuse it like a missing `caption.md`. For this theme the weekday picks
 the slot — Friday → 17:30, Saturday → 09:00, anything else is the wrong folder. The publish date is the directory name, so
-`{date}/rednote/tech` schedules for that Tuesday 08:00. **Sanity check the
+`{date}/rednote/tech` schedules for that Tuesday 08:00. **Friday holds two notes**
+(2026-10-09): `{friday}/rednote/friday-night` at 08:00 and
+`{friday}/rednote/weekend-essentials` at 17:30 — same date, so take the time from
+the theme, never from the weekday, and arm them as two separate notes. **Sanity check the
 weekday against the theme before arming**: the directory name is the source of
 truth and a mismatch means the wrong folder was picked.
 

@@ -19,8 +19,8 @@ date.
 ## Themes and counts
 
 Themes as in `/sg-today-rednote` (`THEMES` in `src/social/types.ts`; default
-`weekend-essentials`). `eventTarget(theme, "instagram")` = 14 (tech 6) → 15 frames,
-a 29.0s reel; `eventFloor` = 9 (tech 6). Never pad.
+`weekend-essentials`). `eventTarget(theme, "instagram")` = 14 (tech 6, friday-night
+10) → 15 frames, a 29.0s reel; `eventFloor` = 9 (tech 6, friday-night 6). Never pad.
 
 **Saturday repeat.** weekend-essentials also goes out again on **Saturday 09:00 SGT**
 (RedNote + Instagram, owner's call 2026-10-03) from its own `{saturday}/` folder — same
