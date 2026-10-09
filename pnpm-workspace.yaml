@@ -45,7 +45,10 @@ overrides:
   # FLOOR RAISED 0.35.0 -> 0.35.4 (GHSA-rgj7-g3m4-5g8c): the lockfile resolved
   # 0.35.3 under the old caret, so the override still looked like a fix while
   # fixing nothing. apps/scraper's direct dep is raised to match.
-  sharp: "^0.35.4"
+  # FLOOR RAISED 0.35.4 -> 0.35.5 (GHSA-wq5f-xc86-pv6w, librsvg): the third
+  # raise on this entry; scraper's direct dep makes it RUNTIME, so it blocked
+  # the pre-push hook on 2026-10-09.
+  sharp: "^0.35.5"
   postcss: "^8.5.18"
   # 2026-08 advisory wave — again all same-major patch bumps, so override
   # rather than allow-list. Two of these RAISE an existing override whose
