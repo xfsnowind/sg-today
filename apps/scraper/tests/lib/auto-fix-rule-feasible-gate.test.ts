@@ -53,7 +53,11 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
   recordDateCacheHit: vi.fn(),
   recordLearnOutcome: vi.fn(),
 }));
-vi.mock("../../src/lib/rule-engine.js", () => ({ saveRule }));
+vi.mock("../../src/lib/rule-engine.js", () => ({
+  saveRule,
+  // Not covered: these cases exercise the learning path itself.
+  isCoveredByActiveRule: async () => false,
+}));
 vi.mock("../../src/lib/rule-validator.js", () => ({ validateRuleBeforePersist }));
 
 const EXTRACTED = {

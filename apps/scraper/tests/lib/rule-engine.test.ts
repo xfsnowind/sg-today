@@ -7,7 +7,13 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
-import { tryRules, loadRules, clearRuleCache, saveRule } from "../../src/lib/rule-engine.js";
+import {
+  tryRules,
+  loadRules,
+  clearRuleCache,
+  saveRule,
+  isCoveredByActiveRule,
+} from "../../src/lib/rule-engine.js";
 import type { DateFormatRule } from "@sg-today/types";
 
 function makeRule(overrides: Partial<DateFormatRule> = {}): DateFormatRule {
@@ -104,6 +110,47 @@ describe("tryRules", () => {
   });
 });
 
+describe("isCoveredByActiveRule", () => {
+  beforeEach(() => {
+    clearRuleCache();
+    mockFrom.mockReset();
+  });
+
+  function serveRules(rules: DateFormatRule[]) {
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: rules }),
+          }),
+        }),
+      }),
+    });
+  }
+
+  const singleDate = makeRule({
+    source: "sportshub",
+    regex_pattern: "\\b(\\d{1,2})\\s+(Oct)\\s+(\\d{4})\\b",
+    extract_logic:
+      "const m = text.match(/(\\d{1,2})\\s+Oct\\s+(\\d{4})/); return m ? { start: null, end: null, date: m[2] + '-10-' + m[1].padStart(2, '0'), endDate: null } : null;",
+  });
+
+  it("is true when an active rule yields a date for the text", async () => {
+    serveRules([singleDate]);
+    expect(await isCoveredByActiveRule("sportshub", "13 Oct 2026")).toBe(true);
+  });
+
+  it("is false when no active rule yields a date", async () => {
+    serveRules([singleDate]);
+    expect(await isCoveredByActiveRule("sportshub", "Various dates")).toBe(false);
+  });
+
+  it("is false when the source has no active rules", async () => {
+    serveRules([]);
+    expect(await isCoveredByActiveRule("sportshub", "13 Oct 2026")).toBe(false);
+  });
+});
+
 describe("loadRules", () => {
   beforeEach(() => {
     clearRuleCache();
@@ -130,6 +177,32 @@ describe("loadRules", () => {
     const cached = await loadRules("sistic");
     expect(cached).toHaveLength(2);
     expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  // Every learned rule is saved at priority 5 and tryRules returns the FIRST
+  // match, so within a priority the winner used to be whatever physical row
+  // order Postgres returned — which any UPDATE can reshuffle (2026-10-11: the
+  // newest sportshub clones sat first). Ties now break oldest-first, the order
+  // the 2026-08-10 dedup migration assumed and the one the live corpus agrees
+  // with (0 of 498 live texts change answer).
+  it("breaks priority ties by created_at, oldest first, whatever order the DB returns", async () => {
+    const newer = makeRule({ id: "b", priority: 5, created_at: "2026-10-09T00:00:00Z" });
+    const oldest = makeRule({ id: "c", priority: 5, created_at: "2026-04-07T00:00:00Z" });
+    const middle = makeRule({ id: "a", priority: 5, created_at: "2026-06-01T00:00:00Z" });
+    const urgent = makeRule({ id: "d", priority: 9, created_at: "2026-10-10T00:00:00Z" });
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: [newer, urgent, oldest, middle] }),
+          }),
+        }),
+      }),
+    });
+
+    const rules = await loadRules("sportshub");
+
+    expect(rules.map((r) => r.id)).toEqual(["d", "c", "a", "b"]);
   });
 
   it("returns empty array when supabase returns null data", async () => {

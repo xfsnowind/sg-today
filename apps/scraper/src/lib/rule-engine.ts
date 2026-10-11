@@ -23,7 +23,15 @@ export async function loadRules(source: string): Promise<DateFormatRule[]> {
     .eq("is_active", true)
     .order("priority", { ascending: false });
 
-  const rules = (data ?? []) as DateFormatRule[];
+  // Priority ties break oldest-first. Learned rules all share priority 5 and
+  // `tryRules` returns the FIRST match, so without a tiebreak the winner was the
+  // physical row order Postgres happened to return — reshuffled by any UPDATE.
+  const rules = ((data ?? []) as DateFormatRule[]).sort(
+    (a, b) =>
+      (b.priority ?? 0) - (a.priority ?? 0) ||
+      String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) ||
+      String(a.id).localeCompare(String(b.id)),
+  );
   ruleCache.set(source, rules);
   return rules;
 }
@@ -106,6 +114,18 @@ export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult |
     }
   }
   return null;
+}
+
+/**
+ * Does an ACTIVE rule for `source` already extract a date from `rawText`?
+ *
+ * The phase-2 learn gate: a rule learned for a text an existing rule already
+ * parses is a clone — one more candidate for the same text, with row order (not
+ * correctness) picking the winner. Measured 2026-10-11: all five sportshub rules
+ * learned after the 2026-08-10 executor fix were clones of this kind.
+ */
+export async function isCoveredByActiveRule(source: string, rawText: string): Promise<boolean> {
+  return tryRules(await loadRules(source), rawText) !== null;
 }
 
 export async function saveRule(

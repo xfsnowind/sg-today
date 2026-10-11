@@ -35,7 +35,11 @@ vi.mock("../../src/lib/deepseek.js", () => ({
   // stay usable from one mock (same adapter trick as category-fix-cache.test.ts).
   callDeepSeek: async (...a: unknown[]) => (await callDeepSeekWithFailure(...a)).response,
 }));
-vi.mock("../../src/lib/rule-engine.js", () => ({ saveRule: vi.fn() }));
+vi.mock("../../src/lib/rule-engine.js", () => ({
+  saveRule: vi.fn(),
+  // Not covered: these cases exercise the learning path itself.
+  isCoveredByActiveRule: async () => false,
+}));
 vi.mock("../../src/lib/rule-validator.js", () => ({ validateRuleBeforePersist: vi.fn() }));
 vi.mock("../../src/lib/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn(),

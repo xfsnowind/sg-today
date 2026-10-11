@@ -14,7 +14,7 @@ import {
   recordLearnOutcome,
   type LearnRejectReason,
 } from "./deepseek-stats.js";
-import { saveRule } from "./rule-engine.js";
+import { isCoveredByActiveRule, saveRule } from "./rule-engine.js";
 import { validateRuleBeforePersist } from "./rule-validator.js";
 import { isRuleBodySafe } from "./rule-safety.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
@@ -189,7 +189,29 @@ export async function processAutoFix(
     // deployed prompt carries no such field, and treating absent as false would
     // silently stop ALL rule learning for as long as a stale prompt were live.
     const feasible = response.rule_feasible ?? is_reusable;
-    const wantRule = feasible && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
+    // ...and only when no active rule already parses this text: a rule learned
+    // for covered text is a clone (see `isCoveredByActiveRule`). Callers reach
+    // here for reasons a date rule cannot fix — sportshub applies a pipeline
+    // result only when it carries a clock time, so "13 Oct 2026" arrives covered
+    // or not. A failed check falls back to learning, the previous behaviour.
+    const coveredAlready =
+      feasible && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE
+        ? await Promise.resolve()
+            .then(() => isCoveredByActiveRule(source, rawText))
+            .catch((err: unknown) => {
+              console.warn(
+                `[autofix] rule coverage check failed for ${source}, learning anyway:`,
+                err instanceof Error ? err.message : String(err),
+              );
+              return false;
+            })
+        : false;
+    if (coveredAlready) {
+      console.log(
+        `[autofix] ${source}: an active rule already parses this text — not learning a clone`,
+      );
+    }
+    const wantRule = feasible && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE && !coveredAlready;
     // Keep the RESPONSE, not just `.rule`. A null response means `callDeepSeek`
     // short-circuited before issuing any request (SKIP_DEEPSEEK=1, missing API
     // key), whereas a response object with `rule: null` means a call was spent and

@@ -41,6 +41,8 @@ vi.mock("../../src/lib/deepseek.js", () => ({
 }));
 vi.mock("../../src/lib/rule-engine.js", () => ({
   saveRule: (...a: unknown[]) => saveRule(...a),
+  // Not covered: these cases exercise the learning path itself.
+  isCoveredByActiveRule: async () => false,
 }));
 vi.mock("../../src/lib/rule-safety.js", () => ({
   isRuleBodySafe: (...a: unknown[]) => isRuleBodySafe(...a),
