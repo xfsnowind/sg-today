@@ -253,6 +253,26 @@ export function isScheduleText(text: string): boolean {
 }
 
 /**
+ * Does the text name a calendar date at all? ("15 May", "1st Sep",
+ * "October 3", "2026-05-15", "5/9/2026").
+ *
+ * The step-2 DeepSeek call asks for a start DATE, so text with none can only be
+ * answered by guessing from the current clock. Speedboat ("Hourly from 12 pm to
+ * 6 pm, Monday to Sunday", empty event_date) got "the next departure from now"
+ * at confidence 95 — cached 60 days and expiring the event the next day — then a
+ * low-confidence non-answer re-bought every run. Steps 3-4 already lift the time.
+ */
+export function hasCalendarDate(text: string): boolean {
+  const mon = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)";
+  return (
+    new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}`, "i").test(text) ||
+    new RegExp(`\\b${mon}[a-z]*\\.?\\s+\\d{1,2}\\b`, "i").test(text) ||
+    /\b\d{4}-\d{2}-\d{2}\b/.test(text) ||
+    /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(text)
+  );
+}
+
+/**
  * Fetch one SISTIC detail payload (#60).
  *
  * Extracted so both `fetchDetailTime` (schedule) and
@@ -401,7 +421,9 @@ export async function fetchDetailTime(
         .replace(/&nbsp;/g, " ")
         .replace(/\s+/g, " ")
         .trim();
-      if (isScheduleText(rawNotes)) {
+      // No date in either field → nothing for DeepSeek to extract; fall through
+      // to the free time parsers below (see `hasCalendarDate`).
+      if (isScheduleText(rawNotes) && hasCalendarDate(`${detail.event_date ?? ""} ${rawNotes}`)) {
         // Failure-aware entry point: only the reason tells us whether a
         // no-answer is worth remembering.
         const { callDeepSeekWithFailure } = await import("../lib/deepseek.js");

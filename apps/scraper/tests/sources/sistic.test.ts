@@ -1251,8 +1251,12 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
           json: async () =>
             makeDetailResponse({
               eventDate: null,
+              // The notes carry the run date. Since 2026-10-11 a schedule with
+              // no calendar date anywhere skips DeepSeek (see "no calendar date
+              // anywhere skips DeepSeek"), so this fixture names one to keep
+              // exercising the prompt shape this test pins.
               eventDateNotes:
-                "<p>Shows: Thu &amp; Fri eve 8pm, Sat mat 2.30pm &amp; eve 8pm, Sun mat 1.30pm</p>",
+                "<p>From 16 Apr 2026. Shows: Thu &amp; Fri eve 8pm, Sat mat 2.30pm &amp; eve 8pm, Sun mat 1.30pm</p>",
             }),
         };
       }
@@ -1761,6 +1765,78 @@ describe("fetchDetailTime — cached negative answer", () => {
     expect(result!.start).toBe("15:00");
     // Nothing to re-write: the row is already in the cache.
     expect(mockPutCachedDate).not.toHaveBeenCalled();
+  });
+});
+
+// Speedboat (2026-10-11): the detail carries `event_date: ""` and notes of
+// "Sailing Departures: Hourly from 12 pm to 6 pm, Monday to Sunday" — a day name
+// and a clock time, so `isScheduleText` sent it to DeepSeek for a start DATE the
+// prompt does not contain. The model can only answer with "the next departure
+// from now" (95 on 2026-08-10, frozen for 60 days and expiring the event a day
+// later), a low-confidence non-answer re-bought every run, or a truncation —
+// while step 4 lifts the correct 12:00-18:00 for free.
+describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
+  function serve(eventDate: string, notes: string) {
+    let deepseekCalls = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: eventDate,
+            event_date_notes: notes,
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      if (urlStr.includes("deepseek.com")) {
+        deepseekCalls += 1;
+        return { ok: false, status: 500 };
+      }
+      return { ok: false, status: 404 };
+    });
+    return () => deepseekCalls;
+  }
+
+  it("Speedboat: weekday + hourly times, empty event_date → free parser, no call", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const calls = serve(
+      "",
+      "<p>Sailing Departures: &nbsp;Hourly from 12 pm to 6 pm, Monday to Sunday&nbsp;&nbsp;</p>",
+    );
+
+    const result = await fetchDetailTime("Speedboat");
+
+    expect(calls()).toBe(0);
+    expect(mockGetCachedDate).not.toHaveBeenCalled();
+    expect(mockPutCachedDate).not.toHaveBeenCalled();
+    expect(result).toEqual({ start: "12:00", end: "18:00", date: null, endDate: null });
+  });
+
+  it("an undated event_date ('Ongoing') counts as no date either", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const calls = serve(
+      "Ongoing",
+      "<p>Dinner Cruise (Sunset) – Friday Boarding: 6.15pm Ship Departs: 7pm Sharp</p>",
+    );
+
+    await fetchDetailTime("cdinner1920");
+
+    expect(calls()).toBe(0);
+  });
+
+  it("still asks DeepSeek when event_date carries the run dates", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const calls = serve(
+      "Thu, 09 Apr - Sat, 2 May 2026",
+      "<p>Shows: Thu &amp; Fri eve 8pm, Sat mat 2.30pm &amp; eve 8pm, Sun mat 1.30pm</p>",
+    );
+
+    await fetchDetailTime("dated-range");
+
+    expect(mockGetCachedDate).toHaveBeenCalled();
+    expect(calls()).toBeGreaterThan(0);
   });
 });
 
