@@ -70,6 +70,23 @@ export function normalizeOverflowTime(
 }
 
 /**
+ * True unless `date` (YYYY-MM-DD) falls outside the structured
+ * `[start_date, end_date]` run. Missing or unparseable structured fields, or a
+ * null date, give no window to judge against — that reads as within.
+ */
+export function isWithinStructuredRun(
+  date: string | null | undefined,
+  startDate: string | null | undefined,
+  endDate: string | null | undefined,
+): boolean {
+  if (!date) return true;
+  const start = startDate ? parseSisticDate(startDate)?.slice(0, 10) : null;
+  const end = endDate ? parseSisticDate(endDate)?.slice(0, 10) : null;
+  if (!start || !end) return true;
+  return date >= start && date <= end;
+}
+
+/**
  * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
  * date/time pair fetchDetailTime returns. Used when restoring a
  * cached DeepSeek answer — the cache stores ISO so it can be reused
@@ -863,7 +880,16 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
             endDate: ev.end_date,
           })
         : null;
-      const fromPipeline = extracted?.start || extracted?.date ? scheduleToISO(extracted) : null;
+      // A pipeline date OUTSIDE the structured run window is wrong by the same
+      // rule parseDateField applies to event_date endpoints (P1a-Fix-2). Layer 1
+      // DB rules ignore the structured context: on 2026-10-11 the learned rule
+      // `multi_day_date_range_with_weekdays` put "Fri, 15 May - Sat, 27 Feb 2027"
+      // at 2027-05-15 — after its own end — on 22 live events. Discard it and
+      // let parseDateField (structured year) decide.
+      const pipelineUsable =
+        extracted != null && isWithinStructuredRun(extracted.date, ev.start_date, ev.end_date);
+      const fromPipeline =
+        pipelineUsable && (extracted?.start || extracted?.date) ? scheduleToISO(extracted) : null;
       const fromParse = fromPipeline
         ? null
         : parseDateField(ev.event_date, ev.start_date, ev.end_date);

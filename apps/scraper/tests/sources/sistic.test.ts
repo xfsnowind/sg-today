@@ -2306,3 +2306,73 @@ describe("fetchDetailTime — recurring schedule bounded by structured run", () 
     expect(result!.endDate).toBeNull();
   });
 });
+
+// Production 2026-10-11: the learned DB rule `multi_day_date_range_with_weekdays`
+// (Layer 1, ahead of the SISTIC handler) stamps the END year onto the start of a
+// cross-year range, so "Fri, 15 May - Sat, 27 Feb 2027" became 2027-05-15 — after
+// its own end — on 22 live events. The structured start_date/end_date window is
+// authoritative for the year (audit 2026-06-21, P1a-Fix-2), so a pipeline date
+// outside it is discarded in favour of parseDateField.
+describe("scrapeSistic — pipeline date outside the structured run window", () => {
+  const crossYear = {
+    ...sampleEvents[1],
+    alias: "lite_paletteknifemay01",
+    event_date: "Fri, 15 May - Sat, 27 Feb 2027",
+    start_date: "Fri, 15 May 2026",
+    end_date: "Sat, 27 Feb 2027",
+  };
+
+  function serve(ev: Record<string, unknown>) {
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0"))
+          return { ok: true, json: async () => makeListResponse([ev], 1) };
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail"))
+        return { ok: true, json: async () => makeDetailResponse() };
+      return { ok: false, status: 404 };
+    });
+  }
+
+  async function startDateOf(sourceId: string): Promise<string> {
+    await scrapeSistic();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const ev = inserted.find((e: Record<string, unknown>) => e.source_id === sourceId);
+    return new Date(ev.start_time).toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  }
+
+  it("discards a pipeline start that lands after the structured end (end year stamped on start)", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2027-05-15",
+      start: null,
+      endDate: "2027-02-27",
+      end: null,
+    });
+    serve(crossYear);
+    expect(await startDateOf("lite_paletteknifemay01")).toBe("2026-05-15");
+  });
+
+  it("keeps a pipeline result that falls inside the structured window", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2026-06-05",
+      start: "19:30",
+      endDate: null,
+      end: null,
+    });
+    serve(crossYear);
+    expect(await startDateOf("lite_paletteknifemay01")).toBe("2026-06-05");
+  });
+
+  it("keeps the pipeline result when the structured fields do not parse", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2027-05-15",
+      start: null,
+      endDate: "2027-02-27",
+      end: null,
+    });
+    serve({ ...crossYear, start_date: null, end_date: null });
+    expect(await startDateOf("lite_paletteknifemay01")).toBe("2027-05-15");
+  });
+});
