@@ -347,6 +347,12 @@ These are the fixes with a real incident behind them.
   - 2026-09-04 · `1d700baf`.
 - **Invented weekly cadences.** GBTB's Botero, open daily, showed "Every Thu".
   - 2026-07-06 · `e332c6fb`.
+- **SISTIC year+1 came back on 22 events.** A learned DB rule stamped a cross-year range's end year onto its start ("15 May – 27 Feb 2027" → 2027-05-15) once the 08-10 executor fix made rules run. Pipeline dates outside the structured run window are now discarded.
+  - 2026-10-11 · `fb72a017`.
+- **SISTIC cached times 8h early.** The cache returns `timestamptz` in UTC, and the cache-hit path read that clock as SGT; 8 live events, e.g. a 10am show at 02:00.
+  - 2026-10-11 · `55ea2d09`.
+- **Speedboat expired the day after every scrape.** Notes with no calendar date ("Hourly from 12 pm to 6 pm, Monday to Sunday") were sent to DeepSeek for a start date, which could only answer "the next departure from now" and was cached for 60 days. Step 2 now needs a calendar date in the text.
+  - 2026-10-11 · `652d3567`.
 
 ### Wrong prices shown
 
@@ -400,6 +406,8 @@ These are the fixes with a real incident behind them.
   - 2026-06-23→25 · PR #44 · `691cb307`.
 - **Rule saves failed silently.** `.upsert()` returns `{error}` instead of throwing, so the digest said "N rules saved" when none were.
   - 2026-05-02 · `61c58b31`.
+- **The loop kept learning clones, and row order picked the winner.** All 5 sportshub rules learned after 08-10 duplicated a format an older active rule already parsed. Phase 2 now skips texts an active rule covers, and priority ties run oldest-first (0 of 498 live texts changed answer).
+  - 2026-10-11 · `a3bd8b58`.
 
 ### Website
 
