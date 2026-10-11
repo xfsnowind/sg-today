@@ -1764,6 +1764,84 @@ describe("fetchDetailTime — cached negative answer", () => {
   });
 });
 
+// `deepseek_date_cache.start_time` is timestamptz, so Supabase returns it in
+// UTC ("…T02:00:00+00:00") however it was written. The cache-hit path used to
+// slice the clock straight out of that string and read it as SGT, putting every
+// cached sistic time 8h early — measured 2026-10-11 on 8 live events
+// (super0826 at 02:00 for a 10am show, axs-mone-2026 at 05:00 for 1pm).
+describe("fetchDetailTime — cached dated answer is read as an instant", () => {
+  function serveScheduleDetail() {
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event_date: "Sun, 5 Apr 2026, 3pm",
+            event_date_notes:
+              "<p>Check schedule: Mon to Fri, various times between 10am and 8pm depending on availability</p>",
+            publish_end_date_time: null,
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+  }
+
+  it("converts a UTC-rendered cached time back to SGT", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    mockGetCachedDate.mockResolvedValueOnce({
+      startTime: "2026-08-29T02:00:00+00:00",
+      endTime: "2026-08-29T14:30:00+00:00",
+      confidence: 95,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+    serveScheduleDetail();
+
+    const result = await fetchDetailTime("super0826");
+
+    expect(result).toEqual({
+      start: "10:00",
+      end: "22:30",
+      date: "2026-08-29",
+      endDate: "2026-08-29",
+    });
+  });
+
+  it("moves the date too when the UTC instant sits on the previous day", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    mockGetCachedDate.mockResolvedValueOnce({
+      startTime: "2026-09-30T17:00:00+00:00",
+      endTime: null,
+      confidence: 95,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+    serveScheduleDetail();
+
+    const result = await fetchDetailTime("late-show");
+
+    expect(result).toEqual({ start: "01:00", end: null, date: "2026-10-01", endDate: null });
+  });
+
+  it("reads an offset-carrying (+08:00) value unchanged", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    mockGetCachedDate.mockResolvedValueOnce({
+      startTime: "2026-08-29T10:00:00+08:00",
+      endTime: null,
+      confidence: 95,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+    serveScheduleDetail();
+
+    const result = await fetchDetailTime("sgt-form");
+
+    expect(result).toEqual({ start: "10:00", end: null, date: "2026-08-29", endDate: null });
+  });
+});
+
 describe("normalizeOverflowTime", () => {
   it("leaves normal time unchanged", () => {
     expect(normalizeOverflowTime("2026-04-20", "20:00")).toEqual({

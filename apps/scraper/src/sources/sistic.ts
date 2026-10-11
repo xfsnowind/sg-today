@@ -18,7 +18,7 @@ import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
-import { fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
+import { fromISO, fromSGTWallClock, SGT, toUtcIso } from "../lib/sgt-time.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
@@ -92,11 +92,17 @@ export function isWithinStructuredRun(
  * cached DeepSeek answer — the cache stores ISO so it can be reused
  * across all call sites, and this caller layout-shifts back to its
  * own shape. Returns null if the input doesn't parse.
+ *
+ * Converts rather than slicing: the cache column is timestamptz, so Supabase
+ * hands back UTC ("…T02:00:00+00:00") whatever offset was written. Slicing that
+ * string read the UTC clock as SGT and put every cached sistic time 8h early
+ * (2026-10-11: 8 live events, super0826 at 02:00 for a 10am show).
  */
 function splitIso(iso: string): { date: string; time: string } | null {
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
-  if (!match) return null;
-  return { date: match[1]!, time: match[2]! };
+  const dt = fromISO(iso);
+  if (!dt.isValid) return null;
+  const sgt = dt.setZone(SGT);
+  return { date: sgt.toFormat("yyyy-MM-dd"), time: sgt.toFormat("HH:mm") };
 }
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
