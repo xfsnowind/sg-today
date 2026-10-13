@@ -120,17 +120,26 @@ function parseDateLine(line: string): {
   start: string | null;
   end: string | null;
 } {
-  // Trailing ", 12pm to 7pm" — strip it off before date parsing, keep the times.
   let start: string | null = null;
   let end: string | null = null;
-  const timeMatch = line.match(
-    /,\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*(?:to|-|–|—)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*$/i,
+  // A leading pop-up name ("Big Bang: 17 & 18 Oct …", "NCT 127: 18 Oct …",
+  // 2026-10-13). The colon must be followed by a space and then a day or a
+  // weekday, so a clock time ("12:30pm") is never taken for a label and a
+  // label's own digits ("127") are never read as a day.
+  const labelled = line.replace(
+    /^[^:]{1,40}:\s+(?=(?:\d{1,2}\b|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b))/i,
+    "",
   );
-  let body = line;
+  // Trailing ", 12pm to 7pm" — strip it off before date parsing, keep the times.
+  // A spot in the venue may follow the time (", 12pm to 7pm at Atrium").
+  const timeMatch = labelled.match(
+    /,\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*(?:to|-|–|—)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)(?:\s+at\s+.+)?\s*$/i,
+  );
+  let body = labelled;
   if (timeMatch) {
     start = parseClock(timeMatch[1]);
     end = parseClock(timeMatch[2]);
-    body = line.slice(0, timeMatch.index).trim();
+    body = labelled.slice(0, timeMatch.index).trim();
   }
 
   // Drop weekday decoration ("Thu, Sat, Sun, Tue, 17, 19…", "Sat & Sun, 7 & 8 Nov").
@@ -266,7 +275,12 @@ export function extractKallangDatesPanel(html: string): KallangDatesPanel | null
   const span = calItem.match(/<span>([\s\S]*?)<\/span>/i);
   const inner = span ? span[1] : calItem;
   const paragraphs = inner.match(/<p>[\s\S]*?<\/p>/gi);
-  const rawLines = (paragraphs ?? [inner]).map(stripTags).filter((l) => l.length > 0);
+  // A <br> ends a line as surely as a </p> does (2026-10-13: five lines in one
+  // <p>, <br />-separated) — stripTags would otherwise fuse them with a space.
+  const rawLines = (paragraphs ?? [inner])
+    .flatMap((p) => p.split(/<br\s*\/?>/i))
+    .map(stripTags)
+    .filter((l) => l.length > 0);
   const lines = rawLines.flatMap(splitMergedDateLine);
 
   const dates = new Set<string>();

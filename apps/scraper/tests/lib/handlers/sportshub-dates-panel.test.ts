@@ -169,3 +169,55 @@ describe("merged single-<p> date block (digest warning 2026-09-04)", () => {
     expect(r!.startTime).toBe("12:00");
   });
 });
+
+describe("<br>-separated, labelled date lines (digest warning 2026-10-13)", () => {
+  // Third reshape of the same Fan Swap Zone card. The five lines are back to
+  // one line each, but separated by <br /> inside a single <p>, and each now
+  // names its pop-up and (sometimes) its spot in the mall:
+  //   "Big Bang: 17 & 18 Oct 2026, 12pm to 7pm at Atrium<br />
+  //    NCT 127: 18 Oct 2026, 12pm to 7pm at The Lawn (opp Fun Toast)<br /> …"
+  // stripTags turned <br> into a space, so all five arrived as one string with
+  // a label in front, and nothing parsed — every date lost.
+  const html = () => fixture("detail-panel-br-labelled-2026-10-13.html");
+
+  it("reads every day across the labelled lines", () => {
+    const r = extractKallangDatesPanel(html());
+    expect(r).not.toBeNull();
+    expect(r!.dates).toEqual([
+      "2026-10-17",
+      "2026-10-18",
+      "2026-10-24",
+      "2026-10-25",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-12-17",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-22",
+    ]);
+    expect(r!.startTime).toBe("12:00");
+    expect(r!.endTime).toBe("19:00");
+    expect(r!.contiguous).toBe(false);
+  });
+
+  it("reports nothing to the digest once the lines parse", () => {
+    resetStructureWarnings();
+    extractKallangDatesPanel(html());
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("does not read a label's digits as a day ('NCT 127: 18 Oct')", () => {
+    const one = `<div class="tkg-detail-card__group-info"><ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>NCT 127: 18 Oct 2026, 12pm to 7pm at The Lawn (opp Fun Toast)</p></span></li></ul></div>`;
+    const r = extractKallangDatesPanel(one);
+    expect(r!.dates).toEqual(["2026-10-18"]);
+    expect(r!.startTime).toBe("12:00");
+    expect(r!.endTime).toBe("19:00");
+  });
+
+  it("still warns on a labelled line with no date at all", () => {
+    resetStructureWarnings();
+    const bad = `<div class="tkg-detail-card__group-info"><ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>Big Bang: dates to be announced</p></span></li></ul></div>`;
+    expect(extractKallangDatesPanel(bad)).toBeNull();
+    expect(drainStructureWarnings()).toHaveLength(1);
+  });
+});
