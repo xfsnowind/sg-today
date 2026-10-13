@@ -212,10 +212,12 @@ describe("scrapeNatGallery (sitemap + JSON-LD pipeline)", () => {
     expect(result.found).toBe(1);
   });
 
-  it("returns zeros and does not call upsert when sitemap fetch fails", async () => {
+  // Was "returns zeros" (2026-04-27 rewrite, before the 2026-08-24 rule that a
+  // zero which is never legitimate must throw). Deliberately reversed on
+  // 2026-10-13, when a failed sitemap reached the digest as a bare zero.
+  it("throws and does not call upsert when sitemap fetch fails", async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
-    const result = await scrapeNatGallery();
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    await expect(scrapeNatGallery()).rejects.toThrow(/Could not fetch sitemap: HTTP 500/);
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
@@ -860,5 +862,60 @@ describe("Ticket Information block (broader patterns)", () => {
     const e = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
     expect(e.price_min).toBe(5);
     expect(e.is_free).toBe(false);
+  });
+});
+
+describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", () => {
+  // 2026-10-13 CI: "[natgallery] Could not fetch sitemap" → 0 found, 2.3s in.
+  // fetchText returned null on a non-OK status and swallowed network errors,
+  // so the digest could only say "ZERO events found" — not whether the
+  // gallery refused us or the listing emptied, which need opposite fixes.
+  beforeEach(async () => {
+    const { resetFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    resetFetchFailures();
+  });
+
+  it("throws and records the status when the sitemap is refused", async () => {
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: false,
+      status: 403,
+      url,
+      text: async () => "Forbidden",
+    }));
+    await expect(scrapeNatGallery()).rejects.toThrow(/sitemap.*403/);
+    const { drainFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({ source: "natgallery", url: SITEMAP_URL, status: 403 }),
+    ]);
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("throws and records the error when the sitemap request fails", async () => {
+    mockFetch.mockImplementation(async () => {
+      throw new Error("fetch failed");
+    });
+    await expect(scrapeNatGallery()).rejects.toThrow(/sitemap.*fetch failed/);
+    const { drainFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({ source: "natgallery", url: SITEMAP_URL, error: "fetch failed" }),
+    ]);
+  });
+
+  it("records a refused detail page and keeps the rest", async () => {
+    const ok = "https://www.nationalgallery.sg/sg/en/workshops/art-alive.html";
+    const refused = "https://www.nationalgallery.sg/sg/en/workshops/gone.html";
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL)
+        return { ok: true, status: 200, url, text: async () => sitemapXml([ok, refused]) };
+      if (url === ok)
+        return { ok: true, status: 200, url, text: async () => detailHtml(artAliveWorkshop) };
+      return { ok: false, status: 503, url, text: async () => "" };
+    });
+    const result = await scrapeNatGallery();
+    expect(result.found).toBe(1);
+    const { drainFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({ source: "natgallery", url: refused, status: 503 }),
+    ]);
   });
 });

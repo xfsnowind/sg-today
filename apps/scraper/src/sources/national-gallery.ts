@@ -18,6 +18,7 @@ import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
@@ -85,17 +86,29 @@ export function slugFromUrl(url: string): string {
   }
 }
 
-async function fetchText(url: string): Promise<{ text: string; finalUrl: string } | null> {
+type Fetched = { text: string; finalUrl: string } | { failure: string };
+
+/**
+ * Recorded, not swallowed: a refusal and an empty listing both yield 0 events
+ * and need opposite fixes. 2026-10-13 the sitemap failed in CI and the digest
+ * could only say "ZERO events found", with no status to act on.
+ */
+async function fetchText(url: string): Promise<Fetched> {
   try {
     const res = await politeFetch(url, {
       headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
       redirect: "follow",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      recordFetchFailure({ source: "natgallery", url, status: res.status });
+      return { failure: `HTTP ${res.status}` };
+    }
     return { text: await res.text(), finalUrl: res.url || url };
-  } catch {
-    return null;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    recordFetchFailure({ source: "natgallery", url, error: message });
+    return { failure: message };
   }
 }
 
@@ -227,7 +240,7 @@ export function looksLikePlaceholderEnd(start: string, end: string | null | unde
 
 async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   const fetched = await fetchText(url);
-  if (!fetched) return null;
+  if ("failure" in fetched) return null;
 
   const ev = extractEventJsonLd(fetched.text);
   if (!ev || !ev.name || !ev.startDate || !ev.endDate) return null;
@@ -304,9 +317,9 @@ export async function scrapeNatGallery(): Promise<{
   updated: number;
 }> {
   const sitemap = await fetchText(SITEMAP_URL);
-  if (!sitemap) {
-    console.warn("[natgallery] Could not fetch sitemap");
-    return { found: 0, created: 0, updated: 0 };
+  // The sitemap is the only listing, so without it a zero is never real.
+  if ("failure" in sitemap) {
+    throw new Error(`[natgallery] Could not fetch sitemap: ${sitemap.failure}`);
   }
 
   const allUrls = parseSitemapXml(sitemap.text);
