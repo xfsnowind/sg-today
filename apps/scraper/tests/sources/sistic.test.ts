@@ -53,6 +53,7 @@ import {
   fetchDetailTime,
   enrichWithDetailTimes,
   isScheduleText,
+  hasCalendarDate,
   generateSisticOccurrences,
   formatErrorReason,
 } from "../../src/sources/sistic.js";
@@ -1826,6 +1827,25 @@ describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
     expect(calls()).toBe(0);
   });
 
+  // 2026-10-13: Speedboat's notes gained two dates — the day the timetable
+  // changes — and the gate let it through: 6,980 tokens (6,000 reasoning,
+  // truncated at 2,400 and again at 3,600) for a confidence-0 answer. A
+  // timetable's validity bounds name no session, so the only answer is still
+  // "the next departure from now".
+  it("Speedboat: dates that only bound the timetable are not session dates", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const calls = serve(
+      "",
+      '<p>Sailing Departures: &nbsp;Hourly from 12 pm to 6 pm, Monday to Sunday&nbsp; (up till 18 October 2026)<br>New Sailing Departures (from 19 October 2026 onwards) : Horly from 10am to 7.15pm, Tuesday to Sunday. (no operation on Monday)<br><br>Click <a href="https://www.tallship.com.sg/SailSchedule/ASA-Combined-Timetable.pdf"><strong><u>here</u></strong></a> for latest Sailing Schedule.</p>',
+    );
+
+    const result = await fetchDetailTime("Speedboat");
+
+    expect(calls()).toBe(0);
+    expect(mockGetCachedDate).not.toHaveBeenCalled();
+    expect(result?.start).toBe("12:00");
+  });
+
   it("still asks DeepSeek when event_date carries the run dates", async () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
     const calls = serve(
@@ -1837,6 +1857,29 @@ describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
 
     expect(mockGetCachedDate).toHaveBeenCalled();
     expect(calls()).toBeGreaterThan(0);
+  });
+});
+
+describe("hasCalendarDate", () => {
+  it("finds a session date", () => {
+    expect(hasCalendarDate("Fri 19 June 7 pm - 9.30 pm")).toBe(true);
+    expect(hasCalendarDate("Thu, 09 Apr - Sat, 2 May 2026 Shows: 8pm")).toBe(true);
+    expect(hasCalendarDate("Opens from 19 October 2026, 10am to 7pm")).toBe(true);
+  });
+
+  it("ignores a date that only bounds the timetable", () => {
+    expect(
+      hasCalendarDate("Hourly from 12 pm to 6 pm, Monday to Sunday (up till 18 October 2026)"),
+    ).toBe(false);
+    expect(hasCalendarDate("Every Friday 8pm until 26 Mar 2027")).toBe(false);
+    expect(
+      hasCalendarDate("New Sailing Departures (from 19 October 2026 onwards): 10am to 7.15pm"),
+    ).toBe(false);
+    expect(hasCalendarDate("Daily 10am-6pm, valid till 31 Dec 2026")).toBe(false);
+  });
+
+  it("keeps a session date that sits next to a bound", () => {
+    expect(hasCalendarDate("Sat 7 Nov 2026, 8pm. Tickets on sale until 6 Nov 2026")).toBe(true);
   });
 });
 

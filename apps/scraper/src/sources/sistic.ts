@@ -264,11 +264,20 @@ export function isScheduleText(text: string): boolean {
  */
 export function hasCalendarDate(text: string): boolean {
   const mon = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)";
+  // A date that only bounds the timetable ("up till 18 October 2026", "from 19
+  // October 2026 onwards", "valid till 31 Dec") names no session, so the call
+  // is still the clock-dependent one above. 2026-10-13: Speedboat's notes gained
+  // exactly these two and the gate let it through — 6,980 tokens, truncated
+  // twice, for a confidence-0 answer. A bare "from X" stays: it can be the start.
+  const date = `(?:\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}[a-z]*|${mon}[a-z]*\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?)(?:,?\\s+\\d{4})?`;
+  const sessions = text
+    .replace(new RegExp(`\\b(?:up\\s+(?:till|until|to)|until|till|through)\\s+${date}`, "gi"), " ")
+    .replace(new RegExp(`\\bfrom\\s+${date}\\s+onwards?\\b`, "gi"), " ");
   return (
-    new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}`, "i").test(text) ||
-    new RegExp(`\\b${mon}[a-z]*\\.?\\s+\\d{1,2}\\b`, "i").test(text) ||
-    /\b\d{4}-\d{2}-\d{2}\b/.test(text) ||
-    /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(text)
+    new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}`, "i").test(sessions) ||
+    new RegExp(`\\b${mon}[a-z]*\\.?\\s+\\d{1,2}\\b`, "i").test(sessions) ||
+    /\b\d{4}-\d{2}-\d{2}\b/.test(sessions) ||
+    /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(sessions)
   );
 }
 
