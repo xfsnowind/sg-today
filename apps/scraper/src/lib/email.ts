@@ -842,18 +842,24 @@ function computeHighlights(
   if (health) {
     const blocked = (health.fetchFailures ?? []).filter((f) => f.status !== 404);
     const notFound = (health.fetchFailures ?? []).filter((f) => f.status === 404);
+    // Name only the sources whose streak reached the threshold: 2026-10-13 the
+    // subject escalated on structure warnings and this line read "dry 3+ days:
+    // natgallery" for a 1-day zero. The escalating causes come first, so the
+    // headline always names the reason the subject says ACTION REQUIRED.
+    const dry = health.zeroFoundSources.filter(
+      (s) => (health.zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS,
+    );
+    const structure = [...new Set((health.structureWarnings ?? []).map((w) => w.source))];
     if (health.failedSources.length > 0) {
       healthHeadline = `FAILED: ${health.failedSources.join(", ")}`;
-    } else if (hasEscalatedHealth(health)) {
-      healthHeadline = `dry ${ZERO_STREAK_ALERT_DAYS}+ days: ${health.zeroFoundSources.join(", ")}`;
+    } else if (dry.length > 0) {
+      healthHeadline = `dry ${ZERO_STREAK_ALERT_DAYS}+ days: ${dry.join(", ")}`;
     } else if (blocked.length > 0) {
       healthHeadline = `blocked: ${blocked.map((f) => f.source).join(", ")}`;
+    } else if (structure.length > 0) {
+      healthHeadline = `parser structure changed: ${structure.join(", ")}`;
     } else if (health.zeroFoundSources.length > 0) {
       healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
-    } else if ((health.structureWarnings ?? []).length > 0) {
-      healthHeadline = `parser structure changed: ${(health.structureWarnings ?? [])
-        .map((w) => w.source)
-        .join(", ")}`;
     } else if (notFound.length > 0) {
       const n = notFound.reduce((sum, f) => sum + (f.count ?? 1), 0);
       healthHeadline = `${n} dead upstream link${n === 1 ? "" : "s"} (no action)`;

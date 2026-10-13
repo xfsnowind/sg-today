@@ -1212,6 +1212,45 @@ describe("digest — parser structure warnings", () => {
     expect(hasEscalatedHealth(health() as ScrapeDigest["health"])).toBe(true);
   });
 
+  // 2026-10-13 digest: the banner read "dry 3+ days: natgallery" while the body
+  // said natgallery (1d). The subject escalated on the structure warnings, and
+  // the headline blamed every zero source for a streak none of them had.
+  it("headline names the escalation's real cause, not a streak nobody has", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      digest({
+        health: health({ zeroFoundSources: ["natgallery"], zeroStreaks: { natgallery: 1 } }),
+      }),
+    );
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    const line = (body.text as string).split("\n").find((l) => l.includes("▸ Health:"));
+    expect(line).toContain("parser structure changed: sportshub");
+    expect(line).not.toMatch(/dry \d\+ days/);
+    expect(body.html).not.toMatch(/dry \d\+ days/);
+  });
+
+  it("headline lists only the sources whose streak reached the threshold", async () => {
+    const { ZERO_STREAK_ALERT_DAYS } = await import("../../src/lib/email.js");
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      digest({
+        health: health({
+          structureWarnings: [],
+          zeroFoundSources: ["natgallery", "mandai"],
+          zeroStreaks: { natgallery: 1, mandai: ZERO_STREAK_ALERT_DAYS },
+        }),
+      }),
+    );
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    const line = (body.text as string).split("\n").find((l) => l.includes("▸ Health:"));
+    expect(line).toContain(`dry ${ZERO_STREAK_ALERT_DAYS}+ days: mandai`);
+    expect(line).not.toContain("natgallery");
+  });
+
   it("says nothing when no parser reported a mismatch", async () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
