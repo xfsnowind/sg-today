@@ -253,6 +253,8 @@ Sections:
   - `recordFetchFailure` stops a 403 looking like an empty listing.
   - Parser structure breaks are reported.
   - 2026-08-24/26 · PR #59 · `457e873e`, `f5a3d5ba`.
+- **The digest headline blamed the wrong source.** It read "dry 3+ days" for every zero source whenever the subject escalated, so structure warnings turned a 1-day natgallery zero into "dry 3+ days: natgallery". It now names only sources past the threshold, and otherwise the cause that escalated.
+  - 2026-10-13 · `7ad3d639`.
 - **Fetch hardening.** `politeFetch` has an abort timeout, and a malformed DeepSeek reply returns null instead of crashing the source.
   - 2026-07-07/12 · `27d21c9a`, `f524ef5b`.
 
@@ -353,6 +355,8 @@ These are the fixes with a real incident behind them.
   - 2026-10-11 · `55ea2d09`.
 - **Speedboat expired the day after every scrape.** Notes with no calendar date ("Hourly from 12 pm to 6 pm, Monday to Sunday") were sent to DeepSeek for a start date, which could only answer "the next departure from now" and was cached for 60 days. Step 2 now needs a calendar date in the text.
   - 2026-10-11 · `652d3567`.
+- **Speedboat came back through its timetable bounds.** The notes gained "(up till 18 October 2026)" and "(from 19 October 2026 onwards)", the gate counted them as calendar dates, and one call spent 6,980 tokens (6,000 reasoning, truncated at 2,400 and again at 3,600) for a confidence-0 answer. Dates that only bound a timetable ("until X", "from X onwards") no longer count; 24 of 25 cached sistic texts gate identically.
+  - 2026-10-13 · `5db5cf0a`.
 
 ### Wrong prices shown
 
@@ -388,6 +392,10 @@ These are the fixes with a real incident behind them.
   - 2026-08-24 · `18a30042`, `61375f88`, `43ed51d4`, `8d08eb26`.
 - **National Gallery and Esplanade.** The old endpoint was blocked by robots.txt, and the client-rendered listing gave 0 Esplanade rows. Both were rewritten to read sitemaps and JSON-LD.
   - 2026-04-27/29 · `5ca44b6a`, `bf19631a`.
+- **National Gallery: a failed sitemap fetch became a quiet zero.** `fetchText` returned null on a non-OK status and swallowed network errors, so the 2026-10-13 digest could only say "ZERO events found". Failures now go through `recordFetchFailure`, and a missing sitemap throws.
+  - 2026-10-13 · `d78b9ff2`.
+- **The Kallang date panel reshaped a third time.** Fan Swap Zone's five pop-ups moved into one `<p>` split by `<br />`, each as "Big Bang: 17 & 18 Oct 2026, 12pm to 7pm at Atrium", and no date parsed. `<br>` now ends a line, and a leading name and a trailing "at {spot}" are read past.
+  - 2026-10-13 · `06ed00c2`.
 - **Booking-fee tiers read as prices.**
   - 2026-09-04 · `6a877390`.
 - **Sentosa returned 0 events.** Fields became `string[]` and `.startsWith()` threw.
