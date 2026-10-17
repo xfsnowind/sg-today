@@ -82,5 +82,37 @@
   "2026-10-17/instagram/weekend-essentials": {
     "file": "weekend-essentials/cool-water.m4a",
     "offsetSec": 4
+  },
+  "2026-10-23/instagram/friday-night": {
+    "file": "live-music/don-t-stop.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-20/instagram/tech": {
+    "file": "tech/data-corruption.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-19/instagram/week-preview": {
+    "file": "week-preview/born-for-this.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-18/instagram/next-week": {
+    "file": "next-week/help-i-m-trapped.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-23/instagram/weekend-essentials": {
+    "file": "weekend-essentials/cool.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-21/instagram/family": {
+    "file": "family/chiffon-dragon.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-22/instagram/live-music": {
+    "file": "live-music/bronx.m4a",
+    "offsetSec": 4
+  },
+  "2026-10-24/instagram/weekend-essentials": {
+    "file": "weekend-essentials/cover-me.m4a",
+    "offsetSec": 4
   }
 }
