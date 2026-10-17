@@ -104,9 +104,27 @@ export function planRepost(
   post: Record<string, unknown> & { theme: string; events?: PostEvent[] },
   sourceDate: string,
   slotInstant: number,
+  /**
+   * Events the operator names as gone by the slot although they start after
+   * it (e.g. registration closes at 8am — 2026-10-17 batch). Dropped exactly
+   * like one that already started.
+   */
+  opts: { drop?: (e: PostEvent) => boolean } = {},
 ): RepostPlan {
   const events = post.events ?? [];
-  const pastEvents = events.filter((e) => e.start_time && Date.parse(e.start_time) < slotInstant);
+  // An event the slot check cannot read must stop the repeat. RedNote's
+  // post.json carried no start_time from 10-03 to 10-17, so every RN repeat
+  // passed this check blind — callers fill it from _persist.json first
+  // (withStartTimes).
+  const blind = events.filter((e) => !e.start_time || !Number.isFinite(Date.parse(e.start_time)));
+  if (blind.length) {
+    throw new Error(
+      `planRepost ${platform}: no start_time on ${blind.map((e) => `"${e.title}"`).join(", ")} — cannot check the repeat slot`,
+    );
+  }
+  const pastEvents = events.filter(
+    (e) => (e.start_time && Date.parse(e.start_time) < slotInstant) || opts.drop?.(e),
+  );
   const mode = pastEvents.length > 0 ? "copy" : "reference";
   const copy =
     mode === "copy"
@@ -134,6 +152,19 @@ export function planRepost(
     },
     pastEvents,
   };
+}
+
+/**
+ * Fill each event's missing `start_time` from the post's `_persist.json`
+ * events, matched by source_url without its query string. An event that has
+ * one keeps it.
+ */
+export function withStartTimes<E extends PostEvent>(events: E[], persisted: PostEvent[]): E[] {
+  const key = (u: unknown) => String(u ?? "").split("?")[0];
+  const byUrl = new Map(persisted.map((p) => [key(p.source_url), p.start_time]));
+  return events.map((e) =>
+    e.start_time ? e : { ...e, start_time: byUrl.get(key(e.source_url)) ?? e.start_time },
+  );
 }
 
 /**

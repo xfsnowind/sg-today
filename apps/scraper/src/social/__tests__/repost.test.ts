@@ -6,6 +6,7 @@ import {
   repostInstant,
   planRepost,
   repostFrames,
+  withStartTimes,
 } from "../repost.js";
 import { BATCH_THEMES } from "../types.js";
 
@@ -162,6 +163,50 @@ describe("planRepost", () => {
   it("lists events that start before the repost slot", () => {
     const p = planRepost("rednote", rnFiles, post("rednote"), "2026-10-09", at);
     expect(p.pastEvents.map((e) => e.title)).toEqual(["Fri night gig"]);
+  });
+
+  // 2026-10-17 batch: "Charity work at Shan You!" starts 10:30 Sat, after the
+  // slot, but its Meetup page says "Registration closes 8:00 AM on Oct 24" —
+  // nothing in post.json says so. `drop` lets the operator name such an event;
+  // it is treated exactly like one that already started.
+  it("drops events the caller names, even when they start after the slot", () => {
+    const p = planRepost("rednote", rnFiles, future("rednote"), "2026-10-09", at, {
+      drop: (e) => String(e.source_url).includes("a/3"),
+    });
+    expect(p.pastEvents.map((e) => e.title)).toEqual(["Sat 4pm concert"]);
+    expect(p.mode).toBe("copy");
+    expect(p.post.images).toEqual(["event-3.jpg", "event-1.jpg"]);
+  });
+
+  // 2026-10-17: every RedNote weekend-essentials post.json since 10-03 carried
+  // no `start_time` on its events, so the slot check above silently passed
+  // them all. An event the check cannot read must stop the repeat, not pass.
+  it("refuses an event with no start_time instead of treating it as future", () => {
+    const blind = {
+      ...future("rednote"),
+      events: [{ title: "No time", source_url: "https://a/9" }],
+    };
+    expect(() => planRepost("rednote", rnFiles, blind, "2026-10-09", at)).toThrow(/No time/);
+  });
+
+  it("withStartTimes fills a missing start_time from _persist.json by source_url", () => {
+    const filled = withStartTimes(
+      [
+        { title: "A", source_url: "https://a/1?utm_source=sgtoday" },
+        { title: "B", source_url: "https://a/2", start_time: "2026-10-10T08:00:00+00:00" },
+      ],
+      [
+        {
+          title: "A",
+          source_url: "https://a/1?utm_source=x",
+          start_time: "2026-10-10T01:00:00+00:00",
+        },
+      ],
+    );
+    expect(filled.map((e) => e.start_time)).toEqual([
+      "2026-10-10T01:00:00+00:00",
+      "2026-10-10T08:00:00+00:00",
+    ]);
   });
 
   it("copy mode when an event already started: event slides and their HTML are copied", () => {

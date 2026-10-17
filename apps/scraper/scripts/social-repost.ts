@@ -29,7 +29,13 @@ import {
 } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { planRepost, repostDate, repostFor, repostInstant } from "../src/social/repost.js";
+import {
+  planRepost,
+  repostDate,
+  repostFor,
+  repostInstant,
+  withStartTimes,
+} from "../src/social/repost.js";
 import { eventFloor, type Platform, type ThemeKey } from "../src/social/types.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
@@ -40,8 +46,13 @@ const arg = (name: string) => {
 const date = arg("--date");
 const theme = arg("--theme");
 const force = args.includes("--force");
+// --drop <substring>, repeatable: events whose source_url contains it are
+// dropped like a started one (e.g. registration closes before the slot).
+const drops = args.flatMap((a, i) => (a === "--drop" && args[i + 1] ? [args[i + 1]] : []));
 if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !theme) {
-  console.error("usage: social:repost -- --date <source YYYY-MM-DD> --theme <theme> [--force]");
+  console.error(
+    "usage: social:repost -- --date <source YYYY-MM-DD> --theme <theme> [--drop <source_url part>]... [--force]",
+  );
   process.exit(2);
 }
 const repost = repostFor(theme);
@@ -85,8 +96,18 @@ for (const platform of repost.platforms as Platform[]) {
     continue;
   }
   const post = JSON.parse(readFileSync(join(src, "post.json"), "utf8"));
+  // RedNote's post.json events carry no start_time; _persist.json does.
+  const persistPath = join(src, "_persist.json");
+  if (existsSync(persistPath)) {
+    post.events = withStartTimes(
+      post.events ?? [],
+      JSON.parse(readFileSync(persistPath, "utf8")).events ?? [],
+    );
+  }
   const files = walk(src).map((p) => relative(src, p));
-  const plan = planRepost(platform, files, post, date, slot);
+  const plan = planRepost(platform, files, post, date, slot, {
+    drop: (e) => drops.some((d) => String(e.source_url ?? "").includes(d)),
+  });
 
   mkdirSync(dst, { recursive: true });
   for (const f of plan.copy) {
@@ -103,7 +124,7 @@ for (const platform of repost.platforms as Platform[]) {
   );
   for (const e of plan.pastEvents) {
     console.log(
-      `  ⚠ starts before the ${hhmm} slot, drop its slide and renumber the rest: ${e.title} (${e.start_time})`,
+      `  ⚠ ${e.start_time && Date.parse(e.start_time) < slot ? `starts before the ${hhmm} slot` : "named by --drop"}, drop its slide and renumber the rest: ${e.title} (${e.start_time})`,
     );
   }
   if (remaining < floor) {
