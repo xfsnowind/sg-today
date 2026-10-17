@@ -37,7 +37,7 @@ export interface FetchedPage {
 }
 
 /** Sources with a rule. Others are not probed. ADD a source only after seeing its real markup. */
-export const PROBED_SOURCES = new Set(["nlb", "eventbrite", "nparks", "meetup"]);
+export const PROBED_SOURCES = new Set(["nlb", "eventbrite", "nparks", "meetup", "luma"]);
 
 export function readAvailability(
   source: string | null | undefined,
@@ -57,7 +57,13 @@ export function readAvailability(
     case "nlb": {
       // A cancellation lives only on the libcal page; the listing API row the
       // DB description comes from is never updated.
-      if (/This programme has been cancelled/i.test(page.html))
+      // "Please note that this programme is cancelled." (2026-10-17 batch) —
+      // not the standing "In the event that this programme is cancelled" line.
+      if (
+        /This programme has been cancelled|Please note that this programme is cancelled/i.test(
+          page.html,
+        )
+      )
         return { state: "gone", reason: "programme cancelled" };
       const audiences = [...page.html.matchAll(/audience%5B%5D=\d+">([^<]+)</g)].map((m) =>
         m[1].trim(),
@@ -90,6 +96,15 @@ export function readAvailability(
       if (waiting && Number(waiting[1]) > 0)
         return { state: "full", reason: `${waiting[1]} on the waitlist` };
       return { state: "open", reason: "physical or hybrid" };
+    }
+    case "luma": {
+      // Not the "Registration Closed" heading: the structured field is what
+      // the page renders it from, and it is per event (2026-10-17 batch).
+      const m = /"registration_availability":"([\w-]+)"/.exec(page.html);
+      if (!m) return { state: "unknown", reason: "no registration_availability on page" };
+      if (m[1] === "sold-out")
+        return { state: "full", reason: "registration_availability sold-out" };
+      return { state: "open", reason: `registration_availability ${m[1]}` };
     }
     case "nparks": {
       // Not "Event has been cancelled." — that is a JS alert on every page —

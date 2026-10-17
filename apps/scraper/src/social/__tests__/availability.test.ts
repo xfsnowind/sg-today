@@ -40,6 +40,40 @@ describe("readAvailability", () => {
     );
   });
 
+  // 2026-10-17 batch: three Tamil Storytelling / MOLLY sessions carried
+  // "Please note that this programme is cancelled." at the top of the page.
+  // 5910401 (open) carries the standing disclaimer "In the event that this
+  // programme is cancelled due to unforeseen circumstances" — not a notice.
+  it("NLB: 'Please note that this programme is cancelled' is gone, the disclaimer is not", () => {
+    expect(
+      readAvailability(
+        "nlb",
+        page(
+          "https://nlb.libcal.com/event/5867931",
+          '"description":"Please note that this programme is cancelled.\\n\\nTamil Storytelling"',
+        ),
+      ).state,
+    ).toBe("gone");
+    expect(
+      readAvailability(
+        "nlb",
+        page(
+          "https://nlb.libcal.com/event/5972193",
+          '"description":"[Please note that this programme is cancelled.]\\n\\nAbout the Event"',
+        ),
+      ).state,
+    ).toBe("gone");
+    expect(
+      readAvailability(
+        "nlb",
+        page(
+          "https://nlb.libcal.com/event/5910401",
+          "<em><strong>In the event that&nbsp;this programme is cancelled due to unforeseen circumstances, information will be shared",
+        ),
+      ).state,
+    ).toBe("open");
+  });
+
   // Same batch: a ManageEngine Malaysia "Live Webinar" and an Indian AWS user
   // group reached slides. Meetup pages carry the structured attendance mode.
   it("Meetup: a structured online attendance mode is online, physical is open", () => {
@@ -172,6 +206,33 @@ describe("readAvailability", () => {
       readAvailability("nparks", page("https://www.nparks.gov.sg/page-not-found", "Not found"))
         .state,
     ).toBe("gone");
+  });
+
+  // The 2026-10-17 batch put luma.com/dwjl9h16 (Quandora masterclass) on both
+  // next-week posts while its page said "Registration Closed". The structured
+  // field is per event: the four other Luma picks that day read "open".
+  it("Luma: registration_availability sold-out is full, open is open", () => {
+    expect(
+      readAvailability(
+        "luma",
+        page(
+          "https://luma.com/dwjl9h16",
+          '"waitlist_status":"disabled","registration_availability":"sold-out","sold_out":false',
+        ),
+      ),
+    ).toEqual({ state: "full", reason: "registration_availability sold-out" });
+    expect(
+      readAvailability(
+        "luma",
+        page("https://luma.com/fe25l2au", '"registration_availability":"open"'),
+      ).state,
+    ).toBe("open");
+  });
+
+  it("Luma: a page without the structured field is unknown", () => {
+    expect(readAvailability("luma", page("https://luma.com/x", "<html></html>")).state).toBe(
+      "unknown",
+    );
   });
 
   it("any source: an HTTP error is unknown, never a verdict", () => {
