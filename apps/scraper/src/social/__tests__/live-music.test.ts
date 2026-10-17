@@ -72,6 +72,65 @@ describe("dropNonMusicShows", () => {
     expect(genreOf).not.toHaveBeenCalled();
   });
 
+  // The 2026-10-17 batch: SISTIC tags spellbound0127 (Suhani Shah, a
+  // mentalist) "Family", and lite_avocadopianoseedsnov2026 (a kids' piano
+  // storytelling class) "Course, Training or Workshop". Neither is a gig.
+  it("drops SISTIC shows whose genre is Family or a course/workshop", async () => {
+    const genres: Record<string, string> = {
+      spellbound0127: "Family",
+      lite_avocadopianoseedsnov2026: "Course, Training or Workshop",
+      langlang0727: "Concert",
+    };
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        sistic("Spellbound - Suhani Shah Live in Singapore", "spellbound0127"),
+        sistic("Mandarin Music Storytelling and Piano Adventure", "lite_avocadopianoseedsnov2026"),
+        sistic("Lang Lang Piano Recital", "langlang0727"),
+      ],
+      async (alias) => genres[alias] ?? null,
+    );
+    expect(kept.map((e) => e.title)).toEqual(["Lang Lang Piano Recital"]);
+    expect(dropped.map((d) => d.genre)).toEqual(["Family", "Course, Training or Workshop"]);
+  });
+
+  // Same batch: chinchilla (Chinchilla Star Jam Vol.2) is a breaking battle,
+  // SISTIC primary genre "Dance".
+  it("drops SISTIC shows whose genre is Dance", async () => {
+    const { kept, dropped } = await dropNonMusicShows(
+      [sistic("Chinchilla Star Jam Vol.2", "lite_chinchillastarjamvol2")],
+      async () => "Dance",
+    );
+    expect(kept).toEqual([]);
+    expect(dropped).toEqual([{ title: "Chinchilla Star Jam Vol.2", genre: "Dance" }]);
+  });
+
+  // Same batch: visitsg's "Des Bishop Live in Singapore" names no comedy in
+  // its title — only the description says "stand-up specials".
+  it("drops a genre-less stand-up show by its description", async () => {
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        {
+          title: "Des Bishop Live in Singapore",
+          source: "visitsg",
+          source_url: "https://ticketmaster.sg/activity/detail/26sg_desbishop",
+          description:
+            "Known for his acclaimed stand-up specials and sold-out shows around the world, Des delivers comedy that is smart.",
+        },
+        {
+          title: "beabadoobee The Powerlines Tour in Singapore",
+          source: "sportshub",
+          source_url: "https://www.thekallang.com.sg/x",
+          description: "Hot on the heels of her new album Pylon, a romantic comedy of a record.",
+        },
+      ],
+      async () => null,
+    );
+    expect(kept.map((e) => e.title)).toEqual(["beabadoobee The Powerlines Tour in Singapore"]);
+    expect(dropped).toEqual([
+      { title: "Des Bishop Live in Singapore", genre: "comedy (description)" },
+    ]);
+  });
+
   it("never asks about events from other sources", async () => {
     const genreOf = vi.fn(async () => "Family Entertainment");
     const { kept } = await dropNonMusicShows(

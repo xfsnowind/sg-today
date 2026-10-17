@@ -8,7 +8,12 @@ import { fetchDetail } from "../sources/sistic.js";
 import { dropNonMusicShows } from "./live-music.js";
 
 export async function liveMusicPool<
-  E extends { title: string; source: string | null; source_url: string | null },
+  E extends {
+    title: string;
+    source: string | null;
+    source_url: string | null;
+    description?: string | null;
+  },
 >(candidates: E[], log: (line: string) => void = console.log): Promise<E[]> {
   const verdict = await dropNonMusicShows(candidates, async (alias) => {
     const detail = await fetchDetail(alias);
