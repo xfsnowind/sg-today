@@ -1,6 +1,6 @@
 ---
 name: sg-today-weekly-batch
-description: Batch-generate SG Today social posts for the upcoming week — seven cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → friday-night Fri 08:00 → weekend-essentials Fri 17:30) × three platforms (Xiaohongshu carousel, Instagram reel, Facebook captions reusing the reel), plus a Saturday 09:00 repeat of weekend-essentials on Xiaohongshu and Instagram (new cover + caption, same event slides). Phase A selects all 14 RN/IG posts serially (cross-post dedup), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C writes the Facebook captions, Phase D runs the lints and one independent Sonnet auditor per post, looping fixes back to the designer until every post passes, and Phase E scaffolds and designs the Saturday repeat. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all seven themes", "rednote + IG + FB". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
+description: Batch-generate SG Today social posts for the upcoming week — seven cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → friday-night Fri 08:00 → weekend-essentials Fri 17:30, on RedNote Sat 09:00) × three platforms (Xiaohongshu carousel, Instagram reel, Facebook captions reusing the reel), plus a Saturday 09:00 repeat of weekend-essentials on Instagram only (new cover + caption, same event slides; RedNote dropped 2026-10-18). Phase A selects all 14 RN/IG posts serially (cross-post dedup), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C writes the Facebook captions, Phase D runs the lints and one independent Sonnet auditor per post, looping fixes back to the designer until every post passes, and Phase E scaffolds and designs the Saturday repeat. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all seven themes", "rednote + IG + FB". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
 model: claude-opus-5-5
 effort: medium
 ---
@@ -8,8 +8,10 @@ effort: medium
 # SG Today — Weekly batch (direct design)
 
 7 themes × 3 platforms = 21 `caption.md` + 7 RedNote carousels + 7 Instagram reels,
-plus the **Saturday repeat** of weekend-essentials (Phase E): 2 more `caption.md`, 1
-RedNote carousel and 1 Instagram reel, from the Saturday publish-date folder.
+plus the **Saturday repeat** of weekend-essentials (Phase E): 1 more `caption.md` and
+1 Instagram reel, from the Saturday publish-date folder. **RedNote has no repeat**: since
+2026-10-18 it publishes weekend-essentials once, on Saturday 09:00, from
+`{saturday}/rednote/weekend-essentials/` (Phase E says why).
 Slides are designed by the model per `../_shared/direct-design.md`; this file is the
 orchestration. Everything about selection, dates and dedup is unchanged from the
 `-fixed` batch and lives in committed, tested code — call it, never re-derive it.
@@ -28,11 +30,16 @@ date (`resolveBatchAnchor` / `computePublishDates` in `src/social/phase-a.ts`).
 
 Each theme writes to ITS OWN publish date:
 `apps/scraper/output/social/{publish_date}/{rednote|instagram|facebook}/{theme}/`.
-Never bundle the week under one folder — the publish skill walks dates. Friday is the
-one date that holds two themes — `friday-night` (08:00) and `weekend-essentials`
-(17:30) — because both publish that day; that is the only exception. The Saturday
-repeat follows the same rule: `{saturday}/{rednote|instagram}/weekend-essentials/`
-(no Facebook repeat). The dry run prints it as a `repost` line.
+Never bundle the week under one folder — the publish skill walks dates. On Instagram and
+Facebook, Friday is the one date that holds two themes — `friday-night` (08:00) and
+`weekend-essentials` (17:30) — and the Instagram Saturday repeat lives in
+`{saturday}/instagram/weekend-essentials/`. On RedNote, weekend-essentials publishes on
+the **Saturday** (09:00): `computePublishDates(anchor, "rednote")`
+(`PLATFORM_DAY_OFFSET` in `src/social/phase-a.ts`), so `{friday}/rednote/` holds only
+`friday-night` and `{saturday}/rednote/weekend-essentials/` is an ordinary post.
+Phase A drops candidates timed between Saturday 00:00 and 09:00 for it
+(`slotCutoff` / `dropStartedBeforeSlot` — all-day listings at midnight stay) and
+backfills. The dry run prints it as a `repost` line.
 
 ## Step 0 — Plan
 
@@ -41,8 +48,8 @@ repeat follows the same rule: `{saturday}/{rednote|instagram}/weekend-essentials
    is not a batch theme — point to the single-theme skills).
 3. If any target `caption.md` exists, list them and ask: skip existing / overwrite /
    cancel (default cancel). Never regenerate a post that is already scheduled.
-4. Echo the 23 target directories before starting (21 for the seven themes + the two
-   Saturday-repeat folders).
+4. Echo the 22 target directories before starting (21 for the seven themes + the
+   Instagram Saturday-repeat folder).
 
 ## Phase A — Select (main thread, serial)
 
@@ -102,7 +109,7 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
    English}. Kicker: {kicker}. Render with
    `pnpm --filter @sg-today/scraper social:render-html -- <post dir>`; fix every error;
    read back every slide; iterate; finish with one full render (no --only).
-   Headline: {rednoteTitleHint|instagramTitleHint} + count — never reframe from the picks.
+      Headline: {rednoteTitleHint|instagramTitleHint} + count — never reframe from the picks.
 3. {instagram only: `pnpm --filter @sg-today/scraper social:reel -- --date {publish_date}
    --platform instagram --theme {theme}`; an AUDIO MISSING exit is a failure.}
 4. caption.md — {rednote: /sg-today-rednote Step 5 | instagram: /sg-today-instagram
@@ -162,16 +169,23 @@ broken even when every count passes.
 
 Re-audit only the posts whose pixels changed. Do not go on with an unresolved FAIL.
 
-## Phase E — Saturday repeat of weekend-essentials (RN + IG)
+## Phase E — Saturday repeat of weekend-essentials (Instagram only)
 
 Owner's call (2026-10-03): the Friday weekend-essentials post goes out **again on
-Saturday 09:00 SGT** on RedNote and Instagram, as its own post. Same event slides,
-**new cover and new caption** — RedNote may treat a second identical note from one
-account as duplicate content (both carry 原创声明), and a fresh cover reads as new on
-IG too. No Facebook repeat. Selection is NOT re-run. Config: `REPOSTS` in
+Saturday 09:00 SGT** on Instagram, as its own post. Same event slides, **new cover and
+new caption**. No Facebook repeat. Selection is NOT re-run. Config: `REPOSTS` in
 `src/social/repost.ts`; the IG worker's `REPEAT_SLOTS` must agree (a test pins it).
 
-Start only after weekend-essentials has passed Phase D on BOTH platforms:
+**No RedNote repeat** (owner's call, 2026-10-18). Xiaohongshu's permanent account
+warning (账号审核详情, 2026-10-18) named the 10-17 repeat: "仅对素材做少量修改就发布
+…核心内容并未改变" — a new cover and caption over Friday's 17 event images is exactly
+that. The owner kept RedNote's Saturday slot and dropped its Friday 17:30 one, so
+RedNote weekend-essentials is selected and designed in Phases A–D for the Saturday like
+any other theme — there is nothing to repeat. `REPOSTS` and `repost.test.ts` pin
+RedNote out; `social:repost` no longer scaffolds a RedNote folder. Where the text below still says `{rednote|instagram}` or
+`slides/cover.html`, only the Instagram half applies.
+
+Start only after weekend-essentials has passed Phase D on Instagram:
 
 ```bash
 cd apps/scraper && pnpm social:repost -- --date {friday} --theme weekend-essentials
@@ -198,7 +212,7 @@ cover slide or caption (`--force`).
   / `_persist.json` / `_facts.json` entries), renumbers and re-renders every event
   slide. `✗ under the floor` stops the repeat: report it, never pad.
 
-One designer per platform — the Friday designer via `SendMessage` if its session is
+One designer (Instagram) — the Friday designer via `SendMessage` if its session is
 still alive (it knows the post), otherwise a fresh `sg-today-slide-designer`:
 
 ```
@@ -230,7 +244,7 @@ Return ≤ 150 words: cover template + one line, caption title + tags, anything 
 ```
 
 Then gate and audit it like any post: `social:caption-lint` + `social:image-lint` for
-`{saturday}`, and one `sg-today-slide-auditor` per platform. Brief the auditor that
+`{saturday}`, and one `sg-today-slide-auditor`. Brief the auditor that
 the event slides already passed on Friday and are the Friday files themselves (post.json
 `images` reference them), so it judges the **cover, the caption and the reel's first
 seconds** — and that the post reads as new against `{friday}`'s
@@ -242,9 +256,8 @@ over, "tonight", a sold-out session).
 Every theme has: RN `cover.jpg` + `event-*.jpg` + `caption.md` (`## 标题` / `## 正文`) +
 `post.json`; IG `reel/00-cover.jpg` + `reel/NN.jpg` (1080×1920) + `reel-{date}.mp4`
 with aac + `caption.md` (`## Caption` / `## Hashtags`) + `post.json`; FB `## Page post` +
-`## Group post`. The Saturday repeat has RN `cover.jpg` + `caption.md` + `post.json`
-and IG `reel/00-cover.jpg` + `reel-{saturday}.mp4` with aac + `caption.md` + `post.json`
-under `{saturday}/`, with every `post.json` `images` entry resolving into the Friday
+`## Group post`. The Saturday repeat has IG `reel/00-cover.jpg` + `reel-{saturday}.mp4` with aac +
+`caption.md` + `post.json` under `{saturday}/instagram/` (and NO `{saturday}/rednote/`), with every `post.json` `images` entry resolving into the Friday
 folder (image-lint fails a missing one) and no `_repost_pending` left. Soft warnings: a `source_url` in ≥ 3 themes
 on one platform (thin pool); RN↔IG overlap > 70% for a theme (persona separation).
 
@@ -253,8 +266,7 @@ counts, any floor / photo / skipped-Sunday limitation; the `translation` facts t
 passed audit (add them to `VENUE_ZH` with a test); then next steps for the user —
 `/sg-today-social-sync` (R2 push, required before IG scheduling — include the Saturday
 date), watch the reels, then `/sg-today-ig-schedule` (eight slots — Friday 08:00 and
-Saturday 09:00 included) and `/sg-today-social-publish {date} {theme}` per post, including
-`{saturday} weekend-essentials`.
+Saturday 09:00 included) and `/sg-today-social-publish {date} {theme}` per post (no Saturday RedNote post).
 
 ## Does not
 

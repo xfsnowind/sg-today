@@ -23,8 +23,9 @@ Themes as in `/sg-today-rednote` (`THEMES` in `src/social/types.ts`; default
 10) → 15 frames, a 29.0s reel; `eventFloor` = 9 (tech 6, friday-night 6). Never pad.
 
 **Saturday repeat.** weekend-essentials also goes out again on **Saturday 09:00 SGT**
-(RedNote + Instagram, owner's call 2026-10-03) from its own `{saturday}/` folder — same
-event slides, new cover and caption. `/sg-today-weekly-batch` Phase E does it; for a
+(Instagram only — owner's call 2026-10-03; RedNote dropped 2026-10-18 after
+Xiaohongshu's account warning) from its own `{saturday}/` folder — same event slides,
+new cover and caption. `/sg-today-weekly-batch` Phase E does it; for a
 single-theme run, follow that Phase E after this post passes audit
 (`pnpm social:repost -- --date {friday} --theme weekend-essentials`).
 

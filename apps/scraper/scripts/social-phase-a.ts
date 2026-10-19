@@ -26,7 +26,9 @@ import { join } from "node:path";
 import {
   buildJobs,
   computePublishDates,
+  dropStartedBeforeSlot,
   narrowCandidates,
+  slotCutoff,
   resolveBatchAnchor,
   clusterOf,
   isSunday,
@@ -36,7 +38,7 @@ import { dateRangeOf, queryEvents, toSelectedEvent } from "../src/social/query.j
 import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
 import { liveMusicPool } from "../src/social/live-music-io.js";
 import { availablePool } from "../src/social/availability-io.js";
-import { eventFloor } from "../src/social/types.js";
+import { eventFloor, type Platform } from "../src/social/types.js";
 import { REPOSTS, repostDate } from "../src/social/repost.js";
 import { THEMES } from "../src/social/types.js";
 
@@ -109,14 +111,18 @@ async function main() {
     process.exit(1);
   }
 
+  // Instagram's dates; RedNote's weekend-essentials is the Saturday
+  // (PLATFORM_DAY_OFFSET in src/social/phase-a.ts), so every job looks its
+  // date up per platform.
   const publishDates = computePublishDates(anchor);
+  const pubOf = (platform: Platform, theme: string) => computePublishDates(anchor, platform)[theme];
 
   console.log(
-    `Phase A — batch ${anchor} (Sun) → ${publishDates["weekend-essentials"]} (Fri), ${jobs.length} jobs\n`,
+    `Phase A — batch ${anchor} (Sun) → ${publishDates["weekend-essentials"]} (Fri; RedNote weekend-essentials ${pubOf("rednote", "weekend-essentials")} Sat 09:00), ${jobs.length} jobs\n`,
   );
   for (const j of jobs) {
     console.log(
-      `  ${j.platform.padEnd(9)} ${j.theme.padEnd(19)} pub ${publishDates[j.theme]}` +
+      `  ${j.platform.padEnd(9)} ${j.theme.padEnd(19)} pub ${pubOf(j.platform, j.theme)}` +
         `  target ${j.max}  floor ${eventFloor(j.theme, j.platform)}`,
     );
   }
@@ -144,7 +150,7 @@ async function main() {
   let lastCover: { platform: string; template: string } | null = null;
 
   for (const job of jobs) {
-    const pub = publishDates[job.theme];
+    const pub = pubOf(job.platform, job.theme);
     const outDir = `./output/social/${pub}/${job.platform}/${job.theme}`;
     const label = `${job.platform}/${job.theme}`;
 
@@ -165,9 +171,16 @@ async function main() {
     const musicPool = job.theme === "live-music" ? await liveMusicPool(candidates) : candidates;
     // Full / sold-out / taken-down events never reach a slide; see src/social/availability.ts.
     // Family: NLB programmes whose audience lists no child tier are dropped.
-    const pool = await availablePool(musicPool, console.log, {
+    const available = await availablePool(musicPool, console.log, {
       childAudience: job.theme === "family",
     });
+    // RedNote weekend-essentials publishes Sat 09:00 but its window opens at
+    // 00:00: a 07:30 walk has started before anyone sees the post. Dropped from
+    // the pool, before narrowing, so the slot backfills.
+    const cutoff = slotCutoff(job.theme, job.platform, pub);
+    const { kept: pool, dropped: early } =
+      cutoff === null ? { kept: available, dropped: [] } : dropStartedBeforeSlot(available, cutoff);
+    for (const e of early) console.log(`  · starts before the 09:00 slot, dropped: ${e.title}`);
     const picked = narrowCandidates(pool, job.max);
     // The range of what the post shows, not of the 3x candidate pool.
     const dateRange = dateRangeOf(picked);

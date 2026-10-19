@@ -85,6 +85,16 @@ Read from `apps/scraper/output/social/{DATE}/`:
 > (`reel/00-cover.jpg` … `reel/NN.jpg`, plus `reel-{date}.mp4`). Post it by hand
 > from those files.
 
+**RedNote weekend-essentials goes out ONCE, on Saturday 09:00** (owner's call,
+2026-10-18 — Xiaohongshu's permanent account warning named the 10-17 Saturday repeat
+as "仅对素材做少量修改就发布"; the owner kept the Saturday slot and dropped Friday 17:30).
+From the batch anchored 2026-10-25 on, Phase A writes it to
+`{saturday}/rednote/weekend-essentials/` as an ordinary post (no `repost_of`). **Refuse
+a `{friday}/rednote/weekend-essentials/` folder dated after 2026-10-18** and tell the
+user. The week of 2026-10-18 was generated the old way: publish
+`2026-10-24/rednote/weekend-essentials` (a repeat whose images resolve into
+`2026-10-23/`, see below) and do NOT publish `2026-10-23/rednote/weekend-essentials`.
+
 **A Saturday repeat's images live in the Friday folder.** Its `post.json` (with
 `repost_of`) lists `images` as `../../../{friday}/rednote/weekend-essentials/event-N.jpg`;
 resolve every entry against the post's own folder — `[post.cover, ...post.images]`
@@ -341,22 +351,19 @@ For one invocation:
 | `family` | Wed 08:00 |
 | `live-music` | Thu 08:00 |
 | `friday-night` | Fri 08:00 |
-| `weekend-essentials` | Fri 17:30 |
-| `weekend-essentials` (repeat) | **Sat 09:00** — from the `{saturday}/` folder |
+| `weekend-essentials` | **Sat 09:00** — from the `{saturday}/` folder (Fri 17:30 until 2026-10-18; Instagram still posts Fri 17:30 + its Sat repeat) |
 | `next-week` | Sun 17:30 |
 
-These mirror `workers/ig-publisher/src/slots.ts` (`THEME_SLOTS` + `REPEAT_SLOTS`) so
-both platforms surface at the same moment. The **Saturday repeat** (owner's call,
-2026-10-03) is the Friday weekend-essentials post published again from its own
-`{saturday}/rednote/weekend-essentials/` folder, with a new cover and caption and the
-same event slides — so it is a separate note with its own 笔记管理 card, and arming it
-never touches Friday's. A folder whose `post.json` still has `_repost_pending` is
-unfinished: refuse it like a missing `caption.md`. For this theme the weekday picks
-the slot — Friday → 17:30, Saturday → 09:00, anything else is the wrong folder. The publish date is the directory name, so
-`{date}/rednote/tech` schedules for that Tuesday 08:00. **Friday holds two notes**
-(2026-10-09): `{friday}/rednote/friday-night` at 08:00 and
-`{friday}/rednote/weekend-essentials` at 17:30 — same date, so take the time from
-the theme, never from the weekday, and arm them as two separate notes. **Sanity check the
+These mirror `workers/ig-publisher/src/slots.ts` (`THEME_SLOTS` + `REPEAT_SLOTS`), except
+weekend-essentials: Instagram posts it Friday 17:30 and repeats it Saturday 09:00;
+RedNote posts it once, at Instagram's repeat slot. A folder whose `post.json` still has
+`_repost_pending` is unfinished: refuse it like a missing `caption.md`. For this theme
+the weekday picks the slot — Saturday → 09:00; a Friday folder dated after 2026-10-18
+is refused (above); anything else is the wrong folder. The publish date is the directory name, so
+`{date}/rednote/tech` schedules for that Tuesday 08:00. **Friday holds one RedNote note** since 2026-10-18 —
+`{friday}/rednote/friday-night` at 08:00 (weekend-essentials moved to Saturday). Weeks
+before that held two (friday-night 08:00 + weekend-essentials 17:30); take the time
+from the theme, never from the weekday. **Sanity check the
 weekday against the theme before arming**: the directory name is the source of
 truth and a mismatch means the wrong folder was picked.
 

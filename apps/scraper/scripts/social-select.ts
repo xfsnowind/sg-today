@@ -14,7 +14,12 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { coverSignalsFor } from "../src/social/cover-signals.js";
 import { rankCoverTemplates } from "../src/social/ps/covers.js";
-import { narrowCandidates, clusterOf } from "../src/social/phase-a.js";
+import {
+  narrowCandidates,
+  clusterOf,
+  dropStartedBeforeSlot,
+  slotCutoff,
+} from "../src/social/phase-a.js";
 import { dateRangeOf, queryEvents, toSelectedEvent } from "../src/social/query.js";
 import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
 import { liveMusicPool } from "../src/social/live-music-io.js";
@@ -56,7 +61,14 @@ const { events: candidates } = await queryEvents(THEMES[themeKey], max * 3, audi
 const musicPool = theme === "live-music" ? await liveMusicPool(candidates) : candidates;
 // Full / sold-out / taken-down events never reach a slide; see src/social/availability.ts.
 // Family: NLB programmes whose audience lists no child tier are dropped.
-const pool = await availablePool(musicPool, console.log, { childAudience: theme === "family" });
+const available = await availablePool(musicPool, console.log, {
+  childAudience: theme === "family",
+});
+// RedNote weekend-essentials goes out Sat 09:00; see slotCutoff in phase-a.ts.
+const cutoff = slotCutoff(theme, platform, date);
+const { kept: pool, dropped: early } =
+  cutoff === null ? { kept: available, dropped: [] } : dropStartedBeforeSlot(available, cutoff);
+for (const e of early) console.log(`  · starts before the 09:00 slot, dropped: ${e.title}`);
 const picked = narrowCandidates(pool, max);
 // The range of what the post shows, not of the 3x candidate pool.
 const dateRange = dateRangeOf(picked);

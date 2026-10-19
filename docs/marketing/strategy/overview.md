@@ -205,9 +205,12 @@ Failure mode this rule prevents (real incident, 2026-05-23 post): cover title `�
 | Thursday | 12:00 PM | 演出现场 (Live Music — concerts / parties / festivals) |
 | Friday | 8:00 AM | 周五晚去哪 (Friday Night — what's on tonight, from 17:00) |
 | Friday | 11:00 AM | 周末活动攻略 (Weekend Guide) — **best performing slot** |
+| Saturday | 9:00 AM | 周末必看 (Weekend Essentials) — RedNote only, since 2026-10-18 (was Fri 17:30) |
 | Sunday | 6:00 PM | 下周值得期待 (Next Week Preview) |
 
-> There is no Saturday slot — Friday night's Weekend Guide already covers the weekend.
+> Saturday 09:00 is RedNote's weekend-essentials slot since 2026-10-18 (owner's call,
+> after Xiaohongshu's permanent account warning named the Saturday repeat of the Friday
+> post). It is the theme's only RedNote post; Instagram keeps Fri 17:30 + a Sat repeat.
 
 > **`tech` ships shorter than the other themes on purpose.** It is the only theme
 > filtered to a single narrow category, and the measured pool runs ~5–14 usable

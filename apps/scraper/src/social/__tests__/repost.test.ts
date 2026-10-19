@@ -11,19 +11,29 @@ import {
 import { BATCH_THEMES } from "../types.js";
 
 // Owner's call 2026-10-03: the Friday weekend-essentials post repeats on
-// Saturday 09:00 SGT on Instagram and RedNote, as its own post from the Saturday
-// publish-date folder — same event slides, new cover, new caption.
+// Saturday 09:00 SGT, as its own post from the Saturday publish-date folder —
+// same event slides, new cover, new caption.
+//
+// Owner's call 2026-10-18: RedNote dropped. Xiaohongshu issued a permanent
+// account warning (账号审核详情, 2026-10-18) naming the 10-17 repeat among
+// others: "仅对素材做少量修改就发布…核心内容并未改变" — 17/17 of its event
+// images were Friday's. RedNote now posts weekend-essentials once, on the
+// Saturday (phase-a.ts PLATFORM_DAY_OFFSET). Instagram keeps the repeat.
 describe("REPOSTS", () => {
-  it("repeats weekend-essentials the next day at 09:00 on IG and RedNote", () => {
+  it("repeats weekend-essentials the next day at 09:00 on Instagram only", () => {
     expect(REPOSTS).toEqual([
       {
         theme: "weekend-essentials",
         dayOffset: 1,
         hour: 9,
         minute: 0,
-        platforms: ["rednote", "instagram"],
+        platforms: ["instagram"],
       },
     ]);
+  });
+
+  it("never repeats a post on RedNote", () => {
+    for (const r of REPOSTS) expect(r.platforms).not.toContain("rednote");
   });
 
   it("only repeats batch themes", () => {

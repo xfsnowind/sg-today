@@ -166,7 +166,8 @@ Tokens to mint them.
 
 ### Repeat posts reference their source date
 
-The Saturday repeat of weekend-essentials (`{saturday}/{rednote|instagram}/weekend-essentials/`,
+The Saturday repeat of weekend-essentials (`{saturday}/instagram/weekend-essentials/` —
+Instagram only since 2026-10-18; older weeks also have a `rednote/` one,
 `post.json` carries `repost_of`) does NOT hold its event images: its `post.json`
 `images` point into the Friday post's folder (`../../../{friday}/…`). So:
 

@@ -9,6 +9,8 @@ import {
   clusterOf,
   isSunday,
   decodeTitleEntities,
+  slotCutoff,
+  dropStartedBeforeSlot,
 } from "../phase-a.js";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -141,6 +143,62 @@ describe("computePublishDates", () => {
     const d = computePublishDates("2026-06-28");
     expect(d["next-week"]).toBe("2026-06-28");
     expect(d["weekend-essentials"]).toBe("2026-07-03");
+  });
+});
+
+// Owner's call 2026-10-18: after Xiaohongshu's permanent account warning
+// named the Saturday repeat ("仅对素材做少量修改就发布"), RedNote stopped posting
+// weekend-essentials twice. It now goes out ONCE, on Saturday 09:00, as its own
+// post; Friday 17:30 is Instagram's. Instagram keeps Friday + its Saturday repeat.
+describe("computePublishDates — per platform", () => {
+  it("RedNote's weekend-essentials publishes on the Saturday", () => {
+    expect(computePublishDates("2026-10-25", "rednote")["weekend-essentials"]).toBe("2026-10-31");
+  });
+  it("every other RedNote theme keeps its day; friday-night stays Friday", () => {
+    const rn = computePublishDates("2026-10-25", "rednote");
+    const base = computePublishDates("2026-10-25");
+    for (const t of Object.keys(base).filter((t) => t !== "weekend-essentials")) {
+      expect(rn[t]).toBe(base[t]);
+    }
+    expect(rn["friday-night"]).toBe("2026-10-30");
+  });
+  it("Instagram (and no platform) keep weekend-essentials on the Friday", () => {
+    expect(computePublishDates("2026-10-25", "instagram")["weekend-essentials"]).toBe("2026-10-30");
+    expect(computePublishDates("2026-10-25")["weekend-essentials"]).toBe("2026-10-30");
+  });
+});
+
+describe("slotCutoff / dropStartedBeforeSlot", () => {
+  it("is 09:00 SGT for RedNote weekend-essentials on a Saturday, and null otherwise", () => {
+    expect(new Date(slotCutoff("weekend-essentials", "rednote", "2026-10-31")!).toISOString()).toBe(
+      "2026-10-31T01:00:00.000Z",
+    );
+    expect(slotCutoff("weekend-essentials", "instagram", "2026-10-31")).toBeNull();
+    expect(slotCutoff("weekend-essentials", "rednote", "2026-10-30")).toBeNull();
+    expect(slotCutoff("family", "rednote", "2026-10-31")).toBeNull();
+  });
+
+  // The weekend window opens at Saturday 00:00, but the post appears at 09:00:
+  // a 07:30 guided walk has started by the time anyone reads it. A date-only
+  // listing stored at exactly midnight is an all-day event and stays.
+  it("drops events timed between midnight and the slot, keeps all-day and later ones", () => {
+    const cutoff = slotCutoff("weekend-essentials", "rednote", "2026-10-31")!;
+    const ev = (title: string, start_time: string) => ({ title, start_time });
+    const { kept, dropped } = dropStartedBeforeSlot(
+      [
+        ev("all-day exhibition", "2026-10-31T00:00:00+08:00"),
+        ev("07:30 walk", "2026-10-31T07:30:00+08:00"),
+        ev("09:00 talk", "2026-10-31T09:00:00+08:00"),
+        ev("Sunday 08:00 run", "2026-11-01T08:00:00+08:00"),
+      ],
+      cutoff,
+    );
+    expect(kept.map((e) => e.title)).toEqual([
+      "all-day exhibition",
+      "09:00 talk",
+      "Sunday 08:00 run",
+    ]);
+    expect(dropped.map((e) => e.title)).toEqual(["07:30 walk"]);
   });
 });
 

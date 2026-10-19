@@ -33,11 +33,15 @@ Source of truth: `THEMES` in `apps/scraper/src/social/types.ts`. Free is a soft 
 never a filter or a quota — ship whatever the ranking produces, and never headline
 a price claim (免费 / 0元) the carousel does not deliver.
 
-**Saturday repeat.** weekend-essentials also goes out again on **Saturday 09:00 SGT**
-(RedNote + Instagram, owner's call 2026-10-03) from its own `{saturday}/` folder — same
-event slides, new cover and caption. `/sg-today-weekly-batch` Phase E does it; for a
-single-theme run, follow that Phase E after this post passes audit
-(`pnpm social:repost -- --date {friday} --theme weekend-essentials`).
+**weekend-essentials publishes on Saturday 09:00 on RedNote, once** (owner's call,
+2026-10-18). Xiaohongshu's permanent account warning of 2026-10-18 named the 10-17
+Saturday repeat — "仅对素材做少量修改就发布…核心内容并未改变" (17/17 of its event images
+were Friday's). The owner kept the Saturday slot and dropped Friday 17:30, so the
+publish date is the Saturday (`computePublishDates(anchor, "rednote")`); a 09:00 post
+has "today" = Saturday, so write the caption for the reader waking up to it, and
+`social:select` drops events timed between 00:00 and 09:00 that day (`slotCutoff`).
+There is no RedNote repeat (`REPOSTS` pins it out). Never re-post a RedNote note with
+a new cover over the same slides.
 
 **Counts:** `eventTarget(theme, "rednote")` = 17 (tech 6, friday-night 12) — 17 events
 + cover = 18 images, Xiaohongshu's per-note cap. `eventFloor` = 12 (tech 6,

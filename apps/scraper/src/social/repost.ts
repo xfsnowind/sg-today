@@ -2,7 +2,7 @@
  * Repeat posts: a batch theme that goes out a SECOND time, as its own post.
  *
  * Owner's call 2026-10-03: the Friday weekend-essentials post repeats on
- * Saturday 09:00 SGT on Instagram and RedNote. The repeat lives in its own
+ * Saturday 09:00 SGT — on Instagram only since 2026-10-18 (see REPOSTS). The repeat lives in its own
  * publish-date folder (`{saturday}/{platform}/weekend-essentials/`) so every
  * downstream tool — lints, R2 sync, `social:reel`, the IG queue id
  * `{date}/{theme}`, the RedNote publish skill — works on it unchanged.
@@ -42,7 +42,14 @@ export const REPOSTS: Repost[] = [
     dayOffset: 1,
     hour: 9,
     minute: 0,
-    platforms: ["rednote", "instagram"],
+    // RedNote dropped 2026-10-18 (owner's call): Xiaohongshu's permanent account
+    // warning named the 10-17 repeat — "仅对素材做少量修改就发布…核心内容并未改变".
+    // A new cover + caption over Friday's 17 event images is exactly that. The
+    // owner kept RedNote's Saturday slot instead of its Friday one: RedNote
+    // weekend-essentials now publishes ONCE, Sat 09:00, as an ordinary post
+    // (PLATFORM_DAY_OFFSET in phase-a.ts) — so there is nothing to repeat.
+    // Never add "rednote" back here; repost.test.ts pins it out.
+    platforms: ["instagram"],
   },
 ];
 

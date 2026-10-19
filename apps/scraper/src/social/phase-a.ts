@@ -105,11 +105,64 @@ export function resolveBatchAnchor(
   );
 }
 
-/** Each cadence theme's own publish date, derived from the Sunday anchor. */
-export function computePublishDates(anchorSunday: string): Record<string, string> {
+/**
+ * Per-platform exceptions to THEME_DAY_OFFSET.
+ *
+ * RedNote weekend-essentials → Saturday 09:00 (owner's call, 2026-10-18).
+ * Xiaohongshu's permanent account warning named the Saturday repeat — a new
+ * cover over Friday's 17 event slides, "仅对素材做少量修改就发布". The owner kept
+ * the Saturday slot and dropped the Friday 17:30 one, so RedNote posts the
+ * theme ONCE, as its own post; REPOSTS keeps rednote out. Instagram is
+ * unchanged: Friday 17:30 plus its Saturday repeat.
+ */
+const PLATFORM_DAY_OFFSET: Partial<Record<Platform, Partial<Record<ThemeKey, number>>>> = {
+  rednote: { "weekend-essentials": 6 },
+};
+
+/**
+ * Each cadence theme's own publish date, derived from the Sunday anchor. Pass
+ * the platform — RedNote's weekend-essentials is a day later (PLATFORM_DAY_OFFSET).
+ */
+export function computePublishDates(
+  anchorSunday: string,
+  platform?: Platform,
+): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const theme of BATCH_THEMES) out[theme] = addDays(anchorSunday, THEME_DAY_OFFSET[theme]);
+  const extra = platform ? (PLATFORM_DAY_OFFSET[platform] ?? {}) : {};
+  for (const theme of BATCH_THEMES)
+    out[theme] = addDays(anchorSunday, extra[theme] ?? THEME_DAY_OFFSET[theme]);
   return out;
+}
+
+/**
+ * Epoch ms before which an event on the publish day has already started when
+ * the post appears — only where the date window opens well before the slot:
+ * RedNote weekend-essentials on a Saturday (window from 00:00, post at 09:00).
+ * Every other theme returns null.
+ */
+export function slotCutoff(theme: string, platform: Platform, releaseDate: string): number | null {
+  if (platform !== "rednote" || theme !== "weekend-essentials" || weekdayOf(releaseDate) !== 6)
+    return null;
+  return Date.parse(`${releaseDate}T09:00:00+08:00`);
+}
+
+/**
+ * Drop events timed after midnight but before `cutoff` on the cutoff's day.
+ * A start exactly at SGT midnight is a date-only (all-day) listing and stays.
+ * Runs on the candidate pool, BEFORE narrowCandidates, so the slots backfill.
+ */
+export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
+  events: T[],
+  cutoff: number,
+): { kept: T[]; dropped: T[] } {
+  const midnight = cutoff - 9 * 3_600_000;
+  const kept: T[] = [];
+  const dropped: T[] = [];
+  for (const e of events) {
+    const t = e.start_time ? Date.parse(e.start_time) : NaN;
+    (Number.isFinite(t) && t > midnight && t < cutoff ? dropped : kept).push(e);
+  }
+  return { kept, dropped };
 }
 
 /**
