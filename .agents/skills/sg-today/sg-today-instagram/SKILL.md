@@ -55,7 +55,10 @@ As in `/sg-today-rednote` Steps 1–2 (`/tmp/instagram-{theme}.json`, `_persist.
 
 ### Step 3 — Choose templates and order
 
-`selection.json` per `direct-design.md` §1–2. The frames are 9:16 — the whole frame
+`selection.json` per `direct-design.md` §1–2 — templates from `_persist.json`
+`variety.template_pool`, each at most once, and the plan's cover (rotated across the
+feed; `social:variety-lint` fails a cover the adjacent day has). Open the caption with
+the plan's `hook_style` and record it in `post.json`. The frames are 9:16 — the whole frame
 must be FILLED (`social:image-lint` fails a flat band ≥ 320px), so a landscape poster
 needs a composition that gives the rest of the height real content, not a colour pad.
 
@@ -127,7 +130,8 @@ As in `/sg-today-rednote` Step 6, with `platform: "instagram"`,
 
 ### Step 8 — Gates, independent audit, modify
 
-`social:caption-lint -- {date}` and `social:image-lint -- {date}` (canvas, dead band,
+`social:caption-lint -- {date}`, `social:variety-lint -- {date}` and
+`social:image-lint -- {date}` (canvas, dead band,
 reel size + aac, counts), then one **`sg-today-slide-auditor`** over `reel/*.jpg` and
 the three captions; route MUST-FIX per `direct-design.md` §6, re-render with `--only`,
 **re-run `social:reel`** after any frame changes, re-audit what changed, until PASS.

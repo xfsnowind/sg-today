@@ -29,6 +29,7 @@
     "social:reel": "tsx scripts/social-reel.ts",
     "social:caption-lint": "tsx scripts/social-caption-lint.ts",
     "social:image-lint": "tsx scripts/social-image-lint.ts",
+    "social:variety-lint": "tsx scripts/social-variety-lint.ts",
     "social:check-combos": "tsx src/social/legacy/scripts/social-check-combos.ts",
     "social:render-ps": "tsx src/social/legacy/scripts/social-render-ps.ts",
     "social:render-html": "tsx scripts/social-render-html.ts",

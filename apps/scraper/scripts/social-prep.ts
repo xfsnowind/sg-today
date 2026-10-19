@@ -43,6 +43,8 @@ const src = JSON.parse(readFileSync(from, "utf8")) as {
   dateRange: string;
   releaseDate: string;
   cover_template?: string;
+  /** Phase A's cross-post rotation plan (src/social/variety.ts); absent on older /tmp files. */
+  variety?: unknown;
 };
 if (src.releaseDate !== date) {
   console.error(
@@ -103,6 +105,8 @@ writeFileSync(
       releaseDate: date,
       dateRange: src.dateRange,
       cover_template: src.cover_template ?? null,
+      // social:variety-lint checks the finished post against this plan.
+      variety: src.variety ?? null,
       events,
     },
     null,

@@ -14,6 +14,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { coverSignalsFor } from "../src/social/cover-signals.js";
 import { rankCoverTemplates } from "../src/social/ps/covers.js";
+import { VARIETY_WINDOW_DAYS, planVariety } from "../src/social/variety.js";
+import { loadPostRecords } from "../src/social/variety-io.js";
 import {
   narrowCandidates,
   clusterOf,
@@ -94,14 +96,32 @@ const events = picked.map((e) => {
   };
 });
 if (process.argv.includes("--dry-run")) process.exit(picked.length < floor ? 1 : 0);
-const coverTemplate = rankCoverTemplates(coverSignalsFor(picked, theme))[0];
+// Same cross-post rotation as Phase A (src/social/variety.ts).
+const variety = planVariety({
+  date,
+  platform,
+  theme,
+  eventCount: picked.length,
+  coverRanked: rankCoverTemplates(coverSignalsFor(picked, theme)),
+  history: loadPostRecords(join("output", "social"), platform, date, VARIETY_WINDOW_DAYS),
+});
+const coverTemplate = variety.cover_template;
 
 const tmpPath = `/tmp/${platform}-${theme}.json`;
 writeFileSync(
   tmpPath,
-  JSON.stringify({ events, dateRange, releaseDate: date, cover_template: coverTemplate }, null, 2),
+  JSON.stringify(
+    { events, dateRange, releaseDate: date, cover_template: coverTemplate, variety },
+    null,
+    2,
+  ),
 );
 console.log(`✓ ${tmpPath} (cover ${coverTemplate})`);
+console.log(
+  `  variety: pool ${variety.template_pool.join(" ")}` +
+    (variety.title_style ? `; title ${variety.title_style}, body ${variety.body_style}` : "") +
+    `; hook ${variety.hook_style}`,
+);
 
 const outDir = join("output", "social", date, platform, theme);
 mkdirSync(outDir, { recursive: true });
@@ -115,6 +135,8 @@ if (!existsSync(postPath)) {
         theme,
         generated_at: new Date().toISOString(),
         date_range: dateRange,
+        cover_template: coverTemplate,
+        variety,
         _placeholder: true,
         events: events.map((e) => ({ source_url: e.source_url, title: e.title })),
       },

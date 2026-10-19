@@ -1,6 +1,6 @@
 ---
 name: sg-today-weekly-batch
-description: Batch-generate SG Today social posts for the upcoming week — seven cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → friday-night Fri 08:00 → weekend-essentials Fri 17:30, on RedNote Sat 09:00) × three platforms (Xiaohongshu carousel, Instagram reel, Facebook captions reusing the reel), plus a Saturday 09:00 repeat of weekend-essentials on Instagram only (new cover + caption, same event slides; RedNote dropped 2026-10-18). Phase A selects all 14 RN/IG posts serially (cross-post dedup), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C writes the Facebook captions, Phase D runs the lints and one independent Sonnet auditor per post, looping fixes back to the designer until every post passes, and Phase E scaffolds and designs the Saturday repeat. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all seven themes", "rednote + IG + FB". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
+description: Batch-generate SG Today social posts for the upcoming week — seven cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → friday-night Fri 08:00 → weekend-essentials Fri 17:30, on RedNote Sat 09:00) × three platforms (Xiaohongshu carousel, Instagram reel, Facebook captions reusing the reel), plus a Saturday 09:00 repeat of weekend-essentials on Instagram only (new cover + caption, same event slides; RedNote dropped 2026-10-18). Phase A selects all 14 RN/IG posts serially (cross-post dedup) and assigns each a variety plan (cover, slide-template pool, RN title/body/hook styles), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C writes the Facebook captions, Phase D runs the lints and one independent Sonnet auditor per post, looping fixes back to the designer until every post passes, and Phase E scaffolds and designs the Saturday repeat. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all seven themes", "rednote + IG + FB". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
 model: claude-opus-5-5
 effort: medium
 ---
@@ -69,7 +69,17 @@ whose `primary_genre` is not music, and stand-up (`live-music.ts`) — surface e
 unreadable, kept`. Every theme then drops full / sold-out / taken-down / cancelled / online events from
 the source page (`availability.ts`; family also drops NLB programmes whose audience has no child tier) — surface every `⚠ availability unreadable, kept`. Each post's `dateRange` is computed from its picks (`dateRangeOf`).
 Surface every `⚠ UNDER FLOOR`; never pad. Read the `cover:` lines — if a proxy is
-plainly wrong, edit `cover_template` in that `/tmp` file and say why.
+plainly wrong, edit `cover_template` (and `variety.cover_template`) in that `/tmp` file
+to another cover the adjacent days and the theme's last edition do not have, and say why.
+
+**Variety plan.** Each job also prints a `variety:` line and writes `variety` into the
+`/tmp` file and the placeholder `post.json` (`planVariety`, `src/social/variety.ts`):
+the cover, a slide-template pool (event count + 5, least-recently-used across the
+platform's posts within ±14 days, so the 30 thumbnails rotate), and on RedNote a
+`title_style`, `body_style` and `hook_style`. The next job reads the placeholders off
+disk and rotates away from them — one more reason Phase A is serial. Why: Xiaohongshu's
+permanent warning of 2026-10-18, "封面、标题、正文都像套用同一模板"; parallel designers
+cannot see each other and converged on one set.
 
 Then prep all fourteen (cheap, main thread):
 
@@ -102,18 +112,24 @@ _persist.json is AUTHORITATIVE (Phase A + prep done): design EVERY event in it; 
 not re-query, re-rank, add or drop events. {prep ✗ lines, if any}
 Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
 
-1. selection.json — one template per event + cover (starting from cover_template
-   {cover_template}), carousel order chronological.
+1. selection.json — one template per event FROM _persist.json variety.template_pool,
+   each at most once (a template outside it needs an "off_pool" reason) + cover
+   {cover_template} (the variety plan's — rotated; do not swap it for one an adjacent
+   day has), carousel order chronological.
 2. Slides — {rednote: slides/cover.html + slides/event-{n}.html, 1080×1440, Chinese |
    instagram: slides/00-cover.html + slides/NN.html by play position, 1080×1920,
    English}. Kicker: {kicker}. Render with
    `pnpm --filter @sg-today/scraper social:render-html -- <post dir>`; fix every error;
    read back every slide; iterate; finish with one full render (no --only).
-      Headline: {rednoteTitleHint|instagramTitleHint} + count — never reframe from the picks.
+      Headline: keeps {rednoteTitleHint|instagramTitleHint} — never reframe from the picks;
+   {rednote: its structure is variety.title_style ({title_style}), not always "｜N场"}.
 3. {instagram only: `pnpm --filter @sg-today/scraper social:reel -- --date {publish_date}
    --platform instagram --theme {theme}`; an AUDIO MISSING exit is a failure.}
-4. caption.md — {rednote: /sg-today-rednote Step 5 | instagram: /sg-today-instagram
-   Step 6, Instagram section ONLY — Phase C writes Facebook}.
+4. caption.md — {rednote: /sg-today-rednote Step 5, written from the variety plan:
+   title_style {title_style}, body_style {body_style}, hook_style {hook_style}; no
+   排好 / 收藏起来照着走; tags ≤ 6 shared with the neighbouring days' posts |
+   instagram: /sg-today-instagram Step 6, Instagram section ONLY — Phase C writes
+   Facebook; hook_style {hook_style}}.
    Theme voice: {tech: practitioners, concrete about what you build or learn; a
    6-slide post is correct | live-music: going-out audience, lead with who plays and
    the room, price is a feature | friday-night: after-work audience planning tonight
@@ -122,7 +138,7 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
    target, not a short one | otherwise: the platform persona}.
 5. post.json — overwrite the placeholder (/sg-today-rednote Step 6 /
    /sg-today-instagram Step 7); images[] chronological; source_url on every event,
-   `template` per event.
+   `template` per event; hook_style{rednote: , title_style, body_style} as written.
 Return ≤ 250 words: per slide template + one line, _facts.json rows, caption title +
 tags, anything unresolved.
 ```
@@ -141,10 +157,12 @@ Per publish date (Sun … Fri):
 ```bash
 pnpm social:caption-lint -- {publish_date}
 pnpm social:image-lint   -- {publish_date}
+pnpm social:variety-lint -- {publish_date}
 ```
 
 Fix what they name first (canvas, dead bands, reel size + aac, counts vs `post.json`,
-`source_url`, floors, caption lengths are computable — no auditor should spend a look
+`source_url`, floors, caption lengths, template-pool / cover / title-shape /
+burned-phrase / tag-overlap repeats are computable — no auditor should spend a look
 on them). Then one **`sg-today-slide-auditor`** per RN/IG post, all in one message.
 The agent definition pins **`claude-sonnet-5-5` at effort `medium`** — the owner's
 choice (2026-10-01): a side-by-side run on 2026-10-01 live-music found Sonnet audits
@@ -224,6 +242,7 @@ Saturday, and renumber NN / TOTAL: …}.
 Contract: .agents/skills/sg-today/_shared/direct-design.md.
 It must read as a NEW post, not a copy of Friday's ({friday} folder):
 1. Cover — a different cover template from Friday's ({friday cover_template}) and
+   from every other Instagram post 1 day either side (social:variety-lint fails it), and
    different hero photos; a Saturday-morning angle (today / this weekend, never
    "Friday" or "tonight"). Kicker 周末精选 / Weekend Picks. Photos come from the
    Friday folder: `<img src="../../../../{friday}/{platform}/weekend-essentials/raw/event-N.jpg">`
@@ -243,8 +262,8 @@ It must read as a NEW post, not a copy of Friday's ({friday} folder):
 Return ≤ 150 words: cover template + one line, caption title + tags, anything unresolved.
 ```
 
-Then gate and audit it like any post: `social:caption-lint` + `social:image-lint` for
-`{saturday}`, and one `sg-today-slide-auditor`. Brief the auditor that
+Then gate and audit it like any post: `social:caption-lint` + `social:image-lint` +
+`social:variety-lint` for `{saturday}`, and one `sg-today-slide-auditor`. Brief the auditor that
 the event slides already passed on Friday and are the Friday files themselves (post.json
 `images` reference them), so it judges the **cover, the caption and the reel's first
 seconds** — and that the post reads as new against `{friday}`'s
@@ -267,6 +286,8 @@ passed audit (add them to `VENUE_ZH` with a test); then next steps for the user 
 `/sg-today-social-sync` (R2 push, required before IG scheduling — include the Saturday
 date), watch the reels, then `/sg-today-ig-schedule` (eight slots — Friday 08:00 and
 Saturday 09:00 included) and `/sg-today-social-publish {date} {theme}` per post (no Saturday RedNote post).
+Also report each post's variety plan as used: cover, how many of the 30 slide
+templates the week used, and the RN title / body styles.
 
 ## Does not
 

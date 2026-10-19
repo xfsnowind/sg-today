@@ -249,6 +249,13 @@ export interface PostOutput {
   cover?: string;
   /** Cover template the signal-driven selector assigned, e.g. `C07-swiss-color-block`. */
   cover_template?: string;
+  /**
+   * RedNote: the title / body structure the caption actually used — a
+   * `TITLE_STYLES` / `BODY_STYLES` key from `variety.ts`, normally the Phase A
+   * plan's. `social:variety-lint` reads them.
+   */
+  title_style?: string;
+  body_style?: string;
   events: Array<{
     title: string;
     venue: string;

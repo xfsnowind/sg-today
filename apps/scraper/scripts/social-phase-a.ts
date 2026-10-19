@@ -21,7 +21,9 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { coverSignalsFor } from "../src/social/cover-signals.js";
-import { assignCoverTemplates, rankCoverTemplates } from "../src/social/ps/covers.js";
+import { rankCoverTemplates } from "../src/social/ps/covers.js";
+import { VARIETY_WINDOW_DAYS, planVariety } from "../src/social/variety.js";
+import { loadPostRecords } from "../src/social/variety-io.js";
 import { join } from "node:path";
 import {
   buildJobs,
@@ -144,10 +146,6 @@ async function main() {
 
   const short: string[] = [];
   const underTarget: string[] = [];
-  // Cover template per theme, de-collided in feed order per platform: jobs run
-  // platform-outer, theme-inner in cadence order, so the previous job on the
-  // same platform is the previous day in that feed.
-  let lastCover: { platform: string; template: string } | null = null;
 
   for (const job of jobs) {
     const pub = pubOf(job.platform, job.theme);
@@ -232,26 +230,44 @@ async function main() {
       };
     });
 
-    // The cover template: the catalog's signal-driven selector on proxies of the
-    // signals (src/social/cover-signals.ts), then the feed-order de-collision.
-    // A run-level decision, made here where the whole week is visible — the
-    // parallel Phase B renderers cannot see each other and converged on one.
+    // The variety plan (src/social/variety.ts): cover, slide-template pool and
+    // (RN) title / body / hook styles, rotated least-recently-used against the
+    // platform's posts within ±14 days on disk — including the placeholders
+    // this run already wrote, which is why the jobs stay serial. A run-level
+    // decision, made here where the whole fortnight is visible: the parallel
+    // Phase B designers cannot see each other and converged on one template
+    // set, which is what Xiaohongshu's 2026-10-18 warning named.
+    // The cover candidates are the catalog's signal-driven ranking on proxies
+    // of the signals (src/social/cover-signals.ts).
     const signals = coverSignalsFor(picked, job.theme);
     const ranked = rankCoverTemplates(signals);
-    const prev = lastCover?.platform === job.platform ? lastCover.template : undefined;
-    const coverTemplate = assignCoverTemplates([[prev ?? ""], ranked])[1];
-    lastCover = { platform: job.platform, template: coverTemplate };
+    const variety = planVariety({
+      date: pub,
+      platform: job.platform,
+      theme: job.theme,
+      eventCount: picked.length,
+      coverRanked: ranked,
+      history: loadPostRecords("./output/social", job.platform, pub, VARIETY_WINDOW_DAYS),
+    });
+    const coverTemplate = variety.cover_template;
     console.log(
       `  cover: ${coverTemplate}  (distinct ${signals.nDistinct}, similar ${signals.nSimilar}, hero ${signals.hasMarqueeHero ? "marquee" : "no"}, ` +
         `${signals.lowPhotoAppeal ? "low" : "ok"} photo appeal, ${signals.countHeadline ? "count" : "no count"} headline` +
-        `${prev !== undefined && ranked[0] !== coverTemplate ? `; ${ranked[0]} bumped — ${prev} is the previous day` : ""})`,
+        `${ranked[0] !== coverTemplate ? `; ${ranked[0]} rotated out — used nearby` : ""})`,
+    );
+    console.log(
+      `  variety: pool ${variety.template_pool.join(" ")}` +
+        (variety.title_style
+          ? `\n           title ${variety.title_style}, body ${variety.body_style}`
+          : "") +
+        `, hook ${variety.hook_style}`,
     );
 
     const tmpPath = `/tmp/${job.platform}-${job.theme}.json`;
     writeFileSync(
       tmpPath,
       JSON.stringify(
-        { events, dateRange, releaseDate: pub, cover_template: coverTemplate },
+        { events, dateRange, releaseDate: pub, cover_template: coverTemplate, variety },
         null,
         2,
       ),
@@ -289,6 +305,8 @@ async function main() {
           generated_at: new Date().toISOString(),
           date_range: dateRange,
           cover_template: coverTemplate,
+          // Read back by loadPostRecords: the next job rotates away from this plan.
+          variety,
           _placeholder: true,
           _note: "Phase A — the Phase B sub-agent overwrites this with slide metadata",
           events: events.map((e) => ({

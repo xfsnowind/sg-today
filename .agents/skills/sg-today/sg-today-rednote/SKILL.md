@@ -78,7 +78,10 @@ drops full / sold-out / taken-down events (`src/social/availability.ts`); report
 `⚠ availability unreadable, kept` line.
 `dateRange` is computed from the picks (`dateRangeOf`), not the candidate pool.
 Writes `/tmp/rednote-{theme}.json` and a placeholder `post.json` (the cross-post
-dedup key). `⚠ UNDER FLOOR` → tell the user; never pad.
+dedup key), both carrying the **variety plan** (`src/social/variety.ts`): the cover,
+the slide-template pool, and the `title_style` / `body_style` / `hook_style` this post
+uses — rotated least-recently-used against the platform's posts within ±14 days.
+`⚠ UNDER FLOOR` → tell the user; never pad.
 
 ### Step 2 — Prep
 
@@ -96,8 +99,9 @@ written — expected; handle each `✗` and carry on.
 
 Look at the photos (one `montage` contact sheet of `raw/` is cheaper than 17 reads)
 and the template sheets, then write `selection.json` per `direct-design.md` §1:
-one template per event with a reason, the cover template, and the carousel order —
-chronological (§2).
+one template per event **from `_persist.json` `variety.template_pool`, each at most
+once** (`off_pool` reason otherwise), the cover template, and the carousel order —
+chronological (§2). Pass each chunk's designer the templates still free in the pool.
 
 ### Step 4 — Design and render the slides
 
@@ -120,19 +124,43 @@ pnpm social:render-html -- output/social/{date}/rednote/{theme}     # all slides
 
 Budgets are hard, write TO them (`../_shared/caption-limits.md`; `social:caption-lint`
 is the backstop): `## 标题` first line **≤ 20 chars**; `## 正文` **600–800 chars**
-including the tag line; **≤ 10 tags, never `#SGToday`**. The title is the theme's
-`rednoteTitleHint` (`THEMES`) plus count / date — never a frame drawn from the picks
+including the tag line; **≤ 10 tags, never `#SGToday`**. The title keeps the theme's
+`rednoteTitleHint` (`THEMES`) — never a frame drawn from the picks
 (`direct-design.md` §3).
 
-- Plain text only (no markdown in the body); `1️⃣ 2️⃣ …` numbered list in carousel
-  order, one line per event ≈ 30 chars at 17 events (`周六14:00` compact times; keep
-  the venue — on RN it is often the hook; drop bilingual title duplication).
-- Hook style rotates (question / exclamation / data / suspense); a personal tip; a
-  CTA to 收藏 with `sgtoday.sg`; one blank line, then the tag line.
-- Tag pool: `#新加坡 #新加坡生活 #新加坡旅游 #新加坡攻略 #新加坡活动 #新加坡周末
-  #新加坡展览 #新加坡演唱会 #免费活动 #新加坡免费 #薅羊毛新加坡 #省钱攻略 #新加坡亲子
-  #新加坡遛娃 #亲子活动 #新加坡带娃 #周末去哪玩 #新加坡探店 #新加坡打卡 #小众景点
-  #新加坡周末好去处 #今天做什么 #下雨天去哪`.
+**Variety is a gate** (`social:variety-lint`, `src/social/variety.ts`) — Xiaohongshu's
+2026-10-18 warning was "封面、标题、正文都像套用同一模板". Every RN title that week
+was `{主题词}｜N场`, 32/69 bodies said 按时间排好👇 over a 1️⃣ list, and the tags were
+one fixed set. Write each caption from the plan in `_persist.json` `variety`:
+
+- **Title — `title_style`** (`TITLE_STYLES`): count-lead `17场周末必看，今天就出门` ·
+  question `周末去哪？周末必看这些` · headliner `BIGBANG开唱｜周末必看` · angle
+  `周末必看：11场免费` · date-lead `10/24-25周末必看好去处` · hint-bar `周末必看｜17场`.
+  The count need not be in the title. The lint fails a title whose shape repeats a
+  post 2 days either side, or that drops the theme words.
+- **Body — `body_style`** (`BODY_STYLES`), always in carousel order: by-day
+  (【周六】【周日】 headers, `· 14:00 活动 · 地点`) · by-period (上午 / 下午 / 晚上,
+  `▪️`) · highlights-first (2–3 short paragraphs on the best 3, then `· 时间 活动` for
+  all) · timeline (`周六 09:00｜活动 · 地点`) · numbered (`1️⃣ 2️⃣ …`). Only `numbered`
+  uses keycap emoji, and the lint checks the body matches the style. One line per
+  event ≈ 30 chars at 17 events; keep the venue — on RN it is often the hook; drop
+  bilingual title duplication. Plain text only (no markdown).
+- **Hook — `hook_style`** (`HOOK_STYLES`: scene / data / suspense / exclamation /
+  question), then a personal tip only this week's events could give.
+- **Burned phrases fail the lint:** `排好` in any form (按时间排好 / 帮你排好 / 一周排好),
+  `收藏起来照着走`, `先别刷手机`, `挑一个就出门`. The opening clause and the closing
+  line must not repeat any RN post within 7 days — reword the 收藏 CTA every time
+  (keep `sgtoday.sg`).
+- **Tags** — ≤ 6 shared with any RN post 2 days either side. Pick from the theme's own
+  group first, then the general ones. General: `#新加坡 #狮城 #新加坡生活 #新加坡旅游
+  #新加坡攻略 #新加坡活动 #新加坡本周 #新加坡周末 #周末去哪玩 #新加坡周末好去处
+  #今天做什么 #下雨天去哪 #新加坡打卡 #小众景点 #新加坡探店 #新加坡留学生
+  #新加坡新移民`. Free: `#免费活动 #新加坡免费 #薅羊毛新加坡 #省钱攻略`. Family:
+  `#新加坡亲子 #新加坡遛娃 #亲子活动 #新加坡带娃 #新加坡陪读 #新加坡图书馆`. Music
+  / shows: `#新加坡演唱会 #新加坡音乐 #新加坡livehouse #新加坡音乐会 #新加坡脱口秀
+  #新加坡话剧`. Tech: `#新加坡科技 #新加坡AI #新加坡程序员 #新加坡创业
+  #新加坡工作坊`. Night: `#新加坡夜生活 #新加坡下班去哪 #新加坡周五 #新加坡酒吧`.
+  Culture: `#新加坡展览 #新加坡博物馆 #新加坡艺术 #新加坡植物园`.
 - Every fact in the caption follows the same sourcing as the slides.
 
 Heading contract (the publish skill parses it): exactly `## 标题` and `## 正文`.
@@ -143,6 +171,8 @@ not from here.
 
 `PostOutput` in `src/social/types.ts`: `platform`, `theme`, `generated_at`,
 `date_range` (= `_persist.json` `dateRange`), `title`, `text`, `tags`, `hook_style`,
+`title_style`, `body_style` (the styles the caption actually used — normally the
+plan's; `social:variety-lint` reads them),
 `highlight_event`, `cover: "cover.jpg"`, `images` (event slides in chronological
 carousel order — the publish skill uploads `[cover, ...images]`), `events[]` in the same order,
 each with **`source_url` (mandatory — the dedup key)**, `title`, `image_file`,
@@ -153,6 +183,7 @@ each with **`source_url` (mandatory — the dedup key)**, `title`, `image_file`,
 ```bash
 pnpm social:caption-lint -- {date}
 pnpm social:image-lint   -- {date}
+pnpm social:variety-lint -- {date}
 ```
 
 Fix what they name. Then dispatch one **`sg-today-slide-auditor`** for the post

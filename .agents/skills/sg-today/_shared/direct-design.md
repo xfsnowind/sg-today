@@ -38,8 +38,23 @@ Choose by looking at the event photo (`raw/event-N.jpg`, pixel size in
    height, `contain` → the smaller. A 800px photo cannot go full bleed on a
    1080×1440 canvas; give it a window.
 
-Then variety: never the same template on two adjacent slides, and no template more
-than twice in a post unless you can say why in `selection.json`.
+Then variety, which is now a gate (`social:variety-lint`), not a preference:
+
+- **Pick from the post's pool.** `_persist.json` `variety.template_pool` lists the
+  templates this post may use, least-recently-used across the platform's posts first
+  (Phase A, `src/social/variety.ts`). It is the event count + 5, so the photos still
+  choose. A template outside the pool needs an `"off_pool": "<reason>"` on that slide
+  in `selection.json` — e.g. the only window that holds a tall poster whole. Prefer
+  adapting a pool template (§1 constraint 1: a poster can sit inside a crop
+  composition as a framed or taped print) over leaving the pool.
+- **Each template at most once per post.**
+- Never the same template on two adjacent slides.
+
+**Why.** Xiaohongshu's permanent account warning of 2026-10-18 (账号审核详情) named
+"长期使用相似套路发文 — 封面、标题、正文都像套用同一模板". Within each post no template
+repeated, but across posts 11 of the 30 thumbnails carried 60% of all slides, each
+theme kept its cover, and every title and body had one shape. Parallel designers
+cannot see each other, so the rotation is decided once in Phase A and checked after.
 
 Write `selection.json` before any HTML — `{ "cover": {template, why}, "slides": [{n, template, why}] }`
 in carousel order. The auditor reads your reasons.
@@ -80,10 +95,14 @@ venue, price (`price_fact.text`; `unknown` → `详情见官网` / `See official
 2–3 selling points, and the brand: a small `SG TODAY · {kicker}`, the `NN / TOTAL`
 index, and `sgtoday.sg`. Body text ≥ 22px; nothing under 18px.
 
-**The cover** follows the theme's `cover_template` from `_persist.json` as a
-starting point (Phase A de-collides it across the week) — use the matching
-thumbnail, or another if the pool plainly suits it better; say so in
-`selection.json`.
+**The cover** is the theme's `cover_template` from `_persist.json` (= its
+`variety.cover_template`). Phase A rotates it least-recently-used across the
+platform's fortnight and never gives it the adjacent day's cover or the theme's
+previous edition's — `social:variety-lint` fails either. Use the matching
+thumbnail. Swapping it is allowed only for a cover the pool plainly cannot carry, and
+only to one that the adjacent days and last week's same theme do not have; say why
+in `selection.json`. Draw it differently from the last time this template was used
+(palette from this week's photos, a different hero, a different listing layout).
 
 | `cover_template` | thumbnail |
 |---|---|
@@ -101,8 +120,12 @@ computed from the picks) and the event count, and no `NN / TOTAL` index.
 title (`## 标题` on rednote, the hook on instagram) say what the THEME is, in the
 words `THEMES` gives it in `src/social/types.ts`: `rednoteTitleHint` /
 `instagramTitleHint` (live-music `本周演出现场` / `Live This Week`, weekend-essentials
-`周末必看` / `Weekend Essentials`, …). Add the count or a date (`｜17场`), choose the
-emphasis, but do not invent a new frame from what the picks happen to look like.
+`周末必看` / `Weekend Essentials`, …). The words stay; the STRUCTURE around them
+rotates — on rednote it is the plan's `variety.title_style` (`TITLE_STYLES` in
+`src/social/variety.ts`: count-lead / question / headliner / angle / date-lead /
+hint-bar), and `social:variety-lint` fails a title whose shape (theme words → `H`,
+numbers → `#`, separators kept) repeats a post 2 days either side. Do not invent a
+new frame from what the picks happen to look like.
 On 2026-10-01 the live-music post shipped as `新加坡半年现场清单` because its picks
 ran Oct–Apr. That turned the weekly live-music slot into a "half-year list", and
 the post had to be edited after it went live. The span is a fact for the date line
@@ -200,5 +223,6 @@ run, with a test — so the next post gets it from the data.
 
 ## 7. Mechanical gates that still apply
 
-`social:caption-lint` and `social:image-lint` run on every post (`social:check-combos`
-does not — there are no P×S picks). Caption limits: `caption-limits.md`.
+`social:caption-lint`, `social:image-lint` and `social:variety-lint` run on every
+post (`social:check-combos` does not — there are no P×S picks). Caption limits:
+`caption-limits.md`. Variety rules: `src/social/variety.ts` (`checkVariety`).
