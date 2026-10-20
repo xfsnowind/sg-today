@@ -5,6 +5,18 @@
  * hydration blob carries the listing at
  *   props.pageProps.initialData.data.events  // array of entries
  *
+ * That SSR array is only the FIRST PAGE of the discover feed — exactly 20
+ * entries, every run. On 2026-10-20 it reached no further than 10-31, so the
+ * 2026-11-10 "Build with ElevenLabs" event (position 26 of 32) and 5 other
+ * November events never reached the DB while every run reported
+ * `events_found: 20, status: success`. The full feed comes from
+ *   api.lu.ma/discover/get-paginated-events?discover_place_api_id=...
+ * keyed on the same blob's `data.place.api_id` and paged by `next_cursor`.
+ * Its entries have the SSR shape, so both are unioned by api_id. If the API
+ * path fails we fall back to the SSR page and say so in the digest — an
+ * SSR-only result at the page size is reported as truncated, never as a
+ * quiet day.
+ *
  * Each entry has a top-level `api_id` + `ticket_info` and a nested `event`
  * object (the real payload: name, url slug, start_at/end_at, timezone,
  * cover_url, geo_address_info, ...).
@@ -30,10 +42,22 @@ import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-gener
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const LISTING_URL = "https://luma.com/singapore";
 const DETAIL_BASE = "https://luma.com";
+const DISCOVER_API_URL = "https://api.lu.ma/discover/get-paginated-events";
+
+// The SSR blob's first page. A SSR-only result this size means the feed was
+// cut off, not that Singapore had exactly 20 events.
+const SSR_PAGE_SIZE = 20;
+// The API serves up to 50 per page; the whole SG feed was 32 on 2026-10-20.
+const API_PAGE_LIMIT = 50;
+// Safety stop for a cursor that never clears — 20 × 50 = 1000 entries is
+// ~30× the observed feed.
+const API_MAX_PAGES = 20;
 
 // Detail-page JSON-LD override cap (issue #12 §3 "display window vs real
 // start"). Best-effort, low cap — the listing start_at is already absolute,
@@ -99,10 +123,17 @@ interface NextData {
       initialData?: {
         data?: {
           events?: LumaEventEntry[];
+          place?: { api_id?: string | null } | null;
         };
       };
     };
   };
+}
+
+interface DiscoverPage {
+  entries?: unknown;
+  has_more?: boolean;
+  next_cursor?: string | null;
 }
 
 /** Extract and parse the __NEXT_DATA__ JSON blob from a luma.com HTML page. */
@@ -129,7 +160,126 @@ export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaE
   if (!events) {
     throw new Error("Luma: missing props.pageProps.initialData.data.events");
   }
-  return events;
+
+  const placeApiId = data.props?.pageProps?.initialData?.data?.place?.api_id;
+  let apiEntries: LumaEventEntry[] | null = null;
+  if (placeApiId) {
+    apiEntries = await fetchDiscoverPages(placeApiId, fetchFn);
+  } else {
+    recordStructureWarning({
+      source: "luma",
+      selector: "__NEXT_DATA__ initialData.data.place.api_id",
+      detail:
+        "SSR blob has no place.api_id, so the paginated discover API cannot be " +
+        "queried — only the SSR first page was ingested",
+      url: LISTING_URL,
+    });
+  }
+
+  if (apiEntries === null) {
+    if (events.length >= SSR_PAGE_SIZE) {
+      const detail =
+        `listing truncated: SSR-only result of ${events.length} entries hit the ` +
+        `${SSR_PAGE_SIZE}-entry SSR page size and the paginated API did not run — ` +
+        "events past the first page are being missed";
+      console.error(`[luma] ${detail}`);
+      recordStructureWarning({
+        source: "luma",
+        selector: "__NEXT_DATA__ initialData.data.events",
+        detail,
+        url: LISTING_URL,
+      });
+    }
+    return events;
+  }
+
+  // Union by api_id: API order first, then any SSR entry the API omitted.
+  const seen = new Set<string>();
+  const merged: LumaEventEntry[] = [];
+  for (const e of [...apiEntries, ...events]) {
+    const id = e.event?.api_id ?? e.api_id;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    merged.push(e);
+  }
+  return merged;
+}
+
+/**
+ * Walk the paginated discover feed for one place. Returns null when the API
+ * path failed outright (fetch rejected, non-OK, or a body without `entries`)
+ * so the caller falls back to the SSR page; every such failure is recorded
+ * for the digest. A partial walk (cursor stalls or the page cap is hit) keeps
+ * what it collected and records a truncation warning.
+ */
+export async function fetchDiscoverPages(
+  placeApiId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<LumaEventEntry[] | null> {
+  const out: LumaEventEntry[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < API_MAX_PAGES; page++) {
+    const params = new URLSearchParams({
+      discover_place_api_id: placeApiId,
+      pagination_limit: String(API_PAGE_LIMIT),
+    });
+    if (cursor) params.set("pagination_cursor", cursor);
+    const url = `${DISCOVER_API_URL}?${params}`;
+
+    let body: DiscoverPage;
+    try {
+      const res = await fetchFn(url, {
+        headers: { ...BROWSER_HEADERS, Accept: "application/json" },
+        signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        console.error(`[luma] discover API HTTP ${res.status} on page ${page + 1} (${url})`);
+        recordFetchFailure({ source: "luma", url, status: res.status });
+        return page === 0 ? null : out;
+      }
+      body = (await res.json()) as DiscoverPage;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[luma] discover API fetch error on page ${page + 1}: ${message}`);
+      recordFetchFailure({ source: "luma", url, error: message });
+      return page === 0 ? null : out;
+    }
+
+    if (!Array.isArray(body?.entries)) {
+      console.error(`[luma] discover API page ${page + 1} has no entries array`);
+      recordStructureWarning({
+        source: "luma",
+        selector: "discover API entries[]",
+        detail: "paginated discover response has no entries array",
+        url,
+        sample: JSON.stringify(body).slice(0, 300),
+      });
+      return page === 0 ? null : out;
+    }
+    out.push(...(body.entries as LumaEventEntry[]));
+
+    if (!body.has_more) return out;
+    if (!body.next_cursor) {
+      recordStructureWarning({
+        source: "luma",
+        selector: "discover API next_cursor",
+        detail: `feed truncated: has_more=true with no next_cursor after ${out.length} entries`,
+        url,
+      });
+      return out;
+    }
+    cursor = body.next_cursor;
+  }
+
+  const detail = `feed truncated: has_more still true after the ${API_MAX_PAGES}-page cap (${out.length} entries)`;
+  console.error(`[luma] ${detail}`);
+  recordStructureWarning({
+    source: "luma",
+    selector: "discover API has_more",
+    detail,
+    url: DISCOVER_API_URL,
+  });
+  return out;
 }
 
 /**
@@ -247,7 +397,7 @@ export async function scrapeLuma(): Promise<{
 }> {
   const rawEntries = await fetchListing();
   const entries = filterSeriesParents(rawEntries);
-  console.log(`[luma] Found ${entries.length} events from luma.com/singapore`);
+  console.log(`[luma] Found ${entries.length} events from the luma.com/singapore discover feed`);
 
   if (entries.length === 0) return { found: 0, created: 0, updated: 0 };
 

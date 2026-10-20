@@ -143,7 +143,7 @@ robots.txt is **not legally binding** in Singapore — it is a voluntary protoco
 #### 8a. Luma (lu.ma / luma.com)
 - **Operator**: Luma Labs, Inc. (California, US; ToS governed by California law / San Francisco courts).
 - **[ToS](https://luma.com/terms)** (verified verbatim): **no** robot / spider / scraper / crawler / data-mining / "automated means" clause; **no** scraping or commercial-use restriction beyond the generic "must not use the Service in any unlawful or fraudulent manner"; **no** caching/framing/hyperlinking restriction. Event content is user-generated and hosts grant Luma a broad license; the listing data itself is publicly published factual event info.
-- **robots.txt**: only a `User-agent: Googlebot` block (Disallow `/social-share /in/ /company/ /session-*`); event/discover pages allowed. SG entry is `luma.com/singapore` (Next.js `__NEXT_DATA__` hydration JSON).
+- **robots.txt**: only a `User-agent: Googlebot` block (Disallow `/social-share /in/ /company/ /session-*`); event/discover pages allowed. SG entry is `luma.com/singapore` (Next.js `__NEXT_DATA__` hydration JSON). Since 2026-10-20 the scraper also pages `api.lu.ma/discover/get-paginated-events` (the SSR blob holds only the first 20 entries); `api.lu.ma/robots.txt` disallows only `/insights/`, so `/discover/` is allowed — posture unchanged, ~1–2 extra requests/run.
 - **Overlap**: heavy AI/tech/startup meetup overlap with Eventbrite + Meetup → dedup priority `luma > eventbrite > meetup`.
 - **Risk**: LOW-MEDIUM. Action: identifying `User-Agent`, factual metadata + link-back, hotlink images (`images.lumacdn.com`), no rehost.
 
