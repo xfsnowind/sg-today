@@ -81,6 +81,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - **TDD always:** Every change — bugfix, feature, refactor — follows test-driven development. Write a failing test first (unit for `lib/`/components/route handlers; e2e for UI-level), watch it fail for the right reason, then implement until green. Never ship code without a test that would have caught the bug. Update existing tests when the spec legitimately changes; don't update them just to make red turn green.
 - **Language:** TypeScript throughout, strict mode
 - **Internal `<Link>`:** import from `@/i18n/navigation`, NOT `next/link` (auto-prefixes locale; enforced by `apps/web/scripts/check-link-imports.sh`)
+- **Never call the DeepSeek API without asking first.** When investigating or reproducing a bug, any live DeepSeek request — a replay script, running a scraper or `extractOnSale`/`applyDateAutoFix` with `DEEPSEEK_API_KEY` set, a variance test — needs explicit user permission beforehand. Say what you'll send, how many calls, and the rough token cost, then wait. Reading code, cached rows, fetched pages and digests is fine without asking.
 - **Adding a category requires a migration** — `category_keywords.category` has a CHECK constraint and a violation fails the whole request, losing the event batch. Full checklist in `docs/data-pipeline.md` §3.
 
 ### Scraper logic changes — ADD-only by default, modify/remove with care
