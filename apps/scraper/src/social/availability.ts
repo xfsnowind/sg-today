@@ -51,6 +51,10 @@ export function readAvailability(
   if (source === "nlb" && page.status === 400 && /Event not found/i.test(page.html)) {
     return { state: "gone", reason: "event not found" };
   }
+  // Meetup renders a deleted event through its own /404 route — not transient.
+  if (source === "meetup" && page.status === 404 && /"page":"\/404"/.test(page.html)) {
+    return { state: "gone", reason: "event not found" };
+  }
   if (page.status >= 400) return { state: "unknown", reason: `HTTP ${page.status}` };
 
   switch (source) {
@@ -71,6 +75,9 @@ export function readAvailability(
       // libcal: "There are no seats available but a waiting list is available."
       if (/There are no seats available|Registrations are fully booked/i.test(page.html))
         return { state: "full", reason: "no seats available", audiences };
+      // An alert on the page, not template text (2026-10-23 batch, a tai chi series).
+      if (/Registration has closed/i.test(page.html))
+        return { state: "full", reason: "registration closed", audiences };
       return { state: "open", reason: "seats or walk-in", audiences };
     }
     case "eventbrite": {

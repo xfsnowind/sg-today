@@ -104,6 +104,26 @@ describe("readAvailability", () => {
     );
   });
 
+  // 2026-10-23 batch: a biweekly "Friday Dinner & Drinks | Expats Social"
+  // was kept as "unreadable" in four posts; the event id 404s with Meetup's
+  // own not-found route ("page":"/404") while the group's next sessions have
+  // new ids — a deleted occurrence, not a transient error.
+  it("Meetup: a 404 rendered by its /404 route is gone; a bare 404 stays unknown", () => {
+    expect(
+      readAvailability(
+        "meetup",
+        page(
+          "https://www.meetup.com/x/events/316674380/",
+          '<title>Bending Spoons</title><script>{"page":"/404","query":{}}</script>',
+          404,
+        ),
+      ).state,
+    ).toBe("gone");
+    expect(
+      readAvailability("meetup", page("https://www.meetup.com/x/events/1/", "", 404)).state,
+    ).toBe("unknown");
+  });
+
   // Same audit: a beach volleyball session (8 going, 4 waiting) led a reel.
   // People on the waitlist means the RSVP limit is reached.
   it("Meetup: a non-empty waitlist is full, an empty one is open", () => {
@@ -115,6 +135,17 @@ describe("readAvailability", () => {
     expect(
       readAvailability("meetup", page("https://www.meetup.com/x/events/2/", at(0))).state,
     ).toBe("open");
+  });
+
+  // 2026-10-23 batch: Tai Chi For Healthy Longevity (libcal 5977445) reached
+  // week-preview; its page carries an alert "Registration has closed. (This
+  // event has to be booked as part of a series)" — absent on open sessions.
+  it("NLB: a 'Registration has closed' alert is full", () => {
+    const html =
+      '<div class="alert alert-warning">Registration has closed. (This event has to be booked as part of a series)</div>';
+    expect(readAvailability("nlb", page("https://nlb.libcal.com/event/5977445", html)).state).toBe(
+      "full",
+    );
   });
 
   it("NLB: reads the structured audience list", () => {
