@@ -93,6 +93,18 @@ describe("dropNonMusicShows", () => {
     expect(dropped.map((d) => d.genre)).toEqual(["Family", "Course, Training or Workshop"]);
   });
 
+  // 2026-10-23 batch: sons1226, a National Theatre Live screening of "All My
+  // Sons", reached live-music; SISTIC primary genre "Film/Movies".
+  it("drops SISTIC events whose genre is Film/Movies", async () => {
+    const title = "Esplanade Presents | National Theatre Live All My Sons (Screening) – PG";
+    const { kept, dropped } = await dropNonMusicShows(
+      [sistic(title, "sons1226")],
+      async () => "Film/Movies",
+    );
+    expect(kept).toEqual([]);
+    expect(dropped).toEqual([{ title, genre: "Film/Movies" }]);
+  });
+
   // Same batch: chinchilla (Chinchilla Star Jam Vol.2) is a breaking battle,
   // SISTIC primary genre "Dance".
   it("drops SISTIC shows whose genre is Dance", async () => {

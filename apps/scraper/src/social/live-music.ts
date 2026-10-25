@@ -21,6 +21,7 @@ export const NON_MUSIC_SISTIC_GENRES = new Set([
   "Family", // spellbound0127 — Suhani Shah, a mentalist, 2026-10-17 batch
   "Course, Training or Workshop", // lite_avocadopianoseedsnov2026 — kids' piano class, 2026-10-17 batch
   "Dance", // lite_chinchillastarjamvol2 — Chinchilla Star Jam, a breaking battle, 2026-10-17 batch
+  "Film/Movies", // sons1226 — National Theatre Live All My Sons, a screening, 2026-10-23 batch
 ]);
 
 /**
