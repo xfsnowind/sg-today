@@ -94,6 +94,9 @@ apps/scraper/output/social/**/*
 # R2, which is why this un-ignores by extension rather than whole directories.
 !apps/scraper/output/social/**/*.md
 !apps/scraper/output/social/**/*.mjs
+# The FB group cards' data is the hand-written half of each card (the PNG is
+# rendered from it by social:fb-cards), so it is kept like a caption.
+!apps/scraper/output/social/fb-groups/*/cards.json
 
 # Cloudflare Worker local secrets — never commit
 .dev.vars

@@ -9,6 +9,14 @@ import { dropUnavailable, readAvailability, type Availability } from "./availabi
 const UA = "Mozilla/5.0 (compatible; SGToday/1.0; +https://sgtoday.sg)";
 const cache = new Map<string, Promise<Availability>>();
 
+/** One event's verdict, cached. `social:fb-pool` reads it to keep NLB audience tiers. */
+export function probeAvailability(e: {
+  source: string | null;
+  source_url: string;
+}): Promise<Availability> {
+  return probe(e);
+}
+
 function probe(e: { source: string | null; source_url: string }): Promise<Availability> {
   const url = e.source_url.split("?")[0];
   let hit = cache.get(url);
