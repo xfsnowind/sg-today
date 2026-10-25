@@ -89,7 +89,12 @@ export function imageScale(
   return fit === "contain" || fit === "scale-down" ? Math.min(rx, ry) : Math.max(rx, ry);
 }
 
-export function lintHtmlSlide(m: SlideMeasure, opts: { requireIndex?: boolean } = {}): Finding[] {
+const URL_RE = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i;
+
+export function lintHtmlSlide(
+  m: SlideMeasure,
+  opts: { requireIndex?: boolean; platform?: string } = {},
+): Finding[] {
   const out: Finding[] = [];
   const canvas: Rect = { x: 0, y: 0, w: m.canvas.w, h: m.canvas.h };
   const texts = m.nodes.filter((n) => n.kind === "text");
@@ -145,7 +150,14 @@ export function lintHtmlSlide(m: SlideMeasure, opts: { requireIndex?: boolean } 
     }
   }
 
-  if (!texts.some((n) => n.text?.includes("sgtoday.sg"))) {
+  // RedNote carries no URL at all: Xiaohongshu restricted a note for 网址/站外
+  // links on 2026-10-22. The sgtoday.sg footer is Instagram's.
+  if (opts.platform === "rednote") {
+    const url = texts.find((n) => n.text && URL_RE.test(n.text));
+    if (url) {
+      out.push({ level: "error", rule: "url-on-rednote", message: `${label(url)} is a URL` });
+    }
+  } else if (!texts.some((n) => n.text?.includes("sgtoday.sg"))) {
     out.push({ level: "error", rule: "missing-url", message: "no sgtoday.sg on the slide" });
   }
   if (opts.requireIndex && !texts.some((n) => n.text && INDEX_RE.test(n.text))) {

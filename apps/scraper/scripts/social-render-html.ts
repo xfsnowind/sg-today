@@ -145,7 +145,7 @@ try {
       nodes: (await page.evaluate(MEASURE)) as SlideMeasure["nodes"],
     };
     const isCover = /cover/.test(name);
-    const findings = lintHtmlSlide(measure, { requireIndex: !isCover });
+    const findings = lintHtmlSlide(measure, { requireIndex: !isCover, platform });
     for (const src of broken) {
       findings.push({
         level: "error",

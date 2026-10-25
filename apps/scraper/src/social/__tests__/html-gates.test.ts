@@ -120,6 +120,26 @@ describe("lintHtmlSlide", () => {
     expect(rules(m)).toContain("error:missing-url");
   });
 
+  // 2026-10-22: Xiaohongshu restricted a note for 网址/站外 links, so RedNote
+  // slides carry NO URL — the footer rule above is Instagram's only.
+  it("RedNote: a slide without sgtoday.sg passes, one with a URL fails", () => {
+    const bare = slide();
+    bare.nodes = bare.nodes.filter((n) => n.text !== "sgtoday.sg");
+    expect(rules(bare, { platform: "rednote" })).toEqual([]);
+    expect(rules(slide(), { platform: "rednote" })).toContain("error:url-on-rednote");
+    const link = slide();
+    link.nodes = link.nodes.map((n) =>
+      n.text === "sgtoday.sg" ? { ...n, text: "购票 www.sistic.com.sg" } : n,
+    );
+    expect(rules(link, { platform: "rednote" })).toContain("error:url-on-rednote");
+  });
+
+  it("Instagram keeps the sgtoday.sg footer rule", () => {
+    const m = slide();
+    m.nodes = m.nodes.filter((n) => n.text !== "sgtoday.sg");
+    expect(rules(m, { platform: "instagram" })).toContain("error:missing-url");
+  });
+
   it("fails an event slide without its NN / NN index, but not a cover", () => {
     const m = slide();
     m.nodes = m.nodes.filter((n) => n.text !== "05 / 17");
