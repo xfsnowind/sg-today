@@ -45,7 +45,7 @@ Every link uses `utm_source=facebook&utm_medium=group&utm_content=2026-10-w5`. W
   - Sengkang West residents only: the Mammobus.
   - Adult or other-language programmes, for the kids groups.
 - Price not confirmed (onePA hides it behind login): the Punggol CC Star Wars party. It is in posts #3 and #4 with "check the fee on onePA", and left out of #2, whose rules require a visible price.
-- Cards: `render-cards.mjs` + `cards.json` (`PW_PATH=<@playwright/test path> node render-cards.mjs <out> <logo.jpg> cards.json`).
+- Cards: `cards.json`, rendered with `pnpm --filter @sg-today/scraper social:fb-cards -- output/social/fb-groups/2026-10-26`.
 
 ## What to measure
 

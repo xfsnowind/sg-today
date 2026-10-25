@@ -1,0 +1,88 @@
+[
+  {
+    "file": "card-1-events.png",
+    "bg": "#1b1030",
+    "fg": "#fdf3e7",
+    "accent": "#ff8a1f",
+    "kicker": "WHAT'S ON IN SINGAPORE",
+    "title": "Halloween weekend<br><em>31 Oct – 1 Nov</em>",
+    "rows": [
+      ["SAT 3 & 8PM", "Jujutsu Kaisen in Concert", "Esplanade Theatre · $58–199"],
+      ["SAT 8PM", "Interstellar – Live", "The Star Theatre · $78–188"],
+      ["SAT–SUN", "CATS the Musical", "Sands Theatre · $68–238"],
+      ["SAT–SUN", "La Traviata, set in old Singapore", "Wild Rice, Funan · $20–108"],
+      ["SAT–SUN", "Halloween Horror Nights 14", "Universal Studios · from $78"],
+      ["SUN 10AM", "Istana Open House", "Orchard Road · free for SC/PR"],
+      ["SUN 4PM", "Opera 101: The Supernatural", "Esplanade · $48–68"],
+      ["SUN 7.30PM", "Phantoms and Organs (SSO)", "Victoria Concert Hall · $20–30"]
+    ]
+  },
+  {
+    "file": "card-2-kids.png",
+    "bg": "#e8f1ff",
+    "fg": "#13294b",
+    "accent": "#1d5fd6",
+    "kicker": "FOR PARENTS · KIDS 4–12 · 30 OCT – 1 NOV",
+    "title": "Halloween weekend<br>with kids · <em>mostly free</em>",
+    "rows": [
+      ["FRI–SAT", "Spark!Lab invention lab, last days", "Punggol Library · Free"],
+      ["SAT 5PM", "Halloween at Cove", "Sentosa Cove Village · Free"],
+      ["SAT–SUN", "Trick-or-Treat Family Fun", "National Gallery · $68 pair"],
+      ["SAT–SUN", "Junior and the Holiday Magic", "Drama Centre · $22–52"],
+      ["SUN 10AM", "Istana Open House", "Orchard Road · free for SC/PR"],
+      ["SUN 11AM", "Musical Stories: Swimmy", "National Library · Free"],
+      ["SUN 7PM", "Tiger documentary on the lawn", "Botanic Gardens · Free"],
+      ["DAILY", "Creepy Crawlies exhibition", "Fort Canning Centre · Free"]
+    ]
+  },
+  {
+    "file": "card-3-ne.png",
+    "bg": "#0f3d5e",
+    "fg": "#f1f7fb",
+    "accent": "#7dd3fc",
+    "kicker": "PUNGGOL · SENGKANG · 30 OCT – 1 NOV",
+    "title": "Near you<br><em>this weekend</em>",
+    "rows": [
+      ["FRI 2PM", "Spark!Lab, last 2 days (7–12)", "Punggol Library L2 · Free"],
+      ["SAT–SUN", "Marvel Festival for teens", "Punggol Library · Free"],
+      ["SAT 11AM", "Heroes vs Villains escape room", "Punggol Library L5 · Free"],
+      ["SAT 3PM", "Yoga with your dog", "One Punggol · $20 pair"],
+      ["SAT 3PM", "Star Wars kids' party", "Punggol CC"],
+      ["SUN 10AM", "Access Bazaar", "Punggol Library L1 · Free"],
+      ["SUN 11.30AM", "Comic cover workshop", "Punggol Library L3 · Free"]
+    ]
+  },
+  {
+    "file": "card-4-ne-bilingual.png",
+    "bg": "#3d2a5c",
+    "fg": "#fff7ee",
+    "accent": "#ffb703",
+    "kicker": "东北区 · NORTHEAST · 31 OCT – 1 NOV",
+    "title": "周末去哪<br><em>Weekend nearby</em>",
+    "rows": [
+      ["周六 10AM", "Spark!Lab 最后一天 Last day", "榜鹅图书馆 Punggol"],
+      ["周六日 11AM", "漫威嘉年华 Marvel Festival", "榜鹅图书馆 Punggol"],
+      ["周六 3PM", "带狗狗做瑜伽 Yoga with Dogs", "One Punggol · $20"],
+      ["周六 3PM", "星战儿童派对 Star Wars Party", "榜鹅民众俱乐部 Punggol CC"],
+      ["周日 10AM", "手作市集 Access Bazaar", "榜鹅图书馆 1楼"],
+      ["周日 10AM", "总统府开放日 Istana Open House", "乌节路 Orchard Rd"]
+    ]
+  },
+  {
+    "file": "card-5-kids-outdoor.png",
+    "bg": "#fdebd8",
+    "fg": "#3b1d0f",
+    "accent": "#d9480f",
+    "kicker": "WEEKEND WITH THE KIDS · 31 OCT – 1 NOV",
+    "title": "Spooky, but<br><em>kid-sized</em>",
+    "rows": [
+      ["SAT 10.30AM", "Face painting & spooky crafts", "Coastes, Siloso Beach"],
+      ["SAT 5PM", "Halloween at Cove", "Sentosa Cove Village · Free"],
+      ["SAT–SUN", "Trick-or-Treat Family Fun", "National Gallery · $68 pair"],
+      ["DAILY", "Creepy Crawlies, live bugs", "Fort Canning Centre · Free"],
+      ["DAILY", "Glowing fungi exhibition", "Botanic Gardens · Free"],
+      ["SUN 10AM", "Istana Open House", "Orchard Road · free for SC/PR"],
+      ["SUN 7PM", "Tiger film on the lawn", "Botanic Gardens · Free"]
+    ]
+  }
+]
