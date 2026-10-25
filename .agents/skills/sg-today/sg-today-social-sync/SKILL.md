@@ -15,7 +15,7 @@ working tree and the Cloudflare R2 bucket named by `R2_BUCKET` in `.env`
 **Per-platform asset shapes** (what a whole-day push moves):
 - **rednote/{theme}/** — `cover.jpg`, `event-*.jpg`, `post.json` (1080×1440 carousel), plus the direct-design working files `selection.json`, `_facts.json`, `_render.json`, `_persist.json` and `raw/*.jpg`.
 - **instagram/{theme}/** — `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg`, `reel-{date}.mp4` (legacy runs: `reel.mp4`; the walk matches any `.mp4`), `post.json` (reel-first, 1080×1920). No top-level `cover.jpg`/`event-*.jpg`.
-- **facebook/{theme}/** — `caption.md` only (git-tracked; reuses IG's reel assets at publish time), so nothing here is pushed to R2. Older dates also carry **threads/{theme}/** captions (dropped 2026-10-01), same rule.
+- **facebook/{theme}/** — `caption.md` only (git-tracked; history since 2026-10-17, when Facebook became group posts in `fb-groups/{monday}/`, whose cards are rebuilt from the committed `cards.json` by `social:fb-cards`), so nothing here is pushed to R2. Older dates also carry **threads/{theme}/** captions (dropped 2026-10-01), same rule.
 
 ## Why this skill exists
 

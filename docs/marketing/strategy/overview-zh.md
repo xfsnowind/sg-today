@@ -298,21 +298,14 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 
 ### Facebook 计划
 
-- **账号：** Facebook 主页 `SG Today`（与个人账号分开）；分类选 **Event Planner / Local Service**
-- **现在做的理由：** Facebook 是新加坡 **家长群** 与 **外籍社区群** 仍然聚集的唯一主流渠道 — 与 Reddit/小红书 都难触达的「家庭」人群高度重叠。已上线的 Open Graph 元数据让分享到群里时拥有 WhatsApp 级别的预览质量。
-- **内容支柱：**
-  - **周末家庭精选**（周三/周四）— 链接帖发到外籍 / 家长群，落地页指向 `/events/weekend/family`
-  - **本周免费活动**（周一）— 文字帖 + 一张主图，引导 Facebook "保存帖子" 信号
-  - **演唱会 / 大牌空降** — 重大活动上架 SISTIC 当日反应贴（已转化倾向高的妈妈群体购票率高）
-- **分发战术：** 不依赖主页自然触达（FB 对品牌主页限流）。节奏是 "主页发布 → 跨发到群组"。目标群组（按各群规则申请加入并按规则发帖）：
-  - **家长群：** Singapore Mums、Singapore Dads、Singapore Expat Mums
-  - **外籍群：** Expats in Singapore、American Association of Singapore、Australians in Singapore
-  - **社区群：** Telok Blangah Mums、Tampines Families 等（长尾、互动高）
-- **格式：** 原生 FB 链接帖 — 第一段是 hook（折叠线之上仅可见 60-80 字符），由 OG 预览卡承担视觉。避免用 `bit.ly` 等短链 — 会被降权。
-- **UTM：** `?utm_source=facebook&utm_medium={page|group}&utm_campaign={post_theme}`
-- **内容复用：** Facebook 复用 Instagram 的 reel —— 同一套 `reel/` 帧（1080×1920）和 `reel-{date}.mp4`。**无需新增素材管线。**
-- **指标：** 群组帖子触达（每条可见）、GA4 引流会话（`source=facebook`）、主页帖子保存/评论数。不要追主页粉丝数 — 在 FB 上属于虚荣指标。
-- **风险：** FB 群组对自我推广有严格规则。先提供价值（精选周末活动列表本身**就是**价值），不要写 "来看我的网站"。每群每周最多发一条有用的清单。
+**从 2026-10-17 起，Facebook 指的是小组帖，不再是主页帖。** 主页的自然触达几乎为零；在对口的小组里发一份实用的周末清单，会被当成帮忙，而不是广告。Meta 已经关闭了往小组发帖的 API，所以每篇都由人手动粘贴（每周约 15–20 分钟）。帖子由 `/sg-today-fb-groups` 生成，小组登记表和群规在 `apps/scraper/src/social/fb-groups.ts`。
+
+- **小组（2026-10-17 以主页「Sgtoday」身份加入，从搜到的 240 个里看了 28 个后选定）：** All About Singapore - Events（外籍人士，人工审核，隔 10 天才能再发）、Singapore children's activities（家长；不放链接、不加 hashtag、只用英文）、Sengkang & Punggol Neighbours、Group Punggol Sengkang Hougang Kovan（中英双语）、Great Activities For Kids in Singapore。大型外籍群（Expats In Singapore、Singapore Expats Group、Indians In Singapore）和 Mummies in Sengkang/Hougang/Punggol 禁止推广，不要发。
+- **每个群每周一篇，各不相同：** 按受众挑活动，用该群的语言、守该群的规则；有共同成员的群换开头（Facebook 会标记几乎相同的帖子）；不能只是把上周的帖子改几个字。居民群只放本区的场馆。
+- **格式：** 清单直接写在正文里（末尾一个链接，禁止链接的群不放），配一张 1080×1350 的清单卡片。每条活动写进去之前都先去官网核对。
+- **UTM：** `?utm_source=facebook&utm_medium=group&utm_campaign={群}&utm_content={yyyy-mm-wN}`，每个群一个 campaign。
+- **指标：** GA4 里 `facebook / group` 的访问量，按 campaign 和周拆分；加上每篇的点赞和评论。连续三周既没有点击也没有互动的群就换掉（候补：All About Singapore - Fitness、Punggol Coast Neighborhood、Rivervale/Compassvale @ Sengkang、Our Tampines Hub SG、Live Music Singapore）。
+- **西部：** 没找到合适的居民群（Jurong West、Bukit Batok、Clementi 搜出来的多是美食群或 BTO 群），所以按区清单先从东北区做起。
 
 ### Threads 计划
 
@@ -564,7 +557,7 @@ Klook 实施方案（ADD，不改现有逻辑）：拿到真实 affiliate ID 后
 | **P1** | Reddit "Show r/singapore" 首发帖 | 营销 | 🔲 下一步 | 一次性爆发 + 长期社区互动 |
 | **P1** | Google Search Console 配置 + 监控 | 技术 | 🔲 下一步 | 追踪索引 + 排名 |
 | **P2** | Instagram 账号 + 内容节奏 | 营销 | 🔲 计划中 | 品牌建设 |
-| **P2** | Facebook 主页 + 家长 / 外籍社区群分发 | 营销 | 🔲 计划中 | 触达家庭画像；复用 Instagram 素材 |
+| **P2** | Facebook 小组帖（5 个群，每周一次） | 营销 | 🟡 2026-10-19 起试运行 | 触达家庭画像；`/sg-today-fb-groups` 按群单独出帖 |
 | **P2** | 邮件 Newsletter 搭建 | 营销 | 🔲 计划中 | 用户留存渠道 |
 | ~~**P3**~~ | ~~Threads 陪伴账号~~ | 营销 | ❌ 2026-10-01 停用 | — |
 | **P2** | 联盟链接 —— 景点活动加 Klook；SISTIC 直接合作（Eventbrite `aff=` 无佣金，见 6.2） | 技术 | 🔲 计划中 | 早期收入 |

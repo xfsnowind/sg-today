@@ -34,7 +34,7 @@ Upstream skills (`/sg-today-rednote`, `/sg-today-instagram`, `/sg-today-weekly-b
 RedNote is the only platform it drives:
 
 - **Instagram** — its reels publish unattended via `/sg-today-ig-schedule`; the CDP web composer cannot upload a Reel at all.
-- **Facebook** — not automated. Its `caption.md` is still generated upstream by `/sg-today-weekly-batch` Phase C, but posting it is a manual copy-paste: FB's modern Page composer has no inline draft. (Threads was dropped on 2026-10-01; older `threads/` folders are history only.)
+- **Facebook** — not automated. Since 2026-10-17 it is per-group posts written by `/sg-today-fb-groups` into `fb-groups/{monday}/`, pasted in by hand: Meta closed group posting to apps. (Threads was dropped on 2026-10-01; older `threads/` folders are history only.)
 
 Instagram and RedNote behave the same way: generate → review → schedule → it ships itself.
 
@@ -80,10 +80,9 @@ Read from `apps/scraper/output/social/{DATE}/`:
 > flow could only post the `reel/*.jpg` stills as an image carousel — the wrong
 > format for a reel-first account.
 >
-> **Facebook is not published here either.** Its `caption.md` lives under
-> `facebook/{theme}/`, and the media it reuses lives in `instagram/{theme}/`
-> (`reel/00-cover.jpg` … `reel/NN.jpg`, plus `reel-{date}.mp4`). Post it by hand
-> from those files.
+> **Facebook is not published here either.** Its group posts and cards live in
+> `fb-groups/{monday}/` (`/sg-today-fb-groups`) and are posted by hand. Older
+> `facebook/{theme}/caption.md` files (Page posts reusing the reel) are history.
 
 **RedNote weekend-essentials goes out ONCE, on Saturday 09:00** (owner's call,
 2026-10-18 — Xiaohongshu's permanent account warning named the 10-17 Saturday repeat
@@ -471,7 +470,7 @@ running the publish flow.
 
 ```
 {DATE}/
-├── facebook/{theme}/caption.md                # generated upstream, posted by hand
+├── facebook/{theme}/caption.md                # history (pre-2026-10-17); FB is fb-groups/ now
 ├── instagram/{theme}/{caption.md, reel/00-cover.jpg, reel/01..NN.jpg, reel-{DATE}.mp4, post.json}
 └── rednote/{theme}/                          # ← this skill
     ├── caption.md, post.json                  # read

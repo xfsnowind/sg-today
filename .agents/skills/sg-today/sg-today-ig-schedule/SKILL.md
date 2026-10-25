@@ -304,7 +304,7 @@ deploy with `--var PUBLISH_ENABLED:1`, then confirm `publishEnabled: true` in
 
 - **Generate posts** → `/sg-today-weekly-batch`
 - **Upload to R2** → `pnpm --filter @sg-today/scraper social:r2-push` (`/sg-today-social-sync`)
-- **Other platforms** → `/sg-today-social-publish` (RedNote only; Facebook is manual copy-paste from its generated `caption.md`)
+- **Other platforms** → `/sg-today-social-publish` (RedNote only; Facebook is group posts from `/sg-today-fb-groups`, pasted by hand)
 - **Re-render a reel** → re-render the frames via `/sg-today-instagram` (`social:render-html`), then `pnpm --filter @sg-today/scraper social:reel`
 
 Instagram-only is a licence constraint, not a scope choice: the reel's audio bed

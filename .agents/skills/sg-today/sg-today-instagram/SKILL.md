@@ -1,19 +1,18 @@
 ---
 name: sg-today-instagram
-description: Generate one Instagram/Facebook vertical Reel for SG Today — selects events from Supabase, then the model designs every 1080×1920 frame itself as HTML (one template thumbnail per event as the composition reference), renders them with `social:render-html` into `reel/`, composes reel-{date}.mp4 with its audio bed, writes the English IG caption plus the Facebook companion caption, and runs an independent audit + fix loop. Use for "make the IG reel", "instagram family post", "generate this week's reel", or any single-theme Instagram/Facebook post. For the whole week use /sg-today-weekly-batch. The P×S code-library pipeline is /sg-today-instagram-fixed.
+description: Generate one Instagram vertical Reel for SG Today — selects events from Supabase, then the model designs every 1080×1920 frame itself as HTML (one template thumbnail per event as the composition reference), renders them with `social:render-html` into `reel/`, composes reel-{date}.mp4 with its audio bed, writes the English IG caption, and runs an independent audit + fix loop. Use for "make the IG reel", "instagram family post", "generate this week's reel", or any single-theme Instagram post (Facebook group posts are /sg-today-fb-groups). For the whole week use /sg-today-weekly-batch. The P×S code-library pipeline is /sg-today-instagram-fixed.
 model: claude-opus-5-5
 effort: medium
 ---
 
-# SG Today — Instagram / Facebook Reel (direct design)
+# SG Today — Instagram Reel (direct design)
 
 One post = `reel/00-cover.jpg` + one 1080×1920 frame per event, composed into
-`reel-{date}.mp4`, plus `caption.md` for Instagram and Facebook (FB reuses this
-reel and its frames; Threads was dropped on 2026-10-01). **The model designs every
+`reel-{date}.mp4`, plus its Instagram `caption.md` (Threads was dropped on 2026-10-01;
+Facebook has been group posts since 2026-10-17 — `/sg-today-fb-groups`). **The model designs every
 frame.** The contract is `../_shared/direct-design.md` — read it before Step 3.
 
-Output: `apps/scraper/output/social/{date}/instagram/{theme}/` (and
-`facebook/{theme}/` for its caption). `{date}` is the PUBLISH
+Output: `apps/scraper/output/social/{date}/instagram/{theme}/`. `{date}` is the PUBLISH
 date.
 
 ## Themes and counts
@@ -113,12 +112,9 @@ Budgets are hard (`../_shared/caption-limits.md`, `social:caption-lint` backstop
   #SGWeekendPlans #SingaporeLocal`. The hook names the theme in its
   `instagramTitleHint` (`THEMES`) plus count / date — never a frame drawn from the
   picks (`direct-design.md` §3).
-- **Facebook** `../../facebook/{theme}/caption.md`: `## Page post` with
-  `**Body (Page post):**` — first line a **60–80 char** hook, 2–4 sentences leading
-  with free / family / marquee, grouped bullets, link
-  `https://sgtoday.sg/events/{filter}?utm_source=facebook&utm_medium=page&utm_campaign={theme}`,
-  an engagement prompt; then `## Group post` with `**Body (Group post):**` — a softer
-  "quick share" rewrite (groups enforce no-spam), `utm_medium=group`.
+- **No Facebook caption.** Facebook is per-group posts for the weekend, written by
+  `/sg-today-fb-groups`; the old `facebook/{theme}/caption.md` (Page + Group post
+  reusing this reel) is no longer written.
 
 Headings are parsed downstream — use them verbatim.
 
