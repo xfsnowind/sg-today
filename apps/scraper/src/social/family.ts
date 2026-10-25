@@ -13,3 +13,17 @@ const AGE_FLOOR =
 export function isAdultOnly(e: { title?: string | null; description?: string | null }): boolean {
   return AGE_FLOOR.test(`${e.title ?? ""} ${e.description ?? ""}`);
 }
+
+/**
+ * Family theme hard drop: an investment event tagged family because it names
+ * "family offices" (2026-10-23 batch: an investment conference reached both
+ * family posts). A family office is a wealth manager, not a family.
+ */
+const FAMILY_OFFICE = /\bfamily[\s-]+offices?\b/i;
+
+export function isFamilyOfficeEvent(e: {
+  title?: string | null;
+  description?: string | null;
+}): boolean {
+  return FAMILY_OFFICE.test(`${e.title ?? ""} ${e.description ?? ""}`);
+}
