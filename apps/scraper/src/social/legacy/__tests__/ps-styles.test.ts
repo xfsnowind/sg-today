@@ -213,10 +213,16 @@ describe("ps styles — type scales with the canvas", () => {
     const ig = await texts(
       render("S03-quiet-grid", slide({ locale: "en", canvas: { w: 1080, h: 1920 } })),
     );
-    const body = (els: PlacedElement[]): number =>
-      Math.min(
-        ...els.filter((e) => (e.text ?? "").includes("榜鹅图书馆")).map((e) => e.fontSize ?? 99),
-      );
+    // The body row is "venue · price". A bare "榜鹅图书馆" is the venue TAG in
+    // the bottom row, whose size and presence depend on whether four columns
+    // fit at ≥20px — font metrics, not canvas scale. Taking the min over both
+    // went red in CI (RN tag dropped, 25 vs the RN body row's 40) with nothing
+    // broken.
+    const body = (els: PlacedElement[]): number => {
+      const row = els.find((e) => (e.text ?? "").startsWith("榜鹅图书馆 · "));
+      expect(row, "venue · price body row").toBeDefined();
+      return row!.fontSize ?? 0;
+    };
     expect(body(ig)).toBeGreaterThan(body(rn));
   });
 });
