@@ -136,6 +136,16 @@ describe("readAvailability", () => {
     expect(v).toEqual({ state: "gone", reason: "placeholder listing" });
   });
 
+  // 2026-11-06 friday-night: project-100's "Men Don't Get It! - Ladies'
+  // Night!" closed RSVPs on 11-04 16:00, two days before the post went out.
+  it("Meetup: reads the structured RSVP close time", () => {
+    const html =
+      '"rsvpSettings":{"__typename":"RsvpOpenSettings","rsvpCloseTime":"2026-11-04T16:00:00+08:00"}';
+    const v = readAvailability("meetup", page("https://www.meetup.com/x/events/316893954/", html));
+    expect(v.state).toBe("open");
+    expect(v.closesAt).toBe("2026-11-04T16:00:00+08:00");
+  });
+
   it("Meetup: a non-empty waitlist is full, an empty one is open", () => {
     const at = (n: number) =>
       `"eventType":"PHYSICAL" "waitingCount":{"__typename":"RsvpConnection","totalCount":${n}}`;
@@ -387,6 +397,34 @@ describe("dropUnavailable", () => {
     ]);
     expect(night.dropped.map((d) => [d.title, d.state])).toEqual([["Storytime", "children"]]);
     expect((await dropUnavailable(events, probe)).kept).toHaveLength(4);
+  });
+
+  it("drops an event whose registration closes before the publish date", async () => {
+    const closes: Record<string, string | undefined> = {
+      "https://m/1": "2026-11-04T16:00:00+08:00",
+      "https://m/2": "2026-11-06T18:00:00+08:00",
+      "https://m/3": undefined,
+    };
+    const probe = async (e: { source_url: string }) => ({
+      state: "open" as const,
+      reason: "",
+      closesAt: closes[e.source_url],
+    });
+    const events = [
+      ev("Closed Wednesday", "meetup", "https://m/1"),
+      ev("Closes Friday evening", "meetup", "https://m/2"),
+      ev("No close time", "meetup", "https://m/3"),
+    ];
+    const v = await dropUnavailable(events, probe, { publishDate: "2026-11-06" });
+    expect(v.kept.map((e) => e.title)).toEqual(["Closes Friday evening", "No close time"]);
+    expect(v.dropped).toEqual([
+      {
+        title: "Closed Wednesday",
+        state: "full",
+        reason: "registration closes 2026-11-04T16:00:00+08:00, before the post",
+      },
+    ]);
+    expect((await dropUnavailable(events, probe)).kept).toHaveLength(3);
   });
 
   // A failed lookup must not silently shrink the post — keep it and report it.

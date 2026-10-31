@@ -173,6 +173,7 @@ async function main() {
     const available = await availablePool(musicPool, console.log, {
       childAudience: job.theme === "family",
       adultAudience: job.theme === "friday-night",
+      publishDate: pub,
     });
     // RedNote weekend-essentials publishes Sat 09:00 but its window opens at
     // 00:00: a 07:30 walk has started before anyone sees the post. Dropped from

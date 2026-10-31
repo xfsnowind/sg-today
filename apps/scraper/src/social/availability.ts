@@ -34,6 +34,8 @@ export interface Availability {
   reason: string;
   /** NLB's structured audience tiers, e.g. "Children (7-12 yo)". */
   audiences?: string[];
+  /** When registration closes (Meetup `rsvpCloseTime`), ISO with offset. */
+  closesAt?: string;
 }
 
 export interface FetchedPage {
@@ -113,7 +115,10 @@ export function readAvailability(
       );
       if (waiting && Number(waiting[1]) > 0)
         return { state: "full", reason: `${waiting[1]} on the waitlist` };
-      return { state: "open", reason: "physical or hybrid" };
+      const closes = /"rsvpCloseTime":"([^"]+)"/.exec(page.html);
+      return closes
+        ? { state: "open", reason: "physical or hybrid", closesAt: closes[1] }
+        : { state: "open", reason: "physical or hybrid" };
     }
     case "luma": {
       // Not the "Registration Closed" heading: the structured field is what
@@ -156,7 +161,7 @@ export async function dropUnavailable<
 >(
   events: E[],
   probe: (e: E & { source_url: string }) => Promise<Availability>,
-  opts: { childAudience?: boolean; adultAudience?: boolean } = {},
+  opts: { childAudience?: boolean; adultAudience?: boolean; publishDate?: string } = {},
 ): Promise<AvailabilityVerdict<E>> {
   const out: AvailabilityVerdict<E> = { kept: [], dropped: [], unknown: [] };
   for (const e of events) {
@@ -194,6 +199,20 @@ export async function dropUnavailable<
       verdict.audiences.every((a) => CHILDREN_SESSION_AUDIENCE.test(a))
     ) {
       verdict = { ...verdict, state: "children", reason: verdict.audiences.join(", ") };
+    }
+    // Registration that closes before the publish day starts (SGT) is closed
+    // for every reader of the post — "Men Don't Get It!", 2026-11-06 batch.
+    if (
+      opts.publishDate &&
+      verdict.state === "open" &&
+      verdict.closesAt &&
+      Date.parse(verdict.closesAt) < Date.parse(`${opts.publishDate}T00:00:00+08:00`)
+    ) {
+      verdict = {
+        ...verdict,
+        state: "full",
+        reason: `registration closes ${verdict.closesAt}, before the post`,
+      };
     }
     if (
       verdict.state === "full" ||
