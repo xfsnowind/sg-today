@@ -114,5 +114,37 @@
   "2026-10-24/instagram/weekend-essentials": {
     "file": "weekend-essentials/cover-me.m4a",
     "offsetSec": 4
+  },
+  "2026-11-03/instagram/tech": {
+    "file": "tech/fresher-than-you.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-06/instagram/friday-night": {
+    "file": "live-music/drop-em-low.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-04/instagram/family": {
+    "file": "family/colorful-clouds-chasing-the-moon.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-02/instagram/week-preview": {
+    "file": "week-preview/chasing-goals.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-01/instagram/next-week": {
+    "file": "next-week/lifeless.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-06/instagram/weekend-essentials": {
+    "file": "weekend-essentials/cruising.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-05/instagram/live-music": {
+    "file": "live-music/come-at-me.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-07/instagram/weekend-essentials": {
+    "file": "weekend-essentials/desert-drive-instrumental.m4a",
+    "offsetSec": 4
   }
 }
