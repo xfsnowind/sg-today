@@ -168,9 +168,11 @@ async function main() {
     // live-music is the category narrowed to actual music; see src/social/live-music.ts.
     const musicPool = job.theme === "live-music" ? await liveMusicPool(candidates) : candidates;
     // Full / sold-out / taken-down events never reach a slide; see src/social/availability.ts.
-    // Family: NLB programmes whose audience lists no child tier are dropped.
+    // Family: NLB programmes whose audience lists no child tier are dropped;
+    // friday-night: NLB programmes listing only child and parent tiers are.
     const available = await availablePool(musicPool, console.log, {
       childAudience: job.theme === "family",
+      adultAudience: job.theme === "friday-night",
     });
     // RedNote weekend-essentials publishes Sat 09:00 but its window opens at
     // 00:00: a 07:30 walk has started before anyone sees the post. Dropped from

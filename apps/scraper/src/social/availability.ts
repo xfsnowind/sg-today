@@ -20,7 +20,14 @@
  * Singapore outing. It is read here only because this is where the source
  * page is already fetched.
  */
-export type AvailabilityState = "open" | "full" | "gone" | "online" | "adult" | "unknown";
+export type AvailabilityState =
+  | "open"
+  | "full"
+  | "gone"
+  | "online"
+  | "adult"
+  | "children"
+  | "unknown";
 
 export interface Availability {
   state: AvailabilityState;
@@ -93,6 +100,10 @@ export function readAvailability(
       return { state: "open", reason: `salesStatus ${m[1]}` };
     }
     case "meetup": {
+      // A comment board whose date is rolled forward "to keep the event alive"
+      // (alpine-trekkers-sg's travel-companion listing, 2026-11-06 batch).
+      if (/keep (?:the|this) event alive/i.test(page.html))
+        return { state: "gone", reason: "placeholder listing" };
       // No seat rule: Meetup is probed only for the structured attendance mode.
       if (/"eventType":"ONLINE"|OnlineEventAttendanceMode/.test(page.html))
         return { state: "online", reason: "online attendance mode" };
@@ -126,10 +137,16 @@ export function readAvailability(
 }
 
 const CHILD_AUDIENCE = /child|preschool|toddler|bab(?:y|ies)|famil|kid|all ages/i;
+/** Tiers that make a programme a children's session when they are all it lists. */
+const CHILDREN_SESSION_AUDIENCE = /child|preschool|toddler|bab(?:y|ies)|parent/i;
 
 export interface AvailabilityVerdict<E> {
   kept: E[];
-  dropped: Array<{ title: string; state: "full" | "gone" | "online" | "adult"; reason: string }>;
+  dropped: Array<{
+    title: string;
+    state: "full" | "gone" | "online" | "adult" | "children";
+    reason: string;
+  }>;
   /** Kept because the page could not be read — the caller prints them. */
   unknown: Array<{ title: string; reason: string }>;
 }
@@ -139,7 +156,7 @@ export async function dropUnavailable<
 >(
   events: E[],
   probe: (e: E & { source_url: string }) => Promise<Availability>,
-  opts: { childAudience?: boolean } = {},
+  opts: { childAudience?: boolean; adultAudience?: boolean } = {},
 ): Promise<AvailabilityVerdict<E>> {
   const out: AvailabilityVerdict<E> = { kept: [], dropped: [], unknown: [] };
   for (const e of events) {
@@ -168,11 +185,22 @@ export async function dropUnavailable<
     ) {
       verdict = { ...verdict, state: "adult", reason: verdict.audiences.join(", ") };
     }
+    // friday-night: an NLB event that lists only child and parent tiers is a
+    // children's session (Storytime at Choa Chu Kang Library, 2026-11-06 batch).
+    if (
+      opts.adultAudience &&
+      verdict.state === "open" &&
+      verdict.audiences?.length &&
+      verdict.audiences.every((a) => CHILDREN_SESSION_AUDIENCE.test(a))
+    ) {
+      verdict = { ...verdict, state: "children", reason: verdict.audiences.join(", ") };
+    }
     if (
       verdict.state === "full" ||
       verdict.state === "gone" ||
       verdict.state === "online" ||
-      verdict.state === "adult"
+      verdict.state === "adult" ||
+      verdict.state === "children"
     ) {
       out.dropped.push({ title: e.title, state: verdict.state, reason: verdict.reason });
     } else {

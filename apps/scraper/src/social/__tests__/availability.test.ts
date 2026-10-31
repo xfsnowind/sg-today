@@ -126,6 +126,16 @@ describe("readAvailability", () => {
 
   // Same audit: a beach volleyball session (8 going, 4 waiting) led a reel.
   // People on the waitlist means the RSVP limit is reached.
+  // 2026-11-06 batch: alpine-trekkers-sg's "Looking for a travel Companion?
+  // Post it here!" is a comment board whose date is rolled forward "to keep
+  // the event alive" — not an event, and it reached friday-night.
+  it("Meetup: a listing kept alive by rolling its date forward is gone", () => {
+    const html =
+      "However, since the Meetup site requires a date and time. We constantly have to update the date and time to keep the event alive.";
+    const v = readAvailability("meetup", page("https://www.meetup.com/x/events/308540190/", html));
+    expect(v).toEqual({ state: "gone", reason: "placeholder listing" });
+  });
+
   it("Meetup: a non-empty waitlist is full, an empty one is open", () => {
     const at = (n: number) =>
       `"eventType":"PHYSICAL" "waitingCount":{"__typename":"RsvpConnection","totalCount":${n}}`;
@@ -346,6 +356,36 @@ describe("dropUnavailable", () => {
       ["Open Stage", "adult"],
     ]);
     // Other themes keep all four.
+    expect((await dropUnavailable(events, probe)).kept).toHaveLength(4);
+  });
+
+  // 2026-11-06 batch: "Storytime at Choa Chu Kang Library" (Preschoolers,
+  // Children, Parents) reached friday-night, an after-work theme.
+  it("friday-night: drops an NLB event whose audience is only children and parents", async () => {
+    const audiences: Record<string, string[]> = {
+      "https://n/1": ["Children (7-12 yo)", "Parents", "Preschoolers (4-6 yo)"],
+      "https://n/2": ["Adults (36-49 yo)", "Young Adults (18-35 yo)"],
+      "https://n/3": ["Families", "Adults (36-49 yo)"],
+      "https://n/4": [],
+    };
+    const probe = async (e: { source_url: string }) => ({
+      state: "open" as const,
+      reason: "",
+      audiences: audiences[e.source_url],
+    });
+    const events = [
+      ev("Storytime", "nlb", "https://n/1"),
+      ev("Film Screening", "nlb", "https://n/2"),
+      ev("Family Concert", "nlb", "https://n/3"),
+      ev("No audience listed", "nlb", "https://n/4"),
+    ];
+    const night = await dropUnavailable(events, probe, { adultAudience: true });
+    expect(night.kept.map((e) => e.title)).toEqual([
+      "Film Screening",
+      "Family Concert",
+      "No audience listed",
+    ]);
+    expect(night.dropped.map((d) => [d.title, d.state])).toEqual([["Storytime", "children"]]);
     expect((await dropUnavailable(events, probe)).kept).toHaveLength(4);
   });
 

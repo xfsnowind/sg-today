@@ -38,6 +38,25 @@ const COMEDY_TITLE = /comedy|stand-?up|improv|脱口秀/i;
  */
 const COMEDY_DESCRIPTION = /stand-?up (?:comed|special|show|set)|\bcomedian\b|脱口秀/i;
 
+/**
+ * A genre-less talk or children's session (NLB's "[PCF Parent Seminars]
+ * Peek-A-Boo, Let's Read and Play!", 2026-11-05 batch) that the category put
+ * under music.
+ */
+const TALK_TITLE = /\bseminars?\b|storytime/i;
+
+/**
+ * The act a listing names: the title before its first ":" / " - " / "|",
+ * letters and digits only. Too short a key is no evidence of the same act.
+ */
+function actKey(title: string): string | null {
+  const key = title
+    .split(/:| - |\|/)[0]
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+  return key.length >= 6 ? key : null;
+}
+
 /** The alias in `https://www.sistic.com.sg/events/{alias}`, or null. */
 export function sisticAlias(sourceUrl: string | null | undefined): string | null {
   if (!sourceUrl) return null;
@@ -67,6 +86,8 @@ export async function dropNonMusicShows<
       if (COMEDY_TITLE.test(e.title)) out.dropped.push({ title: e.title, genre: "comedy (title)" });
       else if (COMEDY_DESCRIPTION.test(e.description ?? ""))
         out.dropped.push({ title: e.title, genre: "comedy (description)" });
+      else if (TALK_TITLE.test(e.title))
+        out.dropped.push({ title: e.title, genre: "talk (title)" });
       else out.kept.push(e);
       continue;
     }
@@ -84,5 +105,19 @@ export async function dropNonMusicShows<
     if (genre && NON_MUSIC_SISTIC_GENRES.has(genre)) out.dropped.push({ title: e.title, genre });
     else out.kept.push(e);
   }
+  // A genre-less listing of an act SISTIC's genre dropped is the same show
+  // (Esplanade's "Morgan Jay: Goofy Guy Tour", 2026-11-05 batch).
+  const droppedActs = new Map<string, string>();
+  for (const d of out.dropped) {
+    const key = actKey(d.title);
+    if (key && !droppedActs.has(key)) droppedActs.set(key, d.genre);
+  }
+  out.kept = out.kept.filter((e) => {
+    const key = e.source === "sistic" ? null : actKey(e.title);
+    const genre = key ? droppedActs.get(key) : undefined;
+    if (genre === undefined) return true;
+    out.dropped.push({ title: e.title, genre: `${genre} (same act)` });
+    return false;
+  });
   return out;
 }

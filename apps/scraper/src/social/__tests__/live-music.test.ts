@@ -143,6 +143,61 @@ describe("dropNonMusicShows", () => {
     ]);
   });
 
+  // 2026-11-05 batch: NLB's "[PCF Parent Seminars] Peek-A-Boo, Let's Read and
+  // Play!" (a parents' talk at Choa Chu Kang Library) reached live-music — NLB
+  // states no genre and the category put it under music.
+  it("drops a genre-less seminar or storytime by its title", async () => {
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        {
+          title: "[PCF Parent Seminars] Peek-A-Boo, Let's Read and Play!",
+          source: "nlb",
+          source_url: "https://nlb.libcal.com/event/5978358",
+        },
+        {
+          title: "Storytime at Choa Chu Kang Library",
+          source: "nlb",
+          source_url: "https://nlb.libcal.com/event/1",
+        },
+        {
+          title: "Toa Payoh Guitar Club SHARE Concert 2026",
+          source: "nlb",
+          source_url: "https://nlb.libcal.com/event/2",
+        },
+      ],
+      async () => null,
+    );
+    expect(kept.map((e) => e.title)).toEqual(["Toa Payoh Guitar Club SHARE Concert 2026"]);
+    expect(dropped.map((d) => d.genre)).toEqual(["talk (title)", "talk (title)"]);
+  });
+
+  // Same batch: SISTIC's "Morgan Jay: The Goofy Guy Tour" was dropped as
+  // Comedy, but Esplanade's "Morgan Jay: Goofy Guy Tour" (no genre, no
+  // description) reached the post. The same act is the same verdict.
+  it("drops a genre-less listing of an act another source's genre dropped", async () => {
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        {
+          title: "Morgan Jay: Goofy Guy Tour",
+          source: "esplanade",
+          source_url: "https://www.esplanade.com/whats-on/2026/morgan-jay-goofy-guy-tour",
+        },
+        sistic("Morgan Jay: The Goofy Guy Tour", "morganjay1126"),
+        {
+          title: "Morgan Wallen Live",
+          source: "sportshub",
+          source_url: "https://www.thekallang.com.sg/x",
+        },
+      ],
+      async () => "Comedy",
+    );
+    expect(kept.map((e) => e.title)).toEqual(["Morgan Wallen Live"]);
+    expect(dropped).toEqual([
+      { title: "Morgan Jay: The Goofy Guy Tour", genre: "Comedy" },
+      { title: "Morgan Jay: Goofy Guy Tour", genre: "Comedy (same act)" },
+    ]);
+  });
+
   it("never asks about events from other sources", async () => {
     const genreOf = vi.fn(async () => "Family Entertainment");
     const { kept } = await dropNonMusicShows(

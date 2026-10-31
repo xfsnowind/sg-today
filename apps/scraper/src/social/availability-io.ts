@@ -43,7 +43,7 @@ export async function availablePool<
 >(
   candidates: E[],
   log: (line: string) => void = console.log,
-  opts: { childAudience?: boolean } = {},
+  opts: { childAudience?: boolean; adultAudience?: boolean } = {},
 ): Promise<E[]> {
   // Warm the cache in parallel; dropUnavailable then reads it in order.
   await Promise.allSettled(
