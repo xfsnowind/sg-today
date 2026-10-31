@@ -280,6 +280,44 @@ describe("readAvailability", () => {
     ).toBe("open");
   });
 
+  // 2026-11-01 next-week: "WALK IT OUT" (luma dot5y9je) read
+  // registration_availability "waitlist" — sold out, only a waitlist left.
+  it("Luma: registration_availability waitlist is full", () => {
+    const v = readAvailability(
+      "luma",
+      page("https://luma.com/dot5y9je", '"registration_availability":"waitlist","sold_out":true'),
+    );
+    expect(v).toEqual({ state: "full", reason: "registration_availability waitlist" });
+  });
+
+  // Same batch: National Gallery's "Lim Tze Peng: A Singapore Story in Ink"
+  // is shown at the Shanghai Art Museum; the row carries no venue, only the
+  // page's JSON-LD names it.
+  it("National Gallery: a JSON-LD location outside Singapore is gone", () => {
+    const html = (name: string) =>
+      `<script type="application/ld+json">{"@type":"ExhibitionEvent","location":{"@type":"Place","name":"${name}","address":{}}}</script>`;
+    const url = "https://www.nationalgallery.sg/sg/en/exhibitions/x.html";
+    expect(
+      readAvailability(
+        "natgallery",
+        page(
+          url,
+          html(
+            "Shanghai Art Museum, 161 Shangnan Road, Pudong New District, Shanghai, P. R. China",
+          ),
+        ),
+      ),
+    ).toEqual({
+      state: "gone",
+      reason:
+        "overseas venue: Shanghai Art Museum, 161 Shangnan Road, Pudong New District, Shanghai, P. R. China",
+    });
+    expect(
+      readAvailability("natgallery", page(url, html("National Gallery Singapore"))).state,
+    ).toBe("open");
+    expect(readAvailability("natgallery", page(url, "<html></html>")).state).toBe("open");
+  });
+
   it("Luma: a page without the structured field is unknown", () => {
     expect(readAvailability("luma", page("https://luma.com/x", "<html></html>")).state).toBe(
       "unknown",

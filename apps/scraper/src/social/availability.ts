@@ -1,3 +1,5 @@
+import { isNonSingapore } from "./event-facts.js";
+
 /**
  * Can a reader still get in? Checked on the source page at selection time.
  *
@@ -46,7 +48,14 @@ export interface FetchedPage {
 }
 
 /** Sources with a rule. Others are not probed. ADD a source only after seeing its real markup. */
-export const PROBED_SOURCES = new Set(["nlb", "eventbrite", "nparks", "meetup", "luma"]);
+export const PROBED_SOURCES = new Set([
+  "nlb",
+  "eventbrite",
+  "nparks",
+  "meetup",
+  "luma",
+  "natgallery",
+]);
 
 export function readAvailability(
   source: string | null | undefined,
@@ -125,9 +134,19 @@ export function readAvailability(
       // the page renders it from, and it is per event (2026-10-17 batch).
       const m = /"registration_availability":"([\w-]+)"/.exec(page.html);
       if (!m) return { state: "unknown", reason: "no registration_availability on page" };
-      if (m[1] === "sold-out")
-        return { state: "full", reason: "registration_availability sold-out" };
+      // "waitlist": sold out, only a waitlist left (WALK IT OUT, 2026-11-01 batch).
+      if (m[1] === "sold-out" || m[1] === "waitlist")
+        return { state: "full", reason: `registration_availability ${m[1]}` };
       return { state: "open", reason: `registration_availability ${m[1]}` };
+    }
+    case "natgallery": {
+      // The row carries no venue; the page's JSON-LD names it. An exhibition
+      // the Gallery tours abroad (Lim Tze Peng at the Shanghai Art Museum,
+      // 2026-11-01 batch) is listed like a Singapore one.
+      const m = /"location":\{"@type":"Place","name":"([^"]+)"/.exec(page.html);
+      if (m && isNonSingapore({ venue: m[1] }))
+        return { state: "gone", reason: `overseas venue: ${m[1]}` };
+      return { state: "open", reason: "no rule" };
     }
     case "nparks": {
       // Not "Event has been cancelled." — that is a JS alert on every page —
