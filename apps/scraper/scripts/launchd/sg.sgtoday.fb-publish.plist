@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Runs social:fb-publish in "due" mode every 10 minutes: posts the next armed
+  Facebook group post whose slot has come (at most one per run). Installed by
+  install-fb-publish.sh, which fills in the paths. It only acts on weeks that
+  were armed after review (social:fb-publish in "arm" mode).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>sg.sgtoday.fb-publish</string>
+  <key>WorkingDirectory</key>
+  <string>__SCRAPER__</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PNPM__</string>
+    <string>social:fb-publish</string>
+    <string>--</string>
+    <string>--due</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__PATH__</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>600</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__LOG__</string>
+  <key>StandardErrorPath</key>
+  <string>__LOG__</string>
+</dict>
+</plist>

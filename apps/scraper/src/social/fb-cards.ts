@@ -21,6 +21,8 @@ export interface FbCard {
   title: string;
   /** [when, what, where]. */
   rows: Array<[string, string, string]>;
+  /** No sgtoday.sg footer, for a group that bans commercial posts. */
+  unbranded?: boolean;
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -77,6 +79,6 @@ h1 em{font-style:normal;color:${c.accent}}
 <div class="kicker">${esc(c.kicker)}</div>
 <h1>${c.title}</h1>
 <div class="rows">${rows}</div>
-<div class="foot"><img src="${logo}">sgtoday.sg<span>· all Singapore events, one page</span></div>
+${c.unbranded ? "" : `<div class="foot"><img src="${logo}">sgtoday.sg<span>· all Singapore events, one page</span></div>`}
 </body></html>`;
 }

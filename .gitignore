@@ -97,6 +97,8 @@ apps/scraper/output/social/**/*
 # The FB group cards' data is the hand-written half of each card (the PNG is
 # rendered from it by social:fb-cards), so it is kept like a caption.
 !apps/scraper/output/social/fb-groups/*/cards.json
+# photos.json names each post's event photos (downloaded by social:fb-photos).
+!apps/scraper/output/social/fb-groups/*/photos.json
 
 # Cloudflare Worker local secrets — never commit
 .dev.vars

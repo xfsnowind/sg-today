@@ -80,13 +80,15 @@ export function toPoolRow(e: Event, w: Window): PoolRow {
   };
 }
 
+const AREA_TAG: Record<FbArea, string> = { northeast: "NE", east: "E" };
+
 export function poolLine(r: PoolRow, n: number): string {
   const s = fromISO(r.start_time).setZone(SGT);
   const e = r.end_time ? fromISO(r.end_time).setZone(SGT) : null;
   const when = r.running
     ? `RUNNING ${r.days.join("/")} (until ${e?.toFormat("d LLL") ?? "?"})`
     : `${s.toFormat("ccc d HH:mm")}${e ? `–${e.toFormat(e.hasSame(s, "day") ? "HH:mm" : "ccc d HH:mm")}` : ""}`;
-  const area = r.area === "northeast" ? " {NE}" : "";
+  const area = r.area ? ` {${AREA_TAG[r.area]}}` : "";
   const aud = r.audiences?.length ? ` <${r.audiences.join("; ")}>` : "";
   return `#${n} ${when} [${r.source} · ${r.category.join(",")}] ${r.title} @ ${r.venue || "?"}${area}${aud} | ${r.price}`;
 }

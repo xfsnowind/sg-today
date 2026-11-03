@@ -6,12 +6,16 @@
  * Only what a machine can check lives here. Whether a price is shown for every
  * item, or a session is still open, is the fact-check's job, not the lint's.
  */
+import { globSync } from "node:fs";
+import { basename } from "node:path";
 import { groupByUrl, groupLink, type FbGroup } from "./fb-groups.js";
 
 export interface FbPost {
   group: FbGroup | undefined;
   groupUrl: string | null;
   image: string | null;
+  /** Event photos uploaded after the card (`- Photos:` line), in order. */
+  photos: string[];
   /** The text to paste: everything below the first `---` line. */
   body: string | null;
 }
@@ -29,6 +33,12 @@ const HAN = /\p{Script=Han}/u;
  */
 export const SIMILARITY_MAX = 0.6;
 
+/**
+ * Owner, 2026-11-03: every group post is English, since not everyone in a
+ * group reads Chinese. Earlier weekends (group 4 was bilingual) stay valid.
+ */
+export const ENGLISH_ONLY_FROM = "2026-11-06";
+
 export function parseFbPost(md: string): FbPost {
   const sep = md.match(/^---[ \t]*$/m);
   const head = sep ? md.slice(0, sep.index) : md;
@@ -37,6 +47,7 @@ export function parseFbPost(md: string): FbPost {
     group: groupUrl ? groupByUrl(groupUrl) : undefined,
     groupUrl,
     image: /^- Image:\s*`([^`]+)`/m.exec(head)?.[1] ?? null,
+    photos: [...(/^- Photos:(.*)$/m.exec(head)?.[1] ?? "").matchAll(/`([^`]+)`/g)].map((m) => m[1]),
     body: sep ? md.slice(sep.index! + sep[0].length).trim() : null,
   };
 }
@@ -58,9 +69,8 @@ export function lintFbPost(p: FbPost, friday: string): string[] {
   }
   if (!g.hashtags && HASHTAG.test(p.body))
     errs.push("hashtag-banned: the group's rules ban hashtags");
-  if (g.englishOnly && HAN.test(p.body)) errs.push("non-english: the group is English only");
-  if (g.language === "en+zh" && !HAN.test(p.body))
-    errs.push("missing-chinese: the group's post is bilingual");
+  if ((g.englishOnly || friday >= ENGLISH_ONLY_FROM) && HAN.test(p.body))
+    errs.push("non-english: posts are English only");
   if (g.capsAudienceLine) {
     const first = p.body.split("\n").find((l) => l.trim()) ?? "";
     if (/\p{Ll}/u.test(first)) errs.push(`caps-audience: first line must be in CAPS: "${first}"`);
@@ -131,4 +141,12 @@ export function postedOn(md: string, weekDir: string): string | null {
   const [y, wm] = weekDir.split("-").map(Number);
   const year = month < wm ? y + 1 : y;
   return `${year}-${String(month).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+
+/** A week folder's post files (`{n}-{slug}.md`), in post-number order. */
+export function postFiles(dir: string): string[] {
+  const n = (f: string) => Number(basename(f).split("-")[0]);
+  return globSync(`${dir}/*.md`)
+    .filter((f) => /^\d+-[a-z0-9-]+\.md$/.test(basename(f)))
+    .sort((a, b) => n(a) - n(b));
 }

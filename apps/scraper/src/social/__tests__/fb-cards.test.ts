@@ -49,6 +49,13 @@ describe("cardHtml", () => {
     expect(html).toContain("sgtoday.sg");
   });
 
+  // Punggol Coast voted "No" to commercial posts: its card carries no brand.
+  it("leaves the sgtoday.sg footer off an unbranded card", () => {
+    const html = cardHtml(card({ unbranded: true }), "data:image/jpeg;base64,AA");
+    expect(html).not.toContain("sgtoday.sg");
+    expect(html).not.toContain('class="foot"');
+  });
+
   it("escapes row text so an ampersand or angle bracket prints as written", () => {
     const html = cardHtml(card({ rows: [["SAT", "Face painting & <crafts>", "Siloso"]] }), "x");
     expect(html).toContain("Face painting &amp; &lt;crafts&gt;");

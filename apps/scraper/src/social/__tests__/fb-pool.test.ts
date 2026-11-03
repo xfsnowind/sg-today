@@ -66,4 +66,12 @@ describe("poolLine", () => {
       "#7 Sat 31 11:00–12:00 [nlb · family,free] Storytime @ Punggol Library {NE} | free",
     );
   });
+
+  it("marks east venues {E}", () => {
+    const r = toPoolRow(
+      ev({ description: "📍 Tampines Regional Library — About" }),
+      weekendWindow("2026-10-30"),
+    );
+    expect(poolLine(r, 1)).toContain("@ Tampines Regional Library {E} |");
+  });
 });

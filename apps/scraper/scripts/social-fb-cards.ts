@@ -6,11 +6,11 @@
 // card at 1080×1350 to {dir}/{file}, and exits 1 if the spec is invalid, the
 // page grows past the canvas, or any row's text is wider than its column.
 // Also fails a post whose `- Image:` names a card that cards.json lacks.
-import { globSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
 import { CARD, cardHtml, validateCards, type FbCard } from "../src/social/fb-cards.js";
-import { parseFbPost } from "../src/social/fb-lint.js";
+import { parseFbPost, postFiles } from "../src/social/fb-lint.js";
 
 const dirArg = process.argv.slice(2).find((a) => a !== "--" && !a.startsWith("--"));
 if (!dirArg) {
@@ -21,7 +21,7 @@ const dir = resolve(dirArg);
 const cards = JSON.parse(readFileSync(join(dir, "cards.json"), "utf8")) as FbCard[];
 const errs = validateCards(cards);
 const files = new Set(cards.map((c) => c.file));
-for (const f of globSync(`${dir}/[0-9]-*.md`)) {
+for (const f of postFiles(dir)) {
   const img = parseFbPost(readFileSync(f, "utf8")).image;
   if (img && !files.has(img)) errs.push(`${f.split("/").pop()}: image ${img} is not in cards.json`);
 }

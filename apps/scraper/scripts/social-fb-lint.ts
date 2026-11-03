@@ -7,9 +7,10 @@
 // lowercase audience line where the rules say so, and its card on disk.
 // Across posts: one per group, groups sharing members don't read alike, and no
 // group's post is a light reword of last week's. Exits 1 on any finding.
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { lintFbPost, lintFbWeek, parseFbPost } from "../src/social/fb-lint.js";
+import { lintFbPost, lintFbWeek, parseFbPost, postFiles } from "../src/social/fb-lint.js";
+import { validatePhotos, type FbPhoto } from "../src/social/fb-photos.js";
 
 const dirArg = process.argv.slice(2).find((a) => a !== "--" && !a.startsWith("--"));
 if (!dirArg) {
@@ -22,9 +23,7 @@ const day = (iso: string, plus: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + plus * 864e5).toISOString().slice(0, 10);
 const friday = day(monday, 4);
 const read = (d: string) =>
-  globSync(`${d}/[0-9]-*.md`)
-    .sort()
-    .map((f) => ({ f, p: parseFbPost(readFileSync(f, "utf8")) }));
+  postFiles(d).map((f) => ({ f, p: parseFbPost(readFileSync(f, "utf8")) }));
 
 const posts = read(dir);
 if (posts.length === 0) {
@@ -38,6 +37,9 @@ for (const { f, p } of posts) {
   const errs = lintFbPost(p, friday);
   if (p.image && !existsSync(join(dir, p.image)))
     errs.push(`missing-card: ${p.image} not rendered`);
+  for (const ph of p.photos)
+    if (!existsSync(join(dir, ph)))
+      errs.push(`missing-photo: ${ph} not downloaded (social:fb-photos)`);
   if (errs.length) failed += 1;
   console.log(
     `  ${errs.length ? "✗" : "✓"} ${basename(f)}${errs.map((e) => `\n      ${e}`).join("")}`,
@@ -47,6 +49,14 @@ const week = lintFbWeek(
   posts.map((x) => x.p),
   previous.map((x) => x.p),
 );
+// photos.json is optional: a week without it posts the card alone.
+if (existsSync(join(dir, "photos.json")))
+  week.push(
+    ...validatePhotos(
+      JSON.parse(readFileSync(join(dir, "photos.json"), "utf8")) as FbPhoto[],
+      posts.map((x) => x.p),
+    ),
+  );
 for (const e of week) console.log(`  ✗ ${e}`);
 console.log(`\n[fb-lint] ${posts.length} post(s), ${failed + week.length} finding(s)`);
 process.exit(failed + week.length ? 1 : 0);

@@ -36,6 +36,8 @@
     "social:fb-pool": "tsx --env-file=../../.env scripts/social-fb-pool.ts",
     "social:fb-cards": "tsx scripts/social-fb-cards.ts",
     "social:fb-lint": "tsx scripts/social-fb-lint.ts",
+    "social:fb-photos": "tsx --env-file=../../.env scripts/social-fb-photos.ts",
+    "social:fb-publish": "tsx scripts/social-fb-publish.ts",
     "social:prep": "tsx scripts/social-prep.ts",
     "social:repost": "tsx scripts/social-repost.ts",
     "social:select": "tsx --env-file=../../.env scripts/social-select.ts",

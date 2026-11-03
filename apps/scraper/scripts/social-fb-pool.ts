@@ -8,14 +8,14 @@
 // line per event, for the model to pick from). It also prints each group's
 // post date for the week, applying the repost gap from last week's posts.
 // Nothing here is a verified fact — the picks are fact-checked afterwards.
-import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Event } from "@sg-today/types";
 import { supabase } from "../src/lib/supabase.js";
 import { PROBED_SOURCES } from "../src/social/availability.js";
 import { probeAvailability } from "../src/social/availability-io.js";
 import { FB_GROUPS, groupLink, postDate, weekDir, weekTag } from "../src/social/fb-groups.js";
-import { parseFbPost, postedOn } from "../src/social/fb-lint.js";
+import { parseFbPost, postFiles, postedOn } from "../src/social/fb-lint.js";
 import { poolLine, toPoolRow, weekendWindow, type PoolRow } from "../src/social/fb-pool.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
@@ -87,7 +87,7 @@ const prevDir = join(
 );
 const lastPosted = new Map<string, string>();
 if (existsSync(prevDir))
-  for (const f of globSync(`${prevDir}/[0-9]-*.md`)) {
+  for (const f of postFiles(prevDir)) {
     const md = readFileSync(f, "utf8");
     const p = parseFbPost(md);
     const d = postedOn(md, prevDir.split("/").pop()!);
@@ -96,7 +96,7 @@ if (existsSync(prevDir))
 
 console.log(`[fb-pool] weekend ${friday} (${tag}) → ${dir}`);
 console.log(
-  `  ${events.length} events, ${kept.length} kept (${kept.filter((r) => r.area).length} Northeast, ${kept.filter((r) => r.running).length} running)`,
+  `  ${events.length} events, ${kept.length} kept (${kept.filter((r) => r.area === "northeast").length} Northeast, ${kept.filter((r) => r.area === "east").length} east, ${kept.filter((r) => r.running).length} running)`,
 );
 for (const d of dropped) console.log(`  − ${d}`);
 for (const u of unknown) console.log(`  ⚠ availability unreadable, kept: ${u}`);
@@ -105,7 +105,7 @@ for (const g of FB_GROUPS) {
   const d = postDate(g, friday, lastPosted.get(g.slug));
   const last = lastPosted.get(g.slug) ? ` (last ${lastPosted.get(g.slug)})` : "";
   console.log(
-    `  ${g.n} ${g.name}: ${d ? `${d}, ${g.slot.time}` : "SKIP this week — repost gap"}${last}` +
+    `  ${g.n} ${g.name}: ${d ? `${d}, ${g.slot.time}` : `SKIP this week — ${g.pending ? `pending: ${g.pending}` : "repost gap"}`}${last}` +
       `\n      link: ${groupLink(g, friday) ?? "none (rules ban links)"}`,
   );
 }

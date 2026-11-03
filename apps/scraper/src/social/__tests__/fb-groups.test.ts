@@ -25,6 +25,57 @@ describe("FB_GROUPS", () => {
     for (const g of FB_GROUPS) expect(Boolean(g.utmCampaign)).toBe(g.links);
   });
 
+  // Added 2026-11-02 after the Page joined them; rules read that day.
+  it("lists the groups the Page joined on 2026-11-02", () => {
+    expect(FB_GROUPS.map((g) => g.slug)).toEqual([
+      "all-about-singapore-events",
+      "sg-childrens-activities",
+      "sengkang-punggol-neighbours",
+      "punggol-sengkang-hougang-kovan",
+      "great-activities-for-kids",
+      "kidlander-fun-for-kids",
+      "kids-family-events-sg",
+      "sg-kids-activities",
+      "weekend-activities-kids-sg",
+      "sg-parents-primary",
+      "our-tampines-hub",
+      "punggol-coast",
+      "singapore-events",
+    ]);
+    expect(FB_GROUPS.map((g) => g.n)).toEqual(FB_GROUPS.map((_, i) => i + 1));
+  });
+
+  // Punggol Coast voted "No" to commercial posts: a link would read as one.
+  it("gives Punggol Coast no link and checks it against the other Northeast groups", () => {
+    const g = bySlug("punggol-coast");
+    expect(g.links).toBe(false);
+    expect(g.area).toBe("northeast");
+    expect(g.sharesMembersWith).toEqual(
+      expect.arrayContaining(["sengkang-punggol-neighbours", "punggol-sengkang-hougang-kovan"]),
+    );
+  });
+
+  it("lists only east venues for Our Tampines Hub", () => {
+    expect(bySlug("our-tampines-hub").area).toBe("east");
+  });
+
+  // Owner, 2026-11-03: posts are English only, so there is no per-group language.
+  it("has no bilingual group", () => {
+    for (const g of FB_GROUPS) expect(g).not.toHaveProperty("language");
+  });
+
+  // 2026-11-03 dry run: the group shows the Sgtoday Page no composer at all,
+  // so its post is pasted by hand from a personal profile.
+  it("marks the children's activities group as manual, and only it", () => {
+    expect(FB_GROUPS.filter((g) => g.manual).map((g) => g.slug)).toEqual([
+      "sg-childrens-activities",
+    ]);
+  });
+
+  it("gives every neighbourhood group an area and no other group one", () => {
+    for (const g of FB_GROUPS) expect(g.area !== null).toBe(g.audience === "neighbourhood");
+  });
+
   it("points sharesMembersWith at real groups, both ways", () => {
     for (const g of FB_GROUPS)
       for (const s of g.sharesMembersWith) expect(bySlug(s).sharesMembersWith).toContain(g.slug);
@@ -86,6 +137,17 @@ describe("postDate", () => {
   });
 });
 
+describe("postDate for a pending membership", () => {
+  // Weekend Activities for Kids Singapore asks join questions only the owner
+  // may answer; until they do, a post cannot go up.
+  it("is null while the join request is pending", () => {
+    const g = bySlug("weekend-activities-kids-sg");
+    expect(g.pending).toBeTruthy();
+    expect(postDate(g, "2026-11-06")).toBeNull();
+    expect(postDate({ ...g, pending: undefined }, "2026-11-06")).toBe("2026-11-04");
+  });
+});
+
 describe("areaOf", () => {
   it("tags Northeast venues", () => {
     expect(areaOf("Punggol Library")).toBe("northeast");
@@ -100,6 +162,20 @@ describe("areaOf", () => {
     expect(areaOf("Indian Heritage Centre, 5 Campbell Lane off Serangoon Road")).toBeNull();
     expect(areaOf("Esplanade Theatre")).toBeNull();
     expect(areaOf("")).toBeNull();
+  });
+
+  it("tags east venues", () => {
+    expect(areaOf("Our Tampines Hub, 1 Tampines Walk")).toBe("east");
+    expect(areaOf("Tampines Regional Library")).toBe("east");
+    expect(areaOf("Pasir Ris Park")).toBe("east");
+    expect(areaOf("Bedok Public Library")).toBe("east");
+    expect(areaOf("Simei CC")).toBe("east");
+  });
+
+  // Changi Airport is a tourist venue, not a Tampines resident's weekend.
+  it("does not tag Changi Airport or East Coast Park as the estate", () => {
+    expect(areaOf("Jewel Changi Airport")).toBeNull();
+    expect(areaOf("East Coast Park")).toBeNull();
   });
 });
 

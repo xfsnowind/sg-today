@@ -1,8 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { globSync, readFileSync } from "node:fs";
+import { globSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { FB_GROUPS, groupLink } from "../fb-groups.js";
-import { lintFbPost, lintFbWeek, parseFbPost, postedOn, similarity } from "../fb-lint.js";
+import {
+  ENGLISH_ONLY_FROM,
+  lintFbPost,
+  lintFbWeek,
+  parseFbPost,
+  postFiles,
+  postedOn,
+  similarity,
+} from "../fb-lint.js";
 
 const FRI = "2026-10-30";
 const g = (slug: string) => FB_GROUPS.find((x) => x.slug === slug)!;
@@ -56,15 +65,24 @@ describe("lintFbPost", () => {
     ).toEqual([]);
   });
 
-  it("fails Chinese in an English-only group, and a bilingual post with none", () => {
+  it("fails Chinese in an English-only group", () => {
     expect(rules("sg-childrens-activities", "FOR PARENTS\n盛港图书馆 · Free")).toContain(
       "non-english",
     );
-    const bi = groupLink(g("punggol-sengkang-hougang-kovan"), FRI)!;
-    expect(rules("punggol-sengkang-hougang-kovan", `Free this weekend\n${bi}`)).toContain(
-      "missing-chinese",
-    );
-    expect(rules("punggol-sengkang-hougang-kovan", `本周末 Free this weekend\n${bi}`)).toEqual([]);
+  });
+
+  // Owner, 2026-11-03: not everyone in a group reads Chinese, so every post is
+  // English from the weekend of Fri 6 Nov. Group 4's bilingual posts of the
+  // 2026-10 weeks were written under the old rule and stay valid history.
+  it("fails Chinese in any group's post from the weekend of 6 Nov, but not before", () => {
+    const slug = "punggol-sengkang-hougang-kovan";
+    const at = (fri: string) =>
+      lintFbPost(parseFbPost(post(slug, `本周末 This weekend\n${groupLink(g(slug), fri)}`)), fri);
+    expect(ENGLISH_ONLY_FROM).toBe("2026-11-06");
+    expect(at("2026-11-06").map((e) => e.split(":")[0])).toEqual(["non-english"]);
+    expect(at("2026-10-30")).toEqual([]);
+    const en = groupLink(g(slug), "2026-11-06")!;
+    expect(lintFbPost(parseFbPost(post(slug, `This weekend\n${en}`)), "2026-11-06")).toEqual([]);
   });
 
   it("fails a lowercase first line where the rules want the audience in CAPS", () => {
@@ -121,7 +139,9 @@ describe("lintFbWeek", () => {
 // The hand-written weeks are the reference: every committed post must lint clean.
 describe("committed FB group weeks", () => {
   const root = join(import.meta.dirname, "../../../output/social/fb-groups");
-  const weeks = [...new Set(globSync(`${root}/*/[0-9]-*.md`).map((f) => dirname(f)))].sort();
+  const weeks = [...new Set(globSync(`${root}/*/*.md`).map((f) => dirname(f)))]
+    .filter((d) => postFiles(d).length > 0)
+    .sort();
   const fridayOf = (dir: string) => {
     const d = new Date(`${dir.split("/").pop()}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + 4);
@@ -134,8 +154,7 @@ describe("committed FB group weeks", () => {
 
   for (const [i, dir] of weeks.entries()) {
     it(`${dir.split("/").pop()} passes`, () => {
-      const read = (d: string) =>
-        globSync(`${d}/[0-9]-*.md`).map((f) => parseFbPost(readFileSync(f, "utf8")));
+      const read = (d: string) => postFiles(d).map((f) => parseFbPost(readFileSync(f, "utf8")));
       const posts = read(dir);
       const errs = [
         ...posts.flatMap((p) => lintFbPost(p, fridayOf(dir))),
@@ -144,6 +163,26 @@ describe("committed FB group weeks", () => {
       expect(errs).toEqual([]);
     });
   }
+});
+
+describe("postFiles", () => {
+  // `[0-9]-*.md` missed group 10 onwards once there were more than nine groups.
+  it("lists every numbered post in post order, including two-digit numbers", () => {
+    const d = mkdtempSync(join(tmpdir(), "fbweek-"));
+    for (const f of [
+      "12-punggol-coast.md",
+      "2-kids.md",
+      "10-sg-parents.md",
+      "README.md",
+      "_pool.txt",
+    ])
+      writeFileSync(join(d, f), "");
+    expect(postFiles(d).map((f) => f.split("/").pop())).toEqual([
+      "2-kids.md",
+      "10-sg-parents.md",
+      "12-punggol-coast.md",
+    ]);
+  });
 });
 
 describe("postedOn", () => {
