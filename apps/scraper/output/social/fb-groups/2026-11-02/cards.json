@@ -1,0 +1,195 @@
+[
+  {
+    "file": "card-2-kids.png",
+    "bg": "#e9f7ef",
+    "fg": "#10372a",
+    "accent": "#138a52",
+    "kicker": "FOR PARENTS · KIDS 4–12 · 7–8 NOV",
+    "title": "Deepavali weekend<br>with kids · <em>mostly free</em>",
+    "rows": [
+      ["SAT 10AM", "Gateway Kids Club stories", "Gateway Theatre · Free"],
+      ["SAT 11AM", "Otterly Crafty by SOTA", "Central Library · Free"],
+      ["SAT 11AM", "3D-pen Geronimo Stilton", "Punggol Library · Free"],
+      ["SAT 11.30AM", "Police Pals stories (4–6)", "Sembawang Library · Free"],
+      ["SAT 2PM", "Fantastical Tales, on a loop", "Central Library · Free"],
+      ["SAT–SUN", "Junior and the Holiday Magic", "Drama Centre · $22–52"],
+      ["SAT–SUN", "How To Be A Kid (7+)", "Gateway Theatre · $45"],
+      ["SUN 8.30AM", "Orchid Garden, free on Deepavali", "Botanic Gardens · bring ID"]
+    ]
+  },
+  {
+    "file": "card-3-ne.png",
+    "bg": "#0e3b33",
+    "fg": "#f2fbf6",
+    "accent": "#ffd166",
+    "kicker": "PUNGGOL · SENGKANG · HOUGANG · 6–8 NOV",
+    "title": "Near home<br><em>most under $10</em>",
+    "rows": [
+      ["FRI 7.30PM", "Kids' beginner cycling clinic", "Edgedale Plains · $2"],
+      ["FRI 8PM", "Deepavali night tour", "from Rivervale CC · $8"],
+      ["SAT 10AM", "Air-dry clay, ages 21–35", "Sengkang CC · $5"],
+      ["SAT 11AM", "3D-pen pop-up, ages 7–12", "Punggol Library · Free"],
+      ["SAT 2PM", "Balloon craft workshop", "Rivervale Court RN · $3"],
+      ["SAT 2PM", "Silver Good Times (50+)", "Hougang CC · $6"],
+      ["SAT 5.30PM", "Folk Dance Night", "Sengkang CC · $3"],
+      ["SAT 6PM", "Spooktacular Night carnival", "Upper Serangoon Cres · $8"]
+    ]
+  },
+  {
+    "file": "card-4-ne-weekend.png",
+    "bg": "#5a1a2b",
+    "fg": "#fff6ec",
+    "accent": "#ffc94d",
+    "kicker": "HOUGANG · SENGKANG · PUNGGOL · 7–8 NOV",
+    "title": "Deepavali weekend<br><em>planner</em>",
+    "rows": [
+      ["SAT 11AM", "3D-pen Geronimo Stilton", "Punggol Library · Free"],
+      ["SAT 2PM", "Balloon twisting (7+)", "Rivervale Court RN · $3"],
+      ["SAT 2PM", "Silver Good Times (50+)", "Hougang CC · $6"],
+      ["SAT 5.30PM", "Folk dance evening", "Sengkang CC · $3"],
+      ["SAT 6PM", "Spooktacular Night", "Upper Serangoon Cres · $8"],
+      ["SUN 8.30AM", "Orchid Garden, free on Deepavali", "Botanic Gardens · bring ID"],
+      ["SUN 7PM", "Deepavali lights, final night", "Little India · Free"]
+    ]
+  },
+  {
+    "file": "card-5-kids-outdoor.png",
+    "bg": "#232046",
+    "fg": "#fff8e8",
+    "accent": "#ffb020",
+    "kicker": "WEEKEND WITH THE KIDS · 6–8 NOV",
+    "title": "Last chance<br><em>this weekend</em>",
+    "rows": [
+      ["DAILY 7PM", "Deepavali light-up, last days", "Little India · Free"],
+      ["DAILY", "Sunflower Surprise, ends 9 Nov", "Flower Dome · $26 child"],
+      ["FRI–SUN 3PM", "Singapore Dog Festival ends", "Palawan Green, Sentosa"],
+      ["SAT–SUN 8AM", "Pokémon Village Festival Zone", "The Kallang · Free"],
+      ["SAT 11AM", "3D-pen Geronimo Stilton", "Punggol Library · Free"],
+      ["SUN 8.30AM", "Orchid Garden, free on Deepavali", "Botanic Gardens · bring ID"],
+      ["ANY DAY", "Real sauropod dinosaurs", "Natural History Museum · $9 child"],
+      ["ANY DAY", "Disney Garden of Wonder", "Floral Fantasy · $8 child"]
+    ]
+  },
+  {
+    "file": "card-6-kids-free.png",
+    "bg": "#fff4d6",
+    "fg": "#3b2a05",
+    "accent": "#c2410c",
+    "kicker": "ALL FREE · WITH THE KIDS · 7–8 NOV",
+    "title": "Free this weekend<br><em>bugs, books, a fort</em>",
+    "rows": [
+      ["DAILY 9AM", "Funtastical World of Fungi", "Botanic Gardens · Free"],
+      ["DAILY 9AM", "Trees Create Forests", "Forest Discovery Centre · Free"],
+      ["DAILY 10AM", "Creepy Crawlies of Singapore", "Fort Canning Centre · Free"],
+      ["SAT 11AM", "Storytime Saturday (3–9)", "Bishan Library · Free"],
+      ["SAT 11AM", "Fort Siloso day tour", "Sentosa · Free, also 3pm"],
+      ["SAT 2PM", "Fantastical Tales, on a loop", "Bukit Panjang Library · Free"],
+      ["SAT 3PM", "My Little Chingay Float (4–6)", "Bedok Library · Free"],
+      ["SUN 8.30AM", "Orchid Garden, free on Deepavali", "Botanic Gardens · bring ID"]
+    ]
+  },
+  {
+    "file": "card-7-kids-shows.png",
+    "bg": "#1f1147",
+    "fg": "#fbf5ff",
+    "accent": "#ff8fab",
+    "kicker": "SHOWS & OUTINGS · FAMILY · 6–8 NOV",
+    "title": "Family tickets<br><em>this weekend</em>",
+    "rows": [
+      ["DAILY", "Horizon of Khufu VR (8+)", "Parkview Square · $29 child"],
+      ["DAILY", "Sea jelly spotlight tour", "SG Oceanarium · $28 + entry"],
+      ["FRI–SUN 10AM", "Botero immersive show", "Gardens by the Bay · $18 child"],
+      ["FRI–SUN 11AM", "Singapore Clay Festival", "SCCC · $8–32"],
+      ["SAT–SUN", "Junior and the Holiday Magic", "Drama Centre · $22–52"],
+      ["SAT–SUN", "How To Be A Kid (7+)", "Gateway Theatre · $45"],
+      ["SAT 7.30PM", "Flutes in the Forest (6+)", "Esplanade · $30–40"]
+    ]
+  },
+  {
+    "file": "card-8-kids-indoor.png",
+    "bg": "#e8f1fb",
+    "fg": "#0b2545",
+    "accent": "#1d6fd1",
+    "kicker": "RAINY-DAY LIST · INDOOR · 7–8 NOV",
+    "title": "If it rains<br><em>all under a roof</em>",
+    "rows": [
+      ["DAILY 9AM", "Into the Ocean", "ArtScience Museum · $18 child"],
+      ["DAILY 10AM", "Disney Garden of Wonder", "Floral Fantasy · $8 child"],
+      ["DAILY 10AM", "Horizon of Khufu VR (8+)", "Parkview Square · $29 child"],
+      ["SAT–SUN", "Real sauropod dinosaurs", "Natural History Museum · $9"],
+      ["SAT 11AM", "Storytime (4–6)", "Toa Payoh Library · Free"],
+      ["SAT 2PM", "Otterly Crafty by SOTA", "Central Library · Free"],
+      ["SAT 2PM", "Fantastical Tales, on a loop", "Central Library · Free"]
+    ]
+  },
+  {
+    "file": "card-10-primary.png",
+    "bg": "#0f3d2e",
+    "fg": "#eefaf3",
+    "accent": "#ffd23f",
+    "kicker": "PRIMARY SCHOOL · AGES 7–12 · 7–8 NOV",
+    "title": "Hands-on weekend<br><em>for ages 7–12</em>",
+    "rows": [
+      ["SAT 11AM", "3D-pen Geronimo Stilton", "Punggol Library · Free"],
+      ["SAT 11AM", "Fort Siloso day tour", "Sentosa · Free, also 3pm"],
+      ["SAT 11AM", "Singapore Clay Festival", "SCCC · $8–32"],
+      ["SAT 1PM", "How online games work (9+)", "Jurong Library · Free"],
+      ["SAT 2PM", "Children Write with an author", "Bukit Batok Library · Free"],
+      ["SAT–SUN 2PM", "How To Be A Kid (7+)", "Gateway Theatre · $45"],
+      ["SAT 7.30PM", "Flutes in the Forest", "Esplanade · $30–40"]
+    ]
+  },
+  {
+    "file": "card-11-east.png",
+    "bg": "#3a0f4a",
+    "fg": "#fff4fb",
+    "accent": "#ffb703",
+    "kicker": "TAMPINES · PASIR RIS · BEDOK · 7–8 NOV",
+    "title": "Near home<br><em>in the east</em>",
+    "rows": [
+      ["SAT 7.30AM", "Resistance band workout", "Pasir Ris Dr 6 · Free"],
+      ["SAT 9AM", "Family Fun Day carnival", "Tampines North CC · $5"],
+      ["SAT 9AM", "Kayak rental (SCF 1-Star)", "Pasir Ris · $17"],
+      ["SAT 10.30AM", "Laugh & Learn Club (3–8)", "Tampines Library · Free"],
+      ["SAT 1PM", "Let's Karaoke", "Tampines East Z4 RN · $6"],
+      ["SAT 3PM", "My Little Chingay Float (4–6)", "Bedok Library · Free"],
+      ["DAILY 7PM", "Deepavali lights, last days", "Little India · Free"]
+    ]
+  },
+  {
+    "file": "card-12-punggol.png",
+    "unbranded": true,
+    "bg": "#d9f2ef",
+    "fg": "#063b36",
+    "accent": "#e4572e",
+    "kicker": "PUNGGOL & NEARBY · SAT 7 – SUN 8 NOV",
+    "title": "This weekend near<br><em>Punggol Coast</em>",
+    "rows": [
+      ["SAT 10AM", "Lah Teh neighbours' breakfast", "Blk 209C Punggol Pl · Free"],
+      ["SAT 11AM", "3D-pen pop-up, ages 7–12", "Punggol Library · Free"],
+      ["SAT 2PM", "Balloon craft (7+)", "Rivervale Court RN · $3"],
+      ["SAT 3PM", "Emotional well-being talk", "Punggol CC · Free"],
+      ["SAT 6PM", "Spooktacular Night carnival", "Upper Serangoon Cres · $8"],
+      ["SUN 8.30AM", "Orchid Garden, free on Deepavali", "Botanic Gardens · bring ID"],
+      ["SUN 7PM", "Last night of the lights", "Little India · Free"]
+    ]
+  },
+  {
+    "file": "card-13-events.png",
+    "bg": "#111111",
+    "fg": "#f5f5f0",
+    "accent": "#f4a261",
+    "kicker": "WHAT'S ON IN SINGAPORE · 6–8 NOV",
+    "title": "This weekend<br><em>by day</em>",
+    "rows": [
+      ["FRI 7.30PM", "SSO: Sibelius and Wagner", "Esplanade · $15–100"],
+      ["FRI–SUN 11AM", "Singapore Clay Festival", "SCCC · $8–32"],
+      ["FRI–SUN 3PM", "Singapore Dog Festival ends", "Palawan Green, Sentosa"],
+      ["SAT–SUN 8AM", "Pokémon Festival Zone", "The Kallang · Free"],
+      ["SAT 7.30PM", "Dang Thai Son & Ewa Pobłocka", "Esplanade · $48–188"],
+      ["SAT 7.30PM", "Ask Auntie: The 11th Hour", "Stamford Arts Centre · $35"],
+      ["SUN 8.30AM", "Orchid Garden, free on Deepavali", "Botanic Gardens · with ID"],
+      ["DAILY 7PM", "Deepavali lights, to 8 Nov", "Little India · Free"]
+    ]
+  }
+]
