@@ -149,7 +149,7 @@ Since 2026-10-17 Facebook means **group posts**, not a Page post per theme: one 
 per joined group for the coming weekend, each in that group's audience, language,
 area and rules, with its own 1080×1350 list card and UTM link
 (`src/social/fb-groups.ts`). That is a different unit from this batch — one weekend
-× five groups, not seven themes — so it is its own skill. Write no
+× every joined group, not seven themes — so it is its own skill. Write no
 `facebook/{theme}/caption.md`; older ones (the Page + Group captions that reused
 the Instagram reel) are history. Tell the user to run `/sg-today-fb-groups` for the
 weekend (it should be done by Wednesday, the first group slot).

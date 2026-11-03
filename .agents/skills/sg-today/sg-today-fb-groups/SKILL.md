@@ -1,14 +1,16 @@
 ---
 name: sg-today-fb-groups
-description: Write the week's SG Today Facebook GROUP posts — one post per joined group (expat events, kids/parents, Punggol–Sengkang neighbours, a bilingual Northeast group), each in that group's own audience, language, area and rules, with a 1080×1350 list card and a per-group UTM link. Pulls the weekend pool (`social:fb-pool`), picks per group, fact-checks every pick on the organiser's page with parallel subagents, writes `output/social/fb-groups/{monday}/{n}-{slug}.md` + `cards.json`, renders the cards (`social:fb-cards`) and gates the posts (`social:fb-lint`). Use for "generate the facebook posts", "FB group posts for next week", "写下周的 Facebook 小组帖", "facebook for this weekend", or a results review of last week's groups. Stops at files ready to paste — Meta closed group posting to apps, so a person posts them. This replaces the old per-theme Facebook Page/Group captions that reused the Instagram reel.
+description: Write the week's SG Today Facebook GROUP posts — one post per joined group (expat events, kids/parents, Punggol–Sengkang and Tampines neighbours), each in that group's own audience, area and rules, always in English, with a 1080×1350 list card and a per-group UTM link. Pulls the weekend pool (`social:fb-pool`), picks per group, fact-checks every pick on the organiser's page with parallel subagents, writes `output/social/fb-groups/{monday}/{n}-{slug}.md` + `cards.json`, renders the cards (`social:fb-cards`), downloads 0–3 event photos per post (`social:fb-photos`), gates the posts (`social:fb-lint`), and on the owner's go-ahead arms the week (`social:fb-publish -- --arm`) so a launchd job publishes each post at its slot through the owner's Chrome. Use for "generate the facebook posts", "FB group posts for next week", "写下周的 Facebook 小组帖", "facebook for this weekend", or a results review of last week's groups. Meta closed group posting to apps, so publishing drives the logged-in browser (web-access CDP proxy), as the Sgtoday Page. This replaces the old per-theme Facebook Page/Group captions that reused the Instagram reel.
 ---
 
 # SG Today — Facebook group posts
 
 Facebook is **groups, not the Page** (since 2026-10-17): the Page reached no one,
 and a weekend list posted into the right group is read as help, not an ad. The
-group posting API is closed, so the deliverable is text + an image a person
-pastes in — this skill never opens Facebook.
+group posting API is closed, so each post is text + a list card + up to three
+event photos. Writing them never opens Facebook; **publishing** does, on our own
+schedule (owner, 2026-11-03): `social:fb-publish` posts through the owner's
+logged-in Chrome via the web-access CDP proxy, at each group's slot.
 
 Each joined group has an entry in **`apps/scraper/src/social/fb-groups.ts`
 (`FB_GROUPS`)**: URL, audience, area, language, which rules apply (links,
@@ -37,11 +39,12 @@ cd apps/scraper && pnpm social:fb-pool -- --weekend {FRIDAY}
 ```
 
 It writes `_pool.json` + `_pool.txt` (one line per event, `{NE}` marks
-Northeast venues, `<…>` NLB audience tiers, `RUNNING` = started before the
+Northeast venues and `{E}` east ones (Tampines, Pasir Ris, Simei, Bedok), `<…>` NLB audience tiers, `RUNNING` = started before the
 weekend) after dropping what the source page shows as full / gone / online, and
 prints each group's **post date** — the slot weekday, pushed later by the repost
-gap read from last week's `- Post on:` lines, or `SKIP this week`. Use those
-dates; a skipped group gets no post this week.
+gap read from last week's `- Post on:` lines, or `SKIP this week` (repost gap,
+or `pending`: the Page's join request is waiting on questions only the owner
+answers). Use those dates; a skipped group gets no post this week.
 
 The pool is a pointer, not facts. Stored times are often run bounds (SISTIC),
 00:00 placeholders (Sentosa) or stale; prices are often missing.
@@ -55,7 +58,7 @@ Read `_pool.txt` and pick for each group from its `audience`, `area` and
 |---|---|
 | `events` | island-wide, marquee shows first (with prices), then free/outdoor; 8–10 items |
 | `kids` | ages ~4–12 with a parent; free first; a named time and place for each |
-| `neighbourhood` | only `{NE}` venues (plus at most one island-wide big day, e.g. an Istana open house); kids / teens & adults groups |
+| `neighbourhood` | only venues tagged with the group's `area` — `{NE}` for `northeast`, `{E}` for `east` — plus at most one island-wide big day (e.g. an Istana open house); kids / teens & adults groups. Fewer than 4 area picks after the fact-check → skip the group this week and say so |
 
 Rules of thumb that came from the reference weeks:
 
@@ -65,8 +68,11 @@ Rules of thumb that came from the reference weeks:
   registration closes before the post date, and NLB rows whose audience tiers
   are adults only for a kids group.
 - **Different lead per group.** Groups with `sharesMembersWith` get different
-  order and wording; two kids groups lead with different things (e.g. indoor
-  day-by-day vs outdoors first).
+  order and wording. There are seven kids groups and one Page posting into all
+  of them, and Facebook flags a Page that pastes the same list around: each
+  kids post follows its own `angle` (free-only, shows with prices, rainy-day
+  indoor, a Saturday + Sunday plan, primary-school 7–12, …), and no two of them
+  share a lead item or more than half their items.
 - **Not last week's list.** A group's post must read as new against its last
   post (`repost-not-rewritten` fails > 0.6 similarity); recurring programmes
   can return, but not as the lead.
@@ -134,7 +140,9 @@ Post text:
 - Links: exactly the one `groupLink(g, FRIDAY)` prints (Step 1 lists them) —
   none where `links` is false, and then not even a bare `sgtoday.sg`. No
   hashtags where `hashtags` is false.
-- `en+zh`: each line in 中文 and English.
+- **English only, in every group** (owner, 2026-11-03: not everyone in a
+  group reads Chinese). No Chinese characters, even in groups where members
+  post in Chinese; `fb-lint` fails them from the weekend of 6 Nov on.
 - Close with "please check the official page before you go" (registration can
   fill up during the week).
 
@@ -144,7 +152,9 @@ Write `fb-groups/{monday}/cards.json`: one `FbCard` per post (`fb-cards.ts`) —
 `file` matching the post's `- Image:`, a palette (`bg` / `fg` / `accent`, hex)
 different from last week's card for that group, a short kicker, a two-line
 `title` (`<br>`, `<em>` for the accent line), and ≤ 8 `[when, what, where]`
-rows **in chronological order**, short enough for one line each.
+rows **in chronological order**, short enough for one line each. For a group
+that bans commercial posts (Punggol Coast), set `"unbranded": true` so the card
+carries no sgtoday.sg footer.
 
 ```bash
 pnpm social:fb-cards -- output/social/fb-groups/{monday}
@@ -152,6 +162,29 @@ pnpm social:fb-cards -- output/social/fb-groups/{monday}
 
 Fix every `✗` (a `when` wider than its column, a page taller than 1350px), then
 **open every PNG** and read it.
+
+## Step 5b — Event photos
+
+Owner, 2026-11-03: a post reads better with real photos of its top picks than
+with the card alone. Write `fb-groups/{monday}/photos.json` — `FbPhoto[]`
+(`src/social/fb-photos.ts`): `file` = `photo-{n}-{k}.jpg`, `event` = the
+`events.id` from `_pool.json`, `what`, and optionally `url` for a better image
+— **at most 3 per post**, then add the post's `- Photos:` line under `- Image:`.
+
+```bash
+pnpm social:fb-photos -- output/social/fb-groups/{monday}
+```
+
+It takes each event's largest image (SISTIC og:image, NParks hero, …) and
+fails one narrower than 600px. Then **open every photo**:
+
+- No QR code, URL or other brand's call-to-action on a photo for a group whose
+  rules ban links (#2, #12) — no check can see that.
+- Nothing that contradicts the post (a poster saying "ages 4–6" next to a post
+  saying 3–8: drop the photo).
+- Not the same photo in two groups that share members.
+- Skip dark, blurry or logo-only images. onePA events carry no images, so
+  neighbourhood posts often have only one or none — that is fine.
 
 ## Step 6 — Gate
 
@@ -176,9 +209,38 @@ what the fact-check corrected, what was dropped and why), and what to measure.
 
 ## Report (in Chinese)
 
-Per group: post date + time, angle, item count; the corrections the fact-check
-made; what was dropped and why; the recheck list. Then: the files are not
-committed and nothing is posted.
+Per group: post date + time, angle, item count, photos; the corrections the
+fact-check made; what was dropped and why; the recheck list. Then: the files are
+not committed and nothing is armed yet — ask whether to arm (Step 8).
+
+## Step 8 — Arm the schedule (only on the owner's go-ahead)
+
+Arming is the human gate: after it, posts go up unattended.
+
+```bash
+pnpm social:fb-publish -- --dry-run output/social/fb-groups/{monday} {n}   # any post; fills the composer, never clicks Post
+pnpm social:fb-publish -- --arm     output/social/fb-groups/{monday}
+pnpm social:fb-publish -- --status
+```
+
+`--arm` re-runs the lint and writes `_schedule.json`: each post's time is its
+`- Post on:` date at the slot's start plus a fixed 0–19-minute offset per group
+(`src/social/fb-schedule.ts`). The launchd job `sg.sgtoday.fb-publish`
+(`apps/scraper/scripts/launchd/install-fb-publish.sh`) runs `--due` every 10
+minutes and posts **at most one** post per run:
+
+- A post edited after arming is skipped (re-arm). A post more than 3 hours
+  late — the Mac was asleep, Chrome closed — is recorded `missed`, not posted.
+- A failure is never retried automatically; if Post was clicked, the result
+  says the post MAY be up — look before re-posting. `_failed-{n}.png` is the
+  screenshot.
+- Results go to `_published.json`, macOS notifications and
+  `~/Library/Logs/sgtoday-fb-publish.log`.
+
+Needs: Chrome open with the web-access debugging permission, the Page
+identity active in Facebook, the Mac awake at the slots. Run the README's
+"recheck these" list before the first slot — a full session must be edited
+out (and the week re-armed) before its post goes up.
 
 ## Results review (when the user brings last week's numbers)
 
@@ -191,6 +253,8 @@ the rules' date goes in the entry's comment.
 
 ## Does not
 
-Post, schedule or open Facebook; join groups; write a Page post; reuse the
+Arm or publish without the owner's go-ahead; post anything not armed; retry a
+failed publish by itself; join groups (that is
+`/sg-today-fb-group-scout`); write a Page post; reuse the
 Instagram reel; push to R2 (cards are rebuilt from `cards.json`); call
 `pnpm generate:social`.
