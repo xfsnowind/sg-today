@@ -40,7 +40,7 @@ Armed on Tue 3 Nov (`social:fb-publish -- --arm`). The launchd job `sg.sgtoday.f
 | Sat 7 Nov 8.07am | #12 Punggol Coast |
 
 - **#2 must be posted by hand on Thu 5 Nov.** This group gives the Page no composer, so post it from a personal profile. Copy the text below `---`, then attach `card-2-kids.png` and `photo-2-1..3.jpg`.
-- Chrome must be open and the Mac awake at each time. A post that is more than 3 hours late is marked `missed` and not posted.
+- Chrome must be open and the Mac awake for a post to go up. If the Mac is off at a slot, the post goes up when it is back on, one every 15 minutes, until Sat 7 Nov 10am. After that it is marked `missed` and not posted.
 - Editing a post after arming stops it from going up. Re-run `--arm` afterwards. To stop everything, run `--disarm`.
 - Reply to comments on the same day.
 

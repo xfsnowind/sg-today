@@ -8,12 +8,20 @@
  * clock; the browser flow lives in `scripts/social-fb-publish.ts`.
  */
 import type { FbGroup } from "./fb-groups.js";
-import { fromSGTWallClock } from "../lib/sgt-time.js";
+import { SGT, fromISO, fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
 
 /** An "any time" slot (admin-approved groups) posts at this SGT time. */
 const ANY_TIME = "09:00";
-/** A post more than this late is missed, not posted: its list may be stale. */
+/**
+ * A late post still goes up until Saturday 10am SGT of its weekend, and never
+ * gets less than GRACE_HOURS after its slot. Owner, 2026-11-04: the Mac is not
+ * always on, so posts catch up when it comes back; after that the weekend has
+ * started and the list is stale, so the post is missed.
+ */
 export const GRACE_HOURS = 3;
+const CATCH_UP_UNTIL = { weekday: 6, time: "10:00" }; // Saturday
+/** Posts go out at least this far apart, so a catch-up is not a burst. */
+export const MIN_GAP_MINUTES = 15;
 
 /** One armed post in `_schedule.json`. */
 export interface Armed {
@@ -61,11 +69,27 @@ export function publishAt(g: FbGroup, postDate: string): string {
   return d.toUTC().toISO({ suppressMilliseconds: true })!;
 }
 
+/** The last moment (UTC ISO) a post armed for `at` may still go up. */
+export function catchUpUntil(at: string): string {
+  const slot = fromISO(at).setZone(SGT);
+  const sat = slot.plus({ days: (CATCH_UP_UNTIL.weekday - slot.weekday + 7) % 7 });
+  const deadline = fromSGTWallClock(`${sat.toISODate()}T${CATCH_UP_UNTIL.time}`);
+  const floor = slot.plus({ hours: GRACE_HOURS });
+  return toUtcIso(deadline > floor ? deadline : floor);
+}
+
+/** Whether the last post attempt (anything but a miss) was under MIN_GAP_MINUTES ago. */
+export function tooSoon(results: Result[], now: Date): boolean {
+  return results.some(
+    (r) => r.status !== "missed" && now.getTime() - Date.parse(r.at) < MIN_GAP_MINUTES * 60e3,
+  );
+}
+
 export type PostState = "waiting" | "due" | "missed" | "done" | "failed";
 
 export function stateOf(a: Armed, r: Result | undefined, now: Date): PostState {
   if (r) return r.status === "failed" ? "failed" : r.status === "missed" ? "missed" : "done";
   const at = Date.parse(a.at);
   if (now.getTime() < at) return "waiting";
-  return now.getTime() < at + GRACE_HOURS * 3600e3 ? "due" : "missed";
+  return now.getTime() < Date.parse(catchUpUntil(a.at)) ? "due" : "missed";
 }

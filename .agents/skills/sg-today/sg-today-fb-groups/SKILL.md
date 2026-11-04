@@ -227,10 +227,15 @@ pnpm social:fb-publish -- --status
 `- Post on:` date at the slot's start plus a fixed 0–19-minute offset per group
 (`src/social/fb-schedule.ts`). The launchd job `sg.sgtoday.fb-publish`
 (`apps/scraper/scripts/launchd/install-fb-publish.sh`) runs `--due` every 10
-minutes and posts **at most one** post per run:
+minutes (and on login / wake) and posts **at most one** post per run, at least
+15 minutes after the last one:
 
-- A post edited after arming is skipped (re-arm). A post more than 3 hours
-  late — the Mac was asleep, Chrome closed — is recorded `missed`, not posted.
+- A post edited after arming is skipped (re-arm).
+- The Mac is not always on (owner, 2026-11-04): a late post catches up when the
+  Mac, Chrome and the network are back, one every 15 minutes, until **Saturday
+  10am SGT** of its weekend (`catchUpUntil`; at least 3h after its slot). After
+  that it is recorded `missed`, never posted. A run with no browser or no
+  network sends and records nothing, so the post stays due.
 - A failure is never retried automatically; if Post was clicked, the result
   says the post MAY be up — look before re-posting. `_failed-{n}.png` is the
   screenshot.

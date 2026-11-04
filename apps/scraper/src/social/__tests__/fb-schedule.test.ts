@@ -1,6 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { FB_GROUPS } from "../fb-groups.js";
-import { jitterMinutes, publishAt, slotStart, stateOf, type Armed } from "../fb-schedule.js";
+import {
+  MIN_GAP_MINUTES,
+  catchUpUntil,
+  jitterMinutes,
+  publishAt,
+  slotStart,
+  stateOf,
+  tooSoon,
+  type Armed,
+  type Result,
+} from "../fb-schedule.js";
 
 const g = (slug: string) => FB_GROUPS.find((x) => x.slug === slug)!;
 
@@ -46,11 +56,31 @@ describe("stateOf", () => {
   };
   const t = (iso: string) => new Date(iso);
 
-  it("waits before the slot, is due inside the grace window, missed after it", () => {
+  it("waits before the slot and is due from it", () => {
     expect(stateOf(a, undefined, t("2026-11-04T12:00:00Z"))).toBe("waiting");
     expect(stateOf(a, undefined, t("2026-11-04T12:07:00Z"))).toBe("due");
-    expect(stateOf(a, undefined, t("2026-11-04T14:59:00Z"))).toBe("due");
-    expect(stateOf(a, undefined, t("2026-11-04T15:08:00Z"))).toBe("missed");
+  });
+
+  // Owner, 2026-11-04: the Mac is not always on. Until then a post more than
+  // 3h late was missed; now it catches up when the Mac comes back, as long as
+  // the weekend list is still useful.
+  it("catches up a late post until Saturday 10am SGT of its weekend, then misses it", () => {
+    expect(stateOf(a, undefined, t("2026-11-04T15:08:00Z"))).toBe("due"); // Wed, +3h
+    expect(stateOf(a, undefined, t("2026-11-06T15:00:00Z"))).toBe("due"); // Fri 11pm
+    expect(stateOf(a, undefined, t("2026-11-07T01:59:00Z"))).toBe("due"); // Sat 9.59am
+    expect(stateOf(a, undefined, t("2026-11-07T02:00:00Z"))).toBe("missed"); // Sat 10am
+  });
+
+  it("gives a Saturday-morning slot at least three hours", () => {
+    const sat: Armed = { ...a, at: "2026-11-07T00:07:00Z" }; // Sat 8.07am SGT
+    expect(catchUpUntil(sat.at)).toBe("2026-11-07T03:07:00.000Z");
+    expect(stateOf(sat, undefined, t("2026-11-07T03:00:00Z"))).toBe("due");
+    expect(stateOf(sat, undefined, t("2026-11-07T03:08:00Z"))).toBe("missed");
+  });
+
+  it("puts the deadline on the post's own weekend, not a later one", () => {
+    expect(catchUpUntil("2026-11-04T12:07:00Z")).toBe("2026-11-07T02:00:00.000Z"); // Wed
+    expect(catchUpUntil("2026-11-06T12:16:00Z")).toBe("2026-11-07T02:00:00.000Z"); // Fri 8.16pm
   });
 
   // A post never goes up twice: a recorded publish (or a failure that may
@@ -60,5 +90,27 @@ describe("stateOf", () => {
     expect(stateOf(a, { status: "published", at: "x" }, now)).toBe("done");
     expect(stateOf(a, { status: "pending-approval", at: "x" }, now)).toBe("done");
     expect(stateOf(a, { status: "failed", at: "x", error: "e" }, now)).toBe("failed");
+  });
+});
+
+describe("tooSoon", () => {
+  const now = new Date("2026-11-06T02:00:00Z");
+  const r = (status: Result["status"], minsAgo: number): Result => ({
+    status,
+    at: new Date(now.getTime() - minsAgo * 60e3).toISOString(),
+  });
+
+  // When the Mac wakes with five posts overdue, they go out MIN_GAP_MINUTES
+  // apart, not one every 10-minute run.
+  it("holds the next post until MIN_GAP_MINUTES after the last attempt", () => {
+    expect(MIN_GAP_MINUTES).toBe(15);
+    expect(tooSoon([], now)).toBe(false);
+    expect(tooSoon([r("published", 14)], now)).toBe(true);
+    expect(tooSoon([r("failed", 5)], now)).toBe(true);
+    expect(tooSoon([r("published", 60), r("pending-approval", 16)], now)).toBe(false);
+  });
+
+  it("does not count a missed post: nothing was sent", () => {
+    expect(tooSoon([r("missed", 1)], now)).toBe(false);
   });
 });

@@ -12,10 +12,13 @@
 //
 // --arm is the human gate: it runs the fb-lint checks and writes
 // _schedule.json with each post's publish time and file hash. --due posts at
-// most ONE due post per run (posts are spaced at least one run apart), skips
-// a post whose file changed after arming, marks a post more than GRACE_HOURS
-// late as missed, and never retries a post that may have gone up. Every
-// result lands in _published.json and in a macOS notification.
+// most ONE due post per run, MIN_GAP_MINUTES after the last one, skips a post
+// whose file changed after arming, and never retries a post that may have
+// gone up. The Mac is not always on (owner, 2026-11-04): a late post catches
+// up when it comes back, until catchUpUntil (Saturday 10am of its weekend),
+// and is missed after that. A run with no browser or no network sends nothing
+// and records nothing, so the post stays due. Every result lands in
+// _published.json and in a macOS notification.
 //
 // The browser flow only ever opens its own tab and closes it afterwards.
 import { createHash } from "node:crypto";
@@ -30,7 +33,15 @@ import {
   type FbPost,
 } from "../src/social/fb-lint.js";
 import { validatePhotos, type FbPhoto } from "../src/social/fb-photos.js";
-import { publishAt, stateOf, type Armed, type Result } from "../src/social/fb-schedule.js";
+import {
+  MIN_GAP_MINUTES,
+  catchUpUntil,
+  publishAt,
+  stateOf,
+  tooSoon,
+  type Armed,
+  type Result,
+} from "../src/social/fb-schedule.js";
 
 const PROXY = "http://localhost:3456";
 const CHECK_DEPS =
@@ -135,6 +146,24 @@ async function ensureProxy() {
     });
     await proxy("/health");
   }
+}
+
+/** Chrome reachable through the proxy and Facebook reachable: a run may post. */
+async function ready(): Promise<string | null> {
+  try {
+    await ensureProxy();
+  } catch (e) {
+    return `browser not reachable (${(e as Error).message.split("\n")[0]})`;
+  }
+  try {
+    await fetch("https://www.facebook.com/", {
+      method: "HEAD",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (e) {
+    return `no network (${(e as Error).message})`;
+  }
+  return null;
 }
 
 const RAF = `(()=>{if(!window.__origRAF){window.__origRAF=window.requestAnimationFrame;window.requestAnimationFrame=cb=>setTimeout(()=>cb(performance.now()),16);window.cancelAnimationFrame=id=>clearTimeout(id);}return 1})()`;
@@ -331,7 +360,7 @@ function arm(dir: string) {
   writeJson(join(dir, "_schedule.json"), armed);
   for (const a of armed)
     console.log(
-      `  ${sgt(a.at).padEnd(22)} ${a.file}${past.includes(a) ? "  (already past: --due posts it within the grace window, else marks it missed)" : ""}`,
+      `  ${sgt(a.at).padEnd(22)} ${a.file}${past.includes(a) ? "  (already past: --due posts it now)" : ""}`,
     );
   console.log(`\n[fb-publish] armed ${armed.length} post(s) in ${join(dir, "_schedule.json")}`);
 }
@@ -349,7 +378,7 @@ function status(dirs: string[]) {
           ? "  ⚠ edited since arming"
           : "";
       console.log(
-        `  ${s.padEnd(8)} ${sgt(a.at).padEnd(22)} ${a.file}${done[a.file]?.error ? `  — ${done[a.file].error}` : ""}${changed}`,
+        `  ${s.padEnd(8)} ${sgt(a.at).padEnd(22)} ${a.file}${done[a.file]?.error ? `  — ${done[a.file].error}` : ""}${s === "due" ? `  (late: goes up until ${sgt(catchUpUntil(a.at))})` : ""}${changed}`,
       );
     }
   }
@@ -364,7 +393,11 @@ async function due() {
   writeFileSync(LOCK, String(process.pid));
   try {
     const now = new Date();
-    for (const sched of globSync(`${ROOT}/*/_schedule.json`).sort()) {
+    const scheds = globSync(`${ROOT}/*/_schedule.json`).sort();
+    const recent = scheds.flatMap((f) =>
+      Object.values(readJson<Record<string, Result>>(join(dirname(f), "_published.json"), {})),
+    );
+    for (const sched of scheds) {
       const dir = dirname(sched);
       const pubFile = join(dir, "_published.json");
       const done = readJson<Record<string, Result>>(pubFile, {});
@@ -374,7 +407,7 @@ async function due() {
           done[a.file] = {
             status: "missed",
             at: now.toISOString(),
-            error: `slot ${sgt(a.at)} passed by more than the grace window`,
+            error: `not posted by ${sgt(catchUpUntil(a.at))} (slot ${sgt(a.at)}): the Mac was off or asleep`,
           };
           writeJson(pubFile, done);
           log(`missed ${a.file}`);
@@ -387,6 +420,16 @@ async function due() {
           log(`skip ${a.file}: edited since arming — re-run --arm`);
           notify("FB post not sent", `${a.file} changed after arming. Re-arm the week.`);
           continue;
+        }
+        if (tooSoon(recent, now)) {
+          log(`hold ${a.file}: less than ${MIN_GAP_MINUTES} min since the last post`);
+          return;
+        }
+        const notReady = await ready();
+        if (notReady) {
+          // Nothing was sent and nothing is recorded: the next run tries again.
+          log(`hold ${a.file}: ${notReady}`);
+          return;
         }
         const w = readWeek(dir).find((x) => basename(x.file) === a.file)!;
         log(`publishing ${a.file} to ${w.post.group!.name}`);
