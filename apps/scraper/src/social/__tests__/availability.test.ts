@@ -330,8 +330,10 @@ describe("readAvailability", () => {
     );
   });
 
+  // Was SISTIC until the 2026-11-08 batch gave SISTIC a sales-end rule
+  // (availability-2026-11-06.test.ts pins that); Esplanade has none.
   it("sources it has no rule for are open", () => {
-    expect(readAvailability("sistic", page("https://www.sistic.com.sg/events/x", "")).state).toBe(
+    expect(readAvailability("esplanade", page("https://www.esplanade.com/x", "")).state).toBe(
       "open",
     );
   });
@@ -477,7 +479,7 @@ describe("dropUnavailable", () => {
   it("only probes sources it has a rule for", async () => {
     const probe = vi.fn(async () => ({ state: "open" as const, reason: "" }));
     await dropUnavailable(
-      [ev("Concert", "sistic", "https://s/1"), ev("Talk", "nlb", "https://n/1")],
+      [ev("Concert", "esplanade", "https://s/1"), ev("Talk", "nlb", "https://n/1")],
       probe,
     );
     expect(probe).toHaveBeenCalledTimes(1);

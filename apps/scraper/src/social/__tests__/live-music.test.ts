@@ -235,3 +235,42 @@ describe("sisticAlias", () => {
     expect(sisticAlias(null)).toBeNull();
   });
 });
+
+// 2026-11-12 live-music (RN + IG): "Golden Memories: A Time-Travel Tour to
+// 1950s Chinatown" — a guided walk sold in groups of ten, which SISTIC files
+// under "Lifestyle/Leisure". Genre read from the detail API, fetched 2026-11-06.
+describe("dropNonMusicShows — guided tour", () => {
+  it("drops a SISTIC Lifestyle/Leisure listing", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join, dirname } = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const here = dirname(fileURLToPath(import.meta.url));
+    const detail = JSON.parse(
+      readFileSync(
+        join(
+          here,
+          "fixtures/availability/sistic-detail-chinatown-tour-chinatown2027-2026-11-06.json",
+        ),
+        "utf8",
+      ),
+    ) as { primary_genre: string };
+    const genres: Record<string, string> = {
+      chinatown2027: detail.primary_genre,
+      riff1126: "Concert",
+    };
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        sistic("Golden Memories: A Time-Travel Tour to 1950s Chinatown", "chinatown2027"),
+        sistic("RIFF REV ROCK FESTIVAL", "riff1126"),
+      ],
+      async (alias) => genres[alias] ?? null,
+    );
+    expect(kept.map((e) => e.title)).toEqual(["RIFF REV ROCK FESTIVAL"]);
+    expect(dropped).toEqual([
+      {
+        title: "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+        genre: "Lifestyle/Leisure",
+      },
+    ]);
+  });
+});

@@ -4,7 +4,7 @@
  * One fetch per source page, cached by URL (query string stripped) across
  * the whole run — the twelve Phase A jobs share most of their candidates.
  */
-import { dropUnavailable, readAvailability, type Availability } from "./availability.js";
+import { dropUnavailable, probeUrl, readAvailability, type Availability } from "./availability.js";
 
 const UA = "Mozilla/5.0 (compatible; SGToday/1.0; +https://sgtoday.sg)";
 const cache = new Map<string, Promise<Availability>>();
@@ -18,7 +18,8 @@ export function probeAvailability(e: {
 }
 
 function probe(e: { source: string | null; source_url: string }): Promise<Availability> {
-  const url = e.source_url.split("?")[0];
+  // SISTIC: the detail API, not the client-rendered page (probeUrl).
+  const url = probeUrl(e.source, e.source_url);
   let hit = cache.get(url);
   if (!hit) {
     hit = (async () => {

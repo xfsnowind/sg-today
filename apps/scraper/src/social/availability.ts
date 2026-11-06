@@ -1,4 +1,5 @@
 import { isNonSingapore } from "./event-facts.js";
+import { sisticAlias } from "./live-music.js";
 
 /**
  * Can a reader still get in? Checked on the source page at selection time.
@@ -55,7 +56,108 @@ export const PROBED_SOURCES = new Set([
   "meetup",
   "luma",
   "natgallery",
+  "sistic",
 ]);
+
+const SISTIC_DETAIL_API = "https://cms.sistic.com.sg/sistic/docroot/api/event-detail";
+
+/**
+ * The URL to probe for an event. SISTIC's event page is rendered client-side
+ * and carries none of its sale facts; the detail API does (2026-11-08 batch).
+ */
+export function probeUrl(source: string | null | undefined, sourceUrl: string): string {
+  const alias = source === "sistic" ? sisticAlias(sourceUrl) : null;
+  if (alias) return `${SISTIC_DETAIL_API}?client=1&code=${encodeURIComponent(alias)}`;
+  return sourceUrl.split("?")[0];
+}
+
+const MONTHS: Record<string, string> = {
+  jan: "01",
+  feb: "02",
+  mar: "03",
+  apr: "04",
+  may: "05",
+  jun: "06",
+  jul: "07",
+  aug: "08",
+  sep: "09",
+  oct: "10",
+  nov: "11",
+  dec: "12",
+};
+const MONTH_RE = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*";
+
+/** "8", "November", "2026" -> "2026-11-08", or null. */
+function isoDate(day: string, month: string, year: string): string | null {
+  const mm = MONTHS[month.slice(0, 3).toLowerCase()];
+  return mm ? `${year}-${mm}-${day.padStart(2, "0")}` : null;
+}
+
+/** "11.59pm" / "10am" / "12am" -> "23:59" / "10:00" / "00:00", or null. */
+function hhmm(time: string): string | null {
+  const m = /^(\d{1,2})(?:[.:](\d{2}))?\s*(am|pm)$/i.exec(time.trim());
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3].toLowerCase() === "pm") h += 12;
+  return `${String(h).padStart(2, "0")}:${m[2] ?? "00"}`;
+}
+
+/**
+ * When SISTIC stops selling, from the detail API's "Start Sales Date" block:
+ * "All Channels: 21 Aug 2026, 10am - 10 Nov 2026, 11.59pm". Only the LAST
+ * sale phase counts — an ended presale followed by a general sale "onwards"
+ * (keichan1126) or one with no end (sp1126) is still on sale.
+ */
+function sisticSalesEnd(detail: {
+  tabs?: Array<{ description?: string | null }> | null;
+}): string | undefined {
+  for (const tab of detail.tabs ?? []) {
+    const html = tab.description ?? "";
+    const at = html.search(/Start Sales Date/i);
+    if (at < 0) continue;
+    const lines = html
+      .slice(at)
+      .split(/<br\s*\/?>|<\/p>/i)
+      .map((l) =>
+        l
+          .replace(/<[^>]+>/g, "")
+          .replace(/&nbsp;/g, " ")
+          .trim(),
+      )
+      .filter(Boolean);
+    const phases: string[] = [];
+    for (const line of lines.slice(1)) {
+      if (/^(?:Language|Duration|Rating|Admission)/i.test(line)) break;
+      if (new RegExp(`^\\d{1,2} ${MONTH_RE} \\d{4}`).test(line)) phases.push(line);
+    }
+    const last = phases.at(-1);
+    if (!last) return undefined;
+    const end = new RegExp(
+      `-\\s*(\\d{1,2}) ${MONTH_RE} (\\d{4}),\\s*([\\d.:]+\\s*[ap]m)\\s*$`,
+      "i",
+    ).exec(last);
+    if (!end) return undefined;
+    const date = isoDate(end[1], end[2], end[3]);
+    const time = hhmm(end[4]);
+    return date && time ? `${date}T${time}:00+08:00` : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * A registration-form deadline stated in an NParks event's copy: "please
+ * complete this registration form by 8 November 2026" (Festive Tree
+ * Decoration, 2026-11-08 batch). The page itself shows no closed notice.
+ */
+function nparksFormDeadline(html: string): string | undefined {
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const m = new RegExp(
+    `\\bregist(?:ration form|er)\\b[^.]{0,60}?\\bby (\\d{1,2}) ${MONTH_RE} (\\d{4})`,
+    "i",
+  ).exec(text);
+  const date = m ? isoDate(m[1], m[2], m[3]) : null;
+  return date ? `${date}T23:59:59+08:00` : undefined;
+}
 
 export function readAvailability(
   source: string | null | undefined,
@@ -72,6 +174,15 @@ export function readAvailability(
   // Meetup renders a deleted event through its own /404 route — not transient.
   if (source === "meetup" && page.status === 404 && /"page":"\/404"/.test(page.html)) {
     return { state: "gone", reason: "event not found" };
+  }
+  // libcal also answers a deleted event with 200 + its "Whoops!" 404 page
+  // (From Paper to Procreate, 2026-11-08 batch).
+  if (
+    source === "nlb" &&
+    /<title>\s*Whoops! - LibCal\s*<\/title>/i.test(page.html) &&
+    /The page you are trying to access does not exist/i.test(page.html)
+  ) {
+    return { state: "gone", reason: "libcal 404 page" };
   }
   if (page.status >= 400) return { state: "unknown", reason: `HTTP ${page.status}` };
 
@@ -146,7 +257,18 @@ export function readAvailability(
       const m = /"location":\{"@type":"Place","name":"([^"]+)"/.exec(page.html);
       if (m && isNonSingapore({ venue: m[1] }))
         return { state: "gone", reason: `overseas venue: ${m[1]}` };
-      return { state: "open", reason: "no rule" };
+      // "Suitable For: Adults, Young Adults, ..." — the family theme reads it
+      // like NLB's tiers (Singapore Writers Festival, 2026-11-08 batch).
+      const suitable = /<b>Suitable For:<\/b>\s*([^<]+)</.exec(page.html);
+      const audiences = suitable
+        ? suitable[1]
+            .split(",")
+            .map((a) => a.trim())
+            .filter(Boolean)
+        : [];
+      return audiences.length
+        ? { state: "open", reason: "no rule", audiences }
+        : { state: "open", reason: "no rule" };
     }
     case "nparks": {
       // Not "Event has been cancelled." — that is a JS alert on every page —
@@ -154,7 +276,34 @@ export function readAvailability(
       // sub-sessions while the event itself is open.
       if (/This event is full/i.test(page.html))
         return { state: "full", reason: "this event is full" };
-      return { state: "open", reason: "no full notice" };
+      // The registration button, not the "Event registration has been
+      // closed." JS alert every page carries (2026-11-08 batch: Mushroom
+      // Spotting Walks, Edible Garden Tour).
+      if (/class="[^"]*\bclosed\b[^"]*">\s*Registration has closed\s*</i.test(page.html))
+        return { state: "full", reason: "registration has closed" };
+      const closesAt = nparksFormDeadline(page.html);
+      return closesAt
+        ? { state: "open", reason: "no full notice", closesAt }
+        : { state: "open", reason: "no full notice" };
+    }
+    case "sistic": {
+      // page.html is the detail API's JSON (probeUrl).
+      let detail: {
+        soldout_status?: number | null;
+        tabs?: Array<{ description?: string | null }> | null;
+      };
+      try {
+        detail = JSON.parse(page.html);
+      } catch {
+        return { state: "unknown", reason: "detail API payload is not JSON" };
+      }
+      if (!detail || typeof detail !== "object")
+        return { state: "unknown", reason: "detail API payload is empty" };
+      if (detail.soldout_status === 1) return { state: "full", reason: "soldout_status 1" };
+      const closesAt = sisticSalesEnd(detail);
+      return closesAt
+        ? { state: "open", reason: "on sale", closesAt }
+        : { state: "open", reason: "on sale" };
     }
   }
   return { state: "open", reason: "no rule" };

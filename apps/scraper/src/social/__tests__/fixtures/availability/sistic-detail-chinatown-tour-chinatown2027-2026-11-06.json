@@ -1,0 +1,374 @@
+{
+  "id": "172131",
+  "title": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+  "alias": "chinatown2027",
+  "alt_start_date": null,
+  "alt_end_date": null,
+  "start_date": "Wed, 06 Jan 2027",
+  "end_date": "Wed, 30 Jun 2027",
+  "event_date": "Every Wed \u0026 Thu, from Jan - Jun 2027",
+  "event_status": null,
+  "event_status_background_color": null,
+  "event_status_text_color": null,
+  "currency": "S$",
+  "min_price": "50",
+  "max_price": null,
+  "price": null,
+  "alternate_buy_now_url": null,
+  "buy_tickets_button_value": "0",
+  "buy_now_url": "6sBz1Q9qi52Q7gDVPVIN2OaUf6DjXGSUAjp\/lqn6LqibbwCQorP7R\/jT3LShLT1v\/lSe8AExUAX6X6QpoVkrsw==",
+  "buy_package_url": null,
+  "facebook_url": null,
+  "ticket_pricing": "\u003Cp\u003EStandard: S$50\/pax\u003Cbr\u003E*Minimum purchase of 10 tickets is required to participate.\u003C\/p\u003E",
+  "event_booking_fee_info": "\u003Cp\u003E-S$6 Booking Fee per ticket for tickets priced above S$70.01\u003Cbr\u003E-S$5 Booking Fee per ticket for tickets priced between S$50.01 - S$70.00\u003Cbr\u003E-S$4 Booking Fee per ticket for tickets priced between S$40.01 - S$50.00\u003Cbr\u003E-S$3 Booking Fee per ticket for tickets priced between S$20.01 - S$40.00\u003Cbr\u003E-S$1 Booking Fee per ticket for tickets priced under S$20.00\u003C\/p\u003E",
+  "event_date_notes": "\u003Cp\u003E9.30pm \u0026amp; 3pm\u003Cbr\u003EBlocked out dates: 20 Jan, 3 \u0026amp; 4 Feb 2027\u003C\/p\u003E",
+  "hide_booking_fee": "Yes",
+  "alt_event_start_date": "\u003Cp\u003EEvery Wed \u0026amp; Thu, from Jan - Jun 2027\u003C\/p\u003E",
+  "soldout_status": 0,
+  "stixLite": false,
+  "show_fee_info_on_event": true,
+  "tracking_code": null,
+  "buy_ticket_title": null,
+  "buy_package_title": null,
+  "publish_end_date_time": "2027-06-30T23:59:00",
+  "on_sale_date": "2026-11-04T13:00:00",
+  "show_bookingfee": "Yes",
+  "is_private_event": 0,
+  "culture_pass": true,
+  "axs": false,
+  "axs_type": false,
+  "private_event_start_date": null,
+  "private_event_end_date": null,
+  "password": 0,
+  "rich_title": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+  "buy_package_status": 0,
+  "tag_colour": null,
+  "tag_name": null,
+  "genres": [
+    { "id": "1030", "name": "Lifestyle\/Leisure", "is_primary": "1" },
+    { "id": "1710", "name": "Attractions", "is_primary": "0" }
+  ],
+  "primary_genre": "Lifestyle\/Leisure",
+  "product_ids": [
+    "2261103",
+    "2261127",
+    "2261125",
+    "2261129",
+    "2261120",
+    "2261078",
+    "2261108",
+    "2261077",
+    "2261066",
+    "2261138",
+    "2261071",
+    "2261139",
+    "2261109",
+    "2261126",
+    "2261110",
+    "2261161",
+    "2261085",
+    "2261093",
+    "2261096",
+    "2261144",
+    "2261121",
+    "2261142",
+    "2261150",
+    "2261068",
+    "2261149",
+    "2261116",
+    "2261137",
+    "2261113",
+    "2261122",
+    "2261106",
+    "2261115",
+    "2261100",
+    "2261160",
+    "2261158",
+    "2261076",
+    "2261147",
+    "2261079",
+    "2261123",
+    "2261141",
+    "2261095",
+    "2261107",
+    "2261124",
+    "2261070",
+    "2261091",
+    "2261111",
+    "2261143",
+    "2261099",
+    "2261148",
+    "2261130",
+    "2261128",
+    "2261155",
+    "2261102",
+    "2261072",
+    "2261105",
+    "2261089",
+    "2261101",
+    "2261156",
+    "2261131",
+    "2261081",
+    "2261097",
+    "2261133",
+    "2261073",
+    "2261146",
+    "2261080",
+    "2261114",
+    "2261132",
+    "2261098",
+    "2261153",
+    "2261086",
+    "2261067",
+    "2261082",
+    "2261112",
+    "2260481",
+    "2261084",
+    "2261104",
+    "2261136",
+    "2261118",
+    "2261151",
+    "2261083",
+    "2261074",
+    "2261088",
+    "2261159",
+    "2261087",
+    "2261119",
+    "2261157",
+    "2261117",
+    "2261094",
+    "2261090",
+    "2261152",
+    "2261069",
+    "2261135",
+    "2261145",
+    "2261154",
+    "2261075",
+    "2261140",
+    "2261134"
+  ],
+  "venue_name": {
+    "id": "172210",
+    "name": "Chinatown Heritage Centre",
+    "description": null,
+    "latitude": "1.282917",
+    "longitude": "103.84431",
+    "country": "15"
+  },
+  "pop_up_message": { "title": "", "description": "" },
+  "activate_waitlist_button": {
+    "waitlist_value": "0",
+    "title": "",
+    "popuptext": "",
+    "email": "",
+    "waitlist_fields": []
+  },
+  "wallpaper": {
+    "image": "\/sites\/default\/files\/2026-10\/(Premium Horizontal Banner 1834px x 164px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+    "url": "",
+    "mobile_image": "",
+    "mobile_url": ""
+  },
+  "rectangle_image": [
+    {
+      "image": "\/sites\/default\/files\/2026-10\/(Premium Side Tile 584px x 268px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png"
+    }
+  ],
+  "keywords": ["Golden Memories: A Time-Travel Tour to 1950s Chinatown"],
+  "tags": [],
+  "seating_plan": [],
+  "description": "\u003Cp\u003EA different era. A different Chinatown. A whole new experience.\u003Cbr \/\u003E\u003Cbr \/\u003EDiscover the sights, sounds and stories of 1950s Chinatown on a 1.5-hour guided tour in Chinatown Heritage Centre. Round off your multisensory journey with a taste of tradition through the exclusive Chinatown Heritage Brew, a refreshing chilled herbal drink specially co-created with AMACHA for you to take home.\u003Cbr \/\u003E\u003Cbr \/\u003EJourney to a time when bustling streets, traditional trades and close-knit communities shaped everyday life in Singapore. Explore recreated living spaces, discover the stories of early migrants and get a glimpse of what life was like in the heart of old Chinatown.\u003Cbr \/\u003E\u003Cbr \/\u003EMore than just a walk through history, \u003Cem\u003EGolden Memories\u003C\/em\u003E brings the past to life through engaging storytelling, familiar sights and sounds, and moments of discovery. Along the way, uncover tales of resilience and community, rediscover the charm of old Chinatown and gain a deeper appreciation of the people who helped shape Singapore\u0027s heritage.\u003Cbr \/\u003E\u003Cbr \/\u003EWhether you\u0027re revisiting familiar memories or discovering 1950s Chinatown for the first time, this immersive journey offers something for everyone, young and old alike.\u003Cbr \/\u003E\u003Cbr \/\u003EA little nostalgia, a lot to discover. A Chinatown experience like no other!\u003C\/p\u003E",
+  "synopsis": [
+    {
+      "language": "ENGLISH",
+      "description": "\u003Cp\u003EA different era. A different Chinatown. A whole new experience.\u003Cbr \/\u003E\u003Cbr \/\u003EDiscover the sights, sounds and stories of 1950s Chinatown on a 1.5-hour guided tour in Chinatown Heritage Centre. Round off your multisensory journey with a taste of tradition through the exclusive Chinatown Heritage Brew, a refreshing chilled herbal drink specially co-created with AMACHA for you to take home.\u003Cbr \/\u003E\u003Cbr \/\u003EJourney to a time when bustling streets, traditional trades and close-knit communities shaped everyday life in Singapore. Explore recreated living spaces, discover the stories of early migrants and get a glimpse of what life was like in the heart of old Chinatown.\u003Cbr \/\u003E\u003Cbr \/\u003EMore than just a walk through history, \u003Cem\u003EGolden Memories\u003C\/em\u003E brings the past to life through engaging storytelling, familiar sights and sounds, and moments of discovery. Along the way, uncover tales of resilience and community, rediscover the charm of old Chinatown and gain a deeper appreciation of the people who helped shape Singapore\u0027s heritage.\u003Cbr \/\u003E\u003Cbr \/\u003EWhether you\u0027re revisiting familiar memories or discovering 1950s Chinatown for the first time, this immersive journey offers something for everyone, young and old alike.\u003Cbr \/\u003E\u003Cbr \/\u003EA little nostalgia, a lot to discover. A Chinatown experience like no other!\u003C\/p\u003E",
+      "plain_description": "A different era. A different Chinatown. A whole new experience.Discover the sights, sounds and stories of 1950s Chinatown on a 1.5-hour guided tour in Chinatown Heritage Centre. Round off your multisensory journey with a taste of tradition through the exclusive Chinatown Heritage Brew, a refreshing chilled herbal drink specially co-created with AMACHA for you to take home.Journey to a time when bustling streets, traditional trades and close-knit communities shaped everyday life in Singapore. Explore recreated living spaces, discover the stories of early migrants and get a glimpse of what life was like in the heart of old Chinatown.More than just a walk through history, Golden Memories brings the past to life through engaging storytelling, familiar sights and sounds, and moments of discovery. Along the way, uncover tales of resilience and community, rediscover the charm of old Chinatown and gain a deeper appreciation of the people who helped shape Singapore\u0027s heritage.Whether you\u0027re revisiting familiar memories or discovering 1950s Chinatown for the first time, this immersive journey offers something for everyone, young and old alike.A little nostalgia, a lot to discover. A Chinatown experience like no other!"
+    }
+  ],
+  "thumb_image": [
+    "\/sites\/default\/files\/2026-10\/(Website Vertical Banner 420px x 652px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png"
+  ],
+  "horizontal_image": [
+    "\/sites\/default\/files\/2026-10\/(Website Horizontal Banner 436px x 326px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png"
+  ],
+  "tabs": [
+    {
+      "title": "Details",
+      "description": "\u003Cp\u003E\u003Cstrong\u003EStart Sales Date\u003C\/strong\u003E\u003Cbr \/\u003EInternet \u0026 Mobile:\u003Cbr \/\u003E4 Nov 2026, 1pm onwards\u003Cbr \/\u003E\u003Cbr \/\u003E\u003Cstrong\u003ELanguage\u003C\/strong\u003E\u003Cbr \/\u003EEnglish\u00a0\u003Cbr \/\u003E\u003Cbr \/\u003E\u003Cstrong\u003EDuration\u003C\/strong\u003E\u003Cbr \/\u003E90 minutes (Approximately)\u003C\/p\u003E"
+    },
+    {
+      "title": "Admission Rules",
+      "description": "\u003Cp\u003E\u003Cstrong\u003ERating \/ Age Limit\u00a0\u003C\/strong\u003E\u003Cbr \/\u003E- Rating: TBA\u003Cbr \/\u003E- Admission is subject to tickets produced at the entrance.\u003Cbr \/\u003E\u003Cbr \/\u003E\u003Cstrong\u003EPhotography \/ Video Recording Rules\u00a0\u003C\/strong\u003E\u003Cbr \/\u003E- Photography and video recording are allowed.\u00a0\u003Cbr \/\u003E-\u00a0Professional photography and videography\u003Cbr \/\u003E\u003Cbr \/\u003E\u003Cstrong\u003ETerms \u0026 Conditions\u003C\/strong\u003E\u003Cbr \/\u003E- Each ticket admits one person, is valid only for the date and time stated on the ticket, and will be verified upon entry.\u003Cbr \/\u003E- Children below 3 years old enjoy complimentary admission and do not require a ticket.\u003Cbr \/\u003E- Children below 12 years old must be accompanied by a paying adult.\u003Cbr \/\u003E- Participants are required to arrive at least 10 minutes before their scheduled tour time. Guided tours will commence punctually.\u003Cbr \/\u003E- Late arrivals will not result in an extension of the scheduled tour duration.\u003Cbr \/\u003E- All tickets purchased are non-refundable, non-reschedulable and non-cancellable.\u003Cbr \/\u003E- Food and beverages are not permitted inside Chinatown Heritage Centre.\u003Cbr \/\u003E- Chinatown Heritage Centre shall not be held liable for any injury, damage or loss incurred by visitors, whether arising from negligence or otherwise.\u003Cbr \/\u003E- By entering Chinatown Heritage Centre, visitors consent to the use of photographs and videos taken on the premises for promotional or commercial purposes.\u003Cbr \/\u003E- Chinatown Heritage Centre reserves the right to make reasonable adjustments to the tour itinerary or experience where necessary.\u003Cbr \/\u003E- Chinatown Heritage Centre reserves the right to amend operating hours, close the premises or restrict admission without prior notice, refund or compensation due to capacity limitations, inclement weather, special events or other operational reasons.\u003Cbr \/\u003E\u003Cbr \/\u003E\u003Cstrong\u003EThings to Note\u003C\/strong\u003E\u003Cbr \/\u003E- Location: Chinatown Heritage Centre, 48 Pagoda Street, Singapore 059207\u003Cbr \/\u003E- Minimum Booking: A minimum of 10 paying participants is required for each tour session to proceed, with a maximum capacity of 80 participants.\u003Cbr \/\u003E- Advance Booking: Bookings must be made at least 3 weeks before the intended tour date.\u003Cbr \/\u003E- Experience Inclusions: Each ticket includes a 1.5-hour guided tour of Chinatown Heritage Centre and one bottled Chinatown Heritage Brew per paying participant, distributed at the end of the tour.\u003Cbr \/\u003E- Tour Language: Tours are conducted in English by default. Mandarin-guided tours may be arranged upon request, subject to availability. Please email info@chinatownheritagecentre.com.sg for enquiries.\u003Cbr \/\u003E- Group Arrangements: For bookings of more than 10 participants, the group may be divided into smaller groups for the guided tour.\u003Cbr \/\u003E- Accessibility: The museum is wheelchair-accessible, with one lift serving all three gallery levels. The lift can accommodate one wheelchair user at a time.\u003Cbr \/\u003E- Dietary Considerations: The Chinatown Heritage Brew contains herbal ingredients. Participants with dietary restrictions or allergies are advised to review the ingredients before consumption.\u003C\/p\u003E"
+    }
+  ],
+  "buttons": [],
+  "button_groups": [],
+  "promotions": [],
+  "promoters": [{ "name": "Chinatown Heritage Centre", "url": null, "email": null }],
+  "event_date_details": ["Wed, 04 Nov 2026 12:00 AM"],
+  "mobile_desktop_images": {
+    "desktop": [
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/Golden Memories A Time-Travel.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/Golden%20Memories%20A%20Time-Travel.png?itok=zM__qM3O",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(2 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%282%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=pP8rZ3XP",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(3 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%283%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=Hd_M2P4e",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(4 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%284%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=JZt9v9Lp",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(5 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%285%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=vpRL_mtO",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(6 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%286%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=wx56v7Zl",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(7 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%287%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=XsKkPEbM",
+        "video_url": ""
+      }
+    ],
+    "mobile": [
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(1 Key Images Mobile App 1146px x 1146px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%281%20Key%20Images%20Mobile%20App%201146px%20x%201146px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=INM6znVt",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(2 Key Images Mobile App 1146px x 1146px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%282%20Key%20Images%20Mobile%20App%201146px%20x%201146px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=MNltOG3V",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(3 Key Images Mobile App 1146px x 1146px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%283%20Key%20Images%20Mobile%20App%201146px%20x%201146px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=2o6OT5ka",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(4 Key Images Mobile App 1146px x 1146px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%284%20Key%20Images%20Mobile%20App%201146px%20x%201146px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=l_KeTzwJ",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(5 Key Images Mobile App 1146px x 1146px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%285%20Key%20Images%20Mobile%20App%201146px%20x%201146px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=PBVxbAgt",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(6 Key Images Mobile App 1146px x 1146px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%286%20Key%20Images%20Mobile%20App%201146px%20x%201146px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=qISXn-Tq",
+        "video_url": ""
+      },
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-10\/(7 Key Images Mobile App 1146px x 1146px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%287%20Key%20Images%20Mobile%20App%201146px%20x%201146px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=mmQw1aTC",
+        "video_url": ""
+      }
+    ]
+  },
+  "images": [
+    {
+      "type": { "id": 1, "name": "Image" },
+      "full_image": "\/sites\/default\/files\/2026-10\/Golden Memories A Time-Travel.png",
+      "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/Golden%20Memories%20A%20Time-Travel.png?itok=zM__qM3O",
+      "video_url": ""
+    },
+    {
+      "type": { "id": 1, "name": "Image" },
+      "full_image": "\/sites\/default\/files\/2026-10\/(2 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+      "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%282%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=pP8rZ3XP",
+      "video_url": ""
+    },
+    {
+      "type": { "id": 1, "name": "Image" },
+      "full_image": "\/sites\/default\/files\/2026-10\/(3 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+      "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%283%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=Hd_M2P4e",
+      "video_url": ""
+    },
+    {
+      "type": { "id": 1, "name": "Image" },
+      "full_image": "\/sites\/default\/files\/2026-10\/(4 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+      "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%284%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=JZt9v9Lp",
+      "video_url": ""
+    },
+    {
+      "type": { "id": 1, "name": "Image" },
+      "full_image": "\/sites\/default\/files\/2026-10\/(5 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+      "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%285%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=vpRL_mtO",
+      "video_url": ""
+    },
+    {
+      "type": { "id": 1, "name": "Image" },
+      "full_image": "\/sites\/default\/files\/2026-10\/(6 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+      "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%286%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=wx56v7Zl",
+      "video_url": ""
+    },
+    {
+      "type": { "id": 1, "name": "Image" },
+      "full_image": "\/sites\/default\/files\/2026-10\/(7 Key Images Website 1194px x 556px) Golden Memories A Time-Travel Tour to 1950s Chinatown_Chinatown Heritage Centre.png",
+      "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-10\/%287%20Key%20Images%20Website%201194px%20x%20556px%29%20Golden%20Memories%20A%20Time-Travel%20Tour%20to%201950s%20Chinatown_Chinatown%20Heritage%20Centre.png?itok=XsKkPEbM",
+      "video_url": ""
+    }
+  ],
+  "gallery_images_videos": [],
+  "is_available_for_booking": 1,
+  "is_show_over": 0,
+  "on_sale": 0,
+  "countdown_timer": 1,
+  "coming_soon_text": null,
+  "similar_events": [],
+  "articles_events": null,
+  "metatags": {
+    "image_src": "\/sites\/default\/files\/2026-10\/Golden Memories A Time-Travel.png",
+    "title": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+    "canonical_url": "events\/chinatown2027",
+    "description": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+    "og_url": "events\/chinatown2027",
+    "og_site_name": "SISTIC",
+    "og_title": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+    "og_description": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+    "og_image": "\/sites\/default\/files\/2026-10\/Golden Memories A Time-Travel.png",
+    "twitter_cards_description": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+    "twitter_cards_image": "\/sites\/default\/files\/2026-10\/Golden Memories A Time-Travel.png",
+    "twitter_cards_type": "summary",
+    "twitter_cards_title": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+    "tracking_code": null,
+    "insert_tracking_code": "head",
+    "tt_code": "",
+    "schema_event_name": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+    "schema_event_description": "Golden Memories: A Time-Travel Tour to 1950s Chinatown",
+    "schema_event_url": "http:\/\/cms.sistic.com.sg\/sistic\/docroot\/node\/172131",
+    "schema_event_id": "http:\/\/cms.sistic.com.sg\/sistic\/docroot\/node\/172131"
+  },
+  "header": []
+}

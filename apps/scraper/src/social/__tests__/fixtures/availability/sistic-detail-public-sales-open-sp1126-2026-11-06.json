@@ -1,0 +1,180 @@
+{
+  "id": "157080",
+  "title": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+  "alias": "sp1126",
+  "alt_start_date": null,
+  "alt_end_date": null,
+  "start_date": "Sun, 22 Nov 2026",
+  "end_date": "Sun, 22 Nov 2026",
+  "event_date": "Sun, 22 Nov 2026  8pm",
+  "event_status": null,
+  "event_status_background_color": null,
+  "event_status_text_color": null,
+  "currency": "S$",
+  "min_price": "98",
+  "max_price": "148",
+  "price": "S$98 - S$148",
+  "alternate_buy_now_url": null,
+  "buy_tickets_button_value": "0",
+  "buy_now_url": "6sBz1Q9qi52Q7gDVPVIN2OaUf6DjXGSUAjp\/lqn6LqgYNo4wu+yzRp4vU8evmh45ze8ucUOs3irWb9357rzwPQ==",
+  "buy_package_url": null,
+  "facebook_url": null,
+  "ticket_pricing": "\u003Cp\u003E\u003Cspan data-teams=\u0022true\u0022\u003ECat 1: S$148\u003C\/span\u003E\u003Cbr\u003E\u003Cspan data-teams=\u0022true\u0022\u003ECat 2: S$128\u003C\/span\u003E\u003Cbr\u003E\u003Cspan data-teams=\u0022true\u0022\u003ECat 3: S$98\u003C\/span\u003E\u003Cbr\u003ERestricted View: S$148, S$128, S$98\u003Cbr\u003E\u003Cspan data-teams=\u0022true\u0022\u003EFree Standing: S$128\u003C\/span\u003E\u003Cbr\u003E\u003Cbr\u003E\u003Cspan data-teams=\u0022true\u0022\u003EMaximum of 6 tickets per transaction\u003C\/span\u003E\u003C\/p\u003E",
+  "event_booking_fee_info": "\u003Cp\u003E\u003Cspan data-teams=\u0022true\u0022\u003ES$7 booking fee per ticket for tickets priced above S$70\u003C\/span\u003E\u003Cbr\u003E\u003Cspan data-teams=\u0022true\u0022\u003ES$8 booking fee per ticket for tickets priced above S$100\u003C\/span\u003E\u003C\/p\u003E",
+  "event_date_notes": "\u003Cp\u003E\u003Cspan data-teams=\u0022true\u0022\u003EDoors open 6pm\u003C\/span\u003E\u003C\/p\u003E",
+  "hide_booking_fee": "Yes",
+  "alt_event_start_date": "\u003Cp\u003ESun, 22 Nov 2026\u0026nbsp; 8pm\u003C\/p\u003E",
+  "soldout_status": 0,
+  "stixLite": false,
+  "show_fee_info_on_event": true,
+  "tracking_code": null,
+  "buy_ticket_title": null,
+  "buy_package_title": null,
+  "publish_end_date_time": "2026-11-22T23:59:00",
+  "on_sale_date": "2026-05-05T11:00:00",
+  "show_bookingfee": "Yes",
+  "is_private_event": 0,
+  "culture_pass": false,
+  "axs": false,
+  "axs_type": false,
+  "private_event_start_date": null,
+  "private_event_end_date": null,
+  "password": 0,
+  "rich_title": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+  "buy_package_status": 0,
+  "tag_colour": null,
+  "tag_name": null,
+  "genres": [
+    { "id": "64", "name": "Concert", "is_primary": "1" },
+    { "id": "1668", "name": "Pop-Western", "is_primary": "0" }
+  ],
+  "primary_genre": "Concert",
+  "product_ids": ["2055211"],
+  "venue_name": {
+    "id": "27111",
+    "name": "Singapore Indoor Stadium",
+    "description": null,
+    "latitude": "1.300506",
+    "longitude": "103.874585",
+    "country": "15"
+  },
+  "pop_up_message": { "title": "", "description": "" },
+  "activate_waitlist_button": {
+    "waitlist_value": "0",
+    "title": "",
+    "popuptext": "",
+    "email": "",
+    "waitlist_fields": []
+  },
+  "wallpaper": { "image": "", "url": "", "mobile_image": "", "mobile_url": "" },
+  "rectangle_image": [],
+  "keywords": [
+    "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour, simple plan, simple, plan"
+  ],
+  "tags": [],
+  "seating_plan": [
+    "https:\/\/product.sistic.stixcloud.com\/public\/SISTIC\/11-09-2026\/1789111458338\/PICrevised250526.jpg"
+  ],
+  "description": "\u003Cp\u003EMulti-platinum pop-punk icons\u00a0Simple Plan\u00a0will make their highly anticipated return to Singapore with a headline performance at the Singapore Indoor Stadium on 22 November 2026, as part of their \u201cBigger Than You Think!\u201d Tour. The show promises an unforgettable night of nostalgia, energy, and fan-favourite anthems.\u00a0\u003C\/p\u003E\u003Cp\u003ECelebrating 25 years as a band, Simple Plan \u2014 comprising Pierre Bouvier, Chuck Comeau, Jeff Stinco, and S\u00e9bastien Lefebvre \u2014 have built a global legacy with their signature blend of infectious melodies and heartfelt lyrics. With iconic hits such as\u00a0Welcome to My Life,\u00a0Perfect\u00a0and\u00a0I\u2019d Do Anything, the band continues to resonate with fans worldwide through their electrifying live performances and timeless catalogue.\u00a0\u003C\/p\u003E\u003Cp\u003ETickets will be available via SISTIC.com.sg and further details will be announced soon. With strong demand expected, fans are encouraged to stay tuned and secure their tickets early.\u00a0\u00a0\u003C\/p\u003E\u003Cp\u003EPresented by Midas Promotions\u00a0\u00a0\u003C\/p\u003E\u003Cp\u003ECo-presented by Shaw Brothers Live Entertainment\u00a0\u003C\/p\u003E\u003Cp\u003E\u003C\/p\u003E",
+  "synopsis": [
+    {
+      "language": "ENGLISH",
+      "description": "\u003Cp\u003EMulti-platinum pop-punk icons\u00a0Simple Plan\u00a0will make their highly anticipated return to Singapore with a headline performance at the Singapore Indoor Stadium on 22 November 2026, as part of their \u201cBigger Than You Think!\u201d Tour. The show promises an unforgettable night of nostalgia, energy, and fan-favourite anthems.\u00a0\u003C\/p\u003E\u003Cp\u003ECelebrating 25 years as a band, Simple Plan \u2014 comprising Pierre Bouvier, Chuck Comeau, Jeff Stinco, and S\u00e9bastien Lefebvre \u2014 have built a global legacy with their signature blend of infectious melodies and heartfelt lyrics. With iconic hits such as\u00a0Welcome to My Life,\u00a0Perfect\u00a0and\u00a0I\u2019d Do Anything, the band continues to resonate with fans worldwide through their electrifying live performances and timeless catalogue.\u00a0\u003C\/p\u003E\u003Cp\u003ETickets will be available via SISTIC.com.sg and further details will be announced soon. With strong demand expected, fans are encouraged to stay tuned and secure their tickets early.\u00a0\u00a0\u003C\/p\u003E\u003Cp\u003EPresented by Midas Promotions\u00a0\u00a0\u003C\/p\u003E\u003Cp\u003ECo-presented by Shaw Brothers Live Entertainment\u00a0\u003C\/p\u003E\u003Cp\u003E\u003C\/p\u003E",
+      "plain_description": "Multi-platinum pop-punk icons\u00a0Simple Plan\u00a0will make their highly anticipated return to Singapore with a headline performance at the Singapore Indoor Stadium on 22 November 2026, as part of their \u201cBigger Than You Think!\u201d Tour. The show promises an unforgettable night of nostalgia, energy, and fan-favourite anthems.\u00a0Celebrating 25 years as a band, Simple Plan \u2014 comprising Pierre Bouvier, Chuck Comeau, Jeff Stinco, and S\u00e9bastien Lefebvre \u2014 have built a global legacy with their signature blend of infectious melodies and heartfelt lyrics. With iconic hits such as\u00a0Welcome to My Life,\u00a0Perfect\u00a0and\u00a0I\u2019d Do Anything, the band continues to resonate with fans worldwide through their electrifying live performances and timeless catalogue.\u00a0Tickets will be available via SISTIC.com.sg and further details will be announced soon. With strong demand expected, fans are encouraged to stay tuned and secure their tickets early.\u00a0\u00a0Presented by Midas Promotions\u00a0\u00a0Co-presented by Shaw Brothers Live Entertainment\u00a0"
+    }
+  ],
+  "thumb_image": ["\/sites\/default\/files\/2026-04\/SP_420X652.jpg"],
+  "horizontal_image": ["\/sites\/default\/files\/2026-04\/SP_436X326.jpg"],
+  "tabs": [
+    {
+      "title": "Details",
+      "description": "\u003Cp\u003E\u003Cu\u003E\u003Cstrong\u003EStart Sales Date\u003C\/strong\u003E\u003C\/u\u003E\u003Cbr \/\u003E\u003Cstrong\u003EPre-sale\u003C\/strong\u003E\u003Cbr \/\u003EInternet \u0026 Mobile:\u003Cbr \/\u003E4 May 2026, 11am - 4 May 2026, 11.59pm\u003C\/p\u003E\u003Cp\u003E\u003Cbr \/\u003E\u003Cstrong\u003EPublic Sales\u003C\/strong\u003E\u003Cbr \/\u003EInternet \u0026 Mobile:\u003Cbr \/\u003E5 May 2026, 11am\u00a0\u003C\/p\u003E\u003Cp\u003E\u003Cbr \/\u003E\u003Cstrong\u003ELanguage\u003C\/strong\u003E\u003Cbr \/\u003EEnglish\u003Cbr \/\u003E\u003Cbr \/\u003E\u003Cstrong\u003EDuration\u003C\/strong\u003E\u003Cbr \/\u003E100 minutes (Approximately)\u00a0\u003Cbr \/\u003EInclusive of 1 (15 minutes) intermission\u003C\/p\u003E"
+    },
+    {
+      "title": "Admission Rules",
+      "description": "\u003Cp\u003E\u003Cstrong\u003ESecurity Checks And Admission Rules\u003C\/strong\u003E\u003Cbr \/\u003E- Full printed or electronic tickets must be presented for admission to the show\/venue.\u003Cbr \/\u003E- There will be security checks at designated security check points, so patrons are advised to arrive early.\u003Cbr \/\u003E- No outside food and beverage are allowed into the venue.\u003Cbr \/\u003E- The following will not be allowed into the venue:\u003Cbr \/\u003E\u00a0 \u003E Outside food and drinks\u003Cbr \/\u003E\u00a0 \u003E Bags exceeding 35xcm x 20cm x 30cm (ie. too large to be stored under a seat)\u003Cbr \/\u003E\u00a0 \u003E Noise makers including but not limited to air horn, whistle, etc.\u003Cbr \/\u003E\u00a0 \u003E Flags, placards, banners with offensive slogans, political messages or advertisement\u003Cbr \/\u003E\u00a0 \u003E Fan boards sized bigger than 29.7cm x 43cm (A3)\u003Cbr \/\u003E\u00a0 \u003E Non-collapsible umbrellas\u003Cbr \/\u003E\u00a0 \u003E Chairs and stools\u003Cbr \/\u003E\u00a0 \u003E iPads and Tablets\u003Cbr \/\u003E\u00a0 \u003E\u00a0Gifts and flowers\u003Cbr \/\u003E-\u00a0Patrons with \u003Cu\u003E\u003Ca href=\u0022https:\/\/www.thekallang.com.sg\/content\/dam\/tkg\/files\/coe\/conditions-of-entry\/TKG112025ConditionsofEntrySingaporeIndoorStadium.pdf\u0022 rel=\u0022nofollow\u0022\u003Eprohibited items\u003C\/a\u003E\u003C\/u\u003E such as vapes and camera will be denied entry.\u003Cbr \/\u003E-\u00a0Food \u0026 beverages are available for sale inside the venue.\u003Cbr \/\u003E-\u00a0Water bottles (excluding glass bottles) are allowed and must be emptied before entering the venue.\u003Cbr \/\u003E-\u00a0Patrons may deposit their items at the deposit counter for a non-refundable fee of S$10 per item. Please note that starting 1 July 2024, we will only accept VISA, Mastercard and PAYNOW as payment methods. Cash payments will not be accepted and payment via AMEX and NETS is not available.\u003Cbr \/\u003E\u003Cbr \/\u003E\u003Cstrong\u003EChild Policy\u003C\/strong\u003E\u003Cbr \/\u003E- No admission for infant in arms and children aged below 6 years old.\u003Cbr \/\u003E- Children aged 6 and above must purchase a ticket for admission.\u003Cbr \/\u003E- Children below 12 years old must be always accompanied by a ticket-holding parent or legal guardian aged 18 or older.\u003Cbr \/\u003E-\u00a0Children under 16 and individuals with height below 1.2 meters are not allowed into the standing areas.\u003Cbr \/\u003E\u003Cbr \/\u003E\u003Cstrong\u003EAudio, Photography \u0026 Videography Policy\u003C\/strong\u003E\u003Cbr \/\u003E- No professional photography and videography.\u003Cbr \/\u003E- Strictly no professional cameras (including digital, video, polaroid and film cameras), GoPros, iPads and tablets.\u003Cbr \/\u003E- No camera equipment, zoom lens (including mobile phone zoom lens attachments), selfie sticks, gimbals, tripods and monopods.\u003Cbr \/\u003E- Live streaming of event is prohibited.\u003Cbr \/\u003E\u003Cbr \/\u003E\u003Cem\u003EAll information is correct at the time of publishing but subject to change.\u003C\/em\u003E\u003C\/p\u003E"
+    }
+  ],
+  "buttons": [],
+  "button_groups": [
+    {
+      "title": "BUY TICKETS",
+      "buttons": [
+        {
+          "text": "STANDING PEN",
+          "color": "#0098FF",
+          "font_size": "18",
+          "font_color": "##FFFFFF",
+          "url": "6sBz1Q9qi52Q7gDVPVIN2OaUf6DjXGSUAjp\/lqn6LqhaN4w+lZ00sbFMRmCQKN4EPm+58phF5MBsohO1ZwnLRcbdPATyl\/h+cfab923Ow\/0="
+        },
+        {
+          "text": "RESERVED SEATING",
+          "color": "#0098FF",
+          "font_size": "18",
+          "font_color": "##FFFFFF",
+          "url": "6sBz1Q9qi52Q7gDVPVIN2OaUf6DjXGSUAjp\/lqn6LqhaN4w+lZ00sbFMRmCQKN4ECo2Vz6mk0F5kL\/UMtW7ThVj3qgLYwKQ0qky1YcCzP0I="
+        }
+      ]
+    }
+  ],
+  "promotions": [],
+  "promoters": [{ "name": "Midas Promotions Pte Ltd", "url": null, "email": null }],
+  "event_date_details": ["Fri, 24 Apr 2026 11:00 AM"],
+  "mobile_desktop_images": {
+    "desktop": [
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-04\/SP_1194X556-new.jpg",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-04\/SP_1194X556-new.jpg?itok=ndZAlxVi",
+        "video_url": ""
+      }
+    ],
+    "mobile": [
+      {
+        "type": { "id": 1, "name": "Image" },
+        "full_image": "\/sites\/default\/files\/2026-04\/SP_1146X1146.jpg",
+        "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-04\/SP_1146X1146.jpg?itok=dm-aZiGE",
+        "video_url": ""
+      }
+    ]
+  },
+  "images": [
+    {
+      "type": { "id": 1, "name": "Image" },
+      "full_image": "\/sites\/default\/files\/2026-04\/SP_1194X556-new.jpg",
+      "thumb_image": "\/sites\/default\/files\/styles\/small_thumbnail\/public\/2026-04\/SP_1194X556-new.jpg?itok=ndZAlxVi",
+      "video_url": ""
+    }
+  ],
+  "gallery_images_videos": [],
+  "is_available_for_booking": 1,
+  "is_show_over": 0,
+  "on_sale": 0,
+  "countdown_timer": 1,
+  "coming_soon_text": null,
+  "similar_events": [],
+  "articles_events": null,
+  "metatags": {
+    "image_src": "\/sites\/default\/files\/2026-04\/SP_1194X556-new.jpg",
+    "title": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+    "canonical_url": "events\/sp1126",
+    "description": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+    "og_url": "events\/sp1126",
+    "og_site_name": "SISTIC",
+    "og_title": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+    "og_description": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+    "og_image": "\/sites\/default\/files\/2026-04\/SP_1194X556-new.jpg",
+    "twitter_cards_description": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+    "twitter_cards_image": "\/sites\/default\/files\/2026-04\/SP_1194X556-new.jpg",
+    "twitter_cards_type": "summary",
+    "twitter_cards_title": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+    "tracking_code": null,
+    "insert_tracking_code": "head",
+    "tt_code": "",
+    "schema_event_name": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+    "schema_event_description": "Simple Plan \u201cThe Bigger Than You Think!\u201d Tour",
+    "schema_event_url": "http:\/\/cms.sistic.com.sg\/sistic\/docroot\/node\/157080",
+    "schema_event_id": "http:\/\/cms.sistic.com.sg\/sistic\/docroot\/node\/157080"
+  },
+  "header": []
+}
