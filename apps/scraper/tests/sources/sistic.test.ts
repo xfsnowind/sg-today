@@ -175,6 +175,116 @@ describe("scrapeSistic", () => {
     expect(ev.price_max).toBe(168);
   });
 
+  async function scrapeOne(
+    listing: Record<string, unknown>,
+    detail: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        return {
+          ok: true,
+          json: async () => makeListResponse(urlStr.includes("first=0") ? [listing] : [], 1),
+        };
+      }
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () => ({
+            ...makeDetailResponse({ eventDate: "Wed, 15 Apr 2026, 7.30pm" }),
+            ...detail,
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+    await scrapeSistic();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    return inserted.find((e: Record<string, unknown>) => e.source_id === listing.alias);
+  }
+
+  // keichan1126 (2026-11-06): listing min_price 70 comes from a concession /
+  // duo-bundle promotion; no tier is sold at $70. Regular tiers start at $78.
+  it("prices from the cheapest regular tier when the listing floor is a promotion", async () => {
+    const ev = await scrapeOne(
+      {
+        ...sampleEvents[0],
+        id: "SIS010",
+        title: "Keichan - Piano Asia Tour [ROOM]: Singapore",
+        alias: "keichan1126",
+        min_price: "70",
+        max_price: "138",
+        price: "S$70 - S$138",
+      },
+      {
+        ticket_pricing:
+          "<p>Standard: S$118, S$88, S$78<br>VIP: S$138</p><p>Refer to the Fan Benefits tab for more details</p>",
+        promotions: [
+          { title: " Concessions (Students / Seniors above 60 / NSFs / PWDs)" },
+          { title: "Duo Bundle – 30% off" },
+        ],
+      },
+    );
+    expect(ev.price_min).toBe(78);
+    expect(ev.price_max).toBe(138);
+  });
+
+  // comfort1126 (2026-11-06): the listing sends min_price null, max_price "68"
+  // for a single-tier show. price_min stayed null, so the row read as unknown.
+  it("fills price_min from the tier list when the listing omits min_price", async () => {
+    const ev = await scrapeOne(
+      {
+        ...sampleEvents[0],
+        id: "SIS011",
+        title: "《心安 · Music for Comfort》",
+        alias: "comfort1126",
+        min_price: null,
+        max_price: "68",
+        price: "S$68",
+      },
+      { ticket_pricing: "<p>Standard: S$68</p>", promotions: [] },
+    );
+    expect(ev.price_min).toBe(68);
+    expect(ev.price_max).toBe(68);
+    expect(ev.is_free).toBe(false);
+  });
+
+  // aaf1126: listing min_price "0" (Under 16s: Free) parses to null with
+  // is_free true. The listing's free claim is not this pass's to overrule.
+  it("leaves a listing that claims a free tier alone", async () => {
+    const ev = await scrapeOne(
+      { ...sampleEvents[0], id: "SIS013", alias: "aaf1126", min_price: "0", max_price: "60" },
+      {
+        ticket_pricing:
+          "<p>Standard: S$60</p><p>Standard: S$24<br>Concession: S$19<br>Under 16s: Free</p>",
+        promotions: [{ title: "Early bird" }],
+      },
+    );
+    expect(ev.price_min).toBeNull();
+  });
+
+  // Pins existing behaviour: restricted view is a public tier, so a listing
+  // floor that IS the restricted-view price stands (world1126: S$78 under a
+  // Standard S$98).
+  it("keeps a listing floor that is the restricted-view tier", async () => {
+    const ev = await scrapeOne(
+      {
+        ...sampleEvents[0],
+        id: "SIS012",
+        alias: "world1126",
+        min_price: "78",
+        max_price: "178",
+      },
+      {
+        ticket_pricing:
+          "<p>Standard: S$178, S$158, S$138, S$118, S$98<br>Esplanade Box: S$178<br>" +
+          "Premier Box: S$178<br>Restricted View: S$138, S$118, S$78</p>",
+        promotions: [],
+      },
+    );
+    expect(ev.price_min).toBe(78);
+  });
+
   it("scrapes events successfully and calls upsertEvents with correct shape", async () => {
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);

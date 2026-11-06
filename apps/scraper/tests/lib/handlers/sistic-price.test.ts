@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { publicPriceFloor } from "../../../src/lib/handlers/sistic-price.js";
+import {
+  publicPriceFloor,
+  regularFloorOverPromotion,
+  floorWhenListingOmitsMin,
+} from "../../../src/lib/handlers/sistic-price.js";
 
 // Verbatim `ticket_pricing` from the SISTIC detail API (dino2026, 2026-09-30).
 // The listing API's min_price is 38 — the wheelchair tier — so the site and the
@@ -72,5 +76,98 @@ describe("publicPriceFloor", () => {
 
   it("needs a known API floor to compare against", () => {
     expect(publicPriceFloor(DINO, null, 168)).toBeNull();
+  });
+});
+
+// Verbatim SISTIC detail payloads fetched 2026-11-06.
+const KEICHAN =
+  "<p>Standard: S$118, S$88, S$78<br>VIP: S$138</p><p>Refer to the Fan Benefits tab for more details</p>";
+const WARCRAFT =
+  "<p>Standard: S$178, S$158, S$138, S$118, S$98<br>Esplanade Box: S$178<br>Premier Box: S$178<br>" +
+  "Restricted View: S$138, S$118, S$78</p>";
+const CHASING_ABBEY =
+  "<p>Standard: S$128<br>(Free Standing)<br><br>Standard + Meet &amp; Greet: S$238<br>Includes the following:<br>" +
+  "- Exclusive meet &amp; greet session with Artiste.<br>- Photo opportunity with the Artiste.<br>- 1 x A3 poster.<br>" +
+  "- Priority Entry. Priority Entry allows patrons to enter 30 mins earlier before doors open.<br><br>" +
+  "<strong>Priority Entry Add On: S$30</strong><br>Priority Entry grants patron early access to the venue 30 mins " +
+  "before doors open.<br>Includes - LAMC Limited Edition SG Chasing Abbey Laptop Sticker.<br><br>" +
+  "- All add-ons <strong>DO NOT</strong> include a concert ticket.<br>- For patrons who have already bought a " +
+  "ticket and&nbsp;would like to purchase add-ons, kindly&nbsp;contact SISTIC at 6348 5555.</p>";
+const WOLF_ALICE =
+  "<p>Standard: S$158<br>Group bundle of 3 or more: S$148<br>Group bundle of 5 or more: S$138<br>(Free Standing)<br><br>" +
+  "<strong>Priority Entry Add On: S$30&nbsp;</strong><br>-Priority Entry grants patron early access<br><br>" +
+  "<strong>Private Hospitality Suite Add On: S$200&nbsp;</strong><br>&nbsp;</p>";
+
+// keichan1126: listing min_price 70 is a promotion (30% off Cat 3 for
+// students/seniors/NSFs/PWDs, a 2-pax bundle) — no tier is sold at $70. The
+// lowest regular tier anyone can buy is $78.
+describe("regularFloorOverPromotion", () => {
+  it("lifts a promotion-derived floor to the cheapest regular tier (keichan1126)", () => {
+    expect(regularFloorOverPromotion(KEICHAN, 2, 70, 138)).toBe(78);
+  });
+
+  it("needs a promotion on the event to explain the missing floor", () => {
+    // lite_gregniemczuk27: min 36 matches no tier, but nothing says why — keep it.
+    const html = "<p>General : $45</p><p>Concession (Students/NSFs): $40</p>";
+    expect(regularFloorOverPromotion(html, 0, 36, 45)).toBeNull();
+  });
+
+  // Old behaviour pinned: a floor that IS a listed tier stands, restricted
+  // view included (Warcraft / Metaphor: Restricted View S$78 under Standard S$98).
+  it("leaves the floor alone when it is a listed tier, restricted view included", () => {
+    expect(regularFloorOverPromotion(WARCRAFT, 1, 78, 178)).toBeNull();
+  });
+
+  it("treats a rounded listing floor as the tier it rounds from", () => {
+    // trapped2021 lists min 31 for a S$31.50 tier.
+    expect(
+      regularFloorOverPromotion("<p>Off-peak: S$31.50<br>Peak: S$38.05</p>", 1, 31, 38),
+    ).toBeNull();
+  });
+
+  it("never touches a free floor", () => {
+    // aaf1126: min 0 (Under 16s: Free) with a promotion — 0 is real.
+    expect(
+      regularFloorOverPromotion("<p>Standard: S$24<br>Under 16s: Free</p>", 1, 0, 60),
+    ).toBeNull();
+  });
+
+  it("stays inside [apiMin, apiMax] and needs pricing text", () => {
+    expect(regularFloorOverPromotion("<p>Standard: S$300</p>", 1, 70, 138)).toBeNull();
+    expect(regularFloorOverPromotion(null, 1, 70, 138)).toBeNull();
+    expect(regularFloorOverPromotion(KEICHAN, 2, null, 138)).toBeNull();
+  });
+});
+
+// comfort1126: the listing returns min_price null, max_price "68" for a
+// single-tier show, so price_min stayed null and the row read as unknown.
+describe("floorWhenListingOmitsMin", () => {
+  it("reads a single-tier show's floor from its tier (comfort1126)", () => {
+    expect(floorWhenListingOmitsMin("<p>Standard: S$68</p>", 68)).toBe(68);
+  });
+
+  it("reads an unlabelled single price (lite_engtianghuat5)", () => {
+    expect(floorWhenListingOmitsMin("<p>Community - $38</p>", 38)).toBe(38);
+  });
+
+  // ca1226: max_price 238 is the meet-and-greet tier; Standard is S$128.
+  // Copying max into min would have priced it at $238.
+  it("takes the cheapest ticket tier, not the listing max, and skips add-ons", () => {
+    expect(floorWhenListingOmitsMin(CHASING_ABBEY, 238)).toBe(128);
+  });
+
+  it("skips group bundles and add-ons (wolf1226)", () => {
+    expect(floorWhenListingOmitsMin(WOLF_ALICE, 158)).toBe(158);
+  });
+
+  it("skips wheelchair-only tiers", () => {
+    expect(floorWhenListingOmitsMin("<p>Standard: S$68<br>Wheelchair: S$38</p>", 68)).toBe(68);
+  });
+
+  it("returns null when nothing can be read or the parse exceeds the ceiling", () => {
+    expect(floorWhenListingOmitsMin(null, 68)).toBeNull();
+    expect(floorWhenListingOmitsMin("<p>Standard: S$68</p>", null)).toBeNull();
+    expect(floorWhenListingOmitsMin("<p>Standard: S$300</p>", 68)).toBeNull();
+    expect(floorWhenListingOmitsMin("<p>Adults $20, children $30 at the door</p>", 68)).toBeNull();
   });
 });

@@ -1,5 +1,9 @@
 import { categorizeEvent } from "../lib/categorize.js";
-import { publicPriceFloor } from "../lib/handlers/sistic-price.js";
+import {
+  floorWhenListingOmitsMin,
+  publicPriceFloor,
+  regularFloorOverPromotion,
+} from "../lib/handlers/sistic-price.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
@@ -163,6 +167,8 @@ interface SisticDetailResponse {
   primary_genre?: string | null;
   /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
   soldout_status?: number | null;
+  /** Discounts (concessions, bundles); read by regularFloorOverPromotion. */
+  promotions?: Array<{ title?: string | null }> | null;
 }
 
 // `fromSGTWallClock` is contracted for strings KNOWN to carry no offset
@@ -1063,7 +1069,30 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       ev.price_min ?? null,
       ev.price_max ?? null,
     );
-    if (floor != null) ev.price_min = floor;
+    if (floor != null) {
+      ev.price_min = floor;
+      continue;
+    }
+    // Two more cases the listing gets wrong, added after the wheelchair pass
+    // (2026-11-06). A listing min that is a promotion price (keichan1126: $70
+    // from a concession / duo bundle; regular tiers start at $78), and a
+    // listing that omits min_price altogether (comfort1126: null / 68). A
+    // listing min_price "0" also parses to null but sets is_free (aaf1126,
+    // Under 16s: Free) — that free claim is not this pass's to overrule.
+    const detail = detailMap.get(ev.source_id);
+    if (ev.price_min == null) {
+      if (ev.is_free) continue;
+      const missing = floorWhenListingOmitsMin(detail?.ticket_pricing, ev.price_max ?? null);
+      if (missing != null) ev.price_min = missing;
+    } else {
+      const regular = regularFloorOverPromotion(
+        detail?.ticket_pricing,
+        detail?.promotions?.length ?? 0,
+        ev.price_min,
+        ev.price_max ?? null,
+      );
+      if (regular != null) ev.price_min = regular;
+    }
   }
 
   // Fix A — drop events that enrichWithDetailTimes recovered a real
