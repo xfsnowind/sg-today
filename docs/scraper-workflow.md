@@ -1680,6 +1680,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   when `parseCardListingJson` (AEM, primary) yields zero. Keep it
   that way — running both would double-insert every event under two
   slug spellings, which is exactly the fault above but permanent.
+- **A multi-match series is one row PER MATCH (2026-11-06).** When a
+  detail page's price table has one column per dated match (Mizuho
+  Blue Challenge: `Singapore VS Paraguay | Japan VS Brazil | …`),
+  `splitKallangSeries` (`lib/handlers/sportshub-match-split.ts`)
+  replaces the series row with one row per column: `source_id` =
+  `<series-slug>-<YYYY-MM-DD>`, title `<series title>: <matchup>`,
+  start from that day's Event Time item, price from that column only.
+  A column maps to a date only by evidence — a page line starting with
+  the date and naming the matchup, or a date in the header — never by
+  position; tier columns (`Early Bird | Regular`) and the normal
+  two-column `Category | Ticket Prices` table are left alone. Mapped
+  dates must equal the Event Information dates, else it keeps the
+  series row and warns `matchSplit`. The old series row is then
+  abandoned: `reportAbandonedRows` flags it and `retire:abandoned`
+  pairs it to a match row (its live reader, `readSportsHubLiveListing`,
+  fetches detail pages so it sees the split ids). Run the retire AFTER
+  the first scrape that wrote the match rows.
 - **Multi-date calendar rows are a known parse gap.** The dates panel
   reports `no date parsed from the calendar row` for grouped shapes
   like `28 & 29 Nov 2026` and `17, 19, 20 & 22 Dec 2026`

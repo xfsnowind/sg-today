@@ -30,13 +30,12 @@
  *   --apply          actually write (default: dry-run)
  *   --limit <n>      cap the number of rows retired, for a cautious first pass
  */
-import { politeFetch, SGTODAY_UA } from "../src/lib/fetch.js";
 import {
   retireAbandonedRows,
   type AbandonedPair,
   type LiveListing,
 } from "../src/lib/abandoned-rows.js";
-import { EVENTS_URL, parseCardListingJson } from "../src/sources/sports-hub.js";
+import { readSportsHubLiveListing } from "../src/sources/sports-hub.js";
 
 const DAY_MS = 86_400_000;
 
@@ -49,18 +48,9 @@ const DAY_MS = 86_400_000;
  * source needs the same repair.
  */
 const LISTING_READERS: Record<string, () => Promise<LiveListing[]>> = {
-  sportshub: async () => {
-    const res = await politeFetch(EVENTS_URL, {
-      headers: {
-        "User-Agent": SGTODAY_UA,
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-    });
-    if (!res.ok) throw new Error(`upstream listing returned HTTP ${res.status}`);
-    const events = parseCardListingJson(await res.text());
-    return events.map((e) => ({ source_id: e.source_id, title: e.title }));
-  },
+  // Listing + every detail page, so a multi-match series yields its per-match
+  // ids (2026-11-06) and the stale series row it replaced can be retired.
+  sportshub: readSportsHubLiveListing,
 };
 
 function arg(name: string): string | undefined {

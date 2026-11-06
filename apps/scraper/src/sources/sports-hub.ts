@@ -14,6 +14,8 @@ import {
 } from "../lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
+import { splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
+import type { LiveListing } from "../lib/abandoned-rows.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -538,6 +540,9 @@ export async function scrapeSportsHub(): Promise<{
   };
 
   const toEnrich = inserts.filter((e) => e.source_url != null).slice(0, MAX_DETAIL_FETCHES);
+  // Series pages split into one row per match (see step 2b). Collected here
+  // and applied after the loop, so `inserts` is not reshaped mid-iteration.
+  const matchSplits = new Map<ScraperEvent, ScraperEvent[]>();
 
   if (toEnrich.length > 0) {
     console.log(`[sportshub] Fetching detail pages for ${toEnrich.length} events...`);
@@ -703,6 +708,24 @@ export async function scrapeSportsHub(): Promise<{
               event.price_min = price.min;
               event.price_max = price.max;
               event.currency = price.currency;
+            }
+
+            // 2b. Per-match split (ADDED 2026-11-06, owner decision). A page
+            // whose price table has one column per dated match (Mizuho Blue
+            // Challenge: three match days, S$28–S$188 vs S$98–S$888) becomes
+            // one row per match with its own id, start and price — the
+            // series-wide min/max above is a range no single match has.
+            // Single-event pages (a two-column Category | Price table, or no
+            // table) return null here and continue unchanged. The split rows
+            // carry their own per-day kick-off times, so step 3 must not run:
+            // it would stamp the first match's time on the whole series.
+            const split = splitKallangSeries(event, html, panel);
+            if (split) {
+              matchSplits.set(event, split);
+              console.log(
+                `[sportshub] Split "${event.title?.slice(0, 40)}" into ${split.length} per-match rows`,
+              );
+              return;
             }
 
             // 3. Time enrichment (only when start_time has no time component).
@@ -879,6 +902,24 @@ export async function scrapeSportsHub(): Promise<{
     }
   }
 
+  // Replace each split series row with its per-match rows. The series id is
+  // then no longer produced, so `reportAbandonedRows` below flags the row
+  // already stored under it, and `scripts/retire-abandoned-rows.ts` can retire
+  // it (it reads upstream through `readSportsHubLiveListing`, which applies the
+  // same split).
+  if (matchSplits.size > 0) {
+    const expanded = inserts.flatMap((e) => matchSplits.get(e) ?? [e]);
+    inserts.length = 0;
+    // A derived `<slug>-<date>` id could in principle equal another listing
+    // slug; the first row keeps it, as `collect` does for the listing itself.
+    const ids = new Set<string>();
+    for (const e of expanded) {
+      if (ids.has(e.source_id)) continue;
+      ids.add(e.source_id);
+      inserts.push(e);
+    }
+  }
+
   // Deferred DeepSeek fallback (audit 2026-06-23). Detail enrichment above is
   // the authoritative time source for sportshub; only events it could NOT
   // resolve — still at a date-only midnight placeholder — fall through to
@@ -1010,4 +1051,63 @@ export async function scrapeSportsHub(): Promise<{
   await reportAbandonedRows("sportshub", new Set(inserts.map((e) => e.source_id)));
 
   return { found: inserts.length, created, updated };
+}
+
+/**
+ * The CURRENT set of sportshub ids upstream, as the scraper would produce them
+ * — for `scripts/retire-abandoned-rows.ts`.
+ *
+ * 🚨 The listing alone is not enough since the per-match split (2026-11-06):
+ * the listing still carries the SERIES slug, so a listing-only reader keeps
+ * the stale series row "seen" and the cleanup can never retire it. So each
+ * detail page is fetched and the same `splitKallangSeries` applied. Shares the
+ * scraper's parser and splitter on purpose: a second implementation would
+ * produce a different id set, and every difference is a wrongly-retired row.
+ *
+ * Fails safe: a detail page that cannot be fetched keeps its LISTING id, so a
+ * 403 can only make a row look live (not retired), never abandoned. A failed
+ * listing fetch throws — an empty listing would make every row look abandoned.
+ */
+export async function readSportsHubLiveListing(): Promise<LiveListing[]> {
+  const res = await politeFetch(EVENTS_URL, {
+    headers: {
+      "User-Agent": SGTODAY_UA,
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
+    },
+  });
+  if (!res.ok) throw new Error(`upstream listing returned HTTP ${res.status}`);
+  const events = parseCardListingJson(await res.text());
+
+  const live: LiveListing[] = [];
+  for (let i = 0; i < events.length; i += DETAIL_BATCH_SIZE) {
+    const batch = events.slice(i, i + DETAIL_BATCH_SIZE);
+    const expanded = await Promise.all(
+      batch.map(async (event): Promise<ScraperEvent[]> => {
+        if (!event.source_url) return [event];
+        try {
+          const detail = await politeFetch(event.source_url, {
+            headers: { "User-Agent": SGTODAY_UA },
+          });
+          if (!detail.ok) {
+            console.warn(
+              `[sportshub] detail HTTP ${detail.status} for ${event.source_id} — keeping its listing id`,
+            );
+            return [event];
+          }
+          const html = await detail.text();
+          return splitKallangSeries(event, html, extractKallangDatesPanel(html)) ?? [event];
+        } catch (err) {
+          console.warn(
+            `[sportshub] detail fetch failed for ${event.source_id} — keeping its listing id: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+          return [event];
+        }
+      }),
+    );
+    for (const e of expanded.flat()) live.push({ source_id: e.source_id, title: e.title });
+  }
+  return live;
 }

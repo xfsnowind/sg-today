@@ -1498,6 +1498,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `parseCardListingJson`（AEM，主路径）返回 0 时才跑。**请保持互斥**
   —— 两个都跑会让每个事件以两种 slug 拼法各插一行，那正是上面那个
   故障，只是会变成永久性的。
+- **多场次系列赛按场次各存一行（2026-11-06）。** 当 detail 页的价格表
+  每个已标日期的场次占一列（Mizuho Blue Challenge：
+  `Singapore VS Paraguay | Japan VS Brazil | …`）时，
+  `splitKallangSeries`（`lib/handlers/sportshub-match-split.ts`）把
+  系列行替换成每列一行：`source_id` = `<系列 slug>-<YYYY-MM-DD>`，
+  标题 `<系列标题>: <对阵>`，开始时间取当天的 Event Time 条目，价格只取
+  该列。列到日期的映射只认证据 —— 页面上以该日期开头并写出对阵的行，或
+  表头里自带的日期 —— **绝不按位置**；票档列（`Early Bird | Regular`）
+  和常见的两列 `Category | Ticket Prices` 表都不动。映射出的日期必须与
+  Event Information 的日期完全一致，否则保留系列行并报 `matchSplit`
+  告警。旧的系列行随之被遗弃：`reportAbandonedRows` 会报出它，
+  `retire:abandoned` 会把它配对到某个场次行（它的实时读取器
+  `readSportsHubLiveListing` 会抓 detail 页，因此能看到拆分后的 id）。
+  要在**第一次写入场次行的抓取之后**再跑 retire。
 - **多日期日历行是已知解析缺口。** dates panel 对
   `28 & 29 Nov 2026`、`17, 19, 20 & 22 Dec 2026` 这类分组格式会报
   `no date parsed from the calendar row`

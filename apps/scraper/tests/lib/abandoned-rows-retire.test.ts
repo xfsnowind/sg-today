@@ -228,6 +228,32 @@ describe("pairAbandonedRows", () => {
 
     expect(pairs[0].liveId).toBeNull();
   });
+
+  // The per-match split (2026-11-06) replaces one series row with a row per
+  // match whose title is `<series title>: <matchup>`. The stale series row
+  // must pair with one of them, or the cleanup leaves it on the site.
+  it("pairs a split series row with one of its per-match rows", () => {
+    const series = "mizuho-blue-challenge-the-kallang-football-series-singapore";
+    const pairs = pairAbandonedRows(
+      [
+        {
+          source_id: series,
+          title: "Mizuho Blue Challenge - The Kallang Football Series Singapore",
+          start_time: "2026-11-13T12:00:00+00:00",
+          updated_at: "2026-11-05T23:58:50.688Z",
+        },
+      ],
+      [
+        {
+          source_id: `${series}-2026-11-13`,
+          title:
+            "Mizuho Blue Challenge - The Kallang Football Series Singapore: Singapore vs Paraguay",
+        },
+      ],
+    );
+
+    expect(pairs[0].liveId).toBe(`${series}-2026-11-13`);
+  });
 });
 
 describe("retireAbandonedRows — only retires PAIRED rows", () => {
