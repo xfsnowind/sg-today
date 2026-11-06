@@ -203,3 +203,34 @@ describe("extractMeetupPriceFromText — null / edge cases", () => {
     expect(result).toEqual({ min: 0, max: 0, currency: "SGD", isFree: true });
   });
 });
+
+describe("extractMeetupPriceFromText — market price / value anecdotes", () => {
+  // meetup 317131441 "JuniorDevSG - Code & Tell November 2026" (free meetup,
+  // feeSettings null) was stored at $6000–$6000 because a speaker bio said
+  // the hardware's market price is "about $6000" — the bare-$ pass took it
+  // as the ticket price.
+  it("speaker anecdote 'market price of my setup is *now* about $6000' → null", () => {
+    const result = extractMeetupPriceFromText(
+      "I'm still on a single node k3s setup because grandmothers would call me crazy, " +
+        "ESPECIALLY since the market price of my setup is \\*now\\* about $6000, " +
+        "ain't nobody got money for 3x of that.",
+    );
+    expect(result).toBeNull();
+  });
+
+  it("'market value of $1200' → null", () => {
+    const result = extractMeetupPriceFromText(
+      "We'll demo a rig with a market value of $1200 on stage.",
+    );
+    expect(result).toBeNull();
+  });
+
+  it("a real entry fee far from a market-price aside still wins", () => {
+    const result = extractMeetupPriceFromText(
+      "Entry: $10 per pax, covers drinks and the venue.\n" +
+        "x".repeat(80) +
+        "\nOur speaker's GPU rig has a market price of about $6000.",
+    );
+    expect(result).toEqual({ min: 10, max: 10, currency: "SGD", isFree: false });
+  });
+});

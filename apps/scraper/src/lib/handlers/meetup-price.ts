@@ -53,9 +53,11 @@ const BARE_DOLLAR_RE = new RegExp(String.raw`\$\s*(${NUM})`, "g");
 
 // Surrounding 50-char window patterns that mean "this $X is NOT a ticket
 // price" (sponsor money, prizes, credits, credit-card processing fees,
-// discounts, "save $X" copy, etc.).
+// discounts, "save $X" copy, etc.). `market price/value` covers speaker-bio
+// anecdotes — meetup 317131441 (a free meetup) was stored at $6000 from "the
+// market price of my setup is *now* about $6000".
 const NEGATIVE_CONTEXT_RE =
-  /\b(?:credits?|vouchers?|RedeemSG|Redeem|prize(?:\s+money)?|gift\s+card|cash\s+back|cashback|discount|save\s+\$|sponsored|sponsorship|funding|valued\s+at|worth|in\s+(?:credits|prizes|funding)|non[- ]?refundable|processing\s+fee|service\s+(?:charge|fee)|booking\s+fee|admin(?:istration)?\s+fee|handling\s+fee|since\s+(?:19|20)\d{2})\b/i;
+  /\b(?:market\s+(?:price|value)|credits?|vouchers?|RedeemSG|Redeem|prize(?:\s+money)?|gift\s+card|cash\s+back|cashback|discount|save\s+\$|sponsored|sponsorship|funding|valued\s+at|worth|in\s+(?:credits|prizes|funding)|non[- ]?refundable|processing\s+fee|service\s+(?:charge|fee)|booking\s+fee|admin(?:istration)?\s+fee|handling\s+fee|since\s+(?:19|20)\d{2})\b/i;
 
 // Foreign-currency conversion hint right next to the $ sign — e.g.
 // "(~$16 USD)" or ">$20 USD". Reject these.
