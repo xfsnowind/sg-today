@@ -1,0 +1,179 @@
+[
+  {
+    "file": "card-1-events.png",
+    "bg": "#0b2a24",
+    "fg": "#f3f7f2",
+    "accent": "#f6c453",
+    "kicker": "SINGAPORE · FRI 13 – SUN 15 NOV",
+    "title": "Football, jazz<br><em>and a soprano</em>",
+    "rows": [
+      ["FRI 8PM", "Singapore vs Paraguay", "National Stadium · $28–188"],
+      ["FRI 10PM", "Morgan Jay (18+)", "Esplanade Theatre · $68–108"],
+      ["SAT 1.30PM", "Amitav Ghosh, Writers Festival", "Victoria Theatre · $35"],
+      ["SAT 6PM", "SCO Music Oasis, outdoors", "Botanic Gardens · Free"],
+      ["SAT 6.15PM", "Japan vs Brazil", "National Stadium · $98–888"],
+      ["SAT 7.30PM", "Jeremy Monteiro: 50 Years", "Esplanade · $38–98"],
+      ["SUN 7.30PM", "Sumi Jo: Mad For Love", "Esplanade · $68–188"],
+      ["SUN 8PM", "Just For Laughs Gala (18+)", "Esplanade · $68–98"]
+    ]
+  },
+  {
+    "file": "card-2-kids.png",
+    "bg": "#fff1e6",
+    "fg": "#3a1c0b",
+    "accent": "#d9480f",
+    "kicker": "FOR PARENTS · KIDS 4–12 · 14–15 NOV",
+    "title": "Stories, music<br><em>mostly free</em>",
+    "rows": [
+      ["SAT 10AM", "Early READ Fiesta", "Woodlands Library · Free"],
+      ["SAT 10AM", "Fort Canning heritage tour", "Fort Canning Park · Free"],
+      ["SAT 10.30AM", "Kuku and Mwewe play (3–6)", "Woodlands Library · Free"],
+      ["SAT 11AM", "Gallery StoryMakers (4–8)", "National Gallery · $15"],
+      ["SAT–SUN", "SSO Concerts for Children", "Victoria Concert Hall · $30–40"],
+      ["SAT 3PM", "Tech Explorers stories (4–6)", "Bedok Library · Free"],
+      ["SAT 6PM", "SCO Music Oasis", "Botanic Gardens · Free"],
+      ["SUN 2PM", "Fantastical Tales (7–12)", "Harbourfront Library · Free"]
+    ]
+  },
+  {
+    "file": "card-3-ne.png",
+    "bg": "#1d1b4f",
+    "fg": "#f5f3ff",
+    "accent": "#7ee0b5",
+    "kicker": "PUNGGOL · SENGKANG · HOUGANG · 13–15 NOV",
+    "title": "Near home<br><em>all free</em>",
+    "rows": [
+      ["FRI 3PM", "Storytime, ages 4–6", "Punggol Library · Free"],
+      ["FRI 7PM", "Tamil storytelling (5–10)", "Sengkang Library · Free"],
+      ["SAT 8AM", "30 km walk to Compass One", "from Hougang MRT · Free"],
+      ["SAT 3PM", "Fantastical Tales (7–12)", "Punggol Library · Free"],
+      ["SUN 3PM", "Fantastical Tales (7–12)", "Punggol Library · Free"],
+      ["SUN 3PM", "Tamil storytelling", "Serangoon Library, NEX · Free"]
+    ]
+  },
+  {
+    "file": "card-5-kids-outdoor.png",
+    "bg": "#e3f4fb",
+    "fg": "#0a2e3d",
+    "accent": "#e2611b",
+    "kicker": "WEEKEND WITH THE KIDS · 14–15 NOV",
+    "title": "Out on<br><em>the water</em>",
+    "rows": [
+      ["SAT 9.30AM", "Mangrove walk (5+)", "Sungei Buloh · Free"],
+      ["SAT 10AM", "Singapore Regatta Waterfest", "The Kallang · Free to visit"],
+      ["SAT 10AM", "Christmas ornament craft", "Flower Dome · $15 + entry"],
+      ["SAT 12PM", "Sentosa 4D AdventureLand", "Imbiah Lookout · $35 child"],
+      ["SAT 2.30PM", "Monkey Goes West (5+)", "Wild Rice, Funan · $50–95"],
+      ["SAT 6PM", "Nature films on the roof", "Palawan, Sentosa · Free"],
+      ["SAT 6PM", "SCO Music Oasis", "Botanic Gardens · Free"],
+      ["SUN 11AM", "Fort Siloso day tour", "Sentosa · Free e-ticket"]
+    ]
+  },
+  {
+    "file": "card-6-kids-free.png",
+    "bg": "#123524",
+    "fg": "#f1faee",
+    "accent": "#ffb4a2",
+    "kicker": "ALL FREE · WITH THE KIDS · 14–15 NOV",
+    "title": "Free this weekend<br><em>mangroves to music</em>",
+    "rows": [
+      ["SAT 9AM", "MOLLY mobile library", "Woodlands Dr 40 · Free"],
+      ["SAT 9.30AM", "Mangrove walk (5+)", "Sungei Buloh · Free"],
+      ["SAT 10AM", "Fort Canning heritage tour", "Fort Canning Park · Free"],
+      ["SAT 10AM", "Regatta Waterfest", "The Kallang · Free to visit"],
+      ["SAT 2PM", "Fantastical Tales (7–12)", "Bukit Panjang Library · Free"],
+      ["SAT 2.30PM", "Author storytime (4–6)", "Woodlands Library · Free"],
+      ["SAT 6PM", "SCO Music Oasis", "Botanic Gardens · Free"],
+      ["TO SUN 15", "Three exhibitions close", "Botanic Gardens · Free"]
+    ]
+  },
+  {
+    "file": "card-7-kids-shows.png",
+    "bg": "#3b0a2a",
+    "fg": "#fff4f8",
+    "accent": "#ffd166",
+    "kicker": "SHOWS · FAMILY · 14–15 NOV",
+    "title": "Family shows<br><em>this weekend</em>",
+    "rows": [
+      ["SAT 10AM", "Regatta Waterfest", "The Kallang · Free to visit"],
+      ["SAT 11AM", "SSO Concerts for Children", "Victoria Concert Hall · $30–40"],
+      ["SAT 11AM", "The Grass That Flowers (3+)", "Drama Centre · $24"],
+      ["SAT 11AM", "Gallery StoryMakers (4–8)", "National Gallery · $15"],
+      ["SAT 2PM", "How To Be A Kid (7+)", "Gateway Theatre · $45"],
+      ["SAT 2.30PM", "Monkey Goes West (5+)", "Wild Rice, Funan · $50–95"],
+      ["SAT 4PM", "Journals from Japan 2 (6+)", "Esplanade · $25"],
+      ["SUN 1.30PM", "Monkey Goes West (5+)", "Wild Rice, Funan · $60–120"]
+    ]
+  },
+  {
+    "file": "card-8-kids-indoor.png",
+    "bg": "#1b263b",
+    "fg": "#eef3fb",
+    "accent": "#5fd0c5",
+    "kicker": "RAINY-DAY LIST · INDOOR · 14–15 NOV",
+    "title": "If it rains<br><em>all under a roof</em>",
+    "rows": [
+      ["SAT 10AM", "Gateway Kids Club story", "Gateway Theatre · Free"],
+      ["SAT 10AM", "Flesh and Bones", "ArtScience · $18 child"],
+      ["SAT 10AM", "Christmas ornament craft", "Flower Dome · $15 + entry"],
+      ["SAT 11AM", "The Grass That Flowers (3+)", "Drama Centre · $24"],
+      ["SAT 12PM", "Sentosa 4D AdventureLand", "Imbiah Lookout · $35 child"],
+      ["SAT 1.30PM", "ONE Ocean, with VR (5+)", "Science Centre · from $10"],
+      ["SAT 3PM", "Fantastical Tales (7–12)", "Punggol Library · Free"]
+    ]
+  },
+  {
+    "file": "card-10-primary.png",
+    "bg": "#f4ecff",
+    "fg": "#2a1050",
+    "accent": "#6d28d9",
+    "kicker": "PRIMARY SCHOOL · AGES 7–12 · 13–15 NOV",
+    "title": "Make, watch, walk<br><em>for ages 7–12</em>",
+    "rows": [
+      ["FRI 8PM", "Singapore vs Paraguay", "National Stadium · $28–188"],
+      ["SAT 9.30AM", "Mangrove walk", "Sungei Buloh · Free"],
+      ["SAT 10AM", "Fort Canning heritage tour", "Fort Canning Park · Free"],
+      ["SAT 1PM", "AI Lab: Classify Your Toys", "Jurong Library · Free"],
+      ["SAT 1.30PM", "ONE Ocean, VR for 9+", "Science Centre · from $10"],
+      ["SAT 4PM", "Journals from Japan 2", "Esplanade · $25"],
+      ["SUN 11AM", "Screen-time talk for parents", "Bedok Library · Free"],
+      ["SUN 2PM", "Fantastical Tales", "Harbourfront Library · Free"]
+    ]
+  },
+  {
+    "file": "card-11-east.png",
+    "bg": "#fef6e4",
+    "fg": "#172c66",
+    "accent": "#d1495b",
+    "kicker": "TAMPINES · PASIR RIS · BEDOK · 13–15 NOV",
+    "title": "Near home<br><em>in the east</em>",
+    "rows": [
+      ["FRI 3.30PM", "Storytime, ages 4–6", "Pasir Ris Library · Free"],
+      ["SAT 10.30AM", "Diabetes talk for seniors", "Bedok Library · Free"],
+      ["SAT 11.30AM", "Malay reading club (4–8)", "Tampines Library · Free"],
+      ["SAT 2PM", "Malay reading club (4–8)", "Pasir Ris Library · Free"],
+      ["SAT 3PM", "Tech Explorers stories (4–6)", "Bedok Library · Free"],
+      ["SAT 5PM", "Walk to Changi Point", "from Pasir Ris MRT · Free"],
+      ["SUN 11AM", "Screen-time talk for parents", "Bedok Library · Free"],
+      ["SUN 1.30PM", "Tabletop roleplaying (13+)", "Pasir Ris Library · Free"]
+    ]
+  },
+  {
+    "file": "card-13-events.png",
+    "bg": "#f2efe6",
+    "fg": "#1c1c1c",
+    "accent": "#b5361c",
+    "kicker": "WHAT'S ON IN SINGAPORE · 13–15 NOV",
+    "title": "This weekend<br><em>by day</em>",
+    "rows": [
+      ["FRI 7.30PM", "Mozart 270", "Esplanade · $38"],
+      ["FRI 8PM", "Singapore vs Paraguay", "National Stadium · $28–188"],
+      ["FRI 8PM", "Fate of a Cockroach", "Esplanade · $27"],
+      ["SAT 4PM", "Journals from Japan 2", "Esplanade · $25"],
+      ["SAT 6.15PM", "Japan vs Brazil", "National Stadium · $98–888"],
+      ["SAT 7PM", "Ilaiyaraaja: 50 Years", "Indoor Stadium · $78–998"],
+      ["SUN 5PM", "Considering Matthew Shepard", "Esplanade · $58"],
+      ["SUN 7PM", "everland: Regina Song", "Capitol Theatre · $98–198"]
+    ]
+  }
+]
