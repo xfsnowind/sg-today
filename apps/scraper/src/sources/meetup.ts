@@ -8,6 +8,7 @@ import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
+import { truncateWellFormed } from "../lib/well-formed-text.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const GQL_ENDPOINT = "https://www.meetup.com/gql2";
@@ -131,7 +132,8 @@ export function normalizeEvent(node: MeetupEventNode): EventInsert {
   const feeAmount = node.feeSettings?.amount ?? null;
   const feeCurrency = node.feeSettings?.currency ?? null;
   const rawDescription = node.description ? String(node.description) : null;
-  const description = rawDescription ? rawDescription.slice(0, 500) : null;
+  // Surrogate-safe: a mid-emoji cut fails the whole batch upsert (317218999).
+  const description = rawDescription ? truncateWellFormed(rawDescription, 500) : null;
 
   let isFree = feeAmount == null || feeAmount === 0;
   let priceMin = feeAmount;

@@ -11,6 +11,7 @@ import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "./map-with-concurrency
 import { onSaleColumnEnabled } from "./on-sale-column.js";
 import { recordOccurrenceFallback } from "./occurrence-fallback-stats.js";
 import { parseOccurrenceText } from "./occurrence-text-parser.js";
+import { toWellFormedText } from "./well-formed-text.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
 
 /**
@@ -32,7 +33,8 @@ function deriveSchedulePattern(ev: EventInsert): SchedulePattern | null {
 }
 
 /**
- * Strip transient scraper fields (prefixed with `_`) before the DB upsert.
+ * Strip transient scraper fields (prefixed with `_`) before the DB upsert, and
+ * make every top-level string column well-formed UTF-16.
  *
  * 🚨 BY PREFIX, NOT BY NAME. This used to destructure `_pendingOccurrences`
  * explicitly while its comment already claimed it stripped "fields prefixed
@@ -49,10 +51,14 @@ function deriveSchedulePattern(ev: EventInsert): SchedulePattern | null {
 function toEventInsert(ev: EventInsert | ScraperEvent): EventInsert {
   const record = ev as unknown as Record<string, unknown>;
   const keys = Object.keys(record);
-  if (!keys.some((k) => k.startsWith("_"))) return ev;
   const dbFields: Record<string, unknown> = {};
   for (const k of keys) {
-    if (!k.startsWith("_")) dbFields[k] = record[k];
+    if (k.startsWith("_")) continue;
+    // One lone UTF-16 surrogate in one row makes Postgres reject the WHOLE
+    // request ("invalid input syntax for type json") — meetup 317218999 lost
+    // two full batches to a `.slice(0, 500)` that cut an emoji in half.
+    const v = record[k];
+    dbFields[k] = typeof v === "string" ? toWellFormedText(v) : v;
   }
   // Double assertion: `EventInsert` has required fields a Record cannot prove
   // it carries, and the caller has already built a valid one — we are only

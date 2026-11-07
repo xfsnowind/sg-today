@@ -157,6 +157,30 @@ describe("upsertEvents", () => {
     }
   });
 
+  /**
+   * 🚨 ONE lone surrogate in ONE row fails the WHOLE request. Meetup 317218999's
+   * description was cut mid-emoji by `.slice(0, 500)`; PostgREST hands the body
+   * to Postgres as json, which answered "invalid input syntax for type json",
+   * and the entire meetup batch (93 events) was lost on 2026-11-05 and -06.
+   * Nine other sources truncate the same way, so the backstop lives here.
+   */
+  it("replaces lone surrogates in string columns so one row cannot sink the batch", async () => {
+    await upsertEvents([
+      makeEvent({
+        source_id: "ev-surrogate",
+        title: "Masterclass \ud83c",
+        description: "90 Minutes\n\ud83c",
+      }),
+    ]);
+
+    const payload = mockUpsert.mock.calls[0][0] as EventInsert[];
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    expect(lone.test(payload[0].title)).toBe(false);
+    expect(lone.test(payload[0].description ?? "")).toBe(false);
+    // Valid JSON round-trip is what Postgres actually checks.
+    expect(payload[0].description).toBe("90 Minutes\n\uFFFD");
+  });
+
   it("returns zeros for empty array", async () => {
     const result = await upsertEvents([]);
 

@@ -449,6 +449,17 @@ describe("normalizeEvent", () => {
     expect(result.description).toBe("X".repeat(500));
   });
 
+  // Meetup 317218999 (2026-11-05): the 500-unit cut split an emoji, the lone
+  // high surrogate made Postgres reject the WHOLE batch ("invalid input syntax
+  // for type json"), and no meetup row was written for two runs.
+  it("does not split a surrogate pair when truncating the description", () => {
+    const longDesc = "X".repeat(499) + "🎯 90 Minutes";
+    const node = makeMeetupNode({ description: longDesc }) as MeetupEventNode;
+    const result = normalizeEvent(node);
+
+    expect(result.description).toBe("X".repeat(499));
+  });
+
   it("sets description to null when missing", () => {
     const node = makeMeetupNode({ description: null }) as MeetupEventNode;
     const result = normalizeEvent(node);
