@@ -225,6 +225,33 @@ describe("runScrapers", () => {
     expect(ALL_SOURCES.map((s) => s.source).sort()).toEqual(scraperNames.sort());
   });
 
+  // The exit code is decided in run-daily, which can only see what
+  // runScrapers returns — so the failed sources must come back out, not just
+  // go into the digest.
+  it("returns the sources that failed, and still lists them in the digest", async () => {
+    runScraperMock.mockImplementation(async (name: string) => {
+      callOrder.push(`runScraper:${name}`);
+      return name === "meetup"
+        ? { source: name, status: "failed", found: 0 }
+        : { source: name, status: "success", found: name === "activesg" ? 0 : 5 };
+    });
+
+    const result = await runScrapers();
+
+    expect(result.failedSources).toEqual(["meetup"]);
+    const [digest] = sendDigestMock.mock.calls[0] as [
+      { health: { failedSources: string[]; expectedEmptySources: string[] } },
+    ];
+    expect(digest.health.failedSources).toEqual(["meetup"]);
+    // A KNOWN_EMPTY zero is still reported as expected-empty, never as a failure.
+    expect(digest.health.expectedEmptySources).toContain("activesg");
+    expect(result.failedSources).not.toContain("activesg");
+
+    runScraperMock.mockImplementation(async (name: string) => {
+      callOrder.push(`runScraper:${name}`);
+    });
+  });
+
   it("flushes the buffer even if an individual scraper fails (Promise.allSettled)", async () => {
     runScraperMock.mockImplementationOnce(async () => {
       callOrder.push("runScraper:eventbrite-FAILED");

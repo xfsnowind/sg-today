@@ -30,6 +30,7 @@ vi.mock("../src/lib/extraction-report.js", () => ({
 }));
 
 import { runScraper } from "../src/runner.js";
+import { UpsertEventsError } from "../src/lib/upsert-error.js";
 import { supabase } from "../src/lib/supabase.js";
 import { buildExtractionReport } from "../src/lib/extraction-report.js";
 
@@ -125,6 +126,40 @@ describe("runScraper", () => {
       }),
     );
     expect(mockUpdateChain.eq).toHaveBeenCalledWith("id", "run-1");
+  });
+
+  // 2026-11-05/06: meetup fetched 93 events, upsertEvents threw ("invalid input
+  // syntax for type json"), and the failed row read `events_found: 0` — which
+  // looks like an empty listing, not a lost batch of 93. The fetched count
+  // must survive the failure.
+  it("records the fetched count on a failed run when the upsert threw", async () => {
+    const fn = vi
+      .fn()
+      .mockRejectedValue(
+        new UpsertEventsError("upsertEvents failed: invalid input syntax for type json", 93),
+      );
+
+    const summary = await runScraper("meetup", fn);
+
+    const updateFromResult = (supabase.from as ReturnType<typeof vi.fn>).mock.results[1].value;
+    expect(updateFromResult.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        error_message: "upsertEvents failed: invalid input syntax for type json",
+        events_found: 93,
+      }),
+    );
+    expect(summary).toMatchObject({ source: "meetup", status: "failed" });
+  });
+
+  it("leaves events_found unset on a failure that carries no fetched count", async () => {
+    const fn = vi.fn().mockRejectedValue(new Error("Timeout fetching page"));
+
+    await runScraper("sportshub", fn);
+
+    const updateFromResult = (supabase.from as ReturnType<typeof vi.fn>).mock.results[1].value;
+    const patch = updateFromResult.update.mock.calls[0][0] as Record<string, unknown>;
+    expect(patch).not.toHaveProperty("events_found");
   });
 
   it("handles non-Error throws gracefully", async () => {

@@ -12,6 +12,7 @@ import { onSaleColumnEnabled } from "./on-sale-column.js";
 import { recordOccurrenceFallback } from "./occurrence-fallback-stats.js";
 import { parseOccurrenceText } from "./occurrence-text-parser.js";
 import { toWellFormedText } from "./well-formed-text.js";
+import { UpsertEventsError } from "./upsert-error.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
 
 /**
@@ -240,7 +241,9 @@ export async function upsertEvents(
     .upsert(toUpsert, { onConflict: "source,source_id" })
     .select("id, source, source_id, title, description, category, is_free, review_status");
 
-  if (error) throw new Error(`upsertEvents failed: ${error.message}`);
+  // `events.length` (what the scraper handed over), so the failed scraper_runs
+  // row records the fetched count rather than 0 — see upsert-error.ts.
+  if (error) throw new UpsertEventsError(`upsertEvents failed: ${error.message}`, events.length);
 
   // Firing telemetry for the learned anchors, after the categories they produced
   // are actually committed. Best-effort inside touchCategoryKeywords — a lost

@@ -251,7 +251,7 @@ export const ALL_SOURCES: readonly { source: string; fn: Parameters<typeof runSc
  * fast/slow pair, and for the two constraints the merge preserves (meetup's
  * once-daily cadence, dedup's separate slot).
  */
-export async function runScrapers(): Promise<void> {
+export async function runScrapers(): Promise<{ failedSources: string[] }> {
   console.log("\n[scheduler] Running scrapers...");
   // R7 closure: reset the inline-autofix dedup map per scrape session so failed
   // DeepSeek promises from prior cron ticks don't poison the cache.
@@ -271,7 +271,12 @@ export async function runScrapers(): Promise<void> {
   await flushCategoryBuffer();
   // One email digest per scrape, then reset the DeepSeek counter so a second
   // invocation in the same process starts from zero. Cadence is 1 email/day.
-  await sendScrapeDigest(await buildScrapeDigest(summarize(settled)), "Scrape");
+  const summaries = summarize(settled);
+  await sendScrapeDigest(await buildScrapeDigest(summaries), "Scrape");
   resetStats();
   console.log("[scheduler] Scrapers complete.");
+  // Returned so run-daily can fail the job. `Promise.allSettled` + runScraper's
+  // own catch mean a source that threw never rejects this function — on
+  // 2026-11-05/06 meetup and onepa lost whole batches and the job was GREEN.
+  return { failedSources: summaries.filter((s) => s.status === "failed").map((s) => s.source) };
 }

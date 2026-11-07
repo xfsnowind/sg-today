@@ -9,14 +9,17 @@
 // throws, and both errors are reported so the caller can still exit 1.
 
 export interface DailySteps {
-  scrape: () => Promise<void>;
+  /** May report sources that threw; each one fails the run (see below). */
+  scrape: () => Promise<void | { failedSources?: string[] }>;
   dedup: () => Promise<void>;
 }
 
 export interface DailyRunResult {
   scrapeFailed: boolean;
   dedupFailed: boolean;
-  /** True when either step failed — the caller turns this into exit 1. */
+  /** Sources that threw inside an otherwise-completed scrape. */
+  failedSources: string[];
+  /** True when either step failed or any source did — the caller exits 1. */
   failed: boolean;
   scrapeError?: unknown;
   dedupError?: unknown;
@@ -24,14 +27,30 @@ export interface DailyRunResult {
 
 /** Runs scrape then dedup. Never throws: the caller owns logging and exit code. */
 export async function runScrapeThenDedup({ scrape, dedup }: DailySteps): Promise<DailyRunResult> {
-  const result: DailyRunResult = { scrapeFailed: false, dedupFailed: false, failed: false };
+  const result: DailyRunResult = {
+    scrapeFailed: false,
+    dedupFailed: false,
+    failedSources: [],
+    failed: false,
+  };
 
   try {
-    await scrape();
+    const outcome = await scrape();
+    result.failedSources = outcome?.failedSources ?? [];
     // The workflow greps `^SCRAPE_OK$` to gate the Pages SSG redeploy. Keyed to
     // the scrape half, not the exit code: `--mode all` also exits 1 on a
     // dedup-only failure, and by then the fresh events are already in the DB.
     console.log("SCRAPE_OK");
+    // 2026-11-05/06: meetup + onepa upserts threw, were caught per source, and
+    // the job went green. A failed source fails the run — but SCRAPE_OK above
+    // still prints (every other source's rows are fresh and need publishing)
+    // and dedup still runs. Only throws count: a KNOWN_EMPTY_SOURCES zero is a
+    // success row and never lands here.
+    if (result.failedSources.length > 0) {
+      console.error(
+        `[scheduler] ${result.failedSources.length} source(s) failed: ${result.failedSources.join(", ")}`,
+      );
+    }
   } catch (err) {
     result.scrapeFailed = true;
     result.scrapeError = err;
@@ -46,6 +65,6 @@ export async function runScrapeThenDedup({ scrape, dedup }: DailySteps): Promise
     console.error("[scheduler] Dedup failed:", err);
   }
 
-  result.failed = result.scrapeFailed || result.dedupFailed;
+  result.failed = result.scrapeFailed || result.dedupFailed || result.failedSources.length > 0;
   return result;
 }

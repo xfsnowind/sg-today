@@ -107,8 +107,13 @@ if (sourceArg) {
     // Exit non-zero so a dead step never reads as a green run.
     if (result.failed) process.exit(1);
   } else if (stepMode === "scrape") {
-    await runScrapers();
+    const { failedSources } = await runScrapers();
     console.log(`\nDone at ${new Date().toISOString()}`);
+    // Same rule as `all`: a source that threw must not read as a green run.
+    if (failedSources.length > 0) {
+      console.error(`[scheduler] Failed sources: ${failedSources.join(", ")}`);
+      process.exit(1);
+    }
   } else {
     await runDedup();
     console.log(`\nDone at ${new Date().toISOString()}`);

@@ -1,6 +1,7 @@
 import { supabase } from "./lib/supabase.js";
 import { buildExtractionReport } from "./lib/extraction-report.js";
 import { recordTotalProcessed } from "./lib/autofix-buffer.js";
+import { UpsertEventsError } from "./lib/upsert-error.js";
 
 export type ScraperFn = () => Promise<{ found: number; created: number; updated: number }>;
 
@@ -73,9 +74,16 @@ export async function runScraper(source: string, fn: ScraperFn): Promise<Scraper
           finished_at: new Date().toISOString(),
           status: "failed",
           error_message: msg,
+          // A fetch that succeeded and an upsert that then threw is a LOST
+          // batch, not an empty listing — keep the fetched count on the row
+          // (meetup 2026-11-05/06: 93 fetched, row read 0). Other failures
+          // carry no count and leave the column at its default.
+          ...(error instanceof UpsertEventsError ? { events_found: error.eventsFound } : {}),
         })
         .eq("id", run.id);
     }
+    // `found` stays 0: the digest's zero-found split only reads success rows,
+    // and recordTotalProcessed is deliberately skipped for a failed source.
     return { source, status: "failed", found: 0 };
   }
 }

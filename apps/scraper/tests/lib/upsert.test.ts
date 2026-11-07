@@ -100,6 +100,7 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
 }));
 
 import { upsertEvents, upsertOccurrences } from "../../src/lib/upsert.js";
+import { UpsertEventsError } from "../../src/lib/upsert-error.js";
 
 function makeEvent(overrides: Partial<EventInsert> = {}): EventInsert {
   return {
@@ -274,6 +275,24 @@ describe("upsertEvents", () => {
     await expect(upsertEvents(events)).rejects.toThrow(
       "upsertEvents failed: unique constraint violated",
     );
+  });
+
+  it("throws an UpsertEventsError carrying how many events the batch held", async () => {
+    mockIn.mockResolvedValue({ data: [], error: null });
+    mockUpsertSelect.mockResolvedValue({
+      data: null,
+      error: { message: "invalid input syntax for type json" },
+    });
+
+    const err = await upsertEvents([
+      makeEvent({ source_id: "a" }),
+      makeEvent({ source_id: "b" }),
+      makeEvent({ source_id: "c" }),
+    ]).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(UpsertEventsError);
+    expect((err as UpsertEventsError).eventsFound).toBe(3);
+    expect((err as Error).message).toBe("upsertEvents failed: invalid input syntax for type json");
   });
 
   it("calls upsert with onConflict source,source_id", async () => {

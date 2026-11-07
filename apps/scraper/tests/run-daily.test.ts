@@ -126,6 +126,42 @@ describe("runScrapeThenDedup", () => {
     }
   });
 
+  // 2026-11-05/06: meetup's (and onepa's) upsert threw, runScrapers caught it
+  // per source via Promise.allSettled, and the Scraper job went GREEN. A source
+  // that threw must fail the job — but only AFTER SCRAPE_OK and dedup, because
+  // every other source's fresh rows are in the DB and still need publishing.
+  it("fails the run when a source failed, but still prints SCRAPE_OK and runs dedup", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const dedup = vi.fn(async () => {});
+    try {
+      const result = await runScrapeThenDedup({
+        scrape: async () => ({ failedSources: ["meetup", "onepa"] }),
+        dedup,
+      });
+
+      expect(log).toHaveBeenCalledWith("SCRAPE_OK");
+      expect(dedup).toHaveBeenCalledOnce();
+      expect(result.scrapeFailed).toBe(false);
+      expect(result.failedSources).toEqual(["meetup", "onepa"]);
+      expect(result.failed).toBe(true);
+      expect(err).toHaveBeenCalledWith(expect.stringContaining("meetup, onepa"));
+    } finally {
+      log.mockRestore();
+      err.mockRestore();
+    }
+  });
+
+  it("does not fail the run when the scrape reports no failed sources", async () => {
+    const result = await runScrapeThenDedup({
+      scrape: async () => ({ failedSources: [] }),
+      dedup: async () => {},
+    });
+
+    expect(result.failedSources).toEqual([]);
+    expect(result.failed).toBe(false);
+  });
+
   it("reports success only when both steps succeed", async () => {
     const result = await runScrapeThenDedup({
       scrape: async () => {},
