@@ -533,6 +533,21 @@ click('#sgt-sg')                          # /click commits the row
 document.querySelector('.address-card-select .d-select-content').innerText.trim()  // "新加坡"
 ```
 
+**Since 2026-10-31 no row matches the rule above.** The search returns TWO rows
+named exactly `新加坡` with an EMPTY `.option-subname`, plus the Yunnan
+counties. From 2026-10-31 to 2026-11-07 every post was handed to the owner, who
+always picked the **first** of them. On 2026-11-07 the owner made that the rule.
+With it, live-music (11-12) and weekend-essentials (11-14) were selected
+automatically and armed without a hand-off:
+
+- in the visible `.d-dropdown`, `/click` the first `.option-item` whose
+  `.option-name` is exactly `新加坡` (the subname match above still wins if it
+  ever returns);
+- verify `.d-select-content` reads `新加坡`;
+- if the first exact-name row is missing, or the pick does not stick after a
+  reopen and retry, fall back to the hand-off below. Never take a
+  name-contains row (新加坡鸡饭 …).
+
 ## 关联活动 — check, don't assume
 
 The 关联活动 block lists whatever campaigns XHS is promoting, each with a `关联`
