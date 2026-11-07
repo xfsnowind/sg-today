@@ -200,9 +200,17 @@ async function publish(dir: string, w: WeekPost, dryRun: boolean): Promise<Resul
   try {
     await sleep(6000);
     await ev(tab, RAF);
-    const joined = await ev(
-      tab,
-      `[...document.querySelectorAll("[role=button]")].some(x=>/^Joined$/.test((x.innerText||"").trim()))`,
+    // Right after the Mac wakes the group page can take well over 6s to render
+    // (2026-11-05: #13 failed "not a member" on a page that showed Joined later).
+    const joined = await poll(
+      () =>
+        ev(
+          tab,
+          `[...document.querySelectorAll("[role=button]")].some(x=>/^Joined$/.test((x.innerText||"").trim()))`,
+        ),
+      (v) => v === true,
+      10,
+      3000,
     );
     if (!joined) throw new Error("the Page is not a member of this group (no 'Joined' button)");
 
@@ -289,12 +297,32 @@ async function publish(dir: string, w: WeekPost, dryRun: boolean): Promise<Resul
     );
     clickedPost = true;
     await proxy(`/clickAt?target=${tab}`, "[data-sgt=post]");
-    const gone = await poll(
+    let gone = await poll(
       () => ev(tab, `!(${DIALOG})`),
       (v) => v === true,
-      40,
-      3000,
+      5,
+      2000,
     );
+    // A mouse click on a background tab often does not register (2026-11-05:
+    // #13's composer stayed open with Post still enabled, and nothing was
+    // posted). If Post is still enabled, nothing is submitting: click it in JS.
+    if (
+      !gone &&
+      (await ev(
+        tab,
+        `(()=>{const p=document.querySelector("[data-sgt=post]");return !!p&&p.isConnected&&p.getAttribute("aria-disabled")!=="true"})()`,
+      )) === true
+    ) {
+      log(`${basename(w.file)}: Post click did not register, clicking it in JS`);
+      await proxy(`/click?target=${tab}`, "[data-sgt=post]");
+    }
+    if (!gone)
+      gone = await poll(
+        () => ev(tab, `!(${DIALOG})`),
+        (v) => v === true,
+        40,
+        3000,
+      );
     if (!gone) throw new Error("the composer is still open after Post");
     await sleep(4000);
     const pending = await ev(
