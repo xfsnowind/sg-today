@@ -195,7 +195,11 @@ export function parseMandaiHtmlCards(html: string): MandaiCard[] {
   // Split on the card boundary rather than matching a balanced-div regex:
   // each `.card-item` contains nested divs, which a lazy `[\s\S]*?</div>`
   // would truncate at the first inner close tag.
-  const chunks = html.split(/(?=<div[^>]*class="card-item\b)/i).slice(1);
+  //
+  // `li` ADDED 2026-11-07: from 2026-10-22 the CMS renders each card as
+  // `<li class="card-item">` inside a `<ul>`; the `div` form is the 2026-08
+  // template and stays so a revert needs no code change.
+  const chunks = html.split(/(?=<(?:div|li)[^>]*class="card-item\b)/i).slice(1);
 
   for (const chunk of chunks) {
     const titleAttr = chunk.match(/data-sort-title="([^"]*)"/);

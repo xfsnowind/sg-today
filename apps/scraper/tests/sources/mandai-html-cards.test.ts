@@ -152,3 +152,51 @@ describe("mandai 2026-08 server-rendered card markup", () => {
     expect(result.parseFailed).toBe(true);
   });
 });
+
+/**
+ * Mandai listing regression: the 2026-10-22 `<li>` card swap.
+ *
+ * Every daily run from 2026-10-22 threw "Listing parse failed" on a 169–176 KB
+ * HTTP 200 page. Not an access block: the full listing was served, with 11
+ * cards. The CMS moved each card from `<div class="card-item col-md-4">` to
+ * `<li class="card-item col-md-4">` (inside `<ul class="md-dining-outlet-cards-listing">`,
+ * wrapping an `<article class="card-item__wrapper">`). The inner fields are
+ * unchanged, but the card-boundary split only recognised a `<div` opener, so
+ * `parseMandaiHtmlCards` returned [] and the parse-failure guard fired, as it
+ * is meant to. The fixture is the live listing region captured 2026-11-07.
+ */
+describe("mandai 2026-10 <li> card markup", () => {
+  const LI_LISTING = "listing-li-cards-2026-11-07.html";
+
+  it("recovers all 11 cards when the card element is an <li>", () => {
+    const cards = parseMandaiHtmlCards(loadFixture("mandai", LI_LISTING));
+    expect(cards).toHaveLength(11);
+    expect(cards.map((c) => c.title)).toContain("Zoolympix: Stars of Mandai Festive Challenge");
+    expect(cards.map((c) => c.title)).toContain("Discover Our Stars' Personalities");
+  });
+
+  it("extracts the fields the downstream handlers consume from an <li> card", () => {
+    const cards = parseMandaiHtmlCards(loadFixture("mandai", LI_LISTING));
+    const zoolympix = cards.find(
+      (c) => c.title === "Zoolympix: Stars of Mandai Festive Challenge",
+    )!;
+    expect(zoolympix.dateLabels).toBe("7 Nov 2026 – 3 Jan 2027");
+    expect(zoolympix.image).toEqual({
+      src: "/content/dam/mandai/destination/campaign/zoolympix/2026/zoolympix-events-900x600.jpg",
+      alt: "Zoolympix: Stars of Mandai Festive Challenge",
+    });
+    expect(zoolympix.filterTagPropertiesList?.map((t) => t.title)).toContain("Ticketed");
+
+    const date = parseMandaiDateLabels(zoolympix.dateLabels, zoolympix.timeLabels);
+    expect(date).not.toBeNull();
+    // 7 Nov 2026 SGT midnight → 6 Nov 16:00 UTC.
+    expect(date!.start_time).toBe("2026-11-06T16:00:00.000Z");
+  });
+
+  it("parseMandaiCards no longer reports a parse failure on the live page", () => {
+    const result = parseMandaiCards(loadFixture("mandai", LI_LISTING));
+    expect(result.parseFailed).toBe(false);
+    expect(result.source).toBe("html-cards");
+    expect(result.cards).toHaveLength(11);
+  });
+});
