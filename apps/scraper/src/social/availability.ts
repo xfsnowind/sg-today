@@ -39,6 +39,12 @@ export interface Availability {
   audiences?: string[];
   /** When registration closes (Meetup `rsvpCloseTime`), ISO with offset. */
   closesAt?: string;
+  /**
+   * Registration closes this many days before the event starts (NParks:
+   * "Registration will close 3 days before the event"). The page has no start
+   * time to anchor it, so dropUnavailable resolves it against the event's own.
+   */
+  closesDaysBefore?: number;
 }
 
 export interface FetchedPage {
@@ -149,6 +155,17 @@ function sisticSalesEnd(detail: {
  * complete this registration form by 8 November 2026" (Festive Tree
  * Decoration, 2026-11-08 batch). The page itself shows no closed notice.
  */
+/**
+ * "Registration will close 3 days before the event or when registration is
+ * full." (Heritage Guided Walk at Rail Corridor, 2026-11-15 batch) — a
+ * deadline relative to the event, which the dated-form rule cannot see.
+ */
+function nparksDaysBefore(html: string): number | undefined {
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const m = /\bregistration (?:will )?close[sd]? (\d{1,2}) days? before the event\b/i.exec(text);
+  return m ? Number(m[1]) : undefined;
+}
+
 function nparksFormDeadline(html: string): string | undefined {
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const m = new RegExp(
@@ -289,9 +306,13 @@ export function readAvailability(
       if (/class="[^"]*\bclosed\b[^"]*">\s*Registration has closed\s*</i.test(page.html))
         return { state: "full", reason: "registration has closed" };
       const closesAt = nparksFormDeadline(page.html);
-      return closesAt
-        ? { state: "open", reason: "no full notice", closesAt }
-        : { state: "open", reason: "no full notice" };
+      const closesDaysBefore = nparksDaysBefore(page.html);
+      return {
+        state: "open",
+        reason: "no full notice",
+        ...(closesAt ? { closesAt } : {}),
+        ...(closesDaysBefore !== undefined ? { closesDaysBefore } : {}),
+      };
     }
     case "sistic": {
       // page.html is the detail API's JSON (probeUrl).
@@ -332,7 +353,12 @@ export interface AvailabilityVerdict<E> {
 }
 
 export async function dropUnavailable<
-  E extends { title: string; source: string | null; source_url: string | null },
+  E extends {
+    title: string;
+    source: string | null;
+    source_url: string | null;
+    start_time?: string | null;
+  },
 >(
   events: E[],
   probe: (e: E & { source_url: string }) => Promise<Availability>,
@@ -387,6 +413,22 @@ export async function dropUnavailable<
         ...verdict,
         state: "full",
         reason: `registration closes ${verdict.closesAt}, before the post`,
+      };
+    }
+    // The same, for a deadline stated relative to the event's own start.
+    const start = e.start_time ? Date.parse(e.start_time) : NaN;
+    if (
+      opts.publishDate &&
+      verdict.state === "open" &&
+      verdict.closesDaysBefore !== undefined &&
+      Number.isFinite(start) &&
+      start - verdict.closesDaysBefore * 86_400_000 <
+        Date.parse(`${opts.publishDate}T00:00:00+08:00`)
+    ) {
+      verdict = {
+        ...verdict,
+        state: "full",
+        reason: `registration closes ${verdict.closesDaysBefore} days before the event, before the post`,
       };
     }
     if (
