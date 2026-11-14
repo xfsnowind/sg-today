@@ -122,12 +122,12 @@ export interface DeepSeekCallRecord {
    */
   escalated?: boolean;
   /**
-   * Category batches only: which lane produced this row.
+   * Category batches only: whether this batch carried the anchor task.
    *
-   * `partitionAnchorBatches` splits anchor-needing events into their own call
-   * because the anchor task costs more. The digest printed both lanes
-   * identically, so the gap was invisible and the day's biggest line item
-   * looked like ordinary classification cost.
+   * Until 2026-11-14 `partitionAnchorBatches` split anchor-needing events into
+   * their own call because the anchor task cost more, and the digest printed
+   * both lanes identically, so the gap was invisible. Batches are one queue now
+   * (`chunkCategoryBatches`); the flag still says whether a row paid for anchors.
    *
    * The gap was ~4x while thinking mode was on (measured 2026-09-05: ~1,220
    * output tokens/event against ~292 plain). Since 2026-09-06 the batch sends

@@ -15,7 +15,7 @@
  */
 
 import {
-  needsAnchorSuggestion,
+  chunkCategoryBatches,
   processBatch,
   type SuspiciousCategoryEvent,
 } from "./category-fix.js";
@@ -25,51 +25,34 @@ export type BufferedSuspiciousEvent = SuspiciousCategoryEvent;
 const BATCH_SIZE = 20;
 
 /**
- * Events are partitioned by whether they need DeepSeek to propose a reusable
- * anchor, and each lane fills to `BATCH_SIZE` independently.
+ * One queue, flushed in batches of `BATCH_SIZE`. A batch asks DeepSeek for
+ * reusable anchors when any of its events needs one (`chunkCategoryBatches`).
  *
- * Why two lanes rather than one buffer plus a per-event flag: the anchor cost is
- * per-CALL, not per-event. Measured against the real API, asking for anchors on a
- * 20-event batch costs +40% total tokens and `completion_tokens_details` shows
- * ~95% of that is REASONING (BASE 3,238 reasoning tokens vs 7,264 with anchors);
- * the anchor strings themselves are only ~150 tokens. So a mixed batch pays the
- * full reasoning cost for all 20 events even if only one needs an anchor — and 0
- * of 30 production batches are homogeneous by luck. Asking inside one prompt for
- * a subset ("only these ids need an anchor") measured WORSE than asking for all
- * of them (+120%/+75% vs +53%/+88%): the exemption list is one more thing to
- * reason about, and it returned fewer anchors. Only a batch that never mentions
- * anchors avoids the cost, which requires the partition.
- *
- * 27.7% of the 581 suspicious production events have a mechanical anchor of <=3
- * words and so skip the anchor task entirely.
+ * Until 2026-11-14 events went into two lanes — "short" (mechanical anchor <= 3
+ * words, prompt without the anchor task) and "long" — because with thinking ON
+ * the anchor task cost ~95% extra reasoning per call (2026-08-11). The category
+ * call has disabled thinking since 2026-09-06 (31 vs 19 output tokens/event with
+ * and without anchors), so the lanes only doubled the calls; see
+ * tests/lib/category-buffer-lanes.test.ts for the numbers.
  */
-type Lane = "short" | "long";
-const LANES: Lane[] = ["short", "long"];
-
-let buffers: Record<Lane, BufferedSuspiciousEvent[]> = { short: [], long: [] };
+let buffer: BufferedSuspiciousEvent[] = [];
 let inFlight: Promise<void> | null = null;
 
-function laneFor(event: BufferedSuspiciousEvent): Lane {
-  return needsAnchorSuggestion(event.title) ? "long" : "short";
-}
-
 /**
- * Enqueue a suspicious event into its lane, auto-flushing that lane at
- * `BATCH_SIZE`. Returns synchronously even when the flush fires; use
- * `flushAll()` at end-of-session to await everything.
+ * Enqueue a suspicious event, auto-flushing at `BATCH_SIZE`. Returns
+ * synchronously even when the flush fires; use `flushAll()` at end-of-session
+ * to await everything.
  */
 export function enqueueSuspicious(event: BufferedSuspiciousEvent): void {
-  const lane = laneFor(event);
-  buffers[lane].push(event);
-  if (buffers[lane].length >= BATCH_SIZE) {
-    void flush(lane);
+  buffer.push(event);
+  if (buffer.length >= BATCH_SIZE) {
+    void flush();
   }
 }
 
 /**
- * Drain both lanes entirely — repeats until they are empty AND no in-flight
- * promise remains. A lane's residual < BATCH_SIZE is still sent, exactly as the
- * single-buffer version did.
+ * Drain the queue entirely — repeats until it is empty AND no in-flight promise
+ * remains. A residual < BATCH_SIZE is still sent.
  */
 export async function flushAll(): Promise<void> {
   for (;;) {
@@ -77,30 +60,27 @@ export async function flushAll(): Promise<void> {
       await inFlight;
       continue;
     }
-    const pending = LANES.find((lane) => buffers[lane].length > 0);
-    if (!pending) return;
-    await flush(pending);
+    if (buffer.length === 0) return;
+    await flush();
   }
 }
 
 /**
- * Flush up to `BATCH_SIZE` events from one lane. Returns the existing promise
- * when a flush is already in flight — no concurrent batches, because the
- * DeepSeek throttle serialises them anyway. Errors are logged and swallowed so
- * one bad batch doesn't kill the rest (including the other lane's events).
+ * Flush up to `BATCH_SIZE` events. Returns the existing promise when a flush is
+ * already in flight — no concurrent batches, because the DeepSeek throttle
+ * serialises them anyway. Errors are logged and swallowed so one bad batch
+ * doesn't kill the rest.
  */
-function flush(lane: Lane): Promise<void> {
+function flush(): Promise<void> {
   if (inFlight) return inFlight;
-  if (buffers[lane].length === 0) return Promise.resolve();
+  if (buffer.length === 0) return Promise.resolve();
 
-  const batch = buffers[lane].splice(0, BATCH_SIZE);
-  inFlight = processBatch(batch, { learnAnchor: lane === "long" })
+  const [{ batch, learnAnchor }] = chunkCategoryBatches(buffer.splice(0, BATCH_SIZE), BATCH_SIZE);
+  inFlight = processBatch(batch, { learnAnchor })
     .then(() => undefined)
     .catch((err: unknown) => {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(
-        `[category-buffer] ${lane}-lane flush failed (${batch.length} events dropped): ${msg}`,
-      );
+      console.error(`[category-buffer] flush failed (${batch.length} events dropped): ${msg}`);
     })
     .finally(() => {
       inFlight = null;
@@ -111,6 +91,6 @@ function flush(lane: Lane): Promise<void> {
 
 /** Test-only: reset the module-level state between test cases. */
 export function _resetBuffer(): void {
-  buffers = { short: [], long: [] };
+  buffer = [];
   inFlight = null;
 }

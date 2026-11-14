@@ -1,24 +1,24 @@
 /**
- * Two batch lanes, split by whether the mechanical anchor is already short
- * enough to reuse.
+ * ONE category batch, not two lanes (changed 2026-11-14, owner's call).
  *
- * Why (measured against the real API, 2026-08-11): asking for an anchor costs
- * **+40% total tokens** on a 20-event batch, and `completion_tokens_details`
- * shows almost all of it is REASONING, not output text — BASE 4,054 completion =
- * 3,238 reasoning + ~478 JSON, versus 8,234 = 7,264 reasoning + ~625 JSON. The
- * anchor strings themselves are only ~150 tokens; the rest is the model
- * deliberating about which words are reusable.
+ * History. On 2026-08-11 the buffer split events into a "short" lane (the
+ * mechanical anchor is already <= 3 words) and a "long" lane (DeepSeek proposes
+ * an anchor), because asking for an anchor cost +40% total tokens on a 20-event
+ * batch and ~95% of that was REASONING, paid once per call (BASE 3,238 vs 7,264
+ * reasoning tokens). A mixed batch paid it for every event, so lanes were kept
+ * homogeneous.
  *
- * A per-event gate INSIDE one prompt ("only these ids need an anchor") measured
- * WORSE than asking for all of them (+120%/+75% vs +53%/+88%) — the exemption
- * list is one more thing to reason about, and it returned fewer anchors (12-13 vs
- * 16-17). And a gate cannot help a mixed batch anyway: 0 of 30 production batches
- * are fully short, so the instruction block would ship every time.
+ * On 2026-09-06 the category call started sending `thinking: {type:
+ * "disabled"}`, and that measurement already showed the premium gone: 31 output
+ * tokens/event with the anchor task vs 19 without. The split then cost more than
+ * it saved: every run that had both kinds sent two calls — the 2026-11-14 digest
+ * shows a 1-event batch at 595 tokens, nearly all of it the fixed prompt, next
+ * to a 14-event batch at 2,402 — for ~12 output tokens per short event.
  *
- * Partitioning fixes exactly that. A batch of only-short-anchor events carries NO
- * anchor instruction and pays NO anchor reasoning; 27.7% of the 581 suspicious
- * production events qualify. Each lane fills to 20 on its own so batch efficiency
- * (the whole reason this buffer exists) is preserved per lane.
+ * So the buffer is one queue again. A batch asks for anchors when ANY of its
+ * events needs one; a batch where none does still omits the anchor task.
+ * processBatch keeps the mechanical anchor for short events (see
+ * category-anchor-persist.test.ts), so what gets learned is unchanged.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -42,7 +42,7 @@ import {
   type BufferedSuspiciousEvent,
 } from "../../src/lib/category-fix-buffer.js";
 
-/** Anchor is 3 words → short lane. */
+/** Anchor is 3 words: needs no anchor suggestion. */
 function shortEvent(n: number): BufferedSuspiciousEvent {
   return {
     id: `s${n}`,
@@ -54,7 +54,7 @@ function shortEvent(n: number): BufferedSuspiciousEvent {
   };
 }
 
-/** Anchor is 7 words → long lane. */
+/** Anchor is 7 words: needs an anchor suggestion. */
 function longEvent(n: number): BufferedSuspiciousEvent {
   return {
     id: `l${n}`,
@@ -66,78 +66,60 @@ function longEvent(n: number): BufferedSuspiciousEvent {
   };
 }
 
+const batches = () => mockProcessBatch.mock.calls.map((c) => c[0] as BufferedSuspiciousEvent[]);
+
 beforeEach(() => {
   vi.clearAllMocks();
   _resetBuffer();
   mockProcessBatch.mockResolvedValue({ fixed: 0, keywordsLearned: 0 });
 });
 
-describe("category buffer lanes", () => {
-  it("does not flush a lane until IT alone reaches 20", async () => {
-    // 19 short + 19 long = 38 events. A single shared buffer would have fired
-    // one batch at 20; two lanes must not.
-    for (let i = 0; i < 19; i++) enqueueSuspicious(shortEvent(i));
-    for (let i = 0; i < 19; i++) enqueueSuspicious(longEvent(i));
-    expect(mockProcessBatch).not.toHaveBeenCalled();
-  });
-
-  it("flushes the short lane at 20 without waiting for the long lane", async () => {
-    for (let i = 0; i < 20; i++) enqueueSuspicious(shortEvent(i));
-    enqueueSuspicious(longEvent(0));
-    await flushAll();
-
-    const batches = mockProcessBatch.mock.calls.map((c) => c[0] as BufferedSuspiciousEvent[]);
-    const twenty = batches.find((b) => b.length === 20);
-    expect(twenty).toBeDefined();
-    expect(twenty!.every((e) => e.id.startsWith("s"))).toBe(true);
-  });
-
-  it("never mixes lanes inside one batch — that is what makes the saving real", async () => {
-    for (let i = 0; i < 25; i++) {
+describe("category buffer: one batch", () => {
+  // CHANGED 2026-11-14: with two lanes, 19 short + 19 long sent nothing yet,
+  // then two calls at flushAll. One queue fires at 20 combined.
+  it("flushes at 20 events combined, whatever their anchors", async () => {
+    for (let i = 0; i < 10; i++) {
       enqueueSuspicious(shortEvent(i));
       enqueueSuspicious(longEvent(i));
     }
     await flushAll();
 
-    for (const call of mockProcessBatch.mock.calls) {
-      const batch = call[0] as BufferedSuspiciousEvent[];
-      const kinds = new Set(batch.map((e) => e.id[0]));
-      expect(kinds.size).toBe(1);
-    }
+    expect(batches()).toHaveLength(1);
+    expect(batches()[0]).toHaveLength(20);
   });
 
-  it("tells processBatch whether the batch needs anchors", async () => {
-    for (let i = 0; i < 20; i++) enqueueSuspicious(longEvent(i));
+  it("does not flush below 20 until flushAll", () => {
+    for (let i = 0; i < 19; i++) enqueueSuspicious(i % 2 ? shortEvent(i) : longEvent(i));
+    expect(mockProcessBatch).not.toHaveBeenCalled();
+  });
+
+  // CHANGED 2026-11-14: the 2026-11-14 digest's 1 + 14 split becomes one call.
+  it("sends a run's residual as ONE batch, not one per anchor kind", async () => {
+    enqueueSuspicious(shortEvent(0));
+    for (let i = 0; i < 14; i++) enqueueSuspicious(longEvent(i));
     await flushAll();
 
-    const [, opts] = mockProcessBatch.mock.calls[0];
-    expect(opts).toMatchObject({ learnAnchor: true });
+    expect(batches()).toHaveLength(1);
+    expect(batches()[0]).toHaveLength(15);
   });
 
-  it("marks the short lane as NOT needing anchors", async () => {
-    for (let i = 0; i < 20; i++) enqueueSuspicious(shortEvent(i));
+  it("asks for anchors when any event in the batch needs one", async () => {
+    enqueueSuspicious(shortEvent(0));
+    enqueueSuspicious(longEvent(0));
     await flushAll();
 
-    const [, opts] = mockProcessBatch.mock.calls[0];
-    expect(opts).toMatchObject({ learnAnchor: false });
+    expect(mockProcessBatch.mock.calls[0][1]).toMatchObject({ learnAnchor: true });
   });
 
-  it("flushAll drains both lanes, losing nothing", async () => {
-    for (let i = 0; i < 7; i++) enqueueSuspicious(shortEvent(i));
-    for (let i = 0; i < 5; i++) enqueueSuspicious(longEvent(i));
+  it("still omits the anchor task when no event needs one", async () => {
+    for (let i = 0; i < 5; i++) enqueueSuspicious(shortEvent(i));
     await flushAll();
 
-    const seen = mockProcessBatch.mock.calls.flatMap((c) =>
-      (c[0] as BufferedSuspiciousEvent[]).map((e) => e.id),
-    );
-    expect(seen).toHaveLength(12);
-    expect(new Set(seen).size).toBe(12);
+    expect(mockProcessBatch.mock.calls[0][1]).toMatchObject({ learnAnchor: false });
   });
 
-  it("routes by the anchor that will actually be learned, hyphens intact", async () => {
-    // "Off-the-Beaten-Track Hike" is 2 whitespace-words, so it belongs in the
-    // short lane — but only now that the hyphen strip is fixed. Before that fix
-    // its anchor was "off", which is a different (and broken) short anchor.
+  it("judges by the anchor that will be learned, hyphens intact", async () => {
+    // "Off-the-Beaten-Track Hike" is 2 whitespace-words: no anchor needed.
     enqueueSuspicious({
       id: "h1",
       source_id: "h1",
@@ -148,38 +130,29 @@ describe("category buffer lanes", () => {
     });
     await flushAll();
 
-    const [batch, opts] = mockProcessBatch.mock.calls[0];
-    expect((batch as BufferedSuspiciousEvent[])[0].id).toBe("h1");
-    expect(opts).toMatchObject({ learnAnchor: false });
+    expect(mockProcessBatch.mock.calls[0][1]).toMatchObject({ learnAnchor: false });
   });
 
-  it("partitions by anchor length regardless of enqueue order", async () => {
-    // Interleaved arrival is the normal case (upsertEvents enqueues in scrape
-    // order), so the split must not depend on ordering.
-    for (let i = 0; i < 20; i++) {
-      enqueueSuspicious(longEvent(i));
-      if (i % 2 === 0) enqueueSuspicious(shortEvent(i));
-    }
+  it("drains in arrival order and loses nothing: 25 → 20 + 5", async () => {
+    for (let i = 0; i < 25; i++) enqueueSuspicious(i % 3 ? shortEvent(i) : longEvent(i));
     await flushAll();
 
-    for (const [batch, opts] of mockProcessBatch.mock.calls) {
-      const events = batch as BufferedSuspiciousEvent[];
-      const isLong = events[0].id.startsWith("l");
-      expect(events.every((e) => e.id.startsWith(isLong ? "l" : "s"))).toBe(true);
-      expect(opts).toMatchObject({ learnAnchor: isLong });
-    }
+    expect(batches().map((b) => b.length)).toEqual([20, 5]);
+    const ids = batches().flatMap((b) => b.map((e) => e.id));
+    expect(ids).toHaveLength(25);
+    expect(new Set(ids).size).toBe(25);
   });
 
-  it("a lane error does not drop the other lane's events", async () => {
+  it("a failed batch does not drop the next batch's events", async () => {
     mockProcessBatch.mockRejectedValueOnce(new Error("boom")).mockResolvedValue({
       fixed: 0,
       keywordsLearned: 0,
     });
 
-    for (let i = 0; i < 3; i++) enqueueSuspicious(shortEvent(i));
-    for (let i = 0; i < 3; i++) enqueueSuspicious(longEvent(i));
+    for (let i = 0; i < 21; i++) enqueueSuspicious(shortEvent(i));
     await expect(flushAll()).resolves.toBeUndefined();
 
     expect(mockProcessBatch).toHaveBeenCalledTimes(2);
+    expect(batches()[1]).toHaveLength(1);
   });
 });

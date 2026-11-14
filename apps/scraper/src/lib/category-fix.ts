@@ -127,9 +127,10 @@ export const ANCHOR_WORD_LIMIT = 3;
  * Does this event need DeepSeek to propose a reusable anchor, or is the
  * mechanical one already short enough?
  *
- * Measured over 581 suspicious production events: 27.7% land at <=3 words. Those
- * batch separately so their prompt carries no anchor instruction at all, which is
- * the only way to avoid the anchor REASONING cost (~95% of the +40%).
+ * Measured over 581 suspicious production events: 27.7% land at <=3 words. Such
+ * an event keeps its mechanical anchor (processBatch ignores a model anchor for
+ * it), and a batch made only of such events omits the anchor task
+ * (`chunkCategoryBatches`).
  */
 export function needsAnchorSuggestion(title: string): boolean {
   const words = extractCategoryKeyword(title).split(/\s+/).filter(Boolean).length;
@@ -137,23 +138,25 @@ export function needsAnchorSuggestion(title: string): boolean {
 }
 
 /**
- * Split events into anchor-needing and already-short groups, then chunk each to
- * `size`. Batches are homogeneous by construction so no batch pays the anchor
- * reasoning cost for events that didn't need it.
+ * Chunk events to `size` in arrival order. A chunk asks for anchors when ANY of
+ * its events needs one; a chunk where none does omits the anchor task.
  *
- * Returned as `[batch, learnAnchor]` pairs so the caller cannot accidentally
- * pair a batch with the wrong flag.
+ * Replaced `partitionAnchorBatches` on 2026-11-14 (owner's call). That split
+ * kept batches homogeneous because, with thinking ON, the anchor task cost ~95%
+ * extra reasoning per call; since the category call disabled thinking
+ * (2026-09-06, measured 31 vs 19 output tokens/event) the premium is ~12 tokens
+ * per event, and the split only added calls — a 1-event batch next to a
+ * 14-event one in the 2026-11-14 digest. processBatch keeps the mechanical
+ * anchor for events that did not need one, so what is learned is unchanged.
  */
-export function partitionAnchorBatches<T extends { title: string }>(
+export function chunkCategoryBatches<T extends { title: string }>(
   events: T[],
   size: number,
 ): Array<{ batch: T[]; learnAnchor: boolean }> {
   const out: Array<{ batch: T[]; learnAnchor: boolean }> = [];
-  for (const learnAnchor of [false, true]) {
-    const lane = events.filter((e) => needsAnchorSuggestion(e.title) === learnAnchor);
-    for (let i = 0; i < lane.length; i += size) {
-      out.push({ batch: lane.slice(i, i + size), learnAnchor });
-    }
+  for (let i = 0; i < events.length; i += size) {
+    const batch = events.slice(i, i + size);
+    out.push({ batch, learnAnchor: batch.some((e) => needsAnchorSuggestion(e.title)) });
   }
   return out;
 }
@@ -238,10 +241,10 @@ Do NOT include "free" — that is handled separately.${UNTRUSTED_NOTE}`;
 export function buildCategoryPrompt(
   events: Array<{ id: string; title: string; description: string | null; source: string }>,
   /**
-   * Ask for a reusable anchor per event. Costs ~+40% total tokens, almost all of
-   * it reasoning, so batches whose anchors are already short omit it entirely
-   * (`category-fix-buffer.ts` partitions by `needsAnchorSuggestion`). Defaults to
-   * false so the expensive shape is always opt-in.
+   * Ask for a reusable anchor per event. With thinking disabled it costs ~12
+   * output tokens per event (31 vs 19, 2026-09-06); a batch where no event needs
+   * one omits it (`chunkCategoryBatches`). Defaults to false, so the anchor shape
+   * is opt-in.
    */
   learnAnchor = false,
 ): string {
@@ -554,7 +557,7 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
   // Partitioned so a batch never mixes anchor-needing with already-short events
   // — the anchor cost is per-CALL reasoning, so a mixed batch would pay it for
   // all 20.
-  for (const { batch, learnAnchor } of partitionAnchorBatches(
+  for (const { batch, learnAnchor } of chunkCategoryBatches(
     suspicious as SuspiciousCategoryEvent[],
     BATCH_SIZE,
   )) {
@@ -617,9 +620,9 @@ async function cacheAnswer(
 export async function processBatch(
   batch: SuspiciousCategoryEvent[],
   /**
-   * Whether this batch should ask DeepSeek for reusable anchors. The buffer
-   * partitions events so a batch is homogeneous, because the anchor cost is a
-   * per-CALL reasoning cost, not a per-event one.
+   * Whether this batch asks DeepSeek for reusable anchors: true when any of its
+   * events needs one (`chunkCategoryBatches`). An event whose mechanical anchor
+   * is already short keeps it even then.
    */
   opts: { learnAnchor?: boolean } = {},
 ): Promise<{ fixed: number; keywordsLearned: number }> {
@@ -677,7 +680,11 @@ export async function processBatch(
     const rules = buildKeywordRules(
       { title: original.title, source: original.source },
       newNonFree,
-      typeof result.anchor === "string" ? result.anchor : null,
+      // A short mechanical anchor is kept as is, even in a batch that asked for
+      // anchors because another event needed one (single batch since 2026-11-14).
+      needsAnchorSuggestion(original.title) && typeof result.anchor === "string"
+        ? result.anchor
+        : null,
     );
     let ruleSaved = false;
     let ruleSaveError: string | undefined;

@@ -98,6 +98,32 @@ describe("processBatch anchor persistence", () => {
     expect(rows[0].keyword).not.toBe(extractCategoryKeyword(TITLE));
   });
 
+  // 2026-11-14: batches are no longer split by anchor length, so an event whose
+  // mechanical anchor is already short (<= 3 words) can sit in a batch that asks
+  // for anchors. It keeps the mechanical anchor, exactly as when it went in the
+  // short lane, whatever the model suggests for it.
+  it("keeps the mechanical anchor for a short-anchor event in an anchor batch", async () => {
+    respondWith({ id: "e1", category: ["arts"], anchor: "Craft" });
+
+    await processBatch(
+      [
+        {
+          id: "e1",
+          source_id: "sid-1",
+          title: "Kids Craft Workshop",
+          description: null,
+          source: "onepa",
+          category: ["others"],
+        },
+      ],
+      { learnAnchor: true },
+    );
+
+    const rows = capturedUpserts[0] as Array<{ keyword: string }>;
+    expect(rows[0].keyword).toBe(extractCategoryKeyword("Kids Craft Workshop"));
+    expect(rows[0].keyword).not.toBe("craft");
+  });
+
   it("falls back to the mechanical anchor when the model returns anchor:null", async () => {
     respondWith({ id: "e1", category: ["sports"], anchor: null });
 

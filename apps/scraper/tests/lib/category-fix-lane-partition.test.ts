@@ -1,10 +1,11 @@
 /**
- * `partitionAnchorBatches` is the shared split used by BOTH batching paths —
- * `runCategoryFix` (standalone) and `category-fix-buffer.ts` (inline). Without it
- * the standalone path would still send mixed batches and pay the full
- * anchor-reasoning cost for every event in them.
+ * `chunkCategoryBatches` is the shared chunking used by BOTH batching paths —
+ * `runCategoryFix` (standalone) and `category-fix-buffer.ts` (inline).
  *
- * See `category-buffer-lanes.test.ts` for the API measurements behind the split.
+ * CHANGED 2026-11-14: it replaces `partitionAnchorBatches`, which split events
+ * into homogeneous short / long anchor lanes. With thinking disabled on the
+ * category call the anchor task costs ~12 output tokens per event, so the split
+ * only added calls. See `category-buffer-lanes.test.ts` for the history.
  */
 import { describe, it, expect, vi } from "vitest";
 
@@ -16,7 +17,7 @@ vi.mock("../../src/lib/category-keyword-cache.js", () => ({
 import {
   ANCHOR_WORD_LIMIT,
   needsAnchorSuggestion,
-  partitionAnchorBatches,
+  chunkCategoryBatches,
 } from "../../src/lib/category-fix.js";
 
 const SHORT = "Morning Exercise";
@@ -43,58 +44,32 @@ describe("needsAnchorSuggestion", () => {
   });
 });
 
-describe("partitionAnchorBatches", () => {
+describe("chunkCategoryBatches", () => {
   const ev = (id: string, title: string) => ({ id, title });
 
-  it("never mixes lanes inside a batch", () => {
-    const events = [
-      ev("s1", SHORT),
-      ev("l1", LONG),
-      ev("s2", SHORT),
-      ev("l2", LONG),
-      ev("s3", SHORT),
-    ];
-    for (const { batch, learnAnchor } of partitionAnchorBatches(events, 20)) {
-      expect(batch.every((e) => needsAnchorSuggestion(e.title) === learnAnchor)).toBe(true);
-    }
+  it("chunks in arrival order to the batch size, mixing anchor kinds", () => {
+    const events = Array.from({ length: 46 }, (_, i) => ev(`e${i}`, i % 2 ? SHORT : LONG));
+    const groups = chunkCategoryBatches(events, 20);
+    expect(groups.map((g) => g.batch.length)).toEqual([20, 20, 6]);
+    expect(groups.flatMap((g) => g.batch.map((e) => e.id))).toEqual(events.map((e) => e.id));
   });
 
-  it("flags each batch to match its lane", () => {
-    const groups = partitionAnchorBatches([ev("s1", SHORT), ev("l1", LONG)], 20);
-    const shortGroup = groups.find((g) => g.batch[0].id === "s1");
-    const longGroup = groups.find((g) => g.batch[0].id === "l1");
-    expect(shortGroup?.learnAnchor).toBe(false);
-    expect(longGroup?.learnAnchor).toBe(true);
+  it("asks for anchors in a chunk when any event in it needs one", () => {
+    const [g] = chunkCategoryBatches([ev("s1", SHORT), ev("l1", LONG), ev("s2", SHORT)], 20);
+    expect(g.learnAnchor).toBe(true);
   });
 
-  it("chunks each lane to the batch size independently", () => {
-    const events = [
-      ...Array.from({ length: 25 }, (_, i) => ev(`s${i}`, SHORT)),
-      ...Array.from({ length: 21 }, (_, i) => ev(`l${i}`, LONG)),
-    ];
-    const groups = partitionAnchorBatches(events, 20);
-    const sizes = groups.map((g) => `${g.learnAnchor ? "long" : "short"}:${g.batch.length}`).sort();
-    // short 25 -> 20 + 5; long 21 -> 20 + 1
-    expect(sizes).toEqual(["long:1", "long:20", "short:20", "short:5"]);
+  it("omits the anchor task in a chunk where no event needs one", () => {
+    const [g] = chunkCategoryBatches([ev("s1", SHORT), ev("s2", SHORT)], 20);
+    expect(g.learnAnchor).toBe(false);
   });
 
-  it("loses no events", () => {
-    const events = [
-      ...Array.from({ length: 13 }, (_, i) => ev(`s${i}`, SHORT)),
-      ...Array.from({ length: 9 }, (_, i) => ev(`l${i}`, LONG)),
-    ];
-    const ids = partitionAnchorBatches(events, 20).flatMap((g) => g.batch.map((e) => e.id));
-    expect(ids).toHaveLength(22);
-    expect(new Set(ids).size).toBe(22);
+  it("flags each chunk on its own events", () => {
+    const events = [...Array.from({ length: 20 }, (_, i) => ev(`s${i}`, SHORT)), ev("l0", LONG)];
+    expect(chunkCategoryBatches(events, 20).map((g) => g.learnAnchor)).toEqual([false, true]);
   });
 
   it("returns nothing for an empty input", () => {
-    expect(partitionAnchorBatches([], 20)).toEqual([]);
-  });
-
-  it("emits only the short lane when nothing needs an anchor", () => {
-    const groups = partitionAnchorBatches([ev("s1", SHORT)], 20);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].learnAnchor).toBe(false);
+    expect(chunkCategoryBatches([], 20)).toEqual([]);
   });
 });
