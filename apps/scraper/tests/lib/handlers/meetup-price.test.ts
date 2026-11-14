@@ -234,3 +234,42 @@ describe("extractMeetupPriceFromText — market price / value anecdotes", () => 
     expect(result).toEqual({ min: 10, max: 10, currency: "SGD", isFree: false });
   });
 });
+
+// meetup 317212845 (UNESCO Heritage Site Walk & Orchard Road Festive Light-Up
+// Social Dinner, a free volunteer-run walk) was stored at $5 from a venue blurb,
+// "Fresh off a $5 million makeover, this 600-seat food hall…" — and its own
+// "This event is entirely free" was not a recognised free signal.
+// Found by the 2026-11-15..21 social batch.
+describe("extractMeetupPriceFromText — magnitude amounts and 'entirely free'", () => {
+  it("a $N million / billion figure is not a ticket price", () => {
+    for (const text of [
+      "Fresh off a $5 million makeover, this 600-seat food hall reimagines 1970s nostalgia.",
+      "The $1.2 billion project opened in 2010.",
+      "A $40m redevelopment.",
+      "Built for S$3 bn.",
+    ]) {
+      expect(extractMeetupPriceFromText(text), text).toBeNull();
+    }
+  });
+
+  it("the 317212845 description reads as free", () => {
+    const result = extractMeetupPriceFromText(
+      "Social Dinner at Food Opera food court: We wrap up at the newly transformed Food Opera at ION Orchard. " +
+        "Fresh off a $5 million makeover, this 600-seat food hall reimagines 1970s nostalgia.\n\n" +
+        "This event is entirely free and run by dedicated volunteers.",
+    );
+    expect(result).toEqual({ min: 0, max: 0, currency: "SGD", isFree: true });
+  });
+
+  it("a real ticket price next to a magnitude figure still wins", () => {
+    const result = extractMeetupPriceFromText(
+      "Tickets: $15 per pax. The venue just had a $5 million makeover.",
+    );
+    expect(result).toEqual({ min: 15, max: 15, currency: "SGD", isFree: false });
+  });
+
+  it("a bare $5 followed by a word starting with m is still a price", () => {
+    const result = extractMeetupPriceFromText("Bring $5 more for drinks at the bar.");
+    expect(result).toEqual({ min: 5, max: 5, currency: "SGD", isFree: false });
+  });
+});

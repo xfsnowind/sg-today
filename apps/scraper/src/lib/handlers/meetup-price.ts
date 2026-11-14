@@ -59,6 +59,16 @@ const BARE_DOLLAR_RE = new RegExp(String.raw`\$\s*(${NUM})`, "g");
 const NEGATIVE_CONTEXT_RE =
   /\b(?:market\s+(?:price|value)|credits?|vouchers?|RedeemSG|Redeem|prize(?:\s+money)?|gift\s+card|cash\s+back|cashback|discount|save\s+\$|sponsored|sponsorship|funding|valued\s+at|worth|in\s+(?:credits|prizes|funding)|non[- ]?refundable|processing\s+fee|service\s+(?:charge|fee)|booking\s+fee|admin(?:istration)?\s+fee|handling\s+fee|since\s+(?:19|20)\d{2})\b/i;
 
+// A magnitude word right after the number — "$5 million makeover", "$40m
+// redevelopment" — is a project figure, never a ticket price (meetup 317212845,
+// a free walk stored at $5, 2026-11-15..21 social batch). The "m" / "bn" forms
+// need a word boundary so "$5 more" stays a price.
+const MAGNITUDE_SUFFIX_RE = /^\s*(?:million|billion|trillion|mil\b|mln\b|bn\b|m\b|b\b)/i;
+
+function hasMagnitudeSuffix(text: string, index: number, length: number): boolean {
+  return MAGNITUDE_SUFFIX_RE.test(text.slice(index + length, index + length + 12));
+}
+
 // Foreign-currency conversion hint right next to the $ sign — e.g.
 // "(~$16 USD)" or ">$20 USD". Reject these.
 const USD_HINT_RE = /(?:USD|US\$|us\s*dollar)/i;
@@ -66,7 +76,7 @@ const USD_HINT_RE = /(?:USD|US\$|us\s*dollar)/i;
 // Free-admission keywords. We look for these only when no $ amount survived
 // (so "Entry: $15 > FREE 1*Dessert" still reads as $15).
 const FREE_KEYWORDS_RE =
-  /\b(?:free\s+of\s+charge|free\s+admission|free\s+entry|no\s+cost|no\s+charge|complimentary|free\s+event)\b/i;
+  /\b(?:free\s+of\s+charge|free\s+admission|free\s+entry|no\s+cost|no\s+charge|complimentary|free\s+event|(?:entirely|completely|totally|absolutely)\s+free)\b/i;
 
 interface RawMatch {
   amount: number;
@@ -135,7 +145,8 @@ function collectLabelledPrices(text: string): RawMatch[] {
         const absIndex = labelEnd + singleMatch.index;
         if (
           !hasForeignCurrencyNear(text, absIndex, singleMatch[0].length) &&
-          !hasNegativeContextNear(text, absIndex, singleMatch[0].length)
+          !hasNegativeContextNear(text, absIndex, singleMatch[0].length) &&
+          !hasMagnitudeSuffix(text, absIndex, singleMatch[0].length)
         ) {
           out.push({ amount: n, index: absIndex });
         }
@@ -159,6 +170,7 @@ function collectBareDollarPrices(text: string): RawMatch[] {
     const len = m[0].length;
     if (hasForeignCurrencyNear(text, idx, len)) continue;
     if (hasNegativeContextNear(text, idx, len)) continue;
+    if (hasMagnitudeSuffix(text, idx, len)) continue;
     const n = toNumber(m[1]);
     if (Number.isFinite(n) && n > 0) {
       out.push({ amount: n, index: idx });
