@@ -23,6 +23,8 @@ export const NON_MUSIC_SISTIC_GENRES = new Set([
   "Dance", // lite_chinchillastarjamvol2 — Chinchilla Star Jam, a breaking battle, 2026-10-17 batch
   "Film/Movies", // sons1226 — National Theatre Live All My Sons, a screening, 2026-10-23 batch
   "Lifestyle/Leisure", // chinatown2027 — a 1950s Chinatown guided tour, 10-ticket minimum, 2026-11-08 batch
+  "Services", // btsdinner1226 — BTS THE CITY Dinner on Deck, a dockside buffet, 2026-11-15 batch
+  "Leisure", // btscocktailparty1226 / btsridethewave1226 / btstallship1226 — BTS THE CITY experiences, 2026-11-15 batch
 ]);
 
 /**

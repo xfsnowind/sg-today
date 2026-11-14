@@ -314,3 +314,39 @@ describe("dropNonMusicShows — guided tour", () => {
     ]);
   });
 });
+
+// 2026-11-19 live-music (RN + IG): "BTS THE CITY – Dinner on Deck" — a dockside
+// buffet on a ship, no performance — reached both posts. SISTIC files it under
+// "Services"; its siblings (Cocktail Party on Deck, Ride the Wave, Onboard the
+// Tall Ship) under "Leisure". Detail API fetched 2026-11-13.
+describe("dropNonMusicShows — BTS THE CITY experiences", () => {
+  it("drops SISTIC Services and Leisure listings", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join, dirname } = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const here = dirname(fileURLToPath(import.meta.url));
+    const detail = JSON.parse(
+      readFileSync(
+        join(here, "fixtures/availability/sistic-detail-services-btsdinner1226-2026-11-13.json"),
+        "utf8",
+      ),
+    ) as { primary_genre: string };
+    const genres: Record<string, string> = {
+      btsdinner1226: detail.primary_genre,
+      btscocktailparty1226: "Leisure",
+      kenshi1226: "Concert",
+    };
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        sistic("BTS THE CITY – Dinner on Deck", "btsdinner1226"),
+        sistic("BTS THE CITY – Cocktail Party on Deck", "btscocktailparty1226"),
+        sistic("KENSHI YONEZU 2026-2027 WORLD TOUR / GHOST in Singapore", "kenshi1226"),
+      ],
+      async (alias) => genres[alias] ?? null,
+    );
+    expect(kept.map((e) => e.title)).toEqual([
+      "KENSHI YONEZU 2026-2027 WORLD TOUR / GHOST in Singapore",
+    ]);
+    expect(dropped.map((d) => d.genre)).toEqual(["Services", "Leisure"]);
+  });
+});
