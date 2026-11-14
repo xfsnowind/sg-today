@@ -171,6 +171,46 @@ describe("dropNonMusicShows", () => {
     expect(dropped.map((d) => d.genre)).toEqual(["talk (title)", "talk (title)"]);
   });
 
+  // 2026-11-15 batch: Luma's "Vibe Coders Jam Session: feat. Base44" (an AI
+  // coding night — "jam session" put it under music) and The Kallang's "Fan
+  // Swap Zone at Kallang Wave Mall" (a fan-merch swap stall) reached the post.
+  // Neither source states a genre; the title says neither is a performance.
+  it("drops a genre-less coding night or fan swap by its title", async () => {
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        {
+          title: "Vibe Coders Jam Session: feat. Base44",
+          source: "luma",
+          source_url: "https://luma.com/base44sgnov",
+        },
+        {
+          title: "Fan Swap Zone at Kallang Wave Mall",
+          source: "sportshub",
+          source_url: "https://www.thekallang.com.sg/en/things-to-do/events/kwm-fan-swap-zone.html",
+        },
+        {
+          title: "Friday Jazz Jam Session",
+          source: "luma",
+          source_url: "https://luma.com/jazzjam",
+        },
+        {
+          title: "Swapnil Live in Singapore",
+          source: "luma",
+          source_url: "https://luma.com/swapnil",
+        },
+      ],
+      async () => null,
+    );
+    expect(kept.map((e) => e.title)).toEqual([
+      "Friday Jazz Jam Session",
+      "Swapnil Live in Singapore",
+    ]);
+    expect(dropped.map((d) => d.genre)).toEqual([
+      "not a performance (title)",
+      "not a performance (title)",
+    ]);
+  });
+
   // Same batch: SISTIC's "Morgan Jay: The Goofy Guy Tour" was dropped as
   // Comedy, but Esplanade's "Morgan Jay: Goofy Guy Tour" (no genre, no
   // description) reached the post. The same act is the same verdict.

@@ -47,6 +47,16 @@ const COMEDY_DESCRIPTION = /stand-?up (?:comed|special|show|set)|\bcomedian\b|è„
 const TALK_TITLE = /\bseminars?\b|storytime/i;
 
 /**
+ * A genre-less listing whose title says it is not a performance at all: Luma's
+ * "Vibe Coders Jam Session: feat. Base44" (an AI coding night that "jam
+ * session" put under music) and The Kallang's "Fan Swap Zone at Kallang Wave
+ * Mall" (a fan-merch swap stall), 2026-11-15 batch. Whole words, so a "jazz
+ * jam" or an act named "Swapnil" stays.
+ */
+const NOT_PERFORMANCE_TITLE =
+  /\b(?:vibe[- ]?cod(?:ers?|ing)|coders?|coding|hackathon|fan swap|swap (?:zone|meet))\b/i;
+
+/**
  * The act a listing names: the title before its first ":" / " - " / "|",
  * letters and digits only. Too short a key is no evidence of the same act.
  */
@@ -89,6 +99,8 @@ export async function dropNonMusicShows<
         out.dropped.push({ title: e.title, genre: "comedy (description)" });
       else if (TALK_TITLE.test(e.title))
         out.dropped.push({ title: e.title, genre: "talk (title)" });
+      else if (NOT_PERFORMANCE_TITLE.test(e.title))
+        out.dropped.push({ title: e.title, genre: "not a performance (title)" });
       else out.kept.push(e);
       continue;
     }
