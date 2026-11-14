@@ -243,6 +243,16 @@ describe("localizeVenueZh", () => {
     expect(localizeVenueZh("")).toBe("");
   });
 
+  // Translations the 2026-11-15..21 batch's RedNote designers recorded as
+  // `translation` facts and the independent audits passed: "Capitol 剧院"
+  // shipped from the token pass on friday-night; the others stayed English.
+  it("translates the venues audited in the 2026-11-15 batch", () => {
+    expect(localizeVenueZh("Capitol Theatre")).toBe("首都戏院");
+    expect(localizeVenueZh("LASALLE College of the Arts")).toBe("拉萨尔艺术学院");
+    expect(localizeVenueZh("University Cultural Centre")).toBe("大学文化中心");
+    expect(localizeVenueZh("Singapore Expo")).toBe("新加坡博览中心");
+  });
+
   it("exposes the table so an auditor can check a rendered string against it", () => {
     expect(VENUE_ZH["Pasir Ris"]).toBe("巴西立");
     expect(VENUE_ZH["Geylang East"]).toBe("芽笼东");

@@ -259,6 +259,11 @@ export const VENUE_ZH: Record<string, string> = {
   "National Library Building": "国家图书馆大厦",
   "Victoria Theatre": "维多利亚剧院",
   "Victoria Concert Hall": "维多利亚音乐厅",
+  // Audited `translation` facts, 2026-11-15..21 batch ("Capitol 剧院" shipped).
+  "Capitol Theatre": "首都戏院",
+  "LASALLE College of the Arts": "拉萨尔艺术学院",
+  "University Cultural Centre": "大学文化中心",
+  "Singapore Expo": "新加坡博览中心",
   "Central Library": "中央图书馆",
   "Singapore Botanic Gardens": "新加坡植物园",
   "National Stadium": "国家体育场",
