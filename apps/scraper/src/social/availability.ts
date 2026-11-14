@@ -222,6 +222,13 @@ export function readAvailability(
       return { state: "open", reason: `salesStatus ${m[1]}` };
     }
     case "meetup": {
+      // A cancelled event still answers 200; only the structured status keyed
+      // to THIS event's URL says so — related events share the page state, and
+      // the "This event was canceled" banner text is an i18n string
+      // ("Staying Relevant in the Age of AI", 2026-11-15 batch).
+      const id = /\/events\/(\d+)/.exec(page.url)?.[1];
+      if (id && new RegExp(`"eventUrl":"[^"]*/events/${id}/","status":"CANCELLED"`).test(page.html))
+        return { state: "gone", reason: "event cancelled" };
       // A comment board whose date is rolled forward "to keep the event alive"
       // (alpine-trekkers-sg's travel-companion listing, 2026-11-06 batch).
       if (/keep (?:the|this) event alive/i.test(page.html))
