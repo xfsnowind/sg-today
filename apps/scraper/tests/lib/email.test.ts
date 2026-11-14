@@ -1082,6 +1082,32 @@ describe("sendScrapeDigest", () => {
       expect(body.html).toContain("Ticket releases in the next 7 days");
     });
 
+    // 2026-11-14 digest: the section was pushed into the TEXT sections as an
+    // HTML string, so the text part carried raw <h2>/<ul>/<li> tags and the
+    // HTML part escaped them into its monospace block — the operator read
+    // "<li style=...><strong>Once Upon A World</strong>" as literal text.
+    it("renders real markup in the HTML part and plain lines in the text part", async () => {
+      const mockFetch = await send(
+        makeDigest({
+          upcomingReleases: [
+            {
+              title: "Bruno Mars - The Romantic Tour",
+              source: "sportshub",
+              on_sale_at: inDays(3),
+              on_sale_tiers: null,
+            },
+          ],
+        }),
+      );
+
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+      expect(body.html).toContain("<strong>Bruno Mars - The Romantic Tour</strong>");
+      expect(body.html).not.toMatch(/&lt;(?:h2|ul|li|strong)/);
+      expect(body.text).not.toMatch(/<(?:h2|ul|li|strong|span)\b/);
+      expect(body.text).toContain("──── 🎟 Ticket releases in the next 7 days ────");
+      expect(body.text).toContain("Bruno Mars - The Romantic Tour (sportshub)");
+    });
+
     // 🚨 The anti-noise rule. Most days nothing releases within a week (2 of
     // 34 live pages carry a future release at all), so a heading that always
     // appeared would read as background and stop being read — the "day 1 and

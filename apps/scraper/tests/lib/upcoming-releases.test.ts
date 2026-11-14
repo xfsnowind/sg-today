@@ -26,7 +26,11 @@ vi.mock("../../src/lib/supabase.js", () => ({
   supabase: { from: (...args: unknown[]) => mockFrom(...args) },
 }));
 
-import { UPCOMING_RELEASE_DAYS, renderUpcomingReleases } from "../../src/lib/upcoming-releases.js";
+import {
+  UPCOMING_RELEASE_DAYS,
+  renderUpcomingReleases,
+  renderUpcomingReleasesText,
+} from "../../src/lib/upcoming-releases.js";
 // Separate module because `email.ts` imports the renderer, and `supabase.ts`
 // throws at import time without service-role env vars.
 import { fetchUpcomingReleases } from "../../src/lib/upcoming-releases-query.js";
@@ -166,5 +170,57 @@ describe("renderUpcomingReleases", () => {
     const html = renderUpcomingReleases([row({ title: "Show <script>alert(1)</script>" })], NOW);
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");
+  });
+});
+
+describe("renderUpcomingReleasesText", () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    title: "Bruno Mars - The Romantic Tour",
+    source: "sportshub",
+    on_sale_at: new Date(NOW.getTime() + 5 * 86_400_000).toISOString(),
+    on_sale_tiers: null,
+    ...over,
+  });
+
+  it("renders nothing when no release is upcoming", () => {
+    expect(renderUpcomingReleasesText([], NOW)).toBeNull();
+  });
+
+  // The text part of the digest is plain text: a ruled heading like every other
+  // section, then one bullet per release — no markup (2026-11-14 digest).
+  it("is a ruled plain-text section with one bullet per release", () => {
+    const text = renderUpcomingReleasesText([row()], NOW)!;
+    const lines = text.split("\n");
+    expect(lines[0]).toBe(`──── 🎟 Ticket releases in the next ${UPCOMING_RELEASE_DAYS} days ────`);
+    expect(lines[1]).toBe("• Bruno Mars - The Romantic Tour (sportshub)");
+    expect(lines[2]).toMatch(/^ {2}.*SGT · in 5 days$/);
+    expect(text).not.toMatch(/<[a-z]/i);
+  });
+
+  it("keeps the tier label in front of the time", () => {
+    const text = renderUpcomingReleasesText(
+      [
+        row({
+          on_sale_tiers: [
+            {
+              label: "Artist Presale",
+              startsAt: new Date(NOW.getTime() + 5 * 86_400_000).toISOString(),
+            },
+            {
+              label: "General Sale",
+              startsAt: new Date(NOW.getTime() + 8 * 86_400_000).toISOString(),
+            },
+          ],
+        }),
+      ],
+      NOW,
+    )!;
+    expect(text).toMatch(/\n {2}Artist Presale — /);
+  });
+
+  it("leaves titles unescaped: it is not HTML", () => {
+    expect(renderUpcomingReleasesText([row({ title: "Tom & Jerry" })], NOW)).toContain(
+      "Tom & Jerry",
+    );
   });
 });

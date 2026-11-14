@@ -3,7 +3,11 @@
 
 import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
 import { fromISO, SGT } from "./sgt-time.js";
-import { renderUpcomingReleases, type UpcomingRelease } from "./upcoming-releases.js";
+import {
+  renderUpcomingReleases,
+  renderUpcomingReleasesText,
+  type UpcomingRelease,
+} from "./upcoming-releases.js";
 
 // Read at send time (not module load) with NO hardcoded fallback (round-8
 // R8-1): a personal-address default silently shipped digests — event data +
@@ -1770,6 +1774,7 @@ function renderHtml(
   sections: string[],
   subject: string,
   digest: ScrapeDigest,
+  now: Date = new Date(),
 ): string {
   const tile = (label: string, value: string, note: string, accent: string) =>
     `<td style="padding:0 6px 0 0;vertical-align:top;width:33%">` +
@@ -1835,6 +1840,10 @@ function renderHtml(
   // counts), so a substring test over the block handed the DeepSeek section the
   // Category table and dropped every DeepSeek one.
   const tablesFor = (headingText: string): string => {
+    // The releases section is a list, not prose: its text lines are replaced by
+    // the real <ul> (renderUpcomingReleases), never escaped into the <pre>.
+    if (headingText.includes("Ticket releases"))
+      return renderUpcomingReleases(digest.upcomingReleases ?? [], now) ?? "";
     if (headingText.includes("Date")) return tables.date;
     if (headingText.includes("DeepSeek")) return tables.deepseek;
     if (headingText.includes("Category")) return tables.category;
@@ -1855,7 +1864,7 @@ function renderHtml(
     const isRuled = /^────.*────$/.test(lines[0] ?? "");
     const heading = isRuled ? lines[0].replace(/─/g, "").trim() : null;
     const bodyLines = isRuled ? lines.slice(1) : lines;
-    const body = bodyLines.join("\n").trim();
+    const body = heading?.includes("Ticket releases") ? "" : bodyLines.join("\n").trim();
 
     // Keyed off the heading only — see tablesFor.
     const sectionTables = heading ? tablesFor(heading) : "";
@@ -2022,6 +2031,8 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   const alertPrefix = hasEscalatedHealth(health) ? "⛔ ACTION REQUIRED — " : "";
   const subject = `[SG Today] ${alertPrefix}${subjectLabel}: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
 
+  // One clock for both parts, so "in 2 days" cannot differ between them.
+  const now = new Date();
   // Computed once, formatted twice (text + HTML) so the two parts cannot drift.
   const highlights = computeHighlights(digest, { dateCacheTotal, categoryCacheTotal });
 
@@ -2041,7 +2052,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
 
   // Releases next — a deadline the operator can still act on outranks the
   // autofix bookkeeping below it, but not a dead source above it.
-  const releasesSection = renderUpcomingReleases(digest.upcomingReleases ?? [], new Date());
+  const releasesSection = renderUpcomingReleasesText(digest.upcomingReleases ?? [], now);
   if (releasesSection) {
     sections.push("", releasesSection);
   }
@@ -2079,7 +2090,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // `html` is an ALTERNATIVE part, not a replacement: `text` keeps the exact
   // format terminal / plain-text clients already get, and is the fallback if a
   // client refuses the HTML.
-  const html = renderHtml(highlights, sections, subject, digest);
+  const html = renderHtml(highlights, sections, subject, digest, now);
 
   try {
     const res = await fetch("https://api.resend.com/emails", {

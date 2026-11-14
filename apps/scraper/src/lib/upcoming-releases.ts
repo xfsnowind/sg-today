@@ -84,7 +84,9 @@ function openingTier(row: UpcomingRelease): string | null {
 }
 
 /**
- * Render the section, or null when there is nothing to report.
+ * The HTML list for the section, or null when there is nothing to report.
+ * The heading is not part of it: `renderHtml` in email.ts draws every section's
+ * title bar itself, from the text section's ruled heading.
  *
  * Titles are escaped: they are upstream text and this is HTML email.
  */
@@ -101,8 +103,29 @@ export function renderUpcomingReleases(rows: UpcomingRelease[], now: Date): stri
     );
   });
 
-  return (
-    `<h2 style="font-size:20px;margin:24px 0 8px">🎟 Ticket releases in the next ${UPCOMING_RELEASE_DAYS} days</h2>` +
-    `<ul style="margin:0;padding-left:20px">${lines.join("")}</ul>`
-  );
+  return `<ul style="margin:0;padding-left:20px">${lines.join("")}</ul>`;
+}
+
+/** The section's heading line, shared by the text part and the HTML title bar. */
+export const UPCOMING_RELEASES_HEADING = `🎟 Ticket releases in the next ${UPCOMING_RELEASE_DAYS} days`;
+
+/**
+ * The same section for the digest's TEXT part: a ruled heading like every other
+ * section, then one bullet per release. Plain text, so nothing is escaped.
+ *
+ * Until 2026-11-14 the HTML string above was pushed into the text sections, so
+ * the text part carried raw tags and the HTML part escaped them into its
+ * monospace block.
+ */
+export function renderUpcomingReleasesText(rows: UpcomingRelease[], now: Date): string | null {
+  if (rows.length === 0) return null;
+  const lines = [`──── ${UPCOMING_RELEASES_HEADING} ────`];
+  for (const r of rows) {
+    const tier = openingTier(r);
+    lines.push(`• ${r.title} (${r.source})`);
+    lines.push(
+      `  ${tier ? `${tier} — ` : ""}${sgtWallClock(r.on_sale_at)} · ${relativeDays(r.on_sale_at, now)}`,
+    );
+  }
+  return lines.join("\n");
 }
