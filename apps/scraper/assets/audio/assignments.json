@@ -178,5 +178,33 @@
   "2026-11-14/instagram/weekend-essentials": {
     "file": "weekend-essentials/getaway.m4a",
     "offsetSec": 4
+  },
+  "2026-11-20/instagram/friday-night": {
+    "file": "live-music/let-the-rhythm.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-20/instagram/weekend-essentials": {
+    "file": "weekend-essentials/grace.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-15/instagram/next-week": {
+    "file": "next-week/mama-usilie.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-19/instagram/live-music": {
+    "file": "live-music/jumpman.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-18/instagram/family": {
+    "file": "family/good-day-1.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-16/instagram/week-preview": {
+    "file": "week-preview/flow-state.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-17/instagram/tech": {
+    "file": "tech/i-spy.m4a",
+    "offsetSec": 4
   }
 }
