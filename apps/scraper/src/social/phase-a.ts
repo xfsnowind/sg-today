@@ -147,9 +147,19 @@ export function slotCutoff(theme: string, platform: Platform, releaseDate: strin
 }
 
 /**
- * Drop events timed after midnight but before `cutoff` on the cutoff's day.
- * A start exactly at SGT midnight is a date-only (all-day) listing and stays.
- * Runs on the candidate pool, BEFORE narrowCandidates, so the slots backfill.
+ * How long after a morning slot an event must start for a reader of the post
+ * to make it. Owner's call, 2026-11-13: the 2026-11-21 Saturday 09:00 post
+ * opened on two walks starting at 09:00 (one wanting check-in 15 min early) —
+ * the slot itself was the cutoff then. Shared with the Instagram Saturday
+ * repeat (planRepost in repost.ts).
+ */
+export const SLOT_LEAD_MS = 60 * 60_000;
+
+/**
+ * Drop events timed after midnight but before `cutoff` + SLOT_LEAD_MS on the
+ * cutoff's day. A start exactly at SGT midnight is a date-only (all-day)
+ * listing and stays. Runs on the candidate pool, BEFORE narrowCandidates, so
+ * the slots backfill.
  */
 export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
   events: T[],
@@ -160,7 +170,7 @@ export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
   const dropped: T[] = [];
   for (const e of events) {
     const t = e.start_time ? Date.parse(e.start_time) : NaN;
-    (Number.isFinite(t) && t > midnight && t < cutoff ? dropped : kept).push(e);
+    (Number.isFinite(t) && t > midnight && t < cutoff + SLOT_LEAD_MS ? dropped : kept).push(e);
   }
   return { kept, dropped };
 }

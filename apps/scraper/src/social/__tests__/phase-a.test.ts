@@ -11,6 +11,7 @@ import {
   decodeTitleEntities,
   slotCutoff,
   dropStartedBeforeSlot,
+  SLOT_LEAD_MS,
 } from "../phase-a.js";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -181,24 +182,34 @@ describe("slotCutoff / dropStartedBeforeSlot", () => {
   // The weekend window opens at Saturday 00:00, but the post appears at 09:00:
   // a 07:30 guided walk has started by the time anyone reads it. A date-only
   // listing stored at exactly midnight is an all-day event and stays.
-  it("drops events timed between midnight and the slot, keeps all-day and later ones", () => {
+  //
+  // CHANGED 2026-11-13 (owner's call): a reader needs an hour from the post to
+  // get there. Until then a 09:00 start was kept (the slot itself was the
+  // cutoff), and the 2026-11-21 post opened on two 09:00 walks — a Chestnut
+  // nature walk and an Orchid Garden tour that wants check-in 15 min early —
+  // with a caption hook of "今天早上9点就是其中一场". Now anything starting
+  // before 10:00 (slot + SLOT_LEAD_MS) is dropped; 10:00 stays.
+  it("drops events timed between midnight and an hour after the slot", () => {
     const cutoff = slotCutoff("weekend-essentials", "rednote", "2026-10-31")!;
+    expect(SLOT_LEAD_MS).toBe(60 * 60_000);
     const ev = (title: string, start_time: string) => ({ title, start_time });
     const { kept, dropped } = dropStartedBeforeSlot(
       [
         ev("all-day exhibition", "2026-10-31T00:00:00+08:00"),
         ev("07:30 walk", "2026-10-31T07:30:00+08:00"),
         ev("09:00 talk", "2026-10-31T09:00:00+08:00"),
+        ev("09:30 walk", "2026-10-31T09:30:00+08:00"),
+        ev("10:00 workshop", "2026-10-31T10:00:00+08:00"),
         ev("Sunday 08:00 run", "2026-11-01T08:00:00+08:00"),
       ],
       cutoff,
     );
     expect(kept.map((e) => e.title)).toEqual([
       "all-day exhibition",
-      "09:00 talk",
+      "10:00 workshop",
       "Sunday 08:00 run",
     ]);
-    expect(dropped.map((e) => e.title)).toEqual(["07:30 walk"]);
+    expect(dropped.map((e) => e.title)).toEqual(["07:30 walk", "09:00 talk", "09:30 walk"]);
   });
 });
 

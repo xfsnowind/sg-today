@@ -111,7 +111,13 @@ describe("planRepost", () => {
         start_time: "2026-10-09T12:00:00+00:00",
         source_url: "https://a/1",
       },
-      { title: "Sat 9am walk", start_time: "2026-10-10T01:00:00+00:00", source_url: "https://a/2" },
+      // 10:00, the first start a 09:00 reader can make (SLOT_LEAD_MS). Was 09:00
+      // until 2026-11-13, when a start at the slot itself still counted as ahead.
+      {
+        title: "Sat 10am walk",
+        start_time: "2026-10-10T02:00:00+00:00",
+        source_url: "https://a/2",
+      },
       {
         title: "Sat 4pm concert",
         start_time: "2026-10-10T08:00:00+00:00",
@@ -173,6 +179,24 @@ describe("planRepost", () => {
   it("lists events that start before the repost slot", () => {
     const p = planRepost("rednote", rnFiles, post("rednote"), "2026-10-09", at);
     expect(p.pastEvents.map((e) => e.title)).toEqual(["Fri night gig"]);
+  });
+
+  // 2026-11-13 (owner's call): the repeat goes out at 09:00 and a reader needs
+  // an hour to get anywhere, so an event starting before 10:00 is as gone as
+  // one that already started (SLOT_LEAD_MS, shared with Phase A's
+  // dropStartedBeforeSlot). 10:00 itself stays.
+  it("treats an event starting within the hour after the slot as past", () => {
+    const base = future("rednote");
+    const withMorning = {
+      ...base,
+      events: [
+        ...base.events,
+        { title: "Sat 09:30 walk", source_url: "https://a/7", start_time: "2026-10-10T01:30:00Z" },
+        { title: "Sat 10:00 class", source_url: "https://a/8", start_time: "2026-10-10T02:00:00Z" },
+      ],
+    };
+    const p = planRepost("rednote", rnFiles, withMorning, "2026-10-09", at);
+    expect(p.pastEvents.map((e) => e.title)).toEqual(["Sat 09:30 walk"]);
   });
 
   // 2026-10-17 batch: "Charity work at Shan You!" starts 10:30 Sat, after the

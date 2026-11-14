@@ -181,7 +181,8 @@ async function main() {
     const cutoff = slotCutoff(job.theme, job.platform, pub);
     const { kept: pool, dropped: early } =
       cutoff === null ? { kept: available, dropped: [] } : dropStartedBeforeSlot(available, cutoff);
-    for (const e of early) console.log(`  · starts before the 09:00 slot, dropped: ${e.title}`);
+    for (const e of early)
+      console.log(`  · starts before 10:00 (09:00 slot + 1h lead), dropped: ${e.title}`);
     const picked = narrowCandidates(pool, job.max);
     // The range of what the post shows, not of the 3x candidate pool.
     const dateRange = dateRangeOf(picked);

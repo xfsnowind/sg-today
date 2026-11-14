@@ -25,6 +25,7 @@
  */
 import { resolve } from "node:path";
 import type { Platform, ThemeKey } from "./types.js";
+import { SLOT_LEAD_MS } from "./phase-a.js";
 
 export interface Repost {
   theme: ThemeKey;
@@ -130,7 +131,9 @@ export function planRepost(
     );
   }
   const pastEvents = events.filter(
-    (e) => (e.start_time && Date.parse(e.start_time) < slotInstant) || opts.drop?.(e),
+    // SLOT_LEAD_MS: a reader needs an hour from the 09:00 post to get there.
+    (e) =>
+      (e.start_time && Date.parse(e.start_time) < slotInstant + SLOT_LEAD_MS) || opts.drop?.(e),
   );
   const mode = pastEvents.length > 0 ? "copy" : "reference";
   const copy =

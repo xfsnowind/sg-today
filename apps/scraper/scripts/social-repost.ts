@@ -37,6 +37,7 @@ import {
   withStartTimes,
 } from "../src/social/repost.js";
 import { eventFloor, type Platform, type ThemeKey } from "../src/social/types.js";
+import { SLOT_LEAD_MS } from "../src/social/phase-a.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const arg = (name: string) => {
@@ -124,7 +125,7 @@ for (const platform of repost.platforms as Platform[]) {
   );
   for (const e of plan.pastEvents) {
     console.log(
-      `  ⚠ ${e.start_time && Date.parse(e.start_time) < slot ? `starts before the ${hhmm} slot` : "named by --drop"}, drop its slide and renumber the rest: ${e.title} (${e.start_time})`,
+      `  ⚠ ${e.start_time && Date.parse(e.start_time) < slot + SLOT_LEAD_MS ? `starts before the ${hhmm} slot + 1h lead` : "named by --drop"}, drop its slide and renumber the rest: ${e.title} (${e.start_time})`,
     );
   }
   if (remaining < floor) {
