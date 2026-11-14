@@ -1,0 +1,216 @@
+[
+  {
+    "file": "card-1-events.png",
+    "bg": "#14213d",
+    "fg": "#f7f4ea",
+    "accent": "#fca311",
+    "kicker": "SINGAPORE · SAT 21 – SUN 22 NOV",
+    "title": "CATS' last weekend,<br><em>games go orchestral</em>",
+    "rows": [
+      ["SAT 2PM", "CATS, final weekend", "Sands Theatre · from $68"],
+      ["SAT 4PM", "RIFF REV Rock Festival", "Timbre+ One North · $45"],
+      ["SAT 5PM", "Samba Botanica", "Botanic Gardens · Free"],
+      ["SAT 6PM", "ArtsEverywhere at HortPark", "HortLawn · Free"],
+      ["SAT 7.30PM", "SSO: Dvořák & Beethoven 7", "Victoria Concert Hall · $15–100"],
+      ["SAT 8PM", "Metaphor: ReFantazio Orchestra", "Esplanade Theatre · $78–188"],
+      ["SUN 5PM", "Ether to Earth", "Esplanade · $40"],
+      ["SUN 8PM", "Simple Plan", "Indoor Stadium · $98–148"]
+    ]
+  },
+  {
+    "file": "card-2-kids.png",
+    "bg": "#e8f5e9",
+    "fg": "#1b3a1f",
+    "accent": "#c2410c",
+    "kicker": "KIDS 4–12 · SAT 21 – SUN 22 NOV",
+    "title": "A show, some craft<br><em>and a samba band</em>",
+    "rows": [
+      ["SAT 10AM", "Five Stones Challenge", "Central Library · Free"],
+      ["SAT 11AM", "Junior and the Holiday Magic", "Drama Centre · $22–52"],
+      ["SAT 11AM", "Earth Heroes pop-up craft", "Harbourfront Library · Free"],
+      ["SAT 11.30AM", "Game Club, ages 7–12", "Jurong West Library · Free"],
+      ["SAT 5PM", "Samba Botanica", "Botanic Gardens · Free"],
+      ["SAT–SUN 6PM", "Nature films by the beach", "Palawan, Sentosa · Free"],
+      ["SUN 11.30AM", "Rainbow Tree Books storytime", "Serangoon Library · Free"],
+      ["SUN 2.30PM", "Feed the Soil Microbes", "Gardens by the Bay · $50"]
+    ]
+  },
+  {
+    "file": "card-3-ne.png",
+    "bg": "#fdf0d5",
+    "fg": "#3d1f00",
+    "accent": "#c1121f",
+    "kicker": "PUNGGOL · SENGKANG · SERANGOON",
+    "title": "Near home,<br><em>all free</em>",
+    "rows": [
+      ["FRI TO 3PM", "Digital Canvas of Yesteryears", "Punggol Library"],
+      ["SAT 10AM", "Early READ Fiesta", "Punggol Library"],
+      ["SAT 12.30PM", "D&D for teens 13–17", "Serangoon Library"],
+      ["SAT 3PM", "Sensory Storytime", "Sengkang Library"],
+      ["SUN 11AM", "French Film Festival", "Punggol Library"],
+      ["SUN 11.30AM", "Rainbow Tree Books storytime", "Serangoon Library"],
+      ["SUN 2PM", "Tamil storytelling", "Punggol Library"]
+    ]
+  },
+  {
+    "file": "card-4-ne.png",
+    "bg": "#0f3d3e",
+    "fg": "#f1f7ed",
+    "accent": "#ff9f1c",
+    "kicker": "SAT 21 – SUN 22 NOV · DAY BY DAY",
+    "title": "A fiesta at<br><em>Punggol Library</em>",
+    "rows": [
+      ["SAT 10AM", "Early READ Fiesta, all day", "Punggol Library"],
+      ["SAT 10.15AM", "Healthcare Stories", "Punggol Library"],
+      ["SAT 12.30PM", "D&D for teens", "Serangoon Library"],
+      ["SAT 2.30PM", "Khai and His Butterflies!", "Punggol Library"],
+      ["SAT 3PM", "Sensory Storytime", "Sengkang Library"],
+      ["SAT 4PM", "Move, Play, Discover!", "Punggol Library"],
+      ["SUN 11AM", "French Film Festival", "Punggol Library"],
+      ["SUN 11.30AM", "Rainbow Tree Books", "Serangoon Library"]
+    ]
+  },
+  {
+    "file": "card-5-kids-outdoor.png",
+    "bg": "#264027",
+    "fg": "#f4f1de",
+    "accent": "#f2cc8f",
+    "kicker": "OUTDOORS · SAT 21 – SUN 22 NOV",
+    "title": "Gardens, a beach<br><em>and a fort</em>",
+    "rows": [
+      ["SAT 9AM", "Learning Forest tour", "Botanic Gardens · Free"],
+      ["SAT 9AM", "Art cart & plant bingo", "HortPark · Free"],
+      ["SAT 10AM", "Trees of the Fort tour", "Fort Canning Park · Free"],
+      ["SAT 5PM", "Samba Botanica", "Botanic Gardens · Free"],
+      ["SAT 6PM", "Twilight music", "HortPark · Free"],
+      ["SAT–SUN 6PM", "Movies by the Beach", "Palawan, Sentosa · Free"],
+      ["RAIN?", "Christmas Train Show", "Flower Dome · admission"],
+      ["RAIN?", "Creepy Crawlies exhibition", "Fort Canning Centre · Free"]
+    ]
+  },
+  {
+    "file": "card-6-kids-free.png",
+    "bg": "#fff3b0",
+    "fg": "#2b2d42",
+    "accent": "#d62828",
+    "kicker": "ALL FREE · SAT 21 – SUN 22 NOV",
+    "title": "Free with the kids:<br><em>8 ideas</em>",
+    "rows": [
+      ["SAT 10AM", "Gateway Kids Club stories", "Gateway Theatre"],
+      ["SAT 10AM", "Early READ Fiesta", "Punggol Library"],
+      ["SAT 10AM", "Five Stones Challenge", "Central Library"],
+      ["SAT 11AM", "Book Bugs, ages 7–12", "Jurong Library"],
+      ["SAT 11AM", "Fort Siloso day tour (+Sun)", "Sentosa"],
+      ["SAT 6PM", "Twilight music", "HortPark"],
+      ["SUN 10.30AM", "Raising Readers Fiesta", "Bedok Library"],
+      ["DAILY", "World of Fungi exhibition", "Botanic Gardens"]
+    ]
+  },
+  {
+    "file": "card-7-kids-shows.png",
+    "bg": "#1d3557",
+    "fg": "#f1faee",
+    "accent": "#e9c46a",
+    "kicker": "FAMILY SHOWS · SAT 21 – SUN 22 NOV",
+    "title": "Spice, CATS<br><em>and a heist</em>",
+    "rows": [
+      ["SAT 10AM", "Early READ Fiesta", "Punggol Library · Free"],
+      ["SAT 10.30AM", "Another heist! (mystery play)", "Woodlands Library · Free"],
+      ["SAT 11AM", "Paati's Spice Kitchen", "Esplanade · $40 / 2"],
+      ["SAT 11AM", "Junior and the Holiday Magic", "Drama Centre · $22–52"],
+      ["SAT 2PM", "CATS, final weekend", "Sands Theatre · from $68"],
+      ["SAT 7.30PM", "West Winds in concert", "SOTA · $20"],
+      ["SUN 10.30AM", "Raising Readers Fiesta", "Bedok Library · Free"],
+      ["DAILY", "Christmas Train Show", "Flower Dome · admission"]
+    ]
+  },
+  {
+    "file": "card-8-kids-indoor.png",
+    "bg": "#3a0ca3",
+    "fg": "#f8f7ff",
+    "accent": "#4cc9f0",
+    "kicker": "INDOORS · SAT 21 – SUN 22 NOV",
+    "title": "Rain or shine,<br><em>under a roof</em>",
+    "rows": [
+      ["DAILY", "Christmas Train Show", "Flower Dome · admission"],
+      ["DAILY", "Disney Garden of Wonder", "Floral Fantasy · from $16"],
+      ["DAILY", "Into the Ocean", "ArtScience · $27"],
+      ["DAILY", "Horizon of Khufu VR, 8+", "GroundSeesaw · $29"],
+      ["FRI–SUN", "Natural History Museum", "NUS · $9 child"],
+      ["SAT 11AM", "Book Bugs, ages 7–12", "Jurong Library · Free"],
+      ["SAT 2PM", "Fantastical Tales", "Central Library · Free"],
+      ["SUN 3PM", "Unplugged board games", "AMK Library · Free"]
+    ]
+  },
+  {
+    "file": "card-10-primary.png",
+    "bg": "#fefae0",
+    "fg": "#283618",
+    "accent": "#bc6c25",
+    "kicker": "PRIMARY SCHOOL KIDS · 21–22 NOV",
+    "title": "Games, comics<br><em>and craft</em>",
+    "rows": [
+      ["SAT 10.30AM", "Scrabble workshop", "Geylang East Library · Free"],
+      ["SAT 11AM", "Earth Heroes pop-up craft", "Harbourfront Library · Free"],
+      ["SAT 11AM", "Book Bugs", "Jurong Library · Free"],
+      ["SAT 11.30AM", "Game Club, ages 7–12", "Jurong West Library · Free"],
+      ["SAT 2PM", "CATS, final weekend", "Sands Theatre · from $68"],
+      ["SUN 2PM", "Clicks & Consequences", "Harbourfront Library · Free"],
+      ["SUN 2.30PM", "Draw a comics diary, 8+", "AMK Library · Free"],
+      ["SUN 3PM", "Unplugged board games", "AMK Library · Free"]
+    ]
+  },
+  {
+    "file": "card-11-east.png",
+    "bg": "#13315c",
+    "fg": "#eef4ed",
+    "accent": "#ffb703",
+    "kicker": "TAMPINES · PASIR RIS · BEDOK",
+    "title": "Close to home<br><em>this weekend</em>",
+    "rows": [
+      ["FRI 7PM", "Tamil storytelling", "Pasir Ris Library · Free"],
+      ["SAT 10AM", "Chinese penjing workshop", "City Sprouts Bedok · $94"],
+      ["SAT 10.30AM", "Storytime Special", "Bedok Library · Free"],
+      ["SAT 11AM", "Tamil storytelling", "Bedok Library · Free"],
+      ["SAT 11.30AM", "Police Pals, ages 4–6", "Tampines Library · Free"],
+      ["SAT 1PM", "Stories & a diorama craft", "Bedok Library · Free"],
+      ["SAT 2PM", "SG60 Voices from the Heart", "Pasir Ris Library · Free"],
+      ["SUN 10.30AM", "Raising Readers Fiesta", "Bedok Library · Free"]
+    ]
+  },
+  {
+    "file": "card-12-punggol.png",
+    "bg": "#f4e9ff",
+    "fg": "#2d1b4e",
+    "accent": "#2a9d8f",
+    "kicker": "PUNGGOL LIBRARY · SAT 21 – SUN 22 NOV",
+    "title": "A busy weekend<br><em>at the library</em>",
+    "unbranded": true,
+    "rows": [
+      ["SAT 10AM", "Early READ Fiesta, all day", "Walk-in"],
+      ["SAT 10.15AM", "Healthcare Stories", "Level 5 · walk-in"],
+      ["SAT 2.30PM", "Author storytime", "Level 5 · register"],
+      ["SAT 4PM", "Move, Play, Discover!", "Level 5 · walk-in"],
+      ["SUN 11AM", "French Film Festival", "Level 5 · register"],
+      ["SUN 2PM", "Tamil storytelling", "Level 1"]
+    ]
+  },
+  {
+    "file": "card-13-events.png",
+    "bg": "#2b2118",
+    "fg": "#f5ebe0",
+    "accent": "#e76f51",
+    "kicker": "FRI 20 – SUN 22 NOV · WITH PRICES",
+    "title": "Shows by date:<br><em>Fri to Sun</em>",
+    "rows": [
+      ["FRI 7.30PM", "Keichan: Piano Asia Tour", "UCC, NUS · $78–138"],
+      ["FRI 8PM", "Dara Ó Briain: Re:Creation", "Capitol · $108–148"],
+      ["FRI 8PM", "Songs of the Bulbul", "Esplanade · $45"],
+      ["SAT 4PM", "RIFF REV Rock Festival", "Timbre+ · $45–80"],
+      ["SAT 7.30PM", "West Winds in concert", "SOTA · $20"],
+      ["SAT 8PM", "Metaphor: ReFantazio Orchestra", "Esplanade · $78–188"],
+      ["SUN 2PM", "Eureka Day", "KC Arts Centre · $58–78"],
+      ["SUN 8PM", "Simple Plan", "Indoor Stadium · $98–148"]
+    ]
+  }
+]
