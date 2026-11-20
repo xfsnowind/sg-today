@@ -57,6 +57,10 @@ Notes on the traps behind specific numbers:
   like `📚 带娃打卡图书馆！8月第3周12场亲子活动全整理` is 26 and truncates.
 - **`#SGToday` on RedNote wastes one of only 10 tag slots** — it has no search
   volume in the Chinese index. Instagram is the opposite: there it's the brand tag.
+- **Every RedNote tag must be a measured 话题 with ≥ 10万 浏览** (owner, 2026-11-20).
+  The table is `RN_TOPICS` in `apps/scraper/src/social/rednote-topics.ts` (ids +
+  counts); caption-lint fails an unmeasured tag and one under the floor, naming the
+  replacement. `#新加坡本周` (868) and `#新加坡周五` (4.7万) are why.
 - **The Facebook hook is what shows above the fold.** Only the first ~125 chars
   show before the fold, so a hook that runs to a full paragraph is spent before
   the reader decides to expand.

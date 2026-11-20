@@ -32,6 +32,8 @@
  * replacement is anchored on what Instagram actually enforces.
  */
 
+import { rednoteTagProblems } from "./rednote-topics.js";
+
 export interface PlatformLimits {
   /** Section heading whose content is the posted text. */
   bodySection: string;
@@ -209,6 +211,14 @@ export function lintCaption(platform: string, text: string): string[] {
 
   for (const bad of lim.forbiddenTags ?? []) {
     if (text.includes(bad)) errs.push(`forbidden tag ${bad} present`);
+  }
+
+  // RedNote: every tag must be a MEASURED live 话题 ≥ 10万 浏览 (2026-11-20 —
+  // #新加坡本周 at 868 浏览 came from the skill's own palette; an unmeasured
+  // name may not exist and gets minted as an empty new topic).
+  if (platform === "rednote") {
+    const tags = (raw.match(/#[^#\s]+/g) ?? []).filter((t) => t !== "#SGToday");
+    errs.push(...rednoteTagProblems(tags));
   }
 
   for (const req of lim.requiredSections ?? []) {

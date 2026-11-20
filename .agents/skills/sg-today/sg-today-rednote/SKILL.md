@@ -151,16 +151,24 @@ one fixed set. Write each caption from the plan in `_persist.json` `variety`:
   `收藏起来照着走`, `先别刷手机`, `挑一个就出门`. The opening clause and the closing
   line must not repeat any RN post within 7 days — reword the 收藏 CTA every time
   (keep `sgtoday.sg`).
-- **Tags** — ≤ 6 shared with any RN post 2 days either side. Pick from the theme's own
-  group first, then the general ones. General: `#新加坡 #狮城 #新加坡生活 #新加坡旅游
-  #新加坡攻略 #新加坡活动 #新加坡本周 #新加坡周末 #周末去哪玩 #新加坡周末好去处
+- **Tags** — ≤ 6 shared with any RN post 2 days either side. **Every tag must be a
+  measured 话题 in `RN_TOPICS` (`apps/scraper/src/social/rednote-topics.ts`) with
+  ≥ 10万 浏览** — caption-lint fails an unmeasured tag (it may not exist and gets
+  minted as an empty new topic) and one under the floor, naming the replacement.
+  Owner's rule, 2026-11-20: the recommender does not surface low-traffic or new
+  topics; this palette used to carry `#新加坡本周` (868 浏览) and `#新加坡周五` (4.7万).
+  Pick from the theme's own group first, then the general ones (the file holds the
+  ids and counts). General: `#新加坡 #狮城 #新加坡生活 #新加坡旅游 #新加坡攻略
+  #新加坡活动 #新加坡本地 #新加坡周末 #周末去哪玩 #新加坡周末好去处 #新加坡周末去哪
   #今天做什么 #下雨天去哪 #新加坡打卡 #小众景点 #新加坡探店 #新加坡留学生
   #新加坡新移民`. Free: `#免费活动 #新加坡免费 #薅羊毛新加坡 #省钱攻略`. Family:
-  `#新加坡亲子 #新加坡遛娃 #亲子活动 #新加坡带娃 #新加坡陪读 #新加坡图书馆`. Music
-  / shows: `#新加坡演唱会 #新加坡音乐 #新加坡livehouse #新加坡音乐会 #新加坡脱口秀
-  #新加坡话剧`. Tech: `#新加坡科技 #新加坡AI #新加坡程序员 #新加坡创业
-  #新加坡工作坊`. Night: `#新加坡夜生活 #新加坡下班去哪 #新加坡周五 #新加坡酒吧`.
-  Culture: `#新加坡展览 #新加坡博物馆 #新加坡艺术 #新加坡植物园`.
+  `#新加坡亲子 #新加坡亲子游 #新加坡遛娃 #亲子活动 #新加坡带娃 #新加坡陪读
+  #新加坡图书馆`. Music / shows: `#新加坡演唱会 #新加坡音乐 #新加坡livehouse
+  #新加坡音乐会 #新加坡脱口秀 #新加坡话剧 #露天电影`. Tech: `#新加坡科技 #新加坡AI
+  #新加坡程序员 #新加坡创业 #新加坡工作坊`. Night: `#新加坡夜生活 #新加坡下班去哪里
+  #新加坡酒吧`. Culture: `#新加坡展览 #新加坡博物馆 #新加坡艺术 #新加坡植物园
+  #滨海湾花园`. An act's own name (`#齐秦`, `#BABYMONSTER`) is fine only once
+  measured — add it to `RN_TOPICS` first.
 - Every fact in the caption follows the same sourcing as the slides.
 
 Heading contract (the publish skill parses it): exactly `## 标题` and `## 正文`.

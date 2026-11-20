@@ -294,6 +294,39 @@ The editor is the only visible contenteditable after the tab switch:
 const editor = [...document.querySelectorAll('[contenteditable=true]')].filter(x => x.offsetParent)[0]
 ```
 
+## ⛔ Which row to click: a REAL topic, ≥ 10万 浏览 — never 新建话题
+
+Owner's rule (2026-11-20): a 话题 the recommender does not surface is a wasted slot,
+so a tag ships only as an existing topic with **≥ 10万 浏览**. The rule is code —
+`pickTopicRow` in `apps/scraper/src/social/rednote-topics.ts` (tested); the driver
+must implement exactly it:
+
+- **The first row is often a placeholder.** The instant the name is typed the list
+  opens on `#新加坡演唱会 | 新建话题`; the server's real rows (`#新加坡演唱会 |
+  6658.8万浏览`) replace it 1–8s later. A picker that takes "the first row whose
+  name equals the tag" clicks the placeholder — that is how a new, empty topic
+  gets minted for a name that already has millions of views. Measured on
+  2026-11-20: 15 of 38 tags still showed only 新建话题 at ~1s; every one of them
+  had a real row by ~8s.
+- **Click only a row whose second line is a 浏览 count** (`p[1]` matches
+  `/^[\d.]+(万|亿)?浏览/`) **and parses to ≥ 100,000**. Poll up to ~20s for it.
+  Never a `新建话题` row, never a different name, never row 0 as a fallback.
+- **Under the floor or never appears → the tag fails.** Sweep the typed text and
+  report it; do not substitute at publish time. Substitutions are decided upstream:
+  caption-lint already rejects a tag that is not in `RN_TOPICS` or is under the
+  floor, so a failure here means a count moved — re-measure and update the table.
+- **Verify the chip by id**, not only by name: `JSON.parse(a.dataset.topic).id`
+  must equal `RN_TOPICS[tag].id`. A same-name chip with another id is a duplicate
+  topic.
+
+### Measuring a topic (to add it to `RN_TOPICS`)
+
+In a scratch compose tab (rAF patched, one image uploaded so the editor renders —
+never commit it): type `#` + the name one character per eval, **wait ~10s**, read
+the visible `.tippy-box .item` rows, `/click` the exact real row, then read the
+new chip's `data-topic` → `{id, link, name}`. Record `id` and the row's 浏览
+count; clear the editor; close the tab.
+
 ## Tags → 话题 chips — type one character at a time
 
 **This is the step that silently produces a post full of dead gray hashtags.**
@@ -327,18 +360,21 @@ def type_tag(tag):
         time.sleep(0.3)
 
 def pick_exact(tag, timeout=20.0):
-    """Poll the VISIBLE tippy-box until the EXACT row is in it, and tag it.
+    """Poll the VISIBLE tippy-box until the EXACT *real* row is in it, and tag it.
 
     Do not wait for "any rows" and then pick: rows from the previous query
-    linger for a moment, so a list that is non-empty is not yet the list for
-    THIS tag. And never fall back to row 0 — on 2026-09-30 that turned
-    #周末去哪玩 into a real #原神 chip."""
+    linger for a moment, and the first row for THIS query is usually the
+    `新建话题` placeholder (see "Which row to click" above). Require a 浏览
+    count ≥ 10万 — `pickTopicRow` in rednote-topics.ts. And never fall back to
+    row 0 — on 2026-09-30 that turned #周末去哪玩 into a real #原神 chip."""
     waited = 0.0
     while waited < timeout:
         time.sleep(0.5); waited += 0.5
         r = ev("(()=>{const b=[...document.querySelectorAll('.tippy-box')].filter(x=>x.offsetParent).pop();"
                "if(!b)return'NO_ITEM';"
-               "const ex=[...b.querySelectorAll('.item')].find(i=>i.innerText.split('\\n')[0].trim()==='#%s');"
+               "const views=s=>{const m=/^\\s*([\\d.]+)\\s*(万|亿)?\\s*浏览/.exec(s||'');return m?+m[1]*(m[2]==='亿'?1e8:m[2]==='万'?1e4:1):null};"
+               "const ex=[...b.querySelectorAll('.item')].find(i=>{const p=i.innerText.split('\\n');"
+               "return p[0].trim()==='#%s'&&(views((p[1]||'').trim())||0)>=100000});"
                "if(!ex)return'NO_ITEM';"
                "document.querySelectorAll('[data-sgp-topic]').forEach(x=>x.removeAttribute('data-sgp-topic'));"
                "ex.setAttribute('data-sgp-topic','1');return 'EXACT'})()" % tag)
@@ -440,6 +476,14 @@ ev("(()=>String(!!document.querySelector('.address-card-select .d-select-input-f
 
 Preconditions before you blame the selector: rAF must be patched and the row
 must be reachable (no leftover modal). Both are covered above.
+
+**Move focus off the editor first.** After the 话题 loop the TipTap editor still
+holds focus (`DIV.tiptap.ProseMirror-focused`), and the first real click anywhere
+else is spent blurring it: on 2026-11-20 four `/clickAt`s on `#sgt-loc` in a row
+opened nothing. `el.focus()` on `.address-card-select .d-select-input-filter input`,
+then `/clickAt` — it opened first time on every post after that. And **gate on a
+visible `.d-dropdown`**, not on `.d-select-input-filter.show`: that class stayed
+`hide` while the list was open and populated.
 
 **Address the input by selector, never via `document.activeElement`.** There are
 **two** `.d-select-input-filter input` nodes on this page — one in
@@ -844,8 +888,23 @@ Card structure:
 
 The pencil opens `/publish/update?id=…` carrying every image, chip and setting
 intact. The datetime flow above applies unchanged; the publish bar there has a
-single button, at `cx` (`is-save-draft="false"`), and success redirects to
-`/publish/editSuccess`. Images there cannot be replaced in place — see SKILL.md
+single button, at `cx` (`is-save-draft="false"`, `submit-text="定时发布"` for a
+scheduled note), and success redirects to `/publish/editSuccess`.
+
+**Commit there with blur + `/clickXY`.** On 2026-11-20 `/clickAt` on a proxy div at
+`cx` hit-tested as `XHS-PUBLISH-BTN` and did nothing, twice (the second after a
+blur). `document.activeElement.blur()` then `/clickXY?x={cx}&y={cy}` saved first
+time, on both notes edited that night.
+
+### Swapping 话题 on a scheduled note (keeps the timer)
+
+Pencil → `/publish/update` → re-patch rAF. Remove a chip by selecting the node and
+deleting it — `range.setStartBefore(a); range.setEndAfter(a); execCommand('delete')`
+on the `a[data-topic]` whose `JSON.parse(dataset.topic).name` matches. Add the new
+tag with the normal one-character loop and the real-row rule above. Before saving,
+re-read the chip set (names AND ids) and the datetime input (must still be the
+slot). After `editSuccess`, open the pencil again and re-read both — a scheduled
+note edited this way stays `定时发布 {date} {HH:MM}` in 笔记管理. Images there cannot be replaced in place — see SKILL.md
 "Editing a published note" for the delete/re-upload order.
 
 ## Drafts, if you ever need one

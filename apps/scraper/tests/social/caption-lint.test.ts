@@ -56,8 +56,25 @@ describe("lintCaption — instagram", () => {
 });
 
 describe("lintCaption — rednote", () => {
+  // Since 2026-11-20 every RedNote tag must be a MEASURED 话题 (rednote-topics.ts),
+  // so the fixture uses real ones instead of placeholder #标签N.
+  const REAL = [
+    "新加坡活动",
+    "新加坡生活",
+    "新加坡免费",
+    "新加坡图书馆",
+    "新加坡攻略",
+    "新加坡留学生",
+    "新加坡新移民",
+    "新加坡周末好去处",
+    "周末去哪玩",
+    "今天做什么",
+    "新加坡亲子",
+  ];
   const f = (title: string, bodyLen: number, tags = 8) =>
-    `## 标题\n\n${title}\n\n## 正文\n\n${"字".repeat(bodyLen)}\n\n${Array.from({ length: tags }, (_, i) => `#标签${i}`).join(" ")}\n`;
+    `## 标题\n\n${title}\n\n## 正文\n\n${"字".repeat(bodyLen)}\n\n${REAL.slice(0, tags)
+      .map((t) => `#${t}`)
+      .join(" ")}\n`;
 
   it("accepts a well-formed Chinese post", () => {
     expect(lintCaption("rednote", f("新加坡本周末好去处", 700))).toEqual([]);
@@ -74,6 +91,28 @@ describe("lintCaption — rednote", () => {
   it("rejects more than 10 tags", () => {
     const errs = lintCaption("rednote", f("正常标题", 700, 11));
     expect(errs.some((e) => /tag/i.test(e))).toBe(true);
+  });
+
+  // 2026-11-20: #新加坡本周 (868 浏览) came from the skill's own palette.
+  it("rejects a 话题 under the 10万 floor and names the replacement", () => {
+    const errs = lintCaption(
+      "rednote",
+      `## 标题\n\n标题\n\n## 正文\n\n${"字".repeat(700)}\n\n#新加坡活动 #新加坡本周\n`,
+    );
+    expect(errs.some((e) => /#新加坡本周/.test(e) && /868/.test(e))).toBe(true);
+  });
+
+  it("rejects an unmeasured 话题", () => {
+    const errs = lintCaption(
+      "rednote",
+      `## 标题\n\n标题\n\n## 正文\n\n${"字".repeat(700)}\n\n#新加坡活动 #完全没测过的话题\n`,
+    );
+    expect(errs.some((e) => /unmeasured/.test(e))).toBe(true);
+  });
+
+  it("instagram tags are not held to the RedNote topic table", () => {
+    const ig = `## Caption\n\n${"x".repeat(420)}\n\n## Hashtags\n\n#SGToday #新加坡本周\n`;
+    expect(lintCaption("instagram", ig).some((e) => /新加坡本周/.test(e))).toBe(false);
   });
 
   it("rejects #SGToday — zero search volume in the Chinese index", () => {

@@ -278,6 +278,12 @@ For one invocation:
 
 5. **Pre-flight the caption** (don't open the browser yet — fail fast on caption parsing):
    - Parse the XHS caption to `/tmp/sgp-{date}/xhs.json` with `{title, body, tags}` where body has hashtags stripped to a separate tags array.
+   - **Run `pnpm --filter @sg-today/scraper social:caption-lint -- {DATE}` and stop on a
+     FAIL.** It now also rejects any tag that is not a measured live 话题 ≥ 10万 浏览
+     (`RN_TOPICS`, `src/social/rednote-topics.ts`) and names the replacement. In the
+     browser, click only the exact REAL row (a 浏览 count ≥ 10万) — never the
+     `新建话题` placeholder that shows first; see `references/xiaohongshu.md`,
+     "Which row to click".
    - **If the body is > 900 chars after stripping hashtags, stop and send it back.**
      caption-lint caps 正文 at 600–800, so this means it was skipped upstream —
      re-run `/sg-today-rednote`'s lint. Trim here (drop the last `📌 收藏…` /
