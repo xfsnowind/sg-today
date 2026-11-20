@@ -206,5 +206,37 @@
   "2026-11-17/instagram/tech": {
     "file": "tech/i-spy.m4a",
     "offsetSec": 4
+  },
+  "2026-11-24/instagram/tech": {
+    "file": "tech/insomnia.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-27/instagram/friday-night": {
+    "file": "live-music/live-it-up.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-23/instagram/week-preview": {
+    "file": "week-preview/get-it.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-25/instagram/family": {
+    "file": "family/good-day.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-26/instagram/live-music": {
+    "file": "live-music/mojo.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-22/instagram/next-week": {
+    "file": "next-week/mbele-loop.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-27/instagram/weekend-essentials": {
+    "file": "weekend-essentials/having-my-way.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-28/instagram/weekend-essentials": {
+    "file": "weekend-essentials/lefelefe-instrumental.m4a",
+    "offsetSec": 4
   }
 }
