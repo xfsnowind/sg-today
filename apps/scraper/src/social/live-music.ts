@@ -49,6 +49,15 @@ const COMEDY_DESCRIPTION = /stand-?up (?:comed|special|show|set)|\bcomedian\b|�
 const TALK_TITLE = /\bseminars?\b|storytime/i;
 
 /**
+ * A library session for babies and their parents (NLB's "[Early READ Fiesta]
+ * Old MacDonald's Farm: An Interactive Storytelling and Sing-Along", ages 0–2,
+ * 2026-11-22 batch) that the sing-along put under music. Early READ is NLB's
+ * 0–6 programme brand; the description arm catches one without the tag.
+ */
+const BABY_PROGRAMME_TITLE = /\bEarly READ\b/i;
+const BABY_PROGRAMME_DESCRIPTION = /\bbabies and toddlers\b/i;
+
+/**
  * A genre-less listing whose title says it is not a performance at all: Luma's
  * "Vibe Coders Jam Session: feat. Base44" (an AI coding night that "jam
  * session" put under music) and The Kallang's "Fan Swap Zone at Kallang Wave
@@ -101,6 +110,11 @@ export async function dropNonMusicShows<
         out.dropped.push({ title: e.title, genre: "comedy (description)" });
       else if (TALK_TITLE.test(e.title))
         out.dropped.push({ title: e.title, genre: "talk (title)" });
+      else if (
+        BABY_PROGRAMME_TITLE.test(e.title) ||
+        BABY_PROGRAMME_DESCRIPTION.test(e.description ?? "")
+      )
+        out.dropped.push({ title: e.title, genre: "baby programme" });
       else if (NOT_PERFORMANCE_TITLE.test(e.title))
         out.dropped.push({ title: e.title, genre: "not a performance (title)" });
       else out.kept.push(e);

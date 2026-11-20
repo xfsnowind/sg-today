@@ -162,7 +162,11 @@ function sisticSalesEnd(detail: {
  */
 function nparksDaysBefore(html: string): number | undefined {
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  const m = /\bregistration (?:will )?close[sd]? (\d{1,2}) days? before the event\b/i.exec(text);
+  // "…before the tour" (Chinese Garden Guided Tour, 2026-11-22 batch).
+  const m =
+    /\bregistration (?:will )?close[sd]? (\d{1,2}) days? before the (?:event|tour|walk|programme|session|workshop)\b/i.exec(
+      text,
+    );
   return m ? Number(m[1]) : undefined;
 }
 
@@ -210,7 +214,9 @@ export function readAvailability(
       // "Please note that this programme is cancelled." (2026-10-17 batch) —
       // not the standing "In the event that this programme is cancelled" line.
       if (
-        /This programme has been cancelled|Please note that this programme is cancelled/i.test(
+        // "[Updated on 20 October 2026: Programme has been cancelled]" (Storytime
+        // at Punggol Library, 2026-11-22 batch).
+        /This programme has been cancelled|Please note that this programme is cancelled|\bProgramme has been cancelled\b/i.test(
           page.html,
         )
       )
@@ -250,6 +256,15 @@ export function readAvailability(
       // (alpine-trekkers-sg's travel-companion listing, 2026-11-06 batch).
       if (/keep (?:the|this) event alive/i.test(page.html))
         return { state: "gone", reason: "placeholder listing" };
+      // A venue outside Singapore. The row carries no venue, so phase-a's
+      // venue-only isNonSingapore cannot see it; the JSON-LD Place can
+      // (Global AI Philippines at Microsoft Philippines, Makati, 2026-11-22 batch).
+      const place =
+        /"@type":"Place","name":"([^"]*)","address":\{"@type":"PostalAddress"[^}]*"addressCountry":"(\w+)"/.exec(
+          page.html,
+        );
+      if (place && place[2].toLowerCase() !== "sg")
+        return { state: "gone", reason: `overseas venue: ${place[1]} (${place[2]})` };
       // No seat rule: Meetup is probed only for the structured attendance mode.
       if (/"eventType":"ONLINE"|OnlineEventAttendanceMode/.test(page.html))
         return { state: "online", reason: "online attendance mode" };

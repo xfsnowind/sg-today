@@ -171,6 +171,39 @@ describe("dropNonMusicShows", () => {
     expect(dropped.map((d) => d.genre)).toEqual(["talk (title)", "talk (title)"]);
   });
 
+  // 2026-11-22 batch: NLB's "[Early READ Fiesta] Old MacDonald's Farm: An
+  // Interactive Storytelling and Sing-Along" — a library session for babies
+  // aged 0–2 and their parents — reached the rednote/live-music post; the
+  // sing-along put it under music. A going-out live-music post is not for it.
+  it("drops a genre-less Early READ / babies-and-toddlers session", async () => {
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        {
+          title:
+            "[Early READ Fiesta] Old MacDonald's Farm: An Interactive Storytelling and Sing-Along",
+          source: "nlb",
+          source_url: "https://nlb.libcal.com/event/5979824",
+        },
+        {
+          title: "Little Ears Sing-Along",
+          source: "nlb",
+          source_url: "https://nlb.libcal.com/event/3",
+          description:
+            "Designed for babies and toddlers aged 0–2 years, together with their parents.",
+        },
+        {
+          title: "Toa Payoh Guitar Club SHARE Concert 2026",
+          source: "nlb",
+          source_url: "https://nlb.libcal.com/event/2",
+          description: "An evening of guitar for all ages.",
+        },
+      ],
+      async () => null,
+    );
+    expect(kept.map((e) => e.title)).toEqual(["Toa Payoh Guitar Club SHARE Concert 2026"]);
+    expect(dropped.map((d) => d.genre)).toEqual(["baby programme", "baby programme"]);
+  });
+
   // 2026-11-15 batch: Luma's "Vibe Coders Jam Session: feat. Base44" (an AI
   // coding night — "jam session" put it under music) and The Kallang's "Fan
   // Swap Zone at Kallang Wave Mall" (a fan-merch swap stall) reached the post.
