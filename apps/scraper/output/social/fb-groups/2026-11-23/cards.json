@@ -1,0 +1,170 @@
+[
+  {
+    "file": "card-2-kids.png",
+    "bg": "#fff1f2",
+    "fg": "#4a0d1a",
+    "accent": "#0f766e",
+    "kicker": "KIDS 4–12 · SAT 28 – SUN 29 NOV",
+    "title": "Christmas stories<br><em>and a Japan festival</em>",
+    "rows": [
+      ["SAT 10AM", "Gateway Kids Club", "Gateway Theatre · Free"],
+      ["SAT 10AM", "SJ60 Musubi, Sat & Sun", "MBS Expo · $4–8"],
+      ["SAT 10.30AM", "Children Write, ages 7–12", "Bedok Library · Free"],
+      ["SAT 11.30AM", "Mystery of Christmas Village", "Central Library · Free"],
+      ["SAT 1.30PM", "Camy's Fantastical Story", "AMK Library · Free"],
+      ["SAT 3PM", "Grandma Pat's Magical Garden", "AMK Library · Free"],
+      ["SUN 11AM", "Taco the Goofy Dog", "Central Library · Free"],
+      ["SUN 1.30PM", "Monkey Goes West", "Wild Rice · $60–120"]
+    ]
+  },
+  {
+    "file": "card-3-ne.png",
+    "bg": "#e0f2fe",
+    "fg": "#0c2d48",
+    "accent": "#e76f51",
+    "kicker": "SENGKANG & PUNGGOL · 27–29 NOV",
+    "title": "Stories near home,<br><em>a Christmas village</em>",
+    "rows": [
+      ["FRI–SUN 10AM", "Christmas Together", "MBS Expo · Free entry"],
+      ["FRI 11.30AM", "Cerita Kita (Malay)", "Sengkang Library · Free"],
+      ["SAT 11AM", "Malay–English storytime", "Punggol Library · Free"],
+      ["SAT 2PM", "Mari Membaca (Malay)", "Punggol Library · Free"],
+      ["SAT 2.30PM", "DIY head spa, gua sha", "Anchorvale CC · residents"],
+      ["SUN 9AM", "MOLLY library bus", "Fernvale Palms · Free"]
+    ]
+  },
+  {
+    "file": "card-4-ne.png",
+    "bg": "#2d1b4e",
+    "fg": "#f8f4ff",
+    "accent": "#f4a261",
+    "kicker": "PUNGGOL · SENGKANG · SAT 28 – SUN 29 NOV",
+    "title": "Saturday stories,<br><em>Sunday library bus</em>",
+    "rows": [
+      ["SAT 10AM", "SJ60 Musubi, Sat & Sun", "MBS Expo · $4–8"],
+      ["SAT 11AM", "Malay–English storytime", "Punggol Library · Free"],
+      ["SAT 2PM", "Mari Membaca reading club", "Punggol Library · Free"],
+      ["SAT 2.30PM", "DIY head spa, gua sha", "Anchorvale CC · residents"],
+      ["SUN 9AM", "MOLLY library bus", "Fernvale Palms · Free"]
+    ]
+  },
+  {
+    "file": "card-5-kids-outdoor.png",
+    "bg": "#102a43",
+    "fg": "#f0f4f8",
+    "accent": "#ffd166",
+    "kicker": "OUTDOORS · FRI 27 – SUN 29 NOV",
+    "title": "Christmas lights<br><em>and beach movies</em>",
+    "rows": [
+      ["FRI 6.30PM", "Christmas Wonderland, nightly", "Supertree Grove · from $11"],
+      ["FRI 7.45PM", "Garden Rhapsody, nightly", "Supertree Grove · Free"],
+      ["SAT 10AM", "Hidden World guided tour", "Fort Canning · Free"],
+      ["SAT 10AM", "Snowflake coaster, Sat & Sun", "Flower Dome · $15"],
+      ["SAT 11AM", "Fort Siloso tour, Sat & Sun", "Sentosa · Free"],
+      ["SAT 7.30PM", "Minuscule (G), beach film", "Palawan, Sentosa · Free"],
+      ["SUN 7.30PM", "Rio (G), beach film", "Palawan, Sentosa · Free"]
+    ]
+  },
+  {
+    "file": "card-6-kids-free.png",
+    "bg": "#e9f5db",
+    "fg": "#1b4332",
+    "accent": "#c9184a",
+    "kicker": "FREE · FRI 27 – SUN 29 NOV",
+    "title": "Free all weekend,<br><em>Christmas included</em>",
+    "rows": [
+      ["DAILY 8.30AM", "Orchid Garden, locals", "Botanic Gardens · Free"],
+      ["DAILY 10AM", "Hidden World photos", "Fort Canning · Free"],
+      ["FRI–SUN 10AM", "Christmas Together", "MBS Expo · Free entry"],
+      ["FRI 7.45PM", "Garden Rhapsody, nightly", "Supertree Grove · Free"],
+      ["SAT 10AM", "Gateway Kids Club", "Gateway Theatre · Free"],
+      ["SAT 11.30AM", "Adam's Adventure", "Tampines Library · Free"],
+      ["SAT 12.30PM", "Storytime, ages 4–6", "Jurong Library · Free"],
+      ["SAT 2PM", "Fantastical Tales", "Central Library · Free"]
+    ]
+  },
+  {
+    "file": "card-7-kids-shows.png",
+    "bg": "#3c096c",
+    "fg": "#fff0f6",
+    "accent": "#ffb703",
+    "kicker": "FAMILY SHOWS · FRI 27 – SUN 29 NOV",
+    "title": "A ballet, a musical<br><em>and a dance class</em>",
+    "rows": [
+      ["FRI–SUN 10AM", "Christmas Together", "MBS Expo · Free entry"],
+      ["FRI 7.30PM", "The Nutcracker", "Sands Theatre · from $48"],
+      ["FRI 7.30PM", "Monkey Goes West", "Wild Rice · $60–120"],
+      ["FRI 7.30PM", "SSO: John Adams, ages 7+", "Victoria Concert Hall · $15–100"],
+      ["SAT 10AM", "SJ60 Musubi Festival", "MBS Expo · $4–8"],
+      ["SAT 11AM", "Parent-child Bharatanatyam", "Esplanade · $40 a pair"],
+      ["SUN 11AM", "Stories in Motion", "Esplanade · $20"]
+    ]
+  },
+  {
+    "file": "card-8-kids-indoor.png",
+    "bg": "#fef3e2",
+    "fg": "#3d2c00",
+    "accent": "#d62828",
+    "kicker": "INDOORS · SAT 28 – SUN 29 NOV",
+    "title": "Under a roof:<br><em>Japan, anime, art</em>",
+    "rows": [
+      ["SAT 10AM", "SJ60 Musubi Festival", "MBS Expo · $4–8"],
+      ["SAT 10AM", "Affordable Art Fair", "F1 Pit · under-16s free"],
+      ["SAT 10AM", "Anime Festival Asia", "Suntec · $28"],
+      ["SAT 12PM", "Sentosa 4D AdventureLand", "Imbiah · child $36.90"],
+      ["SAT 2PM", "Toploader Jam", "Jurong West Library · Free"],
+      ["SUN 2PM", "Fantastical Tales", "Bukit Panjang Library · Free"],
+      ["SUN 2PM", "Nations Cup netball", "OCBC Arena · child $12"]
+    ]
+  },
+  {
+    "file": "card-10-primary.png",
+    "bg": "#14213d",
+    "fg": "#fefae0",
+    "accent": "#8ecae6",
+    "kicker": "PRIMARY 7–12 · SAT 28 – SUN 29 NOV",
+    "title": "Write, tour, dance<br><em>and watch netball</em>",
+    "rows": [
+      ["SAT 10AM", "Race Against Time tour", "Botanic Gardens · Free"],
+      ["SAT 10AM", "Hidden World guided tour", "Fort Canning · Free"],
+      ["SAT 10.30AM", "Children Write", "Bedok Library · Free"],
+      ["SAT 11AM", "Bharatanatyam workshop", "Esplanade · $40 a pair"],
+      ["SAT 1.30PM", "Camy's story + meet", "AMK Library · Free"],
+      ["SAT 2PM", "Toploader Jam", "Jurong West Library · Free"],
+      ["SUN 2PM", "Nations Cup netball", "OCBC Arena · child $12"]
+    ]
+  },
+  {
+    "file": "card-11-east.png",
+    "bg": "#f1faee",
+    "fg": "#1d3557",
+    "accent": "#2a9d8f",
+    "kicker": "TAMPINES & BEDOK · SAT 28 – SUN 29 NOV",
+    "title": "Near home,<br><em>then a Christmas village</em>",
+    "rows": [
+      ["FRI–SUN 10AM", "Christmas Together", "MBS Expo · Free entry"],
+      ["SAT 10AM", "Chinese penjing workshop", "City Sprouts Bedok · $94"],
+      ["SAT 10.30AM", "Children Write, ages 7–12", "Bedok Library · Free"],
+      ["SAT 11.30AM", "Adam's Adventure", "Tampines Library · Free"],
+      ["SAT 2PM", "Asirvatham, for caregivers", "Bedok Library · Free"]
+    ]
+  },
+  {
+    "file": "card-13-events.png",
+    "bg": "#0d1b2a",
+    "fg": "#e0e1dd",
+    "accent": "#ff4d6d",
+    "kicker": "SINGAPORE · FRI 27 – SUN 29 NOV",
+    "title": "Titans, a ballet<br><em>and BABYMONSTER</em>",
+    "rows": [
+      ["FRI 12PM", "Affordable Art Fair", "F1 Pit Building · $28"],
+      ["FRI 7.30PM", "Attack on Titan Symphony", "Esplanade · $99–189"],
+      ["FRI 7.30PM", "The Nutcracker", "Sands Theatre · from $48"],
+      ["FRI 8PM", "Bedok to Bollywood", "Esplanade · $50"],
+      ["SAT 6PM", "BABYMONSTER", "Indoor Stadium · $168–358"],
+      ["SAT 7.30PM", "NieR:Orchestra", "Star Theatre · $68–298"],
+      ["SAT 8PM", "Sachin-Jigar Live", "Esplanade · $70–150"],
+      ["SUN 2PM", "Nations Cup netball", "OCBC Arena · $18"]
+    ]
+  }
+]
