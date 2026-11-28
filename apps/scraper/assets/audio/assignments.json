@@ -238,5 +238,37 @@
   "2026-11-28/instagram/weekend-essentials": {
     "file": "weekend-essentials/lefelefe-instrumental.m4a",
     "offsetSec": 4
+  },
+  "2026-12-01/instagram/tech": {
+    "file": "tech/key-stomp.m4a",
+    "offsetSec": 4
+  },
+  "2026-12-04/instagram/friday-night": {
+    "file": "live-music/pour-fire-instrumental.m4a",
+    "offsetSec": 4
+  },
+  "2026-12-02/instagram/family": {
+    "file": "family/graduation.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-30/instagram/week-preview": {
+    "file": "week-preview/getting-strong.m4a",
+    "offsetSec": 4
+  },
+  "2026-12-04/instagram/weekend-essentials": {
+    "file": "weekend-essentials/lefelefe.m4a",
+    "offsetSec": 4
+  },
+  "2026-11-29/instagram/next-week": {
+    "file": "next-week/past-due-payback.m4a",
+    "offsetSec": 4
+  },
+  "2026-12-03/instagram/live-music": {
+    "file": "live-music/show-me-how-to-pop.m4a",
+    "offsetSec": 4
+  },
+  "2026-12-05/instagram/weekend-essentials": {
+    "file": "weekend-essentials/lepas-darimu.m4a",
+    "offsetSec": 4
   }
 }
