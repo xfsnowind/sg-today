@@ -263,7 +263,16 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   `~/Library/Logs/sgtoday-fb-publish.log`.
 
 Needs: Chrome open with the web-access debugging permission, the Page
-identity active in Facebook, the Mac awake 10am–6pm on the post days. Run the README's
+identity active in Facebook, the Mac awake 10am–6pm on the post days.
+**Several Chrome profiles are open in one Chrome** (owner, 2026-11-28), and the
+proxy's `/new` opens its tab in the most recently used window — whichever
+profile was last clicked. When you drive the browser by hand (dry runs,
+checks), compare the new tab's `browserContextId` in `/targets` with the
+context holding the owner's own Facebook tabs, and `/close` + ask the owner to
+click an SG Today window if it differs. The launchd publisher cannot choose
+either: a "FB post held … logged out" notice can mean the post's tab opened in
+the other profile — check which window was last used before asking the owner
+to log in again. Run the README's
 "recheck these" list before the first slot — a full session must be edited
 out (and the week re-armed) before its post goes up.
 

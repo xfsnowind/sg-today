@@ -240,14 +240,34 @@ Two things are mandatory before touching the browser, per the `web-access` skill
      echo "CDP proxy not running — invoke the web-access skill first."
    ```
 
+3. **Find the SG Today Chrome profile — before opening anything** (owner,
+   2026-11-28). The owner keeps several Chrome windows open with **different
+   profiles**, all in one Chrome process, so the proxy sees every profile's
+   tabs. `/new` takes no profile: Chrome opens the tab in the **most recently
+   used window**, i.e. whichever profile the owner last clicked. On 2026-11-28
+   one `/new` opened 笔记管理 logged in, and the next landed in the work profile
+   and redirected to `/login?redirectReason=401` — which reads exactly like an
+   expired session.
+   - `/targets` returns each tab's `browserContextId`: **one per profile**. The
+     SG Today profile is the context holding the owner's own
+     `creator.xiaohongshu.com` tab (2026-11-28: the ~70-tab context with
+     小红书, Facebook and sgtoday.sg; the other was ~16 work tabs). Record its id.
+     No XHS tab in any context → ask the owner which window to use.
+   - **After every `/new`, re-read `/targets` and compare the new tab's
+     `browserContextId`.** Different → `/close` it at once, ask the owner to
+     click any window of the SG Today profile (that makes it the most recent),
+     and retry. Never continue in the wrong profile.
+
 The RedNote account must already be logged in inside the user's daily Chrome — this skill does NOT log in.
 
 - **`web-access`'s `check-deps.mjs` can exit 2** asking for a browser
   preference. Ask the user which browser, or re-run it with `--browser chrome` as
   a one-off override (it does not write `config.env`).
-- **A redirect to `/login?redirectReason=401`** means the creator session
-  expired. Ask the user to log in again in their Chrome and wait; never log in
-  yourself.
+- **A redirect to `/login?redirectReason=401`** — first check the tab's
+  `browserContextId` (step 3): on 2026-11-28 it was the wrong profile, not an
+  expired session. Only in the SG Today profile does it mean the creator
+  session expired: ask the user to log in again in their Chrome and wait; never
+  log in yourself.
 
 ### The proxy takes URLs by POST body, not query string
 
@@ -272,7 +292,7 @@ For one invocation:
    `post.json` and every file in `[post.cover, ...post.images]`, in that order.
    Refuse if any of them is missing.
 
-3. **Capture user's existing tabs** via `/targets` — record their `targetId`s as off-limits. Never operate on them; only operate on tabs created by this skill's `/new` calls.
+3. **Capture user's existing tabs** via `/targets` — record their `targetId`s as off-limits, and the SG Today profile's `browserContextId` (Prerequisites step 3). Never operate on them; only operate on tabs created by this skill's `/new` calls, and only after checking each new tab landed in that context.
 
 4. **Display the 温馨提示** + verify CDP proxy health.
 

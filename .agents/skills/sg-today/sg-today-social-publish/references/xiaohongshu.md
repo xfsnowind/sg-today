@@ -204,7 +204,11 @@ files — exactly XHS's cap**, which the composer itself shows as `18` in `.stat
     `submit-text === "定时发布"`, and **re-read the datetime input** right
     before committing — re-drive the panel if it drifted from the slot.
 12. **Click the right half of the publish bar** via a proxy div at `cx + 72`.
-    The bar sits below the dead modal's box, so it is unaffected by step 10.
+    The dead modal's *box* sits above the bar, but its full-screen
+    `.d-modal-mask` does not: on 2026-11-28 (viewport 958px tall) it covered the
+    bar for ~56s after 声明原创, and `elementFromPoint` returned
+    `DIV.d-modal-mask`. Poll the hit-test until it is `XHS-PUBLISH-BTN` (allow
+    ~90s); never click while the mask is on top.
     Hit-test first: `elementFromPoint` at the proxy point must be
     `XHS-PUBLISH-BTN`. Then **stay on the tab**, polling `location.href` for
     `/publish/success` for up to ~25s — navigating away early loses the whole
@@ -592,6 +596,24 @@ automatically and armed without a hand-off:
   reopen and retry, fall back to the hand-off below. Never take a
   name-contains row (新加坡鸡饭 …).
 
+**2026-11-28: the empty-subname row comes and goes.** On a fresh form `新加坡`
+sometimes returned it as row 0 (tech, family) and sometimes only the three Yunnan
+counties (name `新加坡`, subname `临沧市凤庆县…` etc.), on every retry (week-preview,
+live-music). A driver that fell back to "first row named exactly 新加坡" took
+临沧市凤庆县, and `.d-select-content` still read `新加坡`, so the check passed. Rules:
+
+- **Exact name AND an empty (or `新加坡`) subname** — a row with any other
+  subname is a Chinese county, never Singapore. `.d-select-content` shows only
+  the name, so it cannot catch this; the pick itself must be right.
+- **Seeding is not reliable.** Selecting a Singapore POI first (Regent Park,
+  `22 Jln Lempeng, Singapore 128803`), reopening and re-querying `新加坡` brought
+  the row back once (week-preview) and not the next time (live-music, seeded with
+  `8E Jalan Lempeng`). It is not an echo of the selection (with Regent Park
+  selected, row 0 still read `新加坡` / empty). When the row is absent after a
+  retry or two, hand off to the owner.
+- **Open, query and pick in ONE driver run.** The dropdown (and the datetime
+  panel) closed between separate proxy calls a few seconds apart.
+
 ## 关联活动 — check, don't assume
 
 The 关联活动 block lists whatever campaigns XHS is promoting, each with a `关联`
@@ -658,7 +680,8 @@ check that reads the same input passes, and the commit arms the component's
 Real clicks on the panel move the state:
 
 1. **Open** with `/clickAt` directly on `.d-datepicker-wrapper` — no proxy div
-   needed. A second click toggles it shut, so check `.d-datepicker-calendar`
+   needed. **Blur first** (`document.activeElement.blur()`): right after the
+   location pick the click did nothing on 2026-11-28; blur + click opened it. A second click toggles it shut, so check `.d-datepicker-calendar`
    before clicking rather than clicking blind.
 2. **Month first, then day.** The calendar opens on the CURRENT month, so a
    slot in the next month needs navigating. The header `.d-datepicker-header`

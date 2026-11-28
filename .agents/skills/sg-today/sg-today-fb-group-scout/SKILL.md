@@ -31,6 +31,16 @@ Load the `web-access` skill, run its `check-deps.mjs --browser chrome`, and show
 its 温馨提示 verbatim. Facebook must already be logged in as the identity that
 posts (the Sgtoday Page); if a page shows a login wall, ask the owner to log in.
 
+**Find the right Chrome profile first** (owner, 2026-11-28). The owner runs
+several Chrome windows with different profiles in one Chrome process, and
+`/new` opens its tab in the most recently used window — whichever profile was
+last clicked. `/targets` gives each tab's `browserContextId` (one per profile):
+the SG Today profile is the context holding the owner's own Facebook /
+`creator.xiaohongshu.com` tabs. After `/new`, re-read `/targets`; if the new
+tab's `browserContextId` differs, `/close` it, ask the owner to click a window
+of the SG Today profile, and retry. A login wall in the wrong profile is not a
+logged-out Facebook.
+
 Open one background tab, patch `requestAnimationFrame` (Chrome freezes it in
 background tabs and Facebook's buttons then no-op), and save its id:
 
