@@ -45,6 +45,11 @@ export interface Availability {
    * time to anchor it, so dropUnavailable resolves it against the event's own.
    */
   closesDaysBefore?: number;
+  /**
+   * The youngest age admitted (SISTIC admission rules: "children below the
+   * age of 11 shall not be admitted" → 11). Read for the family theme.
+   */
+  minAge?: number;
 }
 
 export interface FetchedPage {
@@ -178,6 +183,29 @@ function nparksFormDeadline(html: string): string | undefined {
   ).exec(text);
   const date = m ? isoDate(m[1], m[2], m[3]) : null;
   return date ? `${date}T23:59:59+08:00` : undefined;
+}
+
+/**
+ * The youngest age a SISTIC event admits, from its admission-rules tab:
+ * "children below the age of 11 shall not be admitted" (Esplanade, Voices
+ * Festival singers' workshop, 2026-11-28 batch) or "No admission for infant in
+ * arms and children aged below 3 years old" (kiki1226).
+ */
+function sisticMinAge(detail: { tabs?: Array<{ description?: string | null }> | null }) {
+  const text = (detail.tabs ?? [])
+    .map((t) => t.description ?? "")
+    .join(" ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ");
+  const m =
+    /\bchildren (?:aged )?below (?:the age of )?(\d{1,2})(?: years?(?: old)?)? (?:shall|will|may) not be admitted/i.exec(
+      text,
+    ) ??
+    /\bno admission for [^.]{0,40}?children (?:aged )?below (?:the age of )?(\d{1,2})\b/i.exec(
+      text,
+    );
+  return m ? Number(m[1]) : undefined;
 }
 
 export function readAvailability(
@@ -334,6 +362,8 @@ export function readAvailability(
       let detail: {
         soldout_status?: number | null;
         tabs?: Array<{ description?: string | null }> | null;
+        data?: unknown;
+        header?: unknown;
       };
       try {
         detail = JSON.parse(page.html);
@@ -342,17 +372,27 @@ export function readAvailability(
       }
       if (!detail || typeof detail !== "object")
         return { state: "unknown", reason: "detail API payload is empty" };
+      // GRAVITY [G], 2026-11-28 batch: an event SISTIC no longer has (also
+      // gone from the listing) answers {"data":[],"header":[]}.
+      if (Array.isArray(detail.data) && detail.data.length === 0 && !("tabs" in detail))
+        return { state: "gone", reason: "detail API has no such event" };
       if (detail.soldout_status === 1) return { state: "full", reason: "soldout_status 1" };
       const closesAt = sisticSalesEnd(detail);
-      return closesAt
-        ? { state: "open", reason: "on sale", closesAt }
-        : { state: "open", reason: "on sale" };
+      const minAge = sisticMinAge(detail);
+      return {
+        state: "open",
+        reason: "on sale",
+        ...(closesAt ? { closesAt } : {}),
+        ...(minAge !== undefined ? { minAge } : {}),
+      };
     }
   }
   return { state: "open", reason: "no rule" };
 }
 
 const CHILD_AUDIENCE = /child|preschool|toddler|bab(?:y|ies)|famil|kid|all ages/i;
+/** A family pick may keep out children younger than this, but not older. */
+const FAMILY_MAX_MIN_AGE = 10;
 /** Tiers that make a programme a children's session when they are all it lists. */
 const CHILDREN_SESSION_AUDIENCE = /child|preschool|toddler|bab(?:y|ies)|parent/i;
 
@@ -405,6 +445,17 @@ export async function dropUnavailable<
       !verdict.audiences.some((a) => CHILD_AUDIENCE.test(a))
     ) {
       verdict = { ...verdict, state: "adult", reason: verdict.audiences.join(", ") };
+    }
+    // Family theme: an event whose admission rules keep out children under 11
+    // or older is not a family pick (Voices Festival singers' workshop,
+    // 2026-11-28 batch: "children below the age of 11 shall not be admitted").
+    if (
+      opts.childAudience &&
+      verdict.state === "open" &&
+      verdict.minAge !== undefined &&
+      verdict.minAge > FAMILY_MAX_MIN_AGE
+    ) {
+      verdict = { ...verdict, state: "adult", reason: `admits ages ${verdict.minAge} and up` };
     }
     // friday-night: an NLB event that lists only child and parent tiers is a
     // children's session (Storytime at Choa Chu Kang Library, 2026-11-06 batch).
