@@ -157,3 +157,68 @@ export function floorWhenListingOmitsMin(
   );
   return all.length > 0 && all.every((n) => n === apiMax) ? apiMax : null;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// A third ADDED pass (2026-11-28), run only when the two above kept the
+// listing figure; it changes nothing they decide.
+
+/** Tiers sold to a subset of buyers: groups, seniors, students, NSFs, PWDs. */
+const SUBSET_TIER_LABEL_RE =
+  /\bgroup\b|\bbundle\b|\bconcessions?\b|\bseniors?\b|\bstudents?\b|\bnsfs?\b|\bpwds?\b/i;
+/** `General Admission - $30`: the dash-separated tier lines lite_* events use. */
+const DASH_TIER_LINE_RE = /^\s*([^$:：]*[^\s$:：-][^$:：]*?)\s+[-–]\s+(.*\$.*)$/;
+
+function tierLinesWithDashes(html: string): Array<{ label: string; amounts: number[] }> {
+  const colon = tierLines(html);
+  if (colon.length > 0) return colon;
+  const text = html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n")
+    .replace(/<sup>[^<]*<\/sup>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ");
+  const out: Array<{ label: string; amounts: number[] }> = [];
+  for (const line of text.split("\n")) {
+    const m = DASH_TIER_LINE_RE.exec(line);
+    if (!m) continue;
+    const amounts = [...m[2].matchAll(AMOUNT_RE)].map((a) => Number(a[1].replace(/,/g, "")));
+    if (amounts.length > 0) out.push({ label: m[1].trim(), amounts });
+  }
+  return out;
+}
+
+/**
+ * The cheapest regular tier when the listing floor is a subset-only tier.
+ *
+ * wolf1226 (2026-11-28): listing min_price 98 is "Group bundle of 5 or more:
+ * S$98"; one ticket is "Standard: S$158". regularFloorOverPromotion keeps the
+ * 98 because the number is in the text. lite_tosca2026: min_price 15 is
+ * "Seniors & Students - $15" under "General Admission - $30", in dash lines
+ * the colon parser never read. Both 2026-12-03 live-music posts printed them.
+ *
+ * Lifts the floor only when ALL hold: the floor is above 0; some group /
+ * bundle / concession / senior / student / NSF / PWD tier is priced at it;
+ * no regular tier is (so a floor anyone can buy stands); and the cheapest
+ * regular tier lies in (apiMin, apiMax]. A floor that is no tier's price at
+ * all (lite_gregniemczuk27's 36, finalfantasy0527's 68) is not this pass's.
+ */
+export function regularFloorOverDealTier(
+  ticketPricingHtml: string | null | undefined,
+  apiMin: number | null,
+  apiMax: number | null,
+): number | null {
+  if (!ticketPricingHtml || apiMin == null || apiMin <= 0) return null;
+  const tiers = tierLinesWithDashes(ticketPricingHtml).filter(
+    (t) => !NON_TICKET_LABEL_RE.test(t.label) && !RESTRICTED_TIER_RE.test(t.label),
+  );
+  const isSubset = (label: string) =>
+    SUBSET_TIER_LABEL_RE.test(label) || DEAL_OR_ADDON_LABEL_RE.test(label);
+  if (!tiers.some((t) => isSubset(t.label) && t.amounts.includes(apiMin))) return null;
+  const regular = tiers.filter((t) => !isSubset(t.label)).flatMap((t) => t.amounts);
+  if (regular.length === 0 || regular.includes(apiMin)) return null;
+  const floor = Math.min(...regular);
+  if (floor <= apiMin) return null;
+  if (apiMax != null && floor > apiMax) return null;
+  return floor;
+}

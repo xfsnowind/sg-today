@@ -263,6 +263,23 @@ describe("scrapeSistic", () => {
     expect(ev.price_min).toBeNull();
   });
 
+  // wolf1226 (2026-11-28): listing min_price 98 is "Group bundle of 5 or
+  // more"; a single ticket is S$158. The promotion pass keeps it (98 is in the
+  // text), so the deal-tier pass lifts it.
+  it("prices from a single ticket when the listing floor is a group-bundle tier", async () => {
+    const ev = await scrapeOne(
+      { ...sampleEvents[0], id: "SIS014", alias: "wolf1226", min_price: "98", max_price: "158" },
+      {
+        ticket_pricing:
+          "<p>Standard: S$158<br>Group bundle of 3 or more: S$118<br>Group bundle of 5 or more: S$98<br>" +
+          "<strong>Priority Entry Add On: S$30&nbsp;</strong></p>",
+        promotions: [{ title: " Big Night Out 3 Show Pass" }],
+      },
+    );
+    expect(ev.price_min).toBe(158);
+    expect(ev.price_max).toBe(158);
+  });
+
   // Pins existing behaviour: restricted view is a public tier, so a listing
   // floor that IS the restricted-view price stands (world1126: S$78 under a
   // Standard S$98).

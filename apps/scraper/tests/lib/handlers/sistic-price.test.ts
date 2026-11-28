@@ -3,6 +3,7 @@ import {
   publicPriceFloor,
   regularFloorOverPromotion,
   floorWhenListingOmitsMin,
+  regularFloorOverDealTier,
 } from "../../../src/lib/handlers/sistic-price.js";
 
 // Verbatim `ticket_pricing` from the SISTIC detail API (dino2026, 2026-09-30).
@@ -169,5 +170,62 @@ describe("floorWhenListingOmitsMin", () => {
     expect(floorWhenListingOmitsMin("<p>Standard: S$68</p>", null)).toBeNull();
     expect(floorWhenListingOmitsMin("<p>Standard: S$300</p>", 68)).toBeNull();
     expect(floorWhenListingOmitsMin("<p>Adults $20, children $30 at the door</p>", 68)).toBeNull();
+  });
+});
+
+// Verbatim SISTIC detail payloads fetched 2026-11-28 (the 2026-12-03
+// live-music audit). Each listing min_price IS a deal tier's price, so the
+// site and both posts printed a floor a solo adult cannot buy.
+const WOLF_ALICE_1128 =
+  "<p>Standard: S$158<br>Group bundle of 3 or more: S$118<br>Group bundle of 5 or more: S$98<br>(Free Standing)<br><br>" +
+  "<strong>Priority Entry Add On: S$30&nbsp;</strong><br>-Priority Entry grants patron early access to the venue 30 mins before doors open.<br><br>" +
+  "<strong>Private Hospitality Suite Add On: S$200&nbsp;</strong><br>Inclusive of the following:<br>-Priority Entry</p>";
+const TOSCA = "<p>General Admission - $30</p><p>Seniors &amp; Students - $15</p>";
+const FF14 =
+  "<p>Early Bird<br>- 2 Dec 2026, 10.00 am - 31 Dec 2026, 11.59 pm<br>- S$198, S$178, S$158, S$138, S$118, S$98, S$78<br><br>" +
+  "Standard<br>- 01 Jan 2027, 12.00 am onwards<br>- S$208, S$188, S$168, S$148, S$128, S$98, S$78</p>";
+
+describe("regularFloorOverDealTier", () => {
+  // wolf1226: min_price 98 is "Group bundle of 5 or more"; one ticket is S$158.
+  // regularFloorOverPromotion keeps it because 98 appears in the text.
+  it("lifts a floor that is a group-bundle tier's price to the cheapest single ticket (wolf1226)", () => {
+    expect(regularFloorOverPromotion(WOLF_ALICE_1128, 1, 98, 158)).toBeNull();
+    expect(regularFloorOverDealTier(WOLF_ALICE_1128, 98, 158)).toBe(158);
+  });
+
+  // lite_tosca2026: min_price 15 is "Seniors & Students"; General Admission is
+  // $30. Its lines are dash-separated, which the colon tier parser never read.
+  it("lifts a floor that is a seniors/students tier, reading 'Label - $n' lines (lite_tosca2026)", () => {
+    expect(regularFloorOverDealTier(TOSCA, 15, 30)).toBe(30);
+  });
+
+  it("leaves a floor that a regular tier also sells at", () => {
+    expect(regularFloorOverDealTier("<p>Standard: S$40<br>Students: S$40</p>", 40, 60)).toBeNull();
+  });
+
+  // Old behaviour pinned (regularFloorOverPromotion's lite_gregniemczuk27): a
+  // floor that matches no tier is unexplained, and stays.
+  it("leaves a floor that is no tier's price", () => {
+    const html = "<p>General : $45</p><p>Concession (Students/NSFs): $40</p>";
+    expect(regularFloorOverDealTier(html, 36, 45)).toBeNull();
+  });
+
+  // finalfantasy0527: min_price 68 is on no tier (all start at S$78) and there
+  // is no promotion to explain it — the same unexplained shape, kept.
+  it("leaves FF XIV's unexplained 68 alone: it is no deal tier's price", () => {
+    expect(regularFloorOverDealTier(FF14, 68, 198)).toBeNull();
+  });
+
+  it("keeps restricted view, wheelchair and free floors to the passes that own them", () => {
+    expect(regularFloorOverDealTier(WARCRAFT, 78, 178)).toBeNull();
+    expect(regularFloorOverDealTier(DINO, 38, 168)).toBeNull();
+    expect(regularFloorOverDealTier("<p>Standard: S$24<br>Student: Free</p>", 0, 24)).toBeNull();
+  });
+
+  it("stays inside (apiMin, apiMax] and needs pricing text and a regular tier", () => {
+    expect(regularFloorOverDealTier(TOSCA, 15, 20)).toBeNull();
+    expect(regularFloorOverDealTier(null, 15, 30)).toBeNull();
+    expect(regularFloorOverDealTier("<p>Students - $15</p>", 15, 30)).toBeNull();
+    expect(regularFloorOverDealTier(TOSCA, null, 30)).toBeNull();
   });
 });

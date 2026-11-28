@@ -2,6 +2,7 @@ import { categorizeEvent } from "../lib/categorize.js";
 import {
   floorWhenListingOmitsMin,
   publicPriceFloor,
+  regularFloorOverDealTier,
   regularFloorOverPromotion,
 } from "../lib/handlers/sistic-price.js";
 import { politeFetch } from "../lib/fetch.js";
@@ -1091,7 +1092,19 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         ev.price_min,
         ev.price_max ?? null,
       );
-      if (regular != null) ev.price_min = regular;
+      if (regular != null) {
+        ev.price_min = regular;
+        continue;
+      }
+      // A third pass (2026-11-28): a listing floor that is a group-bundle /
+      // seniors / students tier's price (wolf1226 $98 bundle under a S$158
+      // ticket; lite_tosca2026 $15 concession under $30).
+      const deal = regularFloorOverDealTier(
+        detail?.ticket_pricing,
+        ev.price_min,
+        ev.price_max ?? null,
+      );
+      if (deal != null) ev.price_min = deal;
     }
   }
 
