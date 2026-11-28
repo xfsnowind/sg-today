@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { FB_GROUPS } from "../fb-groups.js";
 import {
+  HOLD_ALERT_EVERY_MINUTES,
   MIN_GAP_MINUTES,
   catchUpUntil,
+  holdAlertDue,
+  lateness,
   jitterMinutes,
   publishAt,
   slotStart,
@@ -112,5 +115,37 @@ describe("tooSoon", () => {
 
   it("does not count a missed post: nothing was sent", () => {
     expect(tooSoon([r("missed", 1)], now)).toBe(false);
+  });
+});
+
+describe("lateness", () => {
+  const at = "2026-11-19T04:01:00Z"; // #10, Thu 12:01pm SGT
+
+  // 2026-11-19/20: #10 went up 21h44m after its slot, and #6 sat failed for a
+  // day, with no notification saying either was late.
+  it("says how far past its slot a post is, so a hold reads as day 1 vs day 2", () => {
+    expect(lateness(at, new Date("2026-11-19T04:31:00Z"))).toBe("30 min late");
+    expect(lateness(at, new Date("2026-11-19T07:05:00Z"))).toBe("3 h late");
+    expect(lateness(at, new Date("2026-11-20T01:45:00Z"))).toBe("21 h late");
+    expect(lateness(at, new Date("2026-11-21T06:01:00Z"))).toBe("2 d 2 h late");
+  });
+
+  it("does not call a post late before its slot", () => {
+    expect(lateness(at, new Date("2026-11-19T04:00:00Z"))).toBe("not late yet");
+  });
+});
+
+describe("holdAlertDue", () => {
+  const now = new Date("2026-11-20T02:00:00Z");
+  const ago = (m: number) => new Date(now.getTime() - m * 60e3).toISOString();
+
+  // A post held because Chrome is unreachable is retried every 10-minute run;
+  // it must say so, but not with a notification every 10 minutes.
+  it("alerts on the first hold, then at most every HOLD_ALERT_EVERY_MINUTES", () => {
+    expect(HOLD_ALERT_EVERY_MINUTES).toBe(60);
+    expect(holdAlertDue(undefined, now)).toBe(true);
+    expect(holdAlertDue(ago(10), now)).toBe(false);
+    expect(holdAlertDue(ago(59), now)).toBe(false);
+    expect(holdAlertDue(ago(60), now)).toBe(true);
   });
 });

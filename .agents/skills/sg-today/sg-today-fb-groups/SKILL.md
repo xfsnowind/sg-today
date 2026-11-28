@@ -236,6 +236,16 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   10am SGT** of its weekend (`catchUpUntil`; at least 3h after its slot). After
   that it is recorded `missed`, never posted. A run with no browser or no
   network sends and records nothing, so the post stays due.
+- **Held, not failed** (2026-11-20): when nothing can have gone up yet — Chrome
+  or the proxy unreachable, a tab that will not open (`proxy /new` errors), or
+  Facebook logged out (the group page shows a login form,
+  `src/social/fb-page-state.ts`) — the post is *held*: nothing is recorded, it
+  is retried every run, and a "FB post held" notification says why and how late
+  it is (at most hourly per post, `HOLD_ALERT_EVERY_MINUTES`). Logging back in is
+  enough; no result needs clearing. A run that crashes notifies "FB publisher
+  crashed" (also hourly at most). 2026-11-19: a logout was recorded as "the Page
+  is not a member" and #6 sat failed for a day, while #10 crashed three runs in
+  silence and went up 21h44m late.
 - A failure is never retried automatically; if Post was clicked, the result
   says the post MAY be up — look before re-posting. `_failed-{n}.png` is the
   screenshot.

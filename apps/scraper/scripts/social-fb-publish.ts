@@ -36,12 +36,19 @@ import { validatePhotos, type FbPhoto } from "../src/social/fb-photos.js";
 import {
   MIN_GAP_MINUTES,
   catchUpUntil,
+  holdAlertDue,
+  lateness,
   publishAt,
   stateOf,
   tooSoon,
   type Armed,
   type Result,
 } from "../src/social/fb-schedule.js";
+import {
+  GROUP_PAGE_SNAPSHOT_JS,
+  groupPageVerdict,
+  type GroupPageSnapshot,
+} from "../src/social/fb-page-state.js";
 
 const PROXY = "http://localhost:3456";
 const CHECK_DEPS =
@@ -52,6 +59,8 @@ const CHECK_DEPS =
   );
 const ROOT = resolve(import.meta.dirname, "..", "output/social/fb-groups");
 const LOCK = join(ROOT, ".fb-publish.lock");
+/** When each held post (and a crashed run) last notified: see holdAlertDue. */
+const ALERTS = join(ROOT, ".fb-publish-alerts.json");
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const mode = args.find((a) => a.startsWith("--"));
@@ -82,6 +91,45 @@ function notify(title: string, msg: string) {
   } catch {
     // Not on macOS or no GUI session: the log line is the record.
   }
+}
+
+/**
+ * Thrown by publish() only before anything was typed into a composer, so
+ * nothing can have gone up: the run records nothing and the post stays due.
+ */
+class NotSent extends Error {}
+
+/** An error's message plus its cause (undici puts the real reason there). */
+function errText(e: unknown): string {
+  const err = e as Error & { cause?: { message?: string; name?: string } };
+  const cause = err?.cause ? `: ${err.cause.message || err.cause.name}` : "";
+  return `${String(err?.message ?? e).split("\n")[0]}${cause}`;
+}
+
+/** Notify under `key` unless it already did within HOLD_ALERT_EVERY_MINUTES. */
+function alert(key: string, title: string, msg: string, now: Date) {
+  const alerts = readJson<Record<string, string>>(ALERTS, {});
+  if (!holdAlertDue(alerts[key], now)) return;
+  alerts[key] = now.toISOString();
+  writeJson(ALERTS, alerts);
+  notify(title, msg);
+}
+
+/**
+ * A due post that could not be sent this run. 2026-11-19: #10 hit three
+ * `proxy /new` errors in a row, each one crashed the run without a word, and
+ * it went up 21h44m late. A hold now says why and how late, hourly.
+ */
+function hold(dir: string, a: Armed, reason: string, now: Date) {
+  const late = lateness(a.at, now);
+  const until = sgt(catchUpUntil(a.at));
+  log(`hold ${a.file}: ${reason} (${late}; retried every run until ${until})`);
+  alert(
+    `${basename(dir)}/${a.file}`,
+    "FB post held",
+    `${a.file}, ${late}: ${reason}. Retrying every 10 min until ${until}.`,
+    now,
+  );
 }
 
 // ---- week files ----------------------------------------------------------
@@ -194,25 +242,34 @@ async function publish(dir: string, w: WeekPost, dryRun: boolean): Promise<Resul
   const g = w.post.group!;
   const body = w.post.body!;
   const files = [w.post.image!, ...w.post.photos].map((f) => join(dir, f));
-  await ensureProxy();
-  const tab = (await proxy("/new", g.url)).targetId as string;
+  let tab: string;
+  try {
+    await ensureProxy();
+    tab = (await proxy("/new", g.url)).targetId as string;
+  } catch (e) {
+    throw new NotSent(`could not open a Chrome tab (${errText(e)})`);
+  }
   let clickedPost = false;
   try {
     await sleep(6000);
     await ev(tab, RAF);
     // Right after the Mac wakes the group page can take well over 6s to render
     // (2026-11-05: #13 failed "not a member" on a page that showed Joined later).
-    const joined = await poll(
-      () =>
-        ev(
-          tab,
-          `[...document.querySelectorAll("[role=button]")].some(x=>/^Joined$/.test((x.innerText||"").trim()))`,
-        ),
-      (v) => v === true,
+    // A login wall stops the wait at once: it will not turn into Joined.
+    const page = await poll(
+      async (): Promise<GroupPageSnapshot> => ({
+        joined: false,
+        loginForm: false,
+        joinButton: false,
+        ...JSON.parse((await ev(tab, GROUP_PAGE_SNAPSHOT_JS)) ?? "{}"),
+      }),
+      (v) => v.joined || v.loginForm,
       10,
       3000,
     );
-    if (!joined) throw new Error("the Page is not a member of this group (no 'Joined' button)");
+    const verdict = groupPageVerdict(page);
+    if (verdict.kind === "hold") throw new NotSent(verdict.reason);
+    if (verdict.kind === "fail") throw new Error(verdict.reason);
 
     // Open the composer. A click on a background tab often does not register,
     // and the dialog shows before its editor loads: click again only while no
@@ -331,6 +388,7 @@ async function publish(dir: string, w: WeekPost, dryRun: boolean): Promise<Resul
     );
     return { status: pending ? "pending-approval" : "published", at: now() };
   } catch (e) {
+    if (e instanceof NotSent) throw e;
     const shot = join(dir, `_failed-${g.n}.png`);
     await proxy(`/screenshot?target=${tab}&file=${encodeURIComponent(shot)}`).catch(() => null);
     const msg =
@@ -456,12 +514,19 @@ async function due() {
         const notReady = await ready();
         if (notReady) {
           // Nothing was sent and nothing is recorded: the next run tries again.
-          log(`hold ${a.file}: ${notReady}`);
+          hold(dir, a, notReady, now);
           return;
         }
         const w = readWeek(dir).find((x) => basename(x.file) === a.file)!;
         log(`publishing ${a.file} to ${w.post.group!.name}`);
-        const r = await publish(dir, w, false);
+        let r: Result;
+        try {
+          r = await publish(dir, w, false);
+        } catch (e) {
+          if (!(e instanceof NotSent)) throw e;
+          hold(dir, a, e.message, now);
+          return;
+        }
         done[a.file] = r;
         writeJson(pubFile, done);
         log(`${r.status} ${a.file}${r.error ? ` — ${r.error}` : ""}`);
@@ -498,8 +563,16 @@ else if (mode === "--dry-run") {
   const r = await publish(dir, w, true);
   console.log(r.status === "failed" ? `  ✗ ${r.error}` : `  ✓ ${r.error}`);
   process.exit(r.status === "failed" ? 1 : 0);
-} else if (mode === "--due") await due();
-else {
+} else if (mode === "--due") {
+  try {
+    await due();
+  } catch (e) {
+    const now = new Date();
+    log(`run crashed: ${errText(e)}`);
+    alert("__crash__", "FB publisher crashed", `${errText(e)} — see the fb-publish log`, now);
+    throw e;
+  }
+} else {
   console.error("usage: social:fb-publish -- --arm|--disarm|--status|--dry-run|--due …");
   process.exit(2);
 }

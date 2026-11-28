@@ -85,6 +85,31 @@ export function tooSoon(results: Result[], now: Date): boolean {
   );
 }
 
+/**
+ * How far past its slot a post is, for notifications. 2026-11-19/20: #10 went
+ * up 21h44m late and nothing said so; a held post's notice has to read
+ * differently on day 2 than at minute 10.
+ */
+export function lateness(at: string, now: Date): string {
+  const m = Math.floor((now.getTime() - Date.parse(at)) / 60e3);
+  if (m <= 0) return "not late yet";
+  if (m < 60) return `${m} min late`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h late`;
+  return `${Math.floor(h / 24)} d${h % 24 ? ` ${h % 24} h` : ""} late`;
+}
+
+/**
+ * A post held (nothing sent, retried every 10-minute run) notifies at most
+ * this often, so a dead browser is reported without a notice every run.
+ */
+export const HOLD_ALERT_EVERY_MINUTES = 60;
+
+/** Whether a held post should notify again, given when it last did. */
+export function holdAlertDue(lastAlertAt: string | undefined, now: Date): boolean {
+  return !lastAlertAt || now.getTime() - Date.parse(lastAlertAt) >= HOLD_ALERT_EVERY_MINUTES * 60e3;
+}
+
 export type PostState = "waiting" | "due" | "missed" | "done" | "failed";
 
 export function stateOf(a: Armed, r: Result | undefined, now: Date): PostState {
