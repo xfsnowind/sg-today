@@ -13,13 +13,15 @@ import { SGT, fromISO, fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
 /** An "any time" slot (admin-approved groups) posts at this SGT time. */
 const ANY_TIME = "09:00";
 /**
- * A late post still goes up until Saturday 10am SGT of its weekend, and never
+ * A late post still goes up until Saturday 12pm SGT of its weekend, and never
  * gets less than GRACE_HOURS after its slot. Owner, 2026-11-04: the Mac is not
  * always on, so posts catch up when it comes back; after that the weekend has
- * started and the list is stale, so the post is missed.
+ * started and the list is stale, so the post is missed. Owner, 2026-11-28:
+ * moved from 10am to 12pm — the Mac opens at 10am (MAC_HOURS), so a post
+ * missed on Friday had no Saturday window at all.
  */
 export const GRACE_HOURS = 3;
-const CATCH_UP_UNTIL = { weekday: 6, time: "10:00" }; // Saturday
+const CATCH_UP_UNTIL = { weekday: 6, time: "12:00" }; // Saturday
 /** Posts go out at least this far apart, so a catch-up is not a burst. */
 export const MIN_GAP_MINUTES = 15;
 
@@ -61,9 +63,48 @@ export function jitterMinutes(slug: string): number {
   return h % 20;
 }
 
+/**
+ * Owner, 2026-11-28: the Mac is open 10am–6pm SGT, so every post goes up in
+ * those hours. A group's `slot.time` stays its best time (when its members
+ * read); a slot outside these hours moves to the nearest edge on the same day.
+ * On 2026-11-23's week the 8–9am and 8–9pm slots all went up the next morning
+ * at ~9.46am as catch-ups, when the Mac came back.
+ */
+export const MAC_HOURS = { from: "10:00", to: "18:00" } as const;
+/**
+ * The latest post time: an hour before the Mac closes leaves room for the
+ * jitter (≤ 19 min), MIN_GAP_MINUTES between Friday's evening groups and a
+ * held retry.
+ */
+const LATEST_POST = "17:00";
+
+/** The SGT `HH:MM` a group posts at: its slot's start, moved into MAC_HOURS. */
+export function postTime(slot: FbGroup["slot"]): string {
+  const start = slotStart(slot.time);
+  if (start < MAC_HOURS.from) return MAC_HOURS.from;
+  if (start > LATEST_POST) return LATEST_POST;
+  return start;
+}
+
+/** `17:00` → `5pm`, `10:30` → `10.30am`. */
+function clock(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  const h12 = h % 12 || 12;
+  return `${h12}${m ? `.${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`;
+}
+
+/** The post time for a post's `- Post on:` line, naming the group's own slot when moved. */
+export function postTimeLabel(slot: FbGroup["slot"]): string {
+  const t = postTime(slot);
+  if (t === slotStart(slot.time) && t !== ANY_TIME) return slot.time;
+  return /^any time/i.test(slot.time)
+    ? `${clock(t)} (${slot.time})`
+    : `${clock(t)} (group's best: ${slot.time})`;
+}
+
 /** The UTC instant a group's post for `postDate` (SGT `YYYY-MM-DD`) goes up. */
 export function publishAt(g: FbGroup, postDate: string): string {
-  const d = fromSGTWallClock(`${postDate}T${slotStart(g.slot.time)}`).plus({
+  const d = fromSGTWallClock(`${postDate}T${postTime(g.slot)}`).plus({
     minutes: jitterMinutes(g.slug),
   });
   return d.toUTC().toISO({ suppressMilliseconds: true })!;

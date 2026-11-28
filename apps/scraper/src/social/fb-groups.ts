@@ -41,6 +41,10 @@ export interface FbGroup {
   priceRequired: boolean;
   /** Rules require this many days, and a full rewrite, before posting again. */
   repostGapDays: number | null;
+  /**
+   * The group's best day and time (when its members read). The post goes up
+   * at `postTime` (fb-schedule.ts): this time moved into the Mac's 10am–6pm.
+   */
   slot: { day: keyof typeof WEEKDAY_OFFSET; time: string };
   /** null exactly when `links` is false. */
   utmCampaign: string | null;

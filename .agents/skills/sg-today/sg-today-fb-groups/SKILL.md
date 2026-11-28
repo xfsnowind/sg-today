@@ -25,7 +25,7 @@ the format and so this week does not repeat it.
 ## When
 
 Run Sunday to Wednesday for the coming weekend (Fri–Sun). The earliest slot is
-Wednesday (group 1), so a run after Wednesday morning loses it — say so.
+Wednesday 10am (group 1), so a run after Wednesday morning loses it — say so.
 `FRIDAY` = the coming Friday (`YYYY-MM-DD`); the week folder is its Monday
 (`weekDir`), e.g. Fri 2026-10-30 → `fb-groups/2026-10-26/`.
 
@@ -41,10 +41,14 @@ cd apps/scraper && pnpm social:fb-pool -- --weekend {FRIDAY}
 It writes `_pool.json` + `_pool.txt` (one line per event, `{NE}` marks
 Northeast venues and `{E}` east ones (Tampines, Pasir Ris, Simei, Bedok), `<…>` NLB audience tiers, `RUNNING` = started before the
 weekend) after dropping what the source page shows as full / gone / online, and
-prints each group's **post date** — the slot weekday, pushed later by the repost
+prints each group's **post date and time** — the slot weekday, pushed later by the repost
 gap read from last week's `- Post on:` lines, or `SKIP this week` (repost gap,
 or `pending`: the Page's join request is waiting on questions only the owner
-answers). Use those dates; a skipped group gets no post this week.
+answers). Use those dates and times; a skipped group gets no post this week.
+The time is the group's slot moved into the Mac's hours, **10am–6pm SGT**
+(owner, 2026-11-28; `postTime` in `src/social/fb-schedule.ts`): a morning slot
+posts at 10am, an evening one at 5pm, on the same day, and the pool prints
+e.g. `5pm (group's best: 8–9pm)`.
 
 The pool is a pointer, not facts. Stored times are often run bounds (SISTIC),
 00:00 placeholders (Sentosa) or stale; prices are often missing.
@@ -117,7 +121,7 @@ exactly the text to paste:
 # {group name}
 
 - Group: {group url, exactly as in FB_GROUPS}
-- Post on: **{Ddd D Mon}, {slot time}** {why, if the date moved}
+- Post on: **{Ddd D Mon}, {post time as fb-pool prints it}** {why, if the date moved}
 - Image: `card-{n}-{short}.png`
 - {rules applied / how this differs from the group it shares members with}
 
@@ -224,8 +228,12 @@ pnpm social:fb-publish -- --status
 ```
 
 `--arm` re-runs the lint and writes `_schedule.json`: each post's time is its
-`- Post on:` date at the slot's start plus a fixed 0–19-minute offset per group
-(`src/social/fb-schedule.ts`). The launchd job `sg.sgtoday.fb-publish`
+`- Post on:` date at the group's post time plus a fixed 0–19-minute offset per
+group (`src/social/fb-schedule.ts`). The post time is the slot's start moved
+into `MAC_HOURS`, 10am–6pm SGT (owner, 2026-11-28: the Mac is open then): a
+slot before 10am posts at 10am, one after 5pm at 5pm, so with the offset and
+the 15-minute gap the last post of a day is up by about 5.30pm. On 2026-11-23's
+week the 8–9am and 8–9pm slots all went up the next morning as catch-ups. The launchd job `sg.sgtoday.fb-publish`
 (`apps/scraper/scripts/launchd/install-fb-publish.sh`) runs `--due` every 10
 minutes (and on login / wake) and posts **at most one** post per run, at least
 15 minutes after the last one:
@@ -233,7 +241,9 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
 - A post edited after arming is skipped (re-arm).
 - The Mac is not always on (owner, 2026-11-04): a late post catches up when the
   Mac, Chrome and the network are back, one every 15 minutes, until **Saturday
-  10am SGT** of its weekend (`catchUpUntil`; at least 3h after its slot). After
+  12pm SGT** of its weekend (`catchUpUntil`; at least 3h after its slot; 10am
+  until 2026-11-28, when the Mac's 10am opening left Friday's misses no
+  window). After
   that it is recorded `missed`, never posted. A run with no browser or no
   network sends and records nothing, so the post stays due.
 - **Held, not failed** (2026-11-20): when nothing can have gone up yet — Chrome
@@ -253,7 +263,7 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   `~/Library/Logs/sgtoday-fb-publish.log`.
 
 Needs: Chrome open with the web-access debugging permission, the Page
-identity active in Facebook, the Mac awake at the slots. Run the README's
+identity active in Facebook, the Mac awake 10am–6pm on the post days. Run the README's
 "recheck these" list before the first slot — a full session must be edited
 out (and the week re-armed) before its post goes up.
 

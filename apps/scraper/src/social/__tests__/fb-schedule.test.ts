@@ -2,11 +2,14 @@ import { describe, it, expect } from "vitest";
 import { FB_GROUPS } from "../fb-groups.js";
 import {
   HOLD_ALERT_EVERY_MINUTES,
+  MAC_HOURS,
   MIN_GAP_MINUTES,
   catchUpUntil,
   holdAlertDue,
   lateness,
   jitterMinutes,
+  postTime,
+  postTimeLabel,
   publishAt,
   slotStart,
   stateOf,
@@ -32,15 +35,59 @@ describe("slotStart", () => {
   });
 });
 
+// Owner, 2026-11-28: the Mac is open 10am–6pm SGT, so every post goes up in
+// those hours. On 2026-11-23's week the 8–9pm and 8–9am slots all went up the
+// next morning at ~9.46am, when the Mac came back, as catch-ups.
+describe("postTime", () => {
+  it("keeps a slot that starts inside the Mac's hours", () => {
+    expect(postTime({ day: "fri", time: "12–1pm" })).toBe("12:00");
+    expect(postTime({ day: "fri", time: "11.30am–12pm" })).toBe("11:30");
+  });
+
+  it("moves a morning slot to 10am, the Mac's opening, on the same day", () => {
+    expect(postTime({ day: "wed", time: "8–9am" })).toBe("10:00");
+    expect(postTime({ day: "thu", time: "any time (admin approval)" })).toBe("10:00");
+  });
+
+  // 17:00 leaves the jitter (≤ 19 min), MIN_GAP_MINUTES between Friday's
+  // evening groups and a held retry before the Mac closes at 18:00.
+  it("moves an evening slot to 5pm, an hour before the Mac closes, on the same day", () => {
+    expect(postTime({ day: "thu", time: "8–9pm" })).toBe("17:00");
+    expect(postTime({ day: "fri", time: "7–8pm" })).toBe("17:00");
+    expect(postTime({ day: "fri", time: "5.30–6.30pm" })).toBe("17:00");
+  });
+});
+
+describe("postTimeLabel", () => {
+  it("is the slot when it is kept, and the moved time plus the group's own slot when not", () => {
+    expect(postTimeLabel({ day: "fri", time: "12–1pm" })).toBe("12–1pm");
+    expect(postTimeLabel({ day: "wed", time: "8–9am" })).toBe("10am (group's best: 8–9am)");
+    expect(postTimeLabel({ day: "thu", time: "8–9pm" })).toBe("5pm (group's best: 8–9pm)");
+    expect(postTimeLabel({ day: "thu", time: "any time (admin approval)" })).toBe(
+      "10am (any time (admin approval))",
+    );
+  });
+});
+
 describe("publishAt", () => {
-  it("is the post date at the slot's start in SGT, plus the group's jitter, in UTC", () => {
-    const k = g("kidlander-fun-for-kids"); // Wed 8–9pm
+  it("is the post date at the post time in SGT, plus the group's jitter, in UTC", () => {
+    const k = g("kidlander-fun-for-kids"); // Wed 8–9pm → 5pm
     const j = jitterMinutes(k.slug);
     expect(j).toBeGreaterThanOrEqual(0);
     expect(j).toBeLessThan(20);
     expect(publishAt(k, "2026-11-04")).toBe(
-      new Date(Date.UTC(2026, 10, 4, 12, j)).toISOString().replace(".000Z", "Z"),
+      new Date(Date.UTC(2026, 10, 4, 9, j)).toISOString().replace(".000Z", "Z"),
     );
+  });
+
+  it("puts every group's post inside the Mac's hours, 10am–6pm SGT", () => {
+    expect(MAC_HOURS).toEqual({ from: "10:00", to: "18:00" });
+    for (const x of FB_GROUPS) {
+      const sgt = new Date(Date.parse(publishAt(x, "2026-12-02")) + 8 * 3600e3);
+      const minutes = sgt.getUTCHours() * 60 + sgt.getUTCMinutes();
+      expect(minutes, x.slug).toBeGreaterThanOrEqual(10 * 60);
+      expect(minutes, x.slug).toBeLessThan(18 * 60 - MIN_GAP_MINUTES);
+    }
   });
 
   // Eleven posts on the hour, every week, from one Page reads as a bot.
@@ -67,23 +114,28 @@ describe("stateOf", () => {
   // Owner, 2026-11-04: the Mac is not always on. Until then a post more than
   // 3h late was missed; now it catches up when the Mac comes back, as long as
   // the weekend list is still useful.
-  it("catches up a late post until Saturday 10am SGT of its weekend, then misses it", () => {
+  // Owner, 2026-11-28: moved from Saturday 10am to 12pm. The Mac opens at
+  // 10am, so a post missed on Friday had no catch-up window at all.
+  it("catches up a late post until Saturday 12pm SGT of its weekend, then misses it", () => {
     expect(stateOf(a, undefined, t("2026-11-04T15:08:00Z"))).toBe("due"); // Wed, +3h
     expect(stateOf(a, undefined, t("2026-11-06T15:00:00Z"))).toBe("due"); // Fri 11pm
-    expect(stateOf(a, undefined, t("2026-11-07T01:59:00Z"))).toBe("due"); // Sat 9.59am
-    expect(stateOf(a, undefined, t("2026-11-07T02:00:00Z"))).toBe("missed"); // Sat 10am
+    expect(stateOf(a, undefined, t("2026-11-07T02:00:00Z"))).toBe("due"); // Sat 10am
+    expect(stateOf(a, undefined, t("2026-11-07T03:59:00Z"))).toBe("due"); // Sat 11.59am
+    expect(stateOf(a, undefined, t("2026-11-07T04:00:00Z"))).toBe("missed"); // Sat 12pm
   });
 
+  // Group 12's Saturday slot posts at 10.07am (postTime): the 3h floor, not
+  // the noon deadline, decides.
   it("gives a Saturday-morning slot at least three hours", () => {
-    const sat: Armed = { ...a, at: "2026-11-07T00:07:00Z" }; // Sat 8.07am SGT
-    expect(catchUpUntil(sat.at)).toBe("2026-11-07T03:07:00.000Z");
-    expect(stateOf(sat, undefined, t("2026-11-07T03:00:00Z"))).toBe("due");
-    expect(stateOf(sat, undefined, t("2026-11-07T03:08:00Z"))).toBe("missed");
+    const sat: Armed = { ...a, at: "2026-11-07T02:07:00Z" }; // Sat 10.07am SGT
+    expect(catchUpUntil(sat.at)).toBe("2026-11-07T05:07:00.000Z");
+    expect(stateOf(sat, undefined, t("2026-11-07T05:00:00Z"))).toBe("due");
+    expect(stateOf(sat, undefined, t("2026-11-07T05:08:00Z"))).toBe("missed");
   });
 
   it("puts the deadline on the post's own weekend, not a later one", () => {
-    expect(catchUpUntil("2026-11-04T12:07:00Z")).toBe("2026-11-07T02:00:00.000Z"); // Wed
-    expect(catchUpUntil("2026-11-06T12:16:00Z")).toBe("2026-11-07T02:00:00.000Z"); // Fri 8.16pm
+    expect(catchUpUntil("2026-11-04T12:07:00Z")).toBe("2026-11-07T04:00:00.000Z"); // Wed
+    expect(catchUpUntil("2026-11-06T12:16:00Z")).toBe("2026-11-07T04:00:00.000Z"); // Fri 8.16pm
   });
 
   // A post never goes up twice: a recorded publish (or a failure that may
