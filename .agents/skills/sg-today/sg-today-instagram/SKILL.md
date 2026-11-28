@@ -1,11 +1,19 @@
 ---
 name: sg-today-instagram
-description: Generate one Instagram vertical Reel for SG Today — selects events from Supabase, then the model designs every 1080×1920 frame itself as HTML (one template thumbnail per event as the composition reference), renders them with `social:render-html` into `reel/`, composes reel-{date}.mp4 with its audio bed, writes the English IG caption, and runs an independent audit + fix loop. Use for "make the IG reel", "instagram family post", "generate this week's reel", or any single-theme Instagram post (Facebook group posts are /sg-today-fb-groups). For the whole week use /sg-today-weekly-batch. The P×S code-library pipeline is /sg-today-instagram-fixed.
+description: PAUSED (owner, 2026-11-28) — Instagram is not generated; decline and point to /sg-today-rednote (and /sg-today-fb-groups for Facebook). When active it would: generate one Instagram vertical Reel for SG Today — selects events from Supabase, then the model designs every 1080×1920 frame itself as HTML (one template thumbnail per event as the composition reference), renders them with `social:render-html` into `reel/`, composes reel-{date}.mp4 with its audio bed, writes the English IG caption, and runs an independent audit + fix loop. Use for "make the IG reel", "instagram family post", "generate this week's reel", or any single-theme Instagram post (Facebook group posts are /sg-today-fb-groups). For the whole week use /sg-today-weekly-batch. The P×S code-library pipeline is /sg-today-instagram-fixed.
 model: claude-opus-5-5
 effort: medium
 ---
 
 # SG Today — Instagram Reel (direct design)
+
+## ⏸ PAUSED (owner, 2026-11-28)
+
+Only RedNote and Facebook groups are generated. Do not make a reel, IG frames
+or an Instagram caption; tell the user Instagram is paused and offer
+`/sg-today-rednote` or `/sg-today-fb-groups`. To resume: the owner says so →
+delete this section (and the notes in `/sg-today-weekly-batch` and
+`/sg-today-ig-schedule`).
 
 One post = `reel/00-cover.jpg` + one 1080×1920 frame per event, composed into
 `reel-{date}.mp4`, plus its Instagram `caption.md` (Threads was dropped on 2026-10-01;

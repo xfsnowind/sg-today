@@ -1,11 +1,33 @@
 ---
 name: sg-today-weekly-batch
-description: Batch-generate SG Today social posts for the upcoming week — seven cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → friday-night Fri 08:00 → weekend-essentials Fri 17:30, on RedNote Sat 09:00) × two platforms (Xiaohongshu carousel, Instagram reel; Facebook is group posts, written by /sg-today-fb-groups), plus a Saturday 09:00 repeat of weekend-essentials on Instagram only (new cover + caption, same event slides; RedNote dropped 2026-10-18). Phase A selects all 14 RN/IG posts serially (cross-post dedup) and assigns each a variety plan (cover, slide-template pool, RN title/body/hook styles), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C hands Facebook to /sg-today-fb-groups, Phase D runs the lints and one independent Sonnet auditor per post, looping fixes back to the designer until every post passes, and Phase E scaffolds and designs the Saturday repeat. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all seven themes", "rednote + IG". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
+description: Batch-generate SG Today social posts for the upcoming week. INSTAGRAM IS PAUSED (owner, 2026-11-28) — the batch makes the seven RedNote posts only (`social:phase-a -- --platform rednote`; no reels, no Saturday repeat, no IG audits); Facebook is /sg-today-fb-groups. Full shape when IG runs: seven cadence themes (next-week Sun → week-preview Mon → tech Tue → family Wed → live-music Thu → friday-night Fri 08:00 → weekend-essentials Fri 17:30, on RedNote Sat 09:00) × two platforms (Xiaohongshu carousel, Instagram reel; Facebook is group posts, written by /sg-today-fb-groups), plus a Saturday 09:00 repeat of weekend-essentials on Instagram only (new cover + caption, same event slides; RedNote dropped 2026-10-18). Phase A selects all 14 RN/IG posts serially (cross-post dedup) and assigns each a variety plan (cover, slide-template pool, RN title/body/hook styles), Phase B dispatches one Opus designer per post that designs every slide itself as HTML from one template thumbnail per event and renders it with `social:render-html`, Phase C hands Facebook to /sg-today-fb-groups, Phase D runs the lints and one independent Sonnet auditor per post, looping fixes back to the designer until every post passes, and Phase E scaffolds and designs the Saturday repeat. Each theme lands in its own publish-date directory. Run Friday evening to Sunday. Use for "generate next week's posts", "weekly batch", "下周的全部帖子", "all seven themes", "rednote + IG". Stops at drafts ready for review — never syncs, schedules or publishes. The P×S code-library batch is /sg-today-weekly-batch-fixed.
 model: claude-opus-5-5
 effort: medium
 ---
 
 # SG Today — Weekly batch (direct design)
+
+## ⏸ Instagram is paused (owner, 2026-11-28)
+
+Only **RedNote** (this skill) and **Facebook groups** (`/sg-today-fb-groups`) are
+generated. Until the owner says Instagram is back, every step below runs for
+RedNote alone:
+
+- Step 0 / Phase A: `pnpm social:phase-a -- --dry-run --platform rednote`, then
+  `pnpm social:phase-a -- --platform rednote` — **7 jobs**, 7 target directories
+  (`{date}/rednote/{theme}/`, weekend-essentials on the Saturday).
+- Phase B: 7 `sg-today-slide-designer` agents, RedNote briefs only. No
+  `social:reel`, no `reel/`, no Instagram caption.
+- Phase D: lints per publish date as usual; one auditor per RedNote post.
+- **Phase E is skipped entirely** — the Saturday repeat is Instagram-only.
+- Report / next steps: `/sg-today-social-sync` for the RedNote dates,
+  `/sg-today-social-publish` per post, `/sg-today-fb-groups`. Never
+  `/sg-today-ig-schedule` (also paused).
+
+Where the text below says `instagram`, a reel, `social:reel`, 14 / 15 posts or
+the IG Saturday repeat, skip it. To resume: the owner says so → delete this
+section and the PAUSED notes in `/sg-today-instagram` and
+`/sg-today-ig-schedule`, and run the next batch without `--platform`.
 
 7 themes × 2 platforms = 14 `caption.md` + 7 RedNote carousels + 7 Instagram reels,
 plus the **Saturday repeat** of weekend-essentials (Phase E): 1 more `caption.md` and
@@ -43,7 +65,7 @@ backfills. The dry run prints it as a `repost` line.
 
 ## Step 0 — Plan
 
-1. `pnpm social:phase-a -- --dry-run` → anchor + dates (+ any skip / refusal).
+1. `pnpm social:phase-a -- --dry-run --platform rednote` → anchor + dates (+ any skip / refusal). (Drop `--platform` only when Instagram is back.)
 2. `--themes a,b` if the user named a subset (cadence order is kept; `weekend-guide`
    is not a batch theme — point to the single-theme skills).
 3. If any target `caption.md` exists, list them and ask: skip existing / overwrite /
@@ -54,7 +76,7 @@ backfills. The dry run prints it as a `repost` line.
 ## Phase A — Select (main thread, serial)
 
 ```bash
-cd apps/scraper && pnpm social:phase-a            # [--themes a,b] [--date <Sunday>] [--force]
+cd apps/scraper && pnpm social:phase-a -- --platform rednote   # Instagram paused; [--themes a,b] [--date <Sunday>] [--force]
 ```
 
 Fourteen jobs, strictly serial, so each placeholder `post.json` is on disk before the

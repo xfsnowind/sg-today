@@ -5,6 +5,8 @@ description: FIXED-TEMPLATE PIPELINE — kept for comparison; the default is /sg
 
 # SG Today — Weekly Four-Platform × Seven-Theme Batch
 
+> ⏸ **Instagram PAUSED (owner, 2026-11-28)** — run RedNote jobs only (`--platform rednote`); skip every Instagram step. See `/sg-today-weekly-batch`.
+
 One-shot wrapper that produces the entire weekly social cadence for **all four platforms × all seven themes** in a single invocation, following the strategy in `docs/marketing/strategy/overview.md` §2 Social Media Strategy.
 
 **Total output per run:** 6 themes × 4 platforms = **24 caption.md files** + 6 RN image sets + 6 IG image sets (FB and Threads reuse IG images at publish time).

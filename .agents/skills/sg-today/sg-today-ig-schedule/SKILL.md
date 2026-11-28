@@ -1,9 +1,19 @@
 ---
 name: sg-today-ig-schedule
-description: Confirm which already-reviewed Instagram reels are ready, build next week's publish timetable, and hand it to the Cloudflare `sgtoday-ig-publisher` worker so each reel auto-posts at its slot via the Instagram Graph API. Use this AFTER /sg-today-weekly-batch has generated the week's posts and you have watched the reels yourself — phrases like "schedule next week's IG posts", "queue the reels", "set up the publish timer", "排下周的 IG 发布", "push the schedule to Cloudflare", "auto-post the reels". Also use it to inspect or cancel an existing schedule ("what's queued?", "cancel Friday's post"). This skill only touches INSTAGRAM; RedNote goes through /sg-today-social-publish, while Facebook is posted by hand. It does NOT generate posts and does NOT re-render reels.
+description: PAUSED (owner, 2026-11-28) — Instagram is not being published; do NOT schedule, re-schedule or push any reel to the worker. Only read-only inspection (`pnpm ig:queue`) and cancelling are allowed while paused. When active it would: confirm which already-reviewed Instagram reels are ready, build next week's publish timetable, and hand it to the Cloudflare `sgtoday-ig-publisher` worker so each reel auto-posts at its slot via the Instagram Graph API. Use this AFTER /sg-today-weekly-batch has generated the week's posts and you have watched the reels yourself — phrases like "schedule next week's IG posts", "queue the reels", "set up the publish timer", "排下周的 IG 发布", "push the schedule to Cloudflare", "auto-post the reels". Also use it to inspect or cancel an existing schedule ("what's queued?", "cancel Friday's post"). This skill only touches INSTAGRAM; RedNote goes through /sg-today-social-publish, while Facebook is posted by hand. It does NOT generate posts and does NOT re-render reels.
 ---
 
 # SG Today — Instagram publish scheduling
+
+## ⏸ PAUSED (owner, 2026-11-28)
+
+Instagram is paused: the weekly batch no longer makes reels, and nothing is
+scheduled. If asked to schedule, queue or re-time a reel, **decline** and say
+Instagram is paused — do not call `/schedule` or push to the worker. Allowed
+while paused: `pnpm ig:queue` (read-only) and `/cancel` of anything still
+queued. At the pause the worker held 47 posts, all published, no alarm armed.
+To resume: the owner says so → delete this section (and the matching notes in
+`/sg-today-weekly-batch` and `/sg-today-instagram`).
 
 Hands a reviewed week of reels to the `sgtoday-ig-publisher` Cloudflare Worker,
 which posts each one at its slot through the Instagram Graph API.

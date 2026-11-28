@@ -5,6 +5,8 @@ description: FIXED-TEMPLATE PIPELINE — kept for comparison; the default is /sg
 
 # SG Today — Instagram / Facebook Reel Generator
 
+> ⏸ **PAUSED (owner, 2026-11-28)** — Instagram is not generated. Decline; see `/sg-today-instagram`.
+
 Produces a ready-to-publish **vertical Reel for Instagram and Facebook**: a set of bespoke **1080×1920 (9:16)** slides — one slide per selected event, plus a leading cover — composed into `reel-{date}.mp4` carrying a royalty-free audio bed, and an English caption with hashtags.
 
 **Instagram + Facebook go reel-first (1080×1920). This skill no longer produces a 4:5 carousel.** RedNote keeps its own carousel format (see `sg-today-rednote-fixed`); FB reuses this skill's 1080×1920 slide set + reel at publish time.
