@@ -244,6 +244,43 @@ describe("dropNonMusicShows", () => {
     ]);
   });
 
+  // 2026-11-29 batch: Meetup's "SGLightTheSparks social event: Double the
+  // Prizes + BTS Concert Perk" (icebreaker games at a food hall, tagged music)
+  // reached rednote/live-music. The title says it is a social event.
+  it("drops a genre-less social event, speed dating or networking night by its title", async () => {
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        {
+          title: "SGLightTheSparks social event: Double the Prizes + BTS Concert Perk",
+          source: "meetup",
+          source_url: "https://www.meetup.com/sg-light-the-sparks/events/316959103/",
+        },
+        {
+          title: "Speed Dating Night @ Bugis",
+          source: "meetup",
+          source_url: "https://www.meetup.com/x/events/1/",
+        },
+        {
+          title: "Tech Networking Night",
+          source: "meetup",
+          source_url: "https://www.meetup.com/x/events/2/",
+        },
+        {
+          title: "Social Distortion Live in Singapore",
+          source: "meetup",
+          source_url: "https://www.meetup.com/x/events/3/",
+        },
+      ],
+      async () => null,
+    );
+    expect(kept.map((e) => e.title)).toEqual(["Social Distortion Live in Singapore"]);
+    expect(dropped.map((d) => d.genre)).toEqual([
+      "not a performance (title)",
+      "not a performance (title)",
+      "not a performance (title)",
+    ]);
+  });
+
   // Same batch: SISTIC's "Morgan Jay: The Goofy Guy Tour" was dropped as
   // Comedy, but Esplanade's "Morgan Jay: Goofy Guy Tour" (no genre, no
   // description) reached the post. The same act is the same verdict.

@@ -68,6 +68,14 @@ const NOT_PERFORMANCE_TITLE =
   /\b(?:vibe[- ]?cod(?:ers?|ing)|coders?|coding|hackathon|fan swap|swap (?:zone|meet))\b/i;
 
 /**
+ * A genre-less social mixer (Meetup's "SGLightTheSparks social event: Double
+ * the Prizes + BTS Concert Perk", icebreaker games at a food hall tagged music,
+ * 2026-11-29 batch). Whole phrases, so a band named "Social Distortion" stays.
+ */
+const SOCIAL_EVENT_TITLE =
+  /\bsocial (?:event|night|mixer|gathering)s?\b|\bspeed[- ]dating\b|\bnetworking (?:night|event|session)s?\b/i;
+
+/**
  * The act a listing names: the title before its first ":" / " - " / "|",
  * letters and digits only. Too short a key is no evidence of the same act.
  */
@@ -115,7 +123,7 @@ export async function dropNonMusicShows<
         BABY_PROGRAMME_DESCRIPTION.test(e.description ?? "")
       )
         out.dropped.push({ title: e.title, genre: "baby programme" });
-      else if (NOT_PERFORMANCE_TITLE.test(e.title))
+      else if (NOT_PERFORMANCE_TITLE.test(e.title) || SOCIAL_EVENT_TITLE.test(e.title))
         out.dropped.push({ title: e.title, genre: "not a performance (title)" });
       else out.kept.push(e);
       continue;
