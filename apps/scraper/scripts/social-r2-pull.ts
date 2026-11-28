@@ -7,6 +7,7 @@
  *   pnpm social:r2-pull -- --date 2026-05-18
  *   pnpm social:r2-pull -- --date 2026-05-18 --platform rednote --theme family
  *   pnpm social:r2-pull -- --date 2026-05-18 --force   # overwrite local files
+ *   pnpm social:r2-pull -- --date 2026-11-23 --platform fb-groups   # fb-groups/{monday}/
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -17,7 +18,9 @@ import {
   SOCIAL_ROOT,
   createR2Client,
   formatBytes,
+  isLocalOnly,
   keyToLocalPath,
+  scopePrefix,
 } from "./social-r2-shared.js";
 
 export interface PullOpts {
@@ -39,16 +42,12 @@ export interface PullResult {
 }
 
 export async function pullFromR2(opts: PullOpts): Promise<PullResult> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.date)) {
-    throw new Error(`Invalid --date: expected YYYY-MM-DD, got "${opts.date}"`);
-  }
-
+  const prefix = scopePrefix(opts);
   const rootDir = opts.rootDir ?? SOCIAL_ROOT;
   const bucket = opts.bucket ?? R2_BUCKET;
   const log = opts.logger ?? ((m) => console.log(m));
   const client = opts.client ?? createR2Client();
 
-  const prefix = buildPrefix(opts);
   const keys = await listAllKeys(client, bucket, prefix);
 
   if (keys.length === 0) {
@@ -64,6 +63,11 @@ export async function pullFromR2(opts: PullOpts): Promise<PullResult> {
   let bytes = 0;
 
   for (const key of keys) {
+    if (isLocalOnly(key)) {
+      skipped += 1;
+      log(`  SKIP ${key} (FB publisher state: never pulled, even with --force)`);
+      continue;
+    }
     const localPath = keyToLocalPath(rootDir, key);
     if (!opts.force && (await exists(localPath))) {
       skipped += 1;
@@ -86,13 +90,6 @@ export async function pullFromR2(opts: PullOpts): Promise<PullResult> {
     `[r2-pull] done: ${downloaded} downloaded (${formatBytes(bytes)}), ${skipped} skipped${errors.length ? `, ${errors.length} failed` : ""}`,
   );
   return { downloaded, skipped, bytes, errors };
-}
-
-function buildPrefix(opts: PullOpts): string {
-  const parts = [opts.date];
-  if (opts.platform) parts.push(opts.platform);
-  if (opts.platform && opts.theme) parts.push(opts.theme);
-  return `${parts.join("/")}/`;
 }
 
 async function listAllKeys(client: S3Client, bucket: string, prefix: string): Promise<string[]> {

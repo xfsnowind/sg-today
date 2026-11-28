@@ -153,4 +153,29 @@ describe("pushToR2", () => {
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].error).toMatch(/network blip/);
   });
+
+  it("pushes fb-groups/{monday}/ for --platform fb-groups, without the publisher state", async () => {
+    await seed("fb-groups/2026-11-23/card-2-kids.png");
+    await seed("fb-groups/2026-11-23/photo-2-1.jpg");
+    await seed("fb-groups/2026-11-23/_schedule.json");
+    await seed("fb-groups/2026-11-23/_published.json");
+
+    const client = makeClient();
+    const result = await pushToR2({
+      date: "2026-11-23",
+      platform: "fb-groups",
+      rootDir: tmpRoot,
+      bucket: "test-bucket",
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      client: client as any,
+      logger: () => {},
+    });
+
+    const keys = client.send.mock.calls.map((c) => (c[0] as PutObjectCommand).input.Key).sort();
+    expect(keys).toEqual([
+      "fb-groups/2026-11-23/card-2-kids.png",
+      "fb-groups/2026-11-23/photo-2-1.jpg",
+    ]);
+    expect(result.uploaded).toBe(2);
+  });
 });

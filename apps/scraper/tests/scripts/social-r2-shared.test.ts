@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   contentTypeForKey,
   createR2Client,
+  isLocalOnly,
   keyToLocalPath,
+  scopePrefix,
   toR2Key,
   walkSocialAssets,
 } from "../../scripts/social-r2-shared.js";
@@ -117,6 +119,91 @@ describe("walkSocialAssets", () => {
     const [asset] = await walkSocialAssets(tmpRoot, { date: "2026-05-18" });
 
     expect(asset.size).toBe(6);
+  });
+});
+
+// The FB group posts live at fb-groups/{monday}/ — the inverse of the dated
+// {date}/{platform}/{theme}/ layout — so `--platform fb-groups` maps to that
+// tree, and the R2 key keeps the same relative path.
+describe("walkSocialAssets — fb-groups", () => {
+  const week = "fb-groups/2026-11-23";
+
+  it("walks fb-groups/{monday}/ for --platform fb-groups: cards, photos, their JSON and the pool", async () => {
+    await touch(`${week}/card-2-kids.png`);
+    await touch(`${week}/photo-2-1.jpg`);
+    await touch(`${week}/cards.json`);
+    await touch(`${week}/photos.json`);
+    await touch(`${week}/_pool.json`);
+    await touch(`${week}/_pool.txt`);
+    await touch(`${week}/2-sg-childrens-activities.md`); // in git
+    await touch(`${week}/README.md`); // in git
+    await touch("2026-11-23/rednote/week-preview/cover.jpg"); // the dated tree
+
+    const assets = await walkSocialAssets(tmpRoot, { date: "2026-11-23", platform: "fb-groups" });
+    const byKey = Object.fromEntries(assets.map((a) => [a.key, a.contentType]));
+
+    expect(Object.keys(byKey)).toEqual([
+      `${week}/_pool.json`,
+      `${week}/_pool.txt`,
+      `${week}/card-2-kids.png`,
+      `${week}/cards.json`,
+      `${week}/photo-2-1.jpg`,
+      `${week}/photos.json`,
+    ]);
+    // _pool.txt is what /sg-today-fb-groups reads to pick each group's events.
+    expect(byKey[`${week}/_pool.txt`]).toBe("text/plain; charset=utf-8");
+  });
+
+  // social-fb-publish --due arms every fb-groups/*/_schedule.json it finds, so
+  // a pulled copy would arm a week without the owner's go-ahead; and an older
+  // _published.json pulled with --force would make posts that already went up
+  // look due again. Both belong to the one Mac that publishes.
+  it("never includes the publisher's _schedule.json / _published.json", async () => {
+    await touch(`${week}/card-2-kids.png`);
+    await touch(`${week}/_schedule.json`);
+    await touch(`${week}/_published.json`);
+
+    const assets = await walkSocialAssets(tmpRoot, { date: "2026-11-23", platform: "fb-groups" });
+
+    expect(assets.map((a) => a.key)).toEqual([`${week}/card-2-kids.png`]);
+  });
+
+  it("leaves fb-groups out of a whole-day walk of the same Monday", async () => {
+    await touch("2026-11-23/rednote/week-preview/cover.jpg");
+    await touch(`${week}/card-2-kids.png`);
+
+    const assets = await walkSocialAssets(tmpRoot, { date: "2026-11-23" });
+
+    expect(assets.map((a) => a.key)).toEqual(["2026-11-23/rednote/week-preview/cover.jpg"]);
+  });
+
+  it("rejects --theme with fb-groups (a week has no themes)", async () => {
+    await expect(
+      walkSocialAssets(tmpRoot, { date: "2026-11-23", platform: "fb-groups", theme: "family" }),
+    ).rejects.toThrow(/--theme.*fb-groups/);
+  });
+});
+
+describe("scopePrefix", () => {
+  it("mirrors the dated layout, and fb-groups/{monday}/ for fb-groups", () => {
+    expect(scopePrefix({ date: "2026-05-18" })).toBe("2026-05-18/");
+    expect(scopePrefix({ date: "2026-05-18", platform: "rednote" })).toBe("2026-05-18/rednote/");
+    expect(scopePrefix({ date: "2026-05-18", platform: "rednote", theme: "family" })).toBe(
+      "2026-05-18/rednote/family/",
+    );
+    expect(scopePrefix({ date: "2026-11-23", platform: "fb-groups" })).toBe(
+      "fb-groups/2026-11-23/",
+    );
+  });
+});
+
+describe("isLocalOnly", () => {
+  it("marks only the FB publisher's state files", () => {
+    expect(isLocalOnly("fb-groups/2026-11-23/_schedule.json")).toBe(true);
+    expect(isLocalOnly("fb-groups/2026-11-23/_published.json")).toBe(true);
+    expect(isLocalOnly("fb-groups/2026-11-23/_pool.json")).toBe(false);
+    expect(isLocalOnly("fb-groups/2026-11-23/cards.json")).toBe(false);
+    expect(isLocalOnly("2026-11-23/rednote/family/_render.json")).toBe(false);
   });
 });
 

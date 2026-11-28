@@ -271,5 +271,7 @@ the rules' date goes in the entry's comment.
 Arm or publish without the owner's go-ahead; post anything not armed; retry a
 failed publish by itself; join groups (that is
 `/sg-today-fb-group-scout`); write a Page post; reuse the
-Instagram reel; push to R2 (cards are rebuilt from `cards.json`); call
+Instagram reel; push to R2 itself (that is `/sg-today-social-sync`,
+`social:r2-push -- --date {monday} --platform fb-groups`, which backs up the
+cards, photos and pool but never `_schedule.json` / `_published.json`); call
 `pnpm generate:social`.

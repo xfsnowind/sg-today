@@ -1,6 +1,6 @@
 ---
 name: sg-today-social-sync
-description: Sync generated SG Today social-post assets (JPG/PNG slides & covers, reel-{date}.mp4, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket. Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish (RedNote) or /sg-today-ig-schedule (Instagram, automated); Facebook is posted by hand.
+description: Sync generated SG Today social-post assets (JPG/PNG slides & covers, reel-{date}.mp4, post.json) between the local `apps/scraper/output/social/{date}/` working tree and the Cloudflare R2 bucket — and the Facebook group posts' cards, event photos and pool under `output/social/fb-groups/{monday}/` (`--platform fb-groups`). Use whenever the user mentions "push to R2", "sync the images", "back up this week's posts", "pull last week's covers", "the images for 2026-05-NN aren't on my laptop", "publish prep — fetch the assets", "push the FB group cards", "back up the fb-groups week", or any phrasing meaning "get the generated images on/off R2". Caption.md stays in git as the reviewed source of truth; this skill only moves binary + metadata files. Wraps `pnpm social:r2-push` and `pnpm social:r2-pull` with sensible defaults so the user rarely has to think about flags. Does NOT generate posts — for that use /sg-today-rednote, /sg-today-instagram, etc. Does NOT publish to social platforms — for that use /sg-today-social-publish (RedNote), /sg-today-ig-schedule (Instagram, automated) or /sg-today-fb-groups (Facebook group posts, armed per week). Never syncs the FB publisher's `_schedule.json` / `_published.json`.
 ---
 
 # SG Today — Social Asset Sync (R2)
@@ -11,11 +11,14 @@ working tree and the Cloudflare R2 bucket named by `R2_BUCKET` in `.env`
 (code default `sgtoday-social`, `scripts/social-r2-shared.ts`). Hand-written
 `caption.md` stays in git; binary assets live in R2. The walk is recursive, so the IG **`reel/` subfolder**
 (`reel/00-cover.jpg`, `reel/01.jpg` …) is synced along with everything else.
+The Facebook group posts live in a second tree, `fb-groups/{monday}/`, which
+`--platform fb-groups` selects (see below).
 
 **Per-platform asset shapes** (what a whole-day push moves):
 - **rednote/{theme}/** — `cover.jpg`, `event-*.jpg`, `post.json` (1080×1440 carousel), plus the direct-design working files `selection.json`, `_facts.json`, `_render.json`, `_persist.json` and `raw/*.jpg`.
 - **instagram/{theme}/** — `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg`, `reel-{date}.mp4` (legacy runs: `reel.mp4`; the walk matches any `.mp4`), `post.json` (reel-first, 1080×1920). No top-level `cover.jpg`/`event-*.jpg`.
-- **facebook/{theme}/** — `caption.md` only (git-tracked; history since 2026-10-17, when Facebook became group posts in `fb-groups/{monday}/`, whose cards are rebuilt from the committed `cards.json` by `social:fb-cards`), so nothing here is pushed to R2. Older dates also carry **threads/{theme}/** captions (dropped 2026-10-01), same rule.
+- **facebook/{theme}/** — `caption.md` only (git-tracked; history since 2026-10-17, when Facebook became group posts in `fb-groups/{monday}/`), so nothing here is pushed to R2. Older dates also carry **threads/{theme}/** captions (dropped 2026-10-01), same rule.
+- **fb-groups/{monday}/** — NOT under a date: one folder per week, named by its Monday (written by `/sg-today-fb-groups`). Synced only with `--platform fb-groups --date {monday}`: `card-{n}-*.png` (the 1080×1350 list cards), `photo-{n}-{k}.jpg` (event photos from `social:fb-photos`), `cards.json` + `photos.json` (also in git), `_pool.json` + `_pool.txt` (the week's event pool — the picks were made from it, and a re-run of `social:fb-pool` later returns a different pool), and any `_dryrun-{n}.png` / `_failed-{n}.png` publisher screenshots. The post `*.md` files and `README.md` stay in git. The photos are the part that matters: the cards can be re-rendered from `cards.json`, but an organiser's page can change or drop the image `social:fb-photos` downloaded.
 
 ## Why this skill exists
 
@@ -69,13 +72,30 @@ direct-design `slides/*.html` and `base.css`. (MIME map lives in
 **Push never deletes.** A file removed locally stays on R2; see "Replacing a
 post".
 
+**`--platform fb-groups` switches trees.** It walks
+`apps/scraper/output/social/fb-groups/<monday>/` and uploads to
+`r2://<bucket>/fb-groups/<monday>/…` (same relative path as the key). `--date`
+is that week's Monday — the folder name, e.g. `2026-11-23` — and `--theme` is
+rejected (a week has no themes). A whole-day push of `--date 2026-11-23` does
+**not** include `fb-groups/2026-11-23/`; the two trees are always pushed
+separately.
+
+**The FB publisher's state never goes to R2** — `_schedule.json` and
+`_published.json` are skipped by push, and by pull even with `--force`. They
+belong to the one Mac whose launchd job publishes: `social:fb-publish -- --due`
+arms every week `_schedule.json` it finds, so a pulled copy would arm a week
+without the owner's go-ahead, and a `--force` pull of an older `_published.json`
+would make posts that already went up look due again (a double post in a public
+group). `.fb-publish-alerts.json` and `.fb-publish.lock` sit at the
+`fb-groups/` root, outside any week, and are never walked either.
+
 **Flags:**
 
 | Flag                | Effect                                                                                                                                                              |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--date YYYY-MM-DD` | Required. Scopes the run to one day.                                                                                                                                |
-| `--platform <name>` | Optional. Narrows to one platform (e.g. `rednote`).                                                                                                                 |
-| `--theme <name>`    | Optional. Narrows further to one theme within that platform (`family`, `weekend-guide`, etc.). Requires `--platform` to be meaningful.                              |
+| `--platform <name>` | Optional. Narrows to one platform (e.g. `rednote`). `fb-groups` instead selects the `fb-groups/<date>/` week tree, with `--date` = that week's Monday.              |
+| `--theme <name>`    | Optional. Narrows further to one theme within that platform (`family`, `weekend-guide`, etc.). Requires `--platform` to be meaningful. Rejected with `fb-groups`.   |
 | `--dry-run`         | Lists what would upload, sizes, total. No network calls. Use this when the user wants confirmation before a big push, or when investigating why files seem missing. |
 
 ### Pull (R2 → local)
@@ -92,7 +112,7 @@ mirroring local path. Creates parent directories as needed.
 | Flag                    | Effect                                                                                                                                                                                        |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--date YYYY-MM-DD`     | Required.                                                                                                                                                                                     |
-| `--platform`, `--theme` | Same scoping semantics as push.                                                                                                                                                               |
+| `--platform`, `--theme` | Same scoping semantics as push, including `--platform fb-groups` → `r2://<bucket>/fb-groups/<monday>/`.                                                                                     |
 | `--force`               | **Without it**, files that already exist locally are SKIPPED (preserves any local edits). **With it**, R2 overwrites local. Default to no-force unless the user explicitly asks to overwrite. |
 
 The reason for the safe-by-default skip: a common flow is "pull last week to
@@ -149,6 +169,31 @@ pnpm --filter @sg-today/scraper social:r2-push -- --date 2026-05-22 --dry-run
 
 Prints the asset list + total bytes; does not upload.
 
+### Flow 5 — Facebook group week
+
+After `/sg-today-fb-groups` has rendered the cards (`social:fb-cards`) and
+downloaded the photos (`social:fb-photos`), back the week up:
+
+```bash
+pnpm --filter @sg-today/scraper social:r2-push -- --date 2026-11-23 --platform fb-groups
+```
+
+`--date` is the folder name under `fb-groups/` (the week's Monday). To back up
+every week at once, run it once per folder in `ls apps/scraper/output/social/fb-groups/`.
+On another machine, pull the week before re-running `social:fb-lint` or
+publishing from there:
+
+```bash
+pnpm --filter @sg-today/scraper social:r2-pull -- --date 2026-11-23 --platform fb-groups
+```
+
+The pulled week is **not armed** on that machine (no `_schedule.json`). Arming
+stays a separate `social:fb-publish -- --arm` with the owner's go-ahead
+(`/sg-today-fb-groups`).
+
+A push of the weekly batch does not cover this: the batch's dated folders
+(`{sunday}/` … `{saturday}/`) and `fb-groups/{monday}/` are separate pushes.
+
 ## Environment
 
 The push/pull scripts require four env vars in `.env` at the project root:
@@ -184,7 +229,9 @@ Because push only uploads, a post that LOST a file leaves an orphan on R2 —
 e.g. the 2026-10-02 RN post went from 17 events to 16, and the old 17th slide
 would stay on R2 and come back on the next pull. To replace a post:
 
-1. Delete the `{date}/{platform}/{theme}/` prefix on R2 first.
+1. Delete the `{date}/{platform}/{theme}/` prefix on R2 first (for an FB group
+   week, `fb-groups/{monday}/` — e.g. after `social:fb-photos` re-downloaded a
+   post's photos with fewer files).
 2. Then push that scope as normal.
 
 There is no committed delete tool. Write a one-off script (scratchpad, not the
@@ -227,6 +274,12 @@ JSON files live in R2 — including the whole IG `reel/` subfolder and the
 composed `reel-{date}.mp4`. If a contributor has these in their working tree,
 `git status` will not flag them — they stay on disk and sync via this skill.
 
+**FB group weeks** (`fb-groups/{monday}/`): the post `*.md`, `README.md`,
+`cards.json` and `photos.json` are in git; cards, photos and the `_pool.*` files
+are in R2; `_schedule.json`, `_published.json` (and the root-level
+`.fb-publish-alerts.json`, `.fb-publish.lock`) are local only, on the
+publishing Mac — a wiped disk loses them, and the week must be re-armed by hand.
+
 **`slides/*.html` and `base.css` are in neither.** They are gitignored and not
 pushed, so they exist only on the machine that rendered the post. A re-render
 on another machine starts from the designer, not from these files.
@@ -238,4 +291,5 @@ on another machine starts from the designer, not from these files.
 | `/sg-today-rednote`, `/sg-today-instagram` | Upstream — produce the assets this skill syncs. Common pattern: run them, then this skill to push.      |
 | `/sg-today-weekly-batch`                   | Upstream — produces a whole week's assets but does NOT sync; push afterwards with this skill.           |
 | `/sg-today-social-publish`                 | Downstream — reads the local file tree. If the tree is empty, pull first via this skill.                |
+| `/sg-today-fb-groups`                      | Upstream — writes `fb-groups/{monday}/`; push it with `--platform fb-groups --date {monday}`.           |
 | `/sg-today-precommit-checks`               | Adjacent — does not interact, but a typical pre-publish sequence is: pull → precommit-checks → publish. |

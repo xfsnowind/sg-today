@@ -82,6 +82,7 @@ apps/scraper/tmp/
 # are large/regeneratable and live in Cloudflare R2 (bucket: sgtoday-social).
 # Sync with: pnpm --filter @sg-today/scraper social:r2-push -- --date <YYYY-MM-DD>
 #            pnpm --filter @sg-today/scraper social:r2-pull -- --date <YYYY-MM-DD>
+# FB group weeks:  … social:r2-push -- --date <monday> --platform fb-groups
 # Directories themselves stay tracked because git follows the captions.
 apps/scraper/output/social/**/*
 !apps/scraper/output/social/**/

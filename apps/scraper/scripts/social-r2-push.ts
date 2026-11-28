@@ -8,6 +8,7 @@
  *   pnpm social:r2-push -- --date 2026-05-18 --platform rednote
  *   pnpm social:r2-push -- --date 2026-05-18 --platform rednote --theme family
  *   pnpm social:r2-push -- --date 2026-05-18 --dry-run
+ *   pnpm social:r2-push -- --date 2026-11-23 --platform fb-groups   # fb-groups/{monday}/
  */
 import { promises as fs } from "node:fs";
 import type { S3Client } from "@aws-sdk/client-s3";

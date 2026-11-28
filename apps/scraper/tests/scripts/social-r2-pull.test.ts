@@ -212,3 +212,77 @@ describe("pullFromR2", () => {
     ).rejects.toThrow(/YYYY-MM-DD/);
   });
 });
+
+describe("pullFromR2 — fb-groups", () => {
+  it("lists fb-groups/{monday}/ and writes each object to the same relative path", async () => {
+    const client = makeClient([
+      {
+        list: {
+          Contents: [
+            { Key: "fb-groups/2026-11-23/card-2-kids.png" },
+            { Key: "fb-groups/2026-11-23/photo-2-1.jpg" },
+          ],
+        },
+      },
+      { body: bodyStream("CARD") },
+      { body: bodyStream("PHOTO") },
+    ]);
+
+    const result = await pullFromR2({
+      date: "2026-11-23",
+      platform: "fb-groups",
+      rootDir: tmpRoot,
+      bucket: "test-bucket",
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      client: client as any,
+      logger: () => {},
+    });
+
+    const list = client.send.mock.calls[0][0] as ListObjectsV2Command;
+    expect(list.input.Prefix).toBe("fb-groups/2026-11-23/");
+    expect(result.downloaded).toBe(2);
+    expect(
+      await fs.readFile(path.join(tmpRoot, "fb-groups/2026-11-23/card-2-kids.png"), "utf8"),
+    ).toBe("CARD");
+  });
+
+  // A pulled _schedule.json arms the week on whatever Mac runs the --due job,
+  // without the owner's go-ahead; a --force pull of an older _published.json
+  // makes posts that already went up look due again. Push never sends them,
+  // and pull never writes them even if they reached R2 some other way.
+  it("never writes the publisher's _schedule.json / _published.json, even with --force", async () => {
+    const client = makeClient([
+      {
+        list: {
+          Contents: [
+            { Key: "fb-groups/2026-11-23/_published.json" },
+            { Key: "fb-groups/2026-11-23/_schedule.json" },
+            { Key: "fb-groups/2026-11-23/card-2-kids.png" },
+          ],
+        },
+      },
+      { body: bodyStream("CARD") },
+    ]);
+
+    const result = await pullFromR2({
+      date: "2026-11-23",
+      platform: "fb-groups",
+      force: true,
+      rootDir: tmpRoot,
+      bucket: "test-bucket",
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      client: client as any,
+      logger: () => {},
+    });
+
+    expect(result.downloaded).toBe(1);
+    expect(result.skipped).toBe(2);
+    expect(client.send).toHaveBeenCalledTimes(2); // one list, one GET
+    await expect(
+      fs.stat(path.join(tmpRoot, "fb-groups/2026-11-23/_schedule.json")),
+    ).rejects.toThrow();
+    await expect(
+      fs.stat(path.join(tmpRoot, "fb-groups/2026-11-23/_published.json")),
+    ).rejects.toThrow();
+  });
+});
