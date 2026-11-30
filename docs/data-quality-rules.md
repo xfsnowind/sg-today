@@ -51,7 +51,7 @@ These rules must be validated after every scraper change or feature update.
 | SISTIC | 1st: `event_date` from detail API, 2nd: `event_date_notes` | ~100 of 313 have time |
 | NLB | `eventDate.startDateTime` | Always |
 | Eventbrite | `start_date` + `start_time` | Always |
-| Meetup | `dateTime` from gql2 (ISO) | Always |
+| Meetup | `dateTime` from gql-ext (ISO, host offset) | Always |
 | NParks | `event-card-particular` after `<br/>` | Always |
 | OnePA | `sessionTime` (e.g. "2:30 PM - 3:45 PM") | Usually |
 | GBTB | `info` HTML `gbb-hours` span | Always (opening hours) |

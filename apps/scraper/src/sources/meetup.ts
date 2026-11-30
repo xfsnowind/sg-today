@@ -11,7 +11,13 @@ import { SGTODAY_UA } from "../lib/fetch.js";
 import { truncateWellFormed } from "../lib/well-formed-text.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
-const GQL_ENDPOINT = "https://www.meetup.com/gql2";
+// www.meetup.com/gql2 answers every anonymous POST with a Fastly 403 (empty
+// body) since 2026-11-28 — reproduced from a residential IP too, so it is not a
+// CI egress block. api.meetup.com/gql-ext serves the same `recommendedEvents`
+// query anonymously, with the same numeric event ids (so `source_id` carries
+// over and no rows are orphaned). Its schema differs: Event.going does not
+// exist (use `rsvps`), and requesting it fails validation for the whole query.
+const GQL_ENDPOINT = "https://api.meetup.com/gql-ext";
 const MAX_PAGES = 5;
 const PAGE_SIZE = 20;
 
@@ -43,7 +49,7 @@ const RECOMMENDED_EVENTS_QUERY = `
           endTime
           eventUrl
           eventType
-          going { totalCount }
+          rsvps { totalCount }
           group { name urlname }
           venue { name address city country }
           feeSettings { amount currency }
@@ -70,11 +76,11 @@ export interface MeetupEventNode {
   endTime?: string | null;
   eventUrl: string;
   eventType?: string | null;
-  going?: { totalCount: number } | null;
+  rsvps?: { totalCount: number } | null;
   group?: { name: string; urlname: string } | null;
   venue?: { name?: string; address?: string; city?: string; country?: string } | null;
   feeSettings?: { amount?: number | null; currency?: string | null } | null;
-  // imageUrl field removed - not in gql2 schema
+  // imageUrl field removed - not in the GraphQL schema
   featuredEventPhoto?: { id: string; baseUrl: string } | null;
 }
 
@@ -106,23 +112,23 @@ async function fetchPage(
     body,
   });
 
-  if (!res.ok) throw new Error(`Meetup gql2 fetch error: ${res.status}`);
+  if (!res.ok) throw new Error(`Meetup gql-ext fetch error: ${res.status}`);
 
   const json: GqlResponse = await res.json();
 
   if (json.errors?.length) {
-    throw new Error(`Meetup gql2 errors: ${json.errors.map((e) => e.message).join(", ")}`);
+    throw new Error(`Meetup gql-ext errors: ${json.errors.map((e) => e.message).join(", ")}`);
   }
 
   const payload = json.data?.recommendedEvents;
-  if (!payload) throw new Error("Meetup gql2: missing recommendedEvents in response");
+  if (!payload) throw new Error("Meetup gql-ext: missing recommendedEvents in response");
 
   const nodes = payload.edges.map((edge) => edge.node);
   return { nodes, pageInfo: payload.pageInfo };
 }
 
 export function buildImageUrl(node: MeetupEventNode): string | null {
-  // imageUrl field not available in gql2 schema, use featuredEventPhoto only
+  // imageUrl field not available in the GraphQL schema, use featuredEventPhoto only
   const photo = node.featuredEventPhoto;
   if (!photo?.baseUrl || !photo?.id) return null;
   return `${photo.baseUrl.replace(/\/$/, "")}/${photo.id}/676x380.webp`;
@@ -195,9 +201,11 @@ function isOnlineEvent(node: MeetupEventNode): boolean {
  * start_time / end_time from the schema.org Event JSON-LD when the JSON-LD
  * carries a different timezone offset than the GraphQL value.
  *
- * Why: the gql2 `recommendedEvents` feed always stamps `dateTime` with
+ * Why: the old gql2 `recommendedEvents` feed always stamped `dateTime` with
  * +08:00 (the caller's filter timezone) regardless of where the host
- * actually is. For non-SG online events (Bangkok +07:00, India +05:30,
+ * actually was. gql-ext (since 2026-11-30) was measured carrying the host's
+ * real offset (+07:00 / +05:30 / +10:00 on 9 of 97 events), so this is now a
+ * backstop — it only rewrites when JSON-LD disagrees by > 30 min. For non-SG online events (Bangkok +07:00, India +05:30,
  * etc.) this produces a UTC value that's off by `8 - actualOffset` hours.
  * The detail page's JSON-LD includes the host's true offset, so we trust
  * that as the source of truth.
@@ -283,7 +291,7 @@ export async function scrapeMeetup(): Promise<{
   updated: number;
 }> {
   const rawNodes = await fetchAllEvents();
-  console.log(`[meetup] Found ${rawNodes.length} events from gql2 API`);
+  console.log(`[meetup] Found ${rawNodes.length} events from gql-ext API`);
 
   const allEvents: ScraperEvent[] = rawNodes.map(normalizeEvent);
 

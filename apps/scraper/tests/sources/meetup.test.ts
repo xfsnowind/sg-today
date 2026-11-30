@@ -61,7 +61,7 @@ function makeMeetupNode(overrides: Record<string, unknown> = {}) {
     endTime: "2026-04-20T21:00:00+08:00",
     eventUrl: "https://www.meetup.com/sg-tech/events/evt-001/",
     eventType: "PHYSICAL",
-    going: { totalCount: 42 },
+    rsvps: { totalCount: 42 },
     group: { name: "SG Tech", urlname: "sg-tech" },
     venue: { name: "Hub Singapore", address: "21 Tampines Ave", city: "Singapore", country: "SG" },
     feeSettings: null,
@@ -172,7 +172,7 @@ describe("scrapeMeetup", () => {
       status: 500,
     });
 
-    await expect(scrapeMeetup()).rejects.toThrow("Meetup gql2 fetch error: 500");
+    await expect(scrapeMeetup()).rejects.toThrow("Meetup gql-ext fetch error: 500");
   });
 
   it("throws on GraphQL errors", async () => {
@@ -185,7 +185,7 @@ describe("scrapeMeetup", () => {
       json: () => Promise.resolve(errorResponse),
     });
 
-    await expect(scrapeMeetup()).rejects.toThrow("Meetup gql2 errors: Rate limit exceeded");
+    await expect(scrapeMeetup()).rejects.toThrow("Meetup gql-ext errors: Rate limit exceeded");
   });
 
   it("throws when recommendedEvents is missing", async () => {
@@ -197,7 +197,7 @@ describe("scrapeMeetup", () => {
     });
 
     await expect(scrapeMeetup()).rejects.toThrow(
-      "Meetup gql2: missing recommendedEvents in response",
+      "Meetup gql-ext: missing recommendedEvents in response",
     );
   });
 
@@ -213,7 +213,10 @@ describe("scrapeMeetup", () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const [url, options] = mockFetch.mock.calls[0];
-    expect(url).toBe("https://www.meetup.com/gql2");
+    // www.meetup.com/gql2 began answering 403 (Fastly, empty body) to every
+    // anonymous POST on 2026-11-28 — locally as well as from CI, so not an IP
+    // block. api.meetup.com/gql-ext serves the same recommendedEvents query.
+    expect(url).toBe("https://api.meetup.com/gql-ext");
     expect(options.method).toBe("POST");
     expect(options.headers["Content-Type"]).toBe("application/json");
 
@@ -222,6 +225,21 @@ describe("scrapeMeetup", () => {
     expect(body.variables.filter.country).toBe("sg");
     expect(body.variables.first).toBe(20);
     expect(body.variables.after).toBeNull();
+  });
+
+  it("does not request fields the gql-ext schema rejects", async () => {
+    // gql-ext has no Event.going — requesting it fails VALIDATION for the whole
+    // query ("Field 'going' in type 'Event' is undefined"), i.e. zero events.
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(makeGqlResponse([])),
+    });
+
+    await scrapeMeetup();
+
+    const { query } = JSON.parse(mockFetch.mock.calls[0][1].body);
+    expect(query).not.toMatch(/\bgoing\b/);
+    expect(query).toMatch(/rsvps\s*\{\s*totalCount\s*\}/);
   });
 
   it("builds image URL correctly from featuredEventPhoto", async () => {

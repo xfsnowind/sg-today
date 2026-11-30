@@ -1429,7 +1429,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST) | None — API gives canonical fields | API `eventStartDate` | `eventCharges` numeric | none |
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
-| **meetup** | GraphQL | `meetup.com/gql2` (POST) — `recommendedEvents` | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql2 stamps `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
+| **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents` (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | Hydration JSON + paginated API | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` is only the FIRST 20 entries; the full feed is `api.lu.ma/discover/get-paginated-events?discover_place_api_id=<data.place.api_id>` paged by `next_cursor` (cap 20 × 50), unioned with SSR by `api_id`. API failure → `recordFetchFailure` + SSR fallback; an SSR-only result of ≥ 20 is a `truncated` structure warning (2026-10-20: 6 Nov events incl. `evt-0gEMw90NlEduVJI` were invisible behind the 20-entry page while every run said `success`) | `enrichFromDetailJsonLd` capped best-effort override (display-window guard); cap 30/run | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
 | **heritage-museum** *(disabled)* | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
 | **heritage-fest** *(disabled)* | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
@@ -1718,10 +1718,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 #### meetup
 
-- **gql2 GraphQL endpoint, NOT HTML.** `recommendedEvents` query
-  filtered by lat/lon/city/country to Singapore.
-- **Online-event timezone detection.** gql2 stamps `+08:00`
-  regardless of actual host timezone. `enrichOnlineEventTimezones`
+- **gql-ext GraphQL endpoint, NOT HTML.** `recommendedEvents` query
+  filtered by lat/lon/city/country to Singapore, POSTed to
+  `api.meetup.com/gql-ext`. The old `www.meetup.com/gql2` began
+  answering every anonymous POST with a Fastly 403 (empty body) on
+  2026-11-28 — reproduced from a residential IP too, so not a CI egress
+  block. Same query, same numeric event ids (`source_id` carries over);
+  the one schema difference is `Event.going` → `rsvps`, and an unknown
+  field fails validation for the WHOLE query, i.e. zero events.
+- **Online-event timezone detection.** gql2 stamped `+08:00`
+  regardless of actual host timezone; gql-ext was measured carrying the
+  host's real offset (9 of 97 events non-`+08:00` on 2026-11-30), so
+  the re-fetch is now a backstop. `enrichOnlineEventTimezones`
   re-fetches the detail page for events with `eventType ∈ {ONLINE,
   VIRTUAL}`, parses schema.org Event JSON-LD, and overrides
   `start_time` / `end_time` when JSON-LD differs by > 30 min
