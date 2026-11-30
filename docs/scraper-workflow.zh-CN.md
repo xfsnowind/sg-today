@@ -1512,11 +1512,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `retire:abandoned` 会把它配对到某个场次行（它的实时读取器
   `readSportsHubLiveListing` 会抓 detail 页，因此能看到拆分后的 id）。
   要在**第一次写入场次行的抓取之后**再跑 retire。
-- **多日期日历行是已知解析缺口。** dates panel 对
-  `28 & 29 Nov 2026`、`17, 19, 20 & 22 Dec 2026` 这类分组格式会报
-  `no date parsed from the calendar row`
-  （`lib/handlers/sportshub-dates-panel.ts`）。告警机制是正常工作的；
-  解析器尚未覆盖这些格式。
+- **日历行的行格式**（`lib/handlers/sportshub-dates-panel.ts`）。
+  已覆盖：日期列表（`28 & 29 Nov 2026`、`17, 19, 20 & 22 Dec 2026`）、
+  范围、前置星期、前置 `Label:`（`NCT 127: 18 Oct …`）、合并 `<p>`
+  与 `<br>` 分隔的多行、结尾的 `, 12pm to 7pm` 时间对，以及
+  2026-11-30 起的只有开始时间的 `, from 7pm`（结束时间留空；
+  The Kallang Waterfront 跨年）。**故意不覆盖**：`Now till 15 Dec 2026`
+  （Kallang Countdown Draws）——这是抽奖报名窗口，不是活动日期，
+  展开会凭空造出 16 天，所以它保持 `unrecognised` 告警，同栏另一行照常解析。
 
 #### mandai
 

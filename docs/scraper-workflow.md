@@ -1697,11 +1697,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   pairs it to a match row (its live reader, `readSportsHubLiveListing`,
   fetches detail pages so it sees the split ids). Run the retire AFTER
   the first scrape that wrote the match rows.
-- **Multi-date calendar rows are a known parse gap.** The dates panel
-  reports `no date parsed from the calendar row` for grouped shapes
-  like `28 & 29 Nov 2026` and `17, 19, 20 & 22 Dec 2026`
-  (`lib/handlers/sportshub-dates-panel.ts`). The warning mechanism is
-  working; the parser does not cover those formats yet.
+- **Calendar-row line shapes** (`lib/handlers/sportshub-dates-panel.ts`).
+  Covered: day lists (`28 & 29 Nov 2026`, `17, 19, 20 & 22 Dec 2026`),
+  ranges, leading weekdays, a leading `Label:` (`NCT 127: 18 Oct …`),
+  merged-`<p>` and `<br>`-separated lines, a trailing `, 12pm to 7pm`
+  pair and — since 2026-11-30 — a start-only `, from 7pm` (end left
+  null; The Kallang Waterfront NYE). Deliberately NOT covered:
+  `Now till 15 Dec 2026` (Kallang Countdown Draws) — it is a ballot
+  window, not event days, and expanding it would invent 16 dates, so it
+  stays an `unrecognised` warning while the other line still parses.
 
 #### mandai
 

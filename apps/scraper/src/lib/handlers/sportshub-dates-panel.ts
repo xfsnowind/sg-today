@@ -140,6 +140,17 @@ function parseDateLine(line: string): {
     start = parseClock(timeMatch[1]);
     end = parseClock(timeMatch[2]);
     body = labelled.slice(0, timeMatch.index).trim();
+  } else {
+    // Start-only ", from 7pm" (The Kallang Waterfront NYE, 2026-11-30): an
+    // opening time with no stated close, so the end stays null. Tried only
+    // when no "X to Y" pair matched, so a stated close always wins.
+    const fromMatch = labelled.match(
+      /,\s*from\s+(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)(?:\s+at\s+.+)?\s*$/i,
+    );
+    if (fromMatch) {
+      start = parseClock(fromMatch[1]);
+      body = labelled.slice(0, fromMatch.index).trim();
+    }
   }
 
   // Drop weekday decoration ("Thu, Sat, Sun, Tue, 17, 19…", "Sat & Sun, 7 & 8 Nov").

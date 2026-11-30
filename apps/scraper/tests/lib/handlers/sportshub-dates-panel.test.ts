@@ -221,3 +221,54 @@ describe("<br>-separated, labelled date lines (digest warning 2026-10-13)", () =
     expect(drainStructureWarnings()).toHaveLength(1);
   });
 });
+
+describe("start-only clock time ', from 7pm' (digest warning 2026-11-30)", () => {
+  // The Kallang Waterfront (NYE) states only an opening time: "31 Dec 2026,
+  // from 7pm". The time-suffix regex required a "X to Y" pair, so the suffix
+  // stayed glued to the date, no family matched, the panel returned null and
+  // the row fell back to dates[] with a 00:00 placeholder — midnight going
+  // INTO New Year's Eve instead of 7pm on it.
+  const html = () => fixture("detail-panel-from-time-2026-11-30.html");
+
+  it("reads the date and the opening time, leaving the end open", () => {
+    const r = extractKallangDatesPanel(html());
+    expect(r).not.toBeNull();
+    expect(r!.dates).toEqual(["2026-12-31"]);
+    expect(r!.startTime).toBe("19:00");
+    expect(r!.endTime).toBeNull();
+  });
+
+  it("reports nothing to the digest once the line parses", () => {
+    resetStructureWarnings();
+    extractKallangDatesPanel(html());
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("reads a minute-precise opening time with a spot after it", () => {
+    const one = `<div class="tkg-detail-card__group-info"><ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>Big Bang: 17 &amp; 18 Oct 2026, from 7:30pm at Atrium</p></span></li></ul></div>`;
+    const r = extractKallangDatesPanel(one);
+    expect(r!.dates).toEqual(["2026-10-17", "2026-10-18"]);
+    expect(r!.startTime).toBe("19:30");
+    expect(r!.endTime).toBeNull();
+  });
+
+  it("still prefers the full 'X to Y' pair when both are stated", () => {
+    const one = `<div class="tkg-detail-card__group-info"><ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>3 Oct 2026, 12pm to 7pm</p></span></li></ul></div>`;
+    const r = extractKallangDatesPanel(one);
+    expect(r!.startTime).toBe("12:00");
+    expect(r!.endTime).toBe("19:00");
+  });
+
+  it("does NOT read a registration window ('Now till 15 Dec 2026') as event days", () => {
+    // Kallang Countdown 2027 Draws, same day: the ballot closes 15 Dec, the
+    // event is 31 Dec. Expanding "now till" into daily dates would invent 16
+    // event days, so the line stays unrecognised and the digest keeps saying so.
+    resetStructureWarnings();
+    const draws = `<div class="tkg-detail-card__group-info"><ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>Fireworks Viewing Deck: Now till 15 Dec 2026</p><p>The Kallang Pass: 31 Dec 2026</p></span></li></ul></div>`;
+    const r = extractKallangDatesPanel(draws);
+    expect(r!.dates).toEqual(["2026-12-31"]);
+    const w = drainStructureWarnings();
+    expect(w).toHaveLength(1);
+    expect(w[0].detail).toContain("1 of 2 date line(s) unrecognised");
+  });
+});
