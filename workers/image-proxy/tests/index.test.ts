@@ -3,6 +3,7 @@ import worker, { handleRequest, pickResizer } from "../src/index";
 import { cfImageResizer } from "../src/resizers/cf-image";
 import { photonResizer } from "../src/resizers/photon";
 import { SRC, cfOf, deps, imageResponse, proxied, resizedResponse } from "./helpers";
+import { photon } from "./photon-mock";
 
 describe("image-proxy request guards", () => {
   it("answers CORS preflight without touching the network", async () => {
@@ -80,6 +81,78 @@ describe("image-proxy resize backend selection", () => {
   });
 });
 
+// The worker cannot tell which page an image is for — a cross-origin <img>
+// sends only `Referer: https://sgtoday.sg/` — so a page that wants the other
+// backend says so on the image URL: `r=cf-image` / `r=photon`. RESIZER stays
+// the default for every request without it (the concerts and exhibitions
+// pages opt in to cf-image; everything else stays on Photon).
+describe("image-proxy per-request backend override (r=)", () => {
+  const variant = { url: SRC, w: "256", q: "50", output: "jpeg" };
+
+  it("r=cf-image resizes through cf.image even when the default is Photon", async () => {
+    const { d, fetchMock, store } = deps(photonResizer, resizedResponse());
+    const res = await handleRequest(proxied({ ...variant, r: "cf-image" }), d);
+
+    expect(res.status).toBe(200);
+    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toMatchObject({ width: 256, quality: 50 });
+    expect(photon.resizeCalls).toEqual([]);
+    expect([...store.keys()][0]).toMatch(/&__v=cf1$/);
+  });
+
+  // cf-image keys on the NORMALISED job, so `r` must not leak into the key: an
+  // opted-in request shares its entry with the same variant served by a
+  // RESIZER=cf-image deploy, and r=cf-image vs r=CF-IMAGE never fan out.
+  it("keeps r out of the cf-image cache key", async () => {
+    const viaParam = deps(photonResizer, resizedResponse(), resizedResponse());
+    await handleRequest(proxied({ ...variant, r: "cf-image" }), viaParam.d);
+    await handleRequest(proxied({ ...variant, r: "CF-IMAGE" }), viaParam.d);
+    const viaEnv = deps(cfImageResizer, resizedResponse());
+    await handleRequest(proxied(variant), viaEnv.d);
+
+    expect([...viaParam.store.keys()]).toEqual([...viaEnv.store.keys()]);
+    expect([...viaParam.store.keys()][0]).not.toMatch(/[?&]r=/);
+    // The second spelling was a cache hit, not a second billed transformation.
+    expect(viaParam.fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("r=photon resizes in-Worker even when the default is cf-image", async () => {
+    const { d, fetchMock, store } = deps(cfImageResizer, imageResponse());
+    const res = await handleRequest(proxied({ ...variant, r: "photon" }), d);
+
+    expect(res.status).toBe(200);
+    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeUndefined();
+    expect(photon.encodeCalls).toEqual([["jpeg", 50]]);
+    expect([...store.keys()][0]).toMatch(/&__v=v3$/);
+  });
+
+  // An unknown value must not take image serving down, nor reach a backend
+  // the deploy did not choose: it gets the RESIZER default. `r` is public
+  // input, so an Object.prototype name must not resolve to a "resizer" either.
+  it.each(["", "cfimage", "images", "cf-image-v2", "constructor", "toString", "__proto__"])(
+    "r=%j falls back to the default",
+    async (r) => {
+      const { d, fetchMock, store } = deps(photonResizer, imageResponse());
+      const url = proxied({ ...variant, r }).url;
+      const res = await handleRequest(new Request(url), d);
+
+      expect(res.status).toBe(200);
+      expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeUndefined();
+      expect([...store.keys()]).toEqual([`${url}&__v=v3`]);
+    },
+  );
+
+  // Production's warmed Photon cache is keyed on the raw URL + `&__v=v3`; a
+  // request without `r` must keep landing on exactly that key.
+  it("leaves a request without r on the Photon default and its v3 raw-URL key", async () => {
+    const { d, fetchMock, store } = deps(photonResizer, imageResponse());
+    const url = proxied(variant).url;
+    await handleRequest(new Request(url), d);
+
+    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeUndefined();
+    expect([...store.keys()]).toEqual([`${url}&__v=v3`]);
+  });
+});
+
 describe("image-proxy default export wires the selected backend", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -101,6 +174,17 @@ describe("image-proxy default export wires the selected backend", () => {
     const res = await worker.fetch(proxied({ url: SRC, w: "256", q: "50", output: "jpeg" }), {
       RESIZER: "cf-image",
     });
+    expect(res.status).toBe(200);
+    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeDefined();
+    expect([...store.keys()][0]).toMatch(/&__v=cf1$/);
+  });
+
+  it("honours r=cf-image on top of the unset (Photon) RESIZER", async () => {
+    const { fetchMock, store } = stubRuntime(resizedResponse());
+    const res = await worker.fetch(
+      proxied({ url: SRC, w: "256", q: "50", output: "jpeg", r: "cf-image" }),
+      {},
+    );
     expect(res.status).toBe(200);
     expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeDefined();
     expect([...store.keys()][0]).toMatch(/&__v=cf1$/);

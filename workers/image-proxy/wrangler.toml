@@ -31,5 +31,10 @@ enabled = true
 #
 # An unknown value falls back to photon. `wrangler deploy --var RESIZER:<x>`
 # works for a one-off trial, but the next plain deploy resets it to this line.
+#
+# RESIZER is only the DEFAULT: a request carrying `r=cf-image` or `r=photon`
+# uses that backend instead (unknown `r` → this default), so a web page can
+# opt in through its image loader (apps/web/lib/image-loader.ts). A request
+# without `r` behaves exactly as before.
 [vars]
 RESIZER = "photon"

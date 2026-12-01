@@ -68,20 +68,35 @@ const RESIZERS: Record<Resizer["name"], Resizer> = {
   "cf-image": cfImageResizer,
 };
 
+function resizerNamed(raw: string): Resizer | undefined {
+  const name = raw.trim().toLowerCase();
+  return Object.hasOwn(RESIZERS, name) ? RESIZERS[name as Resizer["name"]] : undefined;
+}
+
 // Photon is the default because it needs no dashboard setup: cf.image is
 // silently ignored until Images → Transformations is enabled on the zone.
 export function pickResizer(env: Env): Resizer {
-  const raw = (env.RESIZER ?? "photon").trim().toLowerCase();
-  const picked = RESIZERS[raw as Resizer["name"]];
+  const picked = resizerNamed(env.RESIZER ?? "photon");
   if (picked) return picked;
   // A typo must not take image serving down.
   console.log("unknown RESIZER, falling back to photon:", env.RESIZER);
   return photonResizer;
 }
 
+// Per-request override: `r=cf-image` / `r=photon` on the image URL. The worker
+// cannot tell which page an image is for (a cross-origin <img> sends only
+// `Referer: https://sgtoday.sg/`), so a page that wants the other backend asks
+// for it on the URL its image loader builds. Absent or unknown → the RESIZER
+// default, so a request without `r` is unchanged.
+// Not logged: it is public input, and a junk value is harmless.
+function requestResizer(raw: string | null, fallback: Resizer): Resizer {
+  return (raw !== null && resizerNamed(raw)) || fallback;
+}
+
 export interface ProxyDeps {
   fetch: typeof fetch;
   cache: Pick<Cache, "match" | "put">;
+  // The default backend (RESIZER); a request's `r` param can override it.
   resizer: Resizer;
 }
 
@@ -144,29 +159,32 @@ export async function handleRequest(request: Request, deps: ProxyDeps): Promise<
   );
   const format = outputFormat(reqUrl.searchParams.get("output"));
 
+  const resizer = requestResizer(reqUrl.searchParams.get("r"), deps.resizer);
+
   const requested: ResizeJob = { src: parsed.toString(), width, quality, format };
-  const job = deps.resizer.normalize?.(requested) ?? requested;
+  const job = resizer.normalize?.(requested) ?? requested;
 
   // Bump a backend's cacheVersion whenever its resize/encode logic changes so
   // stale outputs stop serving from the 30-day edge cache. A normalising
-  // backend is keyed on the normalised job, so junk params cannot fan out
-  // into fresh misses; Photon keeps the raw-URL key its v3 cache was built on.
+  // backend is keyed on the normalised job, so junk params (`r` included)
+  // cannot fan out into fresh misses; Photon keeps the raw-URL key its v3
+  // cache was built on.
   const cacheKey = new Request(
-    deps.resizer.normalize
+    resizer.normalize
       ? `${reqUrl.origin}/?${new URLSearchParams({
           url: job.src,
           w: String(job.width),
           q: String(job.quality),
           output: job.format,
-          __v: deps.resizer.cacheVersion,
+          __v: resizer.cacheVersion,
         })}`
-      : `${request.url}&__v=${deps.resizer.cacheVersion}`,
+      : `${request.url}&__v=${resizer.cacheVersion}`,
     { method: "GET" },
   );
   const cached = await deps.cache.match(cacheKey);
   if (cached) return cached;
 
-  const result = await deps.resizer.resize(job, deps.fetch);
+  const result = await resizer.resize(job, deps.fetch);
   if (result.kind === "error") {
     return errorResponse(result.message, result.status);
   }
