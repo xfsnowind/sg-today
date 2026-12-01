@@ -53,6 +53,13 @@ describe("image-proxy ALLOWED_HOSTS", () => {
     ["mandai", "www.mandai.com"],
     ["visitsg", "www.visitsingapore.com"],
     ["luma", "images.lumacdn.com"],
+    // Organiser-supplied covers that bypass the source's own CDN. Both 403'd
+    // live on 2026-11-30 (worker logs: "blocked i.ibb.co" / "blocked
+    // images.unsplash.com", referer sgtoday.sg): libcal events whose
+    // organiser uploaded the artwork to ImgBB, and lu.ma events that picked
+    // an Unsplash photo as the cover.
+    ["nlb (libcal ImgBB uploads)", "i.ibb.co"],
+    ["luma (Unsplash covers)", "images.unsplash.com"],
   ];
 
   it.each(REQUIRED)("allows the %s image host (%s)", (_source, host) => {

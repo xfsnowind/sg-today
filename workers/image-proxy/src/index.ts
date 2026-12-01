@@ -41,6 +41,12 @@ const ALLOWED_HOSTS = new Set([
   "dtvrvhzaa8b2y.cloudfront.net",
   "images.lumacdn.com",
   "www.heritage.sg",
+  // Organiser-supplied covers hosted off the source's own CDN (2026-11-30):
+  // libcal (nlb) events uploaded to ImgBB, and lu.ma events using an Unsplash
+  // photo. Both are public image hosts, so this widens what the proxy will
+  // fetch to anything on them — still images only, still width/quality-capped.
+  "i.ibb.co",
+  "images.unsplash.com",
 ]);
 
 const MAX_WIDTH = 2048;
