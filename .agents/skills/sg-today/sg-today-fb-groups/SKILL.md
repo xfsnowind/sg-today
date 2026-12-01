@@ -266,7 +266,8 @@ pnpm social:fb-publish -- --arm     output/social/fb-groups/{monday}
 pnpm social:fb-publish -- --status
 ```
 
-`--arm` re-runs the lint and writes `_schedule.json`: each post's time is its
+`--arm` re-runs the lint, refuses a post that would go up inside its group's
+repost gap, and writes `_schedule.json`: each post's time is its
 `- Post on:` date at the group's post time plus a fixed 0–19-minute offset per
 group (`src/social/fb-schedule.ts`). The post time is the slot's start moved
 into `MAC_HOURS`, 10am–6pm SGT (owner, 2026-11-28: the Mac is open then): a
@@ -277,6 +278,14 @@ week the 8–9am and 8–9pm slots all went up the next morning as catch-ups. Th
 minutes (and on login / wake) and posts **at most one** post per run, at least
 15 minutes after the last one:
 
+- **Repost gap at arm time** (2026-12-01): for a group with `repostGapDays`
+  (the All About network, #1 and #14–16), `--arm` counts the gap from when the
+  group's last post actually went up (`_published.json`, else its armed time,
+  else a hand-posted week's `- Post on:` date) and fails with
+  `repost-gap: … not before {day, time} SGT`. Move that post's `- Post on:`
+  date or take it out of the week. On 2026-11-20 #1 was re-armed and went up
+  9.5 days after its previous post; `postDate` only counts dates. Editing
+  `_schedule.json` by hand skips this check — re-arm instead.
 - A post edited after arming is skipped (re-arm).
 - The Mac is not always on (owner, 2026-11-04): a late post catches up when the
   Mac, Chrome and the network are back, one every 15 minutes, until **Saturday

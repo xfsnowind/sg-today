@@ -10,8 +10,10 @@
 // through the owner's logged-in Chrome (web-access CDP proxy, localhost:3456),
 // as the Sgtoday Page, at each group's slot (src/social/fb-schedule.ts).
 //
-// --arm is the human gate: it runs the fb-lint checks and writes
-// _schedule.json with each post's publish time and file hash. --due posts at
+// --arm is the human gate: it runs the fb-lint checks, refuses a post that
+// would go up inside its group's repost gap (counted from when the group's
+// last post actually went up, in the earlier weeks' _published.json), and
+// writes _schedule.json with each post's publish time and file hash. --due posts at
 // most ONE due post per run, MIN_GAP_MINUTES after the last one, skips a post
 // whose file changed after arming, and never retries a post that may have
 // gone up. The Mac is not always on (owner, 2026-11-04): a late post catches
@@ -24,7 +26,15 @@
 // The browser flow only ever opens its own tab and closes it afterwards.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, globSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  globSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   lintFbPost,
@@ -38,11 +48,14 @@ import {
   MIN_GAP_MINUTES,
   catchUpUntil,
   holdAlertDue,
+  lastPostAt,
   lateness,
   publishAt,
+  repostGapError,
   stateOf,
   tooSoon,
   type Armed,
+  type PastWeek,
   type Result,
 } from "../src/social/fb-schedule.js";
 import {
@@ -146,6 +159,27 @@ function readWeek(dir: string): WeekPost[] {
     const md = readFileSync(f, "utf8");
     return { file: f, post: parseFbPost(md), md };
   });
+}
+
+/** Every week folder's posts, schedule and results, for the repost gap. */
+function pastWeeks(): PastWeek[] {
+  return readdirSync(ROOT, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(d.name))
+    .map((d) => {
+      const dir = join(ROOT, d.name);
+      return {
+        week: d.name,
+        posts: readWeek(dir)
+          .filter((x) => x.post.group)
+          .map((x) => ({
+            file: basename(x.file),
+            slug: x.post.group!.slug,
+            postOn: postedOn(x.md, d.name),
+          })),
+        armed: readJson<Armed[]>(join(dir, "_schedule.json"), []),
+        results: readJson<Record<string, Result>>(join(dir, "_published.json"), {}),
+      };
+    });
 }
 
 /** The fb-lint checks that matter at publish time, per post and for the week. */
@@ -443,6 +477,19 @@ function arm(dir: string) {
     armed.push({ file: basename(file), at: publishAt(g, day), sha: sha(file) });
   }
   armed.sort((a, b) => a.at.localeCompare(b.at));
+  const weeks = pastWeeks();
+  const gapErrs = armed.flatMap((a) => {
+    const g = posts.find((p) => basename(p.file) === a.file)!.post.group!;
+    const e = repostGapError(g, a.at, lastPostAt(weeks, g, basename(dir)));
+    return e ? [`${a.file}: ${e}`] : [];
+  });
+  if (gapErrs.length) {
+    for (const e of gapErrs) console.log(`  ✗ ${e}`);
+    console.log(
+      `\n[fb-publish] not armed: move the '- Post on:' date of ${gapErrs.length} post(s), or take them out of the week`,
+    );
+    process.exit(1);
+  }
   const past = armed.filter((a) => Date.parse(a.at) < Date.now());
   writeJson(join(dir, "_schedule.json"), armed);
   for (const a of armed)

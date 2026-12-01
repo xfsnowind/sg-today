@@ -8,13 +8,16 @@ import {
   holdAlertDue,
   lateness,
   jitterMinutes,
+  lastPostAt,
   postTime,
   postTimeLabel,
   publishAt,
+  repostGapError,
   slotStart,
   stateOf,
   tooSoon,
   type Armed,
+  type PastWeek,
   type Result,
 } from "../fb-schedule.js";
 
@@ -209,5 +212,86 @@ describe("holdAlertDue", () => {
     expect(holdAlertDue(ago(10), now)).toBe(false);
     expect(holdAlertDue(ago(59), now)).toBe(false);
     expect(holdAlertDue(ago(60), now)).toBe(true);
+  });
+});
+
+// The All About network: "To post about it again … leave 10+ days". postDate
+// counts the gap in dates from last week's `- Post on:` line, which is not
+// when the post went up: on 2026-11-20 #1 was re-armed and went up 9.5 days
+// after its previous submission (11 Nov, 10.04am SGT → 20 Nov, 10.13pm).
+describe("repost gap at arm time", () => {
+  const net = g("all-about-singapore-events");
+  const file = "1-all-about-singapore-events.md";
+  const week = (w: string, over: Partial<PastWeek> = {}): PastWeek => ({
+    week: w,
+    posts: [{ file, slug: net.slug, postOn: null }],
+    armed: [],
+    results: {},
+    ...over,
+  });
+
+  it("takes when the group's last post went up from its recorded result", () => {
+    const weeks = [
+      week("2026-11-09", {
+        results: { [file]: { status: "pending-approval", at: "2026-11-11T02:04:17Z" } },
+      }),
+      week("2026-11-16", {
+        armed: [{ file, at: "2026-11-20T13:26:29Z", sha: "x" }],
+        results: { [file]: { status: "pending-approval", at: "2026-11-20T14:13:45Z" } },
+      }),
+    ];
+    expect(lastPostAt(weeks, net, "2026-11-30")).toBe("2026-11-20T14:13:45Z");
+    expect(lastPostAt(weeks, net, "2026-11-16")).toBe("2026-11-11T02:04:17Z");
+  });
+
+  // A miss sent nothing; a failure may have gone up, so it still counts.
+  it("skips a missed post, and counts a failed one", () => {
+    const weeks = [
+      week("2026-11-09", {
+        results: { [file]: { status: "published", at: "2026-11-11T02:04:00Z" } },
+      }),
+      week("2026-11-16", { results: { [file]: { status: "missed", at: "2026-11-21T04:00:00Z" } } }),
+    ];
+    expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-11T02:04:00Z");
+    weeks[1].results[file] = { status: "failed", at: "2026-11-20T02:10:00Z" };
+    expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-20T02:10:00Z");
+  });
+
+  it("uses the armed time while the post has no result yet", () => {
+    const weeks = [week("2026-11-30", { armed: [{ file, at: "2026-12-02T02:06:00Z", sha: "x" }] })];
+    expect(lastPostAt(weeks, net, "2026-12-07")).toBe("2026-12-02T02:06:00Z");
+  });
+
+  // 2026-10-19 and 2026-10-26 were posted by hand: no schedule, no results.
+  it("falls back to the Post on date in a week posted by hand", () => {
+    const weeks = [week("2026-10-26", { posts: [{ file, slug: net.slug, postOn: "2026-10-31" }] })];
+    expect(lastPostAt(weeks, net, "2026-11-02")).toBe(publishAt(net, "2026-10-31"));
+  });
+
+  // In an armed week a post that was never armed never went up.
+  it("ignores a post that was written but never armed in a scheduled week", () => {
+    const other = { file: "13-singapore-events.md", at: "2026-11-19T02:06:00Z", sha: "x" };
+    const weeks = [
+      week("2026-11-16", {
+        armed: [other],
+        posts: [{ file, slug: net.slug, postOn: "2026-11-21" }],
+      }),
+    ];
+    expect(lastPostAt(weeks, net, "2026-11-23")).toBeUndefined();
+  });
+
+  it("refuses a post inside the gap and says when the group can post again", () => {
+    const err = repostGapError(net, "2026-11-20T14:13:45Z", "2026-11-11T02:04:17Z");
+    expect(err).toMatch(/^repost-gap: all-about-singapore-events/);
+    expect(err).toContain("9.5 days");
+    expect(err).toContain("not before Sat 21 Nov, 10.04am SGT");
+    expect(repostGapError(net, "2026-12-02T02:06:00Z", "2026-11-20T14:13:45Z")).toBeNull();
+  });
+
+  it("passes a group with no gap rule, or with no earlier post", () => {
+    expect(
+      repostGapError(g("singapore-events"), "2026-11-20T14:13:45Z", "2026-11-19T02:04:17Z"),
+    ).toBeNull();
+    expect(repostGapError(net, "2026-11-20T14:13:45Z", undefined)).toBeNull();
   });
 });

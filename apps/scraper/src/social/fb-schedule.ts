@@ -158,6 +158,68 @@ export function holdAlertDue(lastAlertAt: string | undefined, now: Date): boolea
   return !lastAlertAt || now.getTime() - Date.parse(lastAlertAt) >= HOLD_ALERT_EVERY_MINUTES * 60e3;
 }
 
+/** One earlier week folder, as the repost gap reads it. */
+export interface PastWeek {
+  /** The folder name: the week's Monday. */
+  week: string;
+  /** Its post files, the group each one is for, and its `- Post on:` date. */
+  posts: { file: string; slug: string; postOn: string | null }[];
+  /** `_schedule.json`; empty for a week posted by hand (2026-10-19, 10-26). */
+  armed: Armed[];
+  /** `_published.json`. */
+  results: Record<string, Result>;
+}
+
+/**
+ * When the group's latest post before `beforeWeek` went up (UTC ISO): its
+ * recorded result's time, else its armed time while it has no result yet,
+ * else, in a week posted by hand, its `- Post on:` date at the group's post
+ * time. A missed post sent nothing and is skipped; a failed one may have gone
+ * up, so it counts. A post never armed in a scheduled week never went up.
+ */
+export function lastPostAt(weeks: PastWeek[], g: FbGroup, beforeWeek: string): string | undefined {
+  const earlier = weeks
+    .filter((w) => w.week < beforeWeek)
+    .sort((a, b) => b.week.localeCompare(a.week));
+  for (const w of earlier) {
+    const post = w.posts.find((p) => p.slug === g.slug);
+    if (!post) continue;
+    const r = w.results[post.file];
+    if (r) {
+      if (r.status === "missed") continue;
+      return r.at;
+    }
+    const a = w.armed.find((x) => x.file === post.file);
+    if (a) return a.at;
+    if (w.armed.length === 0 && post.postOn) return publishAt(g, post.postOn);
+  }
+  return undefined;
+}
+
+/** `Sat 21 Nov, 10.04am SGT`. */
+function sgtLabel(iso: string): string {
+  const d = fromISO(iso).setZone(SGT);
+  return `${d.toFormat("ccc d LLL")}, ${clock(d.toFormat("HH:mm"))} SGT`;
+}
+
+/**
+ * Why a group with a repost gap may not post at `at` (UTC ISO), or null.
+ * The All About network's rule is "To post about it again … leave 10+ days",
+ * counted here from when the last post went up (`lastPostAt`), not from the
+ * date on last week's `- Post on:` line, which is what postDate reads. On
+ * 2026-11-20 #1 was re-armed and went up 9.5 days after its previous post.
+ */
+export function repostGapError(g: FbGroup, at: string, last: string | undefined): string | null {
+  if (!g.repostGapDays || !last) return null;
+  const gap = Date.parse(at) - Date.parse(last);
+  if (gap >= g.repostGapDays * 864e5) return null;
+  const from = fromISO(last).plus({ days: g.repostGapDays }).toUTC().toISO()!;
+  return (
+    `repost-gap: ${g.slug} would go up ${(gap / 864e5).toFixed(1)} days after its last post ` +
+    `(${sgtLabel(last)}); its rule needs ${g.repostGapDays}, so not before ${sgtLabel(from)}`
+  );
+}
+
 export type PostState = "waiting" | "due" | "missed" | "done" | "failed";
 
 export function stateOf(a: Armed, r: Result | undefined, now: Date): PostState {
