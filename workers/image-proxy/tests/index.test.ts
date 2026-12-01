@@ -153,6 +153,76 @@ describe("image-proxy per-request backend override (r=)", () => {
   });
 });
 
+// The quota gate. `r=cf-image` is public, and every allowed host serves more
+// images than we display — a junk query on ONE allowed image is already a new
+// "unique transformation" to Cloudflare — so cf.image only runs for a source
+// URL that is some event's `image_url`. Anything else is served exactly as a
+// request without `r` would be: by Photon.
+describe("image-proxy spends cf-image quota only on event images", () => {
+  const variant = { url: SRC, w: "256", q: "50", output: "jpeg" };
+
+  it("serves a URL no event uses through Photon, not cf.image", async () => {
+    const { d, fetchMock, store, isKnownImage } = deps(photonResizer, imageResponse());
+    isKnownImage.mockResolvedValue(false);
+    const url = proxied({ ...variant, url: `${SRC}?junk=1`, r: "cf-image" }).url;
+    const res = await handleRequest(new Request(url), d);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cf-resized")).toBeNull();
+    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeUndefined();
+    expect(photon.encodeCalls).toEqual([["jpeg", 50]]);
+    expect([...store.keys()]).toEqual([`${url}&__v=v3`]);
+  });
+
+  it("transforms an event image through cf.image", async () => {
+    const { d, fetchMock, isKnownImage } = deps(photonResizer, resizedResponse());
+    const res = await handleRequest(proxied({ ...variant, r: "cf-image" }), d);
+
+    expect(res.headers.get("cf-resized")).toMatch(/^internal=ok/);
+    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeDefined();
+    expect(isKnownImage).toHaveBeenCalledWith(SRC);
+  });
+
+  // `image_url` holds the string as scraped. `new URL(src).toString()` would
+  // percent-encode SISTIC's literal spaces and never match the row.
+  it("checks the url param exactly as sent, not a re-serialised URL", async () => {
+    const spaced = "https://www.sistic.com.sg/sites/default/files/2026-02/Sunil0426 436x326 2.jpg";
+    const { d, isKnownImage } = deps(photonResizer, resizedResponse());
+    await handleRequest(proxied({ ...variant, url: spaced, r: "cf-image" }), d);
+
+    expect(isKnownImage).toHaveBeenCalledWith(spaced);
+  });
+
+  it("serves a cached cf-image variant without asking again", async () => {
+    const { d, fetchMock, isKnownImage } = deps(photonResizer, resizedResponse());
+    await handleRequest(proxied({ ...variant, r: "cf-image" }), d);
+    const res = await handleRequest(proxied({ ...variant, r: "cf-image" }), d);
+
+    expect(res.status).toBe(200);
+    expect(isKnownImage).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("never asks for a Photon request", async () => {
+    const { d, isKnownImage } = deps(photonResizer, imageResponse());
+    await handleRequest(proxied(variant), d);
+
+    expect(isKnownImage).not.toHaveBeenCalled();
+  });
+
+  // The gate is on the backend, not on `r`: a RESIZER=cf-image deploy would
+  // otherwise reopen the same hole for every request.
+  it("also gates a RESIZER=cf-image deploy without r", async () => {
+    const { d, fetchMock, isKnownImage } = deps(cfImageResizer, imageResponse());
+    isKnownImage.mockResolvedValue(false);
+    const res = await handleRequest(proxied(variant), d);
+
+    expect(res.status).toBe(200);
+    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeUndefined();
+    expect(photon.encodeCalls).toEqual([["jpeg", 50]]);
+  });
+});
+
 describe("image-proxy default export wires the selected backend", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -169,25 +239,51 @@ describe("image-proxy default export wires the selected backend", () => {
     return { fetchMock, store };
   }
 
+  // The cf-image quota gate looks the source up in Supabase before cf.image
+  // runs, so a cf-image request makes that lookup its FIRST fetch.
+  const SUPABASE = { SUPABASE_URL: "https://abc.supabase.co", SUPABASE_ANON_KEY: "anon" };
+  const eventRow = () =>
+    new Response(JSON.stringify([{ id: "e1" }]), {
+      headers: { "Content-Type": "application/json" },
+    });
+
   it("uses cf.image when RESIZER=cf-image", async () => {
-    const { fetchMock, store } = stubRuntime(resizedResponse());
+    const { fetchMock, store } = stubRuntime(eventRow(), resizedResponse());
     const res = await worker.fetch(proxied({ url: SRC, w: "256", q: "50", output: "jpeg" }), {
       RESIZER: "cf-image",
+      ...SUPABASE,
     });
     expect(res.status).toBe(200);
-    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeDefined();
-    expect([...store.keys()][0]).toMatch(/&__v=cf1$/);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(
+      /^https:\/\/abc\.supabase\.co\/rest\/v1\//,
+    );
+    expect(cfOf(fetchMock.mock.calls[1]?.[1])?.image).toBeDefined();
+    expect([...store.keys()]).toContainEqual(expect.stringMatching(/&__v=cf1$/));
   });
 
   it("honours r=cf-image on top of the unset (Photon) RESIZER", async () => {
-    const { fetchMock, store } = stubRuntime(resizedResponse());
+    const { fetchMock, store } = stubRuntime(eventRow(), resizedResponse());
+    const res = await worker.fetch(
+      proxied({ url: SRC, w: "256", q: "50", output: "jpeg", r: "cf-image" }),
+      SUPABASE,
+    );
+    expect(res.status).toBe(200);
+    expect(cfOf(fetchMock.mock.calls[1]?.[1])?.image).toBeDefined();
+    expect([...store.keys()]).toContainEqual(expect.stringMatching(/&__v=cf1$/));
+  });
+
+  // Fail closed: a deploy missing the Supabase secrets must not spend quota
+  // on anything — it serves r=cf-image through Photon, with no lookup at all.
+  it("serves r=cf-image through Photon when the Supabase secrets are missing", async () => {
+    const { fetchMock, store } = stubRuntime(imageResponse());
     const res = await worker.fetch(
       proxied({ url: SRC, w: "256", q: "50", output: "jpeg", r: "cf-image" }),
       {},
     );
     expect(res.status).toBe(200);
-    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeDefined();
-    expect([...store.keys()][0]).toMatch(/&__v=cf1$/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(cfOf(fetchMock.mock.calls[0]?.[1])?.image).toBeUndefined();
+    expect([...store.keys()][0]).toMatch(/&__v=v3$/);
   });
 
   it("uses Photon when RESIZER is unset", async () => {

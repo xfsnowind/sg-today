@@ -2,6 +2,7 @@ import { EDGE_CACHE_TTL_S, SHORT_TTL_S, errorResponse, imageResponse } from "./h
 import { cfImageResizer } from "./resizers/cf-image";
 import { photonResizer } from "./resizers/photon";
 import type { OutputFormat, ResizeJob, Resizer } from "./resizers/types";
+import { type IsKnownImage, knownImageChecker } from "./known-images";
 
 // Whitelisted upstream hosts. Anything not on this list returns 403 so the
 // worker isn't usable as an open image proxy. Add new hostnames as new event
@@ -61,6 +62,12 @@ export interface Env {
   // "cf-image". Set in wrangler.toml [vars]; switching is a redeploy, not a
   // code change. See src/resizers/ for what each one trades off (#66).
   RESIZER?: string;
+  // The cf-image quota gate's lookup (src/known-images.ts). Secrets, not
+  // [vars]: `wrangler secret put SUPABASE_URL` / `SUPABASE_ANON_KEY`. The ANON
+  // key — never the service role. Unset = every cf-image request is served by
+  // Photon instead (fail closed).
+  SUPABASE_URL?: string;
+  SUPABASE_ANON_KEY?: string;
 }
 
 const RESIZERS: Record<Resizer["name"], Resizer> = {
@@ -98,6 +105,36 @@ export interface ProxyDeps {
   cache: Pick<Cache, "match" | "put">;
   // The default backend (RESIZER); a request's `r` param can override it.
   resizer: Resizer;
+  // Whether a source URL is some event's `image_url`. cf-image only runs when
+  // it is: see src/known-images.ts for why ALLOWED_HOSTS cannot bound the quota.
+  isKnownImage: IsKnownImage;
+}
+
+interface Plan {
+  resizer: Resizer;
+  job: ResizeJob;
+  cacheKey: Request;
+}
+
+// Bump a backend's cacheVersion whenever its resize/encode logic changes so
+// stale outputs stop serving from the 30-day edge cache. A normalising backend
+// is keyed on the normalised job, so junk params (`r` included) cannot fan out
+// into fresh misses; Photon keeps the raw-URL key its v3 cache was built on.
+function plan(resizer: Resizer, requested: ResizeJob, request: Request, origin: string): Plan {
+  const job = resizer.normalize?.(requested) ?? requested;
+  const cacheKey = new Request(
+    resizer.normalize
+      ? `${origin}/?${new URLSearchParams({
+          url: job.src,
+          w: String(job.width),
+          q: String(job.quality),
+          output: job.format,
+          __v: resizer.cacheVersion,
+        })}`
+      : `${request.url}&__v=${resizer.cacheVersion}`,
+    { method: "GET" },
+  );
+  return { resizer, job, cacheKey };
 }
 
 export async function handleRequest(request: Request, deps: ProxyDeps): Promise<Response> {
@@ -159,30 +196,27 @@ export async function handleRequest(request: Request, deps: ProxyDeps): Promise<
   );
   const format = outputFormat(reqUrl.searchParams.get("output"));
 
-  const resizer = requestResizer(reqUrl.searchParams.get("r"), deps.resizer);
-
   const requested: ResizeJob = { src: parsed.toString(), width, quality, format };
-  const job = resizer.normalize?.(requested) ?? requested;
-
-  // Bump a backend's cacheVersion whenever its resize/encode logic changes so
-  // stale outputs stop serving from the 30-day edge cache. A normalising
-  // backend is keyed on the normalised job, so junk params (`r` included)
-  // cannot fan out into fresh misses; Photon keeps the raw-URL key its v3
-  // cache was built on.
-  const cacheKey = new Request(
-    resizer.normalize
-      ? `${reqUrl.origin}/?${new URLSearchParams({
-          url: job.src,
-          w: String(job.width),
-          q: String(job.quality),
-          output: job.format,
-          __v: resizer.cacheVersion,
-        })}`
-      : `${request.url}&__v=${resizer.cacheVersion}`,
-    { method: "GET" },
+  let p = plan(
+    requestResizer(reqUrl.searchParams.get("r"), deps.resizer),
+    requested,
+    request,
+    reqUrl.origin,
   );
-  const cached = await deps.cache.match(cacheKey);
+  let cached = await deps.cache.match(p.cacheKey);
   if (cached) return cached;
+
+  // Quota gate, on a cache MISS only: a variant already transformed is served
+  // above without a lookup. Checked against the url param exactly as sent —
+  // `image_url` holds the scraped string, and `parsed.toString()` would
+  // percent-encode SISTIC's literal spaces. Not an event image → served as a
+  // request without `r` would be, by Photon.
+  if (p.resizer.name === "cf-image" && !(await deps.isKnownImage(src))) {
+    p = plan(photonResizer, requested, request, reqUrl.origin);
+    cached = await deps.cache.match(p.cacheKey);
+    if (cached) return cached;
+  }
+  const { resizer, job, cacheKey } = p;
 
   const result = await resizer.resize(job, deps.fetch);
   if (result.kind === "error") {
@@ -206,7 +240,19 @@ export async function handleRequest(request: Request, deps: ProxyDeps): Promise<
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return handleRequest(request, { fetch, cache: caches.default, resizer: pickResizer(env) });
+    const cache = caches.default;
+    return handleRequest(request, {
+      fetch,
+      cache,
+      resizer: pickResizer(env),
+      isKnownImage: knownImageChecker({
+        supabaseUrl: env.SUPABASE_URL,
+        anonKey: env.SUPABASE_ANON_KEY,
+        fetch,
+        cache,
+        cacheOrigin: new URL(request.url).origin,
+      }),
+    });
   },
 };
 

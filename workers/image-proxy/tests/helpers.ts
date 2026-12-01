@@ -37,8 +37,16 @@ export function deps(resizer: Resizer, ...responses: (Response | Error)[]) {
       store.set(req.url, res);
     }),
   };
-  const d: ProxyDeps = { fetch: fetchMock as unknown as typeof fetch, cache, resizer };
-  return { d, fetchMock, cache, store };
+  // Every source counts as an event image unless a test says otherwise — the
+  // quota gate has its own tests in index.test.ts / known-images.test.ts.
+  const isKnownImage = vi.fn(async (_src: string) => true);
+  const d: ProxyDeps = {
+    fetch: fetchMock as unknown as typeof fetch,
+    cache,
+    resizer,
+    isKnownImage,
+  };
+  return { d, fetchMock, cache, store, isKnownImage };
 }
 
 type CfInit = RequestInit & {

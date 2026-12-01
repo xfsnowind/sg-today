@@ -36,5 +36,12 @@ enabled = true
 # uses that backend instead (unknown `r` → this default), so a web page can
 # opt in through its image loader (apps/web/lib/image-loader.ts). A request
 # without `r` behaves exactly as before.
+#
+# Either way cf-image only transforms a source that is some event's
+# `image_url` (src/known-images.ts) — anything else falls back to Photon — and
+# that lookup needs two SECRETS (never commit them; anon key, not service role):
+#   wrangler secret put SUPABASE_URL
+#   wrangler secret put SUPABASE_ANON_KEY
+# Without them every cf-image request is served by Photon (fail closed).
 [vars]
 RESIZER = "photon"
