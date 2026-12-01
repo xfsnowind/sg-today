@@ -63,7 +63,7 @@ Not armed yet. On your go-ahead: `pnpm social:fb-publish -- --arm output/social/
   - Marathon Sunday: the Gardens by the Bay carparks stay closed until 11am on Sun (Sat until 8am). #9 sends families to the Christmas Train Show after lunch.
   - Chasing Abbey (#17): the SISTIC page prints Standard $128 but a header range of $64–118. The post says $128; check before Thursday.
   - The Jazz Social (#17): only Saturday's singer (Nesia Ardi) is named, so the post lists Saturday only.
-  - Light Forms: the NParks event page says 9am–6pm daily from Sat 5 Dec; #5 (armed) says 9am–10pm, from the 28 Nov check. #14 says "daily from 9am".
+  - Light Forms (#5, #14): the NParks page opens with 9am–6pm, but its hours note says "extended hours till 10pm from 5 Dec 2026 to 31 Jan 2027" (rechecked 1 Dec), so #5's 9am–10pm stands. Closed on the last Thursday of each month.
 
 ## Data notes
 
