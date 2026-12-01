@@ -78,6 +78,7 @@ import {
   fetchEventbriteDescription,
   isSingaporeEvent,
   isSingaporeEventDetail,
+  SINGAPORE_PLACE_ID,
 } from "../../src/sources/eventbrite.js";
 
 function makeSearchResponse(
@@ -201,17 +202,19 @@ describe("scrapeEventbrite", () => {
   });
 
   it("handles pagination with continuation token", async () => {
-    let callNum = 0;
+    // Paginated per search: the place search pages through its own
+    // continuation, then the keyword search starts from page one.
     mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
       if (opts?.method === "POST") {
-        callNum++;
-        if (callNum === 1) {
+        const search = JSON.parse(String(opts.body)).event_search;
+        if (!search.places) return { ok: true, json: async () => makeSearchResponse([], null) };
+        if (!search.continuation) {
           return {
             ok: true,
             json: async () => makeSearchResponse([sampleEvents[0]], "page2-token"),
           };
         }
-        if (callNum === 2) {
+        if (search.continuation === "page2-token") {
           return {
             ok: true,
             json: async () => makeSearchResponse([sampleEvents[1]], null),
@@ -224,11 +227,12 @@ describe("scrapeEventbrite", () => {
     const result = await scrapeEventbrite();
 
     expect(result.found).toBe(2);
-    // Two POST calls for pagination
-    const postCalls = mockFetch.mock.calls.filter(
-      (c: [string, RequestInit?]) => c[1]?.method === "POST",
-    );
-    expect(postCalls.length).toBe(2);
+    // Two POST calls for the place search's pagination, one for the keyword search
+    const postBodies = mockFetch.mock.calls
+      .filter((c: [string, RequestInit?]) => c[1]?.method === "POST")
+      .map((c: [string, RequestInit?]) => JSON.parse(String(c[1]!.body)).event_search);
+    expect(postBodies.filter((b: { places?: string[] }) => b.places)).toHaveLength(2);
+    expect(postBodies.filter((b: { q?: string }) => b.q === "Singapore")).toHaveLength(1);
   });
 
   it("returns zeros when no events found", async () => {
@@ -1834,15 +1838,18 @@ describe("title-based end_date fix", () => {
       tag_name: null,
     };
 
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        events: {
-          results: [event],
-          pagination: { has_more_items: false },
-        },
-      }),
-    });
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          events: {
+            results: [event],
+            pagination: { has_more_items: false },
+          },
+        }),
+      })
+      // The keyword search, which runs second.
+      .mockResolvedValueOnce({ ok: true, json: async () => makeSearchResponse([], null) });
 
     await scrapeEventbrite();
 
@@ -2216,8 +2223,12 @@ describe("scrapeEventbrite location filter", () => {
 
     await scrapeEventbrite();
 
+    // Both searches lose their locations, so the place-search check fires too.
     const warnings = drainStructureWarnings().filter((w) => w.source === "eventbrite");
-    expect(warnings).toEqual([expect.objectContaining({ selector: "locations|primary_venue" })]);
+    expect(warnings.map((w) => w.selector).sort()).toEqual([
+      `event_search.places=${SINGAPORE_PLACE_ID}`,
+      "locations|primary_venue",
+    ]);
   });
 
   it("does not warn when results carry locations", async () => {
@@ -2234,9 +2245,10 @@ describe("scrapeEventbrite location filter", () => {
     expect(drainStructureWarnings().filter((w) => w.source === "eventbrite")).toEqual([]);
   });
 
-  it("pages up to 5 search pages (was 3) so dropped rows don't eat the budget", async () => {
+  it("pages up to 5 search pages (was 3) per search so dropped rows don't eat the budget", async () => {
     // Deliberate change: every run hit the old 3-page cap at exactly 150
     // results, a third of which were overseas rows this filter now discards.
+    // Since 2026-12-01 there are two searches (place + keyword), 5 pages each.
     mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
       if (opts?.method === "POST") {
         return { ok: true, json: async () => makeSearchResponse([sgEvent], "next") };
@@ -2246,10 +2258,121 @@ describe("scrapeEventbrite location filter", () => {
 
     await scrapeEventbrite();
 
-    const postCalls = mockFetch.mock.calls.filter(
-      (c: [string, RequestInit?]) => c[1]?.method === "POST",
+    const postBodies = mockFetch.mock.calls
+      .filter((c: [string, RequestInit?]) => c[1]?.method === "POST")
+      .map((c: [string, RequestInit?]) => JSON.parse(String(c[1]!.body)).event_search);
+    expect(postBodies.filter((b: { places?: string[] }) => b.places)).toHaveLength(5);
+    expect(postBodies.filter((b: { q?: string }) => b.q === "Singapore")).toHaveLength(5);
+  });
+});
+
+describe("scrapeEventbrite Singapore place search", () => {
+  // 2026-12-01 digest: "none of 250 search results carried a location". From
+  // the CI runner (US egress) the `q: "Singapore"` keyword search returned
+  // online webinars and overseas courses only — every one of the 53 rows it
+  // kept had no venue, while the same request from a Singapore IP returned
+  // physical events at The Clifford Pier etc. `q` is a keyword, and the result
+  // set is geolocated by the caller's IP. `places` is an explicit filter that
+  // ignores the IP (a US place id from a Singapore IP returns only US events).
+  const physical = {
+    ...sampleEvents[0],
+    id: "phys-1",
+    name: "Sunset Walk at Marina Bay",
+    timezone: "Asia/Singapore",
+    locations: SG_LOCATIONS,
+    primary_venue: { address: { country: "SG" } },
+  };
+  const webinar = {
+    ...sampleEvents[0],
+    id: "web-1",
+    name: "BNI Venus Online Zoom Networking",
+    timezone: "Asia/Singapore",
+    is_online_event: true,
+    locations: [],
+    primary_venue: null,
+  };
+
+  type SearchBody = { event_search: { places?: string[]; q?: string } };
+  function routeSearch(place: unknown[], keyword: unknown[]): void {
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        const body = JSON.parse(String(opts.body)) as SearchBody;
+        const results = body.event_search.places ? place : keyword;
+        return { ok: true, json: async () => makeSearchResponse(results as never[], null) };
+      }
+      return { ok: false, status: 404 };
+    });
+  }
+  function postBodies(): SearchBody[] {
+    return mockFetch.mock.calls
+      .filter((c: [string, RequestInit?]) => c[1]?.method === "POST")
+      .map((c: [string, RequestInit?]) => JSON.parse(String(c[1]!.body)) as SearchBody);
+  }
+
+  it("runs a search scoped to Singapore's place id, with no keyword", async () => {
+    routeSearch([physical], [webinar]);
+
+    await scrapeEventbrite();
+
+    const placeBodies = postBodies().filter((b) => b.event_search.places);
+    expect(placeBodies.length).toBeGreaterThan(0);
+    expect(placeBodies[0].event_search.places).toEqual([SINGAPORE_PLACE_ID]);
+    expect(placeBodies[0].event_search.q).toBeUndefined();
+  });
+
+  it("keeps the keyword search, which is where online Singapore events come from", async () => {
+    // The place search returns no online events (0 of 50 on 2026-12-01), and
+    // the 2026-10-02 filter deliberately keeps online events in the Singapore
+    // timezone — so dropping the keyword search would orphan those rows.
+    routeSearch([physical], [webinar]);
+
+    await scrapeEventbrite();
+
+    expect(postBodies().some((b) => b.event_search.q === "Singapore")).toBe(true);
+  });
+
+  it("upserts the physical events only the place search returns, alongside the online ones", async () => {
+    routeSearch([physical], [webinar]);
+
+    const result = await scrapeEventbrite();
+
+    const ids = vi.mocked(upsertEvents).mock.calls[0][0].map((e) => e.source_id);
+    expect(ids.sort()).toEqual(["phys-1", "web-1"]);
+    expect(result.found).toBe(2);
+  });
+
+  it("upserts an event both searches return once", async () => {
+    routeSearch([physical], [physical, webinar]);
+
+    await scrapeEventbrite();
+
+    const ids = vi.mocked(upsertEvents).mock.calls[0][0].map((e) => e.source_id);
+    expect(ids.filter((id) => id === "phys-1")).toHaveLength(1);
+  });
+
+  it("warns when the place search finds nothing located in Singapore", async () => {
+    // Singapore has ~1,900 live Eventbrite events; a place search with none of
+    // them is the filter breaking, not a quiet day.
+    drainStructureWarnings();
+    routeSearch([], [webinar]);
+
+    await scrapeEventbrite();
+
+    const warnings = drainStructureWarnings().filter((w) => w.source === "eventbrite");
+    expect(warnings).toContainEqual(
+      expect.objectContaining({ selector: `event_search.places=${SINGAPORE_PLACE_ID}` }),
     );
-    expect(postCalls.length).toBe(5);
+  });
+
+  it("does not warn when the place search returns located events and the keyword search none", async () => {
+    // The CI shape after the fix: online keyword results never carry a
+    // location, and that is no longer a degrade because the place search does.
+    drainStructureWarnings();
+    routeSearch([physical], [webinar]);
+
+    await scrapeEventbrite();
+
+    expect(drainStructureWarnings().filter((w) => w.source === "eventbrite")).toEqual([]);
   });
 });
 

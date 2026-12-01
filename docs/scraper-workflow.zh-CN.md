@@ -1259,7 +1259,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
-| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/`（5 页 × 50；请求体 `"expand.destination_event": ["primary_venue"]`），随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
+| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50，按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
 | **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
 | **onepa** | API-first 多会话 | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail 页内联 JSON 拿 `"minPrice":N,"maxPrice":N` + sessions 数组（覆盖 `start_time`）（cap `MAX_DETAIL_FETCHES=500`） | `item.startDate` + `item.sessionTime` | Detail 页内联 JSON（list API 永远返回 0） | 通过 per-run `needsAutoFix` Set 内联跑 `applyDateAutoFix`；条目在每个 detail 页恢复分支（sessions / 显式日期 / 工作日范围 / "Date & Time:" 散文）里被删除。多日 DeepSeek fallback cap 10/run，答案 memoize 到 `deepseek_date_cache`。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50` | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
@@ -1315,6 +1315,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   只看时区）。过滤上线前已入库的行：
   `pnpm --filter @sg-today/scraper retire:non-sg-eventbrite`（默认预览；
   `--apply` 软取消）。
+- **关键词搜索的结果按调用方 IP 定位，地点搜索不会**（2026-12-01）。
+  从 CI runner（美国出口）搜 `q: "Singapore"`，结果已经漂移到只剩线上
+  webinar 和海外课程：digest 报 "none of 250 search results carried a
+  location"，留下的 53 行全是没有场馆的线上活动；而同样的请求从新加坡
+  IP 发出，返回的是线下活动（The Clifford Pier 等）。`events_found`
+  从 9 月的 150 一路滑到约 53。所以 scraper 先搜
+  `places: ["85632605"]` —— 新加坡的 Who's On First id，也就是每条
+  新加坡结果 `locations` 里的 `country` 项 —— 这是显式过滤：从新加坡
+  IP 发美国的 place id，只返回美国活动。实测 250 条里 247 条位于新加坡，
+  线上 0 条。关键词搜索仍然作为第二个搜索保留，因为地点搜索不返回线上
+  活动，而 `isSingaporeEvent` 是有意保留新加坡时区的线上活动的。如果
+  地点搜索里没有任何一条位于新加坡，会打 error 日志并记一条 structure
+  warning（`event_search.places=85632605`）；"没有结果带位置信息" 的
+  告警仍然按两个搜索合起来判断。
 - **多日 recurring 检测。** `daysDiff > 2` AND
   `(RECURRING_PATTERN | MONTH_IN_TITLE)` 触发描述抓取 + 解析器/
   DeepSeek 兜底。DeepSeek 调用直接在 `sources/eventbrite.ts` 里。

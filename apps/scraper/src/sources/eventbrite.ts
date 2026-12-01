@@ -201,33 +201,51 @@ function hasLocationSignal(eb: SearchLocationFields): boolean {
   return (eb.locations?.length ?? 0) > 0 || !!eb.primary_venue?.address?.country;
 }
 
-export function isMidnightUTC(iso: string): boolean {
-  return iso.endsWith("T00:00:00.000Z");
+function isLocatedInSingapore(eb: SearchLocationFields): boolean {
+  return (
+    !!eb.locations?.some((l) => l.type === "country" && l.name === "Singapore") ||
+    eb.primary_venue?.address?.country === "SG"
+  );
 }
 
-export async function scrapeEventbrite(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
-  if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
+/**
+ * Singapore's Who's On First id — the `country` entry in every Singapore
+ * result's `locations`, and the place eventbrite.sg's own Singapore search uses.
+ *
+ * WHY A PLACE SEARCH. `q: "Singapore"` is a keyword, and /destination/search/
+ * geolocates the result set by the caller's IP. From a Singapore IP it returns
+ * physical Singapore events; from the CI runner (US egress) it returned online
+ * webinars and overseas courses — on 2026-12-01 none of 250 results carried a
+ * location and all 53 rows it kept were venue-less online events. `places`
+ * is an explicit filter that ignores the IP: a US place id sent from a
+ * Singapore IP returns only US events.
+ */
+export const SINGAPORE_PLACE_ID = "85632605";
 
-  const rawEvents: { eb: any; insert: ScraperEvent }[] = [];
+/**
+ * The two searches, run in this order and merged by event id. The keyword
+ * search is kept because the place search returns no online events (0 of 250),
+ * while `isSingaporeEvent` deliberately keeps online events in the Singapore
+ * timezone (2026-10-02).
+ */
+const SEARCHES: { name: string; fields: Record<string, unknown> }[] = [
+  { name: "place", fields: { places: [SINGAPORE_PLACE_ID] } },
+  { name: "keyword", fields: { q: "Singapore" } },
+];
+
+// 5, not 3: every run hit 3 × 50 = 150 exactly, and a third of those were
+// overseas rows that isSingaporeEvent now drops. The cap is per search.
+const MAX_PAGES = 5;
+
+async function searchEventbrite(fields: Record<string, unknown>): Promise<any[]> {
+  const out: any[] = [];
   let continuation: string | null = null;
-  let page = 0;
-  // 5, not 3: every run hit 3 × 50 = 150 exactly, and a third of those were
-  // overseas rows that isSingaporeEvent now drops.
-  const MAX_PAGES = 5;
-  let searched = 0;
-  let withLocation = 0;
-  const dropped: string[] = [];
-
-  while (page < MAX_PAGES) {
+  for (let page = 0; page < MAX_PAGES; page++) {
     const body: Record<string, unknown> = {
       event_search: {
         dates: "current_future",
         page_size: 50,
-        q: "Singapore",
+        ...fields,
         ...(continuation ? { continuation } : {}),
       },
       // Must be in the body — a URL `?expand=` is ignored by this endpoint.
@@ -244,91 +262,135 @@ export async function scrapeEventbrite(): Promise<{
 
     const data = await res.json();
     const results: any[] = data.events?.results ?? [];
-    const pagination = data.events?.pagination ?? {};
+    out.push(...results);
+    continuation = data.events?.pagination?.continuation ?? null;
+    if (!continuation || results.length === 0) break;
+  }
+  return out;
+}
 
-    for (const eb of results) {
-      searched++;
-      if (hasLocationSignal(eb)) withLocation++;
-      if (!isSingaporeEvent(eb)) {
-        dropped.push(`${eb.name ?? eb.id} (${eb.timezone ?? "no tz"})`);
-        continue;
-      }
-      const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00", eb.timezone);
-      let endTime = eb.end_date
-        ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00", eb.timezone)
-        : null;
+export function isMidnightUTC(iso: string): boolean {
+  return iso.endsWith("T00:00:00.000Z");
+}
 
-      // Fix: when API collapses end_date to start_date for multi-day events,
-      // try extracting the actual end date from the title (e.g., "22-25 June 2026")
-      const MONTH_NAMES: Record<string, string> = {
-        jan: "01",
-        feb: "02",
-        mar: "03",
-        apr: "04",
-        may: "05",
-        jun: "06",
-        jul: "07",
-        aug: "08",
-        sep: "09",
-        oct: "10",
-        nov: "11",
-        dec: "12",
-        january: "01",
-        february: "02",
-        march: "03",
-        april: "04",
-        june: "06",
-        july: "07",
-        august: "08",
-        september: "09",
-        october: "10",
-        november: "11",
-        december: "12",
-      };
-      if (eb.end_date && eb.end_date === eb.start_date) {
-        const titleRange = (eb.name ?? "").match(
-          /(\d{1,2})\s*[-–]\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/,
+export async function scrapeEventbrite(): Promise<{
+  found: number;
+  created: number;
+  updated: number;
+}> {
+  if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
+
+  const rawEvents: { eb: any; insert: ScraperEvent }[] = [];
+  let searched = 0;
+  let withLocation = 0;
+  const dropped: string[] = [];
+
+  const results: any[] = [];
+  const seenIds = new Set<string>();
+  const perSearch: string[] = [];
+  for (const search of SEARCHES) {
+    const found = await searchEventbrite(search.fields);
+    let added = 0;
+    for (const eb of found) {
+      if (seenIds.has(String(eb.id))) continue;
+      seenIds.add(String(eb.id));
+      results.push(eb);
+      added++;
+    }
+    perSearch.push(`${search.name} ${found.length} (${added} new)`);
+    if (search.name === "place") {
+      const located = found.filter(isLocatedInSingapore).length;
+      if (located === 0) {
+        console.error(
+          `[eventbrite] Singapore place search returned ${found.length} result(s), none located in Singapore`,
         );
-        if (titleRange) {
-          const mm = MONTH_NAMES[titleRange[3].toLowerCase()];
-          if (mm) {
-            const endDateStr = `${titleRange[4]}-${mm}-${titleRange[2].padStart(2, "0")}`;
-            endTime = toISOTimestamp(endDateStr, eb.end_time ?? "23:59", eb.timezone);
-          }
+        recordStructureWarning({
+          source: "eventbrite",
+          selector: `event_search.places=${SINGAPORE_PLACE_ID}`,
+          detail: `the Singapore place search returned ${found.length} result(s), none located in Singapore — physical events are not being found`,
+        });
+      }
+    }
+  }
+  console.log(`[eventbrite] Searched: ${perSearch.join(", ")}`);
+
+  for (const eb of results) {
+    searched++;
+    if (hasLocationSignal(eb)) withLocation++;
+    if (!isSingaporeEvent(eb)) {
+      dropped.push(`${eb.name ?? eb.id} (${eb.timezone ?? "no tz"})`);
+      continue;
+    }
+    const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00", eb.timezone);
+    let endTime = eb.end_date
+      ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00", eb.timezone)
+      : null;
+
+    // Fix: when API collapses end_date to start_date for multi-day events,
+    // try extracting the actual end date from the title (e.g., "22-25 June 2026")
+    const MONTH_NAMES: Record<string, string> = {
+      jan: "01",
+      feb: "02",
+      mar: "03",
+      apr: "04",
+      may: "05",
+      jun: "06",
+      jul: "07",
+      aug: "08",
+      sep: "09",
+      oct: "10",
+      nov: "11",
+      dec: "12",
+      january: "01",
+      february: "02",
+      march: "03",
+      april: "04",
+      june: "06",
+      july: "07",
+      august: "08",
+      september: "09",
+      october: "10",
+      november: "11",
+      december: "12",
+    };
+    if (eb.end_date && eb.end_date === eb.start_date) {
+      const titleRange = (eb.name ?? "").match(
+        /(\d{1,2})\s*[-–]\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/,
+      );
+      if (titleRange) {
+        const mm = MONTH_NAMES[titleRange[3].toLowerCase()];
+        if (mm) {
+          const endDateStr = `${titleRange[4]}-${mm}-${titleRange[2].padStart(2, "0")}`;
+          endTime = toISOTimestamp(endDateStr, eb.end_time ?? "23:59", eb.timezone);
         }
       }
-
-      // Don't try to read price from search API's ticket_availability —
-      // those numbers are fee-inclusive (cost + EB service fee). Leave
-      // price null and rely on the per-event ticket_classes fetch below
-      // for accurate, user-visible cost-only prices. is_free + is_sold_out
-      // from search are still trustworthy.
-      rawEvents.push({
-        eb,
-        insert: {
-          title: eb.name ?? "Untitled",
-          description: eb.summary?.slice(0, 500) ?? null,
-          start_time: startTime,
-          end_time: endTime,
-          category: categorizeEvent(eb.name ?? "", eb.summary ?? "", eb.is_free),
-          price_min: null,
-          price_max: null,
-          is_free: eb.is_free ?? false,
-          is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
-          ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,
-          image_url: eb.image?.url ?? null,
-          source: "eventbrite",
-          source_id: String(eb.id),
-          source_url: `https://www.eventbrite.sg/e/${eb.id}`,
-          raw_date_text: `${eb.start_date ?? ""} ${eb.start_time ?? ""}`.trim() || null,
-        },
-      });
     }
 
-    continuation = pagination.continuation ?? null;
-    page++;
-
-    if (!continuation || results.length === 0) break;
+    // Don't try to read price from search API's ticket_availability —
+    // those numbers are fee-inclusive (cost + EB service fee). Leave
+    // price null and rely on the per-event ticket_classes fetch below
+    // for accurate, user-visible cost-only prices. is_free + is_sold_out
+    // from search are still trustworthy.
+    rawEvents.push({
+      eb,
+      insert: {
+        title: eb.name ?? "Untitled",
+        description: eb.summary?.slice(0, 500) ?? null,
+        start_time: startTime,
+        end_time: endTime,
+        category: categorizeEvent(eb.name ?? "", eb.summary ?? "", eb.is_free),
+        price_min: null,
+        price_max: null,
+        is_free: eb.is_free ?? false,
+        is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
+        ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,
+        image_url: eb.image?.url ?? null,
+        source: "eventbrite",
+        source_id: String(eb.id),
+        source_url: `https://www.eventbrite.sg/e/${eb.id}`,
+        raw_date_text: `${eb.start_date ?? ""} ${eb.start_time ?? ""}`.trim() || null,
+      },
+    });
   }
 
   if (dropped.length > 0) {
