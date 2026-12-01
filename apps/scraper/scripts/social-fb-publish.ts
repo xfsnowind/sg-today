@@ -15,8 +15,9 @@
 // most ONE due post per run, MIN_GAP_MINUTES after the last one, skips a post
 // whose file changed after arming, and never retries a post that may have
 // gone up. The Mac is not always on (owner, 2026-11-04): a late post catches
-// up when it comes back, until catchUpUntil (Saturday 12pm of its weekend),
-// and is missed after that. A run with no browser or no network sends nothing
+// up when it comes back, until catchUpUntil (Saturday 12pm of its weekend;
+// for a Monday or Tuesday week list, 12pm the next day), and is missed after
+// that. A run with no browser or no network sends nothing
 // and records nothing, so the post stays due. Every result lands in
 // _published.json and in a macOS notification.
 //

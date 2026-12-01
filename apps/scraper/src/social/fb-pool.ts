@@ -1,8 +1,10 @@
 /**
  * The candidate pool for one weekend of Facebook group posts: every active
  * event overlapping Friday 00:00 – Monday 00:00 SGT, one compact row each.
- * `social:fb-pool` queries it and probes availability; the model picks per
- * group from the rows, then the picks are fact-checked on the organiser pages.
+ * The week lists (owner, 2026-12-01) get a second pool over Monday 00:00 –
+ * next Monday 00:00. `social:fb-pool` queries it and probes availability; the
+ * model picks per group from the rows, then the picks are fact-checked on the
+ * organiser pages.
  *
  * Rows keep the scraper's times as they are. They are a pointer, not a fact:
  * on the 2026-10-26 week, 7 of the picks had a stored time or price that the
@@ -18,7 +20,8 @@ export interface Window {
   to: string;
 }
 
-export type WeekendDay = "fri" | "sat" | "sun";
+export type PoolDay = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+const DAY_NAMES: readonly PoolDay[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 export interface PoolRow {
   id: string;
@@ -27,9 +30,9 @@ export interface PoolRow {
   end_time: string | null;
   venue: string;
   area: FbArea | null;
-  /** Weekend days the listing overlaps. */
-  days: WeekendDay[];
-  /** Started before the weekend: an exhibition or a run bound, not a session time. */
+  /** Days of the window the listing overlaps. */
+  days: PoolDay[];
+  /** Started before the window: an exhibition or a run bound, not a session time. */
   running: boolean;
   category: string[];
   price: string;
@@ -45,6 +48,20 @@ export function weekendWindow(friday: string): Window {
   return { from: f.toUTC().toISO()!, to: f.plus({ days: 3 }).toUTC().toISO()! };
 }
 
+/** The week of the weekend starting `friday`: its Monday to the next Monday. */
+export function weekWindow(friday: string): Window {
+  const m = fromSGTWallClock(`${friday}T00:00:00`).minus({ days: 4 });
+  return { from: m.toUTC().toISO()!, to: m.plus({ days: 7 }).toUTC().toISO()! };
+}
+
+/** The pool query's test: starts before the window ends, and starts or ends inside it. */
+export function overlaps(e: Pick<Event, "start_time" | "end_time">, w: Window): boolean {
+  const start = fromISO(e.start_time);
+  const from = fromISO(w.from);
+  if (start >= fromISO(w.to)) return false;
+  return start >= from || (e.end_time != null && fromISO(e.end_time) >= from);
+}
+
 function priceOf(e: Event): string {
   if (e.is_free) return "free";
   const { price_min: lo, price_max: hi } = e;
@@ -57,11 +74,13 @@ export function toPoolRow(e: Event, w: Window): PoolRow {
   const start = fromISO(e.start_time);
   const end = e.end_time ? fromISO(e.end_time) : start;
   const from = fromISO(w.from);
-  const days: WeekendDay[] = [];
-  (["fri", "sat", "sun"] as const).forEach((d, i) => {
+  const span = Math.round(fromISO(w.to).diff(from, "days").days);
+  const days: PoolDay[] = [];
+  for (let i = 0; i < span; i++) {
     const dayStart = from.plus({ days: i });
-    if (start < dayStart.plus({ days: 1 }) && end >= dayStart) days.push(d);
-  });
+    if (start < dayStart.plus({ days: 1 }) && end >= dayStart)
+      days.push(DAY_NAMES[dayStart.setZone(SGT).weekday - 1]);
+  }
   const venue =
     e.venue?.name?.trim() || extractVenueFromDescription(e.source, e.description)?.trim() || "";
   return {
@@ -86,7 +105,7 @@ export function poolLine(r: PoolRow, n: number): string {
   const s = fromISO(r.start_time).setZone(SGT);
   const e = r.end_time ? fromISO(r.end_time).setZone(SGT) : null;
   const when = r.running
-    ? `RUNNING ${r.days.join("/")} (until ${e?.toFormat("d LLL") ?? "?"})`
+    ? `RUNNING ${r.days.length === 7 ? "all week" : r.days.join("/")} (until ${e?.toFormat("d LLL") ?? "?"})`
     : `${s.toFormat("ccc d HH:mm")}${e ? `–${e.toFormat(e.hasSame(s, "day") ? "HH:mm" : "ccc d HH:mm")}` : ""}`;
   const area = r.area ? ` {${AREA_TAG[r.area]}}` : "";
   const aud = r.audiences?.length ? ` <${r.audiences.join("; ")}>` : "";

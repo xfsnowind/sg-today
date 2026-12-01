@@ -7,6 +7,7 @@ import {
   groupByUrl,
   groupLink,
   postDate,
+  WEEK_LISTS_FROM,
   weekDir,
   weekTag,
 } from "../fb-groups.js";
@@ -113,9 +114,9 @@ describe("FB_GROUPS", () => {
   // generic one — a nightlife reader who lands on kids' workshops bounces.
   it("sends each theme group to its category's weekend page", () => {
     const landingFor = {
-      events: ["weekend"],
-      neighbourhood: ["weekend"],
-      kids: ["weekend/family"],
+      events: ["weekend", "week"],
+      neighbourhood: ["weekend", "week"],
+      kids: ["weekend/family", "week/family"],
       nightlife: ["weekend/music"],
       arts: ["weekend/arts"],
       fitness: ["weekend/sports"],
@@ -156,6 +157,9 @@ describe("FB_GROUPS", () => {
     for (const g of FB_GROUPS) {
       expect(g.links, g.slug).toBe(true);
       expect(groupLink(g, "2026-12-04"), g.slug).toMatch(/^https:\/\/sgtoday\.sg\/events\/weekend/);
+      expect(groupLink(g, "2026-12-11"), g.slug).toMatch(
+        /^https:\/\/sgtoday\.sg\/events\/(weekend|week)[/?]/,
+      );
     }
   });
 
@@ -168,8 +172,62 @@ describe("FB_GROUPS", () => {
     for (const g of FB_GROUPS) expect(g).not.toHaveProperty("language");
   });
 
-  // Over Wed–Sat: one day carrying most of the posts reads as a Page blasting
-  // the same list around.
+  // Owner, 2026-12-01: the posts are there for site traffic, not for one
+  // weekend's events, so groups that can carry it post a list of the whole
+  // week on Monday or Tuesday, linking to the week page. The rest keep the
+  // weekend list Wednesday to Saturday: the All About network reviews every
+  // post by hand with no fixed wait and needs a 10-day gap, and #9 and #17
+  // approve posts, so a Monday list could surface midweek.
+  it("posts a week list on Monday or Tuesday, and a weekend list Wednesday to Saturday", () => {
+    for (const g of FB_GROUPS) {
+      expect(g.scope === "week", g.slug).toBe(g.slot.day === "mon" || g.slot.day === "tue");
+      expect(g.landing.split("/")[0], g.slug).toBe(g.scope);
+    }
+    expect(FB_GROUPS.filter((g) => g.scope === "week").map((g) => g.slug)).toEqual([
+      "sengkang-punggol-neighbours",
+      "sg-parents-primary",
+      "our-tampines-hub",
+      "singapore-events",
+    ]);
+  });
+
+  it("keeps the week list to groups that post at once and have no repost gap", () => {
+    for (const g of FB_GROUPS.filter((x) => x.scope === "week")) {
+      expect(g.repostGapDays, g.slug).toBeNull();
+      expect(g.slot.time, g.slug).not.toMatch(/approval/i);
+    }
+  });
+
+  // The week lists start with the week of Mon 7 Dec. The posts these groups
+  // made before it were weekend lists linking to the weekend page, and the
+  // lint still checks them against that link.
+  it("links a week group to the week page from WEEK_LISTS_FROM, and to the weekend page before", () => {
+    expect(WEEK_LISTS_FROM).toBe("2026-12-11");
+    expect(groupLink(bySlug("singapore-events"), "2026-12-04")).toBe(
+      "https://sgtoday.sg/events/weekend?utm_source=facebook&utm_medium=group&utm_campaign=sg-events&utm_content=2026-12-w1",
+    );
+    expect(groupLink(bySlug("singapore-events"), "2026-12-11")).toBe(
+      "https://sgtoday.sg/events/week?utm_source=facebook&utm_medium=group&utm_campaign=sg-events&utm_content=2026-12-w2",
+    );
+    expect(groupLink(bySlug("sg-parents-primary"), "2026-12-04")).toContain(
+      "/events/weekend/family?",
+    );
+    expect(groupLink(bySlug("sg-parents-primary"), "2026-12-11")).toContain("/events/week/family?");
+    expect(groupLink(bySlug("great-activities-for-kids"), "2026-12-11")).toContain(
+      "/events/weekend/family?",
+    );
+  });
+
+  // Mon 2 / Tue 2 / Wed 3 / Thu 3 / Fri 2: before 2026-12-01 the groups went
+  // Wed 4 / Thu 6 / Fri 3, with nothing on Monday or Tuesday.
+  it("spreads the posts Monday to Friday", () => {
+    const perDay: Record<string, number> = {};
+    for (const g of FB_GROUPS) perDay[g.slot.day] = (perDay[g.slot.day] ?? 0) + 1;
+    expect(perDay).toEqual({ mon: 2, tue: 2, wed: 3, thu: 3, fri: 2 });
+  });
+
+  // One day carrying most of the posts reads as a Page blasting the same list
+  // around.
   it("spreads the groups so no posting day carries more than six", () => {
     const perDay = new Map<string, number>();
     for (const g of FB_GROUPS) perDay.set(g.slot.day, (perDay.get(g.slot.day) ?? 0) + 1);
@@ -229,7 +287,15 @@ describe("groupLink", () => {
 describe("postDate", () => {
   it("is the group's slot weekday in the week of the weekend", () => {
     expect(postDate(bySlug("great-activities-for-kids"), "2026-10-30")).toBe("2026-10-29");
-    expect(postDate(bySlug("sengkang-punggol-neighbours"), "2026-10-30")).toBe("2026-10-30");
+    expect(postDate(bySlug("kids-family-events-sg"), "2026-10-30")).toBe("2026-10-30");
+  });
+
+  // The week folder is named by its Monday, so a Monday post goes up on it.
+  it("puts the week lists on the week's Monday and Tuesday", () => {
+    expect(postDate(bySlug("singapore-events"), "2026-12-11")).toBe("2026-12-07");
+    expect(postDate(bySlug("sg-parents-primary"), "2026-12-11")).toBe("2026-12-07");
+    expect(postDate(bySlug("sengkang-punggol-neighbours"), "2026-12-11")).toBe("2026-12-08");
+    expect(postDate(bySlug("our-tampines-hub"), "2026-12-11")).toBe("2026-12-08");
   });
 
   // All About Singapore - Events: a repost needs 10+ days. Posted Wed 21 Oct,

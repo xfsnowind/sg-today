@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { weekendWindow, toPoolRow, poolLine } from "../fb-pool.js";
+import { weekendWindow, weekWindow, overlaps, toPoolRow, poolLine } from "../fb-pool.js";
 import type { Event } from "@sg-today/types";
 
 const ev = (over: Partial<Event>): Event =>
@@ -29,6 +29,31 @@ describe("weekendWindow", () => {
   });
 });
 
+// Owner, 2026-12-01: four groups post a list of the whole week on Monday or
+// Tuesday, so their pool is the week's Monday to the next Monday.
+describe("weekWindow", () => {
+  it("is the weekend's Monday 00:00 to the next Monday 00:00 SGT, in UTC", () => {
+    expect(weekWindow("2026-12-11")).toEqual({
+      from: "2026-12-06T16:00:00.000Z",
+      to: "2026-12-13T16:00:00.000Z",
+    });
+  });
+});
+
+// The pool queries the week once and keeps the weekend's rows from it, so each
+// event is probed once.
+describe("overlaps", () => {
+  const W = weekendWindow("2026-10-30");
+  it("matches the pool query: starts before the end, and starts or ends inside", () => {
+    expect(overlaps(ev({}), W)).toBe(true);
+    expect(overlaps(ev({ start_time: "2026-10-27T03:00:00Z", end_time: null }), W)).toBe(false);
+    expect(
+      overlaps(ev({ start_time: "2026-10-27T03:00:00Z", end_time: "2026-10-30T03:00:00Z" }), W),
+    ).toBe(true);
+    expect(overlaps(ev({ start_time: "2026-11-01T16:00:00Z", end_time: null }), W)).toBe(false);
+  });
+});
+
 describe("toPoolRow", () => {
   const W = weekendWindow("2026-10-30");
 
@@ -52,6 +77,19 @@ describe("toPoolRow", () => {
     expect(r.days).toEqual(["fri", "sat", "sun"]);
   });
 
+  it("names the weekdays a row covers in a week pool", () => {
+    const wk = weekWindow("2026-10-30");
+    const r = toPoolRow(ev({ start_time: "2026-10-27T10:00:00Z", end_time: null }), wk);
+    expect(r.days).toEqual(["tue"]);
+    expect(r.running).toBe(false);
+    const ex = toPoolRow(
+      ev({ start_time: "2026-09-05T02:00:00Z", end_time: "2027-03-31T10:00:00Z" }),
+      wk,
+    );
+    expect(ex.days).toEqual(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
+    expect(ex.running).toBe(true);
+  });
+
   it("prints the price as free, a range, or unknown", () => {
     expect(toPoolRow(ev({}), W).price).toBe("free");
     expect(toPoolRow(ev({ is_free: false, price_min: 20, price_max: 30 }), W).price).toBe("$20–30");
@@ -64,6 +102,16 @@ describe("poolLine", () => {
     const line = poolLine(toPoolRow(ev({}), weekendWindow("2026-10-30")), 7);
     expect(line).toBe(
       "#7 Sat 31 11:00–12:00 [nlb · family,free] Storytime @ Punggol Library {NE} | free",
+    );
+  });
+
+  it("prints a listing running all through the week as 'all week'", () => {
+    const r = toPoolRow(
+      ev({ start_time: "2026-09-05T02:00:00Z", end_time: "2027-03-31T10:00:00Z" }),
+      weekWindow("2026-10-30"),
+    );
+    expect(poolLine(r, 2)).toBe(
+      "#2 RUNNING all week (until 31 Mar) [nlb · family,free] Storytime @ Punggol Library {NE} | free",
     );
   });
 

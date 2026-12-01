@@ -133,6 +133,16 @@ describe("stateOf", () => {
     expect(stateOf(sat, undefined, t("2026-11-07T05:08:00Z"))).toBe("missed");
   });
 
+  // Owner, 2026-12-01: a Monday or Tuesday post lists the whole week. A day
+  // late it is still most of the week; by Thursday half of it has gone.
+  it("catches up a Monday or Tuesday week list until 12pm SGT the next day", () => {
+    expect(catchUpUntil("2026-12-07T02:07:00Z")).toBe("2026-12-08T04:00:00.000Z"); // Mon 10.07am
+    expect(catchUpUntil("2026-12-08T02:05:00Z")).toBe("2026-12-09T04:00:00.000Z"); // Tue 10.05am
+    const mon: Armed = { ...a, at: "2026-12-07T02:07:00Z" };
+    expect(stateOf(mon, undefined, t("2026-12-08T02:00:00Z"))).toBe("due"); // Tue 10am
+    expect(stateOf(mon, undefined, t("2026-12-08T04:00:00Z"))).toBe("missed"); // Tue 12pm
+  });
+
   it("puts the deadline on the post's own weekend, not a later one", () => {
     expect(catchUpUntil("2026-11-04T12:07:00Z")).toBe("2026-11-07T04:00:00.000Z"); // Wed
     expect(catchUpUntil("2026-11-06T12:16:00Z")).toBe("2026-11-07T04:00:00.000Z"); // Fri 8.16pm

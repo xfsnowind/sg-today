@@ -19,9 +19,14 @@ const ANY_TIME = "09:00";
  * started and the list is stale, so the post is missed. Owner, 2026-11-28:
  * moved from 10am to 12pm — the Mac opens at 10am (MAC_HOURS), so a post
  * missed on Friday had no Saturday window at all.
+ *
+ * A Monday or Tuesday post is a list of the whole week (owner, 2026-12-01):
+ * it catches up until 12pm the next day, while most of the week is still
+ * ahead.
  */
 export const GRACE_HOURS = 3;
 const CATCH_UP_UNTIL = { weekday: 6, time: "12:00" }; // Saturday
+const WEEK_LIST_DAYS = new Set([1, 2]); // Monday, Tuesday
 /** Posts go out at least this far apart, so a catch-up is not a burst. */
 export const MIN_GAP_MINUTES = 15;
 
@@ -113,8 +118,10 @@ export function publishAt(g: FbGroup, postDate: string): string {
 /** The last moment (UTC ISO) a post armed for `at` may still go up. */
 export function catchUpUntil(at: string): string {
   const slot = fromISO(at).setZone(SGT);
-  const sat = slot.plus({ days: (CATCH_UP_UNTIL.weekday - slot.weekday + 7) % 7 });
-  const deadline = fromSGTWallClock(`${sat.toISODate()}T${CATCH_UP_UNTIL.time}`);
+  const day = WEEK_LIST_DAYS.has(slot.weekday)
+    ? slot.plus({ days: 1 })
+    : slot.plus({ days: (CATCH_UP_UNTIL.weekday - slot.weekday + 7) % 7 });
+  const deadline = fromSGTWallClock(`${day.toISODate()}T${CATCH_UP_UNTIL.time}`);
   const floor = slot.plus({ hours: GRACE_HOURS });
   return toUtcIso(deadline > floor ? deadline : floor);
 }

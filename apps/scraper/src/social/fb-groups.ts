@@ -1,5 +1,5 @@
 /**
- * The Facebook groups SG Today posts its weekend list into, by hand.
+ * The Facebook groups SG Today posts its event lists into.
  *
  * Since 2026-10-17 Facebook means groups, not the Page: the Page reached no
  * one, and Meta closed the group-posting API, so every post is copied in by a
@@ -17,6 +17,12 @@
  * register is dropped, not kept on hold; so is one whose rules ban the link,
  * since the posts exist to bring readers to sgtoday.sg. `n` names the week's
  * files, so a dropped group's number stays unused (2, 4, 6, 8, 12).
+ *
+ * Most groups get the coming weekend's list, Wednesday to Saturday. From the
+ * week of Mon 7 Dec (owner, 2026-12-01) the groups that post at once and have
+ * no repost gap get the whole week's list on Monday or Tuesday instead: the
+ * posts are there to bring readers to the site, and the week page has more on
+ * it than the weekend page.
  */
 import { DateTime } from "luxon";
 
@@ -39,7 +45,31 @@ export type FbAudience =
   | "food";
 
 /** Days counted from the weekend's Friday. */
-const WEEKDAY_OFFSET = { wed: -2, thu: -1, fri: 0, sat: 1 } as const;
+const WEEKDAY_OFFSET = { mon: -4, tue: -3, wed: -2, thu: -1, fri: 0, sat: 1 } as const;
+
+/**
+ * What a post lists: the weekend (Fri–Sun, posted Wed–Sat) or the whole week
+ * (Mon–Sun, posted Mon or Tue). It decides the pool (`social:fb-pool`) and
+ * the landing page.
+ */
+export type FbScope = "weekend" | "week";
+
+/**
+ * The first weekend (its Friday) whose week-scope posts are week lists.
+ * Before it those groups posted the weekend list and linked to the weekend
+ * page, and the lint checks their history against that link.
+ */
+export const WEEK_LISTS_FROM = "2026-12-11";
+
+type Landing =
+  | "weekend"
+  | "weekend/family"
+  | "weekend/music"
+  | "weekend/arts"
+  | "weekend/sports"
+  | "weekend/food"
+  | "week"
+  | "week/family";
 
 export interface FbGroup {
   /** Post number in the week's folder: `{n}-{slug}.md`, `card-{n}-….png`. */
@@ -68,16 +98,15 @@ export interface FbGroup {
    * at `postTime` (fb-schedule.ts): this time moved into the Mac's 10am–6pm.
    */
   slot: { day: keyof typeof WEEKDAY_OFFSET; time: string };
+  /** `week` exactly when the slot is Monday or Tuesday. */
+  scope: FbScope;
   /** null exactly when `links` is false. */
   utmCampaign: string | null;
-  /** The sgtoday.sg `/events/…` page the link opens: a theme group's own category. */
-  landing:
-    | "weekend"
-    | "weekend/family"
-    | "weekend/music"
-    | "weekend/arts"
-    | "weekend/sports"
-    | "weekend/food";
+  /**
+   * The sgtoday.sg `/events/…` page the link opens: a theme group's own
+   * category, under `week/` for a week list.
+   */
+  landing: Landing;
   /** Groups with overlapping members: their posts must not read alike. */
   sharesMembersWith: string[];
   /** How this group's post differs from the others. */
@@ -103,6 +132,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     // "One submission only … a repost needs 10+ days and a full rewrite."
     repostGapDays: 10,
     slot: { day: "wed", time: "8–9am" },
+    scope: "weekend",
     utmCampaign: "allabout-events",
     landing: "weekend",
     // The network's theme groups (14–16) draw on the same expat members.
@@ -128,11 +158,12 @@ export const FB_GROUPS: readonly FbGroup[] = [
     priceRequired: false,
     repostGapDays: null,
     // ~80 posts a day: early gives the post more time near the top.
-    slot: { day: "fri", time: "8–9am" },
+    slot: { day: "tue", time: "8–9am" },
+    scope: "week",
     utmCampaign: "sk-pg-neighbours",
-    landing: "weekend",
+    landing: "week",
     sharesMembersWith: [],
-    angle: "near-home list grouped by who it is for (kids / teens & adults)",
+    angle: "this week near home, grouped by who it is for (kids / teens & adults)",
   },
   {
     n: 5,
@@ -150,6 +181,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     repostGapDays: null,
     // Parents plan the weekend on Thursday evening.
     slot: { day: "thu", time: "8–9pm" },
+    scope: "weekend",
     utmCampaign: "kiddygreat",
     landing: "weekend/family",
     sharesMembersWith: [],
@@ -173,6 +205,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     priceRequired: false,
     repostGapDays: null,
     slot: { day: "fri", time: "12–1pm" },
+    scope: "weekend",
     utmCampaign: "kids-family-events",
     landing: "weekend/family",
     sharesMembersWith: [],
@@ -202,6 +235,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     repostGapDays: null,
     // "admin takes not more than 48hrs to approve posts": Wednesday is visible by Friday.
     slot: { day: "wed", time: "any time (admin approval, up to 48h)" },
+    scope: "weekend",
     utmCampaign: "weekend-kids-sg",
     landing: "weekend/family",
     sharesMembersWith: [],
@@ -222,11 +256,13 @@ export const FB_GROUPS: readonly FbGroup[] = [
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: null,
-    slot: { day: "thu", time: "12–1pm" },
+    slot: { day: "mon", time: "12–1pm" },
+    scope: "week",
     utmCampaign: "sg-parents-primary",
-    landing: "weekend/family",
+    landing: "week/family",
     sharesMembersWith: [],
-    angle: "for primary-school kids 7–12: workshops, coding, sports and shows; no toddler items",
+    angle:
+      "for primary-school kids 7–12, after school and at the weekend: workshops, coding, sports and shows; no toddler items",
   },
   {
     n: 11,
@@ -243,11 +279,12 @@ export const FB_GROUPS: readonly FbGroup[] = [
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: null,
-    slot: { day: "fri", time: "8–9am" },
+    slot: { day: "tue", time: "8–9am" },
+    scope: "week",
     utmCampaign: "tampines-hub",
-    landing: "weekend",
+    landing: "week",
     sharesMembersWith: [],
-    angle: "Tampines, Pasir Ris, Simei and Bedok near home first, then one island-wide big day",
+    angle: "this week in Tampines, Pasir Ris, Simei and Bedok first, then one island-wide big day",
   },
   {
     n: 13,
@@ -264,11 +301,13 @@ export const FB_GROUPS: readonly FbGroup[] = [
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: null,
-    slot: { day: "thu", time: "8–9am" },
+    slot: { day: "mon", time: "8–9am" },
+    scope: "week",
     utmCampaign: "sg-events",
-    landing: "weekend",
+    landing: "week",
     sharesMembersWith: [],
-    angle: "event-only, dated list: ticketed shows and festivals with dates and prices",
+    angle:
+      "event-only, dated list of the whole week: ticketed shows and festivals with dates and prices",
   },
   // Groups 14–17: theme groups beyond kids (arts, fitness, food, nightlife);
   // rules read 2026-11-30, joined that day. Re-read 2026-12-01 for frequency.
@@ -295,6 +334,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     priceRequired: false,
     repostGapDays: 10,
     slot: { day: "wed", time: "2–3pm" },
+    scope: "weekend",
     utmCampaign: "allabout-arts",
     landing: "weekend/arts",
     sharesMembersWith: ["all-about-singapore-events"],
@@ -315,7 +355,9 @@ export const FB_GROUPS: readonly FbGroup[] = [
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: 10,
-    slot: { day: "thu", time: "2–3pm" },
+    // Friday since 2026-12-01: Thursday carried six of the thirteen posts.
+    slot: { day: "fri", time: "2–3pm" },
+    scope: "weekend",
     utmCampaign: "allabout-fitness",
     landing: "weekend/sports",
     sharesMembersWith: ["all-about-singapore-events"],
@@ -337,6 +379,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     priceRequired: false,
     repostGapDays: 10,
     slot: { day: "thu", time: "11am–12pm" },
+    scope: "weekend",
     utmCampaign: "allabout-eat-drink",
     landing: "weekend/food",
     sharesMembersWith: ["all-about-singapore-events"],
@@ -359,6 +402,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     repostGapDays: null,
     // "Posts must be approved by an admin."
     slot: { day: "thu", time: "4–5pm (admin approval)" },
+    scope: "weekend",
     utmCampaign: "sg-party-nightlife",
     landing: "weekend/music",
     sharesMembersWith: [],
@@ -383,18 +427,27 @@ export function weekDir(fri: string): string {
   return friday(fri).minus({ days: 4 }).toISODate()!;
 }
 
+/** The landing page for the weekend of `fri`: a week list's weekend page before WEEK_LISTS_FROM. */
+function landingOf(g: FbGroup, fri: string): Landing {
+  if (g.scope === "week" && fri < WEEK_LISTS_FROM)
+    return g.landing.replace(/^week\b/, "weekend") as Landing;
+  return g.landing;
+}
+
 export function groupLink(g: FbGroup, fri: string): string | null {
   if (!g.links || !g.utmCampaign) return null;
   return (
-    `https://sgtoday.sg/events/${g.landing}?utm_source=facebook&utm_medium=group` +
+    `https://sgtoday.sg/events/${landingOf(g, fri)}?utm_source=facebook&utm_medium=group` +
     `&utm_campaign=${g.utmCampaign}&utm_content=${weekTag(fri)}`
   );
 }
 
 /**
- * The day to post for the weekend starting `fri`: the group's slot weekday,
- * moved later if the repost gap since `lastPosted` has not run out. null when
- * the gap runs past the weekend's Saturday — the group sits the week out.
+ * The day to post for the weekend starting `fri`: the group's slot weekday in
+ * that week (Monday is the week folder's own date), moved later if the repost
+ * gap since `lastPosted` has not run out. null when the gap runs past the
+ * weekend's Saturday — the group sits the week out. Only weekend groups have
+ * a gap.
  */
 export function postDate(g: FbGroup, fri: string, lastPosted?: string): string | null {
   const f = friday(fri);

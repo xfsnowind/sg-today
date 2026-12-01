@@ -5,8 +5,11 @@
 // Queries every active event overlapping Fri 00:00 – Mon 00:00 SGT, drops
 // the ones the source page shows as full / gone / online (availability.ts),
 // and writes output/social/fb-groups/{monday}/_pool.json + _pool.txt (one
-// line per event, for the model to pick from). It also prints each group's
-// post date for the week, applying the repost gap from last week's posts.
+// line per event, for the model to pick from). The week lists (groups with
+// `scope: "week"`, posted Mon/Tue) get _pool-week.json + _pool-week.txt over
+// Mon 00:00 – next Mon 00:00: the week is queried and probed once, and the
+// weekend pool is cut from it. It also prints each group's post date for the
+// week, applying the repost gap from last week's posts.
 // Nothing here is a verified fact — the picks are fact-checked afterwards.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -17,7 +20,15 @@ import { probeAvailability } from "../src/social/availability-io.js";
 import { FB_GROUPS, groupLink, postDate, weekDir, weekTag } from "../src/social/fb-groups.js";
 import { parseFbPost, postFiles, postedOn } from "../src/social/fb-lint.js";
 import { postTimeLabel } from "../src/social/fb-schedule.js";
-import { poolLine, toPoolRow, weekendWindow, type PoolRow } from "../src/social/fb-pool.js";
+import {
+  overlaps,
+  poolLine,
+  toPoolRow,
+  weekendWindow,
+  weekWindow,
+  type PoolRow,
+  type Window,
+} from "../src/social/fb-pool.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const i = args.indexOf("--weekend");
@@ -29,7 +40,9 @@ if (!friday || !/^\d{4}-\d{2}-\d{2}$/.test(friday)) {
 const tag = weekTag(friday); // throws on a non-Friday
 const root = resolve(import.meta.dirname, "..", "output/social/fb-groups");
 const dir = join(root, weekDir(friday));
-const w = weekendWindow(friday);
+const weekend = weekendWindow(friday);
+const weekLists = FB_GROUPS.some((g) => g.scope === "week");
+const w = weekLists ? weekWindow(friday) : weekend;
 
 const events: Event[] = [];
 for (let from = 0; ; from += 1000) {
@@ -47,39 +60,55 @@ for (let from = 0; ; from += 1000) {
 }
 if (events.length === 0) throw new Error(`no active events overlap ${w.from} – ${w.to}`);
 
-const rows = events.filter((e) => !e.is_sold_out).map((e) => toPoolRow(e, w));
+const live = events.filter((e) => !e.is_sold_out);
+const rows = live.map((e) => toPoolRow(e, w));
 
 // Probe in small batches: most probed rows are NLB libcal pages.
-const kept: PoolRow[] = [];
 const dropped: string[] = [];
 const unknown: string[] = [];
 const probed = rows.filter((r) => r.source && PROBED_SOURCES.has(r.source) && r.source_url);
-const verdicts = new Map<PoolRow, Awaited<ReturnType<typeof probeAvailability>>>();
+const verdicts = new Map<string, Awaited<ReturnType<typeof probeAvailability>>>();
 for (let b = 0; b < probed.length; b += 8) {
   const batch = probed.slice(b, b + 8);
   const res = await Promise.allSettled(batch.map((r) => probeAvailability(r)));
   res.forEach((v, k) => {
-    if (v.status === "fulfilled") verdicts.set(batch[k], v.value);
+    if (v.status === "fulfilled") verdicts.set(batch[k].id, v.value);
     else unknown.push(`${batch[k].title} — ${String(v.reason)}`);
   });
 }
+const gone = new Set<string>();
 for (const r of rows) {
-  const v = verdicts.get(r);
+  const v = verdicts.get(r.id);
   if (v && (v.state === "full" || v.state === "gone" || v.state === "online")) {
     dropped.push(`${v.state}: ${r.title} (${v.reason})`);
-    continue;
-  }
-  if (v?.state === "unknown") unknown.push(`${r.title} — ${v.reason}`);
-  if (v?.audiences?.length) r.audiences = v.audiences;
-  kept.push(r);
+    gone.add(r.id);
+  } else if (v?.state === "unknown") unknown.push(`${r.title} — ${v.reason}`);
 }
 
-kept.sort(
-  (a, b) => Number(a.running) - Number(b.running) || a.start_time.localeCompare(b.start_time),
-);
+function poolFor(win: Window): PoolRow[] {
+  const kept: PoolRow[] = [];
+  for (const e of live) {
+    if (gone.has(e.id) || !overlaps(e, win)) continue;
+    const r = toPoolRow(e, win);
+    const aud = verdicts.get(e.id)?.audiences;
+    if (aud?.length) r.audiences = aud;
+    kept.push(r);
+  }
+  return kept.sort(
+    (a, b) => Number(a.running) - Number(b.running) || a.start_time.localeCompare(b.start_time),
+  );
+}
+
+function writePool(name: string, pool: PoolRow[]) {
+  writeFileSync(join(dir, `${name}.json`), JSON.stringify(pool, null, 1));
+  writeFileSync(join(dir, `${name}.txt`), pool.map((r, n) => poolLine(r, n)).join("\n") + "\n");
+}
+
+const kept = poolFor(weekend);
+const weekPool = weekLists ? poolFor(weekWindow(friday)) : [];
 mkdirSync(dir, { recursive: true });
-writeFileSync(join(dir, "_pool.json"), JSON.stringify(kept, null, 1));
-writeFileSync(join(dir, "_pool.txt"), kept.map((r, n) => poolLine(r, n)).join("\n") + "\n");
+writePool("_pool", kept);
+if (weekLists) writePool("_pool-week", weekPool);
 
 // Last week's posts set the repost gap.
 const prevDir = join(
@@ -96,9 +125,10 @@ if (existsSync(prevDir))
   }
 
 console.log(`[fb-pool] weekend ${friday} (${tag}) → ${dir}`);
-console.log(
-  `  ${events.length} events, ${kept.length} kept (${kept.filter((r) => r.area === "northeast").length} Northeast, ${kept.filter((r) => r.area === "east").length} east, ${kept.filter((r) => r.running).length} running)`,
-);
+const counts = (p: PoolRow[]) =>
+  `${p.length} kept (${p.filter((r) => r.area === "northeast").length} Northeast, ${p.filter((r) => r.area === "east").length} east, ${p.filter((r) => r.running).length} running)`;
+console.log(`  ${events.length} events; weekend _pool.txt: ${counts(kept)}`);
+if (weekLists) console.log(`  week Mon–Sun _pool-week.txt: ${counts(weekPool)}`);
 for (const d of dropped) console.log(`  − ${d}`);
 for (const u of unknown) console.log(`  ⚠ availability unreadable, kept: ${u}`);
 console.log("\n  Post dates:");
@@ -106,7 +136,7 @@ for (const g of FB_GROUPS) {
   const d = postDate(g, friday, lastPosted.get(g.slug));
   const last = lastPosted.get(g.slug) ? ` (last ${lastPosted.get(g.slug)})` : "";
   console.log(
-    `  ${g.n} ${g.name}: ${d ? `${d}, ${postTimeLabel(g.slot)}` : "SKIP this week — repost gap"}${last}` +
+    `  ${g.n} ${g.name} [${g.scope} list]: ${d ? `${d}, ${postTimeLabel(g.slot)}` : "SKIP this week — repost gap"}${last}` +
       `\n      link: ${groupLink(g, friday) ?? "none (rules ban links)"}`,
   );
 }
