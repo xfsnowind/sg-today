@@ -1517,9 +1517,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   范围、前置星期、前置 `Label:`（`NCT 127: 18 Oct …`）、合并 `<p>`
   与 `<br>` 分隔的多行、结尾的 `, 12pm to 7pm` 时间对，以及
   2026-11-30 起的只有开始时间的 `, from 7pm`（结束时间留空；
-  The Kallang Waterfront 跨年）。**故意不覆盖**：`Now till 15 Dec 2026`
-  （Kallang Countdown Draws）——这是抽奖报名窗口，不是活动日期，
-  展开会凭空造出 16 天，所以它保持 `unrecognised` 告警，同栏另一行照常解析。
+  The Kallang Waterfront 跨年）。开放窗口 `Label: Now till|until <date>`
+  永远不会被展开成日期（那等于凭空造日子）。2026-12-01 起，如果窗口在
+  该栏**第一个活动日之前**就结束，就判定为活动前的抽奖/报名窗口，跳过且
+  不告警（Kallang Countdown Draws：`Fireworks Viewing Deck: Now till
+  15 Dec 2026` 在 `The Kallang Pass: 31 Dec 2026` 之上）；如果窗口延伸到
+  某个活动日，它可能就是活动本身的档期，所以仍保持 `unrecognised`；窗口
+  是该栏唯一一行时，仍然报 "no date parsed"。
 
 #### mandai
 

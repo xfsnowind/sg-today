@@ -1702,10 +1702,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   ranges, leading weekdays, a leading `Label:` (`NCT 127: 18 Oct …`),
   merged-`<p>` and `<br>`-separated lines, a trailing `, 12pm to 7pm`
   pair and — since 2026-11-30 — a start-only `, from 7pm` (end left
-  null; The Kallang Waterfront NYE). Deliberately NOT covered:
-  `Now till 15 Dec 2026` (Kallang Countdown Draws) — it is a ballot
-  window, not event days, and expanding it would invent 16 dates, so it
-  stays an `unrecognised` warning while the other line still parses.
+  null; The Kallang Waterfront NYE). An open window
+  `Label: Now till|until <date>` is never expanded into days (that
+  would invent them). Since 2026-12-01, one that closes BEFORE the
+  panel's first event day is read as a pre-event ballot/registration
+  window and skipped without a warning (Kallang Countdown Draws:
+  `Fireworks Viewing Deck: Now till 15 Dec 2026` above
+  `The Kallang Pass: 31 Dec 2026`); one that reaches an event day might
+  be the run itself, so it stays `unrecognised`, and a window that is
+  the panel's only line still reports "no date parsed".
 
 #### mandai
 

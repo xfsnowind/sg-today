@@ -213,6 +213,24 @@ function parseDateLine(line: string): {
 }
 
 /**
+ * `Fireworks Viewing Deck: Now till 15 Dec 2026` → `2026-12-15`; null for any
+ * other shape.
+ *
+ * An open window names a close but no first day, so it is never expanded into
+ * event days. The caller decides what it is from the panel's other lines.
+ */
+function parseOpenWindowEnd(line: string): string | null {
+  const m = line.match(
+    new RegExp(
+      `^(?:[^:]{1,40}:\\s+)?now\\s+(?:till|until)\\s+(\\d{1,2})\\s+(${MONTH_RE})[a-z]*\\s+(\\d{4})$`,
+      "i",
+    ),
+  );
+  if (!m) return null;
+  return iso(parseInt(m[3], 10), MONTHS[m[2].slice(0, 3).toLowerCase()], parseInt(m[1], 10));
+}
+
+/**
  * Extract the schedule from a detail page's Event Information card.
  *
  * Returns null — and records a structure warning naming the selector that
@@ -298,11 +316,14 @@ export function extractKallangDatesPanel(html: string): KallangDatesPanel | null
   let startTime: string | null = null;
   let endTime: string | null = null;
   const unparsed: string[] = [];
+  const windows: { line: string; end: string }[] = [];
 
   for (const line of lines) {
     const parsed = parseDateLine(line);
     if (parsed.dates.length === 0) {
-      unparsed.push(line);
+      const windowEnd = parseOpenWindowEnd(line);
+      if (windowEnd) windows.push({ line, end: windowEnd });
+      else unparsed.push(line);
       continue;
     }
     for (const d of parsed.dates) dates.add(d);
@@ -311,6 +332,22 @@ export function extractKallangDatesPanel(html: string): KallangDatesPanel | null
     if (startTime === null && parsed.start) {
       startTime = parsed.start;
       endTime = parsed.end;
+    }
+  }
+
+  // A window that closes before the panel's first event day is a ballot or
+  // registration period (Kallang Countdown 2027 Draws, 2026-12-01: "Fireworks
+  // Viewing Deck: Now till 15 Dec 2026" above "The Kallang Pass: 31 Dec 2026")
+  // — it cannot be the event's run, so it adds no days and is not a format gap.
+  // One that reaches an event day might BE the run, so it stays unrecognised.
+  const firstDay = [...dates].sort()[0];
+  for (const w of windows) {
+    if (firstDay && w.end < firstDay) {
+      console.log(
+        `[sportshub] calendar line read as a pre-event window, not event days: "${w.line}"`,
+      );
+    } else {
+      unparsed.push(w.line);
     }
   }
 

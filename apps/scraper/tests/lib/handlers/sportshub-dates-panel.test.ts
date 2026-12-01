@@ -260,15 +260,61 @@ describe("start-only clock time ', from 7pm' (digest warning 2026-11-30)", () =>
   });
 
   it("does NOT read a registration window ('Now till 15 Dec 2026') as event days", () => {
-    // Kallang Countdown 2027 Draws, same day: the ballot closes 15 Dec, the
-    // event is 31 Dec. Expanding "now till" into daily dates would invent 16
-    // event days, so the line stays unrecognised and the digest keeps saying so.
+    // Kallang Countdown 2027 Draws: the ballot closes 15 Dec, the event is
+    // 31 Dec. Expanding "now till" into daily dates would invent 16 event days.
+    //
+    // Deliberate change, 2026-12-01: this used to pin ONE "unrecognised — new
+    // format" warning (cfd6e4af). The shape is now recognised as a pre-event
+    // window — it closes before every event day on the panel, so it cannot be
+    // the event's run — and contributes no days and no warning. It was going to
+    // fire daily until 15 Dec under "Parser structure changed", telling the
+    // reader to re-read a page that had already been read. Re-verified live.
     resetStructureWarnings();
     const draws = `<div class="tkg-detail-card__group-info"><ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>Fireworks Viewing Deck: Now till 15 Dec 2026</p><p>The Kallang Pass: 31 Dec 2026</p></span></li></ul></div>`;
     const r = extractKallangDatesPanel(draws);
     expect(r!.dates).toEqual(["2026-12-31"]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+});
+
+describe("pre-event 'Now till' window (digest warning 2026-12-01)", () => {
+  const panel = (...lines: string[]) =>
+    `<div class="tkg-detail-card__group-info"><ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span>${lines.map((l) => `<p>${l}</p>`).join("")}</span></li></ul></div>`;
+
+  beforeEach(() => resetStructureWarnings());
+
+  it("recognises 'Now until' the same way", () => {
+    const r = extractKallangDatesPanel(
+      panel("Ballot: Now until 1 Dec 2026", "Show: 5 & 6 Dec 2026"),
+    );
+    expect(r!.dates).toEqual(["2026-12-05", "2026-12-06"]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("still warns when the window runs into the event days — it may BE the run", () => {
+    // An exhibition "Now till 20 Dec" next to a 10 Dec talk: the window does
+    // not close before the event, so nothing proves it is a ballot.
+    const r = extractKallangDatesPanel(
+      panel("Exhibition: Now till 20 Dec 2026", "Artist talk: 10 Dec 2026"),
+    );
+    expect(r!.dates).toEqual(["2026-12-10"]);
     const w = drainStructureWarnings();
     expect(w).toHaveLength(1);
     expect(w[0].detail).toContain("1 of 2 date line(s) unrecognised");
+  });
+
+  it("still warns when the window closes ON an event day", () => {
+    extractKallangDatesPanel(panel("Ballot: Now till 31 Dec 2026", "Countdown: 31 Dec 2026"));
+    expect(drainStructureWarnings()).toHaveLength(1);
+  });
+
+  it("still reports 'no date parsed' when the window is the panel's only line", () => {
+    // Nothing to compare it against, so it cannot be classified.
+    expect(
+      extractKallangDatesPanel(panel("Fireworks Viewing Deck: Now till 15 Dec 2026")),
+    ).toBeNull();
+    const w = drainStructureWarnings();
+    expect(w).toHaveLength(1);
+    expect(w[0].detail).toContain("no date parsed");
   });
 });
