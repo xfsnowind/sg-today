@@ -1,0 +1,209 @@
+[
+  {
+    "file": "card-1-events.png",
+    "bg": "#0b3d2e",
+    "fg": "#f1faee",
+    "accent": "#f4a261",
+    "kicker": "SINGAPORE · FRI 4 – SUN 6 DEC",
+    "title": "Indie rock, Isserlis<br><em>and BTS by the beach</em>",
+    "rows": [
+      ["FRI 7AM", "BTS inflatable, from Fri", "Palawan Beach · Free"],
+      ["FRI 7.30PM", "SSO: Schubert & Schumann", "Victoria Concert Hall · $15–100"],
+      ["FRI 7.30PM", "Monkey Goes West", "Wild Rice, Funan · $60–120"],
+      ["FRI 8PM", "Two Door Cinema Club", "Fort Canning Green · $168"],
+      ["SAT 2PM", "Nations Cup netball final", "OCBC Arena · $28"],
+      ["SAT 7PM", "Vital Signs, youth ballet", "UCC Theatre · $38–58"],
+      ["SAT 7.30PM", "Earth in a Day opens", "Botanic Gardens · Free"],
+      ["SAT 9.05PM", "Borealis, Sat & Sun", "Supertree Grove · Free"]
+    ]
+  },
+  {
+    "file": "card-3-ne.png",
+    "bg": "#fde2e4",
+    "fg": "#3d0c11",
+    "accent": "#1d4ed8",
+    "kicker": "SENGKANG & PUNGGOL · 4–6 DEC",
+    "title": "Local films,<br><em>stories for the kids</em>",
+    "rows": [
+      ["FRI 11.30AM", "Cerita Kita (Malay)", "Sengkang Library · Free"],
+      ["SAT 9.15AM", "Santa Claus of Finland", "Flower Dome · with admission"],
+      ["SAT 11AM", "\"I Can Be…\" storytime", "Punggol Library · Free"],
+      ["SAT 2PM", "AI and your career", "Serangoon Library · Free"],
+      ["SUN 2PM", "A New Neighbour, in SgSL", "Punggol Library · Free"],
+      ["SUN 2PM", "Three local films", "Fernvale CC · Free"]
+    ]
+  },
+  {
+    "file": "card-5-kids-outdoor.png",
+    "bg": "#1a1033",
+    "fg": "#f5f3ff",
+    "accent": "#a3e635",
+    "kicker": "OUTDOORS · FRI 4 – SUN 6 DEC",
+    "title": "Glowing gardens<br><em>and northern lights</em>",
+    "rows": [
+      ["DAILY 9AM", "Evolution Garden Hunt", "Botanic Gardens · Free"],
+      ["FRI 6.30PM", "Christmas Wonderland", "Supertree Grove · from $11"],
+      ["FRI 7.45PM", "Garden Rhapsody, nightly", "Supertree Grove · Free"],
+      ["SAT 9AM", "Rain Forest Tour", "Botanic Gardens · Free"],
+      ["SAT 9.30AM", "What's in my mangrove?", "Sungei Buloh · Free"],
+      ["SAT 7.30PM", "Earth in a Day opens", "Botanic Gardens · Free"],
+      ["SAT 9.05PM", "Borealis, Sat & Sun", "Supertree Grove · Free"],
+      ["SUN 10AM", "Christmas wreath (indoors)", "Flower Dome · $15"]
+    ]
+  },
+  {
+    "file": "card-7-kids-shows.png",
+    "bg": "#3b1d0f",
+    "fg": "#fff7ed",
+    "accent": "#fb923c",
+    "kicker": "FAMILY SHOWS · FRI 4 – SUN 6 DEC",
+    "title": "Dinosaurs, ballet<br><em>and a kids' concert</em>",
+    "rows": [
+      ["FRI 10.30AM", "DINO-A-LIVE, final weekend", "RWS Ballroom · $58–168"],
+      ["FRI 6.30PM", "Christmas Wonderland", "Supertree Grove · child from $11"],
+      ["SAT 10AM", "Gateway Kids Club story", "Gateway Theatre · Free"],
+      ["SAT 11.30AM", "Dance with Ally!, ages 4–7", "The Artground · $24"],
+      ["SAT 4PM", "KIKI, in Mandarin", "Drama Centre · $35"],
+      ["SAT 7PM", "Vital Signs, youth ballet", "UCC Theatre · $38–58"],
+      ["SAT 7.30PM", "Earth in a Day opens", "Botanic Gardens · Free"],
+      ["SUN 10AM", "Swan Songs, kids' concert", "Esplanade · $35"]
+    ]
+  },
+  {
+    "file": "card-9-kids-plan.png",
+    "bg": "#fef3c7",
+    "fg": "#1f2937",
+    "accent": "#be185d",
+    "kicker": "KIDS · SAT 5 – SUN 6 DEC",
+    "title": "A weekend plan<br><em>for the kids</em>",
+    "rows": [
+      ["DAILY 8AM", "HIIT THE BEACH", "Palawan Beach · Free"],
+      ["DAILY 9AM", "Christmas Train Show", "Flower Dome · child $8"],
+      ["DAILY 10AM", "Creepy Crawlies", "Fort Canning Centre · Free"],
+      ["SAT 10AM", "Early READ Fiesta", "Central Library · Free"],
+      ["SAT 11.30AM", "WonderBot, ages 4+", "Central Library · Free"],
+      ["SAT 2PM", "Fantastical Tales, 7–12", "Central Library · Free"],
+      ["SUN 10.15AM", "Kuku and Mwewe, 3–6", "Central Library · Free"]
+    ]
+  },
+  {
+    "file": "card-10-primary.png",
+    "bg": "#ecfccb",
+    "fg": "#1a2e05",
+    "accent": "#7c3aed",
+    "kicker": "PRIMARY 7–12 · FRI 4 – SUN 6 DEC",
+    "title": "A library quest<br><em>and a netball final</em>",
+    "rows": [
+      ["DAILY 9AM", "Evolution Garden Hunt", "Botanic Gardens · Free"],
+      ["FRI 10.30AM", "ARTventure Camp", "National Gallery · $75"],
+      ["FRI 7PM", "A Suzuki Soirée", "National Library · Free"],
+      ["SAT 9.30AM", "What's in my mangrove?", "Sungei Buloh · Free"],
+      ["SAT 11AM", "Book Bugs quest", "Woodlands Library · Free"],
+      ["SAT 2PM", "Nations Cup final", "OCBC Arena · child $16"],
+      ["SAT 2.30PM", "Breakfast Art Cart", "Jurong Library · Free"],
+      ["SUN 2PM", "WESLEY CAN book launch", "Punggol Library · Free"]
+    ]
+  },
+  {
+    "file": "card-11-east.png",
+    "bg": "#fff7ed",
+    "fg": "#431407",
+    "accent": "#0e7490",
+    "kicker": "TAMPINES · SIMEI · BEDOK · 5–6 DEC",
+    "title": "Near home,<br><em>then BTS at Jewel</em>",
+    "rows": [
+      ["SAT 8AM", "Farm tour from Simei", "Kampung Kampus · $30"],
+      ["SAT 11AM", "Come, Let's Eat", "Tampines Library · Free"],
+      ["SAT 2PM", "Book club: 1984", "Pasir Ris Library · Free"],
+      ["SAT 3PM", "Rainbow Tree storytime", "Bedok Library · Free"],
+      ["SAT 8PM", "BTS light & music show", "Jewel Changi · Free"],
+      ["SUN 2PM", "Tai chi reading (Mandarin)", "Tampines Library · Free"]
+    ]
+  },
+  {
+    "file": "card-13-events.png",
+    "bg": "#2b0a3d",
+    "fg": "#fdf4ff",
+    "accent": "#22d3ee",
+    "kicker": "SINGAPORE · FRI 4 – SUN 6 DEC",
+    "title": "Dongpo, dinosaurs<br><em>and an Irish trio</em>",
+    "rows": [
+      ["FRI 10.30AM", "DINO-A-LIVE, final weekend", "RWS Ballroom · $58–168"],
+      ["FRI 7.30PM", "Team Astana comedy", "Capitol Theatre · $99–130"],
+      ["FRI 8PM", "Dongpo: Life in Poems", "Esplanade Theatre · $69–249"],
+      ["SAT 7PM", "Trevor Kuo: Still Waiting", "Esplanade Annexe · from $98"],
+      ["SAT 7.30PM", "Male Ensemble Philippines", "Esplanade · $40"],
+      ["SAT 8PM", "NEW BOYZ live", "The Star Theatre · $99–169"],
+      ["SUN 5PM", "The Voices We Meet", "Esplanade Concert Hall · $35"],
+      ["SUN 8PM", "Chasing Abbey", "Esplanade Annexe · $128"]
+    ]
+  },
+  {
+    "file": "card-14-arts.png",
+    "bg": "#f5f0e6",
+    "fg": "#1c1917",
+    "accent": "#b91c1c",
+    "kicker": "ARTS & CULTURE · FRI 4 – SUN 6 DEC",
+    "title": "Ink, light<br><em>and Eureka Day</em>",
+    "rows": [
+      ["FRI 7.30PM", "NT Live: All My Sons", "Esplanade · $28"],
+      ["FRI 8PM", "Eureka Day, final run", "KC Arts Centre · $58–78"],
+      ["FRI 8PM", "Dongpo: Life in Poems", "Esplanade Theatre · $69–179"],
+      ["SAT 9AM", "Light Forms opens", "Botanic Gardens · Free"],
+      ["SAT 11AM", "Fan Chang Tien tour", "National Gallery · Free"],
+      ["SAT 11.10AM", "The Albatross File tour", "National Library · Free"],
+      ["SAT 2PM", "NT Live: Life of Pi", "Esplanade · $28"],
+      ["SUN 3PM", "Inheritance. Red Hill", "SCCC · $45–55"]
+    ]
+  },
+  {
+    "file": "card-15-active.png",
+    "bg": "#064e3b",
+    "fg": "#ecfdf5",
+    "accent": "#fde047",
+    "kicker": "GET ACTIVE · SAT 5 – SUN 6 DEC",
+    "title": "Trails, walks<br><em>and sunset yoga</em>",
+    "rows": [
+      ["DAILY 8AM", "HIIT THE BEACH", "Palawan Beach · Free"],
+      ["SAT 7AM", "Birdwatching walk", "Siloso Point · $77.11"],
+      ["SAT 9AM", "Serapong Trail hike", "Sentosa Cove · from $120"],
+      ["SAT 9AM", "Rain Forest Tour", "Botanic Gardens · Free"],
+      ["SAT 5PM", "Gardens to East Coast walk", "Gardens by the Bay MRT · Free"],
+      ["SUN 4PM", "Snowy Pre-Christmas Walk", "Chinatown MRT · Free"],
+      ["SUN 6PM", "Sunset Yoga", "Sentosa · from $15"]
+    ]
+  },
+  {
+    "file": "card-16-food.png",
+    "bg": "#7c2d12",
+    "fg": "#fff7ed",
+    "accent": "#fcd34d",
+    "kicker": "EAT & DRINK · FRI 4 – SUN 6 DEC",
+    "title": "Popiah, kueh<br><em>and lunch on the river</em>",
+    "rows": [
+      ["DAILY 9AM", "Tropical Treats and Sweets", "Botanic Gardens · Free"],
+      ["DAILY 11AM", "Bite-Sized Stories", "Harbourfront Library · Free"],
+      ["FRI 11AM", "Ang ku kueh workshop", "Jixiang, Bugis · $46"],
+      ["SAT 12PM", "Joo Chiat popiah tour", "Kway Guan Huat · $27"],
+      ["SAT 2PM", "Heritage Dining Cruise", "Fort Canning Jetty · $45"],
+      ["SUN 2PM", "Heritage food panel", "Harbourfront Library · Free"]
+    ]
+  },
+  {
+    "file": "card-17-nights.png",
+    "bg": "#0a0a0a",
+    "fg": "#fafafa",
+    "accent": "#f43f5e",
+    "kicker": "NIGHTS OUT · FRI 4 – SUN 6 DEC",
+    "title": "Big nights<br><em>this weekend</em>",
+    "rows": [
+      ["FRI 8PM", "Two Door Cinema Club", "Fort Canning Green · $168"],
+      ["FRI 9PM", "Capitol Jazz Club", "Capitol Theatre · $48–68"],
+      ["FRI 9PM", "Live at Cool Cats", "NCO Club · $28–38"],
+      ["SAT 7PM", "Trevor Kuo", "Esplanade Annexe · $98–138"],
+      ["SAT 8PM", "NEW BOYZ: Meraung", "Star Theatre · $69–259"],
+      ["SAT 8PM", "The Jazz Social", "Frasers House · $38–68"],
+      ["SUN 8PM", "Chasing Abbey", "Esplanade Annexe · $128"]
+    ]
+  }
+]
