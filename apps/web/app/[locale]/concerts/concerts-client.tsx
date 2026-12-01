@@ -9,6 +9,7 @@ import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
+import { cfImageLoader } from "@/lib/image-loader";
 import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
 import {
   applyConcertScope,
@@ -46,7 +47,12 @@ function ConcertGrid({ events, priorityFrom }: { events: Event[]; priorityFrom: 
   return (
     <div className="grid grid-cols-1 min-[768px]:grid-cols-2 gap-1">
       {events.map((event, i) => (
-        <EventCard key={event.id} event={event} priority={priorityFrom + i < 6} />
+        <EventCard
+          key={event.id}
+          event={event}
+          priority={priorityFrom + i < 6}
+          imageLoader={cfImageLoader}
+        />
       ))}
     </div>
   );

@@ -139,6 +139,23 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
       expect([...qualities]).toEqual(["50"]);
     });
 
+    // A cold /concerts first paint is the ~19-miss burst that kills the
+    // proxy's Photon backend on CPU/memory (#66), so this page opts in to
+    // Cloudflare Images. The Worker cannot tell pages apart, so the choice
+    // rides on every image URL as `r=cf-image` (cfImageLoader → EventCard).
+    await test.step("card images ask the proxy for Cloudflare Images (r=cf-image)", async () => {
+      if (empty) return;
+      const urls = await page
+        .locator("main img[srcset]")
+        .evaluateAll((els) =>
+          els.flatMap((el) =>
+            (el.getAttribute("srcset") ?? "").split(", ").map((c) => c.split(" ")[0]),
+          ),
+        );
+      expect(urls.length).toBeGreaterThan(0);
+      expect(urls.filter((u) => new URL(u).searchParams.get("r") !== "cf-image")).toEqual([]);
+    });
+
     // The Sports Hub block is its own labelled section above everything else,
     // so the boundary is visible rather than the cards sitting in one grid.
     await test.step("Sports Hub section leads, with its own heading", async () => {

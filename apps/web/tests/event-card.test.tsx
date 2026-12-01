@@ -10,15 +10,19 @@ vi.mock("next-intl", () => ({
 }));
 vi.mock("next/image", () => ({
   default: (props: Record<string, unknown>) => {
-    const { src, alt, sizes, quality } = props as {
+    const { src, alt, sizes, quality, loader } = props as {
       src?: string;
       alt?: string;
       sizes?: string;
       quality?: number;
+      loader?: (p: { src: string; width: number; quality?: number }) => string;
     };
+    // Like next/image: a per-image `loader` prop builds the URL; without one
+    // the next.config loaderFile (the Photon-default proxy URL) applies.
+    const url = typeof src === "string" ? src : "";
     return (
       <img
-        src={typeof src === "string" ? src : ""}
+        src={loader ? loader({ src: url, width: 256, quality }) : url}
         alt={alt ?? ""}
         data-sizes={sizes}
         data-quality={quality}
@@ -29,6 +33,7 @@ vi.mock("next/image", () => ({
 vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 
 import { EventCard } from "@/components/event-card";
+import { cfImageLoader } from "@/lib/image-loader";
 import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES_RESPONSIVE } from "@/lib/image-variants";
 import type { Event } from "@sg-today/types";
 
@@ -279,5 +284,24 @@ describe("EventCard — image variant (#66)", () => {
     const img = container.querySelector("img");
     expect(img?.dataset.quality).toBe(String(CARD_IMAGE_QUALITY));
     expect(img?.dataset.sizes).toBe(CARD_IMAGE_SIZES_RESPONSIVE);
+  });
+});
+
+// EventCard is shared by the home timeline (EventGrid) and /concerts. Only
+// /concerts opts in to Cloudflare Images, so the loader is a prop the caller
+// passes — never hard-wired into the card.
+describe("EventCard — per-page image loader", () => {
+  const event = makeEvent({ image_url: "https://example.com/a.jpg" });
+
+  it("uses the loader it is given (r=cf-image from cfImageLoader)", () => {
+    const { container } = render(<EventCard event={event} imageLoader={cfImageLoader} />);
+    const src = container.querySelector("img")?.getAttribute("src") ?? "";
+    expect(new URL(src).searchParams.get("r")).toBe("cf-image");
+    expect(new URL(src).searchParams.get("url")).toBe("https://example.com/a.jpg");
+  });
+
+  it("passes no loader by default, leaving the site-wide (Photon) one", () => {
+    const { container } = render(<EventCard event={event} />);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://example.com/a.jpg");
   });
 });

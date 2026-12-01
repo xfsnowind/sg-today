@@ -75,6 +75,28 @@ test.describe("Home — Exhibitions rail", () => {
       if (firstFuture === -1 || firstUrgent === -1) return; // need both buckets
       expect(firstFuture).toBeLessThanOrEqual(firstUrgent);
     });
+
+    // ExhibitionCard always uses cfImageLoader (`r=cf-image`), so this rail
+    // follows /exhibitions onto Cloudflare Images.
+    // Every other proxied image on home (timeline EventCards, ConcertRail)
+    // must keep the site-wide loader: no `r`, so the proxy's Photon default
+    // and its warmed raw-URL cache key apply.
+    await test.step("rail on cf-image, rest of home on the default loader", async () => {
+      const candidates = await page.locator("img[srcset]").evaluateAll((els) =>
+        els.flatMap((el) => {
+          const inRail = !!el.closest('section[aria-label="Exhibitions and Attractions"]');
+          return (el.getAttribute("srcset") ?? "")
+            .split(", ")
+            .map((c) => ({ inRail, url: c.split(" ")[0] }))
+            .filter((c) => /^https?:/.test(c.url));
+        }),
+      );
+      const r = (u: string) => new URL(u).searchParams.get("r");
+      const rail = candidates.filter((c) => c.inRail);
+      const rest = candidates.filter((c) => !c.inRail);
+      expect(rail.filter((c) => r(c.url) !== "cf-image").map((c) => c.url)).toEqual([]);
+      expect(rest.filter((c) => r(c.url) !== null).map((c) => c.url)).toEqual([]);
+    });
   });
 });
 
@@ -117,6 +139,21 @@ test.describe("/exhibitions page — hero + structure", () => {
       await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
       await expect(page.getByRole("contentinfo").or(page.locator("footer"))).toBeVisible();
       await expect(page.getByText(/©\s*2026\s*SG Today/)).toBeVisible();
+    });
+
+    // The page opts in to Cloudflare Images: every ExhibitionCard image
+    // (type sections, Last chance, Recently ended) carries `r=cf-image`.
+    await test.step("card images ask the proxy for Cloudflare Images (r=cf-image)", async () => {
+      if (isEmpty) return;
+      const urls = await page
+        .locator("main img[srcset]")
+        .evaluateAll((els) =>
+          els.flatMap((el) =>
+            (el.getAttribute("srcset") ?? "").split(", ").map((c) => c.split(" ")[0]),
+          ),
+        );
+      expect(urls.length).toBeGreaterThan(0);
+      expect(urls.filter((u) => new URL(u).searchParams.get("r") !== "cf-image")).toEqual([]);
     });
 
     // Last chance rail (when fixture has urgent events) uses rail-style cards.

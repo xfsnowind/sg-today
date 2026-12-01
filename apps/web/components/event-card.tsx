@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState, useCallback, useRef, useEffect, useSyncExternalStore } from "react";
-import Image from "next/image";
+import Image, { type ImageLoader } from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "@/i18n/routing";
 import type { Event } from "@sg-today/types";
@@ -173,10 +173,18 @@ export const EventCard = memo(function EventCard({
   dateFilter,
   priority = false,
   markEnded = false,
+  imageLoader,
 }: {
   event: Event;
   dateFilter?: string;
   priority?: boolean;
+  /**
+   * Per-page override of the site-wide image loader (next.config loaderFile,
+   * the Photon-default proxy URL). /concerts passes `cfImageLoader` so its
+   * cards resize with Cloudflare Images; the home timeline passes nothing.
+   * Must be a stable (module-level) function — this component is memoised.
+   */
+  imageLoader?: ImageLoader;
   /**
    * Render an already-finished event as visibly over — greyed, with an "Ended"
    * badge. OFF by default because browse views never receive one: only a search
@@ -447,6 +455,7 @@ export const EventCard = memo(function EventCard({
             src={event.image_url}
             alt={event.title}
             fill
+            loader={imageLoader}
             sizes={CARD_IMAGE_SIZES_RESPONSIVE}
             quality={CARD_IMAGE_QUALITY}
             priority={priority}

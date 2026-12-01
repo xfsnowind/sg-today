@@ -13,6 +13,9 @@ import {
   CARD_IMAGE_SIZES,
   CARD_IMAGE_SIZES_RESPONSIVE,
 } from "@/lib/image-variants";
+// /exhibitions resizes with Cloudflare Images (`r=cf-image`); this card is also
+// the home ExhibitionRail's, which follows. See lib/image-loader.ts.
+import { cfImageLoader } from "@/lib/image-loader";
 
 const STATUS_TONE: Record<OpenStatus, string> = {
   open: "text-emerald-700",
@@ -83,6 +86,7 @@ export function ExhibitionCard({
               src={event.image_url}
               alt={event.title}
               fill
+              loader={cfImageLoader}
               sizes={CARD_IMAGE_SIZES}
               quality={CARD_IMAGE_QUALITY}
               priority={priority}
@@ -137,6 +141,7 @@ export function ExhibitionCard({
             src={event.image_url}
             alt={event.title}
             fill
+            loader={cfImageLoader}
             sizes={CARD_IMAGE_SIZES_RESPONSIVE}
             quality={CARD_IMAGE_QUALITY}
             priority={priority}

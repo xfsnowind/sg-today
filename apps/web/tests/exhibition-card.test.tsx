@@ -168,3 +168,26 @@ describe("ExhibitionCard — image variant (#66)", () => {
     expect(qualities(img)).toEqual([String(CARD_IMAGE_QUALITY)]);
   });
 });
+
+// /exhibitions opts in to Cloudflare Images (`r=cf-image` on the proxy URL —
+// the Worker cannot tell pages apart). ExhibitionCard is only used by the
+// exhibitions page and the home ExhibitionRail, so it uses cfImageLoader
+// directly and the rail follows. Real next/image: every srcset candidate.
+describe("ExhibitionCard — Cloudflare Images opt-in", () => {
+  it.each(["grid", "rail"] as const)("the %s variant asks the proxy for r=cf-image", (variant) => {
+    const { container } = render(
+      <ExhibitionCard
+        event={makeEvent({ image_url: "https://example.com/a.jpg" })}
+        now={new Date("2026-05-01T02:00:00Z")}
+        variant={variant}
+      />,
+    );
+    const srcset = container.querySelector("img")?.getAttribute("srcset") ?? "";
+    const candidates = srcset.split(", ").map((c) => new URL(c.split(" ")[0], "http://x"));
+    expect(candidates.length).toBeGreaterThan(0);
+    for (const u of candidates) {
+      expect(u.searchParams.get("r")).toBe("cf-image");
+      expect(u.searchParams.get("url")).toBe("https://example.com/a.jpg");
+    }
+  });
+});
