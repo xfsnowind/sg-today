@@ -114,3 +114,18 @@ describe("Photon resizer (RESIZER=photon)", () => {
     });
   });
 });
+
+// Only Cloudflare Images sets Cf-Resized; a Photon response must not carry
+// one, so the header reliably tells the two backends apart in production.
+describe("Photon responses carry no Cf-Resized", () => {
+  it("even when the origin itself sent one", async () => {
+    const origin = new Response(JPEG, {
+      status: 200,
+      headers: { "Content-Type": "image/jpeg", "Cf-Resized": "internal=ok/- q=0 n=1" },
+    });
+    const { d } = deps(photonResizer, origin);
+    const res = await handleRequest(proxied({ url: SRC, w: "256", q: "50", output: "jpeg" }), d);
+    expect(res.status).toBe(200);
+    expect(res.headers.has("Cf-Resized")).toBe(false);
+  });
+});

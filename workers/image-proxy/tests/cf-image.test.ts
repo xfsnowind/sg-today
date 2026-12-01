@@ -190,3 +190,40 @@ describe("cf-image serves only the web app's variants", () => {
     expect(Number(quality)).toBe(CF_IMAGE_QUALITY);
   });
 });
+
+// `Cf-Resized` is the only outside-visible proof that Cloudflare Images did
+// the work. The Worker builds its own Response, so without forwarding it a
+// curl could not tell a real resize from the "cf.image not applied" original
+// — and the documented verification step (grep the header) always failed.
+describe("cf-image forwards Cf-Resized to the client", () => {
+  const req = () => proxied({ url: SRC, w: "256", q: "50", output: "jpeg" });
+
+  it("carries the subrequest's Cf-Resized on a real resize, and on the cache hit", async () => {
+    const { d } = deps(cfImageResizer, resizedResponse());
+    const miss = await handleRequest(req(), d);
+    expect(miss.headers.get("Cf-Resized")).toBe("internal=ok/- q=0 n=12");
+
+    // The stored copy keeps it, so a warm request is just as verifiable.
+    const hit = await handleRequest(req(), d);
+    expect(hit.headers.get("Cf-Resized")).toBe("internal=ok/- q=0 n=12");
+  });
+
+  // A failed transformation serves the original; the err code says why
+  // (9422 = month's quota spent) without a trip to Workers Logs.
+  it("carries Cf-Resized err= on the untransformed fallback", async () => {
+    const failed = new Response("9422", { status: 403, headers: { "Cf-Resized": "err=9422" } });
+    const { d } = deps(cfImageResizer, failed, imageResponse());
+    const res = await handleRequest(req(), d);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cf-Resized")).toBe("err=9422");
+  });
+
+  // Absent upstream = Transformations is off: the client must see it absent
+  // too, never a made-up value.
+  it("sends no Cf-Resized when cf.image was not applied", async () => {
+    const { d } = deps(cfImageResizer, imageResponse());
+    const res = await handleRequest(req(), d);
+    expect(res.status).toBe(200);
+    expect(res.headers.has("Cf-Resized")).toBe(false);
+  });
+});

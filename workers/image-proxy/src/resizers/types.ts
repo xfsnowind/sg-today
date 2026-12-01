@@ -10,7 +10,10 @@ export interface ResizeJob {
 export type ResizeResult =
   // `edgeCache: false` = serve briefly and do NOT store under the 30-day key
   // (a fallback that should be retried once the cause clears).
-  | { kind: "image"; body: Uint8Array; contentType: string; edgeCache: boolean }
+  //
+  // `cfResized` = the `Cf-Resized` header Cloudflare Images returned, forwarded
+  // to the client as proof of what happened (only the cf-image backend sets it).
+  | { kind: "image"; body: Uint8Array; contentType: string; edgeCache: boolean; cfResized?: string }
   | { kind: "error"; status: number; message: string };
 
 export interface Resizer {

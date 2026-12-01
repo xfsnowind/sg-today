@@ -58,7 +58,7 @@ export const cfImageResizer: Resizer = {
         return { kind: "image", body, contentType, edgeCache: false };
       }
       if (!resizeHeader.includes("err=")) {
-        return { kind: "image", body, contentType, edgeCache: true };
+        return { kind: "image", body, contentType, edgeCache: true, cfResized: resizeHeader };
       }
     }
     console.log(
@@ -89,6 +89,8 @@ export const cfImageResizer: Resizer = {
       body: new Uint8Array(await original.arrayBuffer()),
       contentType: original.headers.get("content-type") ?? "application/octet-stream",
       edgeCache: false,
+      // The err= code says why this is the original (9422 = quota spent).
+      ...(resizeHeader !== null && { cfResized: resizeHeader }),
     };
   },
 };

@@ -32,18 +32,20 @@ export function isImage(res: Response): boolean {
 export function imageResponse(
   body: Uint8Array,
   contentType: string,
-  { maxAge, immutable }: { maxAge: number; immutable: boolean },
+  { maxAge, immutable, cfResized }: { maxAge: number; immutable: boolean; cfResized?: string },
 ): Response {
-  return new Response(body, {
-    headers: {
-      "Content-Type": contentType,
-      "Cache-Control": `public, max-age=${maxAge}${immutable ? ", immutable" : ""}`,
-      "Access-Control-Allow-Origin": "*",
-      "Cross-Origin-Resource-Policy": "cross-origin",
-      "Timing-Allow-Origin": "*",
-      Vary: "Accept",
-    },
+  const headers = new Headers({
+    "Content-Type": contentType,
+    "Cache-Control": `public, max-age=${maxAge}${immutable ? ", immutable" : ""}`,
+    "Access-Control-Allow-Origin": "*",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "Timing-Allow-Origin": "*",
+    Vary: "Accept",
   });
+  // Forwarded from Cloudflare Images. This Response is built fresh, so without
+  // it a client could not tell a real resize from the untransformed original.
+  if (cfResized !== undefined) headers.set("Cf-Resized", cfResized);
+  return new Response(body, { headers });
 }
 
 // Errors are never cached anywhere: a transient origin 429 or 5xx must not

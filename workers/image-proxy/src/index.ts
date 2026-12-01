@@ -192,11 +192,13 @@ export async function handleRequest(request: Request, deps: ProxyDeps): Promise<
     return imageResponse(result.body, result.contentType, {
       maxAge: SHORT_TTL_S,
       immutable: false,
+      cfResized: result.cfResized,
     });
   }
   const res = imageResponse(result.body, result.contentType, {
     maxAge: EDGE_CACHE_TTL_S,
     immutable: true,
+    cfResized: result.cfResized,
   });
   await deps.cache.put(cacheKey, res.clone());
   return res;
