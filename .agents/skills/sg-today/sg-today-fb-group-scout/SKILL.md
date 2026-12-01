@@ -15,8 +15,16 @@ first so you don't re-search the same dead ends.
 
 - **Public groups only.** Never join a private group, even a promising one.
 - **Never answer membership questions or agree to rules on the owner's
-  behalf.** `fb_join.py` stops at any dialog; report the group as pending with
-  its URL, and register it with `pending` set.
+  behalf.** `fb_join.py` stops at any dialog.
+- **Only register a group the Page can post in now** (owner, 2026-12-01). A
+  join that ends at questions, a participant review or a click that does not
+  register is not waited on: leave the group out of `FB_GROUPS`, add it to
+  `DROPPED_FB_GROUPS` with the reason, and never propose it again.
+- **The posts exist to bring readers to sgtoday.sg** (owner, 2026-12-01), not
+  to promote events. A group whose rules ban links is skipped; one whose rules
+  ration posts per event serves the goal poorly — say so in the shortlist.
+  Buy/sell groups are skipped even when the name says "neighbours" (#4 had
+  become one).
 - **Join only the list the owner approved this run.** Searching and reading
   About pages is read-only and needs no approval; joining does.
 - **Tabs:** only tabs this skill opened via the proxy (`/new`); record the
@@ -57,7 +65,8 @@ qualifier ("tampines residents", "yishun community", "sengkang parents") and
 topics ("singapore kids activities", "singapore weekend events"). Skip what
 the Facebook Plan already says is dead: west and central estates (Clementi,
 Jurong, Bukit Batok, Bishan, AMK, Toa Payoh, Queenstown, Bukit Merah) have no
-usable residents' group.
+usable residents' group, and tech has no active group. Skip every group in
+`DROPPED_FB_GROUPS` (`apps/scraper/src/social/fb-groups.ts`).
 
 ```bash
 S=.claude/skills/sg-today-fb-group-scout/scripts
@@ -83,7 +92,7 @@ commercial post" was in the description, not the rules). Classify:
 | Verdict | When |
 |---|---|
 | **Fits** | purpose covers events / activities / what's on; no rule against our post |
-| **Fits, no link** | promotion or commercial posts banned, but a free community list is on-topic → `links: false` |
+| **Skip — no link** | promotion, commercial posts or links banned: the post would bring no one to sgtoday.sg (owner, 2026-12-01; #2 and #12 were dropped for it) |
 | **Ask admins first** | "contact the admins for permission" → do not join until the owner has asked |
 | **Skip** | private, no self-promotion and off-topic for a list, one estate's residents only, a business network, or not Singapore |
 
@@ -99,9 +108,9 @@ or same audience). Ask which to join. Stop here until they answer.
 python3 $S/fb_join.py $W/tab.txt <id> <id> ...
 ```
 
-`JOINED`, `DIALOG` (questions or rules: the owner answers them, so this group
-is registered with `pending`), or `NOT JOINED` (leave it for the owner). Then
-`/close` the tab.
+`JOINED`, `DIALOG` (questions or rules) or `NOT JOINED`. Only `JOINED` groups
+are registered; the others go to `DROPPED_FB_GROUPS` (`fb-groups.ts`) with the
+reason. Then `/close` the tab.
 
 ## Step 5 — Register in `FB_GROUPS` (TDD)
 
@@ -110,20 +119,25 @@ The fields are documented on `FbGroup`; the existing entries are the examples.
 
 - `n` = the next number; `slug` short and unique; `url` exactly as the group's
   page (`https://www.facebook.com/groups/{id or vanity}/`).
-- Rules → flags: no links / no promotion → `links: false`, `utmCampaign: null`;
+- Rules → flags (a group that bans links is not registered — see Step 2):
   no hashtags; English only; CAPS audience line; price required; repost gap.
   Quote the rule in a comment above the flag, and put the date the rules were
   read in the comment above the group (`// … rules read 2026-MM-DD`).
-- `audience`: `events` / `kids` / `neighbourhood`. A neighbourhood group needs
+- `audience`: `events` / `kids` / `neighbourhood`, or a theme — `nightlife` /
+  `music` / `arts` / `fitness` / `food` — whose `landing` is that category's
+  weekend page (`weekend/music`, `weekend/arts`, `weekend/sports`,
+  `weekend/food`); a new theme needs a row in `/sg-today-fb-groups`' pick
+  table. A neighbourhood group needs
   an `area`; if its estates are not covered by `areaOf`, ADD an area (a new
   `FbArea` value, its regex, and its `{tag}` in `fb-pool.ts` `AREA_TAG`), with
   tests for venues in and out of it.
-- `slot`: spread posts over Wed–Sat so one day does not carry most of them;
-  a group with admin approval posts early (Wednesday).
+- `slot` and `scope`: spread posts over Mon–Fri so one day does not carry
+  most of them. A group that posts at once and has no repost gap can take a
+  week list (`scope: "week"`, Monday or Tuesday, `landing: "week…"`); a group
+  with admin approval or a repost gap takes the weekend list (`scope:
+  "weekend"`, Wednesday to Friday), and with approval posts early (Wednesday).
 - `sharesMembersWith` both ways for groups over the same estate.
 - `angle`: a lead no other group of the same audience already has.
-- `pending`: set when Step 4 ended at a dialog; `postDate` then skips it.
-  Remove it once the owner says the request was approved.
 
 Write the failing test first in `src/social/__tests__/fb-groups.test.ts`
 (the slug list test, plus one per rule that changed a flag), watch it fail,
@@ -139,9 +153,9 @@ note on FB groups.
 
 ## Report (in Chinese)
 
-Joined / pending (with the URL the owner must open to answer the questions) /
-not joined / skipped and why; the `FB_GROUPS` entries added; the search terms
-that turned up nothing. Changes are not committed unless the owner asks.
+Joined (registered in `FB_GROUPS`) / stopped at questions or not joined (added
+to `DROPPED_FB_GROUPS`, not waited on) / skipped and why; the search terms that
+turned up nothing. Changes are not committed unless the owner asks.
 
 ## Does not
 

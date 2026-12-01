@@ -1,12 +1,16 @@
 ---
 name: sg-today-fb-groups
-description: Write the week's SG Today Facebook GROUP posts — one post per joined group (expat events, kids/parents, Punggol–Sengkang and Tampines neighbours), each in that group's own audience, area and rules, always in English, with a 1080×1350 list card and a per-group UTM link. Pulls the weekend pool (`social:fb-pool`), picks per group, fact-checks every pick on the organiser's page with parallel subagents, writes `output/social/fb-groups/{monday}/{n}-{slug}.md` + `cards.json`, renders the cards (`social:fb-cards`), downloads 0–3 event photos per post (`social:fb-photos`), gates the posts (`social:fb-lint`), and on the owner's go-ahead arms the week (`social:fb-publish -- --arm`) so a launchd job publishes each post at its slot through the owner's Chrome. Use for "generate the facebook posts", "FB group posts for next week", "写下周的 Facebook 小组帖", "facebook for this weekend", or a results review of last week's groups. Meta closed group posting to apps, so publishing drives the logged-in browser (web-access CDP proxy), as the Sgtoday Page. This replaces the old per-theme Facebook Page/Group captions that reused the Instagram reel.
+description: Write the week's SG Today Facebook GROUP posts — one post per joined group (expat events, kids/parents, Sengkang–Punggol and Tampines neighbours, and theme groups for arts, fitness, food and nightlife), each in that group's own audience, area and rules, always in English, with a 1080×1350 list card and a per-group UTM link. Most groups get the coming weekend's list (posted Wed–Fri); four get the whole week's list on Monday or Tuesday, linking to the week page. Pulls the weekend and week pools (`social:fb-pool`), picks per group, fact-checks every pick on the organiser's page with parallel subagents, writes `output/social/fb-groups/{monday}/{n}-{slug}.md` + `cards.json`, renders the cards (`social:fb-cards`), downloads 0–3 event photos per post (`social:fb-photos`), gates the posts (`social:fb-lint`), and on the owner's go-ahead arms the week (`social:fb-publish -- --arm`) so a launchd job publishes each post at its slot through the owner's Chrome. Use for "generate the facebook posts", "FB group posts for next week", "写下周的 Facebook 小组帖", "facebook for this weekend", or a results review of last week's groups. Meta closed group posting to apps, so publishing drives the logged-in browser (web-access CDP proxy), as the Sgtoday Page. This replaces the old per-theme Facebook Page/Group captions that reused the Instagram reel.
 ---
 
 # SG Today — Facebook group posts
 
+**The posts exist to bring readers to sgtoday.sg** (owner, 2026-12-01), not to
+promote the events themselves: the list is the reason to click, the link is
+the point.
+
 Facebook is **groups, not the Page** (since 2026-10-17): the Page reached no one,
-and a weekend list posted into the right group is read as help, not an ad. The
+and an event list posted into the right group is read as help, not an ad. The
 group posting API is closed, so each post is text + a list card + up to three
 event photos. Writing them never opens Facebook; **publishing** does, on our own
 schedule (owner, 2026-11-03): `social:fb-publish` posts through the owner's
@@ -24,10 +28,24 @@ the format and so this week does not repeat it.
 
 ## When
 
-Run Sunday to Wednesday for the coming weekend (Fri–Sun). The earliest slot is
-Wednesday 10am (group 1), so a run after Wednesday morning loses it — say so.
+Each group's `scope` says what its post lists (owner, 2026-12-01; from the week
+of Mon 7 Dec, `WEEK_LISTS_FROM`):
+
+- **`week`** — groups 3, 10, 11, 13: the whole week, Mon–Sun, posted **Monday
+  or Tuesday**, linking to `/events/week…`. These groups post at once and have
+  no repost gap, and the week page has more on it than the weekend page.
+- **`weekend`** — everyone else: the coming Fri–Sun, posted **Wednesday to
+  Friday** (a repost gap can push one to Saturday). The All About network (1, 14–16) reviews every post by hand with no
+  fixed wait and needs a 10-day gap; #9 and #17 approve posts; so a Monday list
+  could surface midweek.
+
+Run **Friday evening to Sunday** for the coming week, alongside the RedNote
+batch. The earliest slot is **Monday 10am** (#13), so the posts must be
+written, gated and armed by Sunday night. A run on Monday still saves
+Monday's posts (armed past their slot, they go up at once and catch up until
+Tuesday 12pm); after that they are missed — say so.
 `FRIDAY` = the coming Friday (`YYYY-MM-DD`); the week folder is its Monday
-(`weekDir`), e.g. Fri 2026-10-30 → `fb-groups/2026-10-26/`.
+(`weekDir`), e.g. Fri 2026-12-11 → `fb-groups/2026-12-07/`.
 
 If the folder already has posts, list them and ask: overwrite / cancel
 (default cancel). A post may already be up.
@@ -38,13 +56,13 @@ If the folder already has posts, list them and ask: overwrite / cancel
 cd apps/scraper && pnpm social:fb-pool -- --weekend {FRIDAY}
 ```
 
-It writes `_pool.json` + `_pool.txt` (one line per event, `{NE}` marks
+It writes `_pool.json` + `_pool.txt` for the weekend (Fri–Sun) and
+`_pool-week.json` + `_pool-week.txt` for the week lists (Mon–Sun) — one line per
+event, `{NE}` marks
 Northeast venues and `{E}` east ones (Tampines, Pasir Ris, Simei, Bedok), `<…>` NLB audience tiers, `RUNNING` = started before the
-weekend) after dropping what the source page shows as full / gone / online, and
-prints each group's **post date and time** — the slot weekday, pushed later by the repost
-gap read from last week's `- Post on:` lines, or `SKIP this week` (repost gap,
-or `pending`: the Page's join request is waiting on questions only the owner
-answers). Use those dates and times; a skipped group gets no post this week.
+window (`RUNNING all week` in the week pool) — after dropping what the source page shows as full / gone / online, and
+prints each group's **list (`[week list]` / `[weekend list]`), post date and time** — the slot weekday, pushed later by the repost
+gap read from last week's `- Post on:` lines, or `SKIP this week` (repost gap). Use those dates and times; a skipped group gets no post this week.
 The time is the group's slot moved into the Mac's hours, **10am–6pm SGT**
 (owner, 2026-11-28; `postTime` in `src/social/fb-schedule.ts`): a morning slot
 posts at 10am, an evening one at 5pm, on the same day, and the pool prints
@@ -55,27 +73,48 @@ The pool is a pointer, not facts. Stored times are often run bounds (SISTIC),
 
 ## Step 2 — Pick per group
 
-Read `_pool.txt` and pick for each group from its `audience`, `area` and
-`angle`:
+Pick a `weekend` group's list from `_pool.txt` and a `week` group's from
+`_pool-week.txt`, by its `audience`, `area` and `angle`:
 
 | Audience | Picks |
 |---|---|
 | `events` | island-wide, marquee shows first (with prices), then free/outdoor; 8–10 items |
 | `kids` | ages ~4–12 with a parent; free first; a named time and place for each |
 | `neighbourhood` | only venues tagged with the group's `area` — `{NE}` for `northeast`, `{E}` for `east` — plus at most one island-wide big day (e.g. an Istana open house); kids / teens & adults groups. Fewer than 4 area picks after the fact-check → skip the group this week and say so |
+| `nightlife` | after dark only: starts 7pm or later, or runs past 10pm, Fri and Sat nights first — concerts, DJ / club nights, late shows, night markets and festivals; ticket price on each; 5–8 items |
+| `arts` | exhibitions, theatre, dance, film, talks and readings; a long-running exhibition is not in two posts in a row (the network allows an event about once a month); 6–8 items |
+| `fitness` | things to take part in, not watch: runs, rides, outdoor classes, guided walks and open sports sessions with public sign-up; no term-long onePA interest groups or gym passes |
+| `food` | food events, not restaurants: food festivals, night markets, tastings, food tours and cooking classes; no venue's own promotion |
+
+Theme audiences (`nightlife`, `arts`, `fitness`, `food`, since 2026-11-30): the pool's category
+tags are noisy (onePA karaoke is tagged `music`, a gym pass `sports`), so pick
+by what the event is, not by its tag. **Fewer than 4 real picks after the
+fact-check → skip that group this week and say so**; a thin themed list reads
+as filler. A theme group links to its category page (`landing`), and its list
+must not lead with the item #1 leads with (`sharesMembersWith`). Groups 14–16
+are the All About Singapore network, the same admins as #1: "the group name is
+the rule", and a ban there is a ban in #1 too, so an arts post carries only
+arts, a food post only food events.
+
+**Week lists** (`scope: "week"`): order the items by day, Monday first, and
+use the weekdays where the pool has them — evening talks and shows, library
+programmes, and in the school holidays (late Nov – Dec, June) daytime kids'
+sessions. The weekend can still carry most of the list; a neighbourhood
+group's weekday picks are often few. Drop a weekday item whose day is past by
+the post time (a Tuesday post does not list Monday).
 
 Rules of thumb that came from the reference weeks:
 
 - **Drop** vendor-booth listings ("Booth Rental", "For Vendors Only"),
   residents-only programmes for another estate, programmes in another language
-  or for one community where `englishOnly` (rule 3 of group 2), anything whose
+  or for one community where `englishOnly`, anything whose
   registration closes before the post date, and NLB rows whose audience tiers
   are adults only for a kids group.
 - **Different lead per group.** Groups with `sharesMembersWith` get different
-  order and wording. There are seven kids groups and one Page posting into all
+  order and wording. There are four kids groups and one Page posting into all
   of them, and Facebook flags a Page that pastes the same list around: each
-  kids post follows its own `angle` (free-only, shows with prices, rainy-day
-  indoor, a Saturday + Sunday plan, primary-school 7–12, …), and no two of them
+  kids post follows its own `angle` (outdoors first, shows with prices, a
+  Saturday + Sunday plan, primary-school 7–12), and no two of them
   share a lead item or more than half their items.
 - **Not last week's list.** A group's post must read as new against its last
   post (`repost-not-rewritten` fails > 0.6 similarity); recurring programmes
@@ -94,13 +133,13 @@ each list to a scratch file (`#id | title | DB times | DB price | URL without
 UTM`) and brief:
 
 ```
-Fact-check Singapore events for Facebook group posts covering Fri {FRIDAY} – Sun
-{SUNDAY} (SGT). Read-only. List: {file}. DB values are often wrong (SISTIC start
+Fact-check Singapore events for Facebook group posts covering {FROM} – {TO}
+(SGT; Mon–Sun for the week lists, Fri–Sun for the rest). Read-only. List: {file}. DB values are often wrong (SISTIC start
 = run bound; Sentosa 00:00 placeholders; missing prices).
 For EACH event open the organiser page (curl with a desktop UA or WebFetch;
 SISTIC: its event-detail data; Sentosa: the page's Sitecore JSON; RWS for HHN-type
-events). Blocked → say so, never guess. Report per event: real sessions within the
-weekend (SGT), venue (+ room/level), price in SGD as shown, registration (walk-in /
+events). Blocked → say so, never guess. Report per event: real sessions within
+those dates (SGT), venue (+ room/level), price in SGD as shown, registration (walk-in /
 required + seats left / closed / residents-only), audience or age rating, one
 factual line from the page, and CONFIRMED / CORRECTED (what changed) /
 UNVERIFIABLE (why). ≤ 900 words.
@@ -136,7 +175,7 @@ exactly the text to paste:
 Post text:
 
 - First line is the hook: what + when (`Halloween weekend in Singapore, Sat 31 Oct
-  – Sun 1 Nov 🎃`). Where `capsAudienceLine`, the first line is the audience in
+  – Sun 1 Nov 🎃`; a week list: `This week in Singapore, Mon 7 – Sun 13 Dec`). Where `capsAudienceLine`, the first line is the audience in
   CAPS (`FOR PARENTS OF KIDS AGED 4–12 · …`).
 - Each item: emoji + name, then `day time · venue · price`, then one plain line
   on what it is or what to know (registration, age limit, bring ID). Times as
@@ -156,9 +195,9 @@ Write `fb-groups/{monday}/cards.json`: one `FbCard` per post (`fb-cards.ts`) —
 `file` matching the post's `- Image:`, a palette (`bg` / `fg` / `accent`, hex)
 different from last week's card for that group, a short kicker, a two-line
 `title` (`<br>`, `<em>` for the accent line), and ≤ 8 `[when, what, where]`
-rows **in chronological order**, short enough for one line each. For a group
-that bans commercial posts (Punggol Coast), set `"unbranded": true` so the card
-carries no sgtoday.sg footer.
+rows **in chronological order**, short enough for one line each. Every card
+carries the sgtoday.sg footer: since 2026-12-01 no registered group bans
+commercial posts (`"unbranded": true` was for Punggol Coast, now dropped).
 
 ```bash
 pnpm social:fb-cards -- output/social/fb-groups/{monday}
@@ -182,8 +221,8 @@ pnpm social:fb-photos -- output/social/fb-groups/{monday}
 It takes each event's largest image (SISTIC og:image, NParks hero, …) and
 fails one narrower than 600px. Then **open every photo**:
 
-- No QR code, URL or other brand's call-to-action on a photo for a group whose
-  rules ban links (#2, #12) — no check can see that.
+- No QR code, URL or other brand's call-to-action on any photo — the only
+  call-to-action in a post is our link, and no check can see a photo's.
 - Nothing that contradicts the post (a poster saying "ages 4–6" next to a post
   saying 3–8: drop the photo).
 - Not the same photo in two groups that share members.
@@ -194,14 +233,14 @@ fails one narrower than 600px. Then **open every photo**:
 
 ```bash
 pnpm social:fb-lint -- output/social/fb-groups/{monday}
-curl -s -o /dev/null -w "%{http_code}\n" https://sgtoday.sg/events/weekend
-curl -s -o /dev/null -w "%{http_code}\n" https://sgtoday.sg/events/weekend/family
+for p in weekend weekend/family weekend/music weekend/arts weekend/sports weekend/food week week/family; do
+  curl -s -o /dev/null -w "$p %{http_code}\n" https://sgtoday.sg/events/$p; done
 ```
 
 `social:fb-lint` must be clean: known group, one exact UTM link (or none),
 banned hashtags / Chinese / lowercase audience line, card on disk, one post per
 group, `near-duplicate` between groups sharing members, `repost-not-rewritten`
-against last week. Both landing pages must return 200.
+against last week. Every landing page a post links to must return 200.
 
 ## Step 7 — README
 
@@ -243,7 +282,8 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   Mac, Chrome and the network are back, one every 15 minutes, until **Saturday
   12pm SGT** of its weekend (`catchUpUntil`; at least 3h after its slot; 10am
   until 2026-11-28, when the Mac's 10am opening left Friday's misses no
-  window). After
+  window). A Monday or Tuesday week list catches up only until **12pm the next
+  day** (owner, 2026-12-01), while most of the week is still ahead. After
   that it is recorded `missed`, never posted. A run with no browser or no
   network sends and records nothing, so the post stays due.
 - **Held, not failed** (2026-11-20): when nothing can have gone up yet — Chrome
