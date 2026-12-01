@@ -7,6 +7,10 @@ A group page carries two "Join group" buttons (the header and a sticky copy),
 and in a CDP background tab a click often does not register. So each button is
 tried in turn, up to three rounds. It stops at the first dialog — membership
 questions or rules to agree to are the owner's to answer, never ours.
+
+The notifications panel is a [role=dialog] that sits in the DOM whenever the
+Page has unread notifications; it is not a join dialog (2026-11-30: it made
+two groups read as DIALOG before any click had landed).
 """
 import json, random, sys, time, urllib.request
 
@@ -24,7 +28,7 @@ def ev(js):
 
 
 RAF = "(()=>{if(!window.__origRAF){window.__origRAF=window.requestAnimationFrame;window.requestAnimationFrame=cb=>setTimeout(()=>cb(performance.now()),16);window.cancelAnimationFrame=id=>clearTimeout(id);}return 1})()"
-STATE = '(()=>JSON.stringify({title:document.title,dialogs:[...document.querySelectorAll("[role=dialog]")].map(d=>(d.innerText||"").slice(0,1200)),btn:[...document.querySelectorAll("[role=button]")].map(x=>(x.getAttribute("aria-label")||x.innerText||"").trim()).filter(t=>/^(join group|joined|cancel request|pending|requested|answer questions)/i.test(t))}))()'
+STATE = '(()=>JSON.stringify({title:document.title,dialogs:[...document.querySelectorAll("[role=dialog]")].filter(d=>d.getAttribute("aria-label")!=="Notifications").map(d=>(d.innerText||"").slice(0,1200)),btn:[...document.querySelectorAll("[role=button]")].map(x=>(x.getAttribute("aria-label")||x.innerText||"").trim()).filter(t=>/^(join group|joined|cancel request|pending|requested|answer questions)/i.test(t))}))()'
 
 
 def mark(k):
