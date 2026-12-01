@@ -8,7 +8,7 @@
  */
 import { globSync } from "node:fs";
 import { basename } from "node:path";
-import { groupByUrl, groupLink, type FbGroup } from "./fb-groups.js";
+import { droppedByUrl, groupByUrl, groupLink, type FbGroup } from "./fb-groups.js";
 
 export interface FbPost {
   group: FbGroup | undefined;
@@ -53,7 +53,11 @@ export function parseFbPost(md: string): FbPost {
 }
 
 export function lintFbPost(p: FbPost, friday: string): string[] {
-  if (!p.group) return [`unknown-group: ${p.groupUrl ?? "no '- Group:' line"}`];
+  if (!p.group) {
+    const d = p.groupUrl ? droppedByUrl(p.groupUrl) : undefined;
+    if (d) return [`dropped-group: ${d.name} (dropped ${d.dropped}: ${d.why})`];
+    return [`unknown-group: ${p.groupUrl ?? "no '- Group:' line"}`];
+  }
   if (p.body === null) return ["missing-body: no --- line above the post text"];
   const g = p.group;
   const errs: string[] = [];

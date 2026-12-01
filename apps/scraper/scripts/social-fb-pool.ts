@@ -106,7 +106,7 @@ for (const g of FB_GROUPS) {
   const d = postDate(g, friday, lastPosted.get(g.slug));
   const last = lastPosted.get(g.slug) ? ` (last ${lastPosted.get(g.slug)})` : "";
   console.log(
-    `  ${g.n} ${g.name}: ${d ? `${d}, ${postTimeLabel(g.slot)}` : `SKIP this week — ${g.pending ? `pending: ${g.pending}` : "repost gap"}`}${last}` +
+    `  ${g.n} ${g.name}: ${d ? `${d}, ${postTimeLabel(g.slot)}` : "SKIP this week — repost gap"}${last}` +
       `\n      link: ${groupLink(g, friday) ?? "none (rules ban links)"}`,
   );
 }

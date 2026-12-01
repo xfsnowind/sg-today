@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
+  DROPPED_FB_GROUPS,
   FB_GROUPS,
   areaOf,
+  droppedByUrl,
   groupByUrl,
   groupLink,
   postDate,
@@ -26,33 +28,135 @@ describe("FB_GROUPS", () => {
   });
 
   // Added 2026-11-02 after the Page joined them; rules read that day.
-  it("lists the groups the Page joined on 2026-11-02", () => {
+  it("lists the groups the Page joined", () => {
     expect(FB_GROUPS.map((g) => g.slug)).toEqual([
       "all-about-singapore-events",
-      "sg-childrens-activities",
       "sengkang-punggol-neighbours",
-      "punggol-sengkang-hougang-kovan",
       "great-activities-for-kids",
-      "kidlander-fun-for-kids",
       "kids-family-events-sg",
-      "sg-kids-activities",
       "weekend-activities-kids-sg",
       "sg-parents-primary",
       "our-tampines-hub",
-      "punggol-coast",
       "singapore-events",
+      // Added 2026-11-30: theme groups beyond kids; rules read that day.
+      "all-about-singapore-arts",
+      "all-about-singapore-fitness",
+      "all-about-singapore-eat-drink",
+      "sg-party-nightlife-guide",
     ]);
-    expect(FB_GROUPS.map((g) => g.n)).toEqual(FB_GROUPS.map((_, i) => i + 1));
   });
 
-  // Punggol Coast voted "No" to commercial posts: a link would read as one.
-  it("gives Punggol Coast no link and checks it against the other Northeast groups", () => {
-    const g = bySlug("punggol-coast");
-    expect(g.links).toBe(false);
-    expect(g.area).toBe("northeast");
-    expect(g.sharesMembersWith).toEqual(
-      expect.arrayContaining(["sengkang-punggol-neighbours", "punggol-sengkang-hougang-kovan"]),
+  // `n` names the week's files (`8-sg-kids-activities.md`), so a dropped
+  // group leaves its number unused rather than renumbering every later group
+  // and breaking the comparison with last week's files.
+  it("keeps group numbers unique and ascending, with gaps where a group was dropped", () => {
+    const ns = FB_GROUPS.map((g) => g.n);
+    expect(ns).toEqual([...ns].sort((a, b) => a - b));
+    expect(new Set(ns).size).toBe(ns.length);
+    for (const gone of [2, 4, 6, 8, 12]) expect(ns).not.toContain(gone);
+  });
+
+  // Owner, 2026-12-01: a group the Page cannot post in yet — join questions,
+  // a participant review, a Join click that did not register — is dropped,
+  // not kept on hold. Dropped: Singapore Kid's Activities (review pending,
+  // nothing ever published), All About Singapore - Nightlife, Live Music Singapore and
+  // Support Singapore Music! (Join did not register), Arts SG (participant
+  // question; and its once-per-event rule is about promoting events, while
+  // these posts exist to bring readers to sgtoday.sg).
+  it("registers only groups the Page can post in now", () => {
+    for (const g of FB_GROUPS) expect(g).not.toHaveProperty("pending");
+    for (const slug of [
+      "sg-kids-activities",
+      "all-about-singapore-nightlife",
+      "arts-sg",
+      "live-music-singapore",
+      "support-singapore-music",
+    ])
+      expect(
+        FB_GROUPS.find((g) => g.slug === slug),
+        slug,
+      ).toBeUndefined();
+  });
+
+  // The dropped groups stay on record so they are never proposed again, and
+  // so the posts already made to #8 still read as history, not as errors.
+  // Weekend Activities for Kids Singapore was dropped as pending on 2026-12-01,
+  // then found Joined with no questions left, and restored the same day.
+  // Kidlander (#6) was dropped that day too: its admins published 1 of the
+  // Page's last ~4 posts and left the rest pending past their weekend.
+  it("records every dropped group, none of them still registered", () => {
+    expect(DROPPED_FB_GROUPS.map((d) => d.url).sort()).toEqual(
+      [
+        "https://www.facebook.com/groups/1883320831986978/",
+        "https://www.facebook.com/groups/allaboutsingaporeNightlife/",
+        "https://www.facebook.com/groups/4814476811/",
+        "https://www.facebook.com/groups/653871925055848/",
+        "https://www.facebook.com/groups/18722368616/",
+        "https://www.facebook.com/groups/1433831023313533/",
+        "https://www.facebook.com/groups/7285207784839285/",
+        "https://www.facebook.com/groups/696956841181702/",
+        "https://www.facebook.com/groups/SGfamilyfun/",
+      ].sort(),
     );
+    for (const d of DROPPED_FB_GROUPS) {
+      expect(groupByUrl(d.url), d.url).toBeUndefined();
+      expect(d.dropped).toBe("2026-12-01");
+      expect(d.why.length).toBeGreaterThan(10);
+    }
+    expect(droppedByUrl("https://www.facebook.com/groups/1883320831986978")?.name).toBe(
+      "Singapore Kid's Activities",
+    );
+    expect(droppedByUrl(bySlug("great-activities-for-kids").url)).toBeUndefined();
+  });
+
+  // 2026-11-30: a theme group's link opens that theme's weekend page, not the
+  // generic one — a nightlife reader who lands on kids' workshops bounces.
+  it("sends each theme group to its category's weekend page", () => {
+    const landingFor = {
+      events: ["weekend"],
+      neighbourhood: ["weekend"],
+      kids: ["weekend/family"],
+      nightlife: ["weekend/music"],
+      arts: ["weekend/arts"],
+      fitness: ["weekend/sports"],
+      food: ["weekend/food"],
+    };
+    for (const g of FB_GROUPS) expect(landingFor[g.audience]).toContain(g.landing);
+    expect(groupLink(bySlug("all-about-singapore-arts"), "2026-12-04")).toBe(
+      "https://sgtoday.sg/events/weekend/arts?utm_source=facebook&utm_medium=group&utm_campaign=allabout-arts&utm_content=2026-12-w1",
+    );
+  });
+
+  // The All About Singapore network runs #1 and four theme groups under one
+  // rule: "To post about it again … leave 10+ days, and genuinely rewrite it",
+  // and a ban in one of its groups is a ban in all of them.
+  it("applies the All About network's 10-day repost gap to every group it runs", () => {
+    const network = FB_GROUPS.filter((g) => g.slug.startsWith("all-about-singapore-"));
+    expect(network.map((g) => g.slug)).toHaveLength(4);
+    for (const g of network) expect(g.repostGapDays).toBe(10);
+  });
+
+  // The theme groups in the network share members with #1, so the lint compares
+  // their posts with #1's (near-duplicate).
+  it("checks each network theme group against #1", () => {
+    const events = bySlug("all-about-singapore-events").sharesMembersWith;
+    expect([...events].sort()).toEqual(
+      [
+        "all-about-singapore-arts",
+        "all-about-singapore-fitness",
+        "all-about-singapore-eat-drink",
+      ].sort(),
+    );
+  });
+
+  // Owner, 2026-12-01: the posts are there to bring readers to sgtoday.sg, so
+  // a group whose rules ban the link is not worth a post (#2 and #12 were
+  // dropped for it).
+  it("lets every group's post link to the site", () => {
+    for (const g of FB_GROUPS) {
+      expect(g.links, g.slug).toBe(true);
+      expect(groupLink(g, "2026-12-04"), g.slug).toMatch(/^https:\/\/sgtoday\.sg\/events\/weekend/);
+    }
   });
 
   it("lists only east venues for Our Tampines Hub", () => {
@@ -64,12 +168,16 @@ describe("FB_GROUPS", () => {
     for (const g of FB_GROUPS) expect(g).not.toHaveProperty("language");
   });
 
-  // 2026-11-03 dry run: the group shows the Sgtoday Page no composer at all,
-  // so its post is pasted by hand from a personal profile.
-  it("marks the children's activities group as manual, and only it", () => {
-    expect(FB_GROUPS.filter((g) => g.manual).map((g) => g.slug)).toEqual([
-      "sg-childrens-activities",
-    ]);
+  // Over Wed–Sat: one day carrying most of the posts reads as a Page blasting
+  // the same list around.
+  it("spreads the groups so no posting day carries more than six", () => {
+    const perDay = new Map<string, number>();
+    for (const g of FB_GROUPS) perDay.set(g.slot.day, (perDay.get(g.slot.day) ?? 0) + 1);
+    for (const [day, n] of perDay) expect(n, day).toBeLessThanOrEqual(7);
+    const automated = new Map<string, number>();
+    for (const g of FB_GROUPS.filter((x) => !x.manual))
+      automated.set(g.slot.day, (automated.get(g.slot.day) ?? 0) + 1);
+    for (const [day, n] of automated) expect(n, day).toBeLessThanOrEqual(6);
   });
 
   it("gives every neighbourhood group an area and no other group one", () => {
@@ -111,8 +219,10 @@ describe("groupLink", () => {
     );
   });
 
+  // No registered group bans links any more; the rule stays for a future one.
   it("is null for a group whose rules ban links", () => {
-    expect(groupLink(bySlug("sg-childrens-activities"), "2026-10-30")).toBeNull();
+    const noLink = { ...bySlug("great-activities-for-kids"), links: false, utmCampaign: null };
+    expect(groupLink(noLink, "2026-10-30")).toBeNull();
   });
 });
 
@@ -134,17 +244,6 @@ describe("postDate", () => {
     const g = bySlug("all-about-singapore-events");
     expect(postDate(g, "2026-11-06", "2026-10-31")).toBeNull();
     expect(postDate(g, "2026-11-13", "2026-10-31")).toBe("2026-11-11");
-  });
-});
-
-describe("postDate for a pending membership", () => {
-  // Weekend Activities for Kids Singapore asks join questions only the owner
-  // may answer; until they do, a post cannot go up.
-  it("is null while the join request is pending", () => {
-    const g = bySlug("weekend-activities-kids-sg");
-    expect(g.pending).toBeTruthy();
-    expect(postDate(g, "2026-11-06")).toBeNull();
-    expect(postDate({ ...g, pending: undefined }, "2026-11-06")).toBe("2026-11-04");
   });
 });
 

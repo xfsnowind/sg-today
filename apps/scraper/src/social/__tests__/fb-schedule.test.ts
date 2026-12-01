@@ -71,12 +71,12 @@ describe("postTimeLabel", () => {
 
 describe("publishAt", () => {
   it("is the post date at the post time in SGT, plus the group's jitter, in UTC", () => {
-    const k = g("kidlander-fun-for-kids"); // Wed 8–9pm → 5pm
+    const k = g("great-activities-for-kids"); // Thu 8–9pm → 5pm
     const j = jitterMinutes(k.slug);
     expect(j).toBeGreaterThanOrEqual(0);
     expect(j).toBeLessThan(20);
-    expect(publishAt(k, "2026-11-04")).toBe(
-      new Date(Date.UTC(2026, 10, 4, 9, j)).toISOString().replace(".000Z", "Z"),
+    expect(publishAt(k, "2026-11-05")).toBe(
+      new Date(Date.UTC(2026, 10, 5, 9, j)).toISOString().replace(".000Z", "Z"),
     );
   });
 

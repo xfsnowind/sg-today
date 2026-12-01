@@ -430,8 +430,8 @@ function arm(dir: string) {
   const armed: Armed[] = [];
   for (const { file, post, md } of posts) {
     const g = post.group!;
-    if (g.pending || g.manual) {
-      console.log(`  − ${basename(file)}: not armed, ${g.pending ?? `post by hand — ${g.manual}`}`);
+    if (g.manual) {
+      console.log(`  − ${basename(file)}: not armed, post by hand — ${g.manual}`);
       continue;
     }
     const day = postedOn(md, basename(dir));

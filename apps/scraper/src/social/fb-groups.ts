@@ -8,13 +8,35 @@
  * `output/social/fb-groups/{monday}/`; `social:fb-lint` checks each post
  * against the group's entry here.
  *
- * Rules come from each group's About page as read on 2026-10-17 (groups 1–5)
- * and 2026-11-02 (groups 6–13). Re-read them before adding a group, and
- * record the date.
+ * Rules come from each group's About page as read on 2026-10-17 (groups 1–5),
+ * 2026-11-02 (groups 6–13) and 2026-11-30 (groups 14–17). Re-read them before
+ * adding a group, and record the date.
+ *
+ * Only groups the Page can post in now are listed (owner, 2026-12-01): a group
+ * stuck on join questions, a participant review or a Join click that did not
+ * register is dropped, not kept on hold; so is one whose rules ban the link,
+ * since the posts exist to bring readers to sgtoday.sg. `n` names the week's
+ * files, so a dropped group's number stays unused (2, 4, 6, 8, 12).
  */
 import { DateTime } from "luxon";
 
 export type FbArea = "northeast" | "east";
+
+/**
+ * Who a group's list is for. `events` is an island-wide mix, `kids` parents,
+ * `neighbourhood` one area's residents (`area`). The theme audiences
+ * (2026-11-30) each get one kind of event only, matching the weekly themes:
+ * `nightlife` (after dark), `arts`, `fitness` (things to take part in) and
+ * `food` (food events, not restaurants).
+ */
+export type FbAudience =
+  | "events"
+  | "kids"
+  | "neighbourhood"
+  | "nightlife"
+  | "arts"
+  | "fitness"
+  | "food";
 
 /** Days counted from the weekend's Friday. */
 const WEEKDAY_OFFSET = { wed: -2, thu: -1, fri: 0, sat: 1 } as const;
@@ -27,7 +49,7 @@ export interface FbGroup {
   url: string;
   /** Member count when joined — context for the README, not a gate. */
   members: string;
-  audience: "events" | "kids" | "neighbourhood";
+  audience: FbAudience;
   /** Neighbourhood groups list only venues in this area (`areaOf`). */
   area: FbArea | null;
   /** The group's rules ban any link in the post. */
@@ -48,13 +70,18 @@ export interface FbGroup {
   slot: { day: keyof typeof WEEKDAY_OFFSET; time: string };
   /** null exactly when `links` is false. */
   utmCampaign: string | null;
-  landing: "weekend" | "weekend/family";
+  /** The sgtoday.sg `/events/…` page the link opens: a theme group's own category. */
+  landing:
+    | "weekend"
+    | "weekend/family"
+    | "weekend/music"
+    | "weekend/arts"
+    | "weekend/sports"
+    | "weekend/food";
   /** Groups with overlapping members: their posts must not read alike. */
   sharesMembersWith: string[];
   /** How this group's post differs from the others. */
   angle: string;
-  /** Why the Page cannot post yet (join request pending). No post while set. */
-  pending?: string;
   /** Why `social:fb-publish` cannot post here: the post is pasted by hand. */
   manual?: string;
 }
@@ -78,32 +105,13 @@ export const FB_GROUPS: readonly FbGroup[] = [
     slot: { day: "wed", time: "8–9am" },
     utmCampaign: "allabout-events",
     landing: "weekend",
-    sharesMembersWith: [],
+    // The network's theme groups (14–16) draw on the same expat members.
+    sharesMembersWith: [
+      "all-about-singapore-arts",
+      "all-about-singapore-fitness",
+      "all-about-singapore-eat-drink",
+    ],
     angle: "island-wide marquee mix for expats: big shows first, then free outdoors",
-  },
-  {
-    n: 2,
-    slug: "sg-childrens-activities",
-    name: "Singapore children's activities, programs, enrichment",
-    url: "https://www.facebook.com/groups/1433831023313533/",
-    members: "30.9K",
-    audience: "kids",
-    area: null,
-    // Rule 4: no links, no hashtags. Rule 3: nothing aimed at one community
-    // or held in another language.
-    links: false,
-    hashtags: false,
-    englishOnly: true,
-    capsAudienceLine: true,
-    priceRequired: true,
-    repostGapDays: null,
-    slot: { day: "thu", time: "any time (admin approval)" },
-    utmCampaign: null,
-    manual:
-      "the group shows the Sgtoday Page no composer (2026-11-03): post it from a personal profile",
-    landing: "weekend/family",
-    sharesMembersWith: [],
-    angle: "day-by-day list for kids 4–12, every item with SGD price and SGT time",
   },
   {
     n: 3,
@@ -123,28 +131,8 @@ export const FB_GROUPS: readonly FbGroup[] = [
     slot: { day: "fri", time: "8–9am" },
     utmCampaign: "sk-pg-neighbours",
     landing: "weekend",
-    sharesMembersWith: ["punggol-sengkang-hougang-kovan", "punggol-coast"],
+    sharesMembersWith: [],
     angle: "near-home list grouped by who it is for (kids / teens & adults)",
-  },
-  {
-    n: 4,
-    slug: "punggol-sengkang-hougang-kovan",
-    name: "Group Punggol Sengkang Hougang Kovan",
-    url: "https://www.facebook.com/groups/696956841181702/",
-    members: "6.8K",
-    audience: "neighbourhood",
-    area: "northeast",
-    links: true,
-    hashtags: true,
-    englishOnly: false,
-    capsAudienceLine: false,
-    priceRequired: false,
-    repostGapDays: null,
-    slot: { day: "fri", time: "7–8pm" },
-    utmCampaign: "pg-sk-hg-kovan",
-    landing: "weekend",
-    sharesMembersWith: ["sengkang-punggol-neighbours", "punggol-coast"],
-    angle: "by day, leading with the carnival: different order and wording from #3",
   },
   {
     n: 5,
@@ -170,27 +158,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
   // Groups 6–13: joined by the Sgtoday Page on 2026-11-02; About pages and
   // rules read that day.
   {
-    n: 6,
-    slug: "kidlander-fun-for-kids",
-    name: "Fun for kids in Singapore - by Kidlander.com",
-    url: "https://www.facebook.com/groups/SGfamilyfun/",
-    members: "10.8K",
-    audience: "kids",
-    area: null,
-    // "Know of a fun activity that's coming up? Share it with the rest of us!"
-    links: true,
-    hashtags: true,
-    englishOnly: false,
-    capsAudienceLine: false,
-    priceRequired: false,
-    repostGapDays: null,
-    slot: { day: "wed", time: "8–9pm" },
-    utmCampaign: "kidlander",
-    landing: "weekend/family",
-    sharesMembersWith: [],
-    angle: "free-only list: every item free, each with its place and time",
-  },
-  {
     n: 7,
     slug: "kids-family-events-sg",
     name: "Kids & Family Events in SG",
@@ -212,26 +179,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     angle: "shows and performances for kids first, each with its ticket price, then festivals",
   },
   {
-    n: 8,
-    slug: "sg-kids-activities",
-    name: "Singapore Kid's Activities",
-    url: "https://www.facebook.com/groups/1883320831986978/",
-    members: "2.3K",
-    audience: "kids",
-    area: null,
-    links: true,
-    hashtags: true,
-    englishOnly: false,
-    capsAudienceLine: false,
-    priceRequired: false,
-    repostGapDays: null,
-    slot: { day: "fri", time: "8–9pm" },
-    utmCampaign: "sg-kids-activities",
-    landing: "weekend/family",
-    sharesMembersWith: [],
-    angle: "rainy-day list: indoor only (libraries, museums, theatres, gardens under glass)",
-  },
-  {
     n: 9,
     slug: "weekend-activities-kids-sg",
     name: "Weekend Activities for Kids Singapore",
@@ -240,19 +187,25 @@ export const FB_GROUPS: readonly FbGroup[] = [
     audience: "kids",
     area: null,
     // "Share any upcoming EVENTS that are family and/or kid-friendly."
-    // Advertising needs admin approval, and every post waits up to 48h for it.
+    // "Ads relevant to the spirit and audience of this group are permitted",
+    // but "Advertising are not allowed unless otherwise approved by admins".
+    // Rules re-read 2026-12-01, when the Page showed Joined with no questions
+    // left: it had been held as pending since 2026-11-02, and was dropped and
+    // restored that day.
     links: true,
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
     priceRequired: false,
+    // "Spamming of post that are deemed repetitive … will be removed and the
+    // user will be warned": each week's list must read new (repost lint).
     repostGapDays: null,
+    // "admin takes not more than 48hrs to approve posts": Wednesday is visible by Friday.
     slot: { day: "wed", time: "any time (admin approval, up to 48h)" },
     utmCampaign: "weekend-kids-sg",
     landing: "weekend/family",
     sharesMembersWith: [],
     angle: "a Saturday plan and a Sunday plan: one morning and one afternoon pick per day",
-    pending: "the join request waits on 3 membership questions only the owner may answer",
   },
   {
     n: 10,
@@ -297,28 +250,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     angle: "Tampines, Pasir Ris, Simei and Bedok near home first, then one island-wide big day",
   },
   {
-    n: 12,
-    slug: "punggol-coast",
-    name: "Punggol Coast Neighborhood (Punggol Point Cove, Crown, Woods & Northshore)",
-    url: "https://www.facebook.com/groups/7285207784839285/",
-    members: "3.4K",
-    audience: "neighbourhood",
-    area: "northeast",
-    // "This group has voted for 'No' to commercial post": a link reads as one.
-    links: false,
-    hashtags: true,
-    englishOnly: false,
-    capsAudienceLine: false,
-    priceRequired: false,
-    repostGapDays: null,
-    // #3 and #4 post on Friday to many of the same people.
-    slot: { day: "sat", time: "8–9am" },
-    utmCampaign: null,
-    landing: "weekend",
-    sharesMembersWith: ["sengkang-punggol-neighbours", "punggol-sengkang-hougang-kovan"],
-    angle: "Punggol only, Saturday and Sunday, nearest first; no link, so a plain neighbour's tip",
-  },
-  {
     n: 13,
     slug: "singapore-events",
     name: "Singapore Events",
@@ -338,6 +269,100 @@ export const FB_GROUPS: readonly FbGroup[] = [
     landing: "weekend",
     sharesMembersWith: [],
     angle: "event-only, dated list: ticketed shows and festivals with dates and prices",
+  },
+  // Groups 14–17: theme groups beyond kids (arts, fitness, food, nightlife);
+  // rules read 2026-11-30, joined that day. Re-read 2026-12-01 for frequency.
+  // 14–16 are the All About Singapore network, like #1: every post is read by
+  // a person before it goes up, with "no fixed waiting time"; "The group name
+  // is the rule" (a post must fit the theme in the title); "To post about it
+  // again, both must be true: leave 10+ days, and genuinely rewrite it … For
+  // an event two months out, that means about once a month", so a long-running
+  // exhibition is not listed in two posts in a row; and "the profile is banned
+  // from all our groups" after an ignored warning — #1 included.
+  {
+    n: 14,
+    slug: "all-about-singapore-arts",
+    name: "All About Singapore - Arts & Culture",
+    url: "https://www.facebook.com/groups/allaboutsingaporeArtsAndCulture/",
+    members: "1.7K",
+    // "Art, theatre, music, film, museums, galleries, readings and exhibitions."
+    audience: "arts",
+    area: null,
+    links: true,
+    hashtags: true,
+    englishOnly: false,
+    capsAudienceLine: false,
+    priceRequired: false,
+    repostGapDays: 10,
+    slot: { day: "wed", time: "2–3pm" },
+    utmCampaign: "allabout-arts",
+    landing: "weekend/arts",
+    sharesMembersWith: ["all-about-singapore-events"],
+    angle: "exhibitions, theatre, film and talks; free museum and gallery picks first",
+  },
+  {
+    n: 15,
+    slug: "all-about-singapore-fitness",
+    name: "All About Singapore - Fitness, Sports & Recreation",
+    url: "https://www.facebook.com/groups/allaboutsingaporeSportsAndRecreation/",
+    members: "2.4K",
+    // "Training, teams and getting active in Singapore": things to join, not watch.
+    audience: "fitness",
+    area: null,
+    links: true,
+    hashtags: true,
+    englishOnly: false,
+    capsAudienceLine: false,
+    priceRequired: false,
+    repostGapDays: 10,
+    slot: { day: "thu", time: "2–3pm" },
+    utmCampaign: "allabout-fitness",
+    landing: "weekend/sports",
+    sharesMembersWith: ["all-about-singapore-events"],
+    angle: "get active: runs, rides, outdoor classes and guided walks open to sign up",
+  },
+  {
+    n: 16,
+    slug: "all-about-singapore-eat-drink",
+    name: "All About Singapore - Eat & Drink",
+    url: "https://www.facebook.com/groups/singaporeeats/",
+    members: "9.8K",
+    // "Where to eat and drink in Singapore": food events fit, a venue's ad does not.
+    audience: "food",
+    area: null,
+    links: true,
+    hashtags: true,
+    englishOnly: false,
+    capsAudienceLine: false,
+    priceRequired: false,
+    repostGapDays: 10,
+    slot: { day: "thu", time: "11am–12pm" },
+    utmCampaign: "allabout-eat-drink",
+    landing: "weekend/food",
+    sharesMembersWith: ["all-about-singapore-events"],
+    angle: "food festivals, night markets, tastings and food tours; never a restaurant promotion",
+  },
+  {
+    n: 17,
+    slug: "sg-party-nightlife-guide",
+    name: "Singapore Party & Nightlife Guide",
+    url: "https://www.facebook.com/groups/327614342839/",
+    members: "6.7K",
+    // "A group devoted to promoting nightlife events. We only share the good stuff!"
+    audience: "nightlife",
+    area: null,
+    links: true,
+    hashtags: true,
+    englishOnly: false,
+    capsAudienceLine: false,
+    priceRequired: false,
+    repostGapDays: null,
+    // "Posts must be approved by an admin."
+    slot: { day: "thu", time: "4–5pm (admin approval)" },
+    utmCampaign: "sg-party-nightlife",
+    landing: "weekend/music",
+    sharesMembersWith: [],
+    angle: "the big nights only: club nights, DJ sets and late concerts, ticket price first",
   },
 ];
 
@@ -369,12 +394,10 @@ export function groupLink(g: FbGroup, fri: string): string | null {
 /**
  * The day to post for the weekend starting `fri`: the group's slot weekday,
  * moved later if the repost gap since `lastPosted` has not run out. null when
- * the gap runs past the weekend's Saturday — the group sits the week out —
- * and while the Page's join request is `pending`.
+ * the gap runs past the weekend's Saturday — the group sits the week out.
  */
 export function postDate(g: FbGroup, fri: string, lastPosted?: string): string | null {
   const f = friday(fri);
-  if (g.pending) return null;
   let d = f.plus({ days: WEEKDAY_OFFSET[g.slot.day] });
   if (g.repostGapDays && lastPosted) {
     const earliest = DateTime.fromISO(lastPosted, { zone: "utc" }).plus({ days: g.repostGapDays });
@@ -398,7 +421,85 @@ export function areaOf(venue: string | null | undefined): FbArea | null {
   return EAST.test(venue) ? "east" : null;
 }
 
+const normUrl = (u: string) => u.trim().replace(/\/+$/, "");
+
 export function groupByUrl(url: string): FbGroup | undefined {
-  const norm = (u: string) => u.trim().replace(/\/+$/, "");
-  return FB_GROUPS.find((g) => norm(g.url) === norm(url));
+  return FB_GROUPS.find((g) => normUrl(g.url) === normUrl(url));
+}
+
+/** A group SG Today no longer posts to, and does not propose again. */
+export interface DroppedFbGroup {
+  url: string;
+  name: string;
+  /** SGT date it was dropped: posts made before it are history, not errors. */
+  dropped: string;
+  why: string;
+}
+
+/**
+ * Owner, 2026-12-01: a group the Page cannot post in yet is dropped, not
+ * waited on, and not considered again. The posts exist to bring readers to
+ * sgtoday.sg, not to promote events, so groups that ban the link went too,
+ * and Arts SG, whose rules ration posts per event. So did Kidlander, which
+ * posts but leaves most of them unpublished.
+ */
+export const DROPPED_FB_GROUPS: readonly DroppedFbGroup[] = [
+  {
+    url: "https://www.facebook.com/groups/1883320831986978/",
+    name: "Singapore Kid's Activities",
+    dropped: "2026-12-01",
+    why: "the admins never cleared the Page's participant review; nothing posted since 2026-11-06 was published",
+  },
+  {
+    url: "https://www.facebook.com/groups/allaboutsingaporeNightlife/",
+    name: "All About Singapore - Nightlife",
+    dropped: "2026-12-01",
+    why: "the Page's Join click did not register on 2026-11-30",
+  },
+  {
+    url: "https://www.facebook.com/groups/4814476811/",
+    name: "Arts SG",
+    dropped: "2026-12-01",
+    why: "posting waited on a participant question, and its rules ration posts per event",
+  },
+  {
+    url: "https://www.facebook.com/groups/653871925055848/",
+    name: "Live Music Singapore",
+    dropped: "2026-12-01",
+    why: "the Page's Join click did not register on 2026-11-30",
+  },
+  {
+    url: "https://www.facebook.com/groups/18722368616/",
+    name: "Support Singapore Music!",
+    dropped: "2026-12-01",
+    why: "the Page's Join click did not register on 2026-11-30",
+  },
+  {
+    url: "https://www.facebook.com/groups/1433831023313533/",
+    name: "Singapore children's activities, programs, enrichment",
+    dropped: "2026-12-01",
+    why: "its rules ban links, so a post brings no one to sgtoday.sg; the Page had no composer there either",
+  },
+  {
+    url: "https://www.facebook.com/groups/7285207784839285/",
+    name: "Punggol Coast Neighborhood (Punggol Point Cove, Crown, Woods & Northshore)",
+    dropped: "2026-12-01",
+    why: "the group voted no commercial posts, so a post carries no link to sgtoday.sg",
+  },
+  {
+    url: "https://www.facebook.com/groups/696956841181702/",
+    name: "Group Punggol Sengkang Hougang Kovan",
+    dropped: "2026-12-01",
+    why: 'its About page reads "Buy and sell": a buy/sell group, ~1,600 posts a month',
+  },
+  {
+    url: "https://www.facebook.com/groups/SGfamilyfun/",
+    name: "Fun for kids in Singapore - by Kidlander.com",
+    dropped: "2026-12-01",
+    why: "its admins published 1 of the Page's last ~4 posts and left the rest pending past their weekend",
+  },
+];
+
+export function droppedByUrl(url: string): DroppedFbGroup | undefined {
+  return DROPPED_FB_GROUPS.find((d) => normUrl(d.url) === normUrl(url));
 }
