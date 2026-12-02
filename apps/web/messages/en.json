@@ -270,7 +270,7 @@
     "typeOther": "Other Experiences"
   },
   "concerts": {
-    "pageTitle": "Concerts & Live Music in Singapore | SG Today",
+    "pageTitle": "Concerts & Live Music in Singapore",
     "pageHeading": "Concerts in <city>Singapore</city>",
     "metaDescription": "Every upcoming concert and live-music show in Singapore, with ticket release times, prices and venues.",
     "backHome": "Back to today",
@@ -515,5 +515,57 @@
       "fileTooLarge": "\"{name}\" exceeds {maxMb} MB — skipped",
       "errorBody": "Something didn't go through. Try again or email ops@sgtoday.sg."
     }
+  },
+  "seo": {
+    "home": {
+      "title": "Things to Do in Singapore Today — 20+ Sources",
+      "ogTitle": "Things to Do in Singapore Today",
+      "description": "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed daily from 20+ official sources."
+    },
+    "dates": {
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "weekend": "This Weekend",
+      "week": "This Week",
+      "nextWeek": "Next Week"
+    },
+    "dateTitle": "Singapore Events {date}",
+    "dateDescriptions": {
+      "today": "Discover events happening in Singapore today — concerts, exhibitions, markets, workshops, sports and more. Refreshed daily from 20+ official sources.",
+      "tomorrow": "Plan ahead with events happening in Singapore tomorrow — concerts, exhibitions, workshops, food events and more. Refreshed daily.",
+      "weekend": "Discover the best events happening this weekend in Singapore — concerts, exhibitions, markets, outdoor activities and more. Refreshed daily.",
+      "week": "Browse all events happening in Singapore this week — concerts, exhibitions, workshops, food festivals and more. Refreshed daily.",
+      "nextWeek": "Plan ahead with events happening in Singapore next week — concerts, exhibitions, workshops, food events and more. Refreshed daily."
+    },
+    "categories": {
+      "music": "Music & Nightlife",
+      "arts": "Arts & Culture",
+      "food": "Food & Drink",
+      "sports": "Sports & Fitness",
+      "family": "Family & Kids",
+      "workshops": "Workshops & Classes",
+      "tech": "Tech",
+      "others": "Other"
+    },
+    "categoryKeywords": {
+      "music": "concerts, live music, gigs, jazz, DJs, nightlife",
+      "arts": "exhibitions, galleries, theatre, dance, performances",
+      "food": "food festivals, markets, dining, tastings, cooking classes",
+      "sports": "fitness, runs, tournaments, outdoor activities, yoga",
+      "family": "kids activities, family fun, playgrounds, shows, workshops",
+      "workshops": "classes, workshops, learning, courses, masterclasses",
+      "tech": "tech meetups, AI, coding, hackathons, developer talks, robotics",
+      "others": "events, activities, happenings"
+    },
+    "categoryTitle": "{category} Events in Singapore {date}",
+    "categoryDescription": "Discover {categoryLower} events happening in Singapore {dateLower} — {keywords}. Refreshed daily.",
+    "breadcrumbHome": "Home",
+    "websiteDescription": "Discover events happening today across Singapore",
+    "concertsList": "Concerts in Singapore",
+    "concertsCollection": "Concerts & Live Music in Singapore",
+    "concertsCollectionDescription": "Upcoming concerts, gigs and live music in Singapore, with ticket release times.",
+    "exhibitionsList": "Exhibitions in Singapore",
+    "exhibitionsCollection": "Exhibitions & Attractions in Singapore",
+    "exhibitionsCollectionDescription": "All exhibitions, museums, gardens, and attractions running in Singapore."
   }
 }

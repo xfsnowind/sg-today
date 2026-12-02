@@ -13,9 +13,12 @@ import "./globals.css";
 // the active locale via `getLocale()`) flags every descendant route as
 // non-static and forces _not-found onto the Node runtime, which the
 // Cloudflare Pages adapter then refuses to build. <html lang> defaults
-// to "en"; the [locale] layout sets `lang="zh-Hans-SG"` on its own
-// wrapper for /zh routes (HTML5 nested-lang inheritance is honoured by
-// search engines + screen readers).
+// to "en"; the [locale] layout wraps its content in a `display: contents`
+// element carrying `lang="zh-Hans-SG"` on /zh (HTML5 nested-lang
+// inheritance is honoured by search engines + screen readers) and mounts
+// <HtmlLang>, which moves this attribute to the locale once hydrated. The
+// wrapper was described here but missing until 2026-12-02;
+// scripts/check-prerender.mjs now fails the build without it.
 
 const outfit = Outfit({
   subsets: ["latin"],

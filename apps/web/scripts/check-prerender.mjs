@@ -19,6 +19,10 @@
 // 3. A data page built while Supabase was unreachable. The pages catch the
 //    error and render an empty list; per-request SSR made that one bad
 //    response, a prerender makes it the page until the next build.
+// 4. A page whose SEO head is in the wrong locale: a canonical that is not the
+//    page's own URL (every /zh page pointed at the English one from 2026-05-06
+//    to 2026-12-02, telling search engines it was a duplicate), a /zh page
+//    without its zh-Hans-SG lang wrapper, or a /zh <title> with no Chinese.
 //
 // Usage: node scripts/check-prerender.mjs [staticDir]   (default .vercel/output/static)
 //        node scripts/check-prerender.mjs --list        (print the expected routes)
@@ -68,6 +72,14 @@ function localeMarkers() {
   );
 }
 
+const BASE_URL = "https://sgtoday.sg";
+const CJK = /[㐀-鿿]/;
+
+// Every page is canonical to ITS OWN locale's URL; hreflang links the pair.
+function expectedCanonical(locale, p) {
+  return `${BASE_URL}${locale === "en" ? "" : `/${locale}`}${p}`;
+}
+
 function maxItemCount(html) {
   const counts = [...html.matchAll(/"numberOfItems":(\d+)/g)].map((m) => Number(m[1]));
   return counts.length ? Math.max(...counts) : 0;
@@ -94,6 +106,22 @@ export function checkPrerender(staticDir) {
     }
     if (events && maxItemCount(html) === 0) {
       problems.push(`${route}: no events in the prerendered HTML — was Supabase reachable?`);
+    }
+    const canonical = html.match(/<link rel="canonical" href="([^"]*)"/)?.[1] ?? "(none)";
+    const wantCanonical = expectedCanonical(locale, route.slice(locale.length));
+    if (canonical !== wantCanonical) {
+      problems.push(`${route}: canonical is ${canonical}, expected ${wantCanonical}`);
+    }
+    if (locale === "zh") {
+      // The root <html> is always lang="en" (the root layout has to stay
+      // sync); the [locale] layout marks the content with its own lang.
+      if (!html.includes('lang="zh-Hans-SG"')) {
+        problems.push(`${route}: no lang="zh-Hans-SG" wrapper around the content`);
+      }
+      const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+      if (!CJK.test(title)) {
+        problems.push(`${route}: <title> is not Chinese — "${title}"`);
+      }
     }
   }
   return problems;

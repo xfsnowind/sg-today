@@ -270,7 +270,7 @@
     "typeOther": "其他体验"
   },
   "concerts": {
-    "pageTitle": "新加坡演唱会与现场音乐 | SG Today",
+    "pageTitle": "新加坡演唱会与现场音乐",
     "pageHeading": "<city>新加坡</city>演唱会",
     "metaDescription": "新加坡所有即将举行的演唱会与现场音乐演出，含开票时间、票价与场馆。",
     "backHome": "返回今日",
@@ -356,8 +356,8 @@
   },
   "hero": {
     "whatsOnHome": "新加坡 <span>{dateLabel}</span> 活动资讯",
-    "singaporeEvents": "新加坡活动 <span>{dateLabel}</span>",
-    "categoryEvents": "<span>{categoryLabel}</span> 新加坡活动 {dateLabel}",
+    "singaporeEvents": "新加坡 <span>{dateLabel}</span> 活动",
+    "categoryEvents": "新加坡 {dateLabel} <span>{categoryLabel}</span> 活动",
     "eventCount": "{count} 场活动",
     "eventsWord": "场活动",
     "updatedAgo": "{ago} 前更新",
@@ -515,5 +515,57 @@
       "fileTooLarge": "「{name}」超过 {maxMb} MB — 已跳过",
       "errorBody": "提交未能成功。请重试或发送邮件至 ops@sgtoday.sg。"
     }
+  },
+  "seo": {
+    "home": {
+      "title": "新加坡今日活动指南 — 汇集 20+ 官方来源",
+      "ogTitle": "新加坡今日活动指南",
+      "description": "查找新加坡今天的活动 — 演唱会、展览、亲子活动、免费工作坊。每天从 20+ 官方来源刷新。"
+    },
+    "dates": {
+      "today": "今天",
+      "tomorrow": "明天",
+      "weekend": "本周末",
+      "week": "本周",
+      "nextWeek": "下周"
+    },
+    "dateTitle": "新加坡{date}活动",
+    "dateDescriptions": {
+      "today": "发现新加坡今天的活动 — 演唱会、展览、市集、工作坊、体育赛事等。每天从 20+ 官方来源刷新。",
+      "tomorrow": "提前规划新加坡明天的活动 — 演唱会、展览、工作坊、美食活动等。每日更新。",
+      "weekend": "发现新加坡本周末最值得去的活动 — 演唱会、展览、市集、户外活动等。每日更新。",
+      "week": "浏览新加坡本周的全部活动 — 演唱会、展览、工作坊、美食节等。每日更新。",
+      "nextWeek": "提前规划新加坡下周的活动 — 演唱会、展览、工作坊、美食活动等。每日更新。"
+    },
+    "categories": {
+      "music": "音乐与夜生活",
+      "arts": "艺术与文化",
+      "food": "美食与饮品",
+      "sports": "运动与健身",
+      "family": "亲子",
+      "workshops": "工作坊与课程",
+      "tech": "科技",
+      "others": "其他"
+    },
+    "categoryKeywords": {
+      "music": "演唱会、现场音乐、乐队演出、爵士、DJ、夜生活",
+      "arts": "展览、画廊、戏剧、舞蹈、演出",
+      "food": "美食节、市集、餐饮、品鉴、烹饪课",
+      "sports": "健身、跑步、比赛、户外活动、瑜伽",
+      "family": "儿童活动、亲子游乐、游乐场、演出、工作坊",
+      "workshops": "课程、工作坊、学习、培训、大师班",
+      "tech": "科技聚会、AI、编程、黑客松、开发者分享、机器人",
+      "others": "活动、体验、好去处"
+    },
+    "categoryTitle": "新加坡{date}{category}活动",
+    "categoryDescription": "发现新加坡{date}的{category}活动 — {keywords}。每日更新。",
+    "breadcrumbHome": "首页",
+    "websiteDescription": "发现新加坡各地今天的活动",
+    "concertsList": "新加坡演唱会",
+    "concertsCollection": "新加坡演唱会与现场音乐",
+    "concertsCollectionDescription": "新加坡即将举行的演唱会、乐队演出与现场音乐，附开票时间。",
+    "exhibitionsList": "新加坡展览",
+    "exhibitionsCollection": "新加坡展览与景点",
+    "exhibitionsCollectionDescription": "新加坡正在进行的全部展览、博物馆、花园与景点。"
   }
 }

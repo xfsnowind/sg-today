@@ -7,7 +7,10 @@ import { GA4Script } from "@/components/ga4-script";
 import { AnalyticsInit } from "@/components/analytics-init";
 import { OrganizationJsonLd, WebsiteJsonLd } from "@/components/json-ld";
 import { Nav } from "@/components/nav";
+import { HtmlLang } from "@/components/html-lang";
 import { RenderClockProvider } from "@/lib/render-clock";
+import { localeToBCP47 } from "@/lib/format-date";
+import { absoluteUrl } from "@/lib/page-metadata";
 import { routing, buildAlternates, type Locale } from "@/i18n/routing";
 
 // <html>/<body>, fonts, globals.css and the consent-default <script> live in
@@ -57,11 +60,11 @@ export async function generateMetadata({
     ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION && {
       verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION },
     }),
-    alternates: buildAlternates("/"),
+    alternates: buildAlternates("/", locale),
     openGraph: {
       type: "website",
       locale: locale === "zh" ? "zh_CN" : "en_SG",
-      url: BASE_URL,
+      url: absoluteUrl("/", locale),
       siteName: t("siteShortName"),
       title: t("siteTitle"),
       description: t("siteDescription"),
@@ -99,6 +102,8 @@ export default async function LocaleLayout({
   // getLocale() still said "en" right after setRequestLocale("zh").
   // scripts/check-prerender.mjs fails the build if a /zh page regresses.
   const messages = await getMessages({ locale });
+  const tSeo = await getTranslations({ locale, namespace: "seo" });
+  const lang = localeToBCP47(locale as Locale);
   const ga4Id = process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID;
 
   return (
@@ -106,18 +111,27 @@ export default async function LocaleLayout({
       {/* The server's render time — the BUILD time on a prerendered page —
           so the hydrating render reproduces the HTML (lib/render-clock.tsx). */}
       <RenderClockProvider renderedAt={Date.now()}>
+        {/* The root layout's <html lang> is always "en" (it must stay sync,
+            see app/layout.tsx), so the content carries its own lang:
+            `contents` keeps the wrapper out of the layout, and lang is
+            inherited through the DOM. <HtmlLang> then moves <html lang> to
+            match once hydrated. scripts/check-prerender.mjs fails the build
+            if a /zh page loses the wrapper. */}
+        <HtmlLang lang={lang} />
         <OrganizationJsonLd />
-        <WebsiteJsonLd locale={locale as Locale} />
+        <WebsiteJsonLd locale={locale as Locale} description={tSeo("websiteDescription")} />
         {/* Nav lives in the layout so Next.js Suspense fallback
           (loading.tsx) only replaces page content, not the chrome —
           issue #30. Nav self-skips on /admin* via usePathname.
           The Suspense wrapper is required because <SearchBar> reads
           useSearchParams(); without it Next.js fails to prerender
           static pages like /_not-found. */}
-        <Suspense fallback={null}>
-          <Nav />
-        </Suspense>
-        {children}
+        <div lang={lang} className="contents">
+          <Suspense fallback={null}>
+            <Nav />
+          </Suspense>
+          {children}
+        </div>
         {ga4Id && <GA4Script measurementId={ga4Id} />}
         {ga4Id && <AnalyticsInit />}
       </RenderClockProvider>

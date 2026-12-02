@@ -1,7 +1,8 @@
 import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { type Locale, buildAlternates } from "@/i18n/routing";
+import type { Locale } from "@/i18n/routing";
+import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
 import { FAQ_SECTIONS as FAQ_EN } from "./faq-data.en";
 import { FAQ_SECTIONS as FAQ_ZH } from "./faq-data.zh";
 import { Footer } from "@/components/footer";
@@ -21,16 +22,19 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "faq" });
-  return {
+  return pageMetadata({
+    locale,
+    path: "/faq",
     title: t("metaTitle"),
     description: t("metaDescription"),
-    alternates: buildAlternates("/faq"),
-  };
+  });
 }
 
 export default async function FaqPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "faq" });
+  const tSeo = await getTranslations({ locale, namespace: "seo" });
+  const tFooter = await getTranslations({ locale, namespace: "footer" });
 
   const FAQ_SECTIONS = locale === "zh" ? FAQ_ZH : FAQ_EN;
 
@@ -44,11 +48,11 @@ export default async function FaqPage({ params }: { params: Promise<{ locale: Lo
 
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
-      <FAQPageJsonLd items={faqItems} />
+      <FAQPageJsonLd items={faqItems} locale={locale} />
       <StaticBreadcrumbJsonLd
         items={[
-          { name: "Home", url: "https://sgtoday.sg" },
-          { name: "FAQ", url: "https://sgtoday.sg/faq" },
+          { name: tSeo("breadcrumbHome"), url: absoluteUrl("/", locale) },
+          { name: tFooter("faq"), url: absoluteUrl("/faq", locale) },
         ]}
       />
       <div className="flex-1 px-4 py-12">

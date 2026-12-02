@@ -3,7 +3,8 @@ import { getTranslations } from "next-intl/server";
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
-import { type Locale, buildAlternates } from "@/i18n/routing";
+import type { Locale } from "@/i18n/routing";
+import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import {
   CollectionPageJsonLd,
@@ -29,24 +30,18 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "exhibitions" });
-  return {
+  return pageMetadata({
+    locale,
+    path: "/exhibitions",
     title: t("pageTitle"),
     description: t("metaDescription"),
-    alternates: buildAlternates("/exhibitions"),
-    openGraph: {
-      title: t("pageTitle"),
-      description: t("metaDescription"),
-      url:
-        locale === "en"
-          ? "https://sgtoday.sg/exhibitions"
-          : `https://sgtoday.sg/${locale}/exhibitions`,
-      type: "website",
-    },
-  };
+  });
 }
 
 export default async function ExhibitionsPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
+  const tSeo = await getTranslations({ locale, namespace: "seo" });
+  const tNav = await getTranslations({ locale, namespace: "nav" });
   let initialEvents: Event[] = [];
 
   try {
@@ -104,15 +99,16 @@ export default async function ExhibitionsPage({ params }: { params: Promise<{ lo
           cells, which all emit BreadcrumbList via BreadcrumbListJsonLd. */}
       <StaticBreadcrumbJsonLd
         items={[
-          { name: "SG Today", url: "https://sgtoday.sg" },
-          { name: "Exhibitions", url: "https://sgtoday.sg/exhibitions" },
+          { name: "SG Today", url: absoluteUrl("/", locale) },
+          { name: tNav("exhibitions"), url: absoluteUrl("/exhibitions", locale) },
         ]}
       />
       <CollectionPageJsonLd
-        url="https://sgtoday.sg/exhibitions"
-        name="Exhibitions & Attractions in Singapore"
-        description="All exhibitions, museums, gardens, and attractions running in Singapore."
+        url={absoluteUrl("/exhibitions", locale)}
+        name={tSeo("exhibitionsCollection")}
+        description={tSeo("exhibitionsCollectionDescription")}
         itemCount={exhibitions.length}
+        locale={locale}
       />
       {/*
         Per-event ItemList (#105) — gives /exhibitions the same rich-result
@@ -120,7 +116,7 @@ export default async function ExhibitionsPage({ params }: { params: Promise<{ lo
         above carries the page-level scaffold; EventListJsonLd here carries
         the actual Event[] payload with venue, organizer, offers, etc.
       */}
-      <EventListJsonLd events={exhibitions} pageTitle="Exhibitions in Singapore" />
+      <EventListJsonLd events={exhibitions} pageTitle={tSeo("exhibitionsList")} locale={locale} />
       <StaticEventsForCrawlers
         events={exhibitions.slice(0, 30)}
         heading="Exhibitions and attractions in Singapore"

@@ -13,6 +13,26 @@ export const CATEGORIES = [
 ] as const;
 export type CategoryParam = (typeof CATEGORIES)[number];
 
+/**
+ * The key a date param has under the `seo` messages (`seo.dates.*`,
+ * `seo.dateDescriptions.*`) — "next-week" is not a valid message key.
+ */
+export const DATE_MESSAGE_KEYS: Record<
+  DateParam,
+  "today" | "tomorrow" | "weekend" | "week" | "nextWeek"
+> = {
+  today: "today",
+  tomorrow: "tomorrow",
+  weekend: "weekend",
+  week: "week",
+  "next-week": "nextWeek",
+};
+
+/**
+ * English labels. Metadata, the hero and the JSON-LD read the translated
+ * `seo.dates.*` messages instead; these remain for the English-only surfaces
+ * (the crawler block, Decision 7.4 of the i18n spec) and English defaults.
+ */
 export const DATE_LABELS: Record<DateParam, string> = {
   today: "Today",
   tomorrow: "Tomorrow",

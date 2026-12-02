@@ -3,7 +3,8 @@ import { getTranslations } from "next-intl/server";
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
-import { type Locale, buildAlternates } from "@/i18n/routing";
+import type { Locale } from "@/i18n/routing";
+import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import {
   CollectionPageJsonLd,
@@ -52,22 +53,18 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "concerts" });
-  return {
+  return pageMetadata({
+    locale,
+    path: "/concerts",
     title: t("pageTitle"),
     description: t("metaDescription"),
-    alternates: buildAlternates("/concerts"),
-    openGraph: {
-      title: t("pageTitle"),
-      description: t("metaDescription"),
-      url:
-        locale === "en" ? "https://sgtoday.sg/concerts" : `https://sgtoday.sg/${locale}/concerts`,
-      type: "website",
-    },
-  };
+  });
 }
 
 export default async function ConcertsPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
+  const tSeo = await getTranslations({ locale, namespace: "seo" });
+  const tNav = await getTranslations({ locale, namespace: "nav" });
   let initialEvents: Event[] = [];
   let initialCount = 0;
 
@@ -102,20 +99,21 @@ export default async function ConcertsPage({ params }: { params: Promise<{ local
     <>
       <StaticBreadcrumbJsonLd
         items={[
-          { name: "SG Today", url: "https://sgtoday.sg" },
-          { name: "Concerts", url: "https://sgtoday.sg/concerts" },
+          { name: "SG Today", url: absoluteUrl("/", locale) },
+          { name: tNav("concerts"), url: absoluteUrl("/concerts", locale) },
         ]}
       />
       <CollectionPageJsonLd
-        url="https://sgtoday.sg/concerts"
-        name="Concerts & Live Music in Singapore"
-        description="Upcoming concerts, gigs and live music in Singapore, with ticket release times."
+        url={absoluteUrl("/concerts", locale)}
+        name={tSeo("concertsCollection")}
+        description={tSeo("concertsCollectionDescription")}
         itemCount={initialCount}
+        locale={locale}
       />
       {/* Concerts emit MusicEvent (a schema.org subtype of Event) via
           buildEventSchema's performer-derived type, so this list is eligible
           for music-specific rich results. */}
-      <EventListJsonLd events={initialEvents} pageTitle="Concerts in Singapore" />
+      <EventListJsonLd events={initialEvents} pageTitle={tSeo("concertsList")} locale={locale} />
       <StaticEventsForCrawlers
         events={initialEvents.slice(0, 30)}
         heading="Upcoming concerts and live music in Singapore"

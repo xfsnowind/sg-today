@@ -15,6 +15,16 @@ vi.mock("@/app/[locale]/exhibitions/exhibitions-client", () => ({
 }));
 vi.mock("@/components/browse-all-nav", () => ({ BrowseAllNav: () => null }));
 vi.mock("@/components/static-events", () => ({ StaticEventsForCrawlers: () => null }));
+// The page names its JSON-LD from the real messages (the breadcrumb's
+// "Exhibitions" is nav.exhibitions), so translate with them.
+vi.mock("next-intl/server", async () => {
+  const { createTranslator } = await import("next-intl");
+  const en = (await import("../messages/en.json")).default;
+  return {
+    getTranslations: async ({ namespace }: { namespace: string }) =>
+      createTranslator({ locale: "en", messages: en, namespace: namespace as never }),
+  };
+});
 
 import ExhibitionsPage from "@/app/[locale]/exhibitions/page";
 

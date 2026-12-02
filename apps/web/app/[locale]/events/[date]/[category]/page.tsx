@@ -9,31 +9,23 @@ import { StaticEventsForCrawlers } from "@/components/static-events";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import {
   DATES,
   CATEGORIES,
   DATE_LABELS,
+  DATE_MESSAGE_KEYS,
   CATEGORY_LABELS,
   type DateParam,
   type CategoryParam,
 } from "@/lib/ssg-constants";
-import { buildAlternates, routing, type Locale } from "@/i18n/routing";
+import { routing, type Locale } from "@/i18n/routing";
+import { pageMetadata } from "@/lib/page-metadata";
 
 // Cloudflare Pages / next-on-pages: use force-static so Vercel emits pre-rendered HTML
 // (no serverless ISR function) that next-on-pages can serve as static assets.
 export const dynamic = "force-static";
 export const revalidate = 1800;
-
-const CATEGORY_KEYWORDS: Record<CategoryParam, string> = {
-  music: "concerts, live music, gigs, jazz, DJs, nightlife",
-  arts: "exhibitions, galleries, theatre, dance, performances",
-  food: "food festivals, markets, dining, tastings, cooking classes",
-  sports: "fitness, runs, tournaments, outdoor activities, yoga",
-  family: "kids activities, family fun, playgrounds, shows, workshops",
-  workshops: "classes, workshops, learning, courses, masterclasses",
-  tech: "tech meetups, AI, coding, hackathons, developer talks, robotics",
-  others: "events, activities, happenings",
-};
 
 function isValidDate(d: string): d is DateParam {
   return DATES.includes(d as DateParam);
@@ -57,27 +49,36 @@ export function generateStaticParams() {
   return params;
 }
 
+/** Translated labels and SEO strings for one cell (`seo` messages). */
+async function cellCopy(locale: Locale, date: DateParam, category: CategoryParam) {
+  const t = await getTranslations({ locale, namespace: "seo" });
+  const dateLabel = t(`dates.${DATE_MESSAGE_KEYS[date]}`);
+  const categoryLabel = t(`categories.${category}`);
+  return {
+    t,
+    dateLabel,
+    categoryLabel,
+    title: t("categoryTitle", { category: categoryLabel, date: dateLabel }),
+    description: t("categoryDescription", {
+      category: categoryLabel,
+      categoryLower: categoryLabel.toLowerCase(),
+      date: dateLabel,
+      dateLower: dateLabel.toLowerCase(),
+      keywords: t(`categoryKeywords.${category}`),
+    }),
+  };
+}
+
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ date: string; category: string }>;
+  params: Promise<{ locale: Locale; date: string; category: string }>;
 }): Promise<Metadata> {
-  const { date, category } = await params;
+  const { locale, date, category } = await params;
   if (!isValidDate(date) || !isValidCategory(category)) return {};
 
-  const dateLabel = DATE_LABELS[date];
-  const catLabel = CATEGORY_LABELS[category];
-  const keywords = CATEGORY_KEYWORDS[category];
-
-  const title = `${catLabel} Events in Singapore ${dateLabel}`;
-  const description = `Discover ${catLabel.toLowerCase()} events happening in Singapore ${dateLabel.toLowerCase()} — ${keywords}. Refreshed daily.`;
-
-  return {
-    title,
-    description,
-    alternates: buildAlternates(`/events/${date}/${category}`),
-    openGraph: { title, description },
-  };
+  const { title, description } = await cellCopy(locale, date, category);
+  return pageMetadata({ locale, path: `/events/${date}/${category}`, title, description });
 }
 
 export default async function DateCategoryPage({
@@ -116,15 +117,27 @@ export default async function DateCategoryPage({
     // Client will fetch on mount if server-side prefetch fails
   }
 
-  const dateLabel = DATE_LABELS[date];
-  const catLabel = CATEGORY_LABELS[category];
-  const pageTitle = `${catLabel} Events in Singapore ${dateLabel}`;
+  const copy = await cellCopy(locale as Locale, date, category);
+  const { dateLabel, categoryLabel } = copy;
 
   return (
     <>
-      <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
-      <BreadcrumbListJsonLd date={date} category={category} />
-      <StaticEventsForCrawlers events={initialEvents} heading={pageTitle} />
+      <EventListJsonLd events={initialEvents} pageTitle={copy.title} locale={locale as Locale} />
+      <BreadcrumbListJsonLd
+        date={date}
+        category={category}
+        localized={{
+          locale: locale as Locale,
+          home: copy.t("breadcrumbHome"),
+          dateLabel,
+          categoryLabel,
+        }}
+      />
+      {/* English on every locale by design (i18n spec, Decision 7.4). */}
+      <StaticEventsForCrawlers
+        events={initialEvents}
+        heading={`${CATEGORY_LABELS[category]} Events in Singapore ${DATE_LABELS[date]}`}
+      />
       <HomeClient
         initialEvents={initialEvents}
         initialCount={initialCount}
@@ -135,7 +148,7 @@ export default async function DateCategoryPage({
         initialCategory={category}
         heroVariant="date-category"
         heroDateLabel={dateLabel}
-        heroCategoryLabel={catLabel}
+        heroCategoryLabel={categoryLabel}
       />
       <RelatedLinks date={date} category={category} locale={locale as Locale} />
       <BrowseAllNav locale={locale as Locale} />

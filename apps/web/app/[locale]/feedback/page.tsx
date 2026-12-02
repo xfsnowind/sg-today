@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { type Locale, buildAlternates } from "@/i18n/routing";
+import type { Locale } from "@/i18n/routing";
+import { pageMetadata } from "@/lib/page-metadata";
 import { FeedbackForm } from "./feedback-form";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
@@ -15,11 +16,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "feedback" });
-  return {
+  return pageMetadata({
+    locale,
+    path: "/feedback",
     title: t("metaTitle"),
     description: t("metaDescription"),
-    alternates: buildAlternates("/feedback"),
-  };
+  });
 }
 
 export default function FeedbackPage() {

@@ -2,6 +2,7 @@ import type { Event } from "@sg-today/types";
 import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/event-utils";
 import type { Locale } from "@/i18n/routing";
 import { localeToBCP47 } from "@/lib/format-date";
+import { absoluteUrl } from "@/lib/page-metadata";
 
 // JSON-LD helpers for Google Rich Results structured data.
 // Content is server-generated from our own data (not user input) — no XSS risk.
@@ -18,7 +19,10 @@ function JsonLd({ schema }: { schema: object }) {
   );
 }
 
-export function WebsiteJsonLd({ locale = "en" }: { locale?: Locale } = {}) {
+export function WebsiteJsonLd({
+  locale = "en",
+  description = "Discover events happening today across Singapore",
+}: { locale?: Locale; description?: string } = {}) {
   const inLanguage = localeToBCP47(locale);
   const searchPathPrefix = locale === "en" ? "" : `/${locale}`;
   return (
@@ -29,7 +33,7 @@ export function WebsiteJsonLd({ locale = "en" }: { locale?: Locale } = {}) {
         name: "SG Today",
         url: "https://sgtoday.sg",
         inLanguage,
-        description: "Discover events happening today across Singapore",
+        description,
         publisher: { "@id": "https://sgtoday.sg/#organization" },
         potentialAction: {
           "@type": "SearchAction",
@@ -94,8 +98,16 @@ export function EventListJsonLd({
   return <JsonLd schema={schema} />;
 }
 
-export function BreadcrumbListJsonLd({ date, category }: { date: string; category?: string }) {
-  return <JsonLd schema={buildBreadcrumbSchema(date, category)} />;
+export function BreadcrumbListJsonLd({
+  date,
+  category,
+  localized,
+}: {
+  date: string;
+  category?: string;
+  localized?: Parameters<typeof buildBreadcrumbSchema>[2];
+}) {
+  return <JsonLd schema={buildBreadcrumbSchema(date, category, localized)} />;
 }
 
 export function StaticBreadcrumbJsonLd({ items }: { items: { name: string; url: string }[] }) {
@@ -234,24 +246,27 @@ export function DatasetJsonLd() {
 
 export function FAQPageJsonLd({
   items,
+  locale = "en",
 }: {
   items: { id?: string; question: string; plainAnswer: string }[];
+  locale?: Locale;
 }) {
+  const page = absoluteUrl("/faq", locale);
   return (
     <JsonLd
       schema={{
         "@context": "https://schema.org",
         "@type": "FAQPage",
-        "@id": "https://sgtoday.sg/faq#faq",
-        inLanguage: "en-SG",
+        "@id": `${page}#faq`,
+        inLanguage: localeToBCP47(locale),
         about: { "@id": "https://sgtoday.sg/#organization" },
         mainEntity: items.map((i) => ({
           "@type": "Question",
-          ...(i.id ? { "@id": `https://sgtoday.sg/faq#${i.id}` } : {}),
+          ...(i.id ? { "@id": `${page}#${i.id}` } : {}),
           name: i.question,
           acceptedAnswer: {
             "@type": "Answer",
-            ...(i.id ? { "@id": `https://sgtoday.sg/faq#${i.id}-a` } : {}),
+            ...(i.id ? { "@id": `${page}#${i.id}-a` } : {}),
             text: i.plainAnswer,
           },
         })),
@@ -265,11 +280,13 @@ export function CollectionPageJsonLd({
   name,
   description,
   itemCount,
+  locale = "en",
 }: {
   url: string;
   name: string;
   description: string;
   itemCount: number;
+  locale?: Locale;
 }) {
   return (
     <JsonLd
@@ -279,6 +296,7 @@ export function CollectionPageJsonLd({
         url,
         name,
         description,
+        inLanguage: localeToBCP47(locale),
         isPartOf: { "@type": "WebSite", url: "https://sgtoday.sg", name: "SG Today" },
         // Speakable schema flags H1 + visible lede paragraph for voice
         // assistants and AI overviews (#102).

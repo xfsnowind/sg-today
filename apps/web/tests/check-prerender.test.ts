@@ -23,13 +23,30 @@ const ZH_BROWSE = 'aria-label="浏览全部"';
 // `browse` is the server-rendered <BrowseAllNav>: its text comes from the
 // page's own getTranslations call, not from the layout's client messages, so
 // it can be English on a /zh page even when the nav is not.
-function page(nav: string, items: number | null, browse = ""): string {
+// `head` and `lang` default to what a healthy page of that route carries: a
+// canonical pointing at ITS OWN locale's URL, a <title> in its language and,
+// on /zh, the zh-Hans-SG wrapper (the root <html> is always lang="en").
+function page(
+  nav: string,
+  items: number | null,
+  browse = "",
+  { head = "", lang = "" }: { head?: string; lang?: string } = {},
+): string {
   const ld =
     items === null
       ? ""
       : `<script type="application/ld+json">{"@type":"ItemList","numberOfItems":${items}}</script>`;
   const hub = browse ? `<nav ${browse}></nav>` : "";
-  return `<!DOCTYPE html><html><body><nav ${nav}></nav>${ld}${hub}</body></html>`;
+  const body = `<nav ${nav}></nav>${ld}${hub}`;
+  const content = lang ? `<div lang="${lang}" class="contents">${body}</div>` : body;
+  return `<!DOCTYPE html><html lang="en"><head>${head}</head><body>${content}</body></html>`;
+}
+
+function headFor(route: string, locale: string): string {
+  const p = route.slice(locale.length);
+  const href = `https://sgtoday.sg${locale === "en" ? "" : "/zh"}${p}`;
+  const title = locale === "zh" ? "新加坡活动 | SG Today" : "Singapore Events | SG Today";
+  return `<title>${title}</title><link rel="canonical" href="${href}"/>`;
 }
 
 let dir: string | undefined;
@@ -63,6 +80,7 @@ function healthy(): Record<string, string> {
         locale === "zh" ? ZH_NAV : EN_NAV,
         events ? 12 : null,
         browseAll ? (locale === "zh" ? ZH_BROWSE : EN_BROWSE) : "",
+        { head: headFor(route, locale), lang: locale === "zh" ? "zh-Hans-SG" : "en-SG" },
       ),
     ]),
   );
@@ -117,6 +135,49 @@ describe("check-prerender", () => {
     const { code, out } = run(files);
     expect(code).toBe(1);
     expect(out).toMatch(/zh\/about.*server-rendered.*not in zh/);
+  });
+
+  // buildAlternates gave every /zh page the ENGLISH canonical from 2026-05-06
+  // to 2026-12-02, which tells search engines the Chinese page is a duplicate
+  // of the English one and keeps it out of the index.
+  it("fails when a /zh page's canonical points at the English URL", () => {
+    const files = healthy();
+    files["zh/concerts"] = files["zh/concerts"].replace(
+      "https://sgtoday.sg/zh/concerts",
+      "https://sgtoday.sg/concerts",
+    );
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toMatch(/zh\/concerts.*canonical.*https:\/\/sgtoday\.sg\/concerts/);
+  });
+
+  it("fails when an English page's canonical points somewhere else", () => {
+    const files = healthy();
+    files.en = files.en.replace('href="https://sgtoday.sg"', 'href="https://sgtoday.sg/zh"');
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toMatch(/\ben: canonical/);
+  });
+
+  it("fails when a /zh page lacks the zh-Hans-SG lang wrapper", () => {
+    const files = healthy();
+    files["zh/faq"] = files["zh/faq"].replace('lang="zh-Hans-SG"', 'lang="en-SG"');
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toMatch(/zh\/faq.*zh-Hans-SG/);
+  });
+
+  // The title was the last English left on /zh and /zh/events/*: it comes
+  // from generateMetadata, which neither the nav nor the hub marker covers.
+  it("fails when a /zh page's <title> is English", () => {
+    const files = healthy();
+    files["zh/events/week"] = files["zh/events/week"].replace(
+      "新加坡活动 | SG Today",
+      "Singapore Events This Week | SG Today",
+    );
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toMatch(/zh\/events\/week.*<title>.*Singapore Events This Week/);
   });
 
   it("fails when a data page was built with no events", () => {

@@ -7,7 +7,9 @@ import {
   CollectionPageJsonLd,
   DatasetJsonLd,
   EventListJsonLd,
+  FAQPageJsonLd,
   PersonJsonLd,
+  WebsiteJsonLd,
 } from "@/components/json-ld";
 
 /**
@@ -792,5 +794,67 @@ describe("buildEventSchema — structural guard", () => {
     });
 
     expect(buildEventListSchema([event], "Test").itemListElement[0].item).toMatchSnapshot();
+  });
+});
+
+// The spec (docs/superpowers/specs/2026-05-06-chinese-i18n-design.md §7.4)
+// translates page-level names per locale; event content stays English. Until
+// 2026-12-02 every /zh page emitted English breadcrumbs pointing at English
+// URLs, an English CollectionPage marked en-SG, and an FAQPage marked en-SG
+// over Chinese questions.
+describe("JSON-LD on /zh pages", () => {
+  it("builds a breadcrumb trail of Chinese names and /zh URLs", () => {
+    const schema = buildBreadcrumbSchema("weekend", "family", {
+      locale: "zh",
+      home: "首页",
+      dateLabel: "本周末",
+      categoryLabel: "亲子",
+    });
+    const items = schema.itemListElement as { name: string; item: string }[];
+    expect(items.map((i) => i.name)).toEqual(["首页", "本周末", "亲子"]);
+    expect(items.map((i) => i.item)).toEqual([
+      "https://sgtoday.sg/zh",
+      "https://sgtoday.sg/zh/events/weekend",
+      "https://sgtoday.sg/zh/events/weekend/family",
+    ]);
+  });
+
+  it("marks the FAQ page with its own language and URL", () => {
+    const schema = extractJsonLd(
+      FAQPageJsonLd({ items: [{ id: "q1", question: "问？", plainAnswer: "答。" }], locale: "zh" }),
+    );
+    expect(schema.inLanguage).toBe("zh-Hans-SG");
+    expect(schema["@id"]).toBe("https://sgtoday.sg/zh/faq#faq");
+    const q = (schema.mainEntity as { "@id": string }[])[0];
+    expect(q["@id"]).toBe("https://sgtoday.sg/zh/faq#q1");
+  });
+
+  it("keeps the English FAQ schema as it was", () => {
+    const schema = extractJsonLd(
+      FAQPageJsonLd({ items: [{ id: "q1", question: "Q?", plainAnswer: "A." }] }),
+    );
+    expect(schema.inLanguage).toBe("en-SG");
+    expect(schema["@id"]).toBe("https://sgtoday.sg/faq#faq");
+  });
+
+  it("gives the WebSite node the locale's description", () => {
+    const schema = extractJsonLd(
+      WebsiteJsonLd({ locale: "zh", description: "发现新加坡各地今天的活动" }),
+    );
+    expect(schema.description).toBe("发现新加坡各地今天的活动");
+    expect(schema.inLanguage).toBe("zh-Hans-SG");
+  });
+
+  it("marks a CollectionPage with the page's language", () => {
+    const schema = extractJsonLd(
+      CollectionPageJsonLd({
+        url: "https://sgtoday.sg/zh/concerts",
+        name: "新加坡演唱会与现场音乐",
+        description: "说明",
+        itemCount: 3,
+        locale: "zh",
+      }),
+    );
+    expect(schema.inLanguage).toBe("zh-Hans-SG");
   });
 });

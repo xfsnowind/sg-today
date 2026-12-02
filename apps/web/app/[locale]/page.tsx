@@ -8,24 +8,29 @@ import HomeClient from "./home-client";
 import { DatasetJsonLd, EventListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
 import { BrowseAllNav } from "@/components/browse-all-nav";
-import { buildAlternates, type Locale } from "@/i18n/routing";
+import type { Locale } from "@/i18n/routing";
+import { pageMetadata } from "@/lib/page-metadata";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
 // Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
 // → "Prerendered pages".
 export const dynamic = "force-static";
 
-export const metadata: Metadata = {
-  title: "Things to Do in Singapore Today — 20+ Sources",
-  description:
-    "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed daily from 20+ official sources.",
-  alternates: buildAlternates("/"),
-  openGraph: {
-    title: "Things to Do in Singapore Today",
-    description:
-      "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed daily from 20+ official sources.",
-  },
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: Locale }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "seo" });
+  return pageMetadata({
+    locale,
+    path: "/",
+    title: t("home.title"),
+    ogTitle: t("home.ogTitle"),
+    description: t("home.description"),
+  });
+}
 
 // Inert on Cloudflare — next-on-pages has no ISR, so this does NOT refresh the
 // page (#94's hope). Freshness comes from redeploys; HomeClient also refetches
@@ -40,6 +45,7 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
   // "What's on in Singapore today" with the English suffix.
   const tFilters = await getTranslations({ locale, namespace: "filters" });
   const heroDateLabel = tFilters("today");
+  const tSeo = await getTranslations({ locale, namespace: "seo" });
 
   let initialEvents: Event[] = [];
   let initialCount = 0;
@@ -80,7 +86,7 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
 
   return (
     <>
-      <EventListJsonLd events={initialEvents} pageTitle="Things to Do in Singapore Today" />
+      <EventListJsonLd events={initialEvents} pageTitle={tSeo("home.ogTitle")} locale={locale} />
       <DatasetJsonLd />
       <StaticEventsForCrawlers events={initialEvents} />
       <HomeClient

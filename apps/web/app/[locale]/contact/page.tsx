@@ -1,7 +1,8 @@
 import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { type Locale, buildAlternates } from "@/i18n/routing";
+import type { Locale } from "@/i18n/routing";
+import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
 import { ContactForm } from "./contact-form";
 import { Footer } from "@/components/footer";
 import { BrowseAllNav } from "@/components/browse-all-nav";
@@ -19,11 +20,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "contact" });
-  return {
+  return pageMetadata({
+    locale,
+    path: "/contact",
     title: t("metaTitle"),
     description: t("metaDescription"),
-    alternates: buildAlternates("/contact"),
-  };
+  });
 }
 
 interface ContactPageProps {
@@ -35,12 +37,14 @@ export default async function ContactPage({ params, searchParams }: ContactPageP
   const { locale } = await params;
   const { category } = await searchParams;
   const t = await getTranslations({ locale, namespace: "contact" });
+  const tSeo = await getTranslations({ locale, namespace: "seo" });
+  const tFooter = await getTranslations({ locale, namespace: "footer" });
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
       <StaticBreadcrumbJsonLd
         items={[
-          { name: "Home", url: "https://sgtoday.sg" },
-          { name: "Contact", url: "https://sgtoday.sg/contact" },
+          { name: tSeo("breadcrumbHome"), url: absoluteUrl("/", locale) },
+          { name: tFooter("contact"), url: absoluteUrl("/contact", locale) },
         ]}
       />
       <div className="flex-1 px-4 py-12">

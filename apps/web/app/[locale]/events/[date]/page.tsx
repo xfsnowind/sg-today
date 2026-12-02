@@ -9,25 +9,15 @@ import { StaticEventsForCrawlers } from "@/components/static-events";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
-import { DATES, DATE_LABELS, type DateParam } from "@/lib/ssg-constants";
-import { buildAlternates, routing, type Locale } from "@/i18n/routing";
+import { getTranslations } from "next-intl/server";
+import { DATES, DATE_LABELS, DATE_MESSAGE_KEYS, type DateParam } from "@/lib/ssg-constants";
+import { routing, type Locale } from "@/i18n/routing";
+import { pageMetadata } from "@/lib/page-metadata";
 
 // Cloudflare Pages / next-on-pages: use force-static so Vercel emits pre-rendered HTML
 // (no serverless ISR function) that next-on-pages can serve as static assets.
 export const dynamic = "force-static";
 export const revalidate = 1800;
-
-const DATE_DESCRIPTIONS: Record<DateParam, string> = {
-  today:
-    "Discover events happening in Singapore today — concerts, exhibitions, markets, workshops, sports and more. Refreshed daily from 20+ official sources.",
-  tomorrow:
-    "Plan ahead with events happening in Singapore tomorrow — concerts, exhibitions, workshops, food events and more. Refreshed daily.",
-  weekend:
-    "Discover the best events happening this weekend in Singapore — concerts, exhibitions, markets, outdoor activities and more. Refreshed daily.",
-  week: "Browse all events happening in Singapore this week — concerts, exhibitions, workshops, food festivals and more. Refreshed daily.",
-  "next-week":
-    "Plan ahead with events happening in Singapore next week — concerts, exhibitions, workshops, food events and more. Refreshed daily.",
-};
 
 function isValidDate(d: string): d is DateParam {
   return DATES.includes(d as DateParam);
@@ -42,20 +32,19 @@ export function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ date: string }>;
+  params: Promise<{ locale: Locale; date: string }>;
 }): Promise<Metadata> {
-  const { date } = await params;
+  const { locale, date } = await params;
   if (!isValidDate(date)) return {};
 
-  const title = `Singapore Events ${DATE_LABELS[date]}`;
-  const description = DATE_DESCRIPTIONS[date];
-
-  return {
-    title,
-    description,
-    alternates: buildAlternates(`/events/${date}`),
-    openGraph: { title, description },
-  };
+  const t = await getTranslations({ locale, namespace: "seo" });
+  const key = DATE_MESSAGE_KEYS[date];
+  return pageMetadata({
+    locale,
+    path: `/events/${date}`,
+    title: t("dateTitle", { date: t(`dates.${key}`) }),
+    description: t(`dateDescriptions.${key}`),
+  });
 }
 
 export default async function DatePage({
@@ -91,13 +80,22 @@ export default async function DatePage({
     // Client will fetch on mount if server-side prefetch fails
   }
 
-  const pageTitle = `Singapore Events ${DATE_LABELS[date]}`;
+  const t = await getTranslations({ locale: locale as Locale, namespace: "seo" });
+  const dateLabel = t(`dates.${DATE_MESSAGE_KEYS[date]}`);
+  const pageTitle = t("dateTitle", { date: dateLabel });
 
   return (
     <>
-      <EventListJsonLd events={initialEvents} pageTitle={pageTitle} />
-      <BreadcrumbListJsonLd date={date} />
-      <StaticEventsForCrawlers events={initialEvents} heading={pageTitle} />
+      <EventListJsonLd events={initialEvents} pageTitle={pageTitle} locale={locale as Locale} />
+      <BreadcrumbListJsonLd
+        date={date}
+        localized={{ locale: locale as Locale, home: t("breadcrumbHome"), dateLabel }}
+      />
+      {/* English on every locale by design (i18n spec, Decision 7.4). */}
+      <StaticEventsForCrawlers
+        events={initialEvents}
+        heading={`Singapore Events ${DATE_LABELS[date]}`}
+      />
       <HomeClient
         initialEvents={initialEvents}
         initialCount={initialCount}
@@ -106,7 +104,7 @@ export default async function DatePage({
         initialHasMore={initialHasMore}
         initialDate={date}
         heroVariant="date"
-        heroDateLabel={DATE_LABELS[date]}
+        heroDateLabel={dateLabel}
       />
       <RelatedLinks date={date} locale={locale as Locale} />
       <BrowseAllNav locale={locale as Locale} />

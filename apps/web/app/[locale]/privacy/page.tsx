@@ -1,7 +1,8 @@
 import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { type Locale, buildAlternates } from "@/i18n/routing";
+import type { Locale } from "@/i18n/routing";
+import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
 
 import { Footer } from "@/components/footer";
 import { BrowseAllNav } from "@/components/browse-all-nav";
@@ -20,22 +21,25 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "privacy" });
-  return {
+  return pageMetadata({
+    locale,
+    path: "/privacy",
     title: t("metaTitle"),
     description: t("metaDescription"),
-    alternates: buildAlternates("/privacy"),
-  };
+  });
 }
 
 export default async function PrivacyPage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "privacy" });
+  const tSeo = await getTranslations({ locale, namespace: "seo" });
+  const tFooter = await getTranslations({ locale, namespace: "footer" });
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
       <StaticBreadcrumbJsonLd
         items={[
-          { name: "Home", url: "https://sgtoday.sg" },
-          { name: "Privacy", url: "https://sgtoday.sg/privacy" },
+          { name: tSeo("breadcrumbHome"), url: absoluteUrl("/", locale) },
+          { name: tFooter("privacy"), url: absoluteUrl("/privacy", locale) },
         ]}
       />
       <div className="flex-1 px-4 py-12">

@@ -559,19 +559,33 @@ import {
   type DateParam,
   type CategoryParam,
 } from "@/lib/ssg-constants";
+import { absoluteUrl } from "@/lib/page-metadata";
+import type { Locale } from "@/i18n/routing";
 
-const BASE_URL = "https://sgtoday.sg";
-
-export function buildBreadcrumbSchema(date: string, category?: string) {
+/**
+ * Home → date (→ category) trail for an /events cell. English by default;
+ * the /zh cells pass their locale and translated labels so the trail names
+ * Chinese pages and links the /zh URLs (until 2026-12-02 every /zh cell
+ * emitted the English trail).
+ */
+export function buildBreadcrumbSchema(
+  date: string,
+  category?: string,
+  localized?: { locale: Locale; home: string; dateLabel: string; categoryLabel?: string },
+) {
+  const locale = localized?.locale ?? "en";
   const items: { name: string; url: string }[] = [
-    { name: "Home", url: BASE_URL },
-    { name: DATE_LABELS[date as DateParam] ?? date, url: `${BASE_URL}/events/${date}` },
+    { name: localized?.home ?? "Home", url: absoluteUrl("/", locale) },
+    {
+      name: localized?.dateLabel ?? DATE_LABELS[date as DateParam] ?? date,
+      url: absoluteUrl(`/events/${date}`, locale),
+    },
   ];
 
   if (category) {
     items.push({
-      name: CATEGORY_LABELS[category as CategoryParam] ?? category,
-      url: `${BASE_URL}/events/${date}/${category}`,
+      name: localized?.categoryLabel ?? CATEGORY_LABELS[category as CategoryParam] ?? category,
+      url: absoluteUrl(`/events/${date}/${category}`, locale),
     });
   }
 
