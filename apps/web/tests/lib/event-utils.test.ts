@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { NO_TIME_SOURCES, isSGTMidnight, isAllDayEvent, formatTime } from "@/lib/event-utils";
+import {
+  NO_TIME_SOURCES,
+  isSGTMidnight,
+  isAllDayEvent,
+  formatTime,
+  isNew,
+} from "@/lib/event-utils";
 
 describe("NO_TIME_SOURCES", () => {
   it("contains all expected sources", () => {
@@ -446,5 +452,36 @@ describe("formatTime — a midnight placeholder shows the date, not 12:00 am", (
   it("still shows a real clock time", () => {
     const out = formatTime("2026-11-25T12:00:00+00:00", null, "sportshub", "all", false, "en");
     expect(out).toMatch(/8:00\s*pm/i);
+  });
+});
+
+// Both helpers decide what a card SAYS from "now". A prerendered page is
+// rendered at build time and hydrated hours later, so a card must be able to
+// pass the render clock (lib/render-clock.tsx) instead of each helper reading
+// the wall clock — otherwise "8:00 pm" in the HTML becomes "Thu, 3 Dec · 8:00 pm"
+// in the browser and React discards the server tree.
+describe("formatTime / isNew — computed against the caller's clock", () => {
+  // 20:00–22:00 SGT on Thu 3 Dec 2026.
+  const START = "2026-12-03T12:00:00+00:00";
+  const END = "2026-12-03T14:00:00+00:00";
+
+  it("drops the date cue for an event on the caller's day", () => {
+    const sameDay = new Date("2026-12-03T02:00:00Z"); // 10:00 SGT, Thu
+    expect(formatTime(START, END, "eventbrite", "today", false, "en", sameDay)).toBe(
+      "8:00 pm – 10:00 pm",
+    );
+  });
+
+  it("adds the date cue when the caller's day is another day", () => {
+    const dayBefore = new Date("2026-12-02T02:00:00Z"); // 10:00 SGT, Wed
+    expect(formatTime(START, END, "eventbrite", "today", false, "en", dayBefore)).toBe(
+      "Thu, 3 Dec · 8:00 pm – 10:00 pm",
+    );
+  });
+
+  it("isNew is measured from the caller's clock", () => {
+    const created = "2026-12-03T00:00:00Z";
+    expect(isNew(created, new Date("2026-12-03T11:59:00Z").getTime())).toBe(true);
+    expect(isNew(created, new Date("2026-12-03T12:01:00Z").getTime())).toBe(false);
   });
 });

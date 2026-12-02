@@ -1,5 +1,5 @@
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockSearchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({
@@ -146,8 +146,9 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { ExhibitionsClient } from "@/app/[locale]/exhibitions/exhibitions-client";
+import { CLOCK_TICK_MS, RenderClockProvider } from "@/lib/render-clock";
 import type { Event } from "@sg-today/types";
 
 function makeEvent(id: string, source: string, title = `Ev ${id}`): Event {
@@ -315,5 +316,54 @@ describe("<ExhibitionsClient>", () => {
     expect(screen.queryByRole("button", { name: /^Free · / })).toBeNull();
     // All chip still visible
     expect(screen.getByRole("button", { name: /^All · 3/ })).toBeInTheDocument();
+  });
+});
+
+// #127's "N venues just closed" toast fires when the open count DROPS between
+// two clock readings. On a prerendered page the first reading is the BUILD
+// clock (lib/render-clock.tsx) and the second the visitor's, so a page built
+// at 14:00 and opened at 22:00 would "close" every gallery the moment it
+// loads. Only drops between two LIVE readings are news.
+describe("<ExhibitionsClient> closed-venue toast vs the render clock", () => {
+  const galleries = Array.from({ length: 3 }, (_, i) =>
+    makeEvent(`g${i}`, "natgallery", `National Gallery Show ${i}`),
+  );
+
+  beforeEach(() => {
+    for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
+    mockSearchParams.set("filter", "open");
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("stays quiet when the page was built while galleries were open", () => {
+    const builtAt = new Date("2026-12-03T06:00:00Z"); // 14:00 SGT — open
+    vi.setSystemTime(new Date("2026-12-03T14:00:00Z")); // 22:00 SGT — closed
+    render(
+      <RenderClockProvider renderedAt={builtAt.getTime()}>
+        <ExhibitionsClient events={galleries} />
+      </RenderClockProvider>,
+    );
+    expect(screen.queryByText(/just closed/)).toBeNull();
+  });
+
+  it("still announces venues that close while the visitor is on the page", () => {
+    // 17:55 SGT is "open"; from 18:00 the gallery (closes 19:00) is
+    // "closing_soon", which leaves the Open-now list.
+    const visit = new Date("2026-12-03T09:55:00Z");
+    vi.setSystemTime(visit);
+    render(
+      <RenderClockProvider renderedAt={visit.getTime()}>
+        <ExhibitionsClient events={galleries} />
+      </RenderClockProvider>,
+    );
+    expect(screen.queryByText(/just closed/)).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(CLOCK_TICK_MS); // 18:05 SGT
+    });
+    expect(screen.getByText("3 venues just closed")).toBeInTheDocument();
   });
 });

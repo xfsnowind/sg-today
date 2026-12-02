@@ -138,6 +138,15 @@ describe("formatRefreshedAgo", () => {
     const t = new Date(FAKE_NOW.getTime() - 2 * 86_400_000).toISOString();
     expect(formatRefreshedAgo(t)).toBe("2d ago");
   });
+
+  // The hero passes the render clock (lib/render-clock.tsx): on a prerendered
+  // page "Updated 5m ago" was computed at build time, and the hydrating render
+  // must say the same or React discards the server tree.
+  it("measures the delta from the caller's clock when given one", () => {
+    const t = new Date(FAKE_NOW.getTime() - 5 * 60_000).toISOString();
+    const builtAt = FAKE_NOW.getTime() - 4.5 * 60_000; // 30s after the run
+    expect(formatRefreshedAgo(t, builtAt)).toBe("just now");
+  });
 });
 
 describe("<HeroSummary> freshness tail (#108-MIN)", () => {

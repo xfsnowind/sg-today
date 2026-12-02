@@ -25,6 +25,7 @@ import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
 import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
+import { useRenderClock } from "@/lib/render-clock";
 
 const SPARSE_THRESHOLD = 3;
 
@@ -79,17 +80,12 @@ export function ExhibitionsClient({
 }) {
   const t = useTranslations("exhibitions");
 
-  const [tick, setTick] = useState(0);
-  const [now, setNow] = useState<Date>(() => new Date());
-
-  useEffect(() => {
-    setNow(new Date());
-    const i = setInterval(() => setTick((tick) => tick + 1), 600_000);
-    return () => clearInterval(i);
-  }, []);
-  useEffect(() => {
-    setNow(new Date());
-  }, [tick]);
+  // The render clock (lib/render-clock.tsx), not a local `new Date()`. `now`
+  // decides list MEMBERSHIP here — Last chance, Recently ended, Open now — and
+  // this page is prerendered, so the hydrating render must use the clock the
+  // HTML was built with or React throws the server tree away. The provider
+  // then switches to the real time and ticks every 10 minutes.
+  const { now, live } = useRenderClock();
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -154,10 +150,13 @@ export function ExhibitionsClient({
   // #127 — when "Open now" is the active filter and the open-count drops on a
   // `now` tick (every 10 minutes), surface a transient toast so users notice
   // venues silently leaving the list mid-session. Compares the previous open
-  // count to the current one; ignores the first render.
+  // count to the current one; ignores the first LIVE reading. The hydrating
+  // render counts against the build clock, so a page built at 14:00 and
+  // opened at 22:00 would otherwise "close" every gallery on load.
   const prevOpenCountRef = useRef<number | null>(null);
   const [closedToast, setClosedToast] = useState<{ delta: number; key: number } | null>(null);
   useEffect(() => {
+    if (!live) return;
     const current = counts.open;
     const prev = prevOpenCountRef.current;
     prevOpenCountRef.current = current;
@@ -167,7 +166,7 @@ export function ExhibitionsClient({
     if (delta > 0) {
       setClosedToast({ delta, key: Date.now() });
     }
-  }, [counts.open, active]);
+  }, [counts.open, active, live]);
   useEffect(() => {
     if (!closedToast) return;
     const timer = setTimeout(() => setClosedToast(null), 6000);

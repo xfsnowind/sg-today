@@ -7,6 +7,7 @@ import type { DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { getDateLabels } from "./date-pills";
 import { DateRangePicker, type DateRange } from "./date-range-picker";
+import { useNow } from "@/lib/render-clock";
 
 // Issue #45: a native <select> can't render "no selection", so while a
 // custom range is applied the date pill shows this sentinel option instead.
@@ -130,15 +131,17 @@ export function MobileFilters({
 }: MobileFiltersProps) {
   const t = useTranslations("filters");
   const rangeActive = !!(range?.from || range?.to);
+  // Render clock — same reason as DatePills (lib/render-clock.tsx).
+  const clock = useNow();
   const dateOptions = useMemo<{ value: DateOption; label: string }[]>(
     () => [
-      ...getDateLabels(mockNow ?? new Date(), t),
+      ...getDateLabels(mockNow ?? clock, t),
       // Sentinel shown (and selected) only while a range is applied; picking
       // any real preset routes through onDateChange, whose caller clears the
       // range (mutual exclusion, issue #45).
       ...(rangeActive ? [{ value: CUSTOM_RANGE as DateOption, label: t("customRange") }] : []),
     ],
-    [mockNow, t, rangeActive],
+    [mockNow, clock, t, rangeActive],
   );
   const categoryOptions = useMemo(
     () => CATEGORIES.map((c) => ({ value: c.id, label: `${c.icon} ${t(c.id)}` })),

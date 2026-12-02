@@ -270,9 +270,12 @@ export function formatTime(
   dateFilter?: string,
   isRecurring?: boolean | null,
   locale?: "en" | "zh",
+  // Cards pass the render clock (lib/render-clock.tsx): a prerendered page
+  // hydrates hours after its HTML was built, and the "today → drop the date
+  // cue" decision must match that HTML.
+  now: Date = new Date(),
 ): string | null {
   const startDate = new Date(startStr);
-  const now = new Date();
 
   // Suppress time display for events that are effectively all-day for their
   // source — covers SGT-midnight placeholders, null end_time, and multi-day
@@ -349,8 +352,8 @@ export function formatTime(
 // 12h window (down from 24h). With a 6-hourly scrape cadence the 24h window
 // kept the "New" badge lit on every other card; halving it keeps "New" actually
 // signalling something fresh. Audit item #116.
-export function isNew(createdAt: string): boolean {
-  return Date.now() - new Date(createdAt).getTime() < 12 * 3600 * 1000;
+export function isNew(createdAt: string, nowMs: number = Date.now()): boolean {
+  return nowMs - new Date(createdAt).getTime() < 12 * 3600 * 1000;
 }
 
 export function buildEventSchema(event: {

@@ -25,6 +25,7 @@ import {
 import { countRenderedEvents } from "@/lib/event-utils";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
+import { useNow } from "@/lib/render-clock";
 
 // supabase-js (incl. auth-js / SIWE) is ~35 KB gzipped that we don't need
 // before the user changes a filter. Defer the import so it doesn't sit on
@@ -124,6 +125,9 @@ function HomeClientInner({
   heroCategoryLabel,
   lastRefreshedISO,
 }: HomeClientProps) {
+  // Render clock for anything derived from "now" during render — see
+  // lib/render-clock.tsx (this tree is prerendered on /events/* and /).
+  const renderNow = useNow();
   // HeroSummary's count is part of HomeClient state so it updates live
   // when the user changes filter (was previously a one-shot SSR render
   // outside HomeClient, which left it stuck on the initial server count).
@@ -630,7 +634,7 @@ function HomeClientInner({
                 rangeStartKey={
                   rangeActive
                     ? // to-only range starts "today" (matches getEvents default)
-                      (range.from ?? sgtDayOf(validMockNow ?? new Date()))
+                      (range.from ?? sgtDayOf(validMockNow ?? renderNow))
                     : undefined
                 }
               />

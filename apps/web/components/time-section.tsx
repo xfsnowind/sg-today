@@ -9,6 +9,7 @@ import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
 import { compareForDisplay, getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
 import { localeToBCP47 } from "@/lib/format-date";
+import { useNow } from "@/lib/render-clock";
 
 const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 
@@ -39,12 +40,14 @@ function CollapsibleSection({
   // second grey layer per card compounds to ~0.42 opacity.
   const dimEnded = markEnded && !isPast;
   // Imaged cards first, sold out last, ended (when marked) last of all; stable
-  // so each tier stays chronological. The clock is read inside the memo — a
-  // card can be badged Ended a moment before the order catches up, which is
-  // invisible next to getting the order wrong for the whole render.
+  // so each tier stays chronological. The order and each card's Ended badge
+  // read the same render clock (lib/render-clock.tsx), so a prerendered page
+  // sorts at hydration exactly as its HTML did, and both move together on the
+  // clock's 10-minute tick.
+  const now = useNow();
   const sorted = useMemo(
-    () => [...events].sort((a, b) => compareForDisplay(a, b, dimEnded ? Date.now() : undefined)),
-    [events, dimEnded],
+    () => [...events].sort((a, b) => compareForDisplay(a, b, dimEnded ? now.getTime() : undefined)),
+    [events, dimEnded, now],
   );
   const visible = expanded ? sorted : sorted.slice(0, DEFAULT_VISIBLE);
   const hasMore = events.length > DEFAULT_VISIBLE;
@@ -157,17 +160,6 @@ export function isSectionEnded(
   currentHour: number,
 ): boolean {
   return dateFilter === "today" && sectionEndHour <= currentHour;
-}
-
-function getCurrentSGTHour(): number {
-  return parseInt(
-    new Date().toLocaleString("en-US", {
-      hour: "numeric",
-      hour12: false,
-      timeZone: "Asia/Singapore",
-    }),
-    10,
-  );
 }
 
 function formatDateLabel(
@@ -290,7 +282,12 @@ export function TimeSections({
   const locale = useLocale() as Locale;
   const todayLabel = t("today");
   const tomorrowLabel = t("tomorrow");
-  const currentHour = mockNow ? getSingaporeHour(mockNow.toISOString()) : getCurrentSGTHour();
+  // Every "now" below — the current-hour section cut, Today/Tomorrow labels,
+  // the weekend/week clamp — reads the render clock: a prerendered page must
+  // bucket identically at hydration and in its HTML (lib/render-clock.tsx).
+  const clock = useNow();
+  const now = mockNow ?? clock;
+  const currentHour = getSingaporeHour(now.toISOString());
   const isMultiDay =
     dateFilter === "weekend" ||
     dateFilter === "week" ||
@@ -337,7 +334,7 @@ export function TimeSections({
     // under the first day of the range (e.g., a multi-week festival starting
     // last Friday should appear under Saturday when on the "weekend" filter).
     // Custom ranges pass their own boundary via the rangeStartKey prop.
-    const rangeStart = rangeStartKey ?? getRangeStartDateKey(dateFilter, mockNow);
+    const rangeStart = rangeStartKey ?? getRangeStartDateKey(dateFilter, now);
 
     const grouped = new Map<string, Event[]>();
     for (const e of timedEvents) {
@@ -352,7 +349,7 @@ export function TimeSections({
     return [...grouped.entries()]
       .sort(([a], [b]) => (ascending ? a.localeCompare(b) : b.localeCompare(a)))
       .map(([dateKey, dateEvents]) => {
-        const label = formatDateLabel(dateKey, todayLabel, tomorrowLabel, locale, mockNow);
+        const label = formatDateLabel(dateKey, todayLabel, tomorrowLabel, locale, now);
         const isToday = label === todayLabel;
         const isTomorrow = label === tomorrowLabel;
         return {
@@ -362,7 +359,7 @@ export function TimeSections({
           events: dateEvents,
         };
       });
-  }, [events, isMultiDay, dateFilter, mockNow, rangeStartKey, todayLabel, tomorrowLabel, locale]);
+  }, [events, isMultiDay, dateFilter, now, rangeStartKey, todayLabel, tomorrowLabel, locale]);
 
   if (isMultiDay) {
     if (dateSections.length === 0) return null;

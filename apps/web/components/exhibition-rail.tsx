@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { Event, DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
@@ -9,6 +9,7 @@ import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
 import { getTimeDisplay, type TimeKind } from "@/lib/exhibition-time";
 import { ExhibitionCard } from "./exhibition-card";
 import { ExhibitionEndCard } from "./exhibition-end-card";
+import { useNow } from "@/lib/render-clock";
 
 export const RAIL_MAX = 8;
 
@@ -58,29 +59,27 @@ export function ExhibitionRail({
   dateFilter?: DateFilter | "range";
 }) {
   const t = useTranslations("exhibitionRail");
-  const [tick, setTick] = useState(0);
   const showStatus = dateFilter === "today";
-
-  useEffect(() => {
-    const interval = setInterval(() => setTick((t) => t + 1), 600_000);
-    return () => clearInterval(interval);
-  }, []);
+  // The render clock, not `new Date()`: the rank below decides which cards
+  // the rail SHOWS, so a prerendered page's HTML (built at 03:10) and the
+  // visitor's hydrating render must rank against the same instant, or React
+  // discards the server tree. It also carries the 10-minute tick this rail
+  // used to run itself.
+  const clock = useNow();
+  const now = mockNow ?? clock;
 
   const { railEvents, totalCount } = useMemo(() => {
-    void tick;
-    const now = mockNow ?? new Date();
     // Dedup occurrence-expanded rows so a Daily Mandai event or a year-long
     // NatGallery tour doesn't burn 8 rail slots with the same id; ranking
     // then operates on parent series windows for accurate lifecycle bucketing.
     const all = dedupExhibitionEvents(events).filter((e) => isAllDayEvent(e));
     const ranked = [...all].sort((a, b) => rankForRail(a, now) - rankForRail(b, now));
     return { railEvents: ranked.slice(0, RAIL_MAX), totalCount: all.length };
-  }, [events, mockNow, tick]);
+  }, [events, now]);
 
   if (totalCount === 0) return null;
 
   const remaining = totalCount - railEvents.length;
-  const now = mockNow ?? new Date();
 
   return (
     <section className="mb-6" aria-label={t("ariaLabel")}>

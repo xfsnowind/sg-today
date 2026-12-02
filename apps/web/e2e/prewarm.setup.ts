@@ -37,6 +37,8 @@ const ROUTES = [
   "/events/today/music",
   "/zh",
   "/zh/exhibitions",
+  "/concerts",
+  "/events/today",
   "/about",
   "/contact",
   "/faq",

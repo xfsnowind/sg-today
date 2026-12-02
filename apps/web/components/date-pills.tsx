@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { DateFilter } from "@sg-today/types";
+import { useNow } from "@/lib/render-clock";
 
 type TFunc = (key: string) => string;
 
@@ -48,7 +49,10 @@ interface DatePillsProps {
 
 export function DatePills({ active, onChange, mockNow, count, trailing }: DatePillsProps) {
   const t = useTranslations("filters");
-  const options = useMemo(() => getDateLabels(mockNow ?? new Date(), t), [mockNow, t]);
+  // Render clock: the pill labels carry the date ("Today · Wed 3"), and a
+  // prerendered page must label them as its HTML did (lib/render-clock.tsx).
+  const clock = useNow();
+  const options = useMemo(() => getDateLabels(mockNow ?? clock, t), [mockNow, clock, t]);
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const trailingRef = useRef<HTMLDivElement>(null);

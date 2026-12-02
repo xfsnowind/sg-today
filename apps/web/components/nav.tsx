@@ -1,6 +1,6 @@
 "use client";
 
-import { Link } from "@/i18n/navigation";
+import { Link, usePathname as useLocalePathname } from "@/i18n/navigation";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
@@ -123,14 +123,18 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
   // Skip rendering on /admin* — those routes have their own dedicated
   // chrome (apps/web/app/admin/layout.tsx) and double-stacking would clash.
   const pathname = usePathname();
+  // Before the early return — hooks must run unconditionally.
+  const page = useLocalePathname();
   if (pathname?.startsWith("/admin")) return null;
 
-  // Hide the "Exhibitions" nav link when the user is already on the
-  // exhibitions page — the link would point to the current page. usePathname
-  // here is the next/navigation one (locale prefix preserved), so we match
-  // both /exhibitions and /zh/exhibitions.
-  const onExhibitionsPage = pathname === "/exhibitions" || pathname === "/zh/exhibitions";
-  const onConcertsPage = pathname === "/concerts" || pathname === "/zh/concerts";
+  // Hide the "Exhibitions" / "Concerts" link when the user is already on that
+  // page — the link would point to the current page. Decided on the
+  // locale-STRIPPED pathname (@/i18n/navigation): next/navigation's raw one is
+  // "/en/concerts" while a page is prerendered but "/concerts" in the visitor's
+  // browser (English has no URL prefix), so the link was in the HTML and gone
+  // on hydration — React #418 on /concerts and /exhibitions (2026-12-02).
+  const onExhibitionsPage = page === "/exhibitions";
+  const onConcertsPage = page === "/concerts";
 
   return (
     <nav

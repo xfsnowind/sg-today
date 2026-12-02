@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
+import { useNow } from "@/lib/render-clock";
 
 // Server-rendered H1 + tight stat-row subtitle.
 // Mounted on `/`, `/events/[date]`, `/events/[date]/[category]` so non-JS LLM
@@ -133,7 +134,9 @@ export function HeroSummary({
 }) {
   const rawT = useTranslations("hero");
   const t = rawT as unknown as TFunctionWithRich;
-  const refreshedAgo = formatRefreshedAgo(lastRefreshedISO);
+  // Render clock: on a prerendered page "Updated Nm ago" was computed at build
+  // time, and the hydrating render must say the same (lib/render-clock.tsx).
+  const refreshedAgo = formatRefreshedAgo(lastRefreshedISO, useNow().getTime());
 
   return (
     <HeroSummaryInner
@@ -151,11 +154,14 @@ export function HeroSummary({
 // Returns null when the timestamp is missing or unparseable so the caller
 // renders nothing — we don't want to surface a dud freshness pill on errors.
 // Buckets: <60s "just now", <60m "Nm ago", <24h "Nh ago", else "Nd ago".
-export function formatRefreshedAgo(iso: string | null | undefined): string | null {
+export function formatRefreshedAgo(
+  iso: string | null | undefined,
+  nowMs: number = Date.now(),
+): string | null {
   if (!iso) return null;
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return null;
-  const deltaMs = Date.now() - t;
+  const deltaMs = nowMs - t;
   if (deltaMs < 0) return null;
   const seconds = Math.floor(deltaMs / 1000);
   if (seconds < 60) return "just now";

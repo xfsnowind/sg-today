@@ -14,6 +14,7 @@ import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES_RESPONSIVE } from "@/lib/image-var
 import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
 import { httpUrlOrNull } from "@/lib/escape-html";
+import { useNow } from "@/lib/render-clock";
 import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
 import { isSaved as readIsSaved, toggleSaved, subscribeSaved } from "@/lib/saved-events";
 import { ReportModal, computeTrapTarget } from "./report-modal";
@@ -349,10 +350,14 @@ export const EventCard = memo(function EventCard({
   }, []);
 
   const sold = event.is_sold_out;
-  // `Date.now()` during render, for the same reason `isNew` and `concertBadge`
-  // below do it: the clock only picks a LABEL on a card that renders either
-  // way, so a server/client difference can't change which cards exist.
-  const ended = markEnded && isEventOver(event, Date.now());
+  // Every clock-derived label on this card ("ended", "New", the release badge,
+  // the "today → no date cue" rule in formatTime) reads the RENDER clock, not
+  // the wall clock. A label difference does not change which cards exist, but
+  // it is still a text mismatch: on a prerendered page (HTML built at 03:10,
+  // hydrated that evening) React 19 threw the whole server tree away over one
+  // "Tickets soon" → "Just on sale" (#418 on /events/today, 2026-12-02).
+  const now = useNow();
+  const ended = markEnded && isEventOver(event, now.getTime());
   // Ended wins the badge slot over sold out — a finished event can't be bought
   // either way, and "it already happened" is the more useful fact. `dimmed`
   // keeps the two states sharing one grey treatment.
@@ -371,15 +376,10 @@ export const EventCard = memo(function EventCard({
    * this card renders every category, and a release badge on an exhibition or
    * a fun run would be nonsense.
    *
-   * `Date.now()` during render matches `isNew` two lines below, which has done
-   * the same since this card shipped. `ConcertCard` threads a `now` prop
-   * instead because the rail decides list MEMBERSHIP from it, and a
-   * server/client clock difference there changes which cards exist and React
-   * discards the mismatched subtree. Here the clock only picks a label on a
-   * card that renders either way.
+   * Reads the render clock like every other label here (see `now` above).
    */
   const releaseBadge: ConcertBadge = event.category.includes("music")
-    ? concertBadge(event, new Date())
+    ? concertBadge(event, now)
     : null;
   // `this-week` is deliberately dropped: this card already shows the date, so
   // the badge would repeat what is on screen. Only the sales signals are new
@@ -412,6 +412,7 @@ export const EventCard = memo(function EventCard({
       dateFilter,
       event.is_recurring,
       locale,
+      now,
     );
 
   let priceText = "";
@@ -495,7 +496,7 @@ export const EventCard = memo(function EventCard({
             {t(BADGE_KEY.eventCard[saleBadge])}
           </span>
         )}
-        {!dimmed && !saleBadge && isNew(event.created_at) && (
+        {!dimmed && !saleBadge && isNew(event.created_at, now.getTime()) && (
           <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/90 text-white">
             {t("newBadge")}
           </span>

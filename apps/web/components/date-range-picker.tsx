@@ -8,6 +8,7 @@ import { isValidIsoDay, sgtDayOf } from "@sg-today/types";
 import { formatMonthDay, localeToBCP47 } from "@/lib/format-date";
 import { computeTrapTarget } from "./report-modal";
 import type { Locale } from "@/i18n/routing";
+import { useNow } from "@/lib/render-clock";
 
 export interface DateRange {
   from: string | null; // YYYY-MM-DD
@@ -325,7 +326,10 @@ export function DateRangePicker({
   // memoizing on mockNow alone froze todayIso/presets at mount, so a tab
   // left open across SGT midnight kept yesterday as the disablePast floor
   // (yesterday stayed pickable, the today-ring sat on the wrong cell).
-  const [clockNow, setClockNow] = useState(() => mockNow ?? new Date());
+  // Seeded from the render clock so the first render matches prerendered HTML
+  // (lib/render-clock.tsx); the open effect below takes the real time.
+  const renderNow = useNow();
+  const [clockNow, setClockNow] = useState(() => mockNow ?? renderNow);
   useEffect(() => {
     if (open) setClockNow(mockNow ?? new Date());
   }, [open, mockNow]);

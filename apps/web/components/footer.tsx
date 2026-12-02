@@ -7,10 +7,12 @@ import { SOCIAL_LINKS } from "@/lib/social-links";
 import { buildSocialOutboundUrl } from "@/lib/url-utils";
 import { CookieNotice } from "./cookie-notice";
 import { LocaleSwitcher } from "./locale-switcher";
+import { useNow } from "@/lib/render-clock";
 
 export function Footer() {
   const t = useTranslations("footer");
-  const year = new Date().getFullYear();
+  // Render clock: a page prerendered on 31 Dec must still hydrate on 1 Jan.
+  const year = useNow().getFullYear();
 
   const LINKS = [
     { labelKey: "about" as const, href: "/about" },
