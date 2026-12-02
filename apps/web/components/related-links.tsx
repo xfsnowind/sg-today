@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import type { Locale } from "@/i18n/routing";
 import { generateRelatedLinks } from "@/lib/ssg-utils";
 import {
   DATE_LABELS,
@@ -7,8 +8,17 @@ import {
   type CategoryParam,
 } from "@/lib/ssg-constants";
 
-export async function RelatedLinks({ date, category }: { date: string; category?: string }) {
-  const t = await getTranslations("relatedLinks");
+// `locale` is explicit — see BrowseAllNav.
+export async function RelatedLinks({
+  date,
+  category,
+  locale,
+}: {
+  date: string;
+  category?: string;
+  locale: Locale;
+}) {
+  const t = await getTranslations({ locale, namespace: "relatedLinks" });
   const { sameDateLinks, sameCategoryLinks } = generateRelatedLinks(date, category);
 
   if (sameDateLinks.length === 0 && sameCategoryLinks.length === 0) return null;

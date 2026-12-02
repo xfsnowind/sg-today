@@ -3,11 +3,14 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { type Locale, buildAlternates } from "@/i18n/routing";
 
-// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static routes.
-export const runtime = "edge";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { Footer } from "@/components/footer";
 import { PersonJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
+
+// Prerendered at build time, never per request (Workers Free-plan CPU cap).
+// Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
+// → "Prerendered pages".
+export const dynamic = "force-static";
 
 export async function generateMetadata({
   params,
@@ -23,8 +26,9 @@ export async function generateMetadata({
   };
 }
 
-export default async function AboutPage() {
-  const t = await getTranslations("about");
+export default async function AboutPage({ params }: { params: Promise<{ locale: Locale }> }) {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "about" });
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
       <StaticBreadcrumbJsonLd
@@ -129,7 +133,7 @@ export default async function AboutPage() {
           </p>
         </div>
       </div>
-      <BrowseAllNav />
+      <BrowseAllNav locale={locale} />
       <Footer />
     </div>
   );

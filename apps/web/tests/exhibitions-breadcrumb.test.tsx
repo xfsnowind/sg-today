@@ -18,9 +18,13 @@ vi.mock("@/components/static-events", () => ({ StaticEventsForCrawlers: () => nu
 
 import ExhibitionsPage from "@/app/[locale]/exhibitions/page";
 
+// The page takes its locale from params: it is prerendered, so next-intl calls
+// must name the locale (see app/[locale]/layout.tsx).
+const EN_PARAMS = { params: Promise.resolve({ locale: "en" as const }) };
+
 describe("/exhibitions BreadcrumbList JSON-LD (#12)", () => {
   it("emits a Home → Exhibitions breadcrumb trail", async () => {
-    const markup = renderToStaticMarkup(await ExhibitionsPage());
+    const markup = renderToStaticMarkup(await ExhibitionsPage(EN_PARAMS));
     // Find the BreadcrumbList JSON-LD script and parse it.
     const scripts = [
       ...markup.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs),

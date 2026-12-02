@@ -179,6 +179,9 @@ overrides:
   source-map-js: ^1.2.2
   zod@4: ^4.6.6
 
+patchedDependencies:
+  '@cloudflare/next-on-pages@1.13.16': 69f9cfbac1a85a6d67ed543b7ceb8203bc6a20f8b3cde6bbd743157e5f479d00
+
 importers:
 
   .:
@@ -282,7 +285,7 @@ importers:
     dependencies:
       '@cloudflare/next-on-pages':
         specifier: ^1.13.16
-        version: 1.13.16(next@15.5.28(@babel/core@7.29.0(supports-color@10.2.2))(@playwright/test@1.59.1)(@types/node@22.19.17)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(vercel@54.20.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(rollup@4.60.1)(supports-color@10.2.2))(wrangler@4.145.0(@cloudflare/workers-types@4.20260426.1)(@types/node@22.19.17))
+        version: 1.13.16(patch_hash=69f9cfbac1a85a6d67ed543b7ceb8203bc6a20f8b3cde6bbd743157e5f479d00)(next@15.5.28(@babel/core@7.29.0(supports-color@10.2.2))(@playwright/test@1.59.1)(@types/node@22.19.17)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(vercel@54.20.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(rollup@4.60.1)(supports-color@10.2.2))(wrangler@4.145.0(@cloudflare/workers-types@4.20260426.1)(@types/node@22.19.17))
       '@next/third-parties':
         specifier: ^16.2.3
         version: 16.2.3(next@15.5.28(@babel/core@7.29.0(supports-color@10.2.2))(@playwright/test@1.59.1)(@types/node@22.19.17)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)
@@ -6276,7 +6279,7 @@ snapshots:
 
   '@cloudflare/kv-asset-handler@0.5.1': {}
 
-  '@cloudflare/next-on-pages@1.13.16(next@15.5.28(@babel/core@7.29.0(supports-color@10.2.2))(@playwright/test@1.59.1)(@types/node@22.19.17)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(vercel@54.20.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(rollup@4.60.1)(supports-color@10.2.2))(wrangler@4.145.0(@cloudflare/workers-types@4.20260426.1)(@types/node@22.19.17))':
+  '@cloudflare/next-on-pages@1.13.16(patch_hash=69f9cfbac1a85a6d67ed543b7ceb8203bc6a20f8b3cde6bbd743157e5f479d00)(next@15.5.28(@babel/core@7.29.0(supports-color@10.2.2))(@playwright/test@1.59.1)(@types/node@22.19.17)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(vercel@54.20.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(rollup@4.60.1)(supports-color@10.2.2))(wrangler@4.145.0(@cloudflare/workers-types@4.20260426.1)(@types/node@22.19.17))':
     dependencies:
       acorn: 8.16.0
       ast-types: 0.14.2

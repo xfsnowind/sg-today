@@ -49,3 +49,24 @@ describe("CI trigger and deploy scope", () => {
     expect(DEPLOY).toMatch(/deploy=true — manual dispatch/);
   });
 });
+
+// 2026-12-02: /, /concerts, /exhibitions and the content pages joined
+// /events/* as PRERENDERED pages (the Free-plan CPU cap). next-on-pages has no
+// ISR, so a prerendered page changes only when the site is rebuilt — and the
+// post-scrape deploy hook fires only when the scrape SUCCEEDS (three failed in
+// a row, 2026-11-28..30). A daily scheduled run rebuilds regardless, just after
+// SGT midnight so "today" rolls over on the day it should.
+describe("daily scheduled rebuild of the prerendered pages", () => {
+  it("runs on a daily cron at 00:05 SGT", () => {
+    const schedule = DEPLOY.match(/schedule:\n\s+- cron: "([^"]+)"/);
+    expect(schedule?.[1]).toBe("5 16 * * *"); // 16:05 UTC = 00:05 SGT
+  });
+
+  it("lets the scheduled run past the job gate", () => {
+    expect(DEPLOY).toMatch(/if: \$\{\{[^}]*github\.event_name == 'schedule'/);
+  });
+
+  it("always deploys on the schedule, even with no change since the last deploy", () => {
+    expect(DEPLOY).toMatch(/deploy=true — scheduled rebuild/);
+  });
+});

@@ -113,22 +113,26 @@ vi.mock("@/i18n/navigation", () => ({
 
 import AboutPage from "@/app/[locale]/about/page";
 
+// The page takes its locale from params: it is prerendered, so next-intl calls
+// must name the locale (see app/[locale]/layout.tsx).
+const EN_PARAMS = { params: Promise.resolve({ locale: "en" as const }) };
+
 describe("/about page", () => {
   it("renders the page heading", async () => {
-    render(await AboutPage());
+    render(await AboutPage(EN_PARAMS));
     expect(
       screen.getByRole("heading", { name: /about sg today|about/i, level: 1 }),
     ).toBeInTheDocument();
   });
 
   it("declares non-commercial / aggregator mission", async () => {
-    render(await AboutPage());
+    render(await AboutPage(EN_PARAMS));
     const text = document.body.textContent ?? "";
     expect(text.toLowerCase()).toMatch(/non-commercial|aggregat|public interest/);
   });
 
   it("names a few representative data sources (full list lives in /faq)", async () => {
-    render(await AboutPage());
+    render(await AboutPage(EN_PARAMS));
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/Eventbrite/);
     expect(text).toMatch(/SISTIC/i);
@@ -136,21 +140,21 @@ describe("/about page", () => {
   });
 
   it("links to /faq for detailed questions", async () => {
-    render(await AboutPage());
+    render(await AboutPage(EN_PARAMS));
     const links = Array.from(document.querySelectorAll("a"));
     const faqLink = links.find((a) => a.getAttribute("href") === "/faq");
     expect(faqLink).toBeDefined();
   });
 
   it("links to /contact for direct outreach", async () => {
-    render(await AboutPage());
+    render(await AboutPage(EN_PARAMS));
     const links = Array.from(document.querySelectorAll("a"));
     const contactLink = links.find((a) => a.getAttribute("href") === "/contact");
     expect(contactLink).toBeDefined();
   });
 
   it("mentions attribution / linking back to source", async () => {
-    render(await AboutPage());
+    render(await AboutPage(EN_PARAMS));
     const text = document.body.textContent ?? "";
     expect(text.toLowerCase()).toMatch(/attribut|link.*source|source.*link/);
   });

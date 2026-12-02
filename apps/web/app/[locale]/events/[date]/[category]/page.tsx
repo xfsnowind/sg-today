@@ -17,7 +17,7 @@ import {
   type DateParam,
   type CategoryParam,
 } from "@/lib/ssg-constants";
-import { buildAlternates, routing } from "@/i18n/routing";
+import { buildAlternates, routing, type Locale } from "@/i18n/routing";
 
 // Cloudflare Pages / next-on-pages: use force-static so Vercel emits pre-rendered HTML
 // (no serverless ISR function) that next-on-pages can serve as static assets.
@@ -83,9 +83,9 @@ export async function generateMetadata({
 export default async function DateCategoryPage({
   params,
 }: {
-  params: Promise<{ date: string; category: string }>;
+  params: Promise<{ locale: string; date: string; category: string }>;
 }) {
-  const { date, category } = await params;
+  const { locale, date, category } = await params;
   if (!isValidDate(date) || !isValidCategory(category)) notFound();
 
   let initialEvents: Event[] = [];
@@ -137,8 +137,8 @@ export default async function DateCategoryPage({
         heroDateLabel={dateLabel}
         heroCategoryLabel={catLabel}
       />
-      <RelatedLinks date={date} category={category} />
-      <BrowseAllNav />
+      <RelatedLinks date={date} category={category} locale={locale as Locale} />
+      <BrowseAllNav locale={locale as Locale} />
     </>
   );
 }

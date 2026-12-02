@@ -1,0 +1,16 @@
+diff --git a/dist/index.js b/dist/index.js
+index 5ee7d946e53665c918fe27abc3d6d86417ae9d9b..fd7d7678da5a4f94ead80b1309ad39f806597020 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -13034,7 +13034,10 @@ async function tryToFixInvalidDynamicISRFuncs({
+       /(\.rsc)?\.func$/,
+       ""
+     );
+-    const isDynamicISRFunc = fnInfo.config.operationType === "ISR" && /\/\[(?:\.\.\.)?[\w-]+\]$/.test(fnPathWithoutRscOrFuncExt);
++    // sg-today patch: accept a dynamic segment ANYWHERE in the path, not only
++    // at the end, so `/[locale]/concerts` is handled like `/[locale]/events/[date]`.
++    // Still only dropped when prerendered children exist (sourcePath match below).
++    const isDynamicISRFunc = fnInfo.config.operationType === "ISR" && /\/\[(?:\.\.\.)?[\w-]+\](?:\/|$)/.test(fnPathWithoutRscOrFuncExt);
+     if (isDynamicISRFunc) {
+       const matchingPrerenderedChildFunc = prerenderedFunctionEntries.find(
+         (fnInfo2) => fnInfo2.sourcePath === fnPathWithoutRscOrFuncExt

@@ -27,12 +27,14 @@ export async function generateMetadata({
 }
 
 interface ContactPageProps {
+  params: Promise<{ locale: Locale }>;
   searchParams: Promise<{ category?: string }>;
 }
 
-export default async function ContactPage({ searchParams }: ContactPageProps) {
+export default async function ContactPage({ params, searchParams }: ContactPageProps) {
+  const { locale } = await params;
   const { category } = await searchParams;
-  const t = await getTranslations("contact");
+  const t = await getTranslations({ locale, namespace: "contact" });
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex flex-col">
       <StaticBreadcrumbJsonLd
@@ -65,7 +67,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
           </div>
         </div>
       </div>
-      <BrowseAllNav />
+      <BrowseAllNav locale={locale} />
       <Footer />
     </div>
   );

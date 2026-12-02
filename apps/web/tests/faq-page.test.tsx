@@ -95,16 +95,20 @@ vi.mock("@/i18n/navigation", () => ({
 
 import FaqPage from "@/app/[locale]/faq/page";
 
+// The page takes its locale from params: it is prerendered, so next-intl calls
+// must name the locale (see app/[locale]/layout.tsx).
+const EN_PARAMS = { params: Promise.resolve({ locale: "en" as const }) };
+
 describe("/faq page", () => {
   it("renders the page heading", async () => {
-    render(await FaqPage());
+    render(await FaqPage(EN_PARAMS));
     expect(
       screen.getByRole("heading", { level: 1, name: /faq|frequently asked/i }),
     ).toBeInTheDocument();
   });
 
   it("renders three audience-based section headings", async () => {
-    render(await FaqPage());
+    render(await FaqPage(EN_PARAMS));
     // Each section should be an h2 (or labelled in a way users can identify)
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/visitor/i);
@@ -113,13 +117,13 @@ describe("/faq page", () => {
   });
 
   it("renders questions as expandable details elements (no JS required)", async () => {
-    render(await FaqPage());
+    render(await FaqPage(EN_PARAMS));
     const detailsElements = document.querySelectorAll("details");
     expect(detailsElements.length).toBeGreaterThanOrEqual(9); // 3 sections × 3+ items
   });
 
   it("renders a takedown question linking to the contact page with category preselected", async () => {
-    render(await FaqPage());
+    render(await FaqPage(EN_PARAMS));
     const links = Array.from(document.querySelectorAll("a"));
     const takedownLink = links.find((a) =>
       a.getAttribute("href")?.includes("category=data-source"),
@@ -129,14 +133,14 @@ describe("/faq page", () => {
   });
 
   it("links back to /about for mission context", async () => {
-    render(await FaqPage());
+    render(await FaqPage(EN_PARAMS));
     const links = Array.from(document.querySelectorAll("a"));
     const aboutLink = links.find((a) => a.getAttribute("href") === "/about");
     expect(aboutLink).toBeDefined();
   });
 
   it("each FAQ item has a stable anchor id for direct linking", async () => {
-    render(await FaqPage());
+    render(await FaqPage(EN_PARAMS));
     const detailsElements = document.querySelectorAll("details[id]");
     expect(detailsElements.length).toBeGreaterThanOrEqual(9);
     for (const el of Array.from(detailsElements)) {

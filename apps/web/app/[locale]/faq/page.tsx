@@ -1,16 +1,18 @@
 import { Link } from "@/i18n/navigation";
 import type { Metadata } from "next";
-import { getTranslations, getLocale } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { type Locale, buildAlternates } from "@/i18n/routing";
-
-// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static routes.
-export const runtime = "edge";
 import { FAQ_SECTIONS as FAQ_EN } from "./faq-data.en";
 import { FAQ_SECTIONS as FAQ_ZH } from "./faq-data.zh";
 import { Footer } from "@/components/footer";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { FaqDetails } from "@/components/faq-details";
 import { FAQPageJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
+
+// Prerendered at build time, never per request (Workers Free-plan CPU cap).
+// Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
+// → "Prerendered pages".
+export const dynamic = "force-static";
 
 export async function generateMetadata({
   params,
@@ -26,9 +28,9 @@ export async function generateMetadata({
   };
 }
 
-export default async function FaqPage() {
-  const locale = await getLocale();
-  const t = await getTranslations("faq");
+export default async function FaqPage({ params }: { params: Promise<{ locale: Locale }> }) {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "faq" });
 
   const FAQ_SECTIONS = locale === "zh" ? FAQ_ZH : FAQ_EN;
 
@@ -108,7 +110,7 @@ export default async function FaqPage() {
           </div>
         </div>
       </div>
-      <BrowseAllNav />
+      <BrowseAllNav locale={locale} />
       <Footer />
     </div>
   );

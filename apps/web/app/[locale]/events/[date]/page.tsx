@@ -10,7 +10,7 @@ import { BrowseAllNav } from "@/components/browse-all-nav";
 import { RelatedLinks } from "@/components/related-links";
 import { notFound } from "next/navigation";
 import { DATES, DATE_LABELS, type DateParam } from "@/lib/ssg-constants";
-import { buildAlternates, routing } from "@/i18n/routing";
+import { buildAlternates, routing, type Locale } from "@/i18n/routing";
 
 // Cloudflare Pages / next-on-pages: use force-static so Vercel emits pre-rendered HTML
 // (no serverless ISR function) that next-on-pages can serve as static assets.
@@ -58,8 +58,12 @@ export async function generateMetadata({
   };
 }
 
-export default async function DatePage({ params }: { params: Promise<{ date: string }> }) {
-  const { date } = await params;
+export default async function DatePage({
+  params,
+}: {
+  params: Promise<{ locale: string; date: string }>;
+}) {
+  const { locale, date } = await params;
   if (!isValidDate(date)) notFound();
 
   let initialEvents: Event[] = [];
@@ -104,8 +108,8 @@ export default async function DatePage({ params }: { params: Promise<{ date: str
         heroVariant="date"
         heroDateLabel={DATE_LABELS[date]}
       />
-      <RelatedLinks date={date} />
-      <BrowseAllNav />
+      <RelatedLinks date={date} locale={locale as Locale} />
+      <BrowseAllNav locale={locale as Locale} />
     </>
   );
 }

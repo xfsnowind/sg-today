@@ -141,42 +141,46 @@ vi.mock("@/i18n/navigation", () => ({
 
 import PrivacyPage from "@/app/[locale]/privacy/page";
 
+// The page takes its locale from params: it is prerendered, so next-intl calls
+// must name the locale (see app/[locale]/layout.tsx).
+const EN_PARAMS = { params: Promise.resolve({ locale: "en" as const }) };
+
 describe("/privacy page", () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
   it("renders the page heading", async () => {
-    render(await PrivacyPage());
+    render(await PrivacyPage(EN_PARAMS));
     expect(screen.getByRole("heading", { name: /^privacy$/i, level: 1 })).toBeInTheDocument();
   });
 
   it("mounts <BrowseAllNav /> for internal-link equity (#106)", async () => {
-    render(await PrivacyPage());
+    render(await PrivacyPage(EN_PARAMS));
     expect(screen.getByRole("navigation", { name: /browse all/i })).toBeInTheDocument();
   });
 
   it("discloses pre-dismiss cookieless pings under Consent Mode v2 (#151)", async () => {
-    render(await PrivacyPage());
+    render(await PrivacyPage(EN_PARAMS));
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/before you accept the cookie notice/i);
     expect(text).toMatch(/consent mode v2/i);
   });
 
   it("discloses the Cloudflare Web Analytics beacon", async () => {
-    render(await PrivacyPage());
+    render(await PrivacyPage(EN_PARAMS));
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/Cloudflare Web Analytics/);
   });
 
   it("discloses the NewName.ai footer badge", async () => {
-    render(await PrivacyPage());
+    render(await PrivacyPage(EN_PARAMS));
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/footer shows a "Listed on NewName\.ai" badge/);
   });
 
   it("renders a 'Reset cookie preferences' button (#150)", async () => {
-    render(await PrivacyPage());
+    render(await PrivacyPage(EN_PARAMS));
     expect(screen.getByRole("button", { name: /reset cookie preferences/i })).toBeInTheDocument();
   });
 
@@ -185,7 +189,7 @@ describe("/privacy page", () => {
     (window as unknown as { gtag?: unknown }).gtag = gtagSpy;
     localStorage.setItem("sg-today-cookie-notice", "dismissed");
 
-    render(await PrivacyPage());
+    render(await PrivacyPage(EN_PARAMS));
     const button = screen.getByRole("button", { name: /reset cookie preferences/i });
     act(() => {
       button.click();

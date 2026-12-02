@@ -1,0 +1,116 @@
+// Verify the Vercel build output before next-on-pages turns it into the
+// Cloudflare Pages deploy. Runs at the end of `build:cf`, so it gates the
+// Cloudflare builder (deploy hook) and the Deploy workflow alike.
+//
+// Three failures it stops, each of which would otherwise deploy silently:
+//
+// 1. A page that should be prerendered fell back to per-request SSR. Every SSR
+//    hit renders inside the Pages Function, and on the Workers Free plan
+//    (10 ms CPU) that is what produced the 2026-11-29 CPU-limit email: /concerts
+//    and / cost ~180–230 ms CPU per request, prerendered /events/* 3–5 ms. The
+//    seven static-segment routes also depend on our next-on-pages patch
+//    (patches/@cloudflare__next-on-pages*.patch) — if it stops applying, the
+//    pages vanish from this list.
+// 2. A /zh page prerendered with English messages. Prerendering has no request,
+//    so a next-intl call that does not name its locale falls back to English —
+//    production /zh/events/* had English chrome until 2026-12-02. Two markers,
+//    because there are two paths: the nav's label comes from the layout's
+//    client messages, the browse-all hub's from the page's own server call.
+// 3. A data page built while Supabase was unreachable. The pages catch the
+//    error and render an empty list; per-request SSR made that one bad
+//    response, a prerender makes it the page until the next build.
+//
+// Usage: node scripts/check-prerender.mjs [staticDir]   (default .vercel/output/static)
+//        node scripts/check-prerender.mjs --list        (print the expected routes)
+
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+const LOCALES = ["en", "zh"];
+// [path under the locale, carries event data?, renders <BrowseAllNav>?]
+const PAGES = [
+  ["", true, true],
+  ["/concerts", true, true],
+  ["/exhibitions", true, true],
+  ["/events/today", true, true],
+  ["/events/week", true, true],
+  ["/about", false, true],
+  ["/faq", false, true],
+  ["/privacy", false, true],
+  ["/feedback", false, false],
+];
+// /contact is deliberately absent: it reads ?category= on the server.
+
+export const ROUTES = LOCALES.flatMap((locale) =>
+  PAGES.map(([p, events, browseAll]) => ({ route: `${locale}${p}`, locale, events, browseAll })),
+);
+
+// aria-labels rendered from each locale's messages, so they say which locale
+// the prerender actually used: the nav (client, layout messages) and the
+// browse-all hub (server, the page's own getTranslations).
+function localeMarkers() {
+  return Object.fromEntries(
+    LOCALES.map((locale) => {
+      const messages = JSON.parse(
+        readFileSync(path.join(here, "..", "messages", `${locale}.json`), "utf8"),
+      );
+      return [
+        locale,
+        {
+          nav: `aria-label="${messages.nav.mainNavAriaLabel}"`,
+          browseAll: `aria-label="${messages.browseAll.ariaLabel}"`,
+        },
+      ];
+    }),
+  );
+}
+
+function maxItemCount(html) {
+  const counts = [...html.matchAll(/"numberOfItems":(\d+)/g)].map((m) => Number(m[1]));
+  return counts.length ? Math.max(...counts) : 0;
+}
+
+export function checkPrerender(staticDir) {
+  const markers = localeMarkers();
+  const problems = [];
+  for (const { route, locale, events, browseAll } of ROUTES) {
+    const file = path.join(staticDir, `${route}.html`);
+    if (!existsSync(file)) {
+      problems.push(`${route}: not prerendered (no ${route}.html) — it will SSR on every request`);
+      continue;
+    }
+    const html = readFileSync(file, "utf8");
+    const { nav, browseAll: hub } = markers[locale];
+    if (!html.includes(nav)) {
+      problems.push(`${route}: not in ${locale} — the nav lacks ${nav} (layout messages)`);
+    }
+    if (browseAll && !html.includes(hub)) {
+      problems.push(
+        `${route}: server-rendered text not in ${locale} — the browse-all hub lacks ${hub} (pass the locale explicitly)`,
+      );
+    }
+    if (events && maxItemCount(html) === 0) {
+      problems.push(`${route}: no events in the prerendered HTML — was Supabase reachable?`);
+    }
+  }
+  return problems;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const arg = process.argv[2];
+  if (arg === "--list") {
+    process.stdout.write(JSON.stringify(ROUTES));
+  } else {
+    const staticDir = arg ?? ".vercel/output/static";
+    const problems = checkPrerender(staticDir);
+    if (problems.length > 0) {
+      console.error(`prerender check FAILED (${problems.length}):`);
+      for (const p of problems) console.error(`  - ${p}`);
+      process.exit(1);
+    }
+    console.log(`prerender check passed: ${ROUTES.length} pages`);
+  }
+}

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { type Locale, buildAlternates } from "@/i18n/routing";
-
-// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static routes.
-export const runtime = "edge";
 import { FeedbackForm } from "./feedback-form";
+
+// Prerendered at build time, never per request (Workers Free-plan CPU cap).
+// Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
+// → "Prerendered pages".
+export const dynamic = "force-static";
 
 export async function generateMetadata({
   params,

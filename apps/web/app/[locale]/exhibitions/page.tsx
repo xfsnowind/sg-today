@@ -14,10 +14,12 @@ import { StaticEventsForCrawlers } from "@/components/static-events";
 import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
 import { ExhibitionsClient } from "./exhibitions-client";
 
-// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static routes.
-// next-intl v4 + supabase-js are both edge-compatible. Revalidation is handled via the
-// Cloudflare Pages deploy hook after each scrape (no ISR needed).
-export const runtime = "edge";
+// Prerendered at build time, never per request (Workers Free-plan CPU cap).
+// Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
+// → "Prerendered pages".
+export const dynamic = "force-static";
+
+// Inert on Cloudflare (no ISR) — freshness comes from redeploys.
 export const revalidate = 3600;
 
 export async function generateMetadata({
@@ -43,7 +45,8 @@ export async function generateMetadata({
   };
 }
 
-export default async function ExhibitionsPage() {
+export default async function ExhibitionsPage({ params }: { params: Promise<{ locale: Locale }> }) {
+  const { locale } = await params;
   let initialEvents: Event[] = [];
 
   try {
@@ -122,7 +125,7 @@ export default async function ExhibitionsPage() {
         events={exhibitions.slice(0, 30)}
         heading="Exhibitions and attractions in Singapore"
       />
-      <ExhibitionsClient events={initialEvents} browseAllSlot={<BrowseAllNav />} />
+      <ExhibitionsClient events={initialEvents} browseAllSlot={<BrowseAllNav locale={locale} />} />
     </>
   );
 }

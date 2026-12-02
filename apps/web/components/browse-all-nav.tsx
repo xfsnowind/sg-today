@@ -1,10 +1,13 @@
 import { getTranslations } from "next-intl/server";
+import type { Locale } from "@/i18n/routing";
 
 // Server-rendered "Browse all events" hub link grid (5 dates + 6 categories).
 // Lifted out of home-client.tsx so the 11 hub links live in SSR HTML for
 // non-JS crawlers. The matching client copy is hidden via `hideBrowseAll`.
-export async function BrowseAllNav() {
-  const t = await getTranslations("browseAll");
+// `locale` is explicit: on a prerendered page an implicit getTranslations
+// falls back to English (see app/[locale]/layout.tsx).
+export async function BrowseAllNav({ locale }: { locale: Locale }) {
+  const t = await getTranslations({ locale, namespace: "browseAll" });
 
   const DATE_LINKS = [
     { href: "/events/today", labelKey: "today" as const },

@@ -14,12 +14,14 @@ import { StaticEventsForCrawlers } from "@/components/static-events";
 import { HEADLINER_SOURCE, rankConcertList } from "@/lib/concert-rail-rank";
 import { ConcertsClient } from "./concerts-client";
 
-// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static
-// routes. Revalidation is handled by the Cloudflare Pages deploy hook after each
-// scrape — there is no ISR, so the `now` this page renders with is the last BUILD
-// time. That is why the client re-filters against a live clock (see
+// Prerendered at build time, never per request (Workers Free-plan CPU cap).
+// Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
+// → "Prerendered pages".
+export const dynamic = "force-static";
+
+// There is no ISR, so the `now` this page renders with is the last BUILD time.
+// That is why the client re-filters against a live clock (see
 // concerts-client.tsx); this fetch exists for SEO and first paint.
-export const runtime = "edge";
 export const revalidate = 3600;
 
 /**
@@ -64,7 +66,8 @@ export async function generateMetadata({
   };
 }
 
-export default async function ConcertsPage() {
+export default async function ConcertsPage({ params }: { params: Promise<{ locale: Locale }> }) {
+  const { locale } = await params;
   let initialEvents: Event[] = [];
   let initialCount = 0;
 
@@ -117,7 +120,7 @@ export default async function ConcertsPage() {
         events={initialEvents.slice(0, 30)}
         heading="Upcoming concerts and live music in Singapore"
       />
-      <ConcertsClient events={initialEvents} browseAllSlot={<BrowseAllNav />} />
+      <ConcertsClient events={initialEvents} browseAllSlot={<BrowseAllNav locale={locale} />} />
     </>
   );
 }

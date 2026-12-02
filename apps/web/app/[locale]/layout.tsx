@@ -89,7 +89,16 @@ export default async function LocaleLayout({
   if (!routing.locales.includes(locale as Locale)) {
     notFound();
   }
-  const messages = await getMessages();
+  // The locale is passed EXPLICITLY, here and in every [locale] page and the
+  // server components they render. A prerendered page has no request, so an
+  // implicit next-intl call cannot read the locale the middleware sets and
+  // falls back to English — every /zh page built at build time had English
+  // chrome (production /zh/events/today, 2026-12-02). setRequestLocale is not
+  // enough: Next renders loading.tsx before this segment's params resolve, its
+  // implicit getTranslations caches English for the request first, and
+  // getLocale() still said "en" right after setRequestLocale("zh").
+  // scripts/check-prerender.mjs fails the build if a /zh page regresses.
+  const messages = await getMessages({ locale });
   const ga4Id = process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID;
 
   return (

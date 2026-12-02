@@ -10,6 +10,11 @@ import { StaticEventsForCrawlers } from "@/components/static-events";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { buildAlternates, type Locale } from "@/i18n/routing";
 
+// Prerendered at build time, never per request (Workers Free-plan CPU cap).
+// Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
+// → "Prerendered pages".
+export const dynamic = "force-static";
+
 export const metadata: Metadata = {
   title: "Things to Do in Singapore Today — 20+ Sources",
   description:
@@ -22,13 +27,9 @@ export const metadata: Metadata = {
   },
 };
 
-// Cloudflare Pages / next-on-pages requires Edge Runtime for all non-fully-static routes.
-// next-intl v4 + supabase-js are both edge-compatible.
-export const runtime = "edge";
-
-// Defense-in-depth (#94): if the Cloudflare Pages deploy hook silently fails
-// after a scrape, the SSG `[date]/[category]` cells stay fresh on their own
-// `revalidate=1800` while the homepage would otherwise go stale forever.
+// Inert on Cloudflare — next-on-pages has no ISR, so this does NOT refresh the
+// page (#94's hope). Freshness comes from redeploys; HomeClient also refetches
+// on mount.
 export const revalidate = 1800;
 
 export default async function Home({ params }: { params: Promise<{ locale: Locale }> }) {
@@ -92,7 +93,7 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
         heroDateLabel={heroDateLabel}
         lastRefreshedISO={lastRefreshedISO}
       />
-      <BrowseAllNav />
+      <BrowseAllNav locale={locale} />
     </>
   );
 }
