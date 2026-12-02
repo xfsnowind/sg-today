@@ -38,6 +38,10 @@ jobs:
   scrape:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # actions: write — the job dispatches deploy.yml after a good scrape.
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - uses: actions/checkout@v4
@@ -81,27 +85,25 @@ jobs:
           fi
           exit $status
 
-      # Cloudflare next-on-pages has no Next.js ISR, so SSG snapshots would stay
-      # stale until the next push to main. Skipped for a manual `--mode dedup`
-      # dispatch, which rarely changes the SSG payload.
-      #
-      # The unset-secret check MUST live in the run script, not the step `if:`:
-      # a step's own `env:` is not available to its own `if:`, so
-      # `env.CF_HOOK != ''` was always false and the redeploy never fired.
-      - name: Trigger Cloudflare Pages redeploy for SSG freshness
+      # Every public page is a build-time prerender (Cloudflare next-on-pages
+      # has no ISR), so fresh events reach the site only through a deploy.
+      # Dispatch deploy.yml, whose workflow_dispatch always deploys — a
+      # workflow_dispatch created with GITHUB_TOKEN is one of the two events that
+      # DOES start a run. Until 2026-12-02 this POSTed to CLOUDFLARE_DEPLOY_HOOK,
+      # a secret that was never set: every run logged "unset — skipping" and no
+      # scrape ever refreshed the site. Skipped for a manual `--mode dedup`
+      # dispatch, which rarely changes the prerendered payload.
+      - name: Rebuild the site with the fresh events
         if: ${{ steps.run.outputs.scrape_ok == 'true' && steps.step.outputs.mode != 'dedup' }}
         env:
-          CF_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$CF_HOOK" ]; then
-            echo "CLOUDFLARE_DEPLOY_HOOK unset — skipping SSG redeploy"
-            exit 0
+          if gh workflow run deploy.yml --repo "${{ github.repository }}" --ref main; then
+            echo "Deploy workflow dispatched"
+          else
+            echo "::error::Could not dispatch deploy.yml — the site keeps its previous build until the 00:05 SGT scheduled deploy" >&2
+            exit 1
           fi
-          curl -fsS -X POST "$CF_HOOK" \
-            -H "Content-Type: application/json" \
-            -d '{}' \
-            && echo "Cloudflare Pages redeploy triggered" \
-            || echo "Cloudflare Pages redeploy hook failed (continuing)"
 
       # continue-on-error would otherwise report success with a dead step.
       - name: Fail the job if the scraper step failed

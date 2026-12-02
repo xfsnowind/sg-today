@@ -55,11 +55,22 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
     expect(hour).toBeLessThan(23);
   });
 
+  // The step that rebuilds the site after a scrape. Every public page is a
+  // build-time prerender (Cloudflare next-on-pages has no ISR), so without it
+  // fresh events reach the site only at the next push or the 00:05 SGT
+  // scheduled deploy.
+  const rebuild = () => {
+    const step = yaml.slice(yaml.indexOf("Rebuild the site with the fresh events"));
+    return step.slice(0, step.indexOf("\n      - name:"));
+  };
+
   // `--mode all` exits 1 on a dedup-only failure too, but the scrape already
   // wrote fresh events — gating on success() alone would leave SSG stale a day.
   it("still refreshes SSG when only the dedup half failed", () => {
-    const step = yaml.slice(yaml.indexOf("Trigger Cloudflare Pages redeploy"));
-    const ifLine = step.slice(0, step.indexOf("\n        env:"));
+    const ifLine =
+      rebuild()
+        .split("\n")
+        .find((l) => l.trim().startsWith("if:")) ?? "";
     // `success()` alone would skip the redeploy on a dedup-only failure.
     expect(ifLine).not.toMatch(/if:\s*\$\{\{\s*success\(\)\s*&&/);
     // `always()` would fire it even when the scrape itself died with no data.
@@ -73,13 +84,23 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
     expect(yaml).toMatch(/steps\.run\.outcome == 'failure'/);
   });
 
-  // Round-7 REL-1: a step's own env: block is NOT available to that same
-  // step's if: expression, so gating the CF redeploy on `env.CF_HOOK != ''`
-  // in the if: made it ALWAYS skip — the SSG redeploy hook never fired. The
-  // unset-secret check must live in the run script instead.
-  it("gates the Cloudflare redeploy on the secret inside the run script, not the step if:", () => {
-    expect(yaml).not.toMatch(/if:.*env\.CF_HOOK/);
-    expect(yaml).toMatch(/if \[ -z "\$CF_HOOK" \]/);
+  // 2026-12-02: the redeploy POSTed to CLOUDFLARE_DEPLOY_HOOK, a secret that
+  // was never set, so it printed "unset — skipping" on every run and no scrape
+  // ever refreshed the site; the Cloudflare Git builds behind such a hook serve
+  // 404s anyway. Production is built by deploy.yml, whose workflow_dispatch
+  // always deploys — and a workflow_dispatch created with GITHUB_TOKEN is one of
+  // the two events that DOES start a run.
+  it("dispatches the Deploy workflow, not the unset Cloudflare hook", () => {
+    expect(yaml).not.toMatch(/secrets\.CLOUDFLARE_DEPLOY_HOOK/);
+    expect(rebuild()).toMatch(/gh workflow run deploy\.yml/);
+    expect(rebuild()).toMatch(/GH_TOKEN: \$\{\{ github\.token \}\}/);
+    expect(yaml).toMatch(/permissions:\n\s+contents: read\n\s+actions: write/);
+  });
+
+  // A dispatch that fails leaves the site a day stale — never silently.
+  it("fails the job when the dispatch fails", () => {
+    expect(rebuild()).toMatch(/::error::/);
+    expect(rebuild()).toMatch(/exit 1/);
   });
 });
 

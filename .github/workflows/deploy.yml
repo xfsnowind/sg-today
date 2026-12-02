@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
   # Daily rebuild of the PRERENDERED pages (/, /concerts, /exhibitions,
   # /events/*, content pages). next-on-pages has no ISR, so they change only
-  # when the site is rebuilt, and the post-scrape deploy hook fires only when
-  # the scrape succeeds. 00:05 SGT so "today" rolls over on its own day; the
-  # post-scrape rebuild (~03:10 SGT) then brings the fresh data.
+  # when the site is rebuilt, and the scraper dispatches this workflow only
+  # when the scrape succeeds. 00:05 SGT so "today" rolls over on its own day;
+  # the post-scrape dispatch (~03:10 SGT) then brings the fresh data.
   schedule:
     - cron: "5 16 * * *" # 16:05 UTC = 00:05 SGT
 

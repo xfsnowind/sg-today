@@ -1,6 +1,6 @@
 // Verify the Vercel build output before next-on-pages turns it into the
 // Cloudflare Pages deploy. Runs at the end of `build:cf`, so it gates the
-// Cloudflare builder (deploy hook) and the Deploy workflow alike.
+// Deploy workflow (production) and the Cloudflare Git builds alike.
 //
 // Three failures it stops, each of which would otherwise deploy silently:
 //
