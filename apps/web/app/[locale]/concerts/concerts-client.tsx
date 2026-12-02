@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import type { Event } from "@sg-today/types";
 import { getEvents } from "@sg-today/supabase-client";
@@ -10,6 +10,7 @@ import { trackEvent } from "@sg-today/analytics";
 import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
 import { cfImageLoader } from "@/lib/image-loader";
+import { replaceSearchParams } from "@/lib/url-state";
 import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
 import {
   applyConcertScope,
@@ -66,7 +67,6 @@ export function ConcertsClient({
   browseAllSlot?: React.ReactNode;
 }) {
   const t = useTranslations("concerts");
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
@@ -174,20 +174,6 @@ export function ConcertsClient({
     [filtered, now],
   );
 
-  const writeParams = (next: {
-    filter?: string | null;
-    from?: string | null;
-    to?: string | null;
-  }) => {
-    const params = new URLSearchParams(searchParams.toString());
-    for (const [k, v] of Object.entries(next)) {
-      if (v) params.set(k, v);
-      else params.delete(k);
-    }
-    const qs = params.toString();
-    router.replace(`/concerts${qs ? `?${qs}` : ""}`, { scroll: false });
-  };
-
   const setActive = (next: ConcertFilterKey | null) => {
     trackEvent("concert_filter_change", {
       old_value: active ?? "all",
@@ -195,12 +181,16 @@ export function ConcertsClient({
       total_count: totalCount,
     });
     setActiveState(next);
-    writeParams({ filter: next });
+    // URL writes go through the native History API, not the router: this page
+    // is prerendered (see lib/url-state.ts), and the router this file used to
+    // take from next/navigation wrote /concerts?… on /zh/concerts, dropping the
+    // locale.
+    replaceSearchParams({ filter: next });
   };
 
   const setRange = (r: DateRange) => {
     setRangeState(r);
-    writeParams({ from: r.from, to: r.to });
+    replaceSearchParams({ from: r.from, to: r.to });
   };
 
   const backLink = (

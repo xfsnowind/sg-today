@@ -1,11 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-// useRouter is the locale-aware wrapper from next-intl: a relative
-// `router.replace("/exhibitions?...")` keeps the active /zh prefix instead
-// of dropping it. useSearchParams stays on next/navigation since search
-// params are locale-independent.
-import { Link, useRouter } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
@@ -26,6 +22,7 @@ import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
 import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
 import { useRenderClock } from "@/lib/render-clock";
+import { replaceSearchParams } from "@/lib/url-state";
 
 const SPARSE_THRESHOLD = 3;
 
@@ -87,7 +84,6 @@ export function ExhibitionsClient({
   // then switches to the real time and ticks every 10 minutes.
   const { now, live } = useRenderClock();
 
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [active, setActiveState] = useState<FilterKey | null>(() =>
@@ -106,15 +102,11 @@ export function ExhibitionsClient({
   // so back/forward and the SearchBar clear button all just work).
   const search = (searchParams.get("search") ?? "").trim().toLowerCase();
 
+  // URL writes go through the native History API, not the router — this page
+  // is prerendered, see lib/url-state.ts.
   const setVisit = (r: VisitRange) => {
     setVisitState(r);
-    const params = new URLSearchParams(searchParams.toString());
-    if (r.from) params.set("from", r.from);
-    else params.delete("from");
-    if (r.to) params.set("to", r.to);
-    else params.delete("to");
-    const qs = params.toString();
-    router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
+    replaceSearchParams({ from: r.from, to: r.to });
   };
 
   const exhibitions = useMemo(() => events.filter((e) => isAllDayEvent(e)), [events]);
@@ -140,11 +132,7 @@ export function ExhibitionsClient({
       total_count: totalCount,
     });
     setActiveState(next);
-    const params = new URLSearchParams(searchParams.toString());
-    if (next) params.set("filter", next);
-    else params.delete("filter");
-    const qs = params.toString();
-    router.replace(`/exhibitions${qs ? `?${qs}` : ""}`, { scroll: false });
+    replaceSearchParams({ filter: next });
   };
 
   // #127 — when "Open now" is the active filter and the open-count drops on a

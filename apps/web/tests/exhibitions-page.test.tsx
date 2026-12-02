@@ -2,8 +2,10 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockSearchParams = new URLSearchParams();
+// Shared by both router mocks so a test can assert the page never navigates.
+const { routerReplace } = vi.hoisted(() => ({ routerReplace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: routerReplace, push: vi.fn() }),
   useSearchParams: () => mockSearchParams,
 }));
 
@@ -134,7 +136,7 @@ vi.mock("next-intl", () => {
 });
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/exhibitions",
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: routerReplace }),
   Link: ({
     children,
     href,
@@ -324,6 +326,55 @@ describe("<ExhibitionsClient>", () => {
 // clock (lib/render-clock.tsx) and the second the visitor's, so a page built
 // at 14:00 and opened at 22:00 would "close" every gallery the moment it
 // loads. Only drops between two LIVE readings are news.
+// The page is prerendered, so its filter state lives in the querystring only and
+// is written with the native History API. router.replace() re-fetched the
+// static RSC payload and Next 15.5's router intermittently never committed the
+// URL — chips, the visit-date Apply and Clear all left the address bar
+// unchanged in the production build (2026-12-02; the dev server renders per
+// request and never showed it).
+describe("<ExhibitionsClient> URL writes on a prerendered page", () => {
+  const here = () => `${window.location.pathname}${window.location.search}`;
+  const freeShows = () =>
+    Array.from({ length: 3 }, (_, i) => ({
+      ...makeEvent(`f${i}`, "natgallery", `Free Show ${i}`),
+      is_free: true,
+    }));
+
+  beforeEach(() => {
+    for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
+    routerReplace.mockClear();
+  });
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("a chip writes ?filter= in place, keeping the /zh prefix, without a navigation", () => {
+    window.history.replaceState(null, "", "/zh/exhibitions");
+    render(<ExhibitionsClient events={freeShows()} />);
+    const free = screen
+      .getAllByRole("button")
+      .find((b) => b.hasAttribute("aria-pressed") && /^free\b/i.test(b.textContent ?? ""));
+    expect(free, "no Free chip rendered").toBeDefined();
+    fireEvent.click(free!);
+    expect(here()).toBe("/zh/exhibitions?filter=free");
+    expect(routerReplace).not.toHaveBeenCalled();
+  });
+
+  it("Clear on the visit-date picker drops ?from=&to= in place, keeping other params", () => {
+    window.history.replaceState(null, "", "/exhibitions?filter=free&from=2026-12-12&to=2026-12-17");
+    mockSearchParams.set("filter", "free");
+    mockSearchParams.set("from", "2026-12-12");
+    mockSearchParams.set("to", "2026-12-17");
+    const { container } = render(<ExhibitionsClient events={freeShows()} />);
+    fireEvent.click(container.querySelector('button[aria-haspopup="dialog"]')!);
+    const clear = screen.getAllByRole("button").find((b) => /^clear$/i.test(b.textContent ?? ""));
+    expect(clear, "no Clear button in the open picker").toBeDefined();
+    fireEvent.click(clear!);
+    expect(here()).toBe("/exhibitions?filter=free");
+    expect(routerReplace).not.toHaveBeenCalled();
+  });
+});
+
 describe("<ExhibitionsClient> closed-venue toast vs the render clock", () => {
   const galleries = Array.from({ length: 3 }, (_, i) =>
     makeEvent(`g${i}`, "natgallery", `National Gallery Show ${i}`),
