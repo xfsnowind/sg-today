@@ -230,8 +230,13 @@ describe("<ConcertRail> — renders from server data before any client fetch", (
   // property that matters: given events, the rail renders WITHOUT waiting for
   // an effect or a fetch.
   it("renders synchronously on first paint when given events", () => {
-    // No act(), no timers, no awaits — this is the very first render, exactly
-    // what the server emits and the client hydrates.
+    // Pinned clock: the fixture's default start (2026-12-01) is a show the
+    // rail drops once the mount effect reads the REAL clock, so this test
+    // started failing on its own at 2026-12-01T12:00Z.
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    // No act(), no awaits — this is the very first render, exactly what the
+    // server emits and the client hydrates.
     const { container } = render(<ConcertRail events={[concert({ id: "1" })]} totalCount={5} />);
     expect(container.querySelector("section")).not.toBeNull();
     expect(screen.getByRole("region", { name: "Upcoming concerts" })).toBeTruthy();
