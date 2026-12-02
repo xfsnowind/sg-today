@@ -17,8 +17,11 @@ allowBuilds:
 # @supabase/supabase-js > @supabase/realtime-js > ws (apps/web, apps/scraper,
 # packages/supabase-client) — NOT just the build toolchain. Force the patched
 # line so the runtime path is clean and the CI high gate can block on it.
+# FLOOR RAISED 8.21.0 -> 8.23.0 (GHSA-37g9-w4hg-h9qr, memory exhaustion via
+# unbounded automatic pong responses, published 2026-12-01): the lockfile
+# resolved 8.21.0 under the old caret, and the pre-push gate blocked on it.
 overrides:
-  ws: "^8.21.0"
+  ws: "^8.23.0"
   # GHSA-23hp-3jrh-7fpw (CRITICAL): node-tar <=7.5.18 decompression/parse DoS.
   # GHSA-r292-9mhp-454m (HIGH): uncontrolled recursion in mapHas/filesFilter,
   # uncatchable stack-overflow DoS via a crafted long-path tar. Needs >=7.5.21.
