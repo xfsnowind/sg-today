@@ -50,7 +50,9 @@ describe("CI production-dependency audit gate (H6 / M5)", () => {
 
   it("fixes the ws runtime DoS with an override, not an ignore (M5/REL-2)", () => {
     expect(WORKSPACE).toMatch(/overrides:/);
-    expect(WORKSPACE).toMatch(/ws:\s*["']\^8\.21\.0["']/);
+    // Floor raised 8.21.0 -> 8.23.0 on 2026-12-02 for GHSA-37g9-w4hg-h9qr (the
+    // pong-flood DoS); 8.21.0 itself was the fix for GHSA-96hv-2xvq-fx4p.
+    expect(WORKSPACE).toMatch(/ws:\s*["']\^8\.23\.0["']/);
     expect(WORKSPACE).not.toMatch(/GHSA-96hv-2xvq-fx4p/);
   });
 
