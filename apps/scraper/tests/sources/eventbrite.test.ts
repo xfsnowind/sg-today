@@ -593,6 +593,79 @@ describe("scrapeEventbrite", () => {
     await scrapeEventbrite();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].is_sold_out).toBe(true);
+    // ticket_availability.is_sold_out is a real upstream answer, so the row
+    // records that it was checked — the web only badges "Sold out" when
+    // is_sold_out_known is true (migration 20260903000000 backfilled
+    // eventbrite rows to true for exactly this reason; new rows got false).
+    expect(inserted[0].is_sold_out_known).toBe(true);
+  });
+
+  // The search often omits ticket_availability; `?? false` there is a guess,
+  // not an observation, and must not be recorded as a checked "available".
+  it("marks sold-out state unknown when the search omits ticket_availability", async () => {
+    const noAvailability = [
+      {
+        id: "444555777",
+        name: "Gallery Talk",
+        summary: "An evening talk",
+        start_date: "2026-05-15",
+        start_time: "19:00",
+        end_date: "2026-05-15",
+        end_time: "21:00",
+        is_free: false,
+        image: { url: "https://img.evbuc.com/talk.jpg" },
+      },
+    ];
+
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return { ok: true, json: async () => makeSearchResponse(noAvailability, null) };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeEventbrite();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(inserted[0].is_sold_out).toBe(false);
+    expect(inserted[0].is_sold_out_known).toBe(false);
+  });
+
+  // Pre-migration schema: an unknown column fails the whole upsert request.
+  it("does not send is_sold_out_known when ON_SALE_COLUMN is off", async () => {
+    process.env.ON_SALE_COLUMN = "0";
+    try {
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return {
+            ok: true,
+            json: async () =>
+              makeSearchResponse(
+                [
+                  {
+                    id: "444555888",
+                    name: "Flagged Off",
+                    summary: "x",
+                    start_date: "2026-05-15",
+                    start_time: "19:00",
+                    end_date: "2026-05-15",
+                    end_time: "21:00",
+                    is_free: true,
+                    ticket_availability: { is_sold_out: false },
+                  },
+                ],
+                null,
+              ),
+          };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeEventbrite();
+      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(inserted[0]).not.toHaveProperty("is_sold_out_known");
+    } finally {
+      delete process.env.ON_SALE_COLUMN;
+    }
   });
 
   it("enriches midnight-UTC event via DeepSeek when parser fails", async () => {

@@ -233,6 +233,37 @@ describe("luma price + sold-out", () => {
     );
     expect(ev.is_sold_out).toBe(true);
   });
+
+  // ticket_info.is_sold_out is a real upstream answer, so the row records
+  // that it was checked — the web only badges "Sold out" when
+  // is_sold_out_known is true (migration 20260903000000 backfilled luma rows
+  // to true for exactly this reason; rows created since got false).
+  it("marks sold-out state as known when ticket_info carries it", () => {
+    const ev = normalizeEvent(
+      makeEntry({ ticket_info: { is_free: false, is_sold_out: true, price: null } }),
+    );
+    expect(ev.is_sold_out_known).toBe(true);
+  });
+
+  // The `?? { is_sold_out: false }` fallback is a guess, not an observation.
+  it("marks sold-out state unknown when the entry has no ticket_info", () => {
+    const entry = makeEntry();
+    delete (entry as Partial<LumaEventEntry>).ticket_info;
+    const ev = normalizeEvent(entry);
+    expect(ev.is_sold_out).toBe(false);
+    expect(ev.is_sold_out_known).toBe(false);
+  });
+
+  // Pre-migration schema: an unknown column fails the whole upsert request.
+  it("does not set is_sold_out_known when ON_SALE_COLUMN is off", () => {
+    process.env.ON_SALE_COLUMN = "0";
+    try {
+      const ev = normalizeEvent(makeEntry());
+      expect(ev).not.toHaveProperty("is_sold_out_known");
+    } finally {
+      delete process.env.ON_SALE_COLUMN;
+    }
+  });
 });
 
 describe("luma filterSeriesParents", () => {

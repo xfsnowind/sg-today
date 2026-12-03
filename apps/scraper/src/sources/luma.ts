@@ -44,6 +44,7 @@ import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
+import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const LISTING_URL = "https://luma.com/singapore";
@@ -337,6 +338,11 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
     currency,
     is_free: isFree,
     is_sold_out: ti.is_sold_out === true,
+    // A real upstream answer when ticket_info is present — the web badges
+    // "Sold out" only on is_sold_out_known. The fallback `ti` above is a guess.
+    ...(onSaleColumnEnabled() && {
+      is_sold_out_known: typeof entry.ticket_info?.is_sold_out === "boolean",
+    }),
     ticket_url: sourceUrl,
     image_url: buildImageUrl(entry),
     source: "luma",

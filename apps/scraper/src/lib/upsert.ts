@@ -164,6 +164,18 @@ export async function upsertEvents(
       // price_min/max but leave currency unset; explicit null defeats the
       // column default and fails the constraint. Fall back to SGD.
       currency: insert.currency ?? "SGD",
+      // Same failure as currency, reached through the batch's SHAPE: the
+      // upsert's column list is the union of every row's keys, and a row
+      // missing one is written as NULL. The no-clobber fallback below adds
+      // both columns only to rows whose stored state is known, so one such
+      // row beside a new row nulled them — eventbrite lost its whole batch on
+      // 2026-12-02. Every row carries both; false is the column default, and a
+      // known stored state still wins through the fallback. Behind the flag:
+      // a pre-migration schema has no is_sold_out_known column.
+      ...(onSaleColumnEnabled() && {
+        is_sold_out: insert.is_sold_out ?? false,
+        is_sold_out_known: insert.is_sold_out_known ?? false,
+      }),
       source_url: tagAffiliateUrl(insert.source_url ?? null, source),
       ticket_url: tagAffiliateUrl(insert.ticket_url ?? null, source),
     };

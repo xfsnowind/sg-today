@@ -405,6 +405,97 @@ describe("upsertEvents", () => {
     expect(row.is_sold_out).toBe(false);
   });
 
+  /**
+   * 🚨 A batch upsert takes its column list from the UNION of every row's
+   * keys (postgrest-js sets `columns=` from them, and `defaultToNull` is on),
+   * so a row missing a key that another row carries is written as NULL — not
+   * the column default. The no-clobber fallback above adds `is_sold_out` /
+   * `is_sold_out_known` only to rows whose stored state is known, so one such
+   * row beside a new one nulled a NOT NULL column and Postgres rejected the
+   * WHOLE batch: the 2026-12-02 eventbrite run lost ~300 events to
+   * `null value in column "is_sold_out_known" ... violates not-null
+   * constraint`. Same failure class as the `currency ?? "SGD"` fallback.
+   */
+  it("writes the ticket-state columns on every row, so a mixed batch cannot null them", async () => {
+    mockIn.mockResolvedValue({
+      data: [
+        {
+          id: "row-1",
+          source_id: "eb-old",
+          image_url: null,
+          on_sale_at: null,
+          is_sold_out: false,
+          is_sold_out_known: true,
+        },
+      ],
+      error: null,
+    });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+    // Neither row carries is_sold_out_known: the first is a stored row whose
+    // known state the fallback restores, the second is new.
+    await upsertEvents([
+      makeEvent({ source: "eventbrite", source_id: "eb-old", is_sold_out: false }),
+      makeEvent({ source: "eventbrite", source_id: "eb-new", is_sold_out: false }),
+    ]);
+
+    const rows = mockUpsert.mock.calls.at(-1)?.[0] as Record<string, unknown>[];
+    const [stored, fresh] = rows;
+    expect(stored.is_sold_out_known).toBe(true);
+    expect(fresh.is_sold_out_known).toBe(false);
+    expect(fresh.is_sold_out).toBe(false);
+    // The invariant PostgREST actually depends on: one key set for the batch.
+    expect(Object.keys(fresh).sort()).toEqual(Object.keys(stored).sort());
+  });
+
+  // is_sold_out is NOT NULL as well, and the fallback writes it beside
+  // is_sold_out_known — a scraper that never sets it (reddit, activesg) must
+  // not be nulled by a neighbouring restored row either.
+  it("defaults a missing is_sold_out so the restored neighbour cannot null it", async () => {
+    mockIn.mockResolvedValue({
+      data: [
+        {
+          id: "row-1",
+          source_id: "r-old",
+          image_url: null,
+          on_sale_at: null,
+          is_sold_out: true,
+          is_sold_out_known: true,
+        },
+      ],
+      error: null,
+    });
+    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+    await upsertEvents([
+      makeEvent({ source: "reddit", source_id: "r-old" }),
+      makeEvent({ source: "reddit", source_id: "r-new" }),
+    ]);
+
+    const rows = mockUpsert.mock.calls.at(-1)?.[0] as Record<string, unknown>[];
+    expect(rows[0].is_sold_out).toBe(true);
+    expect(rows[1].is_sold_out).toBe(false);
+    expect(rows[1].is_sold_out_known).toBe(false);
+  });
+
+  // The OLD behaviour, deliberately preserved behind the flag: naming a column
+  // the deployed schema lacks fails the WHOLE request (verified in production
+  // 2026-08-11), so a pre-migration deploy must not write is_sold_out_known.
+  it("does not write is_sold_out_known when ON_SALE_COLUMN is off", async () => {
+    process.env.ON_SALE_COLUMN = "0";
+    try {
+      mockIn.mockResolvedValue({ data: [], error: null });
+      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
+
+      await upsertEvents([makeEvent({ source: "eventbrite", source_id: "eb-1" })]);
+
+      const row = mockUpsert.mock.calls.at(-1)?.[0][0] as Record<string, unknown>;
+      expect(row).not.toHaveProperty("is_sold_out_known");
+    } finally {
+      delete process.env.ON_SALE_COLUMN;
+    }
+  });
+
   // The OLD behaviour, deliberately preserved behind the flag: naming a column
   // the deployed schema lacks fails the WHOLE request (verified in production
   // 2026-08-11), so a pre-migration deploy must still read only the three

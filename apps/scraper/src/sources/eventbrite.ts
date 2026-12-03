@@ -7,6 +7,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
+import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
@@ -383,6 +384,12 @@ export async function scrapeEventbrite(): Promise<{
         price_max: null,
         is_free: eb.is_free ?? false,
         is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
+        // A real upstream answer when present — the web badges "Sold out"
+        // only on is_sold_out_known. The search often omits
+        // ticket_availability, and the `?? false` above is then a guess.
+        ...(onSaleColumnEnabled() && {
+          is_sold_out_known: typeof eb.ticket_availability?.is_sold_out === "boolean",
+        }),
         ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,
         image_url: eb.image?.url ?? null,
         source: "eventbrite",
