@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Outfit, DM_Sans } from "next/font/google";
+import { fontVariables } from "./fonts";
 import "./globals.css";
 
 // Next.js requires the root layout to render <html> and <body>. Everything
@@ -19,26 +19,15 @@ import "./globals.css";
 // <HtmlLang>, which moves this attribute to the locale once hydrated. The
 // wrapper was described here but missing until 2026-12-02;
 // scripts/check-prerender.mjs now fails the build without it.
-
-const outfit = Outfit({
-  subsets: ["latin"],
-  variable: "--font-display",
-  display: "swap",
-  weight: ["400", "500", "600", "700", "800", "900"],
-});
-
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  variable: "--font-body",
-  display: "swap",
-  weight: ["400", "500", "600", "700"],
-});
+//
+// Fonts are self-hosted (./fonts.ts): next/font/google fetched them at build
+// time, and that fetch failed both nightly deploys on 2026-12-03.
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const ga4Id = process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID;
 
   return (
-    <html lang="en" className={`${outfit.variable} ${dmSans.variable}`}>
+    <html lang="en" className={fontVariables}>
       <head>
         <link rel="preconnect" href="https://img.sgtoday.sg" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://img.sgtoday.sg" />
