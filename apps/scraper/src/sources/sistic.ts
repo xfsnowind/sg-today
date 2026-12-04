@@ -487,6 +487,19 @@ export async function fetchDetailTime(
           ? `Event date range: ${detail.event_date}\nSchedule: ${rawNotes}`
           : rawNotes;
 
+        // That range is rendered without the start year ("Thu, 05 Mar - Fri,
+        // 26 Mar 2027" for a run from 5 Mar 2026), and the model back-fills it
+        // from the end exactly as the Layer 1 rule did — `lite_batiktotebag03`
+        // holds a confidence-95 2027-03-05 for that reason. Such a date is
+        // masked like an out-of-bounds recurring one above: the times stand,
+        // the caller keeps its own date. Steps 1 and 1b are not masked — step
+        // 1 reads the notes, and its next session can land on start_date's day
+        // a year on for real (`lite_coolcats12`, 2026-12-04).
+        const unlessBackfilled = (r: ScheduleResult): ScheduleResult =>
+          contradictsStructuredStartYear(r.date, bounds?.startDate)
+            ? { ...r, date: null, endDate: null }
+            : r;
+
         // Cross-cron answer cache. Cache stores ISO timestamps so we
         // can invert to the {start, end, date, endDate} shape this
         // function returns — same parts, different layout.
@@ -534,12 +547,12 @@ export async function fetchDetailTime(
           const endParts = cached.endTime ? splitIso(cached.endTime) : null;
           if (startParts) {
             console.log(`[sistic] cache hit: "${alias}" → ${startParts.date} ${startParts.time}`);
-            return {
+            return unlessBackfilled({
               start: startParts.time,
               end: endParts?.time ?? null,
               date: startParts.date,
               endDate: endParts?.date ?? null,
-            };
+            });
           }
         }
 
@@ -630,12 +643,12 @@ export async function fetchDetailTime(
           // stream). That is where the surviving active rules came from.
 
           await remember();
-          return {
+          return unlessBackfilled({
             start: dsResult.extracted.start_time ?? "00:00",
             end: dsResult.extracted.end_time ?? null,
             date: dsResult.extracted.start_date,
             endDate: dsResult.extracted.end_date ?? null,
-          };
+          });
         }
         await remember();
       }

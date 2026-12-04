@@ -17,6 +17,13 @@ const EVENT_URL = "https://www.eventbriteapi.com/v3/events";
 
 // Max events to enrich via description API (avoid rate limits)
 const MAX_DESC_FETCHES = 20;
+/**
+ * Confidence the description-enrichment path needs before it applies a
+ * DeepSeek answer. Shared by the apply gate, the cache read (a cached answer
+ * under it is rejected like a fresh one) and the call-log label (`applyFloor`)
+ * — the same three-way agreement sistic's DETAIL_APPLY_CONFIDENCE enforces.
+ */
+const EVENTBRITE_APPLY_CONFIDENCE = 80;
 // Max paid events to enrich via per-event API for price recovery. The
 // destination/search response often omits ticket_availability even when
 // expand is requested, so we fall back to /v3/events/{id}/?expand=...
@@ -584,6 +591,17 @@ export async function scrapeEventbrite(): Promise<{
           );
           continue;
         }
+        // A dated answer under the bar was paid for and rejected once already;
+        // the cached copy is rejected the same way, and the event is left as the
+        // API gave it — what a fresh one does. Never checked before because no
+        // row under 80 had ever been written.
+        if (cached && cached.startTime && cached.confidence < EVENTBRITE_APPLY_CONFIDENCE) {
+          recordDateCacheHit("eventbrite");
+          console.log(
+            `[eventbrite] cache hit (confidence ${cached.confidence}, below ${EVENTBRITE_APPLY_CONFIDENCE}): "${event.title.slice(0, 40)}" (${reason})`,
+          );
+          continue;
+        }
         if (cached && cached.startTime) {
           recordDateCacheHit("eventbrite");
           event.start_time = new Date(cached.startTime).toISOString();
@@ -608,12 +626,15 @@ export async function scrapeEventbrite(): Promise<{
           continue;
         }
 
+        // `applyFloor`: a discarded answer reaches no digest section here, so
+        // the call-log label is the only report of it and must use this bar.
         const { response: ds, failure } = await callDeepSeekWithFailure("eventbrite", rawText, {
           title: event.title,
+          applyFloor: EVENTBRITE_APPLY_CONFIDENCE,
         });
         let enrichedStart: string | null = null;
         let enrichedEnd: string | null = null;
-        if (ds && ds.confidence >= 80 && ds.extracted.start_date) {
+        if (ds && ds.confidence >= EVENTBRITE_APPLY_CONFIDENCE && ds.extracted.start_date) {
           const newStart = ds.extracted.start_time
             ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
             : event.start_time;
@@ -655,10 +676,23 @@ export async function scrapeEventbrite(): Promise<{
           // anchored on the prompt string (title + "Start:" + description) and
           // therefore matched nothing on any later scrape. See
           // tests/lib/inline-rule-learning-text.test.ts.
-        } else {
+        } else if (ds?.extracted.start_date) {
           // PR 6c — DeepSeek returned but confidence too low / missing
           // fields. The cron retry path is gone; applyOccurrenceAutoFix
           // in upsertEvents handles a fresh attempt post-upsert.
+          //
+          // Not applied, but stored as the answer it was (the bar is applied
+          // on the way out of the cache), built the way the branch above
+          // builds an applied one.
+          enrichedStart = new Date(
+            ds.extracted.start_time
+              ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
+              : event.start_time,
+          ).toISOString();
+          enrichedEnd =
+            ds.extracted.end_time && ds.extracted.end_date
+              ? new Date(`${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`).toISOString()
+              : null;
         }
 
         // ONE write for every outcome, `answerToCache` deciding whether there
@@ -666,11 +700,20 @@ export async function scrapeEventbrite(): Promise<{
         // above, so a confident "no usable time in this description" — and a
         // truncation — were re-bought on every scrape forever. 2026-09-05: two
         // such calls, 2,259 tokens, events absent from every digest section.
+        //
+        // `floor: 0`: this path applies at EVENTBRITE_APPLY_CONFIDENCE, so an
+        // answer under it buys nothing, and at the default floor (80) it was
+        // never stored either — billed again every scrape. The choice
+        // 386a8a8f made for the occurrence backstop and 470d8199 for sistic.
+        // The "eventbrite" key cannot meet auto-fix.ts (which applies from 70):
+        // this one is title + API times + description, auto-fix's is the bare
+        // `raw_date_text`.
         const row = answerToCache({
           response: ds,
           failure,
           startTime: enrichedStart,
           endTime: enrichedEnd,
+          floor: 0,
         });
         if (row) {
           try {

@@ -2134,6 +2134,117 @@ describe("fetchDetailTime — a below-bar answer is paid for once", () => {
   });
 });
 
+// The step-2 prompt carries `Event date range: <event_date>`, and SISTIC renders
+// that without the start year — so the model reads "Thu, 05 Mar - Fri, 26 Mar
+// 2027" as March 2027, exactly as the Layer 1 rule did (470d8199). Production
+// 2026-12-04: `lite_batiktotebag03` (start_date Thu, 05 Mar 2026, "Every Friday
+// 8PM") holds a confidence-95 cached 2027-03-05 20:00 — the first Friday of the
+// run as the model saw it. Masked like an out-of-bounds recurring date: the
+// time stands, the date goes back to the caller.
+describe("fetchDetailTime — a step-2 date that back-fills the start year", () => {
+  const BATIK = {
+    event_date: "Thu, 05 Mar - Fri, 26 Mar 2027",
+    event_date_notes: "<p>Every Friday 8PM - 9.30PM</p>",
+    publish_end_date_time: null,
+  };
+  const BOUNDS = { startDate: "Thu, 05 Mar 2026", endDate: "Fri, 26 Mar 2027" };
+  const ANSWER = {
+    extracted: {
+      start_date: "2027-03-05",
+      start_time: "20:00",
+      end_date: "2027-03-05",
+      end_time: "21:30",
+    },
+    is_reusable: false,
+    confidence: 95,
+    rule: null,
+  };
+
+  function serve(detail: Record<string, unknown>) {
+    let deepseekCalls = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) return { ok: true, json: async () => detail };
+      if (urlStr.includes("deepseek.com")) {
+        deepseekCalls += 1;
+        return {
+          ok: true,
+          json: async () => ({ choices: [{ message: { content: JSON.stringify(ANSWER) } }] }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+    return () => deepseekCalls;
+  }
+
+  const CACHED = {
+    startTime: "2027-03-05T12:00:00+00:00",
+    endTime: "2027-03-05T13:30:00+00:00",
+    confidence: 95,
+    isRecurring: false,
+    occurrenceDates: null,
+  };
+
+  it("masks the cached date, keeps its times", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    mockGetCachedDate.mockResolvedValueOnce(CACHED);
+    const calls = serve(BATIK);
+
+    const result = await fetchDetailTime("lite_batiktotebag03", BOUNDS);
+
+    expect(calls()).toBe(0);
+    expect(result).toEqual({ start: "20:00", end: "21:30", date: null, endDate: null });
+  });
+
+  it("masks a fresh answer the same way, and still caches it as given", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const calls = serve(BATIK);
+
+    const result = await fetchDetailTime("lite_batiktotebag03", BOUNDS);
+
+    expect(calls()).toBe(1);
+    expect(result).toEqual({ start: "20:00", end: "21:30", date: null, endDate: null });
+    expect(mockPutCachedDate.mock.calls[0][2]).toMatchObject({
+      startTime: "2027-03-05T20:00:00+08:00",
+      confidence: 95,
+    });
+  });
+
+  it("leaves the date alone with no bounds to judge by (old behaviour)", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    mockGetCachedDate.mockResolvedValueOnce(CACHED);
+    serve(BATIK);
+
+    const result = await fetchDetailTime("lite_batiktotebag03");
+
+    expect(result?.date).toBe("2027-03-05");
+  });
+
+  // The same replay found `lite_coolcats12` (start_date Thu, 04 Dec 2025):
+  // its notes' next session on 2026-12-04 IS start_date's day a year on, and is
+  // real. Step 1 reads the notes, not the yearless range, so it is not masked.
+  it("keeps a step-1 session that lands on start_date's day in another year", async () => {
+    vi.setSystemTime(new Date("2026-12-04T09:00:00+08:00"));
+    try {
+      serve({
+        event_date: "Thu, 04 Dec - Sat, 19 Dec 2026",
+        event_date_notes: "<p>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>",
+        publish_end_date_time: null,
+      });
+
+      const result = await fetchDetailTime("lite_coolcats12", {
+        startDate: "Thu, 04 Dec 2025",
+        endDate: "Sat, 19 Dec 2026",
+      });
+
+      expect(result?.date).toBe("2026-12-04");
+      expect(result?.start).toBe("21:00");
+    } finally {
+      vi.setSystemTime(new Date("2026-04-01T00:00:00+08:00"));
+    }
+  });
+});
+
 describe("hasCalendarDate", () => {
   it("finds a session date", () => {
     expect(hasCalendarDate("Fri 19 June 7 pm - 9.30 pm")).toBe(true);

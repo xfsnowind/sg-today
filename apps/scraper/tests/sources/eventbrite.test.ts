@@ -2064,6 +2064,136 @@ describe("eventbrite DeepSeek answer cache", () => {
 });
 
 /**
+ * The 70-79 band — the hole sistic's `fetchDetailTime` had (470d8199), here
+ * too: this path applies at 80, the cache floor was 80, so a 75 was billed,
+ * discarded, left no row, and was bought again on every scrape. Stored before
+ * the gate now, and the cached copy gated exactly like a fresh one.
+ */
+describe("eventbrite DeepSeek answer cache — the 70-79 band", () => {
+  const borderline = {
+    extracted: { start_date: "2026-09-10", start_time: "19:00", end_date: null, end_time: null },
+    is_reusable: false,
+    confidence: 75,
+    rule: null,
+  };
+  const midnightEvent = [
+    {
+      id: "borderline-1",
+      name: "Rooftop Sundowner Social",
+      summary: "An evening social whose description hints at a time but never states it plainly",
+      start_date: "2026-09-10",
+      start_time: "08:00",
+      end_date: "2026-09-10",
+      end_time: "08:00",
+      is_free: false,
+      image: { url: "https://img.evbuc.com/sundowner.jpg" },
+      ticket_availability: { is_sold_out: false },
+    },
+  ];
+
+  function serve() {
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return { ok: true, json: async () => makeSearchResponse(midnightEvent, null) };
+      }
+      if (typeof url === "string" && url.includes("/events/borderline-1")) {
+        return {
+          ok: true,
+          json: async () => ({
+            description: {
+              text: "Catch the sunset with us on the rooftop. Drinks flow as the sun goes down over the bay, music until late.",
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+  }
+
+  async function startOf(): Promise<string> {
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as Array<Record<string, unknown>>;
+    return rows.find((e) => e.source_id === "borderline-1")!.start_time as string;
+  }
+
+  it("stores a 75 it does not apply, and asks with sistic-style applyFloor", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const asked = vi.fn().mockResolvedValue({ response: borderline });
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: asked,
+      callDeepSeekWithFailure: asked,
+    }));
+    serve();
+
+    await scrapeEventbrite();
+
+    expect(asked).toHaveBeenCalledWith(
+      "eventbrite",
+      expect.any(String),
+      expect.objectContaining({ title: "Rooftop Sundowner Social", applyFloor: 80 }),
+    );
+    expect(mockPutCachedDate).toHaveBeenCalledWith("eventbrite", expect.any(String), {
+      startTime: "2026-09-10T11:00:00.000Z",
+      endTime: null,
+      confidence: 75,
+    });
+    // Not applied: the API's own start stands.
+    expect(await startOf()).toBe("2026-09-10T00:00:00.000Z");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("a cached 75 spends no call and is still not applied", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const asked = vi.fn().mockResolvedValue({ response: borderline });
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: asked,
+      callDeepSeekWithFailure: asked,
+    }));
+    mockGetCachedDate.mockResolvedValue({
+      startTime: "2026-09-10T11:00:00+00:00",
+      endTime: null,
+      confidence: 75,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+    serve();
+
+    await scrapeEventbrite();
+
+    expect(asked).not.toHaveBeenCalled();
+    expect(mockPutCachedDate).not.toHaveBeenCalled();
+    expect(await startOf()).toBe("2026-09-10T00:00:00.000Z");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+
+  it("a cached 85 is still applied (old behaviour)", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const asked = vi.fn().mockResolvedValue({ response: borderline });
+    vi.doMock("../../src/lib/deepseek.js", () => ({
+      callDeepSeek: asked,
+      callDeepSeekWithFailure: asked,
+    }));
+    mockGetCachedDate.mockResolvedValue({
+      startTime: "2026-09-10T11:00:00+00:00",
+      endTime: null,
+      confidence: 85,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+    serve();
+
+    await scrapeEventbrite();
+
+    expect(asked).not.toHaveBeenCalled();
+    expect(await startOf()).toBe("2026-09-10T11:00:00.000Z");
+
+    vi.doUnmock("../../src/lib/deepseek.js");
+  });
+});
+
+/**
  * Whatever DeepSeek fixes here has to show up in the digest.
  *
  * 2026-09-05: subject line "6 auto-fixed", table listing six sportshub rows —
