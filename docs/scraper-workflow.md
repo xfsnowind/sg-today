@@ -1141,7 +1141,12 @@ Key properties:
   DeepSeek returns a reusable rule — see §2.8 Rule Learning.
 - **Confidence ≥ 80 gate on write.** 70-79 borderline answers are
   applied to the event but not cached, so noisy answers don't
-  poison the cache.
+  poison the cache. **Exception — call sites that apply only at 80**
+  (the occurrence backstop, and sistic `fetchDetailTime` since
+  2026-12-04): there a 70-79 answer is applied nowhere, so not caching
+  it meant paying for the same rejection every run (`cskypark2018`,
+  ~2,100 tokens × 3 runs). They write with `floor: 0` and apply the 80
+  bar to the cached copy exactly as to a fresh one.
 - **Errors are non-fatal.** Cache read/write errors fall through to
   a fresh DeepSeek call; the digest's "⚠️ Rule Save Failures"
   section still surfaces issues separately when `saveRule` itself

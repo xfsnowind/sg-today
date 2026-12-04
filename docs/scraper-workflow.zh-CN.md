@@ -1009,7 +1009,12 @@ caller (3 个 bypass 点 + processAutoFix)
   `applyDateAutoFix` 在 DeepSeek 返回可复用 rule 时仍会调
   `saveRule` —— 见 §2.8 规则学习。
 - **写入闸门 confidence ≥ 80。** 70-79 边缘答案应用到事件但**不**
-  写 cache，避免噪声答案污染缓存。
+  写 cache，避免噪声答案污染缓存。**例外 —— 只在 80 以上才应用的
+  调用点**（occurrence backstop，以及 2026-12-04 起的 sistic
+  `fetchDetailTime`）：这里 70-79 的答案哪里都不会被应用，不缓存就
+  意味着每次运行都为同一次拒绝重复付费（`cskypark2018`，约 2,100
+  tokens × 3 次）。它们以 `floor: 0` 写入，并对缓存副本施加与新答案
+  完全相同的 80 门槛。
 - **错误不致命。** Cache 读/写失败时回退到一次新 DeepSeek 调用；
   摘要邮件的"⚠️ Rule Save Failures"区段在 `saveRule` 失败时
   仍独立报告。

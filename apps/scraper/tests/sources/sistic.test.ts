@@ -1973,6 +1973,29 @@ describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
     expect(result?.start).toBe("12:00");
   });
 
+  // 2026-12-02..04: SkyPark Observation Deck (`cskypark2018`, event_date
+  // "Daily") gained "*From 1 Jan 2027, opening hours will be 9am – 11pm daily"
+  // — the day the hours change, not a session. The gate let it through and the
+  // digest showed `date → resolved 2,140 tok` three runs running: answers in the
+  // 70-79 band read `resolved` yet clear neither sistic's apply gate nor the
+  // cache floor (80), and the one 85 answer was "today" (2026-12-04), discarded
+  // because the stored start is in the future. Step 4 lifts the same
+  // 09:30-16:30 every run for free.
+  it("SkyPark: an opening-hours change date is not a session date", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const calls = serve(
+      "Daily",
+      "<p>Non-Peak Hours: 9.30am – 4.30pm (Last entry at 4pm)<br><br>Peak: 5.00pm - 10.00pm (last entry at 9:30pm)<br><br>*From 1 Jan 2027, opening hours will be 9am – 11pm daily.<br><br>The Observation Deck may be closed for private events or commercial commitments at certain times. Please call ahead at +65 6688 8826 to check if the Observation Deck will be open on the day you wish to visit.<br>&nbsp;</p>",
+    );
+
+    const result = await fetchDetailTime("cskypark2018");
+
+    expect(calls()).toBe(0);
+    expect(mockGetCachedDate).not.toHaveBeenCalled();
+    expect(mockPutCachedDate).not.toHaveBeenCalled();
+    expect(result).toEqual({ start: "09:30", end: "16:30", date: null, endDate: null });
+  });
+
   it("still asks DeepSeek when event_date carries the run dates", async () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
     const calls = serve(
@@ -1984,6 +2007,130 @@ describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
 
     expect(mockGetCachedDate).toHaveBeenCalled();
     expect(calls()).toBeGreaterThan(0);
+  });
+});
+
+// The 70-79 band (2026-12-04, `cskypark2018`). The digest calls an answer
+// `resolved` from 70, but step 2 applies only at 80 and the cache floor was 80
+// too — so a 75 was billed, labelled a success, discarded, left no row, and
+// was bought again the next run. Same band 386a8a8f closed for the occurrence
+// backstop: store it before the gate, and gate the cached copy exactly as the
+// fresh one, so it is paid for once and still never applied.
+describe("fetchDetailTime — a below-bar answer is paid for once", () => {
+  const DETAIL = {
+    event_date: "Sun, 5 Apr 2026, 3pm",
+    event_date_notes:
+      "<p>Check schedule: Mon to Fri, various times between 10am and 8pm depending on availability</p>",
+    publish_end_date_time: null,
+  };
+
+  function serve(confidence: number) {
+    let deepseekCalls = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/event-detail")) return { ok: true, json: async () => DETAIL };
+      if (urlStr.includes("deepseek.com")) {
+        deepseekCalls += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    extracted: {
+                      start_date: "2026-04-06",
+                      start_time: "10:00",
+                      end_date: "2026-04-06",
+                      end_time: "20:00",
+                    },
+                    is_reusable: false,
+                    confidence,
+                    rule: null,
+                  }),
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+    return () => deepseekCalls;
+  }
+
+  it("caches a 75 it does not apply, as the answer it was", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    const calls = serve(75);
+
+    const result = await fetchDetailTime("borderline-event");
+
+    expect(calls()).toBe(1);
+    // Not applied: step 3 still lifts 3pm from event_date, date-less.
+    expect(result).toEqual({ start: "15:00", end: null, date: null, endDate: null });
+    expect(mockPutCachedDate).toHaveBeenCalledTimes(1);
+    expect(mockPutCachedDate.mock.calls[0][2]).toMatchObject({
+      startTime: "2026-04-06T10:00:00+08:00",
+      endTime: "2026-04-06T20:00:00+08:00",
+      confidence: 75,
+    });
+  });
+
+  it("labels the 75 against sistic's own bar, not the shared 70", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    serve(75);
+
+    await fetchDetailTime("borderline-event");
+
+    const { recordCallDetail } = await import("../../src/lib/deepseek-stats.js");
+    expect(vi.mocked(recordCallDetail).mock.calls[0][0]).toMatchObject({
+      title: "borderline-event",
+      outcome: "low-confidence",
+    });
+  });
+
+  it("a cached below-bar answer skips the call and is still not applied", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    mockGetCachedDate.mockResolvedValueOnce({
+      startTime: "2026-04-06T02:00:00+00:00",
+      endTime: "2026-04-06T12:00:00+00:00",
+      confidence: 75,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+    const calls = serve(75);
+
+    const result = await fetchDetailTime("borderline-event");
+
+    expect(calls()).toBe(0);
+    expect(result).toEqual({ start: "15:00", end: null, date: null, endDate: null });
+    // The row is already there.
+    expect(mockPutCachedDate).not.toHaveBeenCalled();
+  });
+
+  it("an 85 is still applied and cached, fresh or cached", async () => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    serve(85);
+
+    const fresh = await fetchDetailTime("confident-event");
+
+    expect(fresh).toEqual({
+      start: "10:00",
+      end: "20:00",
+      date: "2026-04-06",
+      endDate: "2026-04-06",
+    });
+    expect(mockPutCachedDate.mock.calls[0][2]).toMatchObject({ confidence: 85 });
+
+    mockGetCachedDate.mockResolvedValueOnce({
+      startTime: "2026-04-06T02:00:00+00:00",
+      endTime: "2026-04-06T12:00:00+00:00",
+      confidence: 85,
+      isRecurring: false,
+      occurrenceDates: null,
+    });
+    const cached = await fetchDetailTime("confident-event");
+    expect(cached).toEqual(fresh);
   });
 });
 
@@ -2003,6 +2150,10 @@ describe("hasCalendarDate", () => {
       hasCalendarDate("New Sailing Departures (from 19 October 2026 onwards): 10am to 7.15pm"),
     ).toBe(false);
     expect(hasCalendarDate("Daily 10am-6pm, valid till 31 Dec 2026")).toBe(false);
+    expect(
+      hasCalendarDate("Daily Peak: 5.00pm - 10.00pm *From 1 Jan 2027, opening hours will be 9am"),
+    ).toBe(false);
+    expect(hasCalendarDate("From 3 March 2027, operating hours are 10am - 6pm")).toBe(false);
   });
 
   it("keeps a session date that sits next to a bound", () => {
@@ -2698,5 +2849,77 @@ describe("scrapeSistic — pipeline date outside the structured run window", () 
     });
     serve({ ...crossYear, start_date: null, end_date: null });
     expect(await startDateOf("lite_paletteknifemay01")).toBe("2027-05-15");
+  });
+});
+
+// Production 2026-12-04: the same learned rule stamps the end year on a start
+// that SISTIC renders without one, and the window check above cannot see it
+// when the run is longer than a year — "Wed, 30 Nov - Fri, 31 Dec 2027" became
+// 2027-11-30 inside [2022-11-30, 2027-12-31]. SkyPark Observation Deck has been
+// open daily since 2022 and was listed as opening in 2027; 23 of 302 live
+// events had this shape, every one weekday-consistent with the structured year
+// only. Same month-day, other year is exactly what `preferStructured`
+// (handlers/sistic.ts, audit 2026-06-21) already overrides on Layer 3.
+describe("scrapeSistic — pipeline year contradicts the structured start", () => {
+  const skypark = {
+    ...sampleEvents[1],
+    alias: "cskypark2018",
+    event_date: "Wed, 30 Nov - Fri, 31 Dec 2027",
+    start_date: "Wed, 30 Nov 2022",
+    end_date: "Fri, 31 Dec 2027",
+  };
+
+  function serve(ev: Record<string, unknown>) {
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        if (urlStr.includes("first=0"))
+          return { ok: true, json: async () => makeListResponse([ev], 1) };
+        return { ok: true, json: async () => makeListResponse([], 1) };
+      }
+      if (urlStr.includes("/api/event-detail"))
+        return { ok: true, json: async () => makeDetailResponse() };
+      return { ok: false, status: 404 };
+    });
+  }
+
+  async function startDateOf(sourceId: string): Promise<string> {
+    await scrapeSistic();
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const ev = inserted.find((e: Record<string, unknown>) => e.source_id === sourceId);
+    return new Date(ev.start_time).toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  }
+
+  it("discards a start that differs from start_date only in the year", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2027-11-30",
+      start: null,
+      endDate: "2027-12-31",
+      end: null,
+    });
+    serve(skypark);
+    expect(await startDateOf("cskypark2018")).toBe("2022-11-30");
+  });
+
+  it("keeps a pipeline start on another day inside the window", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2025-06-01",
+      start: "10:00",
+      endDate: null,
+      end: null,
+    });
+    serve(skypark);
+    expect(await startDateOf("cskypark2018")).toBe("2025-06-01");
+  });
+
+  it("keeps a pipeline start that agrees with start_date", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2022-11-30",
+      start: "09:30",
+      endDate: "2027-12-31",
+      end: null,
+    });
+    serve(skypark);
+    expect(await startDateOf("cskypark2018")).toBe("2022-11-30");
   });
 });

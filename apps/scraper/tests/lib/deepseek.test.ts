@@ -515,6 +515,44 @@ describe("callDeepSeek call-log + token accounting", () => {
     expect(getStats().calls[0].outcome).toBe("low-confidence");
   });
 
+  // The 70 floor assumes the call site's accept/reject decision shows up in the
+  // auto-resolved / needs-review sections. sistic's detail path reports to
+  // neither, so a 70-79 answer it discarded read `resolved` in the digest —
+  // `cskypark2018`, 2026-12-02..04, three runs. That site passes its own bar.
+  it("judges 'resolved' against the call site's applyFloor when one is given", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockOk(
+        { ...RESOLVED, confidence: 75 },
+        { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+      ),
+    );
+
+    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+
+    await callDeepSeek("sistic", "Daily 9.30am", { title: "cskypark2018", applyFloor: 80 });
+
+    expect(getStats().calls[0].outcome).toBe("low-confidence");
+  });
+
+  it("keeps the shared 70 floor when no applyFloor is given (old behaviour)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockOk(
+        { ...RESOLVED, confidence: 75 },
+        { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+      ),
+    );
+
+    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+
+    await callDeepSeek("gbtb", "Various Timings", { title: "Borderline Event" });
+
+    expect(getStats().calls[0].outcome).toBe("resolved");
+  });
+
   it("marks an HTTP failure as outcome 'failed' and still logs the call", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 401 }));
 

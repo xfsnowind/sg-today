@@ -92,6 +92,23 @@ export function isWithinStructuredRun(
 }
 
 /**
+ * True when `date` (YYYY-MM-DD) is the structured `start_date`'s day and month
+ * in a DIFFERENT year — the start year SISTIC's `event_date` leaves out ("Wed,
+ * 30 Nov - Fri, 31 Dec 2027"), back-filled from the end by a DB rule. The same
+ * shape `preferStructured` (handlers/sistic.ts) overrides on Layer 3; Layer 1
+ * never sees the structured fields. False when start_date doesn't parse.
+ */
+export function contradictsStructuredStartYear(
+  date: string | null | undefined,
+  startDate: string | null | undefined,
+): boolean {
+  if (!date) return false;
+  const start = startDate ? parseSisticDate(startDate)?.slice(0, 10) : null;
+  if (!start) return false;
+  return date.slice(5, 10) === start.slice(5, 10) && date.slice(0, 4) !== start.slice(0, 4);
+}
+
+/**
  * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
  * date/time pair fetchDetailTime returns. Used when restoring a
  * cached DeepSeek answer — the cache stores ISO so it can be reused
@@ -112,6 +129,14 @@ function splitIso(iso: string): { date: string; time: string } | null {
 
 const API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/events";
 const DETAIL_API_URL = "https://cms.sistic.com.sg/sistic/docroot/api/event-detail";
+/**
+ * Confidence `fetchDetailTime` needs before it applies a step-2 DeepSeek
+ * answer. One constant because three places must agree on it: the apply gate,
+ * the cache read (a cached answer under it is rejected like a fresh one), and
+ * the call-log label (`applyFloor`) — they disagreed, and a discarded 75 read
+ * `resolved` three runs running.
+ */
+const DETAIL_APPLY_CONFIDENCE = 80;
 // 30 is the API's own ceiling, not a choice: `limit=50` and `limit=100` both
 // return an empty body (probed 2026-09-03).
 const PAGE_SIZE = 30;
@@ -276,10 +301,18 @@ export function hasCalendarDate(text: string): boolean {
   // is still the clock-dependent one above. 2026-10-13: Speedboat's notes gained
   // exactly these two and the gate let it through — 6,980 tokens, truncated
   // twice, for a confidence-0 answer. A bare "from X" stays: it can be the start.
+  //
+  // Nor does "from X, opening hours will be …": the day an attraction's hours
+  // change. 2026-12-02..04: SkyPark Observation Deck (event_date "Daily") paid
+  // ~2,100 tokens a run for a date it never used, while step 4 lifted the hours.
   const date = `(?:\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}[a-z]*|${mon}[a-z]*\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?)(?:,?\\s+\\d{4})?`;
   const sessions = text
     .replace(new RegExp(`\\b(?:up\\s+(?:till|until|to)|until|till|through)\\s+${date}`, "gi"), " ")
-    .replace(new RegExp(`\\bfrom\\s+${date}\\s+onwards?\\b`, "gi"), " ");
+    .replace(new RegExp(`\\bfrom\\s+${date}\\s+onwards?\\b`, "gi"), " ")
+    .replace(
+      new RegExp(`\\bfrom\\s+${date},?\\s+(?:the\\s+)?(?:opening|operating)\\s+hours\\b`, "gi"),
+      " ",
+    );
   return (
     new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}`, "i").test(sessions) ||
     new RegExp(`\\b${mon}[a-z]*\\.?\\s+\\d{1,2}\\b`, "i").test(sessions) ||
@@ -476,12 +509,26 @@ export async function fetchDetailTime(
         // through too — otherwise the cache starts suppressing local parsers
         // that still work, and a token fix quietly costs dates. Pinned by
         // "fetchDetailTime — cached negative answer".
-        const knownNoTime = classifyCachedDate(cached) === "no-date";
+        const cachedClass = classifyCachedDate(cached);
+        const knownNoTime = cachedClass === "no-date";
+        // A dated answer below the bar was paid for and rejected once already;
+        // the cached copy is rejected the same way, and falls through for the
+        // same reason a cached negative does. The bar was never checked here
+        // before, because no row under 80 had ever been written.
+        const knownBelowBar =
+          cachedClass === "answer" && (cached?.confidence ?? 0) < DETAIL_APPLY_CONFIDENCE;
+        const knownUnusable = knownNoTime || knownBelowBar;
         if (knownNoTime) {
           recordDateCacheHit("sistic");
           console.log(`[sistic] cache hit (known no-time): "${alias}" — skipping call`);
         }
-        if (cached && cached.startTime) {
+        if (knownBelowBar) {
+          recordDateCacheHit("sistic");
+          console.log(
+            `[sistic] cache hit (confidence ${cached?.confidence}, below ${DETAIL_APPLY_CONFIDENCE}): "${alias}" — skipping call`,
+          );
+        }
+        if (!knownUnusable && cached && cached.startTime) {
           recordDateCacheHit("sistic");
           const startParts = splitIso(cached.startTime);
           const endParts = cached.endTime ? splitIso(cached.endTime) : null;
@@ -498,13 +545,26 @@ export async function fetchDetailTime(
 
         // `alias` is the SISTIC event code — the only event identifier this
         // detail-fetch path holds (the title lives on the listing row). Same
-        // label the surrounding log lines already use.
-        const { response: dsResult, failure } = knownNoTime
+        // label the surrounding log lines already use. `applyFloor`: this
+        // site's accept/reject reaches no digest section, so the call-log label
+        // is the only report of it and has to use the bar applied below.
+        const { response: dsResult, failure } = knownUnusable
           ? { response: null, failure: undefined }
-          : await callDeepSeekWithFailure("sistic", contextText, { title: alias });
+          : await callDeepSeekWithFailure("sistic", contextText, {
+              title: alias,
+              applyFloor: DETAIL_APPLY_CONFIDENCE,
+            });
 
-        let resolvedStart: string | null = null;
-        let resolvedEnd: string | null = null;
+        // The answer as given, whatever its confidence — the cache stores what
+        // was said, and the bar is applied on the way out, fresh or cached.
+        const extracted = dsResult?.extracted;
+        const answerStart = extracted?.start_date
+          ? `${extracted.start_date}T${extracted.start_time ?? "00:00"}:00+08:00`
+          : null;
+        const answerEnd =
+          extracted?.end_date && extracted.end_time
+            ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
+            : null;
         /**
          * Persist whatever the shared policy allows, on BOTH exits.
          *
@@ -512,14 +572,28 @@ export async function fetchDetailTime(
          * "this prose carries no clock time" answer — and a truncation — were
          * re-bought on every scrape. 2026-09-05: `axs-mone-2026` spent 1,319
          * tokens, hit the 800-token ceiling, logged `failed`, stored nothing.
+         *
+         * `floor: 0`: this site applies at DETAIL_APPLY_CONFIDENCE, so an answer
+         * under it buys nothing, and at the default floor (80) nothing under it
+         * was stored either — billed every run. `cskypark2018`, 2026-12-02..04:
+         * ~2,100 tokens a run in the 70-79 band. The same choice 386a8a8f made
+         * for the occurrence backstop, which also applies at 80. What it gives
+         * up: a re-ask that might have come back confident, for up to
+         * CACHE_TTL_DAYS unless the upstream text changes (the text is the key).
+         *
+         * The row sits under the plain "sistic" key, which auto-fix.ts also
+         * reads and applies from 70. They cannot meet: this key is the detail
+         * payload ("Event date range: …\nSchedule: …", or the notes prose),
+         * while auto-fix keys on the listing's `raw_date_text`.
          */
         const remember = async (): Promise<void> => {
-          if (knownNoTime) return; // the row is already there
+          if (knownUnusable) return; // the row is already there
           const row = answerToCache({
             response: dsResult,
             failure,
-            startTime: resolvedStart,
-            endTime: resolvedEnd,
+            startTime: answerStart,
+            endTime: answerEnd,
+            floor: 0,
           });
           if (!row) return;
           try {
@@ -531,16 +605,14 @@ export async function fetchDetailTime(
             );
           }
         };
-        if (dsResult && dsResult.confidence >= 80 && dsResult.extracted.start_date) {
+        if (
+          dsResult &&
+          dsResult.confidence >= DETAIL_APPLY_CONFIDENCE &&
+          dsResult.extracted.start_date
+        ) {
           console.log(
             `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
           );
-
-          resolvedStart = `${dsResult.extracted.start_date}T${dsResult.extracted.start_time ?? "00:00"}:00+08:00`;
-          resolvedEnd =
-            dsResult.extracted.end_date && dsResult.extracted.end_time
-              ? `${dsResult.extracted.end_date}T${dsResult.extracted.end_time}:00+08:00`
-              : null;
 
           // No phase-2 rule learning here — deliberately. This site mines a TIME
           // out of `rawNotes` prose (the DATE already came from `event_date`,
@@ -930,8 +1002,16 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       // `multi_day_date_range_with_weekdays` put "Fri, 15 May - Sat, 27 Feb 2027"
       // at 2027-05-15 — after its own end — on 22 live events. Discard it and
       // let parseDateField (structured year) decide.
+      //
+      // The window can't catch a run longer than a year: on 2026-12-04 the same
+      // rule put "Wed, 30 Nov - Fri, 31 Dec 2027" (start_date 30 Nov 2022) at
+      // 2027-11-30, INSIDE its window — SkyPark, open daily since 2022, listed
+      // as opening in 2027, plus 22 more of 302 live events. Start_date's own
+      // day in another year is that miss, so it is discarded the same way.
       const pipelineUsable =
-        extracted != null && isWithinStructuredRun(extracted.date, ev.start_date, ev.end_date);
+        extracted != null &&
+        isWithinStructuredRun(extracted.date, ev.start_date, ev.end_date) &&
+        !contradictsStructuredStartYear(extracted.date, ev.start_date);
       const fromPipeline =
         pipelineUsable && (extracted?.start || extracted?.date) ? scheduleToISO(extracted) : null;
       const fromParse = fromPipeline

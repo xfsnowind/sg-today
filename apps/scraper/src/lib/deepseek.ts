@@ -628,6 +628,13 @@ export interface DeepSeekCallContext {
    * deadline; see `buildUserPrompt`.
    */
   learnRule?: boolean;
+  /**
+   * The confidence this call site needs before it applies an answer, for a site
+   * whose accept/reject decision reaches no digest section — so the `resolved`
+   * label is the only report of it. Omit it everywhere else; the label then
+   * uses OUTCOME_CONFIDENCE_FLOOR.
+   */
+  applyFloor?: number;
 }
 
 /** Longest raw-text excerpt used as a call-log label when no title is given.
@@ -650,12 +657,18 @@ function callLabel(ctx: DeepSeekCallContext | undefined, rawText: string): strin
  * not whether one specific call site chose to apply it — a call site with a
  * higher bar still spent the same tokens, and its accept/reject decision is
  * already visible in the auto-resolved / needs-review sections.
+ *
+ * Except where it is not: sistic's detail-time call reports to neither section,
+ * so a 70-79 answer it threw away read `resolved` with nothing to contradict it
+ * (`cskypark2018`, three runs to 2026-12-04). Such a site passes
+ * `DeepSeekCallContext.applyFloor`, and the label uses that instead.
  */
 const OUTCOME_CONFIDENCE_FLOOR = 70;
 
 function outcomeFor(
   response: { confidence?: number } | null,
   failure?: DeepSeekFailureKind,
+  applyFloor: number = OUTCOME_CONFIDENCE_FLOOR,
 ): DeepSeekCallOutcome {
   // A ceiling cut-off is not "no usable answer" in the same sense a 403 is: the
   // model was answering and we stopped paying. Reported separately so the fix
@@ -663,7 +676,7 @@ function outcomeFor(
   // transport failure (retry, unblock the IP).
   if (failure === "truncated") return "truncated";
   if (!response) return "failed";
-  return (response.confidence ?? 0) >= OUTCOME_CONFIDENCE_FLOOR ? "resolved" : "low-confidence";
+  return (response.confidence ?? 0) >= applyFloor ? "resolved" : "low-confidence";
 }
 
 /**
@@ -821,7 +834,7 @@ export async function callDeepSeekWithFailure(
     source,
     learnRule ? "learn" : (ctx?.kind ?? "date"),
     callLabel(ctx, rawText),
-    learnRule ? learnOutcomeFor(response, reason) : outcomeFor(response, reason),
+    learnRule ? learnOutcomeFor(response, reason) : outcomeFor(response, reason, ctx?.applyFloor),
     { usage, attempts, timedOut, escalated },
   );
   return { response, ...(reason ? { failure: reason } : {}) };
