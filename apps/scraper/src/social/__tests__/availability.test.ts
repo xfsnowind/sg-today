@@ -124,6 +124,24 @@ describe("readAvailability", () => {
     ).toBe("unknown");
   });
 
+  // 2026-12-05 batch: "Singapore AI & Robotics Demo Night (Dec 2026)" was kept
+  // as "unreadable — HTTP 404" in next-week and tech; luma.com answers a
+  // deleted event with 404 + its "Page Not Found · Luma" page and
+  // pageProps.status 404 — a taken-down listing, not a transient error.
+  it("Luma: a 404 rendered as its Page Not Found page is gone; a bare 404 stays unknown", () => {
+    expect(
+      readAvailability(
+        "luma",
+        page(
+          "https://luma.com/iue679ne",
+          '<title data-next-head="">Page Not Found · Luma</title><h1>404 · Page Not Found</h1><script>{"pageProps":{"status":404},"page":"/[...url]"}</script>',
+          404,
+        ),
+      ).state,
+    ).toBe("gone");
+    expect(readAvailability("luma", page("https://luma.com/x", "", 404)).state).toBe("unknown");
+  });
+
   // Same audit: a beach volleyball session (8 going, 4 waiting) led a reel.
   // People on the waitlist means the RSVP limit is reached.
   // 2026-11-06 batch: alpine-trekkers-sg's "Looking for a travel Companion?

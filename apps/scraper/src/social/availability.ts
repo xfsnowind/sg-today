@@ -224,6 +224,11 @@ export function readAvailability(
   if (source === "meetup" && page.status === 404 && /"page":"\/404"/.test(page.html)) {
     return { state: "gone", reason: "event not found" };
   }
+  // luma.com answers a deleted event with 404 + "Page Not Found · Luma"
+  // (AI & Robotics Demo Night, 2026-12-05 batch) — not transient.
+  if (source === "luma" && page.status === 404 && /Page Not Found · Luma/.test(page.html)) {
+    return { state: "gone", reason: "event not found" };
+  }
   // libcal also answers a deleted event with 200 + its "Whoops!" 404 page
   // (From Paper to Procreate, 2026-11-08 batch).
   if (
