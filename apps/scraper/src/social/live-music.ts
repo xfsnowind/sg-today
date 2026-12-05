@@ -25,6 +25,7 @@ export const NON_MUSIC_SISTIC_GENRES = new Set([
   "Lifestyle/Leisure", // chinatown2027 — a 1950s Chinatown guided tour, 10-ticket minimum, 2026-11-08 batch
   "Services", // btsdinner1226 — BTS THE CITY Dinner on Deck, a dockside buffet, 2026-11-15 batch
   "Leisure", // btscocktailparty1226 / btsridethewave1226 / btstallship1226 — BTS THE CITY experiences, 2026-11-15 batch
+  "Theatre", // shesays0227 — Huayi 孃孃狂言, a play; nanyang0127 a variety gala, kiki1226 a children's drama, 2026-12-06 batch. Musicals are "Musical".
 ]);
 
 /**
@@ -47,6 +48,13 @@ const COMEDY_DESCRIPTION = /stand-?up (?:comed|special|show|set)|\bcomedian\b|�
  * under music.
  */
 const TALK_TITLE = /\bseminars?\b|storytime/i;
+
+/**
+ * A genre-less children's storytelling session (NLB's "Children Write | An
+ * Interactive Sensory Storytelling Adventure: Grandfather Ali and the Magic
+ * Fish", 2026-12-06 batch) that its sing-along put under music.
+ */
+const STORYTELLING_TITLE = /\bstorytelling\b/i;
 
 /**
  * A library session for babies and their parents (NLB's "[Early READ Fiesta]
@@ -123,6 +131,8 @@ export async function dropNonMusicShows<
         BABY_PROGRAMME_DESCRIPTION.test(e.description ?? "")
       )
         out.dropped.push({ title: e.title, genre: "baby programme" });
+      else if (STORYTELLING_TITLE.test(e.title))
+        out.dropped.push({ title: e.title, genre: "storytelling (title)" });
       else if (NOT_PERFORMANCE_TITLE.test(e.title) || SOCIAL_EVENT_TITLE.test(e.title))
         out.dropped.push({ title: e.title, genre: "not a performance (title)" });
       else out.kept.push(e);

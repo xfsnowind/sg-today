@@ -420,3 +420,38 @@ describe("dropNonMusicShows — BTS THE CITY experiences", () => {
     expect(dropped.map((d) => d.genre)).toEqual(["Services", "Leisure"]);
   });
 });
+
+// 2026-12-06..12 batch: the live-music post carried "Esplanade Presents |
+// Huayi 华艺节 She Says, She Says 孃孃狂言" (a play; SISTIC primary_genre
+// "Theatre" — so are nanyang0127, a Spring Festival variety gala, and
+// kiki1226, a children's drama) and NLB's "Children Write | An Interactive
+// Sensory Storytelling Adventure: Grandfather Ali and the Magic Fish", a
+// children's session the sing-along put under music. Musicals are SISTIC's
+// separate "Musical" genre and stay.
+describe("dropNonMusicShows — 2026-12-06 batch", () => {
+  it("drops SISTIC 'Theatre', keeps 'Musical'", async () => {
+    const genres: Record<string, string> = { shesays0227: "Theatre", aot0527: "Musical" };
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        sistic("Esplanade Presents | Huayi 华艺节 She Says, She Says 孃孃狂言", "shesays0227"),
+        sistic("Attack on Titan: The Musical", "aot0527"),
+      ],
+      async (alias) => genres[alias] ?? null,
+    );
+    expect(kept.map((e) => e.title)).toEqual(["Attack on Titan: The Musical"]);
+    expect(dropped).toEqual([
+      { title: "Esplanade Presents | Huayi 华艺节 She Says, She Says 孃孃狂言", genre: "Theatre" },
+    ]);
+  });
+
+  it("drops a genre-less storytelling session by its title", async () => {
+    const title =
+      "Children Write | An Interactive Sensory Storytelling Adventure: Grandfather Ali and the Magic Fish";
+    const { kept, dropped } = await dropNonMusicShows(
+      [{ title, source: "nlb", source_url: "https://nlb.libcal.com/event/5979398" }],
+      async () => null,
+    );
+    expect(kept).toEqual([]);
+    expect(dropped[0]?.title).toBe(title);
+  });
+});
