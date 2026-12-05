@@ -80,58 +80,24 @@ describe("runScrapeThenDedup", () => {
     await expect(runScrapeThenDedup({ scrape, dedup })).resolves.toBeDefined();
   });
 
-  // The workflow greps this marker to gate the SSG redeploy.
-  it("prints the SCRAPE_OK marker when the scrape half succeeded", async () => {
+  // Until 2026-12-05 scraper.yml grepped a `SCRAPE_OK` line to decide whether
+  // to rebuild the site. It now rebuilds after every run (the rebuild is also
+  // what rolls "today" over), so nothing reads the marker and it is gone.
+  it("prints no SCRAPE_OK marker — the workflow no longer gates on it", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       await runScrapeThenDedup({ scrape: async () => {}, dedup: async () => {} });
-      expect(log).toHaveBeenCalledWith("SCRAPE_OK");
-    } finally {
-      log.mockRestore();
-    }
-  });
-
-  it("prints SCRAPE_OK even when dedup fails afterwards", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      await runScrapeThenDedup({
-        scrape: async () => {},
-        dedup: async () => {
-          throw new Error("dedup exploded");
-        },
-      });
-      expect(log).toHaveBeenCalledWith("SCRAPE_OK");
-    } finally {
-      log.mockRestore();
-      err.mockRestore();
-    }
-  });
-
-  it("does not print SCRAPE_OK when the scrape itself failed", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      await runScrapeThenDedup({
-        scrape: async () => {
-          throw new Error("scrape exploded");
-        },
-        dedup: async () => {},
-      });
-      // The scrape wrote nothing, so there is nothing fresh to publish.
       expect(log).not.toHaveBeenCalledWith("SCRAPE_OK");
     } finally {
       log.mockRestore();
-      err.mockRestore();
     }
   });
 
   // 2026-11-05/06: meetup's (and onepa's) upsert threw, runScrapers caught it
   // per source via Promise.allSettled, and the Scraper job went GREEN. A source
-  // that threw must fail the job — but only AFTER SCRAPE_OK and dedup, because
-  // every other source's fresh rows are in the DB and still need publishing.
-  it("fails the run when a source failed, but still prints SCRAPE_OK and runs dedup", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  // that threw must fail the job — but only after dedup has run, because
+  // every other source's fresh rows are in the DB and still need deduping.
+  it("fails the run when a source failed, but still runs dedup", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const dedup = vi.fn(async () => {});
     try {
@@ -140,14 +106,12 @@ describe("runScrapeThenDedup", () => {
         dedup,
       });
 
-      expect(log).toHaveBeenCalledWith("SCRAPE_OK");
       expect(dedup).toHaveBeenCalledOnce();
       expect(result.scrapeFailed).toBe(false);
       expect(result.failedSources).toEqual(["meetup", "onepa"]);
       expect(result.failed).toBe(true);
       expect(err).toHaveBeenCalledWith(expect.stringContaining("meetup, onepa"));
     } finally {
-      log.mockRestore();
       err.mockRestore();
     }
   });

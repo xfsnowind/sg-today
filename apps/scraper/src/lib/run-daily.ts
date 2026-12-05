@@ -37,15 +37,12 @@ export async function runScrapeThenDedup({ scrape, dedup }: DailySteps): Promise
   try {
     const outcome = await scrape();
     result.failedSources = outcome?.failedSources ?? [];
-    // The workflow greps `^SCRAPE_OK$` to gate the Pages SSG redeploy. Keyed to
-    // the scrape half, not the exit code: `--mode all` also exits 1 on a
-    // dedup-only failure, and by then the fresh events are already in the DB.
-    console.log("SCRAPE_OK");
     // 2026-11-05/06: meetup + onepa upserts threw, were caught per source, and
-    // the job went green. A failed source fails the run — but SCRAPE_OK above
-    // still prints (every other source's rows are fresh and need publishing)
-    // and dedup still runs. Only throws count: a KNOWN_EMPTY_SOURCES zero is a
-    // success row and never lands here.
+    // the job went green. A failed source fails the run — but dedup still runs
+    // over every other source's fresh rows. Only throws count: a
+    // KNOWN_EMPTY_SOURCES zero is a success row and never lands here.
+    // (The site rebuild no longer depends on this run's outcome: scraper.yml
+    // dispatches it after every run, so there is no SCRAPE_OK marker to print.)
     if (result.failedSources.length > 0) {
       console.error(
         `[scheduler] ${result.failedSources.length} source(s) failed: ${result.failedSources.join(", ")}`,

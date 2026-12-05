@@ -52,21 +52,23 @@ describe("CI trigger and deploy scope", () => {
 
 // 2026-12-02: /, /concerts, /exhibitions and the content pages joined
 // /events/* as PRERENDERED pages (the Free-plan CPU cap). next-on-pages has no
-// ISR, so a prerendered page changes only when the site is rebuilt — and the
-// post-scrape deploy hook fires only when the scrape SUCCEEDS (three failed in
-// a row, 2026-11-28..30). A daily scheduled run rebuilds regardless, just after
-// SGT midnight so "today" rolls over on the day it should.
-describe("daily scheduled rebuild of the prerendered pages", () => {
-  it("runs on a daily cron at 00:05 SGT", () => {
-    const schedule = DEPLOY.match(/schedule:\n\s+- cron: "([^"]+)"/);
-    expect(schedule?.[1]).toBe("5 16 * * *"); // 16:05 UTC = 00:05 SGT
+// ISR, so a prerendered page changes only when the site is rebuilt. A daily
+// 00:05 SGT `schedule` was added to roll "today" over and to cover a failed
+// scrape, whose post-scrape deploy was then skipped.
+//
+// 2026-12-05: that made two production deploys a day, and the "00:05" one was
+// not punctual — Actions fired it at 07:02 SGT, 2h41m before the post-scrape
+// deploy that replaced it. The scraper job now dispatches the deploy whether
+// or not the scrape succeeded (pinned in scraper-schedule.test.ts), so that
+// dispatch is the ONE daily rebuild and the schedule is gone.
+describe("no scheduled rebuild — the scraper's dispatch is the daily one", () => {
+  it("has no schedule trigger", () => {
+    expect(DEPLOY).not.toMatch(/^\s+schedule:/m);
+    expect(DEPLOY).not.toMatch(/- cron:/);
   });
 
-  it("lets the scheduled run past the job gate", () => {
-    expect(DEPLOY).toMatch(/if: \$\{\{[^}]*github\.event_name == 'schedule'/);
-  });
-
-  it("always deploys on the schedule, even with no change since the last deploy", () => {
-    expect(DEPLOY).toMatch(/deploy=true — scheduled rebuild/);
+  it("leaves no schedule branch in the job gate or the scope step", () => {
+    expect(DEPLOY).not.toMatch(/event_name == 'schedule'/);
+    expect(DEPLOY).not.toMatch(/= "schedule"/);
   });
 });

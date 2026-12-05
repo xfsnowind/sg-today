@@ -56,26 +56,50 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
   });
 
   // The step that rebuilds the site after a scrape. Every public page is a
-  // build-time prerender (Cloudflare next-on-pages has no ISR), so without it
-  // fresh events reach the site only at the next push or the 00:05 SGT
-  // scheduled deploy.
+  // build-time prerender (Cloudflare next-on-pages has no ISR), so this is the
+  // only daily rebuild: without it fresh events, and "today" itself, reach the
+  // site only at the next push.
   const rebuild = () => {
     const step = yaml.slice(yaml.indexOf("Rebuild the site with the fresh events"));
     return step.slice(0, step.indexOf("\n      - name:"));
   };
+  const rebuildIf = () =>
+    rebuild()
+      .split("\n")
+      .find((l) => l.trim().startsWith("if:")) ?? "";
 
-  // `--mode all` exits 1 on a dedup-only failure too, but the scrape already
-  // wrote fresh events — gating on success() alone would leave SSG stale a day.
-  it("still refreshes SSG when only the dedup half failed", () => {
-    const ifLine =
-      rebuild()
-        .split("\n")
-        .find((l) => l.trim().startsWith("if:")) ?? "";
-    // `success()` alone would skip the redeploy on a dedup-only failure.
-    expect(ifLine).not.toMatch(/if:\s*\$\{\{\s*success\(\)\s*&&/);
-    // `always()` would fire it even when the scrape itself died with no data.
-    expect(ifLine).not.toMatch(/always\(\)/);
-    expect(ifLine).toMatch(/scrape_ok/);
+  // Until 2026-12-05 the dispatch was gated on a SCRAPE_OK marker, and a
+  // 00:05 SGT scheduled deploy covered the days the scrape failed (three in a
+  // row, 2026-11-28..30) — two deploys a day. A failed scrape leaves the DB as
+  // the previous runs wrote it, which is exactly what that scheduled deploy
+  // published, and a rebuild still rolls "today" over. So the dispatch now runs
+  // whatever the scrape's outcome, and deploy.yml has no schedule.
+  it("rebuilds the site whether or not the scrape succeeded", () => {
+    expect(rebuildIf()).not.toMatch(/scrape_ok/);
+    expect(rebuildIf()).not.toMatch(/steps\.run\.(outcome|conclusion)/);
+    // Nothing greps the old marker or writes the old step output.
+    expect(yaml).not.toMatch(/grep[^\n]*SCRAPE_OK/);
+    expect(yaml).not.toMatch(/scrape_ok=/);
+    // A manual `--mode dedup` dispatch rarely changes the prerendered payload.
+    expect(rebuildIf()).toMatch(/steps\.step\.outputs\.mode != 'dedup'/);
+  });
+
+  // `always()` would also dispatch after a cancelled job or a failed install,
+  // where the run step never ran. The run step's continue-on-error keeps the
+  // implicit success() true when only the scraper failed.
+  it("does not dispatch after a cancelled job or a failed setup step", () => {
+    expect(rebuildIf()).not.toMatch(/always\(\)|failure\(\)/);
+    const run = yaml.slice(yaml.indexOf("- name: Run scraper"));
+    expect(run.slice(0, run.indexOf("\n      - name:"))).toMatch(/continue-on-error: true/);
+  });
+
+  // The re-fail step exits 1, which skips every later step: the dispatch must
+  // come before it or a failed scrape would leave the site on yesterday.
+  it("dispatches before the step that re-fails the job", () => {
+    const dispatchAt = yaml.indexOf("- name: Rebuild the site with the fresh events");
+    const refailAt = yaml.indexOf("- name: Fail the job if the scraper step failed");
+    expect(dispatchAt).toBeGreaterThan(yaml.indexOf("- name: Run scraper"));
+    expect(refailAt).toBeGreaterThan(dispatchAt);
   });
 
   // continue-on-error alone would report success with a dead step.
@@ -101,6 +125,8 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
   it("fails the job when the dispatch fails", () => {
     expect(rebuild()).toMatch(/::error::/);
     expect(rebuild()).toMatch(/exit 1/);
+    // There is no scheduled deploy left to fall back on.
+    expect(rebuild()).not.toMatch(/scheduled deploy|00:05/);
   });
 });
 

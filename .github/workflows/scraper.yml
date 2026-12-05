@@ -38,7 +38,7 @@ jobs:
   scrape:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # actions: write — the job dispatches deploy.yml after a good scrape.
+    # actions: write — the job dispatches deploy.yml after every run.
     permissions:
       contents: read
       actions: write
@@ -66,42 +66,39 @@ jobs:
             echo "mode=all" >> "$GITHUB_OUTPUT"
           fi
 
-      # `scrape_ok` tracks whether the SCRAPE half wrote fresh events — a
-      # different question from the exit code, since `all` also exits 1 when
-      # only dedup failed and the SSG snapshots still need refreshing.
       # continue-on-error lets the redeploy run first; the final step re-fails.
       - name: Run scraper (${{ steps.step.outputs.mode }})
         id: run
         continue-on-error: true
-        run: |
-          set -o pipefail
-          pnpm --filter @sg-today/scraper start -- --mode ${{ steps.step.outputs.mode }} \
-            2>&1 | tee /tmp/scraper.log
-          status=$?
-          if grep -q "^SCRAPE_OK$" /tmp/scraper.log; then
-            echo "scrape_ok=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "scrape_ok=false" >> "$GITHUB_OUTPUT"
-          fi
-          exit $status
+        run: pnpm --filter @sg-today/scraper start -- --mode ${{ steps.step.outputs.mode }}
 
       # Every public page is a build-time prerender (Cloudflare next-on-pages
-      # has no ISR), so fresh events reach the site only through a deploy.
+      # has no ISR), so fresh events — and "today" itself — reach the site only
+      # through a deploy, and this dispatch is the site's ONE daily rebuild.
       # Dispatch deploy.yml, whose workflow_dispatch always deploys — a
       # workflow_dispatch created with GITHUB_TOKEN is one of the two events that
       # DOES start a run. Until 2026-12-02 this POSTed to CLOUDFLARE_DEPLOY_HOOK,
       # a secret that was never set: every run logged "unset — skipping" and no
-      # scrape ever refreshed the site. Skipped for a manual `--mode dedup`
-      # dispatch, which rarely changes the prerendered payload.
+      # scrape ever refreshed the site.
+      #
+      # It runs whether or not the scrape succeeded (the implicit success() is
+      # still true: the run step's continue-on-error absorbs its failure). A
+      # failed scrape leaves the DB as earlier runs wrote it and the rebuild
+      # still rolls "today" over. Until 2026-12-05 it was gated on a SCRAPE_OK
+      # log marker, with a 00:05 SGT deploy.yml schedule for failed days — two
+      # deploys a day, and the gate never opened on an exit-1 run anyway:
+      # `bash -e` quit at the pipeline before the grep (run 46915522125).
+      # Skipped for a manual `--mode dedup` dispatch, which rarely changes the
+      # prerendered payload.
       - name: Rebuild the site with the fresh events
-        if: ${{ steps.run.outputs.scrape_ok == 'true' && steps.step.outputs.mode != 'dedup' }}
+        if: ${{ steps.step.outputs.mode != 'dedup' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh workflow run deploy.yml --repo "${{ github.repository }}" --ref main; then
             echo "Deploy workflow dispatched"
           else
-            echo "::error::Could not dispatch deploy.yml — the site keeps its previous build until the 00:05 SGT scheduled deploy" >&2
+            echo "::error::Could not dispatch deploy.yml — the site keeps its previous build (and yesterday's \"today\") until the next push or scraper run" >&2
             exit 1
           fi
 
