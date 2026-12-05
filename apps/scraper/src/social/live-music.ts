@@ -84,6 +84,12 @@ const SOCIAL_EVENT_TITLE =
   /\bsocial (?:event|night|mixer|gathering)s?\b|\bspeed[- ]dating\b|\bnetworking (?:night|event|session)s?\b/i;
 
 /**
+ * A random play dance (Sentosa's "K-POP Random Play Dance" at Glow Garden,
+ * 2026-12-06 batch): a dance game to recorded tracks, not a gig.
+ */
+const RANDOM_DANCE_TITLE = /\brandom (?:play )?dance\b/i;
+
+/**
  * The act a listing names: the title before its first ":" / " - " / "|",
  * letters and digits only. Too short a key is no evidence of the same act.
  */
@@ -135,6 +141,8 @@ export async function dropNonMusicShows<
         out.dropped.push({ title: e.title, genre: "storytelling (title)" });
       else if (NOT_PERFORMANCE_TITLE.test(e.title) || SOCIAL_EVENT_TITLE.test(e.title))
         out.dropped.push({ title: e.title, genre: "not a performance (title)" });
+      else if (RANDOM_DANCE_TITLE.test(e.title))
+        out.dropped.push({ title: e.title, genre: "not a performance (random dance)" });
       else out.kept.push(e);
       continue;
     }

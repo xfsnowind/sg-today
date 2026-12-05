@@ -455,3 +455,23 @@ describe("dropNonMusicShows — 2026-12-06 batch", () => {
     expect(dropped[0]?.title).toBe(title);
   });
 });
+
+// Same batch: Sentosa's "K-POP Random Play Dance" at Glow Garden — a dance
+// game to recorded K-pop tracks, not a gig — reached live-music under music.
+describe("dropNonMusicShows — random play dance", () => {
+  it("drops a genre-less random play dance by its title", async () => {
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        { title: "K-POP Random Play Dance", source: "sentosa", source_url: "https://x/1" },
+        { title: "Random Dance Night", source: "eventbrite", source_url: "https://x/2" },
+        { title: "Afgan Rossa: The Two of Us", source: "eventbrite", source_url: "https://x/3" },
+      ],
+      async () => null,
+    );
+    expect(kept.map((e) => e.title)).toEqual(["Afgan Rossa: The Two of Us"]);
+    expect(dropped.map((d) => d.genre)).toEqual([
+      "not a performance (random dance)",
+      "not a performance (random dance)",
+    ]);
+  });
+});
