@@ -99,3 +99,49 @@ describe("Eventbrite — youngest age admitted", () => {
     expect(v.dropped.map((d) => d.state)).toEqual(["adult", "adult"]);
   });
 });
+
+// Same batch: friday-night (Fri 11 Dec) carried "From Sicily to Spice: Tasca
+// d'Almerita Wine Dinner" — "Ticket is only available for purchase online via
+// Eventbrite", and its JSON-LD offer has "availabilityEnds":"2026-12-08T16:00:00Z"
+// (9 Dec 00:00 SGT). salesStatus was still "on_sale" at selection time, so
+// only the stated end of sales shows the post would arrive after it.
+describe("Eventbrite — ticket sales that end before the post", () => {
+  const wine = () =>
+    readAvailability(
+      "eventbrite",
+      page(
+        "https://www.eventbrite.sg/e/from-sicily-to-spice-tasca-dalmerita-wine-dinner-tickets-2005244044918",
+        fixture("eventbrite-tasca-wine-dinner-sales-end-2026-12-05.html"),
+      ),
+    );
+
+  it("reads the offer's availabilityEnds as closesAt", () => {
+    expect(wine().closesAt).toBe("2026-12-08T16:00:00Z");
+  });
+
+  it("takes the LATEST end across ticket offers", () => {
+    const v = readAvailability(
+      "eventbrite",
+      page(
+        "https://www.eventbrite.sg/e/1",
+        '"salesStatus":{"salesStatus":"on_sale"} {"availabilityEnds":"2026-12-01T16:00:00Z"} {"availabilityEnds":"2026-12-20T16:00:00Z"}',
+      ),
+    );
+    expect(v.closesAt).toBe("2026-12-20T16:00:00Z");
+  });
+
+  it("drops it from a post published after sales end, keeps it for one before", async () => {
+    const ev = [
+      {
+        title: "From Sicily to Spice: Tasca d'Almerita Wine Dinner",
+        source: "eventbrite",
+        source_url: "x",
+        start_time: "2026-12-11T11:00:00+00:00",
+      },
+    ];
+    const after = await dropUnavailable(ev, async () => wine(), { publishDate: "2026-12-11" });
+    expect(after.dropped.map((d) => d.state)).toEqual(["full"]);
+    const before = await dropUnavailable(ev, async () => wine(), { publishDate: "2026-12-08" });
+    expect(before.kept).toHaveLength(1);
+  });
+});

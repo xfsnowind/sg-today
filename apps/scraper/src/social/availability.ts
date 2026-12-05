@@ -299,10 +299,20 @@ export function readAvailability(
       if (/"isOnline":true|OnlineEventAttendanceMode/.test(page.html))
         return { state: "online", reason: "online attendance mode" };
       const minAge = eventbriteMinAge(page.html);
+      // The JSON-LD offers' end of sales, latest across ticket types: "on_sale"
+      // at selection time says nothing about the day the post goes out (Tasca
+      // d'Almerita Wine Dinner, sales end 9 Dec 00:00 SGT, a 11 Dec post).
+      const ends = [...page.html.matchAll(/"availabilityEnds":"([^"]+)"/g)]
+        .map((x) => x[1])
+        .filter((s) => !Number.isNaN(Date.parse(s)));
+      const closesAt = ends.length
+        ? ends.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a))
+        : undefined;
       return {
         state: "open",
         reason: `salesStatus ${m[1]}`,
         ...(minAge !== undefined ? { minAge } : {}),
+        ...(closesAt ? { closesAt } : {}),
       };
     }
     case "meetup": {
