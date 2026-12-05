@@ -212,36 +212,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     angle: "shows and performances for kids first, each with its ticket price, then festivals",
   },
   {
-    n: 9,
-    slug: "weekend-activities-kids-sg",
-    name: "Weekend Activities for Kids Singapore",
-    url: "https://www.facebook.com/groups/WeekendActivitiesforKidsSG/",
-    members: "9.4K",
-    audience: "kids",
-    area: null,
-    // "Share any upcoming EVENTS that are family and/or kid-friendly."
-    // "Ads relevant to the spirit and audience of this group are permitted",
-    // but "Advertising are not allowed unless otherwise approved by admins".
-    // Rules re-read 2026-12-01, when the Page showed Joined with no questions
-    // left: it had been held as pending since 2026-11-02, and was dropped and
-    // restored that day.
-    links: true,
-    hashtags: true,
-    englishOnly: false,
-    capsAudienceLine: false,
-    priceRequired: false,
-    // "Spamming of post that are deemed repetitive … will be removed and the
-    // user will be warned": each week's list must read new (repost lint).
-    repostGapDays: null,
-    // "admin takes not more than 48hrs to approve posts": Wednesday is visible by Friday.
-    slot: { day: "wed", time: "any time (admin approval, up to 48h)" },
-    scope: "weekend",
-    utmCampaign: "weekend-kids-sg",
-    landing: "weekend/family",
-    sharesMembersWith: [],
-    angle: "a Saturday plan and a Sunday plan: one morning and one afternoon pick per day",
-  },
-  {
     n: 10,
     slug: "sg-parents-primary",
     name: "SG Parents (With Primary School Children)",
@@ -550,6 +520,12 @@ export const DROPPED_FB_GROUPS: readonly DroppedFbGroup[] = [
     name: "Fun for kids in Singapore - by Kidlander.com",
     dropped: "2026-12-01",
     why: "its admins published 1 of the Page's last ~4 posts and left the rest pending past their weekend",
+  },
+  {
+    url: "https://www.facebook.com/groups/WeekendActivitiesforKidsSG/",
+    name: "Weekend Activities for Kids Singapore",
+    dropped: "2026-12-05",
+    why: 'restored on 2026-12-01 as Joined, but its 2 Dec post stopped at a "Participation review" (membership questions) before the composer',
   },
 ];
 

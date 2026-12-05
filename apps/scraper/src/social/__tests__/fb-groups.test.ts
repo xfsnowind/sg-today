@@ -35,7 +35,6 @@ describe("FB_GROUPS", () => {
       "sengkang-punggol-neighbours",
       "great-activities-for-kids",
       "kids-family-events-sg",
-      "weekend-activities-kids-sg",
       "sg-parents-primary",
       "our-tampines-hub",
       "singapore-events",
@@ -54,7 +53,7 @@ describe("FB_GROUPS", () => {
     const ns = FB_GROUPS.map((g) => g.n);
     expect(ns).toEqual([...ns].sort((a, b) => a - b));
     expect(new Set(ns).size).toBe(ns.length);
-    for (const gone of [2, 4, 6, 8, 12]) expect(ns).not.toContain(gone);
+    for (const gone of [2, 4, 6, 8, 9, 12]) expect(ns).not.toContain(gone);
   });
 
   // Owner, 2026-12-01: a group the Page cannot post in yet — join questions,
@@ -72,6 +71,9 @@ describe("FB_GROUPS", () => {
       "arts-sg",
       "live-music-singapore",
       "support-singapore-music",
+      // 2026-12-05: its post of 2 Dec stopped at a "Participation review"
+      // (membership questions) before the composer.
+      "weekend-activities-kids-sg",
     ])
       expect(
         FB_GROUPS.find((g) => g.slug === slug),
@@ -97,11 +99,12 @@ describe("FB_GROUPS", () => {
         "https://www.facebook.com/groups/7285207784839285/",
         "https://www.facebook.com/groups/696956841181702/",
         "https://www.facebook.com/groups/SGfamilyfun/",
+        "https://www.facebook.com/groups/WeekendActivitiesforKidsSG/",
       ].sort(),
     );
     for (const d of DROPPED_FB_GROUPS) {
       expect(groupByUrl(d.url), d.url).toBeUndefined();
-      expect(d.dropped).toBe("2026-12-01");
+      expect(["2026-12-01", "2026-12-05"]).toContain(d.dropped);
       expect(d.why.length).toBeGreaterThan(10);
     }
     expect(droppedByUrl("https://www.facebook.com/groups/1883320831986978")?.name).toBe(
@@ -223,7 +226,8 @@ describe("FB_GROUPS", () => {
   it("spreads the posts Monday to Friday", () => {
     const perDay: Record<string, number> = {};
     for (const g of FB_GROUPS) perDay[g.slot.day] = (perDay[g.slot.day] ?? 0) + 1;
-    expect(perDay).toEqual({ mon: 2, tue: 2, wed: 3, thu: 3, fri: 2 });
+    // Wednesday lost #9 on 2026-12-05 (dropped: participation review).
+    expect(perDay).toEqual({ mon: 2, tue: 2, wed: 2, thu: 3, fri: 2 });
   });
 
   // One day carrying most of the posts reads as a Page blasting the same list
