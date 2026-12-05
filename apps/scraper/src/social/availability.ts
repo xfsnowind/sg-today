@@ -171,6 +171,11 @@ function nparksDaysBefore(html: string): number | undefined {
   const m =
     /\bregistration (?:will )?close[sd]? (\d{1,2}) days? before the (?:event|tour|walk|programme|session|workshop)\b/i.exec(
       text,
+    ) ??
+    // "the closing date for registration is 10 calendar days before the
+    // programme begins" (Gardens-A-Glow Evolution Garden Tour, 2026-12-05 batch).
+    /\bclosing date for registration is (\d{1,2}) (?:calendar )?days? before the (?:event|tour|walk|programme|session|workshop)\b/i.exec(
+      text,
     );
   return m ? Number(m[1]) : undefined;
 }
@@ -183,6 +188,24 @@ function nparksFormDeadline(html: string): string | undefined {
   ).exec(text);
   const date = m ? isoDate(m[1], m[2], m[3]) : null;
   return date ? `${date}T23:59:59+08:00` : undefined;
+}
+
+/**
+ * The youngest age an Eventbrite event admits: the structured
+ * `"ageRestriction":"18+"` (Pokemon Trivia Night, a Keong Saik bar), else the
+ * copy's "Individuals below the age of 16 are not permitted within the
+ * premises" — which a structured "all_ages" can sit beside (NTU Alumni Club
+ * White Christmas). Both from the 2026-12-06..12 family post.
+ */
+function eventbriteMinAge(html: string): number | undefined {
+  const structured = /"ageRestriction":"(\d{1,2})\+"/.exec(html);
+  if (structured) return Number(structured[1]);
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const m =
+    /\b(?:individuals|children|persons|anyone|guests|those) (?:aged )?(?:below|under) (?:the age of )?(\d{1,2})(?: years?(?: old)?)? (?:are|is|will be|shall be|will) not (?:be )?(?:permitted|admitted|allowed)\b/i.exec(
+      text,
+    );
+  return m ? Number(m[1]) : undefined;
 }
 
 /**
@@ -275,7 +298,12 @@ export function readAvailability(
       // The structured attendance mode, not the "Online event" template label.
       if (/"isOnline":true|OnlineEventAttendanceMode/.test(page.html))
         return { state: "online", reason: "online attendance mode" };
-      return { state: "open", reason: `salesStatus ${m[1]}` };
+      const minAge = eventbriteMinAge(page.html);
+      return {
+        state: "open",
+        reason: `salesStatus ${m[1]}`,
+        ...(minAge !== undefined ? { minAge } : {}),
+      };
     }
     case "meetup": {
       // A cancelled event still answers 200; only the structured status keyed
