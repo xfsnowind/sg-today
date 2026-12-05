@@ -268,6 +268,12 @@ export const VENUE_ZH: Record<string, string> = {
   "Singapore Botanic Gardens": "新加坡植物园",
   "National Stadium": "国家体育场",
   "Singapore Chinese Cultural Centre": "新加坡华族文化中心",
+  // Audited `translation` facts, 2026-12-06..12 batch.
+  "National Gallery Singapore": "新加坡国家美术馆",
+  "Marina Bay Sands": "滨海湾金沙",
+  "Hard Rock Cafe Singapore": "新加坡硬石餐厅",
+  "Clarke Quay": "克拉码头",
+  "Flower Dome": "花穹",
   // Venue-type words. Longer phrases first for the same reason.
   "Regional Library": "区域图书馆",
   "Public Library": "公共图书馆",

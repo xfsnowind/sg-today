@@ -272,6 +272,17 @@ describe("localizeVenueZh", () => {
     expect(localizeVenueZh("National Stadium")).toBe("国家体育场");
   });
 
+  // Translations the 2026-12-06..12 batch's RedNote designers recorded as
+  // `translation` facts and the independent audits passed. Without the whole
+  // name, "National Gallery Singapore" came out as "国家美术馆 Singapore".
+  it("translates the venues audited in the 2026-12-06 batch", () => {
+    expect(localizeVenueZh("National Gallery Singapore")).toBe("新加坡国家美术馆");
+    expect(localizeVenueZh("Marina Bay Sands")).toBe("滨海湾金沙");
+    expect(localizeVenueZh("Hard Rock Cafe Singapore")).toBe("新加坡硬石餐厅");
+    expect(localizeVenueZh("Clarke Quay")).toBe("克拉码头");
+    expect(localizeVenueZh("Flower Dome")).toBe("花穹");
+  });
+
   it("keeps the room after a whole-name match", () => {
     expect(localizeVenueZh("Singapore Chinese Cultural Centre Auditorium")).toBe(
       "新加坡华族文化中心 Auditorium",
