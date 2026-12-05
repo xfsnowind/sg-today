@@ -49,6 +49,8 @@ import {
   buildImageUrl,
   normalizeEvent,
   filterSeriesParents,
+  filterOutsideSingapore,
+  CATEGORY_SLUGS,
 } from "../../src/sources/luma.js";
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import {
@@ -95,9 +97,8 @@ function makeEntry(overrides: Record<string, unknown> = {}): LumaEventEntry {
 }
 
 /**
- * Wrap a list of entries in the __NEXT_DATA__ HTML envelope luma.com serves.
- * Pass `placeApiId` to include the `place` node the paginated discover API
- * is keyed on; omit it to model an SSR blob that lost the node.
+ * Wrap a list of entries in the __NEXT_DATA__ HTML envelope luma.com/singapore
+ * serves. Pass `placeApiId` to include the `place` node the live page carries.
  */
 function makeListingHtml(entries: LumaEventEntry[], placeApiId?: string): string {
   const data: Record<string, unknown> = { events: entries };
@@ -110,8 +111,45 @@ function makeListingHtml(entries: LumaEventEntry[], placeApiId?: string): string
   )}</script></head><body></body></html>`;
 }
 
+/**
+ * The envelope luma.com/discover/singapore/<slug> serves: the place is fixed by
+ * the URL, and `initialEvents` is the category's first 25 entries.
+ */
+function makeCategoryHtml(entries: LumaEventEntry[]): string {
+  const payload = {
+    props: {
+      countryCode: "SG",
+      pageProps: {
+        place: { api_id: "discplace-mUbtdfNjfWaLQ72", slug: "singapore", name: "Singapore" },
+        categoryPage: {},
+        initialEvents: entries,
+      },
+    },
+  };
+  return `<html><head><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(
+    payload,
+  )}</script></head><body></body></html>`;
+}
+
+/**
+ * Default route: every category page is empty, anything unexpected rejects.
+ * A test's `mockResolvedValueOnce` (the popular page) still wins for the
+ * first call.
+ */
+function defaultRoute(url: string) {
+  if (url.startsWith("https://luma.com/discover/singapore/")) {
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      text: () => Promise.resolve(makeCategoryHtml([])),
+    });
+  }
+  return Promise.reject(new Error(`unexpected url ${url}`));
+}
+
 beforeEach(() => {
   mockFetch.mockReset();
+  mockFetch.mockImplementation(defaultRoute);
   resetFetchFailures();
   resetStructureWarnings();
   vi.mocked(upsertEvents).mockClear();
@@ -354,21 +392,36 @@ describe("luma buildImageUrl", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Paginated discover API (2026-10-20).
+// HTML-only listing: the popular page + every city-scoped category page
+// (2026-12-05).
 //
-// luma.com/singapore's SSR __NEXT_DATA__ carries ONLY the first page of the
-// discover feed — exactly 20 entries, every run, which on 2026-10-20 reached no
-// further than 10-31. "Build with ElevenLabs: Voice AI & Creative Agents"
-// (evt-0gEMw90NlEduVJI, 2026-11-10) sat at position 26 of the 32-entry feed and
-// never reached the DB, nor did 5 other November events. The full feed is
-// served by api.lu.ma/discover/get-paginated-events, keyed on the SSR blob's
-// `place.api_id` and paged by `next_cursor`.
+// luma.com/singapore is "Popular events in Singapore" — a curated subset (33
+// entries on 2026-12-05), not the city's full feed. luma.com/ai alone listed
+// 75 Singapore events that day and 63 of them had never reached the DB. Each
+// category has a city-scoped page, luma.com/discover/singapore/<slug>, whose
+// SSR blob carries `pageProps.place` (Singapore, fixed by the URL — verified
+// IP-independent by fetching /discover/tokyo/ai from a Singapore IP and
+// getting 25 Japanese events) and `pageProps.initialEvents`: the first 25
+// entries of that category.
+//
+// HTML only, by decision: Luma's ToS restricts access to "our publicly
+// supported interfaces", and api.lu.ma/discover/* is not in Luma's documented
+// API. So ai/tech/arts are cut at 25 — reported as truncated every run,
+// never silent.
 // ---------------------------------------------------------------------------
 
 const PLACE_ID = "discplace-mUbtdfNjfWaLQ72";
 
-function entryWithId(id: string, startAt = "2026-10-25T10:00:00.000Z"): LumaEventEntry {
-  return makeEntry({ api_id: id, start_at: startAt, event: { api_id: id, start_at: startAt } });
+function entryWithId(
+  id: string,
+  startAt = "2026-12-10T10:00:00.000Z",
+  geo: Record<string, unknown> = { city: "Singapore", country: "Singapore", country_code: "SG" },
+): LumaEventEntry {
+  return makeEntry({
+    api_id: id,
+    start_at: startAt,
+    event: { api_id: id, start_at: startAt, url: id, geo_address_info: geo },
+  });
 }
 
 function range(prefix: string, n: number): LumaEventEntry[] {
@@ -379,211 +432,242 @@ function okHtml(html: string) {
   return { ok: true, status: 200, text: () => Promise.resolve(html) };
 }
 
-function okJson(body: unknown) {
-  return {
-    ok: true,
-    status: 200,
-    json: () => Promise.resolve(body),
-    text: () => Promise.resolve(JSON.stringify(body)),
-  };
-}
+const CATEGORY_URL = "https://luma.com/discover/singapore/";
 
-/** Route mockFetch by URL: SSR page vs paginated API pages keyed by cursor. */
-function routeFetch(ssrHtml: string, apiPages: Record<string, unknown>) {
+function routeFetch(popularHtml: string, categories: Record<string, unknown> = {}) {
   mockFetch.mockImplementation((url: string) => {
-    if (url.startsWith("https://luma.com/singapore")) return Promise.resolve(okHtml(ssrHtml));
-    if (url.startsWith("https://api.lu.ma/discover/get-paginated-events")) {
-      const cursor = new URL(url).searchParams.get("pagination_cursor") ?? "";
-      const page = apiPages[cursor];
+    if (url === "https://luma.com/singapore") return Promise.resolve(okHtml(popularHtml));
+    if (url.startsWith(CATEGORY_URL)) {
+      const page = categories[url.slice(CATEGORY_URL.length)];
+      if (page === undefined) return Promise.resolve(okHtml(makeCategoryHtml([])));
       if (page instanceof Error) return Promise.reject(page);
-      if (page && typeof page === "object" && "ok" in page) return Promise.resolve(page);
-      if (page === undefined) return Promise.reject(new Error(`unexpected cursor ${cursor}`));
-      return Promise.resolve(okJson(page));
+      if (typeof page === "string") return Promise.resolve(okHtml(page));
+      return Promise.resolve(page);
     }
     return Promise.reject(new Error(`unexpected url ${url}`));
   });
 }
 
-function apiCalls(): string[] {
-  return mockFetch.mock.calls
-    .map(([u]) => String(u))
-    .filter((u) => u.startsWith("https://api.lu.ma/"));
+function fetchedUrls(): string[] {
+  return mockFetch.mock.calls.map(([u]) => String(u));
 }
 
-describe("luma fetchListing — paginated discover API", () => {
-  it("reaches events past the SSR first page (the 2026-11-10 ElevenLabs miss)", async () => {
-    const ssr = range("evt-ssr", 20);
-    const elevenlabs = entryWithId("evt-0gEMw90NlEduVJI", "2026-11-10T09:30:00.000Z");
-    routeFetch(makeListingHtml(ssr, PLACE_ID), {
-      "": { entries: ssr.slice(0, 15), has_more: true, next_cursor: "c1" },
-      c1: {
-        entries: [...ssr.slice(15), ...range("evt-late", 6), elevenlabs],
-        has_more: false,
-        next_cursor: null,
-      },
-    });
-
-    const entries = await fetchListing();
-    const ids = entries.map((e) => e.event.api_id);
-    expect(ids).toContain("evt-0gEMw90NlEduVJI");
-    expect(entries).toHaveLength(27);
-    // Deduped across the SSR blob and the API pages.
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it("keys the API on the SSR place id, follows next_cursor, and bounds every request", async () => {
-    routeFetch(makeListingHtml(range("s", 2), PLACE_ID), {
-      "": { entries: range("a", 2), has_more: true, next_cursor: "c1" },
-      c1: { entries: range("b", 2), has_more: false, next_cursor: null },
-    });
+describe("luma fetchListing — popular page + city-scoped category pages", () => {
+  it("fetches luma.com/singapore and every category page under /discover/singapore/", async () => {
+    routeFetch(makeListingHtml(range("p", 2)));
     await fetchListing();
 
-    const calls = apiCalls();
-    expect(calls).toHaveLength(2);
-    const first = new URL(calls[0]);
-    expect(first.searchParams.get("discover_place_api_id")).toBe(PLACE_ID);
-    expect(Number(first.searchParams.get("pagination_limit"))).toBeGreaterThan(20);
-    expect(first.searchParams.get("pagination_cursor")).toBeNull();
-    expect(new URL(calls[1]).searchParams.get("pagination_cursor")).toBe("c1");
-
+    const urls = fetchedUrls();
+    expect(urls[0]).toBe("https://luma.com/singapore");
+    expect(urls.slice(1)).toEqual(CATEGORY_SLUGS.map((s) => `${CATEGORY_URL}${s}`));
+    // The twelve categories on luma.com/discover → "Browse by Category".
+    expect([...CATEGORY_SLUGS].sort()).toEqual(
+      [
+        "ai",
+        "arts",
+        "books",
+        "climate",
+        "crypto",
+        "family",
+        "fitness",
+        "food",
+        "games",
+        "running",
+        "tech",
+        "wellness",
+      ].sort(),
+    );
     for (const [, init] of mockFetch.mock.calls) {
       expect(init?.signal).toBeInstanceOf(AbortSignal);
     }
   });
 
-  it("keeps an SSR entry the API did not return (union, not replacement)", async () => {
-    routeFetch(makeListingHtml([entryWithId("evt-ssr-only")], PLACE_ID), {
-      "": { entries: [entryWithId("evt-api-only")], has_more: false, next_cursor: null },
-    });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
-    expect(ids.sort()).toEqual(["evt-api-only", "evt-ssr-only"]);
-  });
-
-  it("clean full run records no fetch failure and no structure warning", async () => {
-    routeFetch(makeListingHtml(range("s", 20), PLACE_ID), {
-      "": { entries: range("s", 25), has_more: false, next_cursor: null },
+  // BEHAVIOUR CHANGE (2026-12-05): from 2026-10-20 fetchListing walked
+  // api.lu.ma/discover/get-paginated-events past the SSR first page. Luma's
+  // ToS ("you must not access the Service by any means other than our
+  // publicly supported interfaces") rules that endpoint out — it is not in
+  // Luma's documented API — so the walk was removed deliberately, accepting
+  // the truncation it used to repair.
+  it("never requests the discover API, even when the popular page sits at its page size", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    routeFetch(makeListingHtml(range("p", 20), PLACE_ID), {
+      ai: makeCategoryHtml(range("ai", 25)),
     });
     await fetchListing();
+
+    const hosts = fetchedUrls().map((u) => new URL(u).host);
+    expect(hosts.every((h) => h === "luma.com")).toBe(true);
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("reaches category events the popular page does not list (the luma.com/ai miss)", async () => {
+    routeFetch(makeListingHtml(range("p", 2)), {
+      ai: makeCategoryHtml([entryWithId("evt-ai-salon"), entryWithId("evt-claude-101")]),
+      tech: makeCategoryHtml([entryWithId("evt-qoder-devcon")]),
+    });
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    // Popular first, then categories in CATEGORY_SLUGS order (tech before ai).
+    expect(ids).toEqual(["p-0", "p-1", "evt-qoder-devcon", "evt-ai-salon", "evt-claude-101"]);
+  });
+
+  it("dedupes an event listed on the popular page and in several categories", async () => {
+    const shared = entryWithId("evt-shared");
+    routeFetch(makeListingHtml([shared]), {
+      ai: makeCategoryHtml([shared, entryWithId("evt-ai")]),
+      tech: makeCategoryHtml([shared]),
+    });
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["evt-shared", "evt-ai"]);
+  });
+
+  it("clean run below every page size records no fetch failure and no structure warning", async () => {
+    routeFetch(makeListingHtml(range("p", 19)), {
+      ai: makeCategoryHtml(range("ai", 24)),
+      family: makeCategoryHtml(range("fam", 9)),
+    });
+    const entries = await fetchListing();
+    expect(entries).toHaveLength(52);
     expect(drainFetchFailures()).toEqual([]);
     expect(drainStructureWarnings()).toEqual([]);
   });
 
-  it("API non-OK → recordFetchFailure, falls back to the SSR entries", async () => {
-    routeFetch(makeListingHtml(range("s", 5), PLACE_ID), {
-      "": { ok: false, status: 429, json: () => Promise.resolve({}) },
+  it("a category page at the 25-entry page size → console.error + truncation warning naming it", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    routeFetch(makeListingHtml(range("p", 2)), {
+      ai: makeCategoryHtml(range("ai", 25)),
+      books: makeCategoryHtml(range("bk", 4)),
     });
-    const entries = await fetchListing();
-    expect(entries).toHaveLength(5);
-    const failures = drainFetchFailures();
-    expect(failures).toHaveLength(1);
-    expect(failures[0]).toMatchObject({ source: "luma", status: 429 });
+    await fetchListing();
+
+    const trunc = drainStructureWarnings().filter((w) => /truncated/i.test(w.detail));
+    expect(trunc).toHaveLength(1);
+    expect(trunc[0].source).toBe("luma");
+    expect(trunc[0].selector).toContain("discover/singapore/ai");
+    expect(trunc[0].detail).toMatch(/25/);
+    expect(trunc[0].url).toBe(`${CATEGORY_URL}ai`);
+    expect(errSpy.mock.calls.some((c) => /truncated/i.test(String(c[0])))).toBe(true);
+    errSpy.mockRestore();
   });
 
-  it("API network error → recordFetchFailure with the error, falls back to SSR", async () => {
-    routeFetch(makeListingHtml(range("s", 5), PLACE_ID), {
-      "": new Error("ECONNRESET"),
+  it("category page non-OK → recordFetchFailure, the other pages are still ingested", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    routeFetch(makeListingHtml(range("p", 2)), {
+      ai: { ok: false, status: 503, text: () => Promise.resolve("") },
+      tech: makeCategoryHtml([entryWithId("evt-tech")]),
     });
-    const entries = await fetchListing();
-    expect(entries).toHaveLength(5);
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["p-0", "p-1", "evt-tech"]);
+    const failures = drainFetchFailures();
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatchObject({ source: "luma", status: 503, url: `${CATEGORY_URL}ai` });
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("category page network error → recordFetchFailure with the error, others still ingested", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    routeFetch(makeListingHtml(range("p", 1)), {
+      arts: new Error("ECONNRESET"),
+      food: makeCategoryHtml([entryWithId("evt-food")]),
+    });
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["p-0", "evt-food"]);
     const failures = drainFetchFailures();
     expect(failures).toHaveLength(1);
     expect(failures[0].source).toBe("luma");
     expect(failures[0].error).toMatch(/ECONNRESET/);
+    vi.mocked(console.error).mockRestore();
   });
 
-  it("API body without an entries array → structure warning, falls back to SSR", async () => {
-    routeFetch(makeListingHtml(range("s", 5), PLACE_ID), {
-      "": { data: [], has_more: false },
+  it("category page without pageProps.initialEvents → structure warning naming the node", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    routeFetch(makeListingHtml(range("p", 1)), {
+      ai: `<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{}}}</script>`,
+      climate: "<html><body>no hydration blob</body></html>",
+      tech: makeCategoryHtml([entryWithId("evt-tech")]),
     });
-    const entries = await fetchListing();
-    expect(entries).toHaveLength(5);
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["p-0", "evt-tech"]);
     const warnings = drainStructureWarnings();
-    expect(warnings.some((w) => w.source === "luma" && /entries/.test(w.selector))).toBe(true);
-  });
-
-  it("SSR blob without place.api_id → no API call, structure warning names the node", async () => {
-    routeFetch(makeListingHtml(range("s", 5)), {});
-    const entries = await fetchListing();
-    expect(entries).toHaveLength(5);
-    expect(apiCalls()).toHaveLength(0);
-    const warnings = drainStructureWarnings();
-    expect(warnings.some((w) => w.source === "luma" && /place\.api_id/.test(w.selector))).toBe(
-      true,
-    );
-  });
-
-  it("stops at the page cap when has_more never clears, and warns the feed was truncated", async () => {
-    let n = 0;
-    mockFetch.mockImplementation((url: string) => {
-      if (url.startsWith("https://luma.com/singapore")) {
-        return Promise.resolve(okHtml(makeListingHtml([], PLACE_ID)));
-      }
-      n++;
-      return Promise.resolve(
-        okJson({ entries: [entryWithId(`evt-loop-${n}`)], has_more: true, next_cursor: `c${n}` }),
-      );
-    });
-    const entries = await fetchListing();
-    const calls = apiCalls().length;
-    expect(calls).toBeGreaterThan(1);
-    expect(calls).toBeLessThanOrEqual(50);
-    expect(entries).toHaveLength(calls);
-    const warnings = drainStructureWarnings();
-    expect(warnings.some((w) => w.source === "luma" && /truncated/i.test(w.detail))).toBe(true);
-  });
-
-  it("has_more with no next_cursor → stops and warns instead of re-fetching page 1", async () => {
-    routeFetch(makeListingHtml([], PLACE_ID), {
-      "": { entries: range("a", 3), has_more: true, next_cursor: null },
-    });
-    const entries = await fetchListing();
-    expect(entries).toHaveLength(3);
-    expect(apiCalls()).toHaveLength(1);
-    expect(drainStructureWarnings().some((w) => w.source === "luma")).toBe(true);
+    const missing = warnings.filter((w) => /initialEvents/.test(w.selector));
+    expect(missing.map((w) => w.url).sort()).toEqual([
+      `${CATEGORY_URL}ai`,
+      `${CATEGORY_URL}climate`,
+    ]);
+    vi.mocked(console.error).mockRestore();
   });
 });
 
-describe("luma fetchListing — SSR page-size truncation alert", () => {
+describe("luma fetchListing — popular page truncation alert", () => {
   // The bug this guards was invisible: every run said `events_found: 20`,
-  // `status: success`. A count landing exactly on the SSR page size while the
-  // paginated path did not run means the listing was cut off — say so.
-  it("SSR-only result at the 20-entry page size → console.error + truncation warning", async () => {
+  // `status: success`. The SSR blob holds the popular feed's first 20 only,
+  // and with the paginated API removed nothing reaches past it.
+  it("popular page at the 20-entry SSR page size → console.error + truncation warning", async () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    routeFetch(makeListingHtml(range("s", 20), PLACE_ID), {
-      "": { ok: false, status: 503, json: () => Promise.resolve({}) },
-    });
+    routeFetch(makeListingHtml(range("p", 20), PLACE_ID));
     const entries = await fetchListing();
     expect(entries).toHaveLength(20);
-    const warnings = drainStructureWarnings();
-    const trunc = warnings.find((w) => w.source === "luma" && /truncated/i.test(w.detail));
+    const trunc = drainStructureWarnings().find((w) => /truncated/i.test(w.detail));
     expect(trunc).toBeDefined();
+    expect(trunc!.source).toBe("luma");
+    expect(trunc!.url).toBe("https://luma.com/singapore");
     expect(trunc!.detail).toMatch(/20/);
     expect(errSpy.mock.calls.some((c) => /truncated/i.test(String(c[0])))).toBe(true);
     errSpy.mockRestore();
   });
 
-  it("SSR-only result at the page size because place.api_id is missing → truncation warning too", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    routeFetch(makeListingHtml(range("s", 20)), {});
-    await fetchListing();
-    const warnings = drainStructureWarnings();
-    expect(warnings.some((w) => /truncated/i.test(w.detail))).toBe(true);
-    vi.mocked(console.error).mockRestore();
-  });
-
-  it("SSR-only result below the page size → no truncation warning", async () => {
-    routeFetch(makeListingHtml(range("s", 7), PLACE_ID), {
-      "": { ok: false, status: 503, json: () => Promise.resolve({}) },
-    });
+  it("popular page below the page size → no truncation warning", async () => {
+    routeFetch(makeListingHtml(range("p", 7), PLACE_ID));
     await fetchListing();
     expect(drainStructureWarnings().some((w) => /truncated/i.test(w.detail))).toBe(false);
   });
+});
 
-  it("paginated result that happens to total 20 → no truncation warning", async () => {
-    routeFetch(makeListingHtml(range("s", 20), PLACE_ID), {
-      "": { entries: range("s", 20), has_more: false, next_cursor: null },
+describe("luma filterOutsideSingapore", () => {
+  // The category feeds are coordinate + radius, not country: on 2026-12-05
+  // they carried Johor Bahru (MY) and Batam / Nongsa (ID) events.
+  it("drops entries whose country_code is not SG", () => {
+    const kept = filterOutsideSingapore([
+      entryWithId("evt-sg"),
+      entryWithId("evt-jb", undefined, {
+        city: "Johor Bahru",
+        country: "Malaysia",
+        country_code: "MY",
+      }),
+      entryWithId("evt-batam", undefined, {
+        city: "Kecamatan Batam Kota",
+        country: "Indonesia",
+        country_code: "ID",
+      }),
+    ]);
+    expect(kept.map((e) => e.event.api_id)).toEqual(["evt-sg"]);
+  });
+
+  it("falls back to the country name when country_code is absent", () => {
+    const kept = filterOutsideSingapore([
+      entryWithId("evt-sg", undefined, { country: "Singapore" }),
+      entryWithId("evt-my", undefined, { country: "Malaysia" }),
+    ]);
+    expect(kept.map((e) => e.event.api_id)).toEqual(["evt-sg"]);
+  });
+
+  it("keeps an entry with no geo at all — nothing says it is elsewhere", () => {
+    const entry = makeEntry({ event: { geo_address_info: null } });
+    expect(filterOutsideSingapore([entry])).toHaveLength(1);
+  });
+});
+
+describe("scrapeLuma — category pages + Singapore filter end to end", () => {
+  it("upserts popular + category events once each and drops the Johor Bahru one", async () => {
+    routeFetch(makeListingHtml([entryWithId("evt-pop")]), {
+      ai: makeCategoryHtml([
+        entryWithId("evt-pop"),
+        entryWithId("evt-ai"),
+        entryWithId("evt-jb", undefined, { country: "Malaysia", country_code: "MY" }),
+      ]),
     });
-    await fetchListing();
-    expect(drainStructureWarnings()).toEqual([]);
+    const res = await scrapeLuma();
+    expect(res.found).toBe(2);
+    const upserted = vi.mocked(upsertEvents).mock.calls[0][0] as EventInsert[];
+    expect(upserted.map((e) => e.source_id)).toEqual(["evt-pop", "evt-ai"]);
   });
 });

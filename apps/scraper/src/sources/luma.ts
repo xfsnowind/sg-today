@@ -1,25 +1,41 @@
 /**
- * lu.ma / luma.com scraper — Singapore event discovery.
+ * lu.ma / luma.com scraper — Singapore event discovery. HTML pages only.
  *
- * Data shape: luma.com/singapore is a Next.js page whose `__NEXT_DATA__`
- * hydration blob carries the listing at
- *   props.pageProps.initialData.data.events  // array of entries
+ * Two kinds of page, both Next.js with a `__NEXT_DATA__` hydration blob:
  *
- * That SSR array is only the FIRST PAGE of the discover feed — exactly 20
- * entries, every run. On 2026-10-20 it reached no further than 10-31, so the
- * 2026-11-10 "Build with ElevenLabs" event (position 26 of 32) and 5 other
- * November events never reached the DB while every run reported
- * `events_found: 20, status: success`. The full feed comes from
- *   api.lu.ma/discover/get-paginated-events?discover_place_api_id=...
- * keyed on the same blob's `data.place.api_id` and paged by `next_cursor`.
- * Its entries have the SSR shape, so both are unioned by api_id. If the API
- * path fails we fall back to the SSR page and say so in the digest — an
- * SSR-only result at the page size is reported as truncated, never as a
- * quiet day.
+ *   luma.com/singapore — "Popular events in Singapore", a curated subset of
+ *     the city, at props.pageProps.initialData.data.events. The SSR array is
+ *     the first page only: exactly 20 entries.
+ *
+ *   luma.com/discover/singapore/<category> — one per category on
+ *     luma.com/discover ("Browse by Category"), at
+ *     props.pageProps.initialEvents: that category's first 25 entries. The
+ *     place is fixed by the URL (pageProps.place), not by the requester's IP —
+ *     verified 2026-12-05 by fetching /discover/tokyo/ai from a Singapore IP
+ *     and getting 25 Japanese events, so a US CI runner sees Singapore too.
+ *
+ * Why the category pages: the popular page is not the city's feed. On
+ * 2026-12-05 it listed 33 events while luma.com/ai alone listed 75 Singapore
+ * events, 63 of which had never reached the DB. The 12 category pages added
+ * ~80 events the popular page does not carry.
+ *
+ * Why HTML only: Luma's ToS ("Acceptable Use") says "you must not access the
+ * Service by any means other than our publicly supported interfaces", and the
+ * endpoint behind these pages (api.lu.ma/discover/get-paginated-events) is not
+ * in Luma's documented API (docs.luma.com — calendar-scoped, Luma Plus key).
+ * From 2026-10-20 to 2026-12-05 this scraper paged that endpoint; the walk was
+ * removed deliberately. The cost is truncation: ai / tech / arts carry more
+ * than 25 events, and the popular feed more than 20. Every page that lands on
+ * its page size is reported as `truncated` in the digest, every run — the
+ * gap is known and stays visible, never a quiet day.
+ *
+ * The category feeds are coordinate + radius, not country: they carry Johor
+ * Bahru and Batam events, so `filterOutsideSingapore` drops them.
  *
  * Each entry has a top-level `api_id` + `ticket_info` and a nested `event`
  * object (the real payload: name, url slug, start_at/end_at, timezone,
- * cover_url, geo_address_info, ...).
+ * cover_url, geo_address_info, ...). Both page kinds use this shape; entries
+ * are unioned by api_id.
  *
  * Date handling: `start_at` (both entry-level and event-level) is an absolute
  * UTC instant (ends in `Z`), so we use it verbatim — NO timezone
@@ -31,8 +47,7 @@
  * feed all entries are currently `event_type: "independent"`; the filter is
  * defensive.
  *
- * Legal: Luma Labs Inc ToS has no anti-scraping clause; robots.txt allows
- * event pages. Tier 🟢/🟡 LOW-MEDIUM. See docs/legal-compliance-audit.md.
+ * Legal: see docs/legal-compliance-audit.md §8a.
  */
 import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
@@ -49,16 +64,31 @@ import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const LISTING_URL = "https://luma.com/singapore";
 const DETAIL_BASE = "https://luma.com";
-const DISCOVER_API_URL = "https://api.lu.ma/discover/get-paginated-events";
+const CATEGORY_BASE = "https://luma.com/discover/singapore";
 
-// The SSR blob's first page. A SSR-only result this size means the feed was
-// cut off, not that Singapore had exactly 20 events.
+/**
+ * luma.com/discover → "Browse by Category", 2026-12-05. A category Luma adds
+ * later is not fetched until it is added here.
+ */
+export const CATEGORY_SLUGS = [
+  "family",
+  "books",
+  "games",
+  "tech",
+  "food",
+  "ai",
+  "running",
+  "arts",
+  "climate",
+  "fitness",
+  "wellness",
+  "crypto",
+] as const;
+
+// SSR page sizes. A page this long was cut off — it does not mean Singapore
+// had exactly that many events.
 const SSR_PAGE_SIZE = 20;
-// The API serves up to 50 per page; the whole SG feed was 32 on 2026-10-20.
-const API_PAGE_LIMIT = 50;
-// Safety stop for a cursor that never clears — 20 × 50 = 1000 entries is
-// ~30× the observed feed.
-const API_MAX_PAGES = 20;
+const CATEGORY_PAGE_SIZE = 25;
 
 // Detail-page JSON-LD override cap (issue #12 §3 "display window vs real
 // start"). Best-effort, low cap — the listing start_at is already absolute,
@@ -95,6 +125,7 @@ interface LumaGeoAddress {
   full_address?: string | null;
   city?: string | null;
   country?: string | null;
+  country_code?: string | null;
 }
 
 interface LumaEvent {
@@ -121,20 +152,16 @@ export interface LumaEventEntry {
 interface NextData {
   props?: {
     pageProps?: {
+      // luma.com/singapore
       initialData?: {
         data?: {
           events?: LumaEventEntry[];
-          place?: { api_id?: string | null } | null;
         };
       };
+      // luma.com/discover/singapore/<category>
+      initialEvents?: unknown;
     };
   };
-}
-
-interface DiscoverPage {
-  entries?: unknown;
-  has_more?: boolean;
-  next_cursor?: string | null;
 }
 
 /** Extract and parse the __NEXT_DATA__ JSON blob from a luma.com HTML page. */
@@ -144,7 +171,37 @@ function parseNextData(html: string): NextData {
   return JSON.parse(m[1]) as NextData;
 }
 
+function reportTruncated(selector: string, url: string, detail: string): void {
+  console.error(`[luma] ${detail}`);
+  recordStructureWarning({ source: "luma", selector, detail, url });
+}
+
+/**
+ * The popular page, then every category page, unioned by api_id (popular
+ * first). The popular page is the anchor: if it fails, the run fails. A
+ * category page failure is recorded and the other pages still count.
+ */
 export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaEventEntry[]> {
+  const popular = await fetchPopularPage(fetchFn);
+
+  const categories: LumaEventEntry[] = [];
+  // Sequential on purpose: 13 page loads a run, one at a time, like a reader.
+  for (const slug of CATEGORY_SLUGS) {
+    categories.push(...(await fetchCategoryPage(slug, fetchFn)));
+  }
+
+  const seen = new Set<string>();
+  const merged: LumaEventEntry[] = [];
+  for (const e of [...popular, ...categories]) {
+    const id = e.event?.api_id ?? e.api_id;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    merged.push(e);
+  }
+  return merged;
+}
+
+async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
   // M6: bound the listing fetch. undici's fetch has no default timeout, so a
   // luma.com connection that accepts but never returns would hang this promise
   // forever — and because runScrapers awaits Promise.allSettled, that would
@@ -155,132 +212,92 @@ export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaE
     signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`Luma fetch error: ${res.status}`);
-  const html = await res.text();
-  const data = parseNextData(html);
-  const events = data.props?.pageProps?.initialData?.data?.events;
+  const events = parseNextData(await res.text()).props?.pageProps?.initialData?.data?.events;
   if (!events) {
     throw new Error("Luma: missing props.pageProps.initialData.data.events");
   }
-
-  const placeApiId = data.props?.pageProps?.initialData?.data?.place?.api_id;
-  let apiEntries: LumaEventEntry[] | null = null;
-  if (placeApiId) {
-    apiEntries = await fetchDiscoverPages(placeApiId, fetchFn);
-  } else {
-    recordStructureWarning({
-      source: "luma",
-      selector: "__NEXT_DATA__ initialData.data.place.api_id",
-      detail:
-        "SSR blob has no place.api_id, so the paginated discover API cannot be " +
-        "queried — only the SSR first page was ingested",
-      url: LISTING_URL,
-    });
+  if (events.length >= SSR_PAGE_SIZE) {
+    reportTruncated(
+      "__NEXT_DATA__ initialData.data.events",
+      LISTING_URL,
+      `listing truncated: luma.com/singapore's SSR blob holds only the first ` +
+        `${SSR_PAGE_SIZE} popular events (${events.length} entries) — popular events ` +
+        "past it are reached only if a category page lists them (HTML only: the " +
+        "paginated discover API is not used, per Luma's ToS)",
+    );
   }
-
-  if (apiEntries === null) {
-    if (events.length >= SSR_PAGE_SIZE) {
-      const detail =
-        `listing truncated: SSR-only result of ${events.length} entries hit the ` +
-        `${SSR_PAGE_SIZE}-entry SSR page size and the paginated API did not run — ` +
-        "events past the first page are being missed";
-      console.error(`[luma] ${detail}`);
-      recordStructureWarning({
-        source: "luma",
-        selector: "__NEXT_DATA__ initialData.data.events",
-        detail,
-        url: LISTING_URL,
-      });
-    }
-    return events;
-  }
-
-  // Union by api_id: API order first, then any SSR entry the API omitted.
-  const seen = new Set<string>();
-  const merged: LumaEventEntry[] = [];
-  for (const e of [...apiEntries, ...events]) {
-    const id = e.event?.api_id ?? e.api_id;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    merged.push(e);
-  }
-  return merged;
+  return events;
 }
 
 /**
- * Walk the paginated discover feed for one place. Returns null when the API
- * path failed outright (fetch rejected, non-OK, or a body without `entries`)
- * so the caller falls back to the SSR page; every such failure is recorded
- * for the digest. A partial walk (cursor stalls or the page cap is hit) keeps
- * what it collected and records a truncation warning.
+ * One city-scoped category page. Never throws: a non-OK status or network
+ * error goes to recordFetchFailure, a page without the events node to
+ * recordStructureWarning, and either way the page contributes nothing.
  */
-export async function fetchDiscoverPages(
-  placeApiId: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<LumaEventEntry[] | null> {
-  const out: LumaEventEntry[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < API_MAX_PAGES; page++) {
-    const params = new URLSearchParams({
-      discover_place_api_id: placeApiId,
-      pagination_limit: String(API_PAGE_LIMIT),
+async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
+  const url = `${CATEGORY_BASE}/${slug}`;
+  let html: string;
+  try {
+    const res = await fetchFn(url, {
+      headers: BROWSER_HEADERS,
+      signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
     });
-    if (cursor) params.set("pagination_cursor", cursor);
-    const url = `${DISCOVER_API_URL}?${params}`;
-
-    let body: DiscoverPage;
-    try {
-      const res = await fetchFn(url, {
-        headers: { ...BROWSER_HEADERS, Accept: "application/json" },
-        signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        console.error(`[luma] discover API HTTP ${res.status} on page ${page + 1} (${url})`);
-        recordFetchFailure({ source: "luma", url, status: res.status });
-        return page === 0 ? null : out;
-      }
-      body = (await res.json()) as DiscoverPage;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(`[luma] discover API fetch error on page ${page + 1}: ${message}`);
-      recordFetchFailure({ source: "luma", url, error: message });
-      return page === 0 ? null : out;
+    if (!res.ok) {
+      console.error(`[luma] category page ${slug}: HTTP ${res.status} (${url})`);
+      recordFetchFailure({ source: "luma", url, status: res.status });
+      return [];
     }
-
-    if (!Array.isArray(body?.entries)) {
-      console.error(`[luma] discover API page ${page + 1} has no entries array`);
-      recordStructureWarning({
-        source: "luma",
-        selector: "discover API entries[]",
-        detail: "paginated discover response has no entries array",
-        url,
-        sample: JSON.stringify(body).slice(0, 300),
-      });
-      return page === 0 ? null : out;
-    }
-    out.push(...(body.entries as LumaEventEntry[]));
-
-    if (!body.has_more) return out;
-    if (!body.next_cursor) {
-      recordStructureWarning({
-        source: "luma",
-        selector: "discover API next_cursor",
-        detail: `feed truncated: has_more=true with no next_cursor after ${out.length} entries`,
-        url,
-      });
-      return out;
-    }
-    cursor = body.next_cursor;
+    html = await res.text();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[luma] category page ${slug}: fetch error: ${message}`);
+    recordFetchFailure({ source: "luma", url, error: message });
+    return [];
   }
 
-  const detail = `feed truncated: has_more still true after the ${API_MAX_PAGES}-page cap (${out.length} entries)`;
-  console.error(`[luma] ${detail}`);
-  recordStructureWarning({
-    source: "luma",
-    selector: "discover API has_more",
-    detail,
-    url: DISCOVER_API_URL,
+  const selector = `discover/singapore/${slug} __NEXT_DATA__ pageProps.initialEvents`;
+  let events: unknown;
+  try {
+    events = parseNextData(html).props?.pageProps?.initialEvents;
+  } catch {
+    events = undefined;
+  }
+  if (!Array.isArray(events)) {
+    console.error(`[luma] category page ${slug}: no pageProps.initialEvents array`);
+    recordStructureWarning({
+      source: "luma",
+      selector,
+      detail: "category page has no __NEXT_DATA__ pageProps.initialEvents array",
+      url,
+      sample: html.slice(0, 300),
+    });
+    return [];
+  }
+  if (events.length >= CATEGORY_PAGE_SIZE) {
+    reportTruncated(
+      selector,
+      url,
+      `listing truncated: ${slug} category page holds only its first ` +
+        `${CATEGORY_PAGE_SIZE} events — later ${slug} events are not reached (HTML ` +
+        "only: the paginated discover API is not used, per Luma's ToS)",
+    );
+  }
+  return events as LumaEventEntry[];
+}
+
+/**
+ * Drop entries Luma places outside Singapore. The category feeds select by
+ * coordinate + radius, so Johor Bahru (MY) and Batam (ID) events ride along.
+ * Only a positive signal drops an entry: `country_code`, else `country`; an
+ * entry with no geo at all is kept.
+ */
+export function filterOutsideSingapore(entries: LumaEventEntry[]): LumaEventEntry[] {
+  return entries.filter((e) => {
+    const geo = e.event?.geo_address_info;
+    if (geo?.country_code) return geo.country_code.toUpperCase() === "SG";
+    if (geo?.country) return geo.country.trim().toLowerCase() === "singapore";
+    return true;
   });
-  return out;
 }
 
 /**
@@ -402,8 +419,18 @@ export async function scrapeLuma(): Promise<{
   updated: number;
 }> {
   const rawEntries = await fetchListing();
-  const entries = filterSeriesParents(rawEntries);
-  console.log(`[luma] Found ${entries.length} events from the luma.com/singapore discover feed`);
+  const local = filterOutsideSingapore(rawEntries);
+  if (local.length < rawEntries.length) {
+    console.log(
+      `[luma] Dropped ${rawEntries.length - local.length} events outside Singapore ` +
+        "(category feeds are radius-based)",
+    );
+  }
+  const entries = filterSeriesParents(local);
+  console.log(
+    `[luma] Found ${entries.length} events from luma.com/singapore + ` +
+      `${CATEGORY_SLUGS.length} category pages`,
+  );
 
   if (entries.length === 0) return { found: 0, created: 0, updated: 0 };
 
