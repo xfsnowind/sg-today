@@ -1,0 +1,124 @@
+[
+  {
+    "file": "card-13-events.png",
+    "bg": "#0f172a",
+    "fg": "#f8fafc",
+    "accent": "#facc15",
+    "kicker": "SINGAPORE · MON 7 – SUN 13 DEC",
+    "title": "Ballet, football<br><em>and two big gigs</em>",
+    "rows": [
+      ["MON 7.30PM", "Swan Songs: Beethoven", "Recital Studio · $32–82"],
+      ["WED 7.30PM", "Tampines Rovers, ASEAN", "Bishan Stadium · $5–20"],
+      ["WED 8PM", "The Nutcracker opens", "Esplanade · $45–110"],
+      ["THU 8PM", "Wolf Alice", "Fort Canning · $158"],
+      ["THU–SUN", "PGL CS2 Major finals", "Indoor Stadium · $144+"],
+      ["FRI 7.30PM", "SSO Christmas Concert", "Concert Hall · $48–228"],
+      ["SAT 8PM", "Slowdive", "Fort Canning · $158"],
+      ["NIGHTLY", "Christmas Wonderland", "Gardens by the Bay · $7+"]
+    ]
+  },
+  {
+    "file": "card-10-primary.png",
+    "bg": "#082f49",
+    "fg": "#f0f9ff",
+    "accent": "#fb923c",
+    "kicker": "PRIMARY 7–12 · MON 7 – SUN 13 DEC",
+    "title": "A garden hunt,<br><em>3D printing and puppets</em>",
+    "rows": [
+      ["DAILY", "Evolution Garden Hunt", "Botanic Gardens · Free"],
+      ["TUE–SUN", "Natural History Museum", "NUS · $9 child"],
+      ["WED 10AM", "3D printing bootcamp", "Hougang · $180"],
+      ["WED 2PM", "Puzzle It Out! jigsaws", "Jurong West Lib · Free"],
+      ["WED 7.30PM", "Tampines Rovers, ASEAN", "Bishan · from $5"],
+      ["SAT 2PM", "Mask-making, ages 7–12", "National Gallery · $25"],
+      ["SAT 7PM", "Dancing Tru Adventures", "Gateway Theatre · $45+"],
+      ["SUN 2PM", "Journey to the West", "National Library · Free"]
+    ]
+  },
+  {
+    "file": "card-3-ne.png",
+    "bg": "#14532d",
+    "fg": "#f0fdf4",
+    "accent": "#fbbf24",
+    "kicker": "SENGKANG · PUNGGOL · HOUGANG · 8–13 DEC",
+    "title": "3D printing,<br><em>police-pal stories</em>",
+    "rows": [
+      ["WED 10AM", "3D printing bootcamp", "Lowland Rd, Hougang · $180"],
+      ["FRI 11.30AM", "Cerita Kita, ages 4–8", "Sengkang Library · Free"],
+      ["FRI 3PM", "Police Pals storytime", "Punggol Library · Free"],
+      ["SAT 2PM", "Asirvatham: caregivers", "Serangoon Library · Free"],
+      ["SAT 9.35PM", "BTS light show (+Sun)", "Gardens by the Bay · Free"],
+      ["SUN 11.30AM", "Police Pals storytime", "Serangoon Library · Free"],
+      ["SUN 12PM", "Make Inclusive Tech", "Punggol Library · Free"]
+    ]
+  },
+  {
+    "file": "card-11-east.png",
+    "bg": "#1e1b4b",
+    "fg": "#eef2ff",
+    "accent": "#34d399",
+    "kicker": "TAMPINES · PASIR RIS · BEDOK · 8–13 DEC",
+    "title": "Near home,<br><em>then the Rovers</em>",
+    "rows": [
+      ["WED 7.30PM", "Tampines Rovers, ASEAN", "Bishan Stadium · $5–20"],
+      ["THU 2PM", "Clay & paint workshop", "Tampines Library · Free"],
+      ["FRI 3.30PM", "Storytime, ages 4–6", "Pasir Ris Library · Free"],
+      ["SAT 12PM", "S.U.R.E. Mystery pop-up", "Pasir Ris Library · Free"],
+      ["SAT 2PM", "Chinese reading club 7–9", "Tampines Library · Free"],
+      ["SAT 3PM", "Storytime, ages 4–6", "Bedok Library · Free"],
+      ["SAT 3.30PM", "Chinese reading club 4–6", "Tampines Library · Free"]
+    ]
+  },
+  {
+    "file": "card-17-nights.png",
+    "bg": "#2e1065",
+    "fg": "#faf5ff",
+    "accent": "#22d3ee",
+    "kicker": "NIGHTS OUT · FRI 11 – SUN 13 DEC",
+    "title": "Slowdive<br><em>and club nights</em>",
+    "rows": [
+      ["FRI 8.30PM", "JASS: The XL Collective", "Jeremy's Jazz Club · $22"],
+      ["FRI 10.30PM", "POST-TRANCE", "TUFF CLUB · $40"],
+      ["FRI 10.30PM", "HARDTHROB 11 (21+)", "MDLR · $45–50"],
+      ["FRI 10.30PM", "Rewind 2016", "Hard Rock Cafe · $28"],
+      ["SAT 7PM", "Latin Party under the Stars", "Sentosa · Free"],
+      ["SAT 8PM", "Slowdive", "Fort Canning Green · $158"],
+      ["SAT 10PM", "GIFT-WRAPPD!", "Evolve Arts · $10"],
+      ["SAT 10.30PM", "Leona Jacewska", "Exit Reality · $30"]
+    ]
+  },
+  {
+    "file": "card-5-kids-outdoor.png",
+    "bg": "#fefce8",
+    "fg": "#1c1917",
+    "accent": "#15803d",
+    "kicker": "OUTDOORS · FRI 11 – SUN 13 DEC",
+    "title": "Zoo Christmas<br><em>and a garden hunt</em>",
+    "rows": [
+      ["FRI–SUN 9AM", "Evolution Garden Hunt", "Botanic Gardens · Free"],
+      ["FRI–SUN 9AM", "Funtastical Fungi", "Botanic Gardens · Free"],
+      ["FRI 7.30PM", "Night walk (+Sat)", "Sentosa · from $86.76"],
+      ["NIGHTLY", "Christmas Wonderland", "Gardens by the Bay · $7+"],
+      ["SAT & SUN", "Ranger Buddies Christmas", "Singapore Zoo"],
+      ["SAT 9.35PM", "BTS light show (+Sun)", "Supertrees · Free"],
+      ["DAILY", "Christmas Train Show", "Flower Dome · $8+"]
+    ]
+  },
+  {
+    "file": "card-7-kids-shows.png",
+    "bg": "#4c0519",
+    "fg": "#fff1f2",
+    "accent": "#fcd34d",
+    "kicker": "FAMILY SHOWS · FRI 11 – SUN 13 DEC",
+    "title": "The Nutcracker,<br><em>cats and puppets</em>",
+    "rows": [
+      ["FRI 7.30PM", "Monkey Goes West", "Wild Rice · $60–120"],
+      ["FRI 8PM", "The Nutcracker", "Esplanade · $45–110"],
+      ["NIGHTLY", "Christmas Wonderland", "Gardens by the Bay · $7+"],
+      ["SAT 10AM", "Saturday goes Pop!", "National Gallery"],
+      ["SAT 2PM", "The Moon Cats", "Drama Centre · $48–58"],
+      ["SAT 7PM", "Dancing Tru Adventures", "Gateway Theatre · $45+"],
+      ["SUN 2PM", "Journey to the West", "National Library · Free"]
+    ]
+  }
+]
