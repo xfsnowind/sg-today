@@ -3,6 +3,7 @@ import {
   recordFetchFailure,
   drainFetchFailures,
   resetFetchFailures,
+  MAX_LISTED_URLS,
 } from "../../src/lib/fetch-failure-stats.js";
 
 describe("fetch-failure-stats", () => {
@@ -52,6 +53,40 @@ describe("fetch-failure-stats", () => {
     const out = drainFetchFailures();
     expect(out.find((f) => f.status === 404)?.source).toBe("esplanade");
     expect(out.find((f) => f.status === 403)?.source).toBe("heritage-fest");
+  });
+
+  // 2026-12-06 digest: "esplanade: HTTP 404 ×3 (…/festival-winds-2026)". The key
+  // carries no URL, so the row kept the FIRST url and dropped the other two
+  // (nostalgic-melodies-live-concert, sounds-of-japan-v-ten-years-on) — the
+  // operator could not see which pages had gone without re-running the scrape.
+  it("keeps every distinct url of an aggregated row, in first-seen order", () => {
+    recordFetchFailure({ source: "esplanade", url: "https://e/a", status: 404 });
+    recordFetchFailure({ source: "esplanade", url: "https://e/b", status: 404 });
+    recordFetchFailure({ source: "esplanade", url: "https://e/a", status: 404 });
+    recordFetchFailure({ source: "esplanade", url: "https://e/c", status: 404 });
+    const [f] = drainFetchFailures();
+    expect(f.count).toBe(4);
+    expect(f.url).toBe("https://e/a");
+    expect(f.urls).toEqual(["https://e/a", "https://e/b", "https://e/c"]);
+    expect(f.urlCount).toBe(3);
+  });
+
+  it("lists a bounded number of urls but counts them all", () => {
+    for (let i = 0; i < 17; i++) {
+      recordFetchFailure({ source: "heritage-fest", url: `https://h/p${i}`, status: 403 });
+    }
+    const [f] = drainFetchFailures();
+    expect(f.count).toBe(17);
+    expect(f.urls).toHaveLength(MAX_LISTED_URLS);
+    expect(f.urls![0]).toBe("https://h/p0");
+    expect(f.urlCount).toBe(17);
+  });
+
+  it("does not carry one scrape's urls into the next", () => {
+    recordFetchFailure({ source: "esplanade", url: "https://e/a", status: 404 });
+    drainFetchFailures();
+    recordFetchFailure({ source: "esplanade", url: "https://e/z", status: 404 });
+    expect(drainFetchFailures()[0].urls).toEqual(["https://e/z"]);
   });
 
   it("never throws — telemetry must not fail a scrape", () => {

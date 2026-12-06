@@ -545,6 +545,9 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
     expect(trunc[0].selector).toContain("discover/singapore/ai");
     expect(trunc[0].detail).toMatch(/25/);
     expect(trunc[0].url).toBe(`${CATEGORY_URL}ai`);
+    // An upstream ceiling (Luma's ToS rule out the paginated API), not a break:
+    // the digest reports it every run without escalating the subject.
+    expect(trunc[0].truncation).toBe("upstream");
     expect(errSpy.mock.calls.some((c) => /truncated/i.test(String(c[0])))).toBe(true);
     errSpy.mockRestore();
   });
@@ -611,6 +614,7 @@ describe("luma fetchListing — popular page truncation alert", () => {
     expect(trunc!.source).toBe("luma");
     expect(trunc!.url).toBe("https://luma.com/singapore");
     expect(trunc!.detail).toMatch(/20/);
+    expect(trunc!.truncation).toBe("upstream");
     expect(errSpy.mock.calls.some((c) => /truncated/i.test(String(c[0])))).toBe(true);
     errSpy.mockRestore();
   });

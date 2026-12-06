@@ -10,11 +10,15 @@
  *   2. Filter to `/whats-on/<year>/<slug>` and
  *      `/whats-on/festivals-and-series/<festival>/<year>/<slug>` URLs whose
  *      year is current year or later
- *   3. For each URL, fetch the detail page and parse the schema.org Event
- *      JSON-LD block (which is present on every detail page)
- *   4. Convert Esplanade's US-format startDate / endDate strings to ISO
+ *   3. Drop pages whose row has ended (`loadEndedRowIds`), put later years
+ *      first, and read at most MAX_DETAIL_FETCHES — reporting a BUDGET
+ *      truncation when more were eligible (see `selectDetailUrls`)
+ *   4. For each URL, fetch the detail page and parse the `__NEXT_DATA__`
+ *      event node (the 2026-08-24 rebuild), falling back to the schema.org
+ *      Event JSON-LD block; a loaded page that yields neither is reported
+ *   5. Convert Esplanade's US-format startDate / endDate strings to ISO
  *      ("6/25/2026 12:00:00 AM +08:00" → "2026-06-25T00:00:00.000+08:00")
- *   5. Lift the visible "Tickets from $XX" price label from body prose
+ *   6. Lift the visible "Tickets from $XX" price label from body prose
  */
 
 import { categorizeEvent } from "../lib/categorize.js";
@@ -24,6 +28,7 @@ import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseSitemapXml } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import {
+  explainEsplanadeMiss,
   filterEsplanadeEventUrls,
   parseEsplanadeDate,
   extractEsplanadeNextData,
@@ -35,14 +40,26 @@ import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
+import { loadEndedRowIds } from "../lib/ended-rows.js";
 
 const BASE_URL = "https://www.esplanade.com";
 const SITEMAP_URL = `${BASE_URL}/sitemap.xml`;
 const FETCH_CONCURRENCY = 5;
 const FETCH_TIMEOUT_MS = 15_000;
-// Cap detail-page fetches per run. Sitemap holds thousands of slugs; the
-// year-based filter cuts most away, but we still want a hard ceiling.
-const MAX_DETAIL_FETCHES = 200;
+/**
+ * Hard ceiling on detail-page fetches per run — a guard against a filter that
+ * suddenly matches the whole 3,500-URL sitemap, NOT a sampling knob.
+ *
+ * It was 200 until 2026-12-06, and silently cut the run to the sitemap's first
+ * 200 pages: plain `/whats-on/2026/` URLs listed alphabetically and mostly
+ * closed. Every `/whats-on/2027/` page and all 933 festival-and-series pages
+ * sat past it (festival rows last written 2026-09-27; 6 live esplanade rows in
+ * December). The live candidate set was 1,164, so the ceiling sits above it;
+ * ended rows are skipped first, so a normal run reads far fewer. When more are
+ * still eligible, the run reports a BUDGET truncation, which escalates.
+ */
+export const MAX_DETAIL_FETCHES = 1200;
 
 export function slugFromUrl(url: string): string {
   if (!url) return "";
@@ -81,6 +98,69 @@ async function fetchText(url: string): Promise<{ text: string; finalUrl: string 
     });
     return null;
   }
+}
+
+/** The `<year>` segment of either event-URL shape; 0 when absent. */
+function urlYear(url: string): number {
+  try {
+    const m = /\/(\d{4})\/[^/]+\/?$/.exec(new URL(url).pathname);
+    return m ? Number.parseInt(m[1], 10) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Choose this run's detail pages from the year-filtered sitemap URLs.
+ *
+ *   - drop pages whose row ended (`endedIds`, keyed by `slugFromUrl`): the
+ *     budget used to go on re-reading closed shows;
+ *   - later years first, sitemap order within a year: the sitemap lists the
+ *     current year's plain pages first, which is how next year's and every
+ *     festival page fell past the old cap;
+ *   - at most `budget`. `eligible` is the count before the cap, so the caller
+ *     can say how many it did not read.
+ */
+export function selectDetailUrls(
+  urls: string[],
+  endedIds: Set<string>,
+  budget: number,
+): { selected: string[]; eligible: number; skippedEnded: number } {
+  const open = urls.filter((u) => !endedIds.has(slugFromUrl(u)));
+  // Array.prototype.sort is stable, so sitemap order survives within a year.
+  const ordered = [...open].sort((a, b) => urlYear(b) - urlYear(a));
+  return {
+    selected: ordered.slice(0, budget),
+    eligible: open.length,
+    skippedEnded: urls.length - open.length,
+  };
+}
+
+/**
+ * A detail page that LOADED but yielded no event. Withdrawn shows are logged
+ * (declining them is pinned behaviour); anything else is a structure warning —
+ * the miss used to vanish without a word (1 of 200 pages on 2026-12-06).
+ */
+function reportNoEvent(url: string, html: string, jsonLd: string): null {
+  const why = explainEsplanadeMiss(html);
+  if (why.cancelled) {
+    console.log(`[esplanade] "${why.title}" is withdrawn and has no dates — skipped (${url})`);
+    return null;
+  }
+  const detail =
+    `detail page loaded but yielded no event — __NEXT_DATA__: ${why.reason}; ` +
+    `JSON-LD: ${jsonLd}`;
+  console.error(`[esplanade] ${detail} (${url})`);
+  recordStructureWarning({
+    source: "esplanade",
+    selector:
+      "detail __NEXT_DATA__ fields.content (EventTitle + DateScheduleByDays / " +
+      "DateAndTimeItems), else JSON-LD Event",
+    detail,
+    url,
+    sample: why.title ?? (typeof html === "string" ? html.slice(0, 300) : undefined),
+  });
+  return null;
 }
 
 /**
@@ -157,16 +237,18 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   if (fromNextData) return fromNextData;
 
   const ev = extractEventJsonLd(fetched.text);
-  if (!ev || !ev.name) return null;
+  if (!ev || !ev.name) return reportNoEvent(url, fetched.text, "no Event block");
 
   const startTime = parseEsplanadeDate(ev.startDate);
-  if (!startTime) return null;
+  if (!startTime) {
+    return reportNoEvent(url, fetched.text, `Event startDate unparseable (${ev.startDate})`);
+  }
 
   const endTime = parseEsplanadeDate(ev.endDate);
 
   const finalUrl = fetched.finalUrl;
   const sourceId = slugFromUrl(finalUrl);
-  if (!sourceId) return null;
+  if (!sourceId) return reportNoEvent(url, fetched.text, `no source id from ${finalUrl}`);
 
   const title = ev.name.trim();
   const description = ev.description
@@ -224,9 +306,21 @@ async function processBatch(urls: string[]): Promise<ScraperEvent[]> {
   for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
     const batch = urls.slice(i, i + FETCH_CONCURRENCY);
     const settled = await Promise.allSettled(batch.map((u) => fetchAndExtract(u)));
-    for (const s of settled) {
-      if (s.status === "fulfilled" && s.value) results.push(s.value);
-    }
+    settled.forEach((s, i) => {
+      if (s.status === "fulfilled") {
+        if (s.value) results.push(s.value);
+        return;
+      }
+      // A rejected page used to be skipped without a word.
+      const message = s.reason instanceof Error ? s.reason.message : String(s.reason);
+      console.error(`[esplanade] detail handler threw: ${message} (${batch[i]})`);
+      recordStructureWarning({
+        source: "esplanade",
+        selector: "fetchAndExtract",
+        detail: `detail page handler threw: ${message}`,
+        url: batch[i],
+      });
+    });
   }
   return results;
 }
@@ -244,10 +338,32 @@ export async function scrapeEsplanade(): Promise<{
 
   const allUrls = parseSitemapXml(sitemap.text);
   const minYear = new Date().getUTCFullYear();
-  const eventUrls = filterEsplanadeEventUrls(allUrls, minYear).slice(0, MAX_DETAIL_FETCHES);
+  const candidates = filterEsplanadeEventUrls(allUrls, minYear);
+  const ended = await loadEndedRowIds("esplanade");
+  const {
+    selected: eventUrls,
+    eligible,
+    skippedEnded,
+  } = selectDetailUrls(candidates, ended, MAX_DETAIL_FETCHES);
   console.log(
-    `[esplanade] Sitemap: ${allUrls.length} total URLs, ${eventUrls.length} event URLs after year>=${minYear} filter`,
+    `[esplanade] Sitemap: ${allUrls.length} total URLs, ${candidates.length} event URLs ` +
+      `year>=${minYear}, ${skippedEnded} skipped (row ended), ${eventUrls.length} to read`,
   );
+  if (eligible > eventUrls.length) {
+    const detail =
+      `listing truncated: ${eligible} detail pages to read (${candidates.length} in the ` +
+      `sitemap, ${skippedEnded} skipped as ended) but the fetch budget is ` +
+      `${MAX_DETAIL_FETCHES} — ${eligible - eventUrls.length} not read this run, ` +
+      "earliest year first";
+    console.error(`[esplanade] ${detail}`);
+    recordStructureWarning({
+      source: "esplanade",
+      selector: "sitemap event URLs (MAX_DETAIL_FETCHES)",
+      detail,
+      url: SITEMAP_URL,
+      truncation: "budget",
+    });
+  }
 
   if (eventUrls.length === 0) return { found: 0, created: 0, updated: 0 };
 

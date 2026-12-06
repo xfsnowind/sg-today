@@ -208,6 +208,53 @@ function collectPrices(content: Record<string, unknown>): number[] {
  * no event content node — the three cases are logged by the caller so a fetch
  * or shape regression is reportable rather than silently zero.
  */
+export interface EsplanadeMiss {
+  /** Which step of `extractEsplanadeNextData` found nothing, in operator language. */
+  reason: string;
+  /** The event title when the page got far enough to carry one. */
+  title: string | null;
+  /** The page marks the show withdrawn — a legitimate "no event", not a break. */
+  cancelled: boolean;
+}
+
+/** Esplanade's own prefix on a withdrawn show: "[CANCELLED] Beetlejuice The Musical". */
+const WITHDRAWN_TITLE = /^\s*\[(?:cancell?ed|postponed)\]/i;
+
+/**
+ * Why `extractEsplanadeNextData` returned null for a page that loaded. Call it
+ * only after that returned null: it re-walks the same steps and names the
+ * first one that found nothing.
+ *
+ * The extractor declines silently by design (it must never throw mid-scrape),
+ * and the scraper used to drop the miss without a word — on 2026-12-06 one of
+ * 200 fetched pages simply vanished. A miss on a 200 page is a structure break
+ * worth a digest line, EXCEPT a withdrawn show: a "[CANCELLED]" page keeps its
+ * content node but has no sessions, and declining it is the pinned, deliberate
+ * behaviour (see the Beetlejuice case in the tests).
+ */
+export function explainEsplanadeMiss(html: string): EsplanadeMiss {
+  const none = (reason: string): EsplanadeMiss => ({ reason, title: null, cancelled: false });
+  const m = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i.exec(html ?? "");
+  if (!m) return none("no __NEXT_DATA__ blob");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(m[1]);
+  } catch {
+    return none("__NEXT_DATA__ is not valid JSON");
+  }
+  const content = findContentNode(
+    (parsed as Record<string, any>)?.props?.pageProps?.componentProps,
+  );
+  if (!content) return none("no fields.content node carrying DateAndTimeItems");
+  const title = typeof content.EventTitle === "string" ? content.EventTitle.trim() : "";
+  if (!title) return none("content node has no EventTitle");
+  return {
+    reason: "no session or day start date",
+    title,
+    cancelled: WITHDRAWN_TITLE.test(title),
+  };
+}
+
 export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent | null {
   if (!html) return null;
   const m = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i.exec(html);

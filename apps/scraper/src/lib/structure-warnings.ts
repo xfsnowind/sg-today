@@ -32,6 +32,18 @@ export interface StructureWarning {
   /** One short markup excerpt, so the new shape is visible from the email. */
   sample?: string;
   count?: number;
+  /**
+   * Set when the extractor MATCHED but the listing holds more than we read: a
+   * truncation, not a break, and the digest files it under its own heading.
+   * The value says who set the limit, which decides whether it escalates:
+   *   - "upstream": the page itself holds only N and going past it is ruled
+   *     out (luma: Luma's ToS forbid the paginated discover API). Reported every
+   *     run, never escalated — there is nothing to act on.
+   *   - "budget": our own fetch cap cut the list, so we drop events we could
+   *     fetch. Escalates: raise the cap or narrow the candidates.
+   * Absent = a parser structure break.
+   */
+  truncation?: "upstream" | "budget";
 }
 
 /** Keyed `source|selector|detail` so repeats aggregate into a count. */

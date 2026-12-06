@@ -17,12 +17,25 @@ vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("../../src/lib/ended-rows.js", () => ({
+  loadEndedRowIds: vi.fn().mockResolvedValue(new Set()),
+}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
-import { scrapeEsplanade, slugFromUrl } from "../../src/sources/esplanade.js";
+import { loadEndedRowIds } from "../../src/lib/ended-rows.js";
+import {
+  scrapeEsplanade,
+  slugFromUrl,
+  selectDetailUrls,
+  MAX_DETAIL_FETCHES,
+} from "../../src/sources/esplanade.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 
 const SITEMAP_URL = "https://www.esplanade.com/sitemap.xml";
 const FAKE_NOW = new Date("2026-04-29T00:00:00Z");
@@ -57,6 +70,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(FAKE_NOW);
   vi.clearAllMocks();
+  vi.mocked(loadEndedRowIds).mockResolvedValue(new Set());
+  resetStructureWarnings();
 });
 
 describe("scrapeEsplanade (sitemap + JSON-LD pipeline)", () => {
@@ -251,5 +266,209 @@ describe("slugFromUrl", () => {
     expect(
       slugFromUrl(`https://www.esplanade.com/whats-on/2026/${long}`).length,
     ).toBeLessThanOrEqual(120);
+  });
+});
+
+/**
+ * Which detail pages a run reads (found 2026-12-06).
+ *
+ * The run read `filterEsplanadeEventUrls(...).slice(0, 200)` in sitemap order.
+ * The live sitemap held 1,164 current-year-or-later event URLs, plain
+ * `/whats-on/2026/` first (204, alphabetical, mostly closed shows), then
+ * `/whats-on/2027/` (27), then festivals-and-series (933). So the budget went
+ * on 200 2026 pages and NOTHING past them was ever read: festival rows were
+ * last written 2026-09-27, 2027 pages never, and only 6 esplanade rows were
+ * live in December. No warning said so.
+ *
+ * Now: rows that ended are skipped (`loadEndedRowIds`), later years go first,
+ * and a run that still cannot read every eligible page says so as a BUDGET
+ * truncation, which escalates.
+ */
+describe("selectDetailUrls", () => {
+  const plain = (y: number, slug: string) => `https://www.esplanade.com/whats-on/${y}/${slug}`;
+  const fest = (f: string, y: number, slug: string) =>
+    `https://www.esplanade.com/whats-on/festivals-and-series/${f}/${y}/${slug}`;
+
+  it("drops pages whose row ended, and counts them", () => {
+    const urls = [plain(2026, "closed-show"), plain(2026, "running-show")];
+    const out = selectDetailUrls(urls, new Set(["2026-closed-show"]), 10);
+    expect(out.selected).toEqual([plain(2026, "running-show")]);
+    expect(out.skippedEnded).toBe(1);
+    expect(out.eligible).toBe(1);
+  });
+
+  it("reads later years first, sitemap order within a year", () => {
+    const urls = [
+      plain(2026, "a"),
+      plain(2026, "b"),
+      plain(2027, "c"),
+      fest("huayi-chinese-festival-of-arts", 2027, "d"),
+      fest("baybeats", 2026, "e"),
+    ];
+    expect(selectDetailUrls(urls, new Set(), 10).selected).toEqual([
+      plain(2027, "c"),
+      fest("huayi-chinese-festival-of-arts", 2027, "d"),
+      plain(2026, "a"),
+      plain(2026, "b"),
+      fest("baybeats", 2026, "e"),
+    ]);
+  });
+
+  // The OLD behaviour, deliberately changed (CLAUDE.md four-step audit, step 4):
+  // with the plain current-year pages listed first and filling the budget, a
+  // next-year page and every festival page were never selected.
+  it("a next-year page listed after a budget's worth of current-year pages is still read", () => {
+    const urls = [
+      ...Array.from({ length: 5 }, (_, i) => plain(2026, `old-${i}`)),
+      plain(2027, "next-year"),
+    ];
+    const out = selectDetailUrls(urls, new Set(), 5);
+    expect(out.selected).toContain(plain(2027, "next-year"));
+    expect(out.selected).toHaveLength(5);
+    expect(out.eligible).toBe(6);
+  });
+
+  it("caps at the budget and reports how many were eligible", () => {
+    const urls = Array.from({ length: 7 }, (_, i) => plain(2026, `s-${i}`));
+    const out = selectDetailUrls(urls, new Set(), 3);
+    expect(out.selected).toHaveLength(3);
+    expect(out.eligible).toBe(7);
+  });
+
+  it("the budget is sized for the whole live candidate set (1,164 on 2026-12-06)", () => {
+    // Below this the first run after a deploy truncates on day one.
+    expect(MAX_DETAIL_FETCHES).toBeGreaterThanOrEqual(1200);
+  });
+});
+
+describe("scrapeEsplanade — detail budget", () => {
+  const sitemapRoute = (urls: string[], detail: (u: string) => string) => {
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml(urls) };
+      return { ok: true, status: 200, url: u, text: async () => detail(u) };
+    });
+  };
+  const detailCalls = () =>
+    mockFetch.mock.calls.map((c) => c[0] as string).filter((u) => u !== SITEMAP_URL);
+
+  it("does not fetch a page whose row ended", async () => {
+    const urls = [
+      "https://www.esplanade.com/whats-on/2026/closed-show",
+      "https://www.esplanade.com/whats-on/2026/pixar-in-concert",
+    ];
+    vi.mocked(loadEndedRowIds).mockResolvedValue(new Set(["2026-closed-show"]));
+    sitemapRoute(urls, () => detailHtml(pixarEvent));
+
+    await scrapeEsplanade();
+    expect(loadEndedRowIds).toHaveBeenCalledWith("esplanade");
+    expect(detailCalls()).toEqual(["https://www.esplanade.com/whats-on/2026/pixar-in-concert"]);
+  });
+
+  it("more eligible pages than the budget → console.error + an escalating BUDGET truncation", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const urls = Array.from(
+      { length: MAX_DETAIL_FETCHES + 3 },
+      (_, i) => `https://www.esplanade.com/whats-on/2026/show-${i}`,
+    );
+    sitemapRoute(urls, () => detailHtml(pixarEvent));
+
+    await scrapeEsplanade();
+    expect(detailCalls()).toHaveLength(MAX_DETAIL_FETCHES);
+    const trunc = drainStructureWarnings().filter((w) => w.truncation === "budget");
+    expect(trunc).toHaveLength(1);
+    expect(trunc[0].source).toBe("esplanade");
+    expect(trunc[0].detail).toContain(String(MAX_DETAIL_FETCHES + 3));
+    expect(trunc[0].url).toBe(SITEMAP_URL);
+    expect(err.mock.calls.some((c) => /truncated/i.test(String(c[0])))).toBe(true);
+    err.mockRestore();
+  });
+
+  it("every eligible page within the budget → no truncation warning", async () => {
+    sitemapRoute(["https://www.esplanade.com/whats-on/2026/pixar-in-concert"], () =>
+      detailHtml(pixarEvent),
+    );
+    await scrapeEsplanade();
+    expect(drainStructureWarnings().some((w) => w.truncation)).toBe(false);
+  });
+});
+
+describe("scrapeEsplanade — a loaded page that yields no event", () => {
+  const nextDataPage = (content: Record<string, unknown>) =>
+    '<script id="__NEXT_DATA__" type="application/json">' +
+    JSON.stringify({ props: { pageProps: { componentProps: { g: { fields: { content } } } } } }) +
+    "</script>";
+  const route = (pages: Record<string, unknown>) => {
+    const urls = Object.keys(pages);
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml(urls) };
+      return { ok: true, status: 200, url: u, text: async () => pages[u] };
+    });
+  };
+
+  it("is reported as a structure warning naming the url and the step that missed", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const url = "https://www.esplanade.com/whats-on/2027/huayi-opening";
+    route({ [url]: nextDataPage({ EventTitle: "Huayi Opening", DateAndTimeItems: [] }) });
+
+    const result = await scrapeEsplanade();
+    expect(result.found).toBe(0);
+    const [w] = drainStructureWarnings();
+    expect(w).toMatchObject({ source: "esplanade", url });
+    expect(w.truncation).toBeUndefined();
+    expect(w.detail).toMatch(/no session or day start date/);
+    expect(w.sample).toContain("Huayi Opening");
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("a [CANCELLED] show is logged, not warned — declining it is the pinned behaviour", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const url = "https://www.esplanade.com/whats-on/2026/beetlejuice-the-musical";
+    route({
+      [url]: nextDataPage({
+        EventTitle: "[CANCELLED] Beetlejuice The Musical",
+        DateAndTimeItems: [],
+        DateScheduleByDays: {},
+      }),
+    });
+
+    await scrapeEsplanade();
+    expect(drainStructureWarnings()).toEqual([]);
+    expect(log.mock.calls.some((c) => String(c[0]).includes("[CANCELLED] Beetlejuice"))).toBe(true);
+    log.mockRestore();
+  });
+
+  it("a 404 stays a fetch failure, not a structure warning", async () => {
+    const url = "https://www.esplanade.com/whats-on/2026/festival-winds-2026";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL)
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      return { ok: false, status: 404, url: u, text: async () => "" };
+    });
+    await scrapeEsplanade();
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("a page whose handler throws is reported, not dropped by allSettled", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const url = "https://www.esplanade.com/whats-on/2026/poison";
+    // A body that cannot be read as text makes the extractor throw past the
+    // fetch's try/catch — the one path that used to reach allSettled's
+    // "rejected" branch, which was skipped without a word.
+    const poison = {
+      toString() {
+        throw new Error("boom");
+      },
+    };
+    route({ [url]: poison });
+
+    await scrapeEsplanade();
+    const [w] = drainStructureWarnings();
+    expect(w).toMatchObject({ source: "esplanade" });
+    expect(w.detail).toMatch(/threw/);
+    expect(w.detail).toContain("boom");
+    err.mockRestore();
   });
 });

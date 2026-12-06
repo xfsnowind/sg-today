@@ -171,9 +171,15 @@ function parseNextData(html: string): NextData {
   return JSON.parse(m[1]) as NextData;
 }
 
+/**
+ * An UPSTREAM ceiling: the page holds only its first N and Luma's ToS rule out
+ * the paginated API that would reach past it. Reported every run where it
+ * applies; the digest files it apart from parser breaks and does not escalate
+ * on it (see `StructureWarning.truncation`).
+ */
 function reportTruncated(selector: string, url: string, detail: string): void {
   console.error(`[luma] ${detail}`);
-  recordStructureWarning({ source: "luma", selector, detail, url });
+  recordStructureWarning({ source: "luma", selector, detail, url, truncation: "upstream" });
 }
 
 /**

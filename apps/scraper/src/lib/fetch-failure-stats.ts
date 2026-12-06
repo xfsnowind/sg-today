@@ -18,14 +18,29 @@
 
 export interface FetchFailure {
   source: string;
+  /** The first url seen — kept for callers that read one. */
   url?: string;
   status?: number;
   error?: string;
   count?: number;
+  /**
+   * Distinct urls of this aggregated row, first-seen order, at most
+   * `MAX_LISTED_URLS`. The row is keyed without the url, so before this field
+   * three 404s on three different pages rendered as ONE url ×3 and the other
+   * two pages were lost (esplanade, 2026-12-06).
+   */
+  urls?: string[];
+  /** How many distinct urls there were in all — `urls` may be the first few. */
+  urlCount?: number;
 }
+
+/** Urls listed per aggregated row; `urlCount` keeps the true total. */
+export const MAX_LISTED_URLS = 5;
 
 /** Keyed `source|status|error` so repeats aggregate into a count. */
 const failures = new Map<string, FetchFailure>();
+/** Every distinct url per key, so `urlCount` stays true past the listed few. */
+const urlsByKey = new Map<string, Set<string>>();
 
 /**
  * Record one rejected fetch. Safe to call from inside a `catch`.
@@ -41,9 +56,14 @@ export function recordFetchFailure(f: Omit<FetchFailure, "count">): void {
     const existing = failures.get(key);
     if (existing) {
       existing.count = (existing.count ?? 1) + 1;
-      return;
+    } else {
+      failures.set(key, { ...f, count: 1 });
     }
-    failures.set(key, { ...f, count: 1 });
+    if (f.url) {
+      let seen = urlsByKey.get(key);
+      if (!seen) urlsByKey.set(key, (seen = new Set()));
+      seen.add(f.url);
+    }
   } catch {
     // Telemetry must never break a scrape.
   }
@@ -51,12 +71,18 @@ export function recordFetchFailure(f: Omit<FetchFailure, "count">): void {
 
 /** Snapshot and clear — called once per scrape by the orchestrator. */
 export function drainFetchFailures(): FetchFailure[] {
-  const out = [...failures.values()];
+  const out = [...failures.entries()].map(([key, f]) => {
+    const seen = urlsByKey.get(key);
+    if (!seen || seen.size === 0) return f;
+    return { ...f, urls: [...seen].slice(0, MAX_LISTED_URLS), urlCount: seen.size };
+  });
   failures.clear();
+  urlsByKey.clear();
   return out;
 }
 
 /** Test helper: drop all recorded failures without returning them. */
 export function resetFetchFailures(): void {
   failures.clear();
+  urlsByKey.clear();
 }

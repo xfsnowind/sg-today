@@ -81,3 +81,31 @@ describe("structure-warnings", () => {
     expect(drainStructureWarnings()[0].sample).toContain("detail-label");
   });
 });
+
+/**
+ * Guard: `truncation: "upstream"` keeps a warning OUT of the subject line, so
+ * it is reserved for a ceiling we have DECIDED not to pass — today only luma,
+ * whose paginated discover API is off-limits under Luma's ToS. It must never
+ * become the way to quiet a real break, the mistake the `KNOWN_EMPTY_SOURCES`
+ * guard exists to stop. A new caller needs that decision written down first;
+ * then add it here.
+ */
+describe("upstream truncation callers", () => {
+  it("only luma marks a truncation as an upstream ceiling", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const { join, relative } = await import("node:path");
+    const root = join(import.meta.dirname, "../../src");
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+        d.isDirectory()
+          ? walk(join(dir, d.name))
+          : d.name.endsWith(".ts")
+            ? [join(dir, d.name)]
+            : [],
+      );
+    const callers = walk(root)
+      .filter((f) => /truncation:\s*"upstream"/.test(readFileSync(f, "utf8")))
+      .map((f) => relative(root, f));
+    expect(callers).toEqual(["sources/luma.ts"]);
+  });
+});

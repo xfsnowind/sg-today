@@ -247,6 +247,55 @@ describe("sendScrapeDigest", () => {
     expect(body.text).not.toContain("upstream rejected the request");
   });
 
+  it("names every url of an aggregated failure, not just the first", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        health: {
+          failedSources: [],
+          zeroFoundSources: [],
+          zeroStreaks: {},
+          // Real run 2026-12-06: three withdrawn esplanade pages, one row.
+          fetchFailures: [
+            {
+              source: "esplanade",
+              url: "https://www.esplanade.com/whats-on/2026/festival-winds-2026",
+              urls: [
+                "https://www.esplanade.com/whats-on/2026/festival-winds-2026",
+                "https://www.esplanade.com/whats-on/2026/nostalgic-melodies-live-concert",
+                "https://www.esplanade.com/whats-on/2026/sounds-of-japan-v-ten-years-on",
+              ],
+              urlCount: 3,
+              status: 404,
+              count: 3,
+            },
+            {
+              source: "heritage-fest",
+              url: "https://h/p0",
+              urls: ["https://h/p0", "https://h/p1"],
+              urlCount: 17,
+              status: 403,
+              count: 17,
+            },
+          ],
+          occurrenceFallbackHits: 0,
+        },
+      }),
+    );
+
+    const text = JSON.parse(mockFetch.mock.calls[0][1].body as string).text as string;
+    expect(text).toContain("esplanade: HTTP 404 ×3");
+    expect(text).toContain("festival-winds-2026");
+    expect(text).toContain("nostalgic-melodies-live-concert");
+    expect(text).toContain("sounds-of-japan-v-ten-years-on");
+    // A bounded list must say it is bounded, or 2 urls reads as the whole story.
+    expect(text).toMatch(/\+15 more/);
+  });
+
   it("does not render a health section when all sources are healthy", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
@@ -1294,5 +1343,124 @@ describe("digest — parser structure warnings", () => {
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
     expect(body.text).not.toMatch(/structure changed/i);
+  });
+});
+
+/**
+ * A truncated listing is NOT a parser break. 2026-12-06's digest filed luma's
+ * four "listing truncated" lines under "Parser structure changed … an extractor
+ * stopped matching" and told the operator to "UPDATE the selectors" — neither
+ * is true: the extractor matched, the page just holds fewer items than the
+ * source has. And because every structure warning escalated the subject, a
+ * ceiling that applies EVERY run turned every subject into ACTION REQUIRED,
+ * which is how an escalation stops meaning anything.
+ *
+ * Who set the limit decides the escalation, the same way a 404 (no action) and
+ * a 403 (act) already split:
+ *   - "upstream": the page itself holds only N and going past it is ruled out
+ *     (luma: the paginated discover API is off-limits under Luma's ToS). Reported
+ *     every run, in the body and the at-a-glance line — never hidden — but there
+ *     is nothing to act on, so it does not escalate.
+ *   - "budget": OUR fetch cap cut the list (esplanade's MAX_DETAIL_FETCHES). We
+ *     are dropping events we could fetch, so it escalates.
+ */
+describe("digest — listing truncation", () => {
+  const UPSTREAM = {
+    source: "luma",
+    selector: "discover/singapore/tech __NEXT_DATA__ pageProps.initialEvents",
+    detail: "listing truncated: tech category page holds only its first 25 events",
+    url: "https://luma.com/discover/singapore/tech",
+    truncation: "upstream" as const,
+  };
+  const BUDGET = {
+    source: "esplanade",
+    selector: "sitemap event URLs (MAX_DETAIL_FETCHES)",
+    detail: "listing truncated: 1164 candidate detail pages, fetch budget 1200 read 1200",
+    truncation: "budget" as const,
+  };
+  const BREAK = {
+    source: "sportshub",
+    selector: "i.icon-calendar inside .tkg-detail-card__group-info",
+    detail: "panel present but no calendar row — date markup changed",
+  };
+
+  const digest = (structureWarnings: unknown[]) =>
+    ({
+      totalProcessed: 100,
+      date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+      category: { fixed: [], rulesSaved: 0 },
+      price: { fixed: [], rulesSaved: 0 },
+      ruleSaveFailures: [],
+      health: {
+        failedSources: [],
+        zeroFoundSources: [],
+        occurrenceFallbackHits: 0,
+        structureWarnings,
+      },
+    }) as unknown as ScrapeDigest;
+
+  beforeEach(() => {
+    vi.resetModules();
+    process.env.RESEND_API_KEY = "re_test_key";
+    process.env.ADMIN_EMAIL = "ops@example.com";
+  });
+
+  async function send(structureWarnings: unknown[]) {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(digest(structureWarnings));
+    return JSON.parse(mockFetch.mock.calls[0][1].body as string) as {
+      subject: string;
+      text: string;
+      html: string;
+    };
+  }
+
+  it("files a truncation under its own heading, not 'Parser structure changed'", async () => {
+    const body = await send([UPSTREAM]);
+    expect(body.text).toContain("Listing truncated");
+    expect(body.text).toContain("tech category page holds only its first 25");
+    expect(body.text).toContain("https://luma.com/discover/singapore/tech");
+    expect(body.text).not.toMatch(/structure changed/i);
+    // The selector matched — telling the operator to rewrite it is wrong advice.
+    expect(body.text).not.toMatch(/UPDATE the selectors/);
+  });
+
+  it("an upstream ceiling is reported but does not escalate the subject", async () => {
+    const body = await send([UPSTREAM]);
+    expect(body.subject).not.toContain("ACTION REQUIRED");
+    const { hasEscalatedHealth } = await import("../../src/lib/email.js");
+    expect(hasEscalatedHealth(digest([UPSTREAM]).health)).toBe(false);
+    // Never hidden: the at-a-glance line still names it.
+    const line = body.text.split("\n").find((l) => l.includes("▸ Health:"));
+    expect(line).toContain("listing truncated: luma");
+  });
+
+  it("a truncation by our own fetch budget escalates — events we could fetch are dropped", async () => {
+    const body = await send([BUDGET]);
+    expect(body.subject).toContain("ACTION REQUIRED");
+    const line = body.text.split("\n").find((l) => l.includes("▸ Health:"));
+    expect(line).toContain("fetch budget");
+    expect(line).toContain("esplanade");
+    // Says what the action is, since this one has one.
+    expect(body.text).toMatch(/raise the cap|narrow the candidates/i);
+  });
+
+  it("a real break alongside a ceiling keeps both sections and names the break first", async () => {
+    const body = await send([UPSTREAM, BREAK]);
+    expect(body.subject).toContain("ACTION REQUIRED");
+    expect(body.text).toMatch(/Parser structure changed/);
+    expect(body.text).toContain("Listing truncated");
+    const line = body.text.split("\n").find((l) => l.includes("▸ Health:"));
+    expect(line).toContain("parser structure changed: sportshub");
+    expect(line).not.toContain("luma");
+    // The selector advice belongs to the break, and only to the break.
+    const breakSection = body.text.slice(
+      body.text.indexOf("Parser structure changed"),
+      body.text.indexOf("Listing truncated"),
+    );
+    expect(breakSection).toContain("sportshub");
+    expect(breakSection).not.toContain("luma");
   });
 });

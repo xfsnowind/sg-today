@@ -133,6 +133,9 @@ export interface ScrapeDigest {
       status?: number;
       error?: string;
       count?: number;
+      /** Distinct urls, first few (see `FetchFailure.urls`); `urlCount` = all. */
+      urls?: string[];
+      urlCount?: number;
     }>;
     /**
      * Parsers whose expected HTML STRUCTURE was missing. A third category: the
@@ -148,6 +151,8 @@ export interface ScrapeDigest {
       url?: string;
       sample?: string;
       count?: number;
+      /** See `StructureWarning.truncation`: set = a truncated listing, not a break. */
+      truncation?: "upstream" | "budget";
     }>;
   };
 }
@@ -699,7 +704,11 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   if (health.fetchFailures?.some((f) => f.status !== 404)) return true;
   // A structural break degrades data quality silently while everything else
   // still looks green — the failure mode most in need of a visible subject.
-  if (health.structureWarnings?.length) return true;
+  // An UPSTREAM truncation is the exception: a ceiling the source imposes and
+  // we deliberately do not go past (luma's ToS) applies every run, so letting
+  // it escalate made every subject ACTION REQUIRED — the 404 lesson again. A
+  // BUDGET truncation (our own cap) still escalates: that one we can fix.
+  if (health.structureWarnings?.some((w) => w.truncation !== "upstream")) return true;
   const streaks = health.zeroStreaks ?? {};
   return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
 }
@@ -747,24 +756,44 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       );
     }
   }
-  if (structureWarnings.length > 0) {
+  const breaks = structureWarnings.filter((w) => !w.truncation);
+  const truncations = structureWarnings.filter((w) => w.truncation);
+  const renderWarning = (w: (typeof structureWarnings)[number]) => {
+    const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
+    lines.push(`  - ${w.source}: ${w.detail}${times}`);
+    lines.push(`      expected: ${w.selector}`);
+    // The sample is what makes the fix possible without re-fetching the page.
+    if (w.sample) lines.push(`      saw: ${w.sample}`);
+    if (w.url) lines.push(`      at: ${w.url}`);
+  };
+  if (breaks.length > 0) {
     // Deliberately ABOVE the fetch/zero lines: those two mean "no data arrived",
     // which is loud. This one means "data arrived and is quietly worse than it
     // was", which is the failure an operator is least likely to catch — the page
     // is 200, the source still reports events, every CI run is green.
     lines.push("Parser structure changed (page loaded fine, but an extractor stopped matching):");
-    for (const w of structureWarnings) {
-      const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
-      lines.push(`  - ${w.source}: ${w.detail}${times}`);
-      lines.push(`      expected: ${w.selector}`);
-      // The sample is what makes the fix possible without re-fetching the page.
-      if (w.sample) lines.push(`      saw: ${w.sample}`);
-      if (w.url) lines.push(`      at: ${w.url}`);
-    }
+    for (const w of breaks) renderWarning(w);
     lines.push(
       "  → Re-read a live page and UPDATE the selectors; do not loosen them. " +
         "A selector that matches the wrong panel is worse than one that reports honestly.",
     );
+  }
+  if (truncations.length > 0) {
+    // Its own heading because the advice above is wrong for it: the selector
+    // matched, the listing just holds more than we read. 2026-12-06 filed four
+    // luma ceilings under "an extractor stopped matching" — see
+    // `StructureWarning.truncation` for why the two kinds differ.
+    lines.push("Listing truncated (extractor matched; the listing holds more than we read):");
+    for (const w of truncations) renderWarning(w);
+    if (truncations.some((w) => w.truncation === "budget")) {
+      lines.push("  → Our own fetch budget cut the list: raise the cap or narrow the candidates.");
+    }
+    if (truncations.some((w) => w.truncation === "upstream")) {
+      lines.push(
+        "  → Upstream ceiling: the source shows only this many and we do not go past it. " +
+          "Reported every run; no action.",
+      );
+    }
   }
   if (fetchFailures.length > 0) {
     // A 404 is upstream data rot (a listing/sitemap pointing at a withdrawn
@@ -777,7 +806,18 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     const render = (f: (typeof fetchFailures)[number]) => {
       const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
       const times = f.count != null && f.count > 1 ? ` ×${f.count}` : "";
-      return `  - ${f.source}: ${what}${times}${f.url ? ` (${f.url})` : ""}`;
+      const head = `  - ${f.source}: ${what}${times}`;
+      // One url inline, as before. Several get a line each: the row is keyed
+      // without the url, and showing only the first hid two of esplanade's
+      // three withdrawn pages on 2026-12-06.
+      const urls = f.urls ?? (f.url ? [f.url] : []);
+      if (urls.length <= 1) return `${head}${urls[0] ? ` (${urls[0]})` : ""}`;
+      const more = (f.urlCount ?? urls.length) - urls.length;
+      return [
+        head,
+        ...urls.map((u) => `      ${u}`),
+        ...(more > 0 ? [`      … +${more} more`] : []),
+      ].join("\n");
     };
     if (blocked.length > 0) {
       lines.push(`Fetch failures (upstream rejected the request, NOT an empty listing):`);
@@ -853,7 +893,11 @@ function computeHighlights(
     const dry = health.zeroFoundSources.filter(
       (s) => (health.zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS,
     );
-    const structure = [...new Set((health.structureWarnings ?? []).map((w) => w.source))];
+    const warnings = health.structureWarnings ?? [];
+    const sourcesOf = (ws: typeof warnings) => [...new Set(ws.map((w) => w.source))];
+    const structure = sourcesOf(warnings.filter((w) => !w.truncation));
+    const overBudget = sourcesOf(warnings.filter((w) => w.truncation === "budget"));
+    const ceilinged = sourcesOf(warnings.filter((w) => w.truncation === "upstream"));
     if (health.failedSources.length > 0) {
       healthHeadline = `FAILED: ${health.failedSources.join(", ")}`;
     } else if (dry.length > 0) {
@@ -862,8 +906,14 @@ function computeHighlights(
       healthHeadline = `blocked: ${blocked.map((f) => f.source).join(", ")}`;
     } else if (structure.length > 0) {
       healthHeadline = `parser structure changed: ${structure.join(", ")}`;
+    } else if (overBudget.length > 0) {
+      healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
     } else if (health.zeroFoundSources.length > 0) {
       healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
+    } else if (ceilinged.length > 0) {
+      // Below zero-events: a ceiling we chose not to pass is the least urgent
+      // fact that still deserves the line, and it never escalates.
+      healthHeadline = `listing truncated: ${ceilinged.join(", ")} (upstream ceiling, no action)`;
     } else if (notFound.length > 0) {
       const n = notFound.reduce((sum, f) => sum + (f.count ?? 1), 0);
       healthHeadline = `${n} dead upstream link${n === 1 ? "" : "s"} (no action)`;
@@ -1028,7 +1078,9 @@ function highlightBody(escaped: string): string {
       if (/ACTION REQUIRED|FAILED \(threw\)/.test(line)) {
         return `<b style="color:${C.alert}">${line}</b>`;
       }
-      if (/^⚠️|Scraper Health|Fetch failures|Parser structure changed/.test(line)) {
+      if (
+        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated/.test(line)
+      ) {
         return `<b style="color:${C.warn}">${line}</b>`;
       }
 
