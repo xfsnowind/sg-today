@@ -1,15 +1,16 @@
 import type { MetadataRoute } from "next";
 import { getServerSupabase } from "@/lib/supabase-server";
+import { CATEGORIES, DATES, type CategoryParam, type DateParam } from "@/lib/ssg-constants";
 
 export const runtime = "edge";
 
 const BASE_URL = "https://sgtoday.sg";
 
-const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
-const CATEGORIES = ["music", "arts", "food", "sports", "family", "workshops", "others"] as const;
-
-type DateKey = (typeof DATES)[number];
-type CategoryKey = (typeof CATEGORIES)[number];
+// The SAME lists the /events/[date]/[category] route prerenders from. The
+// sitemap used to keep its own copy, and the Tech category (2026-08-17) went
+// into ssg-constants only — ten prerendered, linked pages never listed.
+type DateKey = DateParam;
+type CategoryKey = CategoryParam;
 
 // SGT (UTC+8) — used to bucket event start_time into the same date keys that
 // `app/events/[date]/page.tsx` queries against. Avoids importing the full

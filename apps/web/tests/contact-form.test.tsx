@@ -77,16 +77,37 @@ describe("ContactForm", () => {
     expect(options).toContain("data-source");
   });
 
-  it("preselects the dropdown when initialCategory is a valid value", () => {
-    render(<ContactForm initialCategory="data-source" />);
-    const select = screen.getByLabelText(/issue type|category/i) as HTMLSelectElement;
-    expect(select.value).toBe("data-source");
-  });
+  // /contact is prerendered (2026-12-07), so the server cannot read
+  // ?category=: the form takes it from the URL after mount. It used to arrive
+  // as a server prop, which kept /contact per-request SSR — and on the edge
+  // runtime Next streams an SSR page's <title> and canonical into <body>,
+  // where Google ignores them (Search Console: "Duplicate without
+  // user-selected canonical" for all six /contact?category= URLs).
+  describe("?category= in the URL", () => {
+    afterEach(() => window.history.replaceState(null, "", "/"));
 
-  it("falls back to the first option when initialCategory is unknown", () => {
-    render(<ContactForm initialCategory="bogus-xxx" />);
-    const select = screen.getByLabelText(/issue type|category/i) as HTMLSelectElement;
-    expect(select.value).toBe("general");
+    it("preselects the dropdown when the value is valid", async () => {
+      window.history.replaceState(null, "", "/contact?category=data-source");
+      render(<ContactForm />);
+      const select = screen.getByLabelText(/issue type|category/i) as HTMLSelectElement;
+      await waitFor(() => expect(select.value).toBe("data-source"));
+    });
+
+    it("falls back to the first option when the value is unknown", async () => {
+      window.history.replaceState(null, "", "/contact?category=bogus-xxx");
+      render(<ContactForm />);
+      const select = screen.getByLabelText(/issue type|category/i) as HTMLSelectElement;
+      // Give the mount effect its chance to (wrongly) change it.
+      await new Promise((r) => setTimeout(r, 0));
+      expect(select.value).toBe("general");
+    });
+
+    it("starts on the first option with no query at all", () => {
+      window.history.replaceState(null, "", "/contact");
+      render(<ContactForm />);
+      const select = screen.getByLabelText(/issue type|category/i) as HTMLSelectElement;
+      expect(select.value).toBe("general");
+    });
   });
 
   it("requires email and message before submit is enabled", () => {

@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { loadRepoRootEnv } from "./lib/root-env";
 import { CARD_IMAGE_QUALITY, CARD_IMAGE_WIDTHS } from "./lib/image-variants";
+import { LEGACY_REDIRECTS } from "./lib/legacy-redirects";
 
 // The monorepo keeps ONE env file at the repo root (CLAUDE.md), but Next only
 // loads `.env` from the app directory — and `apps/web` has none. So a locally
@@ -64,6 +65,10 @@ const config: NextConfig = {
   // as a fixed bottom-left element that intercepts pointer events on the
   // mobile visit-date bottom sheet's Apply button in a 375 × 812 viewport.
   devIndicators: false,
+  // Links our own posts published to paths that never existed — see the file.
+  async redirects() {
+    return LEGACY_REDIRECTS;
+  },
   // Note: the RFC 8288 Link headers (sitemap + llms.txt) are appended in
   // `middleware.ts` instead of here. next-intl middleware writes its own
   // Link header for hreflang alternates, which would otherwise clobber any

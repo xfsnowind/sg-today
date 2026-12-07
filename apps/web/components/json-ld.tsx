@@ -24,7 +24,10 @@ export function WebsiteJsonLd({
   description = "Discover events happening today across Singapore",
 }: { locale?: Locale; description?: string } = {}) {
   const inLanguage = localeToBCP47(locale);
-  const searchPathPrefix = locale === "en" ? "" : `/${locale}`;
+  // No `potentialAction: SearchAction`. Google retired the sitelinks search
+  // box in November 2024, and Googlebot kept crawling the urlTemplate as a
+  // page (`/?q={search_term_string}`, `/zh?search=…`, `/zh/?search=…` in
+  // Search Console, 2026-12-07).
   return (
     <JsonLd
       schema={{
@@ -35,14 +38,6 @@ export function WebsiteJsonLd({
         inLanguage,
         description,
         publisher: { "@id": "https://sgtoday.sg/#organization" },
-        potentialAction: {
-          "@type": "SearchAction",
-          target: {
-            "@type": "EntryPoint",
-            urlTemplate: `https://sgtoday.sg${searchPathPrefix}/?search={search_term_string}`,
-          },
-          "query-input": "required name=search_term_string",
-        },
       }}
     />
   );

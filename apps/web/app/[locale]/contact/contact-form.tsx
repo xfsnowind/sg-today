@@ -1,26 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import { ISSUE_CATEGORIES, ISSUE_CATEGORY_VALUES, isValidIssueCategory } from "./issue-categories";
 
-export interface ContactFormProps {
-  initialCategory?: string;
-}
-
-export function ContactForm({ initialCategory }: ContactFormProps = {}) {
+export function ContactForm() {
   const t = useTranslations("contact.form");
   const tCat = useTranslations("contact.categories");
 
-  const defaultCategory = isValidIssueCategory(initialCategory ?? "")
-    ? (initialCategory as string)
-    : ISSUE_CATEGORIES[0].value;
-
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [category, setCategory] = useState<string>(defaultCategory);
+  const [category, setCategory] = useState<string>(ISSUE_CATEGORIES[0].value);
+
+  // /contact is prerendered, so ?category= (the FAQ takedown link, the footer's
+  // press/partnership links) is read here after mount, not on the server. It
+  // was a server prop until 2026-12-07, and that alone kept the page on edge
+  // SSR, where Next streamed its canonical into <body>. Read in an effect, not
+  // the useState initialiser: the prerendered HTML has the default selected,
+  // so reading the URL during render would mismatch on hydration.
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("category") ?? "";
+    if (isValidIssueCategory(fromUrl)) setCategory(fromUrl);
+  }, []);
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");

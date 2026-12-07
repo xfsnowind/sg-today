@@ -28,14 +28,6 @@ function buildWebsiteSchema() {
     inLanguage: "en-SG",
     description: "Discover events happening today across Singapore",
     publisher: { "@id": "https://sgtoday.sg/#organization" },
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: "https://sgtoday.sg/?search={search_term_string}",
-      },
-      "query-input": "required name=search_term_string",
-    },
   };
 }
 
@@ -139,13 +131,6 @@ describe("WebsiteJsonLd schema", () => {
 
   it("includes description", () => {
     expect(schema.description).toBe("Discover events happening today across Singapore");
-  });
-
-  it("includes SearchAction potential action", () => {
-    expect(schema.potentialAction["@type"]).toBe("SearchAction");
-    expect(schema.potentialAction.target["@type"]).toBe("EntryPoint");
-    expect(schema.potentialAction.target.urlTemplate).toContain("{search_term_string}");
-    expect(schema.potentialAction["query-input"]).toBe("required name=search_term_string");
   });
 });
 

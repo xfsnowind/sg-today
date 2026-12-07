@@ -19,9 +19,11 @@
 // 3. A data page built while Supabase was unreachable. The pages catch the
 //    error and render an empty list; per-request SSR made that one bad
 //    response, a prerender makes it the page until the next build.
-// 4. A page whose SEO head is in the wrong locale: a canonical that is not the
-//    page's own URL (every /zh page pointed at the English one from 2026-05-06
-//    to 2026-12-02, telling search engines it was a duplicate), a /zh page
+// 4. A page whose SEO head is wrong: a canonical outside <head> (ignored by
+//    Google; /contact's was streamed into <body> until 2026-12-07), or in the
+//    wrong locale: a canonical that is not the page's own URL (every /zh page
+//    pointed at the English one from 2026-05-06 to 2026-12-02, telling search
+//    engines it was a duplicate), a /zh page
 //    without its zh-Hans-SG lang wrapper, or a /zh <title> with no Chinese.
 //
 // Usage: node scripts/check-prerender.mjs [staticDir]   (default .vercel/output/static)
@@ -45,8 +47,10 @@ const PAGES = [
   ["/faq", false, true],
   ["/privacy", false, true],
   ["/feedback", false, false],
+  // Prerendered since 2026-12-07. It was edge SSR (it read ?category= on the
+  // server), and Next streamed its <title> and canonical into <body>.
+  ["/contact", false, true],
 ];
-// /contact is deliberately absent: it reads ?category= on the server.
 
 export const ROUTES = LOCALES.flatMap((locale) =>
   PAGES.map(([p, events, browseAll]) => ({ route: `${locale}${p}`, locale, events, browseAll })),
@@ -111,6 +115,13 @@ export function checkPrerender(staticDir) {
     const wantCanonical = expectedCanonical(locale, route.slice(locale.length));
     if (canonical !== wantCanonical) {
       problems.push(`${route}: canonical is ${canonical}, expected ${wantCanonical}`);
+    }
+    // Google ignores a canonical in <body>. Next puts an SSR page's metadata
+    // there (streamed, after </head>), which is how all six /contact?category=
+    // URLs became "Duplicate without user-selected canonical".
+    const canonicalAt = html.indexOf('<link rel="canonical"');
+    if (canonicalAt !== -1 && canonicalAt > html.indexOf("</head>")) {
+      problems.push(`${route}: canonical is outside <head> — search engines ignore it there`);
     }
     if (locale === "zh") {
       // The root <html> is always lang="en" (the root layout has to stay

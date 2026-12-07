@@ -19,6 +19,7 @@ vi.mock("@/lib/supabase-server", () => {
 });
 
 import sitemap from "@/app/sitemap";
+import { CATEGORIES, DATES } from "@/lib/ssg-constants";
 
 describe("sitemap alternates (#11)", () => {
   it("every entry carries en, zh-Hans AND x-default, with x-default = English URL", async () => {
@@ -32,5 +33,29 @@ describe("sitemap alternates (#11)", () => {
       expect(langs!["x-default"]).toBe(langs!["en"]);
       expect(langs!["x-default"]).not.toMatch(/\/zh(\/|$)/);
     }
+  });
+});
+
+/**
+ * The sitemap kept its own copy of the category list, and the Tech category
+ * (a0e54e6c, 2026-08-17) was added to `lib/ssg-constants.ts` only: the ten
+ * `/events/{date}/tech` pages were prerendered and linked from every page but
+ * never listed, and Search Console found `/zh/events/today/tech` on its own
+ * ("Crawled - currently not indexed", 2026-12-07).
+ */
+describe("sitemap cells", () => {
+  it("lists every prerendered date x category cell, in both locales", async () => {
+    const urls = new Set((await sitemap()).map((e) => e.url));
+    for (const date of DATES) {
+      for (const category of CATEGORIES) {
+        expect(urls).toContain(`https://sgtoday.sg/events/${date}/${category}`);
+        expect(urls).toContain(`https://sgtoday.sg/zh/events/${date}/${category}`);
+      }
+    }
+  });
+
+  it("includes the tech cells", async () => {
+    const urls = (await sitemap()).map((e) => e.url);
+    expect(urls).toContain("https://sgtoday.sg/events/weekend/tech");
   });
 });

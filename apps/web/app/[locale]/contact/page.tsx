@@ -8,10 +8,13 @@ import { Footer } from "@/components/footer";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
-// Cloudflare Pages requires non-static routes to declare edge runtime
-// (next-on-pages does not support the Node serverless runtime). /contact reads
-// searchParams (?category=...) so Next renders it dynamically.
-export const runtime = "edge";
+// Prerendered, like every other public page. Until 2026-12-07 it read
+// searchParams (?category=) on the server, which made it edge SSR — and on the
+// edge runtime Next streams an SSR page's <title> and canonical into <body>,
+// whatever the user agent. Google ignores a canonical there, so all six
+// /contact?category= URLs were "Duplicate without user-selected canonical".
+// The form reads ?category= itself; scripts/check-prerender.mjs gates both.
+export const dynamic = "force-static";
 
 export async function generateMetadata({
   params,
@@ -30,12 +33,10 @@ export async function generateMetadata({
 
 interface ContactPageProps {
   params: Promise<{ locale: Locale }>;
-  searchParams: Promise<{ category?: string }>;
 }
 
-export default async function ContactPage({ params, searchParams }: ContactPageProps) {
+export default async function ContactPage({ params }: ContactPageProps) {
   const { locale } = await params;
-  const { category } = await searchParams;
   const t = await getTranslations({ locale, namespace: "contact" });
   const tSeo = await getTranslations({ locale, namespace: "seo" });
   const tFooter = await getTranslations({ locale, namespace: "footer" });
@@ -60,7 +61,7 @@ export default async function ContactPage({ params, searchParams }: ContactPageP
             <p className="text-[var(--color-text-secondary)] text-sm">{t("intro")}</p>
           </div>
 
-          <ContactForm initialCategory={category} />
+          <ContactForm />
 
           <div className="mt-6 text-xs text-[var(--color-text-muted)] text-center">
             {t("emailFallbackPre")}

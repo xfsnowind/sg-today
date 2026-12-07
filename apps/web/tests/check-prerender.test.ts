@@ -87,7 +87,7 @@ function healthy(): Record<string, string> {
 }
 
 describe("check-prerender", () => {
-  it("covers the pages moved off per-request SSR, in both locales, but not /contact", () => {
+  it("covers the pages moved off per-request SSR, in both locales", () => {
     const routes = listRoutes().map((r) => r.route);
     for (const locale of ["en", "zh"]) {
       for (const p of [
@@ -98,13 +98,14 @@ describe("check-prerender", () => {
         "/faq",
         "/privacy",
         "/feedback",
+        // Prerendered since 2026-12-07: it read ?category= on the server, and
+        // as an edge SSR page its canonical was streamed into <body>.
+        "/contact",
       ]) {
         expect(routes).toContain(`${locale}${p}`);
       }
       expect(routes).toContain(`${locale}/events/today`);
     }
-    // /contact reads ?category= on the server, so it must stay SSR.
-    expect(routes.some((r) => r.endsWith("/contact"))).toBe(false);
   });
 
   it("passes a complete, localised, non-empty build", () => {
@@ -157,6 +158,20 @@ describe("check-prerender", () => {
     const { code, out } = run(files);
     expect(code).toBe(1);
     expect(out).toMatch(/\ben: canonical/);
+  });
+
+  // Next streams an SSR page's metadata after </head> (edge runtime, any UA),
+  // and Google ignores a canonical in <body>: Search Console reported all six
+  // /contact?category= URLs as "Duplicate without user-selected canonical"
+  // while the tag was right there, 20 KB below </head>.
+  it("fails when the canonical is outside <head>", () => {
+    const files = healthy();
+    const html = files["en/about"];
+    const tag = html.match(/<link rel="canonical"[^>]*>/)![0];
+    files["en/about"] = html.replace(tag, "").replace("</body>", `${tag}</body>`);
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toMatch(/en\/about.*canonical.*outside <head>/);
   });
 
   it("fails when a /zh page lacks the zh-Hans-SG lang wrapper", () => {
