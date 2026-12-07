@@ -7,6 +7,7 @@ import { isSuspiciousCategory } from "./category-fix.js";
 import { getCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { recordCategoryCacheHit } from "./deepseek-stats.js";
 import { applyOccurrenceAutoFix } from "./inline-autofix.js";
+import { ENDED_GRACE_DAYS, hasEndedPastGrace } from "./ended-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "./map-with-concurrency.js";
 import { onSaleColumnEnabled } from "./on-sale-column.js";
 import { recordOccurrenceFallback } from "./occurrence-fallback-stats.js";
@@ -218,11 +219,32 @@ export async function upsertEvents(
   // stalled every remaining recurring event in the batch. The throttle in
   // deepseek.ts still spaces request starts process-wide, so this widens
   // in-flight work without bursting past the API's RPM ceiling.
+  //
+  // 🚨 Not for an event that ended more than ENDED_GRACE_DAYS ago: nobody can
+  // see its occurrences. The Past archive (`date=past` in getEvents) lists
+  // non-recurring rows only and never reads event_occurrences. On 2026-12-07
+  // the esplanade backfill of ~840 closed shows sent 17 such rows through this
+  // backstop — 33k of the day's 129k tokens. The backstop writes only
+  // `_pendingOccurrences`, never the parent's dates, so skipping it cannot
+  // freeze a date we parsed wrong (date autofix still runs on every row).
+  // Category is NOT gated the same way — see the enqueue loop below.
+  const nowMs = Date.now();
+  let skippedEnded = 0;
   const backstopTargets = dedupedEvents.filter((ev) => {
     if (!ev.is_recurring) return false;
     if (!ev.raw_date_text) return false;
-    return !(ev as ScraperEvent)._pendingOccurrences?.length;
+    if ((ev as ScraperEvent)._pendingOccurrences?.length) return false;
+    if (hasEndedPastGrace(ev, nowMs)) {
+      skippedEnded++;
+      return false;
+    }
+    return true;
   });
+  if (skippedEnded > 0) {
+    console.log(
+      `[${source}] occurrence backstop skipped for ${skippedEnded} ended event(s) (over ${ENDED_GRACE_DAYS}d past their end; the Past archive shows no occurrences)`,
+    );
+  }
   await mapWithConcurrency(backstopTargets, DEEPSEEK_CONCURRENCY, async (ev) => {
     // STAB-2 (round-7): isolate the backstop. It runs BEFORE the main upsert
     // and issues Supabase reads that THROW on a transport-level failure
@@ -272,6 +294,10 @@ export async function upsertEvents(
   // cached categories directly via UPDATE, skip the buffer, and skip
   // the eventual DeepSeek batch. Cache application is suppressed for
   // rows the admin has manually validated (review_status='confirmed').
+  //
+  // Ended events ARE enqueued, unlike the occurrence backstop above: the Past
+  // archive lists them and filters by category, and the 365-day answer cache
+  // means a re-read of an ended row costs nothing.
   for (const row of upsertedRows ?? []) {
     if (!isSuspiciousCategory(row.category ?? [], row.source)) continue;
     if (row.review_status === "confirmed") continue;

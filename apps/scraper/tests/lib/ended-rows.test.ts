@@ -53,7 +53,12 @@ vi.mock("../../src/lib/supabase.js", () => {
   };
 });
 
-import { loadEndedRowIds, ENDED_GRACE_DAYS, RECHECK_DAYS } from "../../src/lib/ended-rows.js";
+import {
+  loadEndedRowIds,
+  hasEndedPastGrace,
+  ENDED_GRACE_DAYS,
+  RECHECK_DAYS,
+} from "../../src/lib/ended-rows.js";
 
 const NOW = new Date("2026-12-06T03:00:00.000Z");
 const DAY = 86_400_000;
@@ -133,5 +138,66 @@ describe("loadEndedRowIds", () => {
     const ids = await loadEndedRowIds("esplanade");
     expect(ids.size).toBe(0);
     expect(err).toHaveBeenCalled();
+  });
+});
+
+/**
+ * The same "ended" test `loadEndedRowIds` runs in SQL, for an event already in
+ * memory. upsert uses it to keep DeepSeek off events nobody can see: on
+ * 2026-12-07 the first esplanade run after the cap lift sent 21 recurring rows
+ * through the occurrence backstop and 17 had ended (BURP closed in February) —
+ * 33k of the day's 129k tokens, for schedules the Past archive never shows.
+ */
+describe("hasEndedPastGrace", () => {
+  const iso = (offsetDays: number) => new Date(NOW.getTime() + offsetDays * DAY).toISOString();
+
+  it("an event that ended more than ENDED_GRACE_DAYS ago has ended", () => {
+    expect(
+      hasEndedPastGrace({ start_time: iso(-40), end_time: iso(-(ENDED_GRACE_DAYS + 1)) }),
+    ).toBe(true);
+  });
+
+  it("an event inside the grace window has not, so a late schedule change is still caught", () => {
+    expect(
+      hasEndedPastGrace({ start_time: iso(-40), end_time: iso(-(ENDED_GRACE_DAYS - 1)) }),
+    ).toBe(false);
+  });
+
+  it("the boundary is strict, like the query's lt", () => {
+    expect(hasEndedPastGrace({ start_time: iso(-40), end_time: iso(-ENDED_GRACE_DAYS) })).toBe(
+      false,
+    );
+  });
+
+  it("a long run that started long ago but ends in the future has not ended", () => {
+    expect(hasEndedPastGrace({ start_time: iso(-200), end_time: iso(30) })).toBe(false);
+  });
+
+  it("with no end_time, start_time decides (the query's fallback)", () => {
+    expect(hasEndedPastGrace({ start_time: iso(-(ENDED_GRACE_DAYS + 1)) })).toBe(true);
+    expect(hasEndedPastGrace({ start_time: iso(-(ENDED_GRACE_DAYS + 1)), end_time: null })).toBe(
+      true,
+    );
+    expect(hasEndedPastGrace({ start_time: iso(2), end_time: null })).toBe(false);
+  });
+
+  it("reads the offset in the string, not the host zone", () => {
+    // 2026-11-28 23:30 SGT is 15:30Z — 7d11h30m before NOW, so past the grace.
+    expect(hasEndedPastGrace({ start_time: "2026-11-28T23:30:00+08:00" })).toBe(true);
+    // 2026-11-29 20:00 SGT is 12:00Z — 6d15h before NOW, still inside it.
+    expect(hasEndedPastGrace({ start_time: "2026-11-29T20:00:00+08:00" })).toBe(false);
+  });
+
+  it("an unreadable or missing time is not ended: the caller keeps its old behaviour", () => {
+    expect(hasEndedPastGrace({ start_time: "not a date" })).toBe(false);
+    expect(hasEndedPastGrace({ start_time: "" })).toBe(false);
+    expect(hasEndedPastGrace({ start_time: iso(-60), end_time: "garbage" })).toBe(false);
+  });
+
+  it("takes an explicit now", () => {
+    const end = iso(-(ENDED_GRACE_DAYS + 1));
+    expect(
+      hasEndedPastGrace({ start_time: iso(-40), end_time: end }, NOW.getTime() - 5 * DAY),
+    ).toBe(false);
   });
 });

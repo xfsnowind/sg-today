@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { EventInsert, OccurrenceInsert } from "@sg-today/types";
 
 const mockUpsert = vi.fn();
@@ -823,6 +823,37 @@ describe("upsertEvents", () => {
   });
 
   // ---- deepseek_category_cache wiring ----
+  /**
+   * 🔒 Deliberately NOT gated on "ended", unlike the occurrence backstop. The
+   * Past archive (`date=past`) lists ended non-recurring events and filters
+   * them by category, so an ended row left at ['others'] drops out of
+   * "Past · music". And the spend does not recur: the answer cache lives 365
+   * days and is consulted before this enqueue. The 2026-12-07 backfill paid
+   * ~74k tokens once to categorise ~585 closed esplanade shows; a re-read
+   * a month later is a cache hit.
+   */
+  it("still enqueues an ended event for category: the Past archive filters by it", async () => {
+    const ended = {
+      source: "esplanade",
+      source_id: "2026-burp",
+      title: "BURP",
+      description: null,
+      category: ["others"],
+      start_time: "2026-01-30T01:30:00.000Z",
+      end_time: "2026-02-15T10:00:00.000Z",
+    };
+    mockUpsertSelect.mockResolvedValue({
+      data: [{ id: "db-ended", is_free: false, ...ended }],
+      error: null,
+    });
+
+    await upsertEvents([makeEvent(ended)]);
+
+    expect(mockEnqueueSuspicious).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "db-ended", source_id: "2026-burp" }),
+    );
+  });
+
   describe("deepseek_category_cache integration", () => {
     function setupSuspiciousUpsert(reviewStatus: string | null = null): void {
       mockIn.mockResolvedValue({ data: [], error: null });
@@ -922,6 +953,93 @@ describe("upsertEvents", () => {
 
   // ---- PR 6b: applyOccurrenceAutoFix wiring ----
   describe("applyOccurrenceAutoFix wiring (PR 6b)", () => {
+    // makeEvent's 2026-04-13 start must read as UPCOMING here: an event that
+    // ended past the grace window skips the backstop (tests below), so on the
+    // real clock every case in this block would silently test the skip.
+    // Only Date is faked — the backstop's concurrency helper awaits real promises.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-04-10T00:00:00.000Z"));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /**
+     * 🚨 An event that ended more than ENDED_GRACE_DAYS ago gets no occurrence
+     * backstop. It used to get one, like any recurring row: on 2026-12-07 the
+     * first esplanade run after the 200-page cap was lifted backfilled ~840
+     * closed 2026 shows, and 17 of the 21 occurrence calls were for them —
+     * 33,312 of the day's 129,424 tokens (SIPF alone 6,864, truncated even
+     * after escalation), plus 4 of the 6 "needs review" rows. Nobody can see
+     * those occurrence rows: the Past archive (`date=past` in getEvents) runs
+     * Query 1 only, `is_recurring = false`, and skips event_occurrences.
+     */
+    it("skips the backstop for a recurring event that ended more than ENDED_GRACE_DAYS ago", async () => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const events = [
+        makeEvent({
+          source_id: "2026-burp",
+          source: "esplanade",
+          is_recurring: true,
+          raw_date_text: "30 Jan – 15 Feb 2026",
+          start_time: "2026-01-30T01:30:00.000Z",
+          end_time: "2026-02-15T10:00:00.000Z",
+        }),
+      ];
+
+      await upsertEvents(events);
+
+      expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
+      expect(mockUpsert).toHaveBeenCalled(); // the row itself is still written
+      // Not silent: the skip is counted in the scrape log.
+      expect(log.mock.calls.some((c) => /esplanade.*1 ended/.test(String(c[0])))).toBe(true);
+    });
+
+    it("still backstops a recurring event that ended inside the grace window", async () => {
+      const events = [
+        makeEvent({
+          source_id: "2026-just-closed",
+          source: "esplanade",
+          is_recurring: true,
+          raw_date_text: "1 – 5 Apr 2026",
+          start_time: "2026-04-01T11:00:00.000Z",
+          end_time: "2026-04-05T13:00:00.000Z",
+        }),
+      ];
+
+      await upsertEvents(events);
+
+      expect(mockApplyOccurrenceAutoFix).toHaveBeenCalledTimes(1);
+    });
+
+    it("in a mixed batch, backstops only the events that have not ended", async () => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const recurring = { source: "esplanade", is_recurring: true, raw_date_text: "Various dates" };
+      const events = [
+        makeEvent({
+          ...recurring,
+          source_id: "ended",
+          start_time: "2026-01-01T02:00:00.000Z",
+          end_time: "2026-03-01T02:00:00.000Z",
+        }),
+        makeEvent({
+          ...recurring,
+          source_id: "long-run",
+          start_time: "2025-11-01T02:00:00.000Z",
+          end_time: "2027-01-03T10:00:00.000Z",
+        }),
+        makeEvent({ ...recurring, source_id: "upcoming", start_time: "2026-05-01T11:00:00.000Z" }),
+      ];
+
+      await upsertEvents(events);
+
+      const ids = mockApplyOccurrenceAutoFix.mock.calls.map(
+        (c) => (c[0] as { source_id: string }).source_id,
+      );
+      expect(ids.sort()).toEqual(["long-run", "upcoming"]);
+    });
+
     it("calls applyOccurrenceAutoFix for is_recurring=true events without _pendingOccurrences", async () => {
       const events = [
         makeEvent({

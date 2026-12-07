@@ -29,6 +29,7 @@
  * caller's budget-truncation warning is what makes a persistently failing read
  * visible in the digest.
  */
+import { fromISO } from "./sgt-time.js";
 import { supabase } from "./supabase.js";
 
 /** An event this many days past its end is skipped. */
@@ -40,6 +41,25 @@ const DAY_MS = 86_400_000;
 // 1000 matches the default `db-max-rows`; the cap allows 50k rows per source.
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 50;
+
+/**
+ * The test `loadEndedRowIds` runs in SQL, for an event already in memory: it
+ * ended (end_time, or start_time when there is no end) more than
+ * ENDED_GRACE_DAYS before `nowMs`. Strict, like the query's `lt`.
+ *
+ * An unreadable or missing time is NOT ended. Callers use this to skip work,
+ * so "don't know" has to mean "do what you did before".
+ */
+export function hasEndedPastGrace(
+  ev: { start_time?: string | null; end_time?: string | null },
+  nowMs: number = Date.now(),
+): boolean {
+  const last = ev.end_time ?? ev.start_time;
+  if (!last) return false;
+  const dt = fromISO(last);
+  if (!dt.isValid) return false;
+  return dt.toMillis() < nowMs - ENDED_GRACE_DAYS * DAY_MS;
+}
 
 /**
  * Source ids for `source` whose event ended more than ENDED_GRACE_DAYS ago
