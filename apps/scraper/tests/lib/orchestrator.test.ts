@@ -15,6 +15,7 @@ const {
   getStatsMock,
   resetStatsMock,
   getActiveRuleCountMock,
+  trackHistoryMock,
 } = vi.hoisted(() => {
   const callOrder: string[] = [];
   return {
@@ -56,6 +57,22 @@ const {
       callOrder.push("getActiveRuleCount");
       return { total: 42, sources: 7 };
     }),
+    // Echoes the drained warnings back, each tagged, so a test can see the
+    // digest carries trackHealthHistory's output and not the raw drain.
+    trackHistoryMock: vi.fn(
+      async (input: {
+        fetchFailures: object[];
+        structureWarnings: object[];
+        failedSources: string[];
+      }) => {
+        callOrder.push("trackHealthHistory");
+        return {
+          fetchFailures: input.fetchFailures.map((f) => ({ ...f, history: { days: 2 } })),
+          structureWarnings: input.structureWarnings.map((w) => ({ ...w, history: { days: 3 } })),
+          warningHistory: { firstRun: false, cleared: ["x: HTTP 404"] },
+        };
+      },
+    ),
   };
 });
 
@@ -103,6 +120,9 @@ vi.mock("../../src/lib/upcoming-releases-query.js", () => ({
 vi.mock("../../src/lib/active-rules.js", () => ({
   getActiveRuleCount: getActiveRuleCountMock,
 }));
+vi.mock("../../src/lib/health-history.js", () => ({
+  trackHealthHistory: trackHistoryMock,
+}));
 
 // Source modules — the orchestrator imports each `scrapeXxx` function for
 // the runScraper(name, fn) call. We don't actually run them (runScraper
@@ -128,6 +148,11 @@ vi.mock("../../src/sources/heritage.js", () => ({
 }));
 
 import { runScrapers, ALL_SOURCES } from "../../src/lib/orchestrator.js";
+import { recordFetchFailure, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  recordStructureWarning,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 
 /**
  * ES2022-compatible `findLastIndex`. The scraper's tsconfig targets ES2022
@@ -153,6 +178,9 @@ beforeEach(() => {
   getStatsMock.mockClear();
   resetStatsMock.mockClear();
   getActiveRuleCountMock.mockClear();
+  trackHistoryMock.mockClear();
+  resetFetchFailures();
+  resetStructureWarnings();
 });
 
 // 2026-08-15: `runFastScrapers` + `runSlowScrapers` merged into one
@@ -246,6 +274,58 @@ describe("runScrapers", () => {
     // A KNOWN_EMPTY zero is still reported as expected-empty, never as a failure.
     expect(digest.health.expectedEmptySources).toContain("activesg");
     expect(result.failedSources).not.toContain("activesg");
+
+    runScraperMock.mockImplementation(async (name: string) => {
+      callOrder.push(`runScraper:${name}`);
+    });
+  });
+
+  // 2026-12-08: the digest's warning lines carry how long they have run and
+  // what changed since the last run. The history is only as good as its input:
+  // it must see THIS run's drained warnings and failed sources, and the digest
+  // must carry its annotated output.
+  it("passes the drained warnings and failed sources through the warning history", async () => {
+    runScraperMock.mockImplementation(async (name: string) => {
+      callOrder.push(`runScraper:${name}`);
+      if (name === "esplanade") {
+        recordFetchFailure({ source: "esplanade", url: "https://e/a", status: 404 });
+      }
+      if (name === "luma") {
+        recordStructureWarning({
+          source: "luma",
+          selector: "s",
+          detail: "d",
+          truncation: "upstream",
+        });
+      }
+      return name === "meetup"
+        ? { source: name, status: "failed", found: 0 }
+        : { source: name, status: "success", found: 5 };
+    });
+
+    await runScrapers();
+
+    expect(trackHistoryMock).toHaveBeenCalledOnce();
+    const [input] = trackHistoryMock.mock.calls[0];
+    expect(input.failedSources).toEqual(["meetup"]);
+    expect(input.fetchFailures).toMatchObject([{ source: "esplanade", status: 404 }]);
+    expect(input.structureWarnings).toMatchObject([{ source: "luma", truncation: "upstream" }]);
+    // Read and saved before the email goes out, so a failure reaches it.
+    expect(callOrder.indexOf("trackHealthHistory")).toBeLessThan(
+      lastIndexWhere(callOrder, (c) => c.startsWith("sendScrapeDigest")),
+    );
+    const [digest] = sendDigestMock.mock.calls[0] as [
+      {
+        health: {
+          fetchFailures: { history?: unknown }[];
+          structureWarnings: { history?: unknown }[];
+          warningHistory: unknown;
+        };
+      },
+    ];
+    expect(digest.health.fetchFailures[0].history).toEqual({ days: 2 });
+    expect(digest.health.structureWarnings[0].history).toEqual({ days: 3 });
+    expect(digest.health.warningHistory).toEqual({ firstRun: false, cleared: ["x: HTTP 404"] });
 
     runScraperMock.mockImplementation(async (name: string) => {
       callOrder.push(`runScraper:${name}`);

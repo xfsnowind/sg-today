@@ -2,6 +2,8 @@
 // Install: pnpm --filter @sg-today/scraper add resend
 
 import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
+import { MAX_LISTED_URLS } from "./fetch-failure-stats.js";
+import type { SignalHistory, WarningHistory } from "./health-history.js";
 import { fromISO, SGT } from "./sgt-time.js";
 import {
   renderUpcomingReleases,
@@ -136,6 +138,10 @@ export interface ScrapeDigest {
       /** Distinct urls, first few (see `FetchFailure.urls`); `urlCount` = all. */
       urls?: string[];
       urlCount?: number;
+      /** Every url, for the run-to-run diff only (see `FetchFailure.allUrls`). */
+      allUrls?: string[];
+      /** Days running, new since the last run, url changes (`health-history.ts`). */
+      history?: SignalHistory;
     }>;
     /**
      * Parsers whose expected HTML STRUCTURE was missing. A third category: the
@@ -153,7 +159,14 @@ export interface ScrapeDigest {
       count?: number;
       /** See `StructureWarning.truncation`: set = a truncated listing, not a break. */
       truncation?: "upstream" | "budget";
+      /** Days running and new since the last run (`health-history.ts`). */
+      history?: SignalHistory;
     }>;
+    /**
+     * Whether the per-line history above could be read and saved, and which
+     * warnings cleared since the last run. Absent = not tracked (old callers).
+     */
+    warningHistory?: WarningHistory;
   };
 }
 
@@ -685,6 +698,29 @@ function renderFailuresSection(failures: ScrapeDigest["ruleSaveFailures"]): stri
  */
 export const ZERO_STREAK_ALERT_DAYS = 3;
 
+/**
+ * What a warning line says about its own history: NEW, or how many days it has
+ * run and whether its urls changed. Without it an unchanged line and a fresh
+ * break render alike, and on 2026-12-08 the owner asked why the same warnings
+ * kept arriving. Empty when the history is unknown, so an old digest renders
+ * as before.
+ */
+function historyNote(h: SignalHistory | undefined): string {
+  if (!h) return "";
+  if (h.isNew) return " — NEW since the last run";
+  let note =
+    h.days === 1
+      ? " — also in today's earlier run"
+      : ` — ${h.days}${h.atLeast ? "+" : ""} days running`;
+  if (h.newUrlCount != null && h.goneUrlCount != null) {
+    note +=
+      h.newUrlCount === 0 && h.goneUrlCount === 0
+        ? "; same urls as the last run"
+        : `; ${h.newUrlCount} new, ${h.goneUrlCount} gone since the last run`;
+  }
+  return note;
+}
+
 /** Render `source (Nd)` when a streak is known, else the bare source name. */
 function withStreak(source: string, streaks: Record<string, number> | undefined): string {
   const days = streaks?.[source];
@@ -722,18 +758,37 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     expectedEmptySources = [],
     fetchFailures = [],
     structureWarnings = [],
+    warningHistory,
   } = health;
+  const cleared = warningHistory?.cleared ?? [];
   if (
     failedSources.length === 0 &&
     zeroFoundSources.length === 0 &&
     occurrenceFallbackHits === 0 &&
     expectedEmptySources.length === 0 &&
     fetchFailures.length === 0 &&
-    structureWarnings.length === 0
+    structureWarnings.length === 0 &&
+    // A clean run still says what cleared, and a broken history is itself a
+    // failure to report: tomorrow's marks depend on it.
+    cleared.length === 0 &&
+    !warningHistory?.readError &&
+    !warningHistory?.saveError
   ) {
     return null;
   }
   const lines = ["⚠️  Scraper Health ⚠️", "════════════════════"];
+  // Said up front because it changes how every line below reads: without it,
+  // lines with no marks would look like warnings that were all new.
+  if (warningHistory?.readError) {
+    lines.push(
+      `Warning history could not be read (${warningHistory.readError}) — ` +
+        "the lines below carry no days or NEW marks.",
+    );
+  } else if (warningHistory?.firstRun) {
+    lines.push(
+      "Warning history starts with this run — days and NEW marks begin with the next digest.",
+    );
+  }
   if (failedSources.length > 0) {
     lines.push(`FAILED (threw): ${failedSources.join(", ")}`);
   }
@@ -760,7 +815,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
   const truncations = structureWarnings.filter((w) => w.truncation);
   const renderWarning = (w: (typeof structureWarnings)[number]) => {
     const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
-    lines.push(`  - ${w.source}: ${w.detail}${times}`);
+    lines.push(`  - ${w.source}: ${w.detail}${times}${historyNote(w.history)}`);
     lines.push(`      expected: ${w.selector}`);
     // The sample is what makes the fix possible without re-fetching the page.
     if (w.sample) lines.push(`      saw: ${w.sample}`);
@@ -796,8 +851,8 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     }
   }
   if (fetchFailures.length > 0) {
-    // A 404 is upstream data rot (a listing/sitemap pointing at a withdrawn
-    // page) and needs no action from us; a 403/429/5xx or a network error means
+    // A 404 is upstream data rot (a listing/sitemap naming a page that is not
+    // live) and needs no action from us; a 403/429/5xx or a network error means
     // we were refused or could not connect, which does. Splitting them keeps
     // the actionable line short — esplanade's stale sitemap entries would
     // otherwise sit next to heritage's geo-block and read the same.
@@ -806,16 +861,22 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     const render = (f: (typeof fetchFailures)[number]) => {
       const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
       const times = f.count != null && f.count > 1 ? ` ×${f.count}` : "";
-      const head = `  - ${f.source}: ${what}${times}`;
+      const head = `  - ${f.source}: ${what}${times}${historyNote(f.history)}`;
       // One url inline, as before. Several get a line each: the row is keyed
       // without the url, and showing only the first hid two of esplanade's
       // three withdrawn pages on 2026-12-06.
       const urls = f.urls ?? (f.url ? [f.url] : []);
-      if (urls.length <= 1) return `${head}${urls[0] ? ` (${urls[0]})` : ""}`;
-      const more = (f.urlCount ?? urls.length) - urls.length;
+      // New urls first, tagged: what changed since the last run is the part
+      // worth reading. The list stays bounded and the "+N more" stays true.
+      const fresh = f.history?.newUrls ?? [];
+      const isFresh = new Set(fresh);
+      const shown = [...fresh, ...urls.filter((u) => !isFresh.has(u))].slice(0, MAX_LISTED_URLS);
+      const tag = (u: string) => `${u}${isFresh.has(u) ? " [new]" : ""}`;
+      if (shown.length <= 1) return `${head}${shown[0] ? ` (${tag(shown[0])})` : ""}`;
+      const more = (f.urlCount ?? urls.length) - shown.length;
       return [
         head,
-        ...urls.map((u) => `      ${u}`),
+        ...shown.map((u) => `      ${tag(u)}`),
         ...(more > 0 ? [`      … +${more} more`] : []),
       ].join("\n");
     };
@@ -824,11 +885,23 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       for (const f of blocked) lines.push(render(f));
     }
     if (notFound.length > 0) {
+      // "Not live", not "withdrawn": on 2026-12-08 the 12 esplanade 404s were
+      // sitemap entries a week old that 404ed to a browser too, announced but
+      // not yet published (three were already on sale through SISTIC). The
+      // scraper requests them again every run, so a page that goes live is
+      // picked up the same day.
       lines.push(
-        `Dead upstream links (404 — listing points at a withdrawn page, no action needed):`,
+        "Dead upstream links (404 — the listing or sitemap names a page that is not live: " +
+          "withdrawn, or not published yet; re-requested every run, no action needed):",
       );
       for (const f of notFound) lines.push(render(f));
     }
+  }
+  if (cleared.length > 0) {
+    // The other half of NEW: a warning that stopped. Shown once, on the run
+    // after it cleared — e.g. an esplanade page that went live.
+    lines.push("Cleared since the last run (reported then, not now):");
+    for (const c of cleared) lines.push(`  - ${c}`);
   }
   if (expectedEmptySources.length > 0) {
     // Reported, never hidden — see the `expectedEmptySources` doc comment.
@@ -837,6 +910,12 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
   if (occurrenceFallbackHits > 0) {
     lines.push(
       `Occurrence RPC fallback hits: ${occurrenceFallbackHits} — prod DB may be missing the replace_event_occurrences migration (non-atomic writes).`,
+    );
+  }
+  if (warningHistory?.saveError) {
+    lines.push(
+      `Warning history: this run's warnings were not saved (${warningHistory.saveError}) — ` +
+        "the next digest compares with the run before this one.",
     );
   }
   return lines.join("\n");

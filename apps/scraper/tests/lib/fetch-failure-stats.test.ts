@@ -4,6 +4,7 @@ import {
   drainFetchFailures,
   resetFetchFailures,
   MAX_LISTED_URLS,
+  MAX_TRACKED_URLS,
 } from "../../src/lib/fetch-failure-stats.js";
 
 describe("fetch-failure-stats", () => {
@@ -80,6 +81,28 @@ describe("fetch-failure-stats", () => {
     expect(f.urls).toHaveLength(MAX_LISTED_URLS);
     expect(f.urls![0]).toBe("https://h/p0");
     expect(f.urlCount).toBe(17);
+  });
+
+  // The digest diffs a row's urls against the previous run ("2 new, 1 gone"),
+  // which needs every url, not the listed few: esplanade's 12 404s were shown
+  // as 5, and a diff of the shown 5 would invent changes.
+  it("keeps every url, up to MAX_TRACKED_URLS, in allUrls for the run-to-run diff", () => {
+    for (let i = 0; i < 17; i++) {
+      recordFetchFailure({ source: "heritage-fest", url: `https://h/p${i}`, status: 403 });
+    }
+    const [f] = drainFetchFailures();
+    expect(f.urls).toHaveLength(MAX_LISTED_URLS);
+    expect(f.allUrls).toHaveLength(17);
+    expect(f.allUrls![16]).toBe("https://h/p16");
+  });
+
+  it("bounds allUrls at MAX_TRACKED_URLS, so a whole-site block cannot bloat the row", () => {
+    for (let i = 0; i < MAX_TRACKED_URLS + 10; i++) {
+      recordFetchFailure({ source: "esplanade", url: `https://e/p${i}`, status: 403 });
+    }
+    const [f] = drainFetchFailures();
+    expect(f.allUrls).toHaveLength(MAX_TRACKED_URLS);
+    expect(f.urlCount).toBe(MAX_TRACKED_URLS + 10);
   });
 
   it("does not carry one scrape's urls into the next", () => {

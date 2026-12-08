@@ -70,6 +70,7 @@ import { getActiveRuleCount } from "./active-rules.js";
 import { getZeroStreaks, KNOWN_EMPTY_SOURCES } from "./zero-streaks.js";
 import { drainFetchFailures } from "./fetch-failure-stats.js";
 import { drainStructureWarnings } from "./structure-warnings.js";
+import { trackHealthHistory } from "./health-history.js";
 import {
   getOccurrenceFallbackHits,
   resetOccurrenceFallbackHits,
@@ -129,6 +130,11 @@ function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
  * (reported separately, never dropped), and each real candidate is annotated
  * with its consecutive dry-day streak — without which a 60-day outage renders
  * exactly like a first-day blip. See `zero-streaks.ts` for the full rationale.
+ *
+ * Fetch failures and structure warnings get the same treatment from
+ * `health-history.ts`: days running, new since the last run, url changes, and
+ * what cleared. It reads the stored runs and saves this one before the email
+ * goes out, so a broken history is reported in the same digest.
  */
 async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest["health"]> {
   const zeroAll = summaries
@@ -143,13 +149,20 @@ async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest
   for (const s of zeroFoundSources) {
     if (allStreaks[s] != null) zeroStreaks[s] = allStreaks[s];
   }
+  const failedSources = summaries.filter((s) => s.status === "failed").map((s) => s.source);
+  const { fetchFailures, structureWarnings, warningHistory } = await trackHealthHistory({
+    fetchFailures: drainFetchFailures(),
+    structureWarnings: drainStructureWarnings(),
+    failedSources,
+  });
   return {
-    failedSources: summaries.filter((s) => s.status === "failed").map((s) => s.source),
+    failedSources,
     zeroFoundSources,
     expectedEmptySources,
     zeroStreaks,
-    fetchFailures: drainFetchFailures(),
-    structureWarnings: drainStructureWarnings(),
+    fetchFailures,
+    structureWarnings,
+    warningHistory,
     occurrenceFallbackHits: getOccurrenceFallbackHits(),
   };
 }

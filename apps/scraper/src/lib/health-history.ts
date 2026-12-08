@@ -1,0 +1,314 @@
+/**
+ * Run-to-run memory for the digest's warning lines: how many days each one has
+ * been reported, whether it is new since the last run, which of its urls
+ * changed, and which warnings cleared.
+ *
+ * WHY: the digest reports each run's state, and on its own it cannot say what
+ * changed. On 2026-12-08 the owner asked why the same esplanade 404s and luma
+ * truncations arrived every morning. They recur because the conditions recur:
+ * the sitemap still lists the pages, and luma's ceiling is permanent. But
+ * "day 3, same 12 urls" and "a new 404 today" rendered alike, so the only way to
+ * spot a change was to compare emails by memory. `zero-streaks.ts` solved the
+ * same problem for dry sources (day 1 and day 60 read the same); this does it
+ * for fetch failures and structure warnings, which `scraper_runs` does not
+ * record, so each run's signals are stored in `scrape_health_snapshots`.
+ *
+ * Nothing here filters a warning. Every line still renders; this only adds
+ * what the line could not say about itself.
+ *
+ * Best-effort, like every digest input: a broken read or write is reported in
+ * the digest (`WarningHistory.readError` / `saveError`) and never throws, so the
+ * email still goes out.
+ */
+import { DateTime } from "luxon";
+import { MAX_LISTED_URLS, type FetchFailure } from "./fetch-failure-stats.js";
+import { SGT } from "./sgt-time.js";
+import type { StructureWarning } from "./structure-warnings.js";
+
+/** How far back to read. A longer streak renders as `N+ days`. */
+export const HISTORY_SCAN_DAYS = 90;
+
+const TABLE = "scrape_health_snapshots";
+
+/** One warning as stored: enough to recognise it tomorrow and name it if it clears. */
+export interface HealthSignal {
+  /** Identity across runs. Digits are folded out, see `fold`. */
+  key: string;
+  /** How the digest names it, e.g. `esplanade: HTTP 404`. */
+  label: string;
+  source: string;
+  /** Fetch failures only: every distinct url (see `FetchFailure.allUrls`). */
+  urls?: string[];
+}
+
+export interface HealthSnapshot {
+  createdAt: string;
+  signals: HealthSignal[];
+}
+
+/** What the digest prints after a warning line. */
+export interface SignalHistory {
+  /** Consecutive Singapore days, today included, on which a run reported it. */
+  days: number;
+  /** The streak reaches back past the oldest stored run, so it may be longer. */
+  atLeast: boolean;
+  /** The previous run did not report it. */
+  isNew: boolean;
+  /** Urls the previous run did not have, at most `MAX_LISTED_URLS`. */
+  newUrls?: string[];
+  newUrlCount?: number;
+  /** Urls the previous run had and this one does not. */
+  goneUrlCount?: number;
+}
+
+/** The digest-level part: is there a history at all, and what cleared. */
+export interface WarningHistory {
+  /** Nothing stored yet: no line carries days until the next run. */
+  firstRun: boolean;
+  readError?: string;
+  saveError?: string;
+  /** Labels the previous run reported and this run did not. */
+  cleared: string[];
+}
+
+/**
+ * Digits out, so a moving count stays one signal: sportshub's "detail-page cap
+ * reached (37)" says 41 the next day, and keyed on the raw text a month-old
+ * warning would read NEW every morning.
+ */
+function fold(text: string): string {
+  return text.replace(/\d+/g, "#");
+}
+
+export function fetchFailureSignal(
+  f: Pick<FetchFailure, "source" | "status" | "error" | "url" | "urls" | "allUrls">,
+): HealthSignal {
+  const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
+  const urls = f.allUrls ?? f.urls ?? (f.url ? [f.url] : undefined);
+  return {
+    key: `fetch|${f.source}|${f.status ?? ""}|${fold(f.error ?? "")}`,
+    label: `${f.source}: ${what}`,
+    source: f.source,
+    ...(urls ? { urls } : {}),
+  };
+}
+
+export function structureWarningSignal(
+  w: Pick<StructureWarning, "source" | "selector" | "detail" | "truncation">,
+): HealthSignal {
+  return {
+    key: `structure|${w.source}|${w.truncation ?? "break"}|${fold(w.selector)}|${fold(w.detail)}`,
+    label: `${w.source}: ${w.detail}`,
+    source: w.source,
+  };
+}
+
+function sgtDay(iso: string): string {
+  return DateTime.fromISO(iso, { zone: "utc" }).setZone(SGT).toISODate()!;
+}
+
+/** Stored runs before `now`, newest first. */
+function previousRuns(snapshots: HealthSnapshot[], now: string): HealthSnapshot[] {
+  const cutoff = Date.parse(now);
+  return snapshots
+    .filter((s) => Date.parse(s.createdAt) < cutoff)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+/**
+ * Each current signal's history against the stored runs before `now`.
+ *
+ * Days are counted like `zero-streaks.ts`: Singapore calendar days walking back
+ * from today; a day with no stored run is skipped (the cron may not have
+ * fired — 2026-12-08 had none), a day whose runs lack the signal ends the
+ * streak, and several runs on one day count once. "New" compares with the
+ * latest stored run, so a same-day re-run is not new.
+ *
+ * Empty when there is no earlier run: with nothing to compare, "new" would be
+ * a guess, and the digest says the history starts instead.
+ */
+export function computeSignalHistory(
+  signals: HealthSignal[],
+  snapshots: HealthSnapshot[],
+  now: string,
+): Map<string, SignalHistory> {
+  const out = new Map<string, SignalHistory>();
+  const runs = previousRuns(snapshots, now);
+  if (runs.length === 0) return out;
+
+  const keysByDay = new Map<string, Set<string>>();
+  for (const run of runs) {
+    const day = sgtDay(run.createdAt);
+    const keys = keysByDay.get(day) ?? new Set<string>();
+    for (const s of run.signals) keys.add(s.key);
+    keysByDay.set(day, keys);
+  }
+  const today = sgtDay(now);
+  const oldestDay = sgtDay(runs[runs.length - 1].createdAt);
+  const latest = runs[0];
+
+  for (const signal of signals) {
+    let days = 1;
+    let broken = false;
+    let cursor = DateTime.fromISO(today, { zone: SGT });
+    for (let i = 1; i < HISTORY_SCAN_DAYS; i++) {
+      cursor = cursor.minus({ days: 1 });
+      const day = cursor.toISODate()!;
+      if (day < oldestDay) break;
+      const keys = keysByDay.get(day);
+      if (!keys) continue;
+      if (!keys.has(signal.key)) {
+        broken = true;
+        break;
+      }
+      days++;
+    }
+
+    const before = latest.signals.find((s) => s.key === signal.key);
+    const history: SignalHistory = { days, atLeast: !broken, isNew: !before };
+    if (before && signal.urls) {
+      const had = new Set(before.urls ?? []);
+      const has = new Set(signal.urls);
+      const added = signal.urls.filter((u) => !had.has(u));
+      history.newUrls = added.slice(0, MAX_LISTED_URLS);
+      history.newUrlCount = added.length;
+      history.goneUrlCount = [...had].filter((u) => !has.has(u)).length;
+    }
+    out.set(signal.key, history);
+  }
+  return out;
+}
+
+/**
+ * Labels the latest stored run reported and this run did not, leaving out
+ * sources that failed this run: a source that threw reported nothing, so its
+ * warnings did not clear, and its FAILED line already speaks for it.
+ */
+export function clearedSignals(
+  signals: HealthSignal[],
+  snapshots: HealthSnapshot[],
+  failedSources: string[],
+): string[] {
+  if (snapshots.length === 0) return [];
+  const latest = snapshots.reduce((a, b) =>
+    Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a,
+  );
+  const current = new Set(signals.map((s) => s.key));
+  const failed = new Set(failedSources);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of latest.signals) {
+    if (current.has(s.key) || failed.has(s.source) || seen.has(s.key)) continue;
+    seen.add(s.key);
+    out.push(s.label);
+  }
+  return out;
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** The stored runs of the last `HISTORY_SCAN_DAYS`, or why they could not be read. */
+export async function loadHealthHistory(
+  now: string,
+): Promise<{ snapshots: HealthSnapshot[] } | { error: string }> {
+  try {
+    // Lazy: `supabase.ts` throws at import without service-role env, which
+    // would make the pure functions above untestable (as in zero-streaks.ts).
+    const { supabase } = await import("./supabase.js");
+    const since = new Date(Date.parse(now) - HISTORY_SCAN_DAYS * 86_400_000).toISOString();
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select("created_at,signals")
+      .gte("created_at", since);
+    if (error || !data) return { error: error?.message ?? "no data" };
+    const snapshots = (data as Array<{ created_at: string; signals: unknown }>)
+      .filter((row) => Array.isArray(row.signals))
+      .map((row) => ({ createdAt: row.created_at, signals: row.signals as HealthSignal[] }));
+    return { snapshots };
+  } catch (err) {
+    return { error: errorText(err) };
+  }
+}
+
+/** Store this run's signals. Returns the error message, or null when saved. */
+export async function saveHealthSnapshot(
+  signals: HealthSignal[],
+  now: string,
+): Promise<string | null> {
+  try {
+    const { supabase } = await import("./supabase.js");
+    // created_at written explicitly, as on every cache upsert here: the
+    // history is keyed on it, and the caller's clock is the one the digest uses.
+    const { error } = await supabase.from(TABLE).insert({ created_at: now, signals });
+    return error ? error.message : null;
+  } catch (err) {
+    return errorText(err);
+  }
+}
+
+type WithHistory<T> = T & { history?: SignalHistory };
+
+export interface TrackInput<F extends FetchFailure, W extends StructureWarning> {
+  fetchFailures: F[];
+  structureWarnings: W[];
+  failedSources: string[];
+  now?: string;
+}
+
+export interface TrackDeps {
+  load: typeof loadHealthHistory;
+  save: typeof saveHealthSnapshot;
+}
+
+/**
+ * Read the stored runs, annotate this run's warnings, then store this run.
+ * Read first, or this run would compare with itself. Never throws.
+ */
+export async function trackHealthHistory<F extends FetchFailure, W extends StructureWarning>(
+  input: TrackInput<F, W>,
+  deps: TrackDeps = { load: loadHealthHistory, save: saveHealthSnapshot },
+): Promise<{
+  fetchFailures: WithHistory<F>[];
+  structureWarnings: WithHistory<W>[];
+  warningHistory: WarningHistory;
+}> {
+  const now = input.now ?? new Date().toISOString();
+  const fetchSignals = input.fetchFailures.map(fetchFailureSignal);
+  const structureSignals = input.structureWarnings.map(structureWarningSignal);
+  const signals = [...fetchSignals, ...structureSignals];
+
+  const warningHistory: WarningHistory = { firstRun: false, cleared: [] };
+  let history = new Map<string, SignalHistory>();
+  try {
+    const loaded = await deps.load(now);
+    if ("error" in loaded) {
+      warningHistory.readError = loaded.error;
+    } else {
+      const runs = previousRuns(loaded.snapshots, now);
+      warningHistory.firstRun = runs.length === 0;
+      history = computeSignalHistory(signals, runs, now);
+      warningHistory.cleared = clearedSignals(signals, runs, input.failedSources);
+    }
+  } catch (err) {
+    warningHistory.readError = errorText(err);
+  }
+
+  try {
+    const saveError = await deps.save(signals, now);
+    if (saveError) warningHistory.saveError = saveError;
+  } catch (err) {
+    warningHistory.saveError = errorText(err);
+  }
+
+  const annotate = <T extends object>(item: T, signal: HealthSignal): WithHistory<T> => {
+    const h = history.get(signal.key);
+    return h ? { ...item, history: h } : ({ ...item } as WithHistory<T>);
+  };
+  return {
+    fetchFailures: input.fetchFailures.map((f, i) => annotate(f, fetchSignals[i])),
+    structureWarnings: input.structureWarnings.map((w, i) => annotate(w, structureSignals[i])),
+    warningHistory,
+  };
+}

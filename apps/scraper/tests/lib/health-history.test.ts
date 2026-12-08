@@ -1,0 +1,411 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const mockFrom = vi.fn();
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: (...args: unknown[]) => mockFrom(...args),
+  },
+}));
+
+import {
+  clearedSignals,
+  computeSignalHistory,
+  fetchFailureSignal,
+  HISTORY_SCAN_DAYS,
+  loadHealthHistory,
+  saveHealthSnapshot,
+  structureWarningSignal,
+  trackHealthHistory,
+  type HealthSignal,
+  type HealthSnapshot,
+} from "../../src/lib/health-history.js";
+import { MAX_LISTED_URLS } from "../../src/lib/fetch-failure-stats.js";
+
+/** 03:05 SGT on 2026-12-08 — the daily run's wall clock. */
+const NOW = "2026-12-07T19:05:00.000Z";
+
+const ESPLANADE_404 = {
+  source: "esplanade",
+  status: 404,
+  count: 3,
+  url: "https://e/a",
+  urls: ["https://e/a", "https://e/b", "https://e/c"],
+  allUrls: ["https://e/a", "https://e/b", "https://e/c"],
+  urlCount: 3,
+};
+
+const LUMA_TECH = {
+  source: "luma",
+  selector: "__NEXT_DATA__ pageProps.initialEvents",
+  detail: "listing truncated: tech category page holds only its first 25 events",
+  url: "https://luma.com/discover/singapore/tech",
+  truncation: "upstream" as const,
+};
+
+function snap(createdAt: string, signals: HealthSignal[]): HealthSnapshot {
+  return { createdAt, signals };
+}
+
+/** A daily run at 03:05 SGT, `daysAgo` days before NOW. */
+function runDaysAgo(daysAgo: number, signals: HealthSignal[]): HealthSnapshot {
+  const t = new Date(Date.parse(NOW) - daysAgo * 86_400_000).toISOString();
+  return snap(t, signals);
+}
+
+describe("signal identity", () => {
+  it("keys a fetch failure by source, status and error, and labels it like the digest", () => {
+    const s = fetchFailureSignal(ESPLANADE_404);
+    expect(s.source).toBe("esplanade");
+    expect(s.label).toBe("esplanade: HTTP 404");
+    expect(s.urls).toEqual(["https://e/a", "https://e/b", "https://e/c"]);
+    expect(fetchFailureSignal({ source: "esplanade", status: 403 }).key).not.toBe(s.key);
+  });
+
+  it("labels a network failure by its error", () => {
+    const s = fetchFailureSignal({ source: "nlb", error: "timeout" });
+    expect(s.label).toBe("nlb: timeout");
+  });
+
+  it("falls back to the listed urls when allUrls is absent", () => {
+    const s = fetchFailureSignal({ source: "x", status: 404, urls: ["u1", "u2"] });
+    expect(s.urls).toEqual(["u1", "u2"]);
+    expect(fetchFailureSignal({ source: "x", status: 404, url: "u0" }).urls).toEqual(["u0"]);
+  });
+
+  // sportshub's "detail-page cap reached (37)" names a count that moves every
+  // day; keyed on the raw text, a 30-day warning would read NEW every morning.
+  it("folds digits out of the key so a moving count stays one signal", () => {
+    const a = structureWarningSignal({
+      source: "sportshub",
+      selector: "MAX_DETAIL_FETCHES",
+      detail: "detail-page cap reached (37); on-sale extraction is truncated",
+      truncation: "budget",
+    });
+    const b = structureWarningSignal({
+      source: "sportshub",
+      selector: "MAX_DETAIL_FETCHES",
+      detail: "detail-page cap reached (41); on-sale extraction is truncated",
+      truncation: "budget",
+    });
+    expect(a.key).toBe(b.key);
+    expect(a.label).toBe(
+      "sportshub: detail-page cap reached (37); on-sale extraction is truncated",
+    );
+  });
+
+  it("keeps a truncation apart from a parser break with the same text", () => {
+    const { truncation: _t, ...asBreak } = LUMA_TECH;
+    expect(structureWarningSignal(LUMA_TECH).key).not.toBe(structureWarningSignal(asBreak).key);
+  });
+
+  it("keeps luma's category pages apart: the slug is in the detail", () => {
+    const ai = { ...LUMA_TECH, detail: LUMA_TECH.detail.replace("tech", "ai") };
+    expect(structureWarningSignal(LUMA_TECH).key).not.toBe(structureWarningSignal(ai).key);
+  });
+
+  it("never shares a key between a fetch failure and a structure warning", () => {
+    const f = fetchFailureSignal({ source: "luma", error: "x" });
+    const w = structureWarningSignal({ source: "luma", selector: "x", detail: "x" });
+    expect(f.key).not.toBe(w.key);
+  });
+});
+
+describe("computeSignalHistory", () => {
+  const today = fetchFailureSignal(ESPLANADE_404);
+
+  it("counts consecutive SGT days the signal was reported, today included", () => {
+    const history = computeSignalHistory(
+      [today],
+      [runDaysAgo(3, []), runDaysAgo(2, [today]), runDaysAgo(1, [today])],
+      NOW,
+    );
+    expect(history.get(today.key)).toMatchObject({ days: 3, atLeast: false, isNew: false });
+  });
+
+  it("marks a signal the previous run did not report as new", () => {
+    const history = computeSignalHistory([today], [runDaysAgo(1, [])], NOW);
+    expect(history.get(today.key)).toMatchObject({ days: 1, isNew: true });
+  });
+
+  // Same rule as zero-streaks: a day the cron never fired (2026-12-08 itself)
+  // is not evidence the warning cleared, so it neither counts nor breaks.
+  it("skips a day with no run rather than breaking the streak", () => {
+    const history = computeSignalHistory([today], [runDaysAgo(3, []), runDaysAgo(2, [today])], NOW);
+    expect(history.get(today.key)).toMatchObject({ days: 2, atLeast: false, isNew: false });
+  });
+
+  it("says 'at least' when the streak runs back past the oldest stored run", () => {
+    const history = computeSignalHistory(
+      [today],
+      [runDaysAgo(2, [today]), runDaysAgo(1, [today])],
+      NOW,
+    );
+    expect(history.get(today.key)).toMatchObject({ days: 3, atLeast: true });
+  });
+
+  it("counts a day once however many runs it had", () => {
+    const history = computeSignalHistory(
+      [today],
+      [
+        runDaysAgo(2, []),
+        runDaysAgo(1, [today]),
+        snap("2026-12-07T01:00:00.000Z", [today]), // 2026-12-07 09:00 SGT, a re-run
+      ],
+      NOW,
+    );
+    expect(history.get(today.key)).toMatchObject({ days: 2, atLeast: false });
+  });
+
+  it("compares with the latest run, so a re-run today is not 'new'", () => {
+    const earlierToday = snap("2026-12-07T17:30:00.000Z", [today]); // 01:30 SGT 12-08
+    const history = computeSignalHistory([today], [runDaysAgo(1, []), earlierToday], NOW);
+    expect(history.get(today.key)).toMatchObject({ days: 1, isNew: false, atLeast: false });
+  });
+
+  it("reads days on the Singapore calendar, not UTC", () => {
+    // 15:30Z on 12-07 is 23:30 SGT on 12-07: YESTERDAY in Singapore, though
+    // the same UTC day as NOW. Read in UTC it would fold into today and the
+    // streak would read 1.
+    const lateYesterday = snap("2026-12-07T15:30:00.000Z", [today]);
+    const history = computeSignalHistory([today], [runDaysAgo(2, []), lateYesterday], NOW);
+    expect(history.get(today.key)?.days).toBe(2);
+  });
+
+  it("reports which urls are new and how many went away since the previous run", () => {
+    const prev = { ...today, urls: ["https://e/a", "https://e/x", "https://e/y"] };
+    const now = { ...today, urls: ["https://e/a", "https://e/b", "https://e/c"] };
+    const history = computeSignalHistory([now], [runDaysAgo(1, [prev])], NOW);
+    expect(history.get(today.key)).toMatchObject({
+      newUrls: ["https://e/b", "https://e/c"],
+      newUrlCount: 2,
+      goneUrlCount: 2,
+    });
+  });
+
+  it("reports an unchanged url set as zero new and zero gone", () => {
+    const history = computeSignalHistory([today], [runDaysAgo(1, [today])], NOW);
+    expect(history.get(today.key)).toMatchObject({ newUrls: [], newUrlCount: 0, goneUrlCount: 0 });
+  });
+
+  it("lists at most MAX_LISTED_URLS new urls but counts them all", () => {
+    const many = { ...today, urls: Array.from({ length: 9 }, (_, i) => `https://e/n${i}`) };
+    const history = computeSignalHistory([many], [runDaysAgo(1, [today])], NOW);
+    expect(history.get(today.key)?.newUrls).toHaveLength(MAX_LISTED_URLS);
+    expect(history.get(today.key)?.newUrlCount).toBe(9);
+  });
+
+  it("carries no url diff for a signal without urls", () => {
+    const w = structureWarningSignal(LUMA_TECH);
+    const history = computeSignalHistory([w], [runDaysAgo(1, [w])], NOW);
+    expect(history.get(w.key)?.newUrlCount).toBeUndefined();
+    expect(history.get(w.key)?.goneUrlCount).toBeUndefined();
+  });
+
+  it("returns nothing when there is no earlier run to compare with", () => {
+    expect(computeSignalHistory([today], [], NOW).size).toBe(0);
+  });
+
+  it("ignores stored runs from after `now` (clock skew, a test fixture)", () => {
+    const future = snap("2026-12-09T19:05:00.000Z", []);
+    const history = computeSignalHistory([today], [runDaysAgo(1, [today]), future], NOW);
+    expect(history.get(today.key)?.isNew).toBe(false);
+  });
+});
+
+describe("clearedSignals", () => {
+  const esp = fetchFailureSignal(ESPLANADE_404);
+  const luma = structureWarningSignal(LUMA_TECH);
+
+  it("names what the previous run reported and this run did not", () => {
+    expect(clearedSignals([luma], [runDaysAgo(1, [esp, luma])], [])).toEqual([
+      "esplanade: HTTP 404",
+    ]);
+  });
+
+  it("names nothing when the previous run reported the same signals", () => {
+    expect(clearedSignals([esp, luma], [runDaysAgo(1, [esp, luma])], [])).toEqual([]);
+  });
+
+  // A source that threw reported nothing, so its warnings did not clear: the
+  // FAILED line already speaks for it.
+  it("does not call a failed source's signals cleared", () => {
+    expect(clearedSignals([luma], [runDaysAgo(1, [esp, luma])], ["esplanade"])).toEqual([]);
+  });
+
+  // Two warnings whose text differs only in its digits fold to one key.
+  it("names a folded signal once", () => {
+    const a = structureWarningSignal({ source: "s", selector: "x", detail: "cap (37)" });
+    const b = structureWarningSignal({ source: "s", selector: "x", detail: "cap (41)" });
+    expect(clearedSignals([], [runDaysAgo(1, [a, b])], [])).toEqual(["s: cap (37)"]);
+  });
+
+  it("names nothing without a previous run", () => {
+    expect(clearedSignals([], [], [])).toEqual([]);
+  });
+});
+
+describe("trackHealthHistory", () => {
+  it("annotates each warning, saves this run, and reads before it saves", async () => {
+    const order: string[] = [];
+    const esp = fetchFailureSignal(ESPLANADE_404);
+    const load = vi.fn(async () => {
+      order.push("load");
+      return { snapshots: [runDaysAgo(1, [esp])] };
+    });
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => {
+      order.push("save");
+      return null;
+    });
+    const out = await trackHealthHistory(
+      {
+        fetchFailures: [ESPLANADE_404],
+        structureWarnings: [LUMA_TECH],
+        failedSources: [],
+        now: NOW,
+      },
+      { load, save },
+    );
+    expect(order).toEqual(["load", "save"]);
+    expect(out.fetchFailures[0].history).toMatchObject({ days: 2, isNew: false });
+    expect(out.structureWarnings[0].history).toMatchObject({ days: 1, isNew: true });
+    expect(out.warningHistory).toEqual({ firstRun: false, cleared: [] });
+    const [savedSignals, savedAt] = save.mock.calls[0];
+    expect(savedAt).toBe(NOW);
+    expect(savedSignals.map((s) => s.label)).toEqual([
+      "esplanade: HTTP 404",
+      `luma: ${LUMA_TECH.detail}`,
+    ]);
+    // The diff needs the whole set, not the listed few.
+    expect(savedSignals[0].urls).toEqual(ESPLANADE_404.allUrls);
+  });
+
+  it("says the history starts with this run when nothing is stored yet", async () => {
+    const out = await trackHealthHistory(
+      { fetchFailures: [ESPLANADE_404], structureWarnings: [], failedSources: [], now: NOW },
+      { load: async () => ({ snapshots: [] }), save: async () => null },
+    );
+    expect(out.warningHistory.firstRun).toBe(true);
+    expect(out.fetchFailures[0].history).toBeUndefined();
+  });
+
+  it("reports a failed read and still saves this run", async () => {
+    const save = vi.fn(async () => null);
+    const out = await trackHealthHistory(
+      { fetchFailures: [ESPLANADE_404], structureWarnings: [], failedSources: [], now: NOW },
+      { load: async () => ({ error: 'relation "scrape_health_snapshots" does not exist' }), save },
+    );
+    expect(out.warningHistory.readError).toContain("scrape_health_snapshots");
+    expect(out.warningHistory.firstRun).toBe(false);
+    expect(out.fetchFailures[0].history).toBeUndefined();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("reports a failed save", async () => {
+    const out = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [], failedSources: [], now: NOW },
+      { load: async () => ({ snapshots: [] }), save: async () => "permission denied" },
+    );
+    expect(out.warningHistory.saveError).toBe("permission denied");
+  });
+
+  it("never throws: a digest must not fail to send because history broke", async () => {
+    const out = await trackHealthHistory(
+      { fetchFailures: [ESPLANADE_404], structureWarnings: [], failedSources: [], now: NOW },
+      {
+        load: async () => {
+          throw new Error("boom");
+        },
+        save: async () => {
+          throw new Error("bang");
+        },
+      },
+    );
+    expect(out.warningHistory.readError).toContain("boom");
+    expect(out.warningHistory.saveError).toContain("bang");
+    expect(out.fetchFailures).toHaveLength(1);
+  });
+
+  it("names cleared signals, leaving out sources that failed this run", async () => {
+    const esp = fetchFailureSignal(ESPLANADE_404);
+    const nlb = fetchFailureSignal({ source: "nlb", error: "timeout" });
+    const out = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [], failedSources: ["nlb"], now: NOW },
+      { load: async () => ({ snapshots: [runDaysAgo(1, [esp, nlb])] }), save: async () => null },
+    );
+    expect(out.warningHistory.cleared).toEqual(["esplanade: HTTP 404"]);
+  });
+
+  it("does not mutate the drained warnings", async () => {
+    const f = { ...ESPLANADE_404 };
+    await trackHealthHistory(
+      { fetchFailures: [f], structureWarnings: [], failedSources: [], now: NOW },
+      { load: async () => ({ snapshots: [runDaysAgo(1, [])] }), save: async () => null },
+    );
+    expect(f).not.toHaveProperty("history");
+  });
+});
+
+describe("loadHealthHistory / saveHealthSnapshot", () => {
+  beforeEach(() => mockFrom.mockReset());
+
+  it("reads the last HISTORY_SCAN_DAYS of snapshots", async () => {
+    const gte = vi.fn().mockResolvedValue({
+      data: [
+        { created_at: "2026-12-06T19:05:00Z", signals: [{ key: "k", label: "l", source: "s" }] },
+      ],
+      error: null,
+    });
+    mockFrom.mockReturnValue({ select: vi.fn().mockReturnValue({ gte }) });
+    const out = await loadHealthHistory(NOW);
+    expect(mockFrom).toHaveBeenCalledWith("scrape_health_snapshots");
+    const since = Date.parse(gte.mock.calls[0][1] as string);
+    expect(Date.parse(NOW) - since).toBe(HISTORY_SCAN_DAYS * 86_400_000);
+    expect(out).toEqual({
+      snapshots: [
+        { createdAt: "2026-12-06T19:05:00Z", signals: [{ key: "k", label: "l", source: "s" }] },
+      ],
+    });
+  });
+
+  it("returns the error, not an empty history, when the read fails", async () => {
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        gte: vi.fn().mockResolvedValue({ data: null, error: { message: "relation missing" } }),
+      }),
+    });
+    expect(await loadHealthHistory(NOW)).toEqual({ error: "relation missing" });
+  });
+
+  it("drops a stored row whose signals are not a list, rather than crashing on it", async () => {
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        gte: vi.fn().mockResolvedValue({
+          data: [
+            { created_at: "2026-12-06T19:05:00Z", signals: "garbage" },
+            { created_at: "2026-12-05T19:05:00Z", signals: [] },
+          ],
+          error: null,
+        }),
+      }),
+    });
+    expect(await loadHealthHistory(NOW)).toEqual({
+      snapshots: [{ createdAt: "2026-12-05T19:05:00Z", signals: [] }],
+    });
+  });
+
+  it("writes created_at explicitly with the signals", async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ insert });
+    const signals = [{ key: "k", label: "l", source: "s" }];
+    expect(await saveHealthSnapshot(signals, NOW)).toBeNull();
+    expect(mockFrom).toHaveBeenCalledWith("scrape_health_snapshots");
+    expect(insert).toHaveBeenCalledWith({ created_at: NOW, signals });
+  });
+
+  it("returns the error message when the write fails", async () => {
+    mockFrom.mockReturnValue({
+      insert: vi.fn().mockResolvedValue({ error: { message: "permission denied" } }),
+    });
+    expect(await saveHealthSnapshot([], NOW)).toBe("permission denied");
+  });
+});

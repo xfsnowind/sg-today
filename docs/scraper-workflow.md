@@ -1371,6 +1371,15 @@ Resend HTTPS POST.
   + per-source price.
 - Active rules in DB: N across M sources (observability baseline).
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
+- ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
+  parser breaks, listing truncations, refused fetches, 404s, expected
+  empties. Since 2026-12-08 every warning line also carries its
+  history (`lib/health-history.ts`, stored in
+  `scrape_health_snapshots`): `NEW since the last run` or `N days
+  running`, the url changes of a fetch failure (new urls listed
+  first, tagged `[new]`), and a "Cleared since the last run" block.
+  Nothing is filtered; a history that cannot be read or saved is said
+  in the digest. See `docs/data-pipeline.md` §2.
 - `hasContent` gate skips silent runs so empty inboxes don't get
   spam.
 

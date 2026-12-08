@@ -1217,6 +1217,14 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
   price。
 - DB 中活跃规则数：N 条覆盖 M 个源（可观测性基线）。
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
+- ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
+  结构变化、列表截断、被拒绝的抓取、404、预期为空的源。自 2026-12-08
+  起，每条告警还带上它的历史（`lib/health-history.ts`，存在
+  `scrape_health_snapshots` 表里）：`NEW since the last run` 或
+  `N days running`；抓取失败会标出 URL 的增减（新增的排在前面，标
+  `[new]`）；另有一段 "Cleared since the last run" 列出已消失的告警。
+  不过滤任何告警；历史读不到或存不进去时，邮件里会写明。详见
+  `docs/data-pipeline.md` §2。
 - `hasContent` 闸门跳过沉默运行，免得空运行也塞满收件箱。
 
 ### 2.11 运营后台 —— Admin UI

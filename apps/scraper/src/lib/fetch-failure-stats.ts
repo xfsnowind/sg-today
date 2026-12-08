@@ -32,10 +32,24 @@ export interface FetchFailure {
   urls?: string[];
   /** How many distinct urls there were in all — `urls` may be the first few. */
   urlCount?: number;
+  /**
+   * Every distinct url, first-seen order, at most `MAX_TRACKED_URLS`. Not
+   * rendered: `lib/health-history.ts` stores it so the next digest can say
+   * which urls are new and how many went away. A diff of the listed few would
+   * invent changes (esplanade had 12 404s and showed 5).
+   */
+  allUrls?: string[];
 }
 
 /** Urls listed per aggregated row; `urlCount` keeps the true total. */
 export const MAX_LISTED_URLS = 5;
+
+/**
+ * Urls kept per row for the run-to-run diff. Bounds the stored row when a
+ * whole site blocks us (esplanade reads up to 1,200 detail pages); past it the
+ * diff is approximate and `urlCount` still holds the true total.
+ */
+export const MAX_TRACKED_URLS = 500;
 
 /** Keyed `source|status|error` so repeats aggregate into a count. */
 const failures = new Map<string, FetchFailure>();
@@ -74,7 +88,13 @@ export function drainFetchFailures(): FetchFailure[] {
   const out = [...failures.entries()].map(([key, f]) => {
     const seen = urlsByKey.get(key);
     if (!seen || seen.size === 0) return f;
-    return { ...f, urls: [...seen].slice(0, MAX_LISTED_URLS), urlCount: seen.size };
+    const all = [...seen];
+    return {
+      ...f,
+      urls: all.slice(0, MAX_LISTED_URLS),
+      urlCount: seen.size,
+      allUrls: all.slice(0, MAX_TRACKED_URLS),
+    };
   });
   failures.clear();
   urlsByKey.clear();
