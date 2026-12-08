@@ -1,9 +1,19 @@
 name: Scraper
 
-# One cron window in Asia/Singapore: 03:00 SGT (19:00 UTC, prev day) — scrape
-# all 15 sources, then cross-source dedup in the same job.
+# One daily run at 03:00 SGT (19:00 UTC, prev day) — scrape all 15 sources,
+# then cross-source dedup in the same job.
 # heritage-museum / heritage-fest disabled 2026-08-26 (heritage.sg 403s
 # datacenter IPs).
+#
+# WHO STARTS IT: the Cloudflare worker workers/scraper-trigger, by
+# workflow_dispatch at 03:00 SGT, with a 05:00 SGT watchdog that re-dispatches
+# and emails if no run exists. Actions' own schedule moved there on 2026-12-08:
+# that week it started this workflow 5–20h late every day and dropped it on
+# 12-03 and 12-08 — no scrape, no digest, nothing reporting it.
+#
+# The schedule below is only a BACKUP for a day the worker cannot dispatch. On
+# a normal day it arrives after the worker's run, and the guard job skips it
+# (scripts/scraper-run-guard.mjs) so the day is not scraped twice.
 #
 # The fast/slow split merged 2026-08-15; dedup's separate 04:00 slot merged
 # 2026-08-28, after Actions delayed the scrape trigger 7h26m and then dropped
@@ -12,7 +22,7 @@ name: Scraper
 # GitHub Actions cron runs in UTC; comments show the SGT equivalent.
 on:
   schedule:
-    - cron: "0 19 * * *"     # scrape → dedup — 03:00 SGT
+    - cron: "41 19 * * *"    # BACKUP — 03:41 SGT; off the hour, when Actions delays/drops schedules
   workflow_dispatch:
     inputs:
       step:
@@ -35,7 +45,34 @@ env:
   ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
 
 jobs:
+  # The backup schedule's check: did the worker (or a human) already start
+  # today's run? Only a scheduled run can be a duplicate — a dispatch skips
+  # this job and always scrapes.
+  guard:
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.guard.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      - name: Skip if today's run already exists
+        id: guard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/scraper-run-guard.mjs
+
   scrape:
+    needs: guard
+    # !cancelled(): a skipped guard (every dispatch) or a FAILED one still
+    # scrapes. A duplicate run is harmless; a missing one is the bug.
+    if: ${{ !cancelled() && needs.guard.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # actions: write — the job dispatches deploy.yml after every run.

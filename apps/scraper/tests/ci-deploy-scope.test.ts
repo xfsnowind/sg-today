@@ -29,6 +29,13 @@ describe("CI trigger and deploy scope", () => {
     expect(CI).toMatch(/node --test [^\n]*scripts\/deploy-scope\.test\.mjs/);
   });
 
+  // The scraper's backup-schedule guard (scripts/scraper-run-guard.mjs) runs
+  // from scraper.yml with no install step, so its node:test file is its only
+  // coverage.
+  it("tests the scraper backup-guard script in CI", () => {
+    expect(CI).toMatch(/node --test [^\n]*scripts\/scraper-run-guard\.test\.mjs/);
+  });
+
   it("deploy decides from the last successful deploy and gates every build step on it", () => {
     expect(DEPLOY).toMatch(/fetch-depth: 0/);
     expect(DEPLOY).toMatch(/--workflow Deploy --branch main[\s\\]*--status success/);

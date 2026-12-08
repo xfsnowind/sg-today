@@ -5,10 +5,12 @@
 //   - apps/web/lib/scraper-schedule.ts   (re-export → /admin/scrapers)
 //   - apps/scraper/tests/scraper-schedule.test.ts (yaml parity test)
 //
-// `.github/workflows/scraper.yml` runs in UTC; this module stores the SGT
-// crontab for `node-cron` (which honours the `timezone` option) plus the
-// UTC equivalent for parity-checking the workflow file. If you change one,
-// change the other and update the yaml — the parity test will fail
+// Production is started by the Cloudflare worker `workers/scraper-trigger`,
+// whose cron is `cronUtc` (its wrangler.toml, pinned by
+// tests/scraper-trigger/config-parity.test.ts). `.github/workflows/scraper.yml`
+// keeps `backupCronUtc` as a guarded backup (tests/scraper-schedule.test.ts).
+// This module also stores the SGT crontab for `node-cron` (which honours the
+// `timezone` option). Change one, change all three — the parity tests fail
 // otherwise.
 
 export type ScraperGroup = "scrape" | "disabled";
@@ -16,8 +18,15 @@ export type ScraperGroup = "scrape" | "disabled";
 export interface ScheduleGroupSpec {
   /** Crontab in Asia/Singapore — fed to node-cron with `timezone: "Asia/Singapore"`. */
   readonly cronSgt: string;
-  /** UTC equivalent — must match `.github/workflows/scraper.yml`. */
+  /** UTC equivalent — the primary trigger, `workers/scraper-trigger/wrangler.toml`. */
   readonly cronUtc: string;
+  /**
+   * The Actions schedule in `.github/workflows/scraper.yml`: a BACKUP that
+   * skips itself when the worker's run exists (scripts/scraper-run-guard.mjs).
+   * Off the top of the hour, the time GitHub's docs say schedules are delayed
+   * or dropped.
+   */
+  readonly backupCronUtc: string;
   readonly timezone: "Asia/Singapore";
   /** Human-readable label shown in /admin/scrapers. */
   readonly label: string;
@@ -26,7 +35,10 @@ export interface ScheduleGroupSpec {
 // History: fast (02:00) + slow (04:00) merged into one `scrape` group
 // 2026-08-15; dedup's 04:00 slot merged in 2026-08-28 after Actions delayed the
 // scrape trigger 7h26m and then dropped the dedup trigger. Ordering now lives
-// in `lib/run-daily.ts`, not in the cron gap.
+// in `lib/run-daily.ts`, not in the cron gap. 2026-12-08: the trigger moved
+// from Actions' schedule to a Cloudflare cron — that week Actions started the
+// 19:00 UTC schedule 5–20h late daily and dropped it on 12-03 and 12-08 (no
+// scrape, no digest, no alert).
 //
 // Constraints: the slot must stay clear of SGT midnight (/admin/runs clusters
 // sessions by a 30-min gap and pages by DAY, so a straddling session renders as
@@ -37,6 +49,7 @@ export const SCHEDULE_GROUPS = {
   daily: {
     cronSgt: "0 3 * * *",
     cronUtc: "0 19 * * *",
+    backupCronUtc: "41 19 * * *",
     timezone: "Asia/Singapore",
     label: "Daily at 03:00 SGT",
   },

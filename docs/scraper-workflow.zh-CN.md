@@ -72,7 +72,7 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 |------|------|
 | 活跃源数 | 15（heritage-museum / heritage-fest 已禁用 —— 见下）|
 | 任意时刻活跃事件 | ~1,200 条，分布在 8 个分类 |
-| 运行环境 | `.github/workflows/scraper.yml` —— 三个独立 cron |
+| 运行环境 | `.github/workflows/scraper.yml`，每天由 Cloudflare worker `workers/scraper-trigger` dispatch 触发（workflow 自己的 cron 只是带守卫的后备） |
 | 本地一次性运行 | `pnpm --filter @sg-today/scraper start:local`（即 `--mode` 不传 → scrape → dedup） |
 | 单个源 | `cd apps/scraper && pnpm tsx src/sources/<source>.ts` |
 | DB 输出 | `events` + `event_occurrences`（recurring 会话） |
@@ -93,13 +93,24 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 
 ### 1.4 Cron 调度
 
-GitHub Actions workflow（`.github/workflows/scraper.yml`）跑**一个** cron。
+GitHub Actions workflow（`.github/workflows/scraper.yml`）每天跑**一次**——
+2026-12-08 起由 Cloudflare worker `workers/scraper-trigger` 触发，而不是它自己的
+cron（见表格下方的说明）。
 它调用 scraper 时带 `--mode all`；`apps/scraper/src/index.ts` 路由到
 `lib/run-daily.ts` 里的 `runScrapeThenDedup` 时序器，两步在同一进程内跑完。
 
 | SGT (Asia/Singapore) | UTC | `--mode` | 跑什么 | 源 |
 |----------------------|-----|----------|--------|-----|
 | `03:00` | `0 19 * * *` | `all` | `runScrapers()` → `runDedup()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup；随后跨源 `(title, venue, day)` 折叠 |
+
+> **2026-12-08：触发移出了 Actions。** 此前一周，Actions 每天都把
+> `0 19 * * *` 的 schedule 推迟 5–20 小时才启动，并在 12-03 和 12-08 直接丢掉；
+> 12-08 当天一个源都没抓，digest 没发，也没有任何东西报告这件事。现在由
+> Cloudflare worker `workers/scraper-trigger` 在 03:00 SGT dispatch 这个
+> workflow，05:00 SGT 再查一次 —— 没有运行就重新 dispatch 并发邮件。workflow
+> 保留 `41 19 * * *`（03:41 SGT）作为后备，它的 `guard` job 发现当天已有运行就
+> 跳过抓取（`scripts/scraper-run-guard.mjs`）。详见
+> `docs/deployment-and-ops.md` → Scraper。
 
 > **节奏的来历。** 抓取器历史上分成 `fast` 组（eventbrite / sistic /
 > onepa / luma）和 `slow` 组（其余），原因是 `fast` 一天跑两次
@@ -129,7 +140,7 @@ GitHub Actions workflow（`.github/workflows/scraper.yml`）跑**一个** cron�
 > 的 inline DeepSeek），13 个源的 "slow" 组只要 2–3.5 分钟。
 
 手动触发：GitHub UI → Actions → Scraper → Run workflow。`step` 输入有
-三个选项：`all`（默认，也是 cron 实际触发的 —— scrape → dedup 在同一
+三个选项：`all`（默认，也是 trigger worker 实际 dispatch 的 —— scrape → dedup 在同一
 进程内顺序跑）、`scrape`、`dedup`。后两个单步选项保留供手动使用，
 例如单独重跑一次 dedup。`--mode fast` 与 `--mode slow` 仍作为 `scrape` 的废弃别名被
 接受（打 warning 后继续跑），这样过期的书签或 dispatch 选项不会以
@@ -137,7 +148,7 @@ GitHub Actions workflow（`.github/workflows/scraper.yml`）跑**一个** cron�
 
 > **注意。** `apps/scraper/src/index.ts` 也有一个 `--cron` 模式，使用
 > `node-cron` —— 这条路径让长驻进程自带内部调度。生产不用这个；
-> 调度发生在 GitHub Actions 层。`--cron` 仅适用于本地长驻进程。
+> 调度发生在 Cloudflare trigger worker，由它 dispatch GitHub Actions workflow。`--cron` 仅适用于本地长驻进程。
 
 ### 1.5 运行节奏总结
 

@@ -1,0 +1,17 @@
+{
+  "name": "@sg-today/scraper-trigger",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy:cf": "wrangler deploy",
+    "tail:cf": "wrangler tail",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "typescript": "^5",
+    "wrangler": "^4.145.0"
+  }
+}

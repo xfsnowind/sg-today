@@ -81,8 +81,8 @@ jobs:
       # `--audit-level=high` each one reddened main AND stopped deploy.yml
       # (which runs only on a green CI) until a GHSA was hand-ignored — 5 of
       # 12 CI failures between 2026-09-06 and 10-02. Policy: owner's call, 2026-10-03.
-      - name: Test CI scripts (audit gate, deploy scope)
-        run: node --test scripts/audit-gate.test.mjs scripts/deploy-scope.test.mjs
+      - name: Test CI scripts (audit gate, deploy scope, scraper backup guard)
+        run: node --test scripts/audit-gate.test.mjs scripts/deploy-scope.test.mjs scripts/scraper-run-guard.test.mjs
 
       - name: Security audit (prod deps; runtime high/critical blocks, toolchain warns)
         run: node scripts/audit-gate.mjs

@@ -75,7 +75,7 @@ redeploy.
 |--------|-------|
 | Active sources | 15 (heritage-museum / heritage-fest disabled — see below) |
 | Active events at any time | ~1,200 across 8 categories |
-| Where it runs | `.github/workflows/scraper.yml` — three independent crons |
+| Where it runs | `.github/workflows/scraper.yml`, dispatched daily by the Cloudflare worker `workers/scraper-trigger` (the workflow's own cron is a guarded backup) |
 | Local one-shot | `pnpm --filter @sg-today/scraper start:local` (= `--mode` unset → scrape → dedup) |
 | Single source | `cd apps/scraper && pnpm tsx src/sources/<source>.ts` |
 | DB output | `events` + `event_occurrences` (recurring sessions) |
@@ -98,14 +98,26 @@ redeploy.
 
 ### 1.4 Cron schedule
 
-GitHub Actions workflow (`.github/workflows/scraper.yml`) runs a single
-cron. It calls the scraper with `--mode all`;
+GitHub Actions workflow (`.github/workflows/scraper.yml`) runs once a
+day — started since 2026-12-08 by the Cloudflare worker
+`workers/scraper-trigger`, not by its own cron (see the note below the
+table). It calls the scraper with `--mode all`;
 `apps/scraper/src/index.ts` routes that to the `runScrapeThenDedup`
 sequencer in `lib/run-daily.ts`, which runs both steps in one process.
 
 | SGT (Asia/Singapore) | UTC | `--mode` | What runs | Sources |
 |----------------------|-----|----------|-----------|---------|
 | `03:00` | `0 19 * * *` | `all` | `runScrapers()` → `runDedup()` | eventbrite, sistic, onepa, luma, visitsg, gbtb, natgallery, sentosa, nparks, sportshub, esplanade, nlb, mandai, activesg, meetup; then cross-source `(title, venue, day)` collapse |
+
+> **2026-12-08: the trigger left Actions.** In the week before, Actions
+> started the `0 19 * * *` schedule 5–20 h late every day and dropped it
+> on 12-03 and 12-08; on 12-08 nothing was scraped, no digest went out,
+> and nothing said so. The Cloudflare worker `workers/scraper-trigger` now
+> dispatches the workflow at 03:00 SGT and checks again at 05:00 SGT — no
+> run → re-dispatch + email. The workflow keeps `41 19 * * *` (03:41 SGT)
+> as a backup whose `guard` job skips the scrape when today's run already
+> exists (`scripts/scraper-run-guard.mjs`). Details:
+> `docs/deployment-and-ops.md` → Scraper.
 
 > **History of the cadence.** Scrapers used to be split into a `fast`
 > group (eventbrite / sistic / onepa / luma) and a `slow` group (the
@@ -141,7 +153,7 @@ sequencer in `lib/run-daily.ts`, which runs both steps in one process.
 > 13-source "slow" group took 2–3.5 min.
 
 Manual trigger: GitHub UI → Actions → Scraper → Run workflow. The
-`step` input has three values: `all` (default, and what the cron fires —
+`step` input has three values: `all` (default, and what the trigger worker dispatches —
 scrape → dedup sequentially in one process), `scrape`, `dedup`. The two
 single-step values remain for manual use, e.g. re-running dedup alone. `--mode fast` and `--mode
 slow` are still accepted as deprecated aliases for `scrape` (they warn
@@ -151,7 +163,8 @@ read as a broken scraper.
 > **Note.** `apps/scraper/src/index.ts` also has a `--cron` mode using
 > `node-cron` — that path keeps a long-running process alive with its
 > own internal scheduler. It is not used in production; the scheduling
-> happens at the GitHub Actions layer. `--cron` is only relevant for
+> happens in the Cloudflare trigger worker, which dispatches the GitHub
+> Actions workflow. `--cron` is only relevant for
 > local long-lived processes.
 
 ### 1.5 Run cadence summary

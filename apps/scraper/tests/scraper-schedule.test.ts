@@ -29,8 +29,62 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
     expect(yamlCrons).toHaveLength(1);
   });
 
-  it("the single cron in yaml matches SCHEDULE_GROUPS.daily.cronUtc", () => {
-    expect(yamlCrons).toContain(SCHEDULE_GROUPS.daily.cronUtc);
+  // 2026-12-08: the daily trigger moved to the Cloudflare worker
+  // workers/scraper-trigger (cronUtc, pinned by
+  // tests/scraper-trigger/config-parity.test.ts). Actions had started the
+  // 19:00 UTC schedule 5–20h late every day that week and dropped it on 12-03
+  // and 12-08. The yaml keeps a schedule only as a guarded backup.
+  it("the single cron in yaml is the backup, SCHEDULE_GROUPS.daily.backupCronUtc", () => {
+    expect(yamlCrons).toEqual([SCHEDULE_GROUPS.daily.backupCronUtc]);
+    expect(SCHEDULE_GROUPS.daily.backupCronUtc).not.toBe(SCHEDULE_GROUPS.daily.cronUtc);
+  });
+
+  // GitHub's docs: the start of every hour is the high-load time when
+  // scheduled runs are delayed, and "some queued jobs may be dropped".
+  it("the backup cron is off the top of the hour", () => {
+    expect(Number(SCHEDULE_GROUPS.daily.backupCronUtc.split(" ")[0])).not.toBe(0);
+  });
+
+  // The backup's guard measures "today" from the primary slot, so a backup
+  // delivered on time must land after the primary on the same UTC day.
+  it("the backup cron's nominal time is after the primary trigger, same UTC day", () => {
+    const minutes = (cron: string) => {
+      const [m, h] = cron.split(" ").map(Number);
+      return h! * 60 + m!;
+    };
+    expect(minutes(SCHEDULE_GROUPS.daily.backupCronUtc)).toBeGreaterThan(
+      minutes(SCHEDULE_GROUPS.daily.cronUtc),
+    );
+  });
+
+  // Without the guard, every normal day scrapes twice: once from the worker
+  // at 03:00 SGT, again when Actions delivers the late backup trigger.
+  describe("backup guard", () => {
+    const job = (name: string) => {
+      const start = yaml.indexOf(`\n  ${name}:\n`);
+      expect(start).toBeGreaterThan(-1);
+      const rest = yaml.slice(start + 1);
+      const next = rest.slice(1).search(/\n {2}\w[\w-]*:\n/);
+      return next === -1 ? rest : rest.slice(0, next + 1);
+    };
+
+    it("runs the guard script only for the scheduled trigger", () => {
+      const guard = job("guard");
+      expect(guard).toMatch(/if: \$\{\{ github\.event_name == 'schedule' \}\}/);
+      expect(guard).toMatch(/node scripts\/scraper-run-guard\.mjs/);
+      expect(guard).toMatch(/actions: read/);
+      expect(guard).toMatch(/skip: \$\{\{ steps\.guard\.outputs\.skip \}\}/);
+    });
+
+    // `!cancelled()` so a skipped guard (every dispatch) or a FAILED guard
+    // still scrapes: a duplicate run is harmless, a missing one is the bug.
+    it("the scrape job waits for the guard and skips only on its explicit yes", () => {
+      const scrape = job("scrape");
+      expect(scrape).toMatch(/needs: guard/);
+      expect(scrape).toMatch(
+        /if: \$\{\{ !cancelled\(\) && needs\.guard\.outputs\.skip != 'true' \}\}/,
+      );
+    });
   });
 
   // A leftover dispatch `case` branch would be dead code that skips a step.
