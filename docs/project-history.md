@@ -256,6 +256,9 @@ Sections:
   - `recordFetchFailure` stops a 403 looking like an empty listing.
   - Parser structure breaks are reported.
   - 2026-08-24/26 · PR #59 · `457e873e`, `f5a3d5ba`.
+- **Every digest warning line carries its history.** Each fetch failure and structure warning ends "NEW since the last run" or "N days running". A fetch failure also lists its new urls first and counts the ones that went away, and a "Cleared since the last run" block names what stopped. Each run's signals are stored in `scrape_health_snapshots`. The 404 heading now says "not live: withdrawn, or not published yet".
+  - The same esplanade 404s and luma ceilings arrived every morning, and an unchanged line read exactly like a new break.
+  - 2026-12-08 · `80bebea3`.
 - **The digest headline blamed the wrong source.** It read "dry 3+ days" for every zero source whenever the subject escalated, so structure warnings turned a 1-day natgallery zero into "dry 3+ days: natgallery". It now names only sources past the threshold, and otherwise the cause that escalated.
   - 2026-10-13 · `7ad3d639`.
 - **Fetch hardening.** `politeFetch` has an abort timeout, and a malformed DeepSeek reply returns null instead of crashing the source.
