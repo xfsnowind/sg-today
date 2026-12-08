@@ -11,7 +11,9 @@ compatibility_date = "2026-09-30"
 #  - 19:00 UTC (03:00 SGT) trigger: dispatch scraper.yml unless a run already
 #    exists for today's slot. Must equal SCHEDULE_GROUPS.daily.cronUtc.
 #  - 21:00 UTC (05:00 SGT) watchdog: if there is still no run, dispatch again
-#    and email; if the run sits queued, email. Silent on a healthy day.
+#    and email; if the run sits queued, email; if only the Actions backup ran
+#    (no workflow_dispatch run), email: the 03:00 dispatch is broken. Silent
+#    on a healthy day.
 #
 # scraper.yml keeps a schedule only as a BACKUP for the day this worker cannot
 # dispatch, and skips itself when it finds today's run

@@ -143,6 +143,50 @@ describe("planTick — watchdog tick (05:00 SGT)", () => {
     expect(planTick("watchdog", runs, now)).toMatchObject({ dispatch: false, alert: null });
   });
 
+  // 2026-12-08 review: a dead token (or a cron that never fired) fails the
+  // 03:00 dispatch, the 03:41 Actions backup then runs the scrape, and a
+  // watchdog that only asks "did anything run?" stays quiet — so the worker
+  // could be dead for weeks, and the next Actions delay would find no cover.
+  describe("the trigger's own dispatch is missing", () => {
+    const backup = run({ id: 2, event: "schedule", createdAt: "2026-12-07T19:41:30Z" });
+
+    it("alerts, without dispatching, when only the Actions backup ran", () => {
+      expect(planTick("watchdog", [backup], now)).toMatchObject({
+        dispatch: false,
+        alert: "backupOnly",
+        triggered: false,
+      });
+    });
+
+    it("alerts on a backup run that is still within the queued threshold too", () => {
+      const late = run({
+        event: "schedule",
+        status: "queued",
+        conclusion: null,
+        createdAt: new Date(now - QUEUED_TOO_LONG_MS + 60_000).toISOString(),
+      });
+      expect(planTick("watchdog", [late], now)).toMatchObject({
+        dispatch: false,
+        alert: "backupOnly",
+      });
+    });
+
+    it("is quiet when the dispatch ran and the backup skipped itself beside it", () => {
+      const runs = [backup, run({ id: 1 })];
+      expect(planTick("watchdog", runs, now)).toMatchObject({ alert: null, triggered: true });
+    });
+
+    // Nothing running at all outranks a missing dispatch; the queued alert
+    // carries the second fact (see renderQueuedAlert).
+    it("reports a stuck backup run as queued, flagged untriggered", () => {
+      const stuck = run({ event: "schedule", status: "queued", conclusion: null });
+      expect(planTick("watchdog", [stuck], now)).toMatchObject({
+        alert: "queued",
+        triggered: false,
+      });
+    });
+  });
+
   it("re-dispatches when the only run is yesterday's", () => {
     const yesterday = run({ createdAt: "2026-12-07T01:03:04Z" });
     expect(planTick("watchdog", [yesterday], now)).toMatchObject({

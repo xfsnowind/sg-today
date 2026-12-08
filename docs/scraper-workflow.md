@@ -114,7 +114,8 @@ sequencer in `lib/run-daily.ts`, which runs both steps in one process.
 > on 12-03 and 12-08; on 12-08 nothing was scraped, no digest went out,
 > and nothing said so. The Cloudflare worker `workers/scraper-trigger` now
 > dispatches the workflow at 03:00 SGT and checks again at 05:00 SGT — no
-> run → re-dispatch + email. The workflow keeps `41 19 * * *` (03:41 SGT)
+> run → re-dispatch + email; only the backup's run (no dispatch) → email,
+> because the worker's own dispatch is broken. The workflow keeps `41 19 * * *` (03:41 SGT)
 > as a backup whose `guard` job skips the scrape when today's run already
 > exists (`scripts/scraper-run-guard.mjs`). Details:
 > `docs/deployment-and-ops.md` → Scraper.

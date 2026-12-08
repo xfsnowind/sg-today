@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  renderBackupOnlyAlert,
   renderMissedAlert,
   renderQueuedAlert,
   renderUnverifiedAlert,
@@ -59,6 +60,58 @@ describe("renderQueuedAlert", () => {
     expect(a.body).toContain("https://github.com/owner/repo/actions/runs/1");
     expect(a.body).toContain("2.0h");
     expect(a.body).toContain("githubstatus.com");
+  });
+});
+
+describe("renderBackupOnlyAlert", () => {
+  const backup = {
+    id: 2,
+    event: "schedule",
+    status: "completed",
+    conclusion: "success",
+    createdAt: "2026-12-07T19:41:30Z",
+    htmlUrl: "https://github.com/owner/repo/actions/runs/2",
+  };
+
+  it("names the day, says today's scrape is covered, and how to fix the token", () => {
+    const a = renderBackupOnlyAlert({ repo: REPO, slot: SLOT, now: NOW, runs: [backup] });
+    expect(a.subject).toBe(
+      "⚠️ SG Today scraper trigger did not dispatch for Tue 8 Dec — the Actions backup ran instead",
+    );
+    expect(a.body).toContain("https://github.com/owner/repo/actions/runs/2");
+    expect(a.body).toMatch(/today's scrape and digest are not affected/i);
+    expect(a.body).toContain("wrangler secret put GITHUB_TOKEN");
+    expect(a.body).toContain("sgtoday-scraper-trigger → Logs");
+  });
+});
+
+describe("renderQueuedAlert — untriggered", () => {
+  it("adds that the trigger worker did not dispatch", () => {
+    const stuck = {
+      id: 3,
+      event: "schedule",
+      status: "queued",
+      conclusion: null,
+      createdAt: "2026-12-07T19:41:30Z",
+      htmlUrl: "https://github.com/owner/repo/actions/runs/3",
+    };
+    const a = renderQueuedAlert({
+      repo: REPO,
+      slot: SLOT,
+      now: NOW,
+      runs: [stuck],
+      triggered: false,
+    });
+    expect(a.body).toMatch(/trigger worker did not dispatch/);
+    expect(a.body).toContain("wrangler secret put GITHUB_TOKEN");
+    const b = renderQueuedAlert({
+      repo: REPO,
+      slot: SLOT,
+      now: NOW,
+      runs: [stuck],
+      triggered: true,
+    });
+    expect(b.body).not.toMatch(/trigger worker did not dispatch/);
   });
 });
 

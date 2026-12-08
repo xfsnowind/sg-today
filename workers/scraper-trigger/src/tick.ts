@@ -6,6 +6,7 @@
  */
 import { planTick, slotStart, type TickKind, type WorkflowRun } from "./plan.js";
 import {
+  renderBackupOnlyAlert,
   renderMissedAlert,
   renderQueuedAlert,
   renderUnverifiedAlert,
@@ -27,7 +28,7 @@ export interface TickOutcome {
   dispatched: boolean;
   dispatchError?: string;
   listError?: string;
-  alert: "missed" | "queued" | "unverified" | null;
+  alert: "missed" | "queued" | "backupOnly" | "unverified" | null;
   alertSent?: boolean;
   reason: string;
 }
@@ -60,7 +61,8 @@ export async function runTick(kind: TickKind, deps: TickDeps): Promise<TickOutco
     if (kind === "trigger") {
       // A missed day costs more than a duplicate run (upserts are idempotent on
       // (source, source_id), and the Actions backup skips itself when it sees
-      // this one). A bad token fails the dispatch too, and the watchdog emails.
+      // this one). A bad token fails the dispatch too, and the watchdog emails:
+      // "missed" if nothing ran, "backupOnly" if the Actions backup covered it.
       out.reason = "could not list runs — dispatching anyway";
       await tryDispatch(deps, out);
       return out;
@@ -92,7 +94,18 @@ export async function runTick(kind: TickKind, deps: TickDeps): Promise<TickOutco
   } else if (plan.alert === "queued") {
     out.alert = "queued";
     out.alertSent = await deps.sendAlert(
-      renderQueuedAlert({ repo: deps.repo, slot, now, runs: plan.runs }),
+      renderQueuedAlert({
+        repo: deps.repo,
+        slot,
+        now,
+        runs: plan.runs,
+        triggered: plan.triggered,
+      }),
+    );
+  } else if (plan.alert === "backupOnly") {
+    out.alert = "backupOnly";
+    out.alertSent = await deps.sendAlert(
+      renderBackupOnlyAlert({ repo: deps.repo, slot, now, runs: plan.runs }),
     );
   }
   return out;
@@ -105,8 +118,9 @@ async function tryDispatch(deps: TickDeps, out: TickOutcome): Promise<void> {
     console.log(`[scraper-trigger] ${out.kind}: dispatched scraper.yml for slot ${out.slot}`);
   } catch (err) {
     out.dispatchError = message(err);
-    // The trigger tick does not email: the watchdog two hours later sees the
-    // missing run, retries, and sends one email with the outcome.
+    // The trigger tick does not email: the watchdog two hours later sees either
+    // no run (it retries and emails the outcome) or only the Actions backup's
+    // run (it emails "backupOnly"). Either way one email names the problem.
     console.error(`[scraper-trigger] ${out.kind}: DISPATCH FAILED — ${out.dispatchError}`);
   }
 }

@@ -25,13 +25,24 @@ export interface WorkflowRun {
   htmlUrl: string;
 }
 
-export type AlertKind = "missed" | "queued";
+/**
+ * `backupOnly`: the day ran, but only through the Actions backup schedule, so
+ * the trigger's own 03:00 dispatch is missing (a dead token, or a cron that
+ * did not fire). Without it the worker could be dead for weeks behind a
+ * backup that happens to work, until the next Actions delay finds no cover.
+ */
+export type AlertKind = "missed" | "queued" | "backupOnly";
 
 export interface Plan {
   dispatch: boolean;
   alert: AlertKind | null;
   /** Runs created since the slot — what the decision was based on. */
   runs: WorkflowRun[];
+  /**
+   * One of them was dispatched (by this worker, or by hand). Watchdog only.
+   * A hand-run dispatch hides a broken trigger for that day; that is accepted.
+   */
+  triggered?: boolean;
   reason: string;
 }
 
@@ -86,18 +97,37 @@ export function planTick(kind: TickKind, allRuns: WorkflowRun[], now: number): P
     return { dispatch: false, alert: null, runs, reason: `already running: ${runs[0]!.id}` };
   }
 
-  if (runs.some((r) => STARTED.has(r.status))) {
-    return { dispatch: false, alert: null, runs, reason: "a run has started" };
-  }
-
+  const triggered = runs.some((r) => r.event === "workflow_dispatch");
+  const started = runs.some((r) => STARTED.has(r.status));
   const oldest = Math.min(...runs.map((r) => Date.parse(r.createdAt)));
-  if (now - oldest > QUEUED_TOO_LONG_MS) {
+  // Nothing running at all outranks a missing dispatch; the queued alert says
+  // the second fact too (renderQueuedAlert's `triggered`).
+  if (!started && now - oldest > QUEUED_TOO_LONG_MS) {
     return {
       dispatch: false,
       alert: "queued",
       runs,
+      triggered,
       reason: `queued ${Math.round((now - oldest) / 60_000)} min without starting`,
     };
   }
-  return { dispatch: false, alert: null, runs, reason: "queued, still within the threshold" };
+  if (!triggered) {
+    return {
+      dispatch: false,
+      alert: "backupOnly",
+      runs,
+      triggered,
+      reason: "only the Actions backup ran — the trigger's dispatch is missing",
+    };
+  }
+  if (started) {
+    return { dispatch: false, alert: null, runs, triggered, reason: "a run has started" };
+  }
+  return {
+    dispatch: false,
+    alert: null,
+    runs,
+    triggered,
+    reason: "queued, still within the threshold",
+  };
 }

@@ -107,7 +107,9 @@ cron（见表格下方的说明）。
 > `0 19 * * *` 的 schedule 推迟 5–20 小时才启动，并在 12-03 和 12-08 直接丢掉；
 > 12-08 当天一个源都没抓，digest 没发，也没有任何东西报告这件事。现在由
 > Cloudflare worker `workers/scraper-trigger` 在 03:00 SGT dispatch 这个
-> workflow，05:00 SGT 再查一次 —— 没有运行就重新 dispatch 并发邮件。workflow
+> workflow，05:00 SGT 再查一次 —— 没有运行就重新 dispatch 并发邮件；只有后备
+> schedule 的运行、没有 dispatch 的运行，也发邮件，因为说明 worker 自己的
+> dispatch 坏了。workflow
 > 保留 `41 19 * * *`（03:41 SGT）作为后备，它的 `guard` job 发现当天已有运行就
 > 跳过抓取（`scripts/scraper-run-guard.mjs`）。详见
 > `docs/deployment-and-ops.md` → Scraper。

@@ -140,6 +140,25 @@ describe("runTick — watchdog", () => {
     expect(out.alert).toBe("queued");
   });
 
+  it("emails, without dispatching, when only the Actions backup ran", async () => {
+    const backup = { ...inProgress, id: 2, event: "schedule", createdAt: "2026-12-07T19:41:30Z" };
+    const { d, sent } = deps(WATCHDOG_NOW, { listRuns: vi.fn(async () => [backup]) });
+    const out = await runTick("watchdog", d);
+    expect(d.dispatch).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.subject).toMatch(/trigger did not dispatch/);
+    expect(sent[0]!.body).toContain(backup.htmlUrl);
+    expect(out).toMatchObject({ alert: "backupOnly", alertSent: true });
+  });
+
+  it("says in the queued email that the trigger did not dispatch, when it did not", async () => {
+    const stuck = { ...inProgress, event: "schedule", status: "queued" };
+    const { d, sent } = deps(WATCHDOG_NOW, { listRuns: vi.fn(async () => [stuck]) });
+    await runTick("watchdog", d);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toMatch(/trigger worker did not dispatch/);
+  });
+
   it("does nothing on a healthy day", async () => {
     const { d, sent } = deps(WATCHDOG_NOW, { listRuns: vi.fn(async () => [inProgress]) });
     const out = await runTick("watchdog", d);

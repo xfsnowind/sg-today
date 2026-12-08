@@ -97,8 +97,42 @@ export function renderMissedAlert(a: Base & { dispatchError: string | null }): A
   };
 }
 
+const NOT_TRIGGERED = [
+  `The trigger worker did not dispatch any of these: its 03:00 dispatch failed`,
+  `or never ran, so only the Actions backup schedule started the day. Its error,`,
+  `if any, is in Cloudflare dashboard → Workers → sgtoday-scraper-trigger → Logs.`,
+];
+
+const runLine = (r: WorkflowRun, now: number) =>
+  `  ${r.htmlUrl}  ${r.event}, ${r.status}, ${((now - Date.parse(r.createdAt)) / 3600_000).toFixed(1)}h ago`;
+
+/**
+ * The day ran, but only through the Actions backup: the worker's own dispatch
+ * is missing. Nothing is lost today; the point is that the worker is no longer
+ * covering for Actions, and nothing else would say so.
+ */
+export function renderBackupOnlyAlert(a: Base & { runs: WorkflowRun[] }): Alert {
+  return {
+    subject: `⚠️ SG Today scraper trigger did not dispatch for ${sgtDay(a.slot)} — the Actions backup ran instead`,
+    body: [
+      `The daily scrape for ${sgt(a.slot)} SGT was started by the GitHub Actions backup`,
+      `schedule, not by the trigger worker. As of ${sgt(a.now)} SGT:`,
+      ``,
+      ...a.runs.map((r) => runLine(r, a.now)),
+      ``,
+      `Today's scrape and digest are not affected. But until the worker is fixed the`,
+      `daily scrape depends on Actions' own schedule again — the one that started 5–20h`,
+      `late and was dropped twice in 2026-12.`,
+      ``,
+      ...NOT_TRIGGERED,
+      ``,
+      ...TOKEN_HINT,
+    ].join("\n"),
+  };
+}
+
 /** Runs exist but none has been given a runner. */
-export function renderQueuedAlert(a: Base & { runs: WorkflowRun[] }): Alert {
+export function renderQueuedAlert(a: Base & { runs: WorkflowRun[]; triggered?: boolean }): Alert {
   const oldest = Math.min(...a.runs.map((r) => Date.parse(r.createdAt)));
   const hours = ((a.now - oldest) / 3600_000).toFixed(1);
   return {
@@ -117,6 +151,7 @@ export function renderQueuedAlert(a: Base & { runs: WorkflowRun[] }): Alert {
       ``,
       `GitHub status: https://www.githubstatus.com`,
       ...RUN_BY_HAND(a.repo),
+      ...(a.triggered === false ? [``, ...NOT_TRIGGERED, ``, ...TOKEN_HINT] : []),
     ].join("\n"),
   };
 }
