@@ -248,6 +248,9 @@ Sections:
 - **One daily scrape + dedup job.** Dedup runs in-process after the scrape (`lib/run-daily.ts`), even if the scrape throws, and the job exits 1 on any failure.
   - GitHub had delayed the scrape trigger by 7h26m and dropped the dedup trigger.
   - 2026-08-15/28 · `f3fc49d0`, `103c7ea3`.
+- **The daily scrape is started by a Cloudflare cron.** `workers/scraper-trigger` dispatches the run at 03:00 SGT. Its 05:00 watchdog re-dispatches and emails when no run exists, or when a run is still queued after 30 minutes. scraper.yml keeps a 03:41 schedule only as a backup, and a guard job skips it when another run already exists.
+  - No digest arrived on 2026-12-08: Actions never fired the schedule (an incident on 12-07, after a week of 5–20h delays and a dropped run on 12-03).
+  - 2026-12-08 · `2abca643`.
 - **Silent-failure alerting.**
   - The digest counts each source's consecutive dry days and escalates the subject line.
   - `recordFetchFailure` stops a 403 looking like an empty listing.
