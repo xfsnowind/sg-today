@@ -70,24 +70,6 @@
     ]
   },
   {
-    "file": "card-17-nights.png",
-    "bg": "#2e1065",
-    "fg": "#faf5ff",
-    "accent": "#22d3ee",
-    "kicker": "NIGHTS OUT · FRI 11 – SUN 13 DEC",
-    "title": "Slowdive<br><em>and club nights</em>",
-    "rows": [
-      ["FRI 8.30PM", "JASS: The XL Collective", "Jeremy's Jazz Club · $22"],
-      ["FRI 10.30PM", "POST-TRANCE", "TUFF CLUB · $40"],
-      ["FRI 10.30PM", "HARDTHROB 11 (21+)", "MDLR · $45–50"],
-      ["FRI 10.30PM", "Rewind 2016", "Hard Rock Cafe · $28"],
-      ["SAT 7PM", "Latin Party under the Stars", "Sentosa · Free"],
-      ["SAT 8PM", "Slowdive", "Fort Canning Green · $158"],
-      ["SAT 10PM", "GIFT-WRAPPD!", "Evolve Arts · $10"],
-      ["SAT 10.30PM", "Leona Jacewska", "Exit Reality · $30"]
-    ]
-  },
-  {
     "file": "card-5-kids-outdoor.png",
     "bg": "#fefce8",
     "fg": "#1c1917",
@@ -119,6 +101,42 @@
       ["SAT 2PM", "The Moon Cats", "Drama Centre · $48–58"],
       ["SAT 7PM", "Dancing Tru Adventures", "Gateway Theatre · $45+"],
       ["SUN 2PM", "Journey to the West", "National Library · Free"]
+    ]
+  },
+  {
+    "file": "card-1-events.png",
+    "bg": "#1e1b4b",
+    "fg": "#eef2ff",
+    "accent": "#f472b6",
+    "kicker": "SINGAPORE · SAT 12 – SUN 13 DEC",
+    "title": "Slowdive, CS2<br><em>and BTS lights</em>",
+    "rows": [
+      ["SAT 5PM", "CS2 Major semifinals", "Indoor Stadium · $294"],
+      ["SAT 7PM", "Latin Party under the Stars", "Sentosa · Free"],
+      ["SAT 7.30PM", "SSO Christmas Concert", "Concert Hall · $48–228"],
+      ["SAT 7.30PM", "Nutcracker on solo piano", "Recital Studio · $48–78"],
+      ["SAT 8PM", "Slowdive", "Fort Canning · $158"],
+      ["SAT 9.35PM", "BTS lights, nightly", "Gardens by the Bay · Free"],
+      ["SUN 2PM", "Orkestra Sri Temasek", "Concert Hall · Free, register"],
+      ["SUN 6PM", "CS2 Major Grand Final", "Indoor Stadium · $369"]
+    ]
+  },
+  {
+    "file": "card-14-arts.png",
+    "bg": "#fde047",
+    "fg": "#111827",
+    "accent": "#db2777",
+    "kicker": "ARTS & CULTURE · SAT 12 – SUN 13 DEC",
+    "title": "Pop after Pop<br><em>and the last Nutcracker</em>",
+    "rows": [
+      ["SAT 2–6PM", "Sentient, Sentimental", "Tannery Lane · Free"],
+      ["SAT TO 10PM", "Pop after Pop opens", "National Gallery · from $15"],
+      ["SAT 8PM", "The Nutcracker, last weekend", "Esplanade Theatre · $45–110"],
+      ["SUN 2PM", "The Moon Cats", "Drama Centre · $48–58"],
+      ["SAT & SUN", "Present-Tense, 13 artists", "Esplanade · Free"],
+      ["DAILY", "Suspension, Tammy Nguyen", "National Gallery · Free"],
+      ["DAILY", "More than Human", "ArtScience Museum · $19.50+"],
+      ["DAILY", "Fort Canning Centre at 100", "Fort Canning · Free"]
     ]
   }
 ]
