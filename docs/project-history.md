@@ -293,6 +293,10 @@ Sections:
   - Became 29 functions covering all 210 combinations, with a geometry gate.
   - Since replaced by direct design.
   - 2026-05-13, 09-19 · `34d9fc7a`, PR #65.
+- **A repost-gap post goes up just after its gap instead of sitting the week out.**
+  - On the week of 2026-12-07, FB groups #1 and #14 were skipped: their Saturday slots fell 1 and 8 minutes inside the All About network's 10-day gap.
+  - `--arm` now moves such a post to 5 minutes after the gap (`publishAtAfterGap`), on the same day and before 5.45pm. Otherwise it still refuses.
+  - 2026-12-10 · `8ad5c4ce`.
 
 ### Website performance, SEO and UX
 
