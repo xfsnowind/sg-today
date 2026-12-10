@@ -284,7 +284,12 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   else a hand-posted week's `- Post on:` date) and fails with
   `repost-gap: … not before {day, time} SGT`. Move that post's `- Post on:`
   date or take it out of the week. On 2026-11-20 #1 was re-armed and went up
-  9.5 days after its previous post; `postDate` only counts dates. Editing
+  9.5 days after its previous post; `postDate` only counts dates. When the gap
+  ends after the slot on the post's own day, `--arm` moves the post to 5
+  minutes after the gap (`publishAtAfterGap`, 2026-12-10), as long as that is
+  still that day and before 5.45pm; otherwise it refuses as above. On
+  2026-12-05 #1 and #14 were skipped because their Saturday slots fell 1 and
+  8 minutes inside the gap. Editing
   `_schedule.json` by hand skips this check — re-arm instead.
 - A post edited after arming is skipped (re-arm).
 - The Mac is not always on (owner, 2026-11-04): a late post catches up when the

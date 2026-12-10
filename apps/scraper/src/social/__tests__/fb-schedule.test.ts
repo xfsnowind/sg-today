@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { FB_GROUPS } from "../fb-groups.js";
 import {
+  GAP_MARGIN_MINUTES,
   HOLD_ALERT_EVERY_MINUTES,
   MAC_HOURS,
   MIN_GAP_MINUTES,
@@ -12,6 +13,7 @@ import {
   postTime,
   postTimeLabel,
   publishAt,
+  publishAtAfterGap,
   repostGapError,
   slotStart,
   stateOf,
@@ -293,5 +295,41 @@ describe("repost gap at arm time", () => {
       repostGapError(g("singapore-events"), "2026-11-20T14:13:45Z", "2026-11-19T02:04:17Z"),
     ).toBeNull();
     expect(repostGapError(net, "2026-11-20T14:13:45Z", undefined)).toBeNull();
+  });
+
+  // Week of 2026-12-07: #1's last post went up Wed 2 Dec 10.07am and #14's at
+  // 2.21pm, so their Saturday slots (10.06am, 2.13pm) were minutes inside the
+  // 10-day gap and both groups sat the weekend out.
+  it("moves a post later on its own day when the gap ends after its slot", () => {
+    const at = publishAtAfterGap(net, "2026-12-12", "2026-12-02T02:07:22.844Z");
+    expect(publishAt(net, "2026-12-12")).toBe("2026-12-12T02:06:00Z");
+    expect(at).toBe("2026-12-12T02:13:00Z"); // 10.13am SGT: the gap plus GAP_MARGIN_MINUTES
+    expect(GAP_MARGIN_MINUTES).toBe(5);
+    expect(repostGapError(net, at, "2026-12-02T02:07:22.844Z")).toBeNull();
+    const arts = g("all-about-singapore-arts");
+    expect(publishAtAfterGap(arts, "2026-12-12", "2026-12-02T06:21:08.905Z")).toBe(
+      "2026-12-12T06:27:00Z",
+    );
+  });
+
+  it("keeps the slot time when the gap ran out before it, or there is no gap", () => {
+    expect(publishAtAfterGap(net, "2026-12-02", "2026-11-20T14:13:45Z")).toBe(
+      publishAt(net, "2026-12-02"),
+    );
+    expect(publishAtAfterGap(net, "2026-12-02", undefined)).toBe(publishAt(net, "2026-12-02"));
+    const noGap = g("singapore-events");
+    expect(publishAtAfterGap(noGap, "2026-12-07", "2026-12-03T02:07:00Z")).toBe(
+      publishAt(noGap, "2026-12-07"),
+    );
+  });
+
+  // Moved past the Mac's hours or onto the next day it would post unseen or
+  // on a date the post never named: keep the slot and let the arm refuse it.
+  it("does not move a post out of the Mac's hours or off its day", () => {
+    const late = "2026-12-02T09:41:00Z"; // + 10 days + margin = Sat 5.46pm SGT
+    expect(publishAtAfterGap(net, "2026-12-12", late)).toBe(publishAt(net, "2026-12-12"));
+    expect(repostGapError(net, publishAt(net, "2026-12-12"), late)).not.toBeNull();
+    const nextDay = "2026-12-02T17:00:00Z"; // the gap ends Sun 13 Dec, 1.05am SGT
+    expect(publishAtAfterGap(net, "2026-12-12", nextDay)).toBe(publishAt(net, "2026-12-12"));
   });
 });

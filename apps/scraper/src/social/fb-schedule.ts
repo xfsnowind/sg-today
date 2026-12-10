@@ -220,6 +220,37 @@ export function repostGapError(g: FbGroup, at: string, last: string | undefined)
   );
 }
 
+/**
+ * Minutes left after a repost gap runs out before a post moved by
+ * `publishAtAfterGap` goes up: `last` is when our run recorded the post, and
+ * Facebook's own timestamp on it can differ by a minute or so.
+ */
+export const GAP_MARGIN_MINUTES = 5;
+
+/**
+ * `publishAt`, moved later on the same day when the group's repost gap since
+ * `last` ends after the slot. 2026-12-07's week: #1's last post went up Wed
+ * 2 Dec 10.07am and #14's 2.21pm, so their Saturday slots (10.06am, 2.13pm)
+ * fell minutes inside the 10-day gap and both groups sat the weekend out.
+ * A post is never moved onto another day or past the Mac's hours (it would
+ * go up unseen, or on a date its `- Post on:` line does not name): it keeps
+ * its slot, and `repostGapError` refuses it at arm time as before.
+ */
+export function publishAtAfterGap(g: FbGroup, postDate: string, last: string | undefined): string {
+  const at = publishAt(g, postDate);
+  if (!g.repostGapDays || !last) return at;
+  let earliest = fromISO(last).plus({ days: g.repostGapDays, minutes: GAP_MARGIN_MINUTES });
+  if (earliest.second || earliest.millisecond)
+    earliest = earliest.startOf("minute").plus({ minutes: 1 });
+  if (earliest <= fromISO(at)) return at;
+  const local = earliest.setZone(SGT);
+  const close = fromSGTWallClock(`${postDate}T${MAC_HOURS.to}`).minus({
+    minutes: MIN_GAP_MINUTES,
+  });
+  if (local.toISODate() !== postDate || local >= close) return at;
+  return earliest.toUTC().toISO({ suppressMilliseconds: true })!;
+}
+
 export type PostState = "waiting" | "due" | "missed" | "done" | "failed";
 
 export function stateOf(a: Armed, r: Result | undefined, now: Date): PostState {

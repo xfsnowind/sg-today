@@ -50,7 +50,7 @@ import {
   holdAlertDue,
   lastPostAt,
   lateness,
-  publishAt,
+  publishAtAfterGap,
   repostGapError,
   stateOf,
   tooSoon,
@@ -463,6 +463,7 @@ function arm(dir: string) {
     process.exit(1);
   }
   const armed: Armed[] = [];
+  const weeks = pastWeeks();
   for (const { file, post, md } of posts) {
     const g = post.group!;
     if (g.manual) {
@@ -474,10 +475,11 @@ function arm(dir: string) {
       console.log(`  ✗ ${basename(file)}: no '- Post on:' date`);
       process.exit(1);
     }
-    armed.push({ file: basename(file), at: publishAt(g, day), sha: sha(file) });
+    // A post whose repost gap ends after its slot goes up just after the gap, same day.
+    const at = publishAtAfterGap(g, day, lastPostAt(weeks, g, basename(dir)));
+    armed.push({ file: basename(file), at, sha: sha(file) });
   }
   armed.sort((a, b) => a.at.localeCompare(b.at));
-  const weeks = pastWeeks();
   const gapErrs = armed.flatMap((a) => {
     const g = posts.find((p) => basename(p.file) === a.file)!.post.group!;
     const e = repostGapError(g, a.at, lastPostAt(weeks, g, basename(dir)));
