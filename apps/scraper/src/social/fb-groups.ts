@@ -16,7 +16,7 @@
  * stuck on join questions, a participant review or a Join click that did not
  * register is dropped, not kept on hold; so is one whose rules ban the link,
  * since the posts exist to bring readers to sgtoday.sg. `n` names the week's
- * files, so a dropped group's number stays unused (2, 4, 6, 8, 12).
+ * files, so a dropped group's number stays unused (2, 4, 6, 8, 9, 12, 17).
  *
  * Most groups get the coming weekend's list, Wednesday to Saturday. From the
  * week of Mon 7 Dec (owner, 2026-12-01) the groups that post at once and have
@@ -279,7 +279,8 @@ export const FB_GROUPS: readonly FbGroup[] = [
     angle:
       "event-only, dated list of the whole week: ticketed shows and festivals with dates and prices",
   },
-  // Groups 14–17: theme groups beyond kids (arts, fitness, food, nightlife);
+  // Groups 14–17: theme groups beyond kids (arts, fitness, food, nightlife; #17
+  // Singapore Party & Nightlife Guide was dropped on 2026-12-10);
   // rules read 2026-11-30, joined that day. Re-read 2026-12-01 for frequency.
   // 14–16 are the All About Singapore network, like #1: every post is read by
   // a person before it goes up, with "no fixed waiting time"; "The group name
@@ -354,29 +355,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     landing: "weekend/food",
     sharesMembersWith: ["all-about-singapore-events"],
     angle: "food festivals, night markets, tastings and food tours; never a restaurant promotion",
-  },
-  {
-    n: 17,
-    slug: "sg-party-nightlife-guide",
-    name: "Singapore Party & Nightlife Guide",
-    url: "https://www.facebook.com/groups/327614342839/",
-    members: "6.7K",
-    // "A group devoted to promoting nightlife events. We only share the good stuff!"
-    audience: "nightlife",
-    area: null,
-    links: true,
-    hashtags: true,
-    englishOnly: false,
-    capsAudienceLine: false,
-    priceRequired: false,
-    repostGapDays: null,
-    // "Posts must be approved by an admin."
-    slot: { day: "thu", time: "4–5pm (admin approval)" },
-    scope: "weekend",
-    utmCampaign: "sg-party-nightlife",
-    landing: "weekend/music",
-    sharesMembersWith: [],
-    angle: "the big nights only: club nights, DJ sets and late concerts, ticket price first",
   },
 ];
 
@@ -526,6 +504,12 @@ export const DROPPED_FB_GROUPS: readonly DroppedFbGroup[] = [
     name: "Weekend Activities for Kids Singapore",
     dropped: "2026-12-05",
     why: 'restored on 2026-12-01 as Joined, but its 2 Dec post stopped at a "Participation review" (membership questions) before the composer',
+  },
+  {
+    url: "https://www.facebook.com/groups/327614342839/",
+    name: "Singapore Party & Nightlife Guide",
+    dropped: "2026-12-10",
+    why: "its admins declined both posts the Page made (3 and 10 Dec), with no feedback; the publisher had recorded them as pending approval",
   },
 ];
 

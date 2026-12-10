@@ -36,8 +36,12 @@ of Mon 7 Dec, `WEEK_LISTS_FROM`):
   no repost gap, and the week page has more on it than the weekend page.
 - **`weekend`** — everyone else: the coming Fri–Sun, posted **Wednesday to
   Friday** (a repost gap can push one to Saturday). The All About network (1, 14–16) reviews every post by hand with no
-  fixed wait and needs a 10-day gap; #9 and #17 approve posts; so a Monday list
-  could surface midweek.
+  fixed wait and needs a 10-day gap, so a Monday list could surface midweek.
+  The two groups that approved posts are dropped: #9 (participation review,
+  2026-12-05) and #17 (its admins declined both posts, 2026-12-10). A
+  `pending-approval` result does not mean the post will appear: check the
+  group's `/my_pending_content` and `/my_declined_content` pages in a results
+  review.
 
 Run **Friday evening to Sunday** for the coming week, alongside the RedNote
 batch. The earliest slot is **Monday 10am** (#13), so the posts must be

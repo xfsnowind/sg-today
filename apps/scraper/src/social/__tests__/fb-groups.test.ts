@@ -42,7 +42,6 @@ describe("FB_GROUPS", () => {
       "all-about-singapore-arts",
       "all-about-singapore-fitness",
       "all-about-singapore-eat-drink",
-      "sg-party-nightlife-guide",
     ]);
   });
 
@@ -53,7 +52,7 @@ describe("FB_GROUPS", () => {
     const ns = FB_GROUPS.map((g) => g.n);
     expect(ns).toEqual([...ns].sort((a, b) => a - b));
     expect(new Set(ns).size).toBe(ns.length);
-    for (const gone of [2, 4, 6, 8, 9, 12]) expect(ns).not.toContain(gone);
+    for (const gone of [2, 4, 6, 8, 9, 12, 17]) expect(ns).not.toContain(gone);
   });
 
   // Owner, 2026-12-01: a group the Page cannot post in yet — join questions,
@@ -74,6 +73,8 @@ describe("FB_GROUPS", () => {
       // 2026-12-05: its post of 2 Dec stopped at a "Participation review"
       // (membership questions) before the composer.
       "weekend-activities-kids-sg",
+      // 2026-12-10: its admins declined both posts the Page made (3 and 10 Dec).
+      "sg-party-nightlife-guide",
     ])
       expect(
         FB_GROUPS.find((g) => g.slug === slug),
@@ -100,11 +101,12 @@ describe("FB_GROUPS", () => {
         "https://www.facebook.com/groups/696956841181702/",
         "https://www.facebook.com/groups/SGfamilyfun/",
         "https://www.facebook.com/groups/WeekendActivitiesforKidsSG/",
+        "https://www.facebook.com/groups/327614342839/",
       ].sort(),
     );
     for (const d of DROPPED_FB_GROUPS) {
       expect(groupByUrl(d.url), d.url).toBeUndefined();
-      expect(["2026-12-01", "2026-12-05"]).toContain(d.dropped);
+      expect(["2026-12-01", "2026-12-05", "2026-12-10"]).toContain(d.dropped);
       expect(d.why.length).toBeGreaterThan(10);
     }
     expect(droppedByUrl("https://www.facebook.com/groups/1883320831986978")?.name).toBe(
@@ -179,8 +181,8 @@ describe("FB_GROUPS", () => {
   // weekend's events, so groups that can carry it post a list of the whole
   // week on Monday or Tuesday, linking to the week page. The rest keep the
   // weekend list Wednesday to Saturday: the All About network reviews every
-  // post by hand with no fixed wait and needs a 10-day gap, and #9 and #17
-  // approve posts, so a Monday list could surface midweek.
+  // post by hand with no fixed wait and needs a 10-day gap, so a Monday list
+  // could surface midweek (#9 and #17, which approved posts, were dropped).
   it("posts a week list on Monday or Tuesday, and a weekend list Wednesday to Saturday", () => {
     for (const g of FB_GROUPS) {
       expect(g.scope === "week", g.slug).toBe(g.slot.day === "mon" || g.slot.day === "tue");
@@ -226,8 +228,9 @@ describe("FB_GROUPS", () => {
   it("spreads the posts Monday to Friday", () => {
     const perDay: Record<string, number> = {};
     for (const g of FB_GROUPS) perDay[g.slot.day] = (perDay[g.slot.day] ?? 0) + 1;
-    // Wednesday lost #9 on 2026-12-05 (dropped: participation review).
-    expect(perDay).toEqual({ mon: 2, tue: 2, wed: 2, thu: 3, fri: 2 });
+    // Wednesday lost #9 on 2026-12-05 (dropped: participation review), and
+    // Thursday #17 on 2026-12-10 (dropped: its admins declined both posts).
+    expect(perDay).toEqual({ mon: 2, tue: 2, wed: 2, thu: 2, fri: 2 });
   });
 
   // One day carrying most of the posts reads as a Page blasting the same list
