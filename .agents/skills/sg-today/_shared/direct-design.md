@@ -191,7 +191,7 @@ image and checks, per slide:
 | Axis | What fails |
 |---|---|
 | **Facts** | Any `_facts.json` row whose `quote` is not on the poster (view `raw/`) or on the `source_url` page (fetch it), or whose `text` overstates the quote. Any printed fact that is in neither the event fields nor `_facts.json`. A translation that is not the established name. `_persist.json` is a snapshot from selection time, so also: a printed price that is a restricted tier (e.g. wheelchair) or differs from the `source_url` page; an event whose page now shows registration closed / fully booked / sold out; a selling point on the page clearly stronger than the one printed. |
-| **Crops** | Half a baked-in glyph at a crop edge; a visible patch over baked text; a poster's own title double-stamped next to ours. |
+| **Crops** | Half a baked-in glyph at a crop edge; a visible patch over baked text; a poster's own title double-stamped next to ours. On RedNote, a scannable QR code anywhere in a crop — a poster's "scan me" QR is an off-site link, like a URL (2026-12-13..19 batch: three posters across two posts). Crop it out, or cover the whole code with a solid panel that reads as design. |
 | **Legibility** | Type over a busy photo region; low contrast; anything the gate advised on that actually reads badly. |
 | **Salience** | Title first, then date/time, then venue — readable at a phone-feed thumbnail. |
 | **Sharpness** | A soft photo the eye notices, whatever the scale figure says. |
