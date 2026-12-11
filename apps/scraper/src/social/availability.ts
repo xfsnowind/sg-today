@@ -191,6 +191,29 @@ function nparksFormDeadline(html: string): string | undefined {
 }
 
 /**
+ * "Sign-up deadline: December 13" — the first line of a Luma event's copy
+ * (Physical AI Hackathon, 2026-12-13..19 tech post), while the structured
+ * `registration_availability` still says "open". The copy gives no year: take
+ * the event's own JSON-LD startDate year, or the year before when the deadline
+ * month falls after the event's month. Only sign-up / registration deadlines —
+ * a hackathon's "Submission deadline" is not one.
+ */
+function lumaSignupDeadline(html: string): string | undefined {
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const m = new RegExp(
+    `\\b(?:sign[- ]?up|registration) deadline:?\\s*${MONTH_RE}\\s+(\\d{1,2})\\b`,
+    "i",
+  ).exec(text);
+  const start = /"startDate":"(\d{4})-(\d{2})-/.exec(html);
+  if (!m || !start) return undefined;
+  const month = MONTHS[m[1].slice(0, 3).toLowerCase()];
+  if (!month) return undefined;
+  const year = month > start[2] ? String(Number(start[1]) - 1) : start[1];
+  const date = isoDate(m[2], m[1], year);
+  return date ? `${date}T23:59:59+08:00` : undefined;
+}
+
+/**
  * The youngest age an Eventbrite event admits: the structured
  * `"ageRestriction":"18+"` (Pokemon Trivia Night, a Keong Saik bar), else the
  * copy's "Individuals below the age of 16 are not permitted within the
@@ -205,7 +228,15 @@ function eventbriteMinAge(html: string): number | undefined {
     /\b(?:individuals|children|persons|anyone|guests|those) (?:aged )?(?:below|under) (?:the age of )?(\d{1,2})(?: years?(?: old)?)? (?:are|is|will be|shall be|will) not (?:be )?(?:permitted|admitted|allowed)\b/i.exec(
       text,
     );
-  return m ? Number(m[1]) : undefined;
+  if (m) return Number(m[1]);
+  // "This course is suitable for youths aged 15 to 19 years old." (Bridges to
+  // Flourishing (Youth), 2026-12-13..19 family post) — an age band, whose lower
+  // bound is the youngest admitted.
+  const band =
+    /\bsuitable for (?:youths?|teens?|teenagers|children|kids|students|participants) aged (\d{1,2}) ?(?:to|-|–) ?\d{1,2}\b/i.exec(
+      text,
+    );
+  return band ? Number(band[1]) : undefined;
 }
 
 /**
@@ -358,7 +389,17 @@ export function readAvailability(
       // "waitlist": sold out, only a waitlist left (WALK IT OUT, 2026-11-01 batch).
       if (m[1] === "sold-out" || m[1] === "waitlist")
         return { state: "full", reason: `registration_availability ${m[1]}` };
-      return { state: "open", reason: `registration_availability ${m[1]}` };
+      // "[Closed event (OGP + partners). Approval required.]" — the HFPG
+      // learning journeys, 2026-12-13..19 next-week. Only the bracketed /
+      // "Note:" notice, not prose that mentions a closed event.
+      if (/\[\s*(?:Note:\s*)?Closed event\b/i.test(page.html))
+        return { state: "full", reason: "closed event (participants only)" };
+      const closesAt = lumaSignupDeadline(page.html);
+      return {
+        state: "open",
+        reason: `registration_availability ${m[1]}`,
+        ...(closesAt ? { closesAt } : {}),
+      };
     }
     case "natgallery": {
       // The row carries no venue; the page's JSON-LD names it. An exhibition
