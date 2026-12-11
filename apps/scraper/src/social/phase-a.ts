@@ -135,6 +135,24 @@ export function computePublishDates(
 }
 
 /**
+ * The availability options a theme selects with — Phase A and social:select
+ * both call this, so a backfill drops what Phase A drops. Family reads NLB child
+ * tiers; friday-night drops children's sessions; every theme drops a
+ * registration that closes before its publish day (2026-12-13..19 batch: the
+ * select script passed childAudience only).
+ */
+export function availabilityOpts(
+  theme: string,
+  publishDate: string,
+): { childAudience: boolean; adultAudience: boolean; publishDate: string } {
+  return {
+    childAudience: theme === "family",
+    adultAudience: theme === "friday-night",
+    publishDate,
+  };
+}
+
+/**
  * Epoch ms before which an event on the publish day has already started when
  * the post appears — only where the date window opens well before the slot:
  * RedNote weekend-essentials on a Saturday (window from 00:00, post at 09:00).

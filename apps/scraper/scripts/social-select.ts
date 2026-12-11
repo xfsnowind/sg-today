@@ -21,6 +21,7 @@ import {
   clusterOf,
   dropStartedBeforeSlot,
   slotCutoff,
+  availabilityOpts,
 } from "../src/social/phase-a.js";
 import { dateRangeOf, queryEvents, toSelectedEvent } from "../src/social/query.js";
 import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
@@ -63,9 +64,7 @@ const { events: candidates } = await queryEvents(THEMES[themeKey], max * 3, audi
 const musicPool = theme === "live-music" ? await liveMusicPool(candidates) : candidates;
 // Full / sold-out / taken-down events never reach a slide; see src/social/availability.ts.
 // Family: NLB programmes whose audience lists no child tier are dropped.
-const available = await availablePool(musicPool, console.log, {
-  childAudience: theme === "family",
-});
+const available = await availablePool(musicPool, console.log, availabilityOpts(theme, date));
 // RedNote weekend-essentials goes out Sat 09:00; see slotCutoff in phase-a.ts.
 const cutoff = slotCutoff(theme, platform, date);
 const { kept: pool, dropped: early } =

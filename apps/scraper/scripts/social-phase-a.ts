@@ -31,6 +31,7 @@ import {
   dropStartedBeforeSlot,
   narrowCandidates,
   slotCutoff,
+  availabilityOpts,
   resolveBatchAnchor,
   clusterOf,
   isSunday,
@@ -170,11 +171,7 @@ async function main() {
     // Full / sold-out / taken-down events never reach a slide; see src/social/availability.ts.
     // Family: NLB programmes whose audience lists no child tier are dropped;
     // friday-night: NLB programmes listing only child and parent tiers are.
-    const available = await availablePool(musicPool, console.log, {
-      childAudience: job.theme === "family",
-      adultAudience: job.theme === "friday-night",
-      publishDate: pub,
-    });
+    const available = await availablePool(musicPool, console.log, availabilityOpts(job.theme, pub));
     // RedNote weekend-essentials publishes Sat 09:00 but its window opens at
     // 00:00: a 07:30 walk has started before anyone sees the post. Dropped from
     // the pool, before narrowing, so the slot backfills.
