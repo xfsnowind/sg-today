@@ -274,6 +274,20 @@ export const VENUE_ZH: Record<string, string> = {
   "Hard Rock Cafe Singapore": "新加坡硬石餐厅",
   "Clarke Quay": "克拉码头",
   "Flower Dome": "花穹",
+  // Audited `translation` facts, 2026-12-13..19 batch.
+  "Lee Kong Chian Reference Library": "李光前参考图书馆",
+  "Plaza Singapura": "狮城大厦",
+  "Raffles Place": "莱佛士坊",
+  "Asian Civilisations Museum": "亚洲文明博物馆",
+  "The Star Performing Arts Centre": "星宇表演艺术中心",
+  "Shaw Centre": "邵氏中心",
+  "Resorts World Sentosa": "圣淘沙名胜世界",
+  "Resorts World Convention Centre": "名胜世界会议中心",
+  "Palawan Beach": "巴拉湾海滩",
+  "Nanyang Neighbourhood Police Centre": "南洋邻里警署",
+  // No audited Chinese name: kept whole so the "Library" token below cannot
+  // half-translate it ("Central Arts 图书馆", 2026-12-13..19 batch).
+  "Central Arts Library": "Central Arts Library",
   // Venue-type words. Longer phrases first for the same reason.
   "Regional Library": "区域图书馆",
   "Public Library": "公共图书馆",

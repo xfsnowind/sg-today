@@ -272,6 +272,30 @@ describe("localizeVenueZh", () => {
     expect(localizeVenueZh("National Stadium")).toBe("国家体育场");
   });
 
+  // Translations the 2026-12-13..19 batch's RedNote designers recorded as
+  // `translation` facts and the independent audits passed. Without the whole
+  // name, "Lee Kong Chian Reference Library" came out half-translated.
+  it("translates the venues audited in the 2026-12-13 batch", () => {
+    expect(localizeVenueZh("Lee Kong Chian Reference Library")).toBe("李光前参考图书馆");
+    expect(localizeVenueZh("Plaza Singapura")).toBe("狮城大厦");
+    expect(localizeVenueZh("Raffles Place")).toBe("莱佛士坊");
+    expect(localizeVenueZh("Asian Civilisations Museum")).toBe("亚洲文明博物馆");
+    expect(localizeVenueZh("The Star Performing Arts Centre")).toBe("星宇表演艺术中心");
+    expect(localizeVenueZh("Shaw Centre")).toBe("邵氏中心");
+    expect(localizeVenueZh("Resorts World Sentosa")).toBe("圣淘沙名胜世界");
+    expect(localizeVenueZh("Resorts World Convention Centre")).toBe("名胜世界会议中心");
+    expect(localizeVenueZh("Palawan Beach")).toBe("巴拉湾海滩");
+    expect(localizeVenueZh("Nanyang Neighbourhood Police Centre")).toBe("南洋邻里警署");
+  });
+
+  // The 2026-12-13..19 next-week and friday-night rows carried venue_zh
+  // "Central Arts 图书馆" — the Library token translated, the proper name left.
+  // No audited Chinese name exists, so the whole name stays English.
+  it("keeps Central Arts Library whole instead of half-translating it", () => {
+    expect(localizeVenueZh("Central Arts Library")).toBe("Central Arts Library");
+    expect(localizeVenueZh("Central Library")).toBe("中央图书馆");
+  });
+
   // Translations the 2026-12-06..12 batch's RedNote designers recorded as
   // `translation` facts and the independent audits passed. Without the whole
   // name, "National Gallery Singapore" came out as "国家美术馆 Singapore".
