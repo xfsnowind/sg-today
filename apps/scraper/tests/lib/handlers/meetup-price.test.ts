@@ -273,3 +273,72 @@ describe("extractMeetupPriceFromText — magnitude amounts and 'entirely free'",
     expect(result).toEqual({ min: 5, max: 5, currency: "SGD", isFree: false });
   });
 });
+
+// meetup 317745777 (Brompton Christmas Ride, a free community ride) was stored
+// at $300 from its campaign blurb, "The first 30 valid submissions from riders
+// win **$300 off a new Brompton bike**" — a discount, not an entry fee. Found
+// by the 2026-12-13..19 social batch (friday-night).
+describe("extractMeetupPriceFromText — '$N off' is a discount", () => {
+  it("the 317745777 campaign line is not a ticket price", () => {
+    expect(
+      extractMeetupPriceFromText(
+        "**Counts towards our Mileage Unwrapped Campaign!**\nEvery kilometre adds to your 500 km cumulative target. " +
+          "The first 30 valid submissions from riders win **$300 off a new Brompton bike**. Running from 1 Dec - 21 Dec 2026. T&Cs apply.",
+      ),
+    ).toBeNull();
+  });
+
+  it("a labelled price beside a '$N off' member discount still wins", () => {
+    expect(extractMeetupPriceFromText("Entry: $10. Members get $5 off.")).toEqual({
+      min: 10,
+      max: 10,
+      currency: "SGD",
+      isFree: false,
+    });
+  });
+
+  it("'$N off-peak' is not a discount", () => {
+    expect(extractMeetupPriceFromText("Tickets: $12 off-peak")).toEqual({
+      min: 12,
+      max: 12,
+      currency: "SGD",
+      isFree: false,
+    });
+  });
+});
+
+// meetup 317634462 (Botanic Gardens + Orchard Lights Walk & Dinner, a free
+// volunteer-led walk) was stored at $5 from "Singapore's famous Tembusu
+// Heritage Tree—featured on the back of our $5 note", and its own "This event
+// is 100% free" was not a recognised free signal. Found by the 2026-12-13..19
+// social batch (next-week).
+describe("extractMeetupPriceFromText — a banknote and '100% free'", () => {
+  it("a '$N note' is currency, not a ticket price", () => {
+    for (const text of [
+      "the Tembusu Heritage Tree—featured on the back of our $5 note.",
+      "pictured on the $50 bill",
+      "as seen on the S$10 notes",
+    ]) {
+      expect(extractMeetupPriceFromText(text), text).toBeNull();
+    }
+  });
+
+  it("the 317634462 description reads as free", () => {
+    expect(
+      extractMeetupPriceFromText(
+        "⭐ Volunteer-Led Walk: Our events are 100% free and organized by volunteers.\n" +
+          "Singapore's famous Tembusu Heritage Tree—featured on the back of our $5 note.\n" +
+          "Fresh off a $5 million makeover, this spacious, air-conditioned 600-seat food hall.",
+      ),
+    ).toEqual({ min: 0, max: 0, currency: "SGD", isFree: true });
+  });
+
+  it("a labelled entry fee with no banknote wording is still a price", () => {
+    expect(extractMeetupPriceFromText("Entry: $10, cash only.")).toEqual({
+      min: 10,
+      max: 10,
+      currency: "SGD",
+      isFree: false,
+    });
+  });
+});

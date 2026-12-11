@@ -69,6 +69,19 @@ function hasMagnitudeSuffix(text: string, index: number, length: number): boolea
   return MAGNITUDE_SUFFIX_RE.test(text.slice(index + length, index + length + 12));
 }
 
+// A word right after the amount that makes it something other than a price:
+// "$N off" is a discount — meetup 317745777 (a free Brompton ride) was stored
+// at $300 from "riders win **$300 off a new Brompton bike**"; "$N note / bill"
+// is a banknote — meetup 317634462 (a free walk) at $5 from the Tembusu tree
+// "featured on the back of our $5 note" (both 2026-12-13..19 social batch).
+// Read from the amount itself, not the ±50-char window, so "Entry: $10.
+// Members get $5 off." keeps its $10; "off-peak" is a price.
+const NON_PRICE_SUFFIX_RE = /^\s*\**\s*(?:off\b(?!-)|notes?\b|bills?\b)/i;
+
+function hasNonPriceSuffix(text: string, index: number, length: number): boolean {
+  return NON_PRICE_SUFFIX_RE.test(text.slice(index + length, index + length + 12));
+}
+
 // Foreign-currency conversion hint right next to the $ sign — e.g.
 // "(~$16 USD)" or ">$20 USD". Reject these.
 const USD_HINT_RE = /(?:USD|US\$|us\s*dollar)/i;
@@ -76,7 +89,7 @@ const USD_HINT_RE = /(?:USD|US\$|us\s*dollar)/i;
 // Free-admission keywords. We look for these only when no $ amount survived
 // (so "Entry: $15 > FREE 1*Dessert" still reads as $15).
 const FREE_KEYWORDS_RE =
-  /\b(?:free\s+of\s+charge|free\s+admission|free\s+entry|no\s+cost|no\s+charge|complimentary|free\s+event|(?:entirely|completely|totally|absolutely)\s+free)\b/i;
+  /\b(?:free\s+of\s+charge|free\s+admission|free\s+entry|no\s+cost|no\s+charge|complimentary|free\s+event|(?:entirely|completely|totally|absolutely)\s+free|100%\s*free)\b/i;
 
 interface RawMatch {
   amount: number;
@@ -146,7 +159,8 @@ function collectLabelledPrices(text: string): RawMatch[] {
         if (
           !hasForeignCurrencyNear(text, absIndex, singleMatch[0].length) &&
           !hasNegativeContextNear(text, absIndex, singleMatch[0].length) &&
-          !hasMagnitudeSuffix(text, absIndex, singleMatch[0].length)
+          !hasMagnitudeSuffix(text, absIndex, singleMatch[0].length) &&
+          !hasNonPriceSuffix(text, absIndex, singleMatch[0].length)
         ) {
           out.push({ amount: n, index: absIndex });
         }
@@ -171,6 +185,7 @@ function collectBareDollarPrices(text: string): RawMatch[] {
     if (hasForeignCurrencyNear(text, idx, len)) continue;
     if (hasNegativeContextNear(text, idx, len)) continue;
     if (hasMagnitudeSuffix(text, idx, len)) continue;
+    if (hasNonPriceSuffix(text, idx, len)) continue;
     const n = toNumber(m[1]);
     if (Number.isFinite(n) && n > 0) {
       out.push({ amount: n, index: idx });
