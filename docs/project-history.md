@@ -297,6 +297,11 @@ Sections:
   - On the week of 2026-12-07, FB groups #1 and #14 were skipped: their Saturday slots fell 1 and 8 minutes inside the All About network's 10-day gap.
   - `--arm` now moves such a post to 5 minutes after the gap (`publishAtAfterGap`), on the same day and before 5.45pm. Otherwise it still refuses.
   - 2026-12-10 · `8ad5c4ce`.
+- **Phase A drops events a reader cannot attend even when the page says "open", and backfills select the same way.**
+  - The 2026-12-13..19 batch designed a hackathon whose Luma copy said "Sign-up deadline: December 13" (post on the 15th), two HFPG learning journeys marked "[Closed event (OGP + partners)]", and a paid 15–19 youth course in the family post.
+  - `availability.ts` now reads the Luma deadline (year from the event's own startDate), the closed-event notice, and Eventbrite "suitable for youths aged N to M" as a minimum age.
+  - `social:select`, used for backfills, had passed no publishDate and no adultAudience, so it offered picks Phase A drops; both scripts now share `availabilityOpts`.
+  - 2026-12-12 · `b4d88ba1`, `8a4a3402`.
 
 ### Website performance, SEO and UX
 
@@ -372,6 +377,8 @@ These are the fixes with a real incident behind them.
 
 - **NatGallery free talks priced at $436.** The tier-anchored fallback read "We charge $436 per group of 8 people" from a booking-widget `<script>` present on every page. Script and style bodies are now stripped before the scan.
   - 2026-10-09.
+- **Free Meetup events priced at $300 and $5.** A Brompton ride read "riders win $300 off a new Brompton bike"; a Botanic Gardens walk read the Tembusu tree "featured on the back of our $5 note". An amount followed by off / note / bill is no longer a price, and "100% free" is a free signal.
+  - 2026-12-12 · `ec60d8ba`.
 
 ### Missing, duplicate or stale events
 
