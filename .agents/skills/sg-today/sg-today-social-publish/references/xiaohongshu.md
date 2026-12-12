@@ -515,6 +515,43 @@ only a stale list. Two rules follow: **never conclude anything about the rows
 from a list you have not proven live**, and **never fall back to row 0** — on a
 dead list row 0 is whatever the previous query left there.
 
+### ⛔ Root cause of the missing 新加坡 row: the search goes out with latitude 0
+
+Found 2026-12-12. Before every search the address picker calls
+`navigator.geolocation.getCurrentPosition` (1–3s timeout) and sends the result in
+the body of `POST edith.xiaohongshu.com/web_api/sns/v1/local/poi/creator/search`
+— `{"latitude":…,"longitude":…,"keyword":"新加坡",…,"type":3}`. In a background
+tab (every `/new` tab) Chrome never answers it — not even the timeout callback,
+although the permission reads `granted` — so the request carries
+`"latitude":0,"longitude":0`, the server ranks 新加坡 among Chinese POIs, and
+the country row (`poi_id P15T33HZE0`, name 新加坡, empty subname) is missing.
+This is the "geo-shifted search" below, and why the owner's own pick works: their
+click brings the tab to the front, where geolocation answers. It is not the
+account, the egress or seeding.
+
+Fix — answer it with Singapore, pick, then **restore the native method**:
+
+```js
+// before opening the picker
+const pos = {coords: {latitude: 1.2903, longitude: 103.852, accuracy: 50}, timestamp: Date.now()};
+navigator.geolocation.getCurrentPosition = (ok) => setTimeout(() => ok(pos), 10);
+// … open, query, pick the 新加坡 / empty-subname row …
+// right after the pick — ALWAYS, success or not
+delete navigator.geolocation.getCurrentPosition;
+```
+
+- **Query twice** (`新加坡 `, wait ~2.5s, then `新加坡`): the "nearby" list
+  (`keyword:""`, `type:1`) can land after the keyword result and overwrite the
+  dropdown, so the first read shows National Gallery cafés instead.
+- **Restore before the commit.** With the override still in place the 定时发布
+  click hit-tests as `XHS-PUBLISH-BTN`, the form stays put and **no publish
+  request is sent** (2026-12-12: family and live-music; both went up at once after
+  `delete navigator.geolocation.getCurrentPosition`). Gate the commit on
+  `/native code/.test(navigator.geolocation.getCurrentPosition.toString())`.
+- Do not hook `XMLHttpRequest` / `fetch` to inspect the request on a form you
+  mean to publish: XHS already wraps both, so "is it native" cannot tell a hook
+  from theirs. Inspect on a scratch tab.
+
 ### The one thing that actually breaks here: scope the option list
 
 There are **five** `.d-dropdown` nodes on this page and only one is visible; the
