@@ -1,0 +1,143 @@
+[
+  {
+    "file": "card-13-events.png",
+    "bg": "#3b0764",
+    "fg": "#faf5ff",
+    "accent": "#f97316",
+    "kicker": "SINGAPORE · MON 14 – SUN 20 DEC",
+    "title": "Christmas concerts<br><em>and Studio Ghibli</em>",
+    "rows": [
+      ["MON 7.30PM", "What Sweeter Music", "Concert Hall · $38–50"],
+      ["TUE 7PM", "It's a Wonderful Life", "Capitol Theatre · $15–40"],
+      ["TUE–SUN", "Crazy Christmas Jam", "Waterfront Theatre · $108+"],
+      ["WED–SUN", "Numberblocks Musical", "Sands Theatre · from $58"],
+      ["THU & FRI", "SSO Pops: Nathania Ong", "Concert Hall · $28–148"],
+      ["FRI & SAT 8PM", "Tubuh : Tanah", "Theatre Studio · $40"],
+      ["SAT 11AM", "Studio Ghibli opens", "Gardens by the Bay · $29+"],
+      ["SAT 7.30PM", "Étoile", "Concert Hall · $20–100"]
+    ]
+  },
+  {
+    "file": "card-10-primary.png",
+    "bg": "#fef9c3",
+    "fg": "#1c1917",
+    "accent": "#0f766e",
+    "kicker": "PRIMARY 7–12 · MON 14 – SUN 20 DEC",
+    "title": "Invent a glider,<br><em>draw sea creatures</em>",
+    "rows": [
+      ["DAILY", "Spark!Lab glider challenge", "Punggol Library · Free"],
+      ["TUE–SUN", "Monkey Goes West", "Wild Rice, Funan · $55+"],
+      ["WED 3PM", "Unplugged board games", "Bedok Library · Free"],
+      ["FRI 2PM", "Stay In Control (gaming)", "Jurong Library · Free"],
+      ["FRI 2PM", "The Monkey and the Turtle", "Harbourfront Lib · Free"],
+      ["SAT 2PM", "Abyssal Art-venture", "Central Library · Free"],
+      ["SAT & SUN", "Sustainability fair", "Flower Dome · Free entry"],
+      ["SAT & SUN", "Studio Ghibli opens", "Gardens by the Bay · $29"]
+    ]
+  },
+  {
+    "file": "card-3-ne.png",
+    "bg": "#1e3a8a",
+    "fg": "#eff6ff",
+    "accent": "#fb7185",
+    "kicker": "SENGKANG · PUNGGOL · 15–20 DEC",
+    "title": "A glider lab,<br><em>stories and kopi</em>",
+    "rows": [
+      ["DAILY", "Spark!Lab, ages 7–12", "Punggol Library · Free"],
+      ["TUE–FRI", "Digital Canvas of Yesteryears", "Punggol Library · Free"],
+      ["THU 3.30PM", "Storytime, ages 4–6", "Sengkang Library · Free"],
+      ["FRI 9.30AM", "Smartphone photo workshop", "SAFRA Punggol · $90"],
+      ["FRI 11.30AM", "Cerita Kita (Malay)", "Sengkang Library · Free"],
+      ["SAT 10AM", "KopiJS #72", "One Punggol · Free"],
+      ["SAT 11AM", "Little Bookworms (Mandarin)", "Punggol Library · Free"],
+      ["SAT 11AM", "Studio Ghibli opens", "Gardens by the Bay · $29+"]
+    ]
+  },
+  {
+    "file": "card-11-east.png",
+    "bg": "#134e4a",
+    "fg": "#f0fdfa",
+    "accent": "#fbbf24",
+    "kicker": "TAMPINES · PASIR RIS · BEDOK · 15–20 DEC",
+    "title": "A night paddle,<br><em>then the BTS zone</em>",
+    "rows": [
+      ["WED 3PM", "Unplugged board games", "Bedok Library · Free"],
+      ["THU 2PM", "Read, Imagine & Create!", "Tampines Library · Free"],
+      ["SAT 11AM", "Christmas recital", "Pasir Ris Library · Free"],
+      ["SAT 11.30AM", "Storytime, ages 4–6", "Tampines Library · Free"],
+      ["SAT 12PM", "Silent Reading Book Club", "Tampines Library · Free"],
+      ["SAT 7PM", "Dragon-boat night paddle", "Bedok Reservoir · $45"],
+      ["SUN 1.30PM", "Tabletop roleplaying, 13+", "Pasir Ris Library · Free"],
+      ["TO TUE 22", "BTS Feel Alive Zone", "Stadium Riverside · Free"]
+    ]
+  },
+  {
+    "file": "card-5-kids-outdoor.png",
+    "bg": "#0c4a6e",
+    "fg": "#f0f9ff",
+    "accent": "#facc15",
+    "kicker": "OUTDOORS · FRI 18 – SUN 20 DEC",
+    "title": "A glowing trail<br><em>and an island morning</em>",
+    "rows": [
+      ["FRI 7.30AM", "Sentosa Kayaking Trail", "Tanjong Beach · child $75"],
+      ["NIGHTLY", "Earth in a Day", "Botanic Gardens · Free"],
+      ["SAT 9.30AM", "Ecolife Guided Walk", "Coney Island · Free"],
+      ["SAT 10AM", "Trees of the Fort", "Fort Canning · Free"],
+      ["SAT & SUN", "St John's Island escape", "Marina South Pier · $172+"],
+      ["SAT & SUN", "Studio Ghibli opens", "Gardens by the Bay · $29"],
+      ["DAILY", "Disney Garden of Wonder", "Floral Fantasy · child $8"],
+      ["DAILY", "Sampan Rides", "Marina Bay Sands · $15"]
+    ]
+  },
+  {
+    "file": "card-7-kids-shows.png",
+    "bg": "#172554",
+    "fg": "#eff6ff",
+    "accent": "#f472b6",
+    "kicker": "FAMILY SHOWS · FRI 18 – SUN 20 DEC",
+    "title": "Numberblocks<br><em>and free crafts</em>",
+    "rows": [
+      ["FRI 3PM", "Numberblocks Musical", "Sands Theatre · from $58"],
+      ["FRI 7.30PM", "Monkey Goes West", "Wild Rice · $60–120"],
+      ["FRI 7.30PM", "SSO Pops: Nathania Ong", "Concert Hall · $28–148"],
+      ["SAT 10AM", "Gateway Kids Club story", "Gateway Theatre · Free"],
+      ["SAT & SUN", "Sustainability fair", "Flower Dome · crafts $15"],
+      ["SAT & SUN", "Studio Ghibli opens", "Gardens by the Bay · $29"],
+      ["SAT & SUN", "Felt ornament crafts", "Esplanade · Free"],
+      ["SUN 7.15PM", "Little Band Plus", "Esplanade Outdoor · Free"]
+    ]
+  },
+  {
+    "file": "card-15-active.png",
+    "bg": "#7f1d1d",
+    "fg": "#fef2f2",
+    "accent": "#fde68a",
+    "kicker": "GET ACTIVE · FRI 18 – SUN 20 DEC",
+    "title": "A pink bike ride<br><em>and a night paddle</em>",
+    "rows": [
+      ["FRI 7.30PM", "Brompton Christmas Ride", "Funan · Free"],
+      ["SAT 9.30AM", "Ecolife Guided Walk", "Coney Island · Free"],
+      ["SAT 10AM", "Trees of the Fort", "Fort Canning · Free"],
+      ["SAT 10.30AM", "Les Mills BodyCombat", "JR Fitness City Hall · $5"],
+      ["SAT 11.45AM", "Afro Dancehall workshop", "JR Fitness City Hall · $43+"],
+      ["SAT 4.30PM", "Jurong Lake Gardens walk", "Chinese Garden MRT · Free"],
+      ["SAT 5.15PM", "Fort Canning lights walk", "Dhoby Ghaut MRT · Free"],
+      ["SAT 7PM", "Dragon-boat night paddle", "Bedok Reservoir · $45"]
+    ]
+  },
+  {
+    "file": "card-16-food.png",
+    "bg": "#1f2937",
+    "fg": "#f9fafb",
+    "accent": "#f59e0b",
+    "kicker": "EAT & DRINK · SAT 19 – SUN 20 DEC",
+    "title": "A Bordeaux tasting<br><em>and Japanese tea</em>",
+    "rows": [
+      ["SAT 10AM", "Kids' focaccia class", "Tengah · $120"],
+      ["SAT 12PM", "Léoville Barton tasting", "River Valley Rd · $60"],
+      ["SUN 9.30AM", "Fish market tour", "Toa Payoh · $10"],
+      ["SUN 1.30PM", "Heritage foods talk", "Central Library · Free"],
+      ["SUN 3PM", "The Art of Japanese Tea", "Purvis St · $96"]
+    ]
+  }
+]

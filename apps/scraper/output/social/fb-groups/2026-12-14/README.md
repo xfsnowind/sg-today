@@ -1,0 +1,74 @@
+# FB group posts: week of 14 Dec 2026
+
+The second week of week lists: #3, #10, #11 and #13 list Mon 14 – Sun 20 Dec (or Tue–Sun) and link to `/events/week…`; #5, #7, #15 and #16 list Fri 18 – Sun 20 Dec. Still the school holidays, so the week lists carry weekday daytime picks for kids. Hooks come from the events: The Story of Studio Ghibli opens at Gardens by the Bay on Sat 19 Dec, Numberblocks plays Sands Theatre from Wed, Christmas concerts run through the week, and BTS plays the National Stadium on Thu, Sat and Sun — sold out, so the posts point to the free Feel Alive Zone instead.
+
+Written on Sat 12 Dec, two days before the first slot.
+
+| # | Group | Post on | File | Image | Link / UTM campaign |
+|---|---|---|---|---|---|
+| 1 | All About Singapore - Events | **skipped this week** (repost gap; last post Sat 12 Dec) | — | — | — |
+| 3 | Sengkang & Punggol Neighbours | Tue 15 Dec, 10am (group's best: 8–9am) | `3-sengkang-punggol-neighbours.md` | `card-3-ne.png` | `sk-pg-neighbours` → `/events/week` |
+| 5 | Great Activities For Kids in Singapore | Thu 17 Dec, 5pm (group's best: 8–9pm) | `5-great-activities-for-kids.md` | `card-5-kids-outdoor.png` | `kiddygreat` → `/events/weekend/family` |
+| 7 | Kids & Family Events in SG | Fri 18 Dec, 12–1pm | `7-kids-family-events-sg.md` | `card-7-kids-shows.png` | `kids-family-events` → `/events/weekend/family` |
+| 10 | SG Parents (With Primary School Children) | Mon 14 Dec, 12–1pm | `10-sg-parents-primary.md` | `card-10-primary.png` | `sg-parents-primary` → `/events/week/family` |
+| 11 | Our Tampines Hub SG | Tue 15 Dec, 10am (group's best: 8–9am) | `11-our-tampines-hub.md` | `card-11-east.png` | `tampines-hub` → `/events/week` |
+| 13 | Singapore Events | Mon 14 Dec, 10am (group's best: 8–9am) | `13-singapore-events.md` | `card-13-events.png` | `sg-events` → `/events/week` |
+| 14 | All About Singapore - Arts & Culture | **skipped this week** (repost gap; last post Sat 12 Dec) | — | — | — |
+| 15 | All About Singapore - Fitness, Sports & Recreation | Fri 18 Dec, 2–3pm | `15-all-about-singapore-fitness.md` | `card-15-active.png` | `allabout-fitness` → `/events/weekend/sports` |
+| 16 | All About Singapore - Eat & Drink | Thu 17 Dec, 11am–12pm | `16-all-about-singapore-eat-drink.md` | `card-16-food.png` | `allabout-eat-drink` → `/events/weekend/food` |
+
+Every link uses `utm_source=facebook&utm_medium=group&utm_content=2026-12-w3`. Earlier weeks were `2026-10-w4` … `2026-12-w2`.
+
+## How to post
+
+Not armed yet. On your go-ahead: `pnpm social:fb-publish -- --arm output/social/fb-groups/2026-12-14` (from `apps/scraper`). The first slot is #13 on **Mon 14 Dec at 10am**, so arm by Sunday night. The launchd job then posts each one at its slot as the Sgtoday Page, with its card and photos (`photos.json`; #11 has two, the rest three).
+
+- **#15 and #16** post for the first time since 4 and 3 Dec. Those posts were still "pending approval" on 10 Dec; check `/my_pending_content` and `/my_declined_content` for both groups before arming. If the earlier post was declined, the group should be dropped rather than posted to again.
+- Editing a post after arming stops it from going up. Re-run `--arm` afterwards.
+
+## Before posting: recheck these
+
+- **Tales @ Twilight (#11, #15):** online sales close Fri 18 Dec 11.59pm; on 12 Dec the 7pm paddle had **1** place left (7.45pm 26, 8.30pm 30). If 7pm fills, the posts still list the other two. Weather-dependent.
+- **Seats (registration required), on 12 Dec:** Read, Imagine & Create! at Tampines **9** (#11), Abyssal Art-venture **12** (#10), Little Bookworms Club at Punggol 29 (#3), Silent Reading Book Club 26 (#11), Stay In Control 37 (#10), Preserving our heritage foods 42 (#16), Cerita Kita Sengkang 48 (#3), Community Fish Market Tour **9 of 10** (#16).
+- **Sales that close before the weekend:** Léoville Barton tasting (Fri 12pm, #16 posts Thu), The Art of Japanese Tea (Sat 10.47am).
+- **Meetup RSVP caps:** Brompton ride 40, Fort Canning lights walk 40, Jurong Lake Gardens walk 50 (#15). Auto-waitlist once full.
+- **Studio Ghibli (#3, #5, #7, #10, #13):** public opening Sat 19 Dec 11am–7pm ("subject to change"; GBTB's own box says 10am). Prices are from the organiser's site, residents $39 / $29.
+- **Ticketed shows** (SISTIC shows no per-tier sold-out flag): Numberblocks, Monkey Goes West, Crazy Christmas Jam, SSO Pops, Étoile, Evangelion, Tubuh : Tanah, Nam Hwa Blaze.
+- **Outdoors / weather:** Earth in a Day (#5), Brompton ride, the three walks (#15), Escape from St John's Island, the kayaking trail (#5), the BTS Feel Alive Zone (#11, #13).
+
+## Data notes
+
+- Pools: 350 events overlapping Fri 18 – Sun 20 Dec (`_pool.txt`) and 455 overlapping Mon 14 – Sun 20 Dec (`_pool-week.txt`), after the availability checker dropped what it found full, gone or online.
+- Four subagents checked 92 candidates on the organisers' own pages on 12 Dec (SISTIC event-detail API, Esplanade, Live Nation / The Kallang for BTS, Gardens by the Bay, NParks, Mandai, Sentosa's page data, nlb.libcal.com, onePA, Eventbrite JSON-LD, Meetup, Luma). **onePA was readable this week** (no Incapsula challenge).
+- DB facts that were wrong and are corrected in these posts:
+  - The Story of Studio Ghibli: closed Fri 18 Dec for a private event, public from Sat 19 Dec (the DB had Fri); West Lawn; residents $39 / $29.
+  - BTS 'Arirang': Thu 17, Sat 19, Sun 20 and Tue 22 Dec at 7pm, all sold out (Live Nation).
+  - Numberblocks: Wed–Fri 3pm & 7pm, Sat–Sun 11am, 2.30pm & 6pm, from $58 (the DB's top of $148 is not a tier); all ages, everyone ticketed.
+  - Monkey Goes West: Tue–Thu $55–105, Fri–Sun $60–120; ages 5+.
+  - Christmas Classics at Capitol: only It's a Wonderful Life (Tue 7pm) falls in the week; Home Alone is on 23 Dec.
+  - SSO Pops: Thu **and** Fri 7.30pm (the DB had one night).
+  - Crazy Christmas Jam: weekday $108–158, weekend $138–178; Singtel Waterfront Theatre (the DB had no venue).
+  - Spark!Lab: weekdays 2–8.30pm, weekends 10am–8.30pm (the DB had 10am–8.30pm daily).
+  - Digital Canvas of Yesteryears: not open on Sat 19 Dec; Tue–Thu 10am–5pm, Fri 10am–3pm.
+  - The Monkey and the Turtle: moved on 9 Dec to Programme Zone 2 (Level 3), Harbourfront Library.
+  - Cerita Kita, Sengkang: the poster says ages 4–8 (the tier tags say 4–12); the post follows the poster.
+  - Tales @ Twilight: three 45-minute paddles at 7pm, 7.45pm and 8.30pm, $45 non-member, 12+ (the DB's 5.30–9.30pm is report-in to end).
+  - Community Fish Market Tour: at Toa Payoh Vista Market, 74 Lorong 4 (not Toa Payoh Central CC).
+  - Gardens-A-Glow: Earth in a Day is a continuous trail 7.30–10pm (last entry 9.30pm), not set show times.
+  - Brompton Christmas Ride: free (the DB's $300 was a "$300 off a new bike" line; the Meetup price fix landed today, `ec60d8ba`).
+  - Christmas Focaccia workshop: $120 only (the $60 tier is gone).
+  - Eventbrite prices in the posts include booking fees where the page shows them (Japanese tea $95.92, BodyCombat $6.34, Afro Dancehall $43–51).
+- Left out:
+  - **Closed or residents-only:** RiverParc Movie Night (Punggol RiverParc residents, sales closed 9 Dec), the Tampines Changkat AAC Christmas lights tour (sales closed 11 Dec), Beary Fun Gymnastics (closed 8 Dec), the Pioneer drone workshop (sold out), the Park Crescent Big Bus lights tour (a residents' network tour; sales close 13 Dec).
+  - **No session in the window:** Sentosa Intertidal Exploration, Sunset Yoga (first Sunday), Zumba at Sensoryscape (second Sunday).
+  - **Unverifiable:** Pokémon Day-to-Night (times and prices load dynamically), Marina Bay "A Moment to Savour" (JS shell), CIC Morning in the Park (private Meetup group), Prehistoric Planet and Zoolympix (no public price), the Gin Thye pastry tour (no address on the page).
+  - **Not fit for the group:** 3 Delinquents' chef pop-up (a bar's own promotion, for #16), Trail Chats (women only, approval required), Serapong Trail (booking closes two days before #15's post), the BTS concerts themselves (sold out).
+- Overlap: the three kids posts lead differently (#10 Spark!Lab, #5 Earth in a Day, #7 Numberblocks). #7 and #10 share three items (Monkey Goes West, the Gardens fair, Studio Ghibli) of eight; #5 shares only Studio Ghibli with each. #3 also leads with Spark!Lab (a neighbourhood group with no shared members). No post leads with an item from its group's last post; Cerita Kita (#3), Read, Imagine & Create! (#11) and Monkey Goes West (#7) return from last week, not as leads.
+- Photos: `photos.json`, 23 photos. Swapped after viewing: the Studio Ghibli banner says "Opens Dec 18" (the public opening is the 19th); the Étoile banner prints sistic.com.sg; the St John's Island photo is Sentosights-watermarked; the Digital Canvas poster lists Fri–Sun hours the page contradicts; the Silent Reading poster carries a "Sign up now" button; the Tabletop Roleplaying poster prints its own URL (dropped, so #11 has two photos).
+- Lint: `social:fb-lint` clean (8 posts, 0 findings). All eight landing pages returned 200 on 12 Dec.
+- Cards: `cards.json`, rendered with `pnpm social:fb-cards -- output/social/fb-groups/2026-12-14`; every palette differs from that group's last card.
+
+## What to measure
+
+- GA4 → Traffic acquisition, filtered on `facebook / group`, split by `campaign` and `content` (2026-12-w3 against w2): the second week of `/events/week…` landings for #3, #10, #11 and #13.
+- #15 and #16: whether either post is approved at all; their first posts sat in review for over a week.
