@@ -60,12 +60,18 @@ jobs:
         if: steps.scope.outputs.deploy == 'true'
         run: pnpm install --frozen-lockfile
 
+      # Every NEXT_PUBLIC_* the pages read must be here: the prerendered pages
+      # are rendered HERE, not at the edge, so the Cloudflare Pages project's
+      # own variables never reach them. GA4's was missing from 2026-12-02 to
+      # 12-14 and every page shipped with no tag; check-prerender now fails
+      # the build when a page has none.
       - name: Build for Cloudflare Pages
         if: steps.scope.outputs.deploy == 'true'
         run: pnpm --filter @sg-today/web build:cf
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_GA4_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_GA4_MEASUREMENT_ID }}
 
       - name: Deploy to Cloudflare Pages
         if: steps.scope.outputs.deploy == 'true'

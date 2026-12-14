@@ -79,3 +79,24 @@ describe("no scheduled rebuild — the scraper's dispatch is the daily one", () 
     expect(DEPLOY).not.toMatch(/= "schedule"/);
   });
 });
+
+// 2026-12-02..12-14: GA4 saw ~2 sessions a week while Cloudflare counted 1.4k
+// visits. Prerendering moved the layout's render from the edge — where the
+// Cloudflare Pages project's secret supplied NEXT_PUBLIC_GA4_MEASUREMENT_ID —
+// into this build step, which did not pass it, and both GA snippets are gated
+// on it. check-prerender.mjs fails the deploy on a page with no tag; this
+// catches the missing variable before the merge.
+describe("the deploy build gets every NEXT_PUBLIC_* the prerendered pages need", () => {
+  const buildEnv = DEPLOY.match(
+    /- name: Build for Cloudflare Pages\n(?:\s+.+\n)*?\s+env:\n((?:\s{10}\S.+\n)+)/,
+  )?.[1];
+
+  it.each([
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    "NEXT_PUBLIC_GA4_MEASUREMENT_ID",
+  ])("passes %s from the repo secrets", (name) => {
+    expect(buildEnv).toBeDefined();
+    expect(buildEnv).toContain(`${name}: \${{ secrets.${name} }}`);
+  });
+});

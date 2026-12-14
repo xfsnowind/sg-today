@@ -25,6 +25,11 @@
 //    pointed at the English one from 2026-05-06 to 2026-12-02, telling search
 //    engines it was a duplicate), a /zh page
 //    without its zh-Hans-SG lang wrapper, or a /zh <title> with no Chinese.
+// 5. A page with no GA4 tag. Both GA snippets in the layouts are gated on
+//    NEXT_PUBLIC_GA4_MEASUREMENT_ID, so a build without it ships no tag and no
+//    error. Prerendering moved that render from the edge (which had the
+//    Cloudflare Pages secret) into deploy.yml, which did not pass it: from
+//    2026-12-02 to 12-14 GA4 saw ~2 sessions a week, Cloudflare ~1.4k visits.
 //
 // Usage: node scripts/check-prerender.mjs [staticDir]   (default .vercel/output/static)
 //        node scripts/check-prerender.mjs --list        (print the expected routes)
@@ -76,6 +81,9 @@ function localeMarkers() {
   );
 }
 
+// The gtag.js loader <GoogleAnalytics> (@next/third-parties) puts on the page.
+const GA4_TAG = "googletagmanager.com/gtag/js?id=G-";
+
 const BASE_URL = "https://sgtoday.sg";
 const CJK = /[㐀-鿿]/;
 
@@ -106,6 +114,11 @@ export function checkPrerender(staticDir) {
     if (browseAll && !html.includes(hub)) {
       problems.push(
         `${route}: server-rendered text not in ${locale} — the browse-all hub lacks ${hub} (pass the locale explicitly)`,
+      );
+    }
+    if (!html.includes(GA4_TAG)) {
+      problems.push(
+        `${route}: no GA4 tag (${GA4_TAG}…) — was NEXT_PUBLIC_GA4_MEASUREMENT_ID set for the build?`,
       );
     }
     if (events && maxItemCount(html) === 0) {

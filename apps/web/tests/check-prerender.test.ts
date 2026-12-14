@@ -13,12 +13,17 @@ import { afterEach, describe, expect, it } from "vitest";
 // would have: per-request SSR is what tripped the Free-plan CPU cap on
 // 2026-11-29, /zh/events/* had been English since it was prerendered, and a
 // page whose Supabase read fails catches the error and renders empty.
+// A page built without the GA4 measurement id ships with no tag at all — the
+// layout gates both snippets on the env var — and that DID reach production.
 
 const SCRIPT = path.resolve(__dirname, "../scripts/check-prerender.mjs");
 const EN_NAV = 'aria-label="Main navigation"';
 const ZH_NAV = 'aria-label="主导航"';
 const EN_BROWSE = 'aria-label="Browse all"';
 const ZH_BROWSE = 'aria-label="浏览全部"';
+// What @next/third-parties' <GoogleAnalytics> leaves in a prerendered page.
+const GA_TAG =
+  '<link rel="preload" href="https://www.googletagmanager.com/gtag/js?id=G-TEST000001" as="script"/>';
 
 // `browse` is the server-rendered <BrowseAllNav>: its text comes from the
 // page's own getTranslations call, not from the layout's client messages, so
@@ -26,6 +31,7 @@ const ZH_BROWSE = 'aria-label="浏览全部"';
 // `head` and `lang` default to what a healthy page of that route carries: a
 // canonical pointing at ITS OWN locale's URL, a <title> in its language and,
 // on /zh, the zh-Hans-SG wrapper (the root <html> is always lang="en").
+// Every page carries the GA4 tag.
 function page(
   nav: string,
   items: number | null,
@@ -39,7 +45,7 @@ function page(
   const hub = browse ? `<nav ${browse}></nav>` : "";
   const body = `<nav ${nav}></nav>${ld}${hub}`;
   const content = lang ? `<div lang="${lang}" class="contents">${body}</div>` : body;
-  return `<!DOCTYPE html><html lang="en"><head>${head}</head><body>${content}</body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head>${GA_TAG}${head}</head><body>${content}</body></html>`;
 }
 
 function headFor(route: string, locale: string): string {
@@ -207,6 +213,19 @@ describe("check-prerender", () => {
     const { code, out } = run(files);
     expect(code).toBe(1);
     expect(out).toMatch(/\ben\b.*no events/);
+  });
+
+  // 2026-12-02..12-14: prerendering moved the layout's render from the edge
+  // (where the Cloudflare Pages secret supplied NEXT_PUBLIC_GA4_MEASUREMENT_ID)
+  // into deploy.yml's build, whose env did not pass it. Both GA snippets are
+  // gated on that value, so every page shipped without a tag: GA4 showed ~2
+  // sessions a week while Cloudflare Web Analytics counted 1.4k visits.
+  it("fails when a page ships without the GA4 tag", () => {
+    const files = healthy();
+    files["en/concerts"] = files["en/concerts"].replace(GA_TAG, "");
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toMatch(/en\/concerts.*no GA4 tag.*NEXT_PUBLIC_GA4_MEASUREMENT_ID/);
   });
 
   it("reports every problem, not just the first", () => {
