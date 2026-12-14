@@ -436,6 +436,8 @@ These are the fixes with a real incident behind them.
 
 ### Website
 
+- **GA4 stopped counting visitors.** From 2026-12-02 every prerendered page shipped with no GA4 tag: `deploy.yml`'s build never passed `NEXT_PUBLIC_GA4_MEASUREMENT_ID`, which the edge-rendered pages had read from the Cloudflare Pages secret. GA4 showed ~2 sessions a week while Cloudflare Web Analytics counted ~1.4k visits. `check-prerender.mjs` now fails a page with no tag, and a CI test pins the build step's `NEXT_PUBLIC_*` env.
+  - 2026-12-14 · `8decb3da`.
 - **Pages rendered empty under E2E.** The root `.env` was never loaded: 5 failing specs and 9 silent skips.
   - 2026-09-05 · `0a49ff31`.
 - **Filters reset each other.** Overlapping `router.replace` calls erased a category the user had just picked; fixed with `history.replaceState`.
