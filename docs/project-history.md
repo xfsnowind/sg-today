@@ -259,6 +259,9 @@ Sections:
 - **Every digest warning line carries its history.** Each fetch failure and structure warning ends "NEW since the last run" or "N days running". A fetch failure also lists its new urls first and counts the ones that went away, and a "Cleared since the last run" block names what stopped. Each run's signals are stored in `scrape_health_snapshots`. The 404 heading now says "not live: withdrawn, or not published yet".
   - The same esplanade 404s and luma ceilings arrived every morning, and an unchanged line read exactly like a new break.
   - 2026-12-08 · `80bebea3`.
+- **The digest health section leads with a summary.** Each signal gets one plain-language line: what broke, what the parser saw, how long it has run, and the fix. Lines sit under "⛔ Needs action" (exactly the set that makes the subject ACTION REQUIRED), "⚠️ Watch" or "✅ No action needed". Selectors, samples and urls follow under "Details". Upstream ceilings collapse to one line per source, and one-line signals are stated once.
+  - The 2026-12-15 section opened on a selector name and a raw sample, then three luma ceilings and seven esplanade urls. One item needed a fix and three needed nothing, all at the same weight, and the reason had to be pieced together from three lines.
+  - 2026-12-15 · `b75b223f`.
 - **The digest headline blamed the wrong source.** It read "dry 3+ days" for every zero source whenever the subject escalated, so structure warnings turned a 1-day natgallery zero into "dry 3+ days: natgallery". It now names only sources past the threshold, and otherwise the cause that escalated.
   - 2026-10-13 · `7ad3d639`.
 - **Fetch hardening.** `politeFetch` has an abort timeout, and a malformed DeepSeek reply returns null instead of crashing the source.
