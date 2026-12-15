@@ -1560,7 +1560,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   范围、前置星期、前置 `Label:`（`NCT 127: 18 Oct …`）、合并 `<p>`
   与 `<br>` 分隔的多行、结尾的 `, 12pm to 7pm` 时间对，以及
   2026-11-30 起的只有开始时间的 `, from 7pm`（结束时间留空；
-  The Kallang Waterfront 跨年）。开放窗口 `Label: Now till|until <date>`
+  The Kallang Waterfront 跨年），以及 2026-12-15 起不带 `from` 的裸开始
+  时间 `, 8pm`（Legacy Bumantara）；优先级：时间对 > `from` > 裸时间。开放窗口 `Label: Now till|until <date>`
   永远不会被展开成日期（那等于凭空造日子）。2026-12-01 起，如果窗口在
   该栏**第一个活动日之前**就结束，就判定为活动前的抽奖/报名窗口，跳过且
   不告警（Kallang Countdown Draws：`Fireworks Viewing Deck: Now till

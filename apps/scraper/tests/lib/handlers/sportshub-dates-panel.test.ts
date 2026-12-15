@@ -318,3 +318,46 @@ describe("pre-event 'Now till' window (digest warning 2026-12-01)", () => {
     expect(w[0].detail).toContain("no date parsed");
   });
 });
+
+describe("bare start-only clock time ', 8pm' (digest warning 2026-12-10..15)", () => {
+  // Legacy Bumantara (Siti Nurhaliza) states its show time with no "from" and
+  // no close: "10 April 2027, 8pm". Neither the "X to Y" pair nor the
+  // ", from X" suffix matched, so ", 8pm" stayed glued to the date, no family
+  // matched, and the digest reported "no date parsed from the calendar row"
+  // six days running for a line that is perfectly well-formed.
+  const html = () => fixture("detail-panel-bare-time-2026-12-15.html");
+  const panel = (line: string) =>
+    `<div class="tkg-detail-card__group-info"><ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>${line}</p></span></li></ul></div>`;
+
+  beforeEach(() => resetStructureWarnings());
+
+  it("reads the date and the show time, leaving the end open", () => {
+    const r = extractKallangDatesPanel(html());
+    expect(r).not.toBeNull();
+    expect(r!.dates).toEqual(["2027-04-10"]);
+    expect(r!.startTime).toBe("20:00");
+    expect(r!.endTime).toBeNull();
+  });
+
+  it("reports nothing to the digest once the line parses", () => {
+    extractKallangDatesPanel(html());
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("reads a minute-precise bare time on a labelled day list with a spot after it", () => {
+    const r = extractKallangDatesPanel(panel("Big Bang: 17 &amp; 18 Oct 2026, 7:30pm at Atrium"));
+    expect(r!.dates).toEqual(["2026-10-17", "2026-10-18"]);
+    expect(r!.startTime).toBe("19:30");
+    expect(r!.endTime).toBeNull();
+  });
+
+  it("still prefers the full 'X to Y' pair and the ', from X' suffix", () => {
+    expect(extractKallangDatesPanel(panel("3 Oct 2026, 12pm to 7pm"))!.endTime).toBe("19:00");
+    expect(extractKallangDatesPanel(panel("31 Dec 2026, from 7pm"))!.startTime).toBe("19:00");
+  });
+
+  it("still warns when the text after the comma is not a clock time", () => {
+    expect(extractKallangDatesPanel(panel("10 April 2027, evening"))).toBeNull();
+    expect(drainStructureWarnings()[0].detail).toContain("no date parsed");
+  });
+});

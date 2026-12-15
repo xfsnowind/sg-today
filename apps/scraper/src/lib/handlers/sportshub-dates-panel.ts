@@ -150,6 +150,18 @@ function parseDateLine(line: string): {
     if (fromMatch) {
       start = parseClock(fromMatch[1]);
       body = labelled.slice(0, fromMatch.index).trim();
+    } else {
+      // Bare start-only ", 8pm" (Legacy Bumantara, 2026-12-15): a show time
+      // with neither "from" nor a close. Tried last, so a pair or a "from"
+      // suffix always wins; anything after the comma that is not a clock time
+      // still falls through to the "no date parsed" warning.
+      const bareMatch = labelled.match(
+        /,\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)(?:\s+at\s+.+)?\s*$/i,
+      );
+      if (bareMatch) {
+        start = parseClock(bareMatch[1]);
+        body = labelled.slice(0, bareMatch.index).trim();
+      }
     }
   }
 

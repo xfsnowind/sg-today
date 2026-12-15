@@ -1750,8 +1750,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   Covered: day lists (`28 & 29 Nov 2026`, `17, 19, 20 & 22 Dec 2026`),
   ranges, leading weekdays, a leading `Label:` (`NCT 127: 18 Oct …`),
   merged-`<p>` and `<br>`-separated lines, a trailing `, 12pm to 7pm`
-  pair and — since 2026-11-30 — a start-only `, from 7pm` (end left
-  null; The Kallang Waterfront NYE). An open window
+  pair, since 2026-11-30 a start-only `, from 7pm` (end left null; The
+  Kallang Waterfront NYE) and since 2026-12-15 a bare start-only
+  `, 8pm` with no `from` (Legacy Bumantara); a pair beats `from`, which
+  beats a bare time. An open window
   `Label: Now till|until <date>` is never expanded into days (that
   would invent them). Since 2026-12-01, one that closes BEFORE the
   panel's first event day is read as a pre-event ballot/registration
