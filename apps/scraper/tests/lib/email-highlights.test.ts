@@ -344,9 +344,12 @@ describe("digest highlights", () => {
       );
 
       const html = sentBody(mockFetch).html as string;
-      // The ACTION REQUIRED line must not render at body weight — it is the one
-      // line the 2026-08-24 post-mortem was about.
-      expect(html).toMatch(/<b style="color:#cf222e">.*ACTION REQUIRED[^<]*<\/b>/);
+      // The action line must not render at body weight — it is the one line the
+      // 2026-08-24 post-mortem was about. Since 2026-12-15 it is the summary's
+      // "⛔ Needs action" tier heading, which replaced the in-body
+      // "ACTION REQUIRED — dry for 3+ consecutive days" line.
+      expect(html).toMatch(/<b style="color:#cf222e">⛔ Needs action \(1\):<\/b>/);
+      expect(html).toContain("mandai: 0 events for 39 days running.");
     });
 
     it("highlights the cache-hit COUNT, not the literal word '(saved)'", async () => {

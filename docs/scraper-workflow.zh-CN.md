@@ -1225,7 +1225,11 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
   `N days running`；抓取失败会标出 URL 的增减（新增的排在前面，标
   `[new]`）；另有一段 "Cleared since the last run" 列出已消失的告警。
-  不过滤任何告警；历史读不到或存不进去时，邮件里会写明。详见
+  不过滤任何告警；历史读不到或存不进去时，邮件里会写明。自 2026-12-15
+  起，这一节先给摘要：每个信号一行大白话（坏了什么、看到了什么、持续多久、
+  怎么修），分在 `⛔ Needs action` / `⚠️ Watch` / `✅ No action needed`
+  三档之下；选择器、样本和 URL 放到后面的 "Details"。`Needs action`
+  恰好就是会让邮件标题变成 ACTION REQUIRED 的那些信号。详见
   `docs/data-pipeline.md` §2。
 - `hasContent` 闸门跳过沉默运行，免得空运行也塞满收件箱。
 

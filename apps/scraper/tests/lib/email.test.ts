@@ -137,8 +137,10 @@ describe("sendScrapeDigest", () => {
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
     // The streak is the whole point: a 60-day outage must not render
     // identically to a first-day blip, which is how this went unnoticed.
-    expect(body.text).toContain("sportshub (60d)");
-    expect(body.text).toContain("esplanade (56d)");
+    // (Was "sportshub (60d)" until 2026-12-15, when the health section moved
+    // to one plain-language summary line per signal.)
+    expect(body.text).toContain("sportshub: 0 events for 60 days running.");
+    expect(body.text).toContain("esplanade: 0 events for 56 days running.");
   });
 
   it("escalates the subject line when a zero-found streak crosses the alert threshold", async () => {

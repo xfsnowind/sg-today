@@ -699,6 +699,19 @@ function renderFailuresSection(failures: ScrapeDigest["ruleSaveFailures"]): stri
 export const ZERO_STREAK_ALERT_DAYS = 3;
 
 /**
+ * How long a signal has run, as a bare phrase — `NEW since the last run`,
+ * `also in today's earlier run`, `6 days running` — or "" when the history is
+ * unknown. Shared by the detail lines and the summary, so the two cannot
+ * disagree about a streak.
+ */
+function durationOf(h: SignalHistory | undefined): string {
+  if (!h) return "";
+  if (h.isNew) return "NEW since the last run";
+  if (h.days === 1) return "also in today's earlier run";
+  return `${h.days}${h.atLeast ? "+" : ""} days running`;
+}
+
+/**
  * What a warning line says about its own history: NEW, or how many days it has
  * run and whether its urls changed. Without it an unchanged line and a fresh
  * break render alike, and on 2026-12-08 the owner asked why the same warnings
@@ -707,11 +720,8 @@ export const ZERO_STREAK_ALERT_DAYS = 3;
  */
 function historyNote(h: SignalHistory | undefined): string {
   if (!h) return "";
-  if (h.isNew) return " — NEW since the last run";
-  let note =
-    h.days === 1
-      ? " — also in today's earlier run"
-      : ` — ${h.days}${h.atLeast ? "+" : ""} days running`;
+  let note = ` — ${durationOf(h)}`;
+  if (h.isNew) return note;
   if (h.newUrlCount != null && h.goneUrlCount != null) {
     note +=
       h.newUrlCount === 0 && h.goneUrlCount === 0
@@ -719,12 +729,6 @@ function historyNote(h: SignalHistory | undefined): string {
         : `; ${h.newUrlCount} new, ${h.goneUrlCount} gone since the last run`;
   }
   return note;
-}
-
-/** Render `source (Nd)` when a streak is known, else the bare source name. */
-function withStreak(source: string, streaks: Record<string, number> | undefined): string {
-  const days = streaks?.[source];
-  return typeof days === "number" && days > 0 ? `${source} (${days}d)` : source;
 }
 
 /**
@@ -749,12 +753,228 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
 }
 
+/** Longest sample the summary quotes; the details keep the whole one. */
+const SUMMARY_SAMPLE_MAX = 80;
+
+/**
+ * ` Saw "10 April 2027, 8pm".` for a text sample. Markup gets nothing: in a
+ * one-line reason `<p class="detail-label">` is noise, and the details print it.
+ */
+function sawClause(sample: string | undefined): string {
+  if (!sample || /[<>]/.test(sample)) return "";
+  const flat = sample.replace(/\s+/g, " ").trim();
+  if (!flat) return "";
+  const clipped =
+    flat.length > SUMMARY_SAMPLE_MAX ? `${flat.slice(0, SUMMARY_SAMPLE_MAX - 1)}…` : flat;
+  return ` Saw "${clipped}".`;
+}
+
+/** ` 6 days running.` — or "" when the history is unknown. */
+function durationClause(h: SignalHistory | undefined): string {
+  const d = durationOf(h);
+  return d ? ` ${d}.` : "";
+}
+
+/** One summary line: the problem in plain words, and the fix when there is one. */
+interface HealthItem {
+  line: string;
+  fix?: string;
+  /** Streak length, for ordering: the longest outage leads. 0 when unknown. */
+  days: number;
+}
+
+const streakOf = (h: SignalHistory | undefined): number => (h ? (h.isNew ? 1 : h.days) : 0);
+
+/**
+ * Sort every signal into the tier that says what to do about it.
+ *
+ * `act` is exactly the set that escalates the subject (`hasEscalatedHealth`),
+ * so "Needs action" in the body and ACTION REQUIRED in the inbox always agree
+ * — a test pins it. `watch` is what may become a problem or undermines the
+ * report itself; `fine` is reported every run and needs nobody.
+ */
+function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
+  act: HealthItem[];
+  watch: HealthItem[];
+  fine: HealthItem[];
+} {
+  const {
+    failedSources,
+    zeroFoundSources,
+    occurrenceFallbackHits,
+    zeroStreaks = {},
+    expectedEmptySources = [],
+    fetchFailures = [],
+    structureWarnings = [],
+    warningHistory,
+  } = health;
+  const act: HealthItem[] = [];
+  const watch: HealthItem[] = [];
+  const fine: HealthItem[] = [];
+  const times = (n: number | undefined) => (n != null && n > 1 ? ` ×${n}` : "");
+  const blocked = fetchFailures.filter((f) => f.status !== 404);
+  const blockedSources = new Set(blocked.map((f) => f.source));
+
+  for (const s of failedSources) {
+    act.push({
+      line: `${s}: the scraper threw an error, so this run added no events from it.`,
+      fix: "Read the run log for the error.",
+      days: 0,
+    });
+  }
+  for (const s of zeroFoundSources) {
+    const d = zeroStreaks[s] ?? 0;
+    // A refused source is dry BECAUSE it is refused; its fetch line says so
+    // and carries the fix, so this line must not send the reader to a parser.
+    const why = blockedSources.has(s)
+      ? " Its requests are being refused (see its fetch line)."
+      : " The scraper finds nothing on its listing — the markup has probably changed.";
+    if (d >= ZERO_STREAK_ALERT_DAYS) {
+      act.push({
+        line: `${s}: 0 events for ${d} days running.${why}`,
+        fix: blockedSources.has(s) ? undefined : "Re-read the live listing and update the scraper.",
+        days: d,
+      });
+    } else {
+      const sofar = d > 0 ? ` (${d} day${d === 1 ? "" : "s"} so far)` : "";
+      watch.push({
+        line:
+          `${s}: 0 events this run${sofar} — may be a quiet day; ` +
+          `needs action at ${ZERO_STREAK_ALERT_DAYS} days.`,
+        days: d,
+      });
+    }
+  }
+  for (const f of blocked) {
+    // Three different stories with three different fixes: a 403/429 means we
+    // are being turned away, a 5xx means the site itself broke, and no status
+    // at all means we never got an answer.
+    const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
+    const [cause, fix] =
+      f.status == null
+        ? ["could not reach the site", "Check whether the site is down or timing out."]
+        : f.status >= 500
+          ? [
+              "the site failed with a server error",
+              "Usually transient; check the site if it persists.",
+            ]
+          : [
+              "the site refused our requests",
+              "Check whether we are blocked or rate-limited; the urls are in the details.",
+            ];
+    act.push({
+      line:
+        `${f.source}: ${cause} (${what}${times(f.count)}), so those pages were not read.` +
+        durationClause(f.history),
+      fix,
+      days: streakOf(f.history),
+    });
+  }
+  for (const w of structureWarnings) {
+    if (w.truncation === "upstream") continue;
+    if (w.truncation === "budget") {
+      act.push({
+        line: `${w.source}: our own fetch cap stopped the read early (${w.detail}).${durationClause(w.history)}`,
+        fix: "Raise the cap or narrow the candidates.",
+        days: streakOf(w.history),
+      });
+      continue;
+    }
+    act.push({
+      line:
+        `${w.source}: the page loaded, but the parser could not read it (${w.detail})${times(w.count)}.` +
+        `${sawClause(w.sample)}${durationClause(w.history)}`,
+      fix: "Re-read a live page and update the parser; do not loosen it.",
+      days: streakOf(w.history),
+    });
+  }
+
+  if (occurrenceFallbackHits > 0) {
+    watch.push({
+      line:
+        `database: Occurrence RPC fallback hits: ${occurrenceFallbackHits} — prod DB may be ` +
+        "missing the replace_event_occurrences migration (non-atomic writes).",
+      days: 0,
+    });
+  }
+  if (warningHistory?.saveError) {
+    watch.push({
+      line:
+        `warning history: this run's warnings were not saved (${warningHistory.saveError}) — ` +
+        "the next digest compares with the run before this one.",
+      days: 0,
+    });
+  }
+
+  // A ceiling is one fact about its source however many pages hit it: luma's
+  // three category pages are "luma is capped", not three findings.
+  const ceilings = new Map<string, typeof structureWarnings>();
+  for (const w of structureWarnings) {
+    if (w.truncation !== "upstream") continue;
+    ceilings.set(w.source, [...(ceilings.get(w.source) ?? []), w]);
+  }
+  for (const [source, ws] of ceilings) {
+    const fresh = ws.filter((w) => w.history?.isNew).length;
+    const longest = ws
+      .filter((w) => w.history && !w.history.isNew)
+      .sort((a, b) => b.history!.days - a.history!.days)[0]?.history;
+    let dur = "";
+    if (longest)
+      dur = ` ${durationOf(longest)}${fresh > 0 ? `; ${fresh} new since the last run` : ""}.`;
+    else if (fresh > 0) dur = ` ${durationOf({ days: 1, atLeast: false, isNew: true })}.`;
+    const n = ws.length;
+    fine.push({
+      line:
+        `${source}: ${n === 1 ? "a listing is" : `${n} listings are`} capped by the source ` +
+        `itself; we deliberately read no further.${dur}`,
+      days: streakOf(longest),
+    });
+  }
+  for (const f of fetchFailures.filter((x) => x.status === 404)) {
+    const n = f.urlCount ?? f.urls?.length ?? f.count ?? 1;
+    const h = f.history;
+    let dur = durationClause(h);
+    if (h && !h.isNew && (h.newUrlCount ?? 0) > 0) {
+      dur = ` ${durationOf(h)}; ${h.newUrlCount} new since the last run.`;
+    }
+    fine.push({
+      line:
+        `${f.source}: the listing names ${n} page${n === 1 ? " that is" : "s that are"} not live ` +
+        `(HTTP 404: withdrawn, or not published yet); re-requested every run.${dur}`,
+      days: streakOf(h),
+    });
+  }
+  if (expectedEmptySources.length > 0) {
+    // Reported, never hidden — see the `expectedEmptySources` doc comment.
+    fine.push({
+      line: `Expected empty (known, not a break): ${expectedEmptySources.join(", ")}`,
+      days: 0,
+    });
+  }
+
+  // Stable: equal streaks keep the order above (crash, dry, refused, break).
+  act.sort((a, b) => b.days - a.days);
+  return { act, watch, fine };
+}
+
+/**
+ * The Scraper Health section: a SUMMARY first, then the evidence.
+ *
+ * Summary-first since 2026-12-15. The owner read the section top to bottom and
+ * could not tell what was wrong: it opened on a selector name and a raw sample,
+ * then three luma ceilings with their __NEXT_DATA__ paths, then seven esplanade
+ * urls — one item needing a fix and three needing nothing, at the same weight.
+ * Now every signal gets ONE plain-language line under the tier that says what
+ * to do about it (Needs action / Watch / No action needed), and the selectors,
+ * samples and urls follow under "Details". A one-line signal (a crash, a dry
+ * source, an expected-empty stub, a cleared warning) has no evidence beyond its
+ * line, so it is stated once, in the summary. Nothing is dropped.
+ */
 function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): string | null {
   const {
     failedSources,
     zeroFoundSources,
     occurrenceFallbackHits,
-    zeroStreaks,
     expectedEmptySources = [],
     fetchFailures = [],
     structureWarnings = [],
@@ -789,46 +1009,54 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       "Warning history starts with this run — days and NEW marks begin with the next digest.",
     );
   }
-  if (failedSources.length > 0) {
-    lines.push(`FAILED (threw): ${failedSources.join(", ")}`);
-  }
-  if (zeroFoundSources.length > 0) {
-    // Sort longest-outage-first: the 60-day break matters more than today's.
-    const sorted = [...zeroFoundSources].sort(
-      (a, b) => (zeroStreaks?.[b] ?? 0) - (zeroStreaks?.[a] ?? 0),
-    );
-    lines.push(
-      `ZERO events found (possible silent selector break): ${sorted
-        .map((s) => withStreak(s, zeroStreaks))
-        .join(", ")}`,
-    );
-    const confirmed = sorted.filter((s) => (zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
-    if (confirmed.length > 0) {
-      lines.push(
-        `  ⛔ ACTION REQUIRED — dry for ${ZERO_STREAK_ALERT_DAYS}+ consecutive days: ${confirmed
-          .map((s) => withStreak(s, zeroStreaks))
-          .join(", ")}`,
-      );
+
+  const { act, watch, fine } = classifyHealth(health);
+  const tier = (heading: string, items: HealthItem[]) => {
+    if (items.length === 0) return;
+    lines.push(`${heading} (${items.length}):`);
+    for (const it of items) {
+      lines.push(`  - ${it.line}`);
+      if (it.fix) lines.push(`    → ${it.fix}`);
     }
+    lines.push("");
+  };
+  tier("⛔ Needs action", act);
+  tier("⚠️ Watch", watch);
+  tier("✅ No action needed", fine);
+  if (cleared.length > 0) {
+    // The other half of NEW: a warning that stopped. Shown once, on the run
+    // after it cleared — e.g. an esplanade page that went live.
+    lines.push("✅ Cleared since the last run (reported then, not now):");
+    for (const c of cleared) lines.push(`  - ${c}`);
+    lines.push("");
   }
+
+  // ── Details: the evidence behind the summary lines that have any. ──
+  const details: string[] = [];
+  // A blank line between blocks: run together, four headings and their
+  // indented evidence read as one wall.
+  const openBlock = (heading: string) => {
+    if (details.length > 0) details.push("");
+    details.push(heading);
+  };
   const breaks = structureWarnings.filter((w) => !w.truncation);
   const truncations = structureWarnings.filter((w) => w.truncation);
   const renderWarning = (w: (typeof structureWarnings)[number]) => {
     const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
-    lines.push(`  - ${w.source}: ${w.detail}${times}${historyNote(w.history)}`);
-    lines.push(`      expected: ${w.selector}`);
+    details.push(`  - ${w.source}: ${w.detail}${times}${historyNote(w.history)}`);
+    details.push(`      expected: ${w.selector}`);
     // The sample is what makes the fix possible without re-fetching the page.
-    if (w.sample) lines.push(`      saw: ${w.sample}`);
-    if (w.url) lines.push(`      at: ${w.url}`);
+    if (w.sample) details.push(`      saw: ${w.sample}`);
+    if (w.url) details.push(`      at: ${w.url}`);
   };
   if (breaks.length > 0) {
-    // Deliberately ABOVE the fetch/zero lines: those two mean "no data arrived",
-    // which is loud. This one means "data arrived and is quietly worse than it
-    // was", which is the failure an operator is least likely to catch — the page
-    // is 200, the source still reports events, every CI run is green.
-    lines.push("Parser structure changed (page loaded fine, but an extractor stopped matching):");
+    // First among the details, as it was first in the section before the
+    // summary existed: "data arrived and is quietly worse than it was" is the
+    // failure an operator is least likely to catch — the page is 200, the
+    // source still reports events, every CI run is green.
+    openBlock("Parser structure changed (page loaded fine, but an extractor stopped matching):");
     for (const w of breaks) renderWarning(w);
-    lines.push(
+    details.push(
       "  → Re-read a live page and UPDATE the selectors; do not loosen them. " +
         "A selector that matches the wrong panel is worse than one that reports honestly.",
     );
@@ -838,13 +1066,15 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     // matched, the listing just holds more than we read. 2026-12-06 filed four
     // luma ceilings under "an extractor stopped matching" — see
     // `StructureWarning.truncation` for why the two kinds differ.
-    lines.push("Listing truncated (extractor matched; the listing holds more than we read):");
+    openBlock("Listing truncated (extractor matched; the listing holds more than we read):");
     for (const w of truncations) renderWarning(w);
     if (truncations.some((w) => w.truncation === "budget")) {
-      lines.push("  → Our own fetch budget cut the list: raise the cap or narrow the candidates.");
+      details.push(
+        "  → Our own fetch budget cut the list: raise the cap or narrow the candidates.",
+      );
     }
     if (truncations.some((w) => w.truncation === "upstream")) {
-      lines.push(
+      details.push(
         "  → Upstream ceiling: the source shows only this many and we do not go past it. " +
           "Reported every run; no action.",
       );
@@ -881,8 +1111,8 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       ].join("\n");
     };
     if (blocked.length > 0) {
-      lines.push(`Fetch failures (upstream rejected the request, NOT an empty listing):`);
-      for (const f of blocked) lines.push(render(f));
+      openBlock("Fetch failures (upstream rejected the request, NOT an empty listing):");
+      for (const f of blocked) details.push(render(f));
     }
     if (notFound.length > 0) {
       // "Not live", not "withdrawn": on 2026-12-08 the 12 esplanade 404s were
@@ -890,35 +1120,17 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       // not yet published (three were already on sale through SISTIC). The
       // scraper requests them again every run, so a page that goes live is
       // picked up the same day.
-      lines.push(
+      openBlock(
         "Dead upstream links (404 — the listing or sitemap names a page that is not live: " +
           "withdrawn, or not published yet; re-requested every run, no action needed):",
       );
-      for (const f of notFound) lines.push(render(f));
+      for (const f of notFound) details.push(render(f));
     }
   }
-  if (cleared.length > 0) {
-    // The other half of NEW: a warning that stopped. Shown once, on the run
-    // after it cleared — e.g. an esplanade page that went live.
-    lines.push("Cleared since the last run (reported then, not now):");
-    for (const c of cleared) lines.push(`  - ${c}`);
+  if (details.length > 0) {
+    lines.push("Details (the evidence behind the lines above):", ...details);
   }
-  if (expectedEmptySources.length > 0) {
-    // Reported, never hidden — see the `expectedEmptySources` doc comment.
-    lines.push(`Expected empty (known, not a break): ${expectedEmptySources.join(", ")}`);
-  }
-  if (occurrenceFallbackHits > 0) {
-    lines.push(
-      `Occurrence RPC fallback hits: ${occurrenceFallbackHits} — prod DB may be missing the replace_event_occurrences migration (non-atomic writes).`,
-    );
-  }
-  if (warningHistory?.saveError) {
-    lines.push(
-      `Warning history: this run's warnings were not saved (${warningHistory.saveError}) — ` +
-        "the next digest compares with the run before this one.",
-    );
-  }
-  return lines.join("\n");
+  return lines.join("\n").trimEnd();
 }
 
 /**
@@ -1154,8 +1366,16 @@ function highlightBody(escaped: string): string {
 
       // Alert lines: claimed whole, so the number/source passes below cannot
       // inject markup into the style attribute this adds.
-      if (/ACTION REQUIRED|FAILED \(threw\)/.test(line)) {
+      if (/ACTION REQUIRED|FAILED \(threw\)|^⛔/.test(line)) {
         return `<b style="color:${C.alert}">${line}</b>`;
+      }
+      // The health summary's calm tiers, and the heading its evidence sits
+      // under — green so "nothing to do" reads as settled at a glance.
+      if (line.startsWith("✅")) {
+        return `<b style="color:${C.ok}">${line}</b>`;
+      }
+      if (line.startsWith("Details (the evidence")) {
+        return `<b>${line}</b>`;
       }
       if (
         /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated/.test(line)

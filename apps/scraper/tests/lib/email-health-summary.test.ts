@@ -1,0 +1,333 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ScrapeDigest } from "../../src/lib/email.js";
+
+/**
+ * The health section leads with a summary: one plain-language line per
+ * problem, grouped by whether anyone has to act, and only then the evidence.
+ *
+ * 2026-12-15 digest: the owner read the section top to bottom and could not
+ * tell what was wrong. It opened on a sportshub selector name and a raw sample,
+ * then three luma ceilings with their __NEXT_DATA__ paths, then seven esplanade
+ * urls — one item needing a fix, three needing nothing, all at the same weight,
+ * and the one reason that mattered ("its date line reads `10 April 2027, 8pm`,
+ * a shape the parser does not know") had to be assembled from three lines.
+ */
+describe("digest health summary", () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    vi.resetModules();
+    process.env.RESEND_API_KEY = "re_test_key";
+    process.env.ADMIN_EMAIL = "admin@example.com";
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.ADMIN_EMAIL;
+  });
+
+  type Health = NonNullable<ScrapeDigest["health"]>;
+
+  async function send(
+    health: Partial<Health>,
+  ): Promise<{ subject: string; text: string; html: string }> {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest({
+      totalProcessed: 0,
+      date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+      category: { fixed: [], rulesSaved: 0 },
+      price: { fixed: [], rulesSaved: 0 },
+      ruleSaveFailures: [],
+      health: {
+        failedSources: [],
+        zeroFoundSources: [],
+        zeroStreaks: {},
+        occurrenceFallbackHits: 0,
+        ...health,
+      },
+    });
+    expect(mockFetch).toHaveBeenCalledOnce();
+    return JSON.parse(mockFetch.mock.calls[0][1].body as string);
+  }
+
+  /** The health section of the text part, from its heading to the next section. */
+  const healthOf = (text: string) => {
+    const start = text.indexOf("⚠️  Scraper Health");
+    const end = text.indexOf("──── Date", start);
+    return text.slice(start, end === -1 ? undefined : end);
+  };
+
+  /** The block under a tier heading, up to the next blank line. */
+  const tier = (section: string, heading: string) => {
+    const at = section.indexOf(heading);
+    if (at === -1) return null;
+    const end = section.indexOf("\n\n", at);
+    return section.slice(at, end === -1 ? undefined : end);
+  };
+
+  const days = (n: number, atLeast = false) => ({ days: n, atLeast, isNew: false });
+
+  // The 2026-12-15 digest, as sent.
+  const TODAY: Partial<Health> = {
+    expectedEmptySources: ["activesg"],
+    structureWarnings: [
+      {
+        source: "sportshub",
+        selector: "calendar row date text",
+        detail: "no date parsed from the calendar row — date FORMAT changed",
+        sample: "10 April 2027, 8pm",
+        history: days(6),
+      },
+      ...["the first 20 popular events", "tech", "ai"].map((what) => ({
+        source: "luma",
+        selector: `${what} __NEXT_DATA__`,
+        detail: `listing truncated: ${what} page holds only its first 25 events`,
+        url: "https://luma.com/singapore",
+        truncation: "upstream" as const,
+        history: days(7, true),
+      })),
+    ],
+    fetchFailures: [
+      {
+        source: "esplanade",
+        status: 404,
+        count: 7,
+        urls: Array.from({ length: 7 }, (_, i) => `https://www.esplanade.com/whats-on/2027/p${i}`),
+        urlCount: 7,
+        history: {
+          ...days(7, true),
+          newUrls: ["https://www.esplanade.com/whats-on/2027/p0"],
+          newUrlCount: 1,
+          goneUrlCount: 7,
+        },
+      },
+    ],
+  };
+
+  it("puts the summary above every detail block", async () => {
+    const section = healthOf((await send(TODAY)).text);
+    const summaryEnd = section.indexOf("No action needed");
+    expect(section.indexOf("Needs action")).toBeGreaterThan(-1);
+    expect(section.indexOf("Needs action")).toBeLessThan(summaryEnd);
+    for (const heading of [
+      "Parser structure changed",
+      "Listing truncated",
+      "Dead upstream links",
+    ]) {
+      expect(section.indexOf(heading)).toBeGreaterThan(summaryEnd);
+    }
+    expect(section).toMatch(/\nDetails/);
+  });
+
+  it("names the exact reason for a parser break in one line: what it saw, how long, what to do", async () => {
+    const section = healthOf((await send(TODAY)).text);
+    const act = tier(section, "⛔ Needs action (1)");
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - sportshub: the page loaded, but the parser could not read it " +
+        "(no date parsed from the calendar row — date FORMAT changed). " +
+        'Saw "10 April 2027, 8pm". 6 days running.',
+    );
+    expect(act).toMatch(/→ Re-read a live page and update the parser/);
+  });
+
+  it("files what needs nothing under its own tier, one line per source", async () => {
+    const section = healthOf((await send(TODAY)).text);
+    const fine = tier(section, "✅ No action needed (3)");
+    expect(fine).not.toBeNull();
+    // Three luma ceilings are one fact about luma, not three.
+    expect(fine!.match(/ {2}- luma:/g)).toHaveLength(1);
+    expect(fine).toContain(
+      "  - luma: 3 listings are capped by the source itself; we deliberately read no further. 7+ days running.",
+    );
+    expect(fine).toContain(
+      "  - esplanade: the listing names 7 pages that are not live (HTTP 404: withdrawn, or not published yet); " +
+        "re-requested every run. 7+ days running; 1 new since the last run.",
+    );
+    expect(fine).toContain("  - Expected empty (known, not a break): activesg");
+    // Nothing in this tier tells anyone to do anything.
+    expect(fine).not.toContain("→");
+  });
+
+  it("keeps the evidence — selector, sample, urls — in the details, not the summary", async () => {
+    const section = healthOf((await send(TODAY)).text);
+    const details = section.slice(section.indexOf("\nDetails"));
+    const summary = section.slice(0, section.indexOf("\nDetails"));
+    expect(details).toContain("expected: calendar row date text");
+    expect(details).toContain("saw: 10 April 2027, 8pm");
+    expect(details).toContain("https://www.esplanade.com/whats-on/2027/p0 [new]");
+    expect(summary).not.toContain("https://");
+    expect(summary).not.toContain("expected:");
+  });
+
+  it("quotes a text sample but leaves a markup sample to the details", async () => {
+    const section = healthOf(
+      (
+        await send({
+          structureWarnings: [
+            {
+              source: "sportshub",
+              selector: "i.icon-calendar inside .tkg-detail-card__group-info",
+              detail: "panel present but no calendar row — date markup changed",
+              sample: '<p class="detail-label">Dates</p>',
+              count: 31,
+            },
+          ],
+        })
+      ).text,
+    );
+    const act = tier(section, "⛔ Needs action (1)")!;
+    expect(act).toContain(
+      "  - sportshub: the page loaded, but the parser could not read it " +
+        "(panel present but no calendar row — date markup changed) ×31.",
+    );
+    expect(act).not.toContain("detail-label");
+    expect(section).toContain('saw: <p class="detail-label">Dates</p>');
+  });
+
+  it("clips a long text sample in the summary and keeps it whole in the details", async () => {
+    const long = Array.from({ length: 12 }, (_, i) => `${i + 1} Oct 2026, 12pm to 7pm`).join(" | ");
+    const section = healthOf(
+      (
+        await send({
+          structureWarnings: [
+            { source: "sportshub", selector: "row", detail: "new format", sample: long },
+          ],
+        })
+      ).text,
+    );
+    const act = tier(section, "⛔ Needs action (1)")!;
+    const quoted = act.match(/Saw "([^"]*)"/)![1];
+    expect(quoted.length).toBeLessThanOrEqual(80);
+    expect(quoted.endsWith("…")).toBe(true);
+    expect(section).toContain(`saw: ${long}`);
+  });
+
+  it("tiers every other kind of signal by whether anyone must act", async () => {
+    const section = healthOf(
+      (
+        await send({
+          failedSources: ["nlb"],
+          zeroFoundSources: ["mandai", "natgallery"],
+          zeroStreaks: { mandai: 39, natgallery: 1 },
+          occurrenceFallbackHits: 2,
+          fetchFailures: [
+            { source: "heritage-fest", status: 403, count: 17, history: days(41) },
+            { source: "meetup", error: "timeout", count: 2 },
+          ],
+          structureWarnings: [
+            {
+              source: "esplanade",
+              selector: "MAX_DETAIL_FETCHES",
+              detail: "listing truncated: 1164 candidates, fetch budget 1200 read 1200",
+              truncation: "budget",
+            },
+          ],
+          warningHistory: { firstRun: false, saveError: "permission denied", cleared: [] },
+        })
+      ).text,
+    );
+    const act = tier(section, "⛔ Needs action (5)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - nlb: the scraper threw an error, so this run added no events from it.",
+    );
+    expect(act).toContain(
+      "  - mandai: 0 events for 39 days running. The scraper finds nothing on its listing — the markup has probably changed.",
+    );
+    expect(act).toContain(
+      "  - heritage-fest: the site refused our requests (HTTP 403 ×17), so those pages were not read. 41 days running.",
+    );
+    expect(act).toContain(
+      "  - meetup: could not reach the site (timeout ×2), so those pages were not read.",
+    );
+    expect(act).toContain(
+      "  - esplanade: our own fetch cap stopped the read early (listing truncated: 1164 candidates, fetch budget 1200 read 1200).",
+    );
+    expect(act).toMatch(/→ Raise the cap or narrow the candidates/);
+    // The longest outage leads: the 39-day break outranks today's crash.
+    expect(act.indexOf("mandai")).toBeLessThan(act.indexOf("nlb"));
+
+    const watch = tier(section, "⚠️ Watch (3)")!;
+    expect(watch).not.toBeNull();
+    expect(watch).toContain(
+      "  - natgallery: 0 events this run (1 day so far) — may be a quiet day; needs action at 3 days.",
+    );
+    expect(watch).toContain(
+      "  - database: Occurrence RPC fallback hits: 2 — prod DB may be missing the replace_event_occurrences migration (non-atomic writes).",
+    );
+    expect(watch).toContain(
+      "  - warning history: this run's warnings were not saved (permission denied) — the next digest compares with the run before this one.",
+    );
+    expect(section).not.toContain("No action needed");
+  });
+
+  it("tells a server error apart from a refusal", async () => {
+    const section = healthOf(
+      (await send({ fetchFailures: [{ source: "nlb", status: 503, count: 4 }] })).text,
+    );
+    const act = tier(section, "⛔ Needs action (1)")!;
+    expect(act).toContain(
+      "  - nlb: the site failed with a server error (HTTP 503 ×4), so those pages were not read.",
+    );
+    expect(act).not.toContain("refused");
+  });
+
+  it("lists a cleared signal once, in the summary", async () => {
+    const { text } = await send({
+      fetchFailures: [{ source: "esplanade", status: 404, count: 1, url: "https://e/a" }],
+      warningHistory: { firstRun: false, cleared: ["sportshub: no date parsed"] },
+    });
+    const section = healthOf(text);
+    expect(section.match(/Cleared since the last run/g)).toHaveLength(1);
+    expect(section.indexOf("Cleared since the last run")).toBeLessThan(
+      section.indexOf("\nDetails"),
+    );
+  });
+
+  it("states each one-line signal once — the summary line IS its detail", async () => {
+    const section = healthOf(
+      (
+        await send({
+          failedSources: ["nlb"],
+          zeroFoundSources: ["mandai"],
+          zeroStreaks: { mandai: 39 },
+          expectedEmptySources: ["activesg"],
+        })
+      ).text,
+    );
+    expect(section.match(/activesg/g)).toHaveLength(1);
+    expect(section.match(/mandai/g)).toHaveLength(1);
+    expect(section.match(/nlb/g)).toHaveLength(1);
+    // Nothing left to evidence, so no empty Details heading.
+    expect(section).not.toMatch(/\nDetails/);
+  });
+
+  it("says Needs action exactly when the subject says ACTION REQUIRED", async () => {
+    const cases: Partial<Health>[] = [
+      TODAY,
+      { structureWarnings: TODAY.structureWarnings!.filter((w) => w.truncation) },
+      { fetchFailures: TODAY.fetchFailures },
+      { zeroFoundSources: ["natgallery"], zeroStreaks: { natgallery: 1 } },
+      { zeroFoundSources: ["mandai"], zeroStreaks: { mandai: 3 } },
+      { occurrenceFallbackHits: 1 },
+      { failedSources: ["nlb"] },
+      { fetchFailures: [{ source: "x", status: 429, count: 1 }] },
+    ];
+    for (const c of cases) {
+      vi.resetModules();
+      const { subject, text } = await send(c);
+      expect(text.includes("⛔ Needs action")).toBe(subject.includes("ACTION REQUIRED"));
+    }
+  });
+
+  it("colours the tier headings in the HTML part", async () => {
+    const { html } = await send(TODAY);
+    expect(html).toMatch(/<b style="color:#cf222e">⛔ Needs action \(1\):<\/b>/);
+    expect(html).toMatch(/<b style="color:#1a7f37">✅ No action needed \(3\):<\/b>/);
+    expect(html).toMatch(/<b>Details[^<]*<\/b>/);
+  });
+});

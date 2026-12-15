@@ -1380,7 +1380,12 @@ Resend HTTPS POST.
   running`, the url changes of a fetch failure (new urls listed
   first, tagged `[new]`), and a "Cleared since the last run" block.
   Nothing is filtered; a history that cannot be read or saved is said
-  in the digest. See `docs/data-pipeline.md` §2.
+  in the digest. Since 2026-12-15 the section opens with a summary:
+  one plain-language line per signal (what broke, what it saw, how
+  long, and the fix) under `⛔ Needs action` / `⚠️ Watch` /
+  `✅ No action needed`, then the selectors, samples and urls under
+  "Details". `Needs action` is exactly the set that makes the subject
+  ACTION REQUIRED. See `docs/data-pipeline.md` §2.
 - `hasContent` gate skips silent runs so empty inboxes don't get
   spam.
 
