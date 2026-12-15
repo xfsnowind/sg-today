@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FB_GROUPS } from "../fb-groups.js";
+import { FB_GROUPS, postDate } from "../fb-groups.js";
 import {
   GAP_MARGIN_MINUTES,
   HOLD_ALERT_EVERY_MINUTES,
@@ -10,6 +10,7 @@ import {
   lateness,
   jitterMinutes,
   lastPostAt,
+  lastPostedDate,
   postTime,
   postTimeLabel,
   publishAt,
@@ -331,5 +332,47 @@ describe("repost gap at arm time", () => {
     expect(repostGapError(net, publishAt(net, "2026-12-12"), late)).not.toBeNull();
     const nextDay = "2026-12-02T17:00:00Z"; // the gap ends Sun 13 Dec, 1.05am SGT
     expect(publishAtAfterGap(net, "2026-12-12", nextDay)).toBe(publishAt(net, "2026-12-12"));
+  });
+});
+
+// The pool's post dates (`social:fb-pool`) read the gap from here, as --arm
+// does. Until 2026-12-15 the pool read last week's `- Post on:` lines, so on
+// the week of 14 Dec it skipped #14 for a gap from Sat 12 Dec — a post that
+// was missed (the Mac was asleep) and never went up. Its last post was Wed
+// 2 Dec, so Wed 16 Dec was free.
+describe("lastPostedDate", () => {
+  const arts = g("all-about-singapore-arts");
+  const file = "14-all-about-singapore-arts.md";
+  const weeks: PastWeek[] = [
+    {
+      week: "2026-11-30",
+      posts: [{ file, slug: arts.slug, postOn: "2026-12-02" }],
+      armed: [{ file, at: "2026-12-02T06:13:00Z", sha: "x" }],
+      results: { [file]: { status: "pending-approval", at: "2026-12-02T06:21:08.905Z" } },
+    },
+    {
+      week: "2026-12-07",
+      posts: [{ file, slug: arts.slug, postOn: "2026-12-12" }],
+      armed: [{ file, at: "2026-12-12T06:27:00Z", sha: "x" }],
+      results: { [file]: { status: "missed", at: "2026-12-12T09:33:03.338Z" } },
+    },
+  ];
+
+  it("skips a missed post, so the group is not held back by a post that never went up", () => {
+    expect(lastPostedDate(weeks, arts, "2026-12-14")).toBe("2026-12-02");
+    expect(postDate(arts, "2026-12-18", lastPostedDate(weeks, arts, "2026-12-14"))).toBe(
+      "2026-12-16",
+    );
+  });
+
+  it("is the SGT date the post went up", () => {
+    const late: PastWeek[] = [
+      { ...weeks[0], results: { [file]: { status: "published", at: "2026-12-02T16:30:00Z" } } },
+    ];
+    expect(lastPostedDate(late, arts, "2026-12-07")).toBe("2026-12-03");
+  });
+
+  it("is undefined when the group has never posted", () => {
+    expect(lastPostedDate([], arts, "2026-12-14")).toBeUndefined();
   });
 });

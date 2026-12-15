@@ -9,8 +9,9 @@
  * against the group's entry here.
  *
  * Rules come from each group's About page as read on 2026-10-17 (groups 1–5),
- * 2026-11-02 (groups 6–13) and 2026-11-30 (groups 14–17). Re-read them before
- * adding a group, and record the date.
+ * 2026-11-02 (groups 6–13) and 2026-11-30 (groups 14–17); the All About
+ * network (1, 14–16) rewrote its pages and was re-read on 2026-12-15. Re-read
+ * them before adding a group, and record the date.
  *
  * Only groups the Page can post in now are listed (owner, 2026-12-01): a group
  * stuck on join questions, a participant review or a Join click that did not
@@ -18,11 +19,12 @@
  * since the posts exist to bring readers to sgtoday.sg. `n` names the week's
  * files, so a dropped group's number stays unused (2, 4, 6, 8, 9, 12, 17).
  *
- * Most groups get the coming weekend's list, Wednesday to Saturday. From the
- * week of Mon 7 Dec (owner, 2026-12-01) the groups that post at once and have
- * no repost gap get the whole week's list on Monday or Tuesday instead: the
- * posts are there to bring readers to the site, and the week page has more on
- * it than the weekend page.
+ * Most groups get the coming weekend's list, Wednesday to Saturday; the All
+ * About network's is due by Thursday (`postBy`). From the week of Mon 7 Dec
+ * (owner, 2026-12-01) the groups that post at once and have no repost gap get
+ * the whole week's list on Monday or Tuesday instead: the posts are there to
+ * bring readers to the site, and the week page has more on it than the
+ * weekend page.
  */
 import { DateTime } from "luxon";
 
@@ -94,6 +96,13 @@ export interface FbGroup {
   /** Rules require this many days, and a full rewrite, before posting again. */
   repostGapDays: number | null;
   /**
+   * The latest weekday the group's weekend list may go up, for a group whose
+   * admins read every post in a queue: a week whose repost gap runs past it is
+   * skipped (`postDate`), and `--arm` refuses a later `- Post on:` date
+   * (`postByError`).
+   */
+  postBy?: "wed" | "thu";
+  /**
    * The group's best day and time (when its members read). The post goes up
    * at `postTime` (fb-schedule.ts): this time moved into the Mac's 10am–6pm.
    */
@@ -129,8 +138,28 @@ export const FB_GROUPS: readonly FbGroup[] = [
     englishOnly: false,
     capsAudienceLine: false,
     priceRequired: false,
-    // "One submission only … a repost needs 10+ days and a full rewrite."
+    // The All About Singapore network (#1, #14–16): one set of rules, re-read
+    // 2026-12-15 on the About pages and https://expatsg.com/rules.
+    // - A person checks every post, ~2,000 a day in arrival order, so "there
+    //   is no fixed waiting time"; "On a Friday evening it waits behind a few
+    //   hundred others". "For events, send it in days or weeks before, never
+    //   hours before" (`postBy`). #16 (Thu 3 Dec) and #15 (Fri 4 Dec) were
+    //   still pending on 10 Dec, after their weekend.
+    // - "Do not send it again": "The second copy goes to the back of the line,
+    //   and two copies look like spam."
+    // - To post about the same thing again, "At least 10 days have passed"
+    //   and "You really rewrote it: a new angle, a new detail, a different
+    //   photo." "For an event two months away: post it once now, once about a
+    //   month later (rewritten), and once in the week of the event."
+    // - "The group name is the rule": would somebody who joined the group, for
+    //   the thing in its name, want to see the post?
+    // - A post that breaks a rule is not approved, with no message ("If yours
+    //   never appeared, it did not fit"); a second brings a warning, and an
+    //   ignored warning a ban "from all our groups".
+    // - Comments: "Do not sell. Dropping your business or link under somebody
+    //   else's question is advertising."
     repostGapDays: 10,
+    postBy: "thu",
     slot: { day: "wed", time: "8–9am" },
     scope: "weekend",
     utmCampaign: "allabout-events",
@@ -282,20 +311,19 @@ export const FB_GROUPS: readonly FbGroup[] = [
   // Groups 14–17: theme groups beyond kids (arts, fitness, food, nightlife; #17
   // Singapore Party & Nightlife Guide was dropped on 2026-12-10);
   // rules read 2026-11-30, joined that day. Re-read 2026-12-01 for frequency.
-  // 14–16 are the All About Singapore network, like #1: every post is read by
-  // a person before it goes up, with "no fixed waiting time"; "The group name
-  // is the rule" (a post must fit the theme in the title); "To post about it
-  // again, both must be true: leave 10+ days, and genuinely rewrite it … For
-  // an event two months out, that means about once a month", so a long-running
-  // exhibition is not listed in two posts in a row; and "the profile is banned
-  // from all our groups" after an ignored warning — #1 included.
+  // 14–16 are the All About Singapore network, with the same admins and rules
+  // as #1 (quoted there): a ban in one is a ban in all four. A long-running
+  // exhibition is not listed in two posts in a row ("once about a month
+  // later"). Since 2026-12-15 all four post on Wednesday: the Thursday and
+  // Friday lists surfaced after their weekend.
   {
     n: 14,
     slug: "all-about-singapore-arts",
     name: "All About Singapore - Arts & Culture",
     url: "https://www.facebook.com/groups/allaboutsingaporeArtsAndCulture/",
     members: "1.7K",
-    // "Art, theatre, music, film, museums, galleries, readings and exhibitions."
+    // 2026-12-15: "Exhibitions, theatre, concerts, galleries, workshops and the
+    // cultural side of Singapore."
     audience: "arts",
     area: null,
     links: true,
@@ -304,6 +332,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: 10,
+    postBy: "thu",
     slot: { day: "wed", time: "2–3pm" },
     scope: "weekend",
     utmCampaign: "allabout-arts",
@@ -317,7 +346,8 @@ export const FB_GROUPS: readonly FbGroup[] = [
     name: "All About Singapore - Fitness, Sports & Recreation",
     url: "https://www.facebook.com/groups/allaboutsingaporeSportsAndRecreation/",
     members: "2.4K",
-    // "Training, teams and getting active in Singapore": things to join, not watch.
+    // 2026-12-15: "Training, teams, classes, races and workout partners in
+    // Singapore": things to join, not watch.
     audience: "fitness",
     area: null,
     links: true,
@@ -326,8 +356,11 @@ export const FB_GROUPS: readonly FbGroup[] = [
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: 10,
-    // Friday since 2026-12-01: Thursday carried six of the thirteen posts.
-    slot: { day: "fri", time: "2–3pm" },
+    postBy: "thu",
+    // Thursday until 2026-12-01 (Thursday carried six of the thirteen posts),
+    // then Friday; Wednesday since 2026-12-15, after the Fri 4 Dec list was
+    // still pending on 10 Dec.
+    slot: { day: "wed", time: "2–3pm" },
     scope: "weekend",
     utmCampaign: "allabout-fitness",
     landing: "weekend/sports",
@@ -340,7 +373,9 @@ export const FB_GROUPS: readonly FbGroup[] = [
     name: "All About Singapore - Eat & Drink",
     url: "https://www.facebook.com/groups/singaporeeats/",
     members: "9.8K",
-    // "Where to eat and drink in Singapore": food events fit, a venue's ad does not.
+    // 2026-12-15: "Restaurants, cafés, bars, hawker finds and food deals in
+    // Singapore", and a restaurant's ad is welcome here. Our list is food
+    // events, never a venue's promotion: that is our choice, not their rule.
     audience: "food",
     area: null,
     links: true,
@@ -349,7 +384,9 @@ export const FB_GROUPS: readonly FbGroup[] = [
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: 10,
-    slot: { day: "thu", time: "11am–12pm" },
+    postBy: "thu",
+    // Wednesday since 2026-12-15: the Thu 3 Dec list was still pending on 10 Dec.
+    slot: { day: "wed", time: "11am–12pm" },
     scope: "weekend",
     utmCampaign: "allabout-eat-drink",
     landing: "weekend/food",
@@ -390,21 +427,40 @@ export function groupLink(g: FbGroup, fri: string): string | null {
   );
 }
 
+/** The last day a group may post the list for the weekend of `fri`: its `postBy`, else Saturday. */
+function latestPostDay(g: FbGroup, fri: string): DateTime {
+  return friday(fri).plus({ days: WEEKDAY_OFFSET[g.postBy ?? "sat"] });
+}
+
 /**
  * The day to post for the weekend starting `fri`: the group's slot weekday in
  * that week (Monday is the week folder's own date), moved later if the repost
- * gap since `lastPosted` has not run out. null when the gap runs past the
- * weekend's Saturday — the group sits the week out. Only weekend groups have
- * a gap.
+ * gap since `lastPosted` (an SGT date) has not run out. null when the gap runs
+ * past the group's `postBy` (else the weekend's Saturday) — the group sits the
+ * week out. Only weekend groups have a gap.
  */
 export function postDate(g: FbGroup, fri: string, lastPosted?: string): string | null {
-  const f = friday(fri);
-  let d = f.plus({ days: WEEKDAY_OFFSET[g.slot.day] });
+  let d = friday(fri).plus({ days: WEEKDAY_OFFSET[g.slot.day] });
   if (g.repostGapDays && lastPosted) {
     const earliest = DateTime.fromISO(lastPosted, { zone: "utc" }).plus({ days: g.repostGapDays });
     if (earliest > d) d = earliest;
   }
-  return d > f.plus({ days: 1 }) ? null : d.toISODate()!;
+  return d > latestPostDay(g, fri) ? null : d.toISODate()!;
+}
+
+/**
+ * Why a post dated `day` (its `- Post on:` line) is too late for its group's
+ * weekend of `fri`, or null. 2026-12-12: #1's weekend list went up that
+ * Saturday morning, which the All About network's rules now rule out.
+ */
+export function postByError(g: FbGroup, day: string, fri: string): string | null {
+  if (!g.postBy) return null;
+  const latest = latestPostDay(g, fri);
+  if (DateTime.fromISO(day, { zone: "utc" }) <= latest) return null;
+  return (
+    `post-by: ${g.slug}'s weekend list must go up by ${latest.toFormat("ccc d LLL")} ` +
+    `("For events, send it in days or weeks before, never hours before"), not ${day}`
+  );
 }
 
 // Serangoon is NE only for the estate (library, North, Central, Gardens, NEX),

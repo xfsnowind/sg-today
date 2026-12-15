@@ -196,6 +196,21 @@ export function lastPostAt(weeks: PastWeek[], g: FbGroup, beforeWeek: string): s
   return undefined;
 }
 
+/**
+ * The SGT date of `lastPostAt`, for `postDate`'s gap in the pool. A missed
+ * post is skipped there too: on the week of 2026-12-14 the pool read #14's
+ * `- Post on: Sat 12 Dec` line and skipped the group, but that post was
+ * missed and never went up.
+ */
+export function lastPostedDate(
+  weeks: PastWeek[],
+  g: FbGroup,
+  beforeWeek: string,
+): string | undefined {
+  const at = lastPostAt(weeks, g, beforeWeek);
+  return at ? fromISO(at).setZone(SGT).toISODate()! : undefined;
+}
+
 /** `Sat 21 Nov, 10.04am SGT`. */
 function sgtLabel(iso: string): string {
   const d = fromISO(iso).setZone(SGT);

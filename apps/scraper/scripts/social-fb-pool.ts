@@ -9,17 +9,17 @@
 // `scope: "week"`, posted Mon/Tue) get _pool-week.json + _pool-week.txt over
 // Mon 00:00 – next Mon 00:00: the week is queried and probed once, and the
 // weekend pool is cut from it. It also prints each group's post date for the
-// week, applying the repost gap from last week's posts.
+// week, applying the repost gap from when each group's last post went up.
 // Nothing here is a verified fact — the picks are fact-checked afterwards.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Event } from "@sg-today/types";
 import { supabase } from "../src/lib/supabase.js";
 import { PROBED_SOURCES } from "../src/social/availability.js";
 import { probeAvailability } from "../src/social/availability-io.js";
 import { FB_GROUPS, groupLink, postDate, weekDir, weekTag } from "../src/social/fb-groups.js";
-import { parseFbPost, postFiles, postedOn } from "../src/social/fb-lint.js";
-import { postTimeLabel } from "../src/social/fb-schedule.js";
+import { pastWeeks } from "../src/social/fb-history.js";
+import { lastPostedDate, postTimeLabel } from "../src/social/fb-schedule.js";
 import {
   overlaps,
   poolLine,
@@ -110,19 +110,14 @@ mkdirSync(dir, { recursive: true });
 writePool("_pool", kept);
 if (weekLists) writePool("_pool-week", weekPool);
 
-// Last week's posts set the repost gap.
-const prevDir = join(
-  root,
-  weekDir(new Date(Date.parse(`${friday}T00:00:00Z`) - 7 * 864e5).toISOString().slice(0, 10)),
-);
+// Every earlier week's posts and results set the repost gap: a post that was
+// missed never went up and does not count (`lastPostAt`).
+const weeks = pastWeeks(root);
 const lastPosted = new Map<string, string>();
-if (existsSync(prevDir))
-  for (const f of postFiles(prevDir)) {
-    const md = readFileSync(f, "utf8");
-    const p = parseFbPost(md);
-    const d = postedOn(md, prevDir.split("/").pop()!);
-    if (p.group && d) lastPosted.set(p.group.slug, d);
-  }
+for (const g of FB_GROUPS) {
+  const d = lastPostedDate(weeks, g, weekDir(friday));
+  if (d) lastPosted.set(g.slug, d);
+}
 
 console.log(`[fb-pool] weekend ${friday} (${tag}) → ${dir}`);
 const counts = (p: PoolRow[]) =>
@@ -136,7 +131,7 @@ for (const g of FB_GROUPS) {
   const d = postDate(g, friday, lastPosted.get(g.slug));
   const last = lastPosted.get(g.slug) ? ` (last ${lastPosted.get(g.slug)})` : "";
   console.log(
-    `  ${g.n} ${g.name} [${g.scope} list]: ${d ? `${d}, ${postTimeLabel(g.slot)}` : "SKIP this week — repost gap"}${last}` +
+    `  ${g.n} ${g.name} [${g.scope} list]: ${d ? `${d}, ${postTimeLabel(g.slot)}` : `SKIP this week — repost gap${g.postBy ? ` runs past ${g.postBy}` : ""}`}${last}` +
       `\n      link: ${groupLink(g, friday) ?? "none (rules ban links)"}`,
   );
 }

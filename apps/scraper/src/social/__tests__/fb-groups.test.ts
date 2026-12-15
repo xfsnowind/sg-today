@@ -6,6 +6,7 @@ import {
   droppedByUrl,
   groupByUrl,
   groupLink,
+  postByError,
   postDate,
   WEEK_LISTS_FROM,
   weekDir,
@@ -230,7 +231,27 @@ describe("FB_GROUPS", () => {
     for (const g of FB_GROUPS) perDay[g.slot.day] = (perDay[g.slot.day] ?? 0) + 1;
     // Wednesday lost #9 on 2026-12-05 (dropped: participation review), and
     // Thursday #17 on 2026-12-10 (dropped: its admins declined both posts).
-    expect(perDay).toEqual({ mon: 2, tue: 2, wed: 2, thu: 2, fri: 2 });
+    // 2026-12-15: #16 (Thu) and #15 (Fri) moved to Wednesday with the rest
+    // of the All About network.
+    expect(perDay).toEqual({ mon: 2, tue: 2, wed: 4, thu: 1, fri: 1 });
+  });
+
+  // The All About network's rules, re-read 2026-12-15 (expatsg.com/rules):
+  // "For events, send it in days or weeks before, never hours before", and
+  // "On a Friday evening it waits behind a few hundred others". #16 (Thu
+  // 3 Dec) and #15 (Fri 4 Dec) were still pending on 10 Dec, after their
+  // weekend.
+  it("posts the All About network's weekend lists on Wednesday, due by Thursday", () => {
+    const network = FB_GROUPS.filter((g) => g.repostGapDays);
+    expect(network.map((g) => g.slug)).toEqual([
+      "all-about-singapore-events",
+      "all-about-singapore-arts",
+      "all-about-singapore-fitness",
+      "all-about-singapore-eat-drink",
+    ]);
+    for (const g of network) expect(g.slot.day, g.slug).toBe("wed");
+    for (const g of FB_GROUPS)
+      expect(g.postBy ?? null, g.slug).toBe(g.repostGapDays ? "thu" : null);
   });
 
   // One day carrying most of the posts reads as a Page blasting the same list
@@ -305,18 +326,47 @@ describe("postDate", () => {
     expect(postDate(bySlug("our-tampines-hub"), "2026-12-11")).toBe("2026-12-08");
   });
 
-  // All About Singapore - Events: a repost needs 10+ days. Posted Wed 21 Oct,
-  // so the next Wednesday slot (28 Oct) is too early and Sat 31 Oct is first.
+  // All About Singapore - Events: a repost needs 10+ days. Posted Mon 30 Nov,
+  // the Wednesday slot (9 Dec) is too early and Thu 10 Dec is the first day.
   it("moves past the slot when the repost gap since the last post has not passed", () => {
     const g = bySlug("all-about-singapore-events");
     expect(postDate(g, "2026-10-30")).toBe("2026-10-28");
-    expect(postDate(g, "2026-10-30", "2026-10-21")).toBe("2026-10-31");
+    expect(postDate(g, "2026-12-11", "2026-11-30")).toBe("2026-12-10");
+  });
+
+  // Until 2026-12-15 the gap could push a network list to Saturday: posted
+  // Wed 21 Oct, #1 went up Sat 31 Oct, and posted Wed 2 Dec, Sat 12 Dec —
+  // hours before the weekend it listed, which the network's rules now rule
+  // out ("never hours before"). Its weekend lists are due by Thursday
+  // (`postBy`), so such a week is skipped.
+  it("skips a network group's week when the gap runs past Thursday", () => {
+    const g = bySlug("all-about-singapore-events");
+    expect(postDate(g, "2026-10-30", "2026-10-21")).toBeNull();
+    expect(postDate(g, "2026-12-11", "2026-12-02")).toBeNull();
+    expect(postDate(g, "2026-12-18", "2026-12-02")).toBe("2026-12-16");
   });
 
   it("is null when the gap ends after the weekend's Saturday, so the group sits the week out", () => {
     const g = bySlug("all-about-singapore-events");
     expect(postDate(g, "2026-11-06", "2026-10-31")).toBeNull();
     expect(postDate(g, "2026-11-13", "2026-10-31")).toBe("2026-11-11");
+  });
+});
+
+// `--arm` reads the `- Post on:` line a person wrote, which postDate never saw.
+describe("postByError", () => {
+  it("refuses a network post dated after Thursday of its weekend", () => {
+    const g = bySlug("all-about-singapore-fitness");
+    const err = postByError(g, "2026-12-18", "2026-12-18");
+    expect(err).toMatch(/^post-by: all-about-singapore-fitness/);
+    expect(err).toContain("by Thu 17 Dec");
+    expect(postByError(g, "2026-12-19", "2026-12-18")).not.toBeNull();
+    expect(postByError(g, "2026-12-17", "2026-12-18")).toBeNull();
+    expect(postByError(g, "2026-12-16", "2026-12-18")).toBeNull();
+  });
+
+  it("passes a group with no deadline", () => {
+    expect(postByError(bySlug("kids-family-events-sg"), "2026-12-18", "2026-12-18")).toBeNull();
   });
 });
 

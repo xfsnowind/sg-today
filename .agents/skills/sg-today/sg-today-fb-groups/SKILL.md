@@ -35,8 +35,19 @@ of Mon 7 Dec, `WEEK_LISTS_FROM`):
   or Tuesday**, linking to `/events/week…`. These groups post at once and have
   no repost gap, and the week page has more on it than the weekend page.
 - **`weekend`** — everyone else: the coming Fri–Sun, posted **Wednesday to
-  Friday** (a repost gap can push one to Saturday). The All About network (1, 14–16) reviews every post by hand with no
-  fixed wait and needs a 10-day gap, so a Monday list could surface midweek.
+  Friday**. The All About network (1, 14–16) reviews every post by hand, in
+  arrival order with no fixed wait, and needs a 10-day gap, so a Monday list
+  could surface midweek. Its rules, re-read 2026-12-15
+  (https://expatsg.com/rules), say "For events, send it in days or weeks
+  before, never hours before", and its Thursday and Friday lists of 3–4 Dec
+  were still pending after their weekend. So all four post on **Wednesday**,
+  and a list is due by **Thursday** (`postBy`): a gap that runs past Thursday
+  skips the week (`postDate`), and `--arm` refuses a later date
+  (`postByError`). Before 2026-12-15 the gap pushed #1 to Saturday (31 Oct,
+  12 Dec). The network also says "Do not send it again" (never resubmit a
+  pending post: the copy goes to the back of the line and reads as spam), no
+  selling or links in comments, and an unapproved post gets no message (a
+  second one brings a warning, an ignored warning a ban from all four).
   The two groups that approved posts are dropped: #9 (participation review,
   2026-12-05) and #17 (its admins declined both posts, 2026-12-10). A
   `pending-approval` result does not mean the post will appear: check the
@@ -66,7 +77,9 @@ event, `{NE}` marks
 Northeast venues and `{E}` east ones (Tampines, Pasir Ris, Simei, Bedok), `<…>` NLB audience tiers, `RUNNING` = started before the
 window (`RUNNING all week` in the week pool) — after dropping what the source page shows as full / gone / online, and
 prints each group's **list (`[week list]` / `[weekend list]`), post date and time** — the slot weekday, pushed later by the repost
-gap read from last week's `- Post on:` lines, or `SKIP this week` (repost gap). Use those dates and times; a skipped group gets no post this week.
+gap, or `SKIP this week` (repost gap). The gap counts from when the group's last post went up, as `--arm` does (`lastPostedDate`: every earlier week's
+`_published.json`, else its `_schedule.json`, else a hand-posted week's `- Post on:`). A missed post never went up and does not count: until
+2026-12-15 the pool read last week's `- Post on:` lines, and on the week of 14 Dec it skipped #14 for a 12 Dec post that was missed. Use those dates and times; a skipped group gets no post this week.
 The time is the group's slot moved into the Mac's hours, **10am–6pm SGT**
 (owner, 2026-11-28; `postTime` in `src/social/fb-schedule.ts`): a morning slot
 posts at 10am, an evening one at 5pm, on the same day, and the pool prints
@@ -86,7 +99,7 @@ Pick a `weekend` group's list from `_pool.txt` and a `week` group's from
 | `kids` | ages ~4–12 with a parent; free first; a named time and place for each |
 | `neighbourhood` | only venues tagged with the group's `area` — `{NE}` for `northeast`, `{E}` for `east` — plus at most one island-wide big day (e.g. an Istana open house); kids / teens & adults groups. Fewer than 4 area picks after the fact-check → skip the group this week and say so |
 | `nightlife` | after dark only: starts 7pm or later, or runs past 10pm, Fri and Sat nights first — concerts, DJ / club nights, late shows, night markets and festivals; ticket price on each; 5–8 items |
-| `arts` | exhibitions, theatre, dance, film, talks and readings; a long-running exhibition is not in two posts in a row (the network allows an event about once a month); 6–8 items |
+| `arts` | exhibitions, theatre, dance, film, talks and readings (the group's description since 2026-12-15 also names concerts and workshops; leave the marquee concerts to #1); a long-running exhibition is not in two posts in a row (the network: "once now, once about a month later (rewritten), and once in the week of the event"); 6–8 items |
 | `fitness` | things to take part in, not watch: runs, rides, outdoor classes, guided walks and open sports sessions with public sign-up; no term-long onePA interest groups or gym passes |
 | `food` | food events, not restaurants: food festivals, night markets, tastings, food tours and cooking classes; no venue's own promotion |
 
@@ -271,7 +284,8 @@ pnpm social:fb-publish -- --status
 ```
 
 `--arm` re-runs the lint, refuses a post that would go up inside its group's
-repost gap, and writes `_schedule.json`: each post's time is its
+repost gap or after its group's `postBy` day (`post-by: …`, the All About
+network's Thursday), and writes `_schedule.json`: each post's time is its
 `- Post on:` date at the group's post time plus a fixed 0–19-minute offset per
 group (`src/social/fb-schedule.ts`). The post time is the slot's start moved
 into `MAC_HOURS`, 10am–6pm SGT (owner, 2026-11-28: the Mac is open then): a
@@ -293,7 +307,8 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   minutes after the gap (`publishAtAfterGap`, 2026-12-10), as long as that is
   still that day and before 5.45pm; otherwise it refuses as above. On
   2026-12-05 #1 and #14 were skipped because their Saturday slots fell 1 and
-  8 minutes inside the gap. Editing
+  8 minutes inside the gap (since 2026-12-15 a network post is never dated
+  Saturday; the same-day move still applies on Wednesday or Thursday). Editing
   `_schedule.json` by hand skips this check — re-arm instead.
 - A post edited after arming is skipped (re-arm).
 - The Mac is not always on (owner, 2026-11-04): a late post catches up when the

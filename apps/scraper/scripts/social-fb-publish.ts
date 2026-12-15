@@ -26,15 +26,7 @@
 // The browser flow only ever opens its own tab and closes it afterwards.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  globSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, globSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   lintFbPost,
@@ -43,6 +35,8 @@ import {
   postedOn,
   type FbPost,
 } from "../src/social/fb-lint.js";
+import { postByError } from "../src/social/fb-groups.js";
+import { pastWeeks } from "../src/social/fb-history.js";
 import { validatePhotos, type FbPhoto } from "../src/social/fb-photos.js";
 import {
   MIN_GAP_MINUTES,
@@ -55,7 +49,6 @@ import {
   stateOf,
   tooSoon,
   type Armed,
-  type PastWeek,
   type Result,
 } from "../src/social/fb-schedule.js";
 import {
@@ -161,32 +154,13 @@ function readWeek(dir: string): WeekPost[] {
   });
 }
 
-/** Every week folder's posts, schedule and results, for the repost gap. */
-function pastWeeks(): PastWeek[] {
-  return readdirSync(ROOT, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(d.name))
-    .map((d) => {
-      const dir = join(ROOT, d.name);
-      return {
-        week: d.name,
-        posts: readWeek(dir)
-          .filter((x) => x.post.group)
-          .map((x) => ({
-            file: basename(x.file),
-            slug: x.post.group!.slug,
-            postOn: postedOn(x.md, d.name),
-          })),
-        armed: readJson<Armed[]>(join(dir, "_schedule.json"), []),
-        results: readJson<Record<string, Result>>(join(dir, "_published.json"), {}),
-      };
-    });
-}
+/** The Friday of a week folder (named by its Monday). */
+const fridayOf = (dir: string) =>
+  new Date(Date.parse(`${basename(dir)}T00:00:00Z`) + 4 * 864e5).toISOString().slice(0, 10);
 
 /** The fb-lint checks that matter at publish time, per post and for the week. */
 function gate(dir: string, posts: WeekPost[]): string[] {
-  const friday = new Date(Date.parse(`${basename(dir)}T00:00:00Z`) + 4 * 864e5)
-    .toISOString()
-    .slice(0, 10);
+  const friday = fridayOf(dir);
   const errs: string[] = [];
   for (const { file, post } of posts) {
     for (const e of lintFbPost(post, friday)) errs.push(`${basename(file)}: ${e}`);
@@ -463,7 +437,7 @@ function arm(dir: string) {
     process.exit(1);
   }
   const armed: Armed[] = [];
-  const weeks = pastWeeks();
+  const weeks = pastWeeks(ROOT);
   for (const { file, post, md } of posts) {
     const g = post.group!;
     if (g.manual) {
@@ -473,6 +447,14 @@ function arm(dir: string) {
     const day = postedOn(md, basename(dir));
     if (!day) {
       console.log(`  ✗ ${basename(file)}: no '- Post on:' date`);
+      process.exit(1);
+    }
+    const late = postByError(g, day, fridayOf(dir));
+    if (late) {
+      console.log(`  ✗ ${basename(file)}: ${late}`);
+      console.log(
+        `\n[fb-publish] not armed: move its '- Post on:' date, or take it out of the week`,
+      );
       process.exit(1);
     }
     // A post whose repost gap ends after its slot goes up just after the gap, same day.
