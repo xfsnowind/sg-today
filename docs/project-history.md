@@ -300,6 +300,13 @@ Sections:
   - On the week of 2026-12-07, FB groups #1 and #14 were skipped: their Saturday slots fell 1 and 8 minutes inside the All About network's 10-day gap.
   - `--arm` now moves such a post to 5 minutes after the gap (`publishAtAfterGap`), on the same day and before 5.45pm. Otherwise it still refuses.
   - 2026-12-10 · `8ad5c4ce`.
+- **The All About network's FB lists go up on Wednesday, due by Thursday.** The network (#1, #14–16) rewrote its rules by 2026-12-15: "For events, send it in days or weeks before, never hours before", and "On a Friday evening it waits behind a few hundred others".
+  - #16 (Thu 3 Dec) and #15 (Fri 4 Dec) were still pending on 10 Dec, after their weekend. The repost gap had twice pushed #1's weekend list to Saturday morning (31 Oct, 12 Dec).
+  - All four now have a Wednesday slot and `postBy: "thu"`. `postDate` skips a week whose gap runs past Thursday, and `--arm` refuses a later `- Post on:` date (`postByError`). Each group posts about every two weeks.
+  - 2026-12-15 · `c683a511`.
+- **A missed FB post no longer holds its group back.** The pool counted the repost gap from last week's `- Post on:` lines, so on the week of 2026-12-14 it skipped #14 for a Sat 12 Dec post that was missed (the Mac was asleep) and never went up.
+  - It now uses `lastPostedDate`, which reads every earlier week's results and shares its loader with `--arm` (`fb-history.ts`).
+  - 2026-12-15 · `c683a511`.
 - **Phase A drops events a reader cannot attend even when the page says "open", and backfills select the same way.**
   - The 2026-12-13..19 batch designed a hackathon whose Luma copy said "Sign-up deadline: December 13" (post on the 15th), two HFPG learning journeys marked "[Closed event (OGP + partners)]", and a paid 15–19 youth course in the family post.
   - `availability.ts` now reads the Luma deadline (year from the event's own startDate), the closed-event notice, and Eventbrite "suitable for youths aged N to M" as a minimum age.
