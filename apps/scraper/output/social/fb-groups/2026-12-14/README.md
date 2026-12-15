@@ -1,8 +1,14 @@
 # FB group posts: week of 14 Dec 2026
 
-The second week of week lists: #3, #10, #11 and #13 list Mon 14 – Sun 20 Dec (or Tue–Sun) and link to `/events/week…`; #5, #7, #15 and #16 list Fri 18 – Sun 20 Dec. Still the school holidays, so the week lists carry weekday daytime picks for kids. Hooks come from the events: The Story of Studio Ghibli opens at Gardens by the Bay on Sat 19 Dec, Numberblocks plays Sands Theatre from Wed, Christmas concerts run through the week, and BTS plays the National Stadium on Thu, Sat and Sun — sold out, so the posts point to the free Feel Alive Zone instead.
+The second week of week lists: #3, #10, #11 and #13 list Mon 14 – Sun 20 Dec (or Tue–Sun) and link to `/events/week…`; #5, #7, #14, #15 and #16 list Fri 18 – Sun 20 Dec. Still the school holidays, so the week lists carry weekday daytime picks for kids. Hooks come from the events: The Story of Studio Ghibli opens at Gardens by the Bay on Sat 19 Dec, Numberblocks plays Sands Theatre from Wed, Christmas concerts run through the week, and BTS plays the National Stadium on Thu, Sat and Sun — sold out, so the posts point to the free Feel Alive Zone instead.
 
 Written on Sat 12 Dec, two days before the first slot.
+
+**Updated Tue 15 Dec.** The All About network (#1, #14–16) rewrote its group pages and rules (https://expatsg.com/rules), and three things changed this week:
+
+- **#14 added for Wed 16 Dec.** This README had skipped it for a "last post Sat 12 Dec", but that post was `missed` (the Mac was asleep) and never went up; its last post was Wed 2 Dec. The pool had read last week's `- Post on:` line. It now counts from when a post actually went up (`lastPostedDate`), so a miss no longer holds a group back.
+- **#15 (Fri) and #16 (Thu) moved to Wed 16 Dec.** The rules now say "For events, send it in days or weeks before, never hours before" and "On a Friday evening it waits behind a few hundred others"; their 3–4 Dec posts were still pending on 10 Dec, after their weekend. The network posts on Wednesday from now on, due by Thursday (`postBy`). Only the `- Post on:` lines changed.
+- Checked in Chrome on 15 Dec: #1 has 8 posts published, #14, #15 and #16 one each (the 2–4 Dec posts), with nothing pending and nothing declined.
 
 | # | Group | Post on | File | Image | Link / UTM campaign |
 |---|---|---|---|---|---|
@@ -13,9 +19,9 @@ Written on Sat 12 Dec, two days before the first slot.
 | 10 | SG Parents (With Primary School Children) | Mon 14 Dec, 12–1pm | `10-sg-parents-primary.md` | `card-10-primary.png` | `sg-parents-primary` → `/events/week/family` |
 | 11 | Our Tampines Hub SG | Tue 15 Dec, 10am (group's best: 8–9am) | `11-our-tampines-hub.md` | `card-11-east.png` | `tampines-hub` → `/events/week` |
 | 13 | Singapore Events | Mon 14 Dec, 10am (group's best: 8–9am) | `13-singapore-events.md` | `card-13-events.png` | `sg-events` → `/events/week` |
-| 14 | All About Singapore - Arts & Culture | **skipped this week** (repost gap; last post Sat 12 Dec) | — | — | — |
-| 15 | All About Singapore - Fitness, Sports & Recreation | Fri 18 Dec, 2–3pm | `15-all-about-singapore-fitness.md` | `card-15-active.png` | `allabout-fitness` → `/events/weekend/sports` |
-| 16 | All About Singapore - Eat & Drink | Thu 17 Dec, 11am–12pm | `16-all-about-singapore-eat-drink.md` | `card-16-food.png` | `allabout-eat-drink` → `/events/weekend/food` |
+| 14 | All About Singapore - Arts & Culture | Wed 16 Dec, 2–3pm (added 15 Dec) | `14-all-about-singapore-arts.md` | `card-14-arts.png` | `allabout-arts` → `/events/weekend/arts` |
+| 15 | All About Singapore - Fitness, Sports & Recreation | Wed 16 Dec, 2–3pm (was Fri 18 Dec) | `15-all-about-singapore-fitness.md` | `card-15-active.png` | `allabout-fitness` → `/events/weekend/sports` |
+| 16 | All About Singapore - Eat & Drink | Wed 16 Dec, 11am–12pm (was Thu 17 Dec) | `16-all-about-singapore-eat-drink.md` | `card-16-food.png` | `allabout-eat-drink` → `/events/weekend/food` |
 
 Every link uses `utm_source=facebook&utm_medium=group&utm_content=2026-12-w3`. Earlier weeks were `2026-10-w4` … `2026-12-w2`.
 
@@ -23,10 +29,13 @@ Every link uses `utm_source=facebook&utm_medium=group&utm_content=2026-12-w3`. E
 
 Not armed yet. On your go-ahead: `pnpm social:fb-publish -- --arm output/social/fb-groups/2026-12-14` (from `apps/scraper`). The first slot is #13 on **Mon 14 Dec at 10am**, so arm by Sunday night. The launchd job then posts each one at its slot as the Sgtoday Page, with its card and photos (`photos.json`; #11 has two, the rest three).
 
-- **#15 and #16** post for the first time since 4 and 3 Dec. Those posts were still "pending approval" on 10 Dec; check `/my_pending_content` and `/my_declined_content` for both groups before arming. If the earlier post was declined, the group should be dropped rather than posted to again.
+- **#15 and #16** post for the first time since 4 and 3 Dec. Those posts were still "pending approval" on 10 Dec. By 15 Dec both were published and nothing was declined (`/my_posted_content`, `/my_pending_content`, `/my_declined_content`).
+- **Re-arm after the 15 Dec changes.** #14 is new, and editing #15 and #16 changed their hashes, so the armed schedule would skip all three. `--arm` keeps the posts already up (#3, #10, #11, #13) as they are.
 - Editing a post after arming stops it from going up. Re-run `--arm` afterwards.
 
 ## Before posting: recheck these
+
+- **#14 (checked 15 Dec):** The Story of Studio Ghibli opens to the public on Sat 19 Dec, 11am–7pm ("subject to change"; closed Fri for a private event). Pop after Pop is timed entry. Tubuh : Tanah shows "from $33" (standard $40 on SISTIC; the $33 tier's name did not load). Neither opera night shows a sold-out flag.
 
 - **Tales @ Twilight (#11, #15):** online sales close Fri 18 Dec 11.59pm; on 12 Dec the 7pm paddle had **1** place left (7.45pm 26, 8.30pm 30). If 7pm fills, the posts still list the other two. Weather-dependent.
 - **Seats (registration required), on 12 Dec:** Read, Imagine & Create! at Tampines **9** (#11), Abyssal Art-venture **12** (#10), Little Bookworms Club at Punggol 29 (#3), Silent Reading Book Club 26 (#11), Stay In Control 37 (#10), Preserving our heritage foods 42 (#16), Cerita Kita Sengkang 48 (#3), Community Fish Market Tour **9 of 10** (#16).
@@ -68,7 +77,12 @@ Not armed yet. On your go-ahead: `pnpm social:fb-publish -- --arm output/social/
 - Lint: `social:fb-lint` clean (8 posts, 0 findings). All eight landing pages returned 200 on 12 Dec.
 - Cards: `cards.json`, rendered with `pnpm social:fb-cards -- output/social/fb-groups/2026-12-14`; every palette differs from that group's last card.
 
+- **#14, fact-checked 15 Dec** on the organisers' pages (two subagents; More than Human through a browser):
+  - Corrected: Studio Ghibli opens Sat 19 Dec, not Fri, with visitor prices $49 / $43; Monkey Goes West's Fri–Sun tier is $60–120 (the DB's $50 is a weekday tier); Nam Hwa Blaze is young performers in five Chinese opera genres, not Teochew opera alone; Fort Canning Centre's exhibition is in the Atrium and Studio@L3; A School of Fireworks is Wu Yanrong's goldfish paintings, not a fireworks show.
+  - Left out: The People's Tokusatsu at MINT (ticketing page 403, no price), Diamond Creations by Van Cleef & Arpels (slot times for the weekend not readable), More than Human (spare; listed in the missed 12 Dec post), and the 2 Dec post's long runs (Fan Chang Tien, Light Forms, Flesh and Bones, the Albatross File tour).
+  - Photos: the Pop after Pop banner prints nationalgallery.sg/PopAfterPop, so the first photo is Suspension's kites instead; the Tubuh : Tanah photo is the one #13 uses (no shared members).
+
 ## What to measure
 
 - GA4 → Traffic acquisition, filtered on `facebook / group`, split by `campaign` and `content` (2026-12-w3 against w2): the second week of `/events/week…` landings for #3, #10, #11 and #13.
-- #15 and #16: whether either post is approved at all; their first posts sat in review for over a week.
+- #14, #15 and #16, all posted Wednesday this time: how soon each is approved (the 3–4 Dec posts took more than six days).

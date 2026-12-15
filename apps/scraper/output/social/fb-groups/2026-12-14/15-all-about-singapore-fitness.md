@@ -1,7 +1,7 @@
 # All About Singapore - Fitness, Sports & Recreation
 
 - Group: https://www.facebook.com/groups/allaboutsingaporeSportsAndRecreation/
-- Post on: **Fri 18 Dec, 2–3pm**. Its last post (Fri 4 Dec 2.26pm) is 14 days back, past the 10-day gap.
+- Post on: **Wed 16 Dec, 2–3pm**. Moved from Fri 18 Dec on 15 Dec: the network's rules now say "For events, send it in days or weeks before, never hours before", and its Fri 4 Dec post was still pending on 10 Dec. Its last post (Fri 4 Dec 2.26pm) is 12 days back, past the 10-day gap.
 - Image: `card-15-active.png`
 - Photos: `photo-15-1.jpg`, `photo-15-2.jpg`, `photo-15-3.jpg`
 - Same admins as #1: fitness only, things to take part in, not to watch. #1 does not post this week (repost gap).

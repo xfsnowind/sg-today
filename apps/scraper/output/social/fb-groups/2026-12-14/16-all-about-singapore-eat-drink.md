@@ -1,7 +1,7 @@
 # All About Singapore - Eat & Drink
 
 - Group: https://www.facebook.com/groups/singaporeeats/
-- Post on: **Thu 17 Dec, 11am–12pm**. Its last post (Thu 3 Dec 11.18am) is 14 days back, past the 10-day gap.
+- Post on: **Wed 16 Dec, 11am–12pm**. Moved from Thu 17 Dec on 15 Dec: the network's rules now say "For events, send it in days or weeks before, never hours before", and its Thu 3 Dec post was still pending on 10 Dec. Its last post (Thu 3 Dec 11.18am) is 13 days back, past the 10-day gap.
 - Image: `card-16-food.png`
 - Photos: `photo-16-1.jpg`, `photo-16-2.jpg`, `photo-16-3.jpg`
 - Same admins as #1: food events only, no restaurant promotion. Two tastings first, then a market tour, a kids' baking class and a food-heritage talk. #1 does not post this week (repost gap).

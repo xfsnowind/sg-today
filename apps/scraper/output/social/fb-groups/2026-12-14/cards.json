@@ -139,5 +139,23 @@
       ["SUN 1.30PM", "Heritage foods talk", "Central Library · Free"],
       ["SUN 3PM", "The Art of Japanese Tea", "Purvis St · $96"]
     ]
+  },
+  {
+    "file": "card-14-arts.png",
+    "bg": "#052e16",
+    "fg": "#ecfdf5",
+    "accent": "#f9a8d4",
+    "kicker": "ARTS & CULTURE · FRI 18 – SUN 20 DEC",
+    "title": "Studio Ghibli opens<br><em>and opera two ways</em>",
+    "rows": [
+      ["FRI & SAT 8PM", "Tubuh : Tanah, dance", "Esplanade · from $33"],
+      ["FRI–SUN", "Monkey Goes West", "Wild Rice · $60–120"],
+      ["SAT & SUN", "Studio Ghibli opens", "Gardens by the Bay · $29+"],
+      ["SAT 7.30PM", "Hainanese opera", "Drama Centre · $28–48"],
+      ["SUN 3PM", "Nam Hwa Blaze, Chinese opera", "SCCC · $20–30"],
+      ["DAILY", "Pop after Pop", "National Gallery · from $15"],
+      ["DAILY", "Suspension, 24 kites", "National Gallery · Free"],
+      ["DAILY", "Present-Tense + 2 more", "Esplanade · Free"]
+    ]
   }
 ]
