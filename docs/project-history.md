@@ -262,6 +262,9 @@ Sections:
 - **The digest health section leads with a summary.** Each signal gets one plain-language line: what broke, what the parser saw, how long it has run, and the fix. Lines sit under "⛔ Needs action" (exactly the set that makes the subject ACTION REQUIRED), "⚠️ Watch" or "✅ No action needed". Selectors, samples and urls follow under "Details". Upstream ceilings collapse to one line per source, and one-line signals are stated once.
   - The 2026-12-15 section opened on a selector name and a raw sample, then three luma ceilings and seven esplanade urls. One item needed a fix and three needed nothing, all at the same weight, and the reason had to be pieced together from three lines.
   - 2026-12-15 · `b75b223f`.
+- **A digest warning back after a clear run says RECURRING, not NEW.** It reads "RECURRING: reported on N of the last M days, last before today on YYYY-MM-DD" (30-day window), and a streak that has broken before adds the same clause.
+  - The 2026-12-16 digest called onepa's token 403 "NEW since the last run", though the same url had 403'd on 12-13. "New" only looks back to the last clear run, and onepa (behind Imperva) has had 18 zero runs in 155 since August.
+  - 2026-12-16 · `26c5b52b`.
 - **The digest headline blamed the wrong source.** It read "dry 3+ days" for every zero source whenever the subject escalated, so structure warnings turned a 1-day natgallery zero into "dry 3+ days: natgallery". It now names only sources past the threshold, and otherwise the cause that escalated.
   - 2026-10-13 · `7ad3d639`.
 - **Fetch hardening.** `politeFetch` has an abort timeout, and a malformed DeepSeek reply returns null instead of crashing the source.
