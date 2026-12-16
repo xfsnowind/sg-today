@@ -706,7 +706,22 @@ export const ZERO_STREAK_ALERT_DAYS = 3;
  */
 function durationOf(h: SignalHistory | undefined): string {
   if (!h) return "";
+  const r = h.recurrence;
+  // A warning back after a clear run is NOT new: onepa's token 403 read "NEW
+  // since the last run" on 2026-12-13 and again on 12-16 (SGT), the 18th zero
+  // since August, because "new" only looks back to the last clear day.
+  if (r) {
+    const total = h.days + r.earlierDays;
+    const recurring =
+      `RECURRING: reported on ${total} of the last ${r.windowDays} days, ` +
+      `last before ${h.isNew ? "today" : "this streak"} on ${r.lastDay}`;
+    return h.isNew ? recurring : `${runningPhrase(h)}; ${recurring}`;
+  }
   if (h.isNew) return "NEW since the last run";
+  return runningPhrase(h);
+}
+
+function runningPhrase(h: SignalHistory): string {
   if (h.days === 1) return "also in today's earlier run";
   return `${h.days}${h.atLeast ? "+" : ""} days running`;
 }
@@ -921,7 +936,8 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     let dur = "";
     if (longest)
       dur = ` ${durationOf(longest)}${fresh > 0 ? `; ${fresh} new since the last run` : ""}.`;
-    else if (fresh > 0) dur = ` ${durationOf({ days: 1, atLeast: false, isNew: true })}.`;
+    // A fresh one's own history, so a ceiling back after a clear run still says so.
+    else if (fresh > 0) dur = ` ${durationOf(ws.find((w) => w.history?.isNew)?.history)}.`;
     const n = ws.length;
     fine.push({
       line:

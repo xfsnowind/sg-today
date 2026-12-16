@@ -1223,7 +1223,9 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源。自 2026-12-08
   起，每条告警还带上它的历史（`lib/health-history.ts`，存在
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
-  `N days running`；抓取失败会标出 URL 的增减（新增的排在前面，标
+  `N days running`（自 2026-12-16 起，中间隔过正常运行又回来的信号写
+  `RECURRING: reported on N of the last M days`，不再写 NEW，间歇性的
+  封锁不会每次都被当成第一次出现）；抓取失败会标出 URL 的增减（新增的排在前面，标
   `[new]`）；另有一段 "Cleared since the last run" 列出已消失的告警。
   不过滤任何告警；历史读不到或存不进去时，邮件里会写明。自 2026-12-15
   起，这一节先给摘要：每个信号一行大白话（坏了什么、看到了什么、持续多久、

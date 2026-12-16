@@ -12,6 +12,7 @@ import {
   computeSignalHistory,
   fetchFailureSignal,
   HISTORY_SCAN_DAYS,
+  RECURRENCE_WINDOW_DAYS,
   loadHealthHistory,
   saveHealthSnapshot,
   structureWarningSignal,
@@ -209,6 +210,96 @@ describe("computeSignalHistory", () => {
     const future = snap("2026-12-09T19:05:00.000Z", []);
     const history = computeSignalHistory([today], [runDaysAgo(1, [today]), future], NOW);
     expect(history.get(today.key)?.isNew).toBe(false);
+  });
+});
+
+// 2026-12-16: onepa's token endpoint 403'd on 12-13 and again on 12-16 (SGT),
+// with two clean runs between. "New" compares with the previous run only, so
+// the 12-16 digest called the second one "NEW since the last run": an
+// intermittent block reads as a first sighting every time it comes back (18 of
+// onepa's 155 runs since August were zeros). The streak cannot see past the
+// gap; this does.
+describe("computeSignalHistory recurrence", () => {
+  const onepa = fetchFailureSignal({
+    source: "onepa",
+    status: 403,
+    url: "https://www.onepa.gov.sg/-api/auth/user/anonymous-token",
+  });
+
+  it("names the earlier days a 'new' signal was reported on before a clear run", () => {
+    const history = computeSignalHistory(
+      [onepa],
+      [runDaysAgo(3, [onepa]), runDaysAgo(2, []), runDaysAgo(1, [])],
+      NOW,
+    );
+    expect(history.get(onepa.key)).toMatchObject({
+      days: 1,
+      isNew: true,
+      recurrence: { earlierDays: 1, lastDay: "2026-12-05", windowDays: 4 },
+    });
+  });
+
+  it("carries no recurrence for a signal never reported before", () => {
+    const history = computeSignalHistory(
+      [onepa],
+      [runDaysAgo(3, []), runDaysAgo(2, []), runDaysAgo(1, [])],
+      NOW,
+    );
+    expect(history.get(onepa.key)?.recurrence).toBeUndefined();
+  });
+
+  it("counts only days before the current streak, once each", () => {
+    const history = computeSignalHistory(
+      [onepa],
+      [
+        runDaysAgo(6, [onepa]),
+        runDaysAgo(5, [onepa]),
+        snap("2026-12-03T01:00:00.000Z", [onepa]), // 09:00 SGT 12-03, a re-run of 5-days-ago
+        runDaysAgo(4, []),
+        runDaysAgo(3, [onepa]),
+        runDaysAgo(2, []),
+        runDaysAgo(1, [onepa]),
+      ],
+      NOW,
+    );
+    expect(history.get(onepa.key)).toMatchObject({
+      days: 2,
+      isNew: false,
+      recurrence: { earlierDays: 3, lastDay: "2026-12-05", windowDays: 7 },
+    });
+  });
+
+  it("carries no recurrence when the streak reaches the oldest stored run", () => {
+    const history = computeSignalHistory(
+      [onepa],
+      [runDaysAgo(2, [onepa]), runDaysAgo(1, [onepa])],
+      NOW,
+    );
+    expect(history.get(onepa.key)?.recurrence).toBeUndefined();
+  });
+
+  it(`ignores sightings older than RECURRENCE_WINDOW_DAYS and caps the window there`, () => {
+    const stale = computeSignalHistory(
+      [onepa],
+      [runDaysAgo(RECURRENCE_WINDOW_DAYS, [onepa]), runDaysAgo(1, [])],
+      NOW,
+    );
+    expect(stale.get(onepa.key)?.recurrence).toBeUndefined();
+
+    const capped = computeSignalHistory(
+      [onepa],
+      [runDaysAgo(40, []), runDaysAgo(10, [onepa]), runDaysAgo(1, [])],
+      NOW,
+    );
+    expect(capped.get(onepa.key)?.recurrence).toEqual({
+      earlierDays: 1,
+      lastDay: "2026-11-28",
+      windowDays: RECURRENCE_WINDOW_DAYS,
+    });
+  });
+
+  it("keeps the window inside the stored history it reads", () => {
+    expect(RECURRENCE_WINDOW_DAYS).toBeLessThanOrEqual(HISTORY_SCAN_DAYS);
   });
 });
 

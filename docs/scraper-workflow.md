@@ -1377,7 +1377,9 @@ Resend HTTPS POST.
   empties. Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
-  running`, the url changes of a fetch failure (new urls listed
+  running` (since 2026-12-16 a signal back after a clear run says
+  `RECURRING: reported on N of the last M days` instead of NEW, so an
+  intermittent block no longer reads as a first sighting), the url changes of a fetch failure (new urls listed
   first, tagged `[new]`), and a "Cleared since the last run" block.
   Nothing is filtered; a history that cannot be read or saved is said
   in the digest. Since 2026-12-15 the section opens with a summary:

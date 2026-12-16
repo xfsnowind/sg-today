@@ -1,7 +1,7 @@
 /**
  * Run-to-run memory for the digest's warning lines: how many days each one has
- * been reported, whether it is new since the last run, which of its urls
- * changed, and which warnings cleared.
+ * been reported, whether it is new since the last run or has come back after
+ * a clear run, which of its urls changed, and which warnings cleared.
  *
  * WHY: the digest reports each run's state, and on its own it cannot say what
  * changed. On 2026-12-08 the owner asked why the same esplanade 404s and luma
@@ -27,6 +27,13 @@ import type { StructureWarning } from "./structure-warnings.js";
 
 /** How far back to read. A longer streak renders as `N+ days`. */
 export const HISTORY_SCAN_DAYS = 90;
+
+/**
+ * How far back a signal that broke its streak is still counted as recurring.
+ * Long enough to catch a block that comes back every few days, short enough
+ * that one bad day last quarter does not mark a fresh break as old.
+ */
+export const RECURRENCE_WINDOW_DAYS = 30;
 
 const TABLE = "scrape_health_snapshots";
 
@@ -59,6 +66,25 @@ export interface SignalHistory {
   newUrlCount?: number;
   /** Urls the previous run had and this one does not. */
   goneUrlCount?: number;
+  /**
+   * Earlier days, before a clear day ended the streak, on which a run reported
+   * it. Absent when there are none. `isNew` and `days` only look back to the
+   * last clear day, so an intermittent failure read "NEW" every time it came
+   * back: onepa's token 403 on 2026-12-13 and again on 12-16 (SGT).
+   */
+  recurrence?: SignalRecurrence;
+}
+
+export interface SignalRecurrence {
+  /** Distinct Singapore days with it, before the streak and inside the window. */
+  earlierDays: number;
+  /** The most recent of those days, `YYYY-MM-DD`. */
+  lastDay: string;
+  /**
+   * Calendar days looked at, today included: `RECURRENCE_WINDOW_DAYS`, or
+   * fewer while the stored history is shorter than that.
+   */
+  windowDays: number;
 }
 
 /** The digest-level part: is there a history at all, and what cleared. */
@@ -122,7 +148,9 @@ function previousRuns(snapshots: HealthSnapshot[], now: string): HealthSnapshot[
  * from today; a day with no stored run is skipped (the cron may not have
  * fired — 2026-12-08 had none), a day whose runs lack the signal ends the
  * streak, and several runs on one day count once. "New" compares with the
- * latest stored run, so a same-day re-run is not new.
+ * latest stored run, so a same-day re-run is not new. Days before the clear
+ * day that ended the streak are counted separately, within the last
+ * `RECURRENCE_WINDOW_DAYS`, as `recurrence`.
  *
  * Empty when there is no earlier run: with nothing to compare, "new" would be
  * a guess, and the digest says the history starts instead.
@@ -144,13 +172,20 @@ export function computeSignalHistory(
     keysByDay.set(day, keys);
   }
   const today = sgtDay(now);
+  const todayStart = DateTime.fromISO(today, { zone: SGT });
   const oldestDay = sgtDay(runs[runs.length - 1].createdAt);
   const latest = runs[0];
+  const windowStart = DateTime.max(
+    todayStart.minus({ days: RECURRENCE_WINDOW_DAYS - 1 }),
+    DateTime.fromISO(oldestDay, { zone: SGT }),
+  );
+  const windowStartDay = windowStart.toISODate()!;
+  const windowDays = Math.round(todayStart.diff(windowStart, "days").days) + 1;
 
   for (const signal of signals) {
     let days = 1;
-    let broken = false;
-    let cursor = DateTime.fromISO(today, { zone: SGT });
+    let brokenOn: string | null = null;
+    let cursor = todayStart;
     for (let i = 1; i < HISTORY_SCAN_DAYS; i++) {
       cursor = cursor.minus({ days: 1 });
       const day = cursor.toISODate()!;
@@ -158,14 +193,28 @@ export function computeSignalHistory(
       const keys = keysByDay.get(day);
       if (!keys) continue;
       if (!keys.has(signal.key)) {
-        broken = true;
+        brokenOn = day;
         break;
       }
       days++;
     }
 
     const before = latest.signals.find((s) => s.key === signal.key);
-    const history: SignalHistory = { days, atLeast: !broken, isNew: !before };
+    const history: SignalHistory = { days, atLeast: brokenOn === null, isNew: !before };
+    if (brokenOn !== null) {
+      const clearDay = brokenOn;
+      const earlier = [...keysByDay]
+        .filter(([day, keys]) => day < clearDay && day >= windowStartDay && keys.has(signal.key))
+        .map(([day]) => day)
+        .sort();
+      if (earlier.length > 0) {
+        history.recurrence = {
+          earlierDays: earlier.length,
+          lastDay: earlier[earlier.length - 1],
+          windowDays,
+        };
+      }
+    }
     if (before && signal.urls) {
       const had = new Set(before.urls ?? []);
       const has = new Set(signal.urls);

@@ -163,6 +163,83 @@ describe("digest warning history", () => {
     expect(block).toMatch(/\+7 more/);
   });
 
+  // 2026-12-16: onepa's token 403 came back after two clean runs and both
+  // the summary and the details called it "NEW since the last run" — the
+  // second time in four days, the 18th zero since August.
+  it("calls a warning that came back after a clear run RECURRING, not NEW", async () => {
+    const { text } = await send({
+      fetchFailures: [
+        {
+          source: "onepa",
+          status: 403,
+          count: 1,
+          url: "https://www.onepa.gov.sg/-api/auth/user/anonymous-token",
+          history: {
+            days: 1,
+            atLeast: false,
+            isNew: true,
+            recurrence: { earlierDays: 1, lastDay: "2026-12-13", windowDays: 8 },
+          },
+        },
+      ],
+    });
+    const phrase = "RECURRING: reported on 2 of the last 8 days, last before today on 2026-12-13";
+    expect(text).toContain(`onepa: HTTP 403 — ${phrase}`);
+    expect(text).toContain(
+      `onepa: the site refused our requests (HTTP 403), so those pages were not read. ${phrase}.`,
+    );
+    expect(text).not.toContain("NEW since the last run");
+  });
+
+  it("adds the earlier days to a streak that has broken before", async () => {
+    const { text } = await send({
+      fetchFailures: [
+        {
+          source: "onepa",
+          status: 403,
+          count: 1,
+          url: "https://www.onepa.gov.sg/-api/auth/user/anonymous-token",
+          history: {
+            days: 3,
+            atLeast: false,
+            isNew: false,
+            newUrls: [],
+            newUrlCount: 0,
+            goneUrlCount: 0,
+            recurrence: { earlierDays: 2, lastDay: "2026-12-01", windowDays: 30 },
+          },
+        },
+      ],
+    });
+    expect(text).toContain(
+      "onepa: HTTP 403 — 3 days running; RECURRING: reported on 5 of the last 30 days, " +
+        "last before this streak on 2026-12-01; same urls as the last run",
+    );
+  });
+
+  it("keeps RECURRING on a source ceiling's summary line when it is back after a clear run", async () => {
+    const { text } = await send({
+      structureWarnings: [
+        {
+          source: "luma",
+          selector: "__NEXT_DATA__ pageProps.initialEvents",
+          detail: "listing truncated: tech category page holds only its first 25 events",
+          truncation: "upstream",
+          history: {
+            days: 1,
+            atLeast: false,
+            isNew: true,
+            recurrence: { earlierDays: 4, lastDay: "2026-12-10", windowDays: 30 },
+          },
+        },
+      ],
+    });
+    expect(text).toContain(
+      "luma: a listing is capped by the source itself; we deliberately read no further. " +
+        "RECURRING: reported on 5 of the last 30 days, last before today on 2026-12-10.",
+    );
+  });
+
   it("says a same-day re-run reported it too, rather than '1 days running'", async () => {
     const { text } = await send({
       fetchFailures: [
