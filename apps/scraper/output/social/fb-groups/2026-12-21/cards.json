@@ -1,0 +1,107 @@
+[
+  {
+    "file": "card-13-events.png",
+    "bg": "#7f1d1d",
+    "fg": "#fef2f2",
+    "accent": "#fbbf24",
+    "kicker": "SINGAPORE · MON 21 – SUN 27 DEC",
+    "title": "Christmas week<br><em>on stage</em>",
+    "rows": [
+      ["MON 7.30PM", "WBAS Youth Band Festival", "Concert Hall · $22"],
+      ["TUE–SUN", "Monkey Goes West", "Wild Rice · $55–120"],
+      ["WED 7PM", "Home Alone", "Capitol Theatre · $15–40"],
+      ["WED 7.30PM", "Festival Winds 2026", "Concert Hall · $25"],
+      ["THU–SUN", "Twelfth Night", "Theatre Studio · $60"],
+      ["SAT & SUN", "Handel's Messiah", "Concert Hall · $88–328"],
+      ["SAT & SUN", "Thousand-Hand Guanyin", "Esplanade Theatre · $60+"],
+      ["SUN 8PM", "Chyi Chin Live", "Sands Ballroom · $98–258"]
+    ]
+  },
+  {
+    "file": "card-10-primary.png",
+    "bg": "#ecfccb",
+    "fg": "#1a2e05",
+    "accent": "#c2410c",
+    "kicker": "PRIMARY SCHOOL · MON 21 – SUN 27 DEC",
+    "title": "Christmas week<br><em>for ages 7–12</em>",
+    "rows": [
+      ["DAILY", "Zoolympix at Mandai", "East Lawn · $20"],
+      ["TUE 10AM", "3D Printing Bootcamp", "The Young Maker · $190"],
+      ["TUE–SUN", "Sentosa Intertidal Walk", "Siloso Point · from $96"],
+      ["TUE–SUN", "Natural History Museum", "NUS · $9–17"],
+      ["TUE–SUN", "Monkey Goes West", "Wild Rice · $55–120"],
+      ["SAT 9.30AM", "What's in my water?", "Sungei Buloh · free"],
+      ["SAT 10AM", "Race Against Time Tour", "Botanic Gardens · free"],
+      ["SAT & SUN", "Fantastical Tales", "4 libraries · free"]
+    ]
+  },
+  {
+    "file": "card-11-east.png",
+    "bg": "#4c0519",
+    "fg": "#fff1f2",
+    "accent": "#fdba74",
+    "kicker": "TAMPINES · PASIR RIS · BEDOK · 22–27 DEC",
+    "title": "Christmas week<br><em>around Tampines</em>",
+    "rows": [
+      ["WED–SUN", "Family kayak, 2 for 1", "PAssion Wave · $5"],
+      ["THU 8PM", "Christmas Eve Street Party", "Orchard Road · free"],
+      ["SAT 9AM", "Festival Sukan Melayu", "Tampines Changkat CC"],
+      ["SAT 11.30AM", "Storytime, ages 4–6", "Tampines Library · free"],
+      ["SAT & SUN", "Chinese Penjing workshop", "City Sprouts Bedok · $94"]
+    ]
+  },
+  {
+    "file": "card-1-events.png",
+    "bg": "#14532d",
+    "fg": "#f0fdf4",
+    "accent": "#fcd34d",
+    "kicker": "SINGAPORE · FRI 25 – SUN 27 DEC",
+    "title": "Christmas weekend<br><em>in Singapore</em>",
+    "rows": [
+      ["FRI 8.30AM", "Orchid Garden, free", "Botanic Gardens"],
+      ["FRI–SUN", "Twelfth Night", "Theatre Studio · $60"],
+      ["FRI–SUN 7PM", "Gardens-A-Glow", "Botanic Gardens · free"],
+      ["SAT 7.30PM", "Sharul Channa comedy", "OLA-OLA · $50"],
+      ["SAT & SUN", "Handel's Messiah", "Concert Hall · $88–328"],
+      ["SAT & SUN", "Thousand-Hand Guanyin", "Esplanade Theatre · $60+"],
+      ["SAT & SUN", "Borealis, 9.05pm", "Supertree Grove · free"],
+      ["SUN 8PM", "Chyi Chin Live", "Sands Ballroom · $98–258"]
+    ]
+  },
+  {
+    "file": "card-5-kids-outdoor.png",
+    "bg": "#fff7ed",
+    "fg": "#431407",
+    "accent": "#15803d",
+    "kicker": "KIDS · FRI 25 – SUN 27 DEC",
+    "title": "Out with the kids<br><em>this Christmas</em>",
+    "rows": [
+      ["FRI 8.30AM", "Orchid Garden, free", "Botanic Gardens"],
+      ["FRI–SUN", "Creepy Crawlies", "Fort Canning · free"],
+      ["FRI–SUN", "Christmas Train Show", "Flower Dome · $8–12"],
+      ["EVENINGS", "Christmas Wonderland", "Supertree Grove · $11+"],
+      ["FRI–SUN 7PM", "Gardens-A-Glow", "Botanic Gardens · free"],
+      ["SAT 9.30AM", "What's in my water?", "Sungei Buloh · free"],
+      ["SAT 10AM", "Race Against Time", "Botanic Gardens · free"],
+      ["SAT & SUN", "Borealis, 9.05pm", "Supertree Grove · free"]
+    ]
+  },
+  {
+    "file": "card-7-kids-shows.png",
+    "bg": "#831843",
+    "fg": "#fdf2f8",
+    "accent": "#fde047",
+    "kicker": "FAMILY · FRI 25 – SUN 27 DEC",
+    "title": "Family shows<br><em>for Christmas</em>",
+    "rows": [
+      ["DAILY", "Ranger Buddies Christmas", "Singapore Zoo"],
+      ["DAILY 10AM", "Great Christmas Village", "Orchard Road · free"],
+      ["DAILY 12PM", "Sentosa 4D AdventureLand", "Imbiah · $35–45"],
+      ["FRI–SUN", "Monkey Goes West", "Wild Rice · $60–120"],
+      ["SAT & SUN", "Craft Together!", "Esplanade · free"],
+      ["SAT & SUN", "Thousand-Hand Guanyin", "Esplanade Theatre · $60+"],
+      ["SAT & SUN", "New Stream Brass Band", "Esplanade · free"],
+      ["SUN 3PM", "Ukulele singalong", "Woodlands Library · free"]
+    ]
+  }
+]
