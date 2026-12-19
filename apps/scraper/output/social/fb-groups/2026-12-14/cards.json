@@ -22,15 +22,13 @@
     "bg": "#fef9c3",
     "fg": "#1c1917",
     "accent": "#0f766e",
-    "kicker": "PRIMARY 7–12 · MON 14 – SUN 20 DEC",
-    "title": "Invent a glider,<br><em>draw sea creatures</em>",
+    "kicker": "PRIMARY 7–12 · THU 17 – SUN 20 DEC",
+    "title": "Invent a glider,<br><em>hear a folktale</em>",
     "rows": [
       ["DAILY", "Spark!Lab glider challenge", "Punggol Library · Free"],
-      ["TUE–SUN", "Monkey Goes West", "Wild Rice, Funan · $55+"],
-      ["WED 3PM", "Unplugged board games", "Bedok Library · Free"],
+      ["THU–SUN", "Monkey Goes West", "Wild Rice, Funan · $55+"],
       ["FRI 2PM", "Stay In Control (gaming)", "Jurong Library · Free"],
       ["FRI 2PM", "The Monkey and the Turtle", "Harbourfront Lib · Free"],
-      ["SAT 2PM", "Abyssal Art-venture", "Central Library · Free"],
       ["SAT & SUN", "Sustainability fair", "Flower Dome · Free entry"],
       ["SAT & SUN", "Studio Ghibli opens", "Gardens by the Bay · $29"]
     ]

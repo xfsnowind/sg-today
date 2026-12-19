@@ -10,13 +10,19 @@ Written on Sat 12 Dec, two days before the first slot.
 - **#15 (Fri) and #16 (Thu) moved to Wed 16 Dec.** The rules now say "For events, send it in days or weeks before, never hours before" and "On a Friday evening it waits behind a few hundred others"; their 3–4 Dec posts were still pending on 10 Dec, after their weekend. The network posts on Wednesday from now on, due by Thursday (`postBy`). Only the `- Post on:` lines changed.
 - Checked in Chrome on 15 Dec: #1 has 8 posts published, #14, #15 and #16 one each (the 2–4 Dec posts), with nothing pending and nothing declined.
 
+**Updated Thu 17 Dec.** Two posts failed and are re-armed for the same evening:
+
+- **#10 failed on Mon 14 Dec at 12pm.** Facebook showed "Couldn't Upload Photos" for `photo-10-1.jpg` and `photo-10-2.jpg` (both plain 1089×720 JPEGs) and the composer sat at "Posting" (`_failed-10.png`). Checked in the group on 17 Dec: nothing published since the 7–13 Dec post, nothing pending, nothing declined, so it never went up. Reposted as a Thu 17 – Sun 20 Dec list: Unplugged (Wed 16 Dec) is over and Abyssal Art-venture is full (NLB shows a waiting list only), so both came out of the post and the card; Stay In Control now has 29 seats. `photo-10-2.jpg` is Monkey Goes West (copied from `photo-7-2.jpg`).
+- **#5 failed on Thu 17 Dec at 5.20pm before anything was typed.** The publisher's own Chrome tab was gone 9s after `/new` ("No target with given id found"; the same happened to #4 on 20 Nov). Checked in the group: the newest published post is the 11–13 Dec one, nothing pending or declined. Its file is unchanged.
+- Both failed results were taken out of `_published.json` (it said "it MAY be up" for #10, so `--due` would never retry) and the week was re-armed.
+
 | # | Group | Post on | File | Image | Link / UTM campaign |
 |---|---|---|---|---|---|
 | 1 | All About Singapore - Events | **skipped this week** (repost gap; last post Sat 12 Dec) | — | — | — |
 | 3 | Sengkang & Punggol Neighbours | Tue 15 Dec, 10am (group's best: 8–9am) | `3-sengkang-punggol-neighbours.md` | `card-3-ne.png` | `sk-pg-neighbours` → `/events/week` |
-| 5 | Great Activities For Kids in Singapore | Thu 17 Dec, 5pm (group's best: 8–9pm) | `5-great-activities-for-kids.md` | `card-5-kids-outdoor.png` | `kiddygreat` → `/events/weekend/family` |
+| 5 | Great Activities For Kids in Singapore | Thu 17 Dec, 5pm (group's best: 8–9pm); the 5.20pm try failed, re-armed for the evening | `5-great-activities-for-kids.md` | `card-5-kids-outdoor.png` | `kiddygreat` → `/events/weekend/family` |
 | 7 | Kids & Family Events in SG | Fri 18 Dec, 12–1pm | `7-kids-family-events-sg.md` | `card-7-kids-shows.png` | `kids-family-events` → `/events/weekend/family` |
-| 10 | SG Parents (With Primary School Children) | Mon 14 Dec, 12–1pm | `10-sg-parents-primary.md` | `card-10-primary.png` | `sg-parents-primary` → `/events/week/family` |
+| 10 | SG Parents (With Primary School Children) | ~~Mon 14 Dec, 12–1pm~~ (failed) → Thu 17 Dec evening, Thu–Sun list | `10-sg-parents-primary.md` | `card-10-primary.png` | `sg-parents-primary` → `/events/week/family` |
 | 11 | Our Tampines Hub SG | Tue 15 Dec, 10am (group's best: 8–9am) | `11-our-tampines-hub.md` | `card-11-east.png` | `tampines-hub` → `/events/week` |
 | 13 | Singapore Events | Mon 14 Dec, 10am (group's best: 8–9am) | `13-singapore-events.md` | `card-13-events.png` | `sg-events` → `/events/week` |
 | 14 | All About Singapore - Arts & Culture | Wed 16 Dec, 2–3pm (added 15 Dec) | `14-all-about-singapore-arts.md` | `card-14-arts.png` | `allabout-arts` → `/events/weekend/arts` |
