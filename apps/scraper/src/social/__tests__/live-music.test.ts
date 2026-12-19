@@ -475,3 +475,22 @@ describe("dropNonMusicShows — random play dance", () => {
     ]);
   });
 });
+
+// 2026-12-20..26 batch: "Sauce Discovery Tour" (sd0227) — a one-hour guided
+// tour of a soy-sauce factory — reached live-music under category music. SISTIC
+// files it under "Seminar/Workshop" (secondary "Family"). Detail API fetched
+// 2026-12-19.
+describe("dropNonMusicShows — 2026-12-20 batch", () => {
+  it("drops a SISTIC Seminar/Workshop listing", async () => {
+    const genres: Record<string, string> = { sd0227: "Seminar/Workshop", bastille0127: "Concert" };
+    const { kept, dropped } = await dropNonMusicShows(
+      [
+        sistic("Sauce Discovery Tour", "sd0227"),
+        sistic("Bastille Live in Singapore", "bastille0127"),
+      ],
+      async (alias) => genres[alias] ?? null,
+    );
+    expect(kept.map((e) => e.title)).toEqual(["Bastille Live in Singapore"]);
+    expect(dropped).toEqual([{ title: "Sauce Discovery Tour", genre: "Seminar/Workshop" }]);
+  });
+});

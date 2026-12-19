@@ -25,6 +25,7 @@ export const NON_MUSIC_SISTIC_GENRES = new Set([
   "Lifestyle/Leisure", // chinatown2027 — a 1950s Chinatown guided tour, 10-ticket minimum, 2026-11-08 batch
   "Services", // btsdinner1226 — BTS THE CITY Dinner on Deck, a dockside buffet, 2026-11-15 batch
   "Leisure", // btscocktailparty1226 / btsridethewave1226 / btstallship1226 — BTS THE CITY experiences, 2026-11-15 batch
+  "Seminar/Workshop", // sd0227 — Sauce Discovery Tour, a soy-sauce factory tour, 2026-12-20 batch
   "Theatre", // shesays0227 — Huayi 孃孃狂言, a play; nanyang0127 a variety gala, kiki1226 a children's drama, 2026-12-06 batch. Musicals are "Musical".
 ]);
 
