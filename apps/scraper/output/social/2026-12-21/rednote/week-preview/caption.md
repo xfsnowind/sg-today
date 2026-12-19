@@ -16,7 +16,7 @@
 ▪️ 周六11:00 奇幻故事动画会 · 宏茂桥图书馆
 
 【下午】
-▪️ 周二17:00 BTS 甲板晚餐 · Royal Albatross
+▪️ 周一17:00 BTS 甲板晚餐 · Royal Albatross
 ▪️ 周六14:00 周六编程道场 · HackerspaceSG
 ▪️ 周六16:00 节礼日东海岸烧烤 · 东海岸公园 Pit 14
 ▪️ 周日16:00 《芯片战争》读书会 · Raffles Place
