@@ -1,6 +1,6 @@
 # Test audit and test plan for the refactor
 
-The refactor removes dead code and merges duplicated logic without changing behavior. The test suite is the only thing that can prove "without changing behavior". This document records what the suite can and cannot prove today, and the work that makes it a safety net.
+The refactor ([issue #69](https://github.com/xfsnowind/sg-today/issues/69)) removes dead code and merges duplicated logic without changing behavior. The test suite is the only thing that can prove "without changing behavior". This document records what the suite can and cannot prove today, and the work that makes it a safety net.
 
 The audit ran on 2026-12-20 at commit `72e81256`. Every one of the 428 test files was opened and given a verdict.
 
@@ -55,7 +55,7 @@ The test counts are static counts per file. A REWRITE verdict does not condemn t
 | Packages | 1 | 79 | 0 | 1 | 0 | 0 | 0 |
 | Root scripts | 3 | 23 | 3 | 0 | 0 | 0 | 0 |
 
-Three out of four files are KEEP or KEEP-TIDY. The suite is mostly sound. Its weak points are concentrated, and the sections below name them.
+Seven out of ten files (306 of 428) are KEEP or KEEP-TIDY. The suite is mostly sound. Its weak points are concentrated, and the sections below name them.
 
 ## What can be removed
 
