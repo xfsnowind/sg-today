@@ -63,12 +63,14 @@ const {
       async (input: {
         fetchFailures: object[];
         structureWarnings: object[];
+        ruleFailures?: object[];
         failedSources: string[];
       }) => {
         callOrder.push("trackHealthHistory");
         return {
           fetchFailures: input.fetchFailures.map((f) => ({ ...f, history: { days: 2 } })),
           structureWarnings: input.structureWarnings.map((w) => ({ ...w, history: { days: 3 } })),
+          ruleFailures: (input.ruleFailures ?? []).map((r) => ({ ...r, history: { days: 4 } })),
           warningHistory: { firstRun: false, cleared: ["x: HTTP 404"] },
         };
       },
@@ -591,7 +593,14 @@ describe("learned date rules that threw reach the digest", () => {
 
     const [digest] = sendDigestMock.mock.calls[0] as [Digest];
     expect(digest.health.ruleFailures).toEqual([
-      { source: "esplanade", patternName: "broken_rule", count: 2, error: expect.any(String) },
+      {
+        source: "esplanade",
+        patternName: "broken_rule",
+        count: 2,
+        error: expect.any(String),
+        // Through health-history, like fetch failures, so the line says how long.
+        history: { days: 4 },
+      },
     ]);
   });
 

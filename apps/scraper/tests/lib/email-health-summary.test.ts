@@ -390,6 +390,66 @@ describe("digest health summary", () => {
     expect(details).toContain("      … +2 more esplanade rules");
   });
 
+  // CLAUDE.md "A warning needs a duration": a rule broken for 60 days must not
+  // read like one that broke this morning.
+  it("says how long a learned rule has been throwing, and leads with the oldest", async () => {
+    const section = healthOf(
+      (
+        await send({
+          fetchFailures: [
+            {
+              source: "nlb",
+              status: 403,
+              count: 1,
+              history: { days: 1, atLeast: false, isNew: true },
+            },
+          ],
+          ruleFailures: [
+            {
+              source: "esplanade",
+              patternName: "esplanade_mdy",
+              error: "boom",
+              count: 1,
+              history: days(6),
+            },
+          ],
+        })
+      ).text,
+    );
+    const act = tier(section, "⛔ Needs action (2)")!;
+    expect(act).toContain(
+      '  - esplanade: the learned date rule "esplanade_mdy" threw an error instead of parsing ' +
+        "(boom), so those dates fell back to the other parsers, or to DeepSeek where those fail. " +
+        "6 days running.",
+    );
+    expect(act.indexOf("esplanade:")).toBeLessThan(act.indexOf("nlb:"));
+    const details = section.slice(section.indexOf("\nDetails"));
+    expect(details).toContain("  - esplanade / esplanade_mdy: boom — 6 days running");
+  });
+
+  it("gives a source's line the age of its oldest broken rule and counts the new ones", async () => {
+    const section = healthOf(
+      (
+        await send({
+          ruleFailures: [
+            { source: "esplanade", patternName: "a", error: "x", count: 1, history: days(2) },
+            { source: "esplanade", patternName: "b", error: "x", count: 1, history: days(9) },
+            {
+              source: "esplanade",
+              patternName: "c",
+              error: "x",
+              count: 1,
+              history: { days: 1, atLeast: false, isNew: true },
+            },
+          ],
+        })
+      ).text,
+    );
+    expect(tier(section, "⛔ Needs action (1)")).toContain(
+      "or to DeepSeek where those fail. 9 days running; 1 new since the last run.",
+    );
+  });
+
   it("colours the tier headings in the HTML part", async () => {
     const { html } = await send(TODAY);
     expect(html).toMatch(/<b style="color:#cf222e">⛔ Needs action \(1\):<\/b>/);
