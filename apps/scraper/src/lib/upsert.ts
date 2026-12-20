@@ -111,7 +111,20 @@ export async function upsertEvents(
   const existingQuery = onSaleColumnEnabled()
     ? base.select("id, source_id, image_url, on_sale_at, is_sold_out, is_sold_out_known")
     : base.select("id, source_id, image_url");
-  const { data: existing } = await existingQuery.eq("source", source).in("source_id", dedupedIds);
+  const { data: existing, error: readError } = await existingQuery
+    .eq("source", source)
+    .in("source_id", dedupedIds);
+  // #89 — this read is what the no-clobber fallback below falls back TO. Its
+  // error used to be dropped, so a failed read wrote the scrape's nulls over
+  // every stored image_url / on_sale_at / sold-out state and counted every row
+  // as created (esplanade 2026-12-07: 964 found, 964 created, 0 updated, though
+  // the batch held rows the previous run had updated). Lose the batch loudly.
+  if (readError) {
+    throw new UpsertEventsError(
+      `upsertEvents failed reading stored rows: ${readError.message}`,
+      events.length,
+    );
+  }
 
   const existingMap = new Map(
     (existing ?? []).map((e) => [
