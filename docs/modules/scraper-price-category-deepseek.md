@@ -1,0 +1,202 @@
+# Scraper price, category, on-sale, and DeepSeek
+
+This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in `apps/scraper/src/lib/` and `apps/scraper/src/lib/handlers/`.
+
+Total size: 35 tracked files, 6,945 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+
+## Entry points
+
+Nothing here runs on its own. Callers start it.
+
+| Trigger | Path | What it reaches |
+| --- | --- | --- |
+| Daily scrape, `lib/run-daily.ts` then `lib/orchestrator.ts` | `upsertEvents` in `lib/upsert.ts` | `categorizeEvent`, `loadCategoryKeywords`, `getCachedDeepSeekCategory`, `enqueueSuspicious` |
+| End of scrape session | `lib/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
+| Digest build | `lib/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
+| Per-source scrapers in `src/sources/` | e.g. `sources/esplanade.ts`, `sources/sistic.ts`, `sources/meetup.ts` | the `handlers/*-price.ts` extractors |
+| `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/inline-autofix.ts` |
+| `sources/sports-hub.ts` | release ladders | `extractOnSale`, `onSaleTiersColumnEnabled` |
+| `sources/sistic.ts`, `sources/eventbrite.ts` | release time columns | `loadKnownOnSaleIds`, `onSaleColumnEnabled`, `callDeepSeekWithFailure` |
+| Audit pipeline, `src/audit.ts` | after the audit scrape | `runCategoryFix`, `runPriceFix`, `dumpStats` |
+| `cd apps/scraper && pnpm backfill:category` | `scripts/backfill-category.ts` | `computeCategoryDelta`, `filterDeltasByCategory` |
+| `cd apps/scraper && pnpm seed:tech-keywords` | `scripts/seed-tech-keywords.ts` | `buildTechSeedRules`, `buildRepairRules` |
+
+The date path (`lib/auto-fix.ts`, `lib/inline-autofix.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `callDeepSeek` and `callDeepSeekWithFailure` here.
+
+## How it works
+
+### DeepSeek transport
+
+`fetchDeepSeekJsonWithUsage` in `deepseek.ts` is the only place that issues the HTTP request. It serializes every call through `acquireThrottleSlot`, applies the per-attempt deadline (`getExtractTimeoutMs`, `getLearnTimeoutMs`), retries transient statuses, sums `usage` across attempts with `readUsage`, and labels a failed call with a `DeepSeekFailureKind`. Callers build their own request body and pass it in.
+
+Five call types sit on top of it.
+
+| Call type | Function | File | `max_tokens` | Thinking |
+| --- | --- | --- | --- | --- |
+| Date extraction, occurrence backstop | `callDeepSeekWithFailure` | `deepseek.ts` | `DATE_MAX_TOKENS`, one re-ask at `DATE_MAX_TOKENS_ESCALATED` | per text shape, `needsThinkingForCall` in `date-thinking-policy.ts` |
+| Rule learning | same function, `learnRule: true` | `deepseek.ts` | `LEARN_MAX_TOKENS` | on |
+| Price | `callDeepSeekPrice` | `deepseek.ts` | none sent (see PCD-01) | provider default |
+| Category batch | `callDeepSeekCategory` | `category-fix.ts` | `categoryMaxTokens` | `disabled` |
+| Ticket release | inside `extractOnSale` | `onsale-extract.ts` | `ONSALE_MAX_TOKENS` | provider default |
+
+Every call type records two things in `deepseek-stats.ts`. A counter (`recordDateCall`, `recordPriceCall`, `recordCategoryCall`, `recordOnSaleCall`) feeds `total_api_calls`. A `recordCallDetail` row feeds the digest's per-call list and the token buckets. `sumReasoning` in `reasoning-usage.ts` is the one rule for adding reasoning-token counts. `sanitizeUntrusted` and `UNTRUSTED_NOTE` wrap scraped text in every prompt.
+
+### Answer caches
+
+| Cache | File | Key | TTL | Read by |
+| --- | --- | --- | --- | --- |
+| `deepseek_date_cache` | `deepseek-cache.ts` | `(source, hashRawText(source, raw_text))` | `CACHE_TTL_DAYS` = 60 | date slice and `sources/eventbrite.ts`, `sources/sistic.ts` |
+| `deepseek_category_cache` | `deepseek-category-cache.ts` | `(source, source_id)`, fallback `(source, title_key)` | `CATEGORY_CACHE_TTL_DAYS` = 365 | `lib/upsert.ts` |
+| `deepseek_onsale_cache` | `deepseek-onsale-cache.ts` | `(source, hashRawText(source, signature))` | `ONSALE_CACHE_TTL_DAYS` = 365 | `onsale-extract.ts` |
+
+`deepseek-answer-policy.ts` decides what the date cache may store (`answerToCache`) and what a stored row means (`classifyCachedDate`). The category cache's title fallback key comes from `categoryTitleKey` in `category-title-key.ts`.
+
+### Category
+
+1. `upsertEvents` loads every active `category_keywords` row once per batch with `loadCategoryKeywords` (paged, cached for the process).
+2. `categorizeEvent` in `categorize.ts` tries the learned rules first (Step 0). If any fires, the hardcoded tables are skipped. Otherwise it applies `CATEGORY_KEYWORDS`, `TITLE_ONLY_KEYWORDS`, `EXTRA_PATTERNS` and the source rules (`ARTS_SOURCES`, `MUSIC_SOURCES`, `ARENA_VENUES`). It adds `free` and falls back to `others`.
+3. `isSuspiciousCategory` in `category-fix.ts` flags `["others"]`, and `["arts"]` on sistic and sportshub.
+4. A suspicious event is checked against `getCachedDeepSeekCategory`. On a miss it goes to `enqueueSuspicious`, which flushes a batch of 20 to `processBatch` in the background.
+5. `processBatch` calls `callDeepSeekCategory`, writes changed categories to `events`, caches every answer with `putCachedDeepSeekCategory`, and learns `category_keywords` rows with `buildKeywordRules`. It then calls `clearCategoryKeywordCache`.
+6. `touchCategoryKeywords` stamps `last_used_at` on the learned rules that fired.
+
+### Price
+
+Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds the shared vocabulary (`FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`) and a JSON-LD reader (`extractJsonLdOffers`) that `scripts/audit-prices.ts` also imports.
+
+The visitsg and mandai prose path:
+
+1. `tryPricePatterns` in `price-runner.ts` runs learned `price_patterns` rows in the `rule-safety.ts` sandbox.
+2. On a miss, `extractPriceProse` in `price-prose.ts` cuts a 200-character snippet around the first price token.
+3. `hydratePriceAskState` in `price-ask-state.ts` copies `price_asked_at` and `raw_price_text` from the database onto the fresh events.
+4. `applyPriceAutoFix` in `inline-autofix.ts` (date slice) skips a snippet asked within `PRICE_ASK_TTL_DAYS`. Otherwise it calls `processPriceAutoFix` in `price-auto-fix.ts`, which calls `callDeepSeekPrice`, applies a price at confidence 70, and saves a learned rule with `savePricePattern`.
+5. `runPriceFix` is the audit-time sweep over the same events.
+
+SISTIC is different. `sources/sistic.ts` takes the listing API's `min_price` and lets four passes in `handlers/sistic-price.ts` raise the floor (`publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier`).
+
+### Ticket release times
+
+1. `sources/sports-hub.ts` builds a release-text signature and calls `extractOnSale`.
+2. `extractOnSale` returns a cache hit if one exists. Otherwise `parseOnSaleTiers` in `onsale-parse.ts` reads `Start:` and `End:` markers with no model call.
+3. If the regex finds nothing, `minimalOnSaleText` keeps only date-bearing fragments, and DeepSeek reads those. Every answer, including "nothing upcoming", is cached.
+4. `upcoming-releases-query.ts` reads the next 7 days of `on_sale_at` for the digest. `upcoming-releases.ts` renders it as HTML and text.
+5. SISTIC and Eventbrite write `on_sale_at` from their own APIs. `loadKnownOnSaleIds` in `on-sale-state.ts` lists SISTIC rows that already hold one.
+
+## File map
+
+Line counts from `wc -l` on 2026-12-20.
+
+### DeepSeek transport, policy, and accounting
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 952 |
+| `deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 120 |
+| `deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 482 |
+| `reasoning-usage.ts` | Sum two optional reasoning-token counts | `sumReasoning` | 36 |
+
+### Answer caches
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 169 |
+| `deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 218 |
+| `deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 167 |
+
+### Category
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 557 |
+| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 721 |
+| `category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
+| `category-keyword-cache.ts` | Paged load of `category_keywords`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 102 |
+| `category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
+| `backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 106 |
+| `seed-tech-keywords.ts` | Rows for the one-off `tech` seed and its repair rules | `buildTechSeedRules`, `buildRepairRules` | 136 |
+
+### Price
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `price-runner.ts` | Load and run learned `price_patterns`, save a new one | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 133 |
+| `price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 226 |
+| `price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
+| `price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
+| `handlers/_price-base.ts` | Shared fee and free vocabulary, JSON-LD offer reader | `FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `extractJsonLdOffers` | 193 |
+| `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 198 |
+| `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 61 |
+| `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 168 |
+| `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, free words | `extractMeetupPriceFromText` | 236 |
+| `handlers/nparks-price.ts` | Card cost pill and detail ticket panel | `extractNparksCostPrice`, `extractNparksDetailPrice` | 114 |
+| `handlers/onepa-price.ts` | Inline `minPrice`/`maxPrice` JSON. No production caller (PCD-07) | `extractOnepaInlinePrices` | 38 |
+| `handlers/sistic-price.ts` | Four passes that raise the SISTIC listing floor | `publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier` | 224 |
+| `handlers/sportshub-price.ts` | thekallang labelled price prose with fee filter | `extractKallangPrice` | 150 |
+| `handlers/sportshub-price-table.ts` | thekallang category price table | `extractKallangPriceTable` | 87 |
+
+### Ticket release times
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText` | 352 |
+| `onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale`, `onSaleInstantFromParts` | 391 |
+| `on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 113 |
+| `on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
+| `on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
+| `upcoming-releases.ts` | Digest section renderer, no database import | `renderUpcomingReleases`, `renderUpcomingReleasesText`, `UPCOMING_RELEASE_DAYS` | 131 |
+| `upcoming-releases-query.ts` | Digest section query | `fetchUpcomingReleases` | 46 |
+
+## Data shapes
+
+Types:
+
+- `DeepSeekResponse` (`packages/types`) is the date answer. `DeepSeekPriceResponse` (`deepseek.ts`) is the price answer. Both carry `extracted`, `is_reusable`, `confidence`, `rule`.
+- `DeepSeekTokenUsage`, `DeepSeekCallRecord`, `DeepSeekStats`, `DeepSeekCallKind`, `DeepSeekCallOutcome` in `deepseek-stats.ts`. `DeepSeekFailureKind` in `deepseek.ts`.
+- `OnSaleTier` (`packages/types`): `label`, `startsAt`, `endsAt`, `showDate`.
+- `SuspiciousCategoryEvent` in `category-fix.ts` is one queued event.
+- The `category_keywords` row is declared five times (PCD-11).
+- `PricePattern` and `PriceResult` in `price-runner.ts`.
+
+Tables read and written:
+
+| Table | Written by | Read by |
+| --- | --- | --- |
+| `events.category` | `upsertEvents`, `processBatch` | `runCategoryFix` |
+| `events.price_min`, `price_max`, `currency`, `is_free` | sources, `runPriceFix` | `runPriceFix` |
+| `events.raw_price_text`, `price_asked_at` | `applyPriceAutoFix` (date slice) | `hydratePriceAskState`, `runPriceFix` |
+| `events.on_sale_at`, `on_sale_tiers`, `is_sold_out_known` | sistic, eventbrite, sports-hub sources | `loadKnownOnSaleIds`, `fetchUpcomingReleases`, web |
+| `category_keywords` | `processBatch`, seed script, admin UI | `loadCategoryKeywords` |
+| `price_patterns` | `savePricePattern`, admin UI | `loadPricePatterns` |
+| `deepseek_date_cache`, `deepseek_category_cache`, `deepseek_onsale_cache` | the `put*` functions | the `get*` functions |
+
+## Invariants and traps
+
+- Every DeepSeek request sets `max_tokens`, and `usage.reasoning` is read before a ceiling is moved. See `CLAUDE.md` and [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants). The price call breaks the first rule today (PCD-01).
+- Moving `DATE_MAX_TOKENS` requires deleting the stale truncation rows. The SQL is in the `TRUNCATED_CONFIDENCE` comment and in [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
+- Each cache upsert writes `created_at` explicitly, and confirming answers are cached. All three caches do both today. The category confirmation write is `cacheAnswer` in `processBatch`. The date write gate is `answerToCache`.
+- An empty on-sale signature is never a cache key. `getCachedOnSale` and `putCachedOnSale` both refuse it.
+- A Step 0 hit in `categorizeEvent` replaces the hardcoded answer. A junk learned anchor is therefore harmful, which is why `isUsableCategoryKeyword` and `chooseAnchor` guard the write side. See [`docs/scraper-workflow.md` §2.5](../scraper-workflow.md#25-category-tagging).
+- A new category needs a migration first. The full checklist is in [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
+- New fee or free phrases go in `_price-base.ts` so `scripts/audit-prices.ts` stays aligned. See [`docs/scraper-workflow.md` §2.4](../scraper-workflow.md#24-price-resolution).
+- `hydratePriceAskState` must run before `applyPriceAutoFix`, and `runPriceFix` must filter `price_asked_at` in the query. Pinned by `tests/lib/price-enrich-hydrates.test.ts` and `tests/lib/price-fix-respects-asked.test.ts`.
+- `upcoming-releases.ts` and `reasoning-usage.ts` must not import `supabase.ts` or `deepseek-stats.ts`. The reasons are in each file header.
+- Any change to a regex, keyword table, allow-list or handler here is MODIFY/REMOVE and needs the four-step audit in `CLAUDE.md`.
+- DeepSeek call accounting and the call-site map are in [`docs/scraper-workflow.md` §2.7](../scraper-workflow.md#27-llm-backstop--deepseek-subsystem).
+
+## Overlap and duplication
+
+- The price call sends no `max_tokens` and no thinking choice. (PCD-01)
+- Five call types each rebuild the request body, the env gates and the call logging. The on-sale call skips `SKIP_DEEPSEEK`. (PCD-02, PCD-03)
+- Usage is summed in four places. The category re-ask copy drops `reasoning`. (PCD-04)
+- The three caches repeat one get/put skeleton, with a dead TTL re-check and stale comments. (PCD-05)
+- Four copies of the count-driven Supabase pager, two of them in this slice. (PCD-06)
+- Dead code: `onepa-price.ts`, `fetchDeepSeekJson`, `invalidateCachedDeepSeekCategory`. (PCD-07)
+- Five readers of four migration escape-hatch flags, all for migrations from 2026-08 and 2026-09. (PCD-08)
+- `stripTags`, `toNumber`, `asNumber` and the 5000 ceiling are copied across price handlers. (PCD-09)
+- Three JSON-LD offer readers with different semantics. (PCD-10)
+- The `category_keywords` row type is declared five times. (PCD-11)
+- The category list is repeated in `category-fix.ts` while `packages/types` already exports it. (PCD-12)
+- The SGT instant builder is written twice for release times. (PCD-13)
+- Price and date learned-rule runners are parallel. (PCD-14)
+- Two ledgers count the same calls in `deepseek-stats.ts`. (PCD-15)
+- Fee and free vocabularies outside `_price-base.ts`. (PCD-16)

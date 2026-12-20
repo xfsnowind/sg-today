@@ -1,0 +1,183 @@
+# Social post generator (`apps/scraper/src/social`)
+
+This module turns active rows in `events` into weekly social posts for RedNote (Xiaohongshu), Instagram reels and Facebook groups. It selects and ranks events per theme, checks that a reader can still get in, plans cross-post variety, and gates what the model designs. Since 2026-09-30 the model writes each slide as HTML and `social:render-html` renders and gates it ("direct design"). The older P×S SVG code library still backs the `-fixed` skills. Instagram is paused since 2026-11-28 but its code stays. Facebook group posts are a separate flow built on the `fb-*` files.
+
+The directory holds 85 tracked non-test files and 21,261 lines (`git ls-files apps/scraper/src/social | grep -v __tests__ | xargs wc -l`). By reachability from a `package.json` script, 30 files (7,277 lines) are live, 24 files (7,601 lines) serve only the `-fixed` path, and 31 files (6,383 lines) have no production caller. See the file map.
+
+## Entry points
+
+Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scraper/package.json`. Skills under `.agents/skills/sg-today/` (symlinked from `.claude/skills/`) drive them. There is no cron. Nothing here runs in the daily scrape.
+
+| Script | Runs | Uses from this module | Called by |
+| --- | --- | --- | --- |
+| `social:phase-a` | `scripts/social-phase-a.ts` | `phase-a`, `query`, `live-music-io`, `availability-io`, `event-facts`, `cover-signals`, `ps/covers`, `variety`, `variety-io`, `repost` | `/sg-today-weekly-batch` Phase A |
+| `social:select` | `scripts/social-select.ts` | same set as Phase A, one post | `/sg-today-rednote`, `/sg-today-instagram` |
+| `social:prep` | `scripts/social-prep.ts` | `query`, `post-dir`, `image-enricher` | single-post and batch skills |
+| `social:render-html` | `scripts/social-render-html.ts` | `html-gates` | `sg-today-slide-designer` agent |
+| `social:caption-lint` | `scripts/social-caption-lint.ts` | `caption-lint`, `rednote-topics` | Phase D gate |
+| `social:image-lint` | `scripts/social-image-lint.ts` | `image-lint` | Phase D gate |
+| `social:variety-lint` | `scripts/social-variety-lint.ts` | `variety`, `variety-io` | Phase D gate |
+| `social:reel` | `scripts/social-reel.ts` | `reel` (which imports `reel-audio`, `repost`) | Instagram skill step 5 |
+| `social:repost` | `scripts/social-repost.ts` | `repost`, `phase-a` | weekly batch Phase E |
+| `social:run-stats` | `scripts/social-run-stats.ts` | `run-stats-render-re` | ad hoc |
+| `social:fb-pool` | `scripts/social-fb-pool.ts` | `fb-pool`, `fb-groups`, `fb-history`, `fb-schedule`, `availability-io` | `/sg-today-fb-groups` |
+| `social:fb-cards` | `scripts/social-fb-cards.ts` | `fb-cards`, `fb-lint` | `/sg-today-fb-groups` |
+| `social:fb-photos` | `scripts/social-fb-photos.ts` | `fb-photos`, `fb-lint`, `image-enricher`, `image` (`downloadImage` only) | `/sg-today-fb-groups` |
+| `social:fb-lint` | `scripts/social-fb-lint.ts` | `fb-lint`, `fb-photos` | `/sg-today-fb-groups` |
+| `social:fb-publish` | `scripts/social-fb-publish.ts` | `fb-groups`, `fb-schedule`, `fb-history`, `fb-lint`, `fb-photos`, `fb-page-state` | owner `--arm`, launchd `--due` every 10 min |
+| `social:render-ps` | `src/social/legacy/scripts/social-render-ps.ts` | P×S stack | `-fixed` skills only |
+| `social:check-combos` | `src/social/legacy/scripts/social-check-combos.ts` | `legacy/combo-check` | `-fixed` skills only |
+| `social:verify-docs` | `src/social/legacy/scripts/social-verify-doc-claims.ts` | `text-metrics`, `glyph-raster`, `render-kit` | `docs/deployment-and-ops.md` §3, by hand |
+
+`generate.ts` has no script. Its `generate:social` entry was removed from `package.json`, and the live skills forbid it.
+
+## How it works
+
+### RedNote and Instagram (direct design)
+
+1. `resolveBatchAnchor` and `computePublishDates` in `phase-a.ts` map each theme in `BATCH_THEMES` (`types.ts`) to its own publish date. `buildJobs` makes one job per platform and theme with `eventTarget` as its size.
+2. `queryEvents` in `query.ts` reads `events` joined to `venues` from Supabase for the theme window (`computeDateWindow`). It asserts no row starts before the publish date (`assertEventsAreFuture`), applies the family and live-music pre-filters, scores with `scoreEvent`, and caps categories in `selectEvents`. It applies a -5 penalty to URLs already in a post dated on the publish date or the six days before it (`loadRecentSelectedUrls`) and, for live-music, the previous edition (`loadPreviousThemeUrls`). It swaps in a larger hero image through `resolveBestImage` (`image-enricher.ts`).
+3. The script narrows the pool. `liveMusicPool` (`live-music-io.ts`) drops non-music SISTIC genres. `availablePool` (`availability-io.ts`) fetches each source page and `dropUnavailable` (`availability.ts`) drops full, gone, online, adult-only or past-deadline events. `slotCutoff` and `dropStartedBeforeSlot` drop RedNote Saturday events that start before 10:00. `narrowCandidates` applies the hard drops, the activity dedup and the cluster cap.
+4. Each pick becomes `toSelectedEvent` plus `priceFact` and `localizeVenueZh` (`event-facts.ts`). `coverSignalsFor` and `rankCoverTemplates` rank covers. `planVariety` (`variety.ts`) picks a cover, a template pool and RedNote title, body and hook styles against the post history that `loadPostRecords` (`variety-io.ts`) reads off disk.
+5. The script writes `/tmp/{platform}-{theme}.json` and a placeholder `post.json`. `social:prep` downloads photos into `raw/` and writes `_persist.json`.
+6. The designer agent writes `slides/*.html`, `selection.json` and `_facts.json`. `social:render-html` measures the DOM in Playwright and `lintHtmlSlide` fails off-canvas, clipped, overflowing or tiny text, upscaled photos, a URL on RedNote, a missing `sgtoday.sg` on Instagram, or a missing `NN / TOTAL` where the slide needs one.
+7. Phase D runs `lintCaption`, `lintPostImages` and `checkVariety`, then an independent auditor. `generateReel` (`reel.ts`) builds the Instagram mp4 and `reel-audio.ts` mixes a licensed bed. `planRepost` (`repost.ts`) scaffolds the Instagram Saturday repeat.
+
+### Facebook groups
+
+1. `FB_GROUPS` in `fb-groups.ts` holds each group's rules, slot and landing page. `postDate` picks the post day and honours the repost gap.
+2. `social:fb-pool` queries the `weekendWindow` or `weekWindow` (`fb-pool.ts`), probes availability, and writes `_pool.json` and `_pool.txt` rows (`toPoolRow`, `poolLine`). The model picks per group and the picks are fact-checked on the organiser pages.
+3. Posts land in `output/social/fb-groups/{monday}/{n}-{slug}.md` with `cards.json` and `photos.json`. `validateCards` and `cardHtml` (`fb-cards.ts`), `validatePhotos` (`fb-photos.ts`), and `lintFbPost` and `lintFbWeek` (`fb-lint.ts`) gate them.
+4. `social:fb-publish --arm` writes `_schedule.json` from `publishAtAfterGap` and refuses a gap breach (`repostGapError`). The launchd run posts through Chrome when `stateOf` says `due`, reads the group page with `groupPageVerdict` (`fb-page-state.ts`), and records `_published.json`. `pastWeeks` (`fb-history.ts`) feeds the next week's gap.
+
+### P×S library (`-fixed` skills)
+
+The agent writes `_slides.json`. `social:render-ps` turns it into `SlideData` (`legacy/render-plan.ts`), composes a photo treatment and a style example (`legacy/ps/index.ts`, `ps/contract.ts`), draws covers from `ps/covers.ts`, and writes each slide through `writeSlide` (`render-harness.ts`), which runs `lintSlide` (`slide-lint.ts`) on the parsed SVG. The last `_slides.json` on this machine is dated 2026-09-30 (`ls apps/scraper/output/social/*/*/*/_slides.json`).
+
+## File map
+
+Lines are `wc -l` at `72e81256`.
+
+### Live: selection (RedNote and Instagram)
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput`, `PLATFORM_DIMENSIONS` | 300 |
+| `query.ts` | Supabase query, scoring, date windows, dedup history, display formatting | `queryEvents`, `scoreEvent`, `selectEvents`, `computeDateWindow`, `liveMusicPool`, `toSelectedEvent`, `formatEventPrice`, `extractVenueFromDescription`, `assertEventsAreFuture`, `dateRangeOf` | 1006 |
+| `phase-a.ts` | Publish dates, jobs, hard drops, cluster cap | `computePublishDates`, `resolveBatchAnchor`, `buildJobs`, `availabilityOpts`, `slotCutoff`, `dropStartedBeforeSlot`, `narrowCandidates`, `clusterOf`, `decodeTitleEntities` | 542 |
+| `family.ts` | Family-theme adult and family-office drop | `isAdultOnly`, `isFamilyOfficeEvent` | 29 |
+| `live-music.ts` | Non-music drop rules for the live-music theme | `dropNonMusicShows`, `sisticAlias`, `NON_MUSIC_SISTIC_GENRES` | 179 |
+| `live-music-io.ts` | SISTIC genre fetch for `live-music.ts` | `liveMusicPool` | 30 |
+| `availability.ts` | Per-source "can a reader get in" parsing and drop rules | `readAvailability`, `dropUnavailable`, `probeUrl`, `PROBED_SOURCES` | 598 |
+| `availability-io.ts` | Cached page fetch for `availability.ts` | `probeAvailability`, `availablePool` | 58 |
+| `event-facts.ts` | Renderer-safe price verdict, non-Singapore venue drop, Chinese venue names | `priceFact`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 341 |
+| `cover-signals.ts` | Cover selector inputs from Phase A picks | `coverSignalsFor`, `POSTER_SOURCES` | 85 |
+| `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 430 |
+| `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 134 |
+| `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 188 |
+| `image-enricher.ts` | Larger hero image from the detail page | `resolveBestImage`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 166 |
+| `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}` | `parsePostDir` | 25 |
+
+### Live: gates, reel and stats
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `html-gates.ts` | Rules over DOM measurements from `social:render-html` | `lintHtmlSlide`, `imageScale` | 171 |
+| `caption-lint.ts` | `caption.md` length, tag and section limits per platform | `lintCaption`, `PLATFORM_LIMITS` | 233 |
+| `rednote-topics.ts` | Measured RedNote topics and the composer row picker | `RN_TOPICS`, `rednoteTagProblems`, `pickTopicRow` | 168 |
+| `image-lint.ts` | Slide count, flat bands, reel audio checks | `lintPostImages`, `maxFlatBand`, `geometryFor` | 304 |
+| `reel.ts` | Reel frames, ffmpeg crossfade, audio step | `generateReel`, `collectReelSlides`, `assembleReel`, `padSlideTo916` | 421 |
+| `reel-audio.ts` | Track pick, mux, usage and assignment ledgers | `pickTrack`, `muxAudio`, `resolveTrack`, `recordUsage`, `classifyAudioOutcome` | 504 |
+| `run-stats-render-re.ts` | Regex for "a slide was rendered" in transcripts | `RENDER_RUN_RE` | 16 |
+
+### Live: Facebook groups
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `postDate`, `postByError`, `groupLink`, `weekDir`, `areaOf` | 574 |
+| `fb-pool.ts` | Weekend and week windows, pool rows | `weekendWindow`, `weekWindow`, `overlaps`, `toPoolRow`, `poolLine` | 113 |
+| `fb-lint.ts` | Post parser and per-group and per-week rules | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `similarity`, `postedOn`, `postFiles` | 156 |
+| `fb-schedule.ts` | Publish clock, catch-up, repost gap | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf` | 276 |
+| `fb-history.ts` | Reads earlier week folders | `pastWeeks` | 36 |
+| `fb-cards.ts` | List card HTML and validation | `cardHtml`, `validateCards`, `CARD` | 84 |
+| `fb-photos.ts` | Photo list validation | `validatePhotos`, `MAX_PHOTOS` | 60 |
+| `fb-page-state.ts` | Group page verdict before posting | `groupPageVerdict`, `GROUP_PAGE_SNAPSHOT_JS` | 50 |
+
+### `-fixed` path only (P×S SVG library)
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `ps/contract.ts` | Treatment and style contract | `composeSlide`, `PhotoTreatment`, `StyleExample` | 152 |
+| `ps/slide-data.ts` | Slide data shape | `SlideData`, `ComboPalette` | 87 |
+| `ps/type-helpers.ts` | Shared type measurement for styles | `fitBlock`, `stackRows`, `metaRows`, `measureBlock` | 181 |
+| `ps/covers.ts` | C02 to C07 SVG covers plus the live cover ranker | `COVERS`, `renderCover`, `rankCoverTemplates`, `assignCoverTemplates` | 1075 |
+| `render-harness.ts` | `writeSlide` choke point, XML escape, wrapping | `writeSlide`, `escapeXml`, `wrapByWidth`, `containRect` | 274 |
+| `render-kit.ts` | Width estimator and type floors | `visualLen`, `textWidth`, `fitFontSize`, `HERO_TITLE_MIN_PX` | 201 |
+| `text-metrics.ts` | Exact canvas text measurement | `measureTextExact`, `fitFontSizeExact`, `calibrateFamily` | 456 |
+| `glyph-raster.ts` | librsvg ink width instrument | `rasterInkWidth` | 89 |
+| `placement.ts` | Element boxes parsed from SVG | `parsePlacement` | 388 |
+| `slide-lint.ts` | Geometry gate on one SVG slide | `lintSlide` | 353 |
+| `contrast.ts` | WCAG contrast arithmetic | `contrastRatio`, `pickReadableFill` | 247 |
+| `layouts/types.ts` | Font stacks and palette type | `FONT_ZH`, `LayoutPalette`, `mergePalette` | 91 |
+| `layouts/palettes.ts` | Named palette presets | `PALETTES` | 128 |
+| `layouts/auto-color.ts` | Palette from a photo | `derivePaletteFromImage` | 216 |
+| `layouts/register-fonts.ts` | Registers display fonts with `@napi-rs/canvas` | `ensureFancyFontsRegistered` | 91 |
+| `legacy/ps/index.ts` | 15 treatments x 14 styles registry and refusals | `renderPS`, `comboSuits`, `incompatibleCombos` | 185 |
+| `legacy/ps/photo-treatments.ts` | P01 to P16 photo geometry | `TREATMENTS`, `p01Flat` ... | 718 |
+| `legacy/ps/style-examples.ts` | S01 to S14 drawing | `STYLES`, `s01CoverClassic` ... | 1923 |
+| `legacy/combo-check.ts` | Pairing gate | `checkCombos` | 99 |
+| `legacy/render-plan.ts` | `_slides.json` to `SlideData` | `parsePlan`, `slideDataFor`, `coverDataFor` | 220 |
+| `legacy/render-ps-args.ts` | `social:render-ps` argument parsing | `parseRenderArgs` | 58 |
+| `legacy/scripts/social-render-ps.ts` | CLI for `social:render-ps` | none | 161 |
+| `legacy/scripts/social-check-combos.ts` | CLI for `social:check-combos` | none | 68 |
+| `legacy/scripts/social-verify-doc-claims.ts` | CLI for `social:verify-docs` | none | 140 |
+
+### No production caller
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `generate.ts` | Deprecated canvas generator CLI | none | 168 |
+| `text.ts` | Claude API caption writer | `generateText`, `buildPrompt` | 223 |
+| `templates/rednote.ts`, `templates/instagram.ts` | Canvas carousel per platform | `generateRednotePost`, `generateInstagramPost` | 132, 115 |
+| `translate.ts`, `translation-loader.ts` | Title localisation and `translations.json` loader | `resolveTitleZh`, `loadTranslationsFromFile` | 78, 40 |
+| `image.ts` | Canvas cover, slide and CTA images. `downloadImage` is live (`social:fb-photos`) | `createEventSlide`, `createCoverImage`, `downloadImage` | 629 |
+| `layouts/index.ts`, `cta.ts`, `fit-image.ts`, `text-fit.ts` | `LAYOUTS` registry and chassis helpers | `LAYOUTS`, `drawBrandCta`, `fitImage`, `fitTitle` | 81, 95, 282, 168 |
+| `layouts/{overlay,block,whitespace,collage,card,polaroid,editorial,frame,tape,duotone,quote,magazine,stamp,notebook,ribbon,clipping,bubble}.ts` | 17 deprecated canvas chassis, one `LayoutFn` each. Only `layouts/index.ts` imports them | default `LayoutFn` per file | 3786 total |
+| `reel-render.ts`, `reel-chassis.ts`, `reel-cover.ts` | SVG reel harness, 9:16 chassis and covers | `renderReelPost`, `renderChassis`, `renderCover` | 168, 210, 208 |
+
+## Data shapes
+
+- Reads `events` with `venue:venues(*)` (`@sg-today/types` `Event`). `queryEvents`, `social:fb-pool` and `social:fb-photos` (`id, source, source_url, image_url`) are the only database reads. Nothing here writes the database.
+- `ThemeConfig` and `THEMES` (`types.ts`) drive windows and scoring. `SelectedEvent` is the display row built by `toSelectedEvent`.
+- `/tmp/{platform}-{theme}.json` holds `{events, dateRange, releaseDate, cover_template, variety}` for one post. `VarietyPlan` (`variety.ts`) is the `variety` field.
+- `output/social/{date}/{platform}/{theme}/` holds `post.json` (`PostOutput`, the render manifest), `caption.md` (the posted caption, the publish skills' source), `_persist.json`, `_facts.json`, `selection.json`, `slides/*.html`, `raw/`, `reel/`, `reel-{date}.mp4`, and on the `-fixed` path `_slides.json`.
+- `output/social/fb-groups/{monday}/` holds `{n}-{slug}.md`, `cards.json` (`FbCard[]`), `photos.json` (`FbPhoto[]`), `_pool.json` (`PoolRow[]`), `_schedule.json` (`Armed[]`) and `_published.json` (`Record<string, Result>`).
+- `apps/scraper/assets/audio/` holds `manifest.json`, `usage.json` and `assignments.json` for `reel-audio.ts`.
+
+## Invariants and traps
+
+- The date folder is the PUBLISH date and every window and the future-events guard measure against it. Never use today. See `docs/deployment-and-ops.md` §3.
+- Phase A jobs run serially in cadence order. The placeholder `post.json` must land before the next job's `queryEvents`, or the cross-post dedup and the cover rotation miss it.
+- `eventTarget` is what Phase A aims for and `eventFloor` is what fails a post. RedNote stops at 17 events because Xiaohongshu caps a note at 18 images (`types.test.ts`).
+- RedNote is pinned out of `REPOSTS`. `REPOSTS` must agree with `REPEAT_SLOTS` in `workers/ig-publisher/src/slots.ts` (`tests/ig-publisher/repost-slots.test.ts`).
+- RedNote slides and captions carry no URL. `lintHtmlSlide` enforces it on slides only.
+- `JUST_ON_SALE_DAYS` in `query.ts` mirrors `apps/web/lib/concert-badge.ts`. Change both.
+- `availability.ts` keeps a page it cannot read and prints it. Do not turn an unreadable page into a drop or a silence.
+- The selection filters in `phase-a.ts`, `family.ts`, `live-music.ts`, `availability.ts` and `event-facts.ts` are rule tables. Changing or removing one is MODIFY/REMOVE under the four-step audit in the root `CLAUDE.md`.
+- SGT conversion should go through `apps/scraper/src/lib/sgt-time.ts`. `query.ts`, `phase-a.ts`, `repost.ts` and `variety.ts` predate that rule (SOC-07).
+- A Facebook post's repost gap is checked twice on purpose: by day in `postDate` and by instant in `repostGapError`.
+- Facebook group posts are English only from `ENGLISH_ONLY_FROM` and the lint keeps earlier weeks valid.
+
+## Overlap and duplication
+
+- Three dead clusters: the `generate.ts` canvas path (SOC-01), the 17 `LAYOUTS` chassis (SOC-02) and the SVG reel harness (SOC-03).
+- The selection pipeline is written out twice, in `social:phase-a` and `social:select` (SOC-04).
+- The Facebook pool re-implements the availability drop and the price string (SOC-05).
+- Event photos are downloaded by two different functions (SOC-06).
+- SGT calendar arithmetic is written six ways (SOC-07).
+- The live cover ranker sits inside the SVG cover renderer, and the cover names are listed twice (SOC-08).
+- Canvas sizes are defined four times and `PLATFORM_DIMENSIONS` is stale for Instagram (SOC-09).
+- `caption.md` section parsing and post-folder walking repeat across lints and loaders (SOC-10, SOC-11).
+- 7,601 lines at the top level serve only the `-fixed` path (SOC-12).
+- Smaller copies: two exported `liveMusicPool`, type copies, the link regex, the HTML card gate, slot times (SOC-13 to SOC-17).
+- `query.ts` holds seven jobs in 1,006 lines (SOC-18).

@@ -1,0 +1,220 @@
+# Shared packages, Cloudflare workers, and the database
+
+This slice holds the code that the web app and the scraper share, the three Cloudflare Workers that run outside both apps, and the Supabase schema they all read and write.
+`packages/types` defines the event row shapes, the category list and the SGT day helpers.
+`packages/supabase-client` is the public read path (`getEvents()`), `packages/rule-safety` gates DeepSeek-learned rule bodies, and `packages/analytics` wraps GA4.
+The workers proxy and resize event images (`image-proxy`), publish scheduled Instagram reels (`ig-publisher`, paused since 2026-11-28), and start the daily scrape (`scraper-trigger`).
+`supabase/migrations/` is the only record of the schema. No generated database types exist.
+
+## Entry points
+
+| What | How it starts | Path |
+| --- | --- | --- |
+| `@sg-today/types`, `@sg-today/supabase-client`, `@sg-today/analytics`, `@sg-today/rule-safety` | Imported as TypeScript source (`main: ./src/index.ts`, no build step). `apps/web/next.config.ts` lists them in `transpilePackages` | `packages/*/src/index.ts` |
+| `sgtoday-image-proxy` | HTTP `fetch` on every image request from the web app's loader | `workers/image-proxy/src/index.ts` |
+| `sgtoday-ig-publisher` | HTTP routes `/schedule`, `/status`, `/cancel`, `/run-due`, `/refresh-token`, `/sweep-stuck` (Bearer `SCHEDULE_TOKEN`), crons `0 * * * *` and `0 2 * * 1`, Durable Object alarms | `workers/ig-publisher/src/index.ts`, `workers/ig-publisher/wrangler.toml` |
+| `pnpm ig:queue` | Root script, runs `scripts/ig-queue.ts` against `/status` | `workers/ig-publisher/scripts/ig-queue.ts` |
+| `sgtoday-scraper-trigger` | Crons `0 19 * * *` (03:00 SGT dispatch) and `0 21 * * *` (05:00 SGT watchdog), `/health` | `workers/scraper-trigger/src/index.ts`, `workers/scraper-trigger/wrangler.toml` |
+| Worker deploys | `pnpm --filter <worker> deploy:cf` by hand. No worker auto-deploys | `workers/*/package.json` |
+| Cloudflare Pages deploy | `wrangler pages deploy` in `.github/workflows/deploy.yml` reads the root config | `wrangler.toml` |
+| Schema changes | `supabase db push` or the owner's SQL editor | `supabase/migrations/*.sql` |
+| One-off data repairs | Run by hand, never by `db push` | `supabase/maintenance/*.sql` |
+
+Worker tests live in `apps/scraper/tests/ig-publisher/` and `apps/scraper/tests/scraper-trigger/`, except `image-proxy`, which has its own `workers/image-proxy/tests/`.
+
+## How it works
+
+```mermaid
+flowchart LR
+  CF[scraper-trigger cron] -->|workflow_dispatch| GH[GitHub Actions scraper.yml]
+  GH --> SCR[apps/scraper] -->|service role| DB[(Supabase)]
+  WEB[apps/web] -->|anon, getEvents| DB
+  WEB -->|img src| IMG[image-proxy] -->|anon, known image?| DB
+  SKILL[ig-schedule skill] -->|POST /schedule| IG[ig-publisher DO] -->|Graph API| META[Instagram]
+  CF & IG -->|alerts| RESEND[Resend]
+```
+
+Read path for the public site.
+1. A page calls `getEvents(client, filters)` in `packages/supabase-client/src/events.ts` with a client from `apps/web/lib/supabase.ts` or `apps/web/lib/supabase-server.ts`.
+2. `getDateRange()` or `getCustomRange()` turns the `DateFilter` or `from`/`to` into an SGT window. `sgtDayOf()` and `isValidIsoDay()` come from `packages/types/src/time.ts`.
+3. Query 1 reads non-recurring `events` with `venue:venues(*)`. Query 2 reads `event_occurrences` joined to `events`. Both page through `fetchAllPages()` when needed.
+4. Occurrence rows are flattened into `Event` objects with `+08:00` timestamps, merged with Query 1, and filtered by `isEventOver()`.
+
+Image path.
+1. `handleRequest()` in `workers/image-proxy/src/index.ts` checks `ALLOWED_HOSTS`, clamps `w`/`q`, and picks a backend (`RESIZER` var or the `r` param).
+2. `plan()` builds the edge-cache key. A hit returns at once.
+3. For `cf-image`, `knownImageChecker()` (`src/known-images.ts`) asks PostgREST whether the URL is some event's `image_url`. A "no" falls back to Photon.
+4. `photonResizer` or `cfImageResizer` returns a `ResizeResult`, and `imageResponse()` stores it for 30 days.
+
+Scrape trigger.
+1. `scheduled()` maps the cron to a `TickKind` with `tickKind()` (`src/plan.ts`).
+2. `runTick()` (`src/tick.ts`) lists runs since `slotStart()` through `listRunsSince()` (`src/github.ts`).
+3. `planTick()` decides whether to dispatch and which alert to send. `dispatchScrape()` posts the `workflow_dispatch`.
+4. `render*Alert()` and `sendAlert()` (`src/alert.ts`) email through Resend. A failed tick throws so the dashboard shows an error.
+
+Instagram publish.
+1. `POST /schedule` validates each post with `validatePost()` and `matchesSlot()` (`src/schedule.ts`) against `THEME_SLOTS` (`src/slots.ts`).
+2. The `IgScheduler` Durable Object stores posts and arms an alarm at `nextAlarmAt()`.
+3. `alarm()` picks `nextDue()`, runs `createReelContainer()`, `getContainerStatus()` and `publishContainer()` (`src/graph.ts`) with `captionForInstagram()`.
+4. The hourly cron calls `/sweep-stuck`. The Monday cron calls `/refresh-token`, which uses `pickToken()` and `needsRefresh()` (`src/token-store.ts`).
+
+## File map
+
+Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 80 files.
+
+### packages
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `Category`, `VenueInsert`, `CATEGORIES`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 355 |
+| `packages/types/src/time.ts` | SGT day helpers with fixed +8h math | `isValidIsoDay`, `sgtDayOf`, `isSGTMidnight`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 71 |
+| `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
+| `packages/types/src/index.ts` | Barrel | re-exports | 3 |
+| `packages/supabase-client/src/events.ts` | Public event query with date windows and pagination | `getEvents`, `fetchAllPages`, `sanitizeSearch` | 574 |
+| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 1 |
+| `packages/rule-safety/src/index.ts` | Static gates for learned rule bodies and regexes | `isRuleBodySafe`, `isRegexPatternSafe`, `MAX_RULE_BODY_LENGTH`, `MAX_REGEX_PATTERN_LENGTH` | 137 |
+| `packages/analytics/src/tracker.ts` | Provider registry, PII scrubbing of params | `setProvider`, `trackEvent`, `trackPageView`, `setUserProperties`, `AnalyticsProvider` | 55 |
+| `packages/analytics/src/ga4.ts` | `window.gtag` provider | `createGA4Provider` | 21 |
+| `packages/analytics/src/index.ts` | Barrel | re-exports | 3 |
+| `packages/*/package.json`, `packages/*/tsconfig.json`, `packages/supabase-client/vitest.config.ts` | Package manifests and compiler config (4 + 4 + 1 files) | none | 10-19 each |
+
+### workers/image-proxy
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `src/index.ts` | Request validation, host allow-list, backend choice, edge cache | `handleRequest`, `pickResizer`, `Env`, `ProxyDeps`, default `fetch` | 269 |
+| `src/known-images.ts` | cf-image quota gate via PostgREST, negative cache | `knownImageChecker`, `IsKnownImage`, `NEGATIVE_TTL_S` | 91 |
+| `src/http.ts` | Fetch headers, TTLs, response builders | `FETCH_HEADERS`, `tryFetch`, `isImage`, `imageResponse`, `errorResponse`, TTL constants | 62 |
+| `src/resizers/photon.ts` | In-isolate WASM resize | `photonResizer` | 100 |
+| `src/resizers/cf-image.ts` | Cloudflare Images resize with width snapping | `cfImageResizer`, `CF_IMAGE_WIDTHS`, `CF_IMAGE_QUALITY` | 96 |
+| `src/resizers/types.ts` | Resizer contract | `Resizer`, `ResizeJob`, `ResizeResult`, `OutputFormat` | 30 |
+| `wrangler.toml`, `package.json`, `tsconfig.json`, `vitest.config.ts` | Deploy config (`RESIZER` var, secrets list), manifest | none | 47, 22, 16, 9 |
+
+### workers/ig-publisher
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `src/index.ts` | Worker routes, auth, `IgScheduler` Durable Object, alarm loop, cron dispatch | `IgScheduler`, `Env`, default `{scheduled, fetch}` | 413 |
+| `src/schedule.ts` | Pure queue logic | `ScheduledPost`, `nextDue`, `nextAlarmAt`, `isStale`, `validatePost`, `matchesSlot`, `MAX_ATTEMPTS`, `STALE_AFTER_MS` | 139 |
+| `src/slots.ts` | Weekly SGT slot table, epoch computation | `THEME_SLOTS`, `REPEAT_SLOTS`, `slotFor`, `slotsFor`, `publishAtFor` | 103 |
+| `src/graph.ts` | Instagram Graph container flow and token refresh | `createReelContainer`, `getContainerStatus`, `publishContainer`, `resolveIgUserId`, `refreshAccessToken`, `GraphError` | 193 |
+| `src/token-store.ts` | Which token to use, when to refresh | `pickToken`, `needsRefresh`, `daysUntilExpiry`, `StoredToken` | 71 |
+| `src/alert.ts` | Failure and stuck alerts, Resend send | `renderFailureAlert`, `renderStuckAlert`, `sendAlert`, `formatSgt` | 185 |
+| `src/queue-view.ts` | Text rendering of `/status` | `renderQueue`, `formatSgt`, `StatusPayload`, `QueuePost` | 202 |
+| `src/caption.ts` | Strip markdown emphasis and links | `captionForInstagram` | 35 |
+| `scripts/ig-queue.ts` | CLI shell for `pnpm ig:queue` | none | 83 |
+| `README.md`, `wrangler.toml`, `package.json`, `tsconfig.json` | Operator notes, DO binding, crons, `PUBLISH_ENABLED`, `IG_USER_ID` | none | 131, 46, 19, 16 |
+
+### workers/scraper-trigger
+
+| File | Responsibility | Main exports | Lines |
+| --- | --- | --- | --- |
+| `src/index.ts` | Runtime wiring, throws on a failed tick | `Env`, default `{scheduled, fetch}` | 58 |
+| `src/plan.ts` | Pure dispatch and alert decision | `TRIGGER_CRON`, `WATCHDOG_CRON`, `tickKind`, `slotStart`, `planTick`, `WorkflowRun` | 133 |
+| `src/tick.ts` | One tick with injected deps | `runTick`, `TickDeps` | 126 |
+| `src/github.ts` | List runs, dispatch `scraper.yml` | `listRunsSince`, `dispatchScrape`, `GitHubOptions` | 94 |
+| `src/alert.ts` | Missed, queued, backup-only, unverified alerts, Resend send | `renderMissedAlert`, `renderQueuedAlert`, `renderBackupOnlyAlert`, `renderUnverifiedAlert`, `sendAlert` | 227 |
+| `wrangler.toml`, `package.json`, `tsconfig.json` | Crons, `GITHUB_REPO`, secrets list | none | 36, 17, 16 |
+
+### supabase and root
+
+| File | Responsibility | Lines |
+| --- | --- | --- |
+| `supabase/migrations/*.sql` (23 files) | Schema history. One row each in the migration ledger below | 8-93 each |
+| `supabase/maintenance/README.md` | Rules for hand-run repairs and the "Applied" ledger | 49 |
+| `supabase/maintenance/20260810-backfill-date-cache-created-at.sql` | Revive date-cache rows with frozen `created_at` (pending) | 68 |
+| `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql` | Deactivate clone `date_format_rules` (pending) | 302 |
+| `supabase/maintenance/20260824-demote-orphan-recurring-events.sql` | Demote recurring events with no occurrences | 73 |
+| `supabase/config.toml` | Local stack config (Postgres 17, seeds `./seed.sql`, which does not exist) | 406 |
+| `supabase/.gitignore` | CLI temp files | 8 |
+| `wrangler.toml` (root) | Cloudflare Pages project `sg-today`, output dir `apps/web/.vercel/output/static` | 4 |
+
+## Data shapes
+
+### Final schema after all migrations
+
+One line per table. "public read" means `for select using (true)`, "service write" means `for all using (auth.role() = 'service_role')`.
+
+| Table | Key columns and constraints | RLS |
+| --- | --- | --- |
+| `events` | `id` uuid PK, `UNIQUE(source, source_id)`, `start_time` not null, `venue_id` FK `venues`, `category text[]`, `status text` default `active` with no CHECK, `raw_date_text`, `raw_price_text`, `review_status`, `deepseek_response jsonb`, `is_recurring`, `recurrence_pattern`, `schedule_pattern jsonb`, `price_asked_at`, `on_sale_at`, `is_sold_out_known`, `on_sale_tiers jsonb`, `updated_at` trigger | public read, service write |
+| `venues` | `id` uuid PK, `name`, `area`, `location geography(Point,4326)`, `updated_at` trigger | public read, service write |
+| `event_occurrences` | `id` PK, `event_id` FK `ON DELETE CASCADE`, `date date`, `start_time time`, `end_time time`, `UNIQUE(event_id, date, start_time)` | public read, service write |
+| `categories` | `id text` PK, `label`, `icon`, `sort_order`. Seeded with 7 ids including `free`, without `tech` or `others`. No code reads it | public read only |
+| `scraper_runs` | `id` PK, `source`, `started_at`, `finished_at`, three counts, `status` default `running`, `error_message`, `extraction_report jsonb` | service write, authenticated read |
+| `date_format_rules` | `id` PK, `UNIQUE(source, pattern_name)`, `UNIQUE(source, regex_pattern)`, `extract_logic`, `priority`, `is_active`, `auto_generated` | public read, service write |
+| `price_patterns` | `id` PK, `UNIQUE(source, pattern_name)`, `extract_logic`, `match_count`, `last_matched_at` | public read, service write |
+| `category_keywords` | `id` PK, `category` CHECK in 8 ids, `match_scope` CHECK `title`/`description`/`both`, `source` nullable, `UNIQUE(keyword, category, source, match_scope)` | public read, service write |
+| `deepseek_date_cache` | PK `(source, raw_text_hash)`, `start_time`, `end_time`, `confidence`, `occurrence_dates date[]`, `created_at`, `last_hit_at`, `hit_count` | public read, service write |
+| `deepseek_category_cache` | PK `(source, source_id)`, `categories text[]`, `title_key`, `created_at`, `last_hit_at`, `hit_count` | public read, service write |
+| `deepseek_onsale_cache` | PK `(source, raw_text_hash)`, `on_sale_at`, `on_sale_tiers jsonb`, `confidence`, `created_at`, `last_hit_at`, `hit_count` | public read, service write |
+| `scrape_health_snapshots` | `id` PK, `created_at`, `signals jsonb` | RLS on, no policy (service role only) |
+
+Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_event_occurrences(uuid, jsonb)`, executable by `service_role` only.
+
+### Migration ledger
+
+| Migration | Effect | Status |
+| --- | --- | --- |
+| `20260403000000_initial_schema` | PostGIS, `venues`, `events`, `categories`, `scraper_runs`, triggers, RLS | live |
+| `20260407000000_add_date_format_rules` | `date_format_rules`, review columns on `events` | live |
+| `20260409000000_dedup_date_format_rules` | Delete duplicates, `UNIQUE(source, pattern_name)` | data step is one-off, constraint live |
+| `20260412100000_add_extraction_report` | `scraper_runs.extraction_report`, authenticated read | live |
+| `20260412200000_enable_rls_missing_tables` | RLS and policies on `date_format_rules` | read policy re-created by `20260502120000` |
+| `20260418000000_add_event_occurrences` | `event_occurrences`, `UNIQUE(event_id, date)` | unique superseded by `20260501000000` |
+| `20260501000000_widen_event_occurrences_unique` | `UNIQUE(event_id, date, start_time)` | live |
+| `20260502120000_restore_date_format_rules_read_policy` | Re-create the read policy prod had lost | no-op on a fresh DB |
+| `20260503000000_add_category_keywords` | `category_keywords` with a 7-id CHECK | CHECK superseded by `20260817000000` |
+| `20260503010000_add_price_patterns` | `price_patterns`, `events.raw_price_text` | live |
+| `20260505000000_add_deepseek_date_cache` | `deepseek_date_cache` | live |
+| `20260505010000_add_deepseek_category_cache` | `deepseek_category_cache` | live |
+| `20260621000000_add_schedule_pattern` | `events.schedule_pattern` | live |
+| `20260707000000_add_replace_occurrences_rpc` | `replace_event_occurrences()` | live |
+| `20260810000000_dedup_rules_by_regex` | Delete duplicates, `UNIQUE(source, regex_pattern)` | data step is one-off, constraint live |
+| `20260811000000_add_price_asked_at` | `events.price_asked_at` | live |
+| `20260817000000_add_tech_category` | 8-id CHECK on `category_keywords` | live |
+| `20260824000000_add_category_cache_title_key` | `title_key` and index | live |
+| `20260903000000_add_on_sale_at` | `on_sale_at`, `is_sold_out_known`, backfill for eventbrite and luma | live |
+| `20260905000000_add_deepseek_onsale_cache` | `deepseek_onsale_cache` | live |
+| `20260906000000_clear_stale_truncation_cache` | Delete truncation negatives | data-only, no-op on a fresh DB |
+| `20260906010000_add_on_sale_tiers` | `events.on_sale_tiers` | live |
+| `20261208000000_add_scrape_health_snapshots` | `scrape_health_snapshots` | live |
+
+### TypeScript shapes
+
+- `Event` mirrors every `events` column except `price_asked_at`, plus query-layer fields `_occurrence_date`, `_occurrences`, `_parent_start_time`, `_parent_end_time`.
+- `EventInsert` is the upsert payload. `ScraperEvent` adds `_pendingOccurrences` and `_pendingOnSaleText`, stripped before upsert.
+- `Event.status` is typed `"active" | "cancelled" | "postponed"`. The scraper also writes `duplicate` and `inactive` (PWD-13).
+- `ScraperRun` has no `extraction_report` and types `status` as `success | failed | partial`. The runner writes `running`, `success` and `failed` (PWD-02).
+- Worker shapes stay local: `WorkflowRun` (GitHub run), `ScheduledPost` (DO storage key `posts`), `StoredToken` (key `token`), `ResizeJob`.
+
+## Invariants and traps
+
+- Packages ship TypeScript source. `packages/types` must stay free of runtime dependencies, because the edge runtime and the browser import it. Luxon lives only in the scraper (`apps/scraper/src/lib/sgt-time.ts`).
+- `packages/supabase-client` imports `@sg-today/types` at runtime but lists it under `devDependencies`. It works only because the workspace links it.
+- `getEvents()` returns `count` that is not a display count. The reasoning is in the comment above `total` in `events.ts` and in `docs/web-architecture.md` section 2.
+- PostgREST clamps every response at 1000 rows. Page by rows received and stop on the exact count. See `docs/web-architecture.md` section 1.
+- Cache upserts must write `created_at`, and confirming answers must be cached. See `docs/data-pipeline.md` section 3.
+- Adding a category needs the `category_keywords` CHECK migration. See `docs/data-pipeline.md` section 3.
+- `UNIQUE(event_id, date, start_time)` and `UNIQUE(keyword, category, source, match_scope)` treat NULLs as distinct, so two timeless occurrences of one day, or two global keywords, can coexist (inferred from Postgres defaults, not observed in data). `replace_event_occurrences()` deletes before insert, which hides this for occurrences.
+- Never edit an applied migration. Prod drifted from the files once (`20260502120000`), so a squash would need a schema diff against prod first.
+- Workers have no tz database. Every SGT conversion in them is a hand-written +8h offset.
+- `scraper-trigger` crons must equal `SCHEDULE_GROUPS.daily.cronUtc` and `scripts/scraper-run-guard.mjs`. `apps/scraper/tests/scraper-trigger/config-parity.test.ts` pins all three. See `docs/deployment-and-ops.md` section 1.
+- `image-proxy` `ALLOWED_HOSTS` is pinned against scraper image hosts by `apps/scraper/tests/lib/image-proxy-hosts.test.ts`. `CF_IMAGE_WIDTHS` is pinned against `apps/web/lib/image-variants.ts` by `workers/image-proxy/tests/cf-image.test.ts`.
+- `wrangler deploy` resets `[vars]`. `ig-publisher` ships `PUBLISH_ENABLED = "1"` while its `README.md` and the comment above the value say it ships as `"0"`.
+- Every worker reads secrets with `wrangler secret put`. `image-proxy` uses the anon key only.
+
+## Overlap and duplication
+
+- Count-driven Supabase paging loop written in at least 8 places across the package, web and scraper (PWD-01).
+- `scraper_runs.extraction_report` shape declared four times, and `ScraperRun` declared twice with different fields (PWD-02).
+- Two admin routes call DeepSeek with a private prompt, no `max_tokens`, and a hand-built SGT timestamp also found in `auto-fix.ts` (PWD-03).
+- SGT formatting and day math copied into three worker files, two web files, the package and the scraper (PWD-04).
+- Six hand-written Resend sends, two of them a jscpd clone between workers (PWD-05).
+- The category id list exists in four TypeScript places and one SQL CHECK. `CATEGORY_GRADIENTS` exists three times (PWD-06).
+- Dead shared exports and a dead table: `Category`, `VenueInsert`, `GLM_*`, `categories` (PWD-07).
+- The sitemap re-implements the `getEvents()` date windows with different week semantics (PWD-08).
+- Three detectors for the `extract_logic` function shape (PWD-09).
+- Three shapes of one post inside `ig-publisher` (PWD-10).
+- `apps/web/lib/scraper-schedule.ts` reaches into the scraper app by relative path (PWD-11).
+- `requireAdmin()` rebuilds the anon client that `getServerSupabase()` already builds (PWD-12).

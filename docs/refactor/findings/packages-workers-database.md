@@ -1,0 +1,156 @@
+# Findings: shared packages, Cloudflare workers, database
+
+Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, root `wrangler.toml`. App files appear only where they re-implement something a package has or should have.
+
+### PWD-01 One count-driven Supabase paging loop, written ten times
+- kind: parallel-implementation
+- where: packages/supabase-client/src/events.ts:140-158 (`fetchAllPages`), apps/web/lib/fetch-all-rows.ts:33-54 (`fetchAllRows`), apps/scraper/src/lib/on-sale-state.ts:88-112, apps/scraper/src/lib/abandoned-rows.ts:119-147, apps/scraper/src/lib/ended-rows.ts:89-112, apps/scraper/src/lib/category-keyword-cache.ts:44-63, apps/scraper/src/dedup.ts:119-138, apps/scraper/src/audit.ts:138-163, apps/scraper/src/scripts/export-events.ts:18-35, apps/web/app/admin/review/page.tsx:467-479
+- evidence: read each loop. The first six share the same three exit rules (`batch.length === 0`, `received >= count`, `count == null && batch.length < pageSize`) and each carries its own copy of the "clamped page" comment. `fetch-all-rows.ts:13` names `fetchAllPages` as the original and copies it with a different callback signature (`(from, to)` and `count` instead of `(offset, pageSize)` and `total`). `dedup.ts:137` stops on `count ?? 0`, so a null count ends after one page. `audit.ts:162`, `export-events.ts:32` and `review/page.tsx:478` still use the short-page heuristic that the other loops were written to replace. The `review/page.tsx:466` comment says "stop on the exact count" over code that requests no count. jscpd sees none of this because the copies differ in names.
+- target shape: Keep `fetchAllPages` in `@sg-today/supabase-client` as the only walker. Add the package to `apps/scraper` dependencies and move `@sg-today/types` from its `devDependencies` to `dependencies`. Delete `fetchAllRows` and point its 3 admin pages at `fetchAllPages`. Each scraper loop becomes one call with a per-row callback.
+- size: about 130 lines removed / 11 files
+- risk: medium. `audit.ts`, `export-events.ts`, `dedup.ts` and `review/page.tsx` change exit behaviour (to the safer one). Pinned by packages/supabase-client/tests/events.test.ts (`fetchAllPages` block), apps/web/tests/fetch-all-rows.test.ts, apps/scraper/tests/lib/category-keyword-cache-pagination.test.ts, apps/scraper/tests/dedup-pagination.test.ts, apps/scraper/tests/lib/abandoned-rows.test.ts, apps/scraper/tests/lib/ended-rows.test.ts. Not a rule or parser, so the four-step audit does not apply.
+- verdict: do. Biggest repeated job in the slice, and three copies still carry the bug the others fixed.
+
+### PWD-02 `scraper_runs.extraction_report` and `ScraperRun` declared in four places
+- kind: parallel-implementation
+- where: apps/scraper/src/lib/extraction-report.ts:8-26 (`FailedEvent`, `ExtractionReport`), apps/web/app/admin/runs/page.tsx:21-43 and 78-89 (`FailedEvent`, `ExtractionReport` with `ai_*`, local `ScraperRun`), apps/web/app/admin/api/session-audit/route.ts:70-87 (`FailedEvent`, `RunReport`), apps/web/app/admin/api/ai-fix/route.ts:90-92 (inline cast), packages/types/src/event.ts:120-130 (`ScraperRun`)
+- evidence: opened all five. The scraper writes the report and the web session-audit route patches `ai_resolved`/`ai_failed` into the same jsonb, so the shape is a cross-app contract with no shared type. The package `ScraperRun` is imported by nothing (`rg -U 'import[^;]*ScraperRun[^;]*@sg-today/types'` returns 0). Its `status` union is `success | failed | partial`, while `apps/scraper/src/runner.ts:31,60,75` writes `running`, `success`, `failed`. It also lacks `extraction_report`.
+- target shape: Move `FailedEvent` and `ExtractionReport` (with optional `ai_resolved`, `ai_failed`, `ai_audited_at`) into `packages/types`. Fix `ScraperRun` to `status: "running" | "success" | "failed"` plus `extraction_report: ExtractionReport | null`. Delete the four local copies.
+- size: about 55 lines removed / 5 files
+- risk: low. Types only. `tsc` catches any field a page reads that the shared type lacks.
+- verdict: do
+
+### PWD-03 Admin DeepSeek date calls are a third, unbounded DeepSeek client
+- kind: near-clone
+- where: apps/web/app/admin/api/ai-fix/route.ts:19-67 and 121-128, apps/web/app/admin/api/session-audit/route.ts:19-68 and 170-178, apps/scraper/src/lib/auto-fix.ts:147-156
+- evidence: `callDeepSeek` is token-identical in the two routes except for names (read both). Neither sets `max_tokens` or `thinking`, while `rg -n max_tokens apps/web` returns 0 and CLAUDE.md requires a ceiling on every call. The answer-to-timestamp block (`${start_date}T${start_time}:00+08:00` plus the end-time ternary) appears in all three files. jscpd reports auto-fix.ts:147-159 against session-audit/route.ts:170-181.
+- target shape: Put the pure answer-to-instant conversion in `packages/types/src/time.ts` and use it in all three. Keep one admin `callDateParser` in `apps/web/lib/` with `max_tokens` and the date thinking policy, and delete the second copy. Prefer reusing the scraper's request builder if it is edge-safe (not checked).
+- size: about 70 lines removed / 4 files
+- risk: medium. Changes a live DeepSeek request. Verification must use mocked fetch, since live calls need the owner's permission. `auto-fix.ts` sits on the date path, so its edit needs the four-step audit. Pinned by apps/scraper/tests/lib/auto-fix*.test.ts (not opened) and the web admin route tests (not opened).
+- verdict: do. The missing `max_tokens` is a rule break, not just duplication.
+
+### PWD-04 SGT formatting and day math hand-copied outside `packages/types/src/time.ts`
+- kind: parallel-implementation
+- where: workers/ig-publisher/src/alert.ts:34-57 (`formatSgt`), workers/ig-publisher/src/queue-view.ts:41-51 (`formatSgt`), workers/scraper-trigger/src/alert.ts:20-36 (`sgtDay`, `sgt`), workers/ig-publisher/src/schedule.ts:129, workers/ig-publisher/src/slots.ts:26 and 101, apps/scraper/src/lib/zero-streaks.ts:37-39 and 108, apps/web/lib/exhibition-time.ts:4 and 20-24 (`sgtMidnight`), apps/web/app/sitemap.ts:19-25 (`startOfSgtDay`), packages/supabase-client/src/events.ts:42-54 (`extractSGTTime`), apps/scraper/src/lib/occurrence-generator.ts:7-18 (`extractTimeFromISO`)
+- evidence: read each. The two ig-publisher `formatSgt` bodies are the same function with the arrays hoisted in one (knip flags queue-view's export as unused). scraper-trigger renders the same `Tue 8 Dec 03:00` string. `zero-streaks.ts` `sgtDay` is `sgtDayOf` from `packages/types`. `sgtMidnight` and `startOfSgtDay` are the same function in two web files. `extractSGTTime` and `extractTimeFromISO` differ only in returning seconds.
+- target shape: Add `sgtParts(epochMs)`, `formatSgtShort(epochMs)` and `startOfSgtDay(instant)` to `packages/types/src/time.ts`, which is already dependency-free and safe for Workers. Workers add `@sg-today/types` as a dependency. Delete the local copies. Leave the extract-time pair for last, because the two callers want different precision.
+- size: about 80 lines removed / 10 files
+- risk: low for the workers and web (pure functions, rendering tests in apps/scraper/tests/ig-publisher/alert.test.ts, queue-view.test.ts, apps/scraper/tests/scraper-trigger/alert.test.ts, apps/web/tests/lib/sitemap-cells.test.ts). Medium for `occurrence-generator.ts`, which is scraper parsing and needs the four-step audit.
+- verdict: do for the workers, `zero-streaks.ts` and the two web helpers. maybe for the extract-time pair.
+
+### PWD-05 Six hand-written Resend sends
+- kind: near-clone
+- where: workers/scraper-trigger/src/alert.ts:187-227, workers/ig-publisher/src/alert.ts:148-185, apps/scraper/src/lib/email.ts:2462-2490, apps/web/app/api/report-event/route.ts:152-170, apps/web/app/api/feedback/route.ts:121-135, apps/web/app/api/contact/route.ts:81-95
+- evidence: `rg -n api.resend.com apps workers` returns these 6. jscpd reports the two worker `sendAlert` bodies as a 16-line clone (ig-publisher 159-174, scraper-trigger 200-215). The copies have drifted: the three web routes set no `AbortSignal.timeout`, the workers and the digest set 10 s, and only scraper-trigger accepts an injected `fetch`.
+- target shape: One `sendResendEmail({ apiKey, from, to, subject, text, html, replyTo, attachments }, fetchImpl)` returning `{ ok, status, detail }` with a 10 s timeout, in a small leaf package both workers and both apps can import. Each caller keeps its own logging and its own response mapping.
+- size: about 60 lines removed / 7 files (plus one new package)
+- risk: low. Tests mock fetch in apps/scraper/tests/ig-publisher/alert.test.ts and apps/scraper/tests/scraper-trigger/alert.test.ts. Web route tests not opened.
+- verdict: maybe. The worker pair is worth merging once PWD-04 gives workers a package dependency. A new package for six 15-line blocks is marginal.
+
+### PWD-06 Category id list in four TypeScript places plus one CHECK, gradients in three
+- kind: repeated-config
+- where: packages/types/src/event.ts:322-332 (`CATEGORIES` with `all`), apps/web/lib/ssg-constants.ts:4-13 (`CATEGORIES`), apps/scraper/src/lib/category-fix.ts:213-222 (`VALID_CATEGORIES`) and its prompt text at 224, supabase/migrations/20260817000000_add_tech_category.sql:17-18, packages/types/src/event.ts:345-355 (`CATEGORY_GRADIENTS`), apps/scraper/src/social/templates/rednote.ts:4-13, apps/scraper/src/social/templates/instagram.ts:3-12
+- evidence: read all. The three TypeScript id lists hold the same 8 ids. The two template gradient tables lack `tech`, so a tech event falls back to grey there. Adding a category today means editing all of these by hand, and CLAUDE.md already warns that a missed CHECK loses the event batch.
+- target shape: Export `CATEGORY_IDS` derived from `CATEGORIES` (minus `all`) in `packages/types`. Import it in `ssg-constants.ts` and `category-fix.ts`, and add one test that parses the latest CHECK and compares. The templates import `CATEGORY_GRADIENTS`.
+- size: about 35 lines removed / 5 files
+- risk: medium. `VALID_CATEGORIES` filters DeepSeek output, so replacing it is a MODIFY of a scraper allow-list and needs the four-step audit, even with identical values. Pinned by apps/scraper/tests/lib/category-fix.test.ts and category-fix-thinking-disabled.test.ts. The templates sit on the legacy P×S path and the gradient change alters rendered output for `tech`.
+- verdict: do for the id list. maybe for the legacy template gradients.
+
+### PWD-07 Dead shared exports and a dead table
+- kind: dead-code
+- where: packages/types/src/event.ts:112-118 (`Category`), packages/types/src/event.ts:315-320 (`VenueInsert`), packages/types/src/llm-config.ts:30-35 (`GLM_API_URL`, `GLM_MODEL`), supabase/migrations/20260403000000_initial_schema.sql (table `categories` and its seed)
+- evidence: multiline `rg -U` over `apps workers packages scripts` finds no import of `Category` or `VenueInsert`. `GLM_*` is imported only by apps/scraper/scripts/smoke-glm.ts, which knip lists in `files[]` and `rg smoke-glm` finds referenced nowhere. No code calls `.from("categories")`. The table's seed still has `free` and lacks `tech` and `others`.
+- target shape: Delete `Category`, `VenueInsert`, the `GLM_*` constants and `smoke-glm.ts` together (the scraper agent owns the script). Dropping the `categories` table is a separate, owner-approved migration.
+- size: about 25 lines removed / 2 files, plus an optional migration
+- risk: low for the TypeScript. The table drop deletes data and needs the owner.
+- verdict: do for the TypeScript. maybe for the table.
+
+### PWD-08 Sitemap re-implements the `getEvents()` date windows with different semantics
+- kind: parallel-implementation
+- where: apps/web/app/sitemap.ts:35-53 (`dateKeyForStart`), packages/supabase-client/src/events.ts:60-106 (`getDateRange`), apps/web/lib/ssg-constants.ts:1 (`DATES`)
+- evidence: read both. The sitemap comment at 15-18 says it avoids importing the supabase-client "filter graph". Its `week` is a rolling today+7 and `next-week` is days 8-14, while `getDateRange` uses Mon-Sun calendar weeks. On a Sunday the sitemap's `weekend` points at the next Saturday while `getEvents` shows today only. apps/web/tests/lib/sitemap-cells.test.ts:29 pins "day 8 into next-week", so the rolling rule is tested, not accidental. The effect is a `lastModified` for `/events/week` computed from rows the page does not list. `DATES` restates `DateFilter` without `past`.
+- target shape: Export the pure `getDateRange` from `@sg-today/supabase-client` (it takes no client) and bucket sitemap rows with it. Derive `DATES` from `DateFilter`.
+- size: about 25 lines removed / 3 files
+- risk: low. Only sitemap `lastmod` values change. The pinned test changes with it on purpose.
+- verdict: maybe. Low impact, but two definitions of "this week" is the drift class `isEventOver` was moved into the package to stop.
+
+### PWD-09 Three detectors for the `extract_logic` function shape
+- kind: parallel-implementation
+- where: apps/scraper/src/lib/rule-safety.ts:36-63 (`FUNCTION_EXPRESSION_START`, `buildCallable`), apps/web/app/admin/rule-result-preview.tsx:31-43 (`runExtractLogic`), apps/web/lib/extract-logic.ts:16-29 (`normalizeExtractLogic`), apps/web/app/admin/review/page.tsx:158-159, apps/web/app/admin/review/[id]/page.tsx:60-61
+- evidence: read all. The scraper wraps a bare body and invokes an expression. The preview does the same with different regexes (it accepts `async (x) =>`, the scraper accepts `function*` and `async function`). `normalizeExtractLogic` strips the wrapper instead, and the two review pages then run `new Function("text", body)` with no `isRuleBodySafe` check, while `rule-result-preview.tsx:70` gates it. The production-row shape counts in the preview comment (45/62/205/2) show all four shapes are live.
+- target shape: Move one `toCallableSource(body)` into `packages/rule-safety`, used by the scraper's `vm` sandbox and both web evaluators. The review pages call the preview's `evaluate()` instead of their own `new Function`.
+- size: about 30 lines removed / 5 files
+- risk: medium. The scraper side is the sandbox for DeepSeek-written code, so this is a MODIFY needing the four-step audit. Pinned by apps/scraper/tests/lib/rule-safety.test.ts. Admin-only browser code on the web side.
+- verdict: do, scraper side last.
+
+### PWD-10 Three shapes of one post inside `ig-publisher`
+- kind: near-clone
+- where: workers/ig-publisher/src/schedule.ts:8-22 (`ScheduledPost`), workers/ig-publisher/src/alert.ts:19-26 (`AlertPost`), workers/ig-publisher/src/queue-view.ts:20-31 (`QueuePost`), workers/ig-publisher/src/schedule.ts:138-139 (re-export of `THEME_SLOTS`)
+- evidence: `AlertPost` and `QueuePost` are field subsets of `ScheduledPost` with `state` widened to `string`. knip lists the `THEME_SLOTS` re-export as unused.
+- target shape: `type AlertPost = Pick<ScheduledPost, "id" | "theme" | "publishAt" | "state" | "attempts" | "error">`, `QueuePost` likewise. Delete the re-export.
+- size: about 20 lines removed / 3 files
+- risk: low. Type-only. The worker is paused, so nothing ships until it resumes.
+- verdict: do, bundled with PWD-04.
+
+### PWD-11 Web reaches into the scraper app for the schedule
+- kind: one-caller-wrapper
+- where: apps/web/lib/scraper-schedule.ts:1-15, apps/scraper/src/lib/scraper-schedule.ts:1-158, workers/scraper-trigger/src/plan.ts:9-11
+- evidence: the web file is a pure re-export from `../../scraper/src/lib/scraper-schedule`, a cross-app relative import. The cron string is restated in `plan.ts`, `workers/scraper-trigger/wrangler.toml:23`, and `scripts/scraper-run-guard.mjs:28-29`, all pinned by apps/scraper/tests/scraper-trigger/config-parity.test.ts.
+- target shape: Move `scraper-schedule.ts` into `packages/types` (it is pure data plus one function) and import it from the scraper, web and `plan.ts`. Delete the web shim. The `.toml` and `.mjs` copies stay, as noted below.
+- size: about 15 lines removed / 4 files
+- risk: low. Parity test keeps the non-TS copies honest.
+- verdict: maybe. Clean boundary, small payoff.
+
+### PWD-12 `requireAdmin()` rebuilds the anon client
+- kind: near-clone
+- where: apps/web/lib/require-admin.ts:52-55, apps/web/lib/supabase-server.ts:4-9
+- evidence: same `createClient(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY)` body. The other web factories (`supabase.ts` memoised anon, `supabase-admin.ts` service role) differ on purpose. `packages/supabase-client` builds no client, which is right. The scraper has one singleton (`apps/scraper/src/lib/supabase.ts`) and its scripts build their own (the scraper agent's slice).
+- target shape: `requireAdmin` calls `getServerSupabase()`.
+- size: 4 lines / 1 file
+- risk: low
+- verdict: do
+
+### PWD-13 `Event.status` type is narrower than the data
+- kind: other
+- where: packages/types/src/event.ts:76, packages/types/src/event.ts:205, apps/scraper/src/dedup.ts:295, apps/scraper/src/sources/sentosa.ts:67, supabase/migrations/20260403000000_initial_schema.sql (`status text not null default 'active'`)
+- evidence: `Event.status` is `"active" | "cancelled" | "postponed"` and `EventInsert.status` is `string`. The scraper writes `duplicate` and `inactive`. No CHECK constrains the column.
+- target shape: One `EVENT_STATUSES` const in `packages/types` used by both types, and a CHECK migration listing it.
+- size: 5 lines changed / 2 files plus a migration
+- risk: medium. A CHECK fails any write with an unlisted value, so prod needs a `select distinct status` first.
+- verdict: maybe
+
+### PWD-14 Worker config pinned to app config by regex-reading tests
+- kind: repeated-config
+- where: workers/image-proxy/src/resizers/cf-image.ts:4-5, apps/web/lib/image-variants.ts:18-20, workers/image-proxy/src/index.ts:10-51 (`ALLOWED_HOSTS`)
+- evidence: `CF_IMAGE_WIDTHS`/`CF_IMAGE_QUALITY` equal `CARD_IMAGE_WIDTHS`/`CARD_IMAGE_QUALITY`. workers/image-proxy/tests/cf-image.test.ts:182-189 and apps/scraper/tests/lib/image-proxy-hosts.test.ts read the other file's source with a regex because the worker imports no package.
+- target shape: Once workers depend on `@sg-today/types` (PWD-04), move the width and quality pair there and delete the regex test. `ALLOWED_HOSTS` stays in the worker.
+- size: about 15 lines removed / 3 files
+- risk: low
+- verdict: maybe, only after PWD-04
+
+### PWD-15 Instagram cadence split between the scraper and the worker
+- kind: repeated-config
+- where: workers/ig-publisher/src/slots.ts:35-53 (`THEME_SLOTS`, `REPEAT_SLOTS`), apps/scraper/src/social/phase-a.ts:30-39 (`THEME_DAY_OFFSET`), apps/scraper/src/social/repost.ts:40-55 (`REPOSTS`)
+- evidence: weekdays live in both `THEME_SLOTS` and `THEME_DAY_OFFSET`. The Saturday repeat lives in both `REPEAT_SLOTS` and `REPOSTS`. apps/scraper/tests/ig-publisher/repost-slots.test.ts pins them.
+- target shape: one cadence table in a package, read by both.
+- size: about 20 lines / 3 files
+- risk: low
+- verdict: leave. Instagram is paused since 2026-11-28, the parity test holds, and RedNote's cadence (`PLATFORM_DAY_OFFSET`) already differs from the worker's, so the tables change for different reasons.
+
+## Not duplication
+
+- `slotStart()` in workers/scraper-trigger/src/plan.ts:62-73 and scripts/scraper-run-guard.mjs:31-42: the guard runs as plain `node` in `scraper.yml` before any install, so it cannot import TypeScript. The parity test pins them.
+- `apps/web/lib/supabase.ts`, `supabase-server.ts`, `supabase-admin.ts`: three factories with three different keys or lifetimes.
+- `photonResizer` and `cfImageResizer` share an upstream-fetch fallback shape but are switchable backends with different cache semantics (#66).
+- The `do $$ if not exists (select 1 from pg_policies ...)` policy blocks repeated in 6 migrations: applied migrations are immutable history.
+- Superseded migrations (`20260418` unique, `20260503000000` CHECK, `20260412200000` read policy) and one-off data steps (`20260409`, `20260810`, `20260906000000`): history, not code. Squashing needs a prod schema diff first because prod once drifted (`20260502120000`).
+- `ScheduledPost` in ig-publisher and the skill-side scheduling payload: the worker is the only reader of its storage.
+- `packages/analytics`: one implementation, no copies found.
+
+## Could not check
+
+- Whether the scraper's DeepSeek request builder (apps/scraper/src/lib/deepseek.ts) is edge-safe enough for the admin routes in PWD-03. Not opened past line 860.
+- Prod data for PWD-13 (distinct `events.status`) and for the NULL-distinct unique constraints noted in the module doc. No database access.
+- Test files outside the slice beyond their names (auto-fix tests, web admin route tests).
+- apps/web/app/admin/runs/page.tsx beyond lines 15-100 and 280-300.
+- The remaining 300 lines of `workers/ig-publisher/src/index.ts` (`alarm()` body) beyond the route list and `scheduled`/`fetch`.
