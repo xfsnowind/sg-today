@@ -11,20 +11,46 @@ export interface RuleResult {
   endDate: string | null;
 }
 
-let ruleCache: Map<string, DateFormatRule[]> = new Map();
+/**
+ * Failed `date_format_rules` reads of one source after which the run stops
+ * reading the table for it and goes on without its learned rules. Each failed
+ * read can wait out a Supabase timeout, and a lasting outage would otherwise
+ * pay that on every date of the source.
+ */
+export const MAX_RULE_READS = 3;
+
+/** Per source, the read in flight or done, so concurrent callers share one query. */
+let ruleCache = new Map<string, Promise<DateFormatRule[]>>();
+let failedReads = new Map<string, number>();
 
 /**
- * Throws when the read fails, and caches only a read that worked.
+ * Rejects when the read fails, and keeps only a read that worked, until a
+ * source has failed `MAX_RULE_READS` times: its last failure is then kept for
+ * the rest of the run.
  *
  * #134: supabase-js does not throw on a failed query; a PostgREST error and a
  * network error both come back as `{ data: null, error }`. Reading only `data`
  * turned a timeout into "this source has no learned rules", cached it for the
- * whole run, and said so nowhere. Now the failure is recorded for the digest
- * (`drainRuleReadFailures`) and the next call reads the table again.
+ * whole run, and said so nowhere. Now every failed read is recorded for the
+ * digest (`drainRuleReadFailures`), and the next call reads the table again,
+ * up to the cap.
  */
-export async function loadRules(source: string): Promise<DateFormatRule[]> {
-  if (ruleCache.has(source)) return ruleCache.get(source)!;
+export function loadRules(source: string): Promise<DateFormatRule[]> {
+  const cached = ruleCache.get(source);
+  if (cached) return cached;
+  const read = readRules(source);
+  ruleCache.set(source, read);
+  // Registered before any caller's handler, so the cache is settled by the time
+  // a caller sees the rejection.
+  read.catch(() => {
+    const failed = (failedReads.get(source) ?? 0) + 1;
+    failedReads.set(source, failed);
+    if (failed < MAX_RULE_READS && ruleCache.get(source) === read) ruleCache.delete(source);
+  });
+  return read;
+}
 
+async function readRules(source: string): Promise<DateFormatRule[]> {
   const { data, error } = await supabase
     .from("date_format_rules")
     .select("*")
@@ -39,18 +65,17 @@ export async function loadRules(source: string): Promise<DateFormatRule[]> {
   // Priority ties break oldest-first. Learned rules all share priority 5 and
   // `tryRules` returns the FIRST match, so without a tiebreak the winner was the
   // physical row order Postgres happened to return — reshuffled by any UPDATE.
-  const rules = ((data ?? []) as DateFormatRule[]).sort(
+  return ((data ?? []) as DateFormatRule[]).sort(
     (a, b) =>
       (b.priority ?? 0) - (a.priority ?? 0) ||
       String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) ||
       String(a.id).localeCompare(String(b.id)),
   );
-  ruleCache.set(source, rules);
-  return rules;
 }
 
 export function clearRuleCache(): void {
   ruleCache = new Map();
+  failedReads = new Map();
 }
 
 /**
@@ -86,8 +111,8 @@ let loggedFailures = new Set<string>();
 
 /**
  * A source whose `date_format_rules` read failed this run. `count` is the reads
- * that failed: each one was a date extraction (or a learn-gate coverage check)
- * that ran without the source's learned rules.
+ * that failed, at most `MAX_RULE_READS`; at the cap, every later date of the
+ * source in the run also went without its learned rules.
  */
 export interface RuleReadFailure {
   source: string;
@@ -107,7 +132,8 @@ function recordRuleReadFailure(source: string, error: string): void {
   ruleReadFailures.set(source, { source, error, count: 1 });
   console.error(
     `[rule-engine] date_format_rules read FAILED for ${source}: ${error}. ` +
-      "Its dates go on without learned rules; the next one reads the table again.",
+      `Its dates go on without learned rules; the table is read again, up to ${MAX_RULE_READS} ` +
+      "failed reads this run, then not at all.",
   );
 }
 

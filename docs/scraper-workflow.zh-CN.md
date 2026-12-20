@@ -264,7 +264,7 @@ DeepSeek；调用方决定要不要升级。
 | 层级 | 试什么 | 何时触发 |
 |------|--------|----------|
 | 0 | `parseISODateTime` —— 快速路径，处理 `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | 永远第一个 |
-| 1 | `loadRules(source)` + `tryRules` —— 来自 `date_format_rules` 的 DB 规则（regex + JS 抽取逻辑） | 永远。读取失败时这条文本跳过规则层，结果**不**缓存，并报进 digest（#134） |
+| 1 | `loadRules(source)` + `tryRules` —— 来自 `date_format_rules` 的 DB 规则（regex + JS 抽取逻辑） | 永远。读取失败时这条文本跳过规则层，并报进 digest（#134）。之后的文本会重读，每个源每次运行最多失败 `MAX_RULE_READS`（3）次，之后这次运行不再读取 |
 | 2 | `parseMultiSessionNotes` —— recurring / 多会话 / 分组日期 | 当 `rawText` 已含明确日历日期时跳过 —— 让源 handler 自己处理 |
 | 3 | `lib/handlers/{source}.ts` 单源 handler | 当源注册了 handler |
 | 3.5 | `parseMultiSessionNotes` 重试 —— 仅针对源 handler 没解出的明确日期文本 | 当 Layer 2 因明确日期被跳过 AND Layer 3 返回 `null` |

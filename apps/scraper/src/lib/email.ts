@@ -1024,13 +1024,16 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     }
   }
 
+  // #134 covers date_format_rules only: a failed price_patterns read is not reported here.
   for (const r of ruleReadFailures) {
+    const { table, fallback } = RULE_KINDS.date;
     act.push({
       line:
-        `${r.source}: its learned date rules could not be read from date_format_rules ` +
-        `(${r.error})${times(r.count)}, so those dates fell back to the other parsers, or to ` +
-        `DeepSeek where those fail.${durationClause(r.history)}`,
-      fix: "Check Supabase for the failed read; each later date of the run read the table again.",
+        `${r.source}: its learned date rules could not be read from ${table} ` +
+        `(${r.error})${times(r.count)}, so ${fallback}.${durationClause(r.history)}`,
+      fix:
+        "Check Supabase for the failed read. The run read the table again on later dates, " +
+        "up to a cap, then parsed the rest of the source's dates without the rules.",
       days: streakOf(r.history),
     });
   }
@@ -1282,7 +1285,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
   }
   if (ruleReadFailures.length > 0) {
     openBlock(
-      "Learned date rules that could not be read (date_format_rules; each failed read " +
+      `Learned date rules that could not be read (${RULE_KINDS.date.table}; each failed read ` +
         "was a date parsed without them):",
     );
     for (const r of ruleReadFailures) {
@@ -1364,7 +1367,7 @@ function computeHighlights(
       healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
     } else if ((health.ruleReadFailures ?? []).length > 0) {
       const sources = (health.ruleReadFailures ?? []).map((r) => r.source);
-      healthHeadline = `date rules could not be read: ${sources.join(", ")}`;
+      healthHeadline = `learned date rules could not be read: ${sources.join(", ")}`;
     } else if ((health.ruleFailures ?? []).length > 0) {
       const byKind = ruleFailuresByKind(health.ruleFailures ?? []);
       const sources = new Set(byKind.flatMap(([, bySource]) => [...bySource.keys()]));
