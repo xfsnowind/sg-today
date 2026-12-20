@@ -221,8 +221,10 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
   const event: ScraperEvent = {
     title,
     description,
-    start_time: `${startDay}T00:00:00.000Z`,
-    end_time: days.length > 1 && contiguous ? `${endDay}T00:00:00.000Z` : null,
+    // dates[] carries no clock, so each day is stored as SGT midnight, the
+    // repo's date-only shape (`isSGTMidnight`). UTC midnight is 08:00 SGT.
+    start_time: `${startDay}T00:00:00+08:00`,
+    end_time: days.length > 1 && contiguous ? `${endDay}T00:00:00+08:00` : null,
     category: categorizeEvent(`${tagName} ${title}`, description, isFree, "sportshub"),
     _categoryHint: tagName,
     is_free: isFree,
@@ -238,7 +240,7 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
   if (days.length > 1 && !contiguous) {
     event.is_recurring = true;
     event.recurrence_pattern = displayDate || null;
-    event.end_time = `${endDay}T00:00:00.000Z`;
+    event.end_time = `${endDay}T00:00:00+08:00`;
     event._pendingOccurrences = days.map((date) => ({ date }));
   }
 

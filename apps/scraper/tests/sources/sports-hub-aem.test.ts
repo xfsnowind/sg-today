@@ -85,23 +85,24 @@ describe("sportshub AEM listing (cardListing data-props JSON)", () => {
   it("uses the machine-readable dates[] array, not the displayDate prose", () => {
     const events = parseCardListingJson(loadFixture("sportshub", LISTING));
 
+    // Days are SGT midnight, the date-only shape (#183; was UTC midnight).
     // Power Station is the documented disagreement: prose says 22 Aug,
     // dates[] says 2026-08-20. dates[] wins; the prose is retained verbatim
     // as raw_date_text for the drift-correction / autofix layers.
     const ps = events.find((e) => e.title.startsWith("Power Station"))!;
-    expect(ps.start_time).toBe("2026-08-20T00:00:00.000Z");
+    expect(ps.start_time).toBe("2026-08-20T00:00:00+08:00");
     expect(ps.end_time).toBeNull();
     expect(ps.raw_date_text).toBe("22 Aug 2026");
 
     // A contiguous two-day run spans first→last.
     const pet = events.find((e) => e.title === "Good Pet Fair")!;
-    expect(pet.start_time).toBe("2026-08-22T00:00:00.000Z");
-    expect(pet.end_time).toBe("2026-08-23T00:00:00.000Z");
+    expect(pet.start_time).toBe("2026-08-22T00:00:00+08:00");
+    expect(pet.end_time).toBe("2026-08-23T00:00:00+08:00");
 
     // "7 & 8 Nov 2026" prose vs dates[] 06/07 Nov — again dates[] wins.
     const pkmn = events.find((e) => e.title.startsWith("Pokémon RUN"))!;
-    expect(pkmn.start_time).toBe("2026-11-06T00:00:00.000Z");
-    expect(pkmn.end_time).toBe("2026-11-07T00:00:00.000Z");
+    expect(pkmn.start_time).toBe("2026-11-06T00:00:00+08:00");
+    expect(pkmn.end_time).toBe("2026-11-07T00:00:00+08:00");
   });
 
   it("keeps 'Multiple dates' rows as a recurring series with pending occurrences", () => {
@@ -113,7 +114,7 @@ describe("sportshub AEM listing (cardListing data-props JSON)", () => {
     // with one occurrence per listed day instead.
     expect(swap.raw_date_text).toBe("Multiple dates");
     expect(swap.is_recurring).toBe(true);
-    expect(swap.start_time).toBe("2026-08-14T00:00:00.000Z");
+    expect(swap.start_time).toBe("2026-08-14T00:00:00+08:00");
     const occ = swap._pendingOccurrences ?? [];
     expect(occ.map((o) => o.date)).toEqual([
       "2026-08-14",
