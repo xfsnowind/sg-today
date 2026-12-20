@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
@@ -79,11 +80,14 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       });
       if (!res.ok) {
         console.warn(`[gbtb] HTTP ${res.status} on page ${page}`);
+        recordFetchFailure({ source: "gbtb", url, status: res.status });
         break;
       }
       data = (await res.json()) as GBTBResponse;
     } catch (err) {
-      console.error(`[gbtb] Fetch error on page ${page}: ${err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[gbtb] Fetch error on page ${page}: ${message}`);
+      recordFetchFailure({ source: "gbtb", url, error: message });
       break;
     }
 

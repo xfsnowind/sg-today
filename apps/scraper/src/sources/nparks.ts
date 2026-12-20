@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
@@ -75,7 +76,12 @@ export function slugFromPath(href: string, title: string): string {
     .slice(0, 120);
 }
 
-async function fetchPage(page: number): Promise<string> {
+/**
+ * Fetch one listing page. Returns `null` when the upstream rejected the
+ * request (non-OK status or a network/timeout error) — recorded for the
+ * digest, because a rejection and an empty listing need opposite fixes.
+ */
+async function fetchPage(page: number): Promise<string | null> {
   const body = new URLSearchParams({
     searchQuery: "",
     DateFrom: "",
@@ -86,22 +92,31 @@ async function fetchPage(page: number): Promise<string> {
     currentPage: String(page),
   });
 
-  const res = await politeFetch(API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "X-SF-ANTIFORGERY-REQUEST": "1",
-      "User-Agent": SGTODAY_UA,
-      Accept: "text/html, */*",
-      Referer: `${BASE_URL}/visit/events`,
-    },
-    body: body.toString(),
-  });
-
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
+  let raw: string;
+  try {
+    const res = await politeFetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-SF-ANTIFORGERY-REQUEST": "1",
+        "User-Agent": SGTODAY_UA,
+        Accept: "text/html, */*",
+        Referer: `${BASE_URL}/visit/events`,
+      },
+      body: body.toString(),
+    });
+    if (!res.ok) {
+      console.error(`[nparks] HTTP ${res.status} on page ${page}`);
+      recordFetchFailure({ source: "nparks", url: API_URL, status: res.status });
+      return null;
+    }
+    raw = await res.text();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[nparks] Fetch error on page ${page}: ${message}`);
+    recordFetchFailure({ source: "nparks", url: API_URL, error: message });
+    return null;
   }
-  const raw = await res.text();
   // Response may be JSON-encoded HTML string — unescape it
   try {
     const parsed = JSON.parse(raw);
@@ -313,14 +328,8 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   const seen = new Set<string>();
 
   for (let page = 1; page <= MAX_PAGES; page++) {
-    let html: string;
-
-    try {
-      html = await fetchPage(page);
-    } catch (err) {
-      console.error(`[nparks] Fetch error on page ${page}: ${err}`);
-      break;
-    }
+    const html = await fetchPage(page);
+    if (html === null) break;
 
     // Stop if no event cards in response
     if (!/<div[^>]*class="[^"]*event-card[^"]*"/i.test(html)) {

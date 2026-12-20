@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
@@ -164,6 +165,7 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
 
     if (!res.ok) {
       console.warn(`[sentosa] HTTP ${res.status} for month ${month}`);
+      recordFetchFailure({ source: "sentosa", url: APIM_URL, status: res.status });
       return [];
     }
 
@@ -178,7 +180,9 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
     );
     return data.data.events;
   } catch (err) {
-    console.error(`[sentosa] Fetch error for month ${month}: ${err}`);
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[sentosa] Fetch error for month ${month}: ${message}`);
+    recordFetchFailure({ source: "sentosa", url: APIM_URL, error: message });
     return [];
   }
 }
@@ -259,14 +263,28 @@ export function findEventListingComponent(components: JssComponent[]): JssCompon
   return null;
 }
 
-async function scrapeViaJss(): Promise<EventInsert[]> {
+/** The events page HTML, or `null` when the request was rejected (recorded). */
+async function fetchJssPage(): Promise<string | null> {
   try {
     const res = await politeFetch(EVENTS_PAGE, { headers: BROWSER_HEADERS });
     if (!res.ok) {
       console.warn(`[sentosa] JSS fallback — HTTP ${res.status}`);
-      return [];
+      recordFetchFailure({ source: "sentosa", url: EVENTS_PAGE, status: res.status });
+      return null;
     }
-    const html = await res.text();
+    return await res.text();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[sentosa] JSS fallback fetch error: ${message}`);
+    recordFetchFailure({ source: "sentosa", url: EVENTS_PAGE, error: message });
+    return null;
+  }
+}
+
+async function scrapeViaJss(): Promise<EventInsert[]> {
+  try {
+    const html = await fetchJssPage();
+    if (html === null) return [];
 
     const scriptMatch = html.match(/<script[^>]*id="__JSS_STATE__"[^>]*>([\s\S]*?)<\/script>/);
     if (!scriptMatch) {

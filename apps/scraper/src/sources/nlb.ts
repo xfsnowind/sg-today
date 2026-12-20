@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
@@ -84,12 +85,15 @@ async function fetchPage(
 
     if (!res.ok) {
       console.warn(`[nlb] HTTP ${res.status} for offset=${offset} (${fromDate}–${toDate})`);
+      recordFetchFailure({ source: "nlb", url: API_URL, status: res.status });
       return null;
     }
 
     return (await res.json()) as NLBResponse;
   } catch (err) {
-    console.error(`[nlb] Fetch error at offset=${offset}: ${err}`);
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[nlb] Fetch error at offset=${offset}: ${message}`);
+    recordFetchFailure({ source: "nlb", url: API_URL, error: message });
     return null;
   }
 }
