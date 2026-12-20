@@ -73,12 +73,18 @@ Extract the next upcoming event session. Return JSON only:
       choices: { finish_reason?: string; message: { content: string } }[];
     };
     if (data.choices[0].finish_reason === "length") return { unavailable: "truncated" };
-    const parsed = JSON.parse(data.choices[0].message.content) as {
-      extracted: Omit<DateAnswer, "confidence">;
-      confidence: number;
-    };
-    return { ...parsed.extracted, confidence: parsed.confidence ?? 0 };
+    const parsed: unknown = JSON.parse(data.choices[0].message.content);
+    if (!isRecord(parsed) || !isRecord(parsed.extracted)) return { unavailable: "parse" };
+    const { extracted, confidence } = parsed;
+    if (typeof confidence !== "number" || !Number.isFinite(confidence)) {
+      return { unavailable: "parse" };
+    }
+    return { ...(extracted as Omit<DateAnswer, "confidence">), confidence };
   } catch {
     return { unavailable: "parse" };
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -99,6 +99,21 @@ describe("ai-fix when DeepSeek brings back no answer", () => {
       answer: async () => reply('{"extracted":{"start_date":"2026-', "length"),
     },
     { reason: "parse", answer: async () => reply("I could not find a date.") },
+    // Valid JSON in the wrong shape is no answer either: the wrapper is gone, or the
+    // reply is empty, a bare number, or carries a confidence that is not a number.
+    {
+      reason: "parse",
+      answer: async () => reply('{"start_date":"2026-05-03","confidence":95}'),
+    },
+    { reason: "parse", answer: async () => reply("{}") },
+    { reason: "parse", answer: async () => reply("42") },
+    {
+      reason: "parse",
+      answer: async () =>
+        reply(
+          '{"extracted":{"start_date":"2026-05-03","start_time":null,"end_date":null,"end_time":null}}',
+        ),
+    },
   ])("reports $reason as unavailable and writes no event", async ({ reason, answer }) => {
     vi.stubGlobal("fetch", vi.fn(answer));
 
