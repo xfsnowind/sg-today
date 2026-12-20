@@ -274,3 +274,31 @@ describe("pruneCancelledEventbriteEvents", () => {
     expect(r).toEqual({ checked: 0, cancelled: 0 });
   });
 });
+
+/**
+ * Guard: a `scattered` fetch failure stays OUT of the subject line, so it is
+ * reserved for a caller that requests many pages and judges a handful of
+ * failures to be network weather — today only the Eventbrite 404 sweep (500
+ * HEADs a run, PR #219). Like `truncation: "upstream"`, it must never become
+ * the way to quiet a real outage. A new caller needs that judgement written
+ * down first; then add it here.
+ */
+describe("scattered fetch-failure callers", () => {
+  it("only the Eventbrite 404 sweep marks failures as scattered", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const { join, relative } = await import("node:path");
+    const root = join(import.meta.dirname, "../../src");
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+        d.isDirectory()
+          ? walk(join(dir, d.name))
+          : d.name.endsWith(".ts")
+            ? [join(dir, d.name)]
+            : [],
+      );
+    const callers = walk(root)
+      .filter((f) => /scattered:\s*\{\s*checked/.test(readFileSync(f, "utf8")))
+      .map((f) => relative(root, f));
+    expect(callers).toEqual(["lib/cleanup-eventbrite.ts"]);
+  });
+});
