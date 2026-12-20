@@ -50,3 +50,22 @@ export function disarm(dir: string): boolean {
   writeFileSync(f, "[]\n");
   return true;
 }
+
+/**
+ * What `social:fb-publish -- --arm` writes: the week's `_schedule.json`, and
+ * a `_published.json` without the `skipped` results of the posts it arms. A
+ * post `--due` skipped because its group had left FB_GROUPS (#109) goes up
+ * again once the group is back and the week is re-armed. Every other result
+ * stays, so a post never goes up twice. Returns the posts whose skip it
+ * cleared.
+ */
+export function armSchedule(dir: string, armed: Armed[]): string[] {
+  writeFileSync(join(dir, "_schedule.json"), JSON.stringify(armed, null, 2) + "\n");
+  const pubFile = join(dir, "_published.json");
+  const results = readJson<Record<string, Result>>(pubFile, {});
+  const cleared = armed.map((a) => a.file).filter((f) => results[f]?.status === "skipped");
+  if (!cleared.length) return [];
+  for (const f of cleared) delete results[f];
+  writeFileSync(pubFile, JSON.stringify(results, null, 2) + "\n");
+  return cleared;
+}

@@ -316,6 +316,14 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   Saturday; the same-day move still applies on Wednesday or Thursday). Editing
   `_schedule.json` by hand skips this check — re-arm instead.
 - A post edited after arming is skipped (re-arm).
+- A post whose group moved to `DROPPED_FB_GROUPS` (or out of `FB_GROUPS`)
+  after arming is never posted: once due it is recorded `skipped` with the
+  reason, shows that way in `--status`, notifies "FB post skipped" once, and
+  the rest of the week still goes up (#109). Until 2026-12-20 such a post
+  crashed every run and held back every post after it. If the group comes back
+  (dropped by mistake, or its URL fixed in `FB_GROUPS`), re-run `--arm`: it
+  clears the `skipped` results of the posts it arms, and `--due` sends them.
+  A published, failed or missed result is never cleared.
 - The Mac is not always on (owner, 2026-11-04): a late post catches up when the
   Mac, Chrome and the network are back, one every 15 minutes, until **Saturday
   12pm SGT** of its weekend (`catchUpUntil`; at least 3h after its slot; 10am
