@@ -79,6 +79,8 @@ function mergeCachedCategory(cached: string[], recomputed: string[]): string[] {
   return all.includes("free") ? [...real, "free"] : real;
 }
 
+const STORED_ROW_READ_CHUNK = 50;
+
 export async function upsertEvents(
   events: ScraperEvent[],
 ): Promise<{ created: number; updated: number }> {
@@ -107,27 +109,37 @@ export async function upsertEvents(
   // parses the column list in the type layer, so handing it a `string` variable
   // collapses the row type to `ParserError` and every field access fails to
   // compile. A ternary inside the call has the same problem.
-  const base = supabase.from("events");
-  const existingQuery = onSaleColumnEnabled()
-    ? base.select("id, source_id, image_url, on_sale_at, is_sold_out, is_sold_out_known")
-    : base.select("id, source_id, image_url");
-  const { data: existing, error: readError } = await existingQuery
-    .eq("source", source)
-    .in("source_id", dedupedIds);
+  const readStoredRows = (ids: string[]) => {
+    const base = supabase.from("events");
+    const query = onSaleColumnEnabled()
+      ? base.select("id, source_id, image_url, on_sale_at, is_sold_out, is_sold_out_known")
+      : base.select("id, source_id, image_url");
+    return query.eq("source", source).in("source_id", ids);
+  };
   // #89 — this read is what the no-clobber fallback below falls back TO. Its
   // error used to be dropped, so a failed read wrote the scrape's nulls over
   // every stored image_url / on_sale_at / sold-out state and counted every row
   // as created (esplanade 2026-12-07: 964 found, 964 created, 0 updated, though
   // the batch held rows the previous run had updated). Lose the batch loudly.
-  if (readError) {
-    throw new UpsertEventsError(
-      `upsertEvents failed reading stored rows: ${readError.message}`,
-      events.length,
-    );
+  //
+  // The ids travel in the GET URL, so one read naming 964 of them was a ~35 KB
+  // URL, past the usual 8-16 KB URL limits. Read in chunks of STORED_ROW_READ_CHUNK ids:
+  // each URL stays a few KB, and each answer stays under PostgREST's 1000-row
+  // max_rows, which truncates without an error.
+  const existing = [];
+  for (let i = 0; i < dedupedIds.length; i += STORED_ROW_READ_CHUNK) {
+    const { data, error } = await readStoredRows(dedupedIds.slice(i, i + STORED_ROW_READ_CHUNK));
+    if (error) {
+      throw new UpsertEventsError(
+        `upsertEvents failed reading stored rows: ${error.message}`,
+        events.length,
+      );
+    }
+    existing.push(...(data ?? []));
   }
 
   const existingMap = new Map(
-    (existing ?? []).map((e) => [
+    existing.map((e) => [
       e.source_id as string,
       e as {
         id: string;
