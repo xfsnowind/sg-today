@@ -86,6 +86,10 @@ describe("sgtDate", () => {
     expect(sgtDate("2027-01-09T00:00:00.000Z")).toBe("2027-01-09");
     expect(sgtDate("2027-01-09T15:59:00.000Z")).toBe("2027-01-09");
   });
+
+  it("throws on a string that is not an ISO instant", () => {
+    expect(() => sgtDate("not a date")).toThrow(RangeError);
+  });
 });
 
 describe("sgtDateParts", () => {

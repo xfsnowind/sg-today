@@ -1661,6 +1661,52 @@ describe("scrapeEventbrite occurrence integration", () => {
     expect(dates).toHaveLength(51);
   });
 
+  it("ends a nightly run on the SGT day its last session starts, not the day it ends", async () => {
+    // Nightly 21:00 to 02:00 SGT; the last show starts Sat 9 Jan and ends Sun 10 Jan 02:00.
+    const nightlyRun = [
+      {
+        id: "occ-night-1",
+        name: "Nightly Late Show",
+        summary: "A late show every night",
+        start_date: "2027-01-04",
+        start_time: "21:00",
+        end_date: "2027-01-10",
+        end_time: "02:00",
+        is_free: true,
+        image: { url: "https://img.evbuc.com/night.jpg" },
+        ticket_availability: { is_sold_out: false },
+      },
+    ];
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) =>
+      opts?.method === "POST"
+        ? { ok: true, json: async () => makeSearchResponse(nightlyRun, null) }
+        : { ok: false, status: 404 },
+    );
+    const { generateOccurrences } = await vi.importActual<
+      typeof import("../../src/lib/occurrence-generator.js")
+    >("../../src/lib/occurrence-generator.js");
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      startTime: "21:00",
+      endTime: "02:00",
+    });
+    mockGenerateOccurrences.mockImplementationOnce(generateOccurrences);
+
+    await scrapeEventbrite();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const dates = (row._pendingOccurrences as { date: string }[]).map((o) => o.date);
+    expect(dates).toEqual([
+      "2027-01-04",
+      "2027-01-05",
+      "2027-01-06",
+      "2027-01-07",
+      "2027-01-08",
+      "2027-01-09",
+    ]);
+  });
+
   it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
     const singleEvent = [
       {
