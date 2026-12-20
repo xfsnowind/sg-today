@@ -450,7 +450,7 @@ export function formatEventTime(isoTime: string): string {
  * event priced in USD. SGD and a missing currency keep the bare "$".
  */
 const CURRENCY_PREFIX: Record<string, string> = { USD: "US$", AUD: "A$" };
-function currencyPrefix(currency: string | null | undefined): string {
+export function currencyPrefix(currency: string | null | undefined): string {
   const code = (currency ?? "").trim().toUpperCase();
   if (code === "" || code === "SGD") return "$";
   return CURRENCY_PREFIX[code] ?? `${code} `;
