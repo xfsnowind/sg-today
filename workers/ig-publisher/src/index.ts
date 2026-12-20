@@ -36,7 +36,7 @@ import {
 } from "./graph.js";
 import { captionForInstagram } from "./caption.js";
 import { pickToken, needsRefresh, daysUntilExpiry, type StoredToken } from "./token-store.js";
-import { renderFailureAlert, renderStuckAlert, sendAlert } from "./alert.js";
+import { renderFailureAlert, renderStuckAlert, sendAlert, stuckPosts } from "./alert.js";
 import {
   nextDue,
   nextAlarmAt,
@@ -225,7 +225,7 @@ export class IgScheduler {
       const alert = renderStuckAlert(posts, now);
       if (!alert) return Response.json({ armed: false, ids: [] });
 
-      const stuck = posts.filter((p) => p.state === "pending" && p.publishAt <= now);
+      const stuck = stuckPosts(posts, now);
       await this.state.storage.setAlarm(now);
       await sendAlert(alert, this.env);
       return Response.json({ armed: true, ids: stuck.map((p) => p.id) });
@@ -234,7 +234,10 @@ export class IgScheduler {
     if (url.pathname === "/run-due" && req.method === "POST") {
       const posts = await this.load();
       const now = Date.now();
-      const overdue = posts.filter((p) => p.state === "pending" && p.publishAt <= now);
+      // `publishing` too: alarm() resolves one left by a dead run (#106).
+      const overdue = posts.filter(
+        (p) => (p.state === "pending" || p.state === "publishing") && p.publishAt <= now,
+      );
       if (overdue.length === 0) {
         return Response.json({ ok: true, armed: false, detail: "nothing overdue and pending" });
       }
@@ -254,6 +257,25 @@ export class IgScheduler {
   async alarm(): Promise<void> {
     const posts = await this.load();
     const now = Date.now();
+
+    // Only one alarm() runs at a time per Durable Object, so a post already in
+    // `publishing` here was left by a run that died between the write below and
+    // its final save: a deploy, a reset, a storage error (#106). Retrying could
+    // post it twice, since that run may have published before it died. Fail it
+    // loudly and let a human check the account.
+    const interrupted = posts.filter((p) => p.state === "publishing");
+    if (interrupted.length > 0) {
+      for (const p of interrupted) {
+        p.state = "failed";
+        p.error = "interrupted mid-publish: it may already be live, check Instagram";
+        console.error(`[ig-publisher] ${p.id} ${p.error}`);
+      }
+      // save() re-arms for any pending post, so the queue behind it still runs.
+      await this.save(posts);
+      for (const p of interrupted) await sendAlert(renderFailureAlert(p, now), this.env);
+      return;
+    }
+
     const due = nextDue(posts, now);
     if (!due) {
       const at = nextAlarmAt(posts, now);
