@@ -7,6 +7,13 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Lines the way `wc -l` counts them: a trailing newline does not start a new line. */
+function countLines(text) {
+  if (text === "") return 0;
+  const n = text.split("\n").length;
+  return text.endsWith("\n") ? n - 1 : n;
+}
+
 const TEST_FILE = /\.(test|spec)\.(ts|tsx|mjs|js)$/;
 const SOURCE_EXT = [".ts", ".tsx", ".mjs", ".js"];
 
@@ -20,7 +27,7 @@ const count = (text, re) => (text.match(re) ?? []).length;
 /** Counts the signals the audit reads from one test file's text. */
 export function measure(text) {
   return {
-    loc: text.split("\n").length,
+    loc: countLines(text),
     tests: count(text, TEST_CALL),
     skipped: count(text, /\b(it|test|describe)\.(skip|todo|skipIf|fixme)\b/g),
     expects: count(text, /\bexpect(\.soft)?\s*\(/g),

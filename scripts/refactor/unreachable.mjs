@@ -8,6 +8,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Lines the way `wc -l` counts them: a trailing newline does not start a new line. */
+function countLines(text) {
+  if (text === "") return 0;
+  const n = text.split("\n").length;
+  return text.endsWith("\n") ? n - 1 : n;
+}
+
 const IMPORT = /(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g;
 const isTest = (f) => /(\.test\.|\.spec\.|\/__tests__\/|\/tests\/)/.test(f);
 
@@ -68,10 +75,7 @@ export function unreachable(appPath) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const appDir = process.argv[2] ?? "apps/scraper";
   const files = unreachable(appDir);
-  const lines = files.reduce(
-    (n, f) => n + readFileSync(join(appDir, f), "utf8").split("\n").length,
-    0,
-  );
+  const lines = files.reduce((n, f) => n + countLines(readFileSync(join(appDir, f), "utf8")), 0);
   console.log(files.join("\n"));
   console.error(`unreachable without tests: files=${files.length} lines=${lines} (${appDir}/src)`);
 }
