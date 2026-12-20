@@ -268,6 +268,30 @@ export function clearedSignals(
   return out;
 }
 
+/**
+ * The latest run's warnings from each check this run skipped (`skippedCheck`).
+ * A skipped check learned nothing, so stored again under this run they neither
+ * clear nor end their streak. Without this a skipped abandoned-row check read
+ * as "cleared", and the warning came back the next day as NEW, day 1.
+ */
+export function carriedSignals(
+  warnings: Array<Pick<StructureWarning, "source" | "skippedCheck">>,
+  runs: HealthSnapshot[],
+  current: HealthSignal[],
+): HealthSignal[] {
+  const skipped = new Set(
+    warnings.flatMap((w) => (w.skippedCheck ? [`${w.source}|${fold(w.skippedCheck)}`] : [])),
+  );
+  if (skipped.size === 0 || runs.length === 0) return [];
+  const latest = runs.reduce((a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a));
+  const have = new Set(current.map((s) => s.key));
+  return latest.signals.filter((s) => {
+    // The key is `structure|source|truncation|selector|detail`.
+    const [kind, source, , selector] = s.key.split("|");
+    return kind === "structure" && skipped.has(`${source}|${selector}`) && !have.has(s.key);
+  });
+}
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -356,6 +380,7 @@ export async function trackHealthHistory<
 
   const warningHistory: WarningHistory = { firstRun: false, cleared: [] };
   let history = new Map<string, SignalHistory>();
+  let carried: HealthSignal[] = [];
   try {
     const loaded = await deps.load(now);
     if ("error" in loaded) {
@@ -364,14 +389,15 @@ export async function trackHealthHistory<
       const runs = previousRuns(loaded.snapshots, now);
       warningHistory.firstRun = runs.length === 0;
       history = computeSignalHistory(signals, runs, now);
-      warningHistory.cleared = clearedSignals(signals, runs, input.failedSources);
+      carried = carriedSignals(input.structureWarnings, runs, signals);
+      warningHistory.cleared = clearedSignals([...signals, ...carried], runs, input.failedSources);
     }
   } catch (err) {
     warningHistory.readError = errorText(err);
   }
 
   try {
-    const saveError = await deps.save(signals, now);
+    const saveError = await deps.save([...signals, ...carried], now);
     if (saveError) warningHistory.saveError = saveError;
   } catch (err) {
     warningHistory.saveError = errorText(err);

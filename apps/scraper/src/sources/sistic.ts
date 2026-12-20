@@ -969,10 +969,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   let page = 0;
   let totalRecords = Infinity;
-  // Set only when upstream ran out: an empty page, or every reported record
-  // walked. A failed page or MAX_PAGES leaves it false: live rows past the gap
-  // would read as abandoned.
-  let listingComplete = false;
+  // Records walked, against upstream's total_records: the abandoned-row check
+  // runs only when the walk reached it (PR #194 review).
+  let recordsRead = 0;
 
   while (page < MAX_PAGES && page * PAGE_SIZE < totalRecords) {
     const offset = page * PAGE_SIZE;
@@ -1013,9 +1012,21 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
     const events: SisticEvent[] = data.data ?? [];
     if (events.length === 0) {
-      listingComplete = true;
+      // Short of total_records, an empty page is a gap in the listing (a
+      // transient fault or an error body), not its end.
+      if (offset < totalRecords) {
+        recordStructureWarning({
+          source: "sistic",
+          selector: "events API data",
+          detail:
+            `page ${page + 1} came back empty at record ${offset} of ${totalRecords}, ` +
+            `before the listing's last page`,
+          url,
+        });
+      }
       break;
     }
+    recordsRead += events.length;
 
     for (const ev of events) {
       const title = (ev.title ?? "").trim().replace(/\n/g, " ").replace(/\s+/g, " ");
@@ -1126,7 +1137,6 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     );
     page++;
   }
-  if (totalRecords > 0 && page * PAGE_SIZE >= totalRecords) listingComplete = true;
 
   // 🚨 MAX_PAGES is a hard ceiling on the listing walk, and the loop exits it
   // SILENTLY: the run then reports a plausible `found` and reads like a
@@ -1275,9 +1285,12 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     afterWrite: (written) => persistPendingOccurrences("sistic", written),
   });
 
-  if (listingComplete) {
-    await reportAbandonedRows("sistic", new Set(validInserts.map((e) => e.source_id)));
-  }
+  // `seen`, not `validInserts`: an event dropped as expired is still listed.
+  await reportAbandonedRows("sistic", seen, {
+    read: recordsRead,
+    total: Number.isFinite(totalRecords) && totalRecords > 0 ? totalRecords : null,
+    unit: "records",
+  });
 
   return { found: validInserts.length, created, updated };
 }

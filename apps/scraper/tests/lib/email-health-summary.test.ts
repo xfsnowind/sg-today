@@ -306,9 +306,35 @@ describe("digest health summary", () => {
     expect(section).not.toMatch(/\nDetails/);
   });
 
+  // PR #194 review: a check that did not run must say so rather than go
+  // quiet. Its cause (a failed page, an empty page, a page cap) has its own
+  // line; this one says what that cost, so it watches rather than escalates.
+  const SKIPPED_CHECK = {
+    source: "nparks",
+    selector: "abandonedRows check",
+    detail: "abandoned-row check skipped (read 5 of 16 pages)",
+    skippedCheck: "abandonedRows",
+    history: days(4),
+  };
+
+  it("files a skipped check under Watch, not as a parser break", async () => {
+    const { subject, text } = await send({ structureWarnings: [SKIPPED_CHECK] });
+    const section = healthOf(text);
+    const watch = tier(section, "⚠️ Watch (1)");
+    expect(watch).toContain(
+      "  - nparks: abandoned-row check skipped (read 5 of 16 pages), so rows the listing " +
+        "no longer names go unreported this run. 4 days running.",
+    );
+    expect(section).not.toContain("Parser structure changed");
+    expect(section).not.toContain("parser could not read it");
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(subject).not.toContain("parser structure changed");
+  });
+
   it("says Needs action exactly when the subject says ACTION REQUIRED", async () => {
     const cases: Partial<Health>[] = [
       TODAY,
+      { structureWarnings: [SKIPPED_CHECK] },
       { structureWarnings: TODAY.structureWarnings!.filter((w) => w.truncation) },
       { fetchFailures: TODAY.fetchFailures },
       { zeroFoundSources: ["natgallery"], zeroStreaks: { natgallery: 1 } },

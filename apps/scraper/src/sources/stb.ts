@@ -92,6 +92,9 @@ export interface VisitSGCard {
   isTIH?: boolean;
 }
 
+/** Every card object on the listing page carries this key. */
+const CARD_MARKER = '"cardTitle_t":';
+
 /**
  * Extract all event card objects from the decoded HTML.
  *
@@ -104,7 +107,7 @@ export function extractCards(decoded: string): VisitSGCard[] {
 
   // Find every occurrence of `"cardTitle_t":` and walk backwards to the
   // matching `{` to extract the full JSON object.
-  const marker = '"cardTitle_t":';
+  const marker = CARD_MARKER;
   let searchFrom = 0;
 
   while (true) {
@@ -245,8 +248,13 @@ export async function scrapeVisitSG(): Promise<{
   await enrichPriceFromPatterns(inserts);
 
   const { created, updated } = await upsertEvents(inserts);
-  // One page holds the whole listing, so every card was seen.
-  await reportAbandonedRows("visitsg", new Set(inserts.map((e) => e.source_id)));
+  // One page holds the whole listing, but a card whose JSON did not parse has
+  // no id we can read, so its row would read as abandoned.
+  await reportAbandonedRows("visitsg", new Set(inserts.map((e) => e.source_id)), {
+    read: cards.length,
+    total: decoded.split(CARD_MARKER).length - 1,
+    unit: "cards",
+  });
   return { found: inserts.length, created, updated };
 }
 

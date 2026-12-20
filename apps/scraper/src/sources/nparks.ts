@@ -7,6 +7,7 @@ import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
@@ -126,6 +127,16 @@ async function fetchPage(page: number): Promise<string | null> {
   } catch {
     return raw;
   }
+}
+
+/**
+ * The listing's page count, from the pager's "last page" item
+ * (`<li class="page-item next-last" data-pagerindex="16">` on 2026-12-20);
+ * null when the page has no pager.
+ */
+export function parseLastPage(html: string): number | null {
+  const m = /class="[^"]*\bnext-last\b[^"]*"[^>]*\bdata-pagerindex="(\d+)"/i.exec(html);
+  return m ? Number(m[1]) : null;
 }
 
 export function parseEventCards(html: string): EventInsert[] {
@@ -327,19 +338,32 @@ export function parseEventCards(html: string): EventInsert[] {
 export async function scrapeNParks(): Promise<{ found: number; created: number; updated: number }> {
   const allInserts: EventInsert[] = [];
   const seen = new Set<string>();
-  // Set only when a page comes back without cards, which is how the listing
-  // ends. A failed page or the page cap leaves it false: live rows past the gap
-  // would read as abandoned.
-  let listingComplete = false;
+  // How far the walk got against the pager's page count: the abandoned-row
+  // check runs only when it reached the end (PR #194 review).
+  let pagesRead = 0;
+  let lastPage: number | null = null;
+  // A 200 with no cards before the pager's last page (a maintenance answer)
+  // is a gap in the listing, not its end.
+  const warnIfGap = (page: number) => {
+    if (lastPage === null || page > lastPage) return;
+    recordStructureWarning({
+      source: "nparks",
+      selector: "div.event-card",
+      detail: `page ${page} of ${lastPage} had no event cards, before the listing's last page`,
+      url: API_URL,
+    });
+  };
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const html = await fetchPage(page);
     if (html === null) break;
+    pagesRead = page;
+    lastPage = parseLastPage(html) ?? lastPage;
 
     // Stop if no event cards in response
     if (!/<div[^>]*class="[^"]*event-card[^"]*"/i.test(html)) {
       console.log(`[nparks] No event cards on page ${page}, stopping`);
-      listingComplete = true;
+      warnIfGap(page);
       break;
     }
 
@@ -347,7 +371,7 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
     console.log(`[nparks] Page ${page}: ${cards.length} events`);
 
     if (cards.length === 0) {
-      listingComplete = true;
+      warnIfGap(page);
       break;
     }
 
@@ -465,6 +489,6 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   }
 
   const { created, updated } = await upsertEvents(allInserts);
-  if (listingComplete) await reportAbandonedRows("nparks", seen);
+  await reportAbandonedRows("nparks", seen, { read: pagesRead, total: lastPage, unit: "pages" });
   return { found: allInserts.length, created, updated };
 }

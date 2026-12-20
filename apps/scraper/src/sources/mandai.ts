@@ -348,8 +348,12 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
   console.log(`[mandai] Found ${cards.length} cards (via ${parsed.source})`);
 
   const inserts: ScraperEvent[] = [];
+  // Every card the listing names, taken before the filters below: a card
+  // dropped for an unreadable date label is still listed, not a slug change.
+  const listed = new Set<string>();
 
   for (const card of cards) {
+    if (card.title?.trim()) listed.add(slugify(card.title.trim()));
     const decision = isLikelyMandaiEvent(card);
     if (!decision.ok) continue;
 
@@ -409,7 +413,7 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
   });
 
   // One page holds the whole listing, so every card was seen.
-  await reportAbandonedRows("mandai", new Set(inserts.map((e) => e.source_id)));
+  await reportAbandonedRows("mandai", listed);
 
   return { found: inserts.length, created, updated };
 }

@@ -20,6 +20,7 @@ import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
@@ -87,7 +88,7 @@ export function slugFromUrl(url: string): string {
   }
 }
 
-type Fetched = { text: string; finalUrl: string } | { failure: string };
+type Fetched = { text: string; finalUrl: string } | { failure: string; status?: number };
 
 /**
  * Recorded, not swallowed: a refusal and an empty listing both yield 0 events
@@ -103,7 +104,7 @@ async function fetchText(url: string): Promise<Fetched> {
     });
     if (!res.ok) {
       recordFetchFailure({ source: "natgallery", url, status: res.status });
-      return { failure: `HTTP ${res.status}` };
+      return { failure: `HTTP ${res.status}`, status: res.status };
     }
     return { text: await res.text(), finalUrl: res.url || url };
   } catch (err) {
@@ -113,19 +114,46 @@ async function fetchText(url: string): Promise<Fetched> {
   }
 }
 
-/** `failed` counts pages that could not be read, so the caller knows the listing is partial. */
-async function processBatch(urls: string[]): Promise<{ events: ScraperEvent[]; failed: number }> {
+/** A sitemap page that answers 404 or 410 is gone, and its row abandoned for real. */
+const GONE = new Set([404, 410]);
+
+/**
+ * `listed` holds the id of every page that loaded, event or not: a page whose
+ * event this run dropped is still on the site. `unread` counts the pages a
+ * transient failure (network, timeout, 403, 429, 5xx) kept us from reading,
+ * whose rows would read as abandoned.
+ */
+async function processBatch(
+  urls: string[],
+): Promise<{ events: ScraperEvent[]; listed: Set<string>; unread: number }> {
   const results: ScraperEvent[] = [];
-  let failed = 0;
+  const listed = new Set<string>();
+  let unread = 0;
   for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
     const batch = urls.slice(i, i + FETCH_CONCURRENCY);
-    const settled = await Promise.allSettled(batch.map((url) => fetchAndExtract(url)));
-    for (const s of settled) {
-      if (s.status === "rejected") failed++;
-      else if (s.value) results.push(s.value);
+    const pages = await Promise.all(batch.map((url) => fetchText(url)));
+    for (const page of pages) {
+      if ("failure" in page) {
+        if (page.status === undefined || !GONE.has(page.status)) unread++;
+        continue;
+      }
+      const id = slugFromUrl(page.finalUrl);
+      if (id) listed.add(id);
+      try {
+        const event = extractEvent(page);
+        if (event) results.push(event);
+      } catch (err) {
+        recordStructureWarning({
+          source: "natgallery",
+          selector: "event page",
+          detail: "an event page threw while it was parsed",
+          url: page.finalUrl,
+          sample: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   }
-  return { events: results, failed };
+  return { events: results, listed, unread };
 }
 
 /**
@@ -242,11 +270,8 @@ export function looksLikePlaceholderEnd(start: string, end: string | null | unde
   return false;
 }
 
-/** Throws when the page could not be fetched; null when it loaded but holds no event. */
-async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
-  const fetched = await fetchText(url);
-  if ("failure" in fetched) throw new Error(fetched.failure);
-
+/** The event a loaded page holds, or null when it holds none we can use. */
+function extractEvent(fetched: { text: string; finalUrl: string }): ScraperEvent | null {
   const ev = extractEventJsonLd(fetched.text);
   if (!ev || !ev.name || !ev.startDate || !ev.endDate) return null;
 
@@ -335,7 +360,7 @@ export async function scrapeNatGallery(): Promise<{
 
   if (eventUrls.length === 0) return { found: 0, created: 0, updated: 0 };
 
-  const { events, failed } = await processBatch(eventUrls);
+  const { events, listed, unread } = await processBatch(eventUrls);
   console.log(`[natgallery] Parsed ${events.length} events from ${eventUrls.length} pages`);
 
   // Dedup by source_id (in case sitemap contains redirect duplicates)
@@ -355,8 +380,11 @@ export async function scrapeNatGallery(): Promise<{
     afterWrite: (written) => persistPendingOccurrences("natgallery", written),
   });
 
-  // A page that failed hides its event, whose live row would read as abandoned.
-  if (failed === 0) await reportAbandonedRows("natgallery", seen);
+  await reportAbandonedRows("natgallery", listed, {
+    read: eventUrls.length - unread,
+    total: eventUrls.length,
+    unit: "event pages",
+  });
 
   return { found: unique.length, created, updated };
 }

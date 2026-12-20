@@ -160,6 +160,8 @@ export interface ScrapeDigest {
       count?: number;
       /** See `StructureWarning.truncation`: set = a truncated listing, not a break. */
       truncation?: "upstream" | "budget";
+      /** See `StructureWarning.skippedCheck`: set = a check that did not run, not a break. */
+      skippedCheck?: string;
       /** Days running and new since the last run (`health-history.ts`). */
       history?: SignalHistory;
     }>;
@@ -772,7 +774,11 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   // we deliberately do not go past (luma's ToS) applies every run, so letting
   // it escalate made every subject ACTION REQUIRED — the 404 lesson again. A
   // BUDGET truncation (our own cap) still escalates: that one we can fix.
-  if (health.structureWarnings?.some((w) => w.truncation !== "upstream")) return true;
+  // A skipped check is not escalated either: what made the run skip it (a
+  // failed or empty page, a page cap) is on a line of its own.
+  if (health.structureWarnings?.some((w) => w.truncation !== "upstream" && !w.skippedCheck)) {
+    return true;
+  }
   // A learned rule that throws stays broken until someone fixes or deactivates
   // it, and every text it matches can cost a DeepSeek call meanwhile.
   if ((health.ruleFailures ?? []).length > 0) return true;
@@ -929,6 +935,15 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   }
   for (const w of structureWarnings) {
     if (w.truncation === "upstream") continue;
+    if (w.skippedCheck) {
+      watch.push({
+        line:
+          `${w.source}: ${w.detail}, so rows the listing no longer names go unreported this run.` +
+          durationClause(w.history),
+        days: streakOf(w.history),
+      });
+      continue;
+    }
     if (w.truncation === "budget") {
       act.push({
         line: `${w.source}: our own fetch cap stopped the read early (${w.detail}).${durationClause(w.history)}`,
@@ -1108,7 +1123,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     if (details.length > 0) details.push("");
     details.push(heading);
   };
-  const breaks = structureWarnings.filter((w) => !w.truncation);
+  const breaks = structureWarnings.filter((w) => !w.truncation && !w.skippedCheck);
   const truncations = structureWarnings.filter((w) => w.truncation);
   const renderWarning = (w: (typeof structureWarnings)[number]) => {
     const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
@@ -1268,7 +1283,7 @@ function computeHighlights(
     );
     const warnings = health.structureWarnings ?? [];
     const sourcesOf = (ws: typeof warnings) => [...new Set(ws.map((w) => w.source))];
-    const structure = sourcesOf(warnings.filter((w) => !w.truncation));
+    const structure = sourcesOf(warnings.filter((w) => !w.truncation && !w.skippedCheck));
     const overBudget = sourcesOf(warnings.filter((w) => w.truncation === "budget"));
     const ceilinged = sourcesOf(warnings.filter((w) => w.truncation === "upstream"));
     if (health.failedSources.length > 0) {

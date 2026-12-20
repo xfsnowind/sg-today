@@ -79,9 +79,10 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   // deferred until after pagination so it runs with bounded parallelism instead
   // of blocking the parse loop one event at a time.
   const autoFixTargets: ScraperEvent[] = [];
-  // Set only when upstream says there is no next page. A failed page or the
-  // page cap leaves it false: live rows past the gap would read as abandoned.
-  let listingComplete = false;
+  // How far the walk got against upstream's own page count: the abandoned-row
+  // check runs only when it reached the end (PR #194 review).
+  let pagesRead = 0;
+  let totalPages: number | null = null;
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const url = API_URL.replace("{PAGE}", String(page));
@@ -119,6 +120,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       recordFetchFailure({ source: "gbtb", url, error: message });
       break;
     }
+
+    pagesRead = page;
+    if (data.totalPages !== undefined) totalPages = data.totalPages;
 
     // Prefer items (has detail/date) over searchResults (fallback)
     const results = data.items?.length ? data.items : (data.searchResults ?? []);
@@ -253,7 +257,16 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         data.totalPages !== undefined &&
         data.currentPageNum >= data.totalPages)
     ) {
-      listingComplete = true;
+      // A 200 with no items before the last page (a WAF or maintenance
+      // answer) is a gap in the listing, not its end.
+      if (results.length === 0 && totalPages !== null && page < totalPages) {
+        recordStructureWarning({
+          source: "gbtb",
+          selector: "calendar-of-events JSON items",
+          detail: `page ${page} of ${totalPages} came back empty, before the listing's last page`,
+          url,
+        });
+      }
       break;
     }
   }
@@ -368,9 +381,11 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     afterWrite: (written) => persistPendingOccurrences("gbtb", written),
   });
 
-  if (listingComplete) {
-    await reportAbandonedRows("gbtb", new Set(inserts.map((e) => e.source_id)));
-  }
+  await reportAbandonedRows("gbtb", new Set(inserts.map((e) => e.source_id)), {
+    read: pagesRead,
+    total: totalPages,
+    unit: "pages",
+  });
 
   return { found: inserts.length, created, updated };
 }
