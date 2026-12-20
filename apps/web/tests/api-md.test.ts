@@ -296,6 +296,32 @@ describe("GET /api/md", () => {
         expect(opts.source).not.toContain(never);
       }
     });
+
+    it("dates a recurring series by its whole window", async () => {
+      // A GBTB daily long-runner. Its occurrences fold into one row that
+      // carries the series window, 09:00 to 21:00 SGT, so neither end is
+      // SGT midnight.
+      const occurrence = (day: string) =>
+        makeEvent({
+          id: "floral",
+          title: "Floral Fantasy",
+          source: "gbtb",
+          category: ["family"],
+          is_recurring: true,
+          schedule_pattern: null,
+          start_time: `${day}T01:00:00.000Z`,
+          end_time: `${day}T13:00:00.000Z`,
+          _occurrence_date: day,
+          _parent_start_time: "2026-11-01T01:00:00.000Z",
+          _parent_end_time: "2027-01-31T13:00:00.000Z",
+        });
+      mockedGetEvents.mockResolvedValue({
+        data: [occurrence("2026-12-19"), occurrence("2026-12-20")],
+        count: 2,
+      });
+      const body = await exhibitionsMarkdown();
+      expect(body).toContain("- **When:** 1 Nov 2026 → 31 Jan 2027");
+    });
   });
 
   it("dispatches /events/today to the events generator with the date filter", async () => {
