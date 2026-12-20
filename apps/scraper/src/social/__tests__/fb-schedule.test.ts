@@ -162,6 +162,14 @@ describe("stateOf", () => {
     expect(stateOf(a, { status: "pending-approval", at: "x" }, now)).toBe("done");
     expect(stateOf(a, { status: "failed", at: "x", error: "e" }, now)).toBe("failed");
   });
+
+  // #109: a post whose group was dropped after arming is recorded skipped, so
+  // --due moves on to the next post instead of reaching it again every run.
+  it("reads a skipped post as skipped, never due again", () => {
+    const now = t("2026-11-04T12:30:00Z");
+    const r: Result = { status: "skipped", at: "x", error: "dropped-group: X" };
+    expect(stateOf(a, r, now)).toBe("skipped");
+  });
 });
 
 describe("tooSoon", () => {
@@ -183,6 +191,12 @@ describe("tooSoon", () => {
 
   it("does not count a missed post: nothing was sent", () => {
     expect(tooSoon([r("missed", 1)], now)).toBe(false);
+  });
+
+  // #109: skipping a dropped group's post sends nothing, so the next due post
+  // goes up on the next run, not 15 minutes later.
+  it("does not count a skipped post: nothing was sent", () => {
+    expect(tooSoon([r("skipped", 1)], now)).toBe(false);
   });
 });
 
@@ -248,7 +262,7 @@ describe("repost gap at arm time", () => {
   });
 
   // A miss sent nothing; a failure may have gone up, so it still counts.
-  it("skips a missed post, and counts a failed one", () => {
+  it("skips a missed or skipped post, and counts a failed one", () => {
     const weeks = [
       week("2026-11-09", {
         results: { [file]: { status: "published", at: "2026-11-11T02:04:00Z" } },
@@ -258,6 +272,9 @@ describe("repost gap at arm time", () => {
     expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-11T02:04:00Z");
     weeks[1].results[file] = { status: "failed", at: "2026-11-20T02:10:00Z" };
     expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-20T02:10:00Z");
+    // #109: a skipped post (its group dropped after arming) never went up either.
+    weeks[1].results[file] = { status: "skipped", at: "2026-11-20T02:10:00Z" };
+    expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-11T02:04:00Z");
   });
 
   it("uses the armed time while the post has no result yet", () => {
