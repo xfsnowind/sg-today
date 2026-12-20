@@ -1,6 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { parseDateRange, parseDateRangeDetailed, handle } from "../../../src/lib/handlers/gbtb.js";
 
+// The daily scrape runs at 03:00 SGT, when the UTC date is still yesterday.
+const SUN_0300_SGT = new Date("2026-12-19T19:00:00Z");
+
+function freezeClockAt(instant: Date): void {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(instant);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
+
 describe("gbtb handler", () => {
   describe("parseDateRange", () => {
     it("parses 'DD Mon YYYY - DD Mon YYYY' range with year on both sides", () => {
@@ -45,107 +58,28 @@ describe("gbtb handler", () => {
       expect(end).toBeNull();
     });
 
-    it("parses 'Every Thursday' recurring pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Thursday");
-      const resultDate = new Date(start);
-      // Should be a Thursday (day 4)
-      expect(resultDate.getUTCDay()).toBe(4);
-      // Should be today or in the future
-      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
-      // Should be within 7 days
-      expect(resultDate.getTime()).toBeLessThan(today.getTime() + 7 * 86400000);
-      expect(end).toBeNull();
-    });
+    // #121: the nearest weekday is counted from the SGT date. Counted from the
+    // UTC date, which at the 03:00 SGT scrape is still yesterday, "Every Sat"
+    // on a Sunday gave the Saturday that had just ended.
+    describe("at the 03:00 SGT scrape on Sunday 20 Dec", () => {
+      freezeClockAt(SUN_0300_SGT);
 
-    it("parses 'Every Thursdays' (plural) recurring pattern", () => {
-      const [start, end] = parseDateRange("Every Thursdays");
-      const resultDate = new Date(start);
-      expect(resultDate.getUTCDay()).toBe(4);
-      expect(end).toBeNull();
-    });
+      it.each([
+        ["Every Thursday", "2026-12-24"],
+        ["Every Thursdays", "2026-12-24"],
+        ["Every Mon", "2026-12-21"],
+        ["Every Sunday", "2026-12-20"],
+        ["Every Saturday", "2026-12-26"],
+        ["Every Sat & Sun only", "2026-12-20"],
+        ["Every Sat and Sun", "2026-12-20"],
+        ["Every Tue, Thu & Sat", "2026-12-22"],
+      ])("reads %s as the next such day, today included", (text, date) => {
+        expect(parseDateRange(text)).toEqual([`${date}T00:00:00.000Z`, null]);
+      });
 
-    it("parses 'Every Mon' abbreviated weekday", () => {
-      const [start, end] = parseDateRange("Every Mon");
-      const resultDate = new Date(start);
-      expect(resultDate.getUTCDay()).toBe(1);
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Sunday' recurring pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Sunday");
-      const resultDate = new Date(start);
-      expect(resultDate.getUTCDay()).toBe(0);
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Saturday' recurring pattern", () => {
-      const [start, end] = parseDateRange("Every Saturday");
-      const resultDate = new Date(start);
-      expect(resultDate.getUTCDay()).toBe(6);
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Sat & Sun only' multi-weekday pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Sat & Sun only");
-      const resultDate = new Date(start);
-      // Should be Saturday (6) or Sunday (0)
-      expect([0, 6]).toContain(resultDate.getUTCDay());
-      // Should be today or in the future
-      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
-      // Should be within 7 days
-      expect(resultDate.getTime()).toBeLessThan(today.getTime() + 7 * 86400000);
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Sat and Sun' multi-weekday pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Sat and Sun");
-      const resultDate = new Date(start);
-      expect([0, 6]).toContain(resultDate.getUTCDay());
-      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Tue, Thu & Sat' multi-weekday pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Tue, Thu & Sat");
-      const resultDate = new Date(start);
-      // Should be Tue (2), Thu (4), or Sat (6)
-      expect([2, 4, 6]).toContain(resultDate.getUTCDay());
-      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
-      expect(end).toBeNull();
-    });
-
-    it("falls back to today for invalid input", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("no date here");
-      expect(start).toBe(today.toISOString());
-      expect(end).toBeNull();
-    });
-
-    it("falls back to today for empty string", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("");
-      expect(start).toBe(today.toISOString());
-      expect(end).toBeNull();
-    });
-
-    it("falls back to today for unknown month abbreviation", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("10 Xyz 2026");
-      expect(start).toBe(today.toISOString());
-      expect(end).toBeNull();
+      it.each(["no date here", "", "10 Xyz 2026"])("falls back to the SGT date for %j", (text) => {
+        expect(parseDateRange(text)).toEqual(["2026-12-20T00:00:00.000Z", null]);
+      });
     });
 
     it("parses range with 'to' separator (audit round 2026-05-01)", () => {
@@ -163,13 +97,16 @@ describe("gbtb handler", () => {
       expect(r.end).toBe("2026-06-30T00:00:00.000Z");
     });
 
-    it("returns kind='until' for 'Until DD Mon YYYY' (only end known)", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const r = parseDateRangeDetailed("Until 30 Jun 2026");
-      expect(r.kind).toBe("until");
-      expect(r.start).toBe(today.toISOString());
-      expect(r.end).toBe("2026-06-30T00:00:00.000Z");
+    describe("at the 03:00 SGT scrape on Sunday 20 Dec", () => {
+      freezeClockAt(SUN_0300_SGT);
+
+      it("returns kind='until' for 'Until DD Mon YYYY', starting on the SGT date", () => {
+        expect(parseDateRangeDetailed("Until 30 Jun 2027")).toEqual({
+          start: "2026-12-20T00:00:00.000Z",
+          end: "2027-06-30T00:00:00.000Z",
+          kind: "until",
+        });
+      });
     });
 
     it("returns kind='until' for 'Until Mon, 30 Jun 2026' with weekday prefix", () => {
@@ -307,6 +244,30 @@ describe("gbtb handler", () => {
       expect(result?.start).toBeNull();
       expect(result?.endDate).toBe("2026-02-20");
       expect(result?.end).toBeNull();
+    });
+
+    // #121: a weekly session on the day before the scrape's SGT date is next
+    // week's, at any hour of that SGT day. Before 08:00 SGT the UTC date is
+    // still that day, and the row was written on it, already over.
+    it.each([
+      ["00:00 SGT Sunday", "2026-12-19T16:00:00Z", "2026-12-26"],
+      ["03:00 SGT Sunday", "2026-12-19T19:00:00Z", "2026-12-26"],
+      ["07:59 SGT Sunday", "2026-12-19T23:59:00Z", "2026-12-26"],
+      ["08:00 SGT Sunday", "2026-12-20T00:00:00Z", "2026-12-26"],
+      ["23:59 SGT Saturday", "2026-12-19T15:59:00Z", "2026-12-19"],
+    ])("places 'Every Sat' on the coming Saturday at %s", (_label, now, date) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(now));
+      try {
+        expect(handle("Every Sat 10.00am - 12.00pm Supertree Grove")).toEqual({
+          date,
+          start: "10:00",
+          endDate: date,
+          end: "12:00",
+        });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     // #88: text that names no day is an attraction open every day. It used to

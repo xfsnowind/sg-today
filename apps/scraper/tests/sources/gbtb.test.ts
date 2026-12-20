@@ -813,28 +813,29 @@ describe("scrapeGBTB — a 200 with a non-JSON body is a structure break, not a 
  * row: "Cloud Forest featuring Jurassic World: The Experience", written
  * 2026-12-20 03:01 SGT as 19 Dec 09:00–21:00.
  */
+// The daily scrape runs at 03:00 SGT, when the UTC date is still yesterday.
+const AT_0300_SGT_20_DEC = new Date("2026-12-19T19:00:00Z");
+
+function listOne(info: string): void {
+  mockFetch.mockImplementation(async (url: string) => {
+    if (!url.includes("calendar-of-events/_jcr_content")) {
+      return { ok: true, text: async () => "<html></html>" };
+    }
+    return {
+      ok: true,
+      json: async () =>
+        makeGBTBResponse([
+          {
+            title: "Cloud Forest featuring Jurassic World: The Experience",
+            info,
+            url: "/en/things-to-do/calendar-of-events/jurassic-world.html",
+          },
+        ]),
+    };
+  });
+}
+
 describe("scrapeGBTB — an info text with no readable day", () => {
-  const AT_0300_SGT_20_DEC = new Date("2026-12-19T19:00:00Z");
-
-  function listOne(info: string): void {
-    mockFetch.mockImplementation(async (url: string) => {
-      if (!url.includes("calendar-of-events/_jcr_content")) {
-        return { ok: true, text: async () => "<html></html>" };
-      }
-      return {
-        ok: true,
-        json: async () =>
-          makeGBTBResponse([
-            {
-              title: "Cloud Forest featuring Jurassic World: The Experience",
-              info,
-              url: "/en/things-to-do/calendar-of-events/jurassic-world.html",
-            },
-          ]),
-      };
-    });
-  }
-
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(AT_0300_SGT_20_DEC);
@@ -879,6 +880,34 @@ describe("scrapeGBTB — an info text with no readable day", () => {
       new Date("2026-12-20T00:00:00+08:00").toISOString(),
     );
     expect(row.end_time).toBeNull();
+  });
+});
+
+// #121: on Sunday the Saturday session has ended, so the row is next week's.
+describe("scrapeGBTB — an 'Every <weekday>' info text at the 03:00 SGT scrape", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AT_0300_SGT_20_DEC);
+    mockShouldGenerate.mockReturnValue(false);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("writes yesterday's weekday as next week's session, not one already over", async () => {
+    listOne(
+      '<span class="gbb-event">Every Sat</span> <span class="gbb-hours">10.00am - 12.00pm</span> <span class="gbb-location">Supertree Grove</span>',
+    );
+
+    await scrapeGBTB();
+
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(new Date(row.start_time).toISOString()).toBe(
+      new Date("2026-12-26T10:00:00+08:00").toISOString(),
+    );
+    expect(new Date(row.end_time!).toISOString()).toBe(
+      new Date("2026-12-26T12:00:00+08:00").toISOString(),
+    );
   });
 });
 
