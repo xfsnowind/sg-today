@@ -89,9 +89,12 @@ async function getCellLastModified(): Promise<{
     // (1000) and a single read dropped cells' newest rows (#105).
     const windowStart = startOfSgtDay(now);
     const windowEnd = new Date(windowStart.getTime() + BUCKET_WINDOW_DAYS * DAY_MS);
-    const [{ rows, truncated }, { data: newestRow }] = await Promise.all([
+    // Any read error throws to the catch below. A failed page returns data null,
+    // which would otherwise pass as a short last page and leave a partial walk
+    // that looks complete.
+    const [{ rows, truncated }, { data: newestRow, error: newestError }] = await Promise.all([
       fetchAllRows<CellRow>(async (from, to) => {
-        const { data, count } = await supabase
+        const { data, count, error } = await supabase
           .from("events")
           .select("category, start_time, updated_at", { count: "exact" })
           .eq("status", "active")
@@ -99,6 +102,7 @@ async function getCellLastModified(): Promise<{
           .lt("start_time", windowEnd.toISOString())
           .order("id")
           .range(from, to);
+        if (error) throw error;
         return { rows: (data ?? []) as CellRow[], count: count ?? null };
       }),
       // The global newest may be outside the window (an exhibition that opened
@@ -110,6 +114,7 @@ async function getCellLastModified(): Promise<{
         .order("updated_at", { ascending: false, nullsFirst: false })
         .limit(1),
     ]);
+    if (newestError) throw newestError;
     if (truncated) console.warn("[sitemap] hit the page-walk safety cap; lastmod may be partial");
     const top = (newestRow?.[0] as CellRow | undefined)?.updated_at;
     if (top) newest = Date.parse(top) || 0;
@@ -128,8 +133,10 @@ async function getCellLastModified(): Promise<{
       const prevCell = byCell.get(cellKey)?.getTime() ?? 0;
       if (t > prevCell) byCell.set(cellKey, new Date(t));
     }
-  } catch {
-    // Fall back to request time if Supabase is unreachable
+  } catch (err) {
+    // Every read throws before byDate, byCell or newest is written, so all
+    // entries fall back to request time and no partial walk is used.
+    console.error("[sitemap] lastmod read failed; using request time", err);
   }
   return {
     global: newest > 0 ? new Date(newest) : global,

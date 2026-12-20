@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
 
 /**
  * #105: the sitemap read active events once with `.limit(5000)`, but PostgREST
@@ -44,6 +44,11 @@ const ROWS: Row[] = [
   },
 ];
 
+// Set by a test to make one query fail the way supabase-js does: data null,
+// error set. `pageFrom` fails the paged read at that offset; `oneRow` fails the
+// global-newest query.
+const fail = vi.hoisted(() => ({ pageFrom: null as number | null, oneRow: false }));
+
 vi.mock("@/lib/supabase-server", () => {
   function query() {
     const filters: Array<(r: Row) => boolean> = [];
@@ -75,8 +80,14 @@ vi.mock("@/lib/supabase-server", () => {
       order: (col: keyof Row, opts?: { ascending?: boolean }) => (
         sorts.push({ col, asc: opts?.ascending !== false }), chain
       ),
-      limit: (n: number) => run(0, n - 1),
-      range: (from: number, to: number) => run(from, to),
+      limit: (n: number) =>
+        fail.oneRow
+          ? Promise.resolve({ data: null, count: null, error: { message: "boom" } })
+          : run(0, n - 1),
+      range: (from: number, to: number) =>
+        from === fail.pageFrom
+          ? Promise.resolve({ data: null, count: null, error: { message: "boom" } })
+          : run(from, to),
     };
     return chain;
   }
@@ -85,12 +96,18 @@ vi.mock("@/lib/supabase-server", () => {
 
 import sitemap from "@/app/sitemap";
 
+const REQUEST_TIME_ISO = "2026-12-16T04:00:00.000Z";
+
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-16T04:00:00.000Z")); // Wed 12:00 SGT
+  vi.setSystemTime(new Date(REQUEST_TIME_ISO)); // Wed 12:00 SGT
 });
 afterAll(() => {
   vi.useRealTimers();
+});
+afterEach(() => {
+  fail.pageFrom = null;
+  fail.oneRow = false;
 });
 
 function lastmod(entries: Awaited<ReturnType<typeof sitemap>>, url: string): string {
@@ -115,5 +132,26 @@ describe("sitemap lastmod reads past the 1,000-row clamp (#105)", () => {
     const entries = await sitemap();
     expect(lastmod(entries, "https://sgtoday.sg")).toBe(NEWEST);
     expect(lastmod(entries, "https://sgtoday.sg/events/weekend/tech")).toBe(NEWEST);
+  });
+});
+
+// A failed page must not pass as a short last page: that returned the rows read
+// so far as complete, and the cells they missed took the global lastmod (#105's
+// symptom). Every entry falls back to request time instead, as when Supabase is
+// unreachable.
+describe("sitemap lastmod when a read fails", () => {
+  it("drops a partial page walk when page 2 errors", async () => {
+    fail.pageFrom = DB_MAX_ROWS;
+    const entries = await sitemap();
+    expect(lastmod(entries, "https://sgtoday.sg/events/today/music")).toBe(REQUEST_TIME_ISO);
+    expect(lastmod(entries, "https://sgtoday.sg/events/next-week/tech")).toBe(REQUEST_TIME_ISO);
+    expect(lastmod(entries, "https://sgtoday.sg")).toBe(REQUEST_TIME_ISO);
+  });
+
+  it("falls back the same way when the global-newest query errors", async () => {
+    fail.oneRow = true;
+    const entries = await sitemap();
+    expect(lastmod(entries, "https://sgtoday.sg/events/today/music")).toBe(REQUEST_TIME_ISO);
+    expect(lastmod(entries, "https://sgtoday.sg")).toBe(REQUEST_TIME_ISO);
   });
 });
