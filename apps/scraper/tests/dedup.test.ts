@@ -1184,6 +1184,45 @@ describe("dedup", () => {
       expect(table.statuses()).toEqual({ eb: "active", lu: "duplicate" });
     });
 
+    it("still writes the later hide batches when a middle one fails, and skips the revives", async () => {
+      // 250 newly found pairs plus a keeper change (eb hidden, lu revived),
+      // dated a day later so eb is the last hide: 251 hides in batches of
+      // 100, 100, 51. One timeout on batch 2 must not leave batch 3's pairs
+      // on the site twice until tomorrow.
+      const rows = [];
+      for (let i = 0; i < 250; i++) {
+        rows.push(
+          makeEvent({ id: `s-${i}`, title: `Event ${i}`, source: "sistic" }),
+          makeEvent({ id: `e-${i}`, title: `Event ${i}`, source: "eventbrite" }),
+        );
+      }
+      const nextDay = "2026-04-21T10:00:00.000Z";
+      rows.push(
+        makeEvent({
+          id: "eb",
+          title: "AI Builders Meetup",
+          source: "eventbrite",
+          start_time: nextDay,
+        }),
+        makeEvent({
+          id: "lu",
+          title: "AI Builders Meetup",
+          source: "luma",
+          start_time: nextDay,
+          status: "duplicate",
+        }),
+      );
+      const table = eventsTable(rows, { failWrite: 2 });
+
+      await expect(dedup()).rejects.toThrow(/statement timeout/);
+
+      expect(table.writes.map((w) => [w.status, w.ids.length])).toEqual([
+        ["duplicate", 100],
+        ["duplicate", 51],
+      ]);
+      expect(table.statuses()).toMatchObject({ eb: "duplicate", lu: "duplicate" });
+    });
+
     it("writes nothing when the table is already deduplicated", async () => {
       // Every status write fires the `events_updated_at` trigger, and
       // same-source keeper selection reads `updated_at`. An unchanged pair
