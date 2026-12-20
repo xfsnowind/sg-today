@@ -907,6 +907,9 @@ function RunsPageContent() {
   );
   const [triggerError, setTriggerError] = useState<string | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+  // A failed read is not an empty history: without this, a 401 or 500 body has
+  // no `runs`, becomes [], and renders "No runs found.".
+  const [loadError, setLoadError] = useState<string | null>(null);
   // Paging is SERVER-side and the page unit is a DAY, not a row. Two reasons it
   // can't follow either existing admin pattern:
   //   - `scraper_runs` holds thousands of rows, each with an `extraction_report`
@@ -956,7 +959,12 @@ function RunsPageContent() {
         // route then has to interpret, rather than an absent bound.
         if (range.from) q.set("from", range.from);
         if (range.to) q.set("to", range.to);
-        const d = (await adminFetch(`/admin/api/runs?${q}`).then((r) => r.json())) as {
+        const res = await adminFetch(`/admin/api/runs?${q}`);
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(body?.error ? `HTTP ${res.status}: ${body.error}` : `HTTP ${res.status}`);
+        }
+        const d = (await res.json()) as {
           runs: ScraperRun[];
           totalDays?: number;
           scanTruncated?: boolean;
@@ -964,7 +972,13 @@ function RunsPageContent() {
         setRuns(d.runs ?? []);
         setTotalDays(d.totalDays ?? 0);
         setScanTruncated(d.scanTruncated ?? false);
+        setLoadError(null);
         setLastRefreshed(new Date());
+      } catch (e) {
+        setRuns([]);
+        setTotalDays(0);
+        setScanTruncated(false);
+        setLoadError(e instanceof Error ? e.message : String(e));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -1119,7 +1133,14 @@ function RunsPageContent() {
       <Pager {...pagerProps} className="mb-4" />
 
       {/* Session list grouped by date */}
-      {byDate.length === 0 ? (
+      {loadError ? (
+        <p
+          role="alert"
+          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+        >
+          Couldn&apos;t load runs: {loadError}
+        </p>
+      ) : byDate.length === 0 ? (
         <p className="text-[var(--color-text-muted)] text-sm">No runs found.</p>
       ) : (
         <div className="flex flex-col gap-6">
