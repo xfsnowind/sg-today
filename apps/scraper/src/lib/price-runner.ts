@@ -11,6 +11,7 @@
 import { supabase } from "./supabase.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import { runExtractSandboxed, safeRegexTest } from "./rule-safety.js";
+import { hashSuffix } from "./rule-engine.js";
 
 export interface PricePattern {
   id: string;
@@ -90,10 +91,36 @@ export async function savePricePattern(
   options: { is_active?: boolean } = {},
 ): Promise<void> {
   const isActive = options.is_active ?? true;
+
+  // A format's identity is its regex (see saveRule), but price_patterns only
+  // enforces UNIQUE (source, pattern_name), so the name the row is written
+  // under decides which row the upsert lands on. Reuse the stored name when
+  // this regex is already saved, so a renamed re-learn updates that row instead
+  // of adding a synonym. Disambiguate when the model's name belongs to a
+  // different regex, so the stored rule is not overwritten. Issue #84.
+  const { data: stored, error: readError } = await supabase
+    .from("price_patterns")
+    .select("pattern_name, regex_pattern")
+    .eq("source", source)
+    .order("created_at", { ascending: true });
+  if (readError) {
+    console.error(
+      `[price-runner] savePricePattern could not read ${source}'s stored patterns:`,
+      readError.message,
+    );
+    throw new Error(`savePricePattern failed: ${readError.message}`);
+  }
+  const rows = (stored ?? []) as Pick<PricePattern, "pattern_name" | "regex_pattern">[];
+  const sameRegex = rows.find((r) => r.regex_pattern === rule.regex_pattern);
+  const nameTaken = rows.some((r) => r.pattern_name === rule.pattern_name);
+  const patternName =
+    sameRegex?.pattern_name ??
+    (nameTaken ? `${rule.pattern_name}_${hashSuffix(rule.regex_pattern)}` : rule.pattern_name);
+
   const { error } = await supabase.from("price_patterns").upsert(
     {
       source,
-      pattern_name: rule.pattern_name,
+      pattern_name: patternName,
       regex_pattern: rule.regex_pattern,
       extract_logic: rule.extract_function,
       example_input: rule.examples[0] ?? null,
@@ -105,7 +132,7 @@ export async function savePricePattern(
   );
   if (error) {
     console.error(
-      `[price-runner] savePricePattern failed for ${source}/${rule.pattern_name}:`,
+      `[price-runner] savePricePattern failed for ${source}/${patternName}:`,
       error.message,
       error.details,
       error.hint,
