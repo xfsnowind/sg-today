@@ -39,6 +39,7 @@ interface ExtractionReport {
   // set after session-level AI audit
   ai_resolved?: number;
   ai_failed?: number;
+  ai_unavailable?: number;
   ai_audited_at?: string;
 }
 
@@ -48,7 +49,8 @@ interface AuditRow {
   source_url: string | null;
   raw_date_text: string | null;
   issue: string;
-  ai_result: "resolved" | "failed" | "no_api_key";
+  ai_result: "resolved" | "failed" | "unavailable";
+  unavailable_reason?: string;
   extracted_start: string | null;
   confidence: number | null;
 }
@@ -62,6 +64,7 @@ interface SessionAuditResult {
   ai_resolved: number;
   ai_failed: number;
   still_failed: number;
+  ai_unavailable: number;
   skipped: number;
   by_source: {
     source: string;
@@ -585,6 +588,10 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
     (s, r) => s + (r.extraction_report?.ai_failed ?? 0),
     0,
   );
+  const storedAiUnavailable = session.runs.reduce(
+    (s, r) => s + (r.extraction_report?.ai_unavailable ?? 0),
+    0,
+  );
   const displayAudit =
     auditResult ??
     (alreadyAudited
@@ -595,6 +602,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           needs_review: session.totalNeeds,
           ai_resolved: storedAiResolved,
           ai_failed: storedAiFailed,
+          ai_unavailable: storedAiUnavailable,
           by_source: undefined as SessionAuditResult["by_source"] | undefined,
           audit_rows: undefined as SessionAuditResult["audit_rows"] | undefined,
         }
@@ -746,6 +754,15 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                   value: displayAudit.ai_failed,
                   color: "text-red-600",
                 },
+                ...(displayAudit.ai_unavailable
+                  ? [
+                      {
+                        label: "AI unavailable (no answer, not counted)",
+                        value: displayAudit.ai_unavailable,
+                        color: "text-gray-600",
+                      },
+                    ]
+                  : []),
               ].map(({ label, value, color }) => (
                 <tr key={label} className="border-b border-[var(--color-border)] last:border-0">
                   <td className="px-4 py-2 text-[var(--color-text-secondary)]">{label}</td>
@@ -844,7 +861,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                             ? `✓ ${row.extracted_start ?? ""}`
                             : row.ai_result === "failed"
                               ? "failed"
-                              : "no key"}
+                              : `unavailable (${row.unavailable_reason})`}
                         </span>
                       </td>
                       <td className="px-4 py-1.5 text-right text-[var(--color-text-muted)]">

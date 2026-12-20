@@ -11,6 +11,44 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   } as unknown as typeof ResizeObserver;
 }
 
+// jsdom doesn't ship Worker either. lib/rule-sandbox.ts runs admin rule bodies
+// in one, so this stand-in runs the worker script in-process and unit tests get
+// real results. It isolates nothing: e2e/test15-admin-rule-sandbox.spec.ts
+// covers isolation in a real browser.
+if (typeof globalThis.Worker === "undefined") {
+  type OnMessage = ((event: { data: unknown }) => void) | null;
+  globalThis.Worker = class {
+    onmessage: OnMessage = null;
+    onerror = null;
+    #live = true;
+    #inside: { onmessage: OnMessage; postMessage: (data: unknown) => void };
+
+    constructor(url: string | URL) {
+      const href = String(url);
+      this.#inside = {
+        onmessage: null,
+        postMessage: (data) => this.#deliver(() => this.onmessage, data),
+      };
+      new Function("self", decodeURIComponent(href.slice(href.indexOf(",") + 1)))(this.#inside);
+    }
+
+    #deliver(target: () => OnMessage, data: unknown) {
+      const copy = structuredClone(data);
+      setTimeout(() => {
+        if (this.#live) target()?.({ data: copy });
+      });
+    }
+
+    postMessage(data: unknown) {
+      this.#deliver(() => this.#inside.onmessage, data);
+    }
+
+    terminate() {
+      this.#live = false;
+    }
+  } as unknown as typeof Worker;
+}
+
 // Node 25 ships a built-in `globalThis.localStorage` stub that has no
 // `.clear` / `.setItem` methods unless you pass `--localstorage-file`.
 // That stub also wins against jsdom's window.localStorage assignment,
