@@ -245,6 +245,6 @@ function isPatternNameCollision(message: string | undefined): boolean {
  * hit the same `pattern_name` again). 10 hex chars keeps the label readable
  * while making that practically unreachable.
  */
-function hashSuffix(input: string): string {
+export function hashSuffix(input: string): string {
   return createHash("sha256").update(input).digest("hex").slice(0, 10);
 }
