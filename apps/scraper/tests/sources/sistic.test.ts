@@ -2686,6 +2686,43 @@ describe("generateSisticOccurrences", () => {
     expect(pending.at(-1)?.date).toBe("2027-02-14");
   });
 
+  // #123: the grouped dates took the first year in event_date, the run's END
+  // year here, so the May sessions landed after the run ended.
+  it("gives each GROUPED session the year that puts it inside a cross-year run", async () => {
+    const inserts: EventInsert[] = [
+      makeInsert({
+        source_id: "cross-year-grouped",
+        start_time: "2026-05-14T16:00:00.000Z",
+        end_time: "2027-02-26T16:00:00.000Z",
+        raw_date_text: "Fri, 15 May - Sat, 27 Feb 2027",
+      }),
+    ];
+    mockFetch.mockImplementation(async (url: string) =>
+      String(url).includes("/api/event-detail") && String(url).includes("cross-year-grouped")
+        ? {
+            ok: true,
+            json: async () =>
+              makeDetailResponse({
+                eventDateNotes:
+                  "<p>Fri, 15 May &amp; 16 May : 8PM</p><p>Fri, 26 Feb &amp; 27 Feb : 8PM</p>",
+              }),
+          }
+        : { ok: false, status: 404 },
+    );
+
+    await generateSisticOccurrences(inserts, new Map([["cross-year-grouped", 0]]));
+
+    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as {
+      date: string;
+    }[];
+    expect(pending.map((o) => o.date)).toEqual([
+      "2026-05-15",
+      "2026-05-16",
+      "2027-02-26",
+      "2027-02-27",
+    ]);
+  });
+
   it("does NOT set is_recurring when classifier matches but notes are empty", async () => {
     // Long date span (>14 days) triggers shouldGenerateOccurrences, but with
     // no notes we can't materialise occurrences. is_recurring must remain

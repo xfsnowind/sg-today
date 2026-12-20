@@ -495,19 +495,22 @@ function eventDateDays(eventDate: string): number[] {
  * When `event_date` names a run of two or more days, the date takes the year
  * that puts it inside the run: in "Fri, 15 May - Sat, 27 Feb 2027", 15 May
  * is 2026 and 26 Feb is 2027. A date that no year puts inside the run keeps
- * the earliest year `event_date` names.
+ * the earliest year `event_date` names. A year is a word 20xx, so "2000hrs"
+ * and a postcode are not years.
  *
  * Otherwise the year comes from one day: the one `event_date` names, 1 Jan
  * of the earliest year it names, or today. The date takes that day's year,
  * or the year after when that would put it more than six months before the
  * day: "2 Jan" seen on 20 Dec is the coming January.
  */
-function groupedSessionYear(
+export function groupedSessionYear(
   eventDate: string | undefined,
   todayYmd: string,
 ): (month: number, day: number) => number {
   const days = eventDate ? eventDateDays(eventDate) : [];
-  const years = eventDate ? [...eventDate.matchAll(/\d{4}/g)].map((m) => parseInt(m[0], 10)) : [];
+  const years = eventDate
+    ? [...eventDate.matchAll(/\b20\d{2}\b/g)].map((m) => parseInt(m[0], 10))
+    : [];
   if (days.length > 0 && days[days.length - 1] > days[0]) {
     const startMs = days[0];
     const endMs = days[days.length - 1];
