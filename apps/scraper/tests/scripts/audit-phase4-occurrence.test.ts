@@ -84,6 +84,26 @@ beforeAll(async () => {
           stored_occurrences: [session],
           occurrence_issue: "occurrence_unverifiable",
         }),
+        // Phase 2 judged these occurrence_empty, but the merged row disagrees
+        // (stored sessions, or not recurring). A Phase 2 empty verdict is a
+        // critical gap, and the retry must not launder it into permanent.
+        row({
+          event_id: "meetup-empty-disagree",
+          title: "Meetup Empty Disagree",
+          source: "meetup",
+          source_url: "https://www.meetup.com/x/events/3/",
+          stored_occurrences: [session],
+          occurrence_issue: "occurrence_empty",
+        }),
+        row({
+          event_id: "fb-empty-disagree",
+          title: "Facebook Empty Disagree",
+          source: "onepa",
+          source_url: "https://www.facebook.com/events/456/",
+          is_recurring: false,
+          stored_occurrences: [],
+          occurrence_issue: "occurrence_empty",
+        }),
       ],
       unchecked: [],
     }),
@@ -112,6 +132,14 @@ describe("audit Phase 4 occurrence retry", () => {
     expect(outcome("fb-unverifiable").occurrence_issue).toBe("permanently_unverifiable");
   });
 
+  it("keeps a Phase 2 occurrence_empty verdict critical when the merged row disagrees", () => {
+    expect(outcome("meetup-empty-disagree").occurrence_issue).toBe("occurrence_empty");
+    expect(outcome("fb-empty-disagree").occurrence_issue).toBe("occurrence_empty");
+    const critical = report.split("### Critical: occurrence_empty events")[1].split("\n\n")[2];
+    expect(critical).toContain("Meetup Empty Disagree");
+    expect(critical).toContain("Facebook Empty Disagree");
+  });
+
   it("counts permanently unverifiable occurrences in the report's occurrence table", () => {
     const table = report.split("## Occurrence Accuracy")[1].split("\n\n")[2].split("\n");
     const cells = (line: string) =>
@@ -124,7 +152,8 @@ describe("audit Phase 4 occurrence retry", () => {
     expect(col("Permanently Unverifiable")).toBeGreaterThan(-1);
 
     const bySource = (src: string) => cells(table.find((l) => cells(l)[0] === src)!);
-    expect(bySource("meetup")[col("Empty")]).toBe("1");
+    expect(bySource("meetup")[col("Empty")]).toBe("2");
+    expect(bySource("onepa")[col("Empty")]).toBe("1");
     expect(bySource("meetup")[col("Permanently Unverifiable")]).toBe("1");
     expect(bySource("onepa")[col("Permanently Unverifiable")]).toBe("1");
     expect(bySource("TOTAL")[col("Permanently Unverifiable")]).toBe("2");

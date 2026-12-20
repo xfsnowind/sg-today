@@ -834,16 +834,23 @@ function classify(candidate: RetryCandidate, db: MergedRow, probe: SourceProbeRe
     }
   }
 
-  // occurrence_empty for recurring → keep critical (do not upgrade)
-  if (reasons.some((r) => r.startsWith("occ:"))) {
-    if (db.is_recurring && (db.stored_occurrences?.length ?? 0) === 0) {
-      out.retry_outcome.occurrence_issue = "occurrence_empty";
-    } else {
-      out.retry_outcome.occurrence_issue = "permanently_unverifiable";
-    }
-  }
+  const occ = occurrenceRetryOutcome(reasons, db);
+  if (occ) out.retry_outcome.occurrence_issue = occ;
 
   return out;
+}
+
+// A Phase 2 occurrence_empty verdict stays critical even when the merged row
+// disagrees; only an unverifiable occurrence is re-sorted here.
+function occurrenceRetryOutcome(
+  reasons: string[],
+  db: MergedRow,
+): "occurrence_empty" | "permanently_unverifiable" | null {
+  if (reasons.includes("occ:occurrence_empty")) return "occurrence_empty";
+  if (!reasons.some((r) => r.startsWith("occ:"))) return null;
+  return db.is_recurring && (db.stored_occurrences?.length ?? 0) === 0
+    ? "occurrence_empty"
+    : "permanently_unverifiable";
 }
 
 // ---------------------------------------------------------------------------
@@ -920,12 +927,8 @@ async function main(): Promise<void> {
       if (reasons.some((r) => r.startsWith("px:"))) {
         out.retry_outcome.price_issue = "permanently_unverifiable";
       }
-      if (reasons.some((r) => r.startsWith("occ:"))) {
-        out.retry_outcome.occurrence_issue =
-          db.is_recurring && (db.stored_occurrences?.length ?? 0) === 0
-            ? "occurrence_empty"
-            : "permanently_unverifiable";
-      }
+      const occ = occurrenceRetryOutcome(reasons, db);
+      if (occ) out.retry_outcome.occurrence_issue = occ;
       results.push(out);
       continue;
     }
