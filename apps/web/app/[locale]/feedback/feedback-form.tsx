@@ -29,16 +29,17 @@ export function FeedbackForm() {
   function addFiles(incoming: FileList | null) {
     if (!incoming) return;
     const toAdd: AttachedFile[] = [];
+    let tooLargeMsg = "";
     for (const file of Array.from(incoming)) {
       if (file.size > MAX_FILE_MB * 1024 * 1024) {
-        setErrorMsg(tForm("fileTooLarge", { name: file.name, maxMb: MAX_FILE_MB }));
+        tooLargeMsg = tForm("fileTooLarge", { name: file.name, maxMb: MAX_FILE_MB });
         continue;
       }
       const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
       toAdd.push({ file, preview });
     }
     setFiles((prev) => [...prev, ...toAdd]);
-    setErrorMsg("");
+    setErrorMsg(tooLargeMsg);
   }
 
   function removeFile(idx: number) {
