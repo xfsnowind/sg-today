@@ -767,10 +767,10 @@ export async function scrapeEventbrite(): Promise<{
     }
   }
 
-  const { created, updated } = await upsertEvents(allEvents);
-
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  await persistPendingOccurrences("eventbrite", allEvents);
+  const { created, updated } = await upsertEvents(allEvents, {
+    afterWrite: (written) => persistPendingOccurrences("eventbrite", written),
+  });
 
   return { found: allEvents.length, created, updated };
 }

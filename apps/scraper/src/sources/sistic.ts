@@ -237,12 +237,14 @@ export function parseOnSaleDate(raw: string | null | undefined): string | null {
  * Project a SISTIC detail payload onto our ticket-state columns (#60).
  *
  * 🚨 Returns ALL THREE fields, always — never a partial object. postgrest-js
- * computes `columns=` as the union of every key in the batch
+ * computes `columns=` as the union of every key in the request
  * (PostgrestQueryBuilder.ts:1080), and upsert.ts passes no `defaultToNull`, so
- * `Prefer: missing=default` is NOT sent. A row missing a key the batch union
- * contains gets NULL from json_to_recordset — and `is_sold_out` is `not null`
- * (initial_schema.sql:28), so the request is rejected and the ENTIRE batch is
- * lost. That is the 2026-08-11 failure mode, not a smaller version of it.
+ * `Prefer: missing=default` is NOT sent. When the whole batch was one request,
+ * a row missing a key the union contained got NULL from json_to_recordset — and
+ * `is_sold_out` is `not null` (initial_schema.sql:28), so the request was
+ * rejected and the ENTIRE batch lost: the 2026-08-11 failure mode. upsertEvents
+ * now sends one request per key set (#186), so a partial object would split the
+ * batch rather than sink it; returning all three keeps it in one request.
  *
  * `prior` carries the stored row, so an absent observation preserves what we
  * already knew instead of asserting false. Same no-clobber shape as
@@ -1258,11 +1260,11 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     applyDateAutoFix(event, "sistic"),
   );
 
-  const { created, updated } = await upsertEvents(validInserts);
-
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  await persistPendingOccurrences("sistic", validInserts);
+  const { created, updated } = await upsertEvents(validInserts, {
+    afterWrite: (written) => persistPendingOccurrences("sistic", written),
+  });
 
   return { found: validInserts.length, created, updated };
 }

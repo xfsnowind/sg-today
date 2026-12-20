@@ -1605,9 +1605,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   DEFAULT: an offset-bearing string stays `isValid` and lands 8
   hours off. A shape it does not recognise raises a structure
   warning; an absent field is the normal non-ticketed case and stays
-  quiet. `mapDetailToTicketFields` always returns all three columns —
-  a partial object poisons the batch `columns=` union and
-  `is_sold_out not null` then rejects the WHOLE batch.
+  quiet. `mapDetailToTicketFields` always returns all three columns.
+  While the batch was one upsert request, a partial object poisoned its
+  `columns=` union and `is_sold_out not null` rejected the WHOLE
+  batch; since #186 `upsertEvents` sends one request per key set, so a
+  partial object would only split the batch.
 - ⚠️ **The incremental gate (`loadKnownOnSaleIds`) saves zero
   requests on this source today.** The listing API returns date
   RANGES with no clock time (`"Mon, 01 Sep - Mon, 28 Sep 2026"`), so

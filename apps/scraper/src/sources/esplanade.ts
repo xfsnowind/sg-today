@@ -414,10 +414,10 @@ export async function scrapeEsplanade(): Promise<{
     }
   }
 
-  const { created, updated } = await upsertEvents(unique);
-
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  await persistPendingOccurrences("esplanade", unique);
+  const { created, updated } = await upsertEvents(unique, {
+    afterWrite: (written) => persistPendingOccurrences("esplanade", written),
+  });
 
   return { found: unique.length, created, updated };
 }

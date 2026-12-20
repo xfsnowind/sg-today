@@ -315,10 +315,10 @@ export async function scrapeHeritageFest(
   console.log(`[heritage-fest] Found ${all.length} programmes across ${lastPage} page(s)`);
   if (all.length === 0) return { found: 0, created: 0, updated: 0 };
 
-  const { created, updated } = await upsertEvents(all);
-
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  await persistPendingOccurrences("heritage-fest", all);
+  const { created, updated } = await upsertEvents(all, {
+    afterWrite: (written) => persistPendingOccurrences("heritage-fest", written),
+  });
 
   return { found: all.length, created, updated };
 }

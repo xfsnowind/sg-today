@@ -8,11 +8,15 @@
  * input syntax for type json"), and the run history made it look like an empty
  * listing instead of a lost batch. Kept in its own leaf module so `runner.ts`
  * does not import the whole upsert dependency graph.
+ *
+ * `written` counts the rows that did land: the batch goes out one request per
+ * key set (#186), so a failed group can follow groups that committed.
  */
 export class UpsertEventsError extends Error {
   constructor(
     message: string,
     readonly eventsFound: number,
+    readonly written: { created: number; updated: number } = { created: 0, updated: 0 },
   ) {
     super(message);
     this.name = "UpsertEventsError";

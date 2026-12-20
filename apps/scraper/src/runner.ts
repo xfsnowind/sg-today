@@ -78,7 +78,11 @@ export async function runScraper(source: string, fn: ScraperFn): Promise<Scraper
           // batch, not an empty listing — keep the fetched count on the row
           // (meetup 2026-11-05/06: 93 fetched, row read 0). Other failures
           // carry no count and leave the column at its default.
-          ...(error instanceof UpsertEventsError ? { events_found: error.eventsFound } : {}),
+          ...(error instanceof UpsertEventsError && {
+            events_found: error.eventsFound,
+            events_created: error.written.created,
+            events_updated: error.written.updated,
+          }),
         })
         .eq("id", run.id);
     }
