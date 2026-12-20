@@ -351,7 +351,11 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 **Key files.**
 - `lib/price-runner.ts` — `loadPricePatterns` (cached) +
   `tryPricePatterns` + `savePricePattern` for the sticky-learning
-  loop.
+  loop. A learned price rule whose `extract_logic` throws goes through
+  the date rules' `recordRuleFailure` with `kind: "price"` (#130), so it
+  reaches the digest's `⛔ Needs action` tier naming the rule and
+  `/admin/price-patterns`. It used to be a bare `catch { return null }`,
+  identical to "no rule matched".
 - `lib/price-prose.ts` — `extractPriceProse` lifts $/SGD/free
   snippet from event description.
 - `lib/price-auto-fix.ts` — `processPriceAutoFix` calls DeepSeek
@@ -1394,7 +1398,7 @@ Resend HTTPS POST.
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
-  empties, and (since 2026-12-20, #91) learned date rules that threw. Since 2026-12-08 every warning line also carries its
+  empties, and (since 2026-12-20, #91 and #130) learned date and price rules that threw. Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
   running` (since 2026-12-16 a signal back after a clear run says

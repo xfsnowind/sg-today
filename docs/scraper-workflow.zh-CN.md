@@ -323,6 +323,10 @@ DeepSeek；调用方决定要不要升级。
 **关键文件。**
 - `lib/price-runner.ts` —— `loadPricePatterns`（带缓存）+
   `tryPricePatterns` + `savePricePattern`，sticky-learning 闭环。
+  已学价格规则的 `extract_logic` 抛错时，走日期规则同一个
+  `recordRuleFailure`，记为 `kind: "price"`（#130），进入 digest 的
+  `⛔ Needs action` 档，写出规则名和 `/admin/price-patterns`。以前是裸
+  `catch { return null }`，和「没有规则匹配」无法区分。
 - `lib/price-prose.ts` —— `extractPriceProse` 从事件描述里抽 $/SGD/free
   片段。
 - `lib/price-auto-fix.ts` —— `processPriceAutoFix` 通过
@@ -1239,7 +1243,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
-  起，#91）执行抛错的已学日期规则。自 2026-12-08
+  起，#91 和 #130）执行抛错的已学日期规则和价格规则。自 2026-12-08
   起，每条告警还带上它的历史（`lib/health-history.ts`，存在
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
   `N days running`（自 2026-12-16 起，中间隔过正常运行又回来的信号写

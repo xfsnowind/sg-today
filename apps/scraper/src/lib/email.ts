@@ -171,10 +171,11 @@ export interface ScrapeDigest {
      */
     warningHistory?: WarningHistory;
     /**
-     * Learned date rules (`date_format_rules`) whose `extract_logic` threw this
-     * run, one per rule. A rule that throws parses nothing, so its texts fall
-     * back to the other parsers, or to a paid DeepSeek call where those fail. Counted since
-     * 2026-08-10 but read by nothing until #91, so the digest never said so.
+     * Learned rules whose `extract_logic` threw this run, one per rule: date
+     * rules (`date_format_rules`) and, since #130, price rules
+     * (`price_patterns`). A rule that throws parses nothing, so its texts fall
+     * back to the other parsers, or to a paid DeepSeek call. Date throws were
+     * counted since 2026-08-10 but read by nothing until #91.
      * `history`: days running and new since the last run (`health-history.ts`).
      */
     ruleFailures?: Array<RuleFailure & { history?: SignalHistory }>;
@@ -827,6 +828,37 @@ function groupBySource<T extends { source: string }>(items: T[]): Map<string, T[
   return bySource;
 }
 
+/** Per kind of learned rule: its table, where it is fixed, and what a throw costs. */
+const RULE_KINDS: Record<
+  RuleFailure["kind"],
+  { table: string; admin: string; fallback: string; lost: string }
+> = {
+  date: {
+    table: "date_format_rules",
+    admin: "/admin/rules",
+    fallback: "those dates fell back to the other parsers, or to DeepSeek where those fail",
+    lost: "each throw parsed nothing",
+  },
+  price: {
+    table: "price_patterns",
+    admin: "/admin/price-patterns",
+    fallback: "those prices fell back to DeepSeek, or stayed empty",
+    lost: "each throw extracted no price",
+  },
+};
+
+/** Each kind present, with its failures grouped by source: one digest line per source and kind. */
+function ruleFailuresByKind<T extends RuleFailure>(
+  items: T[],
+): Array<[RuleFailure["kind"], Map<string, T[]>]> {
+  const out: Array<[RuleFailure["kind"], Map<string, T[]>]> = [];
+  for (const kind of Object.keys(RULE_KINDS) as RuleFailure["kind"][]) {
+    const bySource = groupBySource(items.filter((r) => r.kind === kind));
+    if (bySource.size > 0) out.push([kind, bySource]);
+  }
+  return out;
+}
+
 /**
  * The duration of one line standing for several signals: the oldest one's age,
  * plus how many are new. With only new ones, a fresh one's own history, so one
@@ -962,24 +994,25 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   }
   // One line per source: on 2026-08-10 all 244 rules threw, and a line per
   // rule would bury the tier. The rules and their errors are in the details.
-  for (const [source, rules] of groupBySource(ruleFailures)) {
-    const what =
-      rules.length === 1
-        ? `the learned date rule "${rules[0].patternName}" threw an error instead of parsing ` +
-          `(${rules[0].error})${times(rules[0].count)}`
-        : `${rules.length} learned date rules threw an error instead of parsing ` +
-          `(×${rules.reduce((n, r) => n + r.count, 0)} in all)`;
-    const { clause, days } =
-      rules.length === 1
-        ? { clause: durationClause(rules[0].history), days: streakOf(rules[0].history) }
-        : groupDuration(rules.map((r) => r.history));
-    act.push({
-      line:
-        `${source}: ${what}, so those dates fell back to the other parsers, or to DeepSeek ` +
-        `where those fail.${clause}`,
-      fix: `Fix or deactivate ${rules.length === 1 ? "it" : "them"} in /admin/rules.`,
-      days,
-    });
+  for (const [kind, bySource] of ruleFailuresByKind(ruleFailures)) {
+    const { admin, fallback } = RULE_KINDS[kind];
+    for (const [source, rules] of bySource) {
+      const what =
+        rules.length === 1
+          ? `the learned ${kind} rule "${rules[0].patternName}" threw an error instead of parsing ` +
+            `(${rules[0].error})${times(rules[0].count)}`
+          : `${rules.length} learned ${kind} rules threw an error instead of parsing ` +
+            `(×${rules.reduce((n, r) => n + r.count, 0)} in all)`;
+      const { clause, days } =
+        rules.length === 1
+          ? { clause: durationClause(rules[0].history), days: streakOf(rules[0].history) }
+          : groupDuration(rules.map((r) => r.history));
+      act.push({
+        line: `${source}: ${what}, so ${fallback}.${clause}`,
+        fix: `Fix or deactivate ${rules.length === 1 ? "it" : "them"} in ${admin}.`,
+        days,
+      });
+    }
   }
 
   if (occurrenceFallbackHits > 0) {
@@ -1211,9 +1244,10 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       for (const f of notFound) details.push(render(f));
     }
   }
-  if (ruleFailures.length > 0) {
-    openBlock("Learned date rules that threw (date_format_rules; each throw parsed nothing):");
-    for (const [source, rules] of groupBySource(ruleFailures)) {
+  for (const [kind, bySource] of ruleFailuresByKind(ruleFailures)) {
+    const { table, lost } = RULE_KINDS[kind];
+    openBlock(`Learned ${kind} rules that threw (${table}; ${lost}):`);
+    for (const [source, rules] of bySource) {
       for (const r of rules.slice(0, MAX_LISTED_RULES)) {
         const times = r.count > 1 ? ` ×${r.count}` : "";
         details.push(
@@ -1297,8 +1331,10 @@ function computeHighlights(
     } else if (overBudget.length > 0) {
       healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
     } else if ((health.ruleFailures ?? []).length > 0) {
-      const sources = [...groupBySource(health.ruleFailures ?? []).keys()];
-      healthHeadline = `learned date rules threw: ${sources.join(", ")}`;
+      const byKind = ruleFailuresByKind(health.ruleFailures ?? []);
+      const sources = new Set(byKind.flatMap(([, bySource]) => [...bySource.keys()]));
+      const which = byKind.length === 1 ? `${byKind[0][0]} ` : "";
+      healthHeadline = `learned ${which}rules threw: ${[...sources].join(", ")}`;
     } else if (health.zeroFoundSources.length > 0) {
       healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
     } else if (ceilinged.length > 0) {

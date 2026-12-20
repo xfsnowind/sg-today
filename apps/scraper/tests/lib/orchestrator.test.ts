@@ -596,6 +596,7 @@ describe("learned date and price rules that threw reach the digest", () => {
     const [digest] = sendDigestMock.mock.calls[0] as [Digest];
     expect(digest.health.ruleFailures).toEqual([
       {
+        kind: "date",
         source: "esplanade",
         patternName: "broken_rule",
         count: 2,
