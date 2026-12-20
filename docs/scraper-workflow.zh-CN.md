@@ -1492,6 +1492,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **单边 "Until X" 检测。** `parseDateRangeDetailed.kind === "until"`
   保留 DB 中历史 `start_time`；如果 DB 没行，就坍缩到结束日
   让重复 scrape 幂等。
+- **全称月份。** 每种语法（range、until、from、single）都能读
+  "31 March 2026"，也能读 "31 Mar 2026"。读不出时文本会落到共享
+  解析器，它把区间或 "Until" 的结束日当成开始日。
+- **`info` 里没有日期**（"Ongoing 9.00am - 9.00pm Cloud Forest"，
+  kind `"fallback"`）：`handle()` 把它放在抓取当天的 SGT 日期，带上
+  营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
+  只能按当前时钟回答，而答案缓存 60 天会一直重放那一天，第 2 天行
+  就又结束了（sistic 的 `hasCalendarDate` 门是同一个教训）。#88 之前
+  它被写成 UTC 日期，03:00 SGT 抓取时就已经结束。
+- **`info` 里有解析器读不出的日期**（"Sat, 13 Mar"，没有年份；kind
+  `"fallback"`）：`handle()` 返回 null，条目继续走共享解析器，再进
+  `applyDateAutoFix`。在它给出答案之前，行落在 SGT 今天的 SGT 零点，
+  没有结束时间。
 - **"Every Sat & Sun" / "Daily" 排期的 `is_recurring`** 通过
   `shouldGenerateOccurrences` → `parseOccurrenceText` →
   `generateOccurrences` 生成 occurrence。
