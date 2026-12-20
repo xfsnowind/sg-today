@@ -147,7 +147,48 @@ export function stripHtml(html: string): string {
     .trim();
 }
 
+// The site's own listing asks for 9 events a page and fetches the next page
+// on "Load more"; `resultCount` says how many the month holds. The page cap
+// is a runaway guard: 90 a month, against 53 listed across all months on
+// 2026-12-20.
+const PAGE_SIZE = 9;
+const MAX_PAGES_PER_MONTH = 10;
+
 async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
+  const first = await fetchMonthPage(month, 1);
+  if (!first) return [];
+
+  const { resultCount } = first;
+  const pages = Math.ceil(resultCount / PAGE_SIZE);
+  const events = [...first.events];
+  for (let page = 2; page <= Math.min(pages, MAX_PAGES_PER_MONTH); page++) {
+    const next = await fetchMonthPage(month, page);
+    if (!next) break;
+    events.push(...next.events);
+  }
+  console.log(`[sentosa] Month ${month}: ${events.length} events (total: ${resultCount})`);
+
+  if (pages > MAX_PAGES_PER_MONTH) {
+    const detail =
+      `month ${month} lists ${resultCount} events but the fetch budget is ` +
+      `${MAX_PAGES_PER_MONTH} pages of ${PAGE_SIZE} — ${resultCount - events.length} not read this run`;
+    console.error(`[sentosa] ${detail}`);
+    recordStructureWarning({
+      source: "sentosa",
+      selector: "eventlisting API pages (MAX_PAGES_PER_MONTH)",
+      detail,
+      url: APIM_URL,
+      truncation: "budget",
+    });
+  }
+  return events;
+}
+
+/** One page of a month's listing, or `null` when it failed (recorded). */
+async function fetchMonthPage(
+  month: number,
+  pageNumber: number,
+): Promise<SentosaResponse["data"] | null> {
   try {
     const res = await politeFetch(APIM_URL, {
       method: "POST",
@@ -156,8 +197,8 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
         "Ocp-Apim-Subscription-Key": APIM_KEY,
       },
       body: JSON.stringify({
-        pageNumber: 1,
-        pageSize: 9,
+        pageNumber,
+        pageSize: PAGE_SIZE,
         language: "en",
         month,
         featuredEventID: "",
@@ -165,21 +206,17 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
     });
 
     if (!res.ok) {
-      console.warn(`[sentosa] HTTP ${res.status} for month ${month}`);
+      console.warn(`[sentosa] HTTP ${res.status} for month ${month} page ${pageNumber}`);
       recordFetchFailure({ source: "sentosa", url: APIM_URL, status: res.status });
-      return [];
+      return null;
     }
 
     const data = (await res.json()) as SentosaResponse;
     if (!data.success || !data.data?.events) {
       console.warn(`[sentosa] Unexpected response for month ${month}:`, data.code);
-      return [];
+      return null;
     }
-
-    console.log(
-      `[sentosa] Month ${month}: ${data.data.events.length} events (total: ${data.data.resultCount})`,
-    );
-    return data.data.events;
+    return data.data;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // Body.json() throws SyntaxError only when the body arrived but is not
@@ -195,11 +232,11 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
         url: APIM_URL,
         sample: message,
       });
-      return [];
+      return null;
     }
     console.error(`[sentosa] Fetch error for month ${month}: ${message}`);
     recordFetchFailure({ source: "sentosa", url: APIM_URL, error: message });
-    return [];
+    return null;
   }
 }
 
@@ -253,6 +290,8 @@ export interface JssComponent {
   fields?: {
     eventsResults?: {
       events?: JssEventItem[];
+      /** How many the listing holds; the page embeds only its first page. */
+      resultCount?: number;
     };
   };
   placeholders?: Record<string, JssComponent[]>;
@@ -332,7 +371,23 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
     }
 
     const events: JssEventItem[] = eventListing.fields?.eventsResults?.events ?? [];
-    console.log(`[sentosa] JSS fallback — found ${events.length} events`);
+    const resultCount = eventListing.fields?.eventsResults?.resultCount;
+    console.log(`[sentosa] JSS fallback — found ${events.length} events (total: ${resultCount})`);
+    if (typeof resultCount === "number" && resultCount > events.length) {
+      // The rest load only through the eventlisting API, which this run
+      // could not read: that is why the fallback ran.
+      const detail =
+        `the eventlisting API returned no events, and the fallback page embeds only ` +
+        `the first ${events.length} of ${resultCount} listed events`;
+      console.error(`[sentosa] ${detail}`);
+      recordStructureWarning({
+        source: "sentosa",
+        selector: "__JSS_STATE__ EventListing eventsResults.resultCount",
+        detail,
+        url: EVENTS_PAGE,
+        truncation: "budget",
+      });
+    }
 
     const inserts: ScraperEvent[] = [];
 
