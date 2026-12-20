@@ -1413,7 +1413,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   （多个日期组）。EXPLICIT 有一种每个演出日一行的写法
   `Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM`；
   `parseMultiSessionNotes` 先于 RECURRING 读它，否则 RECURRING 会把
-  `Sat,` 当成"每周六"并丢掉日期（#133）。顺序：
+  `Sat,` 当成"每周六"并丢掉日期（#133）。只有当每一行带时间的文字都是
+  这种行、日期真实存在、没有第二个日期、也没有票务字样（`Ticket sales
+  open`、`booking closes`）时才这样读；只要有别的行，就仍按 RECURRING /
+  GROUPED / EXPLICIT 读。`<li>` 和 `<div>` 也算换行，结束时间取最后一场的。
+  顺序：
   1. `parseMultiSessionNotes`（共享解析器）
   2. **`parseEventDateExplicit`** 对 `event_date` —— 处理 preview-day
      vs first-show-day 不一致：SISTIC 的 listing API 经常把

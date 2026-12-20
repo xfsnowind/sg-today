@@ -183,33 +183,46 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
   return { start: match.start, end: match.end, date: `${yyyy}-${mm}-${dd}`, endDate: null };
 }
 
+const DATED_SESSION_LINE =
+  /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+(\d{1,2})\s+([a-z]{3,9})\s+(\d{4})\s*:\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm).*)$/i;
+const TICKETING_WORDS =
+  /\b(?:tickets?|(?:pre-?)?sales?|on[\s-]sale|book(?:ing)?s?|deadline|regist\w*|clos(?:e|es|ed|ing)|early[\s-]?bird|until)\b/i;
+const DAY_MONTH = /\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+
 /**
- * Sessions written one dated line each, earliest first:
+ * Notes written one dated line per show day, earliest first:
  * "Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM" is 1 Aug at 09:30. A session
  * starts at the line's first time and has an end only when that time opens
  * a range ("2PM - 4PM").
+ *
+ * Empty unless every line with a time is such a line, for a real date, with
+ * no second date and no ticketing words ("Ticket sales open", "booking
+ * closes"). Notes with any other shape keep the readings that follow.
  */
 function parseDatedSessionLines(
   html: string,
 ): { dateStr: string; start: string; end: string | null }[] {
-  const lineRe =
-    /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(\d{1,2})\s+([a-z]{3,9})\s+(\d{4})\s*:\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm).*)$/i;
   const sessions: { dateStr: string; start: string; end: string | null }[] = [];
-  for (const raw of html.split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)) {
+  for (const raw of html.split(/\n|<br\s*\/?>|<\/?(?:p|li|div)\b[^>]*>/i)) {
     const line = raw
       .replace(/<[^>]+>/g, " ")
       .replace(/&amp;/g, "&")
       .replace(/&nbsp;/g, " ")
       .trim();
-    const m = lineRe.exec(line);
-    if (!m) continue;
+    if (!parseTimeToHHMM(line)) continue;
+    const m = DATED_SESSION_LINE.exec(line);
+    if (!m || TICKETING_WORDS.test(line) || DAY_MONTH.test(m[4])) return [];
     const mi = MONTH_MAP[m[2].slice(0, 3).toLowerCase()];
-    if (mi === undefined) continue;
-    const start = parseTimeToHHMM(m[4]);
-    if (!start) continue;
+    if (mi === undefined) return [];
+    const date = DateTime.fromObject(
+      { year: Number(m[3]), month: mi + 1, day: Number(m[1]) },
+      { zone: SGT },
+    );
+    if (!date.isValid) return [];
+    const start = parseTimeToHHMM(m[4])!;
     const range = parseTimeRange(m[4]);
     sessions.push({
-      dateStr: `${m[3]}-${String(mi + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`,
+      dateStr: date.toFormat("yyyy-MM-dd"),
       start,
       end: range?.start === start ? range.end : null,
     });
@@ -231,13 +244,10 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   // line for "every Saturday" and drops the date (#133).
   const dated = parseDatedSessionLines(html);
   if (dated.length > 0) {
-    const chosen = dated.find((s) => s.dateStr >= todayYmd) ?? dated[dated.length - 1];
-    return {
-      start: chosen.start,
-      end: chosen.end,
-      date: chosen.dateStr,
-      endDate: dated[dated.length - 1].dateStr,
-    };
+    const last = dated[dated.length - 1];
+    const chosen = dated.find((s) => s.dateStr >= todayYmd) ?? last;
+    // Callers write `end` on `endDate`, so it is the last session's end.
+    return { start: chosen.start, end: last.end, date: chosen.dateStr, endDate: last.dateStr };
   }
 
   const hasDayNames =
