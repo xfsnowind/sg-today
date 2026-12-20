@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { downloadImage, createGradientBuffer, hexToRgb } from "../image.js";
+import { resolveBestImage } from "../image-enricher.js";
 
 describe("hexToRgb", () => {
   it("converts hex to rgb", () => {
@@ -31,5 +32,31 @@ describe("downloadImage", () => {
   it("returns null for empty URL", async () => {
     const result = await downloadImage("");
     expect(result).toBeNull();
+  });
+});
+
+// #131: esplanade stores image URLs HTML-escaped ("…ashx?rev=1&amp;hash=2") and
+// the escaped form 404s. social:prep unescapes before it fetches; social:fb-photos
+// goes through resolveBestImage + downloadImage, so downloadImage must too.
+describe("downloadImage with an HTML-escaped stored URL", () => {
+  const STORED = "https://www.esplanade.com/-/media/images/event.ashx?rev=1&amp;hash=2";
+  const REAL = "https://www.esplanade.com/-/media/images/event.ashx?rev=1&hash=2";
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("requests the unescaped URL on the social:fb-photos call chain", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url === REAL
+        ? new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200 })
+        : new Response("not found", { status: 404 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Same chain as scripts/social-fb-photos.ts.
+    const url = await resolveBestImage("esplanade", "https://www.esplanade.com/whats-on/x", STORED);
+    const buf = url ? await downloadImage(url) : null;
+
+    expect(fetchMock).toHaveBeenCalledWith(REAL, expect.anything());
+    expect(buf).not.toBeNull();
   });
 });
