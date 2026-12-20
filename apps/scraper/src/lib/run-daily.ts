@@ -73,22 +73,37 @@ export interface DailyCron {
   run: () => Promise<unknown>;
 }
 
+// Under the 24h gap between ticks, so the day after a run hangs its tick always
+// trips this, while a startup run minutes before a tick is just skipped.
+const HUNG_RUN_MS = 23 * 60 * 60 * 1000;
+
 /**
  * `--cron` mode: run at startup, then at every tick, never two at once (#90).
  * Run state lives in module-level stores that each run resets at its own start
  * or end, so two runs in one process corrupt each other's digest and re-bill
  * DeepSeek. node-cron 3 fires a tick whether or not the last one finished.
+ *
+ * A run still going at the next day's tick is hung (a call with no timeout).
+ * Skipping forever would stop scraping with no digest; clearing the lock would
+ * start a second run beside one that can still wake up. So the process exits
+ * and whoever restarts it gets a fresh startup run.
  */
 export function startDailyCron({ schedule, run }: DailyCron): void {
-  let runningSince: string | null = null;
+  let runningSince: number | null = null;
   const tick = async () => {
     if (runningSince !== null) {
-      console.error(
-        `[scheduler] Skipped this run: the run started at ${runningSince} is still going`,
-      );
+      const started = new Date(runningSince).toISOString();
+      if (Date.now() - runningSince >= HUNG_RUN_MS) {
+        console.error(
+          `[scheduler] The run started at ${started} is hung; exiting so the scheduler restarts clean`,
+        );
+        process.exit(1);
+        return;
+      }
+      console.error(`[scheduler] Skipped this run: the run started at ${started} is still going`);
       return;
     }
-    runningSince = new Date().toISOString();
+    runningSince = Date.now();
     try {
       await run();
     } finally {

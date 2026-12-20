@@ -169,6 +169,8 @@ read as a broken scraper.
 > local long-lived processes. It runs once at startup and again at each
 > 03:00 SGT tick. A tick that fires while a run is still going is skipped
 > and logged at error level (`startDailyCron` in `lib/run-daily.ts`, #90).
+> A run still going at the next day's tick is treated as hung: the process
+> logs it at error level and exits 1, so a restart begins with a fresh run.
 
 ### 1.5 Run cadence summary
 

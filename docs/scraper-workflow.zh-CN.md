@@ -153,6 +153,8 @@ cron（见表格下方的说明）。
 > 调度发生在 Cloudflare trigger worker，由它 dispatch GitHub Actions workflow。`--cron` 仅适用于本地长驻进程。
 > 它启动时跑一次，之后每天 03:00 SGT 再跑。上一轮还没跑完时到点的那一次会被跳过，
 > 并以 error 级别记录（`lib/run-daily.ts` 的 `startDailyCron`，#90）。
+> 若到第二天的 tick 上一轮仍未结束，就视为卡死：以 error 级别记录后进程 exit 1，
+> 重启后从一次全新的运行开始。
 
 ### 1.5 运行节奏总结
 
