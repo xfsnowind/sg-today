@@ -195,9 +195,11 @@ export async function applyPriceAutoFix(
   // hardcoded extractor could not parse"), and storing it lets a reader see WHAT
   // was unparseable rather than only that something was.
   //
-  // NOT stamped when deepseekResponse is null (SKIP_DEEPSEEK / no API key):
-  // nothing was learned, so nothing should be suppressed.
-  if (result.deepseekResponse !== null) {
+  // A TRUNCATED answer is stamped too: the same snippet overruns the same
+  // ceiling every run, so re-asking only re-buys ~4000 tokens of nothing.
+  // NOT stamped for any other null (SKIP_DEEPSEEK / no API key / 403 /
+  // timeout): nothing was learned, and a retry may work.
+  if (result.deepseekResponse !== null || result.truncated) {
     // `raw_price_text` is a pre-existing column, so it is always safe to write.
     event.raw_price_text = snippet;
     if (priceAskedColumnEnabled()) event.price_asked_at = new Date().toISOString();

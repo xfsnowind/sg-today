@@ -4,7 +4,9 @@
  * Extracted from sistic.ts to be shared by any source scraper.
  */
 
+import { DateTime } from "luxon";
 import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "./date-utils.js";
+import { SGT } from "./sgt-time.js";
 
 export interface ScheduleResult {
   start: string | null;
@@ -198,18 +200,18 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     if (recurring) return recurring;
   }
 
+  const sgtToday = DateTime.now().setZone(SGT);
+  const todayYmd = sgtToday.toFormat("yyyy-MM-dd");
+
   if (/\d{1,2}\s+[A-Za-z]{3}\s*&\s*\d{1,2}\s+[A-Za-z]{3}\s*:/.test(stripped)) {
     const yearMatches = eventDate
       ? [...eventDate.matchAll(/(\d{4})/g)].map((m) => parseInt(m[1], 10))
       : [];
-    if (yearMatches.length === 0) yearMatches.push(new Date().getUTCFullYear());
+    if (yearMatches.length === 0) yearMatches.push(sgtToday.year);
     const uniqueYears = [...new Set(yearMatches)].sort();
     const grouped = parseGroupedDates(html, uniqueYears);
     if (grouped.length > 0) {
-      const todayMidnight = new Date();
-      todayMidnight.setUTCHours(0, 0, 0, 0);
-      const todayMs = todayMidnight.getTime() - 8 * 3600 * 1000;
-      const upcoming = grouped.filter((s) => s.dateMs >= todayMs);
+      const upcoming = grouped.filter((s) => s.dateStr >= todayYmd);
       const chosen = upcoming.length > 0 ? upcoming[0] : grouped[grouped.length - 1];
       return {
         start: chosen.start,
@@ -243,7 +245,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     /(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
   const singlePatternG =
     /(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
-  const parsed: { dateStr: string; dateMs: number; start: string; end: string | null }[] = [];
+  const parsed: { dateStr: string; start: string; end: string | null }[] = [];
 
   for (const session of sessions) {
     // Track dates matched by range patterns to avoid duplicates with single pattern
@@ -260,7 +262,6 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
       rangeMatchDates.add(dateStr);
       parsed.push({
         dateStr,
-        dateMs: d.getTime(),
         start: st,
         end: parseTimeToHHMM(rm[5]),
       });
@@ -277,7 +278,6 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
       if (!st) continue;
       parsed.push({
         dateStr,
-        dateMs: d.getTime(),
         start: st,
         end: null,
       });
@@ -285,10 +285,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   }
 
   if (parsed.length === 0) return null;
-  const todayMidnight = new Date();
-  todayMidnight.setUTCHours(0, 0, 0, 0);
-  const todayMs = todayMidnight.getTime() - 8 * 3600 * 1000;
-  const upcoming = parsed.filter((s) => s.dateMs >= todayMs);
+  const upcoming = parsed.filter((s) => s.dateStr >= todayYmd);
   const chosen = upcoming.length > 0 ? upcoming[0] : parsed[parsed.length - 1];
   return {
     start: chosen.start,

@@ -24,6 +24,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import {
   scrapeVisitSG,
   decodeEntities,
@@ -809,5 +810,43 @@ describe("extractCards", () => {
     const decoded = '{"cardTitle_t": "unclosed';
     const result = extractCards(decoded);
     expect(result).toEqual([]);
+  });
+});
+
+/**
+ * #71: a rejected listing request returned `found: 0` after only a console
+ * line, so the digest's "Fetch failures" block stayed empty and an outage read
+ * like a quiet day — the `catch { return null }` shape CLAUDE.md rule 2 forbids.
+ */
+describe("scrapeVisitSG — listing fetch failures must reach the digest", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+  });
+
+  it("records a non-OK listing response", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+
+    const result = await scrapeVisitSG();
+    expect(result.found).toBe(0);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f).toMatchObject({ source: "visitsg", status: 500 });
+    expect(f.url).toContain("visitsingapore.com");
+  });
+
+  it("records a thrown listing error (timeout / DNS)", async () => {
+    mockFetch.mockRejectedValue(new Error("socket hang up"));
+
+    const result = await scrapeVisitSG();
+    expect(result.found).toBe(0);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({
+      source: "visitsg",
+      error: expect.stringContaining("socket hang up"),
+    });
+    expect(f.status).toBeUndefined();
   });
 });

@@ -62,6 +62,11 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
 import { scrapeGBTB, slugFromUrl } from "../../src/sources/gardens-by-the-bay.js";
 
@@ -673,5 +678,100 @@ describe("slugFromUrl", () => {
     // Then fallback: replace non-alphanumeric with dash, slice to 80
     const result = slugFromUrl("");
     expect(typeof result).toBe("string");
+  });
+});
+
+/**
+ * #71: a rejected listing request returned `found: 0` (or kept the pages
+ * already read) after only a console line, so the digest's "Fetch failures"
+ * block stayed empty and an outage read like a quiet day — the
+ * `catch { return null }` shape CLAUDE.md rule 2 forbids.
+ */
+describe("scrapeGBTB — listing fetch failures must reach the digest", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+  });
+
+  it("records a non-OK listing response", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(0);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f).toMatchObject({ source: "gbtb", status: 500 });
+    expect(f.url).toContain("calendar-of-events");
+  });
+
+  it("records a thrown listing error (timeout / DNS)", async () => {
+    mockFetch.mockRejectedValue(new Error("socket hang up"));
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(0);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({ source: "gbtb", error: expect.stringContaining("socket hang up") });
+    expect(f.status).toBeUndefined();
+  });
+
+  it("records a later page's failure even though page 1 succeeded", async () => {
+    let listingCalls = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      if (!url.includes("calendar-of-events/_jcr_content")) {
+        return { ok: true, text: async () => "<html></html>" };
+      }
+      listingCalls++;
+      if (listingCalls === 1) {
+        return {
+          ok: true,
+          json: async () =>
+            makeGBTBResponse([sampleItems[0]], { totalPages: 2, currentPageNum: 1 }),
+        };
+      }
+      return { ok: false, status: 503 };
+    });
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(1);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({ source: "gbtb", status: 503 });
+    expect(f.url).toContain(".page.p2.");
+  });
+});
+
+/**
+ * #71 review: the listing answering 200 with a body that is not JSON (a WAF or
+ * challenge page, a maintenance page, a moved endpoint) is a parse break, not
+ * an access failure. Filing it under "Fetch failures" told the operator the
+ * site refused us, and the two need opposite fixes (CLAUDE.md rule 2).
+ */
+describe("scrapeGBTB — a 200 with a non-JSON body is a structure break, not a fetch failure", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+
+  it("records a structure warning and no fetch failure", async () => {
+    // A real Response, so the SyntaxError comes from the platform's Body.json().
+    mockFetch.mockImplementation(
+      async () =>
+        new Response("<!DOCTYPE html><html><body>Access Denied - Request blocked</body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+    );
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(0);
+
+    expect(drainFetchFailures()).toEqual([]);
+    const warnings = drainStructureWarnings().filter((w) => w.source === "gbtb");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].detail).toMatch(/not JSON/);
+    expect(warnings[0].sample).toContain("<!DOCTYPE");
   });
 });

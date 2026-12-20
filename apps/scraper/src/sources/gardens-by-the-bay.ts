@@ -1,5 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
@@ -79,11 +81,27 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       });
       if (!res.ok) {
         console.warn(`[gbtb] HTTP ${res.status} on page ${page}`);
+        recordFetchFailure({ source: "gbtb", url, status: res.status });
         break;
       }
       data = (await res.json()) as GBTBResponse;
     } catch (err) {
-      console.error(`[gbtb] Fetch error on page ${page}: ${err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      // Body.json() throws SyntaxError only when the body arrived but is not
+      // JSON (a WAF or maintenance page): a parse break, not an access failure.
+      if (err instanceof SyntaxError) {
+        console.error(`[gbtb] Page ${page} answered 200 with a body that is not JSON: ${message}`);
+        recordStructureWarning({
+          source: "gbtb",
+          selector: "calendar-of-events JSON",
+          detail: "listing answered 200 with a body that is not JSON",
+          url,
+          sample: message,
+        });
+        break;
+      }
+      console.error(`[gbtb] Fetch error on page ${page}: ${message}`);
+      recordFetchFailure({ source: "gbtb", url, error: message });
       break;
     }
 

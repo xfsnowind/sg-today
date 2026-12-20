@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   extractDaysFromText,
   parseRecurringSchedule,
@@ -495,6 +495,50 @@ describe("parseMultiSessionNotes", () => {
     const r = parseMultiSessionNotes(html);
     expect(r).not.toBeNull();
     expect(r!.endDate).toBe("2026-04-13");
+  });
+});
+
+// The daily scrape runs at 03:00 SGT, which is 19:00 UTC the day before, so
+// "today" for a session list has to be the SGT calendar day (#70).
+describe("parseMultiSessionNotes: the upcoming session is judged in SGT", () => {
+  const AT_0300_SGT_20_DEC = new Date("2026-12-19T19:00:00Z");
+  const AT_1200_SGT_20_DEC = new Date("2026-12-20T04:00:00Z");
+  const AT_0100_SGT_1_JAN = new Date("2026-12-31T17:00:00Z");
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("at 03:00 SGT skips a dated session that was yesterday in SGT", () => {
+    vi.useFakeTimers({ now: AT_0300_SGT_20_DEC });
+    const r = parseMultiSessionNotes("<p>19 Dec 2026, 7pm</p><p>21 Dec 2026, 7pm</p>");
+    expect(r?.date).toBe("2026-12-21");
+  });
+
+  it("at 03:00 SGT picks tonight's show of a nightly run, not last night's", () => {
+    vi.useFakeTimers({ now: AT_0300_SGT_20_DEC });
+    const r = parseMultiSessionNotes(
+      "<p>19 Dec 2026, 8pm</p><p>20 Dec 2026, 8pm</p><p>21 Dec 2026, 8pm</p>",
+    );
+    expect(r?.date).toBe("2026-12-20");
+  });
+
+  it("at 03:00 SGT skips yesterday's session in the grouped-dates form", () => {
+    vi.useFakeTimers({ now: AT_0300_SGT_20_DEC });
+    const r = parseMultiSessionNotes("<p>19 Dec & 21 Dec: 7pm</p>", "Sat, 19 Dec 2026");
+    expect(r?.date).toBe("2026-12-21");
+  });
+
+  it("at 01:00 SGT on 1 Jan gives a year-less grouped date the SGT year", () => {
+    vi.useFakeTimers({ now: AT_0100_SGT_1_JAN });
+    const r = parseMultiSessionNotes("<p>2 Jan & 3 Jan: 7pm</p>");
+    expect(r?.date).toBe("2027-01-02");
+  });
+
+  it("at 12:00 SGT the same list already gave the right answer", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes("<p>19 Dec 2026, 7pm</p><p>21 Dec 2026, 7pm</p>");
+    expect(r?.date).toBe("2026-12-21");
   });
 });
 

@@ -73,7 +73,7 @@ Pipeline: `supabase start` → `audit:seed-rules` (prod → local `date_format_r
 
 `supabase/config.toml` disables `realtime / inbucket / storage / studio / edge_runtime / analytics` to lower docker resource use; `auth` stays on because RLS policies reference `auth.role()`.
 
-By default `SKIP_DEEPSEEK=1` (set in `.env.audit`) gates `lib/deepseek.ts` and `lib/category-fix.ts`; both return `null` / `[]` when set so existing rules are measured against the live source pages without learning new ones mid-run. Pass `--with-deepseek` to `audit-local.sh` to override (the wrapper exports `SKIP_DEEPSEEK=0`, which takes precedence over `.env.audit` because tsx's `--env-file` doesn't override existing process env). Use the override only when you want to verify the rule-learning loop closes — not for week-over-week accuracy diffs.
+By default `SKIP_DEEPSEEK=1` (set in `.env.audit`) gates `lib/deepseek.ts`, `lib/category-fix.ts` and the model fallback in `lib/onsale-extract.ts`; each returns `null` / `[]` / no tiers when set so existing rules are measured against the live source pages without learning new ones mid-run. Pass `--with-deepseek` to `audit-local.sh` to override (the wrapper exports `SKIP_DEEPSEEK=0`, which takes precedence over `.env.audit` because tsx's `--env-file` doesn't override existing process env). Use the override only when you want to verify the rule-learning loop closes — not for week-over-week accuracy diffs.
 
 Compare two audit reports (per-source × per-dimension Δ table):
 
