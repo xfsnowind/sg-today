@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   extractDaysFromText,
   parseRecurringSchedule,
@@ -720,6 +720,16 @@ describe("parseEventDateExplicit", () => {
   // visible on the page. Without this parser the scraper stored the wrong
   // (preview-day) date and the audit flagged wrong_date.
 
+  // The year window follows the SGT clock (#135), so these 2026 strings need
+  // a 2026 clock.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-05-01T04:00:00Z") });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("returns null for null/empty input", () => {
     expect(parseEventDateExplicit(null)).toBeNull();
     expect(parseEventDateExplicit("")).toBeNull();
@@ -827,6 +837,61 @@ describe("parseEventDateExplicit", () => {
     expect(r!.firstDate).toBe("2026-07-24");
     expect(r!.lastDate).toBe("2026-07-25");
     expect(r!.time).toBeNull();
+  });
+});
+
+// The year window stops a four-digit number after a month ("16 May 1930hrs")
+// from being read as a year. It was fixed at 2024..2030, so from 2031 on no
+// current-year date parsed (#135). It is now the SGT year -2..+4, which is
+// 2024..2030 in 2026.
+describe("parseEventDateExplicit: the year window follows the SGT clock", () => {
+  const AT_NOON_SGT_1_MAR_2026 = new Date("2026-03-01T04:00:00Z");
+  const AT_NOON_SGT_1_MAR_2031 = new Date("2031-03-01T04:00:00Z");
+  const run = (year: number) => `Fri, 15 May & Sat, 16 May ${year}`;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("in 2031 parses a 2031 run", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2031 });
+    expect(parseEventDateExplicit(run(2031))).toEqual({
+      firstDate: "2031-05-15",
+      lastDate: "2031-05-16",
+      time: null,
+    });
+  });
+
+  it("in 2031 parses a compact 2031 range", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2031 });
+    expect(parseEventDateExplicit("Tue & Wed, 23 - 24 Jun 2031")).toEqual({
+      firstDate: "2031-06-23",
+      lastDate: "2031-06-24",
+      time: null,
+    });
+  });
+
+  it("in 2026 the window is still 2024..2030", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2026 });
+    expect(parseEventDateExplicit(run(2023))).toBeNull();
+    expect(parseEventDateExplicit(run(2024))?.firstDate).toBe("2024-05-15");
+    expect(parseEventDateExplicit(run(2030))?.firstDate).toBe("2030-05-15");
+    expect(parseEventDateExplicit(run(2031))).toBeNull();
+    expect(parseEventDateExplicit("Tue & Wed, 23 - 24 Jun 2031")).toBeNull();
+  });
+
+  it("still rejects a 24-hour time read as a year", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2026 });
+    expect(parseEventDateExplicit("Fri, 15 May 1930hrs & Sat, 16 May 1930hrs")).toBeNull();
+  });
+
+  // Deliberately changed (#135): the window used to accept 2024..2030 at any
+  // clock, so in 2031 a 2028 run still parsed. It now moves with the clock,
+  // and a year more than two behind the SGT year is rejected.
+  it("in 2031 rejects a 2028 run", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2031 });
+    expect(parseEventDateExplicit(run(2028))).toBeNull();
+    expect(parseEventDateExplicit(run(2029))?.firstDate).toBe("2029-05-15");
   });
 });
 
