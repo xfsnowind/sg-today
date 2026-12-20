@@ -2,7 +2,7 @@
 
 export const runtime = "edge";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { adminFetch } from "@/lib/admin-fetch";
 import {
@@ -910,6 +910,11 @@ function RunsPageContent() {
   // A failed read is not an empty history: without this, a 401 or 500 body has
   // no `runs`, becomes [], and renders "No runs found.".
   const [loadError, setLoadError] = useState<string | null>(null);
+  // The query the runs on screen answer. A failed refresh of that same query
+  // keeps them (a blip after "Run Scraper" must not wipe the history or close
+  // an open session); a failed load of a different window clears them, since
+  // they would read as that window's runs.
+  const shownQuery = useRef<string | null>(null);
   // Paging is SERVER-side and the page unit is a DAY, not a row. Two reasons it
   // can't follow either existing admin pattern:
   //   - `scraper_runs` holds thousands of rows, each with an `extraction_report`
@@ -950,16 +955,17 @@ function RunsPageContent() {
       // error, and the previous result stays on screen.
       if (isInvertedRange(range)) return;
       if (!quiet) setRefreshing(true);
+      // Replaces a bare `/admin/api/runs`, which returned whatever the route's
+      // `.limit(200)` happened to cover — about four days out of four months of
+      // history, with nothing on the page saying the rest existed.
+      const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      // Omitted entirely when null — an empty `from=` would be a value the
+      // route then has to interpret, rather than an absent bound.
+      if (range.from) q.set("from", range.from);
+      if (range.to) q.set("to", range.to);
+      const query = q.toString();
       try {
-        // Replaces a bare `/admin/api/runs`, which returned whatever the route's
-        // `.limit(200)` happened to cover — about four days out of four months of
-        // history, with nothing on the page saying the rest existed.
-        const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-        // Omitted entirely when null — an empty `from=` would be a value the
-        // route then has to interpret, rather than an absent bound.
-        if (range.from) q.set("from", range.from);
-        if (range.to) q.set("to", range.to);
-        const res = await adminFetch(`/admin/api/runs?${q}`);
+        const res = await adminFetch(`/admin/api/runs?${query}`);
         if (!res.ok) {
           const body = (await res.json().catch(() => null)) as { error?: string } | null;
           throw new Error(body?.error ? `HTTP ${res.status}: ${body.error}` : `HTTP ${res.status}`);
@@ -972,12 +978,16 @@ function RunsPageContent() {
         setRuns(d.runs ?? []);
         setTotalDays(d.totalDays ?? 0);
         setScanTruncated(d.scanTruncated ?? false);
+        shownQuery.current = query;
         setLoadError(null);
         setLastRefreshed(new Date());
       } catch (e) {
-        setRuns([]);
-        setTotalDays(0);
-        setScanTruncated(false);
+        if (query !== shownQuery.current) {
+          shownQuery.current = null;
+          setRuns([]);
+          setTotalDays(0);
+          setScanTruncated(false);
+        }
         setLoadError(e instanceof Error ? e.message : String(e));
       } finally {
         setLoading(false);
@@ -1026,13 +1036,27 @@ function RunsPageContent() {
     onPageChange: setPage,
   };
 
+  const loadErrorBanner = loadError && (
+    <p
+      role="alert"
+      className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
+    >
+      Couldn&apos;t load runs: {loadError}
+    </p>
+  );
+
   if (loading) {
     return <p className="text-[var(--color-text-muted)] text-sm">Loading runs…</p>;
   }
 
   // ── Detail view ────────────────────────────────────────────────────────────
   if (activeSession) {
-    return <SessionDetail session={activeSession} onBack={clearSession} />;
+    return (
+      <>
+        {loadErrorBanner}
+        <SessionDetail session={activeSession} onBack={clearSession} />
+      </>
+    );
   }
 
   // ── List view ──────────────────────────────────────────────────────────────
@@ -1133,15 +1157,9 @@ function RunsPageContent() {
       <Pager {...pagerProps} className="mb-4" />
 
       {/* Session list grouped by date */}
-      {loadError ? (
-        <p
-          role="alert"
-          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
-        >
-          Couldn&apos;t load runs: {loadError}
-        </p>
-      ) : byDate.length === 0 ? (
-        <p className="text-[var(--color-text-muted)] text-sm">No runs found.</p>
+      {loadErrorBanner}
+      {byDate.length === 0 ? (
+        !loadError && <p className="text-[var(--color-text-muted)] text-sm">No runs found.</p>
       ) : (
         <div className="flex flex-col gap-6">
           {byDate.map(({ dateLabel, sessions: daySessions }) => (
