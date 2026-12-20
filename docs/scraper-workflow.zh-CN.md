@@ -1348,7 +1348,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 - **ToS §3.1（清理过期事件）。** 每次 fast scrape 后跑
   `purgePastEventbriteEvents()`；`pruneCancelledEventbriteEvents()`
-  软取消公开 URL 已 404 的行。
+  软取消公开 URL 已 404 的行。只有 404 才取消；这次 HEAD 检查遇到其他
+  非 2xx 或网络错误时，记为 `eventbrite` 的 fetch failure（url 是 `/e/…`
+  活动页），所以出口 IP 被封会出现在 digest 里，而不是被当成"还在"。
 - **`eb.timezone` 不一定是 SGT。** `toISOTimestamp(date, time, tz)`
   用 `Intl.DateTimeFormat` 把非 SGT 正确转 UTC。这里出错会以
   60-150 分钟的 wrong_time 形式暴露。

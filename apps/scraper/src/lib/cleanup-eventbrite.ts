@@ -11,6 +11,7 @@
 
 import { supabase } from "./supabase.js";
 import { politeFetch } from "./fetch.js";
+import { recordFetchFailure } from "./fetch-failure-stats.js";
 
 const PRUNE_CONCURRENCY = 5;
 const PRUNE_LIMIT = 500;
@@ -27,8 +28,10 @@ const PRUNE_FETCH_TIMEOUT_MS = 8_000;
  * between runs — the next scrape never sees the deletion, so the row lingers
  * with a future end_time and its link 404s for users.
  *
- * Network failures (timeout, DNS, …) are silently skipped — only an explicit
- * 404 counts as authoritative deletion.
+ * Only an explicit 404 counts as authoritative deletion. Any other non-2xx
+ * (403, 429, 5xx) or a network failure leaves the row alone but is recorded
+ * via `recordFetchFailure`, so a block on our egress IP reaches the digest
+ * instead of reading as "every event still exists".
  */
 export async function pruneCancelledEventbriteEvents(): Promise<{
   checked: number;
@@ -66,9 +69,12 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
           if (res.status === 404) {
             await supabase.from("events").update({ status: "cancelled" }).eq("id", e.id);
             cancelled++;
+          } else if (res.status < 200 || res.status > 299) {
+            recordFetchFailure({ source: "eventbrite", url: cleanUrl, status: res.status });
           }
-        } catch {
-          // network/timeout/DNS — leave row as-is; next run will retry
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          recordFetchFailure({ source: "eventbrite", url: cleanUrl, error: message });
         }
       }),
     );
