@@ -35,11 +35,17 @@ const READ_TIMEOUT = { message: "canceling statement due to statement timeout" }
  * `maxRows` clamps every page the way PostgREST's `db-max-rows` does, so a
  * small table still takes several reads. `failRead` makes that read (1-based)
  * return an error. `clock` plays the `events_updated_at` trigger: every row an
- * update touches gets `updated_at = clock()`.
+ * update touches gets `updated_at = clock()`. `afterRead` runs after each page
+ * is served, to change a row behind dedup's back.
  */
 function eventsTable(
   rows: Row[],
-  opts: { maxRows?: number; failRead?: number; clock?: () => string } = {},
+  opts: {
+    maxRows?: number;
+    failRead?: number;
+    clock?: () => string;
+    afterRead?: () => void;
+  } = {},
 ) {
   let reads = 0;
   const writes: { status: string; ids: string[] }[] = [];
@@ -60,11 +66,9 @@ function eventsTable(
             .filter((r) => filters.every((f) => f(r)))
             .sort((a, b) => a.start_time.localeCompare(b.start_time));
           const end = Math.min(hi + 1, lo + (opts.maxRows ?? Infinity));
-          return {
-            data: hits.slice(lo, end).map((r) => ({ ...r })),
-            error: null,
-            count: hits.length,
-          };
+          const page = hits.slice(lo, end).map((r) => ({ ...r }));
+          opts.afterRead?.();
+          return { data: page, error: null, count: hits.length };
         },
       };
       return query;
@@ -1294,6 +1298,23 @@ describe("dedup", () => {
       await dedup();
 
       expect(table.statuses()).toEqual({ eb: "duplicate", lu: "active" });
+    });
+
+    it("leaves a row cancelled between the read and the write cancelled", async () => {
+      // A cleanup or repair can cancel rows while dedup decides. A revive
+      // would put a cancelled event back on the site; a hide would hand it
+      // to the next run, which revives duplicates.
+      const rows = [
+        makeEvent({ id: "eb", title: "AI Builders Meetup", source: "eventbrite" }),
+        makeEvent({ id: "lu", title: "AI Builders Meetup", source: "luma", status: "duplicate" }),
+      ];
+      const table = eventsTable(rows, {
+        afterRead: () => rows.forEach((r) => (r.status = "cancelled")),
+      });
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ eb: "cancelled", lu: "cancelled" });
     });
   });
 });
