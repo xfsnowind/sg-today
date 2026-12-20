@@ -173,8 +173,9 @@ export interface ScrapeDigest {
      * run, one per rule. A rule that throws parses nothing, so its texts fall
      * back to the other parsers, or to a paid DeepSeek call where those fail. Counted since
      * 2026-08-10 but read by nothing until #91, so the digest never said so.
+     * `history`: days running and new since the last run (`health-history.ts`).
      */
-    ruleFailures?: RuleFailure[];
+    ruleFailures?: Array<RuleFailure & { history?: SignalHistory }>;
   };
 }
 
@@ -814,10 +815,30 @@ const streakOf = (h: SignalHistory | undefined): number => (h ? (h.isNew ? 1 : h
 /** Rules listed per source in the details; the rest are counted, as urls are. */
 const MAX_LISTED_RULES = 5;
 
-function groupBySource(failures: RuleFailure[]): Map<string, RuleFailure[]> {
-  const bySource = new Map<string, RuleFailure[]>();
-  for (const f of failures) bySource.set(f.source, [...(bySource.get(f.source) ?? []), f]);
+function groupBySource<T extends { source: string }>(items: T[]): Map<string, T[]> {
+  const bySource = new Map<string, T[]>();
+  for (const f of items) bySource.set(f.source, [...(bySource.get(f.source) ?? []), f]);
   return bySource;
+}
+
+/**
+ * The duration of one line standing for several signals: the oldest one's age,
+ * plus how many are new. With only new ones, a fresh one's own history, so one
+ * back after a clear run still says so.
+ */
+function groupDuration(histories: Array<SignalHistory | undefined>): {
+  clause: string;
+  days: number;
+} {
+  const fresh = histories.filter((h) => h?.isNew);
+  const longest = histories
+    .filter((h): h is SignalHistory => !!h && !h.isNew)
+    .sort((a, b) => b.days - a.days)[0];
+  if (longest) {
+    const more = fresh.length > 0 ? `; ${fresh.length} new since the last run` : "";
+    return { clause: ` ${durationOf(longest)}${more}.`, days: streakOf(longest) };
+  }
+  return { clause: fresh.length > 0 ? ` ${durationOf(fresh[0])}.` : "", days: 0 };
 }
 
 /**
@@ -933,10 +954,16 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
           `(${rules[0].error})${times(rules[0].count)}`
         : `${rules.length} learned date rules threw an error instead of parsing ` +
           `(×${rules.reduce((n, r) => n + r.count, 0)} in all)`;
+    const { clause, days } =
+      rules.length === 1
+        ? { clause: durationClause(rules[0].history), days: streakOf(rules[0].history) }
+        : groupDuration(rules.map((r) => r.history));
     act.push({
-      line: `${source}: ${what}, so those dates fell back to the other parsers, or to DeepSeek where those fail.`,
+      line:
+        `${source}: ${what}, so those dates fell back to the other parsers, or to DeepSeek ` +
+        `where those fail.${clause}`,
       fix: `Fix or deactivate ${rules.length === 1 ? "it" : "them"} in /admin/rules.`,
-      days: 0,
+      days,
     });
   }
 
@@ -959,27 +986,15 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
 
   // A ceiling is one fact about its source however many pages hit it: luma's
   // three category pages are "luma is capped", not three findings.
-  const ceilings = new Map<string, typeof structureWarnings>();
-  for (const w of structureWarnings) {
-    if (w.truncation !== "upstream") continue;
-    ceilings.set(w.source, [...(ceilings.get(w.source) ?? []), w]);
-  }
+  const ceilings = groupBySource(structureWarnings.filter((w) => w.truncation === "upstream"));
   for (const [source, ws] of ceilings) {
-    const fresh = ws.filter((w) => w.history?.isNew).length;
-    const longest = ws
-      .filter((w) => w.history && !w.history.isNew)
-      .sort((a, b) => b.history!.days - a.history!.days)[0]?.history;
-    let dur = "";
-    if (longest)
-      dur = ` ${durationOf(longest)}${fresh > 0 ? `; ${fresh} new since the last run` : ""}.`;
-    // A fresh one's own history, so a ceiling back after a clear run still says so.
-    else if (fresh > 0) dur = ` ${durationOf(ws.find((w) => w.history?.isNew)?.history)}.`;
+    const { clause, days } = groupDuration(ws.map((w) => w.history));
     const n = ws.length;
     fine.push({
       line:
         `${source}: ${n === 1 ? "a listing is" : `${n} listings are`} capped by the source ` +
-        `itself; we deliberately read no further.${dur}`,
-      days: streakOf(longest),
+        `itself; we deliberately read no further.${clause}`,
+      days,
     });
   }
   for (const f of fetchFailures.filter((x) => x.status === 404)) {
@@ -1186,7 +1201,9 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     for (const [source, rules] of groupBySource(ruleFailures)) {
       for (const r of rules.slice(0, MAX_LISTED_RULES)) {
         const times = r.count > 1 ? ` ×${r.count}` : "";
-        details.push(`  - ${source} / ${r.patternName}${times}: ${r.error}`);
+        details.push(
+          `  - ${source} / ${r.patternName}${times}: ${r.error}${historyNote(r.history)}`,
+        );
       }
       const more = rules.length - MAX_LISTED_RULES;
       if (more > 0) details.push(`      … +${more} more ${source} rules`);
