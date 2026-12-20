@@ -4,6 +4,7 @@
 import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
 import { MAX_LISTED_URLS } from "./fetch-failure-stats.js";
 import type { SignalHistory, WarningHistory } from "./health-history.js";
+import type { RuleFailure } from "./rule-engine.js";
 import { fromISO, SGT } from "./sgt-time.js";
 import {
   renderUpcomingReleases,
@@ -167,6 +168,14 @@ export interface ScrapeDigest {
      * warnings cleared since the last run. Absent = not tracked (old callers).
      */
     warningHistory?: WarningHistory;
+    /**
+     * Learned date rules (`date_format_rules`) whose `extract_logic` threw this
+     * run, one per rule. A rule that throws parses nothing, so its texts fall
+     * back to the other parsers, or to a paid DeepSeek call where those fail. Counted since
+     * 2026-08-10 but read by nothing until #91, so the digest never said so.
+     * `history`: days running and new since the last run (`health-history.ts`).
+     */
+    ruleFailures?: Array<RuleFailure & { history?: SignalHistory }>;
   };
 }
 
@@ -764,6 +773,9 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   // it escalate made every subject ACTION REQUIRED — the 404 lesson again. A
   // BUDGET truncation (our own cap) still escalates: that one we can fix.
   if (health.structureWarnings?.some((w) => w.truncation !== "upstream")) return true;
+  // A learned rule that throws stays broken until someone fixes or deactivates
+  // it, and every text it matches can cost a DeepSeek call meanwhile.
+  if ((health.ruleFailures ?? []).length > 0) return true;
   const streaks = health.zeroStreaks ?? {};
   return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
 }
@@ -800,6 +812,35 @@ interface HealthItem {
 
 const streakOf = (h: SignalHistory | undefined): number => (h ? (h.isNew ? 1 : h.days) : 0);
 
+/** Rules listed per source in the details; the rest are counted, as urls are. */
+const MAX_LISTED_RULES = 5;
+
+function groupBySource<T extends { source: string }>(items: T[]): Map<string, T[]> {
+  const bySource = new Map<string, T[]>();
+  for (const f of items) bySource.set(f.source, [...(bySource.get(f.source) ?? []), f]);
+  return bySource;
+}
+
+/**
+ * The duration of one line standing for several signals: the oldest one's age,
+ * plus how many are new. With only new ones, a fresh one's own history, so one
+ * back after a clear run still says so.
+ */
+function groupDuration(histories: Array<SignalHistory | undefined>): {
+  clause: string;
+  days: number;
+} {
+  const fresh = histories.filter((h) => h?.isNew);
+  const longest = histories
+    .filter((h): h is SignalHistory => !!h && !h.isNew)
+    .sort((a, b) => b.days - a.days)[0];
+  if (longest) {
+    const more = fresh.length > 0 ? `; ${fresh.length} new since the last run` : "";
+    return { clause: ` ${durationOf(longest)}${more}.`, days: streakOf(longest) };
+  }
+  return { clause: fresh.length > 0 ? ` ${durationOf(fresh[0])}.` : "", days: 0 };
+}
+
 /**
  * Sort every signal into the tier that says what to do about it.
  *
@@ -822,6 +863,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     fetchFailures = [],
     structureWarnings = [],
     warningHistory,
+    ruleFailures = [],
   } = health;
   const act: HealthItem[] = [];
   const watch: HealthItem[] = [];
@@ -903,6 +945,27 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       days: streakOf(w.history),
     });
   }
+  // One line per source: on 2026-08-10 all 244 rules threw, and a line per
+  // rule would bury the tier. The rules and their errors are in the details.
+  for (const [source, rules] of groupBySource(ruleFailures)) {
+    const what =
+      rules.length === 1
+        ? `the learned date rule "${rules[0].patternName}" threw an error instead of parsing ` +
+          `(${rules[0].error})${times(rules[0].count)}`
+        : `${rules.length} learned date rules threw an error instead of parsing ` +
+          `(×${rules.reduce((n, r) => n + r.count, 0)} in all)`;
+    const { clause, days } =
+      rules.length === 1
+        ? { clause: durationClause(rules[0].history), days: streakOf(rules[0].history) }
+        : groupDuration(rules.map((r) => r.history));
+    act.push({
+      line:
+        `${source}: ${what}, so those dates fell back to the other parsers, or to DeepSeek ` +
+        `where those fail.${clause}`,
+      fix: `Fix or deactivate ${rules.length === 1 ? "it" : "them"} in /admin/rules.`,
+      days,
+    });
+  }
 
   if (occurrenceFallbackHits > 0) {
     watch.push({
@@ -923,27 +986,15 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
 
   // A ceiling is one fact about its source however many pages hit it: luma's
   // three category pages are "luma is capped", not three findings.
-  const ceilings = new Map<string, typeof structureWarnings>();
-  for (const w of structureWarnings) {
-    if (w.truncation !== "upstream") continue;
-    ceilings.set(w.source, [...(ceilings.get(w.source) ?? []), w]);
-  }
+  const ceilings = groupBySource(structureWarnings.filter((w) => w.truncation === "upstream"));
   for (const [source, ws] of ceilings) {
-    const fresh = ws.filter((w) => w.history?.isNew).length;
-    const longest = ws
-      .filter((w) => w.history && !w.history.isNew)
-      .sort((a, b) => b.history!.days - a.history!.days)[0]?.history;
-    let dur = "";
-    if (longest)
-      dur = ` ${durationOf(longest)}${fresh > 0 ? `; ${fresh} new since the last run` : ""}.`;
-    // A fresh one's own history, so a ceiling back after a clear run still says so.
-    else if (fresh > 0) dur = ` ${durationOf(ws.find((w) => w.history?.isNew)?.history)}.`;
+    const { clause, days } = groupDuration(ws.map((w) => w.history));
     const n = ws.length;
     fine.push({
       line:
         `${source}: ${n === 1 ? "a listing is" : `${n} listings are`} capped by the source ` +
-        `itself; we deliberately read no further.${dur}`,
-      days: streakOf(longest),
+        `itself; we deliberately read no further.${clause}`,
+      days,
     });
   }
   for (const f of fetchFailures.filter((x) => x.status === 404)) {
@@ -995,6 +1046,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     fetchFailures = [],
     structureWarnings = [],
     warningHistory,
+    ruleFailures = [],
   } = health;
   const cleared = warningHistory?.cleared ?? [];
   if (
@@ -1004,6 +1056,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     expectedEmptySources.length === 0 &&
     fetchFailures.length === 0 &&
     structureWarnings.length === 0 &&
+    ruleFailures.length === 0 &&
     // A clean run still says what cleared, and a broken history is itself a
     // failure to report: tomorrow's marks depend on it.
     cleared.length === 0 &&
@@ -1143,6 +1196,19 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       for (const f of notFound) details.push(render(f));
     }
   }
+  if (ruleFailures.length > 0) {
+    openBlock("Learned date rules that threw (date_format_rules; each throw parsed nothing):");
+    for (const [source, rules] of groupBySource(ruleFailures)) {
+      for (const r of rules.slice(0, MAX_LISTED_RULES)) {
+        const times = r.count > 1 ? ` ×${r.count}` : "";
+        details.push(
+          `  - ${source} / ${r.patternName}${times}: ${r.error}${historyNote(r.history)}`,
+        );
+      }
+      const more = rules.length - MAX_LISTED_RULES;
+      if (more > 0) details.push(`      … +${more} more ${source} rules`);
+    }
+  }
   if (details.length > 0) {
     lines.push("Details (the evidence behind the lines above):", ...details);
   }
@@ -1215,6 +1281,9 @@ function computeHighlights(
       healthHeadline = `parser structure changed: ${structure.join(", ")}`;
     } else if (overBudget.length > 0) {
       healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
+    } else if ((health.ruleFailures ?? []).length > 0) {
+      const sources = [...groupBySource(health.ruleFailures ?? []).keys()];
+      healthHeadline = `learned date rules threw: ${sources.join(", ")}`;
     } else if (health.zeroFoundSources.length > 0) {
       healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
     } else if (ceilinged.length > 0) {
@@ -1394,7 +1463,9 @@ function highlightBody(escaped: string): string {
         return `<b>${line}</b>`;
       }
       if (
-        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated/.test(line)
+        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated|Learned date rules that threw/.test(
+          line,
+        )
       ) {
         return `<b style="color:${C.warn}">${line}</b>`;
       }

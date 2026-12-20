@@ -41,7 +41,7 @@ export function clearRuleCache(): void {
 }
 
 /**
- * Execution-failure counters for learned rules.
+ * Execution failures of learned rules, one record per rule.
  *
  * Why these exist: `tryRules` used to swallow every `extract_logic` throw in a
  * bare `catch {}`. That is the sole reason a TOTAL failure of the rule layer went
@@ -49,34 +49,50 @@ export function clearRuleCache(): void {
  * `/admin/rules` reported "244 active", every scrape re-paid DeepSeek for formats
  * it had supposedly learned, and no test failed. A skip is a normal outcome; an
  * execution failure is a defect in the rule and must be visible.
+ *
+ * Counting alone was not visible: until #91 nothing read the count, so the
+ * digest never named a broken rule. The orchestrator now drains it per scrape.
  */
-let ruleFailures = { total: 0, bySource: {} as Record<string, number> };
-/** Rules already logged this group, so 100 broken rules don't spam per input. */
+export interface RuleFailure {
+  source: string;
+  /** `date_format_rules.pattern_name`: the rule to fix or deactivate in /admin/rules. */
+  patternName: string;
+  /** The first throw's message this run; later throws of the rule only add to `count`. */
+  error: string;
+  count: number;
+}
+
+/** Keyed by source and pattern_name, so 100 throws of one rule are one record. */
+let ruleFailures = new Map<string, RuleFailure>();
+/** Rules already logged this run, so a broken rule logs once, not once per input. */
 let loggedFailures = new Set<string>();
 
-export interface RuleFailureStats {
-  total: number;
-  bySource: Record<string, number>;
-}
-
-export function getRuleFailureStats(): RuleFailureStats {
-  return { total: ruleFailures.total, bySource: { ...ruleFailures.bySource } };
-}
-
-export function resetRuleFailureStats(): void {
-  ruleFailures = { total: 0, bySource: {} };
+/** Snapshot and clear: called once per scrape by the orchestrator, for the digest. */
+export function drainRuleFailures(): RuleFailure[] {
+  const out = [...ruleFailures.values()];
+  ruleFailures = new Map();
   loggedFailures = new Set();
+  return out;
 }
 
-function recordRuleFailure(rule: DateFormatRule, err: unknown): void {
-  ruleFailures.total += 1;
-  ruleFailures.bySource[rule.source] = (ruleFailures.bySource[rule.source] ?? 0) + 1;
+function recordRuleFailure(rule: DateFormatRule, err: unknown, counted: boolean): void {
   const key = `${rule.source}\x00${rule.pattern_name}`;
+  const error = err instanceof Error ? err.message : String(err);
+  if (counted) {
+    const seen = ruleFailures.get(key);
+    if (seen) seen.count += 1;
+    else
+      ruleFailures.set(key, {
+        source: rule.source,
+        patternName: rule.pattern_name,
+        error,
+        count: 1,
+      });
+  }
   if (loggedFailures.has(key)) return;
   loggedFailures.add(key);
   console.warn(
-    `[rule-engine] extract_logic FAILED for ${rule.source}/${rule.pattern_name}: ` +
-      `${err instanceof Error ? err.message : String(err)}`,
+    `[rule-engine] extract_logic FAILED for ${rule.source}/${rule.pattern_name}: ${error}`,
   );
 }
 
@@ -90,7 +106,11 @@ function recordRuleFailure(rule: DateFormatRule, err: unknown): void {
  * process/require/fetch and a wall-clock timeout, so a malicious or
  * hallucinated body cannot reach host globals or hang the scrape.
  */
-export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult | null {
+export function tryRules(
+  rules: DateFormatRule[],
+  rawText: string,
+  { candidate = false }: { candidate?: boolean } = {},
+): RuleResult | null {
   for (const rule of rules) {
     if (!rule.is_active) continue;
     // M2 static pre-filter + round-6 R6-H1 bounded execution: isRegexPatternSafe
@@ -109,8 +129,10 @@ export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult |
       // A throw is a DEFECT in the rule, not a normal skip — count and log it so
       // a dead rule layer can't hide again. Deliberately non-fatal: the scrape
       // continues to the next rule (see the 2026-08-10 finding in the counters'
-      // doc comment above).
-      recordRuleFailure(rule, err);
+      // doc comment above). A `candidate` is only logged: the validator is
+      // still judging it, so it is not in date_format_rules to deactivate. If
+      // it is saved and throws in a later scrape, that scrape counts it.
+      recordRuleFailure(rule, err, !candidate);
     }
   }
   return null;

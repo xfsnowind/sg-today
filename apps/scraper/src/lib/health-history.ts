@@ -10,8 +10,9 @@
  * "day 3, same 12 urls" and "a new 404 today" rendered alike, so the only way to
  * spot a change was to compare emails by memory. `zero-streaks.ts` solved the
  * same problem for dry sources (day 1 and day 60 read the same); this does it
- * for fetch failures and structure warnings, which `scraper_runs` does not
- * record, so each run's signals are stored in `scrape_health_snapshots`.
+ * for fetch failures, structure warnings and learned date rules that threw,
+ * which `scraper_runs` does not record, so each run's signals are stored in
+ * `scrape_health_snapshots`.
  *
  * Nothing here filters a warning. Every line still renders; this only adds
  * what the line could not say about itself.
@@ -22,6 +23,7 @@
  */
 import { DateTime } from "luxon";
 import { MAX_LISTED_URLS, type FetchFailure } from "./fetch-failure-stats.js";
+import type { RuleFailure } from "./rule-engine.js";
 import { SGT } from "./sgt-time.js";
 import type { StructureWarning } from "./structure-warnings.js";
 
@@ -126,6 +128,18 @@ export function structureWarningSignal(
     key: `structure|${w.source}|${w.truncation ?? "break"}|${fold(w.selector)}|${fold(w.detail)}`,
     label: `${w.source}: ${w.detail}`,
     source: w.source,
+  };
+}
+
+/**
+ * One per learned date rule, whatever it threw: the rule is what gets fixed or
+ * deactivated. The name is not folded, as it is an identity, not a count.
+ */
+export function ruleFailureSignal(r: Pick<RuleFailure, "source" | "patternName">): HealthSignal {
+  return {
+    key: `rule|${r.source}|${r.patternName}`,
+    label: `${r.source}: learned date rule "${r.patternName}" threw`,
+    source: r.source,
   };
 }
 
@@ -299,9 +313,14 @@ export async function saveHealthSnapshot(
 
 type WithHistory<T> = T & { history?: SignalHistory };
 
-export interface TrackInput<F extends FetchFailure, W extends StructureWarning> {
+export interface TrackInput<
+  F extends FetchFailure,
+  W extends StructureWarning,
+  R extends RuleFailure = RuleFailure,
+> {
   fetchFailures: F[];
   structureWarnings: W[];
+  ruleFailures?: R[];
   failedSources: string[];
   now?: string;
 }
@@ -315,18 +334,25 @@ export interface TrackDeps {
  * Read the stored runs, annotate this run's warnings, then store this run.
  * Read first, or this run would compare with itself. Never throws.
  */
-export async function trackHealthHistory<F extends FetchFailure, W extends StructureWarning>(
-  input: TrackInput<F, W>,
+export async function trackHealthHistory<
+  F extends FetchFailure,
+  W extends StructureWarning,
+  R extends RuleFailure = RuleFailure,
+>(
+  input: TrackInput<F, W, R>,
   deps: TrackDeps = { load: loadHealthHistory, save: saveHealthSnapshot },
 ): Promise<{
   fetchFailures: WithHistory<F>[];
   structureWarnings: WithHistory<W>[];
+  ruleFailures: WithHistory<R>[];
   warningHistory: WarningHistory;
 }> {
   const now = input.now ?? new Date().toISOString();
+  const ruleFailures = input.ruleFailures ?? [];
   const fetchSignals = input.fetchFailures.map(fetchFailureSignal);
   const structureSignals = input.structureWarnings.map(structureWarningSignal);
-  const signals = [...fetchSignals, ...structureSignals];
+  const ruleSignals = ruleFailures.map(ruleFailureSignal);
+  const signals = [...fetchSignals, ...structureSignals, ...ruleSignals];
 
   const warningHistory: WarningHistory = { firstRun: false, cleared: [] };
   let history = new Map<string, SignalHistory>();
@@ -358,6 +384,7 @@ export async function trackHealthHistory<F extends FetchFailure, W extends Struc
   return {
     fetchFailures: input.fetchFailures.map((f, i) => annotate(f, fetchSignals[i])),
     structureWarnings: input.structureWarnings.map((w, i) => annotate(w, structureSignals[i])),
+    ruleFailures: ruleFailures.map((r, i) => annotate(r, ruleSignals[i])),
     warningHistory,
   };
 }

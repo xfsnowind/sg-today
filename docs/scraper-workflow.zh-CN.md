@@ -280,8 +280,12 @@ DeepSeek；调用方决定要不要升级。
 > 之所以没人发现，是因为 `tryRules` 里有一个裸 `catch { /* Skip broken rules */ }`
 > 吞掉了全部 244 次失败：`/admin/rules` 显示「244 active」、每次 scrape 都为
 > 「已学会」的格式重新付费给 DeepSeek、日期准确率仍是 94.6%（实际由 Layer 2/3
-> 撑着），而且没有任何测试失败。现在失败经 `recordRuleFailure` →
-> `getRuleFailureStats()`，每条规则每组只记一次日志。注意「不匹配」以及
+> 撑着），而且没有任何测试失败。现在失败经 `recordRuleFailure` 按规则各记一条，
+> 每条规则每次运行只记一次日志。直到 #91（2026-12-20）之前没有任何代码读这个计数，
+> digest 依然一字不提：现在 orchestrator 把它 drain（`drainRuleFailures()`）进健康
+> 区块的 `⛔ Needs action` 档，每个源一行并写出规则名，邮件标题随之升级。验证器
+> 还在评估的规则（`candidate`）只记日志不计数：它还不在 `date_format_rules` 里，
+> 没有可停用的规则。注意「不匹配」以及
 > 「能跑但没产出日期」**不算**失败 —— 把正常跳过也计入会淹没真实信号。
 >
 > 清理：`(source, regex_pattern)` 去重用的是 regex **字符串字面量**，所以等价的
@@ -1230,7 +1234,8 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - DB 中活跃规则数：N 条覆盖 M 个源（可观测性基线）。
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
-  结构变化、列表截断、被拒绝的抓取、404、预期为空的源。自 2026-12-08
+  结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
+  起，#91）执行抛错的已学日期规则。自 2026-12-08
   起，每条告警还带上它的历史（`lib/health-history.ts`，存在
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
   `N days running`（自 2026-12-16 起，中间隔过正常运行又回来的信号写
