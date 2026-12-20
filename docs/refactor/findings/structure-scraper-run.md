@@ -196,7 +196,7 @@ export async function endRun(run: RunContext): Promise<RunSignals>   // flushAll
   4. Move step 11 into `routeSuspiciousCategories`.
   5. Add `singleSource` with a test for a mixed batch.
 - pinned by: `tests/lib/upsert.test.ts` (1,362 lines), `tests/lib/upsert-keyword-usage.test.ts`, and every source test that mocks `upsertEvents`
-- depends on: none. After SSRC-01, `defineSource` in `lib/source-run.ts` calls `upsertEvents`.
+- depends on: none. After SSRC-01, `defineSource` in `lib/run/source-run.ts` (`lib/source-run.ts` if D6 picks "after") calls `upsertEvents`.
 - size: about 20 lines removed, about 200 moved / 3 files
 - risk: medium. Step 1 belongs to #89: after it, a transient read error turns a source red, which is the intent of CLAUDE.md rule 1 and better than wiping images. Steps 2 to 5 are pure moves. Not MODIFY.
 - verdict: do
@@ -246,7 +246,7 @@ export function recordAbandonedRows(r: { source: string, rows: number, sample: s
 - steps:
   1. Add a test that an abandoned-rows signal is not rendered under "Parser structure changed". It fails today.
   2. Add the union and normalise inside `drainStructureWarnings`. Switch the 9 truncation tests in `email.ts` to `kind`.
-  3. Add `recordAbandonedRows` and its classifier line. Pin the health-history key with a test.
+  3. Add `recordAbandonedRows` and its classifier line. Pin the health-history key with a test. This step changes existing output. It waits for decision D10 in #69 and is not done by default.
 - pinned by: `tests/lib/abandoned-rows.test.ts` (asserts `selector: "abandonedRows"`, a spec change), `tests/lib/structure-warnings.test.ts`, `tests/lib/health-history.test.ts`, `tests/lib/email-health-summary.test.ts`
 - depends on: SRUN-02
 - size: about 15 lines removed / 5 files
@@ -266,11 +266,11 @@ interface PostScrapeReport {
 }
 ```
 
-  The report joins `RunSignals` (SRUN-03) and the digest model. A purge error is an act-tier item ("Eventbrite ToS purge failed"). The prune routes non-404 statuses and thrown errors through `recordFetchFailure({ source: "eventbrite-prune", … })` (PIPE-01's helper). `capped` records a `truncation: "budget"` warning. The query orders by `updated_at` ascending, so the cap rotates through the rows.
+  The report joins `RunSignals` (SRUN-03) and the digest model. A purge error is an act-tier item ("Eventbrite ToS purge failed"). The prune routes non-404 statuses and thrown errors through `recordFetchFailure({ source: "eventbrite-prune", … })` (PIPE-01's helper). `capped` records a `truncation: "budget"` warning. The query orders by `updated_at` ascending, so the cap rotates through the rows. This step changes existing output. It waits for decision D10 in #69 and is not done by default.
 - steps:
-  1. Add tests: a purge error and a prune 403 must each appear in the digest. Both fail today.
-  2. Add `runPostScrape` and return its report from `runScrapers` into the digest. This is an intended new signal and changes no existing output. It gets its own commit, and the PR description lists the new lines.
-  3. Route the prune failures and the cap through the recorders. This is an intended new signal and changes no existing output. It gets its own commit, and the PR description lists the new lines.
+  1. A purge error and a prune 403 must each appear in the digest. These two tests fail today and land with the fixes for #116 and #115.
+  2. Add `runPostScrape` and return its report from `runScrapers` into the digest. Putting the purge result in the digest is the fix for #116. It lands first on its own `fix/116` branch. This finding only extracts `runPostScrape` and does not change behavior.
+  3. Route the prune failures and the cap through the recorders. Putting prune failures in the digest is the fix for #115. It lands first on its own `fix/115` branch. The `truncation: "budget"` warning for the cap is an intended new signal. It gets its own commit, and the PR description lists the new lines.
 - pinned by: `tests/lib/cleanup-eventbrite.test.ts`, `tests/lib/orchestrator.test.ts`
 - depends on: PIPE-01, SRUN-03
 - size: about 10 lines removed, 40 added / 3 files
@@ -319,7 +319,7 @@ interface PostScrapeReport {
   5. Gate: `pnpm lint`, `tsc --noEmit` in scraper and web, the full scraper vitest suite, the web unit tests, and `build:cf` (web imports `scraper-schedule.ts`).
   6. Optional second pass with the same tool: mirror `tests/lib/` (140 files) into the same directories.
 - pinned by: the whole suite. The resolver check in step 3 is the guard tests cannot provide.
-- depends on: none. It lands as one mechanical commit before any other finding in this file and before the PIPE content changes. Reason: a move after content work forces every open branch to rebase across a rewrite of about 1,340 specifiers. A move first costs one rerun of the codemod. No other refactor branch may be open while it lands.
+- depends on: none. It lands as one mechanical commit before the other SRUN findings (#150, #156, #157) and before the PIPE content changes. Reason: a move after content work forces every open branch to rebase across a rewrite of about 1,340 specifiers. A move first costs one rerun of the codemod. No other refactor branch may be open while it lands.
 - size: 71 files moved (3 frozen files stay), about 1,340 specifiers rewritten (measured with `rg`: 667 static imports, 358 `vi.mock` or `vi.doMock`, 316 dynamic imports, with some overlap), about 80 doc files with `lib/*.ts` references, 1 file in `apps/web`
 - risk: medium. Zero logic change, but `vi.mock` paths can silently stop matching, which step 3 exists to catch. It is a large diff that is reviewed by rerunning the tool, not by reading.
 - verdict: do, with the tool, never by hand

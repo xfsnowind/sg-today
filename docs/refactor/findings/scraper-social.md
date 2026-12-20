@@ -33,7 +33,7 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 
 ### SOC-04 The selection pipeline is written out twice, in `social:phase-a` and `social:select`
 - kind: parallel-implementation
-- where: apps/scraper/scripts/social-phase-a.ts:163-249, apps/scraper/scripts/social-select.ts:59-118, placeholder writes apps/scraper/scripts/social-phase-a.ts:278-300 and apps/scraper/scripts/social-select.ts:126-148 (scripts are the other agent's slice, the target is apps/scraper/src/social/phase-a.ts)
+- where: apps/scraper/scripts/social-phase-a.ts:163-249, apps/scraper/scripts/social-select.ts:59-118, placeholder writes apps/scraper/scripts/social-phase-a.ts:278-300 and apps/scraper/scripts/social-select.ts:126-148 (the target is apps/scraper/src/social/phase-a.ts)
 - evidence: Read both. The same nine steps in the same order: `queryEvents(max*3)`, `liveMusicPool`, `availablePool(availabilityOpts(...))`, `slotCutoff` + `dropStartedBeforeSlot`, `narrowCandidates`, `dateRangeOf`, the `toSelectedEvent` + `priceFact` + `localizeVenueZh` map, `planVariety(rankCoverTemplates(coverSignalsFor(...)))`, then the `/tmp/{platform}-{theme}.json` write. Drift already shipped: `availabilityOpts` exists because "the select script passed childAudience only" (phase-a.ts:138-143, 2026-12-13..19 batch). The placeholder rules still differ: Phase A overwrites a placeholder and keeps a finished post, select skips any existing post.json.
 - target shape: One exported `selectPost(job, publishDate, history)` in phase-a.ts returning `{picked, events, dateRange, variety, coverTemplate, short}`, Both scripts call it and keep argument parsing, logging and their own placeholder write. The two placeholder rules differ, and one `writePlaceholder` with Phase A's rule would change `social:select`'s behaviour, so that change needs its own issue.
 - size: ~70 lines removed / 3 files
@@ -53,7 +53,7 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 - kind: parallel-implementation
 - where: apps/scraper/src/social/image.ts:30-42 (`downloadImage`, used by apps/scraper/scripts/social-fb-photos.ts:48-49), apps/scraper/scripts/social-prep.ts:60-73 (inline `download`), apps/scraper/src/social/image-enricher.ts:52-57 (`unescapeHtml`), apps/scraper/src/social/image-enricher.ts:146-166 (`resolveBestImage`, `resolveBestImagesForEvents`), apps/scraper/src/social/query.ts:994-1003
 - evidence: Read all. `social:prep` unescapes the URL first ("esplanade: `&amp;hash=…` → 404"), sends the full UA, waits 20 s and throws on a non-OK status. `downloadImage` sends `SGToday/1.0`, waits 10 s, and returns null on any failure. `resolveBestImage` falls back to the raw `image_url` for esplanade, so an FB photo of an esplanade event hits the 404 prep already fixed and is dropped with only "no image" as the reason (#131, reproduced). `resolveBestImagesForEvents` claims to be "used by social/query.ts" but knip lists it unused and query.ts:994-1003 re-writes the same `Promise.all` inline.
-- target shape: One `fetchPhoto(url)` in image-enricher.ts with prep's behaviour (unescape, UA, timeout, throw with the status). prep calls it. fb-photos switching to it changes which photos it gets (the esplanade unescape), so that step needs its own issue first. The rest of image.ts is frozen with SOC-01, and P8 decides. `downloadImage` stays where it is until fb-photos switches. `resolveBestImagesForEvents` has no caller and stays in place: it is frozen, and P8 decides.
+- target shape: One `fetchPhoto(url)` in image-enricher.ts with prep's behaviour (unescape, UA, timeout, throw with the status). prep calls it. fb-photos switching to it changes which photos it gets (the esplanade unescape). That is the fix for #131. It lands first on its own `fix/131` branch. The rest of image.ts is frozen with SOC-01, and P8 decides. `downloadImage` stays where it is until fb-photos switches. `resolveBestImagesForEvents` has no caller and stays in place: it is frozen, and P8 decides.
 - size: ~30 lines removed / 4 files
 - risk: low. prep keeps its behaviour. fb-photos already prints failures per photo, and once it switches a thrown status becomes a printed reason.
 - verdict: do.
@@ -145,7 +145,7 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 - evidence: Both load HTML in Chromium, screenshot it, and fail on text overflow. fb-cards checks overflow only. `lintHtmlSlide` also catches off-canvas, clipped and tiny text.
 - target shape: fb-cards measures with the render-html measurement and calls `lintHtmlSlide` with `requireIndex: false` and a `platform` that skips the URL rules.
 - size: ~10 lines removed / 2 files
-- risk: low. Both scripts are the other agent's slice.
+- risk: low.
 - verdict: maybe. The card layout has been stable since week 1 and the gain is coverage, not lines.
 
 ### SOC-17 Publish slot times live in four places

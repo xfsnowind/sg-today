@@ -8,7 +8,7 @@ The three problems that matter most:
 2. Contracts between files travel as strings. The Phase 4 retry reasons are written as `occ:` and read as `oc:`, so Phase 4 never re-classifies an occurrence (SSOC-01, defect #87). FB lint findings are parsed by prefix. The post-folder file names are spelled in nine places.
 3. Per-source and per-theme rules are branch chains inside one function. `readAvailability` has 66 branches and grows one per weekly batch. The `live-music` theme alone is special-cased at 9 sites in 3 files.
 
-Sequencing: SSOC-01 is filed as defect #87 and is fixed with TDD on a `fix/87` branch. SSOC-05 then SSOC-02 for the publisher. SSOC-03 before SOC-05. SOC-07 is in P3 in the issue body, so it lands first inside `query.ts` and SSOC-04 moves the result. SSOC-04 before SOC-11 so SOC-11 lands on a smaller file. SSOC-07 after SSOC-04.
+Sequencing: SSOC-01 is filed as defect #87 and is fixed with TDD on a `fix/87` branch. SSOC-05 then SSOC-02 for the publisher. SSOC-03 does not block the SOC-05 fix (#82). SOC-07 is in P3 in the issue body, so it lands first inside `query.ts` and SSOC-04 moves the result. SSOC-04 before SOC-11 so SOC-11 lands on a smaller file. SSOC-07 after SSOC-04.
 
 ### SSOC-01 Phase 4 never re-classifies an occurrence: the retry reason is written `occ:` and read `oc:`
 - kind: implicit-contract
@@ -150,7 +150,7 @@ Sequencing: SSOC-01 is filed as defect #87 and is fixed with TDD on a `fix/87` b
   The per-source helpers (`sisticSalesEnd`, `nparksDaysBefore`, `lumaSignupDeadline`, `eventbriteMinAge`, `sisticMinAge`) stay where they are, each next to its rule. The dated test files become one file per source (`availability-nlb.test.ts` and so on) by moving `describe` blocks unchanged, so a batch ADDs a case to its source's file.
 - steps: 1) Move each `case` body into `AVAILABILITY_RULES[source].read` and each pre-gate check into `.gone`. 2) Derive `PROBED_SOURCES` from the table and fold `probeUrl`'s SISTIC branch into `sistic.probeUrl`. 3) Split the return type into `PageReading` and the verdict's `DropState`. 4) Replace the two audience booleans with `audience` (`availabilityOpts`, both callers, tests) and turn the five demotions into `DEMOTIONS`. 5) Regroup the tests by source.
 - pinned by: the 7 availability test files (78 `it` cases incl. `dropUnavailable`), phase-a.test.ts "availabilityOpts".
-- depends on: none. Land it before SOC-05, so the FB pool calls `dropUnavailable` with the new `AvailabilityOpts`.
+- depends on: none. It does not block the SOC-05 fix (#82). If #82 lands first, step 4 moves the FB pool's call to the new `AvailabilityOpts` too.
 - size: ~0 lines removed, ~330 reorganised / 2 source files, 7 test files regrouped
 - risk: low. A move of rule bodies, not a change to what any regex accepts, so not MODIFY. The invariant "a page it cannot read is kept and printed" (module doc) is the `unknown` branch, which stays in the dispatcher.
 - verdict: do. It turns the weekly ADD into an edit of one source's rule and one source's test file.
@@ -329,7 +329,7 @@ Sequencing: SSOC-01 is filed as defect #87 and is fixed with TDD on a `fix/87` b
   Every reader and writer above uses `POST_LAYOUT` and `parsePostDir`.
 - steps: 1) Add `POST_LAYOUT` with a test that the render-html name for each slide equals the frame name image-lint reads. 2) Switch render-html and image-lint. 3) Switch reel, repost, social-repost, prep. 4) Replace the three hand path splits with `parsePostDir`.
 - pinned by: image-lint.test.ts, reel.test.ts, repost.test.ts, post-dir.test.ts.
-- depends on: none. SOC-09 (one canvas table) comes after P8, so `render-html`'s `CANVAS` waits for it and this finding unifies only the file names.
+- depends on: none. SOC-09 (one canvas table, a must-do in the same work unit) owns `render-html`'s `CANVAS`, and this finding unifies only the file names.
 - size: ~25 lines removed / 9 files
 - risk: low
 - verdict: maybe. Instagram is paused and the names have held since 2026-10-01. Worth it when either render-html or image-lint is next touched.

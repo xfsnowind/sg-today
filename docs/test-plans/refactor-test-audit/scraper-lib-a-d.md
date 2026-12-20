@@ -37,7 +37,7 @@ Family splits:
 
 ## Patterns
 
-**P1. Asserting a spy on the stats recorder instead of reading `getStats()`.** Ten files mock `deepseek-stats.js` with a hand-listed export set and assert `recordCallDetail` / `recordLearnOutcome` / `recordDateCall` arguments. The real module is pure and in-process, so this buys nothing and has already hidden a bug. `deepseek-reasoning-tokens.test.ts:18-24` says so itself: the spy saw `usage.reasoning` while the aggregation dropped it. The hand-listed mock is also the stale-mock trap that `auto-fix-two-phase.test.ts:40-44` describes. Examples:
+**Pattern 1. Asserting a spy on the stats recorder instead of reading `getStats()`.** Ten files mock `deepseek-stats.js` with a hand-listed export set and assert `recordCallDetail` / `recordLearnOutcome` / `recordDateCall` arguments. The real module is pure and in-process, so this buys nothing and has already hidden a bug. `deepseek-reasoning-tokens.test.ts:18-24` says so itself: the spy saw `usage.reasoning` while the aggregation dropped it. The hand-listed mock is also the stale-mock trap that `auto-fix-two-phase.test.ts:40-44` describes. Examples:
 - `deepseek-retry-accounting.test.ts:23`
 - `deepseek-learn-accounting.test.ts:41`, `:186` (`recordDateCall("sistic","learn")`)
 - `auto-fix-learn-outcome.test.ts:60`
@@ -45,13 +45,13 @@ Family splits:
 
 `deepseek.test.ts:445-637` and `category-fix-stats.test.ts` show the working alternative: `resetStats()` then `getStats().calls`.
 
-**P2. Files split by date, with a copied harness and repeated cases.**
+**Pattern 2. Files split by date, with a copied harness and repeated cases.**
 - `category-fix-cache.test.ts:144` and `:119` repeat `category-fix-cache-confirmed.test.ts:71`, `:97` and `:198` (jscpd: 29 + 21 cloned lines).
 - `category-fix-output-ceiling.test.ts:107` and `:135` repeat `category-fix-thinking-disabled.test.ts:118` and `:146` (41-line clone).
 - `deepseek-extraction-deadline.test.ts:56` repeats `deepseek-timeout-policy.test.ts:65`.
 - `deepseek-failure-kinds.test.ts:126` and `deepseek-truncation-escalation.test.ts:136` send the same 403 "Blocked" input.
 
-**P3. Source-text guards.** These tests regex the TEXT of production files.
+**Pattern 3. Source-text guards.** These tests regex the TEXT of production files.
 - `autofix-parallelism.test.ts:33-95`: file paths, helper names, and `throttleChain = slot.catch`.
 - `category-cache-title-wiring.test.ts:15-36`.
 - `auto-fix-rule-feasible-gate.test.ts:168-190`: anchors on `function buildUserPrompt` and the string "TASK 3: If reusable, generate".
@@ -59,22 +59,22 @@ Family splits:
 
 All but the per-site parallelism guards have a behavioural equivalent nearby: rendered prompt in the fetch body, `callDeepSeek.mock.calls[1][2].learnRule`, the cache-write title argument.
 
-**P4. Tests that prove nothing.**
+**Pattern 4. Tests that prove nothing.**
 - `category-fix.test.ts:17-73` tests a copy of the predicate written inside the test.
 - `categorize.test.ts:974` calls the same function twice without `dbKeywords`.
 - `category-title-key.test.ts:8-10` compares two identical literals.
 - `category-sticky-loop.test.ts:108-129` asserts the category the bleed would also produce.
 - `abandoned-rows.test.ts:119-127` feeds no rows, and its mock ignores the filter it claims to test.
 
-**P5. Loose assertions.**
+**Pattern 5. Loose assertions.**
 - `date-handler.test.ts:43` and `:52` (`toBeDefined` passes on `null`).
 - `date-utils.test.ts:123`.
 - `category-anchor-learning.test.ts:62` (`/null/`) and `:67-68` (`/date/i`, `/venue/i`), which any JSON schema satisfies.
 - `deepseek-category-cache.test.ts:149`: the delete test never checks which rows it targets.
 
-**P6. Wall-clock timing.** `deepseek.test.ts:57` and `:70`, `deepseek-throttle.test.ts:83` and `:118`, `deepseek-timeout-policy.test.ts:166`. `deepseek.test.ts:61-65` records that one of these already failed on CI at 116 ms.
+**Pattern 6. Wall-clock timing.** `deepseek.test.ts:57` and `:70`, `deepseek-throttle.test.ts:83` and `:118`, `deepseek-timeout-policy.test.ts:166`. `deepseek.test.ts:61-65` records that one of these already failed on CI at 116 ms.
 
-**P7. A test that pins a rule violation.** `cleanup-eventbrite.test.ts:96` "silently skips network errors" pins `catch {}` at `src/lib/cleanup-eventbrite.ts:70`. CLAUDE.md scraper rule 2 forbids that ("Never swallow a fetch failure ... route through `recordFetchFailure`"). The owner decides which one changes.
+**Pattern 7. A test that pins a rule violation.** `cleanup-eventbrite.test.ts:96` "silently skips network errors" pins `catch {}` at `src/lib/cleanup-eventbrite.ts:70`. CLAUDE.md scraper rule 2 forbids that ("Never swallow a fetch failure ... route through `recordFetchFailure`"). The owner decides which one changes.
 
 ## Shared helpers worth extracting
 
@@ -131,9 +131,9 @@ These break on a pure internal reshape. Rewrite them before the refactor starts.
    - `category-batch-records-titles`, `category-anchor-persist`
    - the four `auto-fix-*` files
 
-   Each one throws "No export defined on the mock", or asserts a spy that no longer fires. Fix: P1, use the real module.
+   Each one throws "No export defined on the mock", or asserts a spy that no longer fires. Fix: pattern 1, use the real module.
 2. **Reordering `.eq()` calls, merging the exact and fallback lookups, or changing selected columns** breaks every hand-built chain in Shared helper 1. `category-cache-title-fallback.test.ts:21-44` even counts `select()` calls to tell the two lookups apart. Fix: the fake.
-3. **Renaming or moving files and helpers** breaks the source-text guards in P3:
+3. **Renaming or moving files and helpers** breaks the source-text guards in pattern 3:
    - `sources/*.ts` paths and `applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix` names;
    - `buildUserPrompt`, `cacheAnswer`, `throttleChain`.
 

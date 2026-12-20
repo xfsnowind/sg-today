@@ -6,9 +6,9 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 - kind: parallel-implementation
 - where: packages/supabase-client/src/events.ts:140-158 (`fetchAllPages`), apps/web/lib/fetch-all-rows.ts:33-54 (`fetchAllRows`), apps/scraper/src/lib/on-sale-state.ts:88-112, apps/scraper/src/lib/abandoned-rows.ts:119-147, apps/scraper/src/lib/ended-rows.ts:89-112, apps/scraper/src/lib/category-keyword-cache.ts:44-63, apps/scraper/src/dedup.ts:119-138, apps/scraper/src/audit.ts:138-163, apps/scraper/src/scripts/export-events.ts:18-35 (frozen, not edited), apps/web/app/admin/review/page.tsx:467-479
 - evidence: read each loop. The first six share the same three exit rules (`batch.length === 0`, `received >= count`, `count == null && batch.length < pageSize`) and each carries its own copy of the "clamped page" comment. `fetch-all-rows.ts:13` names `fetchAllPages` as the original and copies it with a different callback signature (`(from, to)` and `count` instead of `(offset, pageSize)` and `total`). `dedup.ts:137` stops on `count ?? 0`, so a null count ends after one page. `audit.ts:162`, `export-events.ts:32` and `review/page.tsx:478` still use the short-page heuristic that the other loops were written to replace. The `review/page.tsx:466` comment says "stop on the exact count" over code that requests no count. jscpd sees none of this because the copies differ in names.
-- target shape: Keep `fetchAllPages` in `@sg-today/supabase-client` as the only walker. Add the package to `apps/scraper` dependencies and move `@sg-today/types` from its `devDependencies` to `dependencies`. Delete `fetchAllRows` and point its 3 admin pages at `fetchAllPages`. Each scraper loop becomes one call with a per-row callback. Every caller orders by a unique key: `audit.ts` has no `order` today and the review occurrence read orders by `date` only, so offset paging is not stable (from B9). WEB-06 and OPS-07 name narrower parts of this work and point here.
+- target shape: Keep `fetchAllPages` in `@sg-today/supabase-client` as the only walker. Add the package to `apps/scraper` dependencies and move `@sg-today/types` from its `devDependencies` to `dependencies`. Delete `fetchAllRows` and point its 3 admin pages at `fetchAllPages`. Each scraper loop becomes one call with a per-row callback. Every caller orders by a unique key: `audit.ts` has no `order` today and the review occurrence read orders by `date` only, so offset paging is not stable (from B9). This step changes existing output. It waits for decision D10 in #69 and is not done by default. WEB-06 and OPS-07 name narrower parts of this work and point here.
 - size: about 120 lines removed / 10 files
-- risk: medium. `audit.ts`, `dedup.ts` and `review/page.tsx` change exit behaviour (to the safer one). Pinned by packages/supabase-client/tests/events.test.ts (`fetchAllPages` block), apps/web/tests/fetch-all-rows.test.ts, apps/scraper/tests/lib/category-keyword-cache-pagination.test.ts, apps/scraper/tests/dedup-pagination.test.ts, apps/scraper/tests/lib/abandoned-rows.test.ts, apps/scraper/tests/lib/ended-rows.test.ts. Not a rule or parser, so the four-step audit does not apply.
+- risk: medium. `audit.ts`, `dedup.ts` and `review/page.tsx` change exit behaviour (to the safer one). This step changes existing output. It waits for decision D10 in #69 and is not done by default. Pinned by packages/supabase-client/tests/events.test.ts (`fetchAllPages` block), apps/web/tests/fetch-all-rows.test.ts, apps/scraper/tests/lib/category-keyword-cache-pagination.test.ts, apps/scraper/tests/dedup-pagination.test.ts, apps/scraper/tests/lib/abandoned-rows.test.ts, apps/scraper/tests/lib/ended-rows.test.ts. Not a rule or parser, so the four-step audit does not apply.
 - verdict: do. Biggest repeated job in the slice. Three copies still use the short-page heuristic. Today they read every row, because the page size equals `max_rows` (1000), but the heuristic is a latent trap (B9 checked this: true, not a defect).
 
 ### PWD-02 `scraper_runs.extraction_report` and `ScraperRun` declared in four places
@@ -45,7 +45,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 - target shape: One `sendResendEmail({ apiKey, from, to, subject, text, html, replyTo, attachments }, fetchImpl)` returning `{ ok, status, detail }` with a 10 s timeout, in a small leaf package both workers and both apps can import. Each caller keeps its own logging and its own response mapping. The three web routes reach it through WEB-12's `sendAdminEmail`, which wraps it.
 - size: about 60 lines removed / 7 files (plus one new package)
 - risk: low. Tests mock fetch in apps/scraper/tests/ig-publisher/alert.test.ts and apps/scraper/tests/scraper-trigger/alert.test.ts. Web route tests not opened.
-- verdict: maybe. The worker pair is worth merging once PWD-04 gives workers a package dependency. A new package for six 15-line blocks is marginal.
+- verdict: do. WEB-12 wraps its `sendResendEmail`. The worker pair merges once PWD-04 gives workers a package dependency.
 
 ### PWD-06 Category id list in four TypeScript places plus one CHECK, gradients in three
 - kind: repeated-config
@@ -72,7 +72,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 - target shape: Export the pure `getDateRange` from `@sg-today/supabase-client` (it takes no client) and bucket sitemap rows with it. Derive `DATES` from `DateFilter`.
 - size: about 25 lines removed / 3 files
 - risk: low. Only sitemap `lastmod` values change. The pinned test changes with it on purpose.
-- verdict: maybe. Low impact, but two definitions of "this week" is the drift class `isEventOver` was moved into the package to stop.
+- verdict: do. SWL-01 depends on it. Two definitions of "this week" is the drift class `isEventOver` was moved into the package to stop.
 
 ### PWD-09 Three detectors for the `extract_logic` function shape
 - kind: parallel-implementation
@@ -104,7 +104,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 ### PWD-12 `requireAdmin()` rebuilds the anon client
 - kind: near-clone
 - where: apps/web/lib/require-admin.ts:52-55, apps/web/lib/supabase-server.ts:4-9
-- evidence: same `createClient(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY)` body. The other web factories (`supabase.ts` memoised anon, `supabase-admin.ts` service role) differ on purpose. `packages/supabase-client` builds no client, which is right. The scraper has one singleton (`apps/scraper/src/lib/supabase.ts`) and its scripts build their own (the scraper agent's slice).
+- evidence: same `createClient(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY)` body. The other web factories (`supabase.ts` memoised anon, `supabase-admin.ts` service role) differ on purpose. `packages/supabase-client` builds no client, which is right. The scraper has one singleton (`apps/scraper/src/lib/supabase.ts`) and its scripts build their own.
 - target shape: `requireAdmin` calls `getServerSupabase()`.
 - size: 4 lines / 1 file
 - risk: low
