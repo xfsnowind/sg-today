@@ -243,8 +243,8 @@ D. upsertEvents(inserts)         → DB 写入 + 重新分类 +
 DeepSeek 看到的输入。
 
 **ScraperEvent extends EventInsert** —— 加了 `_` 前缀的瞬态字段
-（如 `_pendingOccurrences`、`_meetupOnline`）。`upsertEvents` 在写 DB
-之前会剥掉这些字段。
+（如 `_pendingOccurrences`、`_meetupOnline`、`_categoryHint`）。
+`upsertEvents` 在写 DB 之前会剥掉这些字段。
 
 ### 2.3 日期解析
 
@@ -458,7 +458,16 @@ DeepSeek；调用方决定要不要升级。
 3. 文本规范化剥掉词内标点（`K!DZ` → `KDZ`）。
 4. 没匹中任何关键词的事件 → `["others"]`。
 
-每次 upsert 都用完整的价格上下文 **和** `dbKeywords` 重新分类。
+每次 upsert 都用完整的价格上下文 **和** `dbKeywords` 重新分类，所以
+源自己算的 `category` 永远到不了库。源如果按自己的标签分类（CMS
+标签、genre、pill 分类或活动类型），就把它放进 `_categoryHint` 交给
+upsert，upsert 对 `${hint} ${title}` 分类。#86 之前重算只读裸标题，
+这类标签全部丢失：Kallang 的 `Sport` 标签从没到过 HSBC SVNS，
+`Entertainment` 加场馆的规则也一行都没写进库。单独的场馆名不算标签：
+`Esplanade Theatre` 会命中 `theatre`，`Expression Workshop` 会命中
+`workshop`，所以 esplanade 和 natgallery 不传提示。裸标题可疑、加了
+提示后不可疑的行，仍然会读 `deepseek_category_cache`；命中时缓存答案
+和提示算出的分类合并，不会被提示覆盖。
 
 **Sticky-learning 闭环**（§2.7 LLM 兜底 → §2.8 规则学习）。
 可疑分类（只剩 `"others"`、或者 sistic/sportshub 只剩 `["arts"]`）
@@ -1621,7 +1630,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    `upsertEvents(inserts)`。
 3. **`EventInsert` 必填字段：** `title`、`start_time`、`is_free`、
    `category`（来自 `categorizeEvent()`）、`is_sold_out`、`source`、
-   `source_id`（在源内唯一）。
+   `source_id`（在源内唯一）。源如果有自己的分类标签（标签、genre、
+   活动类型，不要只用场馆名），同时设 `_categoryHint`：`upsertEvents`
+   会重算分类，只看标题、描述和这个提示。
 4. 日期解析非平凡时，在 `lib/handlers/<source>.ts` 写 handler，
    通过 `registerHandler`（或 `lib/date-handler.ts:sourceHandlers`
    静态 map）让 date-handler 链选到。

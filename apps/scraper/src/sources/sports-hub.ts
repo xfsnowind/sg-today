@@ -36,7 +36,7 @@ import {
 import { extractOnSale } from "../lib/onsale-extract.js";
 import { onSaleTiersColumnEnabled } from "../lib/on-sale-tiers-column.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
 /**
@@ -220,6 +220,7 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
     start_time: `${startDay}T00:00:00.000Z`,
     end_time: days.length > 1 && contiguous ? `${endDay}T00:00:00.000Z` : null,
     category: categorizeEvent(`${tagName} ${title}`, description, isFree, "sportshub"),
+    _categoryHint: tagName,
     is_free: isFree,
     is_sold_out: false,
     ticket_url: sourceUrl,
@@ -276,8 +277,8 @@ function decodeHtmlEntities(s: string): string {
  *     </div>
  *   </div>
  */
-export function parseEventCards(html: string): EventInsert[] {
-  const cards: EventInsert[] = [];
+export function parseEventCards(html: string): ScraperEvent[] {
+  const cards: ScraperEvent[] = [];
 
   // Match each top-level event card div (class="event-card col-lg-4" etc, NOT inner event-card__banner)
   const cardRegex =
@@ -343,6 +344,7 @@ export function parseEventCards(html: string): EventInsert[] {
       start_time: startTime,
       end_time: endTime,
       category: categorizeEvent(`${categoryHint} ${rawTitle}`, description, false, "sportshub"),
+      _categoryHint: categoryHint,
       is_free: false,
       is_sold_out: false,
       ticket_url: sourceUrl,
@@ -351,7 +353,7 @@ export function parseEventCards(html: string): EventInsert[] {
       raw_date_text: rawTime || null,
       source_id: sourceId,
       source_url: sourceUrl,
-    } satisfies EventInsert);
+    } satisfies ScraperEvent);
   }
 
   return cards;
