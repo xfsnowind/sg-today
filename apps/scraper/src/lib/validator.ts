@@ -1,3 +1,5 @@
+import { isSGTMidnight } from "@sg-today/types";
+
 const TIME_SOURCES = new Set(["sistic", "nlb", "meetup", "eventbrite", "gbtb", "nparks", "onepa"]);
 
 interface ValidateInput {
@@ -14,14 +16,11 @@ export interface ValidationResult {
 export function validateExtraction(input: ValidateInput): ValidationResult {
   const issues: string[] = [];
   const startMs = new Date(input.start_time).getTime();
-  const startDate = new Date(input.start_time);
   const nowMs = Date.now();
 
-  // Midnight UTC from sources that should have specific times
-  if (TIME_SOURCES.has(input.source)) {
-    if (startDate.getUTCHours() === 0 && startDate.getUTCMinutes() === 0) {
-      issues.push("midnight_utc");
-    }
+  // SGT midnight (the "no time of day" placeholder) from sources that should have specific times
+  if (TIME_SOURCES.has(input.source) && isSGTMidnight(input.start_time)) {
+    issues.push("midnight_sgt");
   }
 
   // Inverted end_time (end <= start)
