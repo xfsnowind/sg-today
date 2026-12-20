@@ -1650,8 +1650,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      NHB — Asian Civilisations Museum / Peranakan Museum,
      Eventbrite, SISTIC)
   3. Labelled "Date:" prose only as last resort
-- **`ENRICH_FETCH_LIMIT = 50`** per run with 10s timeout; failures
-  silently skipped.
+- **`ENRICH_FETCH_LIMIT = 50`** venue pages read per run, failed
+  pages included, with 10s timeout; failures silently skipped. Pages
+  past the cap reach the digest as a `budget` truncation (#96).
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` mirrors the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
