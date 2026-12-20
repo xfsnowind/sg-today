@@ -351,7 +351,11 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 **Key files.**
 - `lib/price-runner.ts` — `loadPricePatterns` (cached) +
   `tryPricePatterns` + `savePricePattern` for the sticky-learning
-  loop.
+  loop. A learned price rule whose `extract_logic` throws goes through
+  the date rules' `recordRuleFailure` with `kind: "price"` (#130), so it
+  reaches the digest's `⛔ Needs action` tier naming the rule and
+  `/admin/price-patterns`. It used to be a bare `catch { return null }`,
+  identical to "no rule matched".
 - `lib/price-prose.ts` — `extractPriceProse` lifts $/SGD/free
   snippet from event description.
 - `lib/price-auto-fix.ts` — `processPriceAutoFix` calls DeepSeek
@@ -1394,8 +1398,8 @@ Resend HTTPS POST.
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
-  empties, and (since 2026-12-20) learned date rules that threw (#91) or
-  could not be read (#134). Since 2026-12-08 every warning line also carries its
+  empties, and (since 2026-12-20) learned date and price rules that threw (#91,
+  #130) and learned date rules that could not be read (#134). Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
   running` (since 2026-12-16 a signal back after a clear run says
@@ -1660,6 +1664,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`ENRICH_FETCH_LIMIT = 50`** venue pages read per run, failed
   pages included, with 10s timeout; failures silently skipped. Pages
   past the cap reach the digest as a `budget` truncation (#96).
+- **A page with no readable card throws (#120).** The all-happenings
+  page always lists events, so a 200 that yields no `"cardTitle_t":`
+  card (a redesign, an empty shell, or every card unreadable) fails
+  the run with `0 of N cards read from a B-byte listing` instead of
+  returning a quiet `found: 0`. The abandoned-row check does not run.
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` mirrors the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta

@@ -11,7 +11,7 @@
 import { supabase } from "./supabase.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import { runExtractSandboxed, safeRegexTest } from "./rule-safety.js";
-import { hashSuffix } from "./rule-engine.js";
+import { hashSuffix, recordRuleFailure } from "./rule-engine.js";
 
 export interface PricePattern {
   id: string;
@@ -68,7 +68,10 @@ function runExtract(rule: PricePattern, text: string): PriceResult | null {
       currency: raw.currency || "SGD",
       ...(raw.isFree !== undefined ? { isFree: raw.isFree } : {}),
     };
-  } catch {
+  } catch (err) {
+    // A throw is a defect in the rule, not a miss: record it for the digest
+    // (#130), then fall through to the next rule as before.
+    recordRuleFailure("price", rule, err);
     return null;
   }
 }

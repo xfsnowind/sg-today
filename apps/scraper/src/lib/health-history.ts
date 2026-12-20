@@ -132,13 +132,17 @@ export function structureWarningSignal(
 }
 
 /**
- * One per learned date rule, whatever it threw: the rule is what gets fixed or
- * deactivated. The name is not folded, as it is an identity, not a count.
+ * One per learned rule, whatever it threw: the rule is what gets fixed or
+ * deactivated. The name is not folded, as it is an identity, not a count. A
+ * price rule's key has its own prefix: `price_patterns` is a separate table, so
+ * a name can be both. The date key kept its #91 shape, so its history carries.
  */
-export function ruleFailureSignal(r: Pick<RuleFailure, "source" | "patternName">): HealthSignal {
+export function ruleFailureSignal(
+  r: Pick<RuleFailure, "kind" | "source" | "patternName">,
+): HealthSignal {
   return {
-    key: `rule|${r.source}|${r.patternName}`,
-    label: `${r.source}: learned date rule "${r.patternName}" threw`,
+    key: `${r.kind === "price" ? "price-rule" : "rule"}|${r.source}|${r.patternName}`,
+    label: `${r.source}: learned ${r.kind} rule "${r.patternName}" threw`,
     source: r.source,
   };
 }

@@ -67,6 +67,7 @@ describe("tryRules surfaces execution failures", () => {
 
     expect(drainRuleFailures()).toEqual([
       {
+        kind: "date",
         source: "esplanade",
         patternName: "test_rule",
         error: expect.stringMatching(/Unexpected|SyntaxError/),
@@ -151,8 +152,8 @@ describe("tryRules surfaces execution failures", () => {
       "7/28/2026",
     );
     expect(drainRuleFailures()).toEqual([
-      { source: "esplanade", patternName: "a", error: "Error: first", count: 2 },
-      { source: "esplanade", patternName: "b", error: "Error: other", count: 1 },
+      { kind: "date", source: "esplanade", patternName: "a", error: "Error: first", count: 2 },
+      { kind: "date", source: "esplanade", patternName: "b", error: "Error: other", count: 1 },
     ]);
   });
 

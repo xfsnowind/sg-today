@@ -276,6 +276,14 @@ export async function dedup(): Promise<void> {
   // `updated_at`, so a row that keeps its status must not be rewritten. Hide
   // before reviving: a failed revive leaves a row hidden one more day, as the
   // old revive-error path did, instead of a pair showing twice.
+  //
+  // A failed write throws, so the daily run records dedupFailed and exits 1.
+  // It used to be logged and the run reported success with the pair still on
+  // the site twice (#129). A failed batch does not stop the other hide
+  // batches: one timeout must not leave every later pair showing twice. Each
+  // row then holds either its old status or this run's, and the next run
+  // re-decides both. Any failed hide skips the revives, so a pair whose hide
+  // failed never shows twice.
   const marked = new Set(toMark);
   const toHide: string[] = [];
   const toShow: string[] = [];
@@ -284,25 +292,29 @@ export async function dedup(): Promise<void> {
     if (hide && ev.status === "active") toHide.push(ev.id);
     if (!hide && ev.status === "duplicate") toShow.push(ev.id);
   }
-  await writeStatus(toHide, "duplicate");
-  await writeStatus(toShow, "active");
+  const errors = await writeStatus(toHide, "duplicate");
+  if (errors.length === 0) errors.push(...(await writeStatus(toShow, "active")));
+  if (errors.length > 0) throw new Error(errors.join("; "));
 
   console.log(
     `[dedup] Done — ${marked.size} duplicates (${toHide.length} newly marked, ${toShow.length} revived)`,
   );
 }
 
-async function writeStatus(ids: string[], status: "active" | "duplicate"): Promise<void> {
+/** Writes every batch and returns the errors of the ones that failed. */
+async function writeStatus(ids: string[], status: "active" | "duplicate"): Promise<string[]> {
   // Every id was read with the other status. Matching on it skips a row that
   // changed since the read, so a row cancelled meanwhile stays cancelled.
   const was = status === "active" ? "duplicate" : "active";
   const CHUNK = 100; // keeps the `in` list inside the request URL limit
+  const errors: string[] = [];
   for (let i = 0; i < ids.length; i += CHUNK) {
     const { error } = await supabase
       .from("events")
       .update({ status })
       .eq("status", was)
       .in("id", ids.slice(i, i + CHUNK));
-    if (error) console.error(`[dedup] Update error (${status}): ${error.message}`);
+    if (error) errors.push(`[dedup] Update error (${status}): ${error.message}`);
   }
+  return errors;
 }

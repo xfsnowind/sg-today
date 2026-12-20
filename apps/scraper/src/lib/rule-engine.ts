@@ -65,17 +65,21 @@ export function clearRuleCache(): void {
  *
  * Counting alone was not visible: until #91 nothing read the count, so the
  * digest never named a broken rule. The orchestrator now drains it per scrape.
+ * Learned price rules (`price-runner.ts`) record here too since #130: their
+ * throws were swallowed the same way.
  */
 export interface RuleFailure {
+  /** The rule's table: `date_format_rules` (/admin/rules) or `price_patterns` (/admin/price-patterns). */
+  kind: "date" | "price";
   source: string;
-  /** `date_format_rules.pattern_name`: the rule to fix or deactivate in /admin/rules. */
+  /** The rule's `pattern_name`: the rule to fix or deactivate in its admin page. */
   patternName: string;
   /** The first throw's message this run; later throws of the rule only add to `count`. */
   error: string;
   count: number;
 }
 
-/** Keyed by source and pattern_name, so 100 throws of one rule are one record. */
+/** Keyed by kind, source and pattern_name, so 100 throws of one rule are one record. */
 let ruleFailures = new Map<string, RuleFailure>();
 /** Rules already logged this run, so a broken rule logs once, not once per input. */
 let loggedFailures = new Set<string>();
@@ -122,14 +126,24 @@ export function drainRuleFailures(): RuleFailure[] {
   return out;
 }
 
-function recordRuleFailure(rule: DateFormatRule, err: unknown, counted: boolean): void {
-  const key = `${rule.source}\x00${rule.pattern_name}`;
+/**
+ * A learned rule's `extract_logic` threw. `counted: false` only logs it: a
+ * rule still being validated is in no table, so there is nothing to deactivate.
+ */
+export function recordRuleFailure(
+  kind: RuleFailure["kind"],
+  rule: { source: string; pattern_name: string },
+  err: unknown,
+  counted = true,
+): void {
+  const key = `${kind}\x00${rule.source}\x00${rule.pattern_name}`;
   const error = err instanceof Error ? err.message : String(err);
   if (counted) {
     const seen = ruleFailures.get(key);
     if (seen) seen.count += 1;
     else
       ruleFailures.set(key, {
+        kind,
         source: rule.source,
         patternName: rule.pattern_name,
         error,
@@ -139,7 +153,7 @@ function recordRuleFailure(rule: DateFormatRule, err: unknown, counted: boolean)
   if (loggedFailures.has(key)) return;
   loggedFailures.add(key);
   console.warn(
-    `[rule-engine] extract_logic FAILED for ${rule.source}/${rule.pattern_name}: ${error}`,
+    `[rule-engine] ${kind} rule extract_logic FAILED for ${rule.source}/${rule.pattern_name}: ${error}`,
   );
 }
 
@@ -179,7 +193,7 @@ export function tryRules(
       // doc comment above). A `candidate` is only logged: the validator is
       // still judging it, so it is not in date_format_rules to deactivate. If
       // it is saved and throws in a later scrape, that scrape counts it.
-      recordRuleFailure(rule, err, !candidate);
+      recordRuleFailure("date", rule, err, !candidate);
     }
   }
   return null;
