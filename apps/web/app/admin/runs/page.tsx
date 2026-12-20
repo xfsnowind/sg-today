@@ -349,8 +349,28 @@ function RunCard({ run }: { run: MergedRun }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run_id: run.id }),
       });
-      const data = (await res.json()) as { processed: number; resolved: number; message?: string };
-      setFixResult(data.message ?? `Processed ${data.processed} — ${data.resolved} resolved`);
+      const data = (await res.json()) as {
+        processed: number;
+        resolved: number;
+        unavailable?: number;
+        results?: { status: string; reason?: string }[];
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setFixResult(data.error ?? `HTTP ${res.status}`);
+        return;
+      }
+      // A row that got no answer was left alone, so it is neither resolved nor failed.
+      const reasons = [
+        ...new Set((data.results ?? []).flatMap((r) => (r.reason ? [r.reason] : []))),
+      ];
+      const unanswered = data.unavailable
+        ? `, ${data.unavailable} unavailable (${reasons.join(", ")})`
+        : "";
+      setFixResult(
+        data.message ?? `Processed ${data.processed} — ${data.resolved} resolved${unanswered}`,
+      );
     } catch {
       setFixResult("Request failed");
     } finally {
