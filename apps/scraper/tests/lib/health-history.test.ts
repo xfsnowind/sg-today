@@ -477,6 +477,39 @@ describe("trackHealthHistory", () => {
     expect(save.mock.calls[0][0].map((s) => s.key)).toEqual(["rule|esplanade|esplanade_mdy"]);
   });
 
+  // #134: a failed date_format_rules read needs a duration too: a blip and a
+  // read that fails every day (a broken grant, say) must not read the same.
+  it("tracks a source whose learned rules could not be read: saved, then days running", async () => {
+    const unread = { source: "luma", error: "upstream timeout", count: 3 };
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const first = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleReadFailures: [unread],
+        failedSources: [],
+        now: NOW,
+      },
+      { load: async () => ({ snapshots: [] }), save },
+    );
+    expect(first.ruleReadFailures).toEqual([unread]);
+    const saved = save.mock.calls[0][0];
+    expect(saved).toHaveLength(1);
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleReadFailures: [unread],
+        failedSources: [],
+        now: tomorrow,
+      },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(next.ruleReadFailures[0].history).toMatchObject({ days: 2, isNew: false });
+  });
+
   // PR #194 review: a run that skipped its abandoned-row check learned nothing
   // about abandoned rows. Read as "cleared", the warning came back the next
   // day as NEW, day 1: a 30-day stale row would never show its age.
