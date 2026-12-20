@@ -23,7 +23,7 @@
  */
 import { DateTime } from "luxon";
 import { MAX_LISTED_URLS, type FetchFailure } from "./fetch-failure-stats.js";
-import type { RuleFailure } from "./rule-engine.js";
+import type { RuleFailure, RuleReadFailure } from "./rule-engine.js";
 import { SGT } from "./sgt-time.js";
 import type { StructureWarning } from "./structure-warnings.js";
 
@@ -143,6 +143,14 @@ export function ruleFailureSignal(
   return {
     key: `${r.kind === "price" ? "price-rule" : "rule"}|${r.source}|${r.patternName}`,
     label: `${r.source}: learned ${r.kind} rule "${r.patternName}" threw`,
+    source: r.source,
+  };
+}
+
+export function ruleReadFailureSignal(r: Pick<RuleReadFailure, "source">): HealthSignal {
+  return {
+    key: `rule-read|${r.source}`,
+    label: `${r.source}: learned date rules could not be read`,
     source: r.source,
   };
 }
@@ -349,6 +357,7 @@ export interface TrackInput<
   fetchFailures: F[];
   structureWarnings: W[];
   ruleFailures?: R[];
+  ruleReadFailures?: RuleReadFailure[];
   failedSources: string[];
   now?: string;
 }
@@ -373,6 +382,7 @@ export async function trackHealthHistory<
   fetchFailures: WithHistory<F>[];
   structureWarnings: WithHistory<W>[];
   ruleFailures: WithHistory<R>[];
+  ruleReadFailures: WithHistory<RuleReadFailure>[];
   warningHistory: WarningHistory;
 }> {
   const now = input.now ?? new Date().toISOString();
@@ -380,7 +390,9 @@ export async function trackHealthHistory<
   const fetchSignals = input.fetchFailures.map(fetchFailureSignal);
   const structureSignals = input.structureWarnings.map(structureWarningSignal);
   const ruleSignals = ruleFailures.map(ruleFailureSignal);
-  const signals = [...fetchSignals, ...structureSignals, ...ruleSignals];
+  const ruleReadFailures = input.ruleReadFailures ?? [];
+  const readSignals = ruleReadFailures.map(ruleReadFailureSignal);
+  const signals = [...fetchSignals, ...structureSignals, ...ruleSignals, ...readSignals];
 
   const warningHistory: WarningHistory = { firstRun: false, cleared: [] };
   let history = new Map<string, SignalHistory>();
@@ -415,6 +427,7 @@ export async function trackHealthHistory<
     fetchFailures: input.fetchFailures.map((f, i) => annotate(f, fetchSignals[i])),
     structureWarnings: input.structureWarnings.map((w, i) => annotate(w, structureSignals[i])),
     ruleFailures: ruleFailures.map((r, i) => annotate(r, ruleSignals[i])),
+    ruleReadFailures: ruleReadFailures.map((r, i) => annotate(r, readSignals[i])),
     warningHistory,
   };
 }

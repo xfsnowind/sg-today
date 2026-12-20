@@ -347,12 +347,38 @@ describe("digest health summary", () => {
           { kind: "date", source: "esplanade", patternName: "r", error: "SyntaxError", count: 1 },
         ],
       },
+      { ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 1 }] },
     ];
     for (const c of cases) {
       vi.resetModules();
       const { subject, text } = await send(c);
       expect(text.includes("⛔ Needs action")).toBe(subject.includes("ACTION REQUIRED"));
     }
+  });
+
+  // #134: a failed date_format_rules read used to pass for "no rules", cached
+  // for the run and said nowhere. The scrape goes on without them; this says so.
+  it("names a source whose learned date rules could not be read", async () => {
+    const { subject, text } = await send({
+      ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 3, history: days(6) }],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const section = healthOf(text);
+    const act = tier(section, "⛔ Needs action (1)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - luma: its learned date rules could not be read from date_format_rules " +
+        "(upstream timeout) ×3, so those dates fell back to the other parsers, or to " +
+        "DeepSeek where those fail. 6 days running.",
+    );
+    expect(act).toMatch(/→ Check Supabase for the failed read/);
+    expect(act).toMatch(
+      /up to a cap, then parsed the rest of the source's dates without the rules/,
+    );
+    expect(text).toMatch(/Health:.*learned date rules could not be read: luma/);
+    const details = section.slice(section.indexOf("\nDetails"));
+    expect(details).toContain("Learned date rules that could not be read");
+    expect(details).toContain("  - luma ×3: upstream timeout — 6 days running");
   });
 
   // #91: a learned date rule that throws parses nothing, so its texts fall

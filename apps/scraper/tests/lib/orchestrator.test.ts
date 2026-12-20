@@ -64,6 +64,7 @@ const {
         fetchFailures: object[];
         structureWarnings: object[];
         ruleFailures?: object[];
+        ruleReadFailures?: object[];
         failedSources: string[];
       }) => {
         callOrder.push("trackHealthHistory");
@@ -71,6 +72,10 @@ const {
           fetchFailures: input.fetchFailures.map((f) => ({ ...f, history: { days: 2 } })),
           structureWarnings: input.structureWarnings.map((w) => ({ ...w, history: { days: 3 } })),
           ruleFailures: (input.ruleFailures ?? []).map((r) => ({ ...r, history: { days: 4 } })),
+          ruleReadFailures: (input.ruleReadFailures ?? []).map((r) => ({
+            ...r,
+            history: { days: 5 },
+          })),
           warningHistory: { firstRun: false, cleared: ["x: HTTP 404"] },
         };
       },
@@ -159,6 +164,7 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
 import { tryRules } from "../../src/lib/rule-engine.js";
+import { extractDateTime } from "../../src/lib/date-handler.js";
 import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price-runner.js";
 import { supabase } from "../../src/lib/supabase.js";
 import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
@@ -674,5 +680,54 @@ describe("learned date and price rules that threw reach the digest", () => {
         history: { days: 4 },
       },
     ]);
+  });
+});
+
+// #134: a failed date_format_rules read came back as `{ data: null, error }`,
+// was read as "no rules" and cached for the run, and nothing said so. The
+// scrape still goes on without the rules; the digest has to say it did.
+describe("a date_format_rules read that failed reaches the digest", () => {
+  type Digest = {
+    health: { ruleReadFailures?: Array<{ source: string; error: string; count: number }> };
+  };
+
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: async () => ({ data: null, error: { message: "upstream timeout" } }),
+    };
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  });
+  afterEach(() => {
+    errorSpy.mockRestore();
+    vi.mocked(supabase.from).mockReset();
+  });
+
+  it("names the source and counts every extraction that ran without its rules", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      await extractDateTime("some unparseable text", "luma");
+      await extractDateTime("other unparseable text", "luma");
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleReadFailures).toEqual([
+      { source: "luma", error: "upstream timeout", count: 2, history: { days: 5 } },
+    ]);
+  });
+
+  it("reports each run's failed reads once, not again in the next run", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      await extractDateTime("some unparseable text", "luma");
+    });
+    await runScrapers();
+    await runScrapers();
+
+    const [second] = sendDigestMock.mock.calls[1] as [Digest];
+    expect(second.health.ruleReadFailures).toEqual([]);
   });
 });

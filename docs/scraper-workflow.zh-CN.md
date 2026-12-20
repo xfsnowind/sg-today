@@ -264,7 +264,7 @@ DeepSeek；调用方决定要不要升级。
 | 层级 | 试什么 | 何时触发 |
 |------|--------|----------|
 | 0 | `parseISODateTime` —— 快速路径，处理 `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | 永远第一个 |
-| 1 | `loadRules(source)` + `tryRules` —— 来自 `date_format_rules` 的 DB 规则（regex + JS 抽取逻辑） | 永远（DB 不可用时静默跳过，例如测试） |
+| 1 | `loadRules(source)` + `tryRules` —— 来自 `date_format_rules` 的 DB 规则（regex + JS 抽取逻辑） | 永远。读取失败时这条文本跳过规则层，并报进 digest（#134）。之后的文本会重读，每个源每次运行最多失败 `MAX_RULE_READS`（3）次，之后这次运行不再读取 |
 | 2 | `parseMultiSessionNotes` —— recurring / 多会话 / 分组日期 | 当 `rawText` 已含明确日历日期时跳过 —— 让源 handler 自己处理 |
 | 3 | `lib/handlers/{source}.ts` 单源 handler | 当源注册了 handler |
 | 3.5 | `parseMultiSessionNotes` 重试 —— 仅针对源 handler 没解出的明确日期文本 | 当 Layer 2 因明确日期被跳过 AND Layer 3 返回 `null` |
@@ -301,7 +301,7 @@ DeepSeek；调用方决定要不要升级。
 
 **关键文件。**
 - `lib/date-handler.ts` —— 调用链分发器 + `scheduleToISO()`。
-- `lib/rule-engine.ts` —— `loadRules`（带缓存）、`tryRules`、
+- `lib/rule-engine.ts` —— `loadRules`（只缓存读取成功的结果）、`tryRules`、
   `saveRule`（Supabase 错时抛异常）。
 - `lib/schedule-parser.ts`、`lib/date-utils.ts` —— 共享解析器。
 - `lib/handlers/{source}.ts` —— 单源解析器（gbtb、nparks、sistic、
@@ -1243,7 +1243,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
-  起，#91 和 #130）执行抛错的已学日期规则和价格规则。自 2026-12-08
+  起）执行抛错的已学日期规则和价格规则（#91、#130），以及读取失败的已学日期规则（#134）。自 2026-12-08
   起，每条告警还带上它的历史（`lib/health-history.ts`，存在
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
   `N days running`（自 2026-12-16 起，中间隔过正常运行又回来的信号写

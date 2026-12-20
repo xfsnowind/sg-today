@@ -289,7 +289,7 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 | Layer | What it tries | When it fires |
 |-------|---------------|---------------|
 | 0 | `parseISODateTime` — fast path for `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | Always first |
-| 1 | `loadRules(source)` + `tryRules` — DB rules from `date_format_rules` (regex + JS extract logic) | Always (skipped silently if DB unavailable, e.g. tests) |
+| 1 | `loadRules(source)` + `tryRules` — DB rules from `date_format_rules` (regex + JS extract logic) | Always. A failed read skips the rules for that text and is reported in the digest (#134). It is retried on later texts up to `MAX_RULE_READS` (3) failures per source per run, then not read again that run |
 | 2 | `parseMultiSessionNotes` — recurring / multi-session / grouped dates | Skipped when `rawText` already contains an explicit calendar date — let the source handler own those |
 | 3 | Source-specific handler at `lib/handlers/{source}.ts` | When the source has a registered handler |
 | 3.5 | `parseMultiSessionNotes` retry — only for explicit-date text the source handler couldn't parse | When Layer 2 was skipped due to explicit date AND Layer 3 returned `null` |
@@ -329,7 +329,7 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 
 **Key files.**
 - `lib/date-handler.ts` — chain dispatcher + `scheduleToISO()`.
-- `lib/rule-engine.ts` — `loadRules` (cached), `tryRules`, `saveRule`
+- `lib/rule-engine.ts` — `loadRules` (caches only a read that worked), `tryRules`, `saveRule`
   (throws on Supabase error).
 - `lib/schedule-parser.ts`, `lib/date-utils.ts` — shared parsers.
 - `lib/handlers/{source}.ts` — per-source parsers (gbtb, nparks,
@@ -1398,7 +1398,8 @@ Resend HTTPS POST.
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
-  empties, and (since 2026-12-20, #91 and #130) learned date and price rules that threw. Since 2026-12-08 every warning line also carries its
+  empties, and (since 2026-12-20) learned date and price rules that threw (#91,
+  #130) and learned date rules that could not be read (#134). Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
   running` (since 2026-12-16 a signal back after a clear run says

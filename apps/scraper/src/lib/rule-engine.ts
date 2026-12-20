@@ -11,33 +11,71 @@ export interface RuleResult {
   endDate: string | null;
 }
 
-let ruleCache: Map<string, DateFormatRule[]> = new Map();
+/**
+ * Failed `date_format_rules` reads of one source after which the run stops
+ * reading the table for it and goes on without its learned rules. Each failed
+ * read can wait out a Supabase timeout, and a lasting outage would otherwise
+ * pay that on every date of the source.
+ */
+export const MAX_RULE_READS = 3;
 
-export async function loadRules(source: string): Promise<DateFormatRule[]> {
-  if (ruleCache.has(source)) return ruleCache.get(source)!;
+/** Per source, the read in flight or done, so concurrent callers share one query. */
+let ruleCache = new Map<string, Promise<DateFormatRule[]>>();
+let failedReads = new Map<string, number>();
 
-  const { data } = await supabase
+/**
+ * Rejects when the read fails, and keeps only a read that worked, until a
+ * source has failed `MAX_RULE_READS` times: its last failure is then kept for
+ * the rest of the run.
+ *
+ * #134: supabase-js does not throw on a failed query; a PostgREST error and a
+ * network error both come back as `{ data: null, error }`. Reading only `data`
+ * turned a timeout into "this source has no learned rules", cached it for the
+ * whole run, and said so nowhere. Now every failed read is recorded for the
+ * digest (`drainRuleReadFailures`), and the next call reads the table again,
+ * up to the cap.
+ */
+export function loadRules(source: string): Promise<DateFormatRule[]> {
+  const cached = ruleCache.get(source);
+  if (cached) return cached;
+  const read = readRules(source);
+  ruleCache.set(source, read);
+  // Registered before any caller's handler, so the cache is settled by the time
+  // a caller sees the rejection.
+  read.catch(() => {
+    const failed = (failedReads.get(source) ?? 0) + 1;
+    failedReads.set(source, failed);
+    if (failed < MAX_RULE_READS && ruleCache.get(source) === read) ruleCache.delete(source);
+  });
+  return read;
+}
+
+async function readRules(source: string): Promise<DateFormatRule[]> {
+  const { data, error } = await supabase
     .from("date_format_rules")
     .select("*")
     .eq("source", source)
     .eq("is_active", true)
     .order("priority", { ascending: false });
+  if (error) {
+    recordRuleReadFailure(source, error.message);
+    throw new Error(`date_format_rules read failed for ${source}: ${error.message}`);
+  }
 
   // Priority ties break oldest-first. Learned rules all share priority 5 and
   // `tryRules` returns the FIRST match, so without a tiebreak the winner was the
   // physical row order Postgres happened to return — reshuffled by any UPDATE.
-  const rules = ((data ?? []) as DateFormatRule[]).sort(
+  return ((data ?? []) as DateFormatRule[]).sort(
     (a, b) =>
       (b.priority ?? 0) - (a.priority ?? 0) ||
       String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) ||
       String(a.id).localeCompare(String(b.id)),
   );
-  ruleCache.set(source, rules);
-  return rules;
 }
 
 export function clearRuleCache(): void {
   ruleCache = new Map();
+  failedReads = new Map();
 }
 
 /**
@@ -70,6 +108,41 @@ export interface RuleFailure {
 let ruleFailures = new Map<string, RuleFailure>();
 /** Rules already logged this run, so a broken rule logs once, not once per input. */
 let loggedFailures = new Set<string>();
+
+/**
+ * A source whose `date_format_rules` read failed this run. `count` is the reads
+ * that failed, at most `MAX_RULE_READS`; at the cap, every later date of the
+ * source in the run also went without its learned rules.
+ */
+export interface RuleReadFailure {
+  source: string;
+  /** The first failed read's error this run. */
+  error: string;
+  count: number;
+}
+
+let ruleReadFailures = new Map<string, RuleReadFailure>();
+
+function recordRuleReadFailure(source: string, error: string): void {
+  const seen = ruleReadFailures.get(source);
+  if (seen) {
+    seen.count += 1;
+    return;
+  }
+  ruleReadFailures.set(source, { source, error, count: 1 });
+  console.error(
+    `[rule-engine] date_format_rules read FAILED for ${source}: ${error}. ` +
+      `Its dates go on without learned rules; the table is read again, up to ${MAX_RULE_READS} ` +
+      "failed reads this run, then not at all.",
+  );
+}
+
+/** Snapshot and clear: called once per scrape by the orchestrator, for the digest. */
+export function drainRuleReadFailures(): RuleReadFailure[] {
+  const out = [...ruleReadFailures.values()];
+  ruleReadFailures = new Map();
+  return out;
+}
 
 /** Snapshot and clear: called once per scrape by the orchestrator, for the digest. */
 export function drainRuleFailures(): RuleFailure[] {
