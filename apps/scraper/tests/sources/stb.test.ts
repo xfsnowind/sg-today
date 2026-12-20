@@ -26,6 +26,10 @@ vi.stubGlobal("fetch", mockFetch);
 import { upsertEvents } from "../../src/lib/upsert.js";
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
+import {
   scrapeVisitSG,
   decodeEntities,
   toSourceId,
@@ -848,5 +852,65 @@ describe("scrapeVisitSG — listing fetch failures must reach the digest", () =>
       error: expect.stringContaining("socket hang up"),
     });
     expect(f.status).toBeUndefined();
+  });
+});
+
+/**
+ * #96: ENRICH_FETCH_LIMIT counted the venue pages that changed an event, not
+ * the pages fetched, so a run of failing venue pages had no bound: 120
+ * venue-linked cards meant 120 serial requests of up to 10 s each. The cap is
+ * our own budget, so cutting the list must reach the digest as a budget
+ * truncation (CLAUDE.md: our own fetch caps still escalate).
+ */
+describe("scrapeVisitSG — venue page fetch budget", () => {
+  const ENRICH_FETCH_LIMIT = 50;
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetStructureWarnings();
+  });
+
+  function listVenueCards(n: number) {
+    const cards = Array.from({ length: n }, (_, i) =>
+      makeVisitSGCard({
+        cardTitle_t: `Esplanade show ${i}`,
+        ctaUrl: `https://www.esplanade.com/whats-on/2027/show-${i}`,
+      }),
+    );
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(makePageHtml(cards)) })
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
+  }
+
+  const venueRequests = () =>
+    mockFetch.mock.calls.filter(([url]) => String(url).includes("esplanade.com"));
+  const visitsgWarnings = () => drainStructureWarnings().filter((w) => w.source === "visitsg");
+
+  it("reads at most ENRICH_FETCH_LIMIT venue pages when none of them enrich", async () => {
+    listVenueCards(120);
+
+    await scrapeVisitSG();
+
+    expect(venueRequests()).toHaveLength(ENRICH_FETCH_LIMIT);
+  });
+
+  it("reports the venue pages it did not read as a budget truncation", async () => {
+    listVenueCards(120);
+
+    await scrapeVisitSG();
+
+    const [w, ...rest] = visitsgWarnings();
+    expect(rest).toHaveLength(0);
+    expect(w).toMatchObject({ source: "visitsg", truncation: "budget" });
+    expect(w.detail).toContain("70 not read");
+  });
+
+  it("reads every venue page and reports nothing when they fit the budget", async () => {
+    listVenueCards(ENRICH_FETCH_LIMIT);
+
+    await scrapeVisitSG();
+
+    expect(venueRequests()).toHaveLength(ENRICH_FETCH_LIMIT);
+    expect(visitsgWarnings()).toHaveLength(0);
   });
 });

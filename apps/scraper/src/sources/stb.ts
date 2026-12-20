@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { parseDate } from "../lib/handlers/stb.js";
@@ -518,7 +519,9 @@ function extractSingaporeSubEvent(
  * actual event run for events that link out to third-party venues. When the
  * ctaUrl points to a venue with reliable schema.org JSON-LD, refetch and
  * override start_time/end_time (and price when offered) with the source-of-
- * truth values from the venue page. Capped at ENRICH_FETCH_LIMIT per run.
+ * truth values from the venue page. Reads at most ENRICH_FETCH_LIMIT venue
+ * pages per run, failed ones included, and reports the rest as a budget
+ * truncation.
  *
  * Esplanade pages use a US-format date string and need parseEsplanadeDate;
  * every other supported venue exposes ISO dates with explicit timezone, so
@@ -528,14 +531,27 @@ export async function enrichFromVenueJsonLd(
   inserts: EventInsert[],
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
-  let count = 0;
-  for (const ev of inserts) {
-    if (count >= ENRICH_FETCH_LIMIT) break;
-    if (!ev.source_url) continue;
-    const venue = venueOf(ev.source_url);
-    if (!venue) continue;
+  const candidates = inserts.flatMap((ev) => {
+    const venue = ev.source_url ? venueOf(ev.source_url) : null;
+    return ev.source_url && venue ? [{ ev, venue, fetchUrl: ev.source_url.split("?")[0] }] : [];
+  });
+  if (candidates.length > ENRICH_FETCH_LIMIT) {
+    const detail =
+      `${candidates.length} venue pages to read but the fetch budget is ` +
+      `${ENRICH_FETCH_LIMIT} — ${candidates.length - ENRICH_FETCH_LIMIT} not read this run, ` +
+      "so those events are not enriched from their venue page";
+    console.error(`[visitsg] ${detail}`);
+    recordStructureWarning({
+      source: "visitsg",
+      selector: "venue ctaUrl pages (ENRICH_FETCH_LIMIT)",
+      detail,
+      url: PAGE_URL,
+      truncation: "budget",
+    });
+  }
 
-    const fetchUrl = ev.source_url.split("?")[0];
+  let count = 0;
+  for (const { ev, venue, fetchUrl } of candidates.slice(0, ENRICH_FETCH_LIMIT)) {
     try {
       const res = await fetchFn(fetchUrl, {
         headers: BROWSER_HEADERS,
