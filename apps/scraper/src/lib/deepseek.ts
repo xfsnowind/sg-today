@@ -882,6 +882,23 @@ export interface DeepSeekPriceResponse {
   } | null;
 }
 
+/**
+ * Output ceiling for the price call. It had none until issue #72.
+ *
+ * Sized from the only recorded price spend, one visitsg card answered with a
+ * reusable rule: 2,903 / 2,851 / 2,293 tokens per call (scraper-workflow.md
+ * §2.4). Those are totals, so 2,903 bounds that answer's completion whatever
+ * the prompt cost. The prompt is 1.4-2.2k chars, ~565-850 tokens at the 2.55
+ * chars/token the gbtb date prompt measured (493 in), so the completion itself
+ * was ~2,050-2,340. The answer has the learn path's shape (extraction plus
+ * regex plus JS body), thinking is on, and a truncation gets no re-ask, so the
+ * margin must be at least LEARN_MAX_TOKENS's 1.55x over its worst: 4000 is
+ * 1.7-1.95x the inferred completion and 1.38x even the total. It matches
+ * ONSALE_MAX_TOKENS, the other one-shot thinking call, and stays far below the
+ * 10,750-token runaway a ceiling exists to stop.
+ */
+const PRICE_MAX_TOKENS = 4000;
+
 function buildPricePrompt(source: string, rawText: string): string {
   return `INPUTS:
 - Source: ${source}
@@ -929,7 +946,7 @@ export async function callDeepSeekPrice(
   // section can break out date / category / price separately.
   recordPriceCall(source);
 
-  const { parsed, usage, attempts, timedOut } = await fetchDeepSeekJsonWithUsage(
+  const { parsed, usage, attempts, timedOut, failure } = await fetchDeepSeekJsonWithUsage(
     {
       model: LLM_MODEL,
       messages: [
@@ -938,12 +955,13 @@ export async function callDeepSeekPrice(
       ],
       temperature: 0.1,
       response_format: { type: "json_object" },
+      max_tokens: PRICE_MAX_TOKENS,
     },
     apiKey,
     "deepseek-price",
   );
   const response = hasExtracted(parsed) ? (parsed as DeepSeekPriceResponse) : null;
-  logCall(source, "price", callLabel(ctx, rawText), outcomeFor(response), {
+  logCall(source, "price", callLabel(ctx, rawText), outcomeFor(response, failure), {
     usage,
     attempts,
     timedOut,
