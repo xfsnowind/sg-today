@@ -43,6 +43,8 @@ export interface PriceAutoFixResult {
   ruleSavedActive: boolean;
   ruleSaveError: string | null;
   deepseekResponse: DeepSeekPriceResponse | null;
+  /** The call was made and its answer overran PRICE_MAX_TOKENS. */
+  truncated: boolean;
 }
 
 export async function processPriceAutoFix(
@@ -51,7 +53,7 @@ export async function processPriceAutoFix(
   /** Event context for the digest's per-event DeepSeek call log. */
   ctx?: DeepSeekCallContext,
 ): Promise<PriceAutoFixResult> {
-  const response = await callDeepSeekPrice(source, rawText, ctx);
+  const { response, failure } = await callDeepSeekPrice(source, rawText, ctx);
 
   if (!response) {
     return {
@@ -61,6 +63,7 @@ export async function processPriceAutoFix(
       ruleSavedActive: false,
       ruleSaveError: null,
       deepseekResponse: null,
+      truncated: failure === "truncated",
     };
   }
 
@@ -119,6 +122,7 @@ export async function processPriceAutoFix(
       ruleSavedActive,
       ruleSaveError,
       deepseekResponse: response,
+      truncated: false,
     };
   }
 
@@ -129,6 +133,7 @@ export async function processPriceAutoFix(
     ruleSavedActive,
     ruleSaveError,
     deepseekResponse: response,
+    truncated: false,
   };
 }
 
