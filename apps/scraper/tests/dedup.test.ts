@@ -34,9 +34,13 @@ const READ_TIMEOUT = { message: "canceling statement due to statement timeout" }
 /**
  * `maxRows` clamps every page the way PostgREST's `db-max-rows` does, so a
  * small table still takes several reads. `failRead` makes that read (1-based)
- * return an error.
+ * return an error. `clock` plays the `events_updated_at` trigger: every row an
+ * update touches gets `updated_at = clock()`.
  */
-function eventsTable(rows: Row[], opts: { maxRows?: number; failRead?: number } = {}) {
+function eventsTable(
+  rows: Row[],
+  opts: { maxRows?: number; failRead?: number; clock?: () => string } = {},
+) {
   let reads = 0;
   const writes: { status: string; ids: string[] }[] = [];
   const from = () => ({
@@ -66,16 +70,25 @@ function eventsTable(rows: Row[], opts: { maxRows?: number; failRead?: number } 
       return query;
     },
     update: (patch: { status: string }) => {
-      const apply = async (match: (r: Row) => boolean) => {
-        const hits = rows.filter(match);
-        for (const r of hits) r.status = patch.status;
+      // Filters chain like the real builder; the write applies once the
+      // chain is complete (a microtask later) and resolves on `await`.
+      const filters: ((r: Row) => boolean)[] = [];
+      const done = Promise.resolve().then(() => {
+        const hits = rows.filter((r) => filters.every((f) => f(r)));
+        for (const r of hits) {
+          r.status = patch.status;
+          if (opts.clock) r.updated_at = opts.clock();
+        }
         writes.push({ status: patch.status, ids: hits.map((r) => r.id) });
         return { error: null };
-      };
-      return {
-        eq: (col: keyof Row, val: unknown) => apply((r) => r[col] === val),
-        in: (col: keyof Row, vals: unknown[]) => apply((r) => vals.includes(r[col])),
-      };
+      });
+      const write = Object.assign(done, {
+        eq: (col: keyof Row, val: unknown) => (filters.push((r) => r[col] === val), write),
+        in: (col: keyof Row, vals: unknown[]) => (
+          filters.push((r) => vals.includes(r[col])), write
+        ),
+      });
+      return write;
     },
   });
   mockFrom.mockImplementation(from);
@@ -999,6 +1012,39 @@ describe("dedup", () => {
       );
       expect(marked).toContain("second");
       expect(marked).not.toContain("first");
+    });
+
+    it("keeps the abandoned row hidden on every later daily run", async () => {
+      // dedup's own status write fires `events_updated_at`, so the row it
+      // just hid looks re-listed for the next day. Nine days of the daily
+      // job: the scrape re-lists only the live slug at 03:00 SGT, dedup runs
+      // ten minutes later.
+      let now = "";
+      const dead = makeEvent({
+        id: "dead",
+        title: "This Is Home - Voice & Keyboard @ Tampines",
+        source: "onepa",
+        start_time: "2026-04-20T10:00:00.000Z",
+        updated_at: STALE,
+      });
+      const live = makeEvent({
+        id: "live",
+        title: "This Is Home - Voice & Keyboard @ Novena",
+        source: "onepa",
+        start_time: "2026-04-20T11:00:00.000Z",
+      });
+      const table = eventsTable([dead, live], { clock: () => now });
+
+      const deadShown: number[] = [];
+      for (let day = 5; day <= 13; day++) {
+        const scrape = Date.UTC(2026, 8, day, 19, 0);
+        live.updated_at = new Date(scrape).toISOString();
+        now = new Date(scrape + 10 * 60_000).toISOString();
+        await dedup();
+        if (table.statuses().dead === "active") deadShown.push(day);
+      }
+
+      expect(deadShown).toEqual([]);
     });
   });
 
