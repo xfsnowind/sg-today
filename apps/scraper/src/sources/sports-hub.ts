@@ -17,7 +17,11 @@ import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.
 import { splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
 import type { LiveListing } from "../lib/abandoned-rows.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import {
+  generateOccurrences,
+  extractTimeFromISO,
+  lastSessionDate,
+} from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
@@ -1030,7 +1034,9 @@ export async function scrapeSportsHub(): Promise<{
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {
         const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate = parsed.endDate ?? (event.end_time ? sgtDate(event.end_time) : startDate);
+        const endDate =
+          parsed.endDate ??
+          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
         const occs = generateOccurrences({
           startDate,
           endDate,

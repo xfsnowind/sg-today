@@ -17,7 +17,11 @@ import {
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateField, parseSisticDate } from "../lib/handlers/sistic.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import {
+  generateOccurrences,
+  extractTimeFromISO,
+  lastSessionDate,
+} from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
@@ -921,7 +925,8 @@ export async function generateSisticOccurrences(
       // RECURRING — need to generate via date range expansion
       // Derive start/end dates from event's start_time/end_time
       const startDate = parsed.startDate ?? sgtDate(ev.start_time);
-      const endDate = parsed.endDate ?? (ev.end_time ? sgtDate(ev.end_time) : startDate);
+      const endDate =
+        parsed.endDate ?? (ev.end_time ? lastSessionDate(ev.start_time, ev.end_time) : startDate);
 
       occurrences = generateOccurrences({
         startDate,

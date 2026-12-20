@@ -71,11 +71,20 @@ export function sgtDateParts(d: DateTime): { yyyy: string; mm: string; dd: strin
 }
 
 /**
+ * An ISO instant in SGT. Throws on a string Luxon cannot read, where an
+ * invalid DateTime would format as "Invalid DateTime" and pass on unseen.
+ */
+export function sgtInstant(iso: string): DateTime {
+  const d = fromISO(iso);
+  if (!d.isValid) throw new RangeError(`Not an ISO instant: "${iso}" (${d.invalidReason})`);
+  return d.setZone(SGT);
+}
+
+/**
  * The SGT calendar date (`yyyy-MM-dd`) of an ISO instant. A date-only row
  * starts at SGT midnight, which is 16:00 UTC the day before, so slicing its
  * UTC ISO gives a day early; so does any time before 08:00 SGT.
  */
 export function sgtDate(iso: string): string {
-  const { yyyy, mm, dd } = sgtDateParts(fromISO(iso));
-  return `${yyyy}-${mm}-${dd}`;
+  return sgtInstant(iso).toFormat("yyyy-MM-dd");
 }
