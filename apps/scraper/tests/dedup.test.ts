@@ -25,6 +25,63 @@ function makeEvent(overrides: Record<string, unknown> = {}) {
   };
 }
 
+// An in-memory `events` table that applies the query's filters, ordering and
+// paging for real, so a test asserts the statuses dedup leaves behind rather
+// than the shape of the calls that wrote them.
+type Row = ReturnType<typeof makeEvent>;
+const READ_TIMEOUT = { message: "canceling statement due to statement timeout" };
+
+/**
+ * `maxRows` clamps every page the way PostgREST's `db-max-rows` does, so a
+ * small table still takes several reads. `failRead` makes that read (1-based)
+ * return an error.
+ */
+function eventsTable(rows: Row[], opts: { maxRows?: number; failRead?: number } = {}) {
+  let reads = 0;
+  const writes: { status: string; ids: string[] }[] = [];
+  const from = () => ({
+    select: () => {
+      const filters: ((r: Row) => boolean)[] = [];
+      const query = {
+        eq: (col: keyof Row, val: unknown) => (filters.push((r) => r[col] === val), query),
+        neq: (col: keyof Row, val: unknown) => (filters.push((r) => r[col] !== val), query),
+        in: (col: keyof Row, vals: unknown[]) => (
+          filters.push((r) => vals.includes(r[col])), query
+        ),
+        order: () => query,
+        range: async (lo: number, hi: number) => {
+          reads += 1;
+          if (reads === opts.failRead) return { data: null, error: READ_TIMEOUT, count: null };
+          const hits = rows
+            .filter((r) => filters.every((f) => f(r)))
+            .sort((a, b) => a.start_time.localeCompare(b.start_time));
+          const end = Math.min(hi + 1, lo + (opts.maxRows ?? Infinity));
+          return {
+            data: hits.slice(lo, end).map((r) => ({ ...r })),
+            error: null,
+            count: hits.length,
+          };
+        },
+      };
+      return query;
+    },
+    update: (patch: { status: string }) => {
+      const apply = async (match: (r: Row) => boolean) => {
+        const hits = rows.filter(match);
+        for (const r of hits) r.status = patch.status;
+        writes.push({ status: patch.status, ids: hits.map((r) => r.id) });
+        return { error: null };
+      };
+      return {
+        eq: (col: keyof Row, val: unknown) => apply((r) => r[col] === val),
+        in: (col: keyof Row, vals: unknown[]) => apply((r) => vals.includes(r[col])),
+      };
+    },
+  });
+  mockFrom.mockImplementation(from);
+  return { writes, statuses: () => Object.fromEntries(rows.map((r) => [r.id, r.status])) };
+}
+
 beforeEach(() => {
   mockFrom.mockReset();
 });
@@ -603,85 +660,28 @@ describe("dedup", () => {
     // an active visitsg row, keeper selection (sourcePriority-only) would pick
     // the cancelled sistic and mark the active visitsg as duplicate — hiding a
     // valid event. Only active rows must participate.
-    const capturedIds: string[] = [];
-    mockFrom.mockImplementation((table: string) => {
-      if (table !== "events") return {};
-      return {
-        select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              range: vi.fn().mockResolvedValue({
-                data: [
-                  makeEvent({
-                    id: "sis-dead",
-                    title: "Some Show",
-                    source: "sistic",
-                    status: "cancelled",
-                    source_url: "https://example.com/e/1",
-                    start_time: "2026-05-30T11:00:00.000Z",
-                  }),
-                  makeEvent({
-                    id: "vsg-live",
-                    title: "Some Show",
-                    source: "visitsg",
-                    status: "active",
-                    source_url: "https://example.com/e/1",
-                    start_time: "2026-05-30T11:00:00.000Z",
-                  }),
-                ],
-                error: null,
-              }),
-            }),
-          }),
-        }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
-      };
-    });
+    const table = eventsTable([
+      makeEvent({
+        id: "sis-dead",
+        title: "Some Show",
+        source: "sistic",
+        status: "cancelled",
+        source_url: "https://example.com/e/1",
+        start_time: "2026-05-30T11:00:00.000Z",
+      }),
+      makeEvent({
+        id: "vsg-live",
+        title: "Some Show",
+        source: "visitsg",
+        status: "active",
+        source_url: "https://example.com/e/1",
+        start_time: "2026-05-30T11:00:00.000Z",
+      }),
+    ]);
 
     await dedup();
-    expect(capturedIds).toEqual([]); // active visitsg row must NOT be marked
-  });
-
-  it("does nothing when no events exist", async () => {
-    mockFrom.mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        neq: vi.fn().mockReturnValue({
-          order: vi
-            .fn()
-            .mockReturnValue({ range: vi.fn().mockResolvedValue({ data: [], error: null }) }),
-        }),
-      }),
-      update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
-    });
-
-    await dedup();
-    // Two from("events") calls: the up-front duplicate revival + the fetch.
-    // No marking happens on an empty set.
-    expect(mockFrom).toHaveBeenCalledTimes(2);
-  });
-
-  it("handles supabase fetch error gracefully", async () => {
-    mockFrom.mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        neq: vi.fn().mockReturnValue({
-          order: vi.fn().mockReturnValue({
-            range: vi.fn().mockResolvedValue({
-              data: null,
-              error: { message: "Connection error" },
-            }),
-          }),
-        }),
-      }),
-      update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
-    });
-
-    await dedup(); // Should not throw
+    // The active visitsg row must NOT be marked.
+    expect(table.statuses()).toEqual({ "sis-dead": "cancelled", "vsg-live": "active" });
   });
 
   it("does not mark events on different dates as duplicates", async () => {
@@ -1150,34 +1150,77 @@ describe("dedup", () => {
     expect(inMock).toHaveBeenCalledTimes(2);
   });
 
-  it("revives previously-marked duplicates before recomputing (F7)", async () => {
-    // New behaviour: dedup resets every status='duplicate' row back to active
-    // up front so a re-listed / still-valid row that lost its keeper can
-    // resurface, then re-decides from scratch. Previously the mark was sticky
-    // forever (fetch filters .neq duplicate, upsert never resets it).
-    const eqMock = vi.fn().mockResolvedValue({ error: null });
-    const updateMock = vi.fn().mockReturnValue({
-      eq: eqMock,
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
-    mockFrom.mockImplementation((table: string) => {
-      if (table !== "events") return {};
-      return {
-        select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              range: vi.fn().mockResolvedValue({ data: [makeEvent()], error: null }),
-            }),
-          }),
-        }),
-        update: updateMock,
-      };
+  // The status writes, read back from `eventsTable` the way the site would
+  // see them (it lists `active` rows only).
+  describe("status writes (#78)", () => {
+    // sistic outranks eventbrite, so the eventbrite row is the one hidden.
+    const keeper = () =>
+      makeEvent({ id: "keeper", title: "Jazz Night at Esplanade", source: "sistic" });
+    const hidden = () =>
+      makeEvent({
+        id: "hidden",
+        title: "Jazz Night at Esplanade",
+        source: "eventbrite",
+        status: "duplicate",
+      });
+
+    it("leaves every status as it was when a page read fails", async () => {
+      // Page 1 reads fine, page 2 times out: no pass may act on half a table.
+      const table = eventsTable([keeper(), hidden()], { maxRows: 1, failRead: 2 });
+
+      await dedup().catch(() => {});
+
+      expect(table.statuses()).toEqual({ keeper: "active", hidden: "duplicate" });
+      expect(table.writes).toEqual([]);
     });
 
-    await dedup();
+    it("rejects when a page read fails, so the daily run records dedupFailed", async () => {
+      eventsTable([keeper(), hidden()], { maxRows: 1, failRead: 2 });
 
-    expect(updateMock).toHaveBeenCalledWith({ status: "active" });
-    expect(eqMock).toHaveBeenCalledWith("status", "duplicate");
+      await expect(dedup()).rejects.toThrow(/statement timeout/);
+    });
+
+    it("writes nothing when the table is already deduplicated", async () => {
+      // Every status write fires the `events_updated_at` trigger, and
+      // same-source keeper selection reads `updated_at`. An unchanged pair
+      // must not be rewritten.
+      const table = eventsTable([keeper(), hidden()]);
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ keeper: "active", hidden: "duplicate" });
+      expect(table.writes).toEqual([]);
+    });
+
+    it("writes nothing when the table is empty", async () => {
+      const table = eventsTable([]);
+
+      await dedup();
+
+      expect(table.writes).toEqual([]);
+    });
+
+    it("shows a hidden duplicate again once its keeper is no longer active (F7)", async () => {
+      // The mark used to be sticky forever: once the keeper delisted, the
+      // still-valid duplicate stayed hidden from the site permanently.
+      const table = eventsTable([{ ...keeper(), status: "cancelled" }, hidden()]);
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ keeper: "cancelled", hidden: "active" });
+    });
+
+    it("hides a new duplicate and shows the old one when the keeper changes", async () => {
+      // The previously hidden row now outranks the visible one (luma > eventbrite).
+      const table = eventsTable([
+        makeEvent({ id: "eb", title: "AI Builders Meetup", source: "eventbrite" }),
+        makeEvent({ id: "lu", title: "AI Builders Meetup", source: "luma", status: "duplicate" }),
+      ]);
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ eb: "duplicate", lu: "active" });
+    });
   });
 });
 
