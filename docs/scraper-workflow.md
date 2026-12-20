@@ -888,8 +888,9 @@ Read at every call so tests can override:
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | Exponential backoff base (1s → 2s → 4s) |
 | `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **Process-wide throttle** — chained-promise gate forcing ≥ N ms between successive DeepSeek request *starts*. ≈ 60 RPM at default, comfortably under DeepSeek's free-tier ceiling, and the **only** bound on RPM now that the autofix loops fan out (see Bounded-parallel autofix loops). `vitest.config.ts` pins to `0` for unit tests |
 
-`SKIP_DEEPSEEK=1` is enforced in **three** places (defence in depth):
-`callDeepSeek()`, `callDeepSeekPrice()`, `callDeepSeekCategory()`.
+`SKIP_DEEPSEEK=1` is enforced in **four** places (defence in depth):
+`callDeepSeek()`, `callDeepSeekPrice()`, `callDeepSeekCategory()`, and
+`extractOnSale()` (its model fallback only; the free regex pass still runs).
 `fetchDeepSeekJson` itself does **not** check it — any new caller
 that uses `fetchDeepSeekJson` directly must add its own guard.
 
