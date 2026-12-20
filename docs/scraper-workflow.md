@@ -1679,7 +1679,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Single-edge "Until X" detection.** `parseDateRangeDetailed.kind
   === "until"` preserves any historical `start_time` from DB; if no
   DB row exists, collapses to the end date so re-scrapes are
-  idempotent.
+  idempotent. If that read fails, the run fails before anything is
+  written (#95): read as "no row", a timeout wrote the end date over
+  the real start, and later runs kept it.
 - **Spelled-out months.** Every grammar (range, until, from, single)
   reads "31 March 2026" as well as "31 Mar 2026". Left unread, the
   text fell to the shared parser, which takes a range's or an
