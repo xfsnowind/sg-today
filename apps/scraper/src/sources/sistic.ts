@@ -1073,6 +1073,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         start_time: startTime,
         end_time: endTime,
         category: categorizeEvent(title, genre),
+        _categoryHint: genre,
         price_min: priceMin,
         price_max: priceMax,
         is_free: isFree,

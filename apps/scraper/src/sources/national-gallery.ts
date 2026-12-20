@@ -276,6 +276,7 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     start_time: ev.startDate,
     end_time: ev.endDate,
     category: categorizeEvent(categoryHint, description, false, "natgallery"),
+    _categoryHint: venueLabel,
     is_free: false,
     is_sold_out: false,
     ticket_url: finalUrl,

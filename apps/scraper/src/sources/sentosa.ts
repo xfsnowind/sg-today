@@ -4,7 +4,7 @@ import { upsertEvents } from "../lib/upsert.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { supabase } from "../lib/supabase.js";
-import type { EventInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 // P2b (audit 2026-06-21): minimum healthy scrape size before the stale-row
 // sweep is allowed to run. Below this, an API outage (returning 1-2
@@ -259,7 +259,7 @@ export function findEventListingComponent(components: JssComponent[]): JssCompon
   return null;
 }
 
-async function scrapeViaJss(): Promise<EventInsert[]> {
+async function scrapeViaJss(): Promise<ScraperEvent[]> {
   try {
     const res = await politeFetch(EVENTS_PAGE, { headers: BROWSER_HEADERS });
     if (!res.ok) {
@@ -300,7 +300,7 @@ async function scrapeViaJss(): Promise<EventInsert[]> {
     const events: JssEventItem[] = eventListing.fields?.eventsResults?.events ?? [];
     console.log(`[sentosa] JSS fallback — found ${events.length} events`);
 
-    const inserts: EventInsert[] = [];
+    const inserts: ScraperEvent[] = [];
 
     for (const item of events) {
       const f = item.fields ?? {};
@@ -371,6 +371,7 @@ async function scrapeViaJss(): Promise<EventInsert[]> {
         start_time: startTime,
         end_time: endTime,
         category: categorizeEvent(title, categoryText),
+        _categoryHint: [venueHint, categoryHint].filter(Boolean).join(" "),
         is_free: isFree,
         is_sold_out: false,
         ticket_url: sourceUrl,
@@ -378,7 +379,7 @@ async function scrapeViaJss(): Promise<EventInsert[]> {
         source: "sentosa",
         source_id: sourceId,
         source_url: sourceUrl,
-      } satisfies EventInsert);
+      } satisfies ScraperEvent);
     }
 
     return inserts;
@@ -414,7 +415,7 @@ export async function scrapeSentosa(): Promise<{
 
   // If API returned events, use them
   if (allEvents.length > 0) {
-    const inserts: EventInsert[] = allEvents.map((ev) => {
+    const inserts: ScraperEvent[] = allEvents.map((ev) => {
       const rawDescription = stripHtml(ev.description ?? "").slice(0, 500) || null;
       const isFree = detectSentosaFreeAdmission(ev.description, ev.eventName);
 
@@ -434,6 +435,7 @@ export async function scrapeSentosa(): Promise<{
         start_time: parseSentosaDate(ev.startDate),
         end_time: ev.endDate ? parseSentosaDate(ev.endDate) : null,
         category: categorizeEvent(ev.eventName, categoryText),
+        _categoryHint: [venueHint, categoryHint].filter(Boolean).join(" "),
         is_free: isFree,
         is_sold_out: false,
         ticket_url: sourceUrl,
@@ -441,7 +443,7 @@ export async function scrapeSentosa(): Promise<{
         source: "sentosa",
         source_id: ev.id,
         source_url: sourceUrl,
-      } satisfies EventInsert;
+      } satisfies ScraperEvent;
     });
 
     console.log(`[sentosa] Total events collected (API): ${inserts.length}`);

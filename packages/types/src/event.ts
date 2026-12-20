@@ -243,6 +243,13 @@ export interface ScraperEvent extends EventInsert {
    * has not settled.
    */
   _pendingOnSaleText?: string;
+  /**
+   * The label the source classifies the event by: a CMS tag, genre, pill
+   * category, event type or venue (#86). `upsertEvents` recomputes every
+   * category and ignores the source's own `category`, so this is how the label
+   * reaches the stored row: it categorizes `${hint} ${title}`. Never stored.
+   */
+  _categoryHint?: string | null;
 }
 
 /**

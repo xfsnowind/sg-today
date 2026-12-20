@@ -3,7 +3,7 @@ import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import type { EventInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const API_URL = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
 const PAGE_SIZE = 20;
@@ -105,7 +105,7 @@ async function scrapeMonth(
   fromDate: string,
   toDate: string,
   seen: Set<string>,
-  inserts: EventInsert[],
+  inserts: ScraperEvent[],
 ): Promise<void> {
   console.log(`[nlb] Fetching ${fromDate} to ${toDate}`);
 
@@ -157,6 +157,7 @@ async function scrapeMonth(
         start_time: startTime,
         end_time: endTime,
         category: categorizeEvent(categoryContext, rawDescription, item.isFree),
+        _categoryHint: `${typeHint} ${venueHint}`,
         is_free: item.isFree ?? true,
         is_sold_out: false,
         ticket_url: sourceUrl,
@@ -165,7 +166,7 @@ async function scrapeMonth(
         raw_date_text: item.eventDate?.startDateTime ?? null,
         source_id: eventId,
         source_url: sourceUrl,
-      } satisfies EventInsert);
+      } satisfies ScraperEvent);
     }
 
     if (!data.hasNextPage) break;
@@ -174,7 +175,7 @@ async function scrapeMonth(
 
 export async function scrapeNLB(): Promise<{ found: number; created: number; updated: number }> {
   const seen = new Set<string>();
-  const inserts: EventInsert[] = [];
+  const inserts: ScraperEvent[] = [];
 
   const now = new Date();
   const currentYear = now.getUTCFullYear();

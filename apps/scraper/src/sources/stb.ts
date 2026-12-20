@@ -7,7 +7,7 @@ import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import type { EventInsert } from "@sg-today/types";
+import type { EventInsert, ScraperEvent } from "@sg-today/types";
 import { extractPriceProse } from "../lib/price-prose.js";
 import { tryPricePatterns } from "../lib/price-runner.js";
 import { applyPriceAutoFix } from "../lib/inline-autofix.js";
@@ -182,7 +182,7 @@ export async function scrapeVisitSG(): Promise<{
     return { found: 0, created: 0, updated: 0 };
   }
 
-  const inserts: EventInsert[] = cards
+  const inserts: ScraperEvent[] = cards
     .filter((card) => Boolean(card.cardTitle_t))
     .map((card) => {
       const title = card.cardTitle_t!;
@@ -222,6 +222,7 @@ export async function scrapeVisitSG(): Promise<{
         start_time: startTime,
         end_time: endIso ?? null,
         category: categorizeEvent(categoryHint, description, isFree, "visitsg"),
+        _categoryHint: pillCategories,
         is_free: isFree,
         is_sold_out: false,
         ticket_url: ticketUrl,
@@ -230,7 +231,7 @@ export async function scrapeVisitSG(): Promise<{
         raw_date_text: null,
         source_id: sourceId,
         source_url: sourceUrl,
-      } satisfies EventInsert;
+      } satisfies ScraperEvent;
     });
 
   await enrichFromVenueJsonLd(inserts);

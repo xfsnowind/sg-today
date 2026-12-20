@@ -137,9 +137,12 @@ export async function upsertEvents(
       (insert.price_min != null && insert.price_min > 0) ||
       (insert.price_max != null && insert.price_max > 0);
     const isFree = hasPrices ? false : insert.is_free;
-    // Recalculate category with correct is_free, price info, and DB rules
+    // Recalculate category with correct is_free, price info, DB rules and the
+    // source's own label (#86). `toEventInsert` stripped the label, so read it
+    // from the scraper event.
+    const hint = (ev as ScraperEvent)._categoryHint?.trim();
     const category = categorizeEvent(
-      insert.title,
+      hint ? `${hint} ${insert.title}` : insert.title,
       insert.description,
       isFree,
       source,

@@ -268,8 +268,8 @@ within the source). Set `raw_date_text` whenever you have one — it's
 the input DeepSeek sees when the date pipeline misses.
 
 **ScraperEvent extends EventInsert** — adds transient `_`-prefixed
-fields (e.g. `_pendingOccurrences`, `_meetupOnline`). `upsertEvents`
-strips these before DB write.
+fields (e.g. `_pendingOccurrences`, `_meetupOnline`, `_categoryHint`).
+`upsertEvents` strips these before DB write.
 
 ### 2.3 Date Resolution
 
@@ -522,7 +522,13 @@ always wins over an optimistic `is_free=true` flag — see
 4. No-keyword events get `["others"]`.
 
 Recategorization runs on every upsert with full price context **and**
-`dbKeywords`.
+`dbKeywords`, so the source's own `category` never reaches the row. A
+source that classifies by its own label (a CMS tag, genre, pill
+category, event type or venue) hands it over as `_categoryHint`;
+upsert categorizes `${hint} ${title}`. Before #86 the recompute read
+the bare title and every such label was lost: the Kallang `Sport` tag
+never reached HSBC SVNS, and the `Entertainment`-at-an-arena rule never
+wrote a row.
 
 **Sticky-learning loop** (LLM Backstop §2.7 → Rule Learning §2.8).
 Suspicious categorizations (only `"others"`, or sistic/sportshub
@@ -1821,7 +1827,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    `EventInsert`, call `upsertEvents(inserts)` at the end.
 3. **Required fields per `EventInsert`:** `title`, `start_time`,
    `is_free`, `category` (from `categorizeEvent()`), `is_sold_out`,
-   `source`, `source_id` (unique within the source).
+   `source`, `source_id` (unique within the source). If the source
+   has its own label to classify by (tag, genre, venue), set
+   `_categoryHint` too: `upsertEvents` recomputes the category and
+   sees only the title, the description and that hint.
 4. If date parsing isn't trivial, write a handler in
    `lib/handlers/<source>.ts` and have the date-handler chain pick
    it up via `registerHandler` (or the static map in
