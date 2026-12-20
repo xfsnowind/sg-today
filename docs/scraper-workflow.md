@@ -166,7 +166,9 @@ read as a broken scraper.
 > own internal scheduler. It is not used in production; the scheduling
 > happens in the Cloudflare trigger worker, which dispatches the GitHub
 > Actions workflow. `--cron` is only relevant for
-> local long-lived processes.
+> local long-lived processes. It runs once at startup and again at each
+> 03:00 SGT tick. A tick that fires while a run is still going is skipped
+> and logged at error level (`startDailyCron` in `lib/run-daily.ts`, #90).
 
 ### 1.5 Run cadence summary
 

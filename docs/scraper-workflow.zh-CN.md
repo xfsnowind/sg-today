@@ -151,6 +151,8 @@ cron（见表格下方的说明）。
 > **注意。** `apps/scraper/src/index.ts` 也有一个 `--cron` 模式，使用
 > `node-cron` —— 这条路径让长驻进程自带内部调度。生产不用这个；
 > 调度发生在 Cloudflare trigger worker，由它 dispatch GitHub Actions workflow。`--cron` 仅适用于本地长驻进程。
+> 它启动时跑一次，之后每天 03:00 SGT 再跑。上一轮还没跑完时到点的那一次会被跳过，
+> 并以 error 级别记录（`lib/run-daily.ts` 的 `startDailyCron`，#90）。
 
 ### 1.5 运行节奏总结
 

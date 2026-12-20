@@ -65,3 +65,36 @@ export async function runScrapeThenDedup({ scrape, dedup }: DailySteps): Promise
   result.failed = result.scrapeFailed || result.dedupFailed || result.failedSources.length > 0;
   return result;
 }
+
+export interface DailyCron {
+  /** Registers `tick` to fire at the daily slot. */
+  schedule: (tick: () => Promise<void>) => void;
+  /** One daily run. Must not reject: the startup call is fire-and-forget. */
+  run: () => Promise<unknown>;
+}
+
+/**
+ * `--cron` mode: run at startup, then at every tick, never two at once (#90).
+ * Run state lives in module-level stores that each run resets at its own start
+ * or end, so two runs in one process corrupt each other's digest and re-bill
+ * DeepSeek. node-cron 3 fires a tick whether or not the last one finished.
+ */
+export function startDailyCron({ schedule, run }: DailyCron): void {
+  let runningSince: string | null = null;
+  const tick = async () => {
+    if (runningSince !== null) {
+      console.error(
+        `[scheduler] Skipped this run: the run started at ${runningSince} is still going`,
+      );
+      return;
+    }
+    runningSince = new Date().toISOString();
+    try {
+      await run();
+    } finally {
+      runningSince = null;
+    }
+  };
+  schedule(tick);
+  void tick();
+}
