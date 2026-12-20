@@ -36,6 +36,7 @@ import {
 import { extractEsplanadePrice } from "../lib/handlers/esplanade-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import { sgtDate } from "../lib/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -398,10 +399,8 @@ export async function scrapeEsplanade(): Promise<{
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? new Date(event.start_time).toISOString().slice(0, 10);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? new Date(event.end_time).toISOString().slice(0, 10) : startDate);
+        const startDate = parsed.startDate ?? sgtDate(event.start_time);
+        const endDate = parsed.endDate ?? (event.end_time ? sgtDate(event.end_time) : startDate);
         const occs = generateOccurrences({
           startDate,
           endDate,

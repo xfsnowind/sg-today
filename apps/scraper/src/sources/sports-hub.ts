@@ -22,7 +22,7 @@ import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { DateTime } from "luxon";
-import { fromISO, SGT, sgtDateParts } from "../lib/sgt-time.js";
+import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
@@ -1029,16 +1029,8 @@ export async function scrapeSportsHub(): Promise<{
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {
-        // Use the UTC calendar date of the event.start_time as the
-        // weekday-expansion range bound (preserves the pre-Luxon behaviour
-        // which sliced the UTC-ISO prefix). Luxon's fromISO + toFormat
-        // makes the zone explicit so the slicing is no longer
-        // implementation-dependent on the input string shape.
-        const startDate =
-          parsed.startDate ?? fromISO(event.start_time).toUTC().toFormat("yyyy-MM-dd");
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? fromISO(event.end_time).toUTC().toFormat("yyyy-MM-dd") : startDate);
+        const startDate = parsed.startDate ?? sgtDate(event.start_time);
+        const endDate = parsed.endDate ?? (event.end_time ? sgtDate(event.end_time) : startDate);
         const occs = generateOccurrences({
           startDate,
           endDate,

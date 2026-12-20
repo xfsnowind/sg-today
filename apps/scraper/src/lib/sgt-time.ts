@@ -69,3 +69,13 @@ export function sgtDateParts(d: DateTime): { yyyy: string; mm: string; dd: strin
     dd: sgt.toFormat("dd"),
   };
 }
+
+/**
+ * The SGT calendar date (`yyyy-MM-dd`) of an ISO instant. A date-only row
+ * starts at SGT midnight, which is 16:00 UTC the day before, so slicing its
+ * UTC ISO gives a day early; so does any time before 08:00 SGT.
+ */
+export function sgtDate(iso: string): string {
+  const { yyyy, mm, dd } = sgtDateParts(fromISO(iso));
+  return `${yyyy}-${mm}-${dd}`;
+}
