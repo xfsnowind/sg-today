@@ -1491,7 +1491,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 - **单边 "Until X" 检测。** `parseDateRangeDetailed.kind === "until"`
   保留 DB 中历史 `start_time`；如果 DB 没行，就坍缩到结束日
-  让重复 scrape 幂等。月份可以是全称（"Until 31 March 2026"）。
+  让重复 scrape 幂等。
+- **全称月份。** 每种语法（range、until、from、single）都能读
+  "31 March 2026"，也能读 "31 Mar 2026"。读不出时文本会落到共享
+  解析器，它把区间或 "Until" 的结束日当成开始日。
 - **`info` 里没有日期**（"Ongoing 9.00am - 9.00pm Cloud Forest"，
   kind `"fallback"`）：`handle()` 把它放在抓取当天的 SGT 日期，带上
   营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek

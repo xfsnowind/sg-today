@@ -1673,7 +1673,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Single-edge "Until X" detection.** `parseDateRangeDetailed.kind
   === "until"` preserves any historical `start_time` from DB; if no
   DB row exists, collapses to the end date so re-scrapes are
-  idempotent. The month may be spelled out ("Until 31 March 2026").
+  idempotent.
+- **Spelled-out months.** Every grammar (range, until, from, single)
+  reads "31 March 2026" as well as "31 Mar 2026". Left unread, the
+  text fell to the shared parser, which takes a range's or an
+  "Until" date's end as the start.
 - **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
   Forest", kind `"fallback"`): `handle()` puts it on the scrape's SGT
   date with its hours, worked out again on every run. It never goes

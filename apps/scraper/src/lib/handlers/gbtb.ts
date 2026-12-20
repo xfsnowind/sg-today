@@ -52,15 +52,17 @@ export function parseDateRangeDetailed(raw: string): GbtbDateResult {
   today.setUTCHours(0, 0, 0, 0);
   const fallback = today.toISOString();
 
-  // Two-edge range: hyphen, en-dash, or "to" separator.
+  // Two-edge range: hyphen, en-dash, or "to" separator. Every grammar below
+  // also reads a spelled-out month ("31 March"): left unread, the pipeline's
+  // shared parser takes the end date as the start.
   const rangeMatch = raw.match(
-    /(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})(?:\s+(\d{4}))?\s*(?:[-–]|\s+to\s+)\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
+    /(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\s*(?:[-–]|\s+to\s+)\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
   );
   if (rangeMatch) {
     const [, sDay, sMon, sYearRaw, eDay, eMon, eYear] = rangeMatch;
     const sYear = sYearRaw ?? eYear;
-    const sMi = MONTH_MAP[sMon.toLowerCase()];
-    const eMi = MONTH_MAP[eMon.toLowerCase()];
+    const sMi = MONTH_MAP[sMon.slice(0, 3).toLowerCase()];
+    const eMi = MONTH_MAP[eMon.slice(0, 3).toLowerCase()];
     if (sMi !== undefined && eMi !== undefined) {
       const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
       const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
@@ -72,8 +74,6 @@ export function parseDateRangeDetailed(raw: string): GbtbDateResult {
 
   // Single-edge "Until/Through/Till <DD Mon YYYY>" — only end is known.
   // GBTB renders long-running exhibitions this way once they've started.
-  // The month may be spelled out ("31 March"): left unread, the pipeline's
-  // shared parser takes the end date as the start.
   const untilMatch = raw.match(
     /\b(?:Until|Through|Till)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/i,
   );
@@ -90,11 +90,11 @@ export function parseDateRangeDetailed(raw: string): GbtbDateResult {
 
   // Single-edge "From/Starts <DD Mon YYYY>" — only start is known.
   const fromMatch = raw.match(
-    /\b(?:From|Starts|Starting)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i,
+    /\b(?:From|Starts|Starting)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/i,
   );
   if (fromMatch) {
     const [, day, mon, year] = fromMatch;
-    const mi = MONTH_MAP[mon.toLowerCase()];
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
     if (mi !== undefined) {
       const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
       if (!isNaN(d.getTime())) {
@@ -103,10 +103,10 @@ export function parseDateRangeDetailed(raw: string): GbtbDateResult {
     }
   }
 
-  const singleMatch = raw.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+  const singleMatch = raw.match(/(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/);
   if (singleMatch) {
     const [, day, mon, year] = singleMatch;
-    const mi = MONTH_MAP[mon.toLowerCase()];
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
     if (mi !== undefined) {
       const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
       if (!isNaN(d.getTime())) {

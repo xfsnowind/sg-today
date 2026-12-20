@@ -198,6 +198,19 @@ describe("gbtb handler", () => {
       expect(r.end).toBe("2026-03-31T00:00:00.000Z");
     });
 
+    // The shared parser reads the first of these as 15 April only, and the
+    // second as a row that ends on 13 March.
+    it.each([
+      ["Fri, 13 March - Wed, 15 April 2026", "range", "2026-03-13", "2026-04-15"],
+      ["From 13 March 2026", "from", "2026-03-13", null],
+      ["13 September 2026", "single", "2026-09-13", null],
+    ])("reads a full month name: %s", (text, kind, start, end) => {
+      const r = parseDateRangeDetailed(text);
+      expect(r.kind).toBe(kind);
+      expect(r.start).toBe(`${start}T00:00:00.000Z`);
+      expect(r.end).toBe(end && `${end}T00:00:00.000Z`);
+    });
+
     it("returns kind='from' for 'From 13 Feb 2026' (only start known)", () => {
       const r = parseDateRangeDetailed("From 13 Feb 2026");
       expect(r.kind).toBe("from");
