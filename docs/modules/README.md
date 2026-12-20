@@ -1,6 +1,6 @@
 # Module guide
 
-This directory describes what each part of the repo does and where each file lives. It was written on 2026-12-20 from a full read of the code at commit `72e81256`, as the first step of the refactor tracked in the GitHub issue "Refactor: remove dead code and consolidate duplicated logic".
+This directory describes what each part of the repo does and where each file lives. It was written on 2026-12-20 from a full read of the code at commit `72e81256`, as the first step of the refactor tracked in [issue #69](https://github.com/xfsnowind/sg-today/issues/69).
 
 Each module doc has the same sections: entry points, how it works, a file map with every source file, data shapes, invariants, and known overlap. The existing docs under `docs/` stay the authority on behavior and history. The module docs link to them instead of repeating them.
 
@@ -62,7 +62,7 @@ Read the clone percentage with its limits in mind. jscpd finds text that was cop
 
 The seven findings files hold 119 entries. Each entry names every site, the evidence, a target shape, a size, a risk, and a verdict of do, maybe, or leave. Four kinds of problem account for almost all of them.
 
-**Code that nothing runs.** This is the largest group by far, about 20,000 source lines by the sum of the estimates in the findings. The main blocks are five superseded price-audit scripts (OPS-01), five retry agents that one newer script replaced (OPS-02), the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
+**Code that nothing runs.** This is the largest group by far. The estimates in the findings sum to about 15,500 source lines that can go now, and about 12,800 more that need an owner decision first. The main blocks are five superseded price-audit scripts (OPS-01), five retry agents that one newer script replaced (OPS-02), the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
 
 **One job written several times.** The repeats that cross module lines are these:
 
