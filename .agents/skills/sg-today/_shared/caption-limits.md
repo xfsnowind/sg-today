@@ -30,7 +30,7 @@ is asked to police itself against.
 | Platform | Body section | Body chars | Tags | Other |
 | --- | --- | --- | --- | --- |
 | `instagram` | `## Caption` | **150–500** | ≤ 30 (aim ≤ 20) | — |
-| `rednote` | `## 正文` | **600–800** | ≤ 10 | `## 标题` first line **≤ 20 chars, strict**; `#SGToday` **forbidden** |
+| `rednote` | `## 正文` | **600–800** | ≤ 10 | `## 标题` first line **≤ 20 chars, strict**; `#SGToday` **forbidden**; **no URL or `sgtoday.sg` on any line** |
 | `threads` | *retired 2026-10-01* | still linted (each post ≤ 500) only so the historical `threads/` files pass — write no new ones | — | — |
 | `facebook` | `## Page post` | 200–2500 | none | hook (first line) **60–80 chars**; `## Group post` section required |
 

@@ -32,6 +32,7 @@
  * replacement is anchored on what Instagram actually enforces.
  */
 
+import { URL_RE } from "./html-gates.js";
 import { rednoteTagProblems } from "./rednote-topics.js";
 
 export interface PlatformLimits {
@@ -219,6 +220,11 @@ export function lintCaption(platform: string, text: string): string[] {
   if (platform === "rednote") {
     const tags = (raw.match(/#[^#\s]+/g) ?? []).filter((t) => t !== "#SGToday");
     errs.push(...rednoteTagProblems(tags));
+    // No URL and no sgtoday.sg anywhere: Xiaohongshu restricted a note for
+    // 网址/站外 links on 2026-10-22. The slides get the same check in html-gates.
+    for (const line of text.split("\n")) {
+      if (URL_RE.test(line)) errs.push(`url in caption: "${line.trim()}"`);
+    }
   }
 
   for (const req of lim.requiredSections ?? []) {

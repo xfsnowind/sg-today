@@ -89,7 +89,7 @@ export function imageScale(
   return fit === "contain" || fit === "scale-down" ? Math.min(rx, ry) : Math.max(rx, ry);
 }
 
-const URL_RE = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i;
+export const URL_RE = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i;
 
 export function lintHtmlSlide(
   m: SlideMeasure,
