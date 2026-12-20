@@ -155,7 +155,7 @@ export function ExhibitionCard({
         )}
         {event.is_free && (
           <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-[var(--color-orange)] text-white text-[10px] font-bold uppercase tracking-wider shadow-sm">
-            Free
+            {t("free")}
           </span>
         )}
       </div>
