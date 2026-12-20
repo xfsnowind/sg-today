@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { CATEGORIES, DATES, type CategoryParam, type DateParam } from "@/lib/ssg-constants";
 
@@ -17,6 +18,9 @@ type CategoryKey = CategoryParam;
 // supabase-client filter graph here (the sitemap runs in the edge runtime
 // during build + ISR, so we want the smallest possible dependency surface).
 const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// today through the end of next-week: the span dateKeyForStart can bucket.
+const BUCKET_WINDOW_DAYS = 14;
 
 function startOfSgtDay(d: Date): Date {
   const sgt = new Date(d.getTime() + SGT_OFFSET_MS);
@@ -77,21 +81,41 @@ async function getCellLastModified(): Promise<{
   let newest = 0;
   try {
     const supabase = getServerSupabase();
-    // Pull active events with their bucketing fields. Page-size is generous
-    // because we only need {category, start_time, updated_at} per row and the
-    // backing table is on the order of low thousands.
-    const { data } = await supabase
-      .from("events")
-      .select("category, start_time, updated_at")
-      .eq("status", "active")
-      .order("updated_at", { ascending: false })
-      .limit(5000);
-    const rows: CellRow[] = (data ?? []) as CellRow[];
     const now = new Date();
+    // dateKeyForStart only buckets a start in [today 00:00 SGT, +14 days), so
+    // only those rows are read: ~1,000 of the 24,837 active rows (2026-12-20).
+    // This runs per request on the edge, so a walk of the whole table is too
+    // much CPU. Paged because PostgREST clamps each response at db-max-rows
+    // (1000) and a single read dropped cells' newest rows (#105).
+    const windowStart = startOfSgtDay(now);
+    const windowEnd = new Date(windowStart.getTime() + BUCKET_WINDOW_DAYS * DAY_MS);
+    const [{ rows, truncated }, { data: newestRow }] = await Promise.all([
+      fetchAllRows<CellRow>(async (from, to) => {
+        const { data, count } = await supabase
+          .from("events")
+          .select("category, start_time, updated_at", { count: "exact" })
+          .eq("status", "active")
+          .gte("start_time", windowStart.toISOString())
+          .lt("start_time", windowEnd.toISOString())
+          .order("id")
+          .range(from, to);
+        return { rows: (data ?? []) as CellRow[], count: count ?? null };
+      }),
+      // The global newest may be outside the window (an exhibition that opened
+      // last month); it dates the home page and every empty cell.
+      supabase
+        .from("events")
+        .select("updated_at")
+        .eq("status", "active")
+        .order("updated_at", { ascending: false, nullsFirst: false })
+        .limit(1),
+    ]);
+    if (truncated) console.warn("[sitemap] hit the page-walk safety cap; lastmod may be partial");
+    const top = (newestRow?.[0] as CellRow | undefined)?.updated_at;
+    if (top) newest = Date.parse(top) || 0;
     for (const r of rows) {
       const t = r.updated_at ? Date.parse(r.updated_at) : NaN;
       if (Number.isNaN(t)) continue;
-      if (t > newest) newest = t;
       if (!r.start_time) continue;
       const start = new Date(r.start_time);
       if (Number.isNaN(start.getTime())) continue;
