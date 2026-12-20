@@ -23,7 +23,8 @@ let failed = 0;
 for (const f of files) {
   const parts = f.split("/");
   const platform = parts[parts.length - 3];
-  const errs = lintCaption(platform, readFileSync(f, "utf8"));
+  const date = parts[parts.length - 4];
+  const errs = lintCaption(platform, readFileSync(f, "utf8"), date);
   if (errs.length > 0) {
     failed += 1;
     console.log(`FAIL ${f}`);

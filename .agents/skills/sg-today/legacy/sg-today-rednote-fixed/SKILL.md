@@ -548,21 +548,21 @@ Using the events captured in Step 1, write a fresh Xiaohongshu caption.
 - **No `——` or `---` separators between sections.** Line breaks alone are enough white space. Use `1️⃣` `2️⃣` numbered emoji and blank lines between events.
 - Numbered emoji list for events (1️⃣ 2️⃣ etc.).
 - Each event: title, 📍 venue, 🕐 time, 💰 price.
-- End with a CTA encouraging saves (收藏) and mention `更多活动 👉 sgtoday.sg`.
-- **Hashtag block MUST be a separate paragraph from the CTA.** The closing CTA line (e.g. `📌 收藏转发，工作日也能精彩！详情 👉 sgtoday.sg`) and the hashtag line must be separated by **exactly one empty line in caption.md**. The hashtags do NOT follow the CTA inline — they go on their own line, after a blank-line gap. Concrete shape:
+- End with a CTA encouraging saves (收藏). **No URL anywhere** — no `sgtoday.sg`, no `www.`, no `https://`, no bare `domain.tld` (`lu.ma/…`, `bit.ly/…`), in the title, body or CTA. `social:caption-lint` fails the line: Xiaohongshu restricted a note for 网址/站外 links on 2026-10-22.
+- **Hashtag block MUST be a separate paragraph from the CTA.** The closing CTA line (e.g. `📌 收藏转发，工作日也能精彩！`) and the hashtag line must be separated by **exactly one empty line in caption.md**. The hashtags do NOT follow the CTA inline — they go on their own line, after a blank-line gap. Concrete shape:
   ```
   ...
-  📌 收藏转发，周末有伴！详情 👉 sgtoday.sg
+  📌 收藏转发，周末有伴！
   
   #新加坡周末 #新加坡活动 #新加坡演唱会 ...
   ```
   **What "separate paragraph" means here:**
-  1. caption.md source: blank line between `sgtoday.sg` and the `#tag` line (markdown convention).
-  2. Rendered RN post (post-publish): the hashtag chips appear on a NEW LINE below the CTA, not glued to the right of `sgtoday.sg`.
+  1. caption.md source: blank line between the CTA and the `#tag` line (markdown convention).
+  2. Rendered RN post (post-publish): the hashtag chips appear on a NEW LINE below the CTA, not glued to the right of it.
 
-  **Why this matters:** without the blank-line gap the rendered RN post wraps `... sgtoday.sg #tag1 #tag2 ...` as one continuous run — the URL gets visually swallowed by the immediately-following `#tag` chips and readers miss the CTA. The `/sg-today-social-publish` hashtag-stripping regex (`\n\s*(#\S+(?:\s+#\S+)+)\s*$`) still matches with or without the blank line, so the rule is purely about readability of the rendered post, not parsing.
+  **Why this matters:** without the blank-line gap the rendered RN post wraps `... 周末有伴！ #tag1 #tag2 ...` as one continuous run — the CTA gets visually swallowed by the immediately-following `#tag` chips and readers miss it. The `/sg-today-social-publish` hashtag-stripping regex (`\n\s*(#\S+(?:\s+#\S+)+)\s*$`) still matches with or without the blank line, so the rule is purely about readability of the rendered post, not parsing.
 
-  **Verification (do this for every caption.md you produce):** after writing the file, eyeball the last two non-empty lines — the second-to-last must end with `sgtoday.sg` (or another CTA URL), the last must be the `#tag1 #tag2 …` line, and there must be ≥1 blank line between them. If there's no blank line, INSERT one before committing.
+  **Verification (do this for every caption.md you produce):** after writing the file, eyeball the last two non-empty lines — the second-to-last must be the 收藏 CTA (no URL), the last must be the `#tag1 #tag2 …` line, and there must be ≥1 blank line between them. If there's no blank line, INSERT one before committing.
 
 **Style — vary every time:**
 - Write as a friendly local who loves discovering events.
