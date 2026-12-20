@@ -12,21 +12,42 @@
  * extraction (the lower layers and DeepSeek still run, as for a text no rule
  * matches), the failure is logged and drained into the digest, and the next
  * extraction reads the table again.
+ *
+ * The retries are bounded. Without a bound, an outage that lasts (a revoked
+ * grant, a renamed table, Supabase down) re-read the table, and waited out its
+ * timeout, on every date of the source. After `MAX_RULE_READS` failed reads the
+ * run goes on without that source's rules, and the digest still reports it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const reads: Array<{ data: unknown; error: unknown }> = [];
+const table = { queries: 0 };
 vi.mock("../../src/lib/supabase.js", () => {
   const chain = {
     select: () => chain,
     eq: () => chain,
-    order: () => Promise.resolve(reads.shift() ?? { data: [], error: null }),
+    // A tick of latency, like a real round trip, so concurrent callers overlap.
+    order: () =>
+      new Promise((resolve) =>
+        setTimeout(() => resolve(reads.shift() ?? { data: [], error: null }), 0),
+      ),
   };
-  return { supabase: { from: () => chain } };
+  return {
+    supabase: {
+      from: () => {
+        table.queries += 1;
+        return chain;
+      },
+    },
+  };
 });
 
 import { extractDateTime } from "../../src/lib/date-handler.js";
-import { clearRuleCache } from "../../src/lib/rule-engine.js";
+import {
+  clearRuleCache,
+  drainRuleReadFailures,
+  MAX_RULE_READS,
+} from "../../src/lib/rule-engine.js";
 
 const RULE = {
   id: "r1",
@@ -49,7 +70,9 @@ let warnSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   clearRuleCache();
+  drainRuleReadFailures();
   reads.length = 0;
+  table.queries = 0;
   errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -91,5 +114,38 @@ describe("a failed date_format_rules read (#134)", () => {
     // so this test uses a source no other test here has logged.
     for (let i = 0; i < 3; i++) await extractDateTime(TEXT, "once-src");
     expect(logsNaming("date_format_rules")).toHaveLength(1);
+  });
+
+  it("stops reading the table after MAX_RULE_READS failures, and still reports them", async () => {
+    const extractions = MAX_RULE_READS + 7;
+    for (let i = 0; i < extractions; i++) reads.push(TIMEOUT);
+    for (let i = 0; i < extractions; i++) {
+      await expect(extractDateTime(TEXT, "down-src")).resolves.toBeNull();
+    }
+    expect(table.queries).toBe(MAX_RULE_READS);
+    expect(drainRuleReadFailures()).toEqual([
+      { source: "down-src", error: "upstream timeout", count: MAX_RULE_READS },
+    ]);
+  });
+
+  it("shares one read among concurrent extractions of a source", async () => {
+    reads.push(TIMEOUT, TIMEOUT, TIMEOUT, TIMEOUT, TIMEOUT, TIMEOUT);
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => extractDateTime(TEXT, "busy-src")),
+    );
+    expect(results).toEqual(Array(6).fill(null));
+    expect(table.queries).toBe(1);
+    expect(drainRuleReadFailures()).toEqual([
+      { source: "busy-src", error: "upstream timeout", count: 1 },
+    ]);
+  });
+
+  it("a new run (clearRuleCache) reads the table again after giving up", async () => {
+    for (let i = 0; i < MAX_RULE_READS; i++) reads.push(TIMEOUT);
+    for (let i = 0; i < MAX_RULE_READS + 1; i++) await extractDateTime(TEXT, "down-src");
+    clearRuleCache();
+    reads.length = 0;
+    reads.push({ data: [RULE], error: null });
+    expect((await extractDateTime(TEXT, "down-src"))?.date).toBe("2026-12-25");
   });
 });
