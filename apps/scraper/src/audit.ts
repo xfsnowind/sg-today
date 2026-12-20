@@ -58,7 +58,7 @@ async function runAuditScrapers(filter?: Set<string>): Promise<void> {
   console.log("[audit] Scrapers complete.");
 }
 
-async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
+export async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
   console.log("\n[audit] Running validation and auto-fix...");
   clearRuleCache();
 
