@@ -125,7 +125,8 @@ Rules of thumb that came from the reference weeks:
 - **Drop** vendor-booth listings ("Booth Rental", "For Vendors Only"),
   residents-only programmes for another estate, programmes in another language
   or for one community where `englishOnly`, anything whose
-  registration closes before the post date, and NLB rows whose audience tiers
+  registration closes before the post date (compare a row's
+  `(sign-up closes …)` tag with this group's own post date), and NLB rows whose audience tiers
   are adults only for a kids group.
 - **Different lead per group.** Groups with `sharesMembersWith` get different
   order and wording. There are four kids groups and one Page posting into all
