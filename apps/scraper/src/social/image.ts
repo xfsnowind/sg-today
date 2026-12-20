@@ -3,6 +3,7 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { mkdirSync, existsSync } from "node:fs";
 import type { Platform } from "./types.js";
 import { PLATFORM_DIMENSIONS, BRAND_ORANGE, BRAND_ORANGE_LIGHT } from "./types.js";
+import { unescapeHtml } from "./image-enricher.js";
 
 // --- Utility functions ---
 
@@ -30,7 +31,8 @@ export async function createGradientBuffer(
 export async function downloadImage(url: string): Promise<Buffer | null> {
   if (!url) return null;
   try {
-    const res = await fetch(url, {
+    // Some sources store the URL HTML-escaped (esplanade: "&amp;hash=…" → 404).
+    const res = await fetch(unescapeHtml(url), {
       signal: AbortSignal.timeout(10_000),
       headers: { "User-Agent": "SGToday/1.0" },
     });
