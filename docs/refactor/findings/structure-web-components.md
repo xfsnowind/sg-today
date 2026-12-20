@@ -273,7 +273,7 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
 - pinned by: apps/web/tests/event-card.test.tsx (M7), apps/web/tests/concert-card.test.tsx, apps/web/tests/exhibition-card.test.tsx
 - depends on: none
 - size: ~10 lines removed, ~20 added / 5 files
-- risk: low. `EventCard` moving from `??` to `||` changes behavior only for an empty-string `source_url` with a valid `ticket_url`, which then becomes a link.
+- risk: low. `EventCard` moving from `??` to `||` changes behavior only for an empty-string `source_url` with a valid `ticket_url`, which then becomes a link. This step changes existing output. It waits for decision D10 in #69 and is not done by default.
 - verdict: do
 
 ### SWC-13 `/concerts` reads `?from=`/`?to=` raw, and both list pages copy URL params into state

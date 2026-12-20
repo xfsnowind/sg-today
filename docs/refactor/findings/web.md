@@ -136,7 +136,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: `const { now, live } = useRenderClock()` and use `live ? now : null` where membership must wait for the live clock. Keep `mockNow` on the rail.
 - size: ~20 lines removed / 2 files
 - risk: medium. The render clock starts at build time, not null, so the first client render does change. `e2e/test14-prerender-hydration.spec.ts` hydrates `/concerts` with the clock 53 h ahead and must stay green against the production build.
-- verdict: maybe
+- verdict: do. SWC-03 depends on it.
 
 ### WEB-16 FAQ locale files repeat their types, link components and lookup
 - kind: near-clone
@@ -154,7 +154,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: `useFocusTrap(panelRef, open, onEscape)` and `useFitCount(containerRef, moreRef, itemCount)` hooks. `computeTrapTarget` moves out of `report-modal.tsx` into the hook file.
 - size: ~70 lines removed / 7 files
 - risk: medium. Keyboard behaviour differs slightly per site (Escape handling, focusable selector). Pinned by `tests/report-modal-trap.test.ts`, `tests/admin-confirm-dialog.test.tsx` and `e2e/test9-exhibitions-popover.spec.ts`.
-- verdict: maybe
+- verdict: do. SWC-06 and SWC-10 depend on it.
 
 ### WEB-18 Four price formatters disagree on the same row
 - kind: parallel-implementation
@@ -163,7 +163,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: one `priceInfo(event)` in `lib/event-utils.ts` returning `{ kind: "free" | "soldOut" | "range" | "from" | "upTo" | "unknown", lo, hi }`. Each surface keeps its own string format.
 - size: ~20 lines removed / 4 files
 - risk: medium. Unifying the decision changes visible text on some rows. The card format is pinned by event-card tests, JSON-LD by `tests/lib/event-utils.test.ts`.
-- verdict: maybe. The formats are separate contracts. Only the decision tree is shared.
+- verdict: do. SWC-11 depends on it. The formats are separate contracts. Only the decision tree is shared.
 
 ### WEB-19 Concert and exhibition rails share a shell written twice
 - kind: near-clone

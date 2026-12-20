@@ -392,7 +392,7 @@ Each step ends with `pnpm --dir apps/web test:e2e` green, with the skip count re
 | Step | What | Needs first | Why this position |
 | --- | --- | --- | --- |
 | 1 | E2E-01 gate. X-16 cookie host | nothing | without it, every later case can pass on an empty database |
-| 2 | Fixture kit: `e2e/fixtures/events.ts`, `mockEvents(page, rows)`, `stubApi(page, path, status)`. X-24 helper module | step 1 | most P1 cases need it. Build it once and prove it on one case (E2E-03) |
+| 2 | Fixture kit: `e2e/fixtures/events.ts`, `mockEvents(page, rows)`, `stubApi(page, path, status)`. X-24 helper module | step 1 | most Tier 1 cases need it. Build it once and prove it on one case (E2E-03) |
 | 3 | Remove what cannot fail: X-03, X-04, X-05, X-07, X-08, X-10, X-14, X-15, X-17, X-19 | step 1 | subtract before adding. Each removed step names its replacement case, so do 3 and 4 file by file |
 | 4 | Home Tier 1 before SWC-01 to SWC-05: E2E-02, -03, -04, -05, -11, -12, then E2E-08, -09, -10 | step 2 | SWC-01/02/04 rewrite `home-client.tsx` first in the findings' order |
 | 5 | Card Tier 1 before SWC-10/11/12/16: E2E-13, -14, -15, -16, -17 | step 2 | `event-card.tsx` and `report-modal.tsx` are split next |

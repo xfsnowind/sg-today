@@ -14,10 +14,10 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 - kind: implicit-contract
 - where: apps/scraper/src/runner.ts:6-89, apps/scraper/src/lib/orchestrator.ts:232-258, apps/scraper/src/sources/sports-hub.ts:1040-1053, apps/scraper/src/sources/sistic.ts:1243-1249, apps/scraper/src/sources/eventbrite.ts:770-775, apps/scraper/src/sources/gardens-by-the-bay.ts:318-324, apps/scraper/src/sources/stb.ts:239-240, apps/scraper/src/sources/nparks.ts:449-450, apps/scraper/src/sources/sentosa.ts:448-467, apps/scraper/src/sources/mandai.ts:396-410, apps/scraper/src/sources/esplanade.ts:417-422, apps/scraper/src/sources/national-gallery.ts:347-353, apps/scraper/src/sources/luma.ts:481-486, apps/scraper/src/sources/meetup.ts:346-351, apps/scraper/src/sources/nlb.ts:195-200, apps/scraper/src/sources/onepa.ts:255-258, apps/scraper/src/lib/upsert.ts:76, apps/scraper/src/lib/persist-occurrences.ts:36-39
 - now: `ScraperFn` is `() => Promise<{found, created, updated}>`, so the type says nothing about what a source must do. Each source writes its own tail. PIPE-03 lists the gaps. Three more come from reading this slice. (a) Completeness is a property of one run, not of the source. sistic `break`s its page walk on an HTTP error (sistic.ts:965-983), sportshub falls back to legacy slugs (sports-hub.ts:424-435), and sentosa falls back to JSS (sentosa.ts:456-467). A static `listing: "complete"` flag, as PIPE-03 proposes, would run the abandoned-row check on those partial runs and report every unread row as abandoned. (b) `upsertEvents` takes the source key from `events[0].source` (upsert.ts:76) and never checks the rest. (c) CLAUDE.md rule 1 says a zero that is never legitimate must throw. Only mandai and natgallery throw. sportshub prints `ZERO events parsed` at `console.error` (sports-hub.ts:443-452) and then returns `{found: 0}` with status success, which is the 60-day failure shape the comment above it describes.
-- target shape: keep `ScraperFn` and `runScraper` unchanged. Add one file, `apps/scraper/src/lib/source-run.ts`, that turns a declarative spec into a `ScraperFn`. A source file then exports a spec and the `scrape<Name>` that `defineSource` returns.
+- target shape: keep `ScraperFn` and `runScraper` unchanged. Add one file, `apps/scraper/src/lib/run/source-run.ts` (`lib/source-run.ts` if D6 picks "after"), that turns a declarative spec into a `ScraperFn`. A source file then exports a spec and the `scrape<Name>` that `defineSource` returns.
 
   ```ts
-  // lib/source-run.ts
+  // lib/run/source-run.ts
   export interface SourceSpec {
     source: string
     /** Best case. The abandoned-row check runs only when this is "complete" AND the run stayed complete. */
@@ -68,7 +68,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
   | detail | `apply<Name>Detail(event: ScraperEvent, body: string): ScraperEvent[]` (one row, or several on a split) | `lib/handlers/<key>-detail.ts` | none |
   | enrich | `applyDateAutoFix`, `applyPriceAutoFix`, `extractOnSale`, `loadKnownOnSaleIds`, run with `mapWithConcurrency` (PIPE-04) | `sources/<key>.ts` | DeepSeek, DB |
   | occurrences | `attachRecurringOccurrences(event): void` (PIPE-02, DATE-02) | `lib/occurrence-generator.ts` | none |
-  | upsert, persist, report | `defineSource` | `lib/source-run.ts` | DB |
+  | upsert, persist, report | `defineSource` | `lib/run/source-run.ts` | DB |
 
   A heavy source then reads like this (sportshub, after SSRC-03).
 
@@ -96,10 +96,10 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 
   Relation to PIPE-03. Build on it, with two replacements. PIPE-03 puts the tail in `runScraper` and changes what a source returns. That changes three callers (`runScrapers`, `index.ts:94`, `audit.ts:57`) and every source test that asserts on the mocked `upsertEvents`. `upsertEvents` appears 342 times across 33 test files (`rg -c upsertEvents tests/sources` plus three `tests/lib` files). `defineSource` keeps the `upsertEvents` call inside the `ScraperFn`, so those tests pass unchanged while each source moves. PIPE-03's static `listing` field stays as the best case, and the per-run completeness from the context is added on top of it.
 - steps:
-  1. Add `lib/source-run.ts` and `tests/lib/source-run.test.ts`. The test covers an empty batch with `emptyIsError` (throws), `found === events.length`, a mixed-source batch (throws), the abandoned check skipped after a recorded fetch failure, a truncation or `markPartial`, and `afterUpsert` receiving `complete`. No source uses it yet.
+  1. Add `lib/run/source-run.ts` and `tests/lib/source-run.test.ts`. The test covers an empty batch with `emptyIsError` (throws), `found === events.length`, a mixed-source batch (throws), the abandoned check skipped after a recorded fetch failure, a truncation or `markPartial`, and `afterUpsert` receiving `complete`. No source uses it yet.
   2. Move sources one per commit, sportshub first because it has all three tail calls. Replace the tail with `defineSource`. Leave `listing: "partial"` everywhere except sportshub, so no new warnings appear. Each source's existing test file stays green unchanged.
-  3. Type `ALL_SOURCES` as `readonly SourceSpec[]` and derive `fn`. Add `tests/sources/source-contract.test.ts`. It fails when a `sources/*.ts` file imports `upsert.js`, `persist-occurrences.js`, `abandoned-rows.js` or `fetch-failure-stats.js`, or calls `politeFetch` or global `fetch` (the last two land with PIPE-01). It also fails when a `lib/handlers/*.ts` file imports `supabase`, `fetch`, `deepseek` or `inline-autofix`.
-  4. Set `emptyIsError: true` per source, one commit each, for every source except activesg, reddit and mandai (mandai keeps its 403/429 skip until the owner decides). This is a behaviour change. A dead source moves from the zero-found line to the failed list, and `zero-streaks.ts:55` skips failed rows, so its "days dry" count stops growing. Check that with the email owner before the first flip.
+  3. Type `ALL_SOURCES` as `readonly SourceSpec[]` and derive `fn`. Add `tests/sources/source-contract.test.ts`. It fails when a `sources/*.ts` file imports `upsert.js`, `persist-occurrences.js`, `abandoned-rows.js` or `fetch-failure-stats.js`, or calls `politeFetch` or global `fetch` (the last two land with PIPE-01). The guard that `lib/handlers/` does no I/O is added by #143 (T9), so it is not added here.
+  4. Set `emptyIsError: true` per source, one commit each, for every source except activesg, reddit and mandai (mandai keeps its 403/429 skip until the owner decides). This is a behaviour change. A dead source moves from the zero-found line to the failed list, and `zero-streaks.ts:55` skips failed rows, so its "days dry" count stops growing. Check that with the email owner before the first flip. For visitsg this step is the fix for #120, and mandai's 403/429 is #119; each lands first on its own fix branch. This step changes existing output. It waits for decision D10 in #69 and is not done by default.
   5. Set `listing: "complete"` for each source whose listing is never capped (candidates are sistic, mandai, visitsg and natgallery, not esplanade, luma, eventbrite or meetup, as PIPE-03 says). Each one ADDs abandoned-row warnings, so each needs the owner's go-ahead. Wiring the abandoned-row check is the fix for #75. It lands first on its own `fix/75` branch. This finding does not change behavior. When a source moves to `defineSource`, it gets `listing: "complete"` only if #75 already wired it.
   6. In the same commit as step 3, rewrite the CLAUDE.md sentence on `reportAbandonedRows` and "scrapers are thin". Rewrite `docs/scraper-workflow.md` §2.2 and §4.1 together with `docs/scraper-workflow.zh-CN.md` (bilingual rule).
 - pinned by: `tests/runner.test.ts`, `tests/lib/orchestrator.test.ts`, `tests/scraper-schedule.test.ts`, `tests/lib/abandoned-rows.test.ts`, `tests/lib/persist-occurrences-orphan-guard.test.ts`, and every `tests/sources/*.test.ts` that mocks `upsertEvents`. Add `tests/lib/source-run.test.ts` first.
@@ -232,7 +232,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 - pinned by: `tests/sources/eventbrite.test.ts` (94 tests, including `toISOTimestamp`, `isSingaporeEvent` and price cases), `tests/lib/inline-rule-learning-text.test.ts` (it reads this file's text, so check it after each move), `scripts/retire-non-sg-eventbrite.ts`, which imports `isSingaporeEventDetail` and must be re-pointed.
 - depends on: SSRC-01 and SSRC-02 for step 5, PIPE-09 for the DeepSeek block, DATE-06 for the month table, PIPE-11 for `toISOTimestamp`'s `Intl` math, which moves unchanged.
 - size: about 250 lines moved, `scrapeEventbrite` from 493 to about 80 (about 260 until PIPE-09 lands) / 3 files plus 1 script
-- risk: medium. Moves and a boundary type. `parseEventbriteResult` must accept every shape the current code tolerates. Make it permissive and drop only results with no `id`, which today become `"undefined"` source ids. That one case is a behaviour change, so give it its own commit and test.
+- risk: medium. Moves and a boundary type. `parseEventbriteResult` must accept every shape the current code tolerates. Make it permissive and drop only results with no `id`, which today become `"undefined"` source ids. That one case is a behaviour change, so give it its own commit and test. This step changes existing output. It waits for decision D10 in #69 and is not done by default.
 - verdict: do.
 
 ### SSRC-07 gbtb queries the DB once per "Until X" item inside the page loop and ignores the error
@@ -331,7 +331,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 - steps:
   1. Move the pure pieces with re-exports.
   2. Move to `defineSource` with `afterUpsert`.
-  3. Settle the page-1-only question in SSRC-02 (#97) with one live request, after the owner's go-ahead.
+  3. Whether only page 1 is read is confirmed by the live check that #97 describes. The fix goes on a `fix/97` branch, not in this finding.
 - pinned by: `tests/sources/sentosa.test.ts` (46 tests), `tests/lib/handlers/sentosa.test.ts`
 - depends on: SSRC-01. PIPE-15 decides the sweep's status value. This finding only moves the call.
 - size: about 180 lines moved / 2 files
@@ -342,7 +342,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 - kind: naming
 - where: apps/scraper/src/sources/sistic.ts:691-701, apps/scraper/src/lib/handlers/sportshub.ts:198, callers at apps/scraper/src/sources/sistic.ts:744 and 1211, apps/scraper/src/sources/sports-hub.ts:496 and 932
 - now: sportshub's version is true for the three serialised midnight forms. sistic's version is true for midnight UTC and for any SGT hour from 00:00 to 06:59, computed by `(getUTCHours() + 8) % 24`. Same name, same parameter, different rule. A reader who learns one misreads the other. The sistic one decides which events cost a detail request, and the doc says it is the reason the on-sale gate saves nothing.
-- target shape: rename sistic's to `sisticNeedsDetailTime(startTime: string): boolean` and move it to `lib/handlers/sistic-detail.ts` (SSRC-04). Keep the body unchanged. Narrowing it is a MODIFY. Because of this function, the `loadKnownOnSaleIds` gate that #60 added saves no request. No issue tracks that today, so it needs its own.
+- target shape: rename sistic's to `sisticNeedsDetailTime(startTime: string): boolean` and move it to `lib/handlers/sistic-detail.ts` (SSRC-04). Keep the body unchanged. Narrowing it is a MODIFY. Because of this function, the `loadKnownOnSaleIds` gate that #60 added saves no request. This was verified as not a defect (B43 in #69's list of verified items that were not filed). Narrowing it is a performance follow-up to #60 and gets its own issue when someone does it.
 - steps:
   1. Rename and move. Re-point the two callers.
 - pinned by: `tests/sources/sistic.test.ts`, `tests/lib/sistic-on-sale.test.ts`, `tests/lib/handlers/sportshub.test.ts`
@@ -369,7 +369,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 ```
 apps/scraper/src/
   lib/
-    source-run.ts                 SourceSpec, SourceContext, Fetched, defineSource: collect, empty check, upsert, occurrences, abandoned check, afterUpsert
+    run/source-run.ts             SourceSpec, SourceContext, Fetched, defineSource: collect, empty check, upsert, occurrences, abandoned check, afterUpsert
     handlers/
       eventbrite.ts               EventbriteResult and its parser, result-to-event map, title end date, ticket-class price, description candidates, SG location rules
       gbtb-listing.ts             GBTB item and page types, page parser, source id, free rule, item-to-event map
@@ -406,9 +406,9 @@ apps/scraper/src/
 | `sources/sistic.ts` | `sources/sistic.ts` | pure steps to `sistic-detail.ts` and `sistic-listing.ts`, price floor to `sistic-price.ts` (SSRC-04) |
 | `sources/sports-hub.ts` | `sources/sportshub.ts` | parsers to `sportshub-listing.ts`, detail body to `sportshub-detail.ts`, time chain to `sportshub-time.ts` (SSRC-03) |
 | `sources/stb.ts` | `sources/visitsg.ts` | cards to `visitsg-cards.ts`, venue parsers to `visitsg-venue.ts` (SSRC-08) |
-| (new) | `lib/source-run.ts` | the contract (SSRC-01, SSRC-02) |
+| (new) | `lib/run/source-run.ts` | the contract (SSRC-01, SSRC-02) |
 
-`lib/handlers/<key>.ts` keeps only the `handle(rawText, context)` entry that `lib/date-handler.ts:20-31` loads by key. The new `-listing`, `-detail` and `-time` files follow the existing `<key>-<aspect>.ts` naming (`sportshub-price.ts`, `sportshub-dates-panel.ts`). `lib/` belongs to another agent, and `lib/source-run.ts` is the one new file this slice proposes there.
+`lib/handlers/<key>.ts` keeps only the `handle(rawText, context)` entry that `lib/date-handler.ts:20-31` loads by key. The new `-listing`, `-detail` and `-time` files follow the existing `<key>-<aspect>.ts` naming (`sportshub-price.ts`, `sportshub-dates-panel.ts`). `lib/run/source-run.ts` (`lib/source-run.ts` if D6 picks "after") is the one new file this group adds under `lib/`, and its folder follows the target layout in #144.
 
 ## Leave as is
 

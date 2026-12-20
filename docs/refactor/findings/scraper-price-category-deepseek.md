@@ -72,7 +72,7 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 - target shape: if the owner confirms the four migrations are live in production and in the shadow-audit Supabase, delete all five readers, the category-cache title_key retry, and the §4 doc entries. If not, keep one `columnFlagEnabled(name)` and import it everywhere.
 - size: ~45 lines removed (delete) or ~10 (merge) / 7 files
 - risk: medium. A missing column makes PostgREST reject the whole upsert and the batch is lost. Needs the owner's confirmation, which is a read of `information_schema.columns`. Pinned by `on-sale-column.test.ts`, `price-asked-state.test.ts`, `price-asked-hydrate.test.ts`, `category-cache-title-wiring.test.ts`.
-- verdict: do (delete) in P8, after the D3 schema check.
+- verdict: maybe (the delete option) in P8, after the D3 schema check.
 
 ### PCD-09 Price handlers copy the same HTML and number helpers
 - kind: exact-clone

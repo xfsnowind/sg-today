@@ -112,7 +112,7 @@ The steps run in this order. Steps T1 to T6 finish for a module before its produ
 | T5 | Add characterization tests before a reshape | 12 sources and 6 other subjects |
 | T6 | Complete the E2E suite | see [e2e-completion-plan.md](e2e-completion-plan.md) |
 | T7 | Cover code that deletes data, spends money, or publishes | 6 groups |
-| T8 | Merge history-split files and settle test locations | 53 MERGE files, 43 moved files |
+| T8 | Merge history-split files and settle test locations | 53 MERGE files, 36 moved files |
 | T9 | Add the gates | 5 gates |
 | T10 | Remove the tests of frozen dead code with their subject | the test files listed in frozen-dead-code.md, in the last phase of the refactor |
 
@@ -155,7 +155,7 @@ This is the main test work. The 56 REWRITE files test behavior that matters, in 
 
 - [ ] Rewrite one file per commit. The rewritten test must fail when the behavior is broken by hand, and must stay green when a private helper is renamed or two internal calls swap order. Record both checks in the commit message.
 - [ ] A regression test named for a real incident keeps its input and its expected output. Only the way it reaches the code changes.
-- [ ] Tests that hold a forbidden behavior in place are not rewritten here: the silent `{found: 0}` on HTTP 500 is #71, and `dedup()` returning quietly after a failed read is #78. The fix PR changes the code and the test together. The swallowed fetch failure in `cleanup-eventbrite.test.ts:96` is #115. It is filed first, then changed the same way.
+- [ ] Tests that hold a forbidden behavior in place are not rewritten here: the silent `{found: 0}` on HTTP 500 is #71, and `dedup()` returning quietly after a failed read is #78. The fix PR changes the code and the test together. The swallowed fetch failure in `cleanup-eventbrite.test.ts:96` is #115. Its fix PR changes the code and the test together.
 - [ ] Done when the TSV has no REWRITE row left for the module about to be reshaped.
 
 ### T5. Add characterization tests before a reshape
@@ -176,8 +176,8 @@ These tests record what the code does today. They are the proof that a reshape c
 
 The flow map, the gaps, and the numbered cases to add are in [e2e-completion-plan.md](e2e-completion-plan.md).
 
-- [ ] Make the suite fail, not skip, when the database returns no events (gate, shared with T9).
-- [ ] Fix or remove the E2E tests that pass without asserting anything.
+- [ ] Make the suite fail, not skip, when the database returns no events (the gate, E2E-01; T9 adds the skip-count check).
+- [ ] Fix or remove the E2E tests that pass without asserting anything: 24 rows, X-01 to X-26 in [e2e-completion-plan.md](e2e-completion-plan.md) except X-23 and X-25.
 - [ ] Add the Tier 1 cases before the web code they protect is reshaped.
 - [ ] Add the Tier 2 cases so every user-visible flow has one E2E test.
 - [ ] Bring `docs/e2e-test-spec.md` and the specs back in step.
@@ -194,12 +194,12 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 ### T8. Merge history-split files and settle test locations
 
 - [ ] Merge the 53 MERGE files into their targets, one subject per commit. The test count before and after each merge is equal, minus the duplicates the TSV names.
-- [ ] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The six frozen files in that folder stay where they are until T10.
+- [ ] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The 13 frozen whole files in that folder (see "Frozen test files" in [frozen-dead-code.md](../refactor/frozen-dead-code.md)) stay where they are until T10.
 
 ### T9. Add the gates
 
-- [ ] E2e: a global setup that fails the run when the database returns no events, and a CI check on the skip count.
-- [ ] Type-check `apps/scraper/scripts` and the three workers in CI (issue item OPS-06).
+- [ ] E2e: the no-data gate is E2E-01 in #141 and is built there. This step only adds a CI check on the skip count.
+- [ ] Type-check `apps/scraper/scripts` and the three workers in CI (finding OPS-06 in [scripts-and-ci.md](../refactor/findings/scripts-and-ci.md)).
 - [ ] Run `apps/web/scripts/check-link-imports.sh` in CI, or delete the claim from `CLAUDE.md`.
 - [ ] A guard test that `lib/handlers/` imports no I/O module. It holds today, so it can be turned on at once.
 - [ ] Correct the coverage and test-count line in `CLAUDE.md` from a measured run.
