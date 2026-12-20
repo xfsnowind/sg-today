@@ -63,6 +63,10 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
 import { scrapeGBTB, slugFromUrl } from "../../src/sources/gardens-by-the-bay.js";
 
@@ -735,5 +739,39 @@ describe("scrapeGBTB — listing fetch failures must reach the digest", () => {
     const [f] = drainFetchFailures();
     expect(f).toMatchObject({ source: "gbtb", status: 503 });
     expect(f.url).toContain(".page.p2.");
+  });
+});
+
+/**
+ * #71 review: the listing answering 200 with a body that is not JSON (a WAF or
+ * challenge page, a maintenance page, a moved endpoint) is a parse break, not
+ * an access failure. Filing it under "Fetch failures" told the operator the
+ * site refused us, and the two need opposite fixes (CLAUDE.md rule 2).
+ */
+describe("scrapeGBTB — a 200 with a non-JSON body is a structure break, not a fetch failure", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+
+  it("records a structure warning and no fetch failure", async () => {
+    // A real Response, so the SyntaxError comes from the platform's Body.json().
+    mockFetch.mockImplementation(
+      async () =>
+        new Response("<!DOCTYPE html><html><body>Access Denied - Request blocked</body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+    );
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(0);
+
+    expect(drainFetchFailures()).toEqual([]);
+    const warnings = drainStructureWarnings().filter((w) => w.source === "gbtb");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].detail).toMatch(/not JSON/);
+    expect(warnings[0].sample).toContain("<!DOCTYPE");
   });
 });
