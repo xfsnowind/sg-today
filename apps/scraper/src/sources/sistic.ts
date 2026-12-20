@@ -331,27 +331,46 @@ export function hasCalendarDate(text: string): boolean {
  * `soldout_status` need: `fetchDetailTime` discards it and returns a
  * `ScheduleResult`.
  *
- * Returns null on a non-OK status. Network errors propagate — every existing
- * caller already wraps its call in try/catch and has done so since before
- * this extraction.
+ * Returns null when the request fails, and records the failure here: both
+ * callers swallow what they catch, so a thrown error reached no digest (#94).
  */
 export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
   const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-  const res = await politeFetch(url, {
-    headers: {
-      Accept: "application/json",
-      "User-Agent": SGTODAY_UA,
-    },
-  });
-  if (!res.ok) {
-    // A null here is read as "no observation this run" by
-    // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
-    // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
-    // move any number the digest reports — it has to be recorded explicitly.
-    recordFetchFailure({ source: "sistic", url, status: res.status });
+  try {
+    const res = await politeFetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": SGTODAY_UA,
+      },
+    });
+    if (!res.ok) {
+      // A null here is read as "no observation this run" by
+      // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
+      // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
+      // move any number the digest reports — it has to be recorded explicitly.
+      recordFetchFailure({ source: "sistic", url, status: res.status });
+      return null;
+    }
+    // Inside the try: politeFetch's abort timer still runs while the body
+    // streams, so a timeout can throw here too.
+    return (await res.json()) as SisticDetailResponse;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // Body.json() throws SyntaxError only when the body arrived but is not
+    // JSON (a WAF or maintenance page): a parse break, not an access failure.
+    if (err instanceof SyntaxError) {
+      recordStructureWarning({
+        source: "sistic",
+        selector: "detail API JSON",
+        detail: "detail answered 200 with a body that is not JSON",
+        url,
+        sample: message,
+      });
+      return null;
+    }
+    recordFetchFailure({ source: "sistic", url, error: message });
     return null;
   }
-  return (await res.json()) as SisticDetailResponse;
 }
 
 /**
@@ -857,7 +876,9 @@ export async function enrichWithDetailTimes(
  * `_pendingOccurrences` on matching inserts.
  *
  * @param details payloads already fetched this run, keyed by source_id. An
- *   event without one is fetched here.
+ *   event without one is requested here, including one whose earlier request
+ *   failed: a missing `event_date_notes` writes a recurring event to the DB as
+ *   non-recurring until the next scrape.
  */
 export async function generateSisticOccurrences(
   inserts: ScraperEvent[],
@@ -879,16 +900,9 @@ export async function generateSisticOccurrences(
       continue;
     }
 
-    let notes: string | null = null;
-    try {
-      const detail = details?.get(alias) ?? (await fetchDetail(alias));
-      notes = detail?.event_date_notes ?? null;
-    } catch {
-      // Network failure — leave event as non-recurring; DeepSeek post-scrape
-      // pass can revisit it later
-      continue;
-    }
-
+    // fetchDetail records and returns null on any failure, so nothing throws.
+    const detail = details?.get(alias) ?? (await fetchDetail(alias));
+    const notes = detail?.event_date_notes ?? null;
     if (!notes) continue;
 
     const eventDate = ev.raw_date_text ?? "";
