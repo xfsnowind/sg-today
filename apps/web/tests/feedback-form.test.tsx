@@ -46,6 +46,13 @@ describe("<FeedbackForm> attachment size limit", () => {
     expect(screen.getByText("fileTooLarge:big.pdf:10")).toBeInTheDocument();
   });
 
+  it("names every oversized file in one pick", () => {
+    const { container } = render(<FeedbackForm />);
+    pick(container, [fileOfMb("a.pdf", 12), fileOfMb("b.pdf", 15), fileOfMb("c.pdf", 1)]);
+    expect(screen.getByText("c.pdf")).toBeInTheDocument();
+    expect(screen.getByText("fileTooLarge:a.pdf, b.pdf:10")).toBeInTheDocument();
+  });
+
   it("clears the message once a later pick is all within the limit", () => {
     const { container } = render(<FeedbackForm />);
     pick(container, [fileOfMb("big.pdf", 11)]);
