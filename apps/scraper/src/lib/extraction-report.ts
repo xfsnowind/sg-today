@@ -3,6 +3,7 @@
  * Queries events updated since the run started and classifies them.
  */
 
+import { isSGTMidnight } from "@sg-today/types";
 import { supabase } from "./supabase.js";
 
 export interface FailedEvent {
@@ -27,7 +28,8 @@ export interface ExtractionReport {
 
 /**
  * Query events updated during this run and classify extraction quality.
- * "midnight_utc" = start_time ends with T00:00:00.000Z (date only, no time extracted).
+ * "midnight_utc" = start_time is SGT midnight (date only, no time extracted).
+ *   The key name predates the SGT-midnight convention; the admin page labels it "date only".
  * "needs_review" = review_status = 'needs_review' (DeepSeek also failed).
  */
 export async function buildExtractionReport(
@@ -61,8 +63,8 @@ export async function buildExtractionReport(
       continue;
     }
 
-    // Midnight UTC = 00:00:00.000Z means date was extracted but no time
-    if (ev.start_time?.endsWith("T00:00:00.000Z")) {
+    // SGT midnight means the date was extracted but no time
+    if (isSGTMidnight(ev.start_time)) {
       midnight_utc++;
       // Only flag if the source has raw_date_text we could potentially parse
       if (ev.raw_date_text) {

@@ -397,7 +397,7 @@ After each `runScraper()` call, `buildExtractionReport(source, startedAt)` queri
 | Classification | Condition | Meaning |
 |---|---|---|
 | `ok` | Real time extracted | Extraction succeeded |
-| `midnight_utc` | `start_time` ends with `T00:00:00.000Z` | Date extracted, no time |
+| `midnight_utc` | `start_time` is SGT midnight (`isSGTMidnight`) | Date extracted, no time |
 | `needs_review` | `review_status = 'needs_review'` | All layers failed including DeepSeek |
 
 The report is saved as `extraction_report` JSONB on the `scraper_runs` row. Admin can view it at `/admin/runs` and manually trigger AI re-analysis per run.
