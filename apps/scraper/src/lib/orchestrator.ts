@@ -171,6 +171,9 @@ async function buildHealth(
     ruleFailures: drainRuleFailures(),
     ruleReadFailures: drainRuleReadFailures(),
     cleanupFailures: cleanup.failures,
+    // A sweep that saw no 404 wrote no cancel, so yesterday's cancel failure carries.
+    skippedCleanupSteps:
+      cleanup.cancelled > 0 || cleanup.failures.some((f) => f.step === "cancel") ? [] : ["cancel"],
     failedSources,
   });
   return {

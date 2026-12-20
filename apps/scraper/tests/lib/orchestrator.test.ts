@@ -67,6 +67,7 @@ const {
         ruleFailures?: object[];
         ruleReadFailures?: object[];
         cleanupFailures?: object[];
+        skippedCleanupSteps?: string[];
         failedSources: string[];
       }) => {
         callOrder.push("trackHealthHistory");
@@ -414,6 +415,30 @@ describe("runScrapers", () => {
         { ...cancelFailure, history: { days: 6 } },
       ],
     });
+  });
+
+  // PR #223 review: a sweep that saw no 404 (or could not read its rows) made
+  // no cancel write, so it learned nothing about yesterday's cancel failure.
+  it("marks the cancel step skipped only when the sweep attempted no cancel", async () => {
+    pruneCancelMock.mockResolvedValueOnce({
+      checked: null,
+      cancelled: 0,
+      failures: [{ step: "sweep-read", error: "statement timeout", count: 1 }],
+    } as never);
+    await runScrapers();
+    expect(trackHistoryMock.mock.calls[0][0].skippedCleanupSteps).toEqual(["cancel"]);
+
+    pruneCancelMock.mockResolvedValueOnce({ checked: 40, cancelled: 3, failures: [] } as never);
+    await runScrapers();
+    expect(trackHistoryMock.mock.calls[1][0].skippedCleanupSteps).toEqual([]);
+
+    pruneCancelMock.mockResolvedValueOnce({
+      checked: 40,
+      cancelled: 0,
+      failures: [{ step: "cancel", error: "permission denied", count: 1 }],
+    } as never);
+    await runScrapers();
+    expect(trackHistoryMock.mock.calls[2][0].skippedCleanupSteps).toEqual([]);
   });
 
   it("sends ONE scrape digest labelled 'Scrape' and resets DeepSeek stats AFTER flushAll", async () => {

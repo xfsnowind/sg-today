@@ -321,6 +321,24 @@ export function carriedSignals(
   });
 }
 
+/**
+ * The latest run's failures of each Eventbrite cleanup step this run did not
+ * exercise. The `cancel` signal exists only on a run that tried a cancel write:
+ * a run whose sweep could not read its rows, or saw no 404, tried none, so a
+ * cancel failure it never retried must neither clear nor restart at day 1.
+ */
+export function carriedCleanupSignals(
+  skippedSteps: EventbriteCleanupFailure["step"][],
+  runs: HealthSnapshot[],
+  current: HealthSignal[],
+): HealthSignal[] {
+  if (skippedSteps.length === 0 || runs.length === 0) return [];
+  const skipped = new Set(skippedSteps.map((step) => cleanupFailureSignal({ step }).key));
+  const latest = runs.reduce((a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a));
+  const have = new Set(current.map((s) => s.key));
+  return latest.signals.filter((s) => skipped.has(s.key) && !have.has(s.key));
+}
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -376,6 +394,8 @@ export interface TrackInput<
   ruleFailures?: R[];
   ruleReadFailures?: RuleReadFailure[];
   cleanupFailures?: EventbriteCleanupFailure[];
+  /** Cleanup steps this run did not exercise; see `carriedCleanupSignals`. */
+  skippedCleanupSteps?: EventbriteCleanupFailure["step"][];
   failedSources: string[];
   now?: string;
 }
@@ -432,7 +452,10 @@ export async function trackHealthHistory<
       const runs = previousRuns(loaded.snapshots, now);
       warningHistory.firstRun = runs.length === 0;
       history = computeSignalHistory(signals, runs, now);
-      carried = carriedSignals(input.structureWarnings, runs, signals);
+      carried = [
+        ...carriedSignals(input.structureWarnings, runs, signals),
+        ...carriedCleanupSignals(input.skippedCleanupSteps ?? [], runs, signals),
+      ];
       warningHistory.cleared = clearedSignals([...signals, ...carried], runs, input.failedSources);
     }
   } catch (err) {
