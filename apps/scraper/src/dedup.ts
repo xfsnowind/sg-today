@@ -84,22 +84,17 @@ export function dateKey(isoTime: string): string {
 export async function dedup(): Promise<void> {
   console.log("[dedup] Starting cross-source deduplication...");
 
-  // Revive previously-marked duplicates before recomputing. dedup is otherwise
-  // sticky-forever: a row marked `status='duplicate'` is excluded from every
-  // future run (the fetch below filters `.neq("status","duplicate")`) and
-  // upsertEvents never resets it — so once the keeper delists, the still-valid
-  // duplicate stays hidden from the site permanently. Reset all duplicates to
-  // active up front and let this run re-decide from scratch. Best-effort: on
-  // error we log and continue (degrades to the previous, non-reviving path).
-  const { error: reviveError } = await supabase
-    .from("events")
-    .update({ status: "active" })
-    .eq("status", "duplicate");
-  if (reviveError) {
-    console.error(`[dedup] Failed to revive duplicates (continuing): ${reviveError.message}`);
-  }
-
-  // Fetch all active (non-duplicate) events, PAGED.
+  // Fetch every row this run may show or hide, PAGED, before writing anything.
+  //
+  // `duplicate` rows compete as if active, so each run re-decides from scratch:
+  // upsertEvents never resets a status, so a row left out once its keeper
+  // delisted would stay hidden from the site forever. `cancelled` / `inactive`
+  // rows stay out: a stale higher-priority one would win keeper selection
+  // (which ranks by sourcePriority only) and bury a valid active row (M5).
+  //
+  // A failed read throws and leaves every status as it was. This run used to
+  // revive every duplicate BEFORE reading and then return on a read error, so
+  // each pair it had hidden showed twice until the next good run (#78).
   //
   // This read MUST page. Un-paged, PostgREST clamped it at `db-max-rows` (1000)
   // and silently dropped the rest: measured on prod 2026-08-17, 1,000 of 11,743
@@ -122,14 +117,11 @@ export async function dedup(): Promise<void> {
     const { data, error, count } = await supabase
       .from("events")
       .select("id, title, source, start_time, status, source_url, updated_at", { count: "exact" })
-      .neq("status", "duplicate")
+      .in("status", ["active", "duplicate"])
       .order("start_time", { ascending: true })
       .range(events.length, events.length + PAGE_SIZE - 1);
 
-    if (error) {
-      console.error(`[dedup] Failed to fetch events: ${error.message}`);
-      return;
-    }
+    if (error) throw new Error(`[dedup] Failed to fetch events: ${error.message}`);
     // An empty page ends the walk even when `count` disagrees (concurrent
     // deletes would otherwise spin here).
     if (!data || data.length === 0) break;
@@ -141,16 +133,7 @@ export async function dedup(): Promise<void> {
     console.log("[dedup] No events to deduplicate");
     return;
   }
-  console.log(`[dedup] Fetched ${events.length} non-duplicate events`);
-
-  // Only active rows participate in dedup. The fetch above uses
-  // `.neq("status","duplicate")`, which also pulls in `cancelled` / `inactive`
-  // rows (e.g. a 404'd eventbrite event, or a purged past row). Left in the
-  // pool, a stale higher-priority `cancelled` row could win keeper selection
-  // (which ranks by sourcePriority only) and bury a still-valid `active` row
-  // from a lower-priority source as a duplicate (M5). Revived duplicates were
-  // just reset to `active` above, so they are correctly included here.
-  const activeEvents = events.filter((ev) => ev.status === "active");
+  console.log(`[dedup] Fetched ${events.length} active and duplicate events`);
 
   const toMark: string[] = []; // ids to mark as duplicate
 
@@ -165,7 +148,7 @@ export async function dedup(): Promise<void> {
   // venue-suffix pass) and folding them on URL alone would eat genuine
   // multi-session series pages.
   const byCanonUrl = new Map<string, ActiveEvent[]>();
-  for (const ev of activeEvents) {
+  for (const ev of events) {
     const canon = canonicalUrl(ev.source_url);
     if (!canon) continue;
     if (!byCanonUrl.has(canon)) byCanonUrl.set(canon, []);
@@ -191,7 +174,7 @@ export async function dedup(): Promise<void> {
 
   // Group events by date
   const byDate = new Map<string, ActiveEvent[]>();
-  for (const ev of activeEvents) {
+  for (const ev of events) {
     const key = dateKey(ev.start_time);
     if (!byDate.has(key)) byDate.set(key, []);
     byDate.get(key)!.push(ev);
@@ -279,26 +262,34 @@ export async function dedup(): Promise<void> {
     }
   }
 
-  if (toMark.length === 0) {
-    console.log("[dedup] No duplicates found");
-    return;
+  // Write only the rows whose status changes. Every write fires the
+  // `events_updated_at` trigger, and same-source keeper selection reads
+  // `updated_at`, so a row that keeps its status must not be rewritten. Hide
+  // before reviving: a failed revive leaves a row hidden one more day, as the
+  // old revive-error path did, instead of a pair showing twice.
+  const marked = new Set(toMark);
+  const toHide: string[] = [];
+  const toShow: string[] = [];
+  for (const ev of events) {
+    const hide = marked.has(ev.id);
+    if (hide && ev.status === "active") toHide.push(ev.id);
+    if (!hide && ev.status === "duplicate") toShow.push(ev.id);
   }
+  await writeStatus(toHide, "duplicate");
+  await writeStatus(toShow, "active");
 
-  console.log(`[dedup] Marking ${toMark.length} events as duplicate...`);
+  console.log(
+    `[dedup] Done — ${marked.size} duplicates (${toHide.length} newly marked, ${toShow.length} revived)`,
+  );
+}
 
-  // Batch update in chunks of 100
-  const CHUNK = 100;
-  for (let i = 0; i < toMark.length; i += CHUNK) {
-    const chunk = toMark.slice(i, i + CHUNK);
-    const { error: updateError } = await supabase
+async function writeStatus(ids: string[], status: "active" | "duplicate"): Promise<void> {
+  const CHUNK = 100; // keeps the `in` list inside the request URL limit
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const { error } = await supabase
       .from("events")
-      .update({ status: "duplicate" })
-      .in("id", chunk);
-
-    if (updateError) {
-      console.error(`[dedup] Update error: ${updateError.message}`);
-    }
+      .update({ status })
+      .in("id", ids.slice(i, i + CHUNK));
+    if (error) console.error(`[dedup] Update error (${status}): ${error.message}`);
   }
-
-  console.log(`[dedup] Done — ${toMark.length} duplicates marked`);
 }
