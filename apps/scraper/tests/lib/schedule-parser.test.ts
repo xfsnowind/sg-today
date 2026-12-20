@@ -839,3 +839,154 @@ describe("parseMultiSessionNotes — full month name regression (Chinese Calligr
     expect(r!.date).toBe("2026-07-05");
   });
 });
+
+// SISTIC writes a run of dated sessions as "Sat, 01 Aug 2026: 9.30AM, ...".
+// The weekday prefix made parseMultiSessionNotes read each line as a weekly
+// slot ("every Saturday 9.30am") and drop the date, so the next session was
+// the nearest matching weekday from today, often a day with no show (#133).
+describe("parseMultiSessionNotes: dated session lines ('Sat, 01 Aug 2026: 9.30AM')", () => {
+  // The Wheels on the Bus notes (lite_fctwheels26), as in occurrence-text-parser.test.ts.
+  const WHEELS =
+    "<p>Sat, 01 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 02 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Wed, 05 Aug 2026: 11.30AM<br>Thu, 06 Aug 2026: 9.30AM<br>Fri, 07 Aug 2026: 9.30AM<br>Sat, 08 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 09 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM</p>";
+  const WHEELS_EVENT_DATE = "Sat, 01 Aug - Sun, 09 Aug 2026";
+  const MON_27_JUL_1000_SGT = new Date("2026-07-27T02:00:00Z");
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("before the run, the next session is the first dated line, not Wednesday from today", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(parseMultiSessionNotes(WHEELS, WHEELS_EVENT_DATE)).toEqual({
+      date: "2026-08-01",
+      start: "09:30",
+      end: null,
+      endDate: "2026-08-09",
+    });
+  });
+
+  // `end` is written on `endDate`, so it is the last session's end: 16:00
+  // from the first line would put end_time on 5 Aug before that show starts.
+  it("the end time is the last session's, the day endDate names", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(
+      parseMultiSessionNotes("<p>Sat, 01 Aug 2026: 2PM - 4PM<br>Wed, 05 Aug 2026: 7PM - 9PM</p>"),
+    ).toEqual({ date: "2026-08-01", start: "14:00", end: "21:00", endDate: "2026-08-05" });
+    expect(parseMultiSessionNotes("Sat, 01 Aug 2026: 2PM - 4PM<br>Sun, 09 Aug 2026: 7PM")).toEqual({
+      date: "2026-08-01",
+      start: "14:00",
+      end: null,
+      endDate: "2026-08-09",
+    });
+  });
+
+  it("weekday lines without a date still read as a weekly schedule", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(
+      parseMultiSessionNotes("<p>Tue – Fri: 7.30pm</p><p>Sat : 2.30pm &amp; 7.30pm</p>"),
+    ).toEqual({ date: "2026-07-28", start: "19:30", end: null, endDate: null });
+  });
+
+  it("sessions in <li> items are separate lines", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(
+      parseMultiSessionNotes(
+        "<ul><li>Sat, 01 Aug 2026: 2PM - 4PM</li><li>Sun, 09 Aug 2026: 2PM - 4PM</li></ul>",
+      ),
+    ).toEqual({ date: "2026-08-01", start: "14:00", end: "16:00", endDate: "2026-08-09" });
+  });
+});
+
+// The dated-line reading applies only when every line with a time is a
+// "Sat, 01 Aug 2026: <time>" session. Anything else in the text keeps the
+// readings that ran before #133; each expectation below is what they return.
+describe("parseMultiSessionNotes: text that is not only dated session lines", () => {
+  const sgt = (wallClock: string) => new Date(`${wallClock}+08:00`);
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Eventbrite passes the whole description (eventbrite.ts).
+  it("a ticket-sales line beside the real session is not the show", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-21T10:00") });
+    expect(
+      parseMultiSessionNotes(
+        "<p>1 Dec 2026: 10AM - Ticket sales open</p><p>Event: Sat, 16 Jan 2027, 7PM - 10PM</p>",
+      ),
+    ).toEqual({ date: "2027-01-16", start: "19:00", end: "22:00", endDate: "2027-01-16" });
+  });
+
+  it("an early-bird deadline line beside the real session is not the show", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-21T10:00") });
+    expect(
+      parseMultiSessionNotes(
+        "<p>Early bird pricing until:</p><p>31 Dec 2026: 11.59PM</p><p>Join us on 16 Jan 2027 7PM - 10PM at the Hub</p>",
+      ),
+    ).toEqual({ date: "2027-01-16", start: "19:00", end: "22:00", endDate: "2027-01-16" });
+  });
+
+  it("a weekday-dated ticket-sales line is never taken as a session", () => {
+    vi.useFakeTimers({ now: sgt("2026-11-25T10:00") });
+    const r = parseMultiSessionNotes(
+      "Mon, 01 Dec 2026: 10AM - Ticket sales open<br>Sat, 16 Jan 2027: 7PM - 10PM",
+    );
+    expect(r?.date).not.toBe("2026-12-01");
+    expect(r?.start).not.toBe("10:00");
+  });
+
+  it("grouped dates beside one dated line keep the grouped reading across the year end", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-21T10:00") });
+    expect(
+      parseMultiSessionNotes(
+        "30 Dec & 31 Dec : 8PM<br>02 Jan 2027: 3PM",
+        "30 Dec 2026 - 02 Jan 2027",
+      ),
+    ).toEqual({ date: "2026-12-30", start: "20:00", end: null, endDate: "2027-01-02" });
+  });
+
+  it("a dated line beside one written without a colon keeps the existing reading", () => {
+    vi.useFakeTimers({ now: sgt("2027-01-09T10:00") });
+    expect(parseMultiSessionNotes("8 Jan 2027: 8PM<br>9 Jan 2027 2PM - 4PM")).toEqual({
+      date: "2027-01-09",
+      start: "14:00",
+      end: "16:00",
+      endDate: "2027-01-09",
+    });
+  });
+
+  it("a weekly slot beside a dated line keeps the weekly reading", () => {
+    vi.useFakeTimers({ now: sgt("2026-07-27T10:00") });
+    expect(
+      parseMultiSessionNotes("Tue – Sat: 8PM<br>Sat, 01 Aug 2026: 2PM (Relaxed performance)"),
+    ).toEqual({ date: "2026-07-28", start: "20:00", end: null, endDate: null });
+    vi.setSystemTime(sgt("2026-08-05T10:00"));
+    expect(parseMultiSessionNotes("Sat, 01 Aug 2026: 8PM<br>Every Sunday: 3PM")).toEqual({
+      date: "2026-08-08",
+      start: "20:00",
+      end: null,
+      endDate: null,
+    });
+  });
+
+  it("an impossible date (31 Sep) is never read as a session", () => {
+    vi.useFakeTimers({ now: sgt("2026-09-01T10:00") });
+    expect(parseMultiSessionNotes("31 Sep 2026: 8PM")).toBeNull();
+    expect(parseMultiSessionNotes("Wed, 31 Sep 2026: 8PM")?.date).not.toBe("2026-09-31");
+  });
+
+  it("two sessions run together in one line keep the existing reading", () => {
+    vi.useFakeTimers({ now: sgt("2026-07-27T10:00") });
+    expect(
+      parseMultiSessionNotes(
+        "<span>Sat, 01 Aug 2026: 2PM</span><span>Sun, 09 Aug 2026: 3PM</span>",
+      ),
+    ).toEqual({ date: "2026-08-01", start: "14:00", end: null, endDate: null });
+  });
+
+  // Without a weekday nothing reads the line as weekly, which is #133.
+  it("dated lines without a weekday keep the existing reading", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-21T10:00") });
+    expect(parseMultiSessionNotes("8 Jan 2027: 6:30PM<br>8 Jan 2027 : 8PM")).toBeNull();
+  });
+});

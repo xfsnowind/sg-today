@@ -1584,7 +1584,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   date/time AND price.
 - **Multi-session via `event_date_notes`.** Three formats: EXPLICIT
   (`Sun, 5 Apr, 2pm`), RECURRING (weekday pattern + range), GROUPED
-  (multiple date groups). Order:
+  (multiple date groups). One EXPLICIT form is a dated line per show
+  day, `Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM`;
+  `parseMultiSessionNotes` reads it before RECURRING, which would take
+  the `Sat,` for "every Saturday" and drop the date (#133). It applies
+  only when every line with a time is such a line, for a real date,
+  with no second date and no ticketing words (`Ticket sales open`,
+  `booking closes`); notes with any other line keep the RECURRING /
+  GROUPED / EXPLICIT readings. `<li>` and `<div>` break lines, and the
+  end time is the last session's. Order:
   1. `parseMultiSessionNotes` (shared parser)
   2. **`parseEventDateExplicit`** on `event_date` — covers preview-day
      vs first-show-day mismatches: SISTIC's listing API often sets
