@@ -4,8 +4,8 @@
 //
 // Queries every active event overlapping Fri 00:00 – Mon 00:00 SGT, drops
 // the ones the source page shows as full / gone / online, or whose sign-up
-// closes before the week's first post (availability.ts), tags the rest with
-// when their sign-up closes,
+// closes before the first post of the groups reading that pool
+// (availability.ts), tags the rest with when their sign-up closes,
 // and writes output/social/fb-groups/{monday}/_pool.json + _pool.txt (one
 // line per event, for the model to pick from). The week lists (groups with
 // `scope: "week"`, posted Mon/Tue) get _pool-week.json + _pool-week.txt over
@@ -19,7 +19,14 @@ import type { Event } from "@sg-today/types";
 import { supabase } from "../src/lib/supabase.js";
 import { closedBeforePost, PROBED_SOURCES, signupClosesAt } from "../src/social/availability.js";
 import { probeAvailability } from "../src/social/availability-io.js";
-import { FB_GROUPS, groupLink, postDate, weekDir, weekTag } from "../src/social/fb-groups.js";
+import {
+  FB_GROUPS,
+  groupLink,
+  postDate,
+  weekDir,
+  weekTag,
+  type FbScope,
+} from "../src/social/fb-groups.js";
 import { pastWeeks } from "../src/social/fb-history.js";
 import { lastPostedDate, postTimeLabel } from "../src/social/fb-schedule.js";
 import {
@@ -70,10 +77,12 @@ for (const g of FB_GROUPS) {
   const d = lastPostedDate(weeks, g, weekDir(friday));
   if (d) lastPosted.set(g.slug, d);
 }
-// One pool serves every group, so it drops only a sign-up closed for all of
-// them; the pool line shows the deadline for the later groups.
-const firstPost =
-  FB_GROUPS.map((g) => postDate(g, friday, lastPosted.get(g.slug)))
+// _pool is read by the weekend groups (Wed–Fri), _pool-week by the week
+// groups (Mon/Tue): each drops a sign-up closed by the first of its own
+// groups' posts, and its line shows the deadline for the later ones.
+const firstPost = (scope: FbScope) =>
+  FB_GROUPS.filter((g) => g.scope === scope)
+    .map((g) => postDate(g, friday, lastPosted.get(g.slug)))
     .filter((d) => d !== null)
     .sort()[0] ?? weekDir(friday);
 
@@ -96,24 +105,28 @@ for (let b = 0; b < probed.length; b += 8) {
 const gone = new Set<string>();
 for (const r of rows) {
   const v = verdicts.get(r.id);
-  const closed = v?.state === "open" && closedBeforePost(v, r.start_time, firstPost);
-  if (closed) {
-    dropped.push(`closed: ${r.title} (${closed})`);
-    gone.add(r.id);
-  } else if (v && (v.state === "full" || v.state === "gone" || v.state === "online")) {
+  if (v && (v.state === "full" || v.state === "gone" || v.state === "online")) {
     dropped.push(`${v.state}: ${r.title} (${v.reason})`);
     gone.add(r.id);
   } else if (v?.state === "unknown") unknown.push(`${r.title} — ${v.reason}`);
 }
 
-function poolFor(win: Window): PoolRow[] {
+function poolFor(name: string, win: Window, publishDate: string): PoolRow[] {
   const kept: PoolRow[] = [];
   for (const e of live) {
     if (gone.has(e.id) || !overlaps(e, win)) continue;
     const r = toPoolRow(e, win);
     const v = verdicts.get(e.id);
     if (v?.audiences?.length) r.audiences = v.audiences;
-    const closes = v && signupClosesAt(v, e.start_time);
+    // A running row's start is its first session, already past: "N days
+    // before the event" names no date for the sessions still to come.
+    const deadline = v?.state === "open" ? (r.running ? { closesAt: v.closesAt } : v) : undefined;
+    const closed = deadline && closedBeforePost(deadline, e.start_time, publishDate);
+    if (closed) {
+      dropped.push(`closed (${name}): ${r.title} (${closed})`);
+      continue;
+    }
+    const closes = deadline && signupClosesAt(deadline, e.start_time);
     if (closes != null) r.closes_at = new Date(closes).toISOString();
     kept.push(r);
   }
@@ -127,8 +140,8 @@ function writePool(name: string, pool: PoolRow[]) {
   writeFileSync(join(dir, `${name}.txt`), pool.map((r, n) => poolLine(r, n)).join("\n") + "\n");
 }
 
-const kept = poolFor(weekend);
-const weekPool = weekLists ? poolFor(weekWindow(friday)) : [];
+const kept = poolFor("_pool", weekend, firstPost("weekend"));
+const weekPool = weekLists ? poolFor("_pool-week", weekWindow(friday), firstPost("week")) : [];
 mkdirSync(dir, { recursive: true });
 writePool("_pool", kept);
 if (weekLists) writePool("_pool-week", weekPool);
