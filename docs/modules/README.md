@@ -6,15 +6,15 @@ Each module doc has the same sections: entry points, how it works, a file map wi
 
 ## The modules
 
-| Doc | Covers | Refactor findings |
-| --- | --- | --- |
-| [scraper-pipeline.md](scraper-pipeline.md) | `apps/scraper/src/index.ts`, `runner.ts`, `dedup.ts`, `audit.ts`, the 17 files in `src/sources/`, `src/scripts/`, and the run, fetch, upsert, health, and digest files in `src/lib/` | [PIPE-01 to PIPE-19](../refactor/findings/scraper-pipeline.md) |
-| [scraper-dates-and-rules.md](scraper-dates-and-rules.md) | Date, time, and occurrence parsing, learned date rules, JSON-LD readers, and the per-source date handlers in `src/lib/handlers/` | [DATE-01 to DATE-13](../refactor/findings/scraper-dates-and-rules.md) |
-| [scraper-price-category-deepseek.md](scraper-price-category-deepseek.md) | Price, category, and on-sale extraction, the three DeepSeek caches, and every DeepSeek call | [PCD-01 to PCD-16](../refactor/findings/scraper-price-category-deepseek.md) |
-| [scraper-social.md](scraper-social.md) | `apps/scraper/src/social/`: selection, direct-design HTML gates, RedNote, Instagram, Facebook group posts, and the legacy SVG library | [SOC-01 to SOC-18](../refactor/findings/scraper-social.md) |
-| [scripts-and-ci.md](scripts-and-ci.md) | `apps/scraper/scripts/`, root `scripts/`, the three GitHub workflows, husky hooks, and lint and format config | [OPS-01 to OPS-13](../refactor/findings/scripts-and-ci.md) |
-| [packages-workers-database.md](packages-workers-database.md) | `packages/*`, the three Cloudflare workers, and the schema that the 23 migrations produce | [PWD-01 to PWD-15](../refactor/findings/packages-workers-database.md) |
-| [web.md](web.md) | `apps/web`: public pages, admin panel, API routes, components, `lib/`, i18n, and middleware | [WEB-01 to WEB-25](../refactor/findings/web.md) |
+| Doc | Covers | Duplication and dead-code findings | Structure findings |
+| --- | --- | --- | --- |
+| [scraper-pipeline.md](scraper-pipeline.md) | `apps/scraper/src/index.ts`, `runner.ts`, `dedup.ts`, `audit.ts`, the 17 files in `src/sources/`, `src/scripts/`, and the run, fetch, upsert, health, and digest files in `src/lib/` | [PIPE-01 to PIPE-19](../refactor/findings/scraper-pipeline.md) | [SSRC-01 to SSRC-13](../refactor/findings/structure-scraper-sources.md) for `src/sources/`, [SRUN-01 to SRUN-12](../refactor/findings/structure-scraper-run.md) for the rest |
+| [scraper-dates-and-rules.md](scraper-dates-and-rules.md) | Date, time, and occurrence parsing, learned date rules, JSON-LD readers, and the per-source date handlers in `src/lib/handlers/` | [DATE-01 to DATE-13](../refactor/findings/scraper-dates-and-rules.md) | [SEXT-01 to SEXT-14](../refactor/findings/structure-scraper-extraction.md) |
+| [scraper-price-category-deepseek.md](scraper-price-category-deepseek.md) | Price, category, and on-sale extraction, the three DeepSeek caches, and every DeepSeek call | [PCD-01 to PCD-16](../refactor/findings/scraper-price-category-deepseek.md) | [SEXT-01 to SEXT-14](../refactor/findings/structure-scraper-extraction.md) |
+| [scraper-social.md](scraper-social.md) | `apps/scraper/src/social/`: selection, direct-design HTML gates, RedNote, Instagram, Facebook group posts, and the legacy SVG library | [SOC-01 to SOC-18](../refactor/findings/scraper-social.md) | [SSOC-01 to SSOC-14](../refactor/findings/structure-social-scripts.md) |
+| [scripts-and-ci.md](scripts-and-ci.md) | `apps/scraper/scripts/`, root `scripts/`, the three GitHub workflows, husky hooks, and lint and format config | [OPS-01 to OPS-13](../refactor/findings/scripts-and-ci.md) | [SSOC-01 to SSOC-14](../refactor/findings/structure-social-scripts.md) |
+| [packages-workers-database.md](packages-workers-database.md) | `packages/*`, the three Cloudflare workers, and the schema that the 23 migrations produce | [PWD-01 to PWD-15](../refactor/findings/packages-workers-database.md) | [SWL-01 to SWL-19](../refactor/findings/structure-web-lib-packages.md) |
+| [web.md](web.md) | `apps/web`: public pages, admin panel, API routes, components, `lib/`, i18n, and middleware | [WEB-01 to WEB-25](../refactor/findings/web.md) | [SWC-01 to SWC-21](../refactor/findings/structure-web-components.md) for components, [SWL-01 to SWL-19](../refactor/findings/structure-web-lib-packages.md) for the rest |
 
 Tests are covered separately in [the test audit and test plan](../test-plans/refactor-test-plan.md).
 
@@ -40,7 +40,7 @@ flowchart LR
 
 ## Baseline numbers
 
-Measured on 2026-12-20 on branch `refactor/dedup-consolidation`. Regenerate every number with one command:
+Measured on 2026-12-20. The numbers describe the product code at `72e81256`. The scripts under `scripts/refactor/` leave themselves out, except in the knip row. Regenerate every number with one command:
 
 ```
 scripts/refactor/baseline.sh
@@ -50,9 +50,14 @@ scripts/refactor/baseline.sh
 | --- | --- | --- |
 | Exact clones, production code | 163 clones, 4,135 lines, 4.68% of 88,296 scanned lines | jscpd 4.3.0, a clone is at least 8 lines and 70 tokens that match token for token. Tracked files only, tests excluded |
 | Exact clones, test code | 130 clones, 2,166 lines, 2.7% | Same thresholds, over the six test directories |
-| Unused files | 40 | knip 5.88.1 with default config. Includes entry-point scripts that a skill runs by path, and the four files under `scripts/refactor/` |
+| Unused files | 36 | knip 5.88.1 with default config. Includes entry-point scripts that a skill runs by path. The run also lists the six files under `scripts/refactor/`, which are not counted here |
 | Unused exports and types | 115 exports, 148 types | knip, same run |
 | Scraper source files that only tests import | 36 files, 7,116 lines | `scripts/refactor/unreachable.mjs`. A lower bound: a dead script still counts as an entry point |
+| Files over 500 lines | 43 of 447 | `scripts/refactor/structure.mjs`, production `.ts` and `.tsx` files |
+| Functions over 80 lines | 186 of 2,158 | Same script. Named functions only. A nested function also counts inside its parent |
+| Functions with more than 25 branches | 82 | Same script. A branch is an `if`, loop, `case`, `catch`, `?:`, `&&`, `||`, or `??` |
+| Functions with more than 5 parameters | 28 | Same script |
+| Components with 8 or more hooks | 18 | Same script. Counts calls to `use*` inside one component |
 | Tests | 428 files, 6,169 tests, 99,387 lines | `scripts/refactor/test-inventory.mjs`, a static count of `it(` and `test(` declarations. A test that a loop generates counts once |
 | Module mocks in tests | 491 `vi.mock` calls | Same script |
 
@@ -60,35 +65,49 @@ Read the clone percentage with its limits in mind. jscpd finds text that was cop
 
 ## What the analysis found
 
-The seven findings files hold 119 entries. Each entry names every site, the evidence, a target shape, a size, a risk, and a verdict of do, maybe, or leave. Four kinds of problem account for almost all of them.
+Two passes read the code. The first looked for dead code and duplication and wrote 119 entries in seven files. The second looked at the shape of methods, components, utils, and module boundaries and wrote 93 entries in six files. Each entry names every site, the evidence, a target shape, a size, a risk, and a verdict of do, maybe, or leave. Five kinds of problem account for almost all of them.
 
-**Code that nothing runs.** This is the largest group by far. The estimates in the findings sum to about 15,500 source lines that can go now, and about 12,800 more that need an owner decision first. The main blocks are five superseded price-audit scripts (OPS-01), five retry agents that one newer script replaced (OPS-02), the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
+**Code whose shape makes it hard to change.** The refactor exists mainly for this group. The recurring shapes are these:
+
+| Shape | Examples | Findings |
+| --- | --- | --- |
+| One function does several jobs in sequence with shared mutable locals | `scrapeSportsHub` (695 lines, 121 branches), `scrapeEventbrite` (493), `getEvents` (370), `processAutoFix` (288), `upsertEvents` (281), `dedup` (221) | SSRC-03 to SSRC-08, SWL-01, SEXT-02, SRUN-04, SRUN-05 |
+| One component holds URL state, derived values, effects, and markup | `HomeClientInner` (684 lines, 26 hooks), `DateRangePicker` (629, 26), `EventCard` (592, 21) | SWC-01 to SWC-11 |
+| A rule every caller must remember and nothing enforces | The end of a scrape (upsert, occurrences, abandoned rows, failure record), a DeepSeek call without a ceiling, a fetch cap that reports nothing | SSRC-01, SSRC-02, SEXT-01, SEXT-14 |
+| State kept in module-level variables or in several booleans | Seven per-run stores with different reset points, four copies of the home URL filters, three booleans for one open panel | SRUN-03, SWC-01, SWC-10 |
+| Output built by re-reading other output | The HTML digest re-parses the text digest | SRUN-01, SRUN-02 |
+| Branch chains that are a table or a state machine | `readAvailability` (66 branches, one per source), the Facebook publish flow kept in two JSON files, the date handler chain | SSOC-02, SSOC-03, SEXT-06 |
+| External data used without a parse step | DeepSeek answers, JSON-LD, upstream API JSON, admin request bodies | SEXT-04, SSRC-09, SWL-09 |
+| Logic in the wrong layer | Parsing inside source files, decisions inside `main()` of scripts, session models inside admin page files | SSRC-03 to SSRC-10, SSOC-06, SSOC-09, SWL-04 to SWL-07 |
+| A flat directory that hides which files belong together | `apps/scraper/src/lib/` (74 files), `apps/web/lib/` (47 files) | SRUN-10, SWL-13, SWL-17 |
+
+**Code that nothing runs.** This is the largest group by line count. The estimates in the findings sum to about 15,500 source lines that can go now, and about 12,800 more that need an owner decision first. The main blocks are five superseded price-audit scripts (OPS-01), five retry agents that one newer script replaced (OPS-02), the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
 
 **One job written several times.** The repeats that cross module lines are these:
 
 | Job | Copies | Findings |
 | --- | --- | --- |
-| Page through a Supabase table until the count is reached | 10 or more, three of them still stop on a short page | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
-| Convert between SGT and UTC, or get the SGT day | Scraper, social, web, and three workers each have hand-written copies | DATE-05, PIPE-11, PCD-13, SOC-07, WEB-13, PWD-04 |
-| Build and send a DeepSeek request | Five call types in the scraper and two more in admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
-| Fetch a page and record the failure | Seven sources each carry a copy, seven more record nothing | PIPE-01, PIPE-07, PIPE-08 |
+| Page through a Supabase table until the count is reached | 10 or more. Three still stop on a short page, which is correct only while the page size equals the server cap of 1,000 | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
+| Convert between SGT and UTC, or get the SGT day | Scraper, social, web, and two workers (`ig-publisher`, `scraper-trigger`) each have hand-written copies | DATE-05, PIPE-11, PCD-13, SOC-07, WEB-13, PWD-04 |
+| Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and two more in admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
+| Fetch a page and record the failure | Seven sources each carry a copy. Ten source files never call `recordFetchFailure`, and five live ones (gbtb, nlb, nparks, visitsg, sentosa) return a silent zero on a listing 500 | PIPE-01, PIPE-07, PIPE-08 |
 | Expand a recurring schedule into occurrences | Pasted into six to eight sources | PIPE-02, DATE-02 |
 | Declare a row or report type | `extraction_report`, `category_keywords`, the category id list | PWD-02, PWD-06, PCD-11, PCD-12, WEB-14 |
 | Select events for a social post | `social-phase-a.ts` and `social-select.ts` | SOC-04, OPS-04 |
 | Render a learned-rule admin list | Three pages | WEB-03 |
 
-**Defects.** Reading for duplication turned up bugs that are not refactoring work. The issue lists them as a separate track. The clearest one: `parseMultiSessionNotes` in `lib/schedule-parser.ts` computes "today" from the UTC date, so between 00:00 and 08:00 SGT it returns a session from yesterday. The daily scrape runs at 03:00 SGT.
+**Defects.** Both passes turned up bugs that are not refactoring work. The issue lists them as a separate track. The clearest one: `parseMultiSessionNotes` in `lib/schedule-parser.ts` computes "today" from the UTC date, so between 00:00 and 08:00 SGT it returns a session from yesterday. The daily scrape runs at 03:00 SGT.
 
 **Docs that the code contradicts.** These statements in `CLAUDE.md` and `docs/` do not match the code:
 
-- "Scrapers are thin (fetch only)". Four of 17 sources are thin. `sports-hub.ts`, `sistic.ts`, `eventbrite.ts`, and `stb.ts` hold most of their own parsing (PIPE-14).
+- "Scrapers are thin (fetch only)". Four of 17 sources are thin. `sports-hub.ts`, `sistic.ts`, and `eventbrite.ts` hold most of their own parsing (PIPE-14), and `stb.ts` is 758 lines.
 - "`reportAbandonedRows`, wired at the end of each source's scrape". Only `sources/sports-hub.ts` calls it (PIPE-03).
-- "Route non-OK statuses and network errors through `recordFetchFailure`". Ten of 17 source files never call it (PIPE-01).
+- "Route non-OK statuses and network errors through `recordFetchFailure`". Ten of 17 source files never call it (PIPE-01). eventbrite, meetup, and mandai throw instead, which the run does see.
 - "Every call sets `max_tokens`". `callDeepSeekPrice` and the `ai-fix` and `session-audit` admin routes do not (PCD-01, PWD-03).
 - "Web `lib/` 100%" and "55 Playwright tests". `lib/fetch-home-concerts.ts` and `lib/extract-logic.ts` have no test that imports them, and `pnpm exec playwright test --list` reports 71 tests in 20 files.
 - "Internal `<Link>` ... enforced by `apps/web/scripts/check-link-imports.sh`". No `package.json` script, workflow, hook, or skill runs that script.
 - `docs/web-architecture.md` says the three rule pages share `<Pager>`. `admin/price-patterns/page.tsx` does not use it (WEB-03).
-- `docs/data-pipeline.md` §2 says `applyDateAutoFix` runs inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there.
+- `docs/data-pipeline.md` §2 says `applyDateAutoFix` and `applyPriceAutoFix` run inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there. `applyPriceAutoFix` is called from `sources/stb.ts` and `sources/mandai.ts`.
 
 ## Keeping this guide true
 
