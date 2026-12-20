@@ -116,14 +116,13 @@ describe("tryRules surfaces execution failures", () => {
     expect(totalThrows()).toBe(0);
   });
 
-  it("logs each failing rule only once per reset, not once per input", () => {
+  it("logs each failing rule only once per run, not once per input", () => {
     const rules = [makeRule({ extract_logic: "throw new Error('boom');" })];
     tryRules(rules, "6/27/2026");
     tryRules(rules, "7/28/2026");
     tryRules(rules, "8/29/2026");
     // Counting every occurrence is right; spamming the log 3x for one broken
     // rule is not — a source with 100 broken rules would drown the scrape log.
-    // (totalThrows drained above; the warn count is what is checked here.)
     expect(totalThrows()).toBe(3);
     const esplanadeWarnings = warnSpy.mock.calls.filter((c) => String(c[0]).includes("test_rule"));
     expect(esplanadeWarnings).toHaveLength(1);
