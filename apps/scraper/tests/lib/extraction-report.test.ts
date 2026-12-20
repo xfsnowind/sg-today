@@ -96,7 +96,9 @@ describe("buildExtractionReport", () => {
   // A date-only row is stored at SGT midnight, and PostgREST returns a
   // timestamptz as `+00:00`: SGT 2026-04-10 00:00 reads back as
   // `2026-04-09T16:00:00+00:00`.
-  it("classifies a date-only (SGT midnight) row with raw_date_text as failed", async () => {
+  // The row is counted but not listed: the admin "Run AI Fix" and "Run AI
+  // Audit" routes send every listed row to DeepSeek and rewrite its dates.
+  it("counts a date-only (SGT midnight) row with raw_date_text without listing it", async () => {
     mockChain.gte.mockResolvedValue({
       data: [
         {
@@ -116,8 +118,31 @@ describe("buildExtractionReport", () => {
     expect(report.total).toBe(1);
     expect(report.midnight_utc).toBe(1);
     expect(report.ok).toBe(0);
-    expect(report.failed_events).toHaveLength(1);
-    expect(report.failed_events[0].issue).toBe("midnight_utc");
+    expect(report.failed_events).toEqual([]);
+  });
+
+  // The admin AI fix writes a date-only answer back at SGT midnight with
+  // review_status "auto_resolved". Listing it again would re-bill DeepSeek
+  // for the same answer on every click.
+  it("does not list an auto_resolved date-only row", async () => {
+    mockChain.gte.mockResolvedValue({
+      data: [
+        {
+          id: "7",
+          title: "Resolved Exhibition",
+          source_url: null,
+          raw_date_text: "10 Apr - 20 Apr 2026",
+          start_time: "2026-04-09T16:00:00+00:00",
+          review_status: "auto_resolved",
+        },
+      ],
+      error: null,
+    });
+
+    const report = await buildExtractionReport("natgallery", "2026-04-13T00:00:00Z");
+
+    expect(report.midnight_utc).toBe(1);
+    expect(report.failed_events).toEqual([]);
   });
 
   it("classifies a date-only (SGT midnight) row without raw_date_text as ok", async () => {
@@ -245,8 +270,8 @@ describe("buildExtractionReport", () => {
     expect(report.midnight_utc).toBe(2);
     // ok = good event + date-only-no-text + auto_resolved = 3
     expect(report.ok).toBe(3);
-    // failed = needs_review + date-only-with-text = 2
-    expect(report.failed_events).toHaveLength(2);
+    // Only the needs_review row is listed; date-only rows are counted above.
+    expect(report.failed_events.map((e) => e.id)).toEqual(["1"]);
   });
 
   it("calls supabase with correct query parameters", async () => {
