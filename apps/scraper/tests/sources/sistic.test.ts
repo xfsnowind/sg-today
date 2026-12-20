@@ -2528,6 +2528,38 @@ describe("generateSisticOccurrences", () => {
     expect(pending[0].end_time).toBe("15:00");
   });
 
+  it("bounds RECURRING notes by the SGT days of a date-only run whose event_date range reads as no dates", async () => {
+    // "30 Dec - 14 Feb 2027" is a real event_date shape (fixture) that the
+    // range reader cannot parse. A date-only row starts at SGT midnight, so
+    // 30 Dec 00:00 SGT is 29 Dec 16:00 UTC, a Tuesday.
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Twice Weekly Show",
+        source_id: "twice-weekly",
+        start_time: "2026-12-29T16:00:00.000Z",
+        end_time: "2027-02-13T16:00:00.000Z",
+        raw_date_text: "30 Dec - 14 Feb 2027",
+      }),
+    ];
+    mockFetch.mockImplementation(async (url: string) =>
+      String(url).includes("/api/event-detail") && String(url).includes("twice-weekly")
+        ? {
+            ok: true,
+            json: async () =>
+              makeDetailResponse({ eventDateNotes: "<p>Every Tuesday &amp; Sunday, 8PM</p>" }),
+          }
+        : { ok: false, status: 404 },
+    );
+
+    await generateSisticOccurrences(inserts, new Map([["twice-weekly", 0]]));
+
+    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as {
+      date: string;
+    }[];
+    expect(pending[0].date).toBe("2027-01-03");
+    expect(pending.at(-1)?.date).toBe("2027-02-14");
+  });
+
   it("does NOT set is_recurring when classifier matches but notes are empty", async () => {
     // Long date span (>14 days) triggers shouldGenerateOccurrences, but with
     // no notes we can't materialise occurrences. is_recurring must remain

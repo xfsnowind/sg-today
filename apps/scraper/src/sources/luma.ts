@@ -53,7 +53,12 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import {
+  generateOccurrences,
+  extractTimeFromISO,
+  lastSessionDate,
+} from "../lib/occurrence-generator.js";
+import { sgtDate } from "../lib/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
@@ -462,10 +467,10 @@ export async function scrapeLuma(): Promise<{
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? new Date(event.start_time).toISOString().slice(0, 10);
+        const startDate = parsed.startDate ?? sgtDate(event.start_time);
         const endDate =
           parsed.endDate ??
-          (event.end_time ? new Date(event.end_time).toISOString().slice(0, 10) : startDate);
+          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
         const occs = generateOccurrences({
           startDate,
           endDate,

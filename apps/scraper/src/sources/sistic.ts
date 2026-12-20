@@ -17,13 +17,17 @@ import {
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateField, parseSisticDate } from "../lib/handlers/sistic.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import {
+  generateOccurrences,
+  extractTimeFromISO,
+  lastSessionDate,
+} from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
-import { fromISO, fromSGTWallClock, SGT, toUtcIso } from "../lib/sgt-time.js";
+import { fromISO, fromSGTWallClock, SGT, sgtDate, toUtcIso } from "../lib/sgt-time.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
@@ -920,10 +924,9 @@ export async function generateSisticOccurrences(
     } else if (parsed.weekdays && parsed.weekdays.length > 0) {
       // RECURRING — need to generate via date range expansion
       // Derive start/end dates from event's start_time/end_time
-      const startDate = parsed.startDate ?? new Date(ev.start_time).toISOString().slice(0, 10);
+      const startDate = parsed.startDate ?? sgtDate(ev.start_time);
       const endDate =
-        parsed.endDate ??
-        (ev.end_time ? new Date(ev.end_time).toISOString().slice(0, 10) : startDate);
+        parsed.endDate ?? (ev.end_time ? lastSessionDate(ev.start_time, ev.end_time) : startDate);
 
       occurrences = generateOccurrences({
         startDate,

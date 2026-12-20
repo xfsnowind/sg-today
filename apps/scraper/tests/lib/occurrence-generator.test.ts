@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   generateOccurrences,
   extractTimeFromISO,
+  lastSessionDate,
   type OccurrenceInput,
 } from "../../src/lib/occurrence-generator.js";
 
@@ -253,5 +254,35 @@ describe("extractTimeFromISO", () => {
 
   it("returns null for invalid date string", () => {
     expect(extractTimeFromISO("not-a-date")).toBeNull();
+  });
+});
+
+describe("lastSessionDate", () => {
+  it("is the day before the end when the last session runs past SGT midnight", () => {
+    // Sat 21:00 SGT to Sun 02:00 SGT
+    expect(lastSessionDate("2027-01-04T13:00:00.000Z", "2027-01-09T18:00:00.000Z")).toBe(
+      "2027-01-09",
+    );
+  });
+
+  it("is the SGT day of an end before 08:00 SGT that does not cross midnight", () => {
+    // 07:00 to 07:30 SGT, and a date-only run at SGT midnight
+    expect(lastSessionDate("2027-01-08T23:00:00.000Z", "2027-02-27T23:30:00.000Z")).toBe(
+      "2027-02-28",
+    );
+    expect(lastSessionDate("2027-01-08T16:00:00.000Z", "2027-02-27T16:00:00.000Z")).toBe(
+      "2027-02-28",
+    );
+  });
+
+  it("is the SGT day of an end at 08:00 SGT or later, whatever the start's time of day", () => {
+    // 19:00 SGT start with a date-only end stamped at UTC midnight (08:00 SGT)
+    expect(lastSessionDate("2027-01-09T19:00:00+08:00", "2027-02-28T00:00:00.000Z")).toBe(
+      "2027-02-28",
+    );
+  });
+
+  it("throws on an end that is not an ISO instant", () => {
+    expect(() => lastSessionDate("2027-01-09T19:00:00+08:00", "not a date")).toThrow(RangeError);
   });
 });

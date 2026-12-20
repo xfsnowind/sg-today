@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
@@ -404,6 +404,44 @@ describe('"When:" prose handling (P2)', () => {
     expect(e.raw_date_text).toContain("2025-04-02");
     // is_recurring stays unset since the parse failed.
     expect(e.is_recurring).toBeFalsy();
+  });
+});
+
+describe('"When:" prose occurrence bounds', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("runs from the SGT date of the 03:00 scrape to the SGT day of an SGT-midnight end", async () => {
+    // 03:00 SGT Sat 21 Feb 2026 is 19:00 UTC Fri 20 Feb.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-02-20T19:00:00.000Z"));
+    const tour = {
+      name: "Weekend Highlights Tour",
+      startDate: "2026-01-10T00:00:00.000+08:00",
+      endDate: "2026-03-01T00:00:00.000+08:00",
+      description: "Guided tour.",
+      location: { "@type": "Place", name: "Padang Atrium", address: {} },
+      image: ["https://www.nationalgallery.sg/x.webp"],
+    };
+    const url = "https://www.nationalgallery.sg/sg/en/guided-tours/weekend-highlights.html";
+    mockFetch.mockImplementation(async (u: string) => {
+      if (u === SITEMAP_URL) {
+        return { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        url: u,
+        text: async () => detailHtml(tour, "Fri-Sun 3.30pm"),
+      };
+    });
+
+    await scrapeNatGallery();
+
+    const [e] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const dates = (e._pendingOccurrences as { date: string }[]).map((o) => o.date);
+    expect(dates).toEqual(["2026-02-21", "2026-02-22", "2026-02-27", "2026-02-28", "2026-03-01"]);
   });
 });
 

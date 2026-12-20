@@ -15,7 +15,7 @@ import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { supabase } from "../lib/supabase.js";
-import { fromISO, SGT, sgtDateParts, toUtcIso } from "../lib/sgt-time.js";
+import { SGT, sgtDate, toUtcIso } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
@@ -49,15 +49,6 @@ interface GBTBResponse {
 }
 
 // parseDateRange imported from lib/handlers/gbtb.ts
-
-/**
- * The SGT calendar date of a stored instant. A date-only row starts at SGT
- * midnight, which is 16:00 UTC the day before, so its UTC date is a day early.
- */
-function sgtDate(iso: string): string {
-  const { yyyy, mm, dd } = sgtDateParts(fromISO(iso));
-  return `${yyyy}-${mm}-${dd}`;
-}
 
 /**
  * Extract a URL slug from a GBTB page path like

@@ -28,6 +28,8 @@ import { extractWhenBlock } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
+import { DateTime } from "luxon";
+import { SGT, sgtDate } from "../lib/sgt-time.js";
 import { isSGTMidnight } from "@sg-today/types";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -203,16 +205,17 @@ function applyWhenProse(event: ScraperEvent, html: string): void {
   // Only lift the prose when we recovered a parseable schedule.
   event.raw_date_text = prose;
 
-  const fallbackStartDate = new Date().toISOString().slice(0, 10);
+  const today = DateTime.now().setZone(SGT);
+  const fallbackStartDate = today.toFormat("yyyy-MM-dd");
   // If the JSON-LD end is itself a placeholder (year 3000, 5-year span on a
   // midnight start, etc.), cap occurrence generation at 1 year out so we
   // don't materialise thousands of speculative weekly sessions.
   const useEndCap = looksLikePlaceholderEnd(event.start_time, event.end_time);
-  const oneYearOut = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+  const oneYearOut = today.plus({ days: 365 }).toFormat("yyyy-MM-dd");
   const fallbackEndDate = useEndCap
     ? oneYearOut
     : event.end_time
-      ? new Date(event.end_time).toISOString().slice(0, 10)
+      ? sgtDate(event.end_time)
       : fallbackStartDate;
 
   if (parsed.weekdays && parsed.weekdays.length > 0) {
