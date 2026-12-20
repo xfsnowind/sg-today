@@ -160,12 +160,20 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
               .toLowerCase()
               .replace(/[^a-z0-9]+/g, "-")
               .slice(0, 80);
-        const { data: existing } = await supabase
+        const { data: existing, error } = await supabase
           .from("events")
           .select("start_time")
           .eq("source", "gbtb")
           .eq("source_id", sourceId)
           .maybeSingle();
+        // #95 — a failed read is not "no row": falling through to the end date
+        // wrote it over the real start, and every later run kept it. supabase-js
+        // returns the error instead of throwing, so fail the run before any write.
+        if (error) {
+          throw new Error(
+            `[gbtb] reading the stored start_time of ${sourceId} failed: ${error.message}`,
+          );
+        }
         resolvedStartTime = existing?.start_time ?? detailed.end;
         resolvedEndTime = detailed.end;
       } else {

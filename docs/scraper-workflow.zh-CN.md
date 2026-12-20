@@ -1492,7 +1492,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 - **单边 "Until X" 检测。** `parseDateRangeDetailed.kind === "until"`
   保留 DB 中历史 `start_time`；如果 DB 没行，就坍缩到结束日
-  让重复 scrape 幂等。
+  让重复 scrape 幂等。这次读取出错时，整次运行在写入任何数据之前
+  失败（#95）：把出错当成"没行"，一次超时就会用结束日覆盖真实的
+  开始日，之后每次抓取都会保留它。
 - **全称月份。** 每种语法（range、until、from、single）都能读
   "31 March 2026"，也能读 "31 Mar 2026"。读不出时文本会落到共享
   解析器，它把区间或 "Until" 的结束日当成开始日。
