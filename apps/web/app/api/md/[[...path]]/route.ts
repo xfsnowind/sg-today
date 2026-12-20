@@ -1,5 +1,7 @@
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
+import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
+import { isAllDayEvent } from "@/lib/event-utils";
 import { estimateTokens } from "@/lib/markdown/tokens";
 import {
   renderAboutMarkdown,
@@ -80,9 +82,9 @@ async function fetchEventsForDate(
 
 async function fetchExhibitions(): Promise<Event[]> {
   try {
-    const supabase = getServerSupabase();
-    const { data } = await getEvents(supabase, { date: "week", limit: 200 });
-    return data;
+    // The rows and the filter the HTML /exhibitions page lists (#79).
+    const week = await fetchExhibitionWeek(getServerSupabase());
+    return week.filter((e) => isAllDayEvent(e));
   } catch {
     return [];
   }
@@ -91,9 +93,9 @@ async function fetchExhibitions(): Promise<Event[]> {
 async function fetchConcerts(): Promise<Event[]> {
   try {
     const supabase = getServerSupabase();
-    // Same shape as fetchExhibitions: a bounded server read, since this body
-    // is the response. The HTML page's client refetches; a markdown consumer
-    // gets the first 200, which is the whole catalogue today (211 measured).
+    // A bounded server read, since this body is the response. The HTML
+    // page's client refetches; a markdown consumer gets the first 200,
+    // which is the whole catalogue today (211 measured).
     const { data } = await getEvents(supabase, {
       concertsOnly: true,
       orderBy: "start_time",

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  ALL_DAY_SOURCES,
   NO_TIME_SOURCES,
   isSGTMidnight,
   isAllDayEvent,
@@ -427,6 +428,42 @@ describe("isAllDayEvent — a sportshub concert at SGT midnight is not all-day",
         end_time: null,
       }),
     ).toBe(true);
+  });
+});
+
+describe("ALL_DAY_SOURCES", () => {
+  // /exhibitions reads only these sources from the database, so a row from
+  // any other source must never be all-day, whatever its shape.
+  const allDayShapes = [
+    // multi-day exhibition at SGT midnight
+    { start_time: "2026-04-24T16:00:00Z", end_time: "2026-05-31T16:00:00Z" },
+    // permanent display with no end
+    { start_time: "2026-04-24T16:00:00Z", end_time: null },
+    // daily multi-month recurring run
+    {
+      start_time: "2026-07-11T10:00:00+08:00",
+      end_time: "2026-07-11T19:00:00+08:00",
+      is_recurring: true,
+      schedule_pattern: null,
+      _parent_start_time: "2026-04-26T10:00:00+08:00",
+      _parent_end_time: "2026-08-31T19:00:00+08:00",
+    },
+  ];
+
+  it("holds every source a shape can be all-day for", () => {
+    for (const source of ["natgallery", "sistic", "gbtb", "mandai"]) {
+      expect(ALL_DAY_SOURCES).toContain(source);
+      expect(allDayShapes.some((shape) => isAllDayEvent({ ...shape, source }))).toBe(true);
+    }
+  });
+
+  it("is the whole set: no other source is ever all-day", () => {
+    for (const source of ["onepa", "meetup", "nlb", "luma", "eventbrite", "nparks", "new-source"]) {
+      expect(ALL_DAY_SOURCES).not.toContain(source);
+      for (const shape of allDayShapes) {
+        expect(isAllDayEvent({ ...shape, source })).toBe(false);
+      }
+    }
   });
 });
 
