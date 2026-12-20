@@ -196,7 +196,7 @@ describe("scattered fetch-failure callers", () => {
     expect(writers).toEqual(["lib/fetch-failure-stats.ts"]);
     const callers = files
       .filter(
-        (f) => f.path !== "lib/fetch-failure-stats.ts" && /recordSweepFailures\(/.test(f.text),
+        (f) => f.path !== "lib/fetch-failure-stats.ts" && /\brecordSweepFailures\b/.test(f.text),
       )
       .map((f) => f.path)
       .sort();
