@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   extractDaysFromText,
   parseRecurringSchedule,
@@ -719,6 +719,16 @@ describe("parseEventDateExplicit", () => {
   // detail API's `event_date` field carries the canonical performance dates
   // visible on the page. Without this parser the scraper stored the wrong
   // (preview-day) date and the audit flagged wrong_date.
+
+  // The year window follows the SGT clock (#135), so these 2026 strings need
+  // a 2026 clock.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-05-01T04:00:00Z") });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("returns null for null/empty input", () => {
     expect(parseEventDateExplicit(null)).toBeNull();

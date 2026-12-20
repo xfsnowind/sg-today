@@ -381,6 +381,12 @@ export function parseEventDateExplicit(
     .trim();
   if (!text) return null;
 
+  // A four-digit number after a month is a year only inside this window; it
+  // keeps a 24-hour time ("16 May 1930hrs") from being read as one. The SGT
+  // year -2..+4 was the fixed 2024..2030 when this was written (#135).
+  const sgtYear = DateTime.now().setZone(SGT).year;
+  const inYearWindow = (y: number) => y >= sgtYear - 2 && y <= sgtYear + 4;
+
   // Collect every "DD Mon" occurrence (DD with optional weekday prefix and
   // 3-9 char month). Year is OPTIONAL — many strings put the year only at
   // the end ("Fri, 15 May & Sat, 16 May 2026"). Year-less dates inherit
@@ -402,7 +408,7 @@ export function parseEventDateExplicit(
     const mi = MONTH_MAP[monStr];
     if (mi == null || day < 1 || day > 31) continue;
     const year = m[4] ? parseInt(m[4], 10) : inferredYear;
-    if (year == null || year < 2024 || year > 2030) continue;
+    if (year == null || !inYearWindow(year)) continue;
     const dateStr = `${year}-${String(mi + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     fullDates.push({ dateStr, offset: m.index ?? 0 });
     // Second day in a "DD & DD Month YYYY" compact list — inherits the
@@ -454,7 +460,7 @@ export function parseEventDateExplicit(
     const d2 = parseInt(cm[2], 10);
     const mi = MONTH_MAP[cm[3].slice(0, 3).toLowerCase()];
     const y = parseInt(cm[4], 10);
-    if (mi != null && d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 31 && y >= 2024 && y <= 2030) {
+    if (mi != null && d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 31 && inYearWindow(y)) {
       const first = `${y}-${String(mi + 1).padStart(2, "0")}-${String(d1).padStart(2, "0")}`;
       const last = `${y}-${String(mi + 1).padStart(2, "0")}-${String(d2).padStart(2, "0")}`;
       return { firstDate: first, lastDate: last, time: null };
