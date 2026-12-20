@@ -276,6 +276,13 @@ export async function dedup(): Promise<void> {
   // `updated_at`, so a row that keeps its status must not be rewritten. Hide
   // before reviving: a failed revive leaves a row hidden one more day, as the
   // old revive-error path did, instead of a pair showing twice.
+  //
+  // A failed write throws, so the daily run records dedupFailed and exits 1.
+  // It used to be logged and the run reported success with the pair still on
+  // the site twice (#129). Batches already written stay: each row then holds
+  // either its old status or this run's, and the next run re-decides both.
+  // Stopping at the failure also skips the revives, so a failed hide never
+  // shows a pair twice.
   const marked = new Set(toMark);
   const toHide: string[] = [];
   const toShow: string[] = [];
@@ -303,6 +310,6 @@ async function writeStatus(ids: string[], status: "active" | "duplicate"): Promi
       .update({ status })
       .eq("status", was)
       .in("id", ids.slice(i, i + CHUNK));
-    if (error) console.error(`[dedup] Update error (${status}): ${error.message}`);
+    if (error) throw new Error(`[dedup] Update error (${status}): ${error.message}`);
   }
 }
