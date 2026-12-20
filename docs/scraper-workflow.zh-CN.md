@@ -790,8 +790,9 @@ throttle 的指数退避已经处理过瞬时错误）。
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | 指数退避基数（1s → 2s → 4s） |
 | `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **进程级限流** —— 链式 promise 闸门，强制相邻 DeepSeek 请求**发起**间隔 ≥ N ms。默认 ≈ 60 RPM，安全低于 DeepSeek 免费层上限；在 autofix 循环扇出之后，它是 RPM 的**唯一**约束（见「有界并行的 autofix 循环」）。`vitest.config.ts` 锁定 `0` 给单测 |
 
-`SKIP_DEEPSEEK=1` 在 **三个** 地方强制（纵深防御）：
-`callDeepSeek()`、`callDeepSeekPrice()`、`callDeepSeekCategory()`。
+`SKIP_DEEPSEEK=1` 在 **四个** 地方强制（纵深防御）：
+`callDeepSeek()`、`callDeepSeekPrice()`、`callDeepSeekCategory()`，以及
+`extractOnSale()`（只拦模型兜底；免费的正则那一步照常跑）。
 `fetchDeepSeekJson` 自身**不**检查 —— 任何直接用
 `fetchDeepSeekJson` 的新调用方必须自己加 guard。
 

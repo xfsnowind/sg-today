@@ -3,8 +3,9 @@
  * audit pipeline persists it to `tmp/deepseek-stats.json` at end-of-run for the
  * report's "DeepSeek Calls" section.
  *
- * No-ops under SKIP_DEEPSEEK — the call sites in `lib/deepseek.ts` and
- * `lib/category-fix.ts` short-circuit before reaching these functions.
+ * No-ops under SKIP_DEEPSEEK — the call sites in `lib/deepseek.ts`,
+ * `lib/category-fix.ts` and `lib/onsale-extract.ts` short-circuit before
+ * reaching these functions.
  */
 import { writeFileSync } from "node:fs";
 
