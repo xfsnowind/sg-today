@@ -1,10 +1,10 @@
 /**
- * #74: the review page's "Test Rule" button runs the rule's extract function
- * with `new Function` in the admin's browser, which holds the admin session.
- * The function is pre-filled from `deepseek_response.rule.extract_function`,
- * so DeepSeek wrote it. It must pass `isRuleBodySafe` first, the gate that
- * `RuleResultPreview` already applies. Supabase is mocked, so no request
- * leaves the process.
+ * #74: the review page's "Test Rule" button runs the rule's extract function,
+ * pre-filled from `deepseek_response.rule.extract_function`, so DeepSeek wrote
+ * it. It runs through `runRuleInSandbox`: `isRuleBodySafe` first, then a
+ * Worker that cannot reach the admin session (jsdom gets an in-process
+ * stand-in, so isolation itself is covered by e2e/test15). Supabase is mocked,
+ * so no request leaves the process.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
