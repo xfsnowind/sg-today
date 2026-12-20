@@ -295,6 +295,24 @@ describe("upsertEvents", () => {
     expect((err as Error).message).toBe("upsertEvents failed: invalid input syntax for type json");
   });
 
+  // #89 — the stored-row read feeds the no-clobber fallback. When it fails,
+  // nothing knows the stored image_url / on_sale_at / sold-out state, so the
+  // scrape's nulls and defaults would overwrite them. The batch must fail
+  // instead, loudly, and write nothing.
+  it("writes nothing and throws an UpsertEventsError when the stored-row read fails", async () => {
+    mockIn.mockResolvedValue({ data: null, error: { message: "upstream request timeout" } });
+
+    const err = await upsertEvents([
+      makeEvent({ source_id: "a", image_url: null }),
+      makeEvent({ source_id: "b", image_url: null }),
+    ]).catch((e: unknown) => e);
+
+    expect(mockUpsert.mock.calls.flatMap((c) => c[0])).toEqual([]);
+    expect(err).toBeInstanceOf(UpsertEventsError);
+    expect((err as UpsertEventsError).eventsFound).toBe(2);
+    expect((err as Error).message).toContain("upstream request timeout");
+  });
+
   it("calls upsert with onConflict source,source_id", async () => {
     const events = [makeEvent()];
 
