@@ -3,7 +3,9 @@
 //   pnpm social:fb-pool -- --weekend 2026-10-30      # the Friday
 //
 // Queries every active event overlapping Fri 00:00 – Mon 00:00 SGT, drops
-// the ones the source page shows as full / gone / online (availability.ts),
+// the ones the source page shows as full / gone / online, or whose sign-up
+// closes before the week's first post (availability.ts), tags the rest with
+// when their sign-up closes,
 // and writes output/social/fb-groups/{monday}/_pool.json + _pool.txt (one
 // line per event, for the model to pick from). The week lists (groups with
 // `scope: "week"`, posted Mon/Tue) get _pool-week.json + _pool-week.txt over
@@ -15,7 +17,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Event } from "@sg-today/types";
 import { supabase } from "../src/lib/supabase.js";
-import { PROBED_SOURCES } from "../src/social/availability.js";
+import { closedBeforePost, PROBED_SOURCES, signupClosesAt } from "../src/social/availability.js";
 import { probeAvailability } from "../src/social/availability-io.js";
 import { FB_GROUPS, groupLink, postDate, weekDir, weekTag } from "../src/social/fb-groups.js";
 import { pastWeeks } from "../src/social/fb-history.js";
@@ -60,6 +62,21 @@ for (let from = 0; ; from += 1000) {
 }
 if (events.length === 0) throw new Error(`no active events overlap ${w.from} – ${w.to}`);
 
+// Every earlier week's posts and results set the repost gap: a post that was
+// missed never went up and does not count (`lastPostAt`).
+const weeks = pastWeeks(root);
+const lastPosted = new Map<string, string>();
+for (const g of FB_GROUPS) {
+  const d = lastPostedDate(weeks, g, weekDir(friday));
+  if (d) lastPosted.set(g.slug, d);
+}
+// One pool serves every group, so it drops only a sign-up closed for all of
+// them; the pool line shows the deadline for the later groups.
+const firstPost =
+  FB_GROUPS.map((g) => postDate(g, friday, lastPosted.get(g.slug)))
+    .filter((d) => d !== null)
+    .sort()[0] ?? weekDir(friday);
+
 const live = events.filter((e) => !e.is_sold_out);
 const rows = live.map((e) => toPoolRow(e, w));
 
@@ -79,7 +96,11 @@ for (let b = 0; b < probed.length; b += 8) {
 const gone = new Set<string>();
 for (const r of rows) {
   const v = verdicts.get(r.id);
-  if (v && (v.state === "full" || v.state === "gone" || v.state === "online")) {
+  const closed = v?.state === "open" && closedBeforePost(v, r.start_time, firstPost);
+  if (closed) {
+    dropped.push(`closed: ${r.title} (${closed})`);
+    gone.add(r.id);
+  } else if (v && (v.state === "full" || v.state === "gone" || v.state === "online")) {
     dropped.push(`${v.state}: ${r.title} (${v.reason})`);
     gone.add(r.id);
   } else if (v?.state === "unknown") unknown.push(`${r.title} — ${v.reason}`);
@@ -90,8 +111,10 @@ function poolFor(win: Window): PoolRow[] {
   for (const e of live) {
     if (gone.has(e.id) || !overlaps(e, win)) continue;
     const r = toPoolRow(e, win);
-    const aud = verdicts.get(e.id)?.audiences;
-    if (aud?.length) r.audiences = aud;
+    const v = verdicts.get(e.id);
+    if (v?.audiences?.length) r.audiences = v.audiences;
+    const closes = v && signupClosesAt(v, e.start_time);
+    if (closes != null) r.closes_at = new Date(closes).toISOString();
     kept.push(r);
   }
   return kept.sort(
@@ -109,15 +132,6 @@ const weekPool = weekLists ? poolFor(weekWindow(friday)) : [];
 mkdirSync(dir, { recursive: true });
 writePool("_pool", kept);
 if (weekLists) writePool("_pool-week", weekPool);
-
-// Every earlier week's posts and results set the repost gap: a post that was
-// missed never went up and does not count (`lastPostAt`).
-const weeks = pastWeeks(root);
-const lastPosted = new Map<string, string>();
-for (const g of FB_GROUPS) {
-  const d = lastPostedDate(weeks, g, weekDir(friday));
-  if (d) lastPosted.set(g.slug, d);
-}
 
 console.log(`[fb-pool] weekend ${friday} (${tag}) → ${dir}`);
 const counts = (p: PoolRow[]) =>
