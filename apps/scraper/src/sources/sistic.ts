@@ -32,6 +32,7 @@ import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { loadUnendedRowIds } from "../lib/ended-rows.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -1264,8 +1265,21 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     if (!e.end_time) return true; // no end → keep
     return new Date(e.end_time).getTime() > nowMs;
   });
-  const expired = inserts.length - validInserts.length;
-  if (expired > 0) console.log(`[sistic] Filtered out ${expired} expired events`);
+  // An expired entry never becomes a new row (f91f0718), but one whose stored
+  // row the site still lists as upcoming or ongoing is written, so that row's
+  // end_time moves into the past with it (#127).
+  const validInsertsSet = new Set(validInserts);
+  const expired = inserts.filter((e) => !validInsertsSet.has(e));
+  const stillListed = await loadUnendedRowIds(
+    "sistic",
+    expired.map((e) => e.source_id),
+  );
+  const corrections = expired.filter((e) => stillListed.has(e.source_id));
+  if (expired.length > 0) {
+    console.log(
+      `[sistic] Filtered out ${expired.length} expired events (${corrections.length} written to correct a stored row the site still lists)`,
+    );
+  }
 
   // Fix C — applyDateAutoFix runs AFTER the expired filter so DeepSeek
   // is not invoked on events that get dropped as expired. PR 6c follow-up:
@@ -1276,7 +1290,6 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // stay as-is.
   // Bounded parallelism: each event's DeepSeek call is independent, and a
   // `for await` here let one 5-minute timeout stall every remaining event.
-  const validInsertsSet = new Set(validInserts);
   const autoFixTargets = [...needsAutoFix].filter((event) => validInsertsSet.has(event));
   await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
     applyDateAutoFix(event, "sistic"),
@@ -1284,7 +1297,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  const { created, updated } = await upsertEvents(validInserts, {
+  const { created, updated } = await upsertEvents([...validInserts, ...corrections], {
     afterWrite: (written) => persistPendingOccurrences("sistic", written),
   });
 

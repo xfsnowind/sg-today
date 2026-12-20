@@ -110,3 +110,52 @@ async function readEndedRowIds(source: string): Promise<Set<string>> {
   }
   return ids;
 }
+
+// The ids travel in the GET URL: chunked like upsert.ts's stored-row read.
+const ID_CHUNK = 50;
+
+/**
+ * Of `ids`, those whose stored `source` row the site still lists: end_time not
+ * yet passed, or no end_time and not yet started (`getEvents`' window).
+ *
+ * WHY (#127). sistic drops a listing entry once its end_time passes, so a long
+ * closed show never becomes a new row. That also stopped every write to a row
+ * that exists: when an entry's run moved into the past (a shortened run, or a
+ * parse fix pulling a wrong future end back), the stored row kept its old
+ * future end_time and the site kept listing the event as ongoing. The scraper
+ * writes the ended entries this returns, and only those.
+ *
+ * BEST-EFFORT, the `loadEndedRowIds` contract: a failed read returns an empty
+ * set, logged at error level, and the caller writes no ended entry this run,
+ * which is what it did before.
+ */
+export async function loadUnendedRowIds(
+  source: string,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  try {
+    return await readUnendedRowIds(source, ids);
+  } catch (err) {
+    console.error(
+      `[ended-rows] read failed for ${source} — no ended entry corrects its stored row this run:`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return new Set();
+  }
+}
+
+async function readUnendedRowIds(source: string, ids: readonly string[]): Promise<Set<string>> {
+  const now = new Date().toISOString();
+  const live = new Set<string>();
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    const { data, error } = await supabase
+      .from("events")
+      .select("source_id")
+      .eq("source", source)
+      .in("source_id", ids.slice(i, i + ID_CHUNK))
+      .or(`end_time.gte.${now},and(end_time.is.null,start_time.gte.${now})`);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) live.add(row.source_id as string);
+  }
+  return live;
+}
