@@ -586,6 +586,56 @@ describe("parseMultiSessionNotes: grouped dates across New Year", () => {
     expect(r?.endDate).toBe("2027-01-03");
   });
 
+  // A run longer than six months: every date of the later year is less than
+  // six months before the start, but it is still in the later year.
+  it("a nine-month run ('Fri, 15 May - Sat, 27 Feb 2027', 22 live SISTIC rows)", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-20T19:00:00Z") }); // 03:00 SGT 21 Dec
+    const r = parseMultiSessionNotes(
+      "15 May & 16 May: 8pm<br>26 Feb & 27 Feb: 8pm",
+      "Fri, 15 May - Sat, 27 Feb 2027",
+    );
+    expect(r?.date).toBe("2027-02-26");
+    expect(r?.endDate).toBe("2027-02-27");
+  });
+
+  it("a nine-month run ('Sun, 28 Sep - Sun, 21 Jun 2026', 19 live SISTIC rows)", () => {
+    vi.useFakeTimers({ now: new Date("2025-11-30T19:00:00Z") }); // 03:00 SGT 1 Dec
+    const r = parseMultiSessionNotes(
+      "28 Sep & 5 Oct: 3pm<br>14 Jun & 21 Jun: 3pm",
+      "Sun, 28 Sep - Sun, 21 Jun 2026",
+    );
+    expect(r?.date).toBe("2026-06-14");
+    expect(r?.endDate).toBe("2026-06-21");
+  });
+
+  it("a session the day before the run starts stays in the run's year", () => {
+    vi.useFakeTimers({ now: new Date("2026-04-01T04:00:00Z") });
+    const r = parseMultiSessionNotes("17 Apr & 18 Apr: 8pm", "Sat, 18 Apr - Sat, 16 May 2026");
+    expect(r?.date).toBe("2026-04-17");
+    expect(r?.endDate).toBe("2026-04-18");
+  });
+
+  it("a session after the run ends keeps the earliest year event_date names", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-20T19:00:00Z") });
+    const r = parseMultiSessionNotes("26 Feb & 6 Mar: 8pm", "Fri, 15 May - Sat, 27 Feb 2027");
+    expect(r?.date).toBe("2027-02-26");
+    expect(r?.endDate).toBe("2027-03-06");
+  });
+
+  it("event_date names only the first day: a January session is the next January", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes("30 Dec & 2 Jan: 8pm", "From Wed, 30 Dec 2026");
+    expect(r?.date).toBe("2026-12-30");
+    expect(r?.endDate).toBe("2027-01-02");
+  });
+
+  it("event_date names only the first day: a session late in that year stays in it", () => {
+    vi.useFakeTimers({ now: new Date("2026-03-01T04:00:00Z") });
+    const r = parseMultiSessionNotes("7 Mar & 5 Dec: 2pm", "From Sat, 7 Mar 2026");
+    expect(r?.date).toBe("2026-03-07");
+    expect(r?.endDate).toBe("2026-12-05");
+  });
+
   it("no event_date: a January session seen in December is next January", () => {
     vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
     const r = parseMultiSessionNotes("2 Jan & 3 Jan: 8pm");
