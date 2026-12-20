@@ -304,11 +304,13 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
     const res = await politeFetch(EVENTS_URL, { headers: BROWSER_HEADERS });
 
     if (res.status === 403 || res.status === 429) {
-      // Bot protection: no throw, since one challenge should not fail the run.
-      // But recorded, because a persistent block (heritage's CloudFront 403 to
-      // CI, 41 days) otherwise reads as "0 events"; health-history then tells
-      // a one-off (NEW) from a block (N days running). The sentinel lets it
-      // past the surrounding catch, which rethrows everything else.
+      // Bot protection: no throw, so the run is not marked failed. But it is
+      // recorded, because a persistent block (heritage's CloudFront 403 to CI,
+      // 41 days) otherwise reads as "0 events". Like every non-404 listing
+      // refusal it escalates the digest subject the day it happens;
+      // health-history marks it NEW or N days running so a one-off can be told
+      // from a block. The sentinel lets it past the surrounding catch, which
+      // rethrows everything else.
       recordFetchFailure({ source: "mandai", url: EVENTS_URL, status: res.status });
       throw new CloudflareSkip(`HTTP ${res.status} (likely Cloudflare protected)`);
     }

@@ -40,6 +40,7 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { hasEscalatedHealth, type ScrapeDigest } from "../../src/lib/email.js";
 import {
   scrapeMandai,
   slugify,
@@ -266,6 +267,16 @@ describe("scrapeMandai", () => {
       expect(drainFetchFailures()).toEqual([
         expect.objectContaining({ source: "mandai", status, count: 1 }),
       ]);
+    });
+
+    it(`escalates the digest subject on a listing HTTP ${status}, even once`, async () => {
+      resetFetchFailures();
+      mockFetch.mockResolvedValueOnce({ ok: false, status });
+
+      await scrapeMandai();
+
+      const health = { failedSources: [], fetchFailures: drainFetchFailures() };
+      expect(hasEscalatedHealth(health as unknown as ScrapeDigest["health"])).toBe(true);
     });
   }
 
