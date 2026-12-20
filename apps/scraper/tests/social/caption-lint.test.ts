@@ -122,6 +122,34 @@ describe("lintCaption — rednote", () => {
     );
     expect(errs.some((e) => /SGToday/.test(e))).toBe(true);
   });
+
+  // Owner's rule, 2026-10-22: Xiaohongshu restricted a note for 网址/站外 links,
+  // so a RedNote caption carries no URL and no sgtoday.sg — the closing CTA the
+  // skill asked for until #132 included.
+  for (const closing of [
+    "收藏这篇，周末照着排～更多活动看 sgtoday.sg",
+    "购票链接 https://www.sistic.com.sg/events/abc",
+    "报名在 www.meetup.com",
+    "收藏这篇～sgtoday.sg",
+  ]) {
+    it(`rejects a link in the caption and quotes its line: ${closing}`, () => {
+      const errs = lintCaption(
+        "rednote",
+        f("新加坡本周末好去处", 700).replace("\n\n#新加坡活动", `\n${closing}\n\n#新加坡活动`),
+      );
+      expect(errs.filter((e) => /url/i.test(e))).toEqual([`url in caption: "${closing}"`]);
+    });
+  }
+
+  it("rejects a link in the title too", () => {
+    const errs = lintCaption("rednote", f("sgtoday.sg 本周末", 700));
+    expect(errs.filter((e) => /url/i.test(e))).toEqual(['url in caption: "sgtoday.sg 本周末"']);
+  });
+
+  it("leaves Instagram's sgtoday.sg CTA alone", () => {
+    const ig = `## Caption\n\n${"x".repeat(400)} More at sgtoday.sg\n\n## Hashtags\n\n#sg\n`;
+    expect(lintCaption("instagram", ig)).toEqual([]);
+  });
 });
 
 describe("lintCaption — threads", () => {
