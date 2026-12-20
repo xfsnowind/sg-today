@@ -15,8 +15,13 @@ interface RenderOptions {
   heading: string;
   lead?: string;
   events: ReadonlyArray<Event & { occurrence_date?: string }>;
-  /** Optional total count when {@link events} has been pre-truncated. */
-  totalCount?: number;
+  /**
+   * The read behind {@link events} stopped at its row limit (getEvents'
+   * `hasMore`), so the window holds more than these. There is no total to
+   * print: getEvents' `count` is the DB match before the ended-event filter
+   * and the r1/r2 merge (#104).
+   */
+  truncated?: boolean;
   /** Cap event cards in the markdown output. */
   limit?: number;
   /** Group events under day headings (## Mon, 24 Apr). Default false. */
@@ -40,7 +45,7 @@ function pluralEvents(n: number): string {
 }
 
 export function renderEventsMarkdown(opts: RenderOptions): string {
-  const { heading, lead, events, totalCount, limit, groupByDay, canonicalPath } = opts;
+  const { heading, lead, events, truncated, limit, groupByDay, canonicalPath } = opts;
 
   const lines: string[] = [`# ${heading}`, ""];
   if (lead) {
@@ -59,10 +64,12 @@ export function renderEventsMarkdown(opts: RenderOptions): string {
 
   const cap = limit ?? events.length;
   const shown = events.slice(0, cap);
-  const total = totalCount ?? events.length;
-
-  if (cap < events.length || (totalCount !== undefined && totalCount > shown.length)) {
-    lines.push(`_Showing ${shown.length} of ${total} ${total === 1 ? "event" : "events"}._`);
+  if (truncated) {
+    lines.push(
+      `_Showing the first ${pluralEvents(shown.length)}; more are listed on the web page._`,
+    );
+  } else if (cap < events.length) {
+    lines.push(`_Showing ${shown.length} of ${events.length} events._`);
   } else {
     lines.push(`_${pluralEvents(shown.length)}._`);
   }

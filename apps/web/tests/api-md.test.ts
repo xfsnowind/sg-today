@@ -351,4 +351,45 @@ describe("GET /api/md", () => {
     const res = await callGet("/api/md/events/today/bogus", ["events", "today", "bogus"]);
     expect(res.status).toBe(404);
   });
+
+  // #104: getEvents' `count` is the DB match total before the isEventOver
+  // filter and the r1/r2 merge (prod 2026-09-12: `week` 1,035 against 279
+  // cards). The HTML page stopped showing it in fc3e552d; the count line must
+  // describe the cards this response holds.
+  describe("the count line describes the listed events, not getEvents().count (#104)", () => {
+    const countLine = (body: string) => body.split("\n").find((l) => /^_.*events?\b.*\._$/.test(l));
+
+    for (const [label, path, param] of [
+      ["/events/week", "/api/md/events/week", ["events", "week"]],
+      ["/?date=week", "/api/md?date=week", undefined],
+    ] as const) {
+      it(`${label} counts the rows it lists`, async () => {
+        // Nine rows matched the window; seven had ended, so two came back.
+        mockedGetEvents.mockResolvedValue({
+          data: [makeEvent({ id: "a" }), makeEvent({ id: "b" })],
+          count: 9,
+          hasMore: false,
+          nextOffset: 9,
+        });
+        const body = await (await callGet(path, param ? [...param] : undefined)).text();
+        expect(countLine(body)).toBe("_2 events._");
+      });
+
+      it(`${label} says the list is cut off when the bounded read hit its limit`, async () => {
+        // The 200-row page filled, so the window holds more than this read
+        // returned, and `count` (900) is no total for what renders either.
+        mockedGetEvents.mockResolvedValue({
+          data: [makeEvent({ id: "a" }), makeEvent({ id: "b" }), makeEvent({ id: "c" })],
+          count: 900,
+          hasMore: true,
+          nextOffset: 200,
+        });
+        const body = await (await callGet(path, param ? [...param] : undefined)).text();
+        expect(body).not.toContain("900");
+        expect(countLine(body)).toBe(
+          "_Showing the first 3 events; more are listed on the web page._",
+        );
+      });
+    }
+  });
 });
