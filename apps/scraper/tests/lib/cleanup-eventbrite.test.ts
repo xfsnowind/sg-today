@@ -10,6 +10,8 @@ let selectResult: {
   error: null,
 };
 const updateCalls: { id: string; status: string }[] = [];
+/** What the cancel update settles to; a rejection models a dropped DB connection. */
+let updateResult: () => Promise<{ error: unknown }> = () => Promise.resolve({ error: null });
 
 vi.mock("../../src/lib/supabase.js", () => {
   function selectChain() {
@@ -18,7 +20,7 @@ vi.mock("../../src/lib/supabase.js", () => {
     chain.eq = (col: string, val: string) => {
       if (col === "id" && pendingStatus) {
         updateCalls.push({ id: val, status: pendingStatus });
-        return Promise.resolve({ error: null });
+        return updateResult();
       }
       return chain;
     };
@@ -46,10 +48,37 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { pruneCancelledEventbriteEvents } from "../../src/lib/cleanup-eventbrite.js";
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { hasEscalatedHealth } from "../../src/lib/email.js";
+
+/** `n` active rows with distinct /e/ urls. */
+const rows = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    id: `r${i}`,
+    source_url: `https://www.eventbrite.sg/e/${1000 + i}`,
+  }));
+
+/** HEAD answers by row index: `fail(i)` returns the outcome, or null for a live 200. */
+function answer(fail: (i: number) => { status: number } | Error | null) {
+  mockFetch.mockImplementation(async (url: string) => {
+    const out = fail(Number(url.split("/e/")[1]) - 1000);
+    if (out instanceof Error) throw out;
+    return out ?? { ok: true, status: 200 };
+  });
+}
+
+/** Whether this run's recorded failures would make the digest subject ACTION REQUIRED. */
+const escalates = (fetchFailures: ReturnType<typeof drainFetchFailures>) =>
+  hasEscalatedHealth({
+    failedSources: [],
+    zeroFoundSources: [],
+    occurrenceFallbackHits: 0,
+    fetchFailures,
+  });
 
 beforeEach(() => {
   selectResult = { data: [], error: null };
   updateCalls.length = 0;
+  updateResult = () => Promise.resolve({ error: null });
   mockFetch.mockReset();
   resetFetchFailures();
 });
@@ -149,6 +178,82 @@ describe("pruneCancelledEventbriteEvents", () => {
 
     const r = await pruneCancelledEventbriteEvents();
     expect(r.cancelled).toBe(1);
+    expect(drainFetchFailures()).toEqual([]);
+  });
+
+  // PR #219 review: the sweep HEADs up to 500 pages a run, so one timeout or a
+  // lone 429 is network weather, not a block. It must still reach the digest,
+  // but only a block may make the subject ACTION REQUIRED.
+  it("keeps one timeout out of 500 visible without escalating the digest", async () => {
+    selectResult = { data: rows(500), error: null };
+    answer((i) => (i === 7 ? new Error("The operation was aborted due to timeout") : null));
+
+    await pruneCancelledEventbriteEvents();
+    const failures = drainFetchFailures();
+    expect(failures).toEqual([
+      expect.objectContaining({
+        source: "eventbrite",
+        error: "The operation was aborted due to timeout",
+        urls: ["https://www.eventbrite.sg/e/1007"],
+      }),
+    ]);
+    expect(escalates(failures)).toBe(false);
+  });
+
+  it("does not escalate a lone 429 out of 500", async () => {
+    selectResult = { data: rows(500), error: null };
+    answer((i) => (i === 3 ? { status: 429 } : null));
+
+    await pruneCancelledEventbriteEvents();
+    const failures = drainFetchFailures();
+    expect(failures).toEqual([expect.objectContaining({ source: "eventbrite", status: 429 })]);
+    expect(escalates(failures)).toBe(false);
+  });
+
+  it("escalates a single 403: a refusal is never network weather", async () => {
+    selectResult = { data: rows(500), error: null };
+    answer((i) => (i === 3 ? { status: 403 } : null));
+
+    await pruneCancelledEventbriteEvents();
+    expect(escalates(drainFetchFailures())).toBe(true);
+  });
+
+  it("escalates once failures pass 10% of the pages checked", async () => {
+    selectResult = { data: rows(500), error: null };
+    answer((i) => (i < 50 ? new Error("ETIMEDOUT") : null));
+    await pruneCancelledEventbriteEvents();
+    expect(escalates(drainFetchFailures())).toBe(false);
+
+    answer((i) => (i < 51 ? new Error("ETIMEDOUT") : i === 51 ? { status: 503 } : null));
+    await pruneCancelledEventbriteEvents();
+    const failures = drainFetchFailures();
+    expect(failures).toEqual([
+      expect.objectContaining({ error: "ETIMEDOUT", count: 51 }),
+      expect.objectContaining({ status: 503, count: 1 }),
+    ]);
+    expect(escalates(failures)).toBe(true);
+  });
+
+  // PR #219 review: the cancel write shared the HEAD's catch, so a dropped DB
+  // connection read as "Eventbrite could not be reached".
+  it("does not report a failed cancel write as an Eventbrite fetch failure", async () => {
+    selectResult = { data: rows(2), error: null };
+    answer((i) => (i === 0 ? { status: 404 } : null));
+    updateResult = () => Promise.reject(new Error("fetch failed (supabase)"));
+
+    const r = await pruneCancelledEventbriteEvents();
+    expect(updateCalls).toHaveLength(1);
+    expect(r.cancelled).toBe(0);
+    expect(drainFetchFailures()).toEqual([]);
+  });
+
+  it("does not count a cancel the database refused", async () => {
+    selectResult = { data: rows(1), error: null };
+    answer(() => ({ status: 404 }));
+    updateResult = () => Promise.resolve({ error: { message: "permission denied" } });
+
+    const r = await pruneCancelledEventbriteEvents();
+    expect(r.cancelled).toBe(0);
     expect(drainFetchFailures()).toEqual([]);
   });
 

@@ -331,10 +331,39 @@ describe("digest health summary", () => {
     expect(subject).not.toContain("parser structure changed");
   });
 
+  // PR #219 review: the Eventbrite 404 sweep HEADs up to 500 pages a run. A few
+  // failures among them are network weather, so the sweep marks them
+  // `scattered` and they watch; a block arrives without the mark and escalates.
+  const SCATTERED = {
+    source: "eventbrite",
+    error: "The operation was aborted due to timeout",
+    count: 2,
+    urls: ["https://www.eventbrite.sg/e/1007", "https://www.eventbrite.sg/e/1009"],
+    urlCount: 2,
+    scattered: { checked: 500 },
+    history: days(3),
+  };
+
+  it("files scattered fetch failures under Watch, with their urls in the details", async () => {
+    const { subject, text } = await send({ fetchFailures: [SCATTERED] });
+    const section = healthOf(text);
+    const watch = tier(section, "⚠️ Watch (1)");
+    expect(watch).toContain(
+      "  - eventbrite: The operation was aborted due to timeout ×2 on 2 of 500 pages checked, " +
+        "too few to be a block; those pages are checked again next run. 3 days running.",
+    );
+    expect(section).not.toContain("Needs action");
+    expect(section).toContain("https://www.eventbrite.sg/e/1009");
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(subject).not.toContain("blocked");
+  });
+
   it("says Needs action exactly when the subject says ACTION REQUIRED", async () => {
     const cases: Partial<Health>[] = [
       TODAY,
       { structureWarnings: [SKIPPED_CHECK] },
+      { fetchFailures: [SCATTERED] },
+      { fetchFailures: [{ ...SCATTERED, scattered: undefined }] },
       { structureWarnings: TODAY.structureWarnings!.filter((w) => w.truncation) },
       { fetchFailures: TODAY.fetchFailures },
       { zeroFoundSources: ["natgallery"], zeroStreaks: { natgallery: 1 } },

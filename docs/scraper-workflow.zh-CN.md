@@ -1351,6 +1351,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   软取消公开 URL 已 404 的行。只有 404 才取消；这次 HEAD 检查遇到其他
   非 2xx 或网络错误时，记为 `eventbrite` 的 fetch failure（url 是 `/e/…`
   活动页），所以出口 IP 被封会出现在 digest 里，而不是被当成"还在"。
+  巡检最多 HEAD 500 个页面，零星几个失败只是网络抖动：记为 `scattered`，
+  列在 Watch 里，不升级标题。只要有一个 403，或失败超过已检查页面的 10%，
+  就当作被封，标题变成 ACTION REQUIRED（`cleanup-eventbrite.ts` 的 `BLOCK_SHARE`）。
 - **`eb.timezone` 不一定是 SGT。** `toISOTimestamp(date, time, tz)`
   用 `Intl.DateTimeFormat` 把非 SGT 正确转 UTC。这里出错会以
   60-150 分钟的 wrong_time 形式暴露。
