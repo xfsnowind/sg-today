@@ -45,11 +45,13 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { pruneCancelledEventbriteEvents } from "../../src/lib/cleanup-eventbrite.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 
 beforeEach(() => {
   selectResult = { data: [], error: null };
   updateCalls.length = 0;
   mockFetch.mockReset();
+  resetFetchFailures();
 });
 
 describe("pruneCancelledEventbriteEvents", () => {
@@ -93,9 +95,9 @@ describe("pruneCancelledEventbriteEvents", () => {
     expect(url).toBe("https://www.eventbrite.sg/e/111");
   });
 
-  it("silently skips network errors (no cancel)", async () => {
+  it("records a network error as a fetch failure and does not cancel", async () => {
     selectResult = {
-      data: [{ id: "a", source_url: "https://www.eventbrite.sg/e/111" }],
+      data: [{ id: "a", source_url: "https://www.eventbrite.sg/e/111?aff=sgtoday" }],
       error: null,
     };
     mockFetch.mockRejectedValueOnce(new Error("ETIMEDOUT"));
@@ -103,6 +105,51 @@ describe("pruneCancelledEventbriteEvents", () => {
     const r = await pruneCancelledEventbriteEvents();
     expect(r.cancelled).toBe(0);
     expect(updateCalls).toHaveLength(0);
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({
+        source: "eventbrite",
+        error: "ETIMEDOUT",
+        urls: ["https://www.eventbrite.sg/e/111"],
+      }),
+    ]);
+  });
+
+  it.each([403, 429, 503])(
+    "records HTTP %i as a fetch failure (blocked, not 'still live') and does not cancel",
+    async (status) => {
+      selectResult = {
+        data: [
+          { id: "a", source_url: "https://www.eventbrite.sg/e/111" },
+          { id: "b", source_url: "https://www.eventbrite.sg/e/222" },
+        ],
+        error: null,
+      };
+      mockFetch.mockResolvedValue({ ok: false, status });
+
+      const r = await pruneCancelledEventbriteEvents();
+      expect(r.cancelled).toBe(0);
+      expect(updateCalls).toHaveLength(0);
+      expect(drainFetchFailures()).toEqual([
+        expect.objectContaining({ source: "eventbrite", status, count: 2, urlCount: 2 }),
+      ]);
+    },
+  );
+
+  it("records nothing for a live 200 or an authoritative 404", async () => {
+    selectResult = {
+      data: [
+        { id: "a", source_url: "https://www.eventbrite.sg/e/111" },
+        { id: "b", source_url: "https://www.eventbrite.sg/e/222" },
+      ],
+      error: null,
+    };
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({ ok: false, status: 404 });
+
+    const r = await pruneCancelledEventbriteEvents();
+    expect(r.cancelled).toBe(1);
+    expect(drainFetchFailures()).toEqual([]);
   });
 
   it("skips rows with null source_url", async () => {
