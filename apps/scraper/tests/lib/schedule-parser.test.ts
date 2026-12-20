@@ -542,6 +542,65 @@ describe("parseMultiSessionNotes: the upcoming session is judged in SGT", () => 
   });
 });
 
+// SISTIC's `event_date_notes` lists grouped sessions without a year
+// ("30 Dec & 31 Dec: 8pm"), so the year comes from `event_date` or the
+// clock. A run that crosses New Year must put December and January in
+// different years (#122).
+describe("parseMultiSessionNotes: grouped dates across New Year", () => {
+  const AT_1200_SGT_20_DEC = new Date("2026-12-20T04:00:00Z");
+  const NOTES = "30 Dec & 31 Dec: 8pm<br>2 Jan & 3 Jan: 8pm";
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("event_date with the year only at the end ('30 Dec - 14 Feb 2027', a real SISTIC shape)", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes(NOTES, "30 Dec - 14 Feb 2027");
+    expect(r?.date).toBe("2026-12-30");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
+  it("event_date with both years ('Wed, 30 Dec 2026 - Sun, 14 Feb 2027')", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes(NOTES, "Wed, 30 Dec 2026 - Sun, 14 Feb 2027");
+    expect(r?.date).toBe("2026-12-30");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
+  it("event_date with both years: sessions only in the later year take that year", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes("6 Feb & 7 Feb: 8pm", "Wed, 30 Dec 2026 - Sun, 14 Feb 2027");
+    expect(r?.date).toBe("2027-02-06");
+    expect(r?.endDate).toBe("2027-02-07");
+  });
+
+  it("lines grouped by showtime, not by date, still get one year each", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes(
+      "30 Dec & 2 Jan: 8pm<br>31 Dec & 3 Jan: 2pm",
+      "30 Dec - 14 Feb 2027",
+    );
+    expect(r?.date).toBe("2026-12-30");
+    expect(r?.start).toBe("20:00");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
+  it("no event_date: a January session seen in December is next January", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes("2 Jan & 3 Jan: 8pm");
+    expect(r?.date).toBe("2027-01-02");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
+  it("no event_date: a session earlier this year stays in this year", () => {
+    vi.useFakeTimers({ now: new Date("2026-06-15T04:00:00Z") });
+    const r = parseMultiSessionNotes("13 Mar & 15 Apr: 2pm");
+    expect(r?.date).toBe("2026-04-15");
+    expect(r?.endDate).toBe("2026-04-15");
+  });
+});
+
 describe("parseGroupedDates", () => {
   it("parses '13 Mar & 15 Apr : 2pm' with year [2026] → returns 2 entries with correct dates and start 14:00", () => {
     const result = parseGroupedDates("13 Mar & 15 Apr : 2pm", [2026]);
