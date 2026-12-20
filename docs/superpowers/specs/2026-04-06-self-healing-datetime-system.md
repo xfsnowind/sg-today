@@ -400,7 +400,7 @@ After each `runScraper()` call, `buildExtractionReport(source, startedAt)` queri
 | `midnight_utc` | `start_time` is SGT midnight (`isSGTMidnight`) | Date extracted, no time |
 | `needs_review` | `review_status = 'needs_review'` | All layers failed including DeepSeek |
 
-The report is saved as `extraction_report` JSONB on the `scraper_runs` row. Admin can view it at `/admin/runs` and manually trigger AI re-analysis per run.
+The report is saved as `extraction_report` JSONB on the `scraper_runs` row. Admin can view it at `/admin/runs` and manually trigger AI re-analysis per run. `failed_events`, the list that re-analysis reads, holds only `needs_review` rows. Date-only rows are counted in `midnight_utc` but not listed, because re-analysis rewrites every listed row's dates.
 
 ## Feedback Page
 

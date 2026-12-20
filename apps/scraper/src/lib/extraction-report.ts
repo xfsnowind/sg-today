@@ -31,6 +31,7 @@ export interface ExtractionReport {
  * "midnight_utc" = start_time is SGT midnight (date only, no time extracted).
  *   The key name predates the SGT-midnight convention; the admin page labels it "date only".
  * "needs_review" = review_status = 'needs_review' (DeepSeek also failed).
+ * failed_events lists only needs_review rows.
  */
 export async function buildExtractionReport(
   source: string,
@@ -63,16 +64,12 @@ export async function buildExtractionReport(
       continue;
     }
 
-    // SGT midnight means the date was extracted but no time
+    // SGT midnight means the date was extracted but no time. Counted, never
+    // listed: the admin AI fix routes rewrite every row in failed_events.
     if (isSGTMidnight(ev.start_time)) {
       midnight_utc++;
-      // Only flag if the source has raw_date_text we could potentially parse
-      if (ev.raw_date_text) {
-        failed.push({ ...ev, issue: "midnight_utc" });
-      } else {
-        // No raw text — expected for some sources (date-only events)
-        ok++;
-      }
+      // No raw text — expected for some sources (date-only events)
+      if (!ev.raw_date_text) ok++;
       continue;
     }
 
