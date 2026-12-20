@@ -1,6 +1,6 @@
 # SG Today — features, improvements and fixes
 
-This document lists, by feature, what SG Today has built, improved, fixed and refactored since the first commit (2026-04-04, up to the PR #68 merge on 2026-10-01).
+This document lists, by feature, what SG Today has built, improved, fixed and refactored since the first commit (2026-04-04, up to the PR #68 merge on 2026-10-01, plus the 2026-12-20 defect sweep).
 
 Each entry gives:
 - what the feature or change is,
@@ -457,6 +457,46 @@ These are the fixes with a real incident behind them.
   - 2026-07-25 · `06e4edaa`.
 
 ---
+
+### Defects found by the refactor audit (#69), fixed 2026-12-20
+
+The #69 audit filed 40 defects (#70–#109). Each was re-verified, fixed test-first in its own PR, independently reviewed and merged on 2026-12-20; #81 was disproved by a live read and closed. #186 was found while reviewing #88. Merge commits:
+
+- **Dates and times.**
+  - Multi-session "next show" judged in UTC picked last night's show on the 03:00 SGT run (#70) · `fae31ffa`.
+  - gbtb text with no day became UTC today, so the row was written already ended (#88) · `211b2bf1`.
+  - extraction report's date-only check never matched PostgREST's `+00:00` (#92) · `cfa2323f`.
+  - `/concerts` range compared UTC dates (#80) · `4d758f50`; malformed `?from=`/`?to=` crashed the page (#99) · `21197e30`.
+- **Silent failures now reach the digest.**
+  - Listing fetch failures in gbtb, nlb, nparks, visitsg, sentosa (#71) · `c815628a`; SISTIC detail network and body-read errors (#94) · `05cdc8c5`.
+  - Learned date rules that throw, with NEW / N days running (#91) · `fd0aebe4`.
+  - sentosa read 9 of 53 events: APIM `success:false` and the short JSS page are now reported (#97) · `9181caaa`.
+  - Abandoned rows reported from six sources whose listing is complete (#75) · `bdfab36b`.
+  - Zero-day streaks paged past 1,000 rows (#85) · `499787b1`.
+- **Data written wrong.**
+  - `upsertEvents` overwrote the source's category with a title-only one (#86) · `c46ec578`.
+  - A failed stored-row read let a batch null out images, on-sale and sold-out (#89) · `92b23995`; the read is now chunked.
+  - One upsert per batch NULLed any column another row carried (`review_status`, prices, tiers) (#186) · `d28c6076`.
+  - dedup revived duplicates before reading and kept them live on a read error (#78) · `13fa3c21`.
+  - gbtb collapsed start into end when the stored-start read failed (#95) · `0d759004`.
+  - `savePricePattern` duplicated or overwrote learned price rules (#84) · `183a6098`.
+- **DeepSeek cost and accounting.**
+  - Price call capped at 4,000 output tokens (#72) · `03dbc0ec`; admin ai-fix/session-audit at 3,600 (#73) · `5bfb6b2a`.
+  - `extractOnSale` honours `SKIP_DEEPSEEK` (#76) · `217d0152`; anchor re-ask keeps reasoning tokens (#77) · `84014288`.
+  - SISTIC requests each detail payload once (#93) · `2fec7254`; visitsg venue fetch cap counts every fetch (#96) · `1adfe3be`.
+  - session-audit reports an outage as unavailable, not an AI failure (#102) · `a9dc94cb`.
+- **Website and admin.**
+  - Markdown `/exhibitions` matches the HTML page (#79) · `3d4338e0`; markdown lists stop printing `getEvents().count` (#104) · `385e29fb`.
+  - Home empty-state chips write one URL (#98) · `809259b7`; feedback form shows "file too large" (#100) · `a9c989c6`; zh free badge (#101) · `14bf67f7`.
+  - Sitemap lastmod read past the 1,000-row clamp (#105) · `2de94581`.
+  - Admin runs page shows a load failure (#103) · `5ae2b094`; Run Scraper sends a User-Agent (#107) · `92bca404`.
+  - Test Rule and Run preview run rule bodies in an opaque-origin Worker, so they cannot read the admin session (#74) · `61641433`.
+- **Social, scripts and workers.**
+  - fb-pool drops sign-ups closing before each pool's first post (#82) · `234a023c`, and prefixes non-SGD prices (#83) · `dc541bed`.
+  - A disarmed FB week no longer counts toward the repost gap (#108) · `4e7f40b1`; `--due` skips a post whose group was dropped instead of crashing (#109) · `9bf79e2e`.
+  - `--cron` skips a tick while a run is going and exits on a run hung 23h (#90) · `a6652feb`.
+  - Audit Phase 4 re-judges occurrence candidates (#87) · `86a7fb84`.
+  - ig-publisher fails and reports a post left in `publishing` (#106) · `30fe7539` (needs a manual `deploy:cf` before IG resumes).
 
 ## 4. Refactors and architecture
 
