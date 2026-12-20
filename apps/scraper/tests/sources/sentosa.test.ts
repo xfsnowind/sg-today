@@ -1278,4 +1278,181 @@ describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
     expect(result.found).toBe(2);
     expect(drainStructureWarnings()).toEqual([]);
   });
+
+  it("names the API refusal, not a fetch cap, as the fallback gap's cause", async () => {
+    serveJssPage(eventsNamed("jss", 9), 53);
+
+    await scrapeSentosa();
+
+    const [warning] = drainStructureWarnings();
+    expect(warning.detail).toMatch(/not a fetch cap/);
+    expect(warning.detail).toMatch(/refuses requests without the site's request signature/);
+  });
+
+  it("reads a resultCount the fallback page ships as a numeric string", async () => {
+    serveJssPage(eventsNamed("jss", 9), "53" as unknown as number);
+
+    await scrapeSentosa();
+
+    const [warning, ...rest] = drainStructureWarnings();
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({ truncation: "budget" });
+    expect(warning.detail).toContain("9 of 53");
+  });
+
+  it("reports a fallback page whose resultCount is missing instead of assuming it is whole", async () => {
+    serveJssPage(eventsNamed("jss", 9), undefined as unknown as number);
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(9);
+    const [warning, ...rest] = drainStructureWarnings();
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({ source: "sentosa", url: EVENTS_PAGE });
+    expect(warning.truncation).toBeUndefined();
+    expect(warning.detail).toMatch(/resultCount/);
+  });
+});
+
+/**
+ * #188 review: every way the month API can stop a month short must reach the
+ * digest. The API answers HTTP 200 with `{code: 500, success: false}` to every
+ * unsigned request (live since 2026-09); that answer only reached a console
+ * line, so an 84-day outage read as a healthy 9-event fallback. A later page
+ * that refuses, breaks shape or comes back short dropped the rest of the
+ * month without a word, and a missing `resultCount` made the month look whole.
+ */
+describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
+  const API_URL = "https://apim.sentosa.com.sg/event/v1/eventlisting";
+  type ListingBody = { month: number; pageNumber: number };
+  const REFUSED = { code: 500, success: false, data: null };
+
+  const eventsNamed = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      makeSentosaEvent({ id: `${prefix}-${i}`, eventName: `Event ${prefix}-${i}` }),
+    );
+  const page = (events: unknown[], resultCount: unknown) => ({
+    code: 200,
+    success: true,
+    data: { resultCount, events },
+  });
+
+  /** Answers the month API with `answer(month, pageNumber)`; the JSS page is empty. */
+  function serveApi(answer: (month: number, pageNumber: number) => unknown) {
+    mockFetch.mockImplementation(async (url: string, init?: { body?: string }) => {
+      if (url !== API_URL) return { ok: true, status: 200, text: async () => "<html></html>" };
+      const { month, pageNumber } = JSON.parse(init?.body ?? "{}") as ListingBody;
+      return { ok: true, status: 200, json: async () => answer(month, pageNumber) };
+    });
+  }
+
+  const listingPages = (month: number) =>
+    mockFetch.mock.calls
+      .filter(([url]) => url === API_URL)
+      .map(([, init]) => JSON.parse((init as { body: string }).body) as ListingBody)
+      .filter((b) => b.month === month)
+      .map((b) => b.pageNumber);
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+    resetStructureWarnings();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T02:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("records a first page answering success:false as a fetch failure", async () => {
+    serveApi(() => REFUSED);
+
+    await scrapeSentosa();
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f).toMatchObject({ source: "sentosa", url: API_URL, count: 2 });
+    expect(f.status).toBeUndefined();
+    expect(f.error).toMatch(/success:false/);
+    expect(f.error).toContain("code 500");
+  });
+
+  it("records a later page answering success:false and the events it left unread", async () => {
+    serveApi((month, n) => {
+      if (month !== 12) return page([], 0);
+      return n === 1 ? page(eventsNamed("dec", 9), 20) : REFUSED;
+    });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(9);
+    expect(listingPages(12)).toEqual([1, 2]);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f.error).toMatch(/success:false/);
+    const [warning, ...more] = drainStructureWarnings();
+    expect(more).toEqual([]);
+    expect(warning).toMatchObject({ source: "sentosa", url: API_URL });
+    expect(warning.truncation).toBeUndefined();
+    expect(warning.detail).toContain("20");
+    expect(warning.detail).toContain("11 not read");
+  });
+
+  it("reports a later page with no events list as a broken shape", async () => {
+    serveApi((month, n) => {
+      if (month !== 12) return page([], 0);
+      return n === 1 ? page(eventsNamed("dec", 9), 14) : { code: 200, success: true, data: {} };
+    });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(9);
+    expect(drainFetchFailures()).toEqual([]);
+    const details = drainStructureWarnings().map((w) => w.detail);
+    expect(details).toHaveLength(2);
+    expect(details.some((d) => /no events list/.test(d))).toBe(true);
+    expect(details.some((d) => d.includes("5 not read"))).toBe(true);
+  });
+
+  it("reports a month whose pages hold fewer events than resultCount", async () => {
+    serveApi((month, n) => {
+      if (month !== 12) return page([], 0);
+      return n === 1 ? page(eventsNamed("dec", 9), 14) : page(eventsNamed("dec2", 3), 14);
+    });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(12);
+    expect(drainFetchFailures()).toEqual([]);
+    const [warning, ...rest] = drainStructureWarnings();
+    expect(rest).toEqual([]);
+    expect(warning.truncation).toBeUndefined();
+    expect(warning.detail).toContain("14");
+    expect(warning.detail).toContain("2 not read");
+  });
+
+  it("reads a resultCount shipped as a numeric string", async () => {
+    serveApi((month, n) => {
+      if (month !== 12) return page([], 0);
+      return n === 1 ? page(eventsNamed("dec", 9), "14") : page(eventsNamed("dec2", 5), "14");
+    });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(14);
+    expect(listingPages(12)).toEqual([1, 2]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("reports a missing resultCount instead of treating page 1 as the whole month", async () => {
+    serveApi((month) => (month === 12 ? page(eventsNamed("dec", 9), undefined) : page([], 0)));
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(9);
+    expect(listingPages(12)).toEqual([1]);
+    const [warning, ...rest] = drainStructureWarnings();
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({ source: "sentosa", url: API_URL });
+    expect(warning.truncation).toBeUndefined();
+    expect(warning.detail).toMatch(/resultCount/);
+  });
 });
