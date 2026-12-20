@@ -249,7 +249,7 @@ export function parseOnSaleDate(raw: string | null | undefined): string | null {
  * `image_url` in upsert.ts.
  */
 export function mapDetailToTicketFields(
-  detail: SisticDetailResponse | null | undefined,
+  detail: SisticDetailResponse | undefined,
   prior?: { on_sale_at?: string | null; is_sold_out?: boolean; is_sold_out_known?: boolean },
 ): { on_sale_at: string | null; is_sold_out: boolean; is_sold_out_known: boolean } {
   const kept = {
@@ -326,42 +326,51 @@ export function hasCalendarDate(text: string): boolean {
  *
  * Extracted so both `fetchDetailTime` (schedule) and
  * `generateSisticOccurrences` (event_date_notes) share ONE code path; the
- * occurrence pass only calls it for an event the schedule pass did not request
+ * occurrence pass only calls it for an event the schedule pass did not fetch
  * (#93). Also the only path that keeps the RAW payload, which `on_sale_date` /
  * `soldout_status` need: `fetchDetailTime` discards it and returns a
  * `ScheduleResult`.
  *
- * Returns null when the request fails (a non-OK status or a network error),
- * and records the failure here: both callers swallow what they catch, so a
- * thrown network error reached no digest (#94).
+ * Returns null when the request fails, and records the failure here: both
+ * callers swallow what they catch, so a thrown error reached no digest (#94).
  */
 export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
   const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-  let res: Response;
   try {
-    res = await politeFetch(url, {
+    const res = await politeFetch(url, {
       headers: {
         Accept: "application/json",
         "User-Agent": SGTODAY_UA,
       },
     });
+    if (!res.ok) {
+      // A null here is read as "no observation this run" by
+      // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
+      // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
+      // move any number the digest reports — it has to be recorded explicitly.
+      recordFetchFailure({ source: "sistic", url, status: res.status });
+      return null;
+    }
+    // Inside the try: politeFetch's abort timer still runs while the body
+    // streams, so a timeout can throw here too.
+    return (await res.json()) as SisticDetailResponse;
   } catch (err) {
-    recordFetchFailure({
-      source: "sistic",
-      url,
-      error: err instanceof Error ? err.message : String(err),
-    });
+    const message = err instanceof Error ? err.message : String(err);
+    // Body.json() throws SyntaxError only when the body arrived but is not
+    // JSON (a WAF or maintenance page): a parse break, not an access failure.
+    if (err instanceof SyntaxError) {
+      recordStructureWarning({
+        source: "sistic",
+        selector: "detail API JSON",
+        detail: "detail answered 200 with a body that is not JSON",
+        url,
+        sample: message,
+      });
+      return null;
+    }
+    recordFetchFailure({ source: "sistic", url, error: message });
     return null;
   }
-  if (!res.ok) {
-    // A null here is read as "no observation this run" by
-    // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
-    // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
-    // move any number the digest reports — it has to be recorded explicitly.
-    recordFetchFailure({ source: "sistic", url, status: res.status });
-    return null;
-  }
-  return (await res.json()) as SisticDetailResponse;
 }
 
 /**
@@ -723,11 +732,10 @@ export async function enrichWithDetailTimes(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
   boundsMap?: Map<string, { startDate?: string | null; endDate?: string | null }>,
-  // #60 — when provided, every event requested here is also recorded (keyed by
-  // source_id, same as aliasMap) with its payload, or null when the request
-  // failed, so the caller can map ticket state without paying for a second
-  // round of requests, and the occurrence pass does not request it again (#94).
-  detailSink?: Map<string, SisticDetailResponse | null>,
+  // #60 — when provided, every detail payload fetched here is also recorded
+  // (keyed by source_id, same as aliasMap) so the caller can map ticket state
+  // without paying for a second round of requests.
+  detailSink?: Map<string, SisticDetailResponse>,
   // #60 — source_ids whose release time is already stored, from
   // `loadKnownOnSaleIds`. Omit it and this function behaves exactly as it did
   // before #60 (time enrichment only), which is how the 78 assertions in
@@ -794,7 +802,7 @@ export async function enrichWithDetailTimes(
         const bounds = boundsMap?.get(alias);
         const rawSink = detailSink ? { detail: null as SisticDetailResponse | null } : undefined;
         const result = await fetchDetailTime(alias, bounds, rawSink);
-        if (detailSink && rawSink) detailSink.set(alias, rawSink.detail);
+        if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
         if (!result || !result.start) return;
 
         const existing = inserts[idx].start_time;
@@ -867,14 +875,15 @@ export async function enrichWithDetailTimes(
  * payload's `event_date_notes`. Sets `is_recurring`, `recurrence_pattern`, and
  * `_pendingOccurrences` on matching inserts.
  *
- * @param details events already requested this run, keyed by source_id: the
- *   payload, or null when the request failed. An event without an entry is
- *   requested here.
+ * @param details payloads already fetched this run, keyed by source_id. An
+ *   event without one is requested here, including one whose earlier request
+ *   failed: a missing `event_date_notes` writes a recurring event to the DB as
+ *   non-recurring until the next scrape.
  */
 export async function generateSisticOccurrences(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
-  details?: ReadonlyMap<string, SisticDetailResponse | null>,
+  details?: ReadonlyMap<string, SisticDetailResponse>,
 ): Promise<void> {
   for (const [alias, idx] of aliasMap) {
     const ev = inserts[idx];
@@ -891,15 +900,9 @@ export async function generateSisticOccurrences(
       continue;
     }
 
-    let notes: string | null = null;
-    try {
-      const detail = details?.has(alias) ? details.get(alias) : await fetchDetail(alias);
-      notes = detail?.event_date_notes ?? null;
-    } catch {
-      // A body that is not JSON: leave the event non-recurring.
-      continue;
-    }
-
+    // fetchDetail records and returns null on any failure, so nothing throws.
+    const detail = details?.get(alias) ?? (await fetchDetail(alias));
+    const notes = detail?.event_date_notes ?? null;
     if (!notes) continue;
 
     const eventDate = ev.raw_date_text ?? "";
@@ -1154,7 +1157,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     `[sistic] ${knownOnSaleIds.size} events already have a release time — skipping their detail fetch`,
   );
 
-  const detailMap = new Map<string, SisticDetailResponse | null>();
+  const detailMap = new Map<string, SisticDetailResponse>();
   await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds);
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
