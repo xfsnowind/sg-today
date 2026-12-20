@@ -12,10 +12,16 @@ let selectResult: {
 const updateCalls: { id: string; status: string }[] = [];
 /** What the cancel update settles to; a rejection models a dropped DB connection. */
 let updateResult: () => Promise<{ error: unknown }> = () => Promise.resolve({ error: null });
+/** What the ToS purge's `delete().select()` settles to. */
+let deleteResult: { data: Array<{ id: string }> | null; error: unknown } = {
+  data: [],
+  error: null,
+};
 
 vi.mock("../../src/lib/supabase.js", () => {
   function selectChain() {
     let pendingStatus: string | null = null;
+    let deleting = false;
     const chain: Record<string, unknown> = {};
     chain.eq = (col: string, val: string) => {
       if (col === "id" && pendingStatus) {
@@ -28,12 +34,15 @@ vi.mock("../../src/lib/supabase.js", () => {
     chain.lt = () => chain;
     chain.limit = () => Promise.resolve(selectResult);
     chain.single = () => Promise.resolve({ data: null });
-    chain.delete = () => chain;
+    chain.delete = () => {
+      deleting = true;
+      return chain;
+    };
     chain.update = (payload: { status: string }) => {
       pendingStatus = payload.status;
       return chain;
     };
-    chain.select = () => chain;
+    chain.select = () => (deleting ? Promise.resolve(deleteResult) : chain);
     return chain;
   }
   return {
@@ -46,7 +55,10 @@ vi.mock("../../src/lib/supabase.js", () => {
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { pruneCancelledEventbriteEvents } from "../../src/lib/cleanup-eventbrite.js";
+import {
+  pruneCancelledEventbriteEvents,
+  purgePastEventbriteEvents,
+} from "../../src/lib/cleanup-eventbrite.js";
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import { hasEscalatedHealth } from "../../src/lib/email.js";
 
@@ -79,6 +91,7 @@ beforeEach(() => {
   selectResult = { data: [], error: null };
   updateCalls.length = 0;
   updateResult = () => Promise.resolve({ error: null });
+  deleteResult = { data: [], error: null };
   mockFetch.mockReset();
   resetFetchFailures();
 });
@@ -87,7 +100,7 @@ describe("pruneCancelledEventbriteEvents", () => {
   it("returns zero when no events", async () => {
     selectResult = { data: [], error: null };
     const r = await pruneCancelledEventbriteEvents();
-    expect(r).toEqual({ checked: 0, cancelled: 0 });
+    expect(r).toEqual({ checked: 0, cancelled: 0, failures: [] });
   });
 
   it("marks 404 events as cancelled", async () => {
@@ -245,6 +258,7 @@ describe("pruneCancelledEventbriteEvents", () => {
     expect(updateCalls).toHaveLength(1);
     expect(r.cancelled).toBe(0);
     expect(drainFetchFailures()).toEqual([]);
+    expect(r.failures).toEqual([{ step: "cancel", error: "fetch failed (supabase)", count: 1 }]);
   });
 
   it("does not count a cancel the database refused", async () => {
@@ -255,6 +269,21 @@ describe("pruneCancelledEventbriteEvents", () => {
     const r = await pruneCancelledEventbriteEvents();
     expect(r.cancelled).toBe(0);
     expect(drainFetchFailures()).toEqual([]);
+    expect(r.failures).toEqual([{ step: "cancel", error: "permission denied", count: 1 }]);
+  });
+
+  // #116: a cancel write that failed was logged and dropped, so the digest
+  // could not say that rows with a dead link stayed on the site.
+  it("counts every failed cancel write under one failure, keeping the first error", async () => {
+    selectResult = { data: rows(3), error: null };
+    answer(() => ({ status: 404 }));
+    let n = 0;
+    updateResult = () =>
+      Promise.resolve(n++ === 0 ? { error: null } : { error: { message: `denied ${n}` } });
+
+    const r = await pruneCancelledEventbriteEvents();
+    expect(r.cancelled).toBe(1);
+    expect(r.failures).toEqual([{ step: "cancel", error: "denied 2", count: 2 }]);
   });
 
   it("skips rows with null source_url", async () => {
@@ -268,10 +297,41 @@ describe("pruneCancelledEventbriteEvents", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("returns zero when DB query errors", async () => {
+  // #116: a failed read returned `{checked: 0}`, the same as "no rows", so a
+  // sweep that checked nothing read as a quiet day.
+  it("reports a failed read instead of passing it off as no rows", async () => {
     selectResult = { data: null, error: { message: "boom" } };
     const r = await pruneCancelledEventbriteEvents();
-    expect(r).toEqual({ checked: 0, cancelled: 0 });
+    expect(r).toEqual({
+      checked: null,
+      cancelled: 0,
+      failures: [{ step: "sweep-read", error: "boom", count: 1 }],
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("purgePastEventbriteEvents", () => {
+  it("returns how many ended rows it deleted", async () => {
+    deleteResult = { data: [{ id: "a" }, { id: "b" }], error: null };
+    expect(await purgePastEventbriteEvents()).toEqual({ deleted: 2, failures: [] });
+  });
+
+  // #116: the ToS §3.1 delete returned `{deleted: 0}` on error, so a purge
+  // that deleted nothing because the database refused it read as clean.
+  it("reports a failed delete instead of passing it off as nothing to delete", async () => {
+    deleteResult = {
+      data: null,
+      error: { message: "canceling statement due to statement timeout" },
+    };
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await purgePastEventbriteEvents()).toEqual({
+      deleted: null,
+      failures: [
+        { step: "purge", error: "canceling statement due to statement timeout", count: 1 },
+      ],
+    });
+    errorSpy.mockRestore();
   });
 });
 

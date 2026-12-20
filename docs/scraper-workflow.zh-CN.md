@@ -195,7 +195,8 @@ cron（见表格下方的说明）。
   3. `purgePastEventbriteEvents()` +
      `pruneCancelledEventbriteEvents()` —— Eventbrite ToS §3.1 +
      404 URL 软取消。每次 scrape 跑一次，且在 digest 之前，这样它的
-     计数能进邮件。
+     计数能进邮件（`No action needed`），删除、读取或取消写入失败时
+     进 `Needs action`（#116）。
   4. `category-fix-buffer.ts` 的 `flushAll()` —— 把残余的可疑分类
      事件（< 20 一批的尾巴）排到 DeepSeek；buffer 协议见
      §2.5 分类标注。
@@ -1243,7 +1244,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
-  起）执行抛错的已学日期规则和价格规则（#91、#130），以及读取失败的已学日期规则（#134）。自 2026-12-08
+  起）执行抛错的已学日期规则和价格规则（#91、#130），读取失败的已学日期规则（#134），以及 Eventbrite 清理的计数和失败的数据库调用（#116）。自 2026-12-08
   起，每条告警还带上它的历史（`lib/health-history.ts`，存在
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
   `N days running`（自 2026-12-16 起，中间隔过正常运行又回来的信号写
@@ -1358,6 +1359,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   巡检最多 HEAD 500 个页面，零星几个失败只是网络抖动：记为 `scattered`，
   列在 Watch 里，不升级标题。只要有一个 403，或失败超过已检查页面的 10%，
   就当作被封，标题变成 ACTION REQUIRED（`cleanup-eventbrite.ts` 的 `BLOCK_SHARE`）。
+  两步里数据库调用失败（purge 的删除、巡检的读取、取消写入）不算 fetch
+  failure：作为 `EventbriteCleanupFailure` 返回，带持续天数列在 Needs action
+  里，标题升级（#116）。以前只进运行日志，purge 被数据库拒绝和"没东西可删"
+  看起来一样。
 - **`eb.timezone` 不一定是 SGT。** `toISOTimestamp(date, time, tz)`
   用 `Intl.DateTimeFormat` 把非 SGT 正确转 UTC。这里出错会以
   60-150 分钟的 wrong_time 形式暴露。

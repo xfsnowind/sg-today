@@ -31,10 +31,11 @@ const {
     }),
     purgePastMock: vi.fn(async () => {
       callOrder.push("purgePastEventbriteEvents");
+      return { deleted: 0, failures: [] as object[] };
     }),
     pruneCancelMock: vi.fn(async () => {
       callOrder.push("pruneCancelledEventbriteEvents");
-      return { cancelled: 0, checked: 0 };
+      return { checked: 0 as number | null, cancelled: 0, failures: [] as object[] };
     }),
     stubScrape: vi.fn(),
     sendDigestMock: vi.fn(async (_digest: unknown, label?: string) => {
@@ -65,6 +66,8 @@ const {
         structureWarnings: object[];
         ruleFailures?: object[];
         ruleReadFailures?: object[];
+        cleanupFailures?: object[];
+        skippedCleanupSteps?: string[];
         failedSources: string[];
       }) => {
         callOrder.push("trackHealthHistory");
@@ -75,6 +78,10 @@ const {
           ruleReadFailures: (input.ruleReadFailures ?? []).map((r) => ({
             ...r,
             history: { days: 5 },
+          })),
+          cleanupFailures: (input.cleanupFailures ?? []).map((f) => ({
+            ...f,
+            history: { days: 6 },
           })),
           warningHistory: { firstRun: false, cleared: ["x: HTTP 404"] },
         };
@@ -378,6 +385,60 @@ describe("runScrapers", () => {
 
     expect(purgeIdx).toBeGreaterThan(lastScrapeIdx);
     expect(digestIdx).toBeGreaterThan(purgeIdx);
+  });
+
+  // #116: the comment above said the counts reach the email; nothing carried
+  // them there, and a failed delete or cancel write only reached the log.
+  it("carries the Eventbrite cleanup counts and its database failures into the digest", async () => {
+    const purgeFailure = { step: "purge", error: "statement timeout", count: 1 };
+    const cancelFailure = { step: "cancel", error: "permission denied", count: 2 };
+    purgePastMock.mockResolvedValueOnce({ deleted: null, failures: [purgeFailure] } as never);
+    pruneCancelMock.mockResolvedValueOnce({
+      checked: 40,
+      cancelled: 3,
+      failures: [cancelFailure],
+    } as never);
+
+    await runScrapers();
+
+    expect(trackHistoryMock.mock.calls[0][0].cleanupFailures).toEqual([
+      purgeFailure,
+      cancelFailure,
+    ]);
+    const [digest] = sendDigestMock.mock.calls[0] as [{ health: { eventbriteCleanup?: unknown } }];
+    expect(digest.health.eventbriteCleanup).toEqual({
+      deleted: null,
+      checked: 40,
+      cancelled: 3,
+      failures: [
+        { ...purgeFailure, history: { days: 6 } },
+        { ...cancelFailure, history: { days: 6 } },
+      ],
+    });
+  });
+
+  // PR #223 review: a sweep that saw no 404 (or could not read its rows) made
+  // no cancel write, so it learned nothing about yesterday's cancel failure.
+  it("marks the cancel step skipped only when the sweep attempted no cancel", async () => {
+    pruneCancelMock.mockResolvedValueOnce({
+      checked: null,
+      cancelled: 0,
+      failures: [{ step: "sweep-read", error: "statement timeout", count: 1 }],
+    } as never);
+    await runScrapers();
+    expect(trackHistoryMock.mock.calls[0][0].skippedCleanupSteps).toEqual(["cancel"]);
+
+    pruneCancelMock.mockResolvedValueOnce({ checked: 40, cancelled: 3, failures: [] } as never);
+    await runScrapers();
+    expect(trackHistoryMock.mock.calls[1][0].skippedCleanupSteps).toEqual([]);
+
+    pruneCancelMock.mockResolvedValueOnce({
+      checked: 40,
+      cancelled: 0,
+      failures: [{ step: "cancel", error: "permission denied", count: 1 }],
+    } as never);
+    await runScrapers();
+    expect(trackHistoryMock.mock.calls[2][0].skippedCleanupSteps).toEqual([]);
   });
 
   it("sends ONE scrape digest labelled 'Scrape' and resets DeepSeek stats AFTER flushAll", async () => {

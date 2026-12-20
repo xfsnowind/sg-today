@@ -8,6 +8,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
 }));
 
 import {
+  cleanupFailureSignal,
   clearedSignals,
   computeSignalHistory,
   fetchFailureSignal,
@@ -535,6 +536,78 @@ describe("trackHealthHistory", () => {
       { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
     );
     expect(next.ruleReadFailures[0].history).toMatchObject({ days: 2, isNew: false });
+  });
+
+  // #116: a failed Eventbrite cleanup write needs a duration like any other
+  // warning: one timeout and a purge that fails every day must not read alike.
+  it("tracks a failed Eventbrite cleanup step: saved, then days running, then cleared", async () => {
+    const purge = { step: "purge" as const, error: "statement timeout", count: 1 };
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const input = { fetchFailures: [], structureWarnings: [], failedSources: [] };
+    const first = await trackHealthHistory(
+      { ...input, cleanupFailures: [purge], now: NOW },
+      { load: async () => ({ snapshots: [] }), save },
+    );
+    expect(first.cleanupFailures).toEqual([purge]);
+    const saved = save.mock.calls[0][0];
+    expect(saved).toHaveLength(1);
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      { ...input, cleanupFailures: [purge], now: tomorrow },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(next.cleanupFailures[0].history).toMatchObject({ days: 2, isNew: false });
+
+    const cleared = await trackHealthHistory(
+      { ...input, now: tomorrow },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(cleared.warningHistory.cleared).toEqual(["eventbrite: the ToS purge failed"]);
+  });
+
+  // PR #223 review: the cancel signal exists only on a run that tried to
+  // cancel. A run whose sweep could not read its rows (or saw no 404) tried
+  // nothing, so a still-unfixed cancel failure must not read as cleared and
+  // come back the next day as NEW, day 1.
+  it("carries a cancel failure through a run that attempted no cancel", async () => {
+    const cancel = { step: "cancel" as const, error: "permission denied", count: 2 };
+    const sweepRead = { step: "sweep-read" as const, error: "statement timeout", count: 1 };
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const input = { fetchFailures: [], structureWarnings: [], failedSources: [] };
+    const day1 = runDaysAgo(1, [cleanupFailureSignal(cancel)]);
+
+    const day2 = await trackHealthHistory(
+      { ...input, cleanupFailures: [sweepRead], skippedCleanupSteps: ["cancel"], now: NOW },
+      { load: async () => ({ snapshots: [day1] }), save },
+    );
+    expect(day2.warningHistory.cleared).toEqual([]);
+    const saved = save.mock.calls[0][0];
+    expect(saved.map((s) => s.key)).toEqual([
+      cleanupFailureSignal(sweepRead).key,
+      cleanupFailureSignal(cancel).key,
+    ]);
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const day3 = await trackHealthHistory(
+      { ...input, cleanupFailures: [cancel], now: tomorrow },
+      { load: async () => ({ snapshots: [day1, snap(NOW, saved)] }), save },
+    );
+    expect(day3.cleanupFailures[0].history).toMatchObject({ days: 3, isNew: false });
+  });
+
+  it("clears a cancel failure once a run cancels without one", async () => {
+    const cancel = { step: "cancel" as const, error: "permission denied", count: 2 };
+    const out = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [], failedSources: [], now: NOW },
+      {
+        load: async () => ({ snapshots: [runDaysAgo(1, [cleanupFailureSignal(cancel)])] }),
+        save: async () => null,
+      },
+    );
+    expect(out.warningHistory.cleared).toEqual([
+      "eventbrite: the 404 sweep's cancel writes failed",
+    ]);
   });
 
   // PR #194 review: a run that skipped its abandoned-row check learned nothing
