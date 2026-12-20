@@ -445,7 +445,7 @@ function eventDateDays(eventDate: string): number[] {
  * or the year after when that would put it more than six months before the
  * day: "2 Jan" seen on 20 Dec is the coming January.
  */
-function groupedSessionYear(
+export function groupedSessionYear(
   eventDate: string | undefined,
   todayYmd: string,
 ): (month: number, day: number) => number {
