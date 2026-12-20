@@ -1014,6 +1014,34 @@ describe("dedup", () => {
       expect(marked).not.toContain("first");
     });
 
+    it("keeps the pair as the last run left it when timestamps are within a day", async () => {
+      // 🔒 CHANGES THE KEEP-FIRST FALLBACK ON PURPOSE (four-step audit, step 4).
+      // Keep-first would hide "second" and show "first" again. But "first"
+      // looks fresh only because hiding it fired `events_updated_at`.
+      const table = eventsTable([
+        makeEvent({
+          id: "first",
+          title: "This Is Home - Voice & Keyboard @ Tampines",
+          source: "onepa",
+          start_time: "2026-04-20T10:00:00.000Z",
+          status: "duplicate",
+          updated_at: "2026-09-04T19:10:00.000Z",
+        }),
+        makeEvent({
+          id: "second",
+          title: "This Is Home - Voice & Keyboard @ Novena",
+          source: "onepa",
+          start_time: "2026-04-20T11:00:00.000Z",
+          updated_at: "2026-09-05T19:00:00.000Z",
+        }),
+      ]);
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ first: "duplicate", second: "active" });
+      expect(table.writes).toEqual([]);
+    });
+
     it("keeps the abandoned row hidden on every later daily run", async () => {
       // dedup's own status write fires `events_updated_at`, so the row it
       // just hid looks re-listed for the next day. Nine days of the daily

@@ -51,7 +51,9 @@ interface ActiveEvent {
    * (initial_schema.sql:80), NOT by scraper code. Every upsert is
    * ON CONFLICT DO UPDATE, so this advances whenever the source re-lists a
    * row — which makes it the only column that answers "is this slug still
-   * live?". Nullable because the column has a default, not a NOT NULL.
+   * live?". dedup's own status writes advance it too, so for a day after one
+   * the row looks re-listed. Nullable because the column has a default, not a
+   * NOT NULL.
    */
   updated_at: string | null;
 }
@@ -60,7 +62,7 @@ interface ActiveEvent {
  * Rows written by the same scrape differ by milliseconds, so `updated_at`
  * cannot rank them; only a gap this wide means one side genuinely stopped
  * being re-listed while the other kept being touched. Below it, the caller
- * keeps the original keep-first rule rather than inventing a winner.
+ * keeps the pair as the last run left it rather than inventing a winner.
  */
 const KEEPER_STALENESS_GAP_MS = 24 * 60 * 60 * 1000;
 
@@ -223,13 +225,20 @@ export async function dedup(): Promise<void> {
           // scraper can still update — the strictly worse of the two.
           //
           // Same signal and same question as `abandoned-rows.ts:127`.
+          //
+          // With no usable signal, keep the row the last run kept. The row
+          // that run hid carries its write time from `events_updated_at`, so
+          // the next day it looks as fresh as the live one; falling back to
+          // keep-first there put an abandoned row back on the site every
+          // second or third day. Keep-first (pre-#60) only when both rows
+          // have the same status.
           const stale = staleOfPair(a, b);
-          const loser = stale ?? b; // no usable signal → pre-#60 keep-first
+          const held = a.status === b.status ? null : a.status === "duplicate" ? a : b;
+          const loser = stale ?? held ?? b;
           const winner = loser.id === a.id ? b : a;
+          const kept = stale ? "freshest" : held ? "current" : "first";
           console.log(
-            `[dedup] Same-source ${venueVariant ? "series" : "republish"} on ${date}: "${a.title}" ≈ "${b.title}" — keeping ${
-              stale ? `freshest (${winner.source}/${winner.id})` : "first"
-            }`,
+            `[dedup] Same-source ${venueVariant ? "series" : "republish"} on ${date}: "${a.title}" ≈ "${b.title}" — keeping ${kept} (${winner.source}/${winner.id})`,
           );
           toMark.push(loser.id);
           continue;
