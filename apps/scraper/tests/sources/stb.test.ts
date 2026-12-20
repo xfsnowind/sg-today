@@ -240,7 +240,7 @@ describe("scrapeVisitSG", () => {
   it("fetches from the correct URL", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      text: () => Promise.resolve("<html></html>"),
+      text: () => Promise.resolve(makePageHtml([makeVisitSGCard()])),
     });
 
     await scrapeVisitSG();

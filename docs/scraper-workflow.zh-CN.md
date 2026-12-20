@@ -1478,6 +1478,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   3. 标 "Date:" 散文仅作最后兜底
 - **`ENRICH_FETCH_LIMIT = 50`** 每次运行最多读 50 个场馆页（失败的也算），
   10s 超时；失败静默跳过。超出上限的页以 `budget` truncation 进 digest（#96）。
+- **页面一张卡片都读不出就抛错（#120）。** all-happenings 页总会列出活动，
+  所以 200 却读不出任何 `"cardTitle_t":` 卡片（改版、空壳页，或所有卡片都解析失败）
+  时，本次运行以 `0 of N cards read from a B-byte listing` 失败，不再静默返回
+  `found: 0`。abandoned-row 检查不运行。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 镜像 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag

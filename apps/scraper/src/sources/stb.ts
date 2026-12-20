@@ -186,10 +186,16 @@ export async function scrapeVisitSG(): Promise<{
 
   const decoded = decodeEntities(html);
   const cards = extractCards(decoded);
+  const listed = decoded.split(CARD_MARKER).length - 1;
   console.log(`[visitsg] Found ${cards.length} event cards`);
 
+  // The all-happenings page always lists events, so a 200 with no readable
+  // card is a broken page or a redesign, never a quiet day (CLAUDE.md rule 1).
   if (cards.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
+    throw new Error(
+      `[visitsg] 0 of ${listed} cards read from a ${html.length}-byte listing: ` +
+        `expected JSON card objects keyed ${CARD_MARKER}`,
+    );
   }
 
   const inserts: ScraperEvent[] = cards
@@ -252,7 +258,7 @@ export async function scrapeVisitSG(): Promise<{
   // no id we can read, so its row would read as abandoned.
   await reportAbandonedRows("visitsg", new Set(inserts.map((e) => e.source_id)), {
     read: cards.length,
-    total: decoded.split(CARD_MARKER).length - 1,
+    total: listed,
     unit: "cards",
   });
   return { found: inserts.length, created, updated };
