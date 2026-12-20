@@ -1673,6 +1673,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   === "until"` preserves any historical `start_time` from DB; if no
   DB row exists, collapses to the end date so re-scrapes are
   idempotent.
+- **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
+  Forest", kind `"fallback"`): `handle()` returns null, so the row
+  goes to `applyDateAutoFix`. Until that answers, it sits on today's
+  SGT date at SGT midnight with no end (#88; it used to be written as
+  the UTC date, already ended at the 03:00 SGT scrape).
 - **`is_recurring` for "Every Sat & Sun" / "Daily" schedules**
   generates occurrences via `shouldGenerateOccurrences` →
   `parseOccurrenceText` → `generateOccurrences`.

@@ -1491,6 +1491,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **单边 "Until X" 检测。** `parseDateRangeDetailed.kind === "until"`
   保留 DB 中历史 `start_time`；如果 DB 没行，就坍缩到结束日
   让重复 scrape 幂等。
+- **`info` 里没有日期**（"Ongoing 9.00am - 9.00pm Cloud Forest"，
+  kind `"fallback"`）：`handle()` 返回 null，条目进 `applyDateAutoFix`。
+  在它给出答案之前，行落在 SGT 今天的 SGT 零点，没有结束时间（#88；
+  以前写成 UTC 日期，03:00 SGT 抓取时就已经结束）。
 - **"Every Sat & Sun" / "Daily" 排期的 `is_recurring`** 通过
   `shouldGenerateOccurrences` → `parseOccurrenceText` →
   `generateOccurrences` 生成 occurrence。

@@ -1,3 +1,4 @@
+import { DateTime } from "luxon";
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
@@ -13,6 +14,7 @@ import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { supabase } from "../lib/supabase.js";
+import { SGT, toUtcIso } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
@@ -165,7 +167,13 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         if (fromPipeline) {
           [resolvedStartTime, resolvedEndTime] = fromPipeline;
         } else {
-          resolvedStartTime = detailed.start;
+          // No day in the text: hold the row on today's SGT date with no time
+          // (SGT midnight) until applyDateAutoFix answers. The parser's own
+          // fallback is the UTC date, which is yesterday at the 03:00 SGT scrape.
+          resolvedStartTime =
+            detailed.kind === "fallback"
+              ? toUtcIso(DateTime.now().setZone(SGT).startOf("day"))
+              : detailed.start;
           resolvedEndTime = detailed.end;
           needsAutoFix = true;
         }

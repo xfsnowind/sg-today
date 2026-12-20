@@ -146,7 +146,10 @@ export function parseDateRange(raw: string): [string, string | null] {
 }
 
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
-  const [startISO, endISO] = parseDateRange(rawText);
+  const { start: startISO, end: endISO, kind } = parseDateRangeDetailed(rawText);
+  // Text that names no day returns null, so extractDateTime falls through and
+  // the caller asks the DeepSeek backstop instead of storing today as the date.
+  if (kind === "fallback") return null;
   const date = new Date(startISO).toISOString().slice(0, 10);
   const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
 
