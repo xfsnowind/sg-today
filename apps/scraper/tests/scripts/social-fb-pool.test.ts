@@ -14,12 +14,17 @@ vi.mock("node:fs", async (importOriginal) => {
   };
 });
 
-const event = (id: string, title: string) => ({
+const event = (
+  id: string,
+  title: string,
+  start_time = "2026-12-19T01:00:00Z", // Sat 19 Dec, 9am SGT
+  end_time = "2026-12-19T03:00:00Z",
+) => ({
   id,
   title,
   description: "",
-  start_time: "2026-12-19T01:00:00Z", // Sat 19 Dec, 9am SGT
-  end_time: "2026-12-19T03:00:00Z",
+  start_time,
+  end_time,
   category: ["networking"],
   is_free: true,
   price_min: null,
@@ -40,20 +45,29 @@ vi.mock("../../src/lib/supabase.js", () => {
       event("closed", "Founders Breakfast"),
       event("closes-thu", "Climate Mixer"),
       event("days-before", "Rail Corridor Walk"),
+      event("closes-tue", "Tuesday Deadline Talk"),
+      // One row for a multi-session programme: its stored start is the first
+      // session, weeks before the window.
+      event("running", "Mangrove Walks", "2026-11-28T01:00:00Z", "2026-12-27T03:00:00Z"),
     ],
     error: null,
   });
   return { supabase: chain };
 });
 
-// The week of Fri 18 Dec: the first post goes up Mon 14 Dec.
+// The week of Fri 18 Dec: the week lists go up Mon 14 / Tue 15 Dec, the
+// weekend lists Wed 16 – Fri 18 Dec.
 const CLOSES: Record<string, object> = {
   // Sun 13 Dec 8pm SGT: before every post of the week.
   closed: { closesAt: "2026-12-13T12:00:00Z" },
-  // Thu 17 Dec 8pm SGT: open for Monday's posts, closed for Friday's.
+  // Thu 17 Dec 8pm SGT: open for Wednesday's posts, closed for Friday's.
   "closes-thu": { closesAt: "2026-12-17T12:00:00Z" },
   // 7 days before Sat 19 Dec 9am: Sat 12 Dec, before every post.
   "days-before": { closesDaysBefore: 7 },
+  // Tue 15 Dec 8pm SGT: open for Monday's week lists, closed for every weekend list.
+  "closes-tue": { closesAt: "2026-12-15T12:00:00Z" },
+  // 3 days before a session — which one, the row does not say.
+  running: { closesDaysBefore: 3 },
 };
 
 vi.mock("../../src/social/availability-io.js", () => ({
@@ -102,5 +116,23 @@ describe("social:fb-pool: registration that closes before the post", () => {
       .split("\n")
       .find((l) => l.includes("Climate Mixer"));
     expect(line).toContain("sign-up closes Thu 17 Dec 20:00");
+  });
+});
+
+describe("social:fb-pool: each pool is cut at its own groups' first post", () => {
+  it("drops a Tuesday deadline from the weekend pool and keeps it in the week pool", () => {
+    expect(ids("_pool")).not.toContain("closes-tue");
+    expect(ids("_pool-week")).toContain("closes-tue");
+  });
+});
+
+describe("social:fb-pool: a running programme", () => {
+  it("is kept when its sign-up closes N days before a session, since the row does not say which", () => {
+    expect(ids("_pool")).toContain("running");
+    expect(ids("_pool-week")).toContain("running");
+    const line = written("_pool.txt")
+      .split("\n")
+      .find((l) => l.includes("Mangrove Walks"));
+    expect(line).not.toContain("sign-up closes");
   });
 });
