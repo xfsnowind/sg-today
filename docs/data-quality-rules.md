@@ -6,7 +6,7 @@ These rules must be validated after every scraper change or feature update.
 
 - Every event card MUST display an image OR a branded gradient placeholder
 - Image URL must be a valid, accessible URL (HTTP 200)
-- Scraper must NOT overwrite existing image_url with null (upsert protection)
+- Scraper must NOT overwrite existing image_url with null (upsert protection). If the stored-row read that protection depends on fails, `upsertEvents` throws and writes nothing (#89)
 - Sports Hub, GBTB, NParks images must be full URLs (prepend base domain if relative)
 
 ## Rule 2: Time Accuracy
