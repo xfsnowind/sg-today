@@ -1472,7 +1472,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      NHB —— Asian Civilisations Museum / Peranakan Museum、
      Eventbrite、SISTIC）
   3. 标 "Date:" 散文仅作最后兜底
-- **`ENRICH_FETCH_LIMIT = 50`** /run，10s 超时；失败静默跳过。
+- **`ENRICH_FETCH_LIMIT = 50`** 每次运行最多读 50 个场馆页（失败的也算），
+  10s 超时；失败静默跳过。超出上限的页以 `budget` truncation 进 digest（#96）。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 镜像 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
