@@ -3,7 +3,7 @@
  * AI audit table says so and why. It used to print "no key" for every such row,
  * which sent the operator to check a key that was set.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import AdminRunsPage from "@/app/admin/runs/page";
 
@@ -87,6 +87,8 @@ const auditResult = {
   ],
 };
 
+let runs: unknown[] = [run];
+
 vi.mock("@/lib/admin-fetch", () => ({
   adminFetch: (url: string) =>
     Promise.resolve({
@@ -94,9 +96,13 @@ vi.mock("@/lib/admin-fetch", () => ({
       json: async () =>
         url.startsWith("/admin/api/session-audit")
           ? auditResult
-          : { runs: [run], totalDays: 1, scanTruncated: false },
+          : { runs, totalDays: 1, scanTruncated: false },
     }),
 }));
+
+beforeEach(() => {
+  runs = [run];
+});
 
 describe("/admin/runs AI audit when DeepSeek brings back no answer", () => {
   it("labels the row unavailable with its reason, and counts it apart from failures", async () => {
@@ -105,6 +111,27 @@ describe("/admin/runs AI audit when DeepSeek brings back no answer", () => {
 
     expect(await screen.findByText("unavailable (http_503)")).toBeTruthy();
     expect(screen.queryByText("no key")).toBeNull();
+
+    const metric = (label: RegExp) => screen.getByText(label).closest("tr")!;
+    expect(within(metric(/^AI unavailable/)).getByText("1")).toBeTruthy();
+    expect(within(metric(/^Extraction failed$/)).getByText("1")).toBeTruthy();
+  });
+
+  it("still shows the unanswered rows after a reload, from the stored report", async () => {
+    runs = [
+      {
+        ...run,
+        extraction_report: {
+          ...run.extraction_report,
+          ai_resolved: 0,
+          ai_failed: 1,
+          ai_unavailable: 1,
+          ai_audited_at: "2026-08-13T03:00:00.000Z",
+        },
+      },
+    ];
+    render(<AdminRunsPage />);
+    await screen.findByText(/^Extraction failed$/);
 
     const metric = (label: RegExp) => screen.getByText(label).closest("tr")!;
     expect(within(metric(/^AI unavailable/)).getByText("1")).toBeTruthy();

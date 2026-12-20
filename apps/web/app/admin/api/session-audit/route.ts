@@ -1,7 +1,7 @@
 /**
  * POST /admin/api/session-audit
  * Runs DeepSeek on all failed extractions in a session (multiple run IDs).
- * Updates events in DB and patches extraction_report with ai_resolved/ai_failed counts.
+ * Updates events in DB and patches extraction_report with ai_resolved/ai_failed/ai_unavailable counts.
  * A call that brings back no answer is reported as unavailable, with its reason,
  * and counted apart. Without DEEPSEEK_API_KEY the audit does not run (503).
  * Body: { run_ids: string[] }
@@ -101,6 +101,7 @@ interface RunReport {
   failed_events: FailedEvent[];
   ai_resolved?: number;
   ai_failed?: number;
+  ai_unavailable?: number;
 }
 
 export async function POST(request: Request) {
@@ -264,6 +265,7 @@ export async function POST(request: Request) {
           ...existingReport,
           ai_resolved: stat.resolved,
           ai_failed: stat.failed,
+          ai_unavailable: stat.unavailable,
           ai_audited_at: auditedAt,
         },
       })

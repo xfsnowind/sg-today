@@ -39,6 +39,7 @@ interface ExtractionReport {
   // set after session-level AI audit
   ai_resolved?: number;
   ai_failed?: number;
+  ai_unavailable?: number;
   ai_audited_at?: string;
 }
 
@@ -587,6 +588,10 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
     (s, r) => s + (r.extraction_report?.ai_failed ?? 0),
     0,
   );
+  const storedAiUnavailable = session.runs.reduce(
+    (s, r) => s + (r.extraction_report?.ai_unavailable ?? 0),
+    0,
+  );
   const displayAudit =
     auditResult ??
     (alreadyAudited
@@ -597,6 +602,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           needs_review: session.totalNeeds,
           ai_resolved: storedAiResolved,
           ai_failed: storedAiFailed,
+          ai_unavailable: storedAiUnavailable,
           by_source: undefined as SessionAuditResult["by_source"] | undefined,
           audit_rows: undefined as SessionAuditResult["audit_rows"] | undefined,
         }
@@ -748,11 +754,11 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                   value: displayAudit.ai_failed,
                   color: "text-red-600",
                 },
-                ...(auditResult?.ai_unavailable
+                ...(displayAudit.ai_unavailable
                   ? [
                       {
                         label: "AI unavailable (no answer, not counted)",
-                        value: auditResult.ai_unavailable,
+                        value: displayAudit.ai_unavailable,
                         color: "text-gray-600",
                       },
                     ]

@@ -135,7 +135,7 @@ describe("session-audit when DeepSeek brings back no answer", () => {
     expect(storedReport()).toBeUndefined();
   });
 
-  it("counts and stores only the answers it got when one call fails", async () => {
+  it("stores the rows that got no answer beside the ones that did when one call fails", async () => {
     vi.stubGlobal(
       "fetch",
       vi
@@ -149,7 +149,8 @@ describe("session-audit when DeepSeek brings back no answer", () => {
     expect(body.audit_rows.map((r) => r.ai_result)).toEqual(["unavailable", "failed"]);
     expect(body.ai_failed).toBe(1);
     expect(body.ai_unavailable).toBe(1);
-    expect(storedReport()).toMatchObject({ ai_resolved: 0, ai_failed: 1 });
+    // The stored report must not read as a complete audit: the unanswered row is counted too.
+    expect(storedReport()).toMatchObject({ ai_resolved: 0, ai_failed: 1, ai_unavailable: 1 });
   });
 
   it("refuses to run without a key, before asking DeepSeek or writing anything", async () => {
