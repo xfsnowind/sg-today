@@ -267,7 +267,9 @@ describe("repost gap at arm time", () => {
 
   // 2026-10-19 and 2026-10-26 were posted by hand: no schedule, no results.
   it("falls back to the Post on date in a week posted by hand", () => {
-    const weeks = [week("2026-10-26", { posts: [{ file, slug: net.slug, postOn: "2026-10-31" }] })];
+    const weeks = [
+      week("2026-10-26", { armed: null, posts: [{ file, slug: net.slug, postOn: "2026-10-31" }] }),
+    ];
     expect(lastPostAt(weeks, net, "2026-11-02")).toBe(publishAt(net, "2026-10-31"));
   });
 

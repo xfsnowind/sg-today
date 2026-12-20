@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pastWeeks } from "../fb-history.js";
+import { FB_GROUPS, postDate } from "../fb-groups.js";
+import { disarm, pastWeeks } from "../fb-history.js";
+import { lastPostedDate, publishAt } from "../fb-schedule.js";
 
 // `social:fb-pool` and `social:fb-publish -- --arm` both read the repost gap
 // from every earlier week folder, through this loader.
@@ -56,7 +58,7 @@ describe("pastWeeks", () => {
   });
 
   // 2026-10-19 and 2026-10-26 were posted by hand: no schedule, no results.
-  it("gives a week posted by hand an empty schedule and no results", () => {
+  it("gives a week posted by hand no schedule and no results", () => {
     const w = join(root, "2026-10-26");
     mkdirSync(w);
     writeFileSync(
@@ -64,8 +66,61 @@ describe("pastWeeks", () => {
       post(1, "events", "https://www.facebook.com/groups/ExpatSingaporeEvents/", "Sat 31 Oct"),
     );
     const [week] = pastWeeks(root);
-    expect(week.armed).toEqual([]);
+    expect(week.armed).toBeNull();
     expect(week.results).toEqual({});
     expect(week.posts[0].postOn).toBe("2026-10-31");
+  });
+
+  // #108: a week armed and then disarmed (`social:fb-publish -- --disarm`)
+  // sent nothing after the disarm. Its unsent posts must not count toward the
+  // repost gap, or the group sits out the next week too.
+  describe("a disarmed week", () => {
+    const events = FB_GROUPS.find((g) => g.slug === "all-about-singapore-events")!;
+    const arts = FB_GROUPS.find((g) => g.slug === "all-about-singapore-arts")!;
+    const eventsFile = "1-all-about-singapore-events.md";
+    const artsFile = "14-all-about-singapore-arts.md";
+    const armWeek = () => {
+      const w = join(root, "2026-12-14");
+      mkdirSync(w);
+      writeFileSync(join(w, eventsFile), post(1, "events", events.url, "Wed 16 Dec"));
+      writeFileSync(join(w, artsFile), post(14, "arts", arts.url, "Wed 16 Dec"));
+      const armed = [
+        { file: eventsFile, at: publishAt(events, "2026-12-16"), sha: "x" },
+        { file: artsFile, at: publishAt(arts, "2026-12-16"), sha: "x" },
+      ];
+      writeFileSync(join(w, "_schedule.json"), JSON.stringify(armed));
+      return w;
+    };
+
+    it("does not count a post disarmed before its slot as posted", () => {
+      expect(disarm(armWeek())).toBe(true);
+      const last = lastPostedDate(pastWeeks(root), events, "2026-12-21");
+      expect(last).toBeUndefined();
+      // So the next week's list goes up on its usual Wednesday.
+      expect(postDate(events, "2026-12-25", last)).toBe("2026-12-23");
+    });
+
+    it("still counts a post that went up before the week was disarmed", () => {
+      const w = armWeek();
+      const results = { [eventsFile]: { status: "published", at: "2026-12-16T02:07:00Z" } };
+      writeFileSync(join(w, "_published.json"), JSON.stringify(results));
+      disarm(w); // Wed noon: #1 is up, #14's 2.13pm slot has not come
+      const weeks = pastWeeks(root);
+      expect(lastPostedDate(weeks, events, "2026-12-21")).toBe("2026-12-16");
+      expect(lastPostedDate(weeks, arts, "2026-12-21")).toBeUndefined();
+    });
+
+    // A disarm on a week that was never armed (posted by hand) must leave it
+    // a hand-posted week, so its `- Post on:` posts still count.
+    it("leaves a never-armed week as posted by hand", () => {
+      const w = join(root, "2026-12-14");
+      mkdirSync(w);
+      writeFileSync(join(w, eventsFile), post(1, "events", events.url, "Wed 16 Dec"));
+      expect(disarm(w)).toBe(false);
+      expect(existsSync(join(w, "_schedule.json"))).toBe(false);
+      const weeks = pastWeeks(root);
+      expect(weeks[0].armed).toBeNull();
+      expect(lastPostedDate(weeks, events, "2026-12-21")).toBe("2026-12-16");
+    });
   });
 });

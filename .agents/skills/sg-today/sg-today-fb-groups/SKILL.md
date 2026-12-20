@@ -300,7 +300,11 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
 - **Repost gap at arm time** (2026-12-01): for a group with `repostGapDays`
   (the All About network, #1 and #14–16), `--arm` counts the gap from when the
   group's last post actually went up (`_published.json`, else its armed time,
-  else a hand-posted week's `- Post on:` date) and fails with
+  else, in a hand-posted week with no `_schedule.json`, its `- Post on:` date;
+  `--disarm` empties `_schedule.json` rather than deleting it, so a disarmed
+  week's unsent posts do not count, #108; a post published by hand after a
+  disarm must be recorded in that week's `_published.json` as `published`,
+  or it does not count either) and fails with
   `repost-gap: … not before {day, time} SGT`. Move that post's `- Post on:`
   date or take it out of the week. On 2026-11-20 #1 was re-armed and went up
   9.5 days after its previous post; `postDate` only counts dates. When the gap

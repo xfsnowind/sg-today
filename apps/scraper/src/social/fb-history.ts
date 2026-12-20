@@ -5,7 +5,7 @@
  * --arm` and, since 2026-12-15, by `social:fb-pool`, which until then read
  * only last week's `- Post on:` lines and so counted a missed post as posted.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseFbPost, postFiles, postedOn } from "./fb-lint.js";
 import type { Armed, PastWeek, Result } from "./fb-schedule.js";
@@ -29,8 +29,24 @@ export function pastWeeks(root: string): PastWeek[] {
       return {
         week: d.name,
         posts,
-        armed: readJson<Armed[]>(join(dir, "_schedule.json"), []),
+        armed: readJson<Armed[] | null>(join(dir, "_schedule.json"), null),
         results: readJson<Record<string, Result>>(join(dir, "_published.json"), {}),
       };
     });
+}
+
+/**
+ * What `social:fb-publish -- --disarm <week dir>` does: empty the week's
+ * `_schedule.json`, not delete it. A week with no schedule reads as posted by
+ * hand, so every post it never sent counted toward its group's repost gap and
+ * the group sat out the next week too (#108). A week with no schedule was
+ * never armed and is left as it is: writing `[]` there would turn a
+ * hand-posted week into an armed one and stop its posts counting. Returns
+ * whether there was a schedule to empty.
+ */
+export function disarm(dir: string): boolean {
+  const f = join(dir, "_schedule.json");
+  if (!existsSync(f)) return false;
+  writeFileSync(f, "[]\n");
+  return true;
 }
