@@ -498,6 +498,15 @@ The #69 audit filed 40 defects (#70–#109). Each was re-verified, fixed test-fi
   - Audit Phase 4 re-judges occurrence candidates (#87) · `86a7fb84`.
   - ig-publisher fails and reports a post left in `publishing` (#106) · `30fe7539` (needs a manual `deploy:cf` before IG resumes).
 
+#### Second batch: #115–#135, #182, #183 (2026-12-21)
+
+Filed on 2026-12-20 by a later audit pass; same process. #124 is fixed only for the unavailable path (the "do not overwrite confirmed" part awaits an owner decision); #182 is parked (the cause is `isEventOver`'s midnight-end semantics); #183 (PR #233) awaits a live dedup measurement.
+
+- **Silent failures now reach the digest.** sportshub listing (#118) · `439be87a`; mandai 403/429 (#119) · `dad29c13`; visitsg zero cards throws (#120) · `0dbe2dff`; dedup write failure fails the job (#129) · `4d32bb55`; learned price-rule throws (#130) · `572716e7`; `date_format_rules` read error, bounded retries (#134) · `6ef7cd33`; Eventbrite 404-sweep HEAD failures, block vs scattered (#115) · `3e841994`; Eventbrite cleanup DB errors and counts (#116) · `67641a95`; luma/meetup/visitsg detail-page failures via shared `recordSweepFailures` (#126) · `a9dcd938`.
+- **Dates.** gbtb "Every <weekday>" in SGT (#121) · `ed67670d`; grouped session years across New Year (#122) · `61e2fb60` and SISTIC grouped occurrences (#123) · `6d55076c`; occurrence fallback bounds in SGT, after-midnight last session kept on its day (#117) · `e9f8dfaa`; dated SISTIC session lines not weekly (#133) · `eafb0876`; `parseEventDateExplicit` year window follows the clock (#135) · `50d5ed4a`; validator midnight placeholder in SGT (#128) · `c6a2338d`.
+- **Data kept current.** An ended SISTIC entry corrects a still-shown row when the listing agrees (#127) · `94511fe1`; audit validation pages past 1,000 rows (#125) · `5378ff5d`.
+- **Admin and social.** ai-fix leaves events alone when DeepSeek gives no answer (#124, partial) · `41013b1b`; fb-photos unescapes stored image URLs (#131) · `cedd7d0a`; RedNote captions reject any URL from 2026-10-24 (#132) · `e44d69d1`.
+
 ## 4. Refactors and architecture
 
 - **Thin scrapers + one date-handler chain.**
