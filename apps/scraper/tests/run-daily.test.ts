@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { runScrapeThenDedup } from "../src/lib/run-daily.js";
+import { runScrapeThenDedup, startDailyCron } from "../src/lib/run-daily.js";
 
 // dedup's separate 04:00 cron slot merged into the scrape job on 2026-08-28.
 // The slot had given dedup an independent failure domain, so these tests pin
@@ -133,5 +133,40 @@ describe("runScrapeThenDedup", () => {
     });
 
     expect(result.failed).toBe(false);
+  });
+});
+
+// #90: `--cron` runs once at startup and again at the 03:00 tick. Run state
+// lives in module-level stores that each run resets at its own start or end,
+// so two runs in one process wipe each other's DeepSeek dedup map and digest
+// counters. Starting the process shortly before 03:00 overlapped them.
+describe("startDailyCron", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it("does not start a second run when the tick fires while the startup run is still going", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      let finishStartup!: () => void;
+      const startup = new Promise<void>((r) => (finishStartup = r));
+      const run = vi.fn(() => startup);
+      let tick!: () => unknown;
+
+      startDailyCron({ schedule: (fn) => (tick = fn), run });
+      expect(run).toHaveBeenCalledOnce();
+
+      void tick();
+      await flush();
+      expect(run).toHaveBeenCalledOnce();
+      // A skipped run is a failure signal, not a quiet day.
+      expect(err).toHaveBeenCalled();
+
+      finishStartup();
+      await flush();
+      void tick();
+      await flush();
+      expect(run).toHaveBeenCalledTimes(2);
+    } finally {
+      err.mockRestore();
+    }
   });
 });
