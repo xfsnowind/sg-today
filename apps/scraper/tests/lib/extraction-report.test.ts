@@ -93,7 +93,10 @@ describe("buildExtractionReport", () => {
     expect(report.failed_events[0].title).toBe("Jazz Night");
   });
 
-  it("classifies midnight_utc events with raw_date_text as failed", async () => {
+  // A date-only row is stored at SGT midnight, and PostgREST returns a
+  // timestamptz as `+00:00`: SGT 2026-04-10 00:00 reads back as
+  // `2026-04-09T16:00:00+00:00`.
+  it("classifies a date-only (SGT midnight) row with raw_date_text as failed", async () => {
     mockChain.gte.mockResolvedValue({
       data: [
         {
@@ -101,7 +104,7 @@ describe("buildExtractionReport", () => {
           title: "Art Exhibition",
           source_url: "https://example.com/art",
           raw_date_text: "10 Apr - 20 Apr 2026",
-          start_time: "2026-04-10T00:00:00.000Z",
+          start_time: "2026-04-09T16:00:00+00:00",
           review_status: null,
         },
       ],
@@ -117,7 +120,7 @@ describe("buildExtractionReport", () => {
     expect(report.failed_events[0].issue).toBe("midnight_utc");
   });
 
-  it("classifies midnight_utc events without raw_date_text as ok", async () => {
+  it("classifies a date-only (SGT midnight) row without raw_date_text as ok", async () => {
     mockChain.gte.mockResolvedValue({
       data: [
         {
@@ -125,7 +128,7 @@ describe("buildExtractionReport", () => {
           title: "All Day Event",
           source_url: "https://example.com/allday",
           raw_date_text: null,
-          start_time: "2026-04-10T00:00:00.000Z",
+          start_time: "2026-04-09T16:00:00+00:00",
           review_status: null,
         },
       ],
@@ -137,6 +140,30 @@ describe("buildExtractionReport", () => {
     expect(report.total).toBe(1);
     expect(report.midnight_utc).toBe(1);
     expect(report.ok).toBe(1);
+    expect(report.failed_events).toHaveLength(0);
+  });
+
+  // UTC midnight is 08:00 SGT, a real start time. The old check counted
+  // exactly this instant as date only.
+  it("classifies a UTC-midnight start (08:00 SGT) as ok", async () => {
+    mockChain.gte.mockResolvedValue({
+      data: [
+        {
+          id: "6",
+          title: "Morning Walk",
+          source_url: null,
+          raw_date_text: "10 Apr 2026, 8am",
+          start_time: "2026-04-10T00:00:00.000Z",
+          review_status: null,
+        },
+      ],
+      error: null,
+    });
+
+    const report = await buildExtractionReport("nparks", "2026-04-13T00:00:00Z");
+
+    expect(report.ok).toBe(1);
+    expect(report.midnight_utc).toBe(0);
     expect(report.failed_events).toHaveLength(0);
   });
 
@@ -177,18 +204,18 @@ describe("buildExtractionReport", () => {
         },
         {
           id: "2",
-          title: "Midnight UTC with text",
+          title: "Date only with text",
           source_url: null,
           raw_date_text: "April 2026",
-          start_time: "2026-04-01T00:00:00.000Z",
+          start_time: "2026-03-31T16:00:00+00:00",
           review_status: null,
         },
         {
           id: "3",
-          title: "Midnight UTC no text",
+          title: "Date only no text",
           source_url: null,
           raw_date_text: null,
-          start_time: "2026-04-01T00:00:00.000Z",
+          start_time: "2026-03-31T16:00:00+00:00",
           review_status: null,
         },
         {
@@ -216,9 +243,9 @@ describe("buildExtractionReport", () => {
     expect(report.total).toBe(5);
     expect(report.needs_review).toBe(1);
     expect(report.midnight_utc).toBe(2);
-    // ok = good event + midnight-no-text + auto_resolved = 3
+    // ok = good event + date-only-no-text + auto_resolved = 3
     expect(report.ok).toBe(3);
-    // failed = needs_review + midnight-with-text = 2
+    // failed = needs_review + date-only-with-text = 2
     expect(report.failed_events).toHaveLength(2);
   });
 
