@@ -2,6 +2,7 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
@@ -406,6 +407,9 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
   const { created, updated } = await upsertEvents(inserts, {
     afterWrite: (written) => persistPendingOccurrences("mandai", written),
   });
+
+  // One page holds the whole listing, so every card was seen.
+  await reportAbandonedRows("mandai", new Set(inserts.map((e) => e.source_id)));
 
   return { found: inserts.length, created, updated };
 }

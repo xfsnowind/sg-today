@@ -3,6 +3,7 @@ import { politeFetch } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { parseDate } from "../lib/handlers/stb.js";
 import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
@@ -244,6 +245,8 @@ export async function scrapeVisitSG(): Promise<{
   await enrichPriceFromPatterns(inserts);
 
   const { created, updated } = await upsertEvents(inserts);
+  // One page holds the whole listing, so every card was seen.
+  await reportAbandonedRows("visitsg", new Set(inserts.map((e) => e.source_id)));
   return { found: inserts.length, created, updated };
 }
 

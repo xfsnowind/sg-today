@@ -6,6 +6,7 @@ import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
@@ -326,6 +327,10 @@ export function parseEventCards(html: string): EventInsert[] {
 export async function scrapeNParks(): Promise<{ found: number; created: number; updated: number }> {
   const allInserts: EventInsert[] = [];
   const seen = new Set<string>();
+  // Set only when a page comes back without cards, which is how the listing
+  // ends. A failed page or the page cap leaves it false: live rows past the gap
+  // would read as abandoned.
+  let listingComplete = false;
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const html = await fetchPage(page);
@@ -334,13 +339,17 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
     // Stop if no event cards in response
     if (!/<div[^>]*class="[^"]*event-card[^"]*"/i.test(html)) {
       console.log(`[nparks] No event cards on page ${page}, stopping`);
+      listingComplete = true;
       break;
     }
 
     const cards = parseEventCards(html);
     console.log(`[nparks] Page ${page}: ${cards.length} events`);
 
-    if (cards.length === 0) break;
+    if (cards.length === 0) {
+      listingComplete = true;
+      break;
+    }
 
     for (const card of cards) {
       if (!card.source_id || seen.has(card.source_id)) continue;
@@ -456,5 +465,6 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   }
 
   const { created, updated } = await upsertEvents(allInserts);
+  if (listingComplete) await reportAbandonedRows("nparks", seen);
   return { found: allInserts.length, created, updated };
 }

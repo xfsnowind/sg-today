@@ -12,6 +12,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { supabase } from "../lib/supabase.js";
 import { fromISO, SGT, sgtDateParts, toUtcIso } from "../lib/sgt-time.js";
@@ -78,6 +79,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   // deferred until after pagination so it runs with bounded parallelism instead
   // of blocking the parse loop one event at a time.
   const autoFixTargets: ScraperEvent[] = [];
+  // Set only when upstream says there is no next page. A failed page or the
+  // page cap leaves it false: live rows past the gap would read as abandoned.
+  let listingComplete = false;
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const url = API_URL.replace("{PAGE}", String(page));
@@ -249,6 +253,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         data.totalPages !== undefined &&
         data.currentPageNum >= data.totalPages)
     ) {
+      listingComplete = true;
       break;
     }
   }
@@ -362,6 +367,10 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   const { created, updated } = await upsertEvents(inserts, {
     afterWrite: (written) => persistPendingOccurrences("gbtb", written),
   });
+
+  if (listingComplete) {
+    await reportAbandonedRows("gbtb", new Set(inserts.map((e) => e.source_id)));
+  }
 
   return { found: inserts.length, created, updated };
 }
