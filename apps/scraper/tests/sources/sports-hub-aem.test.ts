@@ -58,7 +58,9 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { isSGTMidnight } from "@sg-today/types";
 import { parseCardListingJson, EVENTS_URL } from "../../src/sources/sports-hub.js";
+import { sgtDate } from "../../src/lib/sgt-time.js";
 import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
 
@@ -522,5 +524,52 @@ describe("scrapeSportsHub — a timed contiguous run is a SERIES, not a span", (
     // And each night carries the real hours from the panel.
     expect(ev._pendingOccurrences?.[0]?.start_time).toBe("18:00");
     expect(ev._pendingOccurrences?.[0]?.end_time).toBe("22:00");
+  });
+});
+
+/**
+ * #183. When no detail page can supply a time (here every one 403s), the row
+ * keeps the card's date-only placeholder. The repo stores "date known, time
+ * unknown" as SGT midnight, and the site, the extraction report and
+ * `isEventOver` all detect it with `isSGTMidnight`. The card used to write UTC
+ * midnight instead, which is 08:00 SGT: the site printed "8:00 am" and a
+ * single-day row with no end was treated as over at 11:00 on its own day.
+ */
+describe("scrapeSportsHub — an unenriched row is stored at SGT midnight (#183)", () => {
+  it("writes date-only starts and ends as SGT midnight on the card's own days", async () => {
+    const listing = loadFixture("sportshub", LISTING);
+
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === EVENTS_URL
+          ? { ok: true, status: 200, text: async () => listing }
+          : { ok: false, status: 403, text: async () => "" },
+      ),
+    );
+
+    await scrapeSportsHub();
+    const inserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    expect(inserted.length).toBeGreaterThan(0);
+
+    for (const e of inserted) {
+      expect(isSGTMidnight(e.start_time), `${e.title} start ${e.start_time}`).toBe(true);
+      if (e.end_time) {
+        expect(isSGTMidnight(e.end_time), `${e.title} end ${e.end_time}`).toBe(true);
+      }
+    }
+
+    // Same calendar days as the card's dates[] — only the clock moved.
+    const ps = inserted.find((e) => e.title.startsWith("Power Station"))!;
+    expect(sgtDate(ps.start_time)).toBe("2026-08-20");
+    const pet = inserted.find((e) => e.title === "Good Pet Fair")!;
+    expect(sgtDate(pet.start_time)).toBe("2026-08-22");
+    expect(sgtDate(pet.end_time!)).toBe("2026-08-23");
+    const swap = inserted.find((e) => e.title.startsWith("Fan Swap Zone"))!;
+    expect(sgtDate(swap.start_time)).toBe("2026-08-14");
+    expect(sgtDate(swap.end_time!)).toBe("2026-12-22");
   });
 });
