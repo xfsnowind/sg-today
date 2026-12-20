@@ -316,12 +316,138 @@ describe("digest health summary", () => {
       { occurrenceFallbackHits: 1 },
       { failedSources: ["nlb"] },
       { fetchFailures: [{ source: "x", status: 429, count: 1 }] },
+      {
+        ruleFailures: [{ source: "esplanade", patternName: "r", error: "SyntaxError", count: 1 }],
+      },
     ];
     for (const c of cases) {
       vi.resetModules();
       const { subject, text } = await send(c);
       expect(text.includes("⛔ Needs action")).toBe(subject.includes("ACTION REQUIRED"));
     }
+  });
+
+  // #91: a learned date rule that throws parses nothing, so its texts fall
+  // back to the other parsers, or to a paid DeepSeek call where those fail. On 2026-08-10
+  // all 244 rules were found throwing; nothing had said so for months.
+  it("names a learned date rule that threw, and where to turn it off", async () => {
+    const { subject, text } = await send({
+      ruleFailures: [
+        {
+          source: "esplanade",
+          patternName: "esplanade_mdy_slash",
+          error: "SyntaxError: Unexpected end of input",
+          count: 3,
+        },
+      ],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const section = healthOf(text);
+    const act = tier(section, "⛔ Needs action (1)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      '  - esplanade: the learned date rule "esplanade_mdy_slash" threw an error instead ' +
+        "of parsing (SyntaxError: Unexpected end of input) ×3, so those dates fell back to " +
+        "the other parsers, or to DeepSeek where those fail.",
+    );
+    expect(act).toMatch(/→ Fix or deactivate it in \/admin\/rules/);
+    // The AT A GLANCE line names the reason the subject escalated.
+    expect(text).toMatch(/Health:.*learned date rules threw: esplanade/);
+  });
+
+  it("gives one line per source however many of its rules threw, and lists them in the details", async () => {
+    const section = healthOf(
+      (
+        await send({
+          ruleFailures: [
+            ...Array.from({ length: 7 }, (_, i) => ({
+              source: "esplanade",
+              patternName: `esplanade_rule_${i}`,
+              error: "SyntaxError: Function statements require a function name",
+              count: 2,
+            })),
+            { source: "sistic", patternName: "sistic_rule", error: "boom", count: 1 },
+          ],
+        })
+      ).text,
+    );
+    const act = tier(section, "⛔ Needs action (2)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - esplanade: 7 learned date rules threw an error instead of parsing (×14 in all), " +
+        "so those dates fell back to the other parsers, or to DeepSeek where those fail.",
+    );
+    expect(act).toContain('  - sistic: the learned date rule "sistic_rule" threw');
+    const details = section.slice(section.indexOf("\nDetails"));
+    expect(details).toContain("Learned date rules that threw");
+    expect(details).toContain(
+      "  - esplanade / esplanade_rule_0 ×2: SyntaxError: Function statements require a function name",
+    );
+    expect(details).toContain("  - sistic / sistic_rule: boom");
+    // Bounded, like the url lists: the count of the rest stays true.
+    expect(details).toContain("esplanade_rule_4");
+    expect(details).not.toContain("esplanade_rule_5");
+    expect(details).toContain("      … +2 more esplanade rules");
+  });
+
+  // CLAUDE.md "A warning needs a duration": a rule broken for 60 days must not
+  // read like one that broke this morning.
+  it("says how long a learned rule has been throwing, and leads with the oldest", async () => {
+    const section = healthOf(
+      (
+        await send({
+          fetchFailures: [
+            {
+              source: "nlb",
+              status: 403,
+              count: 1,
+              history: { days: 1, atLeast: false, isNew: true },
+            },
+          ],
+          ruleFailures: [
+            {
+              source: "esplanade",
+              patternName: "esplanade_mdy",
+              error: "boom",
+              count: 1,
+              history: days(6),
+            },
+          ],
+        })
+      ).text,
+    );
+    const act = tier(section, "⛔ Needs action (2)")!;
+    expect(act).toContain(
+      '  - esplanade: the learned date rule "esplanade_mdy" threw an error instead of parsing ' +
+        "(boom), so those dates fell back to the other parsers, or to DeepSeek where those fail. " +
+        "6 days running.",
+    );
+    expect(act.indexOf("esplanade:")).toBeLessThan(act.indexOf("nlb:"));
+    const details = section.slice(section.indexOf("\nDetails"));
+    expect(details).toContain("  - esplanade / esplanade_mdy: boom — 6 days running");
+  });
+
+  it("gives a source's line the age of its oldest broken rule and counts the new ones", async () => {
+    const section = healthOf(
+      (
+        await send({
+          ruleFailures: [
+            { source: "esplanade", patternName: "a", error: "x", count: 1, history: days(2) },
+            { source: "esplanade", patternName: "b", error: "x", count: 1, history: days(9) },
+            {
+              source: "esplanade",
+              patternName: "c",
+              error: "x",
+              count: 1,
+              history: { days: 1, atLeast: false, isNew: true },
+            },
+          ],
+        })
+      ).text,
+    );
+    expect(tier(section, "⛔ Needs action (1)")).toContain(
+      "or to DeepSeek where those fail. 9 days running; 1 new since the last run.",
+    );
   });
 
   it("colours the tier headings in the HTML part", async () => {

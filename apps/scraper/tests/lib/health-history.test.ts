@@ -14,6 +14,7 @@ import {
   HISTORY_SCAN_DAYS,
   RECURRENCE_WINDOW_DAYS,
   loadHealthHistory,
+  ruleFailureSignal,
   saveHealthSnapshot,
   structureWarningSignal,
   trackHealthHistory,
@@ -108,6 +109,24 @@ describe("signal identity", () => {
     const f = fetchFailureSignal({ source: "luma", error: "x" });
     const w = structureWarningSignal({ source: "luma", selector: "x", detail: "x" });
     expect(f.key).not.toBe(w.key);
+  });
+
+  // #91: a learned date rule that throws is the rule to fix, whatever it threw.
+  it("keys a learned rule that threw by source and rule, and labels it like the digest", () => {
+    const s = ruleFailureSignal({ source: "esplanade", patternName: "esplanade_mdy" });
+    expect(s).toEqual({
+      key: "rule|esplanade|esplanade_mdy",
+      label: 'esplanade: learned date rule "esplanade_mdy" threw',
+      source: "esplanade",
+    });
+  });
+
+  it("keeps two rules apart when their names differ only in digits", () => {
+    // Rule names are identities, not counts: folding them would make a fix to
+    // one rule read as still broken while its sibling throws.
+    const a = ruleFailureSignal({ source: "esplanade", patternName: "esplanade_v1" });
+    const b = ruleFailureSignal({ source: "esplanade", patternName: "esplanade_v2" });
+    expect(a.key).not.toBe(b.key);
   });
 });
 
@@ -424,6 +443,38 @@ describe("trackHealthHistory", () => {
       { load: async () => ({ snapshots: [runDaysAgo(1, [esp, nlb])] }), save: async () => null },
     );
     expect(out.warningHistory.cleared).toEqual(["esplanade: HTTP 404"]);
+  });
+
+  // #91: a learned rule that throws needs a duration like every other warning.
+  it("tracks learned rules that threw: days running, saved, and cleared once fixed", async () => {
+    const broken = { source: "esplanade", patternName: "esplanade_mdy", error: "E", count: 2 };
+    const fixed = ruleFailureSignal({ source: "esplanade", patternName: "esplanade_dmy" });
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const out = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleFailures: [broken],
+        failedSources: [],
+        now: NOW,
+      },
+      {
+        load: async () => ({
+          snapshots: [
+            runDaysAgo(2, [ruleFailureSignal(broken), fixed]),
+            runDaysAgo(1, [ruleFailureSignal(broken), fixed]),
+          ],
+        }),
+        save,
+      },
+    );
+    expect(out.ruleFailures).toEqual([
+      { ...broken, history: expect.objectContaining({ days: 3, isNew: false }) },
+    ]);
+    expect(out.warningHistory.cleared).toEqual([
+      'esplanade: learned date rule "esplanade_dmy" threw',
+    ]);
+    expect(save.mock.calls[0][0].map((s) => s.key)).toEqual(["rule|esplanade|esplanade_mdy"]);
   });
 
   it("does not mutate the drained warnings", async () => {

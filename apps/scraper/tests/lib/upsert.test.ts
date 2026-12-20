@@ -295,6 +295,79 @@ describe("upsertEvents", () => {
     expect((err as Error).message).toBe("upsertEvents failed: invalid input syntax for type json");
   });
 
+  // #89 — the stored-row read feeds the no-clobber fallback. When it fails,
+  // nothing knows the stored image_url / on_sale_at / sold-out state, so the
+  // scrape's nulls and defaults would overwrite them. The batch must fail
+  // instead, loudly, and write nothing.
+  it("writes nothing and throws an UpsertEventsError when the stored-row read fails", async () => {
+    mockIn.mockResolvedValue({ data: null, error: { message: "upstream request timeout" } });
+
+    const err = await upsertEvents([
+      makeEvent({ source_id: "a", image_url: null }),
+      makeEvent({ source_id: "b", image_url: null }),
+    ]).catch((e: unknown) => e);
+
+    expect(mockUpsert.mock.calls.flatMap((c) => c[0])).toEqual([]);
+    expect(err).toBeInstanceOf(UpsertEventsError);
+    expect((err as UpsertEventsError).eventsFound).toBe(2);
+    expect((err as Error).message).toContain("upstream request timeout");
+  });
+
+  // A stand-in for PostgREST behind its proxy: the ids travel in the GET URL,
+  // which the proxy refuses past 8 KB, and a response stops at max_rows (1000)
+  // without an error. Stored rows are keyed by source_id.
+  function fakeStoredRowRead(stored: Map<string, { id: string; image_url: string }>) {
+    return async (_column: string, ids: string[]) => {
+      if (ids.join(",").length > 8_000) {
+        return { data: null, error: { message: "414 Request-URI Too Large" } };
+      }
+      const rows = ids.flatMap((id) => {
+        const row = stored.get(id);
+        return row ? [{ ...row, source_id: id }] : [];
+      });
+      return { data: rows.slice(0, 1000), error: null };
+    };
+  }
+
+  // #89 review — esplanade's 2026-12-07 backfill was 964 rows, and one read
+  // naming every id is a ~35 KB URL. That read must not fail or lose rows.
+  it("merges every stored row when the batch is larger than one read can carry", async () => {
+    const ids = Array.from({ length: 1200 }, (_, i) => `esplanade-backfill-show-slug-${i}`);
+    const stored = new Map(
+      ids.map((id, i) => [id, { id: `db-${i}`, image_url: `https://cdn.example.com/${id}.jpg` }]),
+    );
+    mockIn.mockImplementation(fakeStoredRowRead(stored));
+
+    const result = await upsertEvents(
+      ids.map((id) => makeEvent({ source: "esplanade", source_id: id, image_url: null })),
+    );
+
+    const written = mockUpsert.mock.calls.flatMap((c) => c[0] as EventInsert[]);
+    expect(result).toEqual({ created: 0, updated: 1200 });
+    expect(written).toHaveLength(1200);
+    for (const row of written) {
+      expect(row.image_url).toBe(`https://cdn.example.com/${row.source_id}.jpg`);
+    }
+  });
+
+  it("writes nothing when any one of a large batch's stored-row reads fails", async () => {
+    const ids = Array.from({ length: 300 }, (_, i) => `show-${i}`);
+    const read = fakeStoredRowRead(new Map());
+    let calls = 0;
+    mockIn.mockImplementation(async (column: string, chunk: string[]) =>
+      ++calls === 2 ? { data: null, error: { message: "connection reset" } } : read(column, chunk),
+    );
+
+    const err = await upsertEvents(ids.map((id) => makeEvent({ source_id: id }))).catch(
+      (e: unknown) => e,
+    );
+
+    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(err).toBeInstanceOf(UpsertEventsError);
+    expect((err as UpsertEventsError).eventsFound).toBe(300);
+    expect((err as Error).message).toContain("connection reset");
+  });
+
   it("calls upsert with onConflict source,source_id", async () => {
     const events = [makeEvent()];
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Track call ordering across the lifecycle so we can assert
 // "clear before scrape" and "flush after scrape" without depending on
@@ -63,12 +63,14 @@ const {
       async (input: {
         fetchFailures: object[];
         structureWarnings: object[];
+        ruleFailures?: object[];
         failedSources: string[];
       }) => {
         callOrder.push("trackHealthHistory");
         return {
           fetchFailures: input.fetchFailures.map((f) => ({ ...f, history: { days: 2 } })),
           structureWarnings: input.structureWarnings.map((w) => ({ ...w, history: { days: 3 } })),
+          ruleFailures: (input.ruleFailures ?? []).map((r) => ({ ...r, history: { days: 4 } })),
           warningHistory: { firstRun: false, cleared: ["x: HTTP 404"] },
         };
       },
@@ -123,6 +125,9 @@ vi.mock("../../src/lib/active-rules.js", () => ({
 vi.mock("../../src/lib/health-history.js", () => ({
   trackHealthHistory: trackHistoryMock,
 }));
+// rule-engine and rule-validator import the service-role client, which throws
+// at import without its env. The rule tests below never reach the DB.
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: { from: vi.fn() } }));
 
 // Source modules — the orchestrator imports each `scrapeXxx` function for
 // the runScraper(name, fn) call. We don't actually run them (runScraper
@@ -153,6 +158,9 @@ import {
   recordStructureWarning,
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
+import { tryRules } from "../../src/lib/rule-engine.js";
+import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
+import type { DateFormatRule } from "@sg-today/types";
 
 /**
  * ES2022-compatible `findLastIndex`. The scraper's tsconfig targets ES2022
@@ -538,5 +546,93 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
     ];
     expect(digest.date.activeRuleCount).toBe(42);
     expect(digest.date.activeSourceCount).toBe(7);
+  });
+});
+
+// #91: rule-engine counted every learned date rule that threw, but nothing
+// read the count, so the digest never said so. That is how all 244 rules
+// failing went unseen for months before 2026-08-10, every scrape paying
+// DeepSeek for formats the rules were meant to parse.
+describe("learned date rules that threw reach the digest", () => {
+  const brokenRule = {
+    id: "r1",
+    source: "esplanade",
+    pattern_name: "broken_rule",
+    regex_pattern: "\\d{1,2}/\\d{1,2}/\\d{4}",
+    extract_logic: "return { unclosed:",
+    example_input: null,
+    example_output: null,
+    priority: 5,
+    is_active: true,
+    auto_generated: true,
+    created_at: "2026-05-02T00:00:00Z",
+  } as DateFormatRule;
+
+  type Digest = {
+    health: {
+      ruleFailures?: Array<{ source: string; patternName: string; count: number; error: string }>;
+    };
+  };
+
+  let warnSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    warnSpy.mockRestore();
+  });
+
+  it("names the source and the rule, and counts every throw", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      // What extractDateTime does mid-scrape, once per event text.
+      tryRules([brokenRule], "6/27/2026");
+      tryRules([brokenRule], "7/28/2026");
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleFailures).toEqual([
+      {
+        source: "esplanade",
+        patternName: "broken_rule",
+        count: 2,
+        error: expect.any(String),
+        // Through health-history, like fetch failures, so the line says how long.
+        history: { days: 4 },
+      },
+    ]);
+  });
+
+  it("reports each run's throws once, not again in the next run", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      tryRules([brokenRule], "6/27/2026");
+    });
+    await runScrapers();
+    await runScrapers();
+
+    const [second] = sendDigestMock.mock.calls[1] as [Digest];
+    expect(second.health.ruleFailures).toEqual([]);
+  });
+
+  // A rule DeepSeek proposes runs through tryRules too, inside the validator.
+  // Its throw rejects it (reported as a failed-validation learn outcome) and it
+  // is never saved, so it is not a rule anyone can deactivate in /admin/rules.
+  it("leaves out a proposed rule the validator rejected for throwing", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      tryRules([brokenRule], "6/27/2026");
+      const saved = await validateRuleBeforePersist("esplanade", {
+        pattern_name: "proposed_rule",
+        regex_pattern: "\\d{1,2}/\\d{1,2}/\\d{4}",
+        extract_function: "throw new Error('boom');",
+        examples: ["6/27/2026"],
+      });
+      expect(saved).toBe(false);
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleFailures?.map((f) => f.patternName)).toEqual(["broken_rule"]);
   });
 });

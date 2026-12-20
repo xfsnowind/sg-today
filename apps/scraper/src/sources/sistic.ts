@@ -325,11 +325,11 @@ export function hasCalendarDate(text: string): boolean {
  * Fetch one SISTIC detail payload (#60).
  *
  * Extracted so both `fetchDetailTime` (schedule) and
- * `generateSisticOccurrences` (event_date_notes) share ONE code path — they
- * each hit DETAIL_API_URL separately today, so the same alias could cost two
- * calls against MAX_DETAIL_FETCHES. Also the only path that keeps the RAW
- * payload, which `on_sale_date` / `soldout_status` need: `fetchDetailTime`
- * discards it and returns a `ScheduleResult`.
+ * `generateSisticOccurrences` (event_date_notes) share ONE code path; the
+ * occurrence pass only calls it for an event the schedule pass did not fetch
+ * (#93). Also the only path that keeps the RAW payload, which `on_sale_date` /
+ * `soldout_status` need: `fetchDetailTime` discards it and returns a
+ * `ScheduleResult`.
  *
  * Returns null on a non-OK status. Network errors propagate — every existing
  * caller already wraps its call in try/catch and has done so since before
@@ -852,13 +852,17 @@ export async function enrichWithDetailTimes(
 }
 
 /**
- * For each recurring SISTIC event, fetch the detail API and generate occurrences
- * from `event_date_notes`. Sets `is_recurring`, `recurrence_pattern`, and
+ * For each recurring SISTIC event, generate occurrences from the detail
+ * payload's `event_date_notes`. Sets `is_recurring`, `recurrence_pattern`, and
  * `_pendingOccurrences` on matching inserts.
+ *
+ * @param details payloads already fetched this run, keyed by source_id. An
+ *   event without one is fetched here.
  */
 export async function generateSisticOccurrences(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
+  details?: ReadonlyMap<string, SisticDetailResponse>,
 ): Promise<void> {
   for (const [alias, idx] of aliasMap) {
     const ev = inserts[idx];
@@ -875,10 +879,9 @@ export async function generateSisticOccurrences(
       continue;
     }
 
-    // Fetch the detail API to get event_date_notes
     let notes: string | null = null;
     try {
-      const detail = await fetchDetail(alias);
+      const detail = details?.get(alias) ?? (await fetchDetail(alias));
       notes = detail?.event_date_notes ?? null;
     } catch {
       // Network failure — leave event as non-recurring; DeepSeek post-scrape
@@ -1215,7 +1218,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   // Generate occurrences for recurring events
-  await generateSisticOccurrences(inserts, aliasMap);
+  await generateSisticOccurrences(inserts, aliasMap, detailMap);
 
   // Filter out expired events (end_time in the past)
   const nowMs = Date.now();

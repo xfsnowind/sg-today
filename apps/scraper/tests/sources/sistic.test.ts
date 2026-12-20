@@ -2649,6 +2649,92 @@ describe("generateSisticOccurrences", () => {
     expect(pending[0].date).toBe("2026-04-05");
     expect(pending[1].date).toBe("2026-04-26");
   });
+
+  // #93: an event the time-enrichment pass did not fetch (over budget, a failed
+  // request, a start time that needed no enrichment) still needs its notes.
+  it("reads the payloads it is given and fetches only the events without one", async () => {
+    const saturdays = {
+      start_time: "2026-04-04T00:00:00.000Z",
+      end_time: "2026-04-25T00:00:00.000Z",
+      raw_date_text: "Sat, 4 Apr - Sat, 25 Apr 2026",
+    };
+    const inserts: EventInsert[] = [
+      makeInsert({ ...saturdays, source_id: "already-fetched" }),
+      makeInsert({ ...saturdays, source_id: "not-fetched" }),
+    ];
+    const aliasMap = new Map<string, number>([
+      ["already-fetched", 0],
+      ["not-fetched", 1],
+    ]);
+    const notes = "<p>Every Saturday, 2PM - 3PM</p>";
+    const details = new Map([["already-fetched", { event_date_notes: notes }]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      if (String(url).includes("code=not-fetched")) {
+        return { ok: true, json: async () => makeDetailResponse({ eventDateNotes: notes }) };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await generateSisticOccurrences(inserts, aliasMap, details);
+
+    expect(mockFetch.mock.calls.map(([url]) => String(url))).toEqual([
+      expect.stringContaining("code=not-fetched"),
+    ]);
+    expect(inserts.map((ev) => ev.is_recurring)).toEqual([true, true]);
+  });
+});
+
+// #93: the occurrence pass re-requested every recurring event's detail payload
+// that the time-enrichment pass had already fetched, one request at a time.
+describe("scrapeSistic — one detail request per event", () => {
+  it("requests a recurring event's detail once and still builds its occurrences", async () => {
+    const listing = {
+      ...sampleEvents[0],
+      title: "Weekend Musical",
+      alias: "weekend-musical",
+      start_date: "Sat, 4 Apr 2026",
+      end_date: "Sat, 25 Apr 2026",
+      event_date: "Sat, 4 Apr - Sat, 25 Apr 2026",
+    };
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        return {
+          ok: true,
+          json: async () => makeListResponse(urlStr.includes("first=0") ? [listing] : [], 1),
+        };
+      }
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: listing.event_date,
+              eventDateNotes: "<p>Every Saturday, 2PM - 3PM</p>",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+
+    const detailRequests = mockFetch.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("/api/event-detail"));
+    expect(detailRequests).toEqual([expect.stringContaining("code=weekend-musical")]);
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const ev = inserted.find((e: Record<string, unknown>) => e.source_id === "weekend-musical");
+    expect(ev.is_recurring).toBe(true);
+    expect(ev._pendingOccurrences.map((o: { date: string }) => o.date)).toEqual([
+      "2026-04-04",
+      "2026-04-11",
+      "2026-04-18",
+      "2026-04-25",
+    ]);
+  });
 });
 
 describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
