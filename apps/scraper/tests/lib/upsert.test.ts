@@ -1436,19 +1436,20 @@ describe("upsertEvents", () => {
       // The mocked `from()` reinstalls mockUpsert's implementation on every
       // call, so the request is applied when its `.select()` is chained, which
       // happens synchronously right after `.upsert(rows)`.
-      mockUpsertSelect.mockImplementation(() => {
-        const rows = mockUpsert.mock.calls.at(-1)![0] as Row[];
-        const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
-        const written = rows.map((r) => {
-          const id = String(r.source_id);
-          const next: Row = { ...(table.get(id) ?? { id: `db-${id}` }) };
-          for (const c of columns) next[c] = c in r ? r[c] : null;
-          table.set(id, next);
-          return next;
-        });
-        return Promise.resolve({ data: written, error: null });
-      });
+      mockUpsertSelect.mockImplementation(() => applyRequest());
     });
+    const applyRequest = () => {
+      const rows = mockUpsert.mock.calls.at(-1)![0] as Row[];
+      const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+      const written = rows.map((r) => {
+        const id = String(r.source_id);
+        const next: Row = { ...(table.get(id) ?? { id: `db-${id}` }) };
+        for (const c of columns) next[c] = c in r ? r[c] : null;
+        table.set(id, next);
+        return next;
+      });
+      return Promise.resolve({ data: written, error: null });
+    };
 
     it("keeps an admin's review_status when a batch-mate's date was backstopped", async () => {
       store({
@@ -1506,6 +1507,94 @@ describe("upsertEvents", () => {
 
       expect(table.get("cleared")?.review_status).toBeNull();
       expect(table.get("flagged")?.review_status).toBe("needs_review");
+    });
+
+    // A row judged free this run carries no price keys (nparks: the card says
+    // Free, or the detail page confirms it). Grouped by key set, nothing wrote
+    // over the fee an earlier run stored, and the event card renders `$12`
+    // whenever price_min > 0, whatever is_free says.
+    it.each([
+      ["alone", []],
+      ["beside a priced row", [makeEvent({ source_id: "priced", price_min: 20, price_max: 20 })]],
+    ])("clears a stored fee on a row sent as free (%s)", async (_label, batchMates) => {
+      store({ ...makeEvent({ source_id: "now-free" }), price_min: 12, price_max: 12 });
+
+      await upsertEvents([makeEvent({ source_id: "now-free", is_free: true }), ...batchMates]);
+
+      expect(table.get("now-free")).toMatchObject({
+        is_free: true,
+        price_min: null,
+        price_max: null,
+      });
+    });
+
+    describe("when one key set's request fails", () => {
+      const failOn = (sourceId: string) =>
+        mockUpsertSelect.mockImplementation(() => {
+          const rows = mockUpsert.mock.calls.at(-1)![0] as Row[];
+          if (rows.some((r) => r.source_id === sourceId)) {
+            return Promise.resolve({
+              data: null,
+              error: { message: "invalid input syntax for type json" },
+            });
+          }
+          return applyRequest();
+        });
+
+      // The failing group goes out first, so the other one is written only if
+      // every group is still sent after a failure.
+      const batch = () => [
+        makeEvent({ source_id: "bad", review_status: "auto_resolved" }),
+        makeEvent({
+          source: "meetup",
+          source_id: "kept",
+          title: "Random Mystery Gathering",
+          description: null,
+        }),
+      ];
+
+      it("writes the other groups and throws an error that counts them", async () => {
+        failOn("bad");
+
+        const err = await upsertEvents(batch()).catch((e: unknown) => e);
+
+        expect(err).toBeInstanceOf(UpsertEventsError);
+        expect((err as UpsertEventsError).eventsFound).toBe(2);
+        expect((err as UpsertEventsError).written).toEqual({ created: 1, updated: 0 });
+        expect((err as Error).message).toBe(
+          "upsertEvents failed: invalid input syntax for type json (1 of 2 rows written)",
+        );
+        expect(table.has("kept")).toBe(true);
+        expect(table.has("bad")).toBe(false);
+      });
+
+      it("runs the post-write steps for the rows that were written", async () => {
+        failOn("bad");
+        const afterWrite = vi.fn().mockResolvedValue(undefined);
+        const events = batch();
+
+        await upsertEvents(events, { afterWrite }).catch(() => {});
+
+        expect(afterWrite).toHaveBeenCalledWith([events[1]]);
+        expect(mockEnqueueSuspicious).toHaveBeenCalledWith(
+          expect.objectContaining({ source_id: "kept" }),
+        );
+        expect(mockEnqueueSuspicious).not.toHaveBeenCalledWith(
+          expect.objectContaining({ source_id: "bad" }),
+        );
+      });
+    });
+
+    it("hands every event to afterWrite when all groups are written", async () => {
+      const afterWrite = vi.fn().mockResolvedValue(undefined);
+      const events = [
+        makeEvent({ source_id: "a" }),
+        makeEvent({ source_id: "b", review_status: "auto_resolved" }),
+      ];
+
+      await upsertEvents(events, { afterWrite });
+
+      expect(afterWrite).toHaveBeenCalledWith(events);
     });
   });
 });
