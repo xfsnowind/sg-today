@@ -22,6 +22,7 @@ export interface AlertPost {
   publishAt: number;
   state: string;
   attempts: number;
+  publishingSince?: number;
   error?: string;
 }
 
@@ -97,24 +98,39 @@ export function renderFailureAlert(post: AlertPost, now: number): Alert {
 }
 
 /**
- * Posts past their slot by more than `minOverdueMs` that are neither published
- * nor failed: the shape of the 2026-08-31 incident, where nothing was `failed`
- * yet but nothing was progressing either.
+ * How long a post may sit overdue before it counts as stuck. A healthy publish
+ * holds `publishing` for about a minute (the container poll), so this is noise
+ * suppression, not a deadline.
+ */
+export const STUCK_GRACE_MS = 30 * 60_000;
+
+/**
+ * A `publishing` post whose publish began more than `graceMs` ago. alarm()
+ * writes `publishing` before calling the Graph API, so a run that dies before
+ * its final save leaves the post there for good (#106).
  *
- * `publishing` counts too. alarm() writes it before calling the Graph API, so a
- * run that dies before its final save leaves the post there for good (#106).
- *
- * `minOverdueMs` exists because a post is briefly overdue during normal
- * publishing: the alarm fires at the slot and the container poll takes up to a
- * minute. Alerting on that would be noise.
+ * Measured from `publishingSince`, not the slot: an alarm that fires hours
+ * late is still healthy for its first minute of publishing. A post stored
+ * before that field existed falls back to its slot.
+ */
+export function publishingTooLong(p: AlertPost, now: number, graceMs = STUCK_GRACE_MS): boolean {
+  return p.state === "publishing" && now - (p.publishingSince ?? p.publishAt) > graceMs;
+}
+
+/**
+ * Posts that are neither published nor failed and are not advancing: pending
+ * past their slot by more than `minOverdueMs` (the shape of the 2026-08-31
+ * incident), or publishing for longer than that.
  */
 export function stuckPosts<T extends AlertPost>(
   posts: T[],
   now: number,
-  minOverdueMs = 30 * 60_000,
+  minOverdueMs = STUCK_GRACE_MS,
 ): T[] {
   return posts.filter(
-    (p) => (p.state === "pending" || p.state === "publishing") && now - p.publishAt > minOverdueMs,
+    (p) =>
+      (p.state === "pending" && now - p.publishAt > minOverdueMs) ||
+      publishingTooLong(p, now, minOverdueMs),
   );
 }
 

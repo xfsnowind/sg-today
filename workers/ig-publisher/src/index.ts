@@ -36,7 +36,13 @@ import {
 } from "./graph.js";
 import { captionForInstagram } from "./caption.js";
 import { pickToken, needsRefresh, daysUntilExpiry, type StoredToken } from "./token-store.js";
-import { renderFailureAlert, renderStuckAlert, sendAlert, stuckPosts } from "./alert.js";
+import {
+  publishingTooLong,
+  renderFailureAlert,
+  renderStuckAlert,
+  sendAlert,
+  stuckPosts,
+} from "./alert.js";
 import {
   nextDue,
   nextAlarmAt,
@@ -234,9 +240,10 @@ export class IgScheduler {
     if (url.pathname === "/run-due" && req.method === "POST") {
       const posts = await this.load();
       const now = Date.now();
-      // `publishing` too: alarm() resolves one left by a dead run (#106).
+      // A long-running `publishing` post too: alarm() resolves one left by a
+      // dead run (#106). A publish in flight is left alone.
       const overdue = posts.filter(
-        (p) => (p.state === "pending" || p.state === "publishing") && p.publishAt <= now,
+        (p) => (p.state === "pending" && p.publishAt <= now) || publishingTooLong(p, now),
       );
       if (overdue.length === 0) {
         return Response.json({ ok: true, armed: false, detail: "nothing overdue and pending" });
@@ -270,9 +277,12 @@ export class IgScheduler {
         p.error = "interrupted mid-publish: it may already be live, check Instagram";
         console.error(`[ig-publisher] ${p.id} ${p.error}`);
       }
+      // Email before saving: a run that dies at the save leaves the posts in
+      // `publishing`, so the retried alarm reports them again. The other order
+      // would store `failed` with no email, and nothing re-reads `failed`.
+      for (const p of interrupted) await sendAlert(renderFailureAlert(p, now), this.env);
       // save() re-arms for any pending post, so the queue behind it still runs.
       await this.save(posts);
-      for (const p of interrupted) await sendAlert(renderFailureAlert(p, now), this.env);
       return;
     }
 
@@ -305,6 +315,7 @@ export class IgScheduler {
     }
 
     due.state = "publishing";
+    due.publishingSince = now;
     due.attempts += 1;
     await this.state.storage.put(KEY, posts);
 

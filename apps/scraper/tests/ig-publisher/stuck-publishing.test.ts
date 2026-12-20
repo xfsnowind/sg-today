@@ -31,12 +31,16 @@ const post = (over: Partial<ScheduledPost> = {}): ScheduledPost => ({
 });
 
 /** Storage that copies on read and write, like the real one. */
-function fakeState(posts: ScheduledPost[]) {
+function fakeState(posts: ScheduledPost[], opts: { failPut?: boolean } = {}) {
   const data = new Map<string, unknown>([["posts", structuredClone(posts)]]);
   let alarm: number | null = null;
   const storage = {
     get: async (k: string) => structuredClone(data.get(k)),
-    put: async (k: string, v: unknown) => void data.set(k, structuredClone(v)),
+    put: async (k: string, v: unknown) => {
+      // The run dies at its save: a deploy, a reset, a storage error.
+      if (opts.failPut) throw new Error("storage reset");
+      data.set(k, structuredClone(v));
+    },
     setAlarm: async (at: number) => void (alarm = at),
   };
   return {
@@ -76,15 +80,39 @@ afterEach(() => {
 });
 
 describe("renderStuckAlert", () => {
-  it("reports a post still publishing two hours after its slot", () => {
-    const a = renderStuckAlert([post()], NOW);
+  it("reports a post that started publishing 40 minutes ago", () => {
+    const a = renderStuckAlert([post({ publishingSince: NOW - 40 * 60_000 })], NOW);
     expect(a).not.toBeNull();
     expect(a!.body).toContain("2026-08-31/week-preview");
     expect(a!.body).toContain("publishing");
   });
 
-  it("stays silent while a publish is in flight", () => {
+  it("measures a post stored before publishingSince existed from its slot", () => {
+    expect(renderStuckAlert([post()], NOW)).not.toBeNull();
     expect(renderStuckAlert([post()], SLOT + 60_000)).toBeNull();
+  });
+
+  it("stays silent while a late alarm's publish is in flight", () => {
+    // The alarm fired two hours after the slot and began publishing a minute ago.
+    expect(renderStuckAlert([post({ publishingSince: NOW - 60_000 })], NOW)).toBeNull();
+  });
+});
+
+describe("alarm() publishing a post", () => {
+  it("records when publishing began, so a sweep mid-publish does not call it stuck", async () => {
+    const s = fakeState([post({ state: "pending", attempts: 0 })]);
+    let midPublish: ScheduledPost[] = [];
+    fetchMock.mockImplementation(async (url: unknown) => {
+      // The first Graph call: snapshot what a concurrent reader sees, then fail.
+      midPublish = structuredClone(s.posts());
+      throw new Error(`graph down ${String(url)}`);
+    });
+    await expect(new IgScheduler(s.state, env).alarm()).rejects.toThrow(/graph down/);
+
+    expect(midPublish[0].state).toBe("publishing");
+    expect(midPublish[0].publishingSince).toBe(NOW);
+    // The hourly sweep lands during the container poll, two hours after the slot.
+    expect(renderStuckAlert(midPublish, NOW + 60_000)).toBeNull();
   });
 });
 
@@ -102,6 +130,16 @@ describe("alarm() after a run died mid-publish", () => {
     expect(fetched()).toEqual(["https://api.resend.com/emails"]);
     const mail = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(mail.subject).toContain("FAILED");
+  });
+
+  it("emails before it saves, so a run that dies at the save still reports it", async () => {
+    const s = fakeState([post()], { failPut: true });
+    await expect(new IgScheduler(s.state, env).alarm()).rejects.toThrow(/storage reset/);
+
+    // Storage still says `publishing`, so the retried alarm reports it again:
+    // at least once, never zero times.
+    expect(s.posts()[0].state).toBe("publishing");
+    expect(fetched()).toEqual(["https://api.resend.com/emails"]);
   });
 
   it("re-arms for a pending post queued behind it", async () => {
@@ -126,12 +164,29 @@ describe("the stuck sweep and /run-due", () => {
     expect(fetched()).toEqual(["https://api.resend.com/emails"]);
   });
 
+  it("/sweep-stuck leaves a publish that began a minute ago alone", async () => {
+    const s = fakeState([post({ publishingSince: NOW - 60_000 })]);
+    const out = (await (await call(s, "/sweep-stuck")).json()) as { armed: boolean };
+
+    expect(out.armed).toBe(false);
+    expect(s.alarm()).toBeNull();
+    expect(fetched()).toEqual([]);
+  });
+
   it("/run-due re-arms the alarm for it", async () => {
-    const s = fakeState([post()]);
+    const s = fakeState([post({ publishingSince: NOW - 40 * 60_000 })]);
     const out = (await (await call(s, "/run-due")).json()) as { armed: boolean; ids: string[] };
 
     expect(out.armed).toBe(true);
     expect(out.ids).toEqual(["2026-08-31/week-preview"]);
     expect(s.alarm()).toBe(NOW);
+  });
+
+  it("/run-due leaves a publish that began a minute ago alone", async () => {
+    const s = fakeState([post({ publishingSince: NOW - 60_000 })]);
+    const out = (await (await call(s, "/run-due")).json()) as { armed: boolean };
+
+    expect(out.armed).toBe(false);
+    expect(s.alarm()).toBeNull();
   });
 });

@@ -124,7 +124,9 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
   starts was left by a run that died before its final save (a deploy, a reset,
   a storage error). It is marked `failed` with an alert, not retried, because
   that run may already have published it. The hourly stuck sweep and `/run-due`
-  pick up an overdue `publishing` post as well as a `pending` one.
+  pick up a post that has been `publishing` for over 30 minutes, counted from
+  `publishingSince` (the slot, for posts stored without it), as well as an
+  overdue `pending` one.
 
 ## Tests
 
