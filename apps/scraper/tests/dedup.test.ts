@@ -34,7 +34,8 @@ const READ_TIMEOUT = { message: "canceling statement due to statement timeout" }
 /**
  * `maxRows` clamps every page the way PostgREST's `db-max-rows` does, so a
  * small table still takes several reads. `failRead` makes that read (1-based)
- * return an error. `clock` plays the `events_updated_at` trigger: every row an
+ * return an error, and `failWrite` makes that status write (1-based) return
+ * one without applying it. `clock` plays the `events_updated_at` trigger: every row an
  * update touches gets `updated_at = clock()`. `afterRead` runs after each page
  * is served, to change a row behind dedup's back.
  */
@@ -43,11 +44,13 @@ function eventsTable(
   opts: {
     maxRows?: number;
     failRead?: number;
+    failWrite?: number;
     clock?: () => string;
     afterRead?: () => void;
   } = {},
 ) {
   let reads = 0;
+  let writeCalls = 0;
   const writes: { status: string; ids: string[] }[] = [];
   const from = () => ({
     select: () => {
@@ -77,7 +80,9 @@ function eventsTable(
       // Filters chain like the real builder; the write applies once the
       // chain is complete (a microtask later) and resolves on `await`.
       const filters: ((r: Row) => boolean)[] = [];
+      const call = ++writeCalls;
       const done = Promise.resolve().then(() => {
+        if (call === opts.failWrite) return { error: READ_TIMEOUT };
         const hits = rows.filter((r) => filters.every((f) => f(r)));
         for (const r of hits) {
           r.status = patch.status;
@@ -1057,7 +1062,7 @@ describe("dedup", () => {
     await dedup(); // Should not throw
   });
 
-  it("logs error but does not throw when supabase update returns error", async () => {
+  it("rejects when supabase update returns error", async () => {
     const updateMock = vi.fn(recordWrites([], { message: "Update failed" }));
 
     mockFrom.mockImplementation((table: string) => {
@@ -1092,11 +1097,8 @@ describe("dedup", () => {
       return {};
     });
 
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    await dedup(); // Should not throw
+    await expect(dedup()).rejects.toThrow(/Update failed/);
     expect(updateMock).toHaveBeenCalled();
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("Update failed"));
-    consoleSpy.mockRestore();
   });
 
   it("batches updates in chunks of 100", async () => {
@@ -1155,6 +1157,70 @@ describe("dedup", () => {
       eventsTable([keeper(), hidden()], { maxRows: 1, failRead: 2 });
 
       await expect(dedup()).rejects.toThrow(/statement timeout/);
+    });
+
+    it("rejects when a status write fails, so the daily run records dedupFailed", async () => {
+      // A newly found pair: both rows active, so dedup has to write the hide.
+      // The failed write used to be logged and the run reported success,
+      // leaving the pair on the site twice with a green job (#129).
+      eventsTable([keeper(), { ...hidden(), status: "active" }], { failWrite: 1 });
+
+      await expect(dedup()).rejects.toThrow(/statement timeout/);
+    });
+
+    it("stops before reviving when a hide fails, so the pair still shows once", async () => {
+      // The keeper changes (luma > eventbrite): hide eb, then show lu. Showing
+      // lu after eb's hide failed would put the pair on the site twice.
+      const table = eventsTable(
+        [
+          makeEvent({ id: "eb", title: "AI Builders Meetup", source: "eventbrite" }),
+          makeEvent({ id: "lu", title: "AI Builders Meetup", source: "luma", status: "duplicate" }),
+        ],
+        { failWrite: 1 },
+      );
+
+      await dedup().catch(() => {});
+
+      expect(table.statuses()).toEqual({ eb: "active", lu: "duplicate" });
+    });
+
+    it("still writes the later hide batches when a middle one fails, and skips the revives", async () => {
+      // 250 newly found pairs plus a keeper change (eb hidden, lu revived),
+      // dated a day later so eb is the last hide: 251 hides in batches of
+      // 100, 100, 51. One timeout on batch 2 must not leave batch 3's pairs
+      // on the site twice until tomorrow.
+      const rows = [];
+      for (let i = 0; i < 250; i++) {
+        rows.push(
+          makeEvent({ id: `s-${i}`, title: `Event ${i}`, source: "sistic" }),
+          makeEvent({ id: `e-${i}`, title: `Event ${i}`, source: "eventbrite" }),
+        );
+      }
+      const nextDay = "2026-04-21T10:00:00.000Z";
+      rows.push(
+        makeEvent({
+          id: "eb",
+          title: "AI Builders Meetup",
+          source: "eventbrite",
+          start_time: nextDay,
+        }),
+        makeEvent({
+          id: "lu",
+          title: "AI Builders Meetup",
+          source: "luma",
+          start_time: nextDay,
+          status: "duplicate",
+        }),
+      );
+      const table = eventsTable(rows, { failWrite: 2 });
+
+      await expect(dedup()).rejects.toThrow(/statement timeout/);
+
+      expect(table.writes.map((w) => [w.status, w.ids.length])).toEqual([
+        ["duplicate", 100],
+        ["duplicate", 51],
+      ]);
+      expect(table.statuses()).toMatchObject({ eb: "duplicate", lu: "duplicate" });
     });
 
     it("writes nothing when the table is already deduplicated", async () => {
