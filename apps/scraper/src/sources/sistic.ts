@@ -32,6 +32,7 @@ import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { loadUnendedRowIds } from "../lib/ended-rows.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -94,6 +95,18 @@ export function isWithinStructuredRun(
   const end = endDate ? parseSisticDate(endDate)?.slice(0, 10) : null;
   if (!start || !end) return true;
   return date >= start && date <= end;
+}
+
+/**
+ * True when the listing's structured `end_date` puts the run's last day today
+ * or earlier (SGT). It is read apart from the parsed end_time, so it can
+ * confirm that an entry whose end_time passed is really over. Missing or
+ * unparseable reads as not over.
+ */
+export function structuredRunHasEnded(endDate: string | null | undefined, nowMs: number): boolean {
+  const end = endDate ? parseSisticDate(endDate)?.slice(0, 10) : null;
+  if (!end) return false;
+  return end <= sgtDate(new Date(nowMs).toISOString());
 }
 
 /**
@@ -1264,8 +1277,40 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     if (!e.end_time) return true; // no end → keep
     return new Date(e.end_time).getTime() > nowMs;
   });
-  const expired = inserts.length - validInserts.length;
-  if (expired > 0) console.log(`[sistic] Filtered out ${expired} expired events`);
+  // An expired entry never becomes a new row (f91f0718), but one whose stored
+  // row the site still lists as upcoming or ongoing is written, so that row's
+  // end_time moves into the past with it (#127). Only when the listing's own
+  // end_date agrees: a past end_time we parsed wrong would otherwise take a
+  // show still on sale off the site for good. A disagreement keeps the row and
+  // goes to the digest.
+  const validInsertsSet = new Set(validInserts);
+  const expired = inserts.filter((e) => !validInsertsSet.has(e));
+  const stillListed = await loadUnendedRowIds(
+    "sistic",
+    expired.map((e) => e.source_id),
+  );
+  const corrections: ScraperEvent[] = [];
+  for (const e of expired) {
+    if (!stillListed.has(e.source_id)) continue;
+    const endDate = boundsMap.get(e.source_id)?.endDate;
+    if (structuredRunHasEnded(endDate, nowMs)) {
+      corrections.push(e);
+      continue;
+    }
+    recordStructureWarning({
+      source: "sistic",
+      selector: "ended entry end_date check",
+      detail:
+        `${e.source_id}: parsed end_time ${e.end_time} has passed but the listing's ` +
+        `end_date "${endDate ?? ""}" has not — stored row left as it was; check the date parse`,
+      url: e.source_url ?? undefined,
+    });
+  }
+  if (expired.length > 0) {
+    console.log(
+      `[sistic] Filtered out ${expired.length} expired events (${corrections.length} written to correct a stored row the site still lists)`,
+    );
+  }
 
   // Fix C — applyDateAutoFix runs AFTER the expired filter so DeepSeek
   // is not invoked on events that get dropped as expired. PR 6c follow-up:
@@ -1276,7 +1321,6 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // stay as-is.
   // Bounded parallelism: each event's DeepSeek call is independent, and a
   // `for await` here let one 5-minute timeout stall every remaining event.
-  const validInsertsSet = new Set(validInserts);
   const autoFixTargets = [...needsAutoFix].filter((event) => validInsertsSet.has(event));
   await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
     applyDateAutoFix(event, "sistic"),
@@ -1284,7 +1328,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  const { created, updated } = await upsertEvents(validInserts, {
+  const { created, updated } = await upsertEvents([...validInserts, ...corrections], {
     afterWrite: (written) => persistPendingOccurrences("sistic", written),
   });
 

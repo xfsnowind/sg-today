@@ -42,6 +42,16 @@ vi.mock("../../src/lib/supabase.js", () => {
       return builder;
     };
   }
+  // loadUnendedRowIds' query: `.in(...).or(...)` is awaited without `.range()`.
+  builder.in = (...args: unknown[]) => {
+    calls.push({ op: "in", args });
+    return {
+      or: (...orArgs: unknown[]) => {
+        calls.push({ op: "or", args: orArgs });
+        return Promise.resolve({ data: dbError ? null : (pages.shift() ?? []), error: dbError });
+      },
+    };
+  };
   return {
     supabase: {
       from: (table: string) => {
@@ -55,10 +65,15 @@ vi.mock("../../src/lib/supabase.js", () => {
 
 import {
   loadEndedRowIds,
+  loadUnendedRowIds,
   hasEndedPastGrace,
   ENDED_GRACE_DAYS,
   RECHECK_DAYS,
 } from "../../src/lib/ended-rows.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 
 const NOW = new Date("2026-12-06T03:00:00.000Z");
 const DAY = 86_400_000;
@@ -71,6 +86,7 @@ beforeEach(() => {
   total = 0;
   dbError = null;
   fromThrows = false;
+  resetStructureWarnings();
 });
 
 afterEach(() => {
@@ -199,5 +215,75 @@ describe("hasEndedPastGrace", () => {
     expect(
       hasEndedPastGrace({ start_time: iso(-40), end_time: end }, NOW.getTime() - 5 * DAY),
     ).toBe(false);
+  });
+});
+
+/**
+ * #127 — SISTIC drops a listing entry once its end_time passes, so an entry
+ * whose run moved into the past (a shortened run, or a parse fix that pulls a
+ * wrong future end back) never reached its stored row, which kept its old
+ * future end_time and stayed on the site as ongoing. The scraper asks which of
+ * its ended entries still have a row the site shows, and writes only those.
+ */
+describe("loadUnendedRowIds", () => {
+  it("returns the ids whose stored row the query selects", async () => {
+    pages = [[{ source_id: "shortened-run" }]];
+    const ids = await loadUnendedRowIds("sistic", ["shortened-run", "long-gone"]);
+    expect([...ids]).toEqual(["shortened-run"]);
+  });
+
+  it("filters in the QUERY: this source, these ids, a row the site still lists", async () => {
+    pages = [[]];
+    await loadUnendedRowIds("sistic", ["a", "b"]);
+
+    const now = NOW.toISOString();
+    expect(calls.find((c) => c.op === "from")?.args).toEqual(["events"]);
+    expect(calls).toContainEqual({ op: "eq", args: ["source", "sistic"] });
+    expect(calls).toContainEqual({ op: "in", args: ["source_id", ["a", "b"]] });
+    // getEvents' window: end_time not passed, or no end_time and not started.
+    expect(calls).toContainEqual({
+      op: "or",
+      args: [`end_time.gte.${now},and(end_time.is.null,start_time.gte.${now})`],
+    });
+  });
+
+  it("reads the ids in chunks, so the GET URL stays short", async () => {
+    const ids = Array.from({ length: 120 }, (_, i) => `id-${i}`);
+    pages = [[{ source_id: "id-0" }], [{ source_id: "id-60" }], [{ source_id: "id-110" }]];
+    const live = await loadUnendedRowIds("sistic", ids);
+    expect([...live].sort()).toEqual(["id-0", "id-110", "id-60"]);
+    const chunks = calls.filter((c) => c.op === "in").map((c) => (c.args[1] as string[]).length);
+    expect(chunks).toEqual([50, 50, 20]);
+  });
+
+  it("no ids, no query", async () => {
+    const ids = await loadUnendedRowIds("sistic", []);
+    expect(ids.size).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  // A failed read leaves the scraper where it was before #127: ended entries
+  // are not written this run. Nothing else would notice, so the digest has to
+  // carry it (CLAUDE.md "never silent", rule 2): a console line reaches nobody.
+  it("a DB error returns an empty set and puts the failure in the digest", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    dbError = { message: "connection reset" };
+    const ids = await loadUnendedRowIds("sistic", ["a", "b"]);
+    expect(ids.size).toBe(0);
+    const [warning, ...rest] = drainStructureWarnings();
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({ source: "sistic" });
+    expect(warning.detail).toContain("2 ended entries");
+    expect(warning.sample).toContain("connection reset");
+  });
+
+  it("a thrown client error returns an empty set and puts the failure in the digest", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fromThrows = true;
+    const ids = await loadUnendedRowIds("sistic", ["a"]);
+    expect(ids.size).toBe(0);
+    const warnings = drainStructureWarnings();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].sample).toContain("supabase.from is not a function");
   });
 });
