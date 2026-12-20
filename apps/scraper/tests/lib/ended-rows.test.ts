@@ -70,6 +70,10 @@ import {
   ENDED_GRACE_DAYS,
   RECHECK_DAYS,
 } from "../../src/lib/ended-rows.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 
 const NOW = new Date("2026-12-06T03:00:00.000Z");
 const DAY = 86_400_000;
@@ -82,6 +86,7 @@ beforeEach(() => {
   total = 0;
   dbError = null;
   fromThrows = false;
+  resetStructureWarnings();
 });
 
 afterEach(() => {
@@ -258,20 +263,27 @@ describe("loadUnendedRowIds", () => {
   });
 
   // A failed read leaves the scraper where it was before #127: ended entries
-  // are not written this run. Logged, never swallowed.
-  it("a DB error returns an empty set and logs it", async () => {
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  // are not written this run. Nothing else would notice, so the digest has to
+  // carry it (CLAUDE.md "never silent", rule 2): a console line reaches nobody.
+  it("a DB error returns an empty set and puts the failure in the digest", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     dbError = { message: "connection reset" };
-    const ids = await loadUnendedRowIds("sistic", ["a"]);
+    const ids = await loadUnendedRowIds("sistic", ["a", "b"]);
     expect(ids.size).toBe(0);
-    expect(err.mock.calls.some((c) => String(c.join(" ")).includes("connection reset"))).toBe(true);
+    const [warning, ...rest] = drainStructureWarnings();
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({ source: "sistic" });
+    expect(warning.detail).toContain("2 ended entries");
+    expect(warning.sample).toContain("connection reset");
   });
 
-  it("a thrown client error returns an empty set and logs it", async () => {
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("a thrown client error returns an empty set and puts the failure in the digest", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     fromThrows = true;
     const ids = await loadUnendedRowIds("sistic", ["a"]);
     expect(ids.size).toBe(0);
-    expect(err).toHaveBeenCalled();
+    const warnings = drainStructureWarnings();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].sample).toContain("supabase.from is not a function");
   });
 });

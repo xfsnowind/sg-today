@@ -30,6 +30,7 @@
  * visible in the digest.
  */
 import { fromISO } from "./sgt-time.js";
+import { recordStructureWarning } from "./structure-warnings.js";
 import { supabase } from "./supabase.js";
 
 /** An event this many days past its end is skipped. */
@@ -125,9 +126,10 @@ const ID_CHUNK = 50;
  * future end_time and the site kept listing the event as ongoing. The scraper
  * writes the ended entries this returns, and only those.
  *
- * BEST-EFFORT, the `loadEndedRowIds` contract: a failed read returns an empty
- * set, logged at error level, and the caller writes no ended entry this run,
- * which is what it did before.
+ * BEST-EFFORT: a failed read returns an empty set, and the caller writes no
+ * ended entry this run, which is what it did before. Unlike `loadEndedRowIds`
+ * nothing downstream shows a read that keeps failing, so the failure goes to
+ * the digest as a structure warning.
  */
 export async function loadUnendedRowIds(
   source: string,
@@ -136,10 +138,19 @@ export async function loadUnendedRowIds(
   try {
     return await readUnendedRowIds(source, ids);
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     console.error(
       `[ended-rows] read failed for ${source} — no ended entry corrects its stored row this run:`,
-      err instanceof Error ? err.message : String(err),
+      message,
     );
+    recordStructureWarning({
+      source,
+      selector: "ended-rows stored-row read",
+      detail:
+        `stored-row read failed — ${ids.length} ended entries not checked, ` +
+        `so a stale future end_time may stay live`,
+      sample: message,
+    });
     return new Set();
   }
 }
