@@ -1374,6 +1374,35 @@ describe("scrapeSportsHub occurrence integration", () => {
     expect(pending).toHaveLength(2);
   });
 
+  it("bounds a weekday run with no dates in its text by the SGT days of start and end", async () => {
+    // A date-only row starts at SGT midnight: 9 Jan 00:00 SGT is 8 Jan 16:00 UTC.
+    const page = makeSportsHubPage([
+      makeSportsHubCard({
+        href: "/events/daily-open-house-2027",
+        title: "Daily Open House",
+        date: "9 Jan 2027 - 28 Feb 2027",
+      }),
+    ]);
+    mockFetch.mockImplementation(async () => ({ ok: true, text: async () => page }));
+    mockExtractDateTime.mockResolvedValue({ start: "2027-01-09" });
+    mockScheduleToISO.mockReturnValue(["2027-01-08T16:00:00.000Z", "2027-02-27T16:00:00.000Z"]);
+    const { generateOccurrences } = await vi.importActual<
+      typeof import("../../src/lib/occurrence-generator.js")
+    >("../../src/lib/occurrence-generator.js");
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({ weekdays: [0, 1, 2, 3, 4, 5, 6] });
+    mockGenerateOccurrences.mockImplementationOnce(generateOccurrences);
+
+    await scrapeSportsHub();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2027-01-08T16:00:00.000Z");
+    const dates = (row._pendingOccurrences as { date: string }[]).map((o) => o.date);
+    expect(dates[0]).toBe("2027-01-09");
+    expect(dates.at(-1)).toBe("2027-02-28");
+    expect(dates).toHaveLength(51);
+  });
+
   it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
     const singleCard = makeSportsHubCard({
       href: "/events/one-off-match-2026",
