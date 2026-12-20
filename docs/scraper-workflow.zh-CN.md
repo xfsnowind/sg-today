@@ -1431,9 +1431,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   Luxon 的 `{ zone }` 只是**默认值**：带 offset 的字符串仍然
   `isValid`，但会偏 8 小时。无法识别的形状会触发 structure
   warning；字段缺失是非票务活动的正常情况，保持静默。
-  `mapDetailToTicketFields` 永远返回全部三列 —— 部分对象会污染
-  批内 `columns=` 并集，而 `is_sold_out not null` 会因此拒绝
-  **整批**。
+  `mapDetailToTicketFields` 永远返回全部三列。整批还是一个 upsert
+  请求时，部分对象会污染其 `columns=` 并集，`is_sold_out not null`
+  因此拒绝**整批**；#186 起 `upsertEvents` 按键集合每组发一个请求，
+  部分对象只会让这批拆成多个请求。
 - ⚠️ **增量门控（`loadKnownOnSaleIds`）在本源上目前省不下任何
   请求。** listing API 返回的是无时间的日期**范围**
   （`"Mon, 01 Sep - Mon, 28 Sep 2026"`），所以内存里的

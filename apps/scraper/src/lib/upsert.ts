@@ -218,14 +218,16 @@ export async function upsertEvents(
       // price_min/max but leave currency unset; explicit null defeats the
       // column default and fails the constraint. Fall back to SGD.
       currency: insert.currency ?? "SGD",
-      // Same failure as currency, reached through the batch's SHAPE: the
-      // upsert's column list is the union of every row's keys, and a row
-      // missing one is written as NULL. The no-clobber fallback below adds
-      // both columns only to rows whose stored state is known, so one such
-      // row beside a new row nulled them — eventbrite lost its whole batch on
-      // 2026-12-02. Every row carries both; false is the column default, and a
-      // known stored state still wins through the fallback. Behind the flag:
-      // a pre-migration schema has no is_sold_out_known column.
+      // Same failure as currency, reached through the batch's SHAPE before
+      // the upsert went out one request per key set (#186, below): the column
+      // list was the union of every row's keys, and a row missing one was
+      // written as NULL. The no-clobber fallback below adds both columns only
+      // to rows whose stored state is known, so one such row beside a new row
+      // nulled them — eventbrite lost its whole batch on 2026-12-02. Every row
+      // carries both, which also keeps them in one request; false is the
+      // column default, and a known stored state still wins through the
+      // fallback. Behind the flag: a pre-migration schema has no
+      // is_sold_out_known column.
       ...(onSaleColumnEnabled() && {
         is_sold_out: insert.is_sold_out ?? false,
         is_sold_out_known: insert.is_sold_out_known ?? false,
@@ -323,14 +325,33 @@ export async function upsertEvents(
   // `review_status` is selected so we can skip cache application on
   // admin-confirmed rows — manual edits always win over a cached LLM
   // answer.
-  const { data: upsertedRows, error } = await supabase
-    .from("events")
-    .upsert(toUpsert, { onConflict: "source,source_id" })
-    .select("id, source, source_id, title, description, category, is_free, review_status");
-
-  // `events.length` (what the scraper handed over), so the failed scraper_runs
-  // row records the fetched count rather than 0 — see upsert-error.ts.
-  if (error) throw new UpsertEventsError(`upsertEvents failed: ${error.message}`, events.length);
+  //
+  // #186 — ONE REQUEST PER KEY SET. A request writes the union of its rows'
+  // keys: postgrest-js builds `columns=` from every row, and PostgREST's
+  // `DO UPDATE SET` covers each of those columns, NULL where a row lacks the
+  // key. So one row carrying `review_status` (a backstopped date) wrote NULL
+  // over the admin's `confirmed` on every other stored row of the batch, and
+  // the same went for `deepseek_response`, `on_sale_tiers`, `price_asked_at`
+  // and nparks' prices. Grouped, a row writes only the columns it carries,
+  // as it would upserted on its own.
+  const byKeySet = new Map<string, typeof toUpsert>();
+  for (const row of toUpsert) {
+    const keySet = Object.keys(row).sort().join(",");
+    const group = byKeySet.get(keySet);
+    if (group) group.push(row);
+    else byKeySet.set(keySet, [row]);
+  }
+  const upsertedRows = [];
+  for (const rows of byKeySet.values()) {
+    const { data, error } = await supabase
+      .from("events")
+      .upsert(rows, { onConflict: "source,source_id" })
+      .select("id, source, source_id, title, description, category, is_free, review_status");
+    // `events.length` (what the scraper handed over), so the failed scraper_runs
+    // row records the fetched count rather than 0 — see upsert-error.ts.
+    if (error) throw new UpsertEventsError(`upsertEvents failed: ${error.message}`, events.length);
+    upsertedRows.push(...(data ?? []));
+  }
 
   // Firing telemetry for the learned anchors, after the categories they produced
   // are actually committed. Best-effort inside touchCategoryKeywords — a lost
@@ -351,7 +372,7 @@ export async function upsertEvents(
   // Ended events ARE enqueued, unlike the occurrence backstop above: the Past
   // archive lists them and filters by category, and the 365-day answer cache
   // means a re-read of an ended row costs nothing.
-  for (const row of upsertedRows ?? []) {
+  for (const row of upsertedRows) {
     const lifted = hintLifted.has(row.source_id);
     if (!lifted && !isSuspiciousCategory(row.category ?? [], row.source)) continue;
     if (row.review_status === "confirmed") continue;
