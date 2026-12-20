@@ -343,10 +343,10 @@ export async function scrapeMeetup(): Promise<{
     }
   }
 
-  const { created, updated } = await upsertEvents(allEvents);
-
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  await persistPendingOccurrences("meetup", allEvents);
+  const { created, updated } = await upsertEvents(allEvents, {
+    afterWrite: (written) => persistPendingOccurrences("meetup", written),
+  });
 
   return { found: allEvents.length, created, updated };
 }

@@ -399,13 +399,13 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
 
   await enrichMandaiPriceFromPatterns(inserts);
 
-  const { created, updated } = await upsertEvents(inserts);
-
   // Fault-isolated per-event occurrence persistence (round-4 M3). The prior
   // bare loop let one upsertOccurrences throw abort every LATER event's
   // occurrences in the batch — silently dropping recurring rows until the next
   // slow-group run. The shared helper wraps each event in try/catch.
-  await persistPendingOccurrences("mandai", inserts);
+  const { created, updated } = await upsertEvents(inserts, {
+    afterWrite: (written) => persistPendingOccurrences("mandai", written),
+  });
 
   return { found: inserts.length, created, updated };
 }

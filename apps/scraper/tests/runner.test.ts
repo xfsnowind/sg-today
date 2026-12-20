@@ -152,6 +152,29 @@ describe("runScraper", () => {
     expect(summary).toMatchObject({ source: "meetup", status: "failed" });
   });
 
+  // #186 — the upsert goes out one request per key set, so a failed batch can
+  // still have written some rows. The failed run says how many.
+  it("records the rows a failed upsert still wrote", async () => {
+    const fn = vi.fn().mockRejectedValue(
+      new UpsertEventsError("upsertEvents failed: x (3 of 5 rows written)", 5, {
+        created: 1,
+        updated: 2,
+      }),
+    );
+
+    await runScraper("eventbrite", fn);
+
+    const updateFromResult = (supabase.from as ReturnType<typeof vi.fn>).mock.results[1].value;
+    expect(updateFromResult.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        events_found: 5,
+        events_created: 1,
+        events_updated: 2,
+      }),
+    );
+  });
+
   it("leaves events_found unset on a failure that carries no fetched count", async () => {
     const fn = vi.fn().mockRejectedValue(new Error("Timeout fetching page"));
 

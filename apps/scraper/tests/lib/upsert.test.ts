@@ -1412,6 +1412,191 @@ describe("upsertEvents", () => {
       expect(upsertedData[0].schedule_pattern).toEqual(explicit);
     });
   });
+
+  /**
+   * #186 — one upsert request writes the UNION of its rows' keys: postgrest-js
+   * builds `columns=` from every row, and PostgREST answers a conflict with
+   * `DO UPDATE SET col = EXCLUDED.col` for each of those columns, NULL where a
+   * row lacks the key. So one row carrying `review_status` wrote NULL over the
+   * admin's `confirmed` on every other stored row of the batch. This fake
+   * applies those semantics to an in-memory table, so each assertion reads
+   * what the database would hold.
+   */
+  describe("rows that carry different columns (#186)", () => {
+    type Row = Record<string, unknown>;
+    let table: Map<string, Row>;
+    const store = (row: Row) => table.set(String(row.source_id), { ...row });
+
+    beforeEach(() => {
+      table = new Map();
+      mockIn.mockImplementation(async (_column: string, ids: string[]) => ({
+        data: ids.flatMap((id) => table.get(id) ?? []),
+        error: null,
+      }));
+      // The mocked `from()` reinstalls mockUpsert's implementation on every
+      // call, so the request is applied when its `.select()` is chained, which
+      // happens synchronously right after `.upsert(rows)`.
+      mockUpsertSelect.mockImplementation(() => applyRequest());
+    });
+    const applyRequest = () => {
+      const rows = mockUpsert.mock.calls.at(-1)![0] as Row[];
+      const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+      const written = rows.map((r) => {
+        const id = String(r.source_id);
+        const next: Row = { ...(table.get(id) ?? { id: `db-${id}` }) };
+        for (const c of columns) next[c] = c in r ? r[c] : null;
+        table.set(id, next);
+        return next;
+      });
+      return Promise.resolve({ data: written, error: null });
+    };
+
+    it("keeps an admin's review_status when a batch-mate's date was backstopped", async () => {
+      store({
+        ...makeEvent({ source: "eventbrite", source_id: "eb-confirmed" }),
+        review_status: "confirmed",
+      });
+      store({ ...makeEvent({ source: "eventbrite", source_id: "eb-fixed" }), review_status: null });
+
+      await upsertEvents([
+        makeEvent({ source: "eventbrite", source_id: "eb-confirmed" }),
+        makeEvent({ source: "eventbrite", source_id: "eb-fixed", review_status: "auto_resolved" }),
+      ]);
+
+      expect(table.get("eb-confirmed")?.review_status).toBe("confirmed");
+      expect(table.get("eb-fixed")?.review_status).toBe("auto_resolved");
+    });
+
+    // Each column some scraper sets on only part of its batch: eventbrite's
+    // DeepSeek answer, sportshub's release ladder, the price-ask stamp. price_min
+    // is the behaviour #186 deliberately changes: nparks leaves the price keys
+    // off a row whose card shows none, and a priced batch-mate used to write NULL
+    // over the fee an earlier detail fetch found. A missing key means "not
+    // observed this run", the same as one row upserted on its own.
+    it.each<[string, unknown, unknown]>([
+      ["deepseek_response", { confidence: 90 }, { confidence: 95 }],
+      [
+        "on_sale_tiers",
+        [{ label: "Presale", startsAt: "2026-12-01T02:00:00.000Z" }],
+        [{ label: "General Sale", startsAt: "2026-12-05T02:00:00.000Z" }],
+      ],
+      ["price_asked_at", "2026-12-01T00:00:00.000Z", "2026-12-20T00:00:00.000Z"],
+      ["price_min", 12, 20],
+    ])("keeps a stored %s on a row that does not carry it", async (column, stored, fresh) => {
+      store({ ...makeEvent({ source_id: "kept" }), [column]: stored });
+
+      await upsertEvents([
+        makeEvent({ source_id: "kept" }),
+        { ...makeEvent({ source_id: "carried" }), [column]: fresh } as EventInsert,
+      ]);
+
+      expect(table.get("kept")?.[column]).toEqual(stored);
+      expect(table.get("carried")?.[column]).toEqual(fresh);
+    });
+
+    // Absent and null are different requests: sistic and onepa send
+    // `review_status: null` on purpose, and that must still clear.
+    it("still writes a null the row carries", async () => {
+      store({ ...makeEvent({ source_id: "cleared" }), review_status: "needs_review" });
+
+      await upsertEvents([
+        makeEvent({ source_id: "cleared", review_status: null }),
+        makeEvent({ source_id: "flagged", review_status: "needs_review" }),
+        makeEvent({ source_id: "plain" }),
+      ]);
+
+      expect(table.get("cleared")?.review_status).toBeNull();
+      expect(table.get("flagged")?.review_status).toBe("needs_review");
+    });
+
+    // A row judged free this run carries no price keys (nparks: the card says
+    // Free, or the detail page confirms it). Grouped by key set, nothing wrote
+    // over the fee an earlier run stored, and the event card renders `$12`
+    // whenever price_min > 0, whatever is_free says.
+    it.each([
+      ["alone", []],
+      ["beside a priced row", [makeEvent({ source_id: "priced", price_min: 20, price_max: 20 })]],
+    ])("clears a stored fee on a row sent as free (%s)", async (_label, batchMates) => {
+      store({ ...makeEvent({ source_id: "now-free" }), price_min: 12, price_max: 12 });
+
+      await upsertEvents([makeEvent({ source_id: "now-free", is_free: true }), ...batchMates]);
+
+      expect(table.get("now-free")).toMatchObject({
+        is_free: true,
+        price_min: null,
+        price_max: null,
+      });
+    });
+
+    describe("when one key set's request fails", () => {
+      const failOn = (sourceId: string) =>
+        mockUpsertSelect.mockImplementation(() => {
+          const rows = mockUpsert.mock.calls.at(-1)![0] as Row[];
+          if (rows.some((r) => r.source_id === sourceId)) {
+            return Promise.resolve({
+              data: null,
+              error: { message: "invalid input syntax for type json" },
+            });
+          }
+          return applyRequest();
+        });
+
+      // The failing group goes out first, so the other one is written only if
+      // every group is still sent after a failure.
+      const batch = () => [
+        makeEvent({ source_id: "bad", review_status: "auto_resolved" }),
+        makeEvent({
+          source: "meetup",
+          source_id: "kept",
+          title: "Random Mystery Gathering",
+          description: null,
+        }),
+      ];
+
+      it("writes the other groups and throws an error that counts them", async () => {
+        failOn("bad");
+
+        const err = await upsertEvents(batch()).catch((e: unknown) => e);
+
+        expect(err).toBeInstanceOf(UpsertEventsError);
+        expect((err as UpsertEventsError).eventsFound).toBe(2);
+        expect((err as UpsertEventsError).written).toEqual({ created: 1, updated: 0 });
+        expect((err as Error).message).toBe(
+          "upsertEvents failed: invalid input syntax for type json (1 of 2 rows written)",
+        );
+        expect(table.has("kept")).toBe(true);
+        expect(table.has("bad")).toBe(false);
+      });
+
+      it("runs the post-write steps for the rows that were written", async () => {
+        failOn("bad");
+        const afterWrite = vi.fn().mockResolvedValue(undefined);
+        const events = batch();
+
+        await upsertEvents(events, { afterWrite }).catch(() => {});
+
+        expect(afterWrite).toHaveBeenCalledWith([events[1]]);
+        expect(mockEnqueueSuspicious).toHaveBeenCalledWith(
+          expect.objectContaining({ source_id: "kept" }),
+        );
+        expect(mockEnqueueSuspicious).not.toHaveBeenCalledWith(
+          expect.objectContaining({ source_id: "bad" }),
+        );
+      });
+    });
+
+    it("hands every event to afterWrite when all groups are written", async () => {
+      const afterWrite = vi.fn().mockResolvedValue(undefined);
+      const events = [
+        makeEvent({ source_id: "a" }),
+        makeEvent({ source_id: "b", review_status: "auto_resolved" }),
+      ];
+
+      await upsertEvents(events, { afterWrite });
+
+      expect(afterWrite).toHaveBeenCalledWith(events);
+    });
+  });
 });
 
 describe("upsertOccurrences", () => {

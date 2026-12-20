@@ -1316,7 +1316,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50` | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文 | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
-| **sentosa** | HTML + 结构化 | `sentosa.com.sg` sitemap | 单 detail 页 enrichment | 单页 schema | 单页 schema | 无 |
+| **sentosa** | API + JSS 兜底 | `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断）。至少从 2026-09-27 起，API 对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`（网站现在给请求签名），所以每次运行都退到 `/en/things-to-do/events/` 的 `__JSS_STATE__`，它只内嵌 `eventsResults.resultCount` 的前 9 条（2026-12-20 为 53 条）：每次运行一条 **budget** 截断（#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、或 `resultCount` 缺失/非数字（API 或 JSS）都记为 structure warning | 无 | API / JSS 的 `startDate`、`endDate`（`parseSentosaDate`） | 只认免费入场短语（`SENTOSA_FREE_ADMISSION_REGEX`） | 过期行清理只在 API 抓取后运行 |
 | **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form） | 仅卡片级 —— 无 detail enrichment | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail 页拿 "Price S$NN - S$MM" 面板 + Event JSON-LD 拿演出时间 | 卡片文本 → `parseDateString` → midnight 时回 JSON-LD | `extractKallangPrice`（锚定"Price"标签） | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + `__NEXT_DATA__`（JSON-LD 兜底） | `esplanade.com` sitemap → `selectDetailUrls`：跳过结束超过 7 天（且 30 天内写过）的行，年份新的优先，`MAX_DETAIL_FETCHES` = 1200；可读页数超过上限 = **budget** 截断（会升级标题）。2026-12-06 之前上限是 200、按 sitemap 顺序截取，`/whats-on/2027/` 和 festival 页全部被静默丢掉（12 月只剩 6 个未结束的行） | 单 detail 页 | `__NEXT_DATA__` 的 `DateScheduleByDays` / `DateAndTimeItems`（ISO 瞬间）；旧版 JSON-LD `Event.startDate` | 单页（blob 分档价格 → HTML 表格） | 无。页面加载成功但没解析出活动 → structure warning（`explainEsplanadeMiss`），`[CANCELLED]`/`[POSTPONED]` 且没有场次的页面除外（只写日志） |
@@ -1435,9 +1435,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   Luxon 的 `{ zone }` 只是**默认值**：带 offset 的字符串仍然
   `isValid`，但会偏 8 小时。无法识别的形状会触发 structure
   warning；字段缺失是非票务活动的正常情况，保持静默。
-  `mapDetailToTicketFields` 永远返回全部三列 —— 部分对象会污染
-  批内 `columns=` 并集，而 `is_sold_out not null` 会因此拒绝
-  **整批**。
+  `mapDetailToTicketFields` 永远返回全部三列。整批还是一个 upsert
+  请求时，部分对象会污染其 `columns=` 并集，`is_sold_out not null`
+  因此拒绝**整批**；#186 起 `upsertEvents` 按键集合每组发一个请求，
+  部分对象只会让这批拆成多个请求。
 - ⚠️ **增量门控（`loadKnownOnSaleIds`）在本源上目前省不下任何
   请求。** listing API 返回的是无时间的日期**范围**
   （`"Mon, 01 Sep - Mon, 28 Sep 2026"`），所以内存里的
@@ -1496,6 +1497,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **单边 "Until X" 检测。** `parseDateRangeDetailed.kind === "until"`
   保留 DB 中历史 `start_time`；如果 DB 没行，就坍缩到结束日
   让重复 scrape 幂等。
+- **全称月份。** 每种语法（range、until、from、single）都能读
+  "31 March 2026"，也能读 "31 Mar 2026"。读不出时文本会落到共享
+  解析器，它把区间或 "Until" 的结束日当成开始日。
+- **`info` 里没有日期**（"Ongoing 9.00am - 9.00pm Cloud Forest"，
+  kind `"fallback"`）：`handle()` 把它放在抓取当天的 SGT 日期，带上
+  营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
+  只能按当前时钟回答，而答案缓存 60 天会一直重放那一天，第 2 天行
+  就又结束了（sistic 的 `hasCalendarDate` 门是同一个教训）。#88 之前
+  它被写成 UTC 日期，03:00 SGT 抓取时就已经结束。
+- **`info` 里有解析器读不出的日期**（"Sat, 13 Mar"，没有年份；kind
+  `"fallback"`）：`handle()` 返回 null，条目继续走共享解析器，再进
+  `applyDateAutoFix`。在它给出答案之前，行落在 SGT 今天的 SGT 零点，
+  没有结束时间。
 - **"Every Sat & Sun" / "Daily" 排期的 `is_recurring`** 通过
   `shouldGenerateOccurrences` → `parseOccurrenceText` →
   `generateOccurrences` 生成 occurrence。

@@ -1039,10 +1039,10 @@ export async function scrapeSportsHub(): Promise<{
     }
   }
 
-  const { created, updated } = await upsertEvents(inserts);
-
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  await persistPendingOccurrences("sportshub", inserts);
+  const { created, updated } = await upsertEvents(inserts, {
+    afterWrite: (written) => persistPendingOccurrences("sportshub", written),
+  });
 
   // Upstream can change how it generates slugs, and `UNIQUE(source, source_id)`
   // treats a slug as a permanent identity — so such a change orphans the old

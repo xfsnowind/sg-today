@@ -1477,7 +1477,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50` | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail page for "Admission From $X" / "Activity Fee $X" prose | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
-| **sentosa** | HTML + structured | `sentosa.com.sg` sitemap | Per-detail-page enrichment | Per-page schema | Per-page schema | none |
+| **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, or a missing/non-numeric `resultCount` (API or JSS) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only |
 | **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form) | Card-level only — no detail enrichment | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free") | `applyDateAutoFix` inline when card has no parseable date |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail page for "Price S$NN - S$MM" panel + Event JSON-LD for show times | Card text → `parseDateString` → JSON-LD if midnight | `extractKallangPrice` (anchored on "Price" label) | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
@@ -1609,9 +1609,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   DEFAULT: an offset-bearing string stays `isValid` and lands 8
   hours off. A shape it does not recognise raises a structure
   warning; an absent field is the normal non-ticketed case and stays
-  quiet. `mapDetailToTicketFields` always returns all three columns —
-  a partial object poisons the batch `columns=` union and
-  `is_sold_out not null` then rejects the WHOLE batch.
+  quiet. `mapDetailToTicketFields` always returns all three columns.
+  While the batch was one upsert request, a partial object poisoned its
+  `columns=` union and `is_sold_out not null` rejected the WHOLE
+  batch; since #186 `upsertEvents` sends one request per key set, so a
+  partial object would only split the batch.
 - ⚠️ **The incremental gate (`loadKnownOnSaleIds`) saves zero
   requests on this source today.** The listing API returns date
   RANGES with no clock time (`"Mon, 01 Sep - Mon, 28 Sep 2026"`), so
@@ -1678,6 +1680,22 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   === "until"` preserves any historical `start_time` from DB; if no
   DB row exists, collapses to the end date so re-scrapes are
   idempotent.
+- **Spelled-out months.** Every grammar (range, until, from, single)
+  reads "31 March 2026" as well as "31 Mar 2026". Left unread, the
+  text fell to the shared parser, which takes a range's or an
+  "Until" date's end as the start.
+- **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
+  Forest", kind `"fallback"`): `handle()` puts it on the scrape's SGT
+  date with its hours, worked out again on every run. It never goes
+  to `applyDateAutoFix`: DeepSeek could only answer from the clock,
+  and the 60-day answer cache would replay that day, so the row would
+  end again on day 2 (sistic's `hasCalendarDate` gate is the same
+  lesson). Before #88 it got the UTC date, already ended at the 03:00
+  SGT scrape.
+- **`info` with a day the parser can't read** ("Sat, 13 Mar", no
+  year; kind `"fallback"`): `handle()` returns null, so the row goes
+  on to the shared parsers and then `applyDateAutoFix`. Until that
+  answers, it sits on today's SGT date at SGT midnight with no end.
 - **`is_recurring` for "Every Sat & Sun" / "Daily" schedules**
   generates occurrences via `shouldGenerateOccurrences` →
   `parseOccurrenceText` → `generateOccurrences`.
