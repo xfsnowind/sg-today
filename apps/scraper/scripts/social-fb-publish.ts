@@ -576,8 +576,12 @@ async function due() {
 
 if (mode === "--arm") arm(weekDirArg());
 else if (mode === "--disarm") {
-  disarm(weekDirArg());
-  console.log("[fb-publish] disarmed");
+  const dir = weekDirArg();
+  console.log(
+    disarm(dir)
+      ? "[fb-publish] disarmed"
+      : `[fb-publish] ${dir} was never armed (no _schedule.json); left as it is`,
+  );
 } else if (mode === "--status")
   status(rest[0] ? [resolve(rest[0])] : globSync(`${ROOT}/*/_schedule.json`).map(dirname).sort());
 else if (mode === "--dry-run") {

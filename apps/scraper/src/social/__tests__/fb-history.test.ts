@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FB_GROUPS, postDate } from "../fb-groups.js";
@@ -93,7 +93,7 @@ describe("pastWeeks", () => {
     };
 
     it("does not count a post disarmed before its slot as posted", () => {
-      disarm(armWeek());
+      expect(disarm(armWeek())).toBe(true);
       const last = lastPostedDate(pastWeeks(root), events, "2026-12-21");
       expect(last).toBeUndefined();
       // So the next week's list goes up on its usual Wednesday.
@@ -108,6 +108,19 @@ describe("pastWeeks", () => {
       const weeks = pastWeeks(root);
       expect(lastPostedDate(weeks, events, "2026-12-21")).toBe("2026-12-16");
       expect(lastPostedDate(weeks, arts, "2026-12-21")).toBeUndefined();
+    });
+
+    // A disarm on a week that was never armed (posted by hand) must leave it
+    // a hand-posted week, so its `- Post on:` posts still count.
+    it("leaves a never-armed week as posted by hand", () => {
+      const w = join(root, "2026-12-14");
+      mkdirSync(w);
+      writeFileSync(join(w, eventsFile), post(1, "events", events.url, "Wed 16 Dec"));
+      expect(disarm(w)).toBe(false);
+      expect(existsSync(join(w, "_schedule.json"))).toBe(false);
+      const weeks = pastWeeks(root);
+      expect(weeks[0].armed).toBeNull();
+      expect(lastPostedDate(weeks, events, "2026-12-21")).toBe("2026-12-16");
     });
   });
 });

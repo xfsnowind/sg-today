@@ -39,8 +39,14 @@ export function pastWeeks(root: string): PastWeek[] {
  * What `social:fb-publish -- --disarm <week dir>` does: empty the week's
  * `_schedule.json`, not delete it. A week with no schedule reads as posted by
  * hand, so every post it never sent counted toward its group's repost gap and
- * the group sat out the next week too (#108).
+ * the group sat out the next week too (#108). A week with no schedule was
+ * never armed and is left as it is: writing `[]` there would turn a
+ * hand-posted week into an armed one and stop its posts counting. Returns
+ * whether there was a schedule to empty.
  */
-export function disarm(dir: string): void {
-  writeFileSync(join(dir, "_schedule.json"), "[]\n");
+export function disarm(dir: string): boolean {
+  const f = join(dir, "_schedule.json");
+  if (!existsSync(f)) return false;
+  writeFileSync(f, "[]\n");
+  return true;
 }
