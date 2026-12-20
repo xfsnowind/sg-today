@@ -169,4 +169,36 @@ describe("startDailyCron", () => {
       err.mockRestore();
     }
   });
+
+  // A fetch or Supabase call with no timeout can leave a run pending forever.
+  // Skipping every later tick would then stop scraping with no digest, so the
+  // next day's tick exits the process instead: a supervisor or a person
+  // restarts it, and the restart's startup run sends a digest again.
+  it("exits the process when the next day's tick finds a run that never settled", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => {}) as () => never);
+    try {
+      vi.setSystemTime(new Date("2026-12-20T03:00:00+08:00"));
+      const run = vi.fn(() => new Promise<void>(() => {}));
+      let tick!: () => unknown;
+      startDailyCron({ schedule: (fn) => (tick = fn), run });
+
+      vi.setSystemTime(new Date("2026-12-20T04:00:00+08:00"));
+      void tick();
+      await flush();
+      expect(exit).not.toHaveBeenCalled();
+
+      vi.setSystemTime(new Date("2026-12-21T03:00:00+08:00"));
+      void tick();
+      await flush();
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(run).toHaveBeenCalledOnce();
+      expect(err).toHaveBeenLastCalledWith(expect.stringContaining("hung"));
+    } finally {
+      exit.mockRestore();
+      err.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });
