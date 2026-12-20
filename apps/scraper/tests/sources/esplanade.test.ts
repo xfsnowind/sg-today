@@ -36,7 +36,6 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
-import { loadFixture } from "../fixtures/_helpers/load.js";
 
 const SITEMAP_URL = "https://www.esplanade.com/sitemap.xml";
 const FAKE_NOW = new Date("2026-04-29T00:00:00Z");
@@ -239,41 +238,6 @@ describe("scrapeEsplanade (sitemap + JSON-LD pipeline)", () => {
 
     const result = await scrapeEsplanade();
     expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-  });
-});
-
-// #86 — upsertEvents recomputes the category, so the venue has to reach it:
-// "Esplanade Recital Studio" / "Concert Hall" is what marks a recital as music.
-describe("scrapeEsplanade — venue as the category hint", () => {
-  const serve = (url: string, html: string) =>
-    mockFetch.mockImplementation(async (u: string) =>
-      u === SITEMAP_URL
-        ? { ok: true, status: 200, url: u, text: async () => sitemapXml([url]) }
-        : { ok: true, status: 200, url: u, text: async () => html },
-    );
-
-  it("hands the rebuilt page's session venue to upsert", async () => {
-    serve(
-      "https://www.esplanade.com/whats-on/2026/1826-beethovens-penultimate-year",
-      loadFixture("esplanade", "detail-next-data-2026-08-24.html"),
-    );
-
-    await scrapeEsplanade();
-
-    const [ev] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(ev._categoryHint).toBe("Esplanade Recital Studio");
-  });
-
-  it("hands the legacy JSON-LD Place name to upsert", async () => {
-    serve(
-      "https://www.esplanade.com/whats-on/2026/pixar-in-concert",
-      detailHtml({ ...pixarEvent, location: { "@type": "Place", name: "Esplanade Concert Hall" } }),
-    );
-
-    await scrapeEsplanade();
-
-    const [ev] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(ev._categoryHint).toBe("Esplanade Concert Hall");
   });
 });
 

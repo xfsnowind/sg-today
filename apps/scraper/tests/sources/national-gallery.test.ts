@@ -134,8 +134,6 @@ describe("scrapeNatGallery (sitemap + JSON-LD pipeline)", () => {
     const aa = inserted.find((e: { source_id: string }) => e.source_id === "art-alive");
     expect(aa.title).toBe("Art Alive!: National Language Class");
     expect(aa.start_time).toBe("2026-03-21T11:00:00.000+08:00");
-    // #86 — upsertEvents recomputes the category, so the venue has to reach it.
-    expect(aa._categoryHint).toBe("City Hall Wing, Level 2");
   });
 
   it("trims whitespace from name (real-world: 'Children's Carnival ')", async () => {

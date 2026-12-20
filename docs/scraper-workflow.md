@@ -524,11 +524,15 @@ always wins over an optimistic `is_free=true` flag — see
 Recategorization runs on every upsert with full price context **and**
 `dbKeywords`, so the source's own `category` never reaches the row. A
 source that classifies by its own label (a CMS tag, genre, pill
-category, event type or venue) hands it over as `_categoryHint`;
-upsert categorizes `${hint} ${title}`. Before #86 the recompute read
-the bare title and every such label was lost: the Kallang `Sport` tag
-never reached HSBC SVNS, and the `Entertainment`-at-an-arena rule never
-wrote a row.
+category or event type) hands it over as `_categoryHint`; upsert
+categorizes `${hint} ${title}`. Before #86 the recompute read the bare
+title and every such label was lost: the Kallang `Sport` tag never
+reached HSBC SVNS, and the `Entertainment`-at-an-arena rule never wrote
+a row. A venue name alone is not a label: `Esplanade Theatre` matches
+`theatre` and `Expression Workshop` matches `workshop`, so esplanade
+and natgallery pass no hint. A row whose bare title is suspicious but
+whose hint is not still reads `deepseek_category_cache`, and a hit is
+merged with the hint's category rather than overwritten by it.
 
 **Sticky-learning loop** (LLM Backstop §2.7 → Rule Learning §2.8).
 Suspicious categorizations (only `"others"`, or sistic/sportshub
@@ -1828,9 +1832,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 3. **Required fields per `EventInsert`:** `title`, `start_time`,
    `is_free`, `category` (from `categorizeEvent()`), `is_sold_out`,
    `source`, `source_id` (unique within the source). If the source
-   has its own label to classify by (tag, genre, venue), set
-   `_categoryHint` too: `upsertEvents` recomputes the category and
-   sees only the title, the description and that hint.
+   has its own label to classify by (tag, genre, event type, not a
+   bare venue name), set `_categoryHint` too: `upsertEvents`
+   recomputes the category and sees only the title, the description
+   and that hint.
 4. If date parsing isn't trivial, write a handler in
    `lib/handlers/<source>.ts` and have the date-handler chain pick
    it up via `registerHandler` (or the static map in
