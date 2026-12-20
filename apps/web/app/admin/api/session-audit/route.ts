@@ -12,6 +12,7 @@ import { LLM_API_URL, LLM_MODEL } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { requireAdmin } from "@/lib/require-admin";
 import { sanitizeUntrusted } from "@/lib/sanitize-untrusted";
+import { ADMIN_DATE_MAX_TOKENS } from "@/lib/admin-deepseek";
 
 const CONFIDENCE_THRESHOLD = 80;
 const MAX_EVENTS = 120; // cap per call to stay within timeout
@@ -48,6 +49,7 @@ Extract the next upcoming event session. Return JSON only:
         messages: [{ role: "user", content: prompt }],
         response_format: { type: "json_object" },
         temperature: 0.1,
+        max_tokens: ADMIN_DATE_MAX_TOKENS,
       }),
     });
     if (!res.ok) return null;
