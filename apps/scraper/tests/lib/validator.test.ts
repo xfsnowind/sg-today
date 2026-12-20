@@ -12,19 +12,19 @@ describe("validateExtraction", () => {
     expect(r.issues).toHaveLength(0);
   });
 
-  it("flags midnight UTC from time-providing source", () => {
+  it("flags SGT midnight from time-providing source", () => {
     const r = validateExtraction({
-      start_time: "2028-06-15T00:00:00.000Z",
+      start_time: "2028-06-15T00:00:00+08:00",
       end_time: null,
       source: "sistic",
     });
     expect(r.valid).toBe(false);
-    expect(r.issues).toContain("midnight_utc");
+    expect(r.issues).toContain("midnight_sgt");
   });
 
-  it("allows midnight UTC from date-only source", () => {
+  it("allows SGT midnight from date-only source", () => {
     const r = validateExtraction({
-      start_time: "2028-06-15T00:00:00.000Z",
+      start_time: "2028-06-15T00:00:00+08:00",
       end_time: null,
       source: "visitsg",
     });
@@ -60,20 +60,19 @@ describe("validateExtraction", () => {
     expect(r.valid).toBe(true);
   });
 
-  it("allows midnight from nlb (time-providing but API gives ISO)", () => {
-    // NLB gives real times — but testing that midnight from a time source IS flagged
+  it("flags SGT midnight from nlb (a time-providing source)", () => {
     const r = validateExtraction({
-      start_time: "2028-06-15T00:00:00.000Z",
+      start_time: "2028-06-15T00:00:00+08:00",
       end_time: null,
       source: "nlb",
     });
     expect(r.valid).toBe(false);
-    expect(r.issues).toContain("midnight_utc");
+    expect(r.issues).toContain("midnight_sgt");
   });
 
-  it("allows midnight from natgallery (date-only source)", () => {
+  it("allows SGT midnight from natgallery (date-only source)", () => {
     const r = validateExtraction({
-      start_time: "2028-06-15T00:00:00.000Z",
+      start_time: "2028-06-15T00:00:00+08:00",
       end_time: null,
       source: "natgallery",
     });
@@ -82,15 +81,25 @@ describe("validateExtraction", () => {
 
   it("flags multiple issues simultaneously", () => {
     const r = validateExtraction({
-      start_time: "2025-06-15T00:00:00.000Z",
+      start_time: "2025-06-15T00:00:00+08:00",
       end_time: "2025-06-14T00:00:00+00:00", // inverted AND expired
       source: "sistic",
     });
     expect(r.valid).toBe(false);
-    expect(r.issues).toContain("midnight_utc");
+    expect(r.issues).toContain("midnight_sgt");
     expect(r.issues).toContain("inverted_end");
     expect(r.issues).toContain("expired");
     expect(r.issues.length).toBe(3);
+  });
+
+  it("does not flag a real 08:00 SGT start (UTC midnight) from a time source", () => {
+    const r = validateExtraction({
+      start_time: "2028-06-15T08:00:00+08:00",
+      end_time: null,
+      source: "nparks",
+    });
+    expect(r.issues).toHaveLength(0);
+    expect(r.valid).toBe(true);
   });
 
   it("passes valid event without end_time from time source", () => {
