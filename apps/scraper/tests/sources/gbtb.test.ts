@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // Lookup of existing DB rows by source_id, used by both `single()` (post-upsert
 // occurrence write) and `maybeSingle()` (Until-X start_time preservation).
 const existingRowsBySourceId: Record<string, Record<string, unknown>> = {};
+// supabase-js reports a failed query as `{ data: null, error }`; it does not throw.
+let storedRowReadError: { message: string; code: string } | null = null;
 
 vi.mock("../../src/lib/supabase.js", () => {
   const select = () => {
@@ -17,9 +19,11 @@ vi.mock("../../src/lib/supabase.js", () => {
           data: lastSourceId ? (existingRowsBySourceId[lastSourceId] ?? null) : null,
         }),
       maybeSingle: () =>
-        Promise.resolve({
-          data: lastSourceId ? (existingRowsBySourceId[lastSourceId] ?? null) : null,
-        }),
+        Promise.resolve(
+          storedRowReadError
+            ? { data: null, error: storedRowReadError }
+            : { data: lastSourceId ? (existingRowsBySourceId[lastSourceId] ?? null) : null },
+        ),
     };
     return chain;
   };
@@ -112,6 +116,7 @@ const sampleItems = [
 beforeEach(() => {
   vi.clearAllMocks();
   for (const k of Object.keys(existingRowsBySourceId)) delete existingRowsBySourceId[k];
+  storedRowReadError = null;
 });
 
 describe("scrapeGBTB", () => {
@@ -424,6 +429,31 @@ describe("scrapeGBTB", () => {
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].start_time).toBe("2026-06-30T00:00:00.000Z");
     expect(inserted[0].end_time).toBe("2026-06-30T00:00:00.000Z");
+  });
+
+  // #95: a failed read is not "no stored row". Collapsing to the end date would
+  // write it over the real opening date, and the next run would keep it.
+  it("fails the run and writes nothing when reading the stored start_time errors", async () => {
+    const itemUntil = {
+      title: "Singapore Garden Festival",
+      info: '<span class="gbb-event">Until 30 Jun 2026</span>',
+      url: "/en/things-to-do/calendar-of-events/sgf.html",
+    };
+    existingRowsBySourceId["sgf"] = { start_time: "2026-02-13T01:00:00.000Z" };
+    storedRowReadError = {
+      message: "canceling statement due to statement timeout",
+      code: "57014",
+    };
+
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("calendar-of-events/_jcr_content")) {
+        return { ok: true, json: async () => makeGBTBResponse([itemUntil]) };
+      }
+      return { ok: true, text: async () => "<html></html>" };
+    });
+
+    await expect(scrapeGBTB()).rejects.toThrow("canceling statement due to statement timeout");
+    expect(upsertEvents).not.toHaveBeenCalled();
   });
 
   it("falls back to parseDateRange when extractDateTime pipeline returns null", async () => {
