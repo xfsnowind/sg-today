@@ -204,12 +204,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   const todayYmd = sgtToday.toFormat("yyyy-MM-dd");
 
   if (/\d{1,2}\s+[A-Za-z]{3}\s*&\s*\d{1,2}\s+[A-Za-z]{3}\s*:/.test(stripped)) {
-    const yearMatches = eventDate
-      ? [...eventDate.matchAll(/(\d{4})/g)].map((m) => parseInt(m[1], 10))
-      : [];
-    if (yearMatches.length === 0) yearMatches.push(sgtToday.year);
-    const uniqueYears = [...new Set(yearMatches)].sort();
-    const grouped = parseGroupedDates(html, uniqueYears);
+    const grouped = parseGroupedDates(html, runStartDay(eventDate, todayYmd));
     if (grouped.length > 0) {
       const upcoming = grouped.filter((s) => s.dateStr >= todayYmd);
       const chosen = upcoming.length > 0 ? upcoming[0] : grouped[grouped.length - 1];
@@ -412,10 +407,48 @@ export function parseEventDateExplicit(
   return null;
 }
 
+/**
+ * The first day of the run `event_date` names, as `yyyy-MM-dd`, or today when
+ * it names none. A day without its own year takes the year of the next day
+ * that has one, one less when its month comes later ("30 Dec - 14 Feb 2027"
+ * starts on 30 Dec 2026).
+ */
+function runStartDay(eventDate: string | undefined, todayYmd: string): string {
+  const tokens = eventDate
+    ? [...eventDate.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?/g)]
+        .map((m) => ({
+          day: parseInt(m[1], 10),
+          mi: MONTH_MAP[m[2].slice(0, 3).toLowerCase()],
+          year: m[3] ? parseInt(m[3], 10) : null,
+        }))
+        .filter((t) => t.mi !== undefined)
+    : [];
+  const days: string[] = [];
+  let later: { mi: number; year: number } | null = null;
+  for (const t of [...tokens].reverse()) {
+    const year: number | null = t.year ?? (later ? later.year - (t.mi > later.mi ? 1 : 0) : null);
+    if (year === null) continue;
+    days.push(`${year}-${String(t.mi + 1).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`);
+    later = { mi: t.mi, year };
+  }
+  if (days.length > 0) return days.sort()[0];
+  const years = eventDate ? [...eventDate.matchAll(/\d{4}/g)].map((m) => parseInt(m[0], 10)) : [];
+  if (years.length > 0) return `${Math.min(...years)}-01-01`;
+  return todayYmd;
+}
+
+/**
+ * Expand grouped sessions ("30 Dec & 31 Dec: 8pm") into dated sessions. The
+ * text carries no year, so each date takes the year of `runStart`, or the
+ * year after when that would put it more than six months before `runStart`:
+ * "2 Jan" in a run starting 30 Dec is the coming January.
+ */
 export function parseGroupedDates(
   html: string,
-  years: number[],
+  runStart: string,
 ): { dateStr: string; dateMs: number; start: string }[] {
+  const [startYear, startMonth, startDay] = runStart.split("-").map((n) => parseInt(n, 10));
+  const earliestMs = Date.UTC(startYear, startMonth - 1 - 6, startDay);
   const lines = html
     .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
     .map((s) =>
@@ -437,17 +470,14 @@ export function parseGroupedDates(
     for (const dm of dateMatches) {
       const mi = MONTH_MAP[dm[2].toLowerCase()];
       if (mi === undefined) continue;
-      for (const y of years) {
-        const d = new Date(Date.UTC(y, mi, parseInt(dm[1], 10)));
-        if (!isNaN(d.getTime())) {
-          results.push({
-            dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
-            dateMs: d.getTime(),
-            start: t,
-          });
-          break;
-        }
-      }
+      const day = parseInt(dm[1], 10);
+      let d = new Date(Date.UTC(startYear, mi, day));
+      if (d.getTime() < earliestMs) d = new Date(Date.UTC(startYear + 1, mi, day));
+      results.push({
+        dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
+        dateMs: d.getTime(),
+        start: t,
+      });
     }
   }
   return results.sort((a, b) => a.dateMs - b.dateMs);
