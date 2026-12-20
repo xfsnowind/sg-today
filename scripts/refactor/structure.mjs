@@ -8,6 +8,13 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+/** Lines the way `wc -l` counts them: a trailing newline does not start a new line. */
+function countLines(text) {
+  if (text === "") return 0;
+  const n = text.split("\n").length;
+  return text.endsWith("\n") ? n - 1 : n;
+}
+
 const SOURCE =
   /^(apps\/(scraper\/(src|scripts)|web\/(app|components|lib|i18n))|packages\/[^/]+\/src|workers\/[^/]+\/src)\/.*\.(ts|tsx)$/;
 const TEST = /(\.test\.|\.spec\.|\/__tests__\/|\/tests\/|\.d\.ts$)/;
@@ -157,7 +164,7 @@ function main() {
       fnRows.push([f, m.name, m.start, m.lines, m.params, m.branches, m.depth, m.hooks, m.jsx]);
     fileRows.push([
       f,
-      text.split("\n").length,
+      countLines(text),
       fns.length,
       Math.max(0, ...fns.map((m) => m.lines)),
       (text.match(/^export\s/gm) ?? []).length,
