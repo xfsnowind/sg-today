@@ -779,18 +779,14 @@ describe("scrapeGBTB — a 200 with a non-JSON body is a structure break, not a 
 /**
  * #88: an `info` with hours and a location but no day ("Ongoing", "Daily")
  * was written as today's UTC date. The daily scrape runs at 03:00 SGT, when the
- * UTC date is still yesterday, so the row had ended before it was written and
- * the DeepSeek backstop never ran. Live row: "Cloud Forest featuring Jurassic
- * World: The Experience", written 2026-12-20 03:01 SGT as 19 Dec 09:00–21:00.
+ * UTC date is still yesterday, so the row had ended before it was written. Live
+ * row: "Cloud Forest featuring Jurassic World: The Experience", written
+ * 2026-12-20 03:01 SGT as 19 Dec 09:00–21:00.
  */
-describe("scrapeGBTB — an info text that names no day", () => {
-  const ONGOING_INFO =
-    '<span class="gbb-event">Ongoing</span> <span class="gbb-hours">9.00am - 9.00pm</span> <span class="gbb-location">Cloud Forest</span>';
+describe("scrapeGBTB — an info text with no readable day", () => {
   const AT_0300_SGT_20_DEC = new Date("2026-12-19T19:00:00Z");
 
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(AT_0300_SGT_20_DEC);
+  function listOne(info: string): void {
     mockFetch.mockImplementation(async (url: string) => {
       if (!url.includes("calendar-of-events/_jcr_content")) {
         return { ok: true, text: async () => "<html></html>" };
@@ -801,33 +797,84 @@ describe("scrapeGBTB — an info text that names no day", () => {
           makeGBTBResponse([
             {
               title: "Cloud Forest featuring Jurassic World: The Experience",
-              info: ONGOING_INFO,
+              info,
               url: "/en/things-to-do/calendar-of-events/jurassic-world.html",
             },
           ]),
       };
     });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AT_0300_SGT_20_DEC);
+    mockShouldGenerate.mockReturnValue(false);
   });
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("asks the DeepSeek backstop for its date", async () => {
+  // DeepSeek could only answer this from the clock, and its answer is cached
+  // for 60 days, so from day 2 the row would have ended again. A "no day"
+  // answer would put the row in /admin/review on every run.
+  it("names no day: placed on the SGT date with its hours, without DeepSeek", async () => {
+    listOne(
+      '<span class="gbb-event">Ongoing</span> <span class="gbb-hours">9.00am - 9.00pm</span> <span class="gbb-location">Cloud Forest</span>',
+    );
+
+    await scrapeGBTB();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(new Date(row.start_time).toISOString()).toBe(
+      new Date("2026-12-20T09:00:00+08:00").toISOString(),
+    );
+    expect(new Date(row.end_time!).toISOString()).toBe(
+      new Date("2026-12-20T21:00:00+08:00").toISOString(),
+    );
+    expect(row.review_status).toBeUndefined();
+  });
+
+  it("names a day the parser cannot read: asks DeepSeek, held on the SGT date meanwhile", async () => {
+    listOne(
+      '<span class="gbb-event">Sat, 13 Mar</span> <span class="gbb-hours">10.00am - 12.00pm</span> <span class="gbb-location">Flower Dome</span>',
+    );
+
     await scrapeGBTB();
 
     expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
-    const [event, source] = vi.mocked(applyDateAutoFix).mock.calls[0];
-    expect(source).toBe("gbtb");
-    expect(event.raw_date_text).toContain("Ongoing");
-  });
-
-  it("without an answer, holds the row on the SGT day of the scrape with no time", async () => {
-    await scrapeGBTB();
-
+    expect(vi.mocked(applyDateAutoFix).mock.calls[0][1]).toBe("gbtb");
     const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
     expect(new Date(row.start_time).toISOString()).toBe(
       new Date("2026-12-20T00:00:00+08:00").toISOString(),
     );
     expect(row.end_time).toBeNull();
+  });
+});
+
+describe("scrapeGBTB — occurrence dates", () => {
+  // A date-only row starts and ends at SGT midnight, which is 16:00 UTC the day
+  // before. Read as a UTC date, the occurrences began a day early and lost the
+  // last day.
+  it("falls back to the SGT dates of the row's start and end", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () =>
+        makeGBTBResponse([
+          {
+            title: "Orchid Show",
+            info: '<span class="gbb-event">Fri, 1 May - Sun, 30 Jun 2026</span> <span class="gbb-location">Flower Dome</span>',
+            url: "/en/things-to-do/calendar-of-events/orchid-show.html",
+          },
+        ]),
+    });
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({ weekdays: [5, 6, 0] });
+
+    await scrapeGBTB();
+
+    expect(mockGenerateOccurrences).toHaveBeenCalledWith(
+      expect.objectContaining({ startDate: "2026-05-01", endDate: "2026-06-30" }),
+    );
   });
 });

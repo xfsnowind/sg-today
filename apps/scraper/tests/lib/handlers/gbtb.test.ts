@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { parseDateRange, parseDateRangeDetailed, handle } from "../../../src/lib/handlers/gbtb.js";
 
 describe("gbtb handler", () => {
@@ -190,6 +190,14 @@ describe("gbtb handler", () => {
       expect(r.end).toBe("2026-06-30T00:00:00.000Z");
     });
 
+    // Read as "until", the scraper keeps the row's stored start. Left unread, it
+    // fell to the pipeline's shared parser, which moved the start to 31 March.
+    it("returns kind='until' for a full month name", () => {
+      const r = parseDateRangeDetailed("Until 31 March 2026 9.00am - 9.00pm Flower Dome");
+      expect(r.kind).toBe("until");
+      expect(r.end).toBe("2026-03-31T00:00:00.000Z");
+    });
+
     it("returns kind='from' for 'From 13 Feb 2026' (only start known)", () => {
       const r = parseDateRangeDetailed("From 13 Feb 2026");
       expect(r.kind).toBe("from");
@@ -288,14 +296,45 @@ describe("gbtb handler", () => {
       expect(result?.end).toBeNull();
     });
 
-    // #88: this used to return today's UTC date, which kept extractDateTime from
-    // ever returning null and so kept gbtb's DeepSeek backstop from firing.
-    it.each([
-      "no date info",
-      "Ongoing 9.00am - 9.00pm Cloud Forest",
-      "Daily 9.00am - 9.00pm Flower Dome",
-    ])("returns null for text that names no day: %s", (text) => {
-      expect(handle(text)).toBeNull();
+    // #88: text that names no day is an attraction open every day. It used to
+    // get today's UTC date, which at the 03:00 SGT scrape is yesterday, so the
+    // row had ended before it was written.
+    describe("text that names no day, at 03:00 SGT on 20 Dec", () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-12-19T19:00:00Z"));
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it.each([
+        "Ongoing 9.00am - 9.00pm Cloud Forest",
+        "Daily 9.00am - 9.00pm Flower Dome",
+        "Ongoing 9.00am - 9.00pm 18 Marina Gardens Drive",
+      ])("is placed on the SGT date with its hours: %s", (text) => {
+        expect(handle(text)).toEqual({
+          date: "2026-12-20",
+          start: "09:00",
+          endDate: "2026-12-20",
+          end: "21:00",
+        });
+      });
+
+      it("is placed on the SGT date with no time when it has no hours", () => {
+        expect(handle("no date info")).toEqual({
+          date: "2026-12-20",
+          start: null,
+          endDate: null,
+          end: null,
+        });
+      });
+    });
+
+    // A day this parser cannot read ("13 Mar" with no year) is left to the
+    // pipeline's later layers and the DeepSeek backstop, which can answer it.
+    it("returns null for a day it cannot read", () => {
+      expect(handle("Sat, 13 Mar 10.00am - 12.00pm Flower Dome")).toBeNull();
     });
 
     it("handles date range with day-of-week prefix and time range", () => {
