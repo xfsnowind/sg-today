@@ -5,7 +5,7 @@
  * --arm` and, since 2026-12-15, by `social:fb-pool`, which until then read
  * only last week's `- Post on:` lines and so counted a missed post as posted.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseFbPost, postFiles, postedOn } from "./fb-lint.js";
 import type { Armed, PastWeek, Result } from "./fb-schedule.js";
@@ -33,4 +33,9 @@ export function pastWeeks(root: string): PastWeek[] {
         results: readJson<Record<string, Result>>(join(dir, "_published.json"), {}),
       };
     });
+}
+
+/** What `social:fb-publish -- --disarm <week dir>` does. */
+export function disarm(dir: string): void {
+  rmSync(join(dir, "_schedule.json"), { force: true });
 }

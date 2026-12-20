@@ -36,7 +36,7 @@ import {
   type FbPost,
 } from "../src/social/fb-lint.js";
 import { postByError } from "../src/social/fb-groups.js";
-import { pastWeeks } from "../src/social/fb-history.js";
+import { disarm, pastWeeks } from "../src/social/fb-history.js";
 import { validatePhotos, type FbPhoto } from "../src/social/fb-photos.js";
 import {
   MIN_GAP_MINUTES,
@@ -576,7 +576,7 @@ async function due() {
 
 if (mode === "--arm") arm(weekDirArg());
 else if (mode === "--disarm") {
-  rmSync(join(weekDirArg(), "_schedule.json"), { force: true });
+  disarm(weekDirArg());
   console.log("[fb-publish] disarmed");
 } else if (mode === "--status")
   status(rest[0] ? [resolve(rest[0])] : globSync(`${ROOT}/*/_schedule.json`).map(dirname).sort());
