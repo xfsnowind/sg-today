@@ -306,19 +306,41 @@ function HomeClientInner({
     return new URLSearchParams(window.location.search).get("search") ?? "";
   }
 
-  function setDate(newDate: DateFilter) {
-    trackEvent("filter_change", {
-      filter_type: "date",
-      old_value: rangeActive ? "range" : date,
-      new_value: newDate,
-      device: deviceBreakpoint(),
-    });
+  // Date and category commit together and write the URL once (#98). The
+  // empty-state chips change both in one click; as two setters, the second
+  // rebuilt the URL from this render's stale date and range and put the old
+  // view back in the address bar.
+  function applyFilters(patch: { date?: DateFilter; category?: string }) {
+    if (patch.date !== undefined) {
+      trackEvent("filter_change", {
+        filter_type: "date",
+        old_value: rangeActive ? "range" : date,
+        new_value: patch.date,
+        device: deviceBreakpoint(),
+      });
+      setDateState(patch.date);
+      // Mutual exclusion (issue #45): a discrete preset replaces any range.
+      if (rangeActive) setRangeState(EMPTY_RANGE);
+    }
+    if (patch.category !== undefined) {
+      trackEvent("filter_change", {
+        filter_type: "category",
+        old_value: category,
+        new_value: patch.category,
+        device: deviceBreakpoint(),
+      });
+      setCategoryState(patch.category);
+    }
     maybeFireStickyEngaged();
-    setDateState(newDate);
-    // Mutual exclusion (issue #45): a discrete preset replaces any range.
-    if (rangeActive) setRangeState(EMPTY_RANGE);
-    updateURL(newDate, category, liveSearch(), EMPTY_RANGE);
+    updateURL(
+      patch.date ?? date,
+      patch.category ?? category,
+      liveSearch(),
+      patch.date !== undefined ? EMPTY_RANGE : range,
+    );
   }
+
+  const setDate = (newDate: DateFilter) => applyFilters({ date: newDate });
 
   function setRange(r: DateRange) {
     // The picker itself fires date_range_open/apply/clear/cancel — here we
@@ -332,17 +354,7 @@ function HomeClientInner({
     updateURL(active ? "today" : date, category, liveSearch(), r);
   }
 
-  function setCategory(newCategory: string) {
-    trackEvent("filter_change", {
-      filter_type: "category",
-      old_value: category,
-      new_value: newCategory,
-      device: deviceBreakpoint(),
-    });
-    maybeFireStickyEngaged();
-    setCategoryState(newCategory);
-    updateURL(date, newCategory, liveSearch(), range);
-  }
+  const setCategory = (newCategory: string) => applyFilters({ category: newCategory });
 
   function setSearch(newSearch: string) {
     setSearchState(newSearch);
@@ -733,8 +745,7 @@ function HomeClientInner({
                       from_date: date,
                       from_category: category,
                     });
-                    setDate("weekend");
-                    setCategory("all");
+                    applyFilters({ date: "weekend", category: "all" });
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
@@ -747,8 +758,7 @@ function HomeClientInner({
                       from_date: date,
                       from_category: category,
                     });
-                    setDate("today");
-                    setCategory("all");
+                    applyFilters({ date: "today", category: "all" });
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
@@ -761,8 +771,7 @@ function HomeClientInner({
                       from_date: date,
                       from_category: category,
                     });
-                    setDate("week");
-                    setCategory("all");
+                    applyFilters({ date: "week", category: "all" });
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
