@@ -190,6 +190,76 @@ describe("GET /api/md", () => {
     expect(body).toContain("# Exhibitions");
   });
 
+  // #79: the markdown twin must list what the HTML /exhibitions page lists.
+  describe("/exhibitions lists what the HTML page lists (#79)", () => {
+    // Multi-day NatGallery exhibition: all-day, so the HTML page lists it.
+    const exhibition = (id: string, title: string) =>
+      makeEvent({
+        id,
+        title,
+        source: "natgallery",
+        category: ["arts"],
+        start_time: "2026-04-24T16:00:00.000Z",
+        end_time: "2026-05-31T16:00:00.000Z",
+      });
+
+    async function exhibitionsMarkdown(): Promise<string> {
+      const res = await callGet("/api/md/exhibitions", ["exhibitions"]);
+      return res.text();
+    }
+
+    it("drops timed events", async () => {
+      // makeEvent's default is an 8pm-ish SISTIC concert: a timed event.
+      const concert = makeEvent({ id: "concert", title: "Evening Concert" });
+      mockedGetEvents.mockResolvedValue({
+        data: [exhibition("ex", "Long Exhibition"), concert],
+        count: 2,
+      });
+      const body = await exhibitionsMarkdown();
+      expect(body).toContain("Long Exhibition");
+      expect(body).not.toContain("Evening Concert");
+      expect(body).toContain("_1 exhibition across 1 venue._");
+    });
+
+    it("lists a recurring event once, not once per occurrence", async () => {
+      const occurrence = (day: string) =>
+        makeEvent({
+          id: "daily",
+          title: "Daily Wildlife Show",
+          source: "mandai",
+          category: ["family"],
+          is_recurring: true,
+          start_time: `${day}T16:00:00.000Z`,
+          end_time: null,
+          _occurrence_date: day,
+          _parent_start_time: "2026-04-01T16:00:00.000Z",
+          _parent_end_time: "2026-06-30T16:00:00.000Z",
+        });
+      mockedGetEvents.mockResolvedValue({
+        data: [occurrence("2026-04-25"), occurrence("2026-04-26")],
+        count: 2,
+      });
+      const body = await exhibitionsMarkdown();
+      expect(body.split("### Daily Wildlife Show").length - 1).toBe(1);
+    });
+
+    it("lists exhibitions past the first 200 rows of the week", async () => {
+      const firstPage = Array.from({ length: 200 }, (_, i) => exhibition(`ex${i}`, `Show ${i}`));
+      mockedGetEvents.mockImplementation((_client: unknown, opts: { offset?: number }) =>
+        Promise.resolve(
+          (opts.offset ?? 0) === 0
+            ? { data: firstPage, count: 201 }
+            : opts.offset === 200
+              ? { data: [exhibition("late", "Late Exhibition")], count: 201 }
+              : { data: [], count: 201 },
+        ),
+      );
+      const body = await exhibitionsMarkdown();
+      // Not toContain: its failure diff would print all 200 cards.
+      expect(body.includes("Late Exhibition"), "row 201 is missing").toBe(true);
+    });
+  });
+
   it("dispatches /events/today to the events generator with the date filter", async () => {
     const res = await callGet("/api/md/events/today", ["events", "today"]);
     expect(res.status).toBe(200);
