@@ -22,6 +22,11 @@
  * only the stub ever sees.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ScraperEvent } from "@sg-today/types";
+
+// `applyPriceAutoFix` reaches modules that build a client at import time. The
+// truncated path never queries it.
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
 
 /** Largest recorded price-call spend, prompt + completion (2026-08-11). */
 const RECORDED_PRICE_TOTAL_MAX = 2_903;
@@ -84,13 +89,88 @@ describe("callDeepSeekPrice output ceiling", () => {
     const { getStats, resetStats } = await import("../../src/lib/deepseek-stats.js");
     resetStats();
 
-    const response = await callDeepSeekPrice("visitsg", "Tickets from $20 to $50", {
+    const result = await callDeepSeekPrice("visitsg", "Tickets from $20 to $50", {
       title: "Night Safari",
     });
 
-    expect(response).toBeNull();
+    expect(result).toEqual({ response: null, failure: "truncated" });
     expect(getStats().calls).toEqual([
       expect.objectContaining({ kind: "price", title: "Night Safari", outcome: "truncated" }),
     ]);
+  });
+});
+
+/**
+ * A truncation is deterministic: the same snippet overruns the same ceiling on
+ * every run. Unless the event is stamped as asked, each daily scrape pays for it
+ * again, and so does `runPriceFix`, which selects on the same stamp.
+ */
+describe("a truncated price answer is not bought again on the next run", () => {
+  const SNIPPET = "Tickets from $20 to $50, concessions apply";
+
+  beforeEach(() => {
+    vi.resetModules();
+    delete process.env.SKIP_DEEPSEEK;
+    delete process.env.PRICE_ASKED_COLUMN;
+    process.env.DEEPSEEK_API_KEY = "test-key";
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.DEEPSEEK_API_KEY;
+  });
+
+  /** One scrape process: fresh modules, so nothing is memoized across runs. */
+  async function scrapeRun(event: ScraperEvent): Promise<void> {
+    vi.resetModules();
+    const { applyPriceAutoFix } = await import("../../src/lib/inline-autofix.js");
+    await applyPriceAutoFix(event, "visitsg", SNIPPET);
+  }
+
+  it("stamps the event as asked, so the next run makes no call", async () => {
+    const fetchMock = stubFetch({
+      content: '{"extracted": {"min": 20, "max"',
+      finish_reason: "length",
+    });
+    const event = {
+      title: "Night Safari",
+      start_time: "2026-12-21T12:00:00Z",
+      category: [],
+      is_free: false,
+      source: "visitsg",
+      source_id: "night-safari",
+    } as ScraperEvent;
+
+    await scrapeRun(event);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(event.raw_price_text).toBe(SNIPPET);
+    expect(event.price_asked_at).toEqual(expect.any(String));
+    expect(event.price_min).toBeUndefined();
+
+    // The next day's scrape reads the row back with the stamp the upsert wrote.
+    await scrapeRun({ ...event });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not stamp a transport failure, which a later run may get past", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        ({ ok: false, status: 403, text: async () => "forbidden" }) as unknown as Response,
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const event = {
+      title: "Night Safari",
+      start_time: "2026-12-21T12:00:00Z",
+      category: [],
+      is_free: false,
+      source: "visitsg",
+      source_id: "night-safari",
+    } as ScraperEvent;
+
+    await scrapeRun(event);
+    expect(event.price_asked_at).toBeUndefined();
+
+    await scrapeRun({ ...event });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

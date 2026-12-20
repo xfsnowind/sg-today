@@ -891,7 +891,8 @@ export interface DeepSeekPriceResponse {
  * the prompt cost. The prompt is 1.4-2.2k chars, ~565-850 tokens at the 2.55
  * chars/token the gbtb date prompt measured (493 in), so the completion itself
  * was ~2,050-2,340. The answer has the learn path's shape (extraction plus
- * regex plus JS body), thinking is on, and a truncation gets no re-ask, so the
+ * regex plus JS body), thinking is on, and a truncation gets no re-ask (the
+ * caller stamps the event as asked for PRICE_ASK_TTL_DAYS), so the
  * margin must be at least LEARN_MAX_TOKENS's 1.55x over its worst: 4000 is
  * 1.7-1.95x the inferred completion and 1.38x even the total. It matches
  * ONSALE_MAX_TOKENS, the other one-shot thinking call, and stays far below the
@@ -928,18 +929,24 @@ Return JSON:
 }`;
 }
 
+/**
+ * The answer, or null with the reason. `failure` is what lets the caller tell
+ * a truncation (deterministic, worth recording as asked) from a 403 or a
+ * timeout (transient, worth asking again). Absent on success and when no
+ * call was made.
+ */
 export async function callDeepSeekPrice(
   source: string,
   rawText: string,
   ctx?: DeepSeekCallContext,
-): Promise<DeepSeekPriceResponse | null> {
+): Promise<{ response: DeepSeekPriceResponse | null; failure?: DeepSeekFailureKind }> {
   if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
-    return null;
+    return { response: null };
   }
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     console.warn("[deepseek-price] DEEPSEEK_API_KEY not set, skipping");
-    return null;
+    return { response: null };
   }
 
   // Issue #6 — independent price counter so the audit "DeepSeek Calls"
@@ -966,5 +973,5 @@ export async function callDeepSeekPrice(
     attempts,
     timedOut,
   });
-  return response;
+  return { response, ...(failure ? { failure } : {}) };
 }
