@@ -44,6 +44,13 @@ export interface StructureWarning {
    * Absent = a parser structure break.
    */
   truncation?: "upstream" | "budget";
+  /**
+   * Set on the line saying a check did not run this time: the selector that
+   * check reports under. The digest files the line under Watch, and the health
+   * history keeps that check's last warnings for the source, as it learned
+   * nothing new about them (see `abandoned-rows.ts`).
+   */
+  skippedCheck?: string;
 }
 
 /** Keyed `source|selector|detail` so repeats aggregate into a count. */

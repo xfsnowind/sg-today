@@ -27,6 +27,7 @@ import { fromISO, fromSGTWallClock, SGT, toUtcIso } from "../lib/sgt-time.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -968,6 +969,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   let page = 0;
   let totalRecords = Infinity;
+  // Records walked, against upstream's total_records: the abandoned-row check
+  // runs only when the walk reached it (PR #194 review).
+  let recordsRead = 0;
 
   while (page < MAX_PAGES && page * PAGE_SIZE < totalRecords) {
     const offset = page * PAGE_SIZE;
@@ -1007,7 +1011,22 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     }
 
     const events: SisticEvent[] = data.data ?? [];
-    if (events.length === 0) break;
+    if (events.length === 0) {
+      // Short of total_records, an empty page is a gap in the listing (a
+      // transient fault or an error body), not its end.
+      if (offset < totalRecords) {
+        recordStructureWarning({
+          source: "sistic",
+          selector: "events API data",
+          detail:
+            `page ${page + 1} came back empty at record ${offset} of ${totalRecords}, ` +
+            `before the listing's last page`,
+          url,
+        });
+      }
+      break;
+    }
+    recordsRead += events.length;
 
     for (const ev of events) {
       const title = (ev.title ?? "").trim().replace(/\n/g, " ").replace(/\s+/g, " ");
@@ -1264,6 +1283,13 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
   const { created, updated } = await upsertEvents(validInserts, {
     afterWrite: (written) => persistPendingOccurrences("sistic", written),
+  });
+
+  // `seen`, not `validInserts`: an event dropped as expired is still listed.
+  await reportAbandonedRows("sistic", seen, {
+    read: recordsRead,
+    total: Number.isFinite(totalRecords) && totalRecords > 0 ? totalRecords : null,
+    unit: "records",
   });
 
   return { found: validInserts.length, created, updated };

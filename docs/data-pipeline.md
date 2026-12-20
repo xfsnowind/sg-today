@@ -256,7 +256,25 @@ Nine future rows were live on 2026-09-03 — BTS 71 days untouched with a start 
 
 **Detection (`lib/abandoned-rows.ts`).** `reportAbandonedRows(source, seenIds)` runs at the end of a source's scrape, after the upsert, and reports the difference between the ids this run saw and the source's future active rows. It raises a `recordStructureWarning` with selector `abandonedRows`, which escalates the digest subject line — so the next occurrence surfaces on the day it happens.
 
-**Repair (`scripts/retire-abandoned-rows.ts`).**
+🚨 **Only a run that read the whole listing may call it (#75).** Until 2026-12-20 sportshub was the only caller, so a slug change at any other source went unreported. natgallery had one on 2026-12-20: `festivals/light-to-night-2027.html` now redirects to `light-to-night-singapore-2027.html`, so the scrape never sees the old id again, and the `light-to-night-2027` row (Light To Night 2027, starts 2027-01-14) is still active with its last update on 2026-12-14. The other side of it: a listing read only in part makes every row past the gap look abandoned, and an alert that fires every day is noise. So a paged source passes `coverage` (`read` against upstream's own `total`), and the check runs only when the walk reached that total. An empty page before it is a gap (a WAF or maintenance 200), not the end, and is reported as a structure warning. A failed page, a page cap or an unread event page skips the check too. A skipped check is never silent: the digest files `abandoned-row check skipped (read 5 of 16 pages)` under Watch, and `health-history.ts` stores the source's last `abandonedRows` warning again under that run, so it neither reads as cleared nor restarts at day 1 the next day. The ids passed are every card the listing named, before any per-card filter: a card dropped for an unreadable date is still listed, not a slug change. `tests/sources/abandoned-rows-coverage.test.ts` pins each case for each caller.
+
+| Source | Calls it | Complete when / why not |
+| --- | --- | --- |
+| sportshub | yes | one SSR blob holds the whole list |
+| gbtb | yes | the walk reached `totalPages` (2 on 2026-12-20, `MAX_PAGES` 5) |
+| nparks | yes, skipped today | the walk reached the pager's last page (`next-last` `data-pagerindex`). The listing had 16 pages on 2026-12-20 and `MAX_PAGES` is 5, so every run skips the check until the cap is raised |
+| sistic | yes | the walk read `total_records` rows (288 on 2026-12-20) |
+| natgallery | yes | every sitemap event page was read; a 404 or 410 page is gone, not unread |
+| visitsg | yes | every `cardTitle_t` card on the one page parsed |
+| mandai | yes | one page holds the whole listing |
+| eventbrite, meetup, luma | no | capped by design (`MAX_PAGES`, luma's SSR window); 68 / 15 / 5 future rows unseen by the 2026-12-20 run |
+| esplanade | no | detail pages are read under `MAX_DETAIL_FETCHES` |
+| nlb | no | two months, at most 200 rows each (`MAX_PAGES` × `PAGE_SIZE`), and the walk exits the cap silently; 35 future rows unseen on 2026-12-20 |
+| onepa | no | a recommendation carousel that drops events before they happen; 23 future rows unseen on 2026-12-20 |
+| sentosa | no | the month API covers this month and next only, and the JSS fallback wrote rows beyond it (Forest Run, 2027-04-23) |
+| activesg | no | stub, lists nothing |
+
+**Repair (`scripts/retire-abandoned-rows.ts`).** It has a listing reader for sportshub only (`LISTING_READERS`); for any other source it exits with "No listing reader" until one is added.
 
 ```bash
 pnpm --filter @sg-today/scraper retire:abandoned -- --source sportshub          # dry-run

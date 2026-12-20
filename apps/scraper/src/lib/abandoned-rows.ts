@@ -45,18 +45,52 @@ export type AbandonedRow = {
   updated_at: string;
 };
 
+/** The selector the abandoned-row warning is filed under. */
+export const ABANDONED_ROWS_SELECTOR = "abandonedRows";
+
+/**
+ * How much of a paged listing this run read, in the listing's own unit.
+ * `total` is upstream's own count (`totalPages`, `total_records`, the pager's
+ * last page), or null when upstream gave none.
+ */
+export type ListingCoverage = { read: number; total: number | null; unit: string };
+
 /**
  * Compare the ids this run actually saw against the source's future active
  * rows, and report the difference.
  *
- * `seenIds` must be every id the listing produced THIS run, and the caller must
+ * `seenIds` must be every id the listing named THIS run, counted before any
+ * per-card filter: a card dropped for an unreadable date is still listed, and
+ * reporting it would name a slug change that did not happen. The caller must
  * pass it only after a successful parse. An empty set is treated as "we learned
  * nothing" and reports nothing — see the guard below.
+ *
+ * `coverage`, for a listing read in parts: unless upstream's own count proves
+ * the run read all of it, every row past the gap would read as abandoned. Such
+ * a run skips the check and says so in the digest (`skippedCheck`), which also
+ * keeps the last report's streak going. An empty page before that count is a
+ * gap, not the end (PR #194 review). Omitted when one response holds the
+ * whole listing.
  *
  * Best-effort: this is telemetry, so a read failure must never fail a scrape
  * that has already fetched and upserted its events.
  */
-export async function reportAbandonedRows(source: string, seenIds: Set<string>): Promise<void> {
+export async function reportAbandonedRows(
+  source: string,
+  seenIds: Set<string>,
+  coverage?: ListingCoverage,
+): Promise<void> {
+  if (coverage && (coverage.total === null || coverage.read < coverage.total)) {
+    recordStructureWarning({
+      source,
+      selector: `${ABANDONED_ROWS_SELECTOR} check`,
+      detail:
+        `abandoned-row check skipped (read ${coverage.read} of ` +
+        `${coverage.total ?? "an unknown number of"} ${coverage.unit})`,
+      skippedCheck: ABANDONED_ROWS_SELECTOR,
+    });
+    return;
+  }
   // The empty-listing guard lives in `findAbandonedRows` so both callers share
   // it. An empty listing is a fetch or parse failure — already covered by
   // fetch-failure-stats and the per-source zero-event alerts — not a mass
@@ -76,7 +110,7 @@ export async function reportAbandonedRows(source: string, seenIds: Set<string>):
 
     recordStructureWarning({
       source,
-      selector: "abandonedRows",
+      selector: ABANDONED_ROWS_SELECTOR,
       detail:
         `${stale.length} future active rows are no longer in the upstream listing — ` +
         `they will never be updated again. Likely an upstream id/slug change.`,

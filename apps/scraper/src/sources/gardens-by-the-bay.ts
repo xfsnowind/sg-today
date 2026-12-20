@@ -12,6 +12,7 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { supabase } from "../lib/supabase.js";
 import { fromISO, SGT, sgtDateParts, toUtcIso } from "../lib/sgt-time.js";
@@ -78,6 +79,10 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   // deferred until after pagination so it runs with bounded parallelism instead
   // of blocking the parse loop one event at a time.
   const autoFixTargets: ScraperEvent[] = [];
+  // How far the walk got against upstream's own page count: the abandoned-row
+  // check runs only when it reached the end (PR #194 review).
+  let pagesRead = 0;
+  let totalPages: number | null = null;
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const url = API_URL.replace("{PAGE}", String(page));
@@ -115,6 +120,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       recordFetchFailure({ source: "gbtb", url, error: message });
       break;
     }
+
+    pagesRead = page;
+    if (data.totalPages !== undefined) totalPages = data.totalPages;
 
     // Prefer items (has detail/date) over searchResults (fallback)
     const results = data.items?.length ? data.items : (data.searchResults ?? []);
@@ -249,6 +257,16 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         data.totalPages !== undefined &&
         data.currentPageNum >= data.totalPages)
     ) {
+      // A 200 with no items before the last page (a WAF or maintenance
+      // answer) is a gap in the listing, not its end.
+      if (results.length === 0 && totalPages !== null && page < totalPages) {
+        recordStructureWarning({
+          source: "gbtb",
+          selector: "calendar-of-events JSON items",
+          detail: `page ${page} of ${totalPages} came back empty, before the listing's last page`,
+          url,
+        });
+      }
       break;
     }
   }
@@ -361,6 +379,12 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
   const { created, updated } = await upsertEvents(inserts, {
     afterWrite: (written) => persistPendingOccurrences("gbtb", written),
+  });
+
+  await reportAbandonedRows("gbtb", new Set(inserts.map((e) => e.source_id)), {
+    read: pagesRead,
+    total: totalPages,
+    unit: "pages",
   });
 
   return { found: inserts.length, created, updated };

@@ -477,6 +477,46 @@ describe("trackHealthHistory", () => {
     expect(save.mock.calls[0][0].map((s) => s.key)).toEqual(["rule|esplanade|esplanade_mdy"]);
   });
 
+  // PR #194 review: a run that skipped its abandoned-row check learned nothing
+  // about abandoned rows. Read as "cleared", the warning came back the next
+  // day as NEW, day 1: a 30-day stale row would never show its age.
+  it("carries a skipped check's last warnings forward: not cleared, and the streak goes on", async () => {
+    const stale = {
+      source: "gbtb",
+      selector: "abandonedRows",
+      detail: "2 future active rows are no longer in the upstream listing",
+    };
+    const gbtbStale = structureWarningSignal(stale);
+    const gbtbBreak = structureWarningSignal({ source: "gbtb", selector: "info", detail: "d" });
+    const nparksStale = structureWarningSignal({ ...stale, source: "nparks" });
+    const skip = {
+      source: "gbtb",
+      selector: "abandonedRows check",
+      detail: "abandoned-row check skipped (read 1 of 3 pages)",
+      skippedCheck: "abandonedRows",
+    };
+    const yesterday = runDaysAgo(1, [gbtbStale, gbtbBreak, nparksStale]);
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+
+    const today = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [skip], failedSources: [], now: NOW },
+      { load: async () => ({ snapshots: [yesterday] }), save },
+    );
+
+    // Only gbtb skipped the check: its other warning and nparks' did clear.
+    expect(today.warningHistory.cleared).toEqual([gbtbBreak.label, nparksStale.label]);
+    const saved = save.mock.calls[0][0];
+    expect(saved.map((s) => s.key)).toEqual([structureWarningSignal(skip).key, gbtbStale.key]);
+
+    // The next run checks again and still finds the rows: day 3, not new.
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [stale], failedSources: [], now: tomorrow },
+      { load: async () => ({ snapshots: [yesterday, snap(NOW, saved)] }), save },
+    );
+    expect(next.structureWarnings[0].history).toMatchObject({ days: 3, isNew: false });
+  });
+
   it("does not mutate the drained warnings", async () => {
     const f = { ...ESPLANADE_404 };
     await trackHealthHistory(
