@@ -112,12 +112,31 @@ interface SentosaEvent {
 }
 
 interface SentosaResponse {
-  code: number;
-  success: boolean;
-  data: {
-    resultCount: number;
-    events: SentosaEvent[];
-  };
+  code?: number;
+  success?: boolean;
+  data?: {
+    /** Declared a number; parsed by `parseResultCount`, never trusted. */
+    resultCount?: unknown;
+    events?: SentosaEvent[];
+  } | null;
+}
+
+/** One page of a month's listing, parsed at the boundary. */
+interface MonthPage {
+  events: SentosaEvent[];
+  /** How many the month holds, or `null` when the API sent no usable count. */
+  resultCount: number | null;
+}
+
+/**
+ * `resultCount` as a whole number, or `null` when it is missing or not one.
+ * The JSS payload already ships fields in shapes other than the declared ones
+ * (see `firstString`), so a numeric string is read too.
+ */
+function parseResultCount(raw: unknown): number | null {
+  const n =
+    typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+  return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
 // Sentosa's JSS payload ships several fields as `string[]` instead of the
@@ -159,14 +178,48 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
   if (!first) return [];
 
   const { resultCount } = first;
-  const pages = Math.ceil(resultCount / PAGE_SIZE);
   const events = [...first.events];
+  if (resultCount === null) {
+    const detail =
+      `month ${month} page 1 has no usable resultCount, so the run cannot tell how many ` +
+      `pages the month holds and read only the first`;
+    console.error(`[sentosa] ${detail}`);
+    recordStructureWarning({
+      source: "sentosa",
+      selector: "eventlisting API data.resultCount",
+      detail,
+      url: APIM_URL,
+    });
+    return events;
+  }
+
+  const pages = Math.ceil(resultCount / PAGE_SIZE);
+  let failedPage: number | null = null;
   for (let page = 2; page <= Math.min(pages, MAX_PAGES_PER_MONTH); page++) {
     const next = await fetchMonthPage(month, page);
-    if (!next) break;
+    if (!next) {
+      failedPage = page;
+      break;
+    }
     events.push(...next.events);
   }
   console.log(`[sentosa] Month ${month}: ${events.length} events (total: ${resultCount})`);
+
+  const readable = Math.min(resultCount, MAX_PAGES_PER_MONTH * PAGE_SIZE);
+  if (events.length < readable) {
+    const cause =
+      failedPage === null ? `its pages held only ${events.length}` : `page ${failedPage} failed`;
+    const detail =
+      `month ${month} lists ${resultCount} events but ${cause} — ` +
+      `${readable - events.length} not read this run`;
+    console.error(`[sentosa] ${detail}`);
+    recordStructureWarning({
+      source: "sentosa",
+      selector: "eventlisting API pages (resultCount)",
+      detail,
+      url: APIM_URL,
+    });
+  }
 
   if (pages > MAX_PAGES_PER_MONTH) {
     const detail =
@@ -185,10 +238,7 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
 }
 
 /** One page of a month's listing, or `null` when it failed (recorded). */
-async function fetchMonthPage(
-  month: number,
-  pageNumber: number,
-): Promise<SentosaResponse["data"] | null> {
+async function fetchMonthPage(month: number, pageNumber: number): Promise<MonthPage | null> {
   try {
     const res = await politeFetch(APIM_URL, {
       method: "POST",
@@ -211,12 +261,30 @@ async function fetchMonthPage(
       return null;
     }
 
-    const data = (await res.json()) as SentosaResponse;
-    if (!data.success || !data.data?.events) {
-      console.warn(`[sentosa] Unexpected response for month ${month}:`, data.code);
+    const body = (await res.json()) as SentosaResponse | null;
+    // HTTP 200 with the API's own error envelope is the API refusing to serve
+    // us (since at least 2026-09-27: unsigned requests get `{code: 500}`). That is an
+    // access failure, not markup we misread, so it goes with the fetch
+    // failures. `error`, not `status`: the transport said 200.
+    if (!body?.success) {
+      const error = `eventlisting API answered success:false (code ${body?.code})`;
+      console.error(`[sentosa] Month ${month} page ${pageNumber}: ${error}`);
+      recordFetchFailure({ source: "sentosa", url: APIM_URL, error });
       return null;
     }
-    return data.data;
+    const events = body.data?.events;
+    if (!Array.isArray(events)) {
+      const detail = "month API answered success:true with no events list";
+      console.error(`[sentosa] Month ${month} page ${pageNumber}: ${detail}`);
+      recordStructureWarning({
+        source: "sentosa",
+        selector: "eventlisting API data.events",
+        detail,
+        url: APIM_URL,
+      });
+      return null;
+    }
+    return { events, resultCount: parseResultCount(body.data?.resultCount) };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // Body.json() throws SyntaxError only when the body arrived but is not
@@ -291,7 +359,7 @@ export interface JssComponent {
     eventsResults?: {
       events?: JssEventItem[];
       /** How many the listing holds; the page embeds only its first page. */
-      resultCount?: number;
+      resultCount?: unknown;
     };
   };
   placeholders?: Record<string, JssComponent[]>;
@@ -371,14 +439,30 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
     }
 
     const events: JssEventItem[] = eventListing.fields?.eventsResults?.events ?? [];
-    const resultCount = eventListing.fields?.eventsResults?.resultCount;
+    const rawCount = eventListing.fields?.eventsResults?.resultCount;
+    const resultCount = parseResultCount(rawCount);
     console.log(`[sentosa] JSS fallback — found ${events.length} events (total: ${resultCount})`);
-    if (typeof resultCount === "number" && resultCount > events.length) {
-      // The rest load only through the eventlisting API, which this run
-      // could not read: that is why the fallback ran.
+    if (resultCount === null) {
       const detail =
-        `the eventlisting API returned no events, and the fallback page embeds only ` +
-        `the first ${events.length} of ${resultCount} listed events`;
+        "the fallback page's EventListing has no usable resultCount, so the run cannot " +
+        "tell whether its embedded events are the whole listing";
+      console.error(`[sentosa] ${detail}`);
+      recordStructureWarning({
+        source: "sentosa",
+        selector: "__JSS_STATE__ EventListing eventsResults.resultCount",
+        detail,
+        url: EVENTS_PAGE,
+        sample: JSON.stringify(rawCount) ?? "undefined",
+      });
+    } else if (resultCount > events.length) {
+      // The rest load only through the eventlisting API, which this run
+      // could not read: that is why the fallback ran. Filed as "budget" so
+      // the subject line escalates; the detail says the cap is not ours.
+      const detail =
+        `not a fetch cap: the eventlisting API returned no events this run (since at least 2026-09-27 ` +
+        `it refuses requests without the site's request signature, answering HTTP 200 ` +
+        `success:false), and the fallback page embeds only the first ${events.length} ` +
+        `of ${resultCount} listed events`;
       console.error(`[sentosa] ${detail}`);
       recordStructureWarning({
         source: "sentosa",
