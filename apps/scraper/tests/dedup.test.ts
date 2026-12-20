@@ -25,22 +25,105 @@ function makeEvent(overrides: Record<string, unknown> = {}) {
   };
 }
 
+// An in-memory `events` table that applies the query's filters, ordering and
+// paging for real, so a test asserts the statuses dedup leaves behind rather
+// than the shape of the calls that wrote them.
+type Row = ReturnType<typeof makeEvent>;
+const READ_TIMEOUT = { message: "canceling statement due to statement timeout" };
+
+/**
+ * `maxRows` clamps every page the way PostgREST's `db-max-rows` does, so a
+ * small table still takes several reads. `failRead` makes that read (1-based)
+ * return an error. `clock` plays the `events_updated_at` trigger: every row an
+ * update touches gets `updated_at = clock()`. `afterRead` runs after each page
+ * is served, to change a row behind dedup's back.
+ */
+function eventsTable(
+  rows: Row[],
+  opts: {
+    maxRows?: number;
+    failRead?: number;
+    clock?: () => string;
+    afterRead?: () => void;
+  } = {},
+) {
+  let reads = 0;
+  const writes: { status: string; ids: string[] }[] = [];
+  const from = () => ({
+    select: () => {
+      const filters: ((r: Row) => boolean)[] = [];
+      const query = {
+        eq: (col: keyof Row, val: unknown) => (filters.push((r) => r[col] === val), query),
+        neq: (col: keyof Row, val: unknown) => (filters.push((r) => r[col] !== val), query),
+        in: (col: keyof Row, vals: unknown[]) => (
+          filters.push((r) => vals.includes(r[col])), query
+        ),
+        order: () => query,
+        range: async (lo: number, hi: number) => {
+          reads += 1;
+          if (reads === opts.failRead) return { data: null, error: READ_TIMEOUT, count: null };
+          const hits = rows
+            .filter((r) => filters.every((f) => f(r)))
+            .sort((a, b) => a.start_time.localeCompare(b.start_time));
+          const end = Math.min(hi + 1, lo + (opts.maxRows ?? Infinity));
+          const page = hits.slice(lo, end).map((r) => ({ ...r }));
+          opts.afterRead?.();
+          return { data: page, error: null, count: hits.length };
+        },
+      };
+      return query;
+    },
+    update: (patch: { status: string }) => {
+      // Filters chain like the real builder; the write applies once the
+      // chain is complete (a microtask later) and resolves on `await`.
+      const filters: ((r: Row) => boolean)[] = [];
+      const done = Promise.resolve().then(() => {
+        const hits = rows.filter((r) => filters.every((f) => f(r)));
+        for (const r of hits) {
+          r.status = patch.status;
+          if (opts.clock) r.updated_at = opts.clock();
+        }
+        writes.push({ status: patch.status, ids: hits.map((r) => r.id) });
+        return { error: null };
+      });
+      const write = Object.assign(done, {
+        eq: (col: keyof Row, val: unknown) => (filters.push((r) => r[col] === val), write),
+        in: (col: keyof Row, vals: unknown[]) => (
+          filters.push((r) => vals.includes(r[col])), write
+        ),
+      });
+      return write;
+    },
+  });
+  mockFrom.mockImplementation(from);
+  return { writes, statuses: () => Object.fromEntries(rows.map((r) => [r.id, r.status])) };
+}
+
 beforeEach(() => {
   mockFrom.mockReset();
 });
 
+/**
+ * `update()` for the hand-built mocks below: records the ids each status
+ * write targets and resolves with `error`.
+ */
+const recordWrites =
+  (ids: string[], error: { message: string } | null = null) =>
+  () => ({
+    eq: () => ({
+      in: (_col: string, vals: string[]) => (ids.push(...vals), Promise.resolve({ error })),
+    }),
+  });
+
 describe("dedup", () => {
   it("marks cross-source duplicates based on title similarity", async () => {
-    const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi.fn(recordWrites([]));
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
         return {
           select: vi.fn().mockReturnValue({
-            neq: vi.fn().mockReturnValue({
+            in: vi.fn().mockReturnValue({
               order: vi.fn().mockReturnValue({
                 range: vi.fn().mockResolvedValue({
                   data: [
@@ -81,17 +164,14 @@ describe("dedup", () => {
     // Real-world case: GBTB's tulipmania page is republished by visitsg under
     // a longer title. Title-based comparison fails (Jaccard < 0.8) but the
     // source_url collapses to the same canonical URL after stripping utm_*.
-    const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi.fn(recordWrites([]));
 
     const capturedIds: string[] = [];
     mockFrom.mockImplementation((table: string) => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -115,13 +195,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -144,7 +218,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -170,13 +244,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -193,7 +261,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -223,13 +291,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -248,7 +310,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -272,13 +334,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -293,7 +349,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -315,13 +371,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -341,7 +391,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -363,13 +413,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -383,7 +427,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -407,13 +451,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -427,7 +465,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -449,13 +487,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -469,7 +501,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -491,13 +523,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -515,7 +541,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -541,13 +567,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -561,7 +581,7 @@ describe("dedup", () => {
       if (table !== "events") return {};
       return {
         select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
               range: vi.fn().mockResolvedValue({
                 data: [
@@ -583,13 +603,7 @@ describe("dedup", () => {
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
+        update: recordWrites(capturedIds),
       };
     });
 
@@ -603,98 +617,38 @@ describe("dedup", () => {
     // an active visitsg row, keeper selection (sourcePriority-only) would pick
     // the cancelled sistic and mark the active visitsg as duplicate — hiding a
     // valid event. Only active rows must participate.
-    const capturedIds: string[] = [];
-    mockFrom.mockImplementation((table: string) => {
-      if (table !== "events") return {};
-      return {
-        select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              range: vi.fn().mockResolvedValue({
-                data: [
-                  makeEvent({
-                    id: "sis-dead",
-                    title: "Some Show",
-                    source: "sistic",
-                    status: "cancelled",
-                    source_url: "https://example.com/e/1",
-                    start_time: "2026-05-30T11:00:00.000Z",
-                  }),
-                  makeEvent({
-                    id: "vsg-live",
-                    title: "Some Show",
-                    source: "visitsg",
-                    status: "active",
-                    source_url: "https://example.com/e/1",
-                    start_time: "2026-05-30T11:00:00.000Z",
-                  }),
-                ],
-                error: null,
-              }),
-            }),
-          }),
-        }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: null }),
-          in: (_col: string, ids: string[]) => {
-            capturedIds.push(...ids);
-            return Promise.resolve({ error: null });
-          },
-        }),
-      };
-    });
+    const table = eventsTable([
+      makeEvent({
+        id: "sis-dead",
+        title: "Some Show",
+        source: "sistic",
+        status: "cancelled",
+        source_url: "https://example.com/e/1",
+        start_time: "2026-05-30T11:00:00.000Z",
+      }),
+      makeEvent({
+        id: "vsg-live",
+        title: "Some Show",
+        source: "visitsg",
+        status: "active",
+        source_url: "https://example.com/e/1",
+        start_time: "2026-05-30T11:00:00.000Z",
+      }),
+    ]);
 
     await dedup();
-    expect(capturedIds).toEqual([]); // active visitsg row must NOT be marked
-  });
-
-  it("does nothing when no events exist", async () => {
-    mockFrom.mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        neq: vi.fn().mockReturnValue({
-          order: vi
-            .fn()
-            .mockReturnValue({ range: vi.fn().mockResolvedValue({ data: [], error: null }) }),
-        }),
-      }),
-      update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
-    });
-
-    await dedup();
-    // Two from("events") calls: the up-front duplicate revival + the fetch.
-    // No marking happens on an empty set.
-    expect(mockFrom).toHaveBeenCalledTimes(2);
-  });
-
-  it("handles supabase fetch error gracefully", async () => {
-    mockFrom.mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        neq: vi.fn().mockReturnValue({
-          order: vi.fn().mockReturnValue({
-            range: vi.fn().mockResolvedValue({
-              data: null,
-              error: { message: "Connection error" },
-            }),
-          }),
-        }),
-      }),
-      update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
-    });
-
-    await dedup(); // Should not throw
+    // The active visitsg row must NOT be marked.
+    expect(table.statuses()).toEqual({ "sis-dead": "cancelled", "vsg-live": "active" });
   });
 
   it("does not mark events on different dates as duplicates", async () => {
-    const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi.fn(recordWrites([]));
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
         return {
           select: vi.fn().mockReturnValue({
-            neq: vi.fn().mockReturnValue({
+            in: vi.fn().mockReturnValue({
               order: vi.fn().mockReturnValue({
                 range: vi.fn().mockResolvedValue({
                   data: [
@@ -728,16 +682,13 @@ describe("dedup", () => {
   });
 
   it("marks same-source venue-suffix variants as duplicates", async () => {
-    const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi.fn(recordWrites([]));
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
         return {
           select: vi.fn().mockReturnValue({
-            neq: vi.fn().mockReturnValue({
+            in: vi.fn().mockReturnValue({
               order: vi.fn().mockReturnValue({
                 range: vi.fn().mockResolvedValue({
                   data: [
@@ -770,16 +721,13 @@ describe("dedup", () => {
   });
 
   it("marks same-source same-start_time near-duplicate titles as duplicates", async () => {
-    const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi.fn(recordWrites([]));
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
         return {
           select: vi.fn().mockReturnValue({
-            neq: vi.fn().mockReturnValue({
+            in: vi.fn().mockReturnValue({
               order: vi.fn().mockReturnValue({
                 range: vi.fn().mockResolvedValue({
                   data: [
@@ -814,16 +762,13 @@ describe("dedup", () => {
   it("does NOT mark same-source near-duplicate titles at different start_times", async () => {
     // Different start_time and titles aren't *identical* — should be left alone
     // (multi-session series with slightly different titles like "Wed" vs "Sat").
-    const updateMock = vi.fn().mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
+    const updateMock = vi.fn(recordWrites([]));
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
         return {
           select: vi.fn().mockReturnValue({
-            neq: vi.fn().mockReturnValue({
+            in: vi.fn().mockReturnValue({
               order: vi.fn().mockReturnValue({
                 range: vi.fn().mockResolvedValue({
                   data: [
@@ -876,20 +821,15 @@ describe("dedup", () => {
     // 1,000 onepa rows: 997 prefixed and freshly updated, 3 bare. dedup kept
     // the bare ones, so the live row was marked duplicate and the dead row
     // stayed on the site with a frozen image, date and price.
-    // dedup marks in one chunked pass: `.update({status:"duplicate"}).in("id", chunk)`
-    // (dedup.ts:242-247). Reading the `in` args gives exactly the ids it retired.
-    const markedIds = (inMock: ReturnType<typeof vi.fn>): string[] =>
-      inMock.mock.calls.flatMap((c) => (Array.isArray(c[1]) ? (c[1] as string[]) : []));
-
+    // Both rows start active, so every id dedup writes is one it hid.
     const runPair = async (a: Record<string, unknown>, b: Record<string, unknown>) => {
-      const inMock = vi.fn().mockResolvedValue({ error: null });
-      const eqMock = vi.fn().mockResolvedValue({ error: null });
-      const updateMock = vi.fn().mockReturnValue({ eq: eqMock, in: inMock });
+      const marked: string[] = [];
+      const updateMock = vi.fn(recordWrites(marked));
       mockFrom.mockImplementation((table: string) => {
         if (table !== "events") return {};
         return {
           select: vi.fn().mockReturnValue({
-            neq: vi.fn().mockReturnValue({
+            in: vi.fn().mockReturnValue({
               order: vi.fn().mockReturnValue({
                 range: vi
                   .fn()
@@ -901,7 +841,7 @@ describe("dedup", () => {
         };
       });
       await dedup();
-      return { updateMock, marked: markedIds(inMock) };
+      return { updateMock, marked };
     };
 
     const STALE = "2026-06-15T00:00:00.000Z"; // slug changed here, never touched again
@@ -1000,6 +940,67 @@ describe("dedup", () => {
       expect(marked).toContain("second");
       expect(marked).not.toContain("first");
     });
+
+    it("keeps the pair as the last run left it when timestamps are within a day", async () => {
+      // 🔒 CHANGES THE KEEP-FIRST FALLBACK ON PURPOSE (four-step audit, step 4).
+      // Keep-first would hide "second" and show "first" again. But "first"
+      // looks fresh only because hiding it fired `events_updated_at`.
+      const table = eventsTable([
+        makeEvent({
+          id: "first",
+          title: "This Is Home - Voice & Keyboard @ Tampines",
+          source: "onepa",
+          start_time: "2026-04-20T10:00:00.000Z",
+          status: "duplicate",
+          updated_at: "2026-09-04T19:10:00.000Z",
+        }),
+        makeEvent({
+          id: "second",
+          title: "This Is Home - Voice & Keyboard @ Novena",
+          source: "onepa",
+          start_time: "2026-04-20T11:00:00.000Z",
+          updated_at: "2026-09-05T19:00:00.000Z",
+        }),
+      ]);
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ first: "duplicate", second: "active" });
+      expect(table.writes).toEqual([]);
+    });
+
+    it("keeps the abandoned row hidden on every later daily run", async () => {
+      // dedup's own status write fires `events_updated_at`, so the row it
+      // just hid looks re-listed for the next day. Nine days of the daily
+      // job: the scrape re-lists only the live slug at 03:00 SGT, dedup runs
+      // ten minutes later.
+      let now = "";
+      const dead = makeEvent({
+        id: "dead",
+        title: "This Is Home - Voice & Keyboard @ Tampines",
+        source: "onepa",
+        start_time: "2026-04-20T10:00:00.000Z",
+        updated_at: STALE,
+      });
+      const live = makeEvent({
+        id: "live",
+        title: "This Is Home - Voice & Keyboard @ Novena",
+        source: "onepa",
+        start_time: "2026-04-20T11:00:00.000Z",
+      });
+      const table = eventsTable([dead, live], { clock: () => now });
+
+      const deadShown: number[] = [];
+      for (let day = 5; day <= 13; day++) {
+        const scrape = Date.UTC(2026, 8, day, 19, 0);
+        live.updated_at = new Date(scrape).toISOString();
+        now = new Date(scrape + 10 * 60_000).toISOString();
+        await dedup();
+        if (table.statuses().dead === "active") deadShown.push(day);
+      }
+
+      expect(deadShown).toEqual([]);
+    });
   });
 
   it("does nothing when only one event per date", async () => {
@@ -1009,7 +1010,7 @@ describe("dedup", () => {
       if (table === "events") {
         return {
           select: vi.fn().mockReturnValue({
-            neq: vi.fn().mockReturnValue({
+            in: vi.fn().mockReturnValue({
               order: vi.fn().mockReturnValue({
                 range: vi.fn().mockResolvedValue({
                   data: [
@@ -1044,7 +1045,7 @@ describe("dedup", () => {
   it("handles null events data", async () => {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
-        neq: vi.fn().mockReturnValue({
+        in: vi.fn().mockReturnValue({
           order: vi
             .fn()
             .mockReturnValue({ range: vi.fn().mockResolvedValue({ data: null, error: null }) }),
@@ -1057,18 +1058,13 @@ describe("dedup", () => {
   });
 
   it("logs error but does not throw when supabase update returns error", async () => {
-    const inMock = vi.fn().mockResolvedValue({
-      error: { message: "Update failed" },
-    });
-    const updateMock = vi
-      .fn()
-      .mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }), in: inMock });
+    const updateMock = vi.fn(recordWrites([], { message: "Update failed" }));
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "events") {
         return {
           select: vi.fn().mockReturnValue({
-            neq: vi.fn().mockReturnValue({
+            in: vi.fn().mockReturnValue({
               order: vi.fn().mockReturnValue({
                 range: vi.fn().mockResolvedValue({
                   data: [
@@ -1123,61 +1119,102 @@ describe("dedup", () => {
       );
     }
 
-    const inMock = vi.fn().mockResolvedValue({ error: null });
-    const updateMock = vi
-      .fn()
-      .mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }), in: inMock });
-
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "events") {
-        return {
-          select: vi.fn().mockReturnValue({
-            neq: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
-                range: vi.fn().mockResolvedValue({ data: events, error: null }),
-              }),
-            }),
-          }),
-          update: updateMock,
-        };
-      }
-      return {};
-    });
+    const table = eventsTable(events);
 
     await dedup();
 
-    // Should batch: 100 + 50 = 2 marking batches (revival reset uses .eq, not .in)
-    expect(inMock).toHaveBeenCalledTimes(2);
+    // 100 + 50 marking batches (no row starts as duplicate, so none is revived)
+    expect(table.writes.map((w) => w.ids.length)).toEqual([100, 50]);
   });
 
-  it("revives previously-marked duplicates before recomputing (F7)", async () => {
-    // New behaviour: dedup resets every status='duplicate' row back to active
-    // up front so a re-listed / still-valid row that lost its keeper can
-    // resurface, then re-decides from scratch. Previously the mark was sticky
-    // forever (fetch filters .neq duplicate, upsert never resets it).
-    const eqMock = vi.fn().mockResolvedValue({ error: null });
-    const updateMock = vi.fn().mockReturnValue({
-      eq: eqMock,
-      in: vi.fn().mockResolvedValue({ error: null }),
-    });
-    mockFrom.mockImplementation((table: string) => {
-      if (table !== "events") return {};
-      return {
-        select: vi.fn().mockReturnValue({
-          neq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              range: vi.fn().mockResolvedValue({ data: [makeEvent()], error: null }),
-            }),
-          }),
-        }),
-        update: updateMock,
-      };
+  // The status writes, read back from `eventsTable` the way the site would
+  // see them (it lists `active` rows only).
+  describe("status writes (#78)", () => {
+    // sistic outranks eventbrite, so the eventbrite row is the one hidden.
+    const keeper = () =>
+      makeEvent({ id: "keeper", title: "Jazz Night at Esplanade", source: "sistic" });
+    const hidden = () =>
+      makeEvent({
+        id: "hidden",
+        title: "Jazz Night at Esplanade",
+        source: "eventbrite",
+        status: "duplicate",
+      });
+
+    it("leaves every status as it was when a page read fails", async () => {
+      // Page 1 reads fine, page 2 times out: no pass may act on half a table.
+      const table = eventsTable([keeper(), hidden()], { maxRows: 1, failRead: 2 });
+
+      await dedup().catch(() => {});
+
+      expect(table.statuses()).toEqual({ keeper: "active", hidden: "duplicate" });
+      expect(table.writes).toEqual([]);
     });
 
-    await dedup();
+    it("rejects when a page read fails, so the daily run records dedupFailed", async () => {
+      eventsTable([keeper(), hidden()], { maxRows: 1, failRead: 2 });
 
-    expect(updateMock).toHaveBeenCalledWith({ status: "active" });
-    expect(eqMock).toHaveBeenCalledWith("status", "duplicate");
+      await expect(dedup()).rejects.toThrow(/statement timeout/);
+    });
+
+    it("writes nothing when the table is already deduplicated", async () => {
+      // Every status write fires the `events_updated_at` trigger, and
+      // same-source keeper selection reads `updated_at`. An unchanged pair
+      // must not be rewritten.
+      const table = eventsTable([keeper(), hidden()]);
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ keeper: "active", hidden: "duplicate" });
+      expect(table.writes).toEqual([]);
+    });
+
+    it("writes nothing when the table is empty", async () => {
+      const table = eventsTable([]);
+
+      await dedup();
+
+      expect(table.writes).toEqual([]);
+    });
+
+    it("shows a hidden duplicate again once its keeper is no longer active (F7)", async () => {
+      // The mark used to be sticky forever: once the keeper delisted, the
+      // still-valid duplicate stayed hidden from the site permanently.
+      const table = eventsTable([{ ...keeper(), status: "cancelled" }, hidden()]);
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ keeper: "cancelled", hidden: "active" });
+    });
+
+    it("hides a new duplicate and shows the old one when the keeper changes", async () => {
+      // The previously hidden row now outranks the visible one (luma > eventbrite).
+      const table = eventsTable([
+        makeEvent({ id: "eb", title: "AI Builders Meetup", source: "eventbrite" }),
+        makeEvent({ id: "lu", title: "AI Builders Meetup", source: "luma", status: "duplicate" }),
+      ]);
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ eb: "duplicate", lu: "active" });
+    });
+
+    it("leaves a row cancelled between the read and the write cancelled", async () => {
+      // A cleanup or repair can cancel rows while dedup decides. A revive
+      // would put a cancelled event back on the site; a hide would hand it
+      // to the next run, which revives duplicates.
+      const rows = [
+        makeEvent({ id: "eb", title: "AI Builders Meetup", source: "eventbrite" }),
+        makeEvent({ id: "lu", title: "AI Builders Meetup", source: "luma", status: "duplicate" }),
+      ];
+      const table = eventsTable(rows, {
+        afterRead: () => rows.forEach((r) => (r.status = "cancelled")),
+      });
+
+      await dedup();
+
+      expect(table.statuses()).toEqual({ eb: "cancelled", lu: "cancelled" });
+    });
   });
 });
 

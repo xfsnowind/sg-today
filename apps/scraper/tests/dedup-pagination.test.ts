@@ -20,8 +20,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { eqMock, inMock, rangeMock } = vi.hoisted(() => ({
-  eqMock: vi.fn(),
+const { inMock, rangeMock } = vi.hoisted(() => ({
   inMock: vi.fn(),
   rangeMock: vi.fn(),
 }));
@@ -30,12 +29,12 @@ vi.mock("../src/lib/supabase.js", () => ({
   supabase: {
     from: vi.fn(() => ({
       select: vi.fn(() => ({
-        neq: vi.fn(() => ({
+        in: vi.fn(() => ({
           order: vi.fn(() => ({ range: rangeMock })),
         })),
       })),
-      // revive pass uses .eq(), the mark pass batches via .in()
-      update: vi.fn(() => ({ eq: eqMock, in: inMock })),
+      // both status writes match the status read, then batch via .in()
+      update: vi.fn(() => ({ eq: vi.fn(() => ({ in: inMock })) })),
     })),
   },
 }));
@@ -54,7 +53,6 @@ function evt(i: number, over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  eqMock.mockResolvedValue({ error: null });
   inMock.mockResolvedValue({ error: null });
 });
 
