@@ -556,6 +556,28 @@ test.describe("/concerts — show-dates picker", () => {
       await expect(page.getByText(/\d+ concerts? matching|No concerts matching/)).toBeVisible();
     });
   });
+
+  // #99: a truncated or hand-edited share link used to throw RangeError in the
+  // picker's Intl formatters, so the user got the error page instead of the
+  // list. A malformed bound is now ignored, as on the home page and /exhibitions.
+  test("malformed ?from=/?to= are ignored, not fatal", async ({ page }) => {
+    for (const query of ["from=abc", "to=abc", "from=2026-13-01"]) {
+      await test.step(`?${query}`, async () => {
+        await page.goto(`/concerts?${query}`);
+        await page.waitForLoadState("networkidle");
+        // Checked before the empty-state skip: the error page shows neither
+        // the empty state nor the picker, so a crash must not read as "empty".
+        await expect(page.getByText("Something went wrong")).toHaveCount(0);
+        await expect(page.getByRole("heading", { level: 1 })).toContainText(
+          "Concerts in Singapore",
+        );
+        if (await isEmptyState(page)) return; // no picker without concerts
+        const trigger = page.getByRole("button", { name: /Filter by show dates/ });
+        await expect(trigger).toBeVisible();
+        await expect(trigger).toContainText("Any date");
+      });
+    }
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
