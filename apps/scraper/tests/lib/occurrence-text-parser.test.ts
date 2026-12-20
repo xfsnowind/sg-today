@@ -639,6 +639,12 @@ describe("parseOccurrenceText", () => {
       const notes = "2 Jan &amp; 3 Jan: 8pm";
       expect(dates(notes, notes)).toEqual(["2027-01-02", "2027-01-03"]);
     });
+
+    // "2000hrs" is a time, not a year: only a 20xx word counts as a year.
+    it("a 24-hour time in the notes is not a year ('Season 2027: ... (2000hrs)')", () => {
+      const notes = "Season 2027: 2 Jan &amp; 3 Jan : 8pm (2000hrs)";
+      expect(dates(notes, notes)).toEqual(["2027-01-02", "2027-01-03"]);
+    });
   });
 
   // =========================================================================

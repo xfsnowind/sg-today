@@ -598,6 +598,17 @@ describe("parseMultiSessionNotes: grouped dates across New Year", () => {
     expect(r?.endDate).toBe("2027-02-27");
   });
 
+  // "2000hrs" is a time, not a year: only a 20xx word counts as a year.
+  it("a 24-hour time in event_date is not a year ('Season 2027: ... (2000hrs)')", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes(
+      "2 Jan & 3 Jan : 8pm (2000hrs)",
+      "Season 2027: 2 Jan & 3 Jan : 8pm (2000hrs)",
+    );
+    expect(r?.date?.slice(0, 4)).toBe("2027");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
   it("a nine-month run ('Sun, 28 Sep - Sun, 21 Jun 2026', 19 live SISTIC rows)", () => {
     vi.useFakeTimers({ now: new Date("2025-11-30T19:00:00Z") }); // 03:00 SGT 1 Dec
     const r = parseMultiSessionNotes(
