@@ -288,17 +288,14 @@ describe("gbtb handler", () => {
       expect(result?.end).toBeNull();
     });
 
-    it("returns date even for text that falls back to today", () => {
-      // Unlike nparks, gbtb handle() does NOT reject fallback dates
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const result = handle("no date info");
-      expect(result).toEqual({
-        date: today.toISOString().slice(0, 10),
-        start: null,
-        endDate: null,
-        end: null,
-      });
+    // #88: this used to return today's UTC date, which kept extractDateTime from
+    // ever returning null and so kept gbtb's DeepSeek backstop from firing.
+    it.each([
+      "no date info",
+      "Ongoing 9.00am - 9.00pm Cloud Forest",
+      "Daily 9.00am - 9.00pm Flower Dome",
+    ])("returns null for text that names no day: %s", (text) => {
+      expect(handle(text)).toBeNull();
     });
 
     it("handles date range with day-of-week prefix and time range", () => {

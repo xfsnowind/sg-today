@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Lookup of existing DB rows by source_id, used by both `single()` (post-upsert
 // occurrence write) and `maybeSingle()` (Until-X start_time preservation).
@@ -773,5 +773,61 @@ describe("scrapeGBTB — a 200 with a non-JSON body is a structure break, not a 
     expect(warnings).toHaveLength(1);
     expect(warnings[0].detail).toMatch(/not JSON/);
     expect(warnings[0].sample).toContain("<!DOCTYPE");
+  });
+});
+
+/**
+ * #88: an `info` with hours and a location but no day ("Ongoing", "Daily")
+ * was written as today's UTC date. The daily scrape runs at 03:00 SGT, when the
+ * UTC date is still yesterday, so the row had ended before it was written and
+ * the DeepSeek backstop never ran. Live row: "Cloud Forest featuring Jurassic
+ * World: The Experience", written 2026-12-20 03:01 SGT as 19 Dec 09:00–21:00.
+ */
+describe("scrapeGBTB — an info text that names no day", () => {
+  const ONGOING_INFO =
+    '<span class="gbb-event">Ongoing</span> <span class="gbb-hours">9.00am - 9.00pm</span> <span class="gbb-location">Cloud Forest</span>';
+  const AT_0300_SGT_20_DEC = new Date("2026-12-19T19:00:00Z");
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AT_0300_SGT_20_DEC);
+    mockFetch.mockImplementation(async (url: string) => {
+      if (!url.includes("calendar-of-events/_jcr_content")) {
+        return { ok: true, text: async () => "<html></html>" };
+      }
+      return {
+        ok: true,
+        json: async () =>
+          makeGBTBResponse([
+            {
+              title: "Cloud Forest featuring Jurassic World: The Experience",
+              info: ONGOING_INFO,
+              url: "/en/things-to-do/calendar-of-events/jurassic-world.html",
+            },
+          ]),
+      };
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("asks the DeepSeek backstop for its date", async () => {
+    await scrapeGBTB();
+
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    const [event, source] = vi.mocked(applyDateAutoFix).mock.calls[0];
+    expect(source).toBe("gbtb");
+    expect(event.raw_date_text).toContain("Ongoing");
+  });
+
+  it("without an answer, holds the row on the SGT day of the scrape with no time", async () => {
+    await scrapeGBTB();
+
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(new Date(row.start_time).toISOString()).toBe(
+      new Date("2026-12-20T00:00:00+08:00").toISOString(),
+    );
+    expect(row.end_time).toBeNull();
   });
 });
