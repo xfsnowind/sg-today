@@ -16,8 +16,8 @@
 // writes _schedule.json with each post's publish time and file hash. --due posts at
 // most ONE due post per run, MIN_GAP_MINUTES after the last one, skips a post
 // whose file changed after arming, records as skipped a post whose group was
-// dropped after arming (and moves on), and never retries a post that may have
-// gone up. The Mac is not always on (owner, 2026-11-04): a late post catches
+// dropped after arming (and moves on; a re-arm clears the skip), and never
+// retries a post that may have gone up. The Mac is not always on (owner, 2026-11-04): a late post catches
 // up when it comes back, until catchUpUntil (Saturday 12pm of its weekend;
 // for a Monday or Tuesday week list, 12pm the next day), and is missed after
 // that. A run with no browser or no network sends nothing
@@ -37,11 +37,12 @@ import {
   type FbPost,
 } from "../src/social/fb-lint.js";
 import { postByError } from "../src/social/fb-groups.js";
-import { disarm, pastWeeks } from "../src/social/fb-history.js";
+import { armSchedule, disarm, pastWeeks } from "../src/social/fb-history.js";
 import { validatePhotos, type FbPhoto } from "../src/social/fb-photos.js";
 import {
   MIN_GAP_MINUTES,
   catchUpUntil,
+  dueTarget,
   holdAlertDue,
   lastPostAt,
   lateness,
@@ -476,10 +477,10 @@ function arm(dir: string) {
     process.exit(1);
   }
   const past = armed.filter((a) => Date.parse(a.at) < Date.now());
-  writeJson(join(dir, "_schedule.json"), armed);
+  const unskipped = armSchedule(dir, armed);
   for (const a of armed)
     console.log(
-      `  ${sgt(a.at).padEnd(22)} ${a.file}${past.includes(a) ? "  (already past: --due posts it now)" : ""}`,
+      `  ${sgt(a.at).padEnd(22)} ${a.file}${past.includes(a) ? "  (already past: --due posts it now)" : ""}${unskipped.includes(a.file) ? "  (was skipped: armed again)" : ""}`,
     );
   console.log(`\n[fb-publish] armed ${armed.length} post(s) in ${join(dir, "_schedule.json")}`);
 }
@@ -541,17 +542,15 @@ async function due() {
           continue;
         }
         const w = readWeek(dir).find((x) => basename(x.file) === a.file)!;
-        const g = w.post.group;
-        if (!g) {
-          // Its group left FB_GROUPS after arming (#109): it is never posted
-          // to, and the posts after it still go up.
-          const [why] = lintFbPost(w.post, fridayOf(dir));
-          done[a.file] = { status: "skipped", at: now.toISOString(), error: why };
+        const to = dueTarget(w.post, fridayOf(dir), now);
+        if ("skipped" in to) {
+          done[a.file] = to.skipped;
           writeJson(pubFile, done);
-          log(`skipped ${a.file}: ${why}`);
-          notify("FB post skipped", `${a.file}: ${why}`);
+          log(`skipped ${a.file}: ${to.skipped.error}`);
+          notify("FB post skipped", `${a.file}: ${to.skipped.error}`);
           continue;
         }
+        const g = to.group;
         if (tooSoon(recent, now)) {
           log(`hold ${a.file}: less than ${MIN_GAP_MINUTES} min since the last post`);
           return;

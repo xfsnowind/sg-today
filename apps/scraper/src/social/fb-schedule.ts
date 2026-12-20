@@ -8,6 +8,7 @@
  * clock; the browser flow lives in `scripts/social-fb-publish.ts`.
  */
 import type { FbGroup } from "./fb-groups.js";
+import { lintFbPost, type FbPost } from "./fb-lint.js";
 import { SGT, fromISO, fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
 
 /** An "any time" slot (admin-approved groups) posts at this SGT time. */
@@ -273,6 +274,22 @@ export function publishAtAfterGap(g: FbGroup, postDate: string, last: string | u
   });
   if (local.toISODate() !== postDate || local >= close) return at;
   return earliest.toUTC().toISO({ suppressMilliseconds: true })!;
+}
+
+/**
+ * Where `--due` sends a due post: its group, or, when that group left
+ * FB_GROUPS after the week was armed (#109), the `skipped` result to record,
+ * with the lint's reason. A dropped group is never posted to, and the posts
+ * after it still go up.
+ */
+export function dueTarget(
+  post: FbPost,
+  friday: string,
+  now: Date,
+): { group: FbGroup } | { skipped: Result } {
+  if (post.group) return { group: post.group };
+  const [why] = lintFbPost(post, friday);
+  return { skipped: { status: "skipped", at: now.toISOString(), error: why } };
 }
 
 export type PostState = "waiting" | "due" | "missed" | "skipped" | "done" | "failed";
