@@ -11,6 +11,7 @@ import {
   tryPricePatterns,
   type PricePattern,
 } from "../../src/lib/price-runner.js";
+import { drainRuleFailures } from "../../src/lib/rule-engine.js";
 
 function makePattern(overrides: Partial<PricePattern> = {}): PricePattern {
   return {
@@ -130,6 +131,44 @@ describe("tryPricePatterns", () => {
     ]);
     const result = await tryPricePatterns("visitsg", "Tickets from $25");
     expect(result).toEqual({ min: 25, max: 25, currency: "SGD" });
+  });
+
+  // #130: the throw was swallowed by a bare `catch { return null }`, so a dead
+  // price rule layer read exactly like "no rule matched". It now goes into the
+  // same per-rule record as a learned date rule, which the digest drains.
+  it("records a rule whose extract_logic throws, once per rule, for the digest", async () => {
+    drainRuleFailures();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mockReturn([
+      makePattern({
+        pattern_name: "tiered_sgd",
+        regex_pattern: "\\$\\d+",
+        extract_logic: "throw new Error('text.match(...) is null');",
+      }),
+    ]);
+
+    expect(await tryPricePatterns("visitsg", "Tickets from $12 for Singaporeans")).toBeNull();
+    expect(await tryPricePatterns("visitsg", "Tickets from $30 for tourists")).toBeNull();
+
+    expect(drainRuleFailures()).toEqual([
+      {
+        kind: "price",
+        source: "visitsg",
+        patternName: "tiered_sgd",
+        error: "Error: text.match(...) is null",
+        count: 2,
+      },
+    ]);
+    const logged = warn.mock.calls.map((c) => c.join(" "));
+    expect(logged.filter((l) => l.includes("visitsg/tiered_sgd"))).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it("does not record a rule that runs and returns nothing", async () => {
+    drainRuleFailures();
+    mockReturn([makePattern({ regex_pattern: ".*", extract_logic: "return null;" })]);
+    expect(await tryPricePatterns("visitsg", "anything")).toBeNull();
+    expect(drainRuleFailures()).toEqual([]);
   });
 
   it("returns null when extract_logic returns null", async () => {

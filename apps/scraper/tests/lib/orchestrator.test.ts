@@ -159,6 +159,8 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
 import { tryRules } from "../../src/lib/rule-engine.js";
+import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price-runner.js";
+import { supabase } from "../../src/lib/supabase.js";
 import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
 import type { DateFormatRule } from "@sg-today/types";
 
@@ -553,7 +555,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
 // read the count, so the digest never said so. That is how all 244 rules
 // failing went unseen for months before 2026-08-10, every scrape paying
 // DeepSeek for formats the rules were meant to parse.
-describe("learned date rules that threw reach the digest", () => {
+describe("learned date and price rules that threw reach the digest", () => {
   const brokenRule = {
     id: "r1",
     source: "esplanade",
@@ -634,5 +636,42 @@ describe("learned date rules that threw reach the digest", () => {
 
     const [digest] = sendDigestMock.mock.calls[0] as [Digest];
     expect(digest.health.ruleFailures?.map((f) => f.patternName)).toEqual(["broken_rule"]);
+  });
+
+  // #130: a learned price rule's throw was swallowed in price-runner, so a
+  // dead price rule layer never reached the digest. It shares the date path.
+  it("carries a learned price rule that threw, marked as a price rule", async () => {
+    clearPricePatternCache();
+    const brokenPrice = {
+      id: "p1",
+      source: "visitsg",
+      pattern_name: "tiered_sgd",
+      regex_pattern: "\\$\\d+",
+      extract_logic: "throw new Error('boom');",
+      priority: 5,
+      is_active: true,
+    };
+    const order = vi.fn().mockResolvedValue({ data: [brokenPrice] });
+    vi.mocked(supabase.from).mockReturnValue({
+      select: () => ({ eq: () => ({ eq: () => ({ order }) }) }),
+    } as never);
+    runScraperMock.mockImplementationOnce(async () => {
+      // What stb.ts does per card before it falls back to DeepSeek.
+      expect(await tryPricePatterns("visitsg", "Tickets from $12")).toBeNull();
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleFailures).toEqual([
+      {
+        kind: "price",
+        source: "visitsg",
+        patternName: "tiered_sgd",
+        count: 1,
+        error: "Error: boom",
+        history: { days: 4 },
+      },
+    ]);
   });
 });

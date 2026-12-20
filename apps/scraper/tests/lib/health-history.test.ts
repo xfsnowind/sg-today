@@ -121,6 +121,19 @@ describe("signal identity", () => {
     });
   });
 
+  // #130: price_patterns and date_format_rules are separate tables, so one
+  // name can be both. The date key keeps its #91 shape, so its history carries.
+  it("keys a learned price rule apart from a date rule of the same name", () => {
+    const price = ruleFailureSignal({ kind: "price", source: "visitsg", patternName: "tiered" });
+    const date = ruleFailureSignal({ kind: "date", source: "visitsg", patternName: "tiered" });
+    expect(price).toEqual({
+      key: "price-rule|visitsg|tiered",
+      label: 'visitsg: learned price rule "tiered" threw',
+      source: "visitsg",
+    });
+    expect(date.key).toBe("rule|visitsg|tiered");
+  });
+
   it("keeps two rules apart when their names differ only in digits", () => {
     // Rule names are identities, not counts: folding them would make a fix to
     // one rule read as still broken while its sibling throws.

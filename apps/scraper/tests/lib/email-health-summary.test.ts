@@ -381,6 +381,39 @@ describe("digest health summary", () => {
     expect(text).toMatch(/Health:.*learned date rules threw: esplanade/);
   });
 
+  // #130: a learned price rule that throws extracts no price, so the event
+  // falls to a paid DeepSeek call or keeps no price. It is fixed elsewhere.
+  it("names a learned price rule that threw apart from a date rule of the same source", async () => {
+    const { subject, text } = await send({
+      ruleFailures: [
+        {
+          kind: "price",
+          source: "visitsg",
+          patternName: "tiered_sgd",
+          error: "Error: text.match(...) is null",
+          count: 2,
+        },
+        { kind: "date", source: "visitsg", patternName: "visitsg_dmy", error: "boom", count: 1 },
+      ],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const section = healthOf(text);
+    const act = tier(section, "⛔ Needs action (2)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      '  - visitsg: the learned price rule "tiered_sgd" threw an error instead of parsing ' +
+        "(Error: text.match(...) is null) ×2, so those prices fell back to DeepSeek, " +
+        "or stayed empty.",
+    );
+    expect(act).toMatch(/→ Fix or deactivate it in \/admin\/price-patterns/);
+    expect(act).toContain('  - visitsg: the learned date rule "visitsg_dmy" threw');
+    const details = section.slice(section.indexOf("\nDetails"));
+    expect(details).toContain("Learned price rules that threw (price_patterns;");
+    expect(details).toContain("  - visitsg / tiered_sgd ×2: Error: text.match(...) is null");
+    expect(details).toContain("Learned date rules that threw (date_format_rules;");
+    expect(text).toMatch(/Health:.*learned rules threw: visitsg/);
+  });
+
   it("gives one line per source however many of its rules threw, and lists them in the details", async () => {
     const section = healthOf(
       (
