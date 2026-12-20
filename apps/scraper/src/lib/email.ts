@@ -4,7 +4,7 @@
 import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
 import { MAX_LISTED_URLS } from "./fetch-failure-stats.js";
 import type { SignalHistory, WarningHistory } from "./health-history.js";
-import type { RuleFailure } from "./rule-engine.js";
+import type { RuleFailure, RuleReadFailure } from "./rule-engine.js";
 import { fromISO, SGT } from "./sgt-time.js";
 import {
   renderUpcomingReleases,
@@ -178,6 +178,12 @@ export interface ScrapeDigest {
      * `history`: days running and new since the last run (`health-history.ts`).
      */
     ruleFailures?: Array<RuleFailure & { history?: SignalHistory }>;
+    /**
+     * Sources whose `date_format_rules` read failed this run (#134): those
+     * dates ran with none of the source's learned rules. Used to read as "no
+     * rules" and be cached for the run, with no line anywhere.
+     */
+    ruleReadFailures?: Array<RuleReadFailure & { history?: SignalHistory }>;
   };
 }
 
@@ -782,6 +788,8 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   // A learned rule that throws stays broken until someone fixes or deactivates
   // it, and every text it matches can cost a DeepSeek call meanwhile.
   if ((health.ruleFailures ?? []).length > 0) return true;
+  // Every learned rule of the source was off for those dates, not just one.
+  if ((health.ruleReadFailures ?? []).length > 0) return true;
   const streaks = health.zeroStreaks ?? {};
   return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
 }
@@ -870,6 +878,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     structureWarnings = [],
     warningHistory,
     ruleFailures = [],
+    ruleReadFailures = [],
   } = health;
   const act: HealthItem[] = [];
   const watch: HealthItem[] = [];
@@ -982,6 +991,17 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     });
   }
 
+  for (const r of ruleReadFailures) {
+    act.push({
+      line:
+        `${r.source}: its learned date rules could not be read from date_format_rules ` +
+        `(${r.error})${times(r.count)}, so those dates fell back to the other parsers, or to ` +
+        `DeepSeek where those fail.${durationClause(r.history)}`,
+      fix: "Check Supabase for the failed read; each later date of the run read the table again.",
+      days: streakOf(r.history),
+    });
+  }
+
   if (occurrenceFallbackHits > 0) {
     watch.push({
       line:
@@ -1062,6 +1082,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     structureWarnings = [],
     warningHistory,
     ruleFailures = [],
+    ruleReadFailures = [],
   } = health;
   const cleared = warningHistory?.cleared ?? [];
   if (
@@ -1072,6 +1093,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     fetchFailures.length === 0 &&
     structureWarnings.length === 0 &&
     ruleFailures.length === 0 &&
+    ruleReadFailures.length === 0 &&
     // A clean run still says what cleared, and a broken history is itself a
     // failure to report: tomorrow's marks depend on it.
     cleared.length === 0 &&
@@ -1224,6 +1246,16 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       if (more > 0) details.push(`      … +${more} more ${source} rules`);
     }
   }
+  if (ruleReadFailures.length > 0) {
+    openBlock(
+      "Learned date rules that could not be read (date_format_rules; each failed read " +
+        "was a date parsed without them):",
+    );
+    for (const r of ruleReadFailures) {
+      const times = r.count > 1 ? ` ×${r.count}` : "";
+      details.push(`  - ${r.source}${times}: ${r.error}${historyNote(r.history)}`);
+    }
+  }
   if (details.length > 0) {
     lines.push("Details (the evidence behind the lines above):", ...details);
   }
@@ -1296,6 +1328,9 @@ function computeHighlights(
       healthHeadline = `parser structure changed: ${structure.join(", ")}`;
     } else if (overBudget.length > 0) {
       healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
+    } else if ((health.ruleReadFailures ?? []).length > 0) {
+      const sources = (health.ruleReadFailures ?? []).map((r) => r.source);
+      healthHeadline = `date rules could not be read: ${sources.join(", ")}`;
     } else if ((health.ruleFailures ?? []).length > 0) {
       const sources = [...groupBySource(health.ruleFailures ?? []).keys()];
       healthHeadline = `learned date rules threw: ${sources.join(", ")}`;

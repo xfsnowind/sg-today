@@ -13,15 +13,28 @@ export interface RuleResult {
 
 let ruleCache: Map<string, DateFormatRule[]> = new Map();
 
+/**
+ * Throws when the read fails, and caches only a read that worked.
+ *
+ * #134: supabase-js does not throw on a failed query; a PostgREST error and a
+ * network error both come back as `{ data: null, error }`. Reading only `data`
+ * turned a timeout into "this source has no learned rules", cached it for the
+ * whole run, and said so nowhere. Now the failure is recorded for the digest
+ * (`drainRuleReadFailures`) and the next call reads the table again.
+ */
 export async function loadRules(source: string): Promise<DateFormatRule[]> {
   if (ruleCache.has(source)) return ruleCache.get(source)!;
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("date_format_rules")
     .select("*")
     .eq("source", source)
     .eq("is_active", true)
     .order("priority", { ascending: false });
+  if (error) {
+    recordRuleReadFailure(source, error.message);
+    throw new Error(`date_format_rules read failed for ${source}: ${error.message}`);
+  }
 
   // Priority ties break oldest-first. Learned rules all share priority 5 and
   // `tryRules` returns the FIRST match, so without a tiebreak the winner was the
@@ -66,6 +79,40 @@ export interface RuleFailure {
 let ruleFailures = new Map<string, RuleFailure>();
 /** Rules already logged this run, so a broken rule logs once, not once per input. */
 let loggedFailures = new Set<string>();
+
+/**
+ * A source whose `date_format_rules` read failed this run. `count` is the reads
+ * that failed: each one was a date extraction (or a learn-gate coverage check)
+ * that ran without the source's learned rules.
+ */
+export interface RuleReadFailure {
+  source: string;
+  /** The first failed read's error this run. */
+  error: string;
+  count: number;
+}
+
+let ruleReadFailures = new Map<string, RuleReadFailure>();
+
+function recordRuleReadFailure(source: string, error: string): void {
+  const seen = ruleReadFailures.get(source);
+  if (seen) {
+    seen.count += 1;
+    return;
+  }
+  ruleReadFailures.set(source, { source, error, count: 1 });
+  console.error(
+    `[rule-engine] date_format_rules read FAILED for ${source}: ${error}. ` +
+      "Its dates go on without learned rules; the next one reads the table again.",
+  );
+}
+
+/** Snapshot and clear: called once per scrape by the orchestrator, for the digest. */
+export function drainRuleReadFailures(): RuleReadFailure[] {
+  const out = [...ruleReadFailures.values()];
+  ruleReadFailures = new Map();
+  return out;
+}
 
 /** Snapshot and clear: called once per scrape by the orchestrator, for the digest. */
 export function drainRuleFailures(): RuleFailure[] {

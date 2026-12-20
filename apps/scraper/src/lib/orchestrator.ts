@@ -70,7 +70,7 @@ import { getActiveRuleCount } from "./active-rules.js";
 import { getZeroStreaks, KNOWN_EMPTY_SOURCES } from "./zero-streaks.js";
 import { drainFetchFailures } from "./fetch-failure-stats.js";
 import { drainStructureWarnings } from "./structure-warnings.js";
-import { drainRuleFailures } from "./rule-engine.js";
+import { drainRuleFailures, drainRuleReadFailures } from "./rule-engine.js";
 import { trackHealthHistory } from "./health-history.js";
 import {
   getOccurrenceFallbackHits,
@@ -151,11 +151,12 @@ async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest
     if (allStreaks[s] != null) zeroStreaks[s] = allStreaks[s];
   }
   const failedSources = summaries.filter((s) => s.status === "failed").map((s) => s.source);
-  const { fetchFailures, structureWarnings, ruleFailures, warningHistory } =
+  const { fetchFailures, structureWarnings, ruleFailures, ruleReadFailures, warningHistory } =
     await trackHealthHistory({
       fetchFailures: drainFetchFailures(),
       structureWarnings: drainStructureWarnings(),
       ruleFailures: drainRuleFailures(),
+      ruleReadFailures: drainRuleReadFailures(),
       failedSources,
     });
   return {
@@ -168,6 +169,7 @@ async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest
     warningHistory,
     occurrenceFallbackHits: getOccurrenceFallbackHits(),
     ruleFailures,
+    ruleReadFailures,
   };
 }
 
