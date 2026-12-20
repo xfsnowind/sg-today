@@ -377,6 +377,15 @@ describe("digest health summary", () => {
         ],
       },
       { ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 1 }] },
+      { eventbriteCleanup: { deleted: 4, checked: 120, cancelled: 2, failures: [] } },
+      {
+        eventbriteCleanup: {
+          deleted: null,
+          checked: 120,
+          cancelled: 0,
+          failures: [{ step: "purge", error: "statement timeout", count: 1 }],
+        },
+      },
     ];
     for (const c of cases) {
       vi.resetModules();
@@ -408,6 +417,76 @@ describe("digest health summary", () => {
     const details = section.slice(section.indexOf("\nDetails"));
     expect(details).toContain("Learned date rules that could not be read");
     expect(details).toContain("  - luma ×3: upstream timeout — 6 days running");
+  });
+
+  // #116: the Eventbrite ToS purge and the 404 sweep wrote to the database
+  // and, when the write failed, only said so in the run log.
+  it("names each failed Eventbrite cleanup step under Needs action", async () => {
+    const { subject, text } = await send({
+      eventbriteCleanup: {
+        deleted: null,
+        checked: null,
+        cancelled: 0,
+        failures: [
+          { step: "purge", error: "statement timeout", count: 1, history: days(2) },
+          { step: "sweep-read", error: "fetch failed", count: 1 },
+        ],
+      },
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const act = tier(healthOf(text), "⛔ Needs action (2)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - eventbrite: the ToS purge could not delete ended events (statement timeout), so " +
+        "ended Eventbrite rows stay in the database, which Eventbrite's API terms (§3.1) " +
+        "forbid. 2 days running.",
+    );
+    expect(act).toContain(
+      "  - eventbrite: the 404 sweep could not read its rows (fetch failed), so no Eventbrite " +
+        "page was checked for deletion this run.",
+    );
+    expect(act).toMatch(/→ Check Supabase for the failed delete/);
+    expect(text).toMatch(/Health:.*Eventbrite cleanup failed: purge, sweep-read/);
+  });
+
+  it("counts the rows a failed cancel write left on the site", async () => {
+    const { text } = await send({
+      eventbriteCleanup: {
+        deleted: 0,
+        checked: 120,
+        cancelled: 1,
+        failures: [{ step: "cancel", error: "permission denied", count: 2 }],
+      },
+    });
+    expect(tier(healthOf(text), "⛔ Needs action (1)")).toContain(
+      "  - eventbrite: 2 rows whose Eventbrite page now 404s could not be marked cancelled " +
+        "(permission denied), so they stay on the site with a dead link.",
+    );
+  });
+
+  it("reports the cleanup's counts under No action needed, leaving out a step that failed", async () => {
+    const clean = await send({
+      expectedEmptySources: ["activesg"],
+      eventbriteCleanup: { deleted: 4, checked: 120, cancelled: 2, failures: [] },
+    });
+    expect(clean.subject).not.toContain("ACTION REQUIRED");
+    expect(tier(healthOf(clean.text), "✅ No action needed")).toContain(
+      "  - eventbrite: the ToS purge deleted 4 ended rows; the 404 sweep checked 120 rows " +
+        "and cancelled 2.",
+    );
+
+    vi.resetModules();
+    const failed = await send({
+      eventbriteCleanup: {
+        deleted: null,
+        checked: 120,
+        cancelled: 0,
+        failures: [{ step: "purge", error: "statement timeout", count: 1 }],
+      },
+    });
+    expect(tier(healthOf(failed.text), "✅ No action needed")).toContain(
+      "  - eventbrite: the 404 sweep checked 120 rows and cancelled 0.",
+    );
   });
 
   // #91: a learned date rule that throws parses nothing, so its texts fall
