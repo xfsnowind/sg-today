@@ -652,7 +652,7 @@ describe("parseMultiSessionNotes: grouped dates across New Year", () => {
 });
 
 describe("parseGroupedDates", () => {
-  const YEAR_2026 = "2026-01-01";
+  const YEAR_2026 = () => 2026;
 
   it("parses '13 Mar & 15 Apr : 2pm' with year [2026] → returns 2 entries with correct dates and start 14:00", () => {
     const result = parseGroupedDates("13 Mar & 15 Apr : 2pm", YEAR_2026);
@@ -691,22 +691,14 @@ describe("parseGroupedDates", () => {
 
   // Deliberately changed (#122): this used to take a list of years and give
   // every date the first one, so "15 Jun" with [2025, 2026] was always
-  // 2025-06-15 and a December-to-January run landed in a single year. Each
-  // date now takes the run's start year, or the next one when that would
-  // put it more than six months before the start.
-  it("a date far before the run start is in the following year", () => {
-    const result = parseGroupedDates("30 Dec & 2 Jan : 8pm", "2026-12-30");
+  // 2025-06-15 and a December-to-January run landed in a single year. The
+  // caller now gives each date its own year; the rule is pinned through
+  // parseMultiSessionNotes in "grouped dates across New Year".
+  it("gives each date the year yearOf returns for its month and day", () => {
+    const result = parseGroupedDates("30 Dec & 2 Jan : 8pm", (month) =>
+      month === 0 ? 2027 : 2026,
+    );
     expect(result.map((r) => r.dateStr)).toEqual(["2026-12-30", "2027-01-02"]);
-  });
-
-  it("a date late in the start year stays in the start year", () => {
-    const result = parseGroupedDates("7 Mar & 5 Dec : 2pm", "2026-03-07");
-    expect(result.map((r) => r.dateStr)).toEqual(["2026-03-07", "2026-12-05"]);
-  });
-
-  it("a date a few months before the run start stays in the start year", () => {
-    const result = parseGroupedDates("15 Mar & 28 Jun : 2pm", "2026-06-28");
-    expect(result.map((r) => r.dateStr)).toEqual(["2026-03-15", "2026-06-28"]);
   });
 });
 
