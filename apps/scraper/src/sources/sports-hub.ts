@@ -378,11 +378,14 @@ export async function scrapeSportsHub(): Promise<{
       });
       if (!res.ok) {
         console.warn(`[sportshub] HTTP ${res.status} on ${label}`);
+        recordFetchFailure({ source: "sportshub", url, status: res.status });
         return null;
       }
       return await res.text();
     } catch (err) {
-      console.error(`[sportshub] Fetch error on ${label}: ${err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[sportshub] Fetch error on ${label}: ${message}`);
+      recordFetchFailure({ source: "sportshub", url, error: message });
       return null;
     }
   };
@@ -442,11 +445,22 @@ export async function scrapeSportsHub(): Promise<{
   // Kallang always has upcoming concerts. The AEM rebuild produced exactly
   // this shape (`{found: 0}` + status success) and went unnoticed for 60
   // days, so say so loudly enough to show up in the digest / run log.
-  if (inserts.length === 0) {
+  // A listing that could not be fetched is already in the digest as a fetch
+  // failure; only a listing that answered and parsed to nothing is a markup
+  // change.
+  if (inserts.length === 0 && aemHtml === null) {
+    console.error(`[sportshub] ZERO events: the AEM listing ${EVENTS_URL} could not be fetched.`);
+  } else if (inserts.length === 0) {
     console.error(
       `[sportshub] ZERO events parsed from ${EVENTS_URL} — the listing markup has likely changed again. ` +
         `Expected an AEM cardListing data-props blob with a cardList array.`,
     );
+    recordStructureWarning({
+      source: "sportshub",
+      selector: "cardListing data-props cardList",
+      detail: "the AEM listing answered but yielded 0 events (legacy fallback too)",
+      url: EVENTS_URL,
+    });
   }
 
   if (inserts.length === 0) {
