@@ -33,8 +33,8 @@ vi.mock("../src/lib/supabase.js", () => ({
           order: vi.fn(() => ({ range: rangeMock })),
         })),
       })),
-      // both status writes batch via .in()
-      update: vi.fn(() => ({ in: inMock })),
+      // both status writes match the status read, then batch via .in()
+      update: vi.fn(() => ({ eq: vi.fn(() => ({ in: inMock })) })),
     })),
   },
 }));

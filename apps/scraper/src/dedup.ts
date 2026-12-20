@@ -293,11 +293,15 @@ export async function dedup(): Promise<void> {
 }
 
 async function writeStatus(ids: string[], status: "active" | "duplicate"): Promise<void> {
+  // Every id was read with the other status. Matching on it skips a row that
+  // changed since the read, so a row cancelled meanwhile stays cancelled.
+  const was = status === "active" ? "duplicate" : "active";
   const CHUNK = 100; // keeps the `in` list inside the request URL limit
   for (let i = 0; i < ids.length; i += CHUNK) {
     const { error } = await supabase
       .from("events")
       .update({ status })
+      .eq("status", was)
       .in("id", ids.slice(i, i + CHUNK));
     if (error) console.error(`[dedup] Update error (${status}): ${error.message}`);
   }
