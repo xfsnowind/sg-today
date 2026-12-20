@@ -10,10 +10,13 @@
  *      (regex, extract_logic and is_active), so a working pattern is lost.
  *
  * The fake table models the LIVE schema (20260503010000_add_price_patterns.sql):
- * its only unique key is `(source, pattern_name)`. Like Postgres, an upsert
- * whose conflict target names no unique key is rejected (42P10), so a fix that
- * leans on a `(source, regex_pattern)` constraint that does not exist yet fails
- * here exactly as it would in production.
+ * its only unique key is `(source, pattern_name)`. An insert that repeats it is
+ * rejected with 23505, and an upsert whose conflict target names no unique key
+ * with 42P10, as Postgres does, so a fix that leans on a `(source,
+ * regex_pattern)` constraint that does not exist yet fails here exactly as it
+ * would in production. Reads snapshot the rows when called, so two saves
+ * started together both read before either writes, which is the race
+ * `mapWithConcurrency` in stb/mandai can produce.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +47,25 @@ const db = vi.hoisted(() => {
         };
         return query;
       },
+      insert: async (row: Row) => {
+        if (rows.some((r) => UNIQUE_KEY.every((column) => r[column] === row[column]))) {
+          return {
+            error: {
+              code: "23505",
+              message:
+                'duplicate key value violates unique constraint "price_patterns_source_pattern_name_key"',
+            },
+          };
+        }
+        rows.push({ ...row, id: `row-${++clock}`, created_at: clock });
+        return { error: null };
+      },
+      update: (patch: Row) => ({
+        eq: async (column: string, value: unknown) => {
+          for (const r of rows) if (r[column] === value) Object.assign(r, patch);
+          return { error: null };
+        },
+      }),
       upsert: async (row: Row, { onConflict }: { onConflict: string }) => {
         const target = onConflict.split(",");
         if (target.join() !== UNIQUE_KEY.join()) {
@@ -57,7 +79,7 @@ const db = vi.hoisted(() => {
         }
         const hit = rows.find((r) => target.every((column) => r[column] === row[column]));
         if (hit) Object.assign(hit, row);
-        else rows.push({ ...row, created_at: ++clock });
+        else rows.push({ ...row, id: `row-${++clock}`, created_at: clock });
         return { error: null };
       },
     }),
@@ -173,5 +195,109 @@ describe("savePricePattern dedups on the regex, not the model-chosen name", () =
       }),
     ).rejects.toThrow(/savePricePattern failed: permission denied/);
     expect(db.rows).toHaveLength(0);
+  });
+});
+
+describe("savePricePattern under concurrent saves (mapWithConcurrency)", () => {
+  it("never overwrites a rule that a concurrent save stored under the same name", async () => {
+    await Promise.all([
+      savePricePattern("mandai", {
+        pattern_name: "adult_ticket_price",
+        regex_pattern: FROM_REGEX,
+        extract_function: "return { min: 1, max: 1, currency: 'SGD' };",
+        examples: ["From $35"],
+      }),
+      savePricePattern(
+        "mandai",
+        {
+          pattern_name: "adult_ticket_price",
+          regex_pattern: RANGE_REGEX,
+          extract_function: "return { min: 2, max: 3, currency: 'SGD' };",
+          examples: ["$20 - $50"],
+        },
+        { is_active: false },
+      ),
+    ]);
+
+    expect(db.rows).toHaveLength(2);
+    expect(db.rows.find((r) => r.regex_pattern === FROM_REGEX)).toMatchObject({
+      pattern_name: "adult_ticket_price",
+      extract_logic: "return { min: 1, max: 1, currency: 'SGD' };",
+      is_active: true,
+    });
+    const second = db.rows.find((r) => r.regex_pattern === RANGE_REGEX);
+    expect(second).toMatchObject({
+      extract_logic: "return { min: 2, max: 3, currency: 'SGD' };",
+      is_active: false,
+    });
+    expect(second!.pattern_name).toMatch(/^adult_ticket_price_/);
+  });
+
+  it("keeps one row when two concurrent saves learn the same regex under the same name", async () => {
+    const save = (body: string) =>
+      savePricePattern("mandai", {
+        pattern_name: "adult_ticket_price",
+        regex_pattern: FROM_REGEX,
+        extract_function: body,
+        examples: ["From $35"],
+      });
+    await Promise.all([save("return null;"), save("return null;")]);
+
+    expect(db.rows.filter((r) => r.regex_pattern === FROM_REGEX)).toHaveLength(1);
+  });
+});
+
+describe("a re-learn of a stored regex leaves the row's on/off state and priority alone", () => {
+  async function storeRule(overrides: Record<string, unknown>) {
+    await savePricePattern("visitsg", {
+      pattern_name: "tickets_from_price",
+      regex_pattern: FROM_REGEX,
+      extract_function: "return { min: 1, max: 1, currency: 'SGD' };",
+      examples: ["Tickets from $20"],
+    });
+    // What an admin (or a later reviewed edit) leaves on the row.
+    Object.assign(db.rows[0], overrides);
+  }
+
+  it("does not switch off or rewrite a live rule on a low-confidence re-learn", async () => {
+    await storeRule({ priority: 9 });
+
+    await savePricePattern(
+      "visitsg",
+      {
+        pattern_name: "from_dollar_amount",
+        regex_pattern: FROM_REGEX,
+        extract_function: "return { min: 2, max: 2, currency: 'SGD' };",
+        examples: ["From $35"],
+      },
+      { is_active: false },
+    );
+
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0]).toMatchObject({
+      pattern_name: "tickets_from_price",
+      extract_logic: "return { min: 1, max: 1, currency: 'SGD' };",
+      is_active: true,
+      priority: 9,
+    });
+  });
+
+  it("does not switch back on a rule an admin turned off", async () => {
+    await storeRule({ is_active: false, priority: 9 });
+
+    await savePricePattern("visitsg", {
+      pattern_name: "from_dollar_amount",
+      regex_pattern: FROM_REGEX,
+      extract_function: "return { min: 2, max: 2, currency: 'SGD' };",
+      examples: ["From $35"],
+    });
+
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0]).toMatchObject({
+      pattern_name: "tickets_from_price",
+      extract_logic: "return { min: 2, max: 2, currency: 'SGD' };",
+      is_active: false,
+      priority: 9,
+    });
   });
 });
