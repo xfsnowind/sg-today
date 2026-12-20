@@ -307,7 +307,12 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 > that swallowed all 244 failures: `/admin/rules` reported "244 active", every
 > scrape re-paid DeepSeek for formats it had "learned", date accuracy stayed at
 > 94.6% (Layers 2/3 were carrying it), and no test failed. Failures now go through
-> `recordRuleFailure` → `getRuleFailureStats()`, logged once per rule per group.
+> `recordRuleFailure`, one record per rule, logged once per rule per run. Until
+> #91 (2026-12-20) nothing read the count, so the digest still said nothing:
+> the orchestrator now drains it (`drainRuleFailures()`) into the health
+> section's `⛔ Needs action` tier, one line per source naming the rule, and the
+> subject escalates. A rule the validator is still judging (`candidate`) is
+> logged but not counted: it is not in `date_format_rules` to deactivate.
 > A non-match, and a rule that runs but yields no date, are NOT failures —
 > counting normal skips would bury the signal.
 >
@@ -1375,7 +1380,7 @@ Resend HTTPS POST.
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
-  empties. Since 2026-12-08 every warning line also carries its
+  empties, and (since 2026-12-20, #91) learned date rules that threw. Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
   running` (since 2026-12-16 a signal back after a clear run says

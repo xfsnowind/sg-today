@@ -4,6 +4,7 @@
 import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
 import { MAX_LISTED_URLS } from "./fetch-failure-stats.js";
 import type { SignalHistory, WarningHistory } from "./health-history.js";
+import type { RuleFailure } from "./rule-engine.js";
 import { fromISO, SGT } from "./sgt-time.js";
 import {
   renderUpcomingReleases,
@@ -167,6 +168,13 @@ export interface ScrapeDigest {
      * warnings cleared since the last run. Absent = not tracked (old callers).
      */
     warningHistory?: WarningHistory;
+    /**
+     * Learned date rules (`date_format_rules`) whose `extract_logic` threw this
+     * run, one per rule. A rule that throws parses nothing, so its texts fall
+     * back to the other parsers, or to a paid DeepSeek call where those fail. Counted since
+     * 2026-08-10 but read by nothing until #91, so the digest never said so.
+     */
+    ruleFailures?: RuleFailure[];
   };
 }
 
@@ -764,6 +772,9 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   // it escalate made every subject ACTION REQUIRED — the 404 lesson again. A
   // BUDGET truncation (our own cap) still escalates: that one we can fix.
   if (health.structureWarnings?.some((w) => w.truncation !== "upstream")) return true;
+  // A learned rule that throws stays broken until someone fixes or deactivates
+  // it, and every text it matches can cost a DeepSeek call meanwhile.
+  if ((health.ruleFailures ?? []).length > 0) return true;
   const streaks = health.zeroStreaks ?? {};
   return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
 }
@@ -800,6 +811,15 @@ interface HealthItem {
 
 const streakOf = (h: SignalHistory | undefined): number => (h ? (h.isNew ? 1 : h.days) : 0);
 
+/** Rules listed per source in the details; the rest are counted, as urls are. */
+const MAX_LISTED_RULES = 5;
+
+function groupBySource(failures: RuleFailure[]): Map<string, RuleFailure[]> {
+  const bySource = new Map<string, RuleFailure[]>();
+  for (const f of failures) bySource.set(f.source, [...(bySource.get(f.source) ?? []), f]);
+  return bySource;
+}
+
 /**
  * Sort every signal into the tier that says what to do about it.
  *
@@ -822,6 +842,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     fetchFailures = [],
     structureWarnings = [],
     warningHistory,
+    ruleFailures = [],
   } = health;
   const act: HealthItem[] = [];
   const watch: HealthItem[] = [];
@@ -901,6 +922,21 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
         `${sawClause(w.sample)}${durationClause(w.history)}`,
       fix: "Re-read a live page and update the parser; do not loosen it.",
       days: streakOf(w.history),
+    });
+  }
+  // One line per source: on 2026-08-10 all 244 rules threw, and a line per
+  // rule would bury the tier. The rules and their errors are in the details.
+  for (const [source, rules] of groupBySource(ruleFailures)) {
+    const what =
+      rules.length === 1
+        ? `the learned date rule "${rules[0].patternName}" threw an error instead of parsing ` +
+          `(${rules[0].error})${times(rules[0].count)}`
+        : `${rules.length} learned date rules threw an error instead of parsing ` +
+          `(×${rules.reduce((n, r) => n + r.count, 0)} in all)`;
+    act.push({
+      line: `${source}: ${what}, so those dates fell back to the other parsers, or to DeepSeek where those fail.`,
+      fix: `Fix or deactivate ${rules.length === 1 ? "it" : "them"} in /admin/rules.`,
+      days: 0,
     });
   }
 
@@ -995,6 +1031,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     fetchFailures = [],
     structureWarnings = [],
     warningHistory,
+    ruleFailures = [],
   } = health;
   const cleared = warningHistory?.cleared ?? [];
   if (
@@ -1004,6 +1041,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     expectedEmptySources.length === 0 &&
     fetchFailures.length === 0 &&
     structureWarnings.length === 0 &&
+    ruleFailures.length === 0 &&
     // A clean run still says what cleared, and a broken history is itself a
     // failure to report: tomorrow's marks depend on it.
     cleared.length === 0 &&
@@ -1143,6 +1181,17 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       for (const f of notFound) details.push(render(f));
     }
   }
+  if (ruleFailures.length > 0) {
+    openBlock("Learned date rules that threw (date_format_rules; each throw parsed nothing):");
+    for (const [source, rules] of groupBySource(ruleFailures)) {
+      for (const r of rules.slice(0, MAX_LISTED_RULES)) {
+        const times = r.count > 1 ? ` ×${r.count}` : "";
+        details.push(`  - ${source} / ${r.patternName}${times}: ${r.error}`);
+      }
+      const more = rules.length - MAX_LISTED_RULES;
+      if (more > 0) details.push(`      … +${more} more ${source} rules`);
+    }
+  }
   if (details.length > 0) {
     lines.push("Details (the evidence behind the lines above):", ...details);
   }
@@ -1215,6 +1264,9 @@ function computeHighlights(
       healthHeadline = `parser structure changed: ${structure.join(", ")}`;
     } else if (overBudget.length > 0) {
       healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
+    } else if ((health.ruleFailures ?? []).length > 0) {
+      const sources = [...groupBySource(health.ruleFailures ?? []).keys()];
+      healthHeadline = `learned date rules threw: ${sources.join(", ")}`;
     } else if (health.zeroFoundSources.length > 0) {
       healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
     } else if (ceilinged.length > 0) {
@@ -1394,7 +1446,9 @@ function highlightBody(escaped: string): string {
         return `<b>${line}</b>`;
       }
       if (
-        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated/.test(line)
+        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated|Learned date rules that threw/.test(
+          line,
+        )
       ) {
         return `<b style="color:${C.warn}">${line}</b>`;
       }
