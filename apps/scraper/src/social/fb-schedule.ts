@@ -164,8 +164,11 @@ export interface PastWeek {
   week: string;
   /** Its post files, the group each one is for, and its `- Post on:` date. */
   posts: { file: string; slug: string; postOn: string | null }[];
-  /** `_schedule.json`; empty for a week posted by hand (2026-10-19, 10-26). */
-  armed: Armed[];
+  /**
+   * `_schedule.json`; null when the week has none, as in a week posted by hand
+   * (2026-10-19, 10-26). A disarmed week keeps the file, empty.
+   */
+  armed: Armed[] | null;
   /** `_published.json`. */
   results: Record<string, Result>;
 }
@@ -175,7 +178,8 @@ export interface PastWeek {
  * recorded result's time, else its armed time while it has no result yet,
  * else, in a week posted by hand, its `- Post on:` date at the group's post
  * time. A missed post sent nothing and is skipped; a failed one may have gone
- * up, so it counts. A post never armed in a scheduled week never went up.
+ * up, so it counts. A post never armed in a scheduled week, or disarmed before
+ * it went up, never went up.
  */
 export function lastPostAt(weeks: PastWeek[], g: FbGroup, beforeWeek: string): string | undefined {
   const earlier = weeks
@@ -189,9 +193,9 @@ export function lastPostAt(weeks: PastWeek[], g: FbGroup, beforeWeek: string): s
       if (r.status === "missed") continue;
       return r.at;
     }
-    const a = w.armed.find((x) => x.file === post.file);
+    const a = w.armed?.find((x) => x.file === post.file);
     if (a) return a.at;
-    if (w.armed.length === 0 && post.postOn) return publishAt(g, post.postOn);
+    if (!w.armed && post.postOn) return publishAt(g, post.postOn);
   }
   return undefined;
 }

@@ -58,7 +58,7 @@ describe("pastWeeks", () => {
   });
 
   // 2026-10-19 and 2026-10-26 were posted by hand: no schedule, no results.
-  it("gives a week posted by hand an empty schedule and no results", () => {
+  it("gives a week posted by hand no schedule and no results", () => {
     const w = join(root, "2026-10-26");
     mkdirSync(w);
     writeFileSync(
@@ -66,7 +66,7 @@ describe("pastWeeks", () => {
       post(1, "events", "https://www.facebook.com/groups/ExpatSingaporeEvents/", "Sat 31 Oct"),
     );
     const [week] = pastWeeks(root);
-    expect(week.armed).toEqual([]);
+    expect(week.armed).toBeNull();
     expect(week.results).toEqual({});
     expect(week.posts[0].postOn).toBe("2026-10-31");
   });
