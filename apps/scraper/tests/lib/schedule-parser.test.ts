@@ -839,3 +839,43 @@ describe("parseMultiSessionNotes — full month name regression (Chinese Calligr
     expect(r!.date).toBe("2026-07-05");
   });
 });
+
+// SISTIC writes a run of dated sessions as "Sat, 01 Aug 2026: 9.30AM, ...".
+// The weekday prefix made parseMultiSessionNotes read each line as a weekly
+// slot ("every Saturday 9.30am") and drop the date, so the next session was
+// the nearest matching weekday from today, often a day with no show (#133).
+describe("parseMultiSessionNotes: dated session lines ('Sat, 01 Aug 2026: 9.30AM')", () => {
+  // The Wheels on the Bus notes (lite_fctwheels26), as in occurrence-text-parser.test.ts.
+  const WHEELS =
+    "<p>Sat, 01 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 02 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Wed, 05 Aug 2026: 11.30AM<br>Thu, 06 Aug 2026: 9.30AM<br>Fri, 07 Aug 2026: 9.30AM<br>Sat, 08 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 09 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM</p>";
+  const WHEELS_EVENT_DATE = "Sat, 01 Aug - Sun, 09 Aug 2026";
+  const MON_27_JUL_1000_SGT = new Date("2026-07-27T02:00:00Z");
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("before the run, the next session is the first dated line, not Wednesday from today", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(parseMultiSessionNotes(WHEELS, WHEELS_EVENT_DATE)).toEqual({
+      date: "2026-08-01",
+      start: "09:30",
+      end: null,
+      endDate: "2026-08-09",
+    });
+  });
+
+  it("a dated line with a time range keeps its end time", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(
+      parseMultiSessionNotes("<p>Sat, 01 Aug 2026: 2PM - 4PM<br>Wed, 05 Aug 2026: 7PM - 9PM</p>"),
+    ).toEqual({ date: "2026-08-01", start: "14:00", end: "16:00", endDate: "2026-08-05" });
+  });
+
+  it("weekday lines without a date still read as a weekly schedule", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(
+      parseMultiSessionNotes("<p>Tue – Fri: 7.30pm</p><p>Sat : 2.30pm &amp; 7.30pm</p>"),
+    ).toEqual({ date: "2026-07-28", start: "19:30", end: null, endDate: null });
+  });
+});
