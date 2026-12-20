@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Stale-row sweep mock (P2b) — capture chained supabase update calls. The
 // scraper calls `supabase.from("events").update(...).eq(...).eq(...).not(...).lt(...)`;
@@ -1134,5 +1134,148 @@ describe("scrapeSentosa — a 200 with a non-JSON body is a structure break, not
     expect(warnings).toHaveLength(1);
     expect(warnings[0].detail).toMatch(/not JSON/);
     expect(warnings[0].sample).toContain("<!DOCTYPE");
+  });
+});
+
+/**
+ * #97: a listing longer than its first page. The month API answers 9 events a
+ * page plus `resultCount`, the number it holds; the site's own "Load more"
+ * asks for pageNumber 2, 3, and so on. The JSS fallback page embeds only that
+ * first page and the same count. On 2026-12-20 the live page listed 53 events
+ * and the run read 9, with no line in the digest.
+ */
+describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
+  const API_URL = "https://apim.sentosa.com.sg/event/v1/eventlisting";
+  const EVENTS_PAGE = "https://www.sentosa.com.sg/en/things-to-do/events/";
+  type ListingBody = { month: number; pageNumber: number; pageSize: number };
+
+  const listingBodies = (): ListingBody[] =>
+    mockFetch.mock.calls
+      .filter(([url]) => url === API_URL)
+      .map(([, init]) => JSON.parse((init as { body: string }).body) as ListingBody);
+
+  const eventsNamed = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      makeSentosaEvent({ id: `${prefix}-${i}`, eventName: `Event ${prefix}-${i}` }),
+    );
+
+  /** Serves each month's pages by pageNumber; a month not named lists nothing. */
+  function serveMonths(months: Record<number, { resultCount: number; pages: unknown[][] }>) {
+    mockFetch.mockImplementation(async (url: string, init?: { body?: string }) => {
+      if (url !== API_URL) return { ok: true, status: 200, text: async () => "<html></html>" };
+      const { month, pageNumber } = JSON.parse(init?.body ?? "{}") as ListingBody;
+      const listing = months[month] ?? { resultCount: 0, pages: [] };
+      return {
+        ok: true,
+        status: 200,
+        json: async () =>
+          makeSentosaApiResponse(listing.pages[pageNumber - 1] ?? [], listing.resultCount),
+      };
+    });
+  }
+
+  /** The API refuses (as it has live since 2026-09) and the page embeds `events`. */
+  function serveJssPage(events: unknown[], resultCount: number) {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === API_URL) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ code: 500, success: false, data: null }),
+        };
+      }
+      const jss = {
+        sitecore: {
+          route: {
+            placeholders: {
+              "jss-main": [
+                {
+                  componentName: "EventListing",
+                  fields: { eventsResults: { events, resultCount } },
+                },
+              ],
+            },
+          },
+        },
+      };
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          `<html><body><script id="__JSS_STATE__">${JSON.stringify(jss)}</script></body></html>`,
+      };
+    });
+  }
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+    resetStructureWarnings();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T02:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("reads the next pages of a month until it holds resultCount events", async () => {
+    serveMonths({
+      12: { resultCount: 14, pages: [eventsNamed("dec", 9), eventsNamed("dec2", 5)] },
+    });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(14);
+    const december = listingBodies().filter((b) => b.month === 12);
+    expect(december.map((b) => b.pageNumber)).toEqual([1, 2]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("asks once per month when the first page holds the whole month", async () => {
+    serveMonths({
+      12: { resultCount: 9, pages: [eventsNamed("dec", 9)] },
+      1: { resultCount: 3, pages: [eventsNamed("jan", 3)] },
+    });
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(12);
+    const asked = listingBodies().map((b) => `${b.month}:${b.pageNumber}:${b.pageSize}`);
+    expect(asked.sort()).toEqual(["12:1:9", "1:1:9"]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("reports a budget truncation when a month holds more pages than the run reads", async () => {
+    const pages = Array.from({ length: 200 }, (_, p) => eventsNamed(`dec-p${p}`, 9));
+    serveMonths({ 12: { resultCount: 1800, pages } });
+
+    const result = await scrapeSentosa();
+
+    const read = listingBodies().filter((b) => b.month === 12).length;
+    expect(read).toBeLessThan(200);
+    expect(result.found).toBe(read * 9);
+    const [warning, ...rest] = drainStructureWarnings();
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({ source: "sentosa", truncation: "budget", url: API_URL });
+    expect(warning.detail).toContain("1800");
+  });
+
+  it("reports a budget truncation when the fallback page embeds fewer events than it lists", async () => {
+    serveJssPage(eventsNamed("jss", 9), 53);
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(9);
+    const [warning, ...rest] = drainStructureWarnings();
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({ source: "sentosa", truncation: "budget", url: EVENTS_PAGE });
+    expect(warning.detail).toContain("9 of 53");
+  });
+
+  it("reports nothing when the fallback page embeds every event it lists", async () => {
+    serveJssPage(eventsNamed("jss", 2), 2);
+
+    const result = await scrapeSentosa();
+
+    expect(result.found).toBe(2);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });
