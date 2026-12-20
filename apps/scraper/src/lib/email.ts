@@ -141,6 +141,8 @@ export interface ScrapeDigest {
       urlCount?: number;
       /** Every url, for the run-to-run diff only (see `FetchFailure.allUrls`). */
       allUrls?: string[];
+      /** See `FetchFailure.scattered`: set = too few to be a block, so it watches. */
+      scattered?: { checked: number };
       /** Days running, new since the last run, url changes (`health-history.ts`). */
       history?: SignalHistory;
     }>;
@@ -765,6 +767,16 @@ function historyNote(h: SignalHistory | undefined): string {
 }
 
 /**
+ * A fetch failure someone has to act on. A 404 is upstream data rot needing no
+ * action from us, and a row its caller marked `scattered` is too few failures
+ * among many requests to be a block; anything else is a refusal or a network
+ * failure that warrants an ACTION REQUIRED subject.
+ */
+function needsAction(f: { status?: number; scattered?: { checked: number } }): boolean {
+  return f.status !== 404 && !f.scattered;
+}
+
+/**
  * True when any zero-found source has been dry for at least
  * `ZERO_STREAK_ALERT_DAYS`. Drives the subject-line escalation — a warning the
  * operator cannot see without opening the mail is a warning that gets ignored.
@@ -772,9 +784,7 @@ function historyNote(h: SignalHistory | undefined): string {
 export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   if (!health) return false;
   if (health.failedSources.length > 0) return true;
-  // A 404 is upstream data rot needing no action from us; only a refusal or a
-  // network failure warrants an ACTION REQUIRED subject.
-  if (health.fetchFailures?.some((f) => f.status !== 404)) return true;
+  if (health.fetchFailures?.some(needsAction)) return true;
   // A structural break degrades data quality silently while everything else
   // still looks green — the failure mode most in need of a visible subject.
   // An UPSTREAM truncation is the exception: a ceiling the source imposes and
@@ -916,7 +926,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   const watch: HealthItem[] = [];
   const fine: HealthItem[] = [];
   const times = (n: number | undefined) => (n != null && n > 1 ? ` ×${n}` : "");
-  const blocked = fetchFailures.filter((f) => f.status !== 404);
+  const blocked = fetchFailures.filter(needsAction);
   const blockedSources = new Set(blocked.map((f) => f.source));
 
   for (const s of failedSources) {
@@ -971,6 +981,18 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
         `${f.source}: ${cause} (${what}${times(f.count)}), so those pages were not read.` +
         durationClause(f.history),
       fix,
+      days: streakOf(f.history),
+    });
+  }
+  for (const f of fetchFailures) {
+    if (!f.scattered) continue;
+    const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
+    const pages = f.urlCount ?? f.count ?? 1;
+    watch.push({
+      line:
+        `${f.source}: ${what}${times(f.count)} on ${pages} of ${f.scattered.checked} pages ` +
+        `checked, too few to be a block; those pages are checked again next run.` +
+        durationClause(f.history),
       days: streakOf(f.history),
     });
   }
@@ -1341,8 +1363,10 @@ function computeHighlights(
   // 404 (upstream data rot, explicitly no action — see renderHealthSection).
   let healthHeadline: string | null = null;
   if (health) {
-    const blocked = (health.fetchFailures ?? []).filter((f) => f.status !== 404);
+    const sourcesOf = (xs: Array<{ source: string }>) => [...new Set(xs.map((x) => x.source))];
+    const blocked = (health.fetchFailures ?? []).filter(needsAction);
     const notFound = (health.fetchFailures ?? []).filter((f) => f.status === 404);
+    const scattered = sourcesOf((health.fetchFailures ?? []).filter((f) => f.scattered));
     // Name only the sources whose streak reached the threshold: 2026-10-13 the
     // subject escalated on structure warnings and this line read "dry 3+ days:
     // natgallery" for a 1-day zero. The escalating causes come first, so the
@@ -1351,7 +1375,6 @@ function computeHighlights(
       (s) => (health.zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS,
     );
     const warnings = health.structureWarnings ?? [];
-    const sourcesOf = (ws: typeof warnings) => [...new Set(ws.map((w) => w.source))];
     const structure = sourcesOf(warnings.filter((w) => !w.truncation && !w.skippedCheck));
     const overBudget = sourcesOf(warnings.filter((w) => w.truncation === "budget"));
     const ceilinged = sourcesOf(warnings.filter((w) => w.truncation === "upstream"));
@@ -1375,6 +1398,8 @@ function computeHighlights(
       healthHeadline = `learned ${which}rules threw: ${[...sources].join(", ")}`;
     } else if (health.zeroFoundSources.length > 0) {
       healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
+    } else if (scattered.length > 0) {
+      healthHeadline = `a few failed fetches: ${scattered.join(", ")} (too few to be a block)`;
     } else if (ceilinged.length > 0) {
       // Below zero-events: a ceiling we chose not to pass is the least urgent
       // fact that still deserves the line, and it never escalates.

@@ -1514,7 +1514,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 - **ToS §3.1 (purge past events).** `purgePastEventbriteEvents()`
   runs after every fast scrape; `pruneCancelledEventbriteEvents()`
-  soft-cancels rows whose public URL now 404s.
+  soft-cancels rows whose public URL now 404s. Only a 404 cancels; any
+  other non-2xx or a network error on that HEAD check is recorded as an
+  `eventbrite` fetch failure (urls are `/e/…` event pages), so a block on
+  our egress IP shows in the digest instead of reading as "still live".
+  The sweep HEADs up to 500 pages, so a few failures are network weather:
+  they are recorded `scattered` and listed under Watch without escalating.
+  Any 403, or failures on more than 10% of the pages, is a block and makes
+  the subject ACTION REQUIRED (`BLOCK_SHARE` in `cleanup-eventbrite.ts`).
 - **`eb.timezone` may not be SGT.** `toISOTimestamp(date, time, tz)`
   uses `Intl.DateTimeFormat` to convert non-SGT to UTC correctly.
   Mistakes here surface as wrong_time off by 60–150 min.

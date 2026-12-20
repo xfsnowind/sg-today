@@ -39,6 +39,14 @@ export interface FetchFailure {
    * invent changes (esplanade had 12 404s and showed 5).
    */
   allUrls?: string[];
+  /**
+   * Set by a caller that requested many pages and judged these failures too
+   * few to be a block: `checked` is how many it requested. The digest files the
+   * row under Watch and keeps it out of the subject line. The Eventbrite 404
+   * sweep HEADs up to 500 pages a run, and one timeout among them is network
+   * weather, not an outage (PR #219 review).
+   */
+  scattered?: { checked: number };
 }
 
 /** Urls listed per aggregated row; `urlCount` keeps the true total. */
@@ -51,7 +59,10 @@ export const MAX_LISTED_URLS = 5;
  */
 export const MAX_TRACKED_URLS = 500;
 
-/** Keyed `source|status|error` so repeats aggregate into a count. */
+/**
+ * Keyed `source|status|error|scattered` so repeats aggregate into a count, and a
+ * scattered row never absorbs the same error from a fetch that escalates.
+ */
 const failures = new Map<string, FetchFailure>();
 /** Every distinct url per key, so `urlCount` stays true past the listed few. */
 const urlsByKey = new Map<string, Set<string>>();
@@ -66,7 +77,7 @@ const urlsByKey = new Map<string, Set<string>>();
  */
 export function recordFetchFailure(f: Omit<FetchFailure, "count">): void {
   try {
-    const key = `${f.source}|${f.status ?? ""}|${f.error ?? ""}`;
+    const key = `${f.source}|${f.status ?? ""}|${f.error ?? ""}|${f.scattered ? "scattered" : ""}`;
     const existing = failures.get(key);
     if (existing) {
       existing.count = (existing.count ?? 1) + 1;
