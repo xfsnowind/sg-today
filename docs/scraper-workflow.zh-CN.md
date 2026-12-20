@@ -1410,7 +1410,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   date/time AND price。
 - **`event_date_notes` 多会话。** 三种格式：EXPLICIT
   （`Sun, 5 Apr, 2pm`）、RECURRING（工作日模式 + 范围）、GROUPED
-  （多个日期组）。顺序：
+  （多个日期组）。EXPLICIT 有一种每个演出日一行的写法
+  `Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM`；
+  `parseMultiSessionNotes` 先于 RECURRING 读它，否则 RECURRING 会把
+  `Sat,` 当成"每周六"并丢掉日期（#133）。顺序：
   1. `parseMultiSessionNotes`（共享解析器）
   2. **`parseEventDateExplicit`** 对 `event_date` —— 处理 preview-day
      vs first-show-day 不一致：SISTIC 的 listing API 经常把

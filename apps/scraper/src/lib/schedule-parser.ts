@@ -183,12 +183,62 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
   return { start: match.start, end: match.end, date: `${yyyy}-${mm}-${dd}`, endDate: null };
 }
 
+/**
+ * Sessions written one dated line each, earliest first:
+ * "Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM" is 1 Aug at 09:30. A session
+ * starts at the line's first time and has an end only when that time opens
+ * a range ("2PM - 4PM").
+ */
+function parseDatedSessionLines(
+  html: string,
+): { dateStr: string; start: string; end: string | null }[] {
+  const lineRe =
+    /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(\d{1,2})\s+([a-z]{3,9})\s+(\d{4})\s*:\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm).*)$/i;
+  const sessions: { dateStr: string; start: string; end: string | null }[] = [];
+  for (const raw of html.split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)) {
+    const line = raw
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&nbsp;/g, " ")
+      .trim();
+    const m = lineRe.exec(line);
+    if (!m) continue;
+    const mi = MONTH_MAP[m[2].slice(0, 3).toLowerCase()];
+    if (mi === undefined) continue;
+    const start = parseTimeToHHMM(m[4]);
+    if (!start) continue;
+    const range = parseTimeRange(m[4]);
+    sessions.push({
+      dateStr: `${m[3]}-${String(mi + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`,
+      start,
+      end: range?.start === start ? range.end : null,
+    });
+  }
+  return sessions.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+}
+
 export function parseMultiSessionNotes(html: string, eventDate?: string): ScheduleResult | null {
   const stripped = html
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .trim();
+
+  const sgtToday = DateTime.now().setZone(SGT);
+  const todayYmd = sgtToday.toFormat("yyyy-MM-dd");
+
+  // Ahead of the weekly reading below, which takes the "Sat," of a dated
+  // line for "every Saturday" and drops the date (#133).
+  const dated = parseDatedSessionLines(html);
+  if (dated.length > 0) {
+    const chosen = dated.find((s) => s.dateStr >= todayYmd) ?? dated[dated.length - 1];
+    return {
+      start: chosen.start,
+      end: chosen.end,
+      date: chosen.dateStr,
+      endDate: dated[dated.length - 1].dateStr,
+    };
+  }
 
   const hasDayNames =
     /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
@@ -199,9 +249,6 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     const recurring = parseRecurringSchedule(html);
     if (recurring) return recurring;
   }
-
-  const sgtToday = DateTime.now().setZone(SGT);
-  const todayYmd = sgtToday.toFormat("yyyy-MM-dd");
 
   if (/\d{1,2}\s+[A-Za-z]{3}\s*&\s*\d{1,2}\s+[A-Za-z]{3}\s*:/.test(stripped)) {
     const grouped = parseGroupedDates(html, groupedSessionYear(eventDate, todayYmd));
