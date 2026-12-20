@@ -1,6 +1,7 @@
 // Email digest service using Resend API
 // Install: pnpm --filter @sg-today/scraper add resend
 
+import type { EventbriteCleanup, EventbriteCleanupFailure } from "./cleanup-eventbrite.js";
 import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
 import { MAX_LISTED_URLS } from "./fetch-failure-stats.js";
 import type { SignalHistory, WarningHistory } from "./health-history.js";
@@ -187,6 +188,15 @@ export interface ScrapeDigest {
      * rules" and be cached for the run, with no line anywhere.
      */
     ruleReadFailures?: Array<RuleReadFailure & { history?: SignalHistory }>;
+    /**
+     * The Eventbrite ToS purge and 404 sweep (#116). A failed step is a line
+     * under Needs action; the counts are one line under No action needed. The
+     * counts alone do not make the section render: they are context on a run
+     * the operator is reading, not a reason to send one.
+     */
+    eventbriteCleanup?: Omit<EventbriteCleanup, "failures"> & {
+      failures: Array<EventbriteCleanupFailure & { history?: SignalHistory }>;
+    };
   };
 }
 
@@ -801,6 +811,9 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   if ((health.ruleFailures ?? []).length > 0) return true;
   // Every learned rule of the source was off for those dates, not just one.
   if ((health.ruleReadFailures ?? []).length > 0) return true;
+  // A database write the cleanup could not make: ended rows kept against the
+  // ToS, or dead links left on the site.
+  if ((health.eventbriteCleanup?.failures ?? []).length > 0) return true;
   const streaks = health.zeroStreaks ?? {};
   return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
 }
@@ -865,6 +878,33 @@ const RULE_KINDS: Record<
   },
 };
 
+/** `4 ended rows`, `1 row`. */
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/** Per Eventbrite cleanup step: what failed, given the failed writes, what it cost, and the fix. */
+const CLEANUP_STEPS: Record<
+  EventbriteCleanupFailure["step"],
+  { failed: (count: number) => string; so: (count: number) => string; fix: string }
+> = {
+  purge: {
+    failed: () => "the ToS purge could not delete ended events",
+    so: () =>
+      "ended Eventbrite rows stay in the database, which Eventbrite's API terms (§3.1) forbid",
+    fix: "Check Supabase for the failed delete; the next run tries it again.",
+  },
+  "sweep-read": {
+    failed: () => "the 404 sweep could not read its rows",
+    so: () => "no Eventbrite page was checked for deletion this run",
+    fix: "Check Supabase for the failed read.",
+  },
+  cancel: {
+    failed: (n) =>
+      `${plural(n, "row")} whose Eventbrite page now 404s could not be marked cancelled`,
+    so: (n) => `${n === 1 ? "it stays" : "they stay"} on the site with a dead link`,
+    fix: "Check Supabase for the failed update; the next sweep finds them again.",
+  },
+};
+
 /** Each kind present, with its failures grouped by source: one digest line per source and kind. */
 function ruleFailuresByKind<T extends RuleFailure>(
   items: T[],
@@ -921,6 +961,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     warningHistory,
     ruleFailures = [],
     ruleReadFailures = [],
+    eventbriteCleanup,
   } = health;
   const act: HealthItem[] = [];
   const watch: HealthItem[] = [];
@@ -1060,6 +1101,17 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     });
   }
 
+  for (const f of eventbriteCleanup?.failures ?? []) {
+    const step = CLEANUP_STEPS[f.step];
+    act.push({
+      line:
+        `eventbrite: ${step.failed(f.count)} (${f.error}), so ${step.so(f.count)}.` +
+        durationClause(f.history),
+      fix: step.fix,
+      days: streakOf(f.history),
+    });
+  }
+
   if (occurrenceFallbackHits > 0) {
     watch.push({
       line:
@@ -1104,6 +1156,16 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       days: streakOf(h),
     });
   }
+  if (eventbriteCleanup) {
+    const { deleted, checked, cancelled } = eventbriteCleanup;
+    const done = [
+      ...(deleted != null ? [`the ToS purge deleted ${plural(deleted, "ended row")}`] : []),
+      ...(checked != null
+        ? [`the 404 sweep checked ${plural(checked, "row")} and cancelled ${cancelled}`]
+        : []),
+    ];
+    if (done.length > 0) fine.push({ line: `eventbrite: ${done.join("; ")}.`, days: 0 });
+  }
   if (expectedEmptySources.length > 0) {
     // Reported, never hidden — see the `expectedEmptySources` doc comment.
     fine.push({
@@ -1141,6 +1203,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     warningHistory,
     ruleFailures = [],
     ruleReadFailures = [],
+    eventbriteCleanup,
   } = health;
   const cleared = warningHistory?.cleared ?? [];
   if (
@@ -1152,6 +1215,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     structureWarnings.length === 0 &&
     ruleFailures.length === 0 &&
     ruleReadFailures.length === 0 &&
+    (eventbriteCleanup?.failures ?? []).length === 0 &&
     // A clean run still says what cleared, and a broken history is itself a
     // failure to report: tomorrow's marks depend on it.
     cleared.length === 0 &&
@@ -1391,6 +1455,9 @@ function computeHighlights(
     } else if ((health.ruleReadFailures ?? []).length > 0) {
       const sources = (health.ruleReadFailures ?? []).map((r) => r.source);
       healthHeadline = `learned date rules could not be read: ${sources.join(", ")}`;
+    } else if ((health.eventbriteCleanup?.failures ?? []).length > 0) {
+      const steps = (health.eventbriteCleanup?.failures ?? []).map((f) => f.step);
+      healthHeadline = `Eventbrite cleanup failed: ${steps.join(", ")}`;
     } else if ((health.ruleFailures ?? []).length > 0) {
       const byKind = ruleFailuresByKind(health.ruleFailures ?? []);
       const sources = new Set(byKind.flatMap(([, bySource]) => [...bySource.keys()]));

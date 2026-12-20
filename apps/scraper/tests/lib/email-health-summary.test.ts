@@ -377,7 +377,10 @@ describe("digest health summary", () => {
         ],
       },
       { ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 1 }] },
-      { eventbriteCleanup: { deleted: 4, checked: 120, cancelled: 2, failures: [] } },
+      {
+        expectedEmptySources: ["activesg"],
+        eventbriteCleanup: { deleted: 4, checked: 120, cancelled: 2, failures: [] },
+      },
       {
         eventbriteCleanup: {
           deleted: null,

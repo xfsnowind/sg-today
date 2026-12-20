@@ -216,7 +216,8 @@ scrapers in this order, then send the digest."
   3. `purgePastEventbriteEvents()` +
      `pruneCancelledEventbriteEvents()` — Eventbrite ToS §3.1 + soft
      cancel for 404'd URLs. Runs once per scrape, before the digest so
-     its counts reach the email.
+     its counts reach the email (`No action needed`) and a failed
+     delete, read or cancel write reaches `Needs action` (#116).
   4. `flushAll()` from `category-fix-buffer.ts` — drain residual
      suspicious-category events to DeepSeek (batch < 20 leftovers);
      see Category Tagging §2.5 for the buffer protocol.
@@ -1399,7 +1400,8 @@ Resend HTTPS POST.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
   empties, and (since 2026-12-20) learned date and price rules that threw (#91,
-  #130) and learned date rules that could not be read (#134). Since 2026-12-08 every warning line also carries its
+  #130), learned date rules that could not be read (#134), and the
+  Eventbrite cleanup's counts and failed database calls (#116). Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
   running` (since 2026-12-16 a signal back after a clear run says
@@ -1522,6 +1524,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   they are recorded `scattered` and listed under Watch without escalating.
   Any 403, or failures on more than 10% of the pages, is a block and makes
   the subject ACTION REQUIRED (`BLOCK_SHARE` in `cleanup-eventbrite.ts`).
+  A database call either step could not make (the purge's delete, the
+  sweep's read, a cancel write) is not a fetch failure: it is returned as
+  an `EventbriteCleanupFailure`, listed under Needs action with its days
+  running, and escalates the subject (#116). Before that it only reached
+  the run log, and a refused purge read the same as nothing to delete.
 - **`eb.timezone` may not be SGT.** `toISOTimestamp(date, time, tz)`
   uses `Intl.DateTimeFormat` to convert non-SGT to UTC correctly.
   Mistakes here surface as wrong_time off by 60–150 min.

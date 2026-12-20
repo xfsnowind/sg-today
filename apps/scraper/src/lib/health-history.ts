@@ -10,8 +10,8 @@
  * "day 3, same 12 urls" and "a new 404 today" rendered alike, so the only way to
  * spot a change was to compare emails by memory. `zero-streaks.ts` solved the
  * same problem for dry sources (day 1 and day 60 read the same); this does it
- * for fetch failures, structure warnings and learned date rules that threw,
- * which `scraper_runs` does not record, so each run's signals are stored in
+ * for fetch failures, structure warnings, learned date rules that threw and
+ * failed Eventbrite cleanup steps, which `scraper_runs` does not record, so each run's signals are stored in
  * `scrape_health_snapshots`.
  *
  * Nothing here filters a warning. Every line still renders; this only adds
@@ -22,6 +22,7 @@
  * email still goes out.
  */
 import { DateTime } from "luxon";
+import type { EventbriteCleanupFailure } from "./cleanup-eventbrite.js";
 import { MAX_LISTED_URLS, type FetchFailure } from "./fetch-failure-stats.js";
 import type { RuleFailure, RuleReadFailure } from "./rule-engine.js";
 import { SGT } from "./sgt-time.js";
@@ -152,6 +153,22 @@ export function ruleReadFailureSignal(r: Pick<RuleReadFailure, "source">): Healt
     key: `rule-read|${r.source}`,
     label: `${r.source}: learned date rules could not be read`,
     source: r.source,
+  };
+}
+
+/** What each Eventbrite cleanup step is called in a signal label. */
+const CLEANUP_STEP_LABELS: Record<EventbriteCleanupFailure["step"], string> = {
+  purge: "the ToS purge failed",
+  "sweep-read": "the 404 sweep could not read its rows",
+  cancel: "the 404 sweep's cancel writes failed",
+};
+
+/** One per step, whatever it failed with: the step is what gets looked at. */
+export function cleanupFailureSignal(f: Pick<EventbriteCleanupFailure, "step">): HealthSignal {
+  return {
+    key: `cleanup|eventbrite|${f.step}`,
+    label: `eventbrite: ${CLEANUP_STEP_LABELS[f.step]}`,
+    source: "eventbrite",
   };
 }
 
@@ -358,6 +375,7 @@ export interface TrackInput<
   structureWarnings: W[];
   ruleFailures?: R[];
   ruleReadFailures?: RuleReadFailure[];
+  cleanupFailures?: EventbriteCleanupFailure[];
   failedSources: string[];
   now?: string;
 }
@@ -383,6 +401,7 @@ export async function trackHealthHistory<
   structureWarnings: WithHistory<W>[];
   ruleFailures: WithHistory<R>[];
   ruleReadFailures: WithHistory<RuleReadFailure>[];
+  cleanupFailures: WithHistory<EventbriteCleanupFailure>[];
   warningHistory: WarningHistory;
 }> {
   const now = input.now ?? new Date().toISOString();
@@ -392,7 +411,15 @@ export async function trackHealthHistory<
   const ruleSignals = ruleFailures.map(ruleFailureSignal);
   const ruleReadFailures = input.ruleReadFailures ?? [];
   const readSignals = ruleReadFailures.map(ruleReadFailureSignal);
-  const signals = [...fetchSignals, ...structureSignals, ...ruleSignals, ...readSignals];
+  const cleanupFailures = input.cleanupFailures ?? [];
+  const cleanupSignals = cleanupFailures.map(cleanupFailureSignal);
+  const signals = [
+    ...fetchSignals,
+    ...structureSignals,
+    ...ruleSignals,
+    ...readSignals,
+    ...cleanupSignals,
+  ];
 
   const warningHistory: WarningHistory = { firstRun: false, cleared: [] };
   let history = new Map<string, SignalHistory>();
@@ -428,6 +455,7 @@ export async function trackHealthHistory<
     structureWarnings: input.structureWarnings.map((w, i) => annotate(w, structureSignals[i])),
     ruleFailures: ruleFailures.map((r, i) => annotate(r, ruleSignals[i])),
     ruleReadFailures: ruleReadFailures.map((r, i) => annotate(r, readSignals[i])),
+    cleanupFailures: cleanupFailures.map((f, i) => annotate(f, cleanupSignals[i])),
     warningHistory,
   };
 }
