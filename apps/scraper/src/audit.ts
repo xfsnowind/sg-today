@@ -119,6 +119,7 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
       start_time: event.start_time,
       end_time: event.end_time,
       source: event.source,
+      raw_date_text: event.raw_date_text,
     });
 
     if (validation.valid) continue;

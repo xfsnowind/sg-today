@@ -67,7 +67,7 @@ Handler chain (in priority order):
 3. **Source Handlers** (`lib/handlers/{source}.ts`) — per-source date parsing (GBTB date ranges + multi-weekday recurring, NParks cards, etc.)
 4. **Scraper Fallback** — manual parsing in scraper source files when pipeline returns incomplete results
 5. **DeepSeek Inline (per-source)** — integrated into SISTIC/Eventbrite/OnePA scrapers for arbitrary formats
-6. **DeepSeek Inline (generic, `lib/inline-autofix.ts`)** — `applyDateAutoFix` runs during `upsertEvents` for any event whose `start_time`/`end_time` fails `validateExtraction`; calls `processAutoFix` which writes new rules to `date_format_rules`
+6. **DeepSeek Inline (generic, `lib/inline-autofix.ts`)** — the gbtb, sistic, nparks and sportshub scrapers call `applyDateAutoFix` before `upsertEvents`, on the events their own parsing left without a time (each source picks its targets; `validateExtraction` is not involved, it gates only the audit's validation pass); it calls `processAutoFix`, which writes new rules to `date_format_rules`
 
 Scrapers with `raw_date_text` (GBTB, NParks, SportsHub, SISTIC; Mandai uses its own structured parser `parseMandaiDateLabels` but also persists `raw_date_text`) call `extractDateTime()` first. If the pipeline returns complete date+time, it's used directly. Otherwise, scraper-specific fallback logic applies. Scrapers with structured API dates (NLB, Eventbrite, Meetup, OnePA, Sentosa, STB, Esplanade, NatGallery) use their API fields directly.
 
