@@ -50,7 +50,7 @@ function deriveSchedulePattern(ev: EventInsert): SchedulePattern | null {
  * that re-arms itself every time a scraper needs to stash something, so the
  * filter now matches the documented contract.
  */
-function toEventInsert(ev: EventInsert | ScraperEvent): EventInsert {
+function toEventInsert(ev: ScraperEvent): EventInsert {
   const record = ev as unknown as Record<string, unknown>;
   const keys = Object.keys(record);
   const dbFields: Record<string, unknown> = {};
@@ -68,8 +68,19 @@ function toEventInsert(ev: EventInsert | ScraperEvent): EventInsert {
   return dbFields as unknown as EventInsert;
 }
 
+/**
+ * A cached DeepSeek answer plus what the hint added. The cached categories
+ * stay first, so the row keeps the primary category it had, and `others` goes
+ * once the hint supplies a real one.
+ */
+function mergeCachedCategory(cached: string[], recomputed: string[]): string[] {
+  const all = [...new Set([...cached, ...recomputed])];
+  const real = all.filter((c) => c !== "others" && c !== "free");
+  return all.includes("free") ? [...real, "free"] : real;
+}
+
 export async function upsertEvents(
-  events: EventInsert[],
+  events: ScraperEvent[],
 ): Promise<{ created: number; updated: number }> {
   if (events.length === 0) return { created: 0, updated: 0 };
 
@@ -127,6 +138,11 @@ export async function upsertEvents(
   // reports which anchors fired.
   const firedKeywords = new Set<string>();
 
+  // Rows whose bare title is suspicious but whose hint is not. The cache pass
+  // below reads suspicious rows only, so without this set a cached answer for
+  // such a row went unread and the hint's recompute overwrote it.
+  const hintLifted = new Set<string>();
+
   // Preserve image_url from DB if the incoming event has null
   // Strip transient scraper fields and ensure is_recurring has a value before sending to Supabase
   // Recalculate category and is_free using latest logic with full price context
@@ -140,17 +156,26 @@ export async function upsertEvents(
     // Recalculate category with correct is_free, price info, DB rules and the
     // source's own label (#86). `toEventInsert` stripped the label, so read it
     // from the scraper event.
-    const hint = (ev as ScraperEvent)._categoryHint?.trim();
-    const category = categorizeEvent(
-      hint ? `${hint} ${insert.title}` : insert.title,
-      insert.description,
-      isFree,
-      source,
-      insert.price_min,
-      insert.price_max,
-      dbKeywords,
-      firedKeywords,
-    );
+    const categorize = (title: string, fired?: Set<string>) =>
+      categorizeEvent(
+        title,
+        insert.description,
+        isFree,
+        source,
+        insert.price_min,
+        insert.price_max,
+        dbKeywords,
+        fired,
+      );
+    const hint = ev._categoryHint?.trim();
+    const category = categorize(hint ? `${hint} ${insert.title}` : insert.title, firedKeywords);
+    if (
+      hint &&
+      !isSuspiciousCategory(category, source) &&
+      isSuspiciousCategory(categorize(insert.title), source)
+    ) {
+      hintLifted.add(ev.source_id);
+    }
     // I4 — derive a structured SchedulePattern from the cadence prose so
     // the consumer side ('Every Tuesday 8pm' badges, JSON-LD eventSchedule)
     // has a canonical signal that survives DeepSeek single-shot backstops.
@@ -236,7 +261,7 @@ export async function upsertEvents(
   const backstopTargets = dedupedEvents.filter((ev) => {
     if (!ev.is_recurring) return false;
     if (!ev.raw_date_text) return false;
-    if ((ev as ScraperEvent)._pendingOccurrences?.length) return false;
+    if (ev._pendingOccurrences?.length) return false;
     if (hasEndedPastGrace(ev, nowMs)) {
       skippedEnded++;
       return false;
@@ -257,7 +282,7 @@ export async function upsertEvents(
     // (mapWithConcurrency also returns rather than throws, but keep the
     // explicit warn so the failure is visible in the scrape log.)
     try {
-      await applyOccurrenceAutoFix(ev as ScraperEvent, ev.source);
+      await applyOccurrenceAutoFix(ev, ev.source);
     } catch (err) {
       console.warn(
         `[${ev.source}] occurrence auto-fix failed for "${ev.title?.slice(0, 60)}" (continuing): ${
@@ -302,7 +327,8 @@ export async function upsertEvents(
   // archive lists them and filters by category, and the 365-day answer cache
   // means a re-read of an ended row costs nothing.
   for (const row of upsertedRows ?? []) {
-    if (!isSuspiciousCategory(row.category ?? [], row.source)) continue;
+    const lifted = hintLifted.has(row.source_id);
+    if (!lifted && !isSuspiciousCategory(row.category ?? [], row.source)) continue;
     if (row.review_status === "confirmed") continue;
 
     let cached = null;
@@ -321,7 +347,11 @@ export async function upsertEvents(
     if (cached && cached.categories.length > 0) {
       const { error: updateErr } = await supabase
         .from("events")
-        .update({ category: cached.categories })
+        .update({
+          category: lifted
+            ? mergeCachedCategory(cached.categories, row.category ?? [])
+            : cached.categories,
+        })
         .eq("id", row.id);
       if (updateErr) {
         console.warn(
@@ -334,6 +364,8 @@ export async function upsertEvents(
         continue;
       }
     }
+    // The hint already gave it a real category: nothing to ask DeepSeek.
+    if (lifted) continue;
 
     enqueueSuspicious({
       id: row.id,

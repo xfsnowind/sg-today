@@ -591,7 +591,7 @@ describe("upsertEvents", () => {
           category: ["others"],
         }),
         _categoryHint: "Sport",
-      } as EventInsert,
+      },
     ]);
 
     const [row] = mockUpsert.mock.calls[0][0] as EventInsert[];
@@ -958,6 +958,76 @@ describe("upsertEvents", () => {
       expect(mockGetCachedCategory).not.toHaveBeenCalled();
       expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
       expect(mockRecordCategoryCacheHit).not.toHaveBeenCalled();
+    });
+
+    /** The DB returns the rows upsert wrote, so the cache pass sees the recompute. */
+    function echoUpsertedRows(): void {
+      mockUpsertSelect.mockImplementation(async () => ({
+        data: (mockUpsert.mock.calls.at(-1)![0] as EventInsert[]).map((r) => ({
+          id: "db-1",
+          review_status: null,
+          ...r,
+        })),
+        error: null,
+      }));
+    }
+
+    /**
+     * The cache is read for suspicious rows only, and a hint can lift a row out
+     * of suspicious. Both titles below recompute to others, so before the hint
+     * their cached answer was applied every run; with the hint it went unread
+     * and the keyword recompute overwrote it. Cases are live NLB rows,
+     * 2026-12-20.
+     */
+    it.each([
+      {
+        title: "原来我也很厉害！/ Read Chinese",
+        hint: "Storytelling Jurong West Library",
+        cached: ["workshops", "free"],
+        stored: ["workshops", "family", "free"],
+      },
+      {
+        title: "The Founders' Clinic by J. Low / Launch",
+        hint: "Workshop National Library Building",
+        cached: ["others", "free"],
+        stored: ["workshops", "free"],
+      },
+    ])(
+      "keeps the cached answer for $title when the hint lifts it out of suspicious",
+      async ({ title, hint, cached, stored }) => {
+        echoUpsertedRows();
+        mockGetCachedCategory.mockResolvedValueOnce({ categories: cached, viaTitleKey: false });
+
+        await upsertEvents([
+          {
+            ...makeEvent({ source: "nlb", source_id: "EVT-1", title, is_free: true }),
+            _categoryHint: hint,
+          },
+        ]);
+
+        expect(mockUpdate).toHaveBeenCalledWith({ category: stored });
+        expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
+      },
+    );
+
+    it("does not send a row the hint lifted out of suspicious to DeepSeek on a cache miss", async () => {
+      echoUpsertedRows();
+
+      await upsertEvents([
+        {
+          ...makeEvent({
+            source: "nlb",
+            source_id: "EVT-1",
+            title: "原来我也很厉害！/ Read Chinese",
+            is_free: true,
+          }),
+          _categoryHint: "Storytelling Jurong West Library",
+        },
+      ]);
+
+      expect(mockGetCachedCategory).toHaveBeenCalledTimes(1);
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
     });
 
     it("falls through to enqueue when cache read throws", async () => {
