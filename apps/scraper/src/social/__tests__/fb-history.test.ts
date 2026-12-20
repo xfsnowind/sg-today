@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FB_GROUPS, postDate } from "../fb-groups.js";
-import { disarm, pastWeeks } from "../fb-history.js";
+import { armSchedule, disarm, pastWeeks } from "../fb-history.js";
 import { lastPostedDate, publishAt } from "../fb-schedule.js";
 
 // `social:fb-pool` and `social:fb-publish -- --arm` both read the repost gap
@@ -122,5 +122,42 @@ describe("pastWeeks", () => {
       expect(weeks[0].armed).toBeNull();
       expect(lastPostedDate(weeks, events, "2026-12-21")).toBe("2026-12-16");
     });
+  });
+});
+
+// #109: --due records a post `skipped` once its group has left FB_GROUPS. A
+// re-arm after the group is back (or its post fixed) must send it again, so
+// arming clears the skips of the posts it arms. A result that may have gone
+// up, or a miss, stays: a post never goes up twice.
+describe("armSchedule", () => {
+  let w: string;
+  beforeEach(() => {
+    w = mkdtempSync(join(tmpdir(), "fb-arm-"));
+  });
+  afterEach(() => rmSync(w, { recursive: true, force: true }));
+
+  const read = (f: string) => JSON.parse(readFileSync(join(w, f), "utf8"));
+  const armed = (file: string) => ({ file, at: "2026-12-23T02:07:00Z", sha: "x" });
+
+  it("writes the schedule", () => {
+    expect(armSchedule(w, [armed("1-a.md")])).toEqual([]);
+    expect(read("_schedule.json")).toEqual([armed("1-a.md")]);
+    expect(existsSync(join(w, "_published.json"))).toBe(false);
+  });
+
+  it("clears a skipped result for a post it arms, and keeps every other result", () => {
+    const results = {
+      "1-a.md": { status: "skipped", at: "2026-12-20T14:46:00Z", error: "unknown-group: u" },
+      "2-b.md": { status: "published", at: "2026-12-16T02:07:00Z" },
+      "3-c.md": { status: "failed", at: "2026-12-16T02:30:00Z", error: "e" },
+      "4-d.md": { status: "missed", at: "2026-12-19T04:00:00Z" },
+      "5-e.md": { status: "skipped", at: "2026-12-20T14:46:00Z", error: "dropped-group: E" },
+    };
+    writeFileSync(join(w, "_published.json"), JSON.stringify(results));
+    const all = ["1-a.md", "2-b.md", "3-c.md", "4-d.md"].map(armed);
+    expect(armSchedule(w, all)).toEqual(["1-a.md"]);
+    // 5-e.md is not armed this time: its skip is still what happened to it.
+    const { "1-a.md": _, ...kept } = results;
+    expect(read("_published.json")).toEqual(kept);
   });
 });

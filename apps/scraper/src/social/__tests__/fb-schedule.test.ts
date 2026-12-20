@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { FB_GROUPS, postDate } from "../fb-groups.js";
+import { DROPPED_FB_GROUPS, FB_GROUPS, postDate } from "../fb-groups.js";
+import { parseFbPost } from "../fb-lint.js";
 import {
   GAP_MARGIN_MINUTES,
   HOLD_ALERT_EVERY_MINUTES,
   MAC_HOURS,
   MIN_GAP_MINUTES,
   catchUpUntil,
+  dueTarget,
   holdAlertDue,
   lateness,
   jitterMinutes,
@@ -393,5 +395,42 @@ describe("lastPostedDate", () => {
 
   it("is undefined when the group has never posted", () => {
     expect(lastPostedDate([], arts, "2026-12-14")).toBeUndefined();
+  });
+});
+
+// #109: a group can move to DROPPED_FB_GROUPS (or out of FB_GROUPS) after its
+// week was armed. --due read `post.group!.name` of undefined, crashed on that
+// post every run and held back every post after it.
+describe("dueTarget", () => {
+  const now = new Date("2026-12-20T14:46:00Z");
+  const post = (url: string) =>
+    parseFbPost(`# x\n\n- Group: ${url}\n- Image: \`card.png\`\n\n---\n\nText\n`);
+
+  it("sends a post whose group is still in FB_GROUPS to that group", () => {
+    const events = g("all-about-singapore-events");
+    expect(dueTarget(post(events.url), "2026-12-25", now)).toEqual({ group: events });
+  });
+
+  it("skips a post whose group was dropped, naming it and why", () => {
+    const d = DROPPED_FB_GROUPS[0];
+    expect(dueTarget(post(d.url), "2026-12-25", now)).toEqual({
+      skipped: {
+        status: "skipped",
+        at: "2026-12-20T14:46:00.000Z",
+        error: `dropped-group: ${d.name} (dropped ${d.dropped}: ${d.why})`,
+      },
+    });
+  });
+
+  // e.g. a group whose URL was edited in FB_GROUPS after the week was armed.
+  it("skips a post whose group is in neither list, naming its URL", () => {
+    const url = "https://www.facebook.com/groups/no-such-group/";
+    expect(dueTarget(post(url), "2026-12-25", now)).toEqual({
+      skipped: {
+        status: "skipped",
+        at: "2026-12-20T14:46:00.000Z",
+        error: `unknown-group: ${url}`,
+      },
+    });
   });
 });
