@@ -69,7 +69,7 @@ function main() {
     maxBuffer: 64 << 20,
   })
     .split("\n")
-    .filter((f) => TEST_FILE.test(f) && !f.startsWith(".agents/") && !f.startsWith(".claude/"));
+    .filter((f) => TEST_FILE.test(f) && !/^(\.agents|\.claude|scripts\/refactor)\//.test(f));
 
   const rows = files.map((file) => {
     const text = readFileSync(join(root, file), "utf8");
