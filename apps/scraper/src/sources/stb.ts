@@ -1,6 +1,10 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import {
+  type FetchFailure,
+  recordFetchFailure,
+  recordSweepFailures,
+} from "../lib/fetch-failure-stats.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
@@ -538,7 +542,8 @@ function extractSingaporeSubEvent(
  * override start_time/end_time (and price when offered) with the source-of-
  * truth values from the venue page. Reads at most ENRICH_FETCH_LIMIT venue
  * pages per run, failed ones included, and reports the rest as a budget
- * truncation.
+ * truncation. A page that fails to load is skipped and recorded through
+ * `recordSweepFailures` under `visitsg`, whichever venue's domain refused (#126).
  *
  * Esplanade pages use a US-format date string and need parseEsplanadeDate;
  * every other supported venue exposes ISO dates with explicit timezone, so
@@ -568,14 +573,27 @@ export async function enrichFromVenueJsonLd(
   }
 
   let count = 0;
-  for (const { ev, venue, fetchUrl } of candidates.slice(0, ENRICH_FETCH_LIMIT)) {
+  const toRead = candidates.slice(0, ENRICH_FETCH_LIMIT);
+  const failed: Array<Omit<FetchFailure, "count">> = [];
+  for (const { ev, venue, fetchUrl } of toRead) {
+    let html: string;
     try {
       const res = await fetchFn(fetchUrl, {
         headers: BROWSER_HEADERS,
         signal: AbortSignal.timeout(ENRICH_FETCH_TIMEOUT_MS),
       });
-      if (!res.ok) continue;
-      const html = await res.text();
+      if (!res.ok) {
+        failed.push({ source: "visitsg", url: fetchUrl, status: res.status });
+        continue;
+      }
+      // The abort timer still runs while the body streams.
+      html = await res.text();
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      failed.push({ source: "visitsg", url: fetchUrl, error });
+      continue;
+    }
+    try {
       // P1d — try the direct Event first, then fall back to EventSeries →
       // Singapore subEvent for pages like bigliveco.com that wrap each city's
       // run inside one EventSeries node.
@@ -643,9 +661,10 @@ export async function enrichFromVenueJsonLd(
 
       if (touched) count++;
     } catch {
-      // best-effort enrichment — skip on any failure
+      // best-effort enrichment — skip a page that will not parse
     }
   }
+  recordSweepFailures(failed, toRead.length);
   if (count > 0) {
     console.log(`[visitsg] Enriched ${count} venue events from JSON-LD`);
   }

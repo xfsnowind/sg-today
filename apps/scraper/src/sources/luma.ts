@@ -62,7 +62,11 @@ import { sgtDate } from "../lib/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import {
+  type FetchFailure,
+  recordFetchFailure,
+  recordSweepFailures,
+} from "../lib/fetch-failure-stats.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -385,7 +389,8 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
  * JSON-LD when it differs from the listing by more than the threshold —
  * guards against the listing surfacing a "display window" instead of the
  * real run (issue #12 §3, same family as STB's feature-window trap).
- * Best-effort and capped.
+ * Best-effort and capped: a page that fails is skipped, and recorded through
+ * `recordSweepFailures` so a block reaches the digest (#126).
  */
 export async function enrichFromDetailJsonLd(
   events: EventInsert[],
@@ -393,17 +398,30 @@ export async function enrichFromDetailJsonLd(
 ): Promise<number> {
   let fetched = 0;
   let corrected = 0;
+  const failed: Array<Omit<FetchFailure, "count">> = [];
   for (const ev of events) {
     if (fetched >= DETAIL_FETCH_LIMIT) break;
     if (!ev.source_url) continue;
     fetched++;
+    const url = ev.source_url;
+    let html: string;
     try {
-      const res = await fetchFn(ev.source_url, {
+      const res = await fetchFn(url, {
         headers: BROWSER_HEADERS,
         signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
       });
-      if (!res.ok) continue;
-      const ld = extractEventJsonLd(await res.text());
+      if (!res.ok) {
+        failed.push({ source: "luma", url, status: res.status });
+        continue;
+      }
+      // The abort timer still runs while the body streams.
+      html = await res.text();
+    } catch (err) {
+      failed.push({ source: "luma", url, error: err instanceof Error ? err.message : String(err) });
+      continue;
+    }
+    try {
+      const ld = extractEventJsonLd(html);
       if (!ld?.startDate) continue;
       const newStart = new Date(String(ld.startDate));
       const oldStart = new Date(ev.start_time);
@@ -418,9 +436,10 @@ export async function enrichFromDetailJsonLd(
         corrected++;
       }
     } catch {
-      // Best-effort — skip per-event failures (timeout, 403, malformed JSON-LD).
+      // Best-effort — skip a page whose JSON-LD will not parse.
     }
   }
+  recordSweepFailures(failed, fetched);
   return corrected;
 }
 
