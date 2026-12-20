@@ -343,12 +343,12 @@ export async function scrapeNatGallery(): Promise<{
 
   if (unique.length === 0) return { found: 0, created: 0, updated: 0 };
 
-  const { created, updated } = await upsertEvents(unique);
-
   // Persist pending occurrences for events whose "When:" prose parsed into a
   // recurring schedule (P2 — see lib/handlers/natgallery-when.ts).
   // Fault-tolerant per event (H5).
-  await persistPendingOccurrences("natgallery", unique);
+  const { created, updated } = await upsertEvents(unique, {
+    afterWrite: (written) => persistPendingOccurrences("natgallery", written),
+  });
 
   return { found: unique.length, created, updated };
 }

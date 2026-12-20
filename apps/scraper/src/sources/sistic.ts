@@ -1246,11 +1246,11 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     applyDateAutoFix(event, "sistic"),
   );
 
-  const { created, updated } = await upsertEvents(validInserts);
-
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  await persistPendingOccurrences("sistic", validInserts);
+  const { created, updated } = await upsertEvents(validInserts, {
+    afterWrite: (written) => persistPendingOccurrences("sistic", written),
+  });
 
   return { found: validInserts.length, created, updated };
 }

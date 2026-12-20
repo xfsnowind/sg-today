@@ -333,11 +333,11 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     }
   }
 
-  const { created, updated } = await upsertEvents(inserts);
-
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  await persistPendingOccurrences("gbtb", inserts);
+  const { created, updated } = await upsertEvents(inserts, {
+    afterWrite: (written) => persistPendingOccurrences("gbtb", written),
+  });
 
   return { found: inserts.length, created, updated };
 }

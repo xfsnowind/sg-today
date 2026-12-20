@@ -478,10 +478,10 @@ export async function scrapeLuma(): Promise<{
     }
   }
 
-  const { created, updated } = await upsertEvents(allEvents);
-
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  await persistPendingOccurrences("luma", allEvents);
+  const { created, updated } = await upsertEvents(allEvents, {
+    afterWrite: (written) => persistPendingOccurrences("luma", written),
+  });
 
   return { found: allEvents.length, created, updated };
 }
