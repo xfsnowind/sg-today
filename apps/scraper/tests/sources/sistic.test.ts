@@ -42,6 +42,13 @@ vi.mock("../../src/lib/date-handler.js", async (importOriginal) => {
   return { ...actual, extractDateTime: mockExtractDateTime };
 });
 
+// Which ended listing entries still have a stored row the site shows (#127).
+const { mockLoadUnendedRowIds } = vi.hoisted(() => ({ mockLoadUnendedRowIds: vi.fn() }));
+vi.mock("../../src/lib/ended-rows.js", async (importOriginal) => ({
+  ...((await importOriginal()) as Record<string, unknown>),
+  loadUnendedRowIds: mockLoadUnendedRowIds,
+}));
+
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
@@ -130,6 +137,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   // Default: extractDateTime returns null (so existing tests fall through to parseDateField)
   mockExtractDateTime.mockResolvedValue(null);
+  mockLoadUnendedRowIds.mockResolvedValue(new Set());
   // Clear DEEPSEEK_API_KEY to avoid DeepSeek enrichment path
   delete process.env.DEEPSEEK_API_KEY;
 });
@@ -595,6 +603,71 @@ describe("scrapeSistic", () => {
 
     // Expired events should be filtered out
     expect(result.found).toBe(0);
+  });
+
+  // #127 — the expired filter is there so a long-over event never becomes a
+  // NEW row (f91f0718). It also stopped every write to a row that already
+  // exists, so when an entry's run moved into the past (a shortened run, or a
+  // parse fix pulling a wrong future end back) the stored row kept its old
+  // future end_time and the site kept listing the event as ongoing.
+  describe("an ended entry whose stored row the site still lists (#127)", () => {
+    const shortenedRun = {
+      id: "SIS900",
+      title: "Shortened Run",
+      alias: "shortened-run",
+      start_date: "Sun, 1 Mar 2026",
+      end_date: "Fri, 20 Mar 2026",
+      event_date: "Sun, 1 Mar - Fri, 20 Mar 2026",
+      venue_name: "Victoria Theatre",
+      primary_genre: "Theatre",
+      min_price: "40.00",
+      max_price: "80.00",
+      thumb_image: null,
+      tag_name: null,
+      price: "From $40",
+    };
+
+    beforeEach(() => {
+      mockFetch.mockImplementation(async (url: string) => {
+        const u = String(url);
+        if (u.includes("/api/events")) {
+          return {
+            ok: true,
+            json: async () => makeListResponse(u.includes("first=0") ? [shortenedRun] : [], 1),
+          };
+        }
+        if (u.includes("/api/event-detail")) {
+          return { ok: true, json: async () => makeDetailResponse() };
+        }
+        return { ok: false, status: 404 };
+      });
+    });
+
+    const written = () =>
+      (upsertEvents as ReturnType<typeof vi.fn>).mock.calls.flatMap((c) => c[0] as EventInsert[]);
+
+    it("is written, so the row's end_time moves into the past", async () => {
+      mockLoadUnendedRowIds.mockResolvedValue(new Set(["shortened-run"]));
+
+      const result = await scrapeSistic();
+
+      expect(mockLoadUnendedRowIds).toHaveBeenCalledWith("sistic", ["shortened-run"]);
+      const row = written().find((e) => e.source_id === "shortened-run");
+      expect(row).toBeDefined();
+      expect(new Date(row!.end_time!).getTime()).toBeLessThan(Date.now());
+      // `found` still counts the listing's live events only.
+      expect(result.found).toBe(0);
+      // Fix C holds: no DeepSeek date call for an ended event.
+      expect(applyDateAutoFix).not.toHaveBeenCalled();
+    });
+
+    it("is not written when no stored row is live: an ended event never becomes a new row", async () => {
+      mockLoadUnendedRowIds.mockResolvedValue(new Set());
+
+      await scrapeSistic();
+
+      expect(written().map((e) => e.source_id)).not.toContain("shortened-run");
+    });
   });
 
   it("handles event with no event_date field (line 311 null branch)", async () => {
