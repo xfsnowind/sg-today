@@ -1,0 +1,487 @@
+# Structure findings: web components and public client pages
+
+Slice: `apps/web/components/**` plus every `"use client"` file under `apps/web/app/[locale]/**`. That is 45 files and 7,906 lines (`{ ls apps/web/components/*.tsx; grep -l '"use client"' -r 'apps/web/app/[locale]'; } | sort -u | xargs cat | wc -l`). From `functions.tsv` filtered to those files: 153 functions, 19 over 80 lines, 6 over 25 branches, 11 components with 8 or more hooks. Three files are over 500 lines (`home-client.tsx` 807, `date-range-picker.tsx` 782, `event-card.tsx` 764).
+
+The problems that matter most:
+
+1. Home filter state is four `useState` copies of the URL plus a hand-built URL writer that mixes new values with values captured at render. Preset-or-range exclusion is a convention repeated in three handlers. One compound update, the empty-state recovery chips, already writes a URL that disagrees with the screen (SWC-01).
+2. The three big components keep "reset when it opens" and "mirror the URL" as effects, keep one concept in several booleans, and thread the dev clock `mockNow` through six components while four others read the real clock (SWC-03, SWC-06, SWC-10).
+3. Boundaries are applied per component instead of once. `EventCard` gates outbound URLs to http(s), `ConcertCard` and `ExhibitionCard` do not. `/exhibitions` validates `?from=`/`?to=`, `/concerts` does not (SWC-12, SWC-13).
+
+WEB-25 judged the three big files "leave" because a split would only move lines. The splits below are different: each removes state, effects or a rule the caller must remember.
+
+## State and effect maps
+
+### `HomeClientInner` (`app/[locale]/home-client.tsx:115-798`)
+
+| Name | Kind | Read by | Verdict |
+| --- | --- | --- | --- |
+| `events` | state | `totalCount`, `exhibitionRailEvents`, `HeroSummary`, `TimeSections`, empty-state branch | source state, belongs in a fetch hook |
+| `totalCount` | memo of `events` | hero, `MobileFilters`, `DatePills`, `DateRangePicker`, `load_more_click` | derived, correct |
+| `concerts`, `concertCount` | state | `ConcertRail`, `exhibitionRailEvents`, search empty-state gate | source state, fetch hook |
+| `exhibitionRailEvents` | memo of `events` + `concerts` | `ExhibitionRail` | derived, but recomputes `ConcertRail`'s selection (SWC-05) |
+| `hasMore`, `fetchError`, `loading`, `offset` | state | load-more gate, empty states, overlay, `fetchEvents` | fetch hook |
+| `date`, `category`, `range`, `search` | state | queries, URL writer, children | URL copies. `search` is mirrored from the URL by an effect |
+| `rangeActive`, `dateFilterLabel` | derived per render | 6 sites spell `rangeActive ? "range" : date` differently (lines 207, 294, 312, 460, 622, 626) | should be one function of one value |
+| `mockDateParam`, `validMockNow` | derived from URL per render | 6 children, 3 queries, `updateURL` | prop drilling (SWC-03) |
+| `renderNow` | render clock | only `rangeStartKey` | fine |
+| `hasMounted` | ref | written at 476-478, never read | dead |
+| `fetchSeq` | ref | `fetchEvents` staleness | fetch hook |
+| `stickyEngagedRef`, `stickySentinelRef` | refs | `maybeFireStickyEngaged` | analytics hook |
+
+Effects: 215-218 copies `?search=` into state (state-to-state sync). 242-256 observes the sticky sentinel (external, legitimate). 475-480 refetches on filter change with a hand-listed dependency array and an eslint-disable (legitimate fetch, fragile deps). 486-502 tracks scroll depth (external, legitimate).
+
+### `DateRangePicker` (`components/date-range-picker.tsx:153-781`)
+
+| Name | Kind | Read by | Verdict |
+| --- | --- | --- | --- |
+| `open` | state | everything | source |
+| `draft` | state | calendar, preview, validation, apply | source while open, reset by an effect |
+| `mounted` | state | only `open && mounted` (510) | redundant. `open` only turns true after a click, which is after mount |
+| `isDesktop` | state from `matchMedia` | layout classes, anchor effect | external store, belongs in `useSyncExternalStore` |
+| `anchor` | state from `getBoundingClientRect` | dialog style | external measure, legitimate |
+| `clockNow` | state | presets, `todayIso`, bounds | reset by an effect on open |
+| `viewMonth`, `hoverIso` | state | calendar | reset by an effect on open |
+| presets, `todayIso`, bounds, labels, `isDirty`, `orderValid`, `inBounds`, `draftValid`, `draftNights`, `matchingPreset` | derived per render | markup, apply | derived, correct, but pure and untested in isolation |
+| `enterApplyRef` | ref | the document keydown handler | exists only so a global listener sees fresh state |
+
+Effects: 207-217 sets `mounted` and subscribes to `matchMedia`. 219-241 anchors the dialog. 243-245 copies `value` into `draft` on open (state-to-state). 247-305 handles outside pointerdown, Escape, the Tab trap and Enter. 310-319 moves focus in and back. 333-335 copies the clock into `clockNow` on open (state-to-state). 346-351 resets `viewMonth` and `hoverIso` on open and re-runs when 333-335 changes `todayIso` (a two-render cascade, state-to-state). 461-469 refreshes `enterApplyRef` after every render (ref sync). Three of eight effects are "on open, reset local state" and belong in the open handler. One exists only because Enter is handled on `document`.
+
+### `EventCard` (`components/event-card.tsx:172-763`)
+
+| Name | Kind | Read by | Verdict |
+| --- | --- | --- | --- |
+| `reportOpen`, `calendarOpen`, `overflowOpen` | 3 boolean states | modal, dropdown, sheet | one concept "which panel is open". Three booleans allow states the UI never means |
+| `saved` | `useSyncExternalStore` | bookmark buttons | correct |
+| `now` | render clock | ended, new, badge, `formatTime` | correct, but ignores `mockNow` (SWC-03) |
+| 8 `useCallback` handlers | callbacks | DOM buttons and `OverflowSheet` (not memoised, and wrapped in fresh inline arrows at 729-744) | the memoisation buys nothing |
+| `ended`, `dimmed`, `releaseBadge`, `saleBadge`, `rawHref`, `href`, `gradient`, `icon`, `timeDisplay`, `priceText`, venue IIFE | derived per render | markup | pure view logic, untested in isolation |
+
+Effects: 294-303 closes the calendar on outside mousedown (external, legitimate). 309-342 runs the sheet focus trap, Escape and focus restore (third copy of the trap, WEB-17). No state-to-state effects, but nine handlers each repeat `e.preventDefault(); e.stopPropagation()` because every button sits inside the card's `<a>`.
+
+## Findings
+
+### SWC-01 Home filters: one value, one writer
+- kind: implicit-contract
+- where: apps/web/app/[locale]/home-client.tsx:183-218, apps/web/app/[locale]/home-client.tsx:265-350, apps/web/app/[locale]/home-client.tsx:694-771
+- now: filter state is `date`, `category`, `range` and `search` in four `useState` calls (183-208). Each setter calls `updateURL(date, category, search, range)` with its own new value and the other three from the render closure. `updateURL` (265-298) rebuilds the query from nothing, so it needs `liveSearch()` (304-307) to avoid erasing a search the nav just wrote, and it re-adds `mockDate` by hand (277). Preset-or-range exclusion is enforced in the initializer (187-188), `setDate` (319) and `setRange` (331). A reader must check all three to know the invariant. Concrete break, inferred from reading: the empty-state chips call `setDate("weekend"); setCategory("all")` in one click (736-737, 750-751, 764-765). `setCategory` still sees the old `date` and `range`, so the final `replaceState` writes the old date and the old range back. On `?date=tomorrow&category=music` the chip shows this weekend while the URL says `?date=tomorrow`, and a shared link or reload returns a different view. Each chip also fires two `filter_change` and two `filter_view` events. No test clicks these chips (`rg weekend_all apps/web/tests` is empty).
+- target shape: `apps/web/app/[locale]/_home/home-filters.ts`, pure:
+  - `type DateSelection = { kind: "preset", date: DateFilter } | { kind: "range", range: DateRange }`. A range and a non-today preset cannot coexist, so the three hand checks go away.
+  - `interface HomeFilters { when: DateSelection, category: string }`
+  - `readHomeFilters(params: URLSearchParams, initial: { date?: DateFilter, category?: string }): HomeFilters` holds the F6 rule and the `VALID_DATES` check.
+  - `homeFiltersToParams(f: HomeFilters): Record<"date" | "category" | "from" | "to", string | null>` maps defaults to null.
+  - `dateViewOf(when: DateSelection): DateFilter | "range"` replaces the six `rangeActive ? "range" : date` spellings.
+  
+  `apps/web/app/[locale]/_home/use-home-filters.ts` exports `useHomeFilters(initial)` returning `{ filters, search, apply(patch: Partial<HomeFilters>) }`. `apply` merges into a `filtersRef` that always holds the last committed value, sets state, calls `replaceSearchParams(homeFiltersToParams(next))` from `lib/url-state.ts`, and fires `filter_change` per changed axis plus one `filter_view`. `search` is read from `useSearchParams()` like `/concerts` and `/exhibitions` already do, and "Clear search" calls `replaceSearchParams({ search: null })`. `HomeClientInner` keeps the analytics labels and the markup.
+- steps:
+  1. Add `home-filters.ts` with unit tests for `readHomeFilters` (F6, invalid `?date=`, `initialDate` precedence) and `homeFiltersToParams`.
+  2. Add a failing `home-page.test.tsx` case: from an empty `?date=tomorrow&category=music` view, click "This weekend" and assert the last `replaceState` URL has `date=weekend` and no `category`.
+  3. Replace `updateURL` with `replaceSearchParams(homeFiltersToParams(...))`. Delete `liveSearch()` and the `mockDate` re-add, since `replaceSearchParams` keeps keys it is not given.
+  4. Introduce `useHomeFilters` and route the four setters and the recovery chips through one `apply` call each. The test from step 2 turns green.
+  5. Read `search` from `useSearchParams()` and delete the mirror effect at 215-218.
+- pinned by: apps/web/tests/home-page.test.tsx ("URL synchronization", "search URL initialization", "date-range filter (issue #45)" including F6, F8 and mutual exclusion), apps/web/e2e/test3-filters-search-modal.spec.ts, apps/web/e2e/test12-home-date-range.spec.ts, apps/web/e2e/test12-mobile-home-date-range.spec.ts. Step 2 adds the missing chip test.
+- depends on: none
+- size: ~80 lines removed from home-client.tsx, ~90 added in two new files / 4 files
+- risk: medium. Unknown query params (`utm_*`, `gclid`) now survive a filter change, where today they are dropped. The test mock of `useSearchParams` is static, so step 5 needs the mock to follow `window.location.search` for search tests. The URL shape for the default view stays `/`.
+- verdict: do. It fixes a live mismatch and removes the rule every setter must remember.
+
+### SWC-02 Home fetch: a `useHomeEvents` hook and pure query builders
+- kind: mixed-responsibility
+- where: apps/web/app/[locale]/home-client.tsx:141-182, apps/web/app/[locale]/home-client.tsx:226-231, apps/web/app/[locale]/home-client.tsx:352-480
+- now: `fetchEvents` is 118 lines that build three `EventFilters`, run them, check staleness, merge concerts with headliners, pick the resume offset, append or replace, fire `view_search_results`, and on failure set error state and fire `fetch_error`. It shares seven state slots and two refs with the rest of the component. `category === "all" ? undefined : category` and `search || undefined` are written three times (378-379, 404-405, 416-417). The effect at 475-480 hand-lists its deps and disables the lint rule because `fetchEvents` captures `offset`. `hasMounted` is written and never read. To answer "what can change `concerts`" a reader scans the whole component.
+- target shape:
+  - `apps/web/app/[locale]/_home/home-queries.ts`, pure: `buildHomeQueries(f: HomeFilters, search: string, offset: number, mockDate?: string): { main: EventFilters, concerts: EventFilters, headliners: EventFilters }` and `mergeConcertReads(main: Event[], headliners: Event[]): Event[]`. The rule "the concert reads take category and search, never date" becomes one tested function instead of two comments.
+  - `apps/web/app/[locale]/_home/use-home-events.ts`: `useHomeEvents({ filters, search, mockDate, initial }): { events, concerts, concertCount, hasMore, loading, fetchError, offset, loadMore(): void, retry(): void }`. It owns `fetchSeq`, keeps `offset` in a ref, and refetches in one effect keyed on `filters`, `search` and `mockDate` with honest deps.
+  - `HomeClientInner` keeps `totalCount` and `exhibitionRailEvents` as memos over the hook's output.
+- steps:
+  1. Extract `buildHomeQueries` and `mergeConcertReads` with unit tests copied from the comments (category "all" maps to undefined, the concert reads carry no date, a headliner already in the main page is not duplicated).
+  2. Move the fetch state, `fetchSeq` and `fetchEvents` into `useHomeEvents`, unchanged. Delete `hasMounted`.
+  3. Key the refetch effect on the hook's inputs and drop the eslint-disable.
+- pinned by: apps/web/tests/home-page.test.tsx ("Load More button", "data fetching", "requests the whole window (fetchAll)", "load-more resumes from the server-reported nextOffset", "HomeClient — the concert rail follows the search")
+- depends on: SWC-01 (the hook takes `HomeFilters`)
+- size: ~140 lines moved, ~25 removed / 4 files
+- risk: low. Pure moves behind existing tests. The stale-response guard moves intact.
+- verdict: do
+
+### SWC-03 Dev clock through context, not a `mockNow` prop on six components
+- kind: implicit-contract
+- where: apps/web/app/[locale]/home-client.tsx:220-224, apps/web/components/date-pills.tsx:30, apps/web/components/date-pills.tsx:55, apps/web/components/mobile-filters.tsx:22, apps/web/components/mobile-filters.tsx:138, apps/web/components/date-range-picker.tsx:158, apps/web/components/date-range-picker.tsx:332-335, apps/web/components/concert-rail.tsx:38-44, apps/web/components/exhibition-rail.tsx:69, apps/web/components/time-section.tsx:265, apps/web/components/time-section.tsx:289, apps/web/lib/render-clock.tsx:31-62
+- now: `?mockDate=` is parsed in `HomeClientInner` and passed as `mockNow` to `MobileFilters`, `DatePills`, `DateRangePicker`, `ConcertRail`, `ExhibitionRail` and `TimeSections` (36 `mockNow` references across 7 files). Each does `mockNow ?? clock`. Components that read `useNow()` directly never see it: `EventCard` (ended, "New", release badge, the today date cue in `formatTime`), `CollapsibleSection`'s sort, `HeroSummary`'s "updated ago" and `Footer`. So under `?mockDate=` the sections bucket by the mock clock while every card labels against the real one (inferred from reading). A new clock-reading component must remember to accept and forward the prop, and nothing tells it to.
+- target shape: in `lib/render-clock.tsx`, add `RenderClockOverride({ now, children })`, which provides `{ now, live: true, read: () => now }`, and add `read(): Date` to `RenderClock` (the real provider's `read` is `() => new Date()`). `HomeClientInner` wraps its tree in `RenderClockOverride` when `validMockNow` is set. The six components drop the `mockNow` prop and call `useNow()`. `DateRangePicker`'s open handler calls `useRenderClock().read()` instead of `mockNow ?? new Date()`. `getEvents` keeps its `mockDate` string from the URL.
+- steps:
+  1. Add `RenderClockOverride` and `read()` with a test in `tests/lib/render-clock.test.tsx`.
+  2. Wrap the home tree. `EventCard`, `CollapsibleSection` and `HeroSummary` now follow the mock, which is the fix.
+  3. Remove `mockNow` from one component at a time, rewriting its unit tests to wrap in `RenderClockOverride`.
+- pinned by: apps/web/e2e/test2-evening-audit.spec.ts, apps/web/e2e/test3-filters-search-modal.spec.ts, apps/web/e2e/test12-mobile-home-date-range.spec.ts (all drive `?mockDate=`), apps/web/tests/components/date-range-picker.test.tsx ("preset (from mockNow)"), apps/web/tests/components/mobile-filters.test.tsx, apps/web/tests/components/time-section.test.ts, apps/web/tests/concert-rail.test.tsx
+- depends on: WEB-15 (the concert rail's own clock should move to `useRenderClock()` first, then it inherits the override for free)
+- size: ~40 lines removed / 9 files plus their tests
+- risk: medium. Under `?mockDate=` card labels change, which is intended. Production never sets the override, since `mockDate` is ignored when `NODE_ENV` is production.
+- verdict: do
+
+### SWC-04 Home markup: filter bar, empty states and analytics hooks out of the page component
+- kind: component-decomposition
+- where: apps/web/app/[locale]/home-client.tsx:111-113, apps/web/app/[locale]/home-client.tsx:240-263, apps/web/app/[locale]/home-client.tsx:486-502, apps/web/app/[locale]/home-client.tsx:521-570, apps/web/app/[locale]/home-client.tsx:573-604, apps/web/app/[locale]/home-client.tsx:642-773
+- now: the JSX is 293 lines with a five-way ternary for the result area (`events.length > 0`, `loading`, `fetchError`, `search` with `concerts.length === 0`, browse). The three browse recovery chips (729-769) are one button written three times with a different `action`, `date` and label key. The sticky-engagement analytics (module flag, two refs, an observer effect and `maybeFireStickyEngaged`) and the scroll-depth effect sit between the state and the handlers, so a reader of the data flow has to skip them.
+- target shape, all under `apps/web/app/[locale]/_home/`:
+  - `home-filter-bar.tsx`: `HomeFilterBar({ filters, count, onApply, sentinelRef })` renders the sticky strip, mobile and desktop.
+  - `loading-overlay.tsx`: `LoadingOverlay({ label })`.
+  - `home-empty-state.tsx`: `HomeEmptyState({ state, onApply, onClearSearch, onRetry })` with `state: { kind: "error" } | { kind: "noMatch", term: string, canWiden: boolean } | { kind: "nothing" }`, and `BROWSE_RECOVERY = [{ action: "weekend_all", date: "weekend", labelKey: "chipWeekend" }, ...] as const` mapped to one button.
+  - `use-sticky-engaged.ts`: `useStickyEngaged(): { sentinelRef, markEngaged(): void }`.
+  - `use-scroll-depth.ts`: `useScrollDepth(label: string, category: string, resetKey: string)`.
+  - A pure `resultState(events, loading, fetchError, search, concerts)` picks the branch.
+- steps:
+  1. Move `useStickyEngaged` and `useScrollDepth` out unchanged.
+  2. Extract `LoadingOverlay` and `HomeFilterBar`.
+  3. Extract `HomeEmptyState` with the chip table. Each chip calls `onApply` once (SWC-01).
+- pinned by: apps/web/tests/home-page.test.tsx ("loading state", "shows 'Nothing here yet'", "keeps the browse empty state when there is no search", the scroll_depth F8 case), apps/web/e2e/test3-filters-search-modal.spec.ts
+- depends on: SWC-01, SWC-02
+- size: ~300 lines moved, ~60 removed / 6 files
+- risk: low. Markup moves. Keep the `role="status"` and text strings exactly.
+- verdict: do. After SWC-01 to SWC-04, `home-client.tsx` is composition only (~150 lines).
+
+### SWC-05 The concert rail's selection is computed twice
+- kind: misplaced-logic
+- where: apps/web/app/[locale]/home-client.tsx:164-172, apps/web/components/concert-rail.tsx:43-56
+- now: the home page re-derives which concerts the rail shows, so it can keep them out of the exhibition rail. It repeats `dedupConcerts` plus `fillRailQuota(... CONCERT_RAIL_MAX)` but spells the headliner source as the literal `"sportshub"` where the rail uses `HEADLINER_SOURCE`, and it skips the rail's freshness filter. The comment says both "call the same pure functions", but the composition is written twice and has already drifted.
+- target shape: `selectConcertRail(events: Event[], clock: Date | null): Event[]` in `apps/web/lib/concert-rail-rank.ts` (freshness filter, dedup, quota). `ConcertRail` calls it with its clock. `HomeClientInner` calls it with `null`, which reproduces today's home behavior exactly.
+- steps:
+  1. Add `selectConcertRail` with a test in `tests/lib/concert-rail-rank.test.ts`.
+  2. Call it from both sites.
+- pinned by: apps/web/tests/concert-rail.test.tsx, apps/web/tests/lib/concert-rail-rank.test.ts, apps/web/tests/home-page.test.tsx (headline count suite)
+- depends on: none
+- size: ~15 lines removed / 3 files
+- risk: low. Pure move. The literal and the constant are the same value today.
+- verdict: do
+
+### SWC-06 DateRangePicker: reset on open in the handler, not in three effects
+- kind: component-decomposition
+- where: apps/web/components/date-range-picker.tsx:198-245, apps/web/components/date-range-picker.tsx:247-305, apps/web/components/date-range-picker.tsx:321-351, apps/web/components/date-range-picker.tsx:451-469, apps/web/components/date-range-picker.tsx:510-512
+- now: 629 lines, 107 branches, 26 hooks. Opening the popover sets `open`, renders once with a stale draft, then three effects copy `value` into `draft` (243-245), the clock into `clockNow` (333-335), and the month and hover into `viewMonth`/`hoverIso` (346-351). The third re-runs after the second changes `todayIso`, so one click costs three renders. `mounted` (203, 208) gates the portal, but `open` cannot be true before mount. Enter is handled on `document` (288-297), so `enterApplyRef` plus an every-render effect (461-469) exist only to give that listener fresh state. The 640 px breakpoint is read with `matchMedia` here, `window.innerWidth < 640` in `search-bar.tsx:156-158`, and again in `home-client.tsx:77-80`.
+- target shape:
+  - `openPicker()` does the resets in the event handler: `setDraft(value)`, `setClockNow(clock.read())`, `setViewMonth(monthOf(value.from ?? sgtDayOf(now)))`, `setHoverIso(null)`, then `setOpen(true)`. Delete effects 243-245, 333-335 and 346-351.
+  - Delete `mounted`.
+  - Move Enter into the dialog's own `onKeyDown`. Focus is moved into the dialog and trapped there, so every Enter that matters fires on it and the handler sees current state. Delete `enterApplyRef` and effect 461-469.
+  - `apps/web/lib/hooks/use-media-query.ts`: `useMediaQuery(query: string): boolean` on `useSyncExternalStore` (server snapshot false), plus `SM_MIN_PX = 640` and `isSmViewport()` in `apps/web/lib/breakpoints.ts` for the two imperative readers.
+  - `apps/web/lib/hooks/use-anchored-position.ts`: `useAnchoredPosition(triggerRef, enabled: boolean, width: number): { top: number, left: number } | null` for effect 219-241.
+  - The Tab trap goes to `useFocusTrap` from WEB-17. The outside-pointer rule stays in the component.
+- steps:
+  1. Move the three resets into `openPicker`. Keep the toggle semantics of the trigger.
+  2. Delete `mounted`.
+  3. Move Enter to the dialog `onKeyDown` and delete `enterApplyRef`.
+  4. Extract `useMediaQuery` and `useAnchoredPosition`.
+- pinned by: apps/web/tests/components/date-range-picker.test.tsx (focus FE-1, Apply/Cancel/Clear, Enter fast-commit, review F11 clock refresh on open), apps/web/e2e/test12-home-date-range.spec.ts, apps/web/e2e/test12-mobile-home-date-range.spec.ts, apps/web/e2e/test9-exhibitions-popover.spec.ts. Add one test that `value` changing while closed is the draft on the next open.
+- depends on: WEB-17 (focus trap hook), SWC-03 (`clock.read()`)
+- size: ~45 lines removed / 4 files
+- risk: medium. Keyboard and focus order are user-visible and covered mostly by e2e. Escape and outside-click close without `{prefix}_cancel` while the Cancel button fires it. That asymmetry is existing behavior and should stay unless the owner decides otherwise.
+- verdict: do
+
+### SWC-07 DateRangePicker: calendar and draft rules as pure functions in `lib/`
+- kind: misplaced-logic
+- where: apps/web/components/date-range-picker.tsx:13-31, apps/web/components/date-range-picker.tsx:38-130, apps/web/components/date-range-picker.tsx:338-340, apps/web/components/date-range-picker.tsx:384-427, apps/web/components/date-range-picker.tsx:636-650, apps/web/components/date-range-picker.tsx:693-735
+- now: the component file holds a URL parser (`parseRangeParams`), the `DateRange` type, nine date helpers, the tap-to-select rule (`onDayClick`, four branches), the bounds and validity rules, the band and endpoint rules inside the day-cell map, and a six-branch preview ternary. `home-client.tsx`, `exhibitions-client.tsx`, `concerts-client.tsx` and `mobile-filters.tsx` import a 781-line client component to get a parser and a type. `!!(r.from || r.to)` is spelled at 9 sites (home-client 202, 294, 328, 460, date-range-picker 398, mobile-filters 133, exhibitions-client 168, 309, concerts-client 237). The draft rules can only be tested by clicking day cells in jsdom. `orderValid` is always true for drafts the picker builds, so the `errInvalidRange` branch is reachable only through an unparsed `value`.
+- target shape:
+  - `apps/web/lib/date-range.ts`: `DateRange`, `parseRangeParams`, `isRangeActive(r: DateRange): boolean`. `components/date-range-picker` re-exports them for one release, then callers import from `lib`.
+  - `apps/web/lib/range-calendar.ts`, pure: `addDaysIso(iso, n)`, `nightCount(from, to)`, `monthOf(iso)`, `addMonths(ym, n)`, `buildMonthGrid(ym): (string | null)[]`, `rangePresets(todayIso): Preset[]`, `rangeBounds(todayIso, { disablePast, maxAheadDays }): { min: string, max?: string }`, `nextDraft(draft: DateRange, tapped: string): DateRange`, `draftStatus(draft, bounds): "ok" | "inverted" | "outOfBounds"`, `draftPreview(draft): { kind: "pick" } | { kind: "from", from } | { kind: "until", to } | { kind: "sameDay", day } | { kind: "span", from, to, nights }`, `dayCell(iso, draft, hoverIso, bounds, todayIso): { endpoint: boolean, inBand: boolean, bandStart: boolean, bandEnd: boolean, disabled: boolean, today: boolean }`.
+  - The component keeps state and markup. Each branch above becomes a unit test without a DOM.
+- steps:
+  1. Move `DateRange`, `parseRangeParams` and `isRangeActive` to `lib/date-range.ts` and re-export. Replace the 9 spellings.
+  2. Move the date helpers and `rangePresets` unchanged, with tests.
+  3. Extract `nextDraft`, `draftStatus`, `draftPreview` and `dayCell` with tests that copy the review cases (F13 to-only draft, F15 one bounds predicate).
+- pinned by: apps/web/tests/components/date-range-picker.test.tsx, apps/web/tests/home-page.test.tsx (F1, F9 parsing), apps/web/tests/exhibitions-page.test.tsx ("?from=/?to= validation")
+- depends on: none (SWC-19 later folds the SGT helpers into one module)
+- size: ~200 lines moved out of the component, ~10 removed / 7 files
+- risk: low. Pure moves with new tests.
+- verdict: do
+
+### SWC-08 DateRangePicker: split the markup into five children
+- kind: component-decomposition
+- where: apps/web/components/date-range-picker.tsx:471-508, apps/web/components/date-range-picker.tsx:570-599, apps/web/components/date-range-picker.tsx:606-689, apps/web/components/date-range-picker.tsx:692-736, apps/web/components/date-range-picker.tsx:746-774
+- now: one 297-line return renders the trigger, presets, month header, weekday row, day grid, preview and footer, with the band logic computed inline per cell. Changing the calendar means scrolling past the trigger skin and the preview copy.
+- target shape: `apps/web/components/date-range-picker/` with `index.tsx` (the `DateRangePicker` state, open and close, portal), `picker-trigger.tsx` `PickerTrigger({ value, count, variant, open, onClick, t })`, `preset-chips.tsx` `PresetChips({ presets, active, onPick })`, `range-calendar.tsx` `RangeCalendar({ viewMonth, onViewMonth, draft, hoverIso, onHover, onDay, bounds, todayIso, locale })`, `range-preview.tsx` `RangePreview({ status, preview, bounds, t })`, `picker-footer.tsx` `PickerFooter({ canClear, canApply, onClear, onCancel, onApply, t })`. The import path `@/components/date-range-picker` stays valid through `index.tsx`.
+- steps:
+  1. Turn the file into `components/date-range-picker/index.tsx` with no other change.
+  2. Extract `RangeCalendar` on top of `dayCell` from SWC-07.
+  3. Extract the trigger, presets, preview and footer one at a time.
+- pinned by: apps/web/tests/components/date-range-picker.test.tsx, the three e2e specs in SWC-06
+- depends on: SWC-06, SWC-07
+- size: ~300 lines moved / 6 files
+- risk: low. The `data-day-cell` and `data-date-range-popover` attributes and every `aria-*` must move unchanged.
+- verdict: do
+
+### SWC-09 DateRangePicker surfaces as a typed table, not a free-string namespace
+- kind: weak-type
+- where: apps/web/components/date-range-picker.tsx:156-157, apps/web/components/date-range-picker.tsx:190-195, apps/web/app/[locale]/home-client.tsx:553-564, apps/web/components/mobile-filters.tsx:177-187, apps/web/app/[locale]/concerts/concerts-client.tsx:268-277, apps/web/app/[locale]/exhibitions/visit-date-picker.tsx:24-41
+- now: `i18nNamespace: string` is cast to a loose `t` (190-195), so a typo in a namespace or key compiles. `analyticsPrefix` is a free string. Three surfaces exist, each a fixed bundle of namespace, prefix, bounds, trigger skin and presets. The home bundle is written twice, in `home-client.tsx` and `mobile-filters.tsx`, and the two copies differ only in `count`. Exhibitions wraps its bundle in a 41-line `VisitDatePicker`.
+- target shape: `apps/web/components/date-range-picker/surfaces.ts`: `RANGE_PICKER_SURFACES = { home: { namespace: "dateRange", analyticsPrefix: "date_range", maxAheadDays: 30, trigger: "pill", presets: false }, concerts: { namespace: "concerts.datePicker", analyticsPrefix: "concerts_date", maxAheadDays: 180, trigger: "chip", presets: false }, exhibitions: { namespace: "exhibitions.visitDate", analyticsPrefix: "visit_date", maxAheadDays: 30, trigger: "chip", presets: true } } as const`, all with `disablePast: true`. `DateRangePicker({ surface: keyof typeof RANGE_PICKER_SURFACES, value, onChange, count })`. The one `t` cast stays, but only checked namespaces reach it. Delete `VisitDatePicker` and its `VisitRange` alias.
+- steps:
+  1. Add the table and a `surface` prop that fills the existing props.
+  2. Migrate the four call sites. Delete `VisitDatePicker`.
+  3. Remove the old per-knob props.
+- pinned by: apps/web/tests/components/date-range-picker.test.tsx ("renders the namespace-driven trigger", prefixed analytics), apps/web/tests/exhibitions-page.test.tsx, apps/web/e2e/test9-exhibitions-popover.spec.ts, apps/web/e2e/test13-concerts.spec.ts
+- depends on: SWC-08
+- size: ~50 lines removed / 6 files
+- risk: low. Analytics names and copy keys are copied verbatim.
+- verdict: maybe. It removes one duplicated config and one cast, but the knobs work today.
+
+### SWC-10 EventCard: one open-panel state, panels outside the link, no dead memoisation
+- kind: implicit-contract
+- where: apps/web/components/event-card.tsx:22-24, apps/web/components/event-card.tsx:96-100, apps/web/components/event-card.tsx:137-142, apps/web/components/event-card.tsx:202-350, apps/web/components/event-card.tsx:723-762, apps/web/components/report-modal.tsx:214-220
+- now: three booleans (`reportOpen`, `calendarOpen`, `overflowOpen`) model one fact, which panel is open. Moving from the sheet to the report is two calls (`openReport(e); closeOverflow()`) whose order matters for focus. The whole card is an `<a>` and the report modal and overflow sheet render inside it (723-746), so every handler must call `e.preventDefault(); e.stopPropagation()` or the click opens the event's site. That pair is written 10 times in this file and once more at the root of `ReportModal`. Nothing enforces it, and a new button that forgets it navigates away. The 8 `useCallback` wrappers protect nothing: they feed DOM buttons and the unmemoised `OverflowSheet`, which receives fresh inline arrows anyway (729-744). Hooks 21.
+- target shape:
+  - `type CardPanel = null | "calendar" | "overflow" | "report"` with one `useState<CardPanel>(null)`. Opening the report from the sheet is `setPanel("report")`.
+  - `EventCard` returns `<>{link}{panel === "report" && <ReportModal ... />}{panel === "overflow" && <OverflowSheet ... />}</>`. The panels are fixed-position, so as extra children of `EventGrid`'s grid they take no cell (verify in `components/event-grid.tsx`). `ReportModal` and `OverflowSheet` drop their `stopPropagation` guards.
+  - `cardAction(fn: () => void): (e: React.MouseEvent) => void` in the card file does the prevent-and-stop once. Every in-link button uses it, so the contract is in one place.
+  - Plain functions instead of the 8 `useCallback` wrappers.
+- steps:
+  1. Replace the three booleans with `CardPanel`.
+  2. Render the two panels as siblings of the link. Delete their propagation guards.
+  3. Add `cardAction` and route the in-link buttons through it.
+  4. Drop the `useCallback` wrappers.
+- pinned by: apps/web/tests/event-card.test.tsx (href gating, badges, ended), apps/web/e2e/test3-filters-search-modal.spec.ts (report modal), apps/web/e2e/test4-mobile.spec.ts (overflow sheet). Add a unit test that clicking Save, Share and the calendar items does not follow the card link, and that report-from-sheet leaves only the report open.
+- depends on: WEB-17 (`useFocusTrap` replaces the sheet trap at 309-342)
+- size: ~40 lines removed / 3 files
+- risk: medium. Focus order between the sheet closing and the modal opening must stay (sheet cleanup focuses the trigger, the modal captures it as the return target).
+- verdict: do
+
+### SWC-11 EventCard: pure view model and four child components
+- kind: component-decomposition
+- where: apps/web/components/event-card.tsx:352-448, apps/web/components/event-card.tsx:453-504, apps/web/components/event-card.tsx:544-585, apps/web/components/event-card.tsx:590-720
+- now: 592 lines, 63 branches. The image badge is four `&&` blocks (482-503) whose exclusivity relies on repeating `!ended`, `!dimmed` and `!saleBadge` in each. The venue line is an IIFE inside JSX (544-562). Mobile and desktop actions are two hand-written button rows with five inline SVGs. The desktop calendar button's `aria-label="Add to Calendar"` (658) is the one untranslated label in the card. Testing the badge priority needs a full render with translations.
+- target shape:
+  - `apps/web/lib/event-card-view.ts`, pure: `cardBadge(event, now: Date, markEnded: boolean): { kind: "ended" } | { kind: "soldOut" } | { kind: "sale", badge: "opening-soon" | "just-on-sale" | "on-sale" } | { kind: "new" } | null`, `venueLine(event): { kind: "venue", name: string } | { kind: "source", name: string }`, `categoryChips(event): { id: string, icon?: string, label: string }[]`. Price stays with WEB-18.
+  - `apps/web/components/event-card/` with `index.tsx` (`EventCard`), `event-card-image.tsx` `EventCardImage({ event, badge, dimmed, priority, imageLoader })`, `event-card-actions.tsx` `EventCardActions({ saved, panel, onSave, onShare, onReport, onToggleCalendar, onCalendar, onOpenSheet })` with the mobile row, the desktop row and `CalendarMenu`, `overflow-sheet.tsx`, and `icons.tsx` (bookmark, flag, calendar, share, more).
+  - Translate the calendar `aria-label` through `eventCard` messages.
+- steps:
+  1. Add `event-card-view.ts` with tests for each badge tier and each venue branch. Render from it.
+  2. Turn the file into `components/event-card/index.tsx`, then extract `icons.tsx` and `overflow-sheet.tsx`.
+  3. Extract `EventCardImage` and `EventCardActions`.
+- pinned by: apps/web/tests/event-card.test.tsx, apps/web/tests/components/event-card.test.ts (exercises `formatTime` and `isNew` in `lib/event-utils.ts`), apps/web/e2e/test3-filters-search-modal.spec.ts. No card snapshot exists (`tests/components/__snapshots__` holds only `json-ld.test.ts.snap`).
+- depends on: SWC-10, WEB-18
+- size: ~420 lines moved, ~40 removed / 7 files
+- risk: low. The badge order is pinned by "prefers Ended over Sold out" and "lets a confirmed sold-out win over a release badge".
+- verdict: do
+
+### SWC-12 Card links and images skip the boundary check `EventCard` applies
+- kind: missing-boundary-parse
+- where: apps/web/components/event-card.tsx:391-396, apps/web/components/event-card.tsx:454, apps/web/components/concert-card.tsx:61, apps/web/components/concert-card.tsx:67, apps/web/components/exhibition-card.tsx:77, apps/web/components/exhibition-card.tsx:84, apps/web/components/exhibition-card.tsx:132, apps/web/components/exhibition-card.tsx:139
+- now: `EventCard` treats scraped `source_url` and `ticket_url` as untrusted and gates them with `httpUrlOrNull` (M7). `ConcertCard` and both `ExhibitionCard` variants render `href={event.source_url || event.ticket_url || "#"}` raw, so a `javascript:` URL from a scraped row becomes a clickable href on the home rails, `/exhibitions` and the last-chance rail. The `"#"` fallback with `target="_blank"` opens a copy of the current page in a new tab. The three cards also disagree on the fallback operator (`??` in `EventCard`, so an empty-string `source_url` never falls through to `ticket_url`, `||` in the others) and on images (`startsWith("http")` in two cards, any truthy string in `ExhibitionCard`).
+- target shape: in `apps/web/lib/url-utils.ts`, `eventLinkUrl(event): string | null` returns `httpUrlOrNull(event.source_url || event.ticket_url || null)`, and `eventImageUrl(event): string | null` returns `image_url` only when it is http(s). All three cards call both. A null link renders the card as a non-link `div`, as `EventCard` already does. `EventCard` keeps wrapping the result in `buildOutboundUrl`.
+- steps:
+  1. Add a failing test per card: a `javascript:` `source_url` must not render as an href (copy the M7 tests in `tests/event-card.test.tsx`).
+  2. Add `eventLinkUrl` and `eventImageUrl` with unit tests, including the empty-string fallback.
+  3. Use them in the three cards.
+- pinned by: apps/web/tests/event-card.test.tsx (M7), apps/web/tests/concert-card.test.tsx, apps/web/tests/exhibition-card.test.tsx
+- depends on: none
+- size: ~10 lines removed, ~20 added / 5 files
+- risk: low. `EventCard` moving from `??` to `||` changes behavior only for an empty-string `source_url` with a valid `ticket_url`, which then becomes a link.
+- verdict: do
+
+### SWC-13 `/concerts` reads `?from=`/`?to=` raw, and both list pages copy URL params into state
+- kind: missing-boundary-parse
+- where: apps/web/app/[locale]/concerts/concerts-client.tsx:87-94, apps/web/app/[locale]/concerts/concerts-client.tsx:177-194, apps/web/app/[locale]/exhibitions/exhibitions-client.tsx:89-110, apps/web/app/[locale]/exhibitions/exhibitions-client.tsx:128-136
+- now: `/concerts` builds its range with `searchParams.get("from") || null`. `/exhibitions` documents why that is wrong ("Review F1/F9: raw params crash the picker's Intl formatters") and uses `parseRangeParams`. On `/concerts?from=abc` the trigger label calls `formatMonthDay(isoToDate("abc"))`, an Invalid Date that makes `Intl.DateTimeFormat.format` throw on the client render, and `applyConcertScope` compares `"abc"` as a string (inferred from reading, not run). Separately, both pages keep `filter` and the range in `useState` initialised from the URL and written back with `replaceSearchParams`, while `search` on the same pages is read straight from `useSearchParams()`. Two patterns for the same job on one page.
+- target shape: step one is `parseRangeParams` on `/concerts`. Then `apps/web/lib/hooks/use-url-state.ts` exports `useUrlParam<T>(key: string, parse: (raw: string | null) => T): [T, (next: T | null) => void]` and `useUrlRange(): [DateRange, (r: DateRange) => void]`, each reading from `useSearchParams()` and writing with `replaceSearchParams`. Both pages replace their four state-and-setter pairs. Analytics stay in the page setters.
+- steps:
+  1. Add a failing test to `tests/concerts-client-url.test.tsx`: `?from=abc` renders the page without throwing and the picker shows its idle label.
+  2. Use `parseRangeParams` in `concerts-client.tsx:90-93`.
+  3. Add `useUrlParam` and `useUrlRange`. Make the test mock of `useSearchParams` follow `window.location.search` so a click is visible to the next render.
+  4. Migrate both pages.
+- pinned by: apps/web/tests/concerts-client-url.test.tsx, apps/web/tests/exhibitions-page.test.tsx ("?from=/?to= validation", "URL writes on a prerendered page"), apps/web/e2e/test13-concerts.spec.ts, apps/web/e2e/test9-exhibitions-popover.spec.ts
+- depends on: SWC-07 (`parseRangeParams` in `lib/date-range.ts`)
+- size: steps 1-2 ~3 lines. Steps 3-4 ~20 lines removed / 5 files
+- risk: low for the parse fix. medium for the hook, because the page then depends on `useSearchParams` updating after a native `replaceState`, which jsdom mocks do not do today.
+- verdict: do (parse fix). maybe (URL hook).
+
+### SWC-14 Exhibition filters: predicates written twice, keys three times
+- kind: misplaced-logic
+- where: apps/web/app/[locale]/exhibitions/exhibitions-client.tsx:27-35, apps/web/app/[locale]/exhibitions/exhibitions-client.tsx:115-126, apps/web/app/[locale]/exhibitions/exhibitions-client.tsx:164-216, apps/web/app/[locale]/exhibitions/exhibition-filters.tsx:5, apps/web/app/[locale]/exhibitions/exhibition-filters.tsx:15
+- now: the five chip predicates are written once in `counts` (117-123) and again in the `filtered` switch (190-199). A sixth chip needs edits in both, plus `FilterKey`, `KEYS` and `ALL_FILTER_KEYS`, which spell the same five keys in three places. The visit window in milliseconds is computed twice (169-170 and 209-214). Concerts solved the same shape in `lib/concert-filters.ts` (`CONCERT_FILTER_KEYS as const`, `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`), so the two pages now have different structures for one idea.
+- target shape: `apps/web/lib/exhibition-filters.ts`: `EXHIBITION_FILTER_KEYS = ["open", "free", "family", "indoor", "outdoor"] as const`, `type ExhibitionFilterKey`, `parseExhibitionFilter(raw)`, `matchesExhibitionFilter(e, key, now): boolean` (one table `Record<ExhibitionFilterKey, (e, now) => boolean>`), `exhibitionFilterCounts(events, now)`, `visitWindowMs(range: DateRange): { from: number, to: number }`, `overlapsVisit(e, window)`, `matchesExhibitionSearch(e, q)`. The client keeps `showLastChance` and `showRecentlyEnded` as two lines over `visitWindowMs`. The sparse-type grouping moves with WEB-07.
+- steps:
+  1. Add the module with tests copied from `exhibitions-page.test.tsx` filter cases.
+  2. Make `counts` and `filtered` call it. Import the keys into `exhibition-filters.tsx`.
+- pinned by: apps/web/tests/exhibitions-page.test.tsx, apps/web/e2e/test8-exhibitions.spec.ts, apps/web/e2e/test4-mobile-exhibitions.spec.ts
+- depends on: WEB-05 (chip component), WEB-07 (`groupByExhibitionType`)
+- size: ~40 lines removed / 4 files
+- risk: low. Note for the owner, no change proposed: exhibition chip counts cover the whole set, while concert chip counts were made scope-aware ("every chip label is a promise").
+- verdict: do
+
+### SWC-15 FeedbackForm drops the "file too large" message in the same batch that sets it
+- kind: other
+- where: apps/web/app/[locale]/feedback/feedback-form.tsx:20-51, apps/web/app/[locale]/feedback/feedback-form.tsx:227-228, apps/web/app/[locale]/contact/contact-form.tsx:57-59
+- now: `addFiles` calls `setErrorMsg(tForm("fileTooLarge", ...))` inside the loop (34), then `setErrorMsg("")` after it (41). React batches both and the last write wins, so an oversized file is silently skipped with no message (inferred from reading). `errorMsg` holds both attachment errors and send errors, next to a `status` that can also be `"error"`. Object URLs are revoked on remove but never on unmount or success. The file list is keyed by index, so removing the first file re-keys the rest. No unit test covers the form (`ls apps/web/tests | grep feedback-form` is empty). `ContactForm` has the same `status` plus `errorMsg` pair and a dead `t("errorBody") ?? "..."` fallback, since `t` returns a string.
+- target shape: pure `partitionAttachments(files: File[], maxBytes: number): { accepted: File[], rejected: File[] }`. `addFiles` sets `fileError` once from `rejected`. A separate `sendError` belongs to the submit path. Revoke previews in an unmount effect. Key list items by `file.name + file.lastModified`. Delete the dead fallback in `ContactForm`.
+- steps:
+  1. Add `tests/feedback-form.test.tsx`: dropping an 11 MB file shows the "fileTooLarge" text. It fails today.
+  2. Add `partitionAttachments` and set the message once.
+  3. Split `fileError` from `sendError`, revoke on unmount, fix the keys.
+- pinned by: apps/web/tests/api-feedback.test.ts (route only), apps/web/tests/contact-form.test.tsx. The form test from step 1 must be added first.
+- depends on: none
+- size: ~10 lines changed, ~15 added / 3 files
+- risk: low
+- verdict: do
+
+### SWC-16 ReportModal: the `open` prop is always true
+- kind: other
+- where: apps/web/components/event-card.tsx:723, apps/web/components/report-modal.tsx:54-77, apps/web/components/report-modal.tsx:93-155, apps/web/components/report-modal.tsx:202, apps/web/components/report-modal.tsx:389-398
+- now: the only caller mounts the modal as `{reportOpen && <ReportModal open={reportOpen} ... />}`, so `open` is true for the whole life of the component. The reset effect (70-77) re-sets values the `useState` initialisers already hold, and five `if (!open)` guards plus `if (!open) return null` never fire. 348 lines and 13 hooks for a form with three pieces of state. The `<style>` block injects `fadeIn` and `slideUp` keyframes on every open, while the picker's keyframes live in `globals.css`.
+- target shape: drop the `open` prop, the reset effect and the guards. Extract `useBodyScrollLock()` to `apps/web/lib/hooks/use-body-scroll-lock.ts`. Pure `buildReportPayload(event, issues, details)` for the request body. Move the keyframes to `app/globals.css`. The trap goes to WEB-17's hook, and `computeTrapTarget` moves with it.
+- steps:
+  1. Delete `open`, the reset effect and the guards.
+  2. Extract `useBodyScrollLock` and `buildReportPayload`, with a payload test.
+  3. Move the keyframes.
+- pinned by: apps/web/tests/report-modal-trap.test.ts, apps/web/tests/api-report-event.test.ts (payload shape on the server side), apps/web/e2e/test3-filters-search-modal.spec.ts. Add a render test for submit success and error before step 1.
+- depends on: WEB-17, SWC-10
+- size: ~35 lines removed / 4 files
+- risk: low
+- verdict: do
+
+### SWC-17 SearchBar: a production-dead callback path and a URL rule buried in a hook
+- kind: flag-argument
+- where: apps/web/components/nav.tsx:14-23, apps/web/components/nav.tsx:121, apps/web/components/nav.tsx:153, apps/web/components/search-bar.tsx:8-15, apps/web/components/search-bar.tsx:30-92, apps/web/components/search-bar.tsx:105-138, apps/web/components/search-bar.tsx:149-175, apps/web/components/search-bar.tsx:288-294, apps/web/components/search-bar.tsx:345-350
+- now: `Nav` and `SearchBar` accept `onSearch` and `initialValue`, and `SearchBar` switches its URL-sync effect and its `emit` on whether `onSearch` exists. The only production caller is `<Nav />` in `app/[locale]/layout.tsx:131`, so the callback branch runs only in `tests/home-page.test.tsx:2572` and `:2587`. The route decision (in place on `SELF_FILTERING_ROUTES`, else locale home, shallow or router) is a 30-line `useCallback` that can only be tested by rendering. The debounce body is written twice (115-120 and 130-135). "Collapse the mobile overlay and clear when empty" is written three times. The `/` shortcut effect re-subscribes on every keystroke because `value` is in its deps.
+- target shape: delete `onSearch` and `initialValue` from both components. `apps/web/lib/search-route.ts`: `searchHref(pathname: string, currentQuery: string, next: string): { href: string, inPlace: boolean }`, pure. `applyRouteSearch` becomes `const { href, inPlace } = searchHref(...)` followed by `replaceState` or `router.replace`. One `scheduleEmit(next: string)` for change and composition end. One `collapseMobile()`. The shortcut handler reads `value` through a ref so its effect subscribes once.
+- steps:
+  1. Rewrite the two `Nav onSearch` tests to assert the URL instead, then delete the props.
+  2. Extract `searchHref` and move the `search-bar.test.tsx` routing cases to pure tests (keep one render test per branch).
+  3. Merge the debounce and collapse copies.
+- pinned by: apps/web/tests/components/search-bar.test.tsx, apps/web/tests/home-page.test.tsx (Nav search cases), apps/web/tests/components/nav-prerender.test.tsx, apps/web/e2e/test3-filters-search-modal.spec.ts
+- depends on: none
+- size: ~45 lines removed / 4 files
+- risk: low
+- verdict: do
+
+### SWC-18 `dateFilter` is a bare string through four layers
+- kind: weak-type
+- where: apps/web/components/event-card.tsx:180, apps/web/components/event-grid.tsx:11, apps/web/components/time-section.tsx:29, apps/web/components/time-section.tsx:158, apps/web/components/time-section.tsx:222, apps/web/components/time-section.tsx:264, apps/web/components/time-section.tsx:279, apps/web/components/time-section.tsx:291-296, apps/web/components/exhibition-rail.tsx:58
+- now: `TimeSections`, `CollapsibleSection`, `EventGrid` and `EventCard` type `dateFilter?: string` and pass it through unchanged to `formatTime`. `isMultiDay` is five string compares. `ExhibitionRail` already types the same value as `DateFilter | "range"`. `rangeStartKey` is meaningful only when `dateFilter === "range"`, and nothing ties the two.
+- target shape: `export type DateView = DateFilter | "range"` in `packages/types/src/event.ts` next to `DateFilter`. Every prop above takes `DateView`. `TimeSections` takes `view: { kind: "preset", date: DateFilter } | { kind: "range", startKey: string }`, which is `DateSelection` from SWC-01 resolved to a start day. `isMultiDay` becomes `view.kind === "range" || MULTI_DAY_PRESETS.has(view.date)`. `formatTime`'s own parameter type belongs to the `lib/` slice.
+- steps:
+  1. Add `DateView` and retype the props. `tsc` finds every caller.
+  2. Fold `dateFilter` plus `rangeStartKey` into `view` on `TimeSections`.
+- pinned by: apps/web/tests/components/time-section.test.ts, apps/web/tests/home-page.test.tsx ("TimeSections", "custom range (issue #45)")
+- depends on: SWC-01
+- size: ~0 net / 6 files
+- risk: low. Types only for step 1.
+- verdict: do (step 1). maybe (step 2).
+
+### SWC-19 SGT calendar arithmetic lives in three component files with three techniques
+- kind: module-layout
+- where: apps/web/components/time-section.tsx:165-254, apps/web/components/date-pills.tsx:10-24, apps/web/components/date-range-picker.tsx:38-130
+- now: `getDateLabels` finds the SGT weekday by re-parsing `toLocaleString(... "Asia/Singapore")` into a local `Date`. `formatDateLabel` does the same for today and tomorrow. `getSGTDateKey` and `getRangeStartDateKey` use `toLocaleDateString("en-CA", ...)` and local `setDate`. The picker does UTC-midnight ISO arithmetic. All three answer "what SGT day is it, and what are this weekend and this week", and `getRangeStartDateKey` is exported from a component for tests.
+- target shape: `apps/web/lib/sgt-calendar.ts` on top of `sgtDayOf` from `@sg-today/types`: `todayIso(now)`, `addDaysIso(iso, n)`, `weekdayOf(iso): 0-6`, `isWeekendIso(iso)`, `weekendStartIso(todayIso)`, `weekStartIso(todayIso, which: "this" | "next")`. `time-section.tsx`, `date-pills.tsx` and `range-calendar.ts` (SWC-07) call it. `getRangeStartDateKey` moves there.
+- steps:
+  1. Add the module with tests covering Saturday, Sunday and Monday in SGT while the host zone is UTC and UTC-8.
+  2. Swap the three call sites one at a time.
+- pinned by: apps/web/tests/components/time-section.test.ts, apps/web/tests/home-page.test.tsx (date pills), apps/web/tests/components/date-range-picker.test.tsx (presets)
+- depends on: WEB-13, SWC-07
+- size: ~60 lines removed / 5 files
+- risk: medium. Weekday rules decide which sections render. Behavior should be identical, and the host-zone tests prove it.
+- verdict: maybe
+
+### SWC-20 `HeroSummary` requires an `events` prop it ignores
+- kind: other
+- where: apps/web/components/hero-summary.tsx:119-127, apps/web/app/[locale]/home-client.tsx:507-514
+- now: `HeroSummary` declares `events: Event[]` as required and destructures it as `_events`. `HomeClientInner` passes the full event array on every render. A reader assumes the hero computes something from it.
+- target shape: delete the prop from `HeroSummary` and from its callers.
+- steps:
+  1. Remove the prop and the call-site argument. `tsc` lists the test call sites in `tests/home-page.test.tsx:1198-1270`.
+- pinned by: apps/web/tests/home-page.test.tsx ("HeroSummary"), apps/web/tests/components/hero-summary.test.tsx
+- depends on: none
+- size: ~3 lines removed / 3 files
+- risk: low
+- verdict: do
+
+### SWC-21 ExhibitionCard writes its two variants twice, and the grid "Free" is untranslated
+- kind: component-decomposition
+- where: apps/web/components/exhibition-card.tsx:73-117, apps/web/components/exhibition-card.tsx:120-180
+- now: the rail and grid variants are two full returns that repeat the link, image block, free badge, title, venue line, time line and status line with different size classes. The drift is visible: the rail badge reads `t("free")` (103), the grid badge is the literal `Free` (158), so `/zh/exhibitions` grid cards show English (inferred from reading).
+- target shape: translate the grid badge now. Then `ExhibitionCardImage({ event, priority, sizes, size: "rail" | "grid" })` and `ExhibitionCardBody({ event, display, status, showStatus, size })`, with the variant only choosing class tokens from one `VARIANT_CLASSES` table.
+- steps:
+  1. Replace the literal with `t("free")` and add a zh render assertion to `tests/exhibition-card.test.tsx`.
+  2. Extract the image and body components.
+- pinned by: apps/web/tests/exhibition-card.test.tsx, apps/web/tests/exhibition-rail.test.tsx, apps/web/e2e/test8-exhibitions.spec.ts
+- depends on: SWC-12 (link and image gating land first)
+- size: ~40 lines removed / 2 files
+- risk: low
+- verdict: do (literal). maybe (split).
+
+## Target layout
+
+New and moved files only. Everything else stays where it is.
+
+```
+apps/web/
+  app/[locale]/
+    home-client.tsx                composition: hooks + children (SWC-01..04)
+    _home/                         private folder, not a route
+      home-filters.ts              DateSelection, HomeFilters, read and write the query (SWC-01)
+      use-home-filters.ts          filter state with one apply(patch) (SWC-01)
+      home-queries.ts              the three EventFilters, concert merge (SWC-02)
+      use-home-events.ts           fetch, staleness guard, paging (SWC-02)
+      home-filter-bar.tsx          sticky strip, mobile and desktop (SWC-04)
+      home-empty-state.tsx         error, no match, nothing, recovery table (SWC-04)
+      loading-overlay.tsx          spinner overlay (SWC-04)
+      use-sticky-engaged.ts        sticky_filter_engaged analytics (SWC-04)
+      use-scroll-depth.ts          scroll_depth analytics (SWC-04)
+  components/
+    date-range-picker/
+      index.tsx                    DateRangePicker state, open and close, portal (SWC-06, SWC-08)
+      picker-trigger.tsx           trigger skins and label (SWC-08)
+      preset-chips.tsx             quick presets (SWC-08)
+      range-calendar.tsx           month nav, weekday row, day grid (SWC-08)
+      range-preview.tsx            validation and preview line (SWC-08)
+      picker-footer.tsx            Clear, Cancel, Apply (SWC-08)
+      surfaces.ts                  home, concerts, exhibitions config (SWC-09)
+    event-card/
+      index.tsx                    EventCard, panel state (SWC-10)
+      event-card-image.tsx         image and badge (SWC-11)
+      event-card-actions.tsx       mobile row, desktop row, CalendarMenu (SWC-11)
+      overflow-sheet.tsx           mobile action sheet (SWC-11)
+      icons.tsx                    card SVG icons (SWC-11)
+  lib/
+    date-range.ts                  DateRange, parseRangeParams, isRangeActive (SWC-07)
+    range-calendar.ts              pure calendar and draft rules (SWC-07)
+    sgt-calendar.ts                SGT day, weekday, weekend and week starts (SWC-19)
+    event-card-view.ts             cardBadge, venueLine, categoryChips (SWC-11)
+    exhibition-filters.ts          exhibition chip keys, predicates, counts (SWC-14)
+    search-route.ts                searchHref (SWC-17)
+    breakpoints.ts                 SM_MIN_PX, isSmViewport (SWC-06)
+    hooks/
+      use-media-query.ts           (SWC-06)
+      use-anchored-position.ts     (SWC-06)
+      use-body-scroll-lock.ts      (SWC-16)
+      use-url-state.ts             useUrlParam, useUrlRange (SWC-13)
+```
+
+| Current | New |
+| --- | --- |
+| `components/date-range-picker.tsx` (component) | `components/date-range-picker/index.tsx` plus five children |
+| `components/date-range-picker.tsx` (`DateRange`, `parseRangeParams`) | `lib/date-range.ts` |
+| `components/date-range-picker.tsx` (date helpers, `buildPresets`) | `lib/range-calendar.ts` |
+| `components/event-card.tsx` | `components/event-card/index.tsx` plus four files |
+| `components/time-section.tsx` (`getRangeStartDateKey`, date-key helpers) | `lib/sgt-calendar.ts` |
+| `app/[locale]/exhibitions/visit-date-picker.tsx` | deleted (SWC-09) |
+| `app/[locale]/home-client.tsx` (helpers, hooks, markup pieces) | `app/[locale]/_home/*` |
+
+Import paths `@/components/date-range-picker` and `@/components/event-card` keep resolving through `index.tsx`. Hooks from WEB-17 (`useFocusTrap`, `useFitCount`) belong in `lib/hooks/` too.
+
+## Leave as is
+- `components/time-section.tsx` `CollapsibleSection` (139 lines, 8 hooks): one job, the post-collapse scroll effect is a real layout concern. Only its `dateFilter` type changes (SWC-18).
+- `components/time-section.tsx` `TimeSections` (147 lines): two memos, two clear branches. Changes only through SWC-18 and SWC-19.
+- `components/date-pills.tsx` `DatePills` (178 lines, 10 hooks) and `components/category-tabs.tsx` `CategoryTabs`: the measurement loop is WEB-17's `useFitCount`. The active-pill swap could ride along as a pure `splitForOverflow(options, activeIndex, visibleCount)` inside that hook. No separate finding.
+- `components/concert-rail.tsx` `ConcertRail`: its null-then-interval clock is WEB-15. The selection moves in SWC-05.
+- `components/exhibition-rail.tsx` `rankForRail`: pure ranking inside a component file, but one caller and covered by `tests/exhibition-rail.test.tsx`. Moving it to `lib/` would be tidy, not simpler.
+- `components/analytics-init.tsx` `AnalyticsInit` (86 lines, one mount effect): linear setup with five independent steps and no shared state. The `__sgTodayAnalyticsInitTimer` window stash does nothing and can go in passing.
+- `components/nav.tsx` `Nav` (83 lines) and `components/footer.tsx` `Footer` (91 lines): linear markup. `Nav` loses its two props in SWC-17.
+- `components/hero-summary.tsx` `HeroSummaryInner` (94 lines): a three-way heading and a stat row, already split from the wrapper for tests.
+- `app/[locale]/contact/contact-form.tsx` `ContactForm` (153 lines, 9 hooks): one field per state slot, the mount-time `?category=` read is documented and required by the prerender rule. Only the dead fallback goes (SWC-15).
+- `app/[locale]/concerts/concerts-client.tsx` `ConcertsClient` (282 lines, 14 hooks): the memo chain (`upcoming`, `scoped`, `counts`, `filtered`, `split`) is linear and each step is a `lib/` call. Changes only through SWC-13 and WEB-15.
+- `components/mobile-filters.tsx` `SelectPill`: a generic, single-purpose control. The duplicated home picker config goes with SWC-09.
+- `components/cookie-notice.tsx`, `components/locale-switcher.tsx`: small and single-purpose. Their storage-key constants are WEB-24.
+- The `· {count}` suffix formatting in `date-pills.tsx:134-135`, `mobile-filters.tsx:76-77` and `date-range-picker.tsx:410-411`: three two-line copies. A helper would save four lines.
+
+## Could not check
+- No test or build was run. The SWC-01 recovery-chip URL mismatch, the SWC-03 partial mock, the SWC-13 `/concerts?from=abc` crash, the SWC-15 lost message and the SWC-21 English badge are inferred from reading. Each finding names the test that would prove it first.
+- Whether `EventGrid`'s CSS grid treats a fixed-position panel sibling as out of flow in every browser (SWC-10). It should, but check `e2e/test4-mobile.spec.ts` after the move.
+- Files outlined but not read line by line: `components/json-ld.tsx`, `static-events.tsx`, `browse-all-nav.tsx`, `related-links.tsx` (server components in `components/`), `rail-header.tsx`, `concert-end-card.tsx`, `exhibition-end-card.tsx` (WEB-19), `exhibition-time-line.tsx`, `load-more.tsx`, `scroll-to-top.tsx`, `html-lang.tsx`, `faq-details.tsx`, `ga4-script.tsx`, `app/[locale]/error.tsx`, `privacy/manage-cookies.tsx`, `exhibitions/last-chance-rail.tsx`, `recently-ended.tsx`, `type-section.tsx`, and the two chip-filter files (WEB-05). `concert-card.tsx` was read only at its link and image lines.

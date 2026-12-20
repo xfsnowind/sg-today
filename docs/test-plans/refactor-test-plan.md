@@ -74,20 +74,20 @@ Seven out of ten files (306 of 428) are KEEP or KEEP-TIDY. The suite is mostly s
 
 - `tests/lib/category-fix.test.ts`: nine tests check a copy of the predicate written inside the test file, not the real code.
 - `apps/web/tests/components/json-ld.test.ts:22` and `:35`: the test rebuilds the schema and asserts on its own copy. The copy says `ItemList`. The component emits `CollectionPage`.
-- `tests/lib/schedule-parser.test.ts`: 18 tests use `toBeDefined()` on a value that may be null.
+- `tests/lib/schedule-parser.test.ts`: 18 weak tests, 14 of which assert `toBeDefined()` on a value that may be null.
 - `tests/sources/sistic-fixture.test.ts:54` and `:83`: both assert on the fixture JSON and run no code.
 
 ## Problems that recur
 
 **Tests tied to the implementation.** These fail on a pure reshape, so they block the refactor and must change first.
 
-- Hand-built Supabase query chains. The auditors found a hand-made mock of the `from().select().eq()` chain in about 27 scraper `lib` test files, in `tests/dedup.test.ts` (46 tests), and in the web admin page tests. The mock breaks when the order of builder calls changes.
+- Hand-built Supabase query chains. The auditors found a hand-made mock of the `from().select().eq()` chain in about 27 scraper `lib` test files, in `tests/dedup.test.ts` (about 28 of its 41 tests), and in the web admin page tests. The mock breaks when the order of builder calls changes.
 - Module mocks by path. `tests/lib/orchestrator.test.ts` mocks 25 modules by path. A file move breaks all of them, some silently.
 - Spies on `deepseek-stats`. Fourteen files spy on the record functions instead of reading `getStats()`.
 - Source-text checks. Four scraper `lib` test files and six web test files read a production file as text and match it with a regex. Two guard a real constraint and stay (`check-prerender`, `self-hosted-fonts`). The rest become behavior tests.
 - Mocks that re-implement the subject. Source tests stub `parseDate`, `parseSentosaDate`, and `extractDateTime`, so the real date path never runs through a scraper.
 
-**Tests that hold a forbidden behavior in place.** Source tests for gbtb, nlb, nparks, stb, and sentosa assert that an HTTP 500 returns `{found: 0}`. `CLAUDE.md` forbids that silent zero. `tests/lib/cleanup-eventbrite.test.ts:96` asserts a swallowed fetch failure. `tests/dedup.test.ts:669` asserts that `dedup()` returns quietly after a failed read. The code changes first, then the test.
+**Tests that hold a forbidden behavior in place.** Source tests for gbtb, nlb, nparks, visitsg (`stb.ts`), and sentosa assert that an HTTP 500 returns `{found: 0}`. `CLAUDE.md` forbids that silent zero. `tests/lib/cleanup-eventbrite.test.ts:96` asserts a swallowed fetch failure. `tests/dedup.test.ts:669` asserts that `dedup()` returns quietly after a failed read. The code changes first, then the test.
 
 **History-split files.** Fifty-three files exist because a fix landed in a new file: six `availability-2026-*.test.ts` files, `*-fix.test.ts`, `*-regression.test.ts`. Each merges into an existing file that the TSV names, with no case lost.
 
@@ -129,8 +129,10 @@ These tests record what the code does today. They are the proof that a reshape c
 - [ ] A golden table for `categorizeEvent`: full output per title, not `toContain`.
 - [ ] `date-handler.ts`: one test per pair of layers that can both parse a text, asserting which wins, and one test that every key in the source-handler table loads.
 - [ ] `getEvents()`: category filter on both query paths, and the thrown error when Supabase fails.
-- [ ] A contract test over `ALL_SOURCES`: a 500 or a thrown error on the first fetch must throw or call `recordFetchFailure`. This test starts red for seven sources. It turns green with issue item PIPE-01.
-- [ ] Done when every module that Phases 3 and 4 of the issue touch has a test that fails on a changed output.
+- [ ] A contract test over `ALL_SOURCES`: a 500 or a thrown error on the first fetch must throw or call `recordFetchFailure`. This test starts red for five sources (gbtb, nlb, nparks, visitsg, sentosa). It turns green with issue item PIPE-01.
+- [ ] Home filters: a test that drives each filter control and each recovery chip and asserts the URL and the rendered list together (finding SWC-01).
+- [ ] Every structure finding (`docs/refactor/findings/structure-*.md`) has a `pinned by` line that names the tests that hold the behavior today and the test to add first. Add that test in the commit before the reshape.
+- [ ] Done when every module that the issue's method and component phases touch has a test that fails on a changed output.
 
 ### T5. Cover code that deletes data, spends money, or publishes
 
