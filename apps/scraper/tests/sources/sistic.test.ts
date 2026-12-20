@@ -64,6 +64,10 @@ import {
   generateSisticOccurrences,
   formatErrorReason,
 } from "../../src/sources/sistic.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import type { EventInsert } from "@sg-today/types";
 
 function makeListResponse(
@@ -627,13 +631,17 @@ describe("scrapeSistic", () => {
       price: "From $40",
     };
 
+    // What the listing serves this test: `shortenedRun` unless a test swaps it.
+    let entry: typeof shortenedRun = shortenedRun;
+
     beforeEach(() => {
+      entry = shortenedRun;
       mockFetch.mockImplementation(async (url: string) => {
         const u = String(url);
         if (u.includes("/api/events")) {
           return {
             ok: true,
-            json: async () => makeListResponse(u.includes("first=0") ? [shortenedRun] : [], 1),
+            json: async () => makeListResponse(u.includes("first=0") ? [entry] : [], 1),
           };
         }
         if (u.includes("/api/event-detail")) {
@@ -667,6 +675,51 @@ describe("scrapeSistic", () => {
       await scrapeSistic();
 
       expect(written().map((e) => e.source_id)).not.toContain("shortened-run");
+    });
+
+    // Before #127 a past end_time we parsed WRONG was harmless: the entry was
+    // dropped and the stored row kept its value. Writing it over a live row
+    // takes a show still on sale off the site, and with its end in the past
+    // nothing ever corrects it. So the listing's own end_date has to agree.
+    describe("the listing's end_date must agree the run is over", () => {
+      beforeEach(() => resetStructureWarnings());
+
+      it("disagrees (end_date still ahead): the row is kept and the digest names the entry", async () => {
+        mockLoadUnendedRowIds.mockResolvedValue(new Set(["shortened-run"]));
+        // A learned rule reads the run as ending 20 Mar; SISTIC says 31 May.
+        mockExtractDateTime.mockResolvedValue({
+          date: "2026-03-01",
+          start: "19:30",
+          endDate: "2026-03-20",
+          end: "22:00",
+        });
+        entry = { ...shortenedRun, end_date: "Sun, 31 May 2026" };
+
+        await scrapeSistic();
+
+        expect(written().map((e) => e.source_id)).not.toContain("shortened-run");
+        const warnings = drainStructureWarnings().filter((w) => w.source === "sistic");
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0].detail).toContain("shortened-run");
+        expect(warnings[0].detail).toContain("Sun, 31 May 2026");
+      });
+
+      it("agrees when the run's last day is today", async () => {
+        mockLoadUnendedRowIds.mockResolvedValue(new Set(["shortened-run"]));
+        // Now is 2026-04-01 00:00 SGT; the last show ended late on 31 Mar.
+        mockExtractDateTime.mockResolvedValue({
+          date: "2026-03-01",
+          start: "19:30",
+          endDate: "2026-03-31",
+          end: "23:00",
+        });
+        entry = { ...shortenedRun, end_date: "Wed, 1 Apr 2026" };
+
+        await scrapeSistic();
+
+        expect(written().map((e) => e.source_id)).toContain("shortened-run");
+        expect(drainStructureWarnings().filter((w) => w.source === "sistic")).toEqual([]);
+      });
     });
   });
 

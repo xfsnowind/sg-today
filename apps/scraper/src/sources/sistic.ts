@@ -98,6 +98,18 @@ export function isWithinStructuredRun(
 }
 
 /**
+ * True when the listing's structured `end_date` puts the run's last day today
+ * or earlier (SGT). It is read apart from the parsed end_time, so it can
+ * confirm that an entry whose end_time passed is really over. Missing or
+ * unparseable reads as not over.
+ */
+export function structuredRunHasEnded(endDate: string | null | undefined, nowMs: number): boolean {
+  const end = endDate ? parseSisticDate(endDate)?.slice(0, 10) : null;
+  if (!end) return false;
+  return end <= sgtDate(new Date(nowMs).toISOString());
+}
+
+/**
  * True when `date` (YYYY-MM-DD) is the structured `start_date`'s day and month
  * in a DIFFERENT year — the start year SISTIC's `event_date` leaves out ("Wed,
  * 30 Nov - Fri, 31 Dec 2027"), back-filled from the end by a DB rule. The same
@@ -1267,14 +1279,33 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   });
   // An expired entry never becomes a new row (f91f0718), but one whose stored
   // row the site still lists as upcoming or ongoing is written, so that row's
-  // end_time moves into the past with it (#127).
+  // end_time moves into the past with it (#127). Only when the listing's own
+  // end_date agrees: a past end_time we parsed wrong would otherwise take a
+  // show still on sale off the site for good. A disagreement keeps the row and
+  // goes to the digest.
   const validInsertsSet = new Set(validInserts);
   const expired = inserts.filter((e) => !validInsertsSet.has(e));
   const stillListed = await loadUnendedRowIds(
     "sistic",
     expired.map((e) => e.source_id),
   );
-  const corrections = expired.filter((e) => stillListed.has(e.source_id));
+  const corrections: ScraperEvent[] = [];
+  for (const e of expired) {
+    if (!stillListed.has(e.source_id)) continue;
+    const endDate = boundsMap.get(e.source_id)?.endDate;
+    if (structuredRunHasEnded(endDate, nowMs)) {
+      corrections.push(e);
+      continue;
+    }
+    recordStructureWarning({
+      source: "sistic",
+      selector: "ended entry end_date check",
+      detail:
+        `${e.source_id}: parsed end_time ${e.end_time} has passed but the listing's ` +
+        `end_date "${endDate ?? ""}" has not — stored row left as it was; check the date parse`,
+      url: e.source_url ?? undefined,
+    });
+  }
   if (expired.length > 0) {
     console.log(
       `[sistic] Filtered out ${expired.length} expired events (${corrections.length} written to correct a stored row the site still lists)`,
