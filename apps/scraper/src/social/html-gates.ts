@@ -89,7 +89,16 @@ export function imageScale(
   return fit === "contain" || fit === "scale-down" ? Math.min(rx, ry) : Math.max(rx, ry);
 }
 
-export const URL_RE = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i;
+const URL_RE = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i;
+// Any other bare host: lu.ma/xxx, bit.ly/xxx, linktr.ee/xxx. Lowercase only
+// (no `i` flag), and the TLD must end the token, so names like J.Sheon,
+// KSUG.AI or S.U.R.E.vivor and prices like S$12.50 do not read as links.
+const BARE_HOST_RE = /\b[a-z0-9-]+\.[a-z]{2,6}(?=[/\s，。！？、）)]|$)/;
+
+/** True when the text carries a link. RedNote slides and captions carry none. */
+export function hasUrl(text: string): boolean {
+  return URL_RE.test(text) || BARE_HOST_RE.test(text);
+}
 
 export function lintHtmlSlide(
   m: SlideMeasure,
@@ -153,7 +162,7 @@ export function lintHtmlSlide(
   // RedNote carries no URL at all: Xiaohongshu restricted a note for 网址/站外
   // links on 2026-10-22. The sgtoday.sg footer is Instagram's.
   if (opts.platform === "rednote") {
-    const url = texts.find((n) => n.text && URL_RE.test(n.text));
+    const url = texts.find((n) => n.text && hasUrl(n.text));
     if (url) {
       out.push({ level: "error", rule: "url-on-rednote", message: `${label(url)} is a URL` });
     }

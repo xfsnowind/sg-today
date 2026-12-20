@@ -134,6 +134,37 @@ describe("lintHtmlSlide", () => {
     expect(rules(link, { platform: "rednote" })).toContain("error:url-on-rednote");
   });
 
+  // A short link or an organiser host outside .sg/.com/.org/.net/.io is still
+  // a link to Xiaohongshu; names and prices with a dot in them are not.
+  const rednoteRules = (t: string) => {
+    const m = slide();
+    m.nodes = m.nodes.map((n) => (n.text === "sgtoday.sg" ? { ...n, text: t } : n));
+    return rules(m, { platform: "rednote" });
+  };
+  for (const t of ["报名 lu.ma/sg-ai-night", "bit.ly/3xYz", "更多 linktr.ee/abc", "lu.ma"]) {
+    it(`RedNote: fails a slide that shows ${t}`, () => {
+      expect(rednoteRules(t)).toContain("error:url-on-rednote");
+    });
+  }
+  for (const t of [
+    "7.30pm",
+    "S$12.50",
+    "Vol.2",
+    "3.5小时",
+    "No.1",
+    "2026.12.25",
+    "$9.90",
+    "a.m.",
+    "J.Sheon 一晚限定",
+    "KSUG.AI #50",
+    "ZENITH.SGP 主办",
+    "S.U.R.E.vivor",
+  ]) {
+    it(`RedNote: passes a slide that shows ${t}`, () => {
+      expect(rednoteRules(t)).not.toContain("error:url-on-rednote");
+    });
+  }
+
   it("Instagram keeps the sgtoday.sg footer rule", () => {
     const m = slide();
     m.nodes = m.nodes.filter((n) => n.text !== "sgtoday.sg");
