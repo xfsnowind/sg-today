@@ -107,6 +107,21 @@ describe("scrapeNLB", () => {
     expect(evt2.is_free).toBe(false);
   });
 
+  // #86 — upsertEvents recomputes the category, so the event type has to reach it.
+  it("hands the event type and branch to upsert as the category hint", async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(makeNLBResponse([makeNLBResult()])),
+      })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(makeNLBResponse([])) });
+
+    await scrapeNLB();
+
+    const [evt] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(evt._categoryHint).toBe("Workshop Tampines Regional Library");
+  });
+
   it("deduplicates events across months", async () => {
     const result1 = makeNLBResult({ eventId: "EVT-DUP" });
 

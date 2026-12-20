@@ -141,6 +141,21 @@ describe("scrapeSentosa", () => {
     expect(evt2.source_id).toBe("evt-sentosa-002");
   });
 
+  // #86 — upsertEvents recomputes the category, so venue and category have to reach it.
+  it("hands the venue and category to upsert as the category hint", async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(makeSentosaApiResponse([makeSentosaEvent()])),
+      })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(makeSentosaApiResponse([])) });
+
+    await scrapeSentosa();
+
+    const [evt] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(evt._categoryHint).toBe("Siloso Beach Festival");
+  });
+
   it("deduplicates events across months by id", async () => {
     const sameEvent = makeSentosaEvent({ id: "evt-dup" });
 
@@ -411,6 +426,8 @@ describe("scrapeSentosa", () => {
     expect(inserted[0].title).toBe("Flat Beach Party");
     expect(inserted[0].source_id).toBe("flat-evt-001");
     expect(inserted[0].source_url).toContain("/events/flat-beach-party");
+    // #86 — the JSS path hands upsert the same hint as the API path.
+    expect(inserted[0]._categoryHint).toBe("Palawan Beach Music");
   });
 
   it("falls back to JSS — handles real-2026-05 payload where detail/locations/categories ship as string arrays", async () => {

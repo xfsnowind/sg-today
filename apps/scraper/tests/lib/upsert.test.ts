@@ -571,6 +571,33 @@ describe("upsertEvents", () => {
     expect(upsertedData[0].category).not.toContain("free");
   });
 
+  /**
+   * #86 — the recompute above used to read the bare title, so a source's own
+   * label (CMS tag, genre, pill category, venue) never reached a stored row.
+   * HSBC SVNS is a rugby tournament the Kallang CMS tags `Sport`; on
+   * 2026-12-19 it was stored as ["workshops"] ("world-class" hits `class`).
+   * The source's `category` is still ignored: the recompute stays the only
+   * authority, it just sees the hint now.
+   */
+  it("recomputes with the source's _categoryHint, not the bare title alone", async () => {
+    await upsertEvents([
+      {
+        ...makeEvent({
+          source: "sportshub",
+          source_id: "hsbc-svns-singapore-2027",
+          title: "HSBC SVNS Singapore 2027",
+          description:
+            "Get ready for two days of world-class rugby action as HSBC SVNS Singapore returns to the National Stadium. (National Stadium)",
+          category: ["others"],
+        }),
+        _categoryHint: "Sport",
+      } as EventInsert,
+    ]);
+
+    const [row] = mockUpsert.mock.calls[0][0] as EventInsert[];
+    expect(row.category).toContain("sports");
+  });
+
   // ---- Affiliate URL tagging ----
   describe("affiliate URL tagging", () => {
     it("tags source_url with UTM params before upsert", async () => {

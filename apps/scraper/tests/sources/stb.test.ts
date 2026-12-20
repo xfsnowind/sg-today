@@ -104,6 +104,19 @@ describe("scrapeVisitSG", () => {
     expect(evt2.title).toBe("Night Festival");
   });
 
+  // #86 — upsertEvents recomputes the category, so the pill has to reach it.
+  it("hands the card's pill categories to upsert as the category hint", async () => {
+    const html = makePageHtml([
+      makeVisitSGCard({ cardPillCategory: ["Arts & Culture", "Family"] }),
+    ]);
+    mockFetch.mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(html) });
+
+    await scrapeVisitSG();
+
+    const [evt] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(evt._categoryHint).toBe("Arts & Culture Family");
+  });
+
   it("prepends domain to relative image URLs", async () => {
     const card = makeVisitSGCard({
       cardImageUrl: "/content/dam/img/relative.jpg",
