@@ -194,8 +194,8 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         } else {
           // A day the gbtb parser cannot read ("Sat, 13 Mar"): hold the row on
           // today's SGT date with no time (SGT midnight) until applyDateAutoFix
-          // answers. The parser's own fallback is the UTC date, which is
-          // yesterday at the 03:00 SGT scrape.
+          // answers. The parser's own fallback is UTC midnight of that date,
+          // which is 08:00 SGT.
           resolvedStartTime =
             detailed.kind === "fallback"
               ? toUtcIso(DateTime.now().setZone(SGT).startOf("day"))

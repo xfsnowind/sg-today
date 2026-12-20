@@ -48,8 +48,10 @@ export interface GbtbDateResult {
 }
 
 export function parseDateRangeDetailed(raw: string): GbtbDateResult {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
+  // The SGT date, held as UTC midnight like every date below. At the 03:00 SGT
+  // scrape the UTC date is still yesterday, so "Every Sat" on a Sunday gave the
+  // Saturday that had just ended (#121).
+  const today = new Date(`${DateTime.now().setZone(SGT).toISODate()}T00:00:00.000Z`);
   const fallback = today.toISOString();
 
   // Two-edge range: hyphen, en-dash, or "to" separator. Every grammar below
@@ -163,10 +165,7 @@ export function handle(rawText: string, _context?: Record<string, unknown>): Sch
   // the scrape's SGT date, worked out again on every run. Not the backstop:
   // DeepSeek could only answer from the clock, and a confident answer is cached
   // for 60 days (#88).
-  const date =
-    kind === "fallback"
-      ? DateTime.now().setZone(SGT).toISODate()!
-      : new Date(startISO).toISOString().slice(0, 10);
+  const date = startISO.slice(0, 10);
   const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
 
   const range = parseTimeRange(rawText);
