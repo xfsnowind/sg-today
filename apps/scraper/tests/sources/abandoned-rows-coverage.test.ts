@@ -485,6 +485,20 @@ describe("visitsg", () => {
 
     expectCheckSkipped("visitsg");
   });
+
+  // #120: no card read means no id seen, so every future row would look
+  // abandoned. The run fails instead, and reports no row.
+  it("reports no row when no listed card can be read", async () => {
+    seed("festivals-events-singapore-food-festival");
+    const broken = '{"cardTitle_t": "Light Festival", "ctaUrl": "/festivals-events/light" oops}';
+    stubFetch((url) =>
+      url.includes("whats-happening/all-happenings") ? listing(broken) : notFound,
+    );
+
+    await expect(scrapeVisitSG()).rejects.toThrow(/0 of 1 cards read/);
+
+    expect(warningsOf("visitsg").abandoned).toEqual([]);
+  });
 });
 
 describe("natgallery", () => {

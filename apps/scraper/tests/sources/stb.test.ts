@@ -158,7 +158,10 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].image_url).toBe("https://cdn.example.com/img.jpg");
   });
 
-  it("returns zeros when no event cards found", async () => {
+  // #120 changed this deliberately: it returned `{found: 0}` and read like a
+  // quiet day. The all-happenings page always lists events, so a 200 with no
+  // card is a broken page or a redesign, and the run must fail.
+  it("throws when the page holds no event card", async () => {
     const html = "<html><body><p>No events right now</p></body></html>";
 
     mockFetch.mockResolvedValueOnce({
@@ -166,9 +169,7 @@ describe("scrapeVisitSG", () => {
       text: () => Promise.resolve(html),
     });
 
-    const result = await scrapeVisitSG();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    await expect(scrapeVisitSG()).rejects.toThrow('"cardTitle_t":');
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
@@ -239,7 +240,7 @@ describe("scrapeVisitSG", () => {
   it("fetches from the correct URL", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      text: () => Promise.resolve("<html></html>"),
+      text: () => Promise.resolve(makePageHtml([makeVisitSGCard()])),
     });
 
     await scrapeVisitSG();
@@ -852,6 +853,43 @@ describe("scrapeVisitSG — listing fetch failures must reach the digest", () =>
       error: expect.stringContaining("socket hang up"),
     });
     expect(f.status).toBeUndefined();
+  });
+});
+
+/**
+ * #120: a 200 with a full page body and no readable card returned `found: 0`
+ * after one console.log, the silent zero CLAUDE.md rule 1 forbids. The digest
+ * then showed a quiet day, as esplanade, mandai and sportshub did for 39 to 60
+ * days in 2026-08.
+ */
+describe("scrapeVisitSG — a page with no readable card fails the run", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
+  });
+
+  it("throws, naming the card marker, when a 60 KB page carries none", async () => {
+    const redesigned =
+      "<html><head><title>What's On | Visit Singapore</title></head><body>" +
+      '<div class="event-grid" data-props="{&quot;items&quot;:[]}"></div>' +
+      "<p>".padEnd(60_000, "x") +
+      "</p></body></html>";
+    mockFetch.mockResolvedValue({ ok: true, status: 200, text: async () => redesigned });
+
+    await expect(scrapeVisitSG()).rejects.toThrow(/0 of 0 cards read.*"cardTitle_t":/);
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("throws when every card on the page is unreadable", async () => {
+    const html =
+      "<html><body>" +
+      `<div data-card="${JSON.stringify({ cardTitle_t: "" }).replace(/"/g, "&#34;")}"></div>` +
+      '<div data-card="{&#34;cardTitle_t&#34;: &#34;Light Festival&#34; oops}"></div>' +
+      "</body></html>";
+    mockFetch.mockResolvedValue({ ok: true, status: 200, text: async () => html });
+
+    await expect(scrapeVisitSG()).rejects.toThrow(/0 of 2 cards read/);
+    expect(upsertEvents).not.toHaveBeenCalled();
   });
 });
 

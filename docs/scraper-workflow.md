@@ -1659,6 +1659,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`ENRICH_FETCH_LIMIT = 50`** venue pages read per run, failed
   pages included, with 10s timeout; failures silently skipped. Pages
   past the cap reach the digest as a `budget` truncation (#96).
+- **A page with no readable card throws (#120).** The all-happenings
+  page always lists events, so a 200 that yields no `"cardTitle_t":`
+  card (a redesign, an empty shell, or every card unreadable) fails
+  the run with `0 of N cards read from a B-byte listing` instead of
+  returning a quiet `found: 0`. The abandoned-row check does not run.
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` mirrors the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
