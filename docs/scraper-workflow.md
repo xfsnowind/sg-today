@@ -1673,12 +1673,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Single-edge "Until X" detection.** `parseDateRangeDetailed.kind
   === "until"` preserves any historical `start_time` from DB; if no
   DB row exists, collapses to the end date so re-scrapes are
-  idempotent.
+  idempotent. The month may be spelled out ("Until 31 March 2026").
 - **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
-  Forest", kind `"fallback"`): `handle()` returns null, so the row
-  goes to `applyDateAutoFix`. Until that answers, it sits on today's
-  SGT date at SGT midnight with no end (#88; it used to be written as
-  the UTC date, already ended at the 03:00 SGT scrape).
+  Forest", kind `"fallback"`): `handle()` puts it on the scrape's SGT
+  date with its hours, worked out again on every run. It never goes
+  to `applyDateAutoFix`: DeepSeek could only answer from the clock,
+  and the 60-day answer cache would replay that day, so the row would
+  end again on day 2 (sistic's `hasCalendarDate` gate is the same
+  lesson). Before #88 it got the UTC date, already ended at the 03:00
+  SGT scrape.
+- **`info` with a day the parser can't read** ("Sat, 13 Mar", no
+  year; kind `"fallback"`): `handle()` returns null, so the row goes
+  on to the shared parsers and then `applyDateAutoFix`. Until that
+  answers, it sits on today's SGT date at SGT midnight with no end.
 - **`is_recurring` for "Every Sat & Sun" / "Daily" schedules**
   generates occurrences via `shouldGenerateOccurrences` →
   `parseOccurrenceText` → `generateOccurrences`.

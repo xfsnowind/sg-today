@@ -3,8 +3,10 @@
  * Handles: parseDateRange from info HTML, gbb-hours span extraction.
  */
 
+import { DateTime } from "luxon";
 import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../date-utils.js";
 import type { ScheduleResult } from "../schedule-parser.js";
+import { SGT } from "../sgt-time.js";
 
 const WEEKDAY_MAP: Record<string, number> = {
   sun: 0,
@@ -70,12 +72,14 @@ export function parseDateRangeDetailed(raw: string): GbtbDateResult {
 
   // Single-edge "Until/Through/Till <DD Mon YYYY>" — only end is known.
   // GBTB renders long-running exhibitions this way once they've started.
+  // The month may be spelled out ("31 March"): left unread, the pipeline's
+  // shared parser takes the end date as the start.
   const untilMatch = raw.match(
-    /\b(?:Until|Through|Till)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i,
+    /\b(?:Until|Through|Till)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/i,
   );
   if (untilMatch) {
     const [, day, mon, year] = untilMatch;
-    const mi = MONTH_MAP[mon.toLowerCase()];
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
     if (mi !== undefined) {
       const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
       if (!isNaN(d.getTime())) {
@@ -145,12 +149,24 @@ export function parseDateRange(raw: string): [string, string | null] {
   return [r.start, r.end];
 }
 
+// A day of the month beside a month name ("13 Mar", "31 March"). The months are
+// spelled out so that "18 Marina Gardens Drive" is not read as a date.
+const DAY_AND_MONTH =
+  /\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
   const { start: startISO, end: endISO, kind } = parseDateRangeDetailed(rawText);
-  // Text that names no day returns null, so extractDateTime falls through and
-  // the caller asks the DeepSeek backstop instead of storing today as the date.
-  if (kind === "fallback") return null;
-  const date = new Date(startISO).toISOString().slice(0, 10);
+  // A day this parser cannot read goes on to the pipeline's later layers and
+  // the DeepSeek backstop, which can answer it.
+  if (kind === "fallback" && DAY_AND_MONTH.test(rawText)) return null;
+  // Text that names no day ("Ongoing", "Daily") is open every day, so it goes on
+  // the scrape's SGT date, worked out again on every run. Not the backstop:
+  // DeepSeek could only answer from the clock, and a confident answer is cached
+  // for 60 days (#88).
+  const date =
+    kind === "fallback"
+      ? DateTime.now().setZone(SGT).toISODate()!
+      : new Date(startISO).toISOString().slice(0, 10);
   const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
 
   const range = parseTimeRange(rawText);

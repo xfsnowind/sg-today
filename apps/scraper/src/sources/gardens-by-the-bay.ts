@@ -14,7 +14,7 @@ import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { supabase } from "../lib/supabase.js";
-import { SGT, toUtcIso } from "../lib/sgt-time.js";
+import { fromISO, SGT, sgtDateParts, toUtcIso } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
@@ -48,6 +48,15 @@ interface GBTBResponse {
 }
 
 // parseDateRange imported from lib/handlers/gbtb.ts
+
+/**
+ * The SGT calendar date of a stored instant. A date-only row starts at SGT
+ * midnight, which is 16:00 UTC the day before, so its UTC date is a day early.
+ */
+function sgtDate(iso: string): string {
+  const { yyyy, mm, dd } = sgtDateParts(fromISO(iso));
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 /**
  * Extract a URL slug from a GBTB page path like
@@ -167,9 +176,10 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         if (fromPipeline) {
           [resolvedStartTime, resolvedEndTime] = fromPipeline;
         } else {
-          // No day in the text: hold the row on today's SGT date with no time
-          // (SGT midnight) until applyDateAutoFix answers. The parser's own
-          // fallback is the UTC date, which is yesterday at the 03:00 SGT scrape.
+          // A day the gbtb parser cannot read ("Sat, 13 Mar"): hold the row on
+          // today's SGT date with no time (SGT midnight) until applyDateAutoFix
+          // answers. The parser's own fallback is the UTC date, which is
+          // yesterday at the 03:00 SGT scrape.
           resolvedStartTime =
             detailed.kind === "fallback"
               ? toUtcIso(DateTime.now().setZone(SGT).startOf("day"))
@@ -301,10 +311,8 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       } else if (parsed?.startTime || parsed?.weekdays) {
         // Determine date range and weekdays
         const hasEveryKeyword = /every/i.test(scheduleText);
-        const startDate = parsed.startDate ?? new Date(event.start_time).toISOString().slice(0, 10);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? new Date(event.end_time).toISOString().slice(0, 10) : startDate);
+        const startDate = parsed.startDate ?? sgtDate(event.start_time);
+        const endDate = parsed.endDate ?? (event.end_time ? sgtDate(event.end_time) : startDate);
         const weekdays = hasEveryKeyword
           ? (parsed.weekdays ?? [0, 1, 2, 3, 4, 5, 6])
           : [0, 1, 2, 3, 4, 5, 6];
