@@ -1,5 +1,6 @@
 import { supabase } from "./lib/supabase.js";
 import { areDuplicates, canonicalUrl } from "./lib/dedup-utils.js";
+import { sgtDate } from "./lib/sgt-time.js";
 
 // Source priority — higher index = higher priority (keep this one when duplicating).
 //
@@ -78,9 +79,14 @@ export function staleOfPair<T extends { updated_at: string | null }>(a: T, b: T)
   return at < bt ? a : b;
 }
 
-/** Extract date string (YYYY-MM-DD) from ISO timestamp */
+/**
+ * The SGT calendar day (YYYY-MM-DD) that buckets a row for pairwise
+ * comparison. Not the UTC date: a date-only row stores SGT midnight, which
+ * reads back as 16:00 UTC the day before, and slicing that put it in the
+ * previous day's bucket, away from the same day's evening listing.
+ */
 export function dateKey(isoTime: string): string {
-  return isoTime.slice(0, 10);
+  return sgtDate(isoTime);
 }
 
 export async function dedup(): Promise<void> {

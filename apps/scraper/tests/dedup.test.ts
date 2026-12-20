@@ -646,6 +646,51 @@ describe("dedup", () => {
     expect(table.statuses()).toEqual({ "sis-dead": "cancelled", "vsg-live": "active" });
   });
 
+  // A date-only row stores SGT midnight, which reads back as 16:00 UTC the
+  // day before. Bucketing on the UTC date put it a day early, so it never met
+  // the same day's evening show from another source (PR #233 review).
+  it("marks a date-only SGT-midnight row and a same-day 20:00 row from another source as duplicates", async () => {
+    const table = eventsTable([
+      makeEvent({
+        id: "shub-1",
+        title: "Coldplay Music of the Spheres",
+        source: "sportshub",
+        start_time: "2026-08-19T16:00:00+00:00", // 2026-08-20 00:00 SGT
+      }),
+      makeEvent({
+        id: "sis-1",
+        title: "Coldplay Music of the Spheres",
+        source: "sistic",
+        start_time: "2026-08-20T12:00:00+00:00", // 2026-08-20 20:00 SGT
+      }),
+    ]);
+
+    await dedup();
+    expect(table.statuses()).toEqual({ "shub-1": "duplicate", "sis-1": "active" });
+  });
+
+  // The other side of the same change: a row at SGT midnight and an evening
+  // row of the PREVIOUS SGT day shared a UTC date, so they used to merge.
+  it("does not merge an SGT-midnight row with the previous SGT day's evening row", async () => {
+    const table = eventsTable([
+      makeEvent({
+        id: "shub-1",
+        title: "Coldplay Music of the Spheres",
+        source: "sportshub",
+        start_time: "2026-08-19T16:00:00+00:00", // 2026-08-20 00:00 SGT
+      }),
+      makeEvent({
+        id: "sis-1",
+        title: "Coldplay Music of the Spheres",
+        source: "sistic",
+        start_time: "2026-08-19T12:00:00+00:00", // 2026-08-19 20:00 SGT
+      }),
+    ]);
+
+    await dedup();
+    expect(table.statuses()).toEqual({ "shub-1": "active", "sis-1": "active" });
+  });
+
   it("does not mark events on different dates as duplicates", async () => {
     const updateMock = vi.fn(recordWrites([]));
 
@@ -1343,5 +1388,9 @@ describe("dateKey", () => {
 
   it("extracts YYYY-MM-DD from midnight timestamp", () => {
     expect(dateKey("2026-01-01T00:00:00.000Z")).toBe("2026-01-01");
+  });
+
+  it("returns the SGT calendar day, not the UTC one", () => {
+    expect(dateKey("2026-08-19T16:00:00+00:00")).toBe("2026-08-20");
   });
 });
