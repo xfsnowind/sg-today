@@ -13,7 +13,7 @@
 import type { Event } from "@sg-today/types";
 import { fromISO, fromSGTWallClock, SGT } from "../lib/sgt-time.js";
 import { areaOf, type FbArea } from "./fb-groups.js";
-import { extractVenueFromDescription } from "./query.js";
+import { currencyPrefix, extractVenueFromDescription } from "./query.js";
 
 export interface Window {
   from: string;
@@ -67,8 +67,9 @@ export function overlaps(e: Pick<Event, "start_time" | "end_time">, w: Window): 
 function priceOf(e: Event): string {
   if (e.is_free) return "free";
   const { price_min: lo, price_max: hi } = e;
-  if (lo != null && hi != null && lo !== hi) return `$${lo}–${hi}`;
-  if (lo != null) return `$${lo}`;
+  const $ = currencyPrefix(e.currency);
+  if (lo != null && hi != null && lo !== hi) return `${$}${lo}–${hi}`;
+  if (lo != null) return `${$}${lo}`;
   return "?";
 }
 
