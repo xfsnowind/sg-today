@@ -6,15 +6,16 @@ import { describe, it, expect, vi } from "vitest";
 // alternates shape as buildAlternates, with x-default pointing at the English
 // URL (the default locale).
 
-// getCellLastModified() calls getServerSupabase().from(...).select(...).eq(...)
-// .order(...).limit(...). Mock a chainable that resolves to no rows so the
+// getCellLastModified() pages the bucket window with .range() and reads the
+// global newest with .limit(1). Mock a chainable that resolves to no rows so the
 // sitemap falls back to the global timestamp and we can assert the alternates.
 vi.mock("@/lib/supabase-server", () => {
   const chain: Record<string, unknown> = {};
-  for (const m of ["from", "select", "eq", "order"]) {
+  for (const m of ["from", "select", "eq", "gte", "lt", "order"]) {
     chain[m] = () => chain;
   }
   chain.limit = () => Promise.resolve({ data: [] });
+  chain.range = () => Promise.resolve({ data: [], count: 0 });
   return { getServerSupabase: () => chain };
 });
 
