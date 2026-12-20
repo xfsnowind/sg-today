@@ -835,7 +835,7 @@ function classify(candidate: RetryCandidate, db: MergedRow, probe: SourceProbeRe
   }
 
   // occurrence_empty for recurring → keep critical (do not upgrade)
-  if (reasons.includes("oc:occurrence_empty") || reasons.includes("oc:permanently_unverifiable")) {
+  if (reasons.some((r) => r.startsWith("occ:"))) {
     if (db.is_recurring && (db.stored_occurrences?.length ?? 0) === 0) {
       out.retry_outcome.occurrence_issue = "occurrence_empty";
     } else {
@@ -920,7 +920,7 @@ async function main(): Promise<void> {
       if (reasons.some((r) => r.startsWith("px:"))) {
         out.retry_outcome.price_issue = "permanently_unverifiable";
       }
-      if (reasons.some((r) => r.startsWith("oc:"))) {
+      if (reasons.some((r) => r.startsWith("occ:"))) {
         out.retry_outcome.occurrence_issue =
           db.is_recurring && (db.stored_occurrences?.length ?? 0) === 0
             ? "occurrence_empty"
