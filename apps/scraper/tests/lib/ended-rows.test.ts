@@ -28,7 +28,7 @@ let fromThrows = false;
 
 vi.mock("../../src/lib/supabase.js", () => {
   const builder: Record<string, unknown> = {};
-  for (const op of ["select", "eq", "in", "or", "gte", "range"]) {
+  for (const op of ["select", "eq", "or", "gte", "range"]) {
     builder[op] = (...args: unknown[]) => {
       calls.push({ op, args });
       if (op === "range") {
@@ -42,9 +42,16 @@ vi.mock("../../src/lib/supabase.js", () => {
       return builder;
     };
   }
-  // A query that ends without `.range()` is awaited on the builder itself.
-  builder.then = (resolve: (v: unknown) => void) =>
-    resolve({ data: dbError ? null : (pages.shift() ?? []), error: dbError });
+  // loadUnendedRowIds' query: `.in(...).or(...)` is awaited without `.range()`.
+  builder.in = (...args: unknown[]) => {
+    calls.push({ op: "in", args });
+    return {
+      or: (...orArgs: unknown[]) => {
+        calls.push({ op: "or", args: orArgs });
+        return Promise.resolve({ data: dbError ? null : (pages.shift() ?? []), error: dbError });
+      },
+    };
+  };
   return {
     supabase: {
       from: (table: string) => {
