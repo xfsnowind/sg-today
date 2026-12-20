@@ -264,7 +264,8 @@ export async function getEvents(
 
     // Applied before every branch below, including concertsOnly's early
     // return, so no code path can silently drop it.
-    if (source) q1 = q1.eq("source", source);
+    if (typeof source === "string") q1 = q1.eq("source", source);
+    else if (source) q1 = q1.in("source", source);
 
     if (sortCol === "start_time") {
       q1 = q1.order("start_time", { ascending: !isPast });
@@ -362,6 +363,8 @@ export async function getEvents(
       .lt("date", endDate)
       .eq("event.status", "active")
       .order("date", { ascending: true });
+    if (typeof source === "string") q = q.eq("event.source", source);
+    else if (source) q = q.in("event.source", source);
     if (category && category !== "all") {
       q = q.contains("event.category", [category]);
     }

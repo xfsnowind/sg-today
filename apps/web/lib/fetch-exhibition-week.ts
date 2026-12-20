@@ -1,10 +1,6 @@
 import type { Event } from "@sg-today/types";
 import { getEvents } from "@sg-today/supabase-client";
-import { dedupExhibitionEvents } from "@/lib/event-utils";
-
-const PAGE_SIZE = 200;
-// A safety valve, not a feature cap.
-const MAX_PAGES = 50;
+import { ALL_DAY_SOURCES, dedupExhibitionEvents } from "@/lib/event-utils";
 
 /**
  * The week of events /exhibitions draws from, one row per `event.id`.
@@ -15,39 +11,24 @@ const MAX_PAGES = 50;
 export async function fetchExhibitionWeek(
   supabase: Parameters<typeof getEvents>[0],
 ): Promise<Event[]> {
-  // Walk the full week of events in pages — /exhibitions is a campaign-
-  // level view and must not silently drop rows when the week's
-  // non-recurring event count exceeds a fixed page size. The previous
-  // `limit: 200` starved sportshub midnight-start attractions whose
-  // start_time sorted past the cutoff (G.E.M. on 23 May 2026).
+  // `fetchAll` walks the whole window. A fixed 200-row page starved
+  // sportshub midnight-start attractions that sorted past it (G.E.M. on
+  // 23 May 2026), and a page count read from `data` stops early: `data`
+  // comes back after the ended rows are dropped, and the week's first rows
+  // by start_time are the ones that have ended.
   //
-  // `offset` here paginates the non-recurring query (q1) inside
-  // `getEvents`; the recurring-occurrences query (q2) returns rows only
-  // on the first page (offset 0) and runs count-only on later pages
-  // (round-3 H4), so occurrences appear exactly once — no cross-page
-  // duplicates to collapse. The stop condition is "this page added fewer
-  // than PAGE_SIZE NEW non-recurring ids", driven purely by q1's pagination.
-  const all: Event[] = [];
-  const seenNonRecurringIds = new Set<string>();
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const { data } = await getEvents(supabase, {
-      date: "week",
-      offset: page * PAGE_SIZE,
-      limit: PAGE_SIZE,
-    });
-    let newIds = 0;
-    for (const e of data) {
-      all.push(e);
-      if (!e._occurrence_date && !seenNonRecurringIds.has(e.id)) {
-        seenNonRecurringIds.add(e.id);
-        newIds++;
-      }
-    }
-    if (newIds < PAGE_SIZE) break;
-  }
+  // `source` keeps it to the sources an exhibition can come from. The week
+  // had 977 non-recurring rows on 2026-12-20 and 860 were OnePA, Meetup, NLB,
+  // Luma, NParks and Eventbrite sessions, which are never exhibitions. The
+  // markdown twin reads this on every edge request.
+  const { data } = await getEvents(supabase, {
+    date: "week",
+    fetchAll: true,
+    source: ALL_DAY_SOURCES,
+  });
   // Fold occurrence-expanded rows into one row per event.id. /exhibitions is
   // a campaign-level view; a Daily Mandai event or a year-long NatGallery tour
   // should render once with its true series window, not N times for each
   // occurrence in the week.
-  return dedupExhibitionEvents(all);
+  return dedupExhibitionEvents(data);
 }

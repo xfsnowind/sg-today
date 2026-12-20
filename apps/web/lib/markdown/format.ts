@@ -1,5 +1,5 @@
 import type { Event, Venue } from "@sg-today/types";
-import { isSGTMidnight } from "@sg-today/types";
+import { isSGTMidnight, sgtDayOf } from "@sg-today/types";
 import { prettySourceName } from "@/lib/source-utils";
 
 const SGT = "Asia/Singapore";
@@ -31,8 +31,10 @@ function formatTime(iso: string): string {
 }
 
 function sgtDateString(iso: string): string {
-  // YYYY-MM-DD in SGT — used to detect single-day vs multi-day events
-  return new Date(iso).toLocaleDateString("en-CA", { timeZone: SGT });
+  // YYYY-MM-DD in SGT — used to detect single-day vs multi-day events.
+  // Not toLocaleDateString: it builds a new Intl formatter per call (~40 µs),
+  // which was most of the /exhibitions markdown route's CPU.
+  return sgtDayOf(new Date(iso));
 }
 
 function stripHtml(text: string): string {

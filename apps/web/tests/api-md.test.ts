@@ -243,20 +243,58 @@ describe("GET /api/md", () => {
       expect(body.split("### Daily Wildlife Show").length - 1).toBe(1);
     });
 
-    it("lists exhibitions past the first 200 rows of the week", async () => {
-      const firstPage = Array.from({ length: 200 }, (_, i) => exhibition(`ex${i}`, `Show ${i}`));
-      mockedGetEvents.mockImplementation((_client: unknown, opts: { offset?: number }) =>
-        Promise.resolve(
-          (opts.offset ?? 0) === 0
-            ? { data: firstPage, count: 201 }
-            : opts.offset === 200
-              ? { data: [exhibition("late", "Late Exhibition")], count: 201 }
-              : { data: [], count: 201 },
-        ),
+    // Stands in for getEvents over one week of Query 1 rows, keeping the parts
+    // of its contract a caller can see: `data` comes back AFTER the
+    // isEventOver filter, so a page that held ended rows returns short, while
+    // `hasMore`/`nextOffset` follow the raw page. `fetchAll` returns the whole
+    // window, and `source` restricts it.
+    function serveWeek(rows: Event[], isEnded: (e: Event) => boolean) {
+      mockedGetEvents.mockImplementation(
+        (
+          _client: unknown,
+          opts: { offset?: number; limit?: number; fetchAll?: boolean; source?: string | string[] },
+        ) => {
+          const sources = opts.source === undefined ? null : [opts.source].flat();
+          const window = rows.filter((e) => !sources || sources.includes(e.source));
+          const offset = opts.offset ?? 0;
+          const limit = opts.limit ?? 30;
+          const page = opts.fetchAll ? window.slice(offset) : window.slice(offset, offset + limit);
+          return Promise.resolve({
+            data: page.filter((e) => !isEnded(e)),
+            count: window.length,
+            hasMore: !opts.fetchAll && page.length >= limit,
+            nextOffset: offset + page.length,
+          });
+        },
+      );
+    }
+
+    it("lists an exhibition past row 200 when the first rows have ended", async () => {
+      // Query 1 sorts by start_time, so the week's first rows are its earliest
+      // and by midweek many have ended: getEvents returns that page short.
+      const ended = Array.from({ length: 60 }, (_, i) => makeEvent({ id: `ended${i}` }));
+      const running = Array.from({ length: 240 }, (_, i) => exhibition(`ex${i}`, `Show ${i}`));
+      serveWeek([...ended, ...running, exhibition("late", "Late Exhibition")], (e) =>
+        e.id.startsWith("ended"),
       );
       const body = await exhibitionsMarkdown();
-      // Not toContain: its failure diff would print all 200 cards.
-      expect(body.includes("Late Exhibition"), "row 201 is missing").toBe(true);
+      // Not toContain: its failure diff would print every card.
+      expect(body.includes("Late Exhibition"), "row 301 is missing").toBe(true);
+    });
+
+    it("reads only the sources that can list an exhibition", async () => {
+      // An edge request on the Workers Free plan (10 ms CPU). The whole week
+      // is ~1,000 rows, ~860 of them OnePA, Meetup, NLB and Luma sessions
+      // that are never exhibitions. Reading them too about doubled the
+      // handler's CPU (2.5 -> 5.5 ms p50, ~20 ms p90 from GC, replayed).
+      await exhibitionsMarkdown();
+      expect(mockedGetEvents).toHaveBeenCalledTimes(1);
+      const opts = mockedGetEvents.mock.calls[0][1];
+      expect(opts).toMatchObject({ date: "week", fetchAll: true });
+      expect(opts.source).toEqual(expect.arrayContaining(["natgallery", "gbtb", "sistic"]));
+      for (const never of ["onepa", "meetup", "nlb", "luma", "eventbrite"]) {
+        expect(opts.source).not.toContain(never);
+      }
     });
   });
 
