@@ -15,7 +15,8 @@
 // last post actually went up, in the earlier weeks' _published.json), and
 // writes _schedule.json with each post's publish time and file hash. --due posts at
 // most ONE due post per run, MIN_GAP_MINUTES after the last one, skips a post
-// whose file changed after arming, and never retries a post that may have
+// whose file changed after arming, records as skipped a post whose group was
+// dropped after arming (and moves on), and never retries a post that may have
 // gone up. The Mac is not always on (owner, 2026-11-04): a late post catches
 // up when it comes back, until catchUpUntil (Saturday 12pm of its weekend;
 // for a Monday or Tuesday week list, 12pm the next day), and is missed after
@@ -539,6 +540,18 @@ async function due() {
           notify("FB post not sent", `${a.file} changed after arming. Re-arm the week.`);
           continue;
         }
+        const w = readWeek(dir).find((x) => basename(x.file) === a.file)!;
+        const g = w.post.group;
+        if (!g) {
+          // Its group left FB_GROUPS after arming (#109): it is never posted
+          // to, and the posts after it still go up.
+          const [why] = lintFbPost(w.post, fridayOf(dir));
+          done[a.file] = { status: "skipped", at: now.toISOString(), error: why };
+          writeJson(pubFile, done);
+          log(`skipped ${a.file}: ${why}`);
+          notify("FB post skipped", `${a.file}: ${why}`);
+          continue;
+        }
         if (tooSoon(recent, now)) {
           log(`hold ${a.file}: less than ${MIN_GAP_MINUTES} min since the last post`);
           return;
@@ -549,8 +562,7 @@ async function due() {
           hold(dir, a, notReady, now);
           return;
         }
-        const w = readWeek(dir).find((x) => basename(x.file) === a.file)!;
-        log(`publishing ${a.file} to ${w.post.group!.name}`);
+        log(`publishing ${a.file} to ${g.name}`);
         let r: Result;
         try {
           r = await publish(dir, w, false);
@@ -564,7 +576,7 @@ async function due() {
         log(`${r.status} ${a.file}${r.error ? ` — ${r.error}` : ""}`);
         notify(
           r.status === "failed" ? "FB post FAILED" : "FB post sent",
-          `${w.post.group!.name}: ${r.status}${r.error ? ` — ${r.error}` : ""}`,
+          `${g.name}: ${r.status}${r.error ? ` — ${r.error}` : ""}`,
         );
         return; // at most one post per run
       }

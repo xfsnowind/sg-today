@@ -39,9 +39,13 @@ export interface Armed {
   sha: string;
 }
 
-/** One result in `_published.json`. */
+/**
+ * One result in `_published.json`. `missed` and `skipped` sent nothing:
+ * `skipped` is a post `--due` would not send because its group was dropped
+ * after arming (#109).
+ */
 export interface Result {
-  status: "published" | "pending-approval" | "failed" | "missed";
+  status: "published" | "pending-approval" | "failed" | "missed" | "skipped";
   /** When the result was recorded (UTC). */
   at: string;
   error?: string;
@@ -126,11 +130,12 @@ export function catchUpUntil(at: string): string {
   return toUtcIso(deadline > floor ? deadline : floor);
 }
 
-/** Whether the last post attempt (anything but a miss) was under MIN_GAP_MINUTES ago. */
+/** Whether a result may have put the post up: all but a miss or a skip. */
+const sent = (r: Result) => r.status !== "missed" && r.status !== "skipped";
+
+/** Whether the last post attempt (anything that sent) was under MIN_GAP_MINUTES ago. */
 export function tooSoon(results: Result[], now: Date): boolean {
-  return results.some(
-    (r) => r.status !== "missed" && now.getTime() - Date.parse(r.at) < MIN_GAP_MINUTES * 60e3,
-  );
+  return results.some((r) => sent(r) && now.getTime() - Date.parse(r.at) < MIN_GAP_MINUTES * 60e3);
 }
 
 /**
@@ -177,9 +182,9 @@ export interface PastWeek {
  * When the group's latest post before `beforeWeek` went up (UTC ISO): its
  * recorded result's time, else its armed time while it has no result yet,
  * else, in a week posted by hand, its `- Post on:` date at the group's post
- * time. A missed post sent nothing and is skipped; a failed one may have gone
- * up, so it counts. A post never armed in a scheduled week, or disarmed before
- * it went up, never went up.
+ * time. A missed or skipped post sent nothing and is passed over; a failed
+ * one may have gone up, so it counts. A post never armed in a scheduled week,
+ * or disarmed before it went up, never went up.
  */
 export function lastPostAt(weeks: PastWeek[], g: FbGroup, beforeWeek: string): string | undefined {
   const earlier = weeks
@@ -190,7 +195,7 @@ export function lastPostAt(weeks: PastWeek[], g: FbGroup, beforeWeek: string): s
     if (!post) continue;
     const r = w.results[post.file];
     if (r) {
-      if (r.status === "missed") continue;
+      if (!sent(r)) continue;
       return r.at;
     }
     const a = w.armed?.find((x) => x.file === post.file);
@@ -270,10 +275,13 @@ export function publishAtAfterGap(g: FbGroup, postDate: string, last: string | u
   return earliest.toUTC().toISO({ suppressMilliseconds: true })!;
 }
 
-export type PostState = "waiting" | "due" | "missed" | "done" | "failed";
+export type PostState = "waiting" | "due" | "missed" | "skipped" | "done" | "failed";
 
 export function stateOf(a: Armed, r: Result | undefined, now: Date): PostState {
-  if (r) return r.status === "failed" ? "failed" : r.status === "missed" ? "missed" : "done";
+  if (r)
+    return r.status === "failed" || r.status === "missed" || r.status === "skipped"
+      ? r.status
+      : "done";
   const at = Date.parse(a.at);
   if (now.getTime() < at) return "waiting";
   return now.getTime() < Date.parse(catchUpUntil(a.at)) ? "due" : "missed";
