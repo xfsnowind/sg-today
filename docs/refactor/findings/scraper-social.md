@@ -2,7 +2,7 @@
 
 Slice: 85 tracked non-test files, 21,261 lines (`git ls-files apps/scraper/src/social | grep -v __tests__ | xargs wc -l`). Reachability from `package.json` scripts: 30 files / 7,277 lines live, 24 files / 7,601 lines only on the `-fixed` P×S path, 31 files / 6,383 lines with no production caller. jscpd finds 8 clones / 123 lines here, all inside dead code or the legacy scripts. The real duplication is behavioural and sits between the two selection scripts, between the RN/IG and FB flows, and in date arithmetic.
 
-Sequencing: SOC-01, SOC-02, SOC-03 first (pure deletion). SOC-09 is blocked on SOC-02. Then SOC-04, SOC-05, SOC-06 (behavioural, each with a test). SOC-07 last among the "do" items, in its own PR.
+Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dead code, frozen until P8. SOC-07 is in P3 (group 3b), in its own PR. SOC-04, SOC-06, SOC-08, SOC-09 and SOC-10 are in P6. SOC-05 is defects #82 and #83.
 
 ### SOC-01 Delete the `generate.ts` canvas path and the Anthropic SDK
 - kind: dead-code
@@ -11,7 +11,7 @@ Sequencing: SOC-01, SOC-02, SOC-03 first (pure deletion). SOC-09 is blocked on S
 - target shape: Delete the seven files and `__tests__/text.test.ts`, `translate.test.ts`, `image.test.ts` (230 lines). Move `downloadImage` per SOC-06. Drop the SDK and the zod override. Fix the generate.ts reference in `docs/deployment-and-ops.md` §3 and the `-fixed` skills ("Caller plumbing (`generate.ts`)").
 - size: ~1,370 source lines + 230 test lines removed / ~14 files (incl. package.json, pnpm-workspace.yaml, lockfile, 3 docs)
 - risk: low. No script, skill or workflow runs it. Not a scraper rule.
-- verdict: do. It is the largest zero-caller chain and it carries a runtime dependency with a security override.
+- verdict: P8 decides. For as long as it stays, it carries a runtime dependency that needs a security override (`zod@4`).
 
 ### SOC-02 Delete the 17 `LAYOUTS` chassis and their helpers
 - kind: dead-code
@@ -19,8 +19,8 @@ Sequencing: SOC-01, SOC-02, SOC-03 first (pure deletion). SOC-09 is blocked on S
 - evidence: rg for each chassis (`layouts/<name>.js` or `./<name>.js`) finds only layouts/index.ts. layouts/index.ts is imported only by `__tests__/layouts.test.ts`. fit-image, text-fit and cta are imported only by the chassis and `__tests__/fit-image.test.ts`. knip lists 7 unused exports in layouts/index.ts. The `-fixed` skills mark the path DEPRECATED and say "never fall through to `LAYOUTS`" (`legacy/sg-today-rednote-fixed/SKILL.md:433-441`). jscpd: layouts/notebook.ts:10-25 = layouts/tape.ts:8-23 and layouts/frame.ts:57-72 = layouts/tape.ts:56-71. Comparing the chassis with each other is moot once they go.
 - target shape: Delete the 21 files plus `__tests__/layouts.test.ts` and `fit-image.test.ts` (182 lines). Keep `layouts/types.ts`, `palettes.ts`, `auto-color.ts`, `register-fonts.ts`, which the P×S stack imports (SOC-12). Trim the LAYOUTS catalog tables from the two `-fixed` SKILL.md files and `legacy/_shared/single-image-templates.md`.
 - size: ~4,410 source lines + 182 test lines removed / ~26 files
-- risk: low. Nothing outside tests reaches them. `PLATFORM_DIMENSIONS` loses its ~17 chassis readers, which unblocks SOC-09.
-- verdict: do.
+- risk: low. Nothing outside tests reaches them. `PLATFORM_DIMENSIONS` would lose its ~17 chassis readers. SOC-09 no longer waits for this.
+- verdict: P8 decides.
 
 ### SOC-03 Delete the SVG reel harness (`reel-render`, `reel-chassis`, `reel-cover`)
 - kind: dead-code
@@ -28,34 +28,34 @@ Sequencing: SOC-01, SOC-02, SOC-03 first (pure deletion). SOC-09 is blocked on S
 - evidence: knip lists reel-render.ts as unimported. rg for `renderReelPost`, `reel-render`, `reel-chassis`, `pickChassis` outside src/social returns nothing, and reel-chassis/reel-cover are imported only by reel-render.ts and their own tests. The live reel path is `social:render-html` writing `reel/*.jpg` and `generateReel` (reel.ts:316-330). reel-cover.ts re-implements the C02/C03/C04/C06/C07 covers for 9:16 and exports a second `renderCover` and `CoverTemplate` next to ps/covers.ts. reel-chassis.ts:42-48 is a fourth `escapeXml` that does not escape `'`. reel-render.ts:57-59 is a third image download.
 - target shape: Delete the three files and `__tests__/reel-chassis.test.ts`, `reel-cover.test.ts` (154 lines).
 - size: 586 source lines + 154 test lines removed / 5 files
-- risk: low. Last touched by its introducing commit 5fdb98fd (2026-07-05).
-- verdict: do.
+- risk: low. Each file has only the commit that added it (5fdb98fd, 7c3ed7e9, d95529b8, all 2026-07-05).
+- verdict: P8 decides.
 
 ### SOC-04 The selection pipeline is written out twice, in `social:phase-a` and `social:select`
 - kind: parallel-implementation
 - where: apps/scraper/scripts/social-phase-a.ts:163-249, apps/scraper/scripts/social-select.ts:59-118, placeholder writes apps/scraper/scripts/social-phase-a.ts:278-300 and apps/scraper/scripts/social-select.ts:126-148 (scripts are the other agent's slice, the target is apps/scraper/src/social/phase-a.ts)
 - evidence: Read both. The same nine steps in the same order: `queryEvents(max*3)`, `liveMusicPool`, `availablePool(availabilityOpts(...))`, `slotCutoff` + `dropStartedBeforeSlot`, `narrowCandidates`, `dateRangeOf`, the `toSelectedEvent` + `priceFact` + `localizeVenueZh` map, `planVariety(rankCoverTemplates(coverSignalsFor(...)))`, then the `/tmp/{platform}-{theme}.json` write. Drift already shipped: `availabilityOpts` exists because "the select script passed childAudience only" (phase-a.ts:138-143, 2026-12-13..19 batch). The placeholder rules still differ: Phase A overwrites a placeholder and keeps a finished post, select skips any existing post.json.
-- target shape: One exported `selectPost(job, publishDate, history)` in phase-a.ts returning `{picked, events, dateRange, variety, coverTemplate, short}`, plus one `writePlaceholder(dir, ...)` with Phase A's rule. Both scripts call them and keep only argument parsing and logging.
+- target shape: One exported `selectPost(job, publishDate, history)` in phase-a.ts returning `{picked, events, dateRange, variety, coverTemplate, short}`, Both scripts call it and keep argument parsing, logging and their own placeholder write. The two placeholder rules differ, and one `writePlaceholder` with Phase A's rule would change `social:select`'s behaviour, so that change needs its own issue.
 - size: ~70 lines removed / 3 files
-- risk: medium. It changes `social:select`'s overwrite rule to Phase A's. No test covers either script today, so the move should land with a test of `selectPost` on a stubbed query.
+- risk: medium. No test covers either script today, so the move should land with a test of `selectPost` on a stubbed query.
 - verdict: do. This is the duplication that has already caused a wrong post.
 
 ### SOC-05 The Facebook pool re-implements the availability drop and the price string
 - kind: parallel-implementation
 - where: apps/scraper/scripts/social-fb-pool.ts:67-101 (probe loop and drop by `state`), apps/scraper/src/social/availability.ts:494-597 (`dropUnavailable`), apps/scraper/src/social/availability-io.ts:42-58 (`availablePool`), apps/scraper/src/social/fb-pool.ts:65-71 (`priceOf`), apps/scraper/src/social/query.ts:447-474 (`currencyPrefix`, `formatEventPrice`)
-- evidence: Read both. The FB script drops only `full`, `gone` and `online` from the raw verdict. `dropUnavailable` also turns a registration that closes before the publish day into `full` (closesAt and closesDaysBefore, availability.ts:556-584), which the FB pool never applies, so a list posted on Wednesday can carry an event whose sign-up closed on Tuesday (inferred, not measured). `priceOf` prints a bare `$` for every currency, the defect `currencyPrefix` was added for after the 2026-10-06 tech posts printed USD as `$` (query.ts:447-451). The two disagree on purpose for null/null (`"?"` versus `"Free"`), so only the currency part should be shared.
+- evidence: Read both. The FB script drops only `full`, `gone` and `online` from the raw verdict. `dropUnavailable` also turns a registration that closes before the publish day into `full` (closesAt and closesDaysBefore, availability.ts:556-584), which the FB pool never applies, so a list posted on Wednesday can carry an event whose sign-up closed on Tuesday (#82, reproduced). `priceOf` prints a bare `$` for every currency (#83, reproduced), the defect `currencyPrefix` was added for after the 2026-10-06 tech posts printed USD as `$` (query.ts:447-451). The two disagree on purpose for null/null (`"?"` versus `"Free"`), so only the currency part should be shared.
 - target shape: The FB script calls `dropUnavailable` with `{ publishDate: <earliest post date of the week> }` and keeps its own audience tiers. `priceOf` reuses an exported `currencyPrefix`. The per-group child and adult filters stay out of the shared pool, because one pool serves every group.
 - size: ~25 lines removed / 3 files
 - risk: medium. It changes which rows reach `_pool.txt`. The added drop is the RN/IG rule, already pinned by `availability*.test.ts`. Add a `fb-pool.test.ts` case for a USD row.
-- verdict: do.
+- verdict: a defect and nothing else, filed as #82 (closesAt) and #83 (currency). Fixed test-first on the `fix/82` and `fix/83` branches.
 
 ### SOC-06 Event photos are downloaded by two different functions
 - kind: parallel-implementation
 - where: apps/scraper/src/social/image.ts:30-42 (`downloadImage`, used by apps/scraper/scripts/social-fb-photos.ts:48-49), apps/scraper/scripts/social-prep.ts:60-73 (inline `download`), apps/scraper/src/social/image-enricher.ts:52-57 (`unescapeHtml`), apps/scraper/src/social/image-enricher.ts:146-166 (`resolveBestImage`, `resolveBestImagesForEvents`), apps/scraper/src/social/query.ts:994-1003
-- evidence: Read all. `social:prep` unescapes the URL first ("esplanade: `&amp;hash=…` → 404"), sends the full UA, waits 20 s and throws on a non-OK status. `downloadImage` sends `SGToday/1.0`, waits 10 s, and returns null on any failure. `resolveBestImage` falls back to the raw `image_url` for esplanade, so an FB photo of an esplanade event hits the 404 prep already fixed and is dropped without a reason (inferred). `resolveBestImagesForEvents` claims to be "used by social/query.ts" but knip lists it unused and query.ts:994-1003 re-writes the same `Promise.all` inline.
-- target shape: One `fetchPhoto(url)` in image-enricher.ts with prep's behaviour (unescape, UA, timeout, throw with the status). prep and fb-photos call it. Delete `downloadImage` with the rest of image.ts (SOC-01) and delete `resolveBestImagesForEvents`.
+- evidence: Read all. `social:prep` unescapes the URL first ("esplanade: `&amp;hash=…` → 404"), sends the full UA, waits 20 s and throws on a non-OK status. `downloadImage` sends `SGToday/1.0`, waits 10 s, and returns null on any failure. `resolveBestImage` falls back to the raw `image_url` for esplanade, so an FB photo of an esplanade event hits the 404 prep already fixed and is dropped with only "no image" as the reason (#131, reproduced). `resolveBestImagesForEvents` claims to be "used by social/query.ts" but knip lists it unused and query.ts:994-1003 re-writes the same `Promise.all` inline.
+- target shape: One `fetchPhoto(url)` in image-enricher.ts with prep's behaviour (unescape, UA, timeout, throw with the status). prep calls it. fb-photos switching to it changes which photos it gets (the esplanade unescape), so that step needs its own issue first. The rest of image.ts is frozen with SOC-01, and P8 decides. `downloadImage` stays where it is until fb-photos switches. `resolveBestImagesForEvents` has no caller and stays in place: it is frozen, and P8 decides.
 - size: ~30 lines removed / 4 files
-- risk: low. fb-photos already prints failures per photo. A thrown status becomes a printed reason.
+- risk: low. prep keeps its behaviour. fb-photos already prints failures per photo, and once it switches a thrown status becomes a printed reason.
 - verdict: do.
 
 ### SOC-07 SGT calendar arithmetic is written six ways
@@ -65,30 +65,30 @@ Sequencing: SOC-01, SOC-02, SOC-03 first (pure deletion). SOC-09 is blocked on S
 - target shape: Three helpers on YYYY-MM-DD strings in `lib/sgt-time.ts` (`sgtMidnightMs`, `addDays`, `weekdayOf`, plus `dayDiff`), built on luxon. Replace the call sites. Keep `computeDateWindow`'s output format, which tests assert.
 - size: ~60 lines removed / 8 files
 - risk: medium. Every window and dedup range moves. Pinned by `__tests__/phase-a.test.ts`, `query-window-dedup.test.ts`, `date-range.test.ts`, `repost.test.ts`, `variety.test.ts`, `fb-groups.test.ts`, `tests/social/query-date-window.test.ts`, `friday-night-theme.test.ts`. Run them under `TZ=America/New_York` as well as UTC.
-- verdict: do, in its own PR after SOC-04.
+- verdict: do, in P3 (group 3b), in its own PR. It is the riskiest item in 3b.
 
 ### SOC-08 The live cover ranker lives inside the SVG cover renderer, and the cover names are listed twice
 - kind: other
-- where: apps/scraper/src/social/ps/covers.ts:1011-1075 (`CoverSignals`, `rankCoverTemplates`, `pickCoverTemplate`, `assignCoverTemplates`), apps/scraper/src/social/ps/covers.ts:986-993 (`COVERS` keys), apps/scraper/src/social/variety.ts:42-50 (`COVER_TEMPLATES`), apps/scraper/src/social/cover-signals.ts:12
+- where: apps/scraper/src/social/ps/covers.ts:1011-1075 (`CoverSignals`, `rankCoverTemplates`, `pickCoverTemplate`, `assignCoverTemplates`), apps/scraper/src/social/ps/covers.ts:986-993 (`COVERS` keys) (frozen, not edited), apps/scraper/src/social/variety.ts:42-50 (`COVER_TEMPLATES`), apps/scraper/src/social/cover-signals.ts:12
 - evidence: scripts/social-phase-a.ts:24 and scripts/social-select.ts:16 import `rankCoverTemplates` from ps/covers.ts, which pulls in ps/type-helpers → render-harness → slide-lint, placement, text-metrics → glyph-raster, register-fonts. So every direct-design selection loads the P×S renderer stack. `direct-design.md:4` names this exception. The six cover keys are typed twice, once as `COVERS` keys and once as `COVER_TEMPLATES`. knip lists the six `c0N` exports and `CoverTemplate` as unused.
-- target shape: Move the 65 selector lines into cover-signals.ts and type them against `COVER_TEMPLATES`. ps/covers.ts imports the list and keys `COVERS` by it.
-- size: ~10 lines removed, ~65 moved / 4 files
+- target shape: Move the 65 selector lines into cover-signals.ts and type them against `COVER_TEMPLATES`. The rest of ps/covers.ts is frozen with SOC-12: `COVERS` keeps its own keys, and the only edit there is removing the moved lines (plus an import, if the frozen code still needs one).
+- size: ~65 lines moved / 3 files
 - risk: low. Pure move. Pinned by `__tests__/covers.test.ts` and `cover-signals.test.ts`.
 - verdict: do.
 
 ### SOC-09 Canvas sizes are defined four times and `PLATFORM_DIMENSIONS` is wrong for Instagram
 - kind: repeated-config
-- where: apps/scraper/src/social/types.ts:294-297, apps/scraper/src/social/image-lint.ts:56-68, apps/scraper/scripts/social-render-html.ts:23, apps/scraper/src/social/legacy/render-plan.ts:186, apps/scraper/src/social/reel.ts:43-44
+- where: apps/scraper/src/social/types.ts:294-297, apps/scraper/src/social/image-lint.ts:56-68, apps/scraper/scripts/social-render-html.ts:23, apps/scraper/src/social/legacy/render-plan.ts:186 (frozen, not edited), apps/scraper/src/social/reel.ts:43-44
 - evidence: `PLATFORM_DIMENSIONS.instagram` is 1080×1350, the retired 4:5 carousel. image-lint.ts:58-63 says it kept its own `CANVAS` (instagram 1080×1920) because ~20 layout modules depend on the old value. render-html and render-plan inline the same 1440 and 1920 numbers.
-- target shape: After SOC-01 and SOC-02 nothing reads the 1350 value. Set `PLATFORM_DIMENSIONS.instagram` to 1080×1920 and import it in image-lint.ts, render-plan.ts, reel.ts and the render-html script.
-- size: ~12 lines removed / 5 files
-- risk: low once SOC-01 and SOC-02 land. Before them it would break the chassis tests.
-- verdict: do, after SOC-02.
+- target shape: It does not wait for SOC-01 and SOC-02. Only frozen code reads the 1350 value (the 17 chassis and image.ts), so `PLATFORM_DIMENSIONS` keeps it until P8 and needs no edit. image-lint.ts exports its `CANVAS`, and reel.ts and the render-html script import it.
+- size: ~8 lines removed / 3 files
+- risk: low. The frozen chassis and their tests are untouched.
+- verdict: do (P6).
 
 ### SOC-10 `caption.md` sections are parsed three times
 - kind: near-clone
 - where: apps/scraper/src/social/caption-lint.ts:109-130 (`sectionRe` and `section`), apps/scraper/src/social/variety-io.ts:34-40 (`section`), tag extraction at apps/scraper/src/social/caption-lint.ts:132-135, :220 and apps/scraper/src/social/variety-io.ts:78-80
-- evidence: Read all three. The same `^##[ \t]*<heading>[^\n]*\r?\n([\s\S]*?)(?=^##[ \t]|$(?![\s\S]))` regex. caption-lint escapes the heading, variety-io does not, so a heading with a regex metacharacter parses in one gate and not the other. The `#[^#\s]+` tag regex appears four times.
+- evidence: Read all three. The same `^##[ \t]*<heading>[^\n]*\r?\n([\s\S]*?)(?=^##[ \t]|$(?![\s\S]))` regex. caption-lint escapes the heading, variety-io does not, so a heading with a regex metacharacter parses in one gate and not the other (checked, not a defect: the three calls of `section()` pass fixed headings with no regex metacharacter). The `#[^#\s]+` tag regex appears four times.
 - target shape: One `captionSection(md, heading, {regex?})` and one `captionTags(text)` exported from caption-lint.ts. variety-io imports them.
 - size: ~15 lines removed / 2 files
 - risk: low. `tests/social/caption-lint.test.ts` and `__tests__/variety-io.test.ts` pin both readers.
@@ -97,7 +97,7 @@ Sequencing: SOC-01, SOC-02, SOC-03 first (pure deletion). SOC-09 is blocked on S
 ### SOC-11 Post folders are walked by three loaders with three tolerance rules
 - kind: parallel-implementation
 - where: apps/scraper/src/social/query.ts:654-699 (`loadRecentSelectedUrls`), apps/scraper/src/social/query.ts:711-738 (`loadPreviousThemeUrls`), apps/scraper/src/social/variety-io.ts:104-128 (`loadPostRecords`), apps/scraper/src/social/variety-io.ts:25-32 and apps/scraper/src/social/fb-history.ts:13-15 (`readJson`), apps/scraper/src/social/query.ts:660 and :718 (output root from `__dirname`), apps/scraper/scripts/social-image-lint.ts:100-111 (repeat refs resolved by hand next to `repostFrames`, repost.ts:186-188)
-- evidence: Read all. All three walk `output/social/{date}/{platform}/{theme}/post.json` over a date window, each with its own date math (SOC-07). The query loaders swallow bad JSON, variety-io returns null, fb-history throws. The output root is built in 11 places across src/social and scripts (rg `"output", "social"`), two of them relative to the cwd (scripts/social-phase-a.ts:251, scripts/social-select.ts:106).
+- evidence: Read all. All three walk `output/social/{date}/{platform}/{theme}/post.json` over a date window, each with its own date math (SOC-07). The query loaders swallow bad JSON, variety-io returns null, fb-history throws. The output root is built in 16 places across src/social and scripts (8 found by `rg -n '"output", "social"'`, the rest as `"./output/social"` and similar strings), and at least four are relative to the cwd (scripts/social-phase-a.ts:153, :251, scripts/social-select.ts:106, :126).
 - target shape: One `postDirs(root, platform, fromDate, toDate)` in post-dir.ts and one `SOCIAL_ROOT`. The two query loaders become filters over `loadPostRecords` output (a record gains `sourceUrls`). Pick one bad-JSON rule and name it.
 - size: ~50 lines removed / 4 files plus scripts
 - risk: medium. The -5 dedup depends on it. `query-window-dedup.test.ts` and `variety-io.test.ts` pin the windows.
@@ -107,10 +107,10 @@ Sequencing: SOC-01, SOC-02, SOC-03 first (pure deletion). SOC-09 is blocked on S
 - kind: other
 - where: apps/scraper/src/social/ps/contract.ts, ps/slide-data.ts, ps/type-helpers.ts, ps/covers.ts (1,495 lines), apps/scraper/src/social/render-harness.ts, render-kit.ts, slide-lint.ts, placement.ts, text-metrics.ts, glyph-raster.ts, contrast.ts, layouts/types.ts, layouts/palettes.ts, layouts/auto-color.ts, layouts/register-fonts.ts (2,534 lines), apps/scraper/src/social/legacy/** (3,572 lines)
 - evidence: Import graph: these are reached only from `legacy/` and its three scripts, except `rankCoverTemplates` (SOC-08). `docs/deployment-and-ops.md` §3 says the measurement gate is "the `-fixed` SVG path only". `docs/project-history.md:474` says the P×S code "moved to `src/social/legacy/`", but these files stayed. The newest `_slides.json` on this machine is 2026-09-30 and every post since 2026-10-01 has a direct-design `selection.json` (measured with `ls output/social/*/*/*/{_slides,selection}.json`). The latest commit touching legacy/ or ps/ is 35350925 (2026-10-27, a test). The 29 `p0N`/`s0N` knip "unused exports" are reached through `TREATMENTS` and `STYLES`.
-- target shape: Owner decision. Either retire the `-fixed` skills and delete this stack with its ~3,500 test lines, or move it under `legacy/` so the top level reads as the live pipeline. A move touches 18 path references in `.agents/skills/sg-today/legacy/**` and `direct-design.md:4`.
-- size: delete ~7,550 lines + ~3,500 test lines / ~40 files, or move 15 files
-- risk: low for a move. Retirement removes a fallback the owner chose to keep on 2026-09-30.
-- verdict: maybe. Ask the owner whether `-fixed` is still a fallback. Do not decide in the refactor.
+- target shape: Owner decision in P8. Either retire the `-fixed` skills and delete this stack with its ~3,500 test lines, or keep it with a header comment that says why. It is not moved while frozen.
+- size: delete ~7,550 lines + ~3,500 test lines / ~40 files
+- risk: retirement removes a fallback the owner chose to keep on 2026-09-30.
+- verdict: P8 decides. `-fixed` is the documented fallback path.
 
 ### SOC-13 Two exported `liveMusicPool` functions do different jobs
 - kind: other
@@ -125,15 +125,15 @@ Sequencing: SOC-01, SOC-02, SOC-03 first (pure deletion). SOC-09 is blocked on S
 - kind: exact-clone
 - where: apps/scraper/src/social/query.ts:255, apps/scraper/src/social/types.ts:13, apps/scraper/src/social/post-dir.ts:9, apps/scraper/src/social/query.ts:656 and :713
 - evidence: `ValueBias` is declared identically in both files. knip lists query.ts's copy unused. post-dir.ts and the two query loaders inline `"rednote" | "instagram"` next to `Platform` in types.ts.
-- target shape: Delete query.ts:255 and import `Platform` in the three places.
-- size: ~3 lines removed / 2 files
+- target shape: Import `Platform` in the three places. The unused `ValueBias` copy at query.ts:255 stays in place: it is frozen, and P8 decides.
+- size: ~3 lines changed / 2 files
 - risk: low.
 - verdict: do.
 
 ### SOC-15 The "is there a link" regex is copied between two gates
 - kind: exact-clone
 - where: apps/scraper/src/social/html-gates.ts:92, apps/scraper/src/social/fb-lint.ts:25
-- evidence: `/https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i` in both. html-gates uses it for "no URL on a RedNote slide", fb-lint for groups that ban links. RedNote captions carry the same rule (owner, 2026-10-22) and `lintCaption` does not check it.
+- evidence: `/https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i` in both. html-gates uses it for "no URL on a RedNote slide", fb-lint for groups that ban links. RedNote captions carry the same rule (owner, 2026-10-22) and `lintCaption` does not check it (#132, reproduced).
 - target shape: Export one `LINKISH` and import it in both. Whether `lintCaption` should also fail a RedNote caption with a link is a separate question for the owner.
 - size: ~1 line removed / 2 files
 - risk: low.

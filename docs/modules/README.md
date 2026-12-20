@@ -52,16 +52,27 @@ scripts/refactor/baseline.sh
 | Exact clones, test code | 130 clones, 2,166 lines, 2.7% | Same thresholds, over the six test directories |
 | Unused files | 36 | knip 5.88.1 with default config. Includes entry-point scripts that a skill runs by path. The run also lists the six files under `scripts/refactor/`, which are not counted here |
 | Unused exports and types | 115 exports, 148 types | knip, same run |
-| Scraper source files that only tests import | 36 files, 7,116 lines | `scripts/refactor/unreachable.mjs`. A lower bound: a dead script still counts as an entry point |
+| Scraper source files that only tests import | 36 files, 7,080 lines | `scripts/refactor/unreachable.mjs`. A lower bound: a dead script still counts as an entry point |
 | Files over 500 lines | 43 of 447 | `scripts/refactor/structure.mjs`, production `.ts` and `.tsx` files |
 | Functions over 80 lines | 186 of 2,158 | Same script. Named functions only. A nested function also counts inside its parent |
 | Functions with more than 25 branches | 82 | Same script. A branch is an `if`, loop, `case`, `catch`, `?:`, `&&`, `||`, or `??` |
 | Functions with more than 5 parameters | 28 | Same script |
 | Components with 8 or more hooks | 18 | Same script. Counts calls to `use*` inside one component |
-| Tests | 428 files, 6,169 tests, 99,387 lines | `scripts/refactor/test-inventory.mjs`, a static count of `it(` and `test(` declarations. A test that a loop generates counts once |
+| Tests | 428 files, 6,169 tests, 98,959 lines | `scripts/refactor/test-inventory.mjs`, a static count of `it(` and `test(` declarations. A test that a loop generates counts once |
 | Module mocks in tests | 491 `vi.mock` calls | Same script |
 
 Read the clone percentage with its limits in mind. jscpd finds text that was copied. It cannot find one job that was written several times in different words, and that kind is most of what the findings list. The clone lines also sit in few places: `apps/scraper/scripts` holds 2,525 of the 4,135 lines and `apps/web/app` holds 1,173.
+
+## How the work is organised
+
+Issue #69 is the overview. The work is split into 35 work units, one ticket and one branch target each, in eight phases: tests, layout, shared primitives, scraper, web, social and scripts, risky parser merges, dead code. Every one of the 212 findings has exactly one destination, and its detail is in the ticket of its work unit. The files under `docs/refactor/findings/` are the English originals.
+
+| Rule | Where |
+| --- | --- |
+| Dead code is frozen until the last phase | [frozen-dead-code.md](../refactor/frozen-dead-code.md) |
+| Tests assert behavior before a module is reshaped, and the E2E suite is completed | [refactor-test-plan.md](../test-plans/refactor-test-plan.md), [e2e-completion-plan.md](../test-plans/e2e-completion-plan.md) |
+| A defect is fixed on its own branch, never inside a refactor PR | Issue #69, section 缺陷 |
+| Each PR is green on its own and changes no behavior | Issue #69, section 原则与门槛 |
 
 ## What the analysis found
 
@@ -81,7 +92,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Logic in the wrong layer | Parsing inside source files, decisions inside `main()` of scripts, session models inside admin page files | SSRC-03 to SSRC-10, SSOC-06, SSOC-09, SWL-04 to SWL-07 |
 | A flat directory that hides which files belong together | `apps/scraper/src/lib/` (74 files), `apps/web/lib/` (47 files) | SRUN-10, SWL-13, SWL-17 |
 
-**Code that nothing runs.** This is the largest group by line count. The estimates in the findings sum to about 15,500 source lines that can go now, and about 12,800 more that need an owner decision first. The main blocks are five superseded price-audit scripts (OPS-01), five retry agents that one newer script replaced (OPS-02), the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
+**Code that nothing runs.** This is the largest group by line count. The estimates in the findings sum to about 28,800 source lines and about 5,400 test lines. None of it is removed during the refactor: some may be kept on purpose, so it is frozen and decided item by item in the last phase. The list and the rules are in [frozen-dead-code.md](../refactor/frozen-dead-code.md). The main blocks are five superseded price-audit scripts (OPS-01), five retry agents that one newer script replaced (OPS-02), the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
 
 **One job written several times.** The repeats that cross module lines are these:
 
@@ -96,7 +107,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Select events for a social post | `social-phase-a.ts` and `social-select.ts` | SOC-04, OPS-04 |
 | Render a learned-rule admin list | Three pages | WEB-03 |
 
-**Defects.** Both passes turned up bugs that are not refactoring work. The issue lists them as a separate track. The clearest one: `parseMultiSessionNotes` in `lib/schedule-parser.ts` computes "today" from the UTC date, so between 00:00 and 08:00 SGT it returns a session from yesterday. The daily scrape runs at 03:00 SGT.
+**Defects.** Both passes turned up bugs that are not refactoring work. Each one was verified by reproducing it with a failing test where the code can run offline, then filed as its own GitHub issue. Issue #69 lists them by severity. The clearest one: `parseMultiSessionNotes` in `lib/schedule-parser.ts` computes "today" from the UTC date, so between 00:00 and 08:00 SGT it returns a session from yesterday. The daily scrape runs at 03:00 SGT.
 
 **Docs that the code contradicts.** These statements in `CLAUDE.md` and `docs/` do not match the code:
 

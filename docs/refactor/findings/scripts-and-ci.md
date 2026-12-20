@@ -4,7 +4,7 @@ Slice: `apps/scraper/scripts/**`, `apps/scraper/audit-sistic-verify.ts`, root `s
 
 Measured inputs. jscpd (`tmp/refactor-baseline/dup-src/jscpd-report.json`, written by `scripts/refactor/baseline.sh`, filtered to this slice) reports 85 clones and 1,964 lines. knip lists 15 files under `apps/scraper/scripts/` plus `audit-sistic-verify.ts` as unimported. jscpd and knip both skip the gitignored `agent-*.ts` pattern, so the six tracked agents were measured with a line-window clone finder (a throwaway script, 8 normalised lines). `scripts/refactor/baseline.sh` has since been fixed to scan them with jscpd. That tool reproduces jscpd's 426-line carousel clone (it reports 425). A throwaway tsconfig type-checked `apps/scraper/scripts/**` once. It found 17 errors, all in three files: `generate-ig-final.ts` (8), `generate-rednote-carousel.ts` (8), and `audit-prices-html-b.ts` (1).
 
-Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines in `apps/scraper/scripts/` plus `audit-sistic-verify.ts` and leaves 16 jscpd clone lines.
+If P8 deletes OPS-01, OPS-02, OPS-03, and OPS-05, that removes 11,415 of the 19,360 lines in `apps/scraper/scripts/` plus `audit-sistic-verify.ts` and leaves 16 jscpd clone lines.
 
 ### OPS-01 Delete the five per-slice price audits that `audit-prices.ts` replaced
 - kind: exact-clone
@@ -13,7 +13,7 @@ Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines i
 - target shape: Delete the five files. `audit-prices.ts` stays as the one price verifier. The 2026-04-29 reports under `docs/audits/` stay as history.
 - size: 3,299 lines removed / 5 files
 - risk: low. No test imports them (`tests/scripts/audit-prices-*.test.ts` import `audit-prices.ts` only). They are audit tooling, not scraper rules, so the four-step audit does not apply.
-- verdict: do. These files are the biggest block of exact clones in the module, and nothing runs them.
+- verdict: P8 decides. Nothing runs these files, and they are the biggest block of exact clones in the module.
 
 ### OPS-02 Delete the five Phase 4 retry agents that `agent-retry-comprehensive.ts` subsumes
 - kind: dead-code
@@ -22,7 +22,7 @@ Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines i
 - target shape: Delete the five files and their five `.gitignore` negations. Cut the skill's "Specialized agents kept as fallbacks" paragraph and the legacy multi-round section's file pointers. Tell the skill to read the old strategies with `git show <deletion-commit>^:<path>`.
 - size: 4,709 lines removed, about 60 skill lines edited / 7 files
 - risk: low. Nothing imports them. The skill's "copy the logic into comprehensive" instruction keeps working from git history. The edit to the skill text is the only part that needs care.
-- verdict: do. A reference copy of code that git already keeps is dead weight, and the skill text about it is already wrong.
+- verdict: P8 decides. The event-audit skill says it keeps them as reference implementations, so the owner decides.
 
 ### OPS-03 Delete the two April launch-carousel generators
 - kind: dead-code
@@ -31,7 +31,7 @@ Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines i
 - target shape: Delete both files and both `package.json` entries. Keep the committed JPGs. A future launch carousel goes through `social:render-html`. Folding the two into one script with a `--lang` flag is the wrong fix because nothing needs to regenerate these images.
 - size: 1,968 lines removed / 3 files
 - risk: low. No test or import touches them.
-- verdict: do.
+- verdict: P8 decides. No skill, doc, or workflow names the two scripts.
 
 ### OPS-04 `social-select.ts` repeats the per-post selection in `social-phase-a.ts`
 - kind: parallel-implementation
@@ -40,7 +40,7 @@ Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines i
 - target shape: Move the nine steps into one function in `src/social/` next to the other `*-io.ts` files, for example `selectPost({ theme, platform, publishDate, max, audience, log })`. It returns `{ candidates, picked, events, dateRange, variety }` and writes the `/tmp` file through one `phaseAListPath(platform, theme)` helper. Both CLIs keep their own argument parsing, reporting, and placeholder rules.
 - size: about 110 lines removed / 4 files (two scripts, one new `src/social` file, one test)
 - risk: medium. This is the live weekly path. The serial-job invariant (each placeholder lands before the next `queryEvents`) must survive, and `src/social/__tests__/phase-a.test.ts` pins only the pure helpers. Add a test that both CLIs build the same `/tmp` payload for one fixture.
-- verdict: do. The duplication has already shipped one wrong selection.
+- verdict: do. The duplication has already shipped one wrong selection. This is the same work as SOC-04, and SOC-04 is the reference (target file `src/social/phase-a.ts`). This finding adds only: the `phaseAListPath(platform, theme)` helper for the three hand-written `/tmp` paths, and the test that both CLIs write the same `/tmp` payload for one fixture.
 
 ### OPS-05 Delete four dead one-off audit and launch scripts
 - kind: dead-code
@@ -49,27 +49,27 @@ Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines i
 - target shape: Delete all four files.
 - size: 1,439 lines removed / 4 files
 - risk: low. No imports and no tests.
-- verdict: do.
+- verdict: P8 decides. Nothing imports or runs the four files.
 
 ### OPS-06 `scripts/` is never type-checked, and type checking is spelled three ways
 - kind: repeated-config
 - where: apps/scraper/tsconfig.json:10-12, .github/workflows/ci.yml:90-93, turbo.json:3-8, workers/ig-publisher/package.json (`typecheck`), workers/image-proxy/package.json (`typecheck`), workers/scraper-trigger/package.json (`typecheck`), packages/types/package.json (`lint`), packages/rule-safety/package.json (`lint`), .agents/skills/sg-today/sg-today-precommit-checks/SKILL.md:14, .agents/skills/sg-today/sg-today-precommit-checks/SKILL.md:52
-- evidence: `apps/scraper/tsconfig.json` sets `"include": ["src"]` and `"rootDir": "src"`, so `tsc --noEmit` skips 18,896 lines under `apps/scraper/scripts/`. That includes `social-fb-publish.ts`, which publishes unattended from launchd. The scratch type check of `scripts/**` found 17 errors, all in files that OPS-01 and OPS-03 delete. After those deletions the folder checks clean (measured). Type checking has three spellings. `ci.yml` and the precommit skill hand-list `pnpm --filter @sg-today/web exec tsc --noEmit` and the same for scraper. The three workers name it `typecheck`, which no CI step or turbo task runs. `packages/types` and `packages/rule-safety` name it `lint`. A one-time run measured `tsc --noEmit` exit 0 in all three workers and both packages.
+- evidence: `apps/scraper/tsconfig.json` sets `"include": ["src"]` and `"rootDir": "src"`, so `tsc --noEmit` skips 18,699 lines under `apps/scraper/scripts/`. That includes `social-fb-publish.ts`, which publishes unattended from launchd. The scratch type check of `scripts/**` found 17 errors, all in the frozen OPS-01 and OPS-03 files. With those three files excluded the folder checks clean (measured). Type checking has three spellings. `ci.yml` and the precommit skill hand-list `pnpm --filter @sg-today/web exec tsc --noEmit` and the same for scraper. The three workers name it `typecheck`, which no CI step or turbo task runs. `packages/types` and `packages/rule-safety` name it `lint`. A one-time run measured `tsc --noEmit` exit 0 in all three workers and both packages.
 - target shape: Add `"typecheck": {}` to `turbo.json` and a `typecheck` script to every package (`tsc --noEmit`). The scraper's script also covers `scripts/` through a `tsconfig.scripts.json` or a widened `include`. `ci.yml` and the precommit skill call `pnpm typecheck`. The `lint` alias in the two packages goes back to oxlint or goes away.
 - size: about 10 lines changed / 9 files
-- risk: low after OPS-01 and OPS-03 land. Land those two first or this turns CI red. `apps/scraper/tests/ci-build-gate.test.ts` does not pin the type-check step text.
+- risk: low. The frozen scripts stay until P8, so the scripts check ships with an exclude list for the frozen files and drops the list after the P8 decisions. That list is the one mechanical edit the frozen files need. `apps/scraper/tests/ci-build-gate.test.ts` does not pin the type-check step text.
 - verdict: do.
 
 ### OPS-07 The Supabase paging loop is written again in five scripts
 - kind: parallel-implementation
-- where: apps/scraper/scripts/backfill-category.ts:51-68, apps/scraper/scripts/seed-tech-keywords.ts:52-70, apps/scraper/scripts/social-fb-pool.ts:48-60, apps/scraper/scripts/dump-audit-sidecars.ts:13-24, apps/scraper/scripts/dump-audit-sidecars.ts:42-60
+- where: apps/scraper/scripts/backfill-category.ts:51-68, apps/scraper/scripts/seed-tech-keywords.ts:52-70 (frozen, not edited), apps/scraper/scripts/social-fb-pool.ts:48-60, apps/scraper/scripts/dump-audit-sidecars.ts:13-24, apps/scraper/scripts/dump-audit-sidecars.ts:42-60
 - evidence: `packages/supabase-client/src/events.ts:140` has `fetchAllPages(fetchPage, pageSize, maxPages)`, which advances by rows collected and stops on the exact `count`. `src/lib/category-keyword-cache.ts:31-39` explains why. A clamped full page looks like a short last page, and the old loop "silently dropped 445 of 1,445 active rules". `social-fb-pool.ts:48` and both loops in `dump-audit-sidecars.ts` use the pattern that comment warns against: a `from += 1000` stride and a stop when a page returns fewer than 1000 rows. `backfill-category.ts:51-68` and `seed-tech-keywords.ts:52-70` are a near-clone of each other. They differ only in one column and the `PAST` flag. The scraper copies the loop four more times in `src/lib/` (`ended-rows.ts:98`, `on-sale-state.ts:97`, `category-keyword-cache.ts:54`, `abandoned-rows.ts:131`). `fetchAllPages` is not exported from `packages/supabase-client/src/index.ts`, and `@sg-today/scraper` does not depend on that package.
-- target shape: Export `fetchAllPages` from one package that the scraper can import, and call it from the five script loops. The `src/lib` copies belong to the scraper-lib slice and should move in the same change. If OPS-10 deletes `seed-tech-keywords.ts`, one script copy goes with it.
-- size: about 50 lines removed in scripts, about 60 more in `src/lib` / 6 to 10 files
+- target shape: Export `fetchAllPages` from one package that the scraper can import, and call it from the four live script loops. The `src/lib` copies belong to the scraper-lib slice and should move in the same change. `seed-tech-keywords.ts` is frozen under OPS-10 and keeps its own loop until P8.
+- size: about 35 lines removed in scripts, about 60 more in `src/lib` / 5 to 9 files
 - risk: low for the scripts. The `src/lib` copies feed the digest's abandoned-row and on-sale checks, so they need their existing tests (`tests/lib/abandoned-rows.test.ts`, `ended-rows.test.ts`, `category-keyword-cache-pagination.test.ts`) to stay green.
-- verdict: maybe. It fixes a latent truncation in `social-fb-pool.ts` and `dump-audit-sidecars.ts` (both run against a 1000-row clamp today, so the stride is still correct). It needs a cross-package decision about where the helper lives.
+- verdict: maybe. It fixes a latent truncation in `social-fb-pool.ts` and `dump-audit-sidecars.ts` (both run against a 1000-row clamp today, so the stride is still correct). It needs a cross-package decision about where the helper lives. PWD-01 is the reference for the shared helper and the `src/lib` copies. This finding adds only: the loops in `backfill-category.ts`, `social-fb-pool.ts`, and `dump-audit-sidecars.ts`.
 
-### OPS-08 `PRICE_NOISE_PHRASES_RE` is duplicated between the verifier and the STB scraper, and has drifted
+### OPS-08 The verifier's `PRICE_NOISE_PHRASES_RE` and the STB scraper's `NOISE_PHRASES_RE` are one regex written twice, and have drifted
 - kind: parallel-implementation
 - where: apps/scraper/scripts/audit-prices.ts:65-66, apps/scraper/src/sources/stb.ts:636-637
 - evidence: `stb.ts:619-627` says its body-price fallback "Mirrors the audit's `audit-prices.ts:extractGenericFromHtml` patterns" and skips noise "the same way `audit-prices.ts:PRICE_NOISE_PHRASES_RE` does". The two regexes differ. The verifier has `prize\s+pool|prize\s+purse` and an unanchored `US\$`. The scraper lacks both prize phrases and anchors `\bUS\$`. `audit-prices.ts:55-59` says the free-admission and fee-context vocabulary "MUST" come from `_price-base.ts` so that the scraper and verifier stay in step, but the noise phrases never moved there.
@@ -85,7 +85,7 @@ Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines i
 - target shape: Run `select count(*) from events where review_status in ('extraction_fallback','occurrence_picked','audit_flagged')` against prod. If it returns 0, delete both files.
 - size: 428 lines removed / 2 files
 - risk: low after the count. Without the count, a stale row would keep its flag with no tool left to drain it.
-- verdict: maybe. It is blocked on one read-only query that this run could not make.
+- verdict: P8 decides. It needs one read-only production query first, which this run could not make.
 
 ### OPS-10 Retire `smoke-glm.ts` and `seed-tech-keywords.ts`, which keep dead `src` code alive
 - kind: dead-code
@@ -94,7 +94,7 @@ Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines i
 - target shape: Delete `seed-tech-keywords.ts`, its `package.json` line, and the `src/lib` builder and its test. Delete `smoke-glm.ts` and the two GLM constants only if the owner no longer plans to re-test GLM.
 - size: about 340 lines in scripts plus the `src/lib` file and test / 4 to 6 files
 - risk: low. Neither runs in any pipeline.
-- verdict: maybe. Both headers record a deliberate choice to keep them, and the owner should confirm.
+- verdict: P8 decides. Both file headers record a deliberate choice to keep them.
 
 ### OPS-11 Two `apps/scraper` package scripts point the local-audit tools at production with no caller
 - kind: repeated-config
@@ -108,11 +108,11 @@ Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines i
 ### OPS-12 `.gitignore` carries duplicate and stale entries
 - kind: repeated-config
 - where: .gitignore:2, .gitignore:12, .gitignore:13, .gitignore:108, .gitignore:55-59, .gitignore:28-44
-- evidence: `.next/` appears at lines 2 and 12. `.wrangler/` appears at lines 13 and 108. Lines 56-59 ignore four `generate-ig-*-samples*.ts` files that do not exist on disk (`ls` finds none), and line 74 (`apps/scraper/scripts/_*`) covers that kind of scratch file today. Lines 28-44 guard against "legacy code still writing to apps/scraper/". `audit-sistic-verify.ts` is the last such writer, and OPS-05 deletes it.
-- target shape: Drop the second `.next/` and `.wrangler/`, and drop lines 55-59. Drop lines 28-44 after OPS-05 lands.
-- size: about 24 lines removed / 1 file
+- evidence: `.next/` appears at lines 2 and 12. `.wrangler/` appears at lines 13 and 108. Lines 56-59 ignore four `generate-ig-*-samples*.ts` files that do not exist on disk (`ls` finds none), and line 74 (`apps/scraper/scripts/_*`) covers that kind of scratch file today. Lines 28-44 guard against "legacy code still writing to apps/scraper/". `audit-sistic-verify.ts` is the last such writer, and it is frozen under OPS-05.
+- target shape: Drop the second `.next/` and `.wrangler/`, and drop lines 55-59. Lines 28-44 guard against `audit-sistic-verify.ts`, which is frozen under OPS-05, so they stay until P8 decides OPS-05.
+- size: about 7 lines removed now, 17 more after the P8 decision on OPS-05 / 1 file
 - risk: low. Run `git status --ignored` before and after the change to confirm that no tracked or wanted file changes state.
-- verdict: do, after OPS-05.
+- verdict: do. Lines 28-44 wait for the P8 decision on OPS-05.
 
 ### OPS-13 The setup steps repeat across the three workflows
 - kind: repeated-config
@@ -134,7 +134,7 @@ Deleting OPS-01, OPS-02, OPS-03, and OPS-05 removes 11,415 of the 19,557 lines i
 - `generate-audit-report.ts` writes the report format and `diff-audit-reports.ts` parses it. The skill tells you to change both together. They are coupled, not duplicated.
 - The secrets `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` repeat on two `ci.yml` steps (lines 111-112, 119-120). Step scope keeps them away from `pnpm install` scripts.
 - knip flags the `audit-prices.ts` exports as unused. They are imported by the per-audit `agent-N.ts` scripts, which are gitignored, and by `tests/scripts/audit-prices-*.test.ts`.
-- After OPS-02 and OPS-05, only `agent-retry-comprehensive.ts` and `social-fb-publish.ts` call the CDP proxy. Their call shapes differ (one-shot probe against a long-lived posting session), so a shared client would not pay for itself.
+- Apart from the frozen OPS-02 and OPS-05 scripts, only `agent-retry-comprehensive.ts` and `social-fb-publish.ts` call the CDP proxy. Their call shapes differ (one-shot probe against a long-lived posting session), so a shared client would not pay for itself.
 
 ## Could not check
 

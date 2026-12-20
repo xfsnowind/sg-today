@@ -1,19 +1,19 @@
 # Structural findings: social post generator and live scripts
 
-Slice: the 30 live files under `apps/scraper/src/social/` (per `docs/modules/scraper-social.md`) plus the live ranker in `ps/covers.ts`, and the 35 live or on-demand `.ts` scripts under `apps/scraper/scripts/` (per `docs/modules/scripts-and-ci.md`, including `retire-non-sg-eventbrite.ts` and `backfill-category.ts`). Counted from `files.tsv` and `functions.tsv` with one `grep -P` over the slice's paths: 65 files, 14,844 lines, 361 functions. 10 files are over 500 lines. 18 functions are over 80 lines, 16 have more than 25 branches, 5 take more than 5 parameters.
+Slice: the 30 live files under `apps/scraper/src/social/` (per `docs/modules/scraper-social.md`) plus the live ranker in `ps/covers.ts`, and the 35 live or on-demand `.ts` scripts under `apps/scraper/scripts/` (per `docs/modules/scripts-and-ci.md`, including `retire-non-sg-eventbrite.ts` and `backfill-category.ts`). Counted from `files.tsv` and `functions.tsv` with one `grep -P` over the slice's paths: 65 files, 14,779 lines, 361 functions. 10 files are over 500 lines. 18 functions are over 80 lines, 16 have more than 25 branches, 5 take more than 5 parameters.
 
 The three problems that matter most:
 
-1. Decisions sit inside script bodies that no test reaches. The Facebook publisher's arm and due logic (`social-fb-publish.ts`, 611 lines, no test, run by launchd every 10 minutes) is a state machine kept in two JSON files and five `if` chains. The Phase 4 retry ladder (`agent-retry-comprehensive.ts`, 1,010 lines) and the price verifier's `classify` have no test either.
-2. Contracts between files travel as strings. The Phase 4 retry reasons are written as `occ:` and read as `oc:`, so Phase 4 never re-classifies an occurrence (SSOC-01). FB lint findings are parsed by prefix. The post-folder file names are spelled in nine places.
+1. Decisions sit inside script bodies that no test reaches. The Facebook publisher's arm and due logic (`social-fb-publish.ts`, 610 lines, no test, run by launchd every 10 minutes) is a state machine kept in two JSON files and five `if` chains. The Phase 4 retry ladder (`agent-retry-comprehensive.ts`, 1,009 lines) and the price verifier's `classify` have no test either.
+2. Contracts between files travel as strings. The Phase 4 retry reasons are written as `occ:` and read as `oc:`, so Phase 4 never re-classifies an occurrence (SSOC-01, defect #87). FB lint findings are parsed by prefix. The post-folder file names are spelled in nine places.
 3. Per-source and per-theme rules are branch chains inside one function. `readAvailability` has 66 branches and grows one per weekly batch. The `live-music` theme alone is special-cased at 9 sites in 3 files.
 
-Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the publisher. SSOC-03 before SOC-05. SSOC-04 before SOC-07 and SOC-11 so those land on smaller files. SSOC-07 after SSOC-04.
+Sequencing: SSOC-01 is filed as defect #87 and is fixed with TDD on a `fix/87` branch. SSOC-05 then SSOC-02 for the publisher. SSOC-03 before SOC-05. SOC-07 is in P3 in the issue body, so it lands first inside `query.ts` and SSOC-04 moves the result. SSOC-04 before SOC-11 so SOC-11 lands on a smaller file. SSOC-07 after SSOC-04.
 
 ### SSOC-01 Phase 4 never re-classifies an occurrence: the retry reason is written `occ:` and read `oc:`
 - kind: implicit-contract
 - where: apps/scraper/scripts/list-retry-candidates.ts:31-37, apps/scraper/scripts/agent-retry-comprehensive.ts:131-180, :837-844, :923-928, apps/scraper/scripts/merge-retry.ts:4-13, apps/scraper/scripts/generate-audit-report.ts:30-35, :79-88, :159-160, :180-181, apps/scraper/scripts/triage-unverified.ts:14-29
-- now: The audit row crosses five scripts as JSON with no shared type. list-retry-candidates builds `retry_reasons` as free strings `dt:<issue>`, `occ:<issue>` and `px:price_unverifiable`. agent-retry-comprehensive tests for `oc:occurrence_empty`, `oc:permanently_unverifiable` and `startsWith("oc:")`. No candidate ever carries `oc:`, so the occurrence branches of `classify` and of the skip path never run, and merge-retry never changes an `occurrence_issue` (read from the code, not measured on a run). A second drift waits behind it. comprehensive writes `occurrence_issue: "permanently_unverifiable"`, but `OccBucket` has no such key and the report counts with `if (oc in bucket)`, so once the prefix is fixed those rows would silently vanish from the occurrence table. merge-retry and list-retry-candidates type the rows `Array<any>`, generate-audit-report uses `type Row = any` and 9 `as any`, comprehensive and triage each declare their own copy. comprehensive's header says its types "match merge-retry.ts contract", and merge-retry has none. Its safety rule ("NEVER flip to wrong_*") holds only because `classify` happens to be written that way: `retry_outcome` fields are `string`.
+- now: The audit row crosses five scripts as JSON with no shared type. list-retry-candidates builds `retry_reasons` as free strings `dt:<issue>`, `occ:<issue>` and `px:price_unverifiable`. agent-retry-comprehensive tests for `oc:occurrence_empty`, `oc:permanently_unverifiable` and `startsWith("oc:")`. No candidate ever carries `oc:`, so the occurrence branches of `classify` and of the skip path never run, and merge-retry never changes an `occurrence_issue` (#87, reproduced). A second drift waits behind it. comprehensive writes `occurrence_issue: "permanently_unverifiable"`, but `OccBucket` has no such key and the report counts with `if (oc in bucket)`, so once the prefix is fixed those rows would silently vanish from the occurrence table. merge-retry and list-retry-candidates type the rows `Array<any>`, generate-audit-report uses `type Row = any` and 9 `as any`, comprehensive and triage each declare their own copy. comprehensive's header says its types "match merge-retry.ts contract", and merge-retry has none. Its safety rule ("NEVER flip to wrong_*") holds only because `classify` happens to be written that way: `retry_outcome` fields are `string`.
 - target shape: One `apps/scraper/scripts/audit-types.ts` next to `audit-paths.ts`.
   ```ts
   export type DatetimeIssue = "correct" | "wrong_date" | "wrong_time" | "unverifiable" | "fetch_failed" | "permanently_unverifiable" | "no_source_url"
@@ -36,7 +36,7 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
 - depends on: none. OPS-06 makes step 1 a CI gate.
 - size: ~60 lines added, ~10 changed / 6 files
 - risk: low. Audit tooling, no scraper rule. The fix changes the next audit report's occurrence counts on purpose, so the report that follows it should say so.
-- verdict: do. It is a live defect and the type is what would have caught it.
+- verdict: this is a defect, filed as #87. Fix it with TDD on a `fix/87` branch. The `audit-types.ts` type lands with #87's fix, and SSOC-08 and SSOC-12 depend on it.
 
 ### SSOC-02 The Facebook publish flow is a state machine kept in two files and five if-chains
 - kind: mixed-responsibility
@@ -64,7 +64,7 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
     v
   --disarm deletes the whole _schedule.json. _published.json stays.
   ```
-  Terminal states survive a re-arm because `stateOf` reads the result first (fb-schedule.ts:271-272). A failed post stays failed after `--arm` until someone deletes its `_published.json` entry by hand. Four states are hidden. (a) `stateOf` returns `"missed"` both for a recorded miss and for an expired post with no record, and `due()` tells them apart by re-reading `done[a.file]` (:524). (b) A disarmed week and a week posted by hand look the same on disk, and `lastPostAt` reads `armed.length === 0` as hand-posted, so after `--disarm` every unposted post counts as up at its `- Post on:` slot for the next repost gap (fb-schedule.ts:194). (c) `--dry-run` returns a `Result` with `status: "published"` and an `error` saying nothing was posted (:357). (d) Posts reach `publish()` through `w.post.group!`, `body!` and `image!` (:251-253, :442, :466, :553, :567), which hold only because `gate()` ran at arm time. A group moved to `DROPPED_FB_GROUPS` after arming makes `group` undefined at `--due`, and the run crashes into the hourly crash alert instead of skipping that one post (inferred from the code). None of `arm`, `due` or `status` has a test.
+  Terminal states survive a re-arm because `stateOf` reads the result first (fb-schedule.ts:271-272). A failed post stays failed after `--arm` until someone deletes its `_published.json` entry by hand. Four states are hidden. (a) `stateOf` returns `"missed"` both for a recorded miss and for an expired post with no record, and `due()` tells them apart by re-reading `done[a.file]` (:524). (b) A disarmed week and a week posted by hand look the same on disk, and `lastPostAt` reads `armed.length === 0` as hand-posted, so after `--disarm` every unposted post counts as up at its `- Post on:` slot for the next repost gap (fb-schedule.ts:194, defect #108). (c) `--dry-run` returns a `Result` with `status: "published"` and an `error` saying nothing was posted (:357. Verified in B34a, not a defect: the result is only printed and used for the exit code, never written to disk). (d) Posts reach `publish()` through `w.post.group!`, `body!` and `image!` (:251-253, :442, :466, :553, :567), which hold only because `gate()` ran at arm time. A group moved to `DROPPED_FB_GROUPS` after arming makes `group` undefined at `--due`, and the run crashes into the hourly crash alert instead of skipping that one post (#109, confirmed by reading the code). None of `arm`, `due` or `status` has a test.
 - target shape: The typed model goes in fb-schedule.ts, the planners in a new `apps/scraper/src/social/fb-publish.ts`.
   ```ts
   // fb-schedule.ts: the _published.json values
@@ -100,7 +100,7 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
   export function planArm(posts: ReadyPost[], week: string, history: PastWeek[], shaOf: (file: string) => string): ArmPlan
   ```
   `ReadyPost` and `FbFinding` come from SSOC-05. `--dry-run` returns `{ chars: number, images: number, screenshot: string } | { error: string }`, not an `Outcome`. The "Post was clicked, it MAY be up" note stays inside `error`, because nothing branches on it (`lastPostAt` counts every failure as possibly up). The script keeps argv dispatch, the lock, `ready()`, the CDP driver `publish()`, `notify` and the alert ledger, file reads and writes, and printing. It executes `DueStep`s in order and does the `ready()` check and the NotSent hold itself.
-- steps: 1) Split `"missed"` into `expired` and `settled` in `stateOf` and update the two callers. 2) Extract `planArm` from `arm()` and collect every error instead of exiting on the first. 3) Extract `planDue` from `due()`. 4) Narrow `Result` to `Outcome` through one `readOutcomes(path)` boundary parse, give `PastWeek` its explicit `schedule`, and give `--dry-run` its own return type.
+- steps: 1) Split `"missed"` into `expired` and `settled` in `stateOf` and update the two callers. 2) Extract `planArm` from `arm()` and collect every error instead of exiting on the first. 3) Extract `planDue` from `due()`. 4) Narrow `Result` to `Outcome` through one `readOutcomes(path)` boundary parse, give `PastWeek` its explicit `schedule`, and give `--dry-run` its own return type. The explicit `schedule` stops a `--disarm` week reading as a hand-posted week. This is the fix for #108. It lands first on its own `fix/108` branch. This finding does not change behavior.
 - pinned by: src/social/__tests__/fb-schedule.test.ts (`stateOf`, `tooSoon`, `holdAlertDue`, "repost gap at arm time", `lastPostedDate`), fb-history.test.ts, fb-page-state.test.ts. Nothing pins the run order. Add `src/social/__tests__/fb-publish.test.ts` first, against step 3's planner: a miss is recorded before the first send, an edited post is skipped and stays due, `tooSoon` ends the run, at most one send per run, and a miss in a later week waits for the next run when an earlier post sends (today's order).
 - depends on: SSOC-05 (for `ReadyPost` and `FbFinding`)
 - size: ~150 lines move from the script into fb-publish.ts, ~30 removed / 5 files plus 1 new test
@@ -158,13 +158,13 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
 ### SSOC-04 `query.ts`: seven jobs become five modules and an IO shell
 - kind: module-layout
 - where: apps/scraper/src/social/query.ts:12-105 and :247-336 (score signal tables, `scoreEvent`), :107-221 (`JUST_ON_SALE_DAYS`, `justOnSaleBonus`, `isTicketNews`, `liveMusicPool`), :223-245 and :338-433 (`SPORTSHUB_QUOTA`, `selectEvents`), :435-556 (`formatEventTime`, `currencyPrefix`, `formatEventPrice`, `extractVenueFromDescription`, `cleanVenue`, `toSelectedEvent`), :558-601 (`assertEventsAreFuture`), :603-618 and :740-869 (`toSgtIso`, `dateRangeOf`, `computeDateWindow`), :620-738 (`loadRecentSelectedUrls`, `loadPreviousThemeUrls`), :871-1006 (`queryEvents`)
-- now: 1,007 lines, 23 functions, 17 exports, 14 importers. SOC-18 counted the seven jobs. They are (1) score signals, (2) quota and category-cap selection, (3) display formatting, (4) the future-events guard, (5) date windows, (6) dedup history read off disk, (7) the Supabase query. A reader asking "why did this event win" crosses scoring, quota, the live-music door pool and the dedup loader in one file, with the Supabase client import in the middle. `event-facts.ts` and `fb-pool.ts` import `extractVenueFromDescription` from here, so formatting code depends on the query module. `queryEvents` also hides two inputs. Its release date falls back to `process.env.SIMULATE_DATE` and then the host clock (:897-900), which the module doc and both `-fixed` skills call incorrect for normal generation, and both live callers pass it. Its dedup set is a three-way contract on key presence: `"dedupUrls" in options` (auto-scan), `dedupUrls: null` (off), a `Set` (given) (:949-961). It also writes the enriched image back into the row it returns (:999-1002).
+- now: 1,006 lines, 23 functions, 17 exports, 14 importers. SOC-18 counted the seven jobs. They are (1) score signals, (2) quota and category-cap selection, (3) display formatting, (4) the future-events guard, (5) date windows, (6) dedup history read off disk, (7) the Supabase query. A reader asking "why did this event win" crosses scoring, quota, the live-music door pool and the dedup loader in one file, with the Supabase client import in the middle. `event-facts.ts` and `fb-pool.ts` import `extractVenueFromDescription` from here, so formatting code depends on the query module. `queryEvents` also hides two inputs. Its release date falls back to `process.env.SIMULATE_DATE` and then the host clock (:897-900), which the module doc and both `-fixed` skills call incorrect for normal generation, and both live callers pass it. Its dedup set is a three-way contract on key presence: `"dedupUrls" in options` (auto-scan), `dedupUrls: null` (off), a `Set` (given) (:949-961). It also writes the enriched image back into the row it returns (:999-1002).
 - target shape: Flat files, no new directory (29 doc and skill references name `src/social/query.ts`).
   - `score.ts`: `WELL_KNOWN_VENUES`, `CN_FRIENDLY_KEYWORDS`, `LIVE_MUSIC_KEYWORDS`, `NIGHT_OUT_RE`, the bonus functions, `scoreEvent`. Exports `scoreEvent`, `type Audience`.
   - `select.ts`: `SPORTSHUB_QUOTA`, `PRIORITY_SOURCE`, `selectEvents`.
   - `live-music.ts` (existing): gains `JUST_ON_SALE_DAYS`, `justOnSaleBonus`, `isTicketNews`, and `liveMusicPool` renamed `liveMusicWindowPool` (SOC-13).
   - `event-facts.ts` (existing): gains the six display functions, as SOC-18 proposes. Drops its import from query.ts.
-  - `theme-window.ts`: `computeDateWindow`, `dateRangeOf`, `assertEventsAreFuture`, `toSgtIso`. SOC-07 later swaps their internals for `lib/sgt-time.ts` in this one file.
+  - `theme-window.ts`: `computeDateWindow`, `dateRangeOf`, `assertEventsAreFuture`, `toSgtIso`. SOC-07 (P3 3b) first swaps their internals for `lib/sgt-time.ts` inside `query.ts`, and this finding moves them unchanged.
   - `post-history.ts`: the two loaders. SOC-11 later folds them into `loadPostRecords`.
   - `query.ts` keeps only the query, ~110 lines:
     ```ts
@@ -172,12 +172,12 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
     export async function queryEvents(theme: ThemeConfig, req: { releaseDate: string, maxEvents: number, audience: Audience, dedup: DedupSource, enrichImages: boolean }): Promise<{ events: Event[], dateRange: string }>
     ```
     `releaseDate` is required and the env and clock fallback goes. Enrichment returns new rows instead of mutating.
-- steps: 1) Move `theme-window.ts` and `post-history.ts` out and repoint importers (social-prep, phase-a, 4 tests). 2) Move the display functions to event-facts.ts and repoint fb-pool.ts and 2 tests. 3) Move `score.ts`, `select.ts` and the live-music door functions, rename `liveMusicPool`. 4) Change `queryEvents`' options to the request object and update its two script callers. Each move updates every importer in the same commit, with no re-export left behind.
+- steps: 1) Move `theme-window.ts` and `post-history.ts` out and repoint importers (social-prep, phase-a, 4 tests). 2) Move the display functions to event-facts.ts and repoint fb-pool.ts and 2 tests. 3) Move `score.ts`, `select.ts` and the live-music door functions, rename `liveMusicPool`. 4) Change `queryEvents`' options to the request object and update its two script callers, plus the one call in the frozen `generate.ts`. Each move updates every importer in the same commit, with no re-export left behind.
 - pinned by: src/social/__tests__/query.test.ts, query-window-dedup.test.ts, date-range.test.ts, venue-extractor.test.ts, tests/social/query-date-window.test.ts, friday-night-theme.test.ts, live-music-onsale-pool.test.ts. They pin every moved function. Step 4 needs one new test that `queryEvents` with `dedup: { kind: "off" }` scores without the penalty, on a stubbed client.
-- depends on: SOC-01 (deletes `generate.ts`, the one caller that omits `releaseDate`), SOC-14 (drops the duplicate `ValueBias`). Land before SOC-07 and SOC-11.
+- depends on: SOC-14 (drops the duplicate `ValueBias`). All three callers pass `releaseDate` today (`social-phase-a.ts:165`, `social-select.ts:60`, the frozen `generate.ts:113`). When step 4 turns the options into a request object, the frozen `generate.ts` (SOC-01) changes only that one call. Lands after SOC-07 (P3) and before SOC-11.
 - size: ~600 lines moved, ~25 removed / 6 source files, 3 scripts, 7 tests
 - risk: low. Moves plus one signature change with two callers. The scoring and selection rules are unchanged, so not MODIFY.
-- verdict: do. SOC-18 rated this "maybe, after SOC-07 and SOC-11". Doing the moves first makes those two land in one small file each instead of inside a 1,007-line one.
+- verdict: do. SOC-18 rated this "maybe, after SOC-07 and SOC-11". SOC-07 is in P3 in the issue body and goes first. SSOC-04 moves after it, so SOC-11 lands in one small file instead of inside a 1,006-line one.
 
 ### SSOC-05 The FB week gate is written twice with different rules, and its findings are parsed by prefix
 - kind: implicit-contract
@@ -192,7 +192,7 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
   export function checkWeek(input: { posts: Array<{ file: string, md: string }>, photos: FbPhoto[] | null, exists: (rel: string) => boolean, friday: string }): { ready: ReadyPost[], findings: FbFinding[] }
   ```
   `lintFbPost`, `lintFbWeek` and `validatePhotos` return `FbFinding[]`, and `validatePhotos` tags each finding with its group number. fb-groups.ts gains `fridayOfWeek(monday: string): string` next to `weekDir`. Both scripts call `checkWeek`. fb-lint also runs `lintFbWeek` as today, `--arm` does not. `--dry-run` filters on `f.file === name || f.group === n`.
-- steps: 1) Add `fridayOfWeek` and replace the two copies. 2) Change the three lint functions to return `FbFinding[]` and print `${rule}: ${message}`, so the printed text stays the same. 3) Add `checkWeek` and call it from both scripts. It makes fb-lint fail a post with no `- Image:` line, as `--arm` already does. 4) Use `ReadyPost` in fb-publish and delete the `!` assertions. At `--due`, a post that no longer checks clean is skipped like an edited one (SSOC-02 `skip-changed`).
+- steps: 1) Add `fridayOfWeek` and replace the two copies. 2) Change the three lint functions to return `FbFinding[]` and print `${rule}: ${message}`, so the printed text stays the same. 3) Add `checkWeek` and call it from both scripts. It makes fb-lint fail a post with no `- Image:` line, as `--arm` already does. 4) Use `ReadyPost` in fb-publish and delete the `!` assertions. At `--due`, a post that no longer checks clean is skipped like an edited one (SSOC-02 `skip-changed`). This is the fix for #109. It lands first on its own `fix/109` branch. This finding does not change behavior.
 - pinned by: src/social/__tests__/fb-lint.test.ts, fb-photos.test.ts, fb-groups.test.ts. Step 2 changes their assertions from string prefixes to `.rule`, which is the same behaviour read a new way. Add a `checkWeek` case for a post with no `- Image:` line first.
 - depends on: none
 - size: ~50 lines removed / 5 files plus 3 test files
@@ -202,14 +202,14 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
 ### SSOC-06 `audit-prices.ts` is a CLI and a helper library in one file
 - kind: misplaced-logic
 - where: apps/scraper/scripts/audit-prices.ts:19 (top-level supabase import), :27-31 (`TODAY`, `OUT_PATH` at module load), :253-516 (five `extractX(event)` that fetch then parse), :517-618 (`extractGenericFromHtml`), :622-678 (`classify`, 57 lines, 48 branches), :709-727 (`switch (source)`), :761-933 (`summarise`, `takeaways`, `buildReport`), :962-972 (entry-point guard), tests/scripts/audit-prices-eventbrite.test.ts:1-23, tests/scripts/audit-prices-generic.test.ts:25-31, .agents/skills/sg-today/sg-today-event-audit/SKILL.md:374, :642, :679
-- now: 973 lines, 24 functions. The skill tells each per-audit `agent-N.ts` to import the extractors from this script (SKILL.md:374). Importing it loads `src/lib/supabase.js`, so both test files `vi.mock` supabase before the import, and the Eventbrite test stubs global `fetch` because `extractEventbrite` fetches inside. Five of the six extractors fetch the page and then parse it, so the parse is reachable only through a mocked fetch. `classify` decides every verdict and has no test (the tests import only `extractEventbrite` and `extractGenericFromHtml`). The file lives in `scripts/`, which tsc never checks (OPS-06), so the library the agents import is not type-checked.
+- now: 972 lines, 24 functions. The skill tells each per-audit `agent-N.ts` to import the extractors from this script (SKILL.md:374). Importing it loads `src/lib/supabase.js`, so both test files `vi.mock` supabase before the import, and the Eventbrite test stubs global `fetch` because `extractEventbrite` fetches inside. Five of the six extractors fetch the page and then parse it, so the parse is reachable only through a mocked fetch. `classify` decides every verdict and has no test (the tests import only `extractEventbrite` and `extractGenericFromHtml`). The file lives in `scripts/`, which tsc never checks (OPS-06), so the library the agents import is not type-checked.
 - target shape: The same `*-io.ts` split the module uses for `availability.ts`.
   - `apps/scraper/src/lib/price-verify.ts` (pure): `Observed`, `PriceVerdict`, `findJsonLdOffers`, `observeEventbriteApi(data: EventbriteEventJson): Observed | null`, `observeMeetupHtml(html)`, `observeSisticHtml(html)`, `observeNatGalleryHtml(html)`, `observeNparksHtml(html)`, `observeGenericHtml(html)` (today's `extractGenericFromHtml`), `classifyPrice(db: DbPrice, o: Observed | null): PriceVerdict`, `summarise`, `buildPriceReport(perSource, today: string): { md: string, text: string }`, and `HTML_OBSERVERS: Partial<Record<Source, (html: string) => Observed | null>>`, which replaces the switch.
   - `apps/scraper/src/lib/price-verify-io.ts`: `fetchTextCached(url)`, `observeEvent(e: EventRow): Promise<Observed | null>` (the Eventbrite API call, then the HTML observer for the source).
   - `scripts/audit-prices.ts` keeps `sampleEvents`, the concurrency loop and `main`, ~150 lines. No exports, no entry-point guard.
 - steps: 1) Move `extractGenericFromHtml`, `findJsonLdOffers`, `stripHtml` and the helpers to price-verify.ts and repoint the generic test, which drops its supabase mock. 2) Split each `extractX(event)` into `observeXHtml(html)` and the fetch in price-verify-io.ts. 3) Replace the switch with `HTML_OBSERVERS`. 4) Move `classify` and the report with `today` passed in. Update SKILL.md:374, :642 and :679 in the same commit, since the agents are its only other callers.
 - pinned by: tests/scripts/audit-prices-eventbrite.test.ts, audit-prices-generic.test.ts. Add `tests/lib/price-verify-classify.test.ts` first, one case per verdict and the two free-agreement special cases at :631 and :651.
-- depends on: OPS-01 (deletes the five slice copies first). OPS-08 lands after and gets easier, because both regex copies then live in `src/lib`.
+- depends on: none. OPS-01's five slice copies are frozen until P8 and are not edited. They do not import `audit-prices.ts`, so they need no mechanical edit. OPS-08 lands after and gets easier, because both regex copies then live in `src/lib`.
 - size: ~650 lines moved, ~30 removed / 3 source files, 2 tests, 1 skill
 - risk: low. Audit tooling, and no regex changes, so not MODIFY. The agent-facing names change, so the skill text must change in the same commit.
 - verdict: do
@@ -249,7 +249,7 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
 ### SSOC-08 `agent-retry-comprehensive.ts`: the date-match ladder and the classifier are pure but unreachable
 - kind: long-function
 - where: apps/scraper/scripts/agent-retry-comprehensive.ts:88-92 (`TODAY` from `AUDIT_TODAY` at module load), :213-278 (helpers), :620-778 (`probeViaCdp`, 159 lines, 57 branches, depth 4), :784-847 (`classify`), :906-931 (skip path), :933-959 (dispatch and throttle)
-- now: 1,010 lines, 14 functions, no test. `probeViaCdp` opens a tab and then runs nine date strategies as a first-match ladder written as `if (!result.matchedDate && ...)` blocks, each reading the module-level `TODAY_SGT`. So no strategy can be tested without a browser and a fixed process env. The occurrence rule is written twice (`classify` :837-844, skip path :923-928), and the API-backed source list is written twice (the dispatch `if` chain :935-947, the throttle check :957). A source added to the first and not the second gets a 2.5 s CDP throttle per candidate.
+- now: 1,009 lines, 14 functions, no test. `probeViaCdp` opens a tab and then runs nine date strategies as a first-match ladder written as `if (!result.matchedDate && ...)` blocks, each reading the module-level `TODAY_SGT`. So no strategy can be tested without a browser and a fixed process env. The occurrence rule is written twice (`classify` :837-844, skip path :923-928), and the API-backed source list is written twice (the dispatch `if` chain :935-947, the throttle check :957). A source added to the first and not the second gets a 2.5 s CDP throttle per candidate.
 - target shape: `apps/scraper/src/lib/audit-retry.ts` (pure).
   ```ts
   export type PageSignals = Omit<ProbeResult, "ok" | "reason">
@@ -263,34 +263,34 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
   export const PROBE_KIND: Record<string, "sistic-api" | "eventbrite-api" | "blocked"> // anything else: cdp, throttled
   ```
   The script keeps `cdpProbe`, `runEval` (the in-page string), the two API fetches, env partitioning, JSON IO and tallies.
-- steps: 1) Export `classify` and add the contract test from SSOC-01. 2) Move the ladder out as `DATE_LADDER` with `today` passed in. 3) Share `occurrenceOutcome` between `classify` and the skip path. 4) Replace both source lists with `PROBE_KIND`.
+- steps: 1) Export `classify` and add the contract test from #87. 2) Move the ladder out as `DATE_LADDER` with `today` passed in. 3) Share `occurrenceOutcome` between `classify` and the skip path. 4) Replace both source lists with `PROBE_KIND`.
 - pinned by: none. Add `tests/lib/audit-retry.test.ts` with one case per ladder rung, built from the strategy list in the file header (:25-49), before step 2.
-- depends on: SSOC-01
+- depends on: #87 (was SSOC-01; provides `audit-types.ts` and the contract test)
 - size: ~300 lines moved, ~20 removed / 2 files plus 1 test
-- risk: low. Audit tooling. SSOC-01's `RetryOutcome` makes the "never flip to wrong_*" rule a type.
+- risk: low. Audit tooling. the `RetryOutcome` that #87 adds makes the "never flip to wrong_*" rule a type.
 - verdict: maybe. It runs a few times a year (last code change 2026-06-21). The test is the main gain, the reshaping comes with it.
 
-### SSOC-09 What each live script over 150 lines keeps and what moves
+### SSOC-09 What each live script of 150 lines or more keeps and what moves
 - kind: misplaced-logic
 - where: the 16 scripts below, each opened
 - now: The answer to question 1, per script. "Moves" names pure logic a test cannot reach today.
 
   | Script | Lines | Moves to | Script keeps | Finding |
   | --- | ---: | --- | --- | --- |
-  | `social-fb-publish.ts` | 611 | `gate` to fb-lint.ts `checkWeek`, arm and due decisions to src/social/fb-publish.ts, `fridayOf` to fb-groups.ts | argv, lock, `ready()`, CDP `publish()`, notify and alert ledger, file IO | SSOC-02, SSOC-05 |
-  | `social-phase-a.ts` | 348 | the per-job pipeline (SOC-04 `selectPost`), anchor resolution and shortfall to phase-a.ts | argv, plan and per-job printing, summary | SSOC-10 |
-  | `social-run-stats.ts` | 209 | the per-line transcript fold (:99-127), `phaseOf`, `add`, `blank` to `src/social/run-stats.ts`, which absorbs `run-stats-render-re.ts` (a 16-line file that exists only so a test can reach one regex) | session lookup, printing | here, maybe |
-  | `social-image-lint.ts` | 186 | the file discovery in `collect` (:82-147) to the post layout | sharp row stats, ffprobe, glob, printing | SSOC-11 |
-  | `social-render-html.ts` | 176 | `CANVAS` (SOC-09), output names (SSOC-11) | Playwright, the in-page `MEASURE` string, base.css | leave |
-  | `social-repost.ts` | 151 | nothing, it already calls `planRepost` | walk, copy, printing | leave |
-  | `social-r2-pull.ts`, `-push.ts`, `-shared.ts` | 188, 151, 176 | nothing, they export their logic and have tests | | leave |
-  | `agent-retry-comprehensive.ts` | 1,010 | ladder and classifier to `src/lib/audit-retry.ts` | CDP probe, API fetches, env slicing, IO | SSOC-08 |
-  | `audit-prices.ts` | 973 | observers, classifier and report to `src/lib/price-verify.ts` | sampling, concurrency, write | SSOC-06 |
-  | `generate-audit-report.ts` | 696 | the tally to a typed `tallyAudit` | the markdown | SSOC-12 |
-  | `generate-brand-images.ts` | 596 | nothing, linear canvas drawing, on demand, untouched since 2026-04-28 | | leave |
-  | `triage-unverified.ts` | 215 | nothing, `classify` matches free-text agent reasons | | leave |
-  | `diff-audit-reports.ts` | 196 | nothing, it parses committed reports whose format is the contract | | leave |
-  | `retire-abandoned-rows.ts` | 162 | nothing, the logic is `src/lib/abandoned-rows.ts` | | leave |
+  | `social-fb-publish.ts` | 610 | `gate` to fb-lint.ts `checkWeek`, arm and due decisions to src/social/fb-publish.ts, `fridayOf` to fb-groups.ts | argv, lock, `ready()`, CDP `publish()`, notify and alert ledger, file IO | SSOC-02, SSOC-05 |
+  | `social-phase-a.ts` | 347 | the per-job pipeline (SOC-04 `selectPost`), anchor resolution and shortfall to phase-a.ts | argv, plan and per-job printing, summary | SSOC-10 |
+  | `social-run-stats.ts` | 208 | the per-line transcript fold (:99-127), `phaseOf`, `add`, `blank` to `src/social/run-stats.ts`, which absorbs `run-stats-render-re.ts` (a 16-line file that exists only so a test can reach one regex) | session lookup, printing | here, maybe |
+  | `social-image-lint.ts` | 185 | the file discovery in `collect` (:82-147) to the post layout | sharp row stats, ffprobe, glob, printing | SSOC-11 |
+  | `social-render-html.ts` | 175 | `CANVAS` (SOC-09), output names (SSOC-11) | Playwright, the in-page `MEASURE` string, base.css | leave |
+  | `social-repost.ts` | 150 | nothing, it already calls `planRepost` | walk, copy, printing | leave |
+  | `social-r2-pull.ts`, `-push.ts`, `-shared.ts` | 187, 150, 175 | nothing, they export their logic and have tests | | leave |
+  | `agent-retry-comprehensive.ts` | 1,009 | ladder and classifier to `src/lib/audit-retry.ts` | CDP probe, API fetches, env slicing, IO | SSOC-08 |
+  | `audit-prices.ts` | 972 | observers, classifier and report to `src/lib/price-verify.ts` | sampling, concurrency, write | SSOC-06 |
+  | `generate-audit-report.ts` | 695 | the tally to a typed `tallyAudit` | the markdown | SSOC-12 |
+  | `generate-brand-images.ts` | 595 | nothing, linear canvas drawing, on demand, untouched since 2026-04-28 | | leave |
+  | `triage-unverified.ts` | 214 | nothing, `classify` matches free-text agent reasons | | leave |
+  | `diff-audit-reports.ts` | 195 | nothing, it parses committed reports whose format is the contract | | leave |
+  | `retire-abandoned-rows.ts` | 161 | nothing, the logic is `src/lib/abandoned-rows.ts` | | leave |
 - target shape: as in the table. For `social-run-stats.ts`: `export function statsFromTranscript(lines: Iterable<string>): Omit<AgentStats, "description">`, `export function phaseOf(description: string): string`, `export function sumStats(rows: AgentStats[]): Omit<AgentStats, "description">` in `src/social/run-stats.ts`, with `RENDER_RUN_RE` moved in.
 - steps: per linked finding. run-stats: 1) Move `RENDER_RUN_RE` into `run-stats.ts` and repoint its test. 2) Move the fold and add a test on a three-line transcript.
 - pinned by: per linked finding. run-stats: `src/social/__tests__/run-stats-render-re.test.ts` only.
@@ -329,7 +329,7 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
   Every reader and writer above uses `POST_LAYOUT` and `parsePostDir`.
 - steps: 1) Add `POST_LAYOUT` with a test that the render-html name for each slide equals the frame name image-lint reads. 2) Switch render-html and image-lint. 3) Switch reel, repost, social-repost, prep. 4) Replace the three hand path splits with `parsePostDir`.
 - pinned by: image-lint.test.ts, reel.test.ts, repost.test.ts, post-dir.test.ts.
-- depends on: SOC-09 (one canvas table) lands first or with it
+- depends on: none. SOC-09 (one canvas table) comes after P8, so `render-html`'s `CANVAS` waits for it and this finding unifies only the file names.
 - size: ~25 lines removed / 9 files
 - risk: low
 - verdict: maybe. Instagram is paused and the names have held since 2026-10-01. Worth it when either render-html or image-lint is next touched.
@@ -337,11 +337,11 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
 ### SSOC-12 `generate-audit-report.ts` counts with `any` and drops unknown verdicts in silence
 - kind: weak-type
 - where: apps/scraper/scripts/generate-audit-report.ts:19-35 (reads and `mkdirSync` at module load, `type Row = any`), :71-140 (four bucket types and their `empty*` factories), :148-182 (the same tally written twice, per source and total), :224-241 (the date accuracy formula written twice), :159-160, :180-181
-- now: 696 lines, 8 functions, the longest 12 lines. Everything else is top-level statements. The tally is written twice with `(bucket as any)[key]++` behind `if (key in bucket)`, so a verdict the bucket does not name is dropped from every table with no warning (the SSOC-01 `permanently_unverifiable` case). The "verifiable" denominator is spelled twice.
+- now: 695 lines, 8 functions, the longest 12 lines. Everything else is top-level statements. The tally is written twice with `(bucket as any)[key]++` behind `if (key in bucket)`, so a verdict the bucket does not name is dropped from every table with no warning (the #87 `permanently_unverifiable` case). The "verifiable" denominator is spelled twice.
 - target shape: `export function tallyAudit(rows: MergedRow[]): { bySource: Record<string, Tally>, total: Tally, unrecognised: Array<{ event_id: string, field: string, value: string }> }` with `Tally = { dt: Record<DatetimeIssue, number>, occ: Record<OccurrenceIssue, number>, cat: Record<CategoryIssue, number>, px: Record<PriceIssue, number>, recurring: number, events: number }`, and one `dtAccuracy(t: Tally)`. The markdown stays a straight run of `lines.push`. A non-empty `unrecognised` prints a warning section.
-- steps: 1) Type the rows with SSOC-01's `MergedRow`. 2) Extract `tallyAudit` and `dtAccuracy` and use them for both the per-source and the total rows. 3) Print `unrecognised`.
+- steps: 1) Type the rows with the `MergedRow` that #87 adds. 2) Extract `tallyAudit` and `dtAccuracy` and use them for both the per-source and the total rows. 3) Print `unrecognised`.
 - pinned by: none. diff-audit-reports.ts parses the output, so compare the regenerated report of the last audit's `tmp/audit-merged.json` byte for byte before and after (that file is not on this machine).
-- depends on: SSOC-01
+- depends on: #87 (was SSOC-01; provides `MergedRow`)
 - size: ~40 lines removed / 2 files
 - risk: low
 - verdict: maybe
@@ -372,7 +372,7 @@ Sequencing: SSOC-01 first (small, fixes a defect). SSOC-05 then SSOC-02 for the 
 
 ## Target layout
 
-`apps/scraper/src/social/`, live files only, after SOC-01, SOC-02, SOC-03 and SOC-08 and the moves above. Flat, as today. A subdirectory split was rejected: about 150 doc and skill references name these paths, and the `fb-`, `variety-`, `availability-` and `reel-` prefixes already group the files.
+`apps/scraper/src/social/`, live files only, after SOC-08 and the moves above. The code of SOC-01, SOC-02 and SOC-03 is frozen until P8, and only live files are listed. Flat, as today. A subdirectory split was rejected: about 150 doc and skill references name these paths, and the `fb-`, `variety-`, `availability-` and `reel-` prefixes already group the files.
 
 ```
 src/social/
@@ -431,7 +431,7 @@ src/social/
 | `variety-io.ts` | `variety-io.ts` | uses `parsePostDir` |
 | `repost.ts` | `repost.ts` | uses `POST_LAYOUT` |
 | `image-enricher.ts` | `image-enricher.ts` | gains `fetchPhoto` (SOC-06) |
-| `image.ts` (`downloadImage`) | `image-enricher.ts` | SOC-06, rest deleted by SOC-01 |
+| `image.ts` (`downloadImage`) | `image-enricher.ts` | SOC-06, the rest frozen (SOC-01), P8 decides |
 | `post-dir.ts` | `post-dir.ts` | gains `POST_LAYOUT` |
 | `html-gates.ts` | `html-gates.ts` | unchanged |
 | `caption-lint.ts` | `caption-lint.ts` | unchanged (SOC-10 exports the section parser) |
@@ -463,16 +463,15 @@ src/social/
 - `extractEventbrite` and `extractGenericFromHtml` bodies (audit-prices.ts:253-355, :517-618): ordered fallbacks. They move unchanged under SSOC-06.
 - `classify` in triage-unverified.ts (:81-129, 34 branches): substring tests over free-text reasons that Phase 2 agents write. The input is prose.
 - `main` in retire-abandoned-rows.ts (:74-159): flag checks and printing over `retireAbandonedRows`.
-- `generate-brand-images.ts` (596 lines): linear canvas drawing, on demand.
+- `generate-brand-images.ts` (595 lines): linear canvas drawing, on demand.
 - The R2 scripts, `social-repost.ts`, `social-render-html.ts`: IO shells over tested functions.
-- `fb-groups.ts` (575 lines): the `FB_GROUPS` registry is data. Every function is under 10 lines.
-- `ps/covers.ts` (1,076 lines): only `rankCoverTemplates` and `assignCoverTemplates` (:1011-1075) are live, and SOC-08 moves them. `COVERS` is a `Record<string, ...>`, so `keyof typeof COVERS` is `string` and the ranker's return type promises nothing. SOC-08's typing against `COVER_TEMPLATES` fixes that. The renderer is the `-fixed` path (SOC-12).
-- `createEventSlide` (image.ts:324): not live. Its callers are `templates/*.ts` and `layouts/card.ts`, which SOC-01 and SOC-02 delete.
-- `lintSlide` (slide-lint.ts:150): not live. Its only caller is `render-harness.ts` on the `-fixed` path, which SOC-12 decides.
+- `fb-groups.ts` (574 lines): the `FB_GROUPS` registry is data. Every function is under 10 lines.
+- `ps/covers.ts` (1,075 lines): only `rankCoverTemplates` and `assignCoverTemplates` (:1011-1075) are live, and SOC-08 moves them. `COVERS` is a `Record<string, ...>`, so `keyof typeof COVERS` is `string` and the ranker's return type promises nothing. SOC-08's typing against `COVER_TEMPLATES` fixes that. The renderer is the `-fixed` path (SOC-12).
+- `createEventSlide` (image.ts:324): not live. Its callers are `templates/*.ts` and `layouts/card.ts`, which are frozen under SOC-01 and SOC-02, and P8 decides them.
+- `lintSlide` (slide-lint.ts:150): not live. Its only caller is `render-harness.ts` on the `-fixed` path. It is frozen under SOC-12, and P8 decides it.
 
 ## Could not check
 
 - Read in outline and at the cited lines only: `reel.ts`, `reel-audio.ts`, `event-facts.ts`, `image-lint.ts` (`lintPostImages`), `html-gates.ts` (`lintHtmlSlide`), `live-music.ts` (`dropNonMusicShows`), `repost.ts` (`planRepost`), `rednote-topics.ts`, `image-enricher.ts`, `fb-pool.ts`, `fb-cards.ts`. None is over 80 lines or 25 branches except as listed above.
-- Scripts under 150 lines were not read beyond the passages cited: `social-prep.ts`, `social-fb-cards.ts`, `social-fb-photos.ts`, `social-reel.ts`, `audit-seed-rules.ts`, `audit-dump-rules.ts`, `dump-audit-sidecars.ts`, `split-sistic.ts`, `merge-audit-results.ts`, `backfill-category.ts`, `retire-non-sg-eventbrite.ts`. `social-select.ts` (150 lines) was read for SOC-04 and SSOC-10.
-- SSOC-01's effect is read from the code, not measured. No `tmp/audit-retry-candidates.json` or `tmp/audit-merged.json` exists on this machine.
+- Scripts under 150 lines were not read beyond the passages cited: `social-prep.ts`, `social-fb-cards.ts`, `social-fb-photos.ts`, `social-reel.ts`, `audit-seed-rules.ts`, `audit-dump-rules.ts`, `dump-audit-sidecars.ts`, `split-sistic.ts`, `merge-audit-results.ts`, `backfill-category.ts`, `retire-non-sg-eventbrite.ts`. `social-select.ts` (149 lines) was read for SOC-04 and SSOC-10.
 - No test was run.
