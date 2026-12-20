@@ -33,10 +33,19 @@ vi.mock("../../src/lib/abandoned-rows.js", () => ({
 }));
 
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
+import { upsertEvents } from "../../src/lib/upsert.js";
 import { fetchDetail, scrapeSistic } from "../../src/sources/sistic.js";
 
 describe("sistic detail-API telemetry", () => {
-  beforeEach(() => resetFetchFailures());
+  beforeEach(() => {
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it("records a fetch failure when the detail API returns non-OK", async () => {
     vi.stubGlobal(
@@ -61,6 +70,49 @@ describe("sistic detail-API telemetry", () => {
     await fetchDetail("some-alias");
 
     expect(drainFetchFailures().filter((f) => f.source === "sistic")).toEqual([]);
+  });
+
+  // politeFetch's abort timer keeps running while the body streams, so #94's
+  // timeout can fire after the headers arrived.
+  it("records a fetch failure when reading the body aborts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+        },
+      })),
+    );
+
+    expect(await fetchDetail("some-alias")).toBeNull();
+
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({
+        source: "sistic",
+        error: "The operation was aborted due to timeout",
+      }),
+    ]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("records a structure warning when a 200 body is not JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => JSON.parse("<html>Just a moment...</html>"),
+      })),
+    );
+
+    expect(await fetchDetail("some-alias")).toBeNull();
+
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ source: "sistic", selector: "detail API JSON" }),
+    ]);
+    expect(drainFetchFailures()).toEqual([]);
   });
 });
 
@@ -97,10 +149,14 @@ describe("sistic detail-API failures during a scrape", () => {
   }
 
   beforeEach(() => {
+    // The fixture's run ends 2027-03-28, and scrapeSistic drops ended events.
+    vi.useFakeTimers({ now: new Date("2026-12-20T00:00:00+08:00"), toFake: ["Date"] });
     vi.stubEnv("DEEPSEEK_API_KEY", "");
     resetFetchFailures();
+    vi.mocked(upsertEvents).mockClear();
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -118,6 +174,9 @@ describe("sistic detail-API failures during a scrape", () => {
     ]);
   });
 
+  // One failed request must not write a recurring event as non-recurring:
+  // upsert.ts writes `is_recurring ?? false`, and the site then shows it as a
+  // plain run until the next scrape.
   it.each([
     [
       "throws",
@@ -126,15 +185,26 @@ describe("sistic detail-API failures during a scrape", () => {
       },
     ],
     ["answers 503", async () => ({ ok: false, status: 503, json: async () => ({}) })],
-  ])("requests and counts a failed detail once per event when it %s", async (_, detail) => {
-    const fetchMock = stubSistic(detail);
+  ])("requests a recurring event's detail again when the first request %s", async (_, fail) => {
+    let calls = 0;
+    const fetchMock = stubSistic(async () =>
+      ++calls === 1
+        ? fail()
+        : {
+            ok: true,
+            status: 200,
+            json: async () => ({ event_date_notes: "<p>Every Saturday, 2PM - 3PM</p>" }),
+          },
+    );
 
     await scrapeSistic();
 
     const detailRequests = fetchMock.mock.calls.filter(([url]) =>
       url.includes("/api/event-detail"),
     );
-    expect(detailRequests).toHaveLength(1);
+    expect(detailRequests).toHaveLength(2);
+    const [upserted] = vi.mocked(upsertEvents).mock.calls[0];
+    expect(upserted.map((ev) => ev.is_recurring)).toEqual([true]);
     expect(drainFetchFailures().filter((f) => f.source === "sistic")).toEqual([
       expect.objectContaining({ count: 1 }),
     ]);

@@ -2650,8 +2650,8 @@ describe("generateSisticOccurrences", () => {
     expect(pending[1].date).toBe("2026-04-26");
   });
 
-  // #93: an event the time-enrichment pass did not request (over budget, a
-  // start time that needed no enrichment) still needs its notes.
+  // #93: an event the time-enrichment pass did not fetch (over budget, a failed
+  // request, a start time that needed no enrichment) still needs its notes.
   it("reads the payloads it is given and fetches only the events without one", async () => {
     const saturdays = {
       start_time: "2026-04-04T00:00:00.000Z",
