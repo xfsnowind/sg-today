@@ -55,6 +55,11 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { scrapeSentosa, stripHtml, findEventListingComponent } from "../../src/sources/sentosa.js";
 import type { JssComponent } from "../../src/sources/sentosa.js";
 
@@ -1020,5 +1025,97 @@ describe("findEventListingComponent", () => {
     const result = findEventListingComponent(components);
     expect(result).not.toBeNull();
     expect(result!.componentName).toBe("EventListing");
+  });
+});
+
+/**
+ * #71: a rejected month request or JSS fallback page returned `[]` after only
+ * a console line, so the digest's "Fetch failures" block stayed empty and an
+ * outage read like a quiet day — the `catch { return null }` shape CLAUDE.md
+ * rule 2 forbids. One failed month beside a good one was invisible entirely.
+ */
+describe("scrapeSentosa — listing fetch failures must reach the digest", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+  });
+
+  it("records non-OK responses from both months and the JSS fallback page", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+
+    const result = await scrapeSentosa();
+    expect(result.found).toBe(0);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f).toMatchObject({ source: "sentosa", status: 500, count: 3 });
+    expect(f.urls).toEqual([
+      "https://apim.sentosa.com.sg/event/v1/eventlisting",
+      "https://www.sentosa.com.sg/en/things-to-do/events/",
+    ]);
+  });
+
+  it("records thrown errors (timeout / DNS) from the months and the JSS fallback page", async () => {
+    mockFetch.mockRejectedValue(new Error("socket hang up"));
+
+    const result = await scrapeSentosa();
+    expect(result.found).toBe(0);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f).toMatchObject({
+      source: "sentosa",
+      error: expect.stringContaining("socket hang up"),
+    });
+    expect(f.status).toBeUndefined();
+    expect(f.count).toBe(3);
+  });
+
+  it("records one month's failure even though the other month succeeded", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 503 }).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(makeSentosaApiResponse([makeSentosaEvent()])),
+    });
+
+    const result = await scrapeSentosa();
+    expect(result.found).toBe(1);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f).toMatchObject({ source: "sentosa", status: 503, count: 1 });
+  });
+});
+
+/**
+ * #71 review: the month API answering 200 with a body that is not JSON (a WAF or
+ * challenge page, a maintenance page, a moved endpoint) is a parse break, not
+ * an access failure. Filing it under "Fetch failures" told the operator the
+ * site refused us, and the two need opposite fixes (CLAUDE.md rule 2).
+ */
+describe("scrapeSentosa — a 200 with a non-JSON body is a structure break, not a fetch failure", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+
+  it("records a structure warning and no fetch failure", async () => {
+    // A real Response, so the SyntaxError comes from the platform's Body.json().
+    mockFetch.mockImplementation(
+      async () =>
+        new Response("<!DOCTYPE html><html><body>Access Denied - Request blocked</body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+    );
+
+    const result = await scrapeSentosa();
+    expect(result.found).toBe(0);
+
+    expect(drainFetchFailures()).toEqual([]);
+    const warnings = drainStructureWarnings().filter((w) => w.source === "sentosa");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].detail).toMatch(/not JSON/);
+    expect(warnings[0].sample).toContain("<!DOCTYPE");
   });
 });

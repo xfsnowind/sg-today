@@ -15,6 +15,11 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { scrapeNLB, toSGT, getMonthRange } from "../../src/sources/nlb.js";
 
 function makeNLBResult(overrides: Record<string, unknown> = {}) {
@@ -402,5 +407,89 @@ describe("getMonthRange", () => {
       fromDate: "2026-12-01",
       toDate: "2026-12-31",
     });
+  });
+});
+
+/**
+ * #71: a rejected listing request returned `null` after only a console line,
+ * so the digest's "Fetch failures" block stayed empty and an outage read like
+ * a quiet day — the `catch { return null }` shape CLAUDE.md rule 2 forbids.
+ */
+describe("scrapeNLB — listing fetch failures must reach the digest", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+  });
+
+  it("records a non-OK listing response", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+
+    const result = await scrapeNLB();
+    expect(result.found).toBe(0);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f).toMatchObject({ source: "nlb", status: 500 });
+    expect(f.url).toContain("nlb.gov.sg");
+  });
+
+  it("records a thrown listing error (timeout / DNS)", async () => {
+    mockFetch.mockRejectedValue(new Error("socket hang up"));
+
+    const result = await scrapeNLB();
+    expect(result.found).toBe(0);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({ source: "nlb", error: expect.stringContaining("socket hang up") });
+    expect(f.status).toBeUndefined();
+  });
+
+  it("records next month's failure even though this month succeeded", async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(makeNLBResponse([makeNLBResult()])),
+      })
+      .mockResolvedValueOnce({ ok: false, status: 503 });
+
+    const result = await scrapeNLB();
+    expect(result.found).toBe(1);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({ source: "nlb", status: 503 });
+  });
+});
+
+/**
+ * #71 review: the listing answering 200 with a body that is not JSON (a WAF or
+ * challenge page, a maintenance page, a moved endpoint) is a parse break, not
+ * an access failure. Filing it under "Fetch failures" told the operator the
+ * site refused us, and the two need opposite fixes (CLAUDE.md rule 2).
+ */
+describe("scrapeNLB — a 200 with a non-JSON body is a structure break, not a fetch failure", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+
+  it("records a structure warning and no fetch failure", async () => {
+    // A real Response, so the SyntaxError comes from the platform's Body.json().
+    mockFetch.mockImplementation(
+      async () =>
+        new Response("<!DOCTYPE html><html><body>Access Denied - Request blocked</body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+    );
+
+    const result = await scrapeNLB();
+    expect(result.found).toBe(0);
+
+    expect(drainFetchFailures()).toEqual([]);
+    const warnings = drainStructureWarnings().filter((w) => w.source === "nlb");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].detail).toMatch(/not JSON/);
+    expect(warnings[0].sample).toContain("<!DOCTYPE");
   });
 });

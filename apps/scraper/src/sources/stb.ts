@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { parseDate } from "../lib/handlers/stb.js";
@@ -166,11 +167,15 @@ export async function scrapeVisitSG(): Promise<{
   try {
     const res = await politeFetch(PAGE_URL, { headers: BROWSER_HEADERS });
     if (!res.ok) {
-      throw new Error(`[visitsg] HTTP ${res.status}`);
+      console.error(`[visitsg] HTTP ${res.status} fetching ${PAGE_URL}`);
+      recordFetchFailure({ source: "visitsg", url: PAGE_URL, status: res.status });
+      return { found: 0, created: 0, updated: 0 };
     }
     html = await res.text();
   } catch (err) {
-    console.error(`[visitsg] Failed to fetch page: ${err}`);
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[visitsg] Failed to fetch page: ${message}`);
+    recordFetchFailure({ source: "visitsg", url: PAGE_URL, error: message });
     return { found: 0, created: 0, updated: 0 };
   }
 
