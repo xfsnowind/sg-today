@@ -1,8 +1,8 @@
 # Structure findings: web server side, admin, lib, shared packages, workers
 
-Slice: `apps/web/app/admin/**`, `apps/web/app/api/**`, server pages and routes under `apps/web/app/**`, `apps/web/middleware.ts`, `apps/web/lib/**`, `apps/web/i18n/**`, `packages/*/src/**`, `workers/*/src/**`. The scheduled-for-deletion `admin/review/[id]/page.tsx` is excluded.
+Slice: `apps/web/app/admin/**`, `apps/web/app/api/**`, server pages and routes under `apps/web/app/**`, `apps/web/middleware.ts`, `apps/web/lib/**`, `apps/web/i18n/**`, `packages/*/src/**`, `workers/*/src/**`. The frozen `admin/review/[id]/page.tsx` (WEB-01, P8 decides) is excluded.
 
-Metrics, from `files.tsv` and `functions.tsv` filtered to the slice's `git ls-files` list (non-test `.ts`/`.tsx`, `"use client"` files kept only under `app/admin/`): 133 files (132 have a TSV row, `middleware.ts` has none), 15,834 lines, 4 files over 500 lines (`admin/runs/page.tsx` 1,135, `admin/review/page.tsx` 613, `lib/event-utils.ts` 603, `packages/supabase-client/src/events.ts` 575). 391 functions, 29 over 80 lines, 11 over 25 branches, 1 with more than 5 parameters (`formatTime`, 7), 6 components with 8 or more hooks (`RunsPageContent` 15, `EventDetail` 12, `AdminReviewPageInner` 12, `AdminRulesPage` 9, `AdminCategoryKeywordsPage` 9, `ConfirmDialog` 8).
+Metrics, from `files.tsv` and `functions.tsv` filtered to the slice's `git ls-files` list (non-test `.ts`/`.tsx`, `"use client"` files kept only under `app/admin/`): 133 files (132 have a TSV row, `middleware.ts` has none), 15,702 lines, 4 files over 500 lines (`admin/runs/page.tsx` 1,134, `admin/review/page.tsx` 612, `lib/event-utils.ts` 602, `packages/supabase-client/src/events.ts` 574). 391 functions, 29 over 80 lines, 11 over 25 branches, 1 with more than 5 parameters (`formatTime`, 7), 6 components with 8 or more hooks (`RunsPageContent` 15, `EventDetail` 12, `AdminReviewPageInner` 12, `AdminRulesPage` 9, `AdminCategoryKeywordsPage` 9, `ConfirmDialog` 8).
 
 The three structural problems that matter most:
 1. `getEvents` resolves four interacting modes (`concertsOnly`, past, custom range, `fetchAll`) in scattered branches inside one 370-line function, and its only tests drive it through a 1,789-line PostgREST builder mock. A pure read plan plus three pure transforms would put every normalisation in one place (SWL-01, SWL-02).
@@ -35,7 +35,7 @@ The three structural problems that matter most:
     export function mergeOccurrences(nonRecurring: Event[], occurrences: Event[]): Event[]
     export function applyEndedPolicy(events: Event[], policy: ReadPlan["ended"], nowMs: number): Event[]
     ```
-  - `events.ts` keeps `applyWindow(q, window)` (the three `.or` clause shapes), `applyFilters(q, plan)` (category and search for Q1, the `referencedTable` variant for Q2), `fetchNonRecurring(client, plan)`, `fetchOccurrences(client, plan)`, and `getEvents` at about 30 lines: resolve `now` from `mockDate` once, plan, run both fetches in parallel, flatten, merge, apply the ended policy, assemble `{ data, hasMore, nextOffset, dbMatchCount }`.
+  - `events.ts` keeps `applyWindow(q, window)` (the three `.or` clause shapes), `applyFilters(q, plan)` (category and search for Q1, the `referencedTable` variant for Q2. Whether the Q2 search filter takes effect waits on #81, so the refactor keeps the request string unchanged), `fetchNonRecurring(client, plan)`, `fetchOccurrences(client, plan)`, and `getEvents` at about 30 lines: resolve `now` from `mockDate` once, plan, run both fetches in parallel, flatten, merge, apply the ended policy, assemble `{ data, hasMore, nextOffset, dbMatchCount }`.
   - The past path becomes an ordinary plan (`q1: page`, `q2: skip`, `ended: "onlyEnded"`) and the duplicate early return is deleted.
 - steps:
   1. Land SWL-02 so the plan has no concert mode.
@@ -65,19 +65,19 @@ The three structural problems that matter most:
 ### SWL-03 Rename `getEvents().count` so no surface can mistake it for a display number
 - kind: implicit-contract
 - where: packages/supabase-client/src/events.ts:549-565 and 573, apps/web/app/api/md/[[...path]]/route.ts:67-75 and 158, apps/web/lib/markdown/events.ts:60-66, apps/web/lib/fetch-home-concerts.ts:39, apps/web/app/[locale]/page.tsx:63-70
-- now: a 17-line comment in `events.ts` and `docs/web-architecture.md` §2 say nothing user-facing may read `count`. The field is still called `count` and sits next to `data`, so the obvious reading wins. The markdown twin passes it as `totalCount`, and `renderEventsMarkdown` prints "_Showing 50 of N events._" with N taken from it, which for `/events/week` is the pre-filter total the web app stopped showing on 2026-09-12 (1,035 against 279 rendered at the time). `fetchHomeConcerts` returns `main.count` as the rail's "See all N".
+- now: a 17-line comment in `events.ts` and `docs/web-architecture.md` §2 say nothing user-facing may read `count`. The field is still called `count` and sits next to `data`, so the obvious reading wins. The markdown twin passes it as `totalCount`, and `renderEventsMarkdown` prints "_Showing 50 of N events._" with N taken from it (defect #104), which for `/events/week` is the pre-filter total the web app stopped showing on 2026-09-12 (1,035 against 279 rendered at the time). `fetchHomeConcerts` returns `main.count` as the rail's "See all N".
 - target shape: `getEvents` returns `{ data, hasMore, nextOffset, dbMatchCount }`. The md route prints the number of rows it holds and says more exist when `hasMore` is true. The home page keeps feeding `dbMatchCount` to the legacy load-more seed, and `fetchHomeConcerts` keeps reading it for the rail, both now visibly choosing the DB total.
-- steps: 1 return `dbMatchCount` alongside `count`. 2 migrate the six readers, changing the md route to its own row count. 3 delete `count`.
+- steps: 1 return `dbMatchCount` alongside `count`. 2 migrate the six readers. Changing the md route to its own row count is the fix for #104. It lands first on its own `fix/104` branch. This finding does not change behavior. 3 delete `count`.
 - pinned by: apps/web/tests/api-md.test.ts, apps/web/tests/lib/markdown/events.test.ts, apps/web/tests/home-page.test.tsx, packages/supabase-client/tests/events.test.ts (the `count` assertions)
 - depends on: SWL-02 (so `getConcerts` gets the same field name from the start)
 - size: ~10 lines changed / 7 files
-- risk: low. The markdown output changes on purpose: it stops over-reporting.
+- risk: low. The rename changes no behavior. The markdown output is corrected in #104.
 - verdict: do
 
 ### SWL-04 Move the runs page's session model out of the component and split its four views
 - kind: component-decomposition
 - where: apps/web/app/admin/runs/page.tsx:21-101 (six interfaces), 104-150 (`groupSessions`), 152-195 (formatters and issue labels), 199-282 (`SessionRow`), 290-328 (`mergeRunsBySource`), 332-537 (`RunCard`), 541-870 (`SessionDetail`), 588-601 (`displayAudit`), 703-860 (audit report table), 882-1134 (`RunsPageContent`)
-- now: 1,135 lines and 19 functions in one `"use client"` file. The session model (`groupSessions`, `mergeRunsBySource`, four `reduce` totals, `duration`, `pct`) is pure, but it lives in the page, and no test imports it (`grep -rln groupSessions apps/web/tests` is empty). The green/yellow/red extraction bar is written three times (240-259, 389-402, 680-693). `SessionDetail` (325 lines, 36 branches, 75 JSX elements) builds `displayAudit` as either the live response or a hand-built stand-in with `undefined as SessionAuditResult["by_source"] | undefined` casts, so the 158-line report table must check which of the two shapes it holds on every section.
+- now: 1,134 lines and 19 functions in one `"use client"` file. The session model (`groupSessions`, `mergeRunsBySource`, four `reduce` totals, `duration`, `pct`) is pure, but it lives in the page, and no test imports it (`grep -rln groupSessions apps/web/tests` is empty). The green/yellow/red extraction bar is written three times (240-259, 389-402, 680-693). `SessionDetail` (325 lines, 36 branches, 75 JSX elements) builds `displayAudit` as either the live response or a hand-built stand-in with `undefined as SessionAuditResult["by_source"] | undefined` casts, so the 158-line report table must check which of the two shapes it holds on every section.
 - target shape:
   - `apps/web/lib/admin/run-sessions.ts` (pure): `groupSessions(runs: ScraperRun[], gapMs = 30 * 60_000): Session[]`, `mergeRunsBySource(runs: ScraperRun[]): MergedRun[]`, `storedAuditSummary(session: Session): AuditSummary | null`, `toAuditSummary(res: SessionAuditResponse): AuditSummary`, `durationLabel(start: string, end: string | null): string | null`, `pct(n: number, total: number): string`. `AuditSummary = { total, byRules, midnight, needsReview, aiResolved, aiFailed, bySource: SourceAuditRow[] | null, rows: AuditRow[] | null, auditedAt: string | null }` is the one shape both sources produce.
   - `apps/web/app/admin/runs/extraction-bar.tsx`: `<ExtractionBar ok midnight needs total size="sm" | "md" />`.
@@ -93,13 +93,13 @@ The three structural problems that matter most:
 ### SWL-05 One action-state type and one checked JSON call for admin buttons
 - kind: implicit-contract
 - where: apps/web/app/admin/runs/page.tsx:333-356 (AI fix), 547-577 (session audit), 888-891 and 963-983 (trigger), 925-957 (`loadRuns`), apps/web/lib/admin-fetch.ts:11-21, apps/web/app/admin/review/page.tsx:190-211
-- now: each button hand-rolls its own state machine. `RunCard` pairs `fixing: boolean` with `fixResult: string | null`. `SessionDetail` keeps `auditState`, `auditResult` and `auditError`, three states that must agree. The trigger keeps `triggerState` and `triggerError` and starts three `setTimeout`s that are never cleared. `adminFetch` returns a raw `Response`, and only two of its call sites check `res.ok`. `loadRuns` runs `adminFetch(...).then((r) => r.json())` and reads `d.runs ?? []`, so a 401 or 500 from `/admin/api/runs` renders "No runs found." and has no `catch` for a network error. On a 401 the AI-fix button prints "Processed undefined" followed by "undefined resolved". The review page's save ignores the response entirely.
+- now: each button hand-rolls its own state machine. `RunCard` pairs `fixing: boolean` with `fixResult: string | null`. `SessionDetail` keeps `auditState`, `auditResult` and `auditError`, three states that must agree. The trigger keeps `triggerState` and `triggerError` and starts three `setTimeout`s that are never cleared. `adminFetch` returns a raw `Response`, and only two of its call sites check `res.ok`. `loadRuns` runs `adminFetch(...).then((r) => r.json())` and reads `d.runs ?? []`, so a 401 or 500 from `/admin/api/runs` renders "No runs found." (defect #103) and has no `catch` for a network error. On a 401 the AI-fix button prints "Processed undefined" followed by "undefined resolved". The review page's save ignores the response entirely.
 - target shape: `apps/web/lib/admin/admin-fetch.ts` adds `adminJson<T>(path: string, init?: RequestInit): Promise<{ ok: true, data: T } | { ok: false, status: number, error: string }>`, which reads `{ error }` from a non-OK body and maps a thrown fetch to `ok: false`. `apps/web/app/admin/use-action.ts` exports `type ActionState<T> = { status: "idle" } | { status: "running" } | { status: "done", value: T } | { status: "error", message: string }` and `useAction<T>(run: () => Promise<T>, opts?: { resetAfterMs?: number }): [ActionState<T>, () => void]`, which owns and clears its timer. The trigger, audit and AI-fix buttons each become one `useAction` call. `loadRuns` renders an error line on `ok: false` instead of an empty list.
-- steps: 1 add `adminJson` with tests (401 body, 500 body, network error). 2 switch `loadRuns` and add a test that a 500 shows an error, not "No runs found.". 3 add `useAction` with fake-timer tests and migrate the three buttons and the review save.
-- pinned by: apps/web/tests/admin-runs-pagination.test.tsx, apps/web/tests/admin-runs-date-filter.test.tsx (both mock `adminFetch`). Add first: the 500-renders-an-error test.
+- steps: 1 add `adminJson` with tests (401 body, 500 body, network error). 2 switch `loadRuns` and add a test that a 500 shows an error, not "No runs found.". This is the fix for #103. It lands first on its own `fix/103` branch. This finding does not change behavior. 3 add `useAction` with fake-timer tests and migrate the three buttons and the review save.
+- pinned by: apps/web/tests/admin-runs-pagination.test.tsx, apps/web/tests/admin-runs-date-filter.test.tsx (both mock `adminFetch`). #103 adds the 500-renders-an-error test.
 - depends on: none. It is the client half of WEB-23.
 - size: ~50 lines removed / 5 files
-- risk: low. A failed load now says so, which is the intent.
+- risk: low. #103 adds the failed-load message first. This finding does not change behavior.
 - verdict: do
 
 ### SWL-06 Review page: move the queue read out of the component, and split the editor into a loader and a form
@@ -114,7 +114,7 @@ The three structural problems that matter most:
   - `filter = parseReviewFilter(searchParams.get("filter"))` is derived from the URL instead of copied into state.
 - steps: 1 add `loadReviewQueue` with a mock-client unit test that pins `status = active`, the review filter, `.in("event_id")` and count-driven occurrence paging, including a clamped page. 2 point the page at it and replace the two source-regex test files with assertions on `loadReviewQueue`. 3 add `parseReviewDraft` and `buildConfirmRequest` with unit tests and split `ReviewEditor`. 4 derive the filter from the URL.
 - pinned by: apps/web/tests/admin-review-pagination.test.tsx, admin-review-status-filter.test.tsx, admin-review-occurrences.test.ts, occurrence-summary.test.ts. Nothing covers the editor or Save.
-- depends on: WEB-01 (delete the `[id]` copy first), WEB-02 (Test Rule goes through the gated `evaluate`), WEB-04 (`toSgtIso`), WEB-06 (`fetchAllPages`), SWL-09 (`ConfirmRequest`)
+- depends on: WEB-02 (Test Rule goes through the gated `evaluate`; the gap itself is defect #74), WEB-04 (`toSgtIso`), WEB-06 (`fetchAllPages`), SWL-09 (`ConfirmRequest`). The `[id]` copy (WEB-01) is frozen until P8 and is not edited. If it imports a function that moves, only its import path changes
 - size: ~150 lines moved, ~50 removed / 5 files
 - risk: medium. The occurrence read switches to the count-driven exit (intended, WEB-06). Admin-only.
 - verdict: do
@@ -122,19 +122,19 @@ The three structural problems that matter most:
 ### SWL-07 Separate `session-audit`'s decisions from its I/O, and give "no answer" its real causes
 - kind: mixed-responsibility
 - where: apps/web/app/admin/api/session-audit/route.ts:19-68 (`callDeepSeek`), 88-282 (`POST`), 112-126 (work queue), 149-219 (per-event loop), 221-238 (report patch), 240-281 (aggregation), apps/web/app/admin/api/ai-fix/route.ts:70-150, apps/web/app/admin/runs/page.tsx:340-356
-- now: one 195-line `POST` (32 branches, depth 3) parses, reads, plans, calls DeepSeek, decides, writes events, patches reports, aggregates and responds, mutating `runResults`, `auditRows`, `totalAiResolved` and `totalAiFailed` across the loop. `run.extraction_report as RunReport` appears six times. `callDeepSeek` returns `null` for four causes (no key, non-OK HTTP, unparseable JSON, network error), and the loop labels every one `ai_result: "no_api_key"`, counts it in `ai_failed` and writes that count into the run's stored report. A DeepSeek outage therefore reads as "no key" in the admin and becomes permanent "AI failed" history. `still_failed` is always equal to `ai_failed`. `ai-fix` is the same loop for one run, but it never patches `extraction_report`, so a fix from the RunCard button does not reach the session totals the page shows.
+- now: one 195-line `POST` (32 branches, depth 3) parses, reads, plans, calls DeepSeek, decides, writes events, patches reports, aggregates and responds, mutating `runResults`, `auditRows`, `totalAiResolved` and `totalAiFailed` across the loop. `run.extraction_report as RunReport` appears six times. `callDeepSeek` returns `null` for four causes (no key, non-OK HTTP, unparseable JSON, network error), and the loop labels every one `ai_result: "no_api_key"`, counts it in `ai_failed` and writes that count into the run's stored report. A DeepSeek outage therefore reads as "no key" in the admin and becomes permanent "AI failed" history. This is defect #102. `still_failed` is always equal to `ai_failed`. `ai-fix` is the same loop for one run, but it never patches `extraction_report`, so a fix from the RunCard button does not reach the session totals the page shows.
 - target shape: `apps/web/lib/admin/session-audit.ts`, pure:
   - `collectWork(runs: AuditRun[], cap: number): { items: WorkItem[], skipped: number }`
   - the shared DeepSeek date client from WEB-04 and PWD-03 returns `type DateAnswer = { kind: "answer", start_date: string | null, start_time: string | null, end_date: string | null, end_time: string | null, confidence: number } | { kind: "unavailable", cause: "no_key" | "http" | "parse" | "network", detail: string }`
   - `decideFix(answer: DateAnswer, threshold: number): { outcome: "resolved", patch: EventPatch } | { outcome: "failed", patch: { review_status: "needs_review" } } | { outcome: "unavailable" }`. An unavailable answer writes nothing.
   - `summarise(runs: AuditRun[], outcomes: Outcome[], skipped: number, auditedAt: string): SessionAuditResponse`
   - The route becomes requireAdmin, parse body (SWL-09), read runs, `collectWork`, a loop of call, `decideFix` and write, then patch reports, then `summarise`. A missing `DEEPSEEK_API_KEY` returns 503 before the loop.
-  - `RunCard` posts `{ run_ids: [run.id] }` to `session-audit` and `ai-fix/route.ts` is deleted, which settles WEB-04's "maybe".
-- steps: 1 add unit tests for `collectWork`, `decideFix` and `summarise` written against today's route output. 2 extract them and switch the route. 3 add the `unavailable` cause in its own commit (an outage stops being recorded as failures). 4 point `RunCard` at `session-audit` and delete `ai-fix`.
+  - `RunCard` posts `{ run_ids: [run.id] }` to `session-audit`. Whether `ai-fix/route.ts` is deleted or merged is open decision D5.
+- steps: 1 add unit tests for `collectWork`, `decideFix` and `summarise` written against today's route output. 2 extract them and switch the route. 3 add the `unavailable` cause (an outage stops being recorded as failures). This is the fix for #102. It lands first on its own `fix/102` branch. This finding does not change behavior. 4 point `RunCard` at `session-audit`. Handle `ai-fix` as decision D5 says.
 - pinned by: none (`ls apps/web/tests | grep -E 'ai-fix|session-audit'` is empty). Add first: route tests with mocked `fetch` and a fake admin client. No live DeepSeek call is needed.
-- depends on: WEB-04 and PWD-03 (one date client with `max_tokens`), PWD-02 (`ExtractionReport`), SWL-08
-- size: ~150 lines removed (`ai-fix`), ~120 moved / 4 files
-- risk: medium. Step 3 changes what an outage writes. Each admin click is a live DeepSeek call, so verification is mocked only.
+- depends on: WEB-04 and PWD-03 (the shared date client), #73 (the two admin routes send no `max_tokens`), PWD-02 (`ExtractionReport`), SWL-08
+- size: ~150 lines removed (`ai-fix`, if D5 chooses delete), ~120 moved / 4 files
+- risk: medium. #102 changes what an outage writes first. This finding does not change behavior. Each admin click is a live DeepSeek call, so verification is mocked only.
 - verdict: do
 
 ### SWL-08 `requireAdmin` returns a result instead of throwing a `Response`
@@ -168,7 +168,7 @@ The three structural problems that matter most:
 - kind: weak-type
 - where: packages/types/src/time.ts:19-23, packages/supabase-client/src/events.ts:234-237, apps/web/app/admin/api/runs/route.ts:150-155, apps/web/app/api/md/[[...path]]/route.ts:117-123, apps/web/components/date-range-picker.tsx:26-31, apps/web/app/admin/date-range-filter.tsx:18-21
 - now: the rule "each bound must be a real day, and an inverted pair is dropped whole" is written four times, and an admin filter writes the inverted check a fifth. The runs route's docblock says it "Mirrors `parseRangeParams`" because that function lives in a 781-line `"use client"` component that a route cannot import. The md route validates `searchParams.get("from")` and then reads it again with `!` (117-118). `from` and `to` are `string` everywhere, so nothing stops an unvalidated value from reaching a query.
-- target shape: in `packages/types/src/time.ts`: `type IsoDay = string & { readonly __brand: "IsoDay" }`, `isValidIsoDay(s: string | null | undefined): s is IsoDay`, `interface DayRange { from: IsoDay | null, to: IsoDay | null }` and `parseDayRange(from: unknown, to: unknown): DayRange`. `EventFilters.from` and `.to` become `IsoDay | undefined`. All five sites call it, and `parseRangeParams` becomes a one-line wrapper or disappears.
+- target shape: in `packages/types/src/time.ts`: `type IsoDay = string & { readonly __brand: "IsoDay" }`, `isValidIsoDay(s: string | null | undefined): s is IsoDay`, `interface DayRange { from: IsoDay | null, to: IsoDay | null }` and `parseDayRange(from: unknown, to: unknown): DayRange`. `EventFilters.from` and `.to` become `IsoDay | undefined`. All five sites call it, and `parseRangeParams` becomes a one-line wrapper, which SWC-07 later moves to `apps/web/lib/date-range.ts`.
 - steps: 1 add `parseDayRange` with the cases now spread across the picker and runs-route tests. 2 migrate the md route, the runs route and `getEvents`. 3 migrate the picker and the admin filter. 4 brand `EventFilters`.
 - pinned by: apps/web/tests/api-runs-paging.test.ts, apps/web/tests/components/date-range-picker.test.tsx, apps/web/tests/api-md.test.ts, packages/supabase-client/tests/events.test.ts:938-1119
 - depends on: none
@@ -198,18 +198,18 @@ The three structural problems that matter most:
 - depends on: none
 - size: ~12 lines removed / 3 files
 - risk: low. Production output stays the same (inferred from the absence of any producer).
-- verdict: do
+- verdict: P8 decides. No producer sets the field, so both branches never run in production.
 
 ### SWL-13 Split `lib/event-utils.ts` by job, and give `formatTime` an event plus an options object
 - kind: mixed-responsibility
 - where: apps/web/lib/event-utils.ts:1-602, 5 (re-export), 54-67 (docblock above the wrong function), 266-350 (`formatTime`), 283-293, 359-550 (`buildEventSchema` and helpers), 556-563 (imports in the middle of the file), apps/web/components/event-card.tsx:405-416, apps/web/components/report-modal.tsx:204-211
-- now: 603 lines, 13 exports, 8 importers, four unrelated jobs: display ranking (`compareForDisplay`, `hasUsableImage`), all-day classification (`isAllDayEvent`, `NO_TIME_SOURCES`, `countRenderedEvents`, `dedupExhibitionEvents`), the card time line (`formatTime`, `isNew`), and schema.org builders (`buildEventSchema`, `buildBreadcrumbSchema`, `escapeJsonLd`). The docblock for `dedupExhibitionEvents` sits above `countRenderedEvents`, and the breadcrumb builder's imports sit at line 556. `formatTime` takes 7 positional parameters, four of them fields of one event, and `report-modal.tsx` passes `undefined` for the fourth. It rebuilds a partial event for `isAllDayEvent` without `schedule_pattern` or `_parent_*`, so the gbtb daily long-runner branch (207-218) cannot fire from the card time line while it does fire in `TimeSections`. `dateFilter` is `string` where `DateFilter | "range"` exists. Line 293 is unreachable, because `isAllDayEvent` already returns true for an SGT-midnight sistic row (220-245). `now` defaults to `new Date()`, so a caller that forgets it reads the wall clock during render, which the render-clock rule forbids.
+- now: 602 lines, 13 exports, 8 importers, four unrelated jobs: display ranking (`compareForDisplay`, `hasUsableImage`), all-day classification (`isAllDayEvent`, `NO_TIME_SOURCES`, `countRenderedEvents`, `dedupExhibitionEvents`), the card time line (`formatTime`, `isNew`), and schema.org builders (`buildEventSchema`, `buildBreadcrumbSchema`, `escapeJsonLd`). The docblock for `dedupExhibitionEvents` sits above `countRenderedEvents`, and the breadcrumb builder's imports sit at line 556. `formatTime` takes 7 positional parameters, four of them fields of one event, and `report-modal.tsx` passes `undefined` for the fourth. It rebuilds a partial event for `isAllDayEvent` without `schedule_pattern` or `_parent_*`, so the gbtb daily long-runner branch (207-218) cannot fire from the card time line while it does fire in `TimeSections`. `dateFilter` is `string` where `DateFilter | "range"` exists. Line 293 is unreachable, because `isAllDayEvent` already returns true for an SGT-midnight sistic row (220-245). `now` defaults to `new Date()`, so a caller that forgets it reads the wall clock during render, which the render-clock rule forbids.
 - target shape:
   - `apps/web/lib/events/classify.ts`: `isAllDayEvent`, `NO_TIME_SOURCES`, `getSingaporeHour`, `countRenderedEvents`, `dedupExhibitionEvents`.
   - `apps/web/lib/events/display.ts`: `compareForDisplay`, `hasUsableImage`, `isNew`, and `formatTime(event: Pick<Event, "start_time" | "end_time" | "source" | "is_recurring" | "schedule_pattern" | "_parent_start_time" | "_parent_end_time">, opts: { dateFilter?: DateFilter | "range", locale: "en" | "zh", now: Date }): string | null` with `now` required.
   - `apps/web/lib/seo/event-schema.ts`: `buildEventSchema`, `extractGeoCoordinates`, `buildPerformer`, `buildBreadcrumbSchema`, `escapeJsonLd`.
-  - Delete line 293 and the `isEventOver`/`isSGTMidnight` re-export. Importers take those from `@sg-today/types`.
-- steps: 1 move the three groups unchanged and update the 8 importers with a codemod. 2 delete the dead line and the re-export. 3 change `formatTime`'s signature and its two callers. Passing the whole event can change output only for gbtb recurring rows rendered by `EventCard` (inferred), so pin that case with a test first.
+  - Line 293 is unreachable dead code and stays in place (frozen, P8 decides). Delete the `isEventOver`/`isSGTMidnight` re-export. Importers take those from `@sg-today/types`.
+- steps: 1 move the three groups unchanged and update the 8 importers with a codemod. 2 delete the re-export. Line 293 stays in place (dead code, frozen, P8 decides). 3 change `formatTime`'s signature and its two callers. Passing the whole event can change output only for gbtb recurring rows rendered by `EventCard` (inferred), so pin that case with a test first.
 - pinned by: apps/web/tests/lib/event-utils.test.ts, lib/rendered-count.test.ts, lib/dedup-exhibition-events.test.ts, lib/event-sort.test.ts, components/json-ld.test.ts, components/event-card.test.ts, components/time-section.test.ts
 - depends on: none. Land before WEB-18, whose `priceInfo` belongs in `display.ts`.
 - size: ~600 lines moved, ~10 removed / 11 files
@@ -219,14 +219,14 @@ The three structural problems that matter most:
 ### SWL-14 Turn the ig-publisher alarm into a pure transition plus a publish step with injected deps
 - kind: long-function
 - where: workers/ig-publisher/src/index.ts:254-353 (`alarm`), 143-251 (Durable Object router), 146-173 (`/schedule`), 202-221 (two stacked docblocks), 222-248 (`/sweep-stuck`, `/run-due`), 285-287, workers/ig-publisher/src/schedule.ts:49-71 and 79-110, workers/ig-publisher/src/alert.ts:106-111
-- now: `alarm()` (100 lines, 16 branches, depth 3) loads posts, picks one, mutates it in place through five states, polls Graph with a real `setTimeout`, and exits through four paths that save, alert or rethrow in different orders. Nothing tests it, because it needs a Durable Object and the Graph API. The state machine has an orphan state. `due.state = "publishing"` is persisted at 285-287 before the Graph calls, and `nextDue`, `nextAlarmAt`, `renderStuckAlert` and both sweep routes look only at `pending`. If the isolate dies mid-publish, the post stays `publishing` and no alert ever fires, which is the silent class the hourly sweep was written to catch. "Stuck" is defined twice: `/sweep-stuck` re-arms `publishAt <= now` (228) while `renderStuckAlert` alerts on more than 30 minutes (alert.ts:111). `/schedule` runs `validatePost` (which returns strings), then casts `p as ScheduledPost` and `p.id!` and spreads the raw body into storage, so a caller-supplied `containerId`, `mediaId` or `error` survives. The `/run-due` docblock sits above `/sweep-stuck`.
+- now: `alarm()` (100 lines, 16 branches, depth 3) loads posts, picks one, mutates it in place through five states, polls Graph with a real `setTimeout`, and exits through four paths that save, alert or rethrow in different orders. Nothing tests it, because it needs a Durable Object and the Graph API. The state machine has an orphan state. `due.state = "publishing"` is persisted at 285-287 before the Graph calls, and `nextDue`, `nextAlarmAt`, `renderStuckAlert` and both sweep routes look only at `pending`. If the isolate dies mid-publish, the post stays `publishing` and no alert ever fires, which is the silent class the hourly sweep was written to catch. This is defect #106. "Stuck" is defined twice: `/sweep-stuck` re-arms `publishAt <= now` (228) while `renderStuckAlert` alerts on more than 30 minutes (alert.ts:111). `/schedule` runs `validatePost` (which returns strings), then casts `p as ScheduledPost` and `p.id!` and spreads the raw body into storage, so a caller-supplied `containerId`, `mediaId` or `error` survives. The `/run-due` docblock sits above `/sweep-stuck`.
 - target shape:
   - `workers/ig-publisher/src/transition.ts` (pure): `type AlarmStep = { kind: "rearm", at: number | null } | { kind: "abandon", post: ScheduledPost } | { kind: "dryRun", post: ScheduledPost } | { kind: "publish", post: ScheduledPost }`, `planAlarm(posts: ScheduledPost[], now: number, publishEnabled: boolean): AlarmStep`, and `settle(post: ScheduledPost, result: PublishResult, maxAttempts: number): { post: ScheduledPost, retry: boolean, alert: boolean }`.
   - `workers/ig-publisher/src/publish.ts`: `publishReel(post: ScheduledPost, deps: { graph: GraphClient, sleep: (ms: number) => Promise<void>, token: string, igUserId: string }): Promise<PublishResult>` with `PublishResult = { ok: true, containerId: string, mediaId: string } | { ok: false, containerId: string | null, error: string, retriable: boolean }`.
   - `parsePost(raw: unknown, now: number): { ok: true, post: ScheduledPost } | { ok: false, errors: string[] }` in `schedule.ts` replaces `validatePost` plus the casts and builds the post from named fields only.
   - `isStuck(post: ScheduledPost, now: number, graceMs: number): boolean` in `schedule.ts`, used by both the sweep and the alert, counting a `publishing` post older than the poll budget as stuck.
   - `alarm()` becomes load, `planAlarm`, execute, `settle`, save.
-- steps: 1 add `parsePost` and `isStuck` with tests in the worker's own test folder (SWL-16). 2 extract `publishReel` with a fake graph and sleep, and test container reuse, the EXPIRED drop and the poll budget. 3 extract `planAlarm` and `settle` with table tests. 4 make `publishing` recoverable in its own commit (behaviour change).
+- steps: 1 add `parsePost` and `isStuck` with tests in the worker's own test folder (SWL-16). 2 extract `publishReel` with a fake graph and sleep, and test container reuse, the EXPIRED drop and the poll budget. 3 extract `planAlarm` and `settle` with table tests. 4 make `publishing` recoverable. This is the fix for #106. It lands first on its own `fix/106` branch. This finding does not change behavior.
 - pinned by: apps/scraper/tests/ig-publisher/schedule.test.ts, alert.test.ts, graph.test.ts, token-store.test.ts. Nothing covers `index.ts`.
 - depends on: PWD-10 (one post type), SWL-16
 - size: ~80 lines moved, ~20 removed / 5 files
@@ -236,7 +236,7 @@ The three structural problems that matter most:
 ### SWL-15 The admin "Run Scraper" route is a second, weaker GitHub client for `scraper.yml`
 - kind: misplaced-logic
 - where: apps/web/app/admin/api/trigger/route.ts:12-51, workers/scraper-trigger/src/github.ts:8-94
-- now: two code paths dispatch the same workflow. The worker's `dispatchScrape` sends a `User-Agent` (its comment says GitHub rejects requests without one), sets a 15 s timeout, sends `inputs: { step: "all" }`, reads the repo from config and throws a readable error. The web route sends no `User-Agent` and no timeout, hard-codes the repo in a constant, logs whether the token exists, fires an unchecked `PUT /enable` first, and returns GitHub's raw body as the error. The route cannot import the worker's module, because workers are deploy units, not libraries. Whether the missing `User-Agent` breaks the button on the Pages runtime was not checked.
+- now: two code paths dispatch the same workflow. The worker's `dispatchScrape` sends a `User-Agent` (its comment says GitHub rejects requests without one), sets a 15 s timeout, sends `inputs: { step: "all" }`, reads the repo from config and throws a readable error. The web route sends no `User-Agent` and no timeout, hard-codes the repo in a constant, logs whether the token exists, fires an unchecked `PUT /enable` first, and returns GitHub's raw body as the error. The route cannot import the worker's module, because workers are deploy units, not libraries. Whether the missing `User-Agent` breaks the button on the Pages runtime was not checked. See #107, which names the one live click that settles it.
 - target shape: `packages/integrations/src/github-actions.ts` with `dispatchWorkflow(opts: { token: string, repo: string, workflow: string, ref: string, inputs: Record<string, string>, fetch: typeof fetch }): Promise<void>` and `listRunsSince(...)`, moved from the worker unchanged. The worker and the route both import it, and the route reads `GITHUB_REPO` from env like the worker. The same package is the home PWD-05 proposes for `sendResendEmail`.
 - steps: 1 create the package with `github.ts` moved and its tests. 2 point the worker at it (production changes only at the next manual `deploy:cf`). 3 point the route at it and add a route test with mocked `fetch`.
 - pinned by: apps/scraper/tests/scraper-trigger/github.test.ts, tick.test.ts. Nothing tests the web trigger route.
@@ -262,9 +262,9 @@ The three structural problems that matter most:
 - where: apps/web/lib/*.ts and *.tsx (40 files at the top level), importers measured with `rg -l` over `app`, `components`, `lib`, `middleware.ts`, `next.config.ts`
 - now: 47 files, 40 of them flat. The layout does not say which files are admin-only or which one builds the service-role client. Measured importers: `admin-fetch`, `require-admin`, `supabase-admin`, `extract-logic`, `occurrence-summary`, `sanitize-untrusted`, `fetch-all-rows` and `scraper-schedule` are imported only from `app/admin/**`. `email-validation` and `rate-limit` only from `app/api/**`. `concert-badge`, `concert-filters`, `concert-rail-rank` and `fetch-home-concerts` form one feature, and `exhibition-time`, `exhibition-types` and `museum-hours` another. `attribution`, `consent-state`, `saved-events` and `url-state` hold browser state. The same flatness is why the runs route found no non-client home for the day page sizes (WEB-24) and why pure admin logic was written inside page files (SWL-04, SWL-06, SWL-07). Pager arithmetic (`pageCount = max(1, ceil(total / size))`, `page = min(page, pageCount - 1)`) is computed by hand in the runs route and four admin pages.
 - target shape: see Target layout. New folders `lib/admin/`, `lib/concerts/`, `lib/exhibitions/`, `lib/events/`, `lib/seo/`, `lib/forms/` and `lib/browser/`, with `lib/markdown/` unchanged. Infra and cross-layer helpers stay flat. `lib/admin/paging.ts` holds `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` and `clampPage(total: number, page: number, pageSize: number): { page: number, pageCount: number, start: number }`, which the runs route and the pages share.
-- steps: 1 once WEB-06 deletes `fetch-all-rows` and PWD-11 deletes `scraper-schedule`, move `lib/admin/` with a codemod that rewrites `@/lib/<name>` imports, tests included. 2 move `concerts/` and `exhibitions/`. 3 move the rest only if steps 1 and 2 read better in review.
+- steps: 1 move `lib/admin/` with a codemod, `fetch-all-rows` and `scraper-schedule` included (WEB-06 deletes the first later; the second is a re-export of the scraper schedule table, stays, and PWD-11 leaves it alone), that rewrites `@/lib/<name>` imports, tests included. 2 move `concerts/` and `exhibitions/`. 3 move the rest only if steps 1 and 2 read better in review.
 - pinned by: `tsc` and the whole web suite. `tests/lib/*` mirrors the moves.
-- depends on: WEB-06, PWD-11, SWL-13 (creates `lib/events/` and `lib/seo/`)
+- depends on: SWL-13 (creates `lib/events/` and `lib/seo/`)
 - size: ~25 files moved / ~70 import sites
 - risk: low. Moves only. `next.config.ts` imports `root-env`, `image-variants` and `legacy-redirects` by relative path and names `./lib/image-loader.ts` as `loaderFile`, so those four stay put or get their path updated in the same commit.
 - verdict: do for `lib/admin/`. maybe for the feature folders.
@@ -273,7 +273,7 @@ The three structural problems that matter most:
 - kind: module-layout
 - where: packages/types/src/event.ts:120-130 (`ScraperRun`), 132-182 (`DateFilter`, `EventFilters`), 322-355 (`CATEGORIES`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS`), packages/supabase-client/src/index.ts:1, packages/supabase-client/package.json (`@sg-today/types` under `devDependencies`), workers/*/package.json (no workspace dependency)
 - now: `packages/types/src/event.ts` mixes DB row shapes, the `getEvents` parameter type, UI tables (icons, gradients, time-section labels) and a `ScraperRun` nothing imports (PWD-02). `EventFilters` is read only by `getEvents` and one web file, so a query API change is a change to the "types" package. The supabase-client barrel exports only `getEvents`, so `fetchAllPages` and `getDateRange`, which WEB-06 and PWD-08 want to share, are reachable only by deep import. Workers can reach no shared code at all: nothing technical blocks them (packages ship dependency-free TypeScript and wrangler bundles it), they simply declare no `@sg-today/*` dependency, which is why `formatSgt` and the image widths were copied (PWD-04, PWD-14). The schedule they mirror lives in the scraper app, not a package (PWD-11).
-- target shape: see Target layout. `EventFilters`, `DateFilter` and SWL-02's `ConcertQuery` move to `packages/supabase-client/src/filters.ts`. UI tables move to `packages/types/src/categories.ts` beside PWD-06's `CATEGORY_IDS`. `ScraperRun`, `ExtractionReport` and `FailedEvent` go to `packages/types/src/scraper-run.ts` (PWD-02). The barrel exports `getEvents`, `getConcerts`, `fetchAllPages`, `getDateRange`, `sanitizeSearch` and the filter types. Both small workers add `@sg-today/types` (PWD-04).
+- target shape: see Target layout. `EventFilters`, `DateFilter`, SWC-18's `DateView` and SWL-02's `ConcertQuery` move to `packages/supabase-client/src/filters.ts`. UI tables move to `packages/types/src/categories.ts` beside PWD-06's `CATEGORY_IDS`. `ScraperRun`, `ExtractionReport` and `FailedEvent` go to `packages/types/src/scraper-run.ts` (PWD-02). The barrel exports `getEvents`, `getConcerts`, `fetchAllPages`, `getDateRange`, `sanitizeSearch` and the filter types. Both small workers add `@sg-today/types` (PWD-04).
 - steps: 1 split `event.ts` into `event.ts`, `categories.ts` and `scraper-run.ts` behind the same barrel, with no import changes. 2 move the filter types, re-export them from `@sg-today/types` for one commit, migrate the five importers, then drop the re-export.
 - pinned by: `tsc`, packages/supabase-client/tests/events.test.ts
 - depends on: SWL-01, SWL-02, PWD-02, PWD-06
@@ -284,13 +284,13 @@ The three structural problems that matter most:
 ### SWL-19 The sitemap asks for 5,000 rows, gets at most 1,000, and buckets inside the read
 - kind: mixed-responsibility
 - where: apps/web/app/sitemap.ts:55-61 (`categoryKey`), 69-115 (`getCellLastModified`), 81-87
-- now: `getCellLastModified` reads `.limit(5000)` with the comment "Page-size is generous". PostgREST clamps every response at 1,000 rows (`docs/web-architecture.md` §1), so only the 1,000 most recently updated rows reach the loop (inferred from the documented clamp, not run). The loop mixes the read, `Date.parse` guards, date bucketing (PWD-08) and a per-cell max inside one `try`. `categoryKey` assigns a row to its first known category, while the `[category]` page lists every row whose array contains that category, so a `["music", "food"]` row never dates the food cell.
+- now: `getCellLastModified` reads `.limit(5000)` with the comment "Page-size is generous". PostgREST clamps every response at 1,000 rows (`docs/web-architecture.md` §1), so only the 1,000 most recently updated rows reach the loop (#105, reproduced). The loop mixes the read, `Date.parse` guards, date bucketing (PWD-08) and a per-cell max inside one `try`. `categoryKey` assigns a row to its first known category, while the `[category]` page lists every row whose array contains that category, so a `["music", "food"]` row never dates the food cell.
 - target shape: pure `bucketLastModified(rows: CellRow[], now: Date): { newest: Date | null, byDate: Map<DateKey, Date>, byCell: Map<string, Date> }` in `apps/web/lib/seo/sitemap-cells.ts`, counting a row once per category it carries. The read pages through `fetchAllPages` with `count: "exact"`. `getCellLastModified` becomes the read plus one call.
-- steps: 1 extract the bucketing unchanged, with tests. 2 page the read. 3 count every category, in its own commit (output change).
+- steps: 1 extract the bucketing unchanged, with tests. 2 page the read. This is the fix for #105. It lands first on its own `fix/105` branch. This finding does not change behavior. 3 count every category, in its own commit (output change).
 - pinned by: apps/web/tests/sitemap.test.ts, apps/web/tests/lib/sitemap-cells.test.ts
 - depends on: PWD-08, WEB-06
 - size: ~30 lines moved / 2 files
-- risk: low. Only `lastmod` values change.
+- risk: low. #105 fixes the paging first. Step 3 changes `lastmod` values.
 - verdict: maybe
 
 ## Target layout
@@ -312,6 +312,8 @@ apps/web/lib/
     session-audit.ts          collectWork, decideFix, summarise (SWL-07)
     contracts.ts              admin request/response types and parsers (SWL-09)
     paging.ts                 day page sizes, clampPage (SWL-17, WEB-24)
+    fetch-all-rows.ts         deleted later by WEB-06
+    scraper-schedule.ts       re-export of the scraper schedule table (PWD-11 leaves it alone)
   concerts/
     badge.ts                  concert badge priority
     filters.ts                chip keys, scope, counts
@@ -355,7 +357,7 @@ packages/types/src/
   llm-config.ts               LLM endpoint and model
   index.ts                    barrel
 packages/supabase-client/src/
-  filters.ts                  EventFilters, DateFilter, ConcertQuery
+  filters.ts                  EventFilters, DateFilter, DateView, ConcertQuery
   plan.ts                     date windows, planEventRead, flatten, merge, ended policy (SWL-01)
   paging.ts                   fetchAllPages
   concerts.ts                 getConcerts (SWL-02)
@@ -381,7 +383,7 @@ packages/integrations/src/    only if PWD-05 lands
 | apps/web/lib/exhibition-time.ts | apps/web/lib/exhibitions/time.ts |
 | apps/web/lib/exhibition-types.ts | apps/web/lib/exhibitions/classify.ts |
 | apps/web/lib/extract-logic.ts | apps/web/lib/admin/extract-logic.ts |
-| apps/web/lib/fetch-all-rows.ts | deleted (WEB-06) |
+| apps/web/lib/fetch-all-rows.ts | apps/web/lib/admin/fetch-all-rows.ts (deleted later by WEB-06) |
 | apps/web/lib/fetch-home-concerts.ts | apps/web/lib/concerts/fetch-home-concerts.ts |
 | apps/web/lib/format-date.ts | stays |
 | apps/web/lib/image-loader.ts | stays (`loaderFile` path) |
@@ -398,7 +400,7 @@ packages/integrations/src/    only if PWD-05 lands
 | apps/web/lib/sanitize-untrusted.ts | apps/web/lib/admin/sanitize-untrusted.ts |
 | apps/web/lib/saved-events.ts | apps/web/lib/browser/saved-events.ts |
 | apps/web/lib/schedule-pattern.ts | apps/web/lib/events/schedule-pattern.ts |
-| apps/web/lib/scraper-schedule.ts | deleted (PWD-11) |
+| apps/web/lib/scraper-schedule.ts | apps/web/lib/admin/scraper-schedule.ts (re-export stays, PWD-11 leaves it alone) |
 | apps/web/lib/social-links.ts | stays |
 | apps/web/lib/source-utils.ts | apps/web/lib/events/sources.ts |
 | apps/web/lib/ssg-constants.ts | stays |
@@ -436,10 +438,10 @@ packages/integrations/src/    only if PWD-05 lands
 
 ## Could not check
 
-- `apps/web/app/admin/review/[id]/page.tsx`: scheduled for deletion, not read.
+- `apps/web/app/admin/review/[id]/page.tsx`: frozen until P8, not read.
 - Client components under `components/` and `app/[locale]/` beyond the call sites cited (other agent's slice).
-- Whether the web trigger route works without a `User-Agent` on the Cloudflare Pages runtime (SWL-15). That needs a live GitHub call.
-- Production output for SWL-03, SWL-12 and SWL-19, and the `tomorrow` semantics noted under SWL-01. All are inferred from code, no page was fetched.
+- Whether the web trigger route works without a `User-Agent` on the Cloudflare Pages runtime (SWL-15, #107). That needs a live GitHub call.
+- Production output for SWL-12, and the `tomorrow` semantics noted under SWL-01. Both are inferred from code, no page was fetched. The SWL-03 and SWL-19 defects were reproduced later as #104 and #105.
 - `admin/category-keywords/page.tsx` and `admin/price-patterns/page.tsx` were outlined by grep, not read end to end. WEB-03 covers them.
 - `workers/ig-publisher/src/graph.ts`, `token-store.ts`, `slots.ts` bodies, and `workers/image-proxy/src/resizers/*`.
 - No test was run.

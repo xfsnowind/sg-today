@@ -5,20 +5,20 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 
 ### WEB-01 Delete the orphaned `/admin/review/[id]` route
 - kind: dead-code
-- where: apps/web/app/admin/review/[id]/page.tsx:1-307, apps/web/app/admin/review/page.tsx:112-379
+- where: apps/web/app/admin/review/[id]/page.tsx:1-307, apps/web/app/admin/review/page.tsx:112-379 (clone counterpart, live, not frozen)
 - evidence: jscpd clones review/page.tsx 113-370 against [id]/page.tsx 14-297 (149 + 62 + 17 + 17 + 13 lines). `rg 'admin/review/'` over the whole repo finds no link, router push or email URL that targets `/admin/review/<id>`. The login page and the scraper digest (`apps/scraper/src/lib/email.ts:215`) link only to `/admin/review`. `git log -S'function EventDetail'` shows e079fcc3 (2026-04-09) "inline expand/collapse event detail in admin review page" replaced the route and left the file. Two later fixes (97244f15, 3695243c) had to be applied to both copies.
 - target shape: delete `app/admin/review/[id]/page.tsx`. The inline `EventDetail` in `review/page.tsx` is the only editor.
 - size: ~307 lines removed / 1 file
 - risk: low. No test imports the route (`rg 'review/\[id\]' apps/web/tests` is empty). A bookmarked `/admin/review/<id>` URL would 404.
-- verdict: do. Subtract first: every later admin-review change otherwise has to be made twice.
+- verdict: P8 decides. While the route is frozen, admin-review changes go into `review/page.tsx` only.
 
 ### WEB-02 Review "Test Rule" runs learned code without the safety gate that `RuleResultPreview` applies
 - kind: parallel-implementation
-- where: apps/web/app/admin/review/page.tsx:152-171, apps/web/app/admin/review/[id]/page.tsx:54-73, apps/web/app/admin/rule-result-preview.tsx:18-79
+- where: apps/web/app/admin/review/page.tsx:152-171, apps/web/app/admin/review/[id]/page.tsx:54-73 (frozen, not edited), apps/web/app/admin/rule-result-preview.tsx:18-79
 - evidence: read all three. `rule-result-preview.tsx` `evaluate()` runs `isRegexPatternSafe` and `isRuleBodySafe` before `new Function`, with the comment "never run it in a context that holds the admin session". `handleTestRule` in both review pages calls `new Function("text", normalizeExtractLogic(ruleFunc))` on the DeepSeek-supplied `extract_function` with no gate. There are also two function-shape normalizers: `normalizeExtractLogic` (`lib/extract-logic.ts`) strips a wrapper, `runExtractLogic` (`rule-result-preview.tsx:18-30`) detects one.
-- target shape: move `evaluate()` into `lib/extract-logic.ts` next to `normalizeExtractLogic` and have `handleTestRule` call it with `raw_date_text`. One browser eval path, one gate.
-- size: ~20 lines removed / 3 files (2 after WEB-01)
-- risk: low. Behaviour change is intended (an unsafe body now shows an error instead of running). Pinned by `tests/rule-result-preview.test.ts(x)`. No test covers the review Test Rule button.
+- target shape: PWD-09 is the reference for this work (one `toCallableSource` in `packages/rule-safety` under every evaluator). This finding adds only: move `evaluate()` into `lib/extract-logic.ts` next to `normalizeExtractLogic` and have the live review page's `handleTestRule` call it with `raw_date_text`. One browser eval path, one gate.
+- size: ~20 lines removed / 2 files (`review/[id]/page.tsx` is frozen, not edited)
+- risk: low. The missing gate is filed as #74. Closing it is the fix for #74. It lands first on its own `fix/74` branch. This finding does not change behavior. Pinned by `tests/rule-result-preview.test.ts(x)`. No test covers the review Test Rule button.
 - verdict: do
 
 ### WEB-03 The three learned-rule admin pages are one page written three times
@@ -33,10 +33,10 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 ### WEB-04 `ai-fix` and `session-audit` each carry the same DeepSeek client and SGT ISO builder
 - kind: exact-clone
 - where: apps/web/app/admin/api/ai-fix/route.ts:19-68, apps/web/app/admin/api/ai-fix/route.ts:121-139, apps/web/app/admin/api/session-audit/route.ts:19-68, apps/web/app/admin/api/session-audit/route.ts:170-189, apps/scraper/src/lib/auto-fix.ts:147-159
-- evidence: jscpd clones ai-fix 19-70 against session-audit 19-70 (52 lines) and ai-fix 121-139 against session-audit 171-189 (19 lines). jscpd also clones session-audit 170-181 against scraper `auto-fix.ts` 147-159. The `${date}T${time}:00+08:00` builder appears a fourth and fifth time in review/page.tsx:177-188 and review/[id]/page.tsx:79-90. ai-fix is session-audit with one run id, a 20-event cap instead of 120, and a smaller response. Its only caller is `RunCard` (`app/admin/runs/page.tsx:344`). Neither `callDeepSeek` sets `max_tokens` or `thinking`, which CLAUDE.md ("DeepSeek output ceilings") requires on every call.
-- target shape: extract `callDeepSeekDate` and `toSgtIso(date, time)` into one `lib/` module used by both routes and the review pages. Then decide whether `RunCard` can post `{ run_ids: [run.id] }` to session-audit and `ai-fix` can be deleted.
+- evidence: jscpd clones ai-fix 19-70 against session-audit 19-70 (52 lines) and ai-fix 121-139 against session-audit 171-189 (19 lines). jscpd also clones session-audit 170-181 against scraper `auto-fix.ts` 147-159. The `${date}T${time}:00+08:00` builder appears a fourth and fifth time in review/page.tsx:177-188 and review/[id]/page.tsx:79-90 (frozen, not edited). ai-fix is session-audit with one run id, a 20-event cap instead of 120, and a smaller response. Its only caller is `RunCard` (`app/admin/runs/page.tsx:344`). Neither `callDeepSeek` sets `max_tokens` or `thinking`, which CLAUDE.md ("DeepSeek output ceilings") requires on every call.
+- target shape: extract `callDeepSeekDate` into one `lib/` module and put `toSgtIso(date, time)` in `packages/types/src/time.ts` (the scraper's `auto-fix.ts` uses it too). Both routes and the live review page use them. PWD-03 is the same work and points here. Then decide whether `RunCard` can post `{ run_ids: [run.id] }` to session-audit and `ai-fix` can be deleted.
 - size: ~70 lines removed now, ~150 more if ai-fix is deleted / 4-5 files
-- risk: medium. Each admin click is a live DeepSeek call, so it cannot be smoke-tested without asking the owner first. No unit test covers either route (`ls apps/web/tests | grep -E 'ai-fix|session-audit'` is empty). Adding `max_tokens` changes behaviour and belongs in its own commit.
+- risk: medium. Each admin click is a live DeepSeek call, so it cannot be smoke-tested without asking the owner first. No unit test covers either route (`ls apps/web/tests | grep -E 'ai-fix|session-audit'` is empty). Adding `max_tokens` is the fix for #73. It lands first on its own `fix/73` branch. This finding does not change behavior.
 - verdict: do (extract). maybe (delete ai-fix). Merging the admin path into the scraper's `applyDateAutoFix` is cross-slice. It would also pick up the date cache and the thinking policy.
 
 ### WEB-05 Concert and exhibition chip filters are one component with two key sets
@@ -52,18 +52,18 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: parallel-implementation
 - where: apps/web/lib/fetch-all-rows.ts:33-55, packages/supabase-client/src/events.ts:140-158, apps/web/app/admin/review/page.tsx:462-479
 - evidence: read both helpers. Same loop, same three exit rules, same "advance by rows collected" offset. Only the callback signature differs (`(from, to)` with `count` vs `(offset, pageSize)` with `total`). `fetchAllRows`'s own header cites `fetchAllPages` as "same reasoning". The review page's occurrence loop says "stop on the exact count" in its comment but requests no count, exits on `batch.length < CHUNK`, and strides `offset += CHUNK`. That is the short-page heuristic `docs/web-architecture.md` section 1 calls the clamp bug.
-- target shape: export `fetchAllPages` from `@sg-today/supabase-client`, delete `lib/fetch-all-rows.ts`, and route the three rule pages and the review occurrence read through it with `count: "exact"`.
+- target shape: export `fetchAllPages` from `@sg-today/supabase-client`, delete `fetchAllRows` from `lib/fetch-all-rows.ts` (its `ADMIN_PAGE_SIZE` export is frozen under WEB-22 and stays in the file until P8), and route the three rule pages and the review occurrence read through it with `count: "exact"`.
 - size: ~55 lines removed / 5 files
-- risk: low. Pinned by `tests/admin-category-keywords-paging.test.tsx` and `packages/supabase-client/src/events.test.ts`. The review occurrence change has no test, so add one that mocks a clamped page.
-- verdict: do
+- risk: low. Pinned by `tests/admin-category-keywords-paging.test.tsx` and `packages/supabase-client/tests/events.test.ts`. The review occurrence change has no test, so add one that mocks a clamped page.
+- verdict: do. PWD-01 is the reference for this work. This finding adds only: the review occurrence read gets `count: "exact"` and a test that mocks a clamped page.
 
 ### WEB-07 The markdown twins re-implement the HTML pages' data reads and have drifted
 - kind: parallel-implementation
 - where: apps/web/app/api/md/[[...path]]/route.ts:81-106, apps/web/app/[locale]/exhibitions/page.tsx:47-94, apps/web/lib/markdown/exhibitions.ts:6-55, apps/web/app/[locale]/exhibitions/exhibitions-client.tsx:27-64
-- evidence: read all four. `fetchExhibitions` in the md route reads `getEvents({ date: "week", limit: 200 })`. The HTML page's comment says this exact `limit: 200` "starved sportshub midnight-start attractions (G.E.M. on 23 May 2026)", so the page walks every page, then runs `dedupExhibitionEvents` and `isAllDayEvent`. The md route does neither, so `/exhibitions` as markdown lists timed events and one row per occurrence (inferred from reading. `tests/api-md.test.ts:174` mocks the generator and does not check membership). The type grouping with its sparse-type fold (`SPARSE_THRESHOLD = 3`) is written twice, in `exhibitions-client.tsx` `bucketByType` and in `renderExhibitionsMarkdown`.
+- evidence: read all four. `fetchExhibitions` in the md route reads `getEvents({ date: "week", limit: 200 })`. The HTML page's comment says this exact `limit: 200` "starved sportshub midnight-start attractions (G.E.M. on 23 May 2026)", so the page walks every page, then runs `dedupExhibitionEvents` and `isAllDayEvent`. The md route does neither, so `/exhibitions` as markdown lists timed events and one row per occurrence (#79, reproduced). The type grouping with its sparse-type fold (`SPARSE_THRESHOLD = 3`) is written twice, in `exhibitions-client.tsx` `bucketByType` and in `renderExhibitionsMarkdown`.
 - target shape: one `loadExhibitions(supabase)` in `lib/` (walk, dedup, all-day filter) called by `exhibitions/page.tsx` and the md route. One `groupByExhibitionType(events)` in `lib/exhibition-types.ts` used by the client and the markdown renderer.
 - size: ~60 lines removed / 4 files
-- risk: medium. Fixing membership changes the markdown output, which is the intent. Pinned by `tests/api-md.test.ts`, `tests/lib/markdown/*.test.ts` and `tests/exhibitions-page.test.tsx`. The prerendered page keeps its literal `dynamic` export.
+- risk: medium. Fixing membership is the fix for #79. It lands first on its own `fix/79` branch. This finding does not change behavior. Pinned by `tests/api-md.test.ts`, `tests/lib/markdown/*.test.ts` and `tests/exhibitions-page.test.tsx`. The prerendered page keeps its literal `dynamic` export.
 - verdict: do
 
 ### WEB-08 `/concerts` re-implements `fetchHomeConcerts`, and `/exhibitions` hand-walks pages that `fetchAll` already walks
@@ -82,7 +82,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: keep the drawing in `opengraph-image.tsx`. `twitter-image.tsx` imports its default export and re-declares the literal `runtime`, `alt`, `size` and `contentType` exports, which Next reads statically. Deleting the file is the other option, since X falls back to `og:image`. The `[locale]` layout's `twitter` metadata block needs checking first.
 - size: ~140 lines removed / 1 file
 - risk: low. No test references either file (`rg -l 'twitter-image|opengraph-image' apps/web/tests apps/web/e2e` is empty). The middleware matcher excludes both paths.
-- verdict: do
+- verdict: P8 decides. First check that X renders the card from `og:image` alone.
 
 ### WEB-10 Home, date and date-category pages repeat one prefetch skeleton
 - kind: near-clone
@@ -106,7 +106,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: near-clone
 - where: apps/web/app/api/contact/route.ts:26-96, apps/web/app/api/feedback/route.ts:29-136, apps/web/app/api/report-event/route.ts:56-172
 - evidence: jscpd 12 lines (contact 81-92 against feedback 121-132). Read all three. Each runs a `RESEND_API_KEY`/`ADMIN_EMAIL` check (503), `rateLimit(\`<name>:${clientIp}\`)` (429), a body parse (400), length caps, an HTML build, then the same `fetch("https://api.resend.com/emails")` with the same headers, the same `RESEND_FROM ?? FROM_EMAIL`, and the same `slice(0, 200)` error log and 502.
-- target shape: `lib/admin-email.ts` exporting `sendAdminEmail({ from, subject, html, replyTo?, attachments? })`, which returns a `Response` or null, plus an `emailConfigured()` check. Validation and HTML stay per route.
+- target shape: `lib/admin-email.ts` exporting `sendAdminEmail({ from, subject, html, replyTo?, attachments? })`, which returns a `Response` or null, plus an `emailConfigured()` check. `sendAdminEmail` wraps PWD-05's `sendResendEmail` and adds only the web routes' response mapping. Validation and HTML stay per route.
 - size: ~50 lines removed / 4 files
 - risk: low. Pinned by `tests/api-contact.test.ts`, `api-feedback.test.ts` and `api-report-event.test.ts`. Status codes and messages must stay as they are ("Failed to send report" differs from "Failed to send email").
 - verdict: do
@@ -114,10 +114,10 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 ### WEB-13 The SGT day key is re-implemented five times, and one copy reads the UTC date
 - kind: parallel-implementation
 - where: packages/types/src/time.ts:31-33, apps/web/components/time-section.tsx:210-214, apps/web/components/time-section.tsx:227-237, apps/web/lib/markdown/format.ts:33-36, apps/web/lib/markdown/events.ts:28-31, apps/web/app/admin/api/runs/route.ts:158-160, apps/web/lib/concert-filters.ts:88-89
-- evidence: `sgtDayOf` exists in `@sg-today/types` and is used by `date-range-picker.tsx` and `home-client.tsx`. Four other sites compute the same key with `toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })`. `applyConcertScope` instead compares `e.start_time.slice(0, 10)`. Supabase returns `timestamptz` in UTC, so a date-only placeholder (`T00:00:00+08:00` = `16:00Z` the day before) lands on the previous day for `?from=`/`?to=` on `/concerts` (inferred from reading, not run).
-- target shape: every site calls `sgtDayOf(new Date(iso))`. Fix `applyConcertScope` in the same pass with a test for an SGT-midnight row.
+- evidence: `sgtDayOf` exists in `@sg-today/types` and is used by `date-range-picker.tsx` and `home-client.tsx`. Four other sites compute the same key with `toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })`. `applyConcertScope` instead compares `e.start_time.slice(0, 10)`. Supabase returns `timestamptz` in UTC, so a date-only placeholder (`T00:00:00+08:00` = `16:00Z` the day before) lands on the previous day for `?from=`/`?to=` on `/concerts` (#80, reproduced).
+- target shape: every site calls `sgtDayOf(new Date(iso))`. Fixing `applyConcertScope` is the fix for #80. It lands first on its own `fix/80` branch. This finding does not change behavior.
 - size: ~15 lines removed / 6 files
-- risk: low for the four equivalent copies. medium for `concert-filters.ts`, where results change on boundary days. Pinned by `tests/lib/concert-filters.test.ts` and `tests/time-section.test.ts`.
+- risk: low. Once #80 has landed, `concert-filters.ts` is an equivalent swap like the other four. Pinned by `tests/lib/concert-filters.test.ts` and `tests/time-section.test.ts`.
 - verdict: do
 
 ### WEB-14 The extraction-report and session-audit types are declared in four places
@@ -127,7 +127,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: `ExtractionReport` and `FailedEvent` (with optional `ai_*`) live in `@sg-today/types`. The scraper and all three web sites import them. The session-audit route exports its response type for the page.
 - size: ~60 lines removed / 5 files
 - risk: low. Types only.
-- verdict: do
+- verdict: do. PWD-02 is the reference for this work. This finding adds only: the session-audit route exports its response type, and the page's `AuditRow` and `SessionAuditResult` use it.
 
 ### WEB-15 `/concerts` and the concert rail hand-roll a clock instead of `useRenderClock()`
 - kind: parallel-implementation
@@ -142,7 +142,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: near-clone
 - where: apps/web/app/[locale]/faq/faq-data.en.tsx:1-49, apps/web/app/[locale]/faq/faq-data.en.tsx:278-285, apps/web/app/[locale]/faq/faq-data.zh.tsx:1-52, apps/web/app/[locale]/faq/faq-data.zh.tsx:261-267, apps/web/app/[locale]/faq/faq-data.tsx:1-6
 - evidence: jscpd 41 lines. `FaqItem`, `FaqSection`, `ContactLink`, `ExtLink` and `findFaqItem` are identical. knip flags zh `findFaqItem` as unused. `faq-data.tsx` is a 6-line re-export shim imported by `lib/markdown/static.ts` and two tests.
-- target shape: `faq-data.tsx` owns the types, the two link components and `findFaqItem(sections, id)`. Each locale file exports only `FAQ_SECTIONS`. The translated content stays duplicated, because it is translation.
+- target shape: `faq-data.tsx` owns the types, the two link components and `findFaqItem(sections, id)`. Each locale file exports only `FAQ_SECTIONS` (the zh file's unused `findFaqItem` is frozen under WEB-22 and stays until P8). The translated content stays duplicated, because it is translation.
 - size: ~45 lines removed / 3 files
 - risk: low. Pinned by `tests/faq-data.test.ts` and `tests/lib/markdown/static.test.ts`.
 - verdict: do
@@ -190,22 +190,22 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: delete the five exports and their comments.
 - size: ~12 lines removed / 5 files
 - risk: medium. `revalidate` changes the Vercel build output (it adds an ISR fallback function, which the next-on-pages patch then drops). Run `build:cf` and `check-prerender.mjs` before merging.
-- verdict: maybe
+- verdict: P8 decides. Removing them needs a `build:cf` and `check-prerender.mjs` run.
 
 ### WEB-22 Unused exports and one unused dependency
 - kind: dead-code
 - where: apps/web/lib/attribution.ts (`getInboundAttribution`), apps/web/package.json (`@supabase/ssr`), apps/web/lib/fetch-all-rows.ts:20 (`ADMIN_PAGE_SIZE` export), apps/web/app/admin/date-range-filter.tsx (`hasRange` export), apps/web/app/[locale]/faq/faq-data.zh.tsx (`findFaqItem`)
 - evidence: knip entries, each checked with `rg -l '\b<name>\b' apps/web/{app,components,lib,tests,e2e,scripts}`. `getInboundAttribution` appears only in its own file. `@supabase/ssr` has no import. `hasRange` in the md route is a local variable, not this export. Not dead: `HeroSummaryInner` (two tests import it), `icon1`/`icon2` (manifest), `app/fonts.ts` exports (subsets kept for `fontVariables`).
-- target shape: delete them. `ADMIN_PAGE_SIZE` and `findFaqItem` go away with WEB-06 and WEB-16.
+- target shape: P8 decides each one. Until then they stay where they are: WEB-06 removes `fetchAllRows` but leaves the `ADMIN_PAGE_SIZE` export in `lib/fetch-all-rows.ts`, and WEB-16 leaves the zh `findFaqItem` in place.
 - size: ~20 lines removed / 4 files plus the lockfile
 - risk: low
-- verdict: do
+- verdict: P8 decides. knip and `rg` find no user of any of them.
 
 ### WEB-23 Admin API routes parse bodies and report write errors inconsistently
 - kind: other
 - where: apps/web/app/admin/api/confirm/route.ts:15-58, apps/web/app/admin/api/ai-fix/route.ts:77-139, apps/web/app/admin/api/session-audit/route.ts:94-237, apps/web/app/admin/api/rule-mutation/route.ts:33-90, apps/web/app/admin/review/page.tsx:190-211
 - evidence: all six routes open with the same 4-line `try { await requireAdmin(request) } catch (r) { return r as Response }`. Only `rule-mutation` guards `request.json()`, so the other three POST routes turn a malformed body into a 500. `confirm` ignores the `error` from its `events` update and its `date_format_rules` insert and always returns `{ ok: true }`. The review page ignores the response. ai-fix and session-audit ignore every update error.
-- target shape: keep the `requireAdmin` try/catch inline (a wrapper saves 4 lines per route and adds a layer). Add a `readJson(request)` that returns a 400, check `error` on every write, and make the review page show a failure the way the rule pages already do.
+- target shape: `requireAdmin` returns a result instead of throwing a `Response`, see SWL-08. Add a `readJson(request)` that returns a 400, check `error` on every write, and make the review page show a failure the way the rule pages already do.
 - size: ~0 net / 5 files
 - risk: low
 - verdict: maybe. This fixes silent failures more than duplication, but the brief asked about this boilerplate.
@@ -214,7 +214,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: repeated-config
 - where: apps/web/lib/ssg-constants.ts:4-53, packages/types/src/event.ts:322-332, apps/web/app/[locale]/home-client.tsx:73, apps/web/app/admin/api/runs/route.ts:8-10, apps/web/app/admin/pager.tsx:120-129, apps/web/middleware.ts:41, apps/web/lib/consent-state.ts:20-21, apps/web/components/cookie-notice.tsx:8, apps/web/app/[locale]/privacy/manage-cookies.tsx:6, apps/web/app/layout.tsx:38
 - evidence: `CATEGORIES`/`CATEGORY_LABELS` in ssg-constants restate the ids and labels of `@sg-today/types` `CATEGORIES` and have drifted ("Other" vs "Others"). `VALID_DATES` in home-client is `DATES` plus `"past"`. The runs route's `ALLOWED_PAGE_SIZES = [3, 7, 14, 30]` and default 7 restate `DAY_PAGE_SIZE_OPTIONS` (the route cannot import a `"use client"` module). The middleware's `COOKIE_NAME` restates `COOKIE_DEFAULT_KEY`. `"sg-today-cookie-notice"` is written four times: `NOTICE_STORAGE_KEY`, a local `STORAGE_KEY` in `cookie-notice.tsx` and in `manage-cookies.tsx`, and inside the root layout's inline consent script.
-- target shape: derive the ssg category list from `@sg-today/types`. Move the day page sizes into a non-client `lib/` file both sides import. Have the middleware, `cookie-notice.tsx` and `manage-cookies.tsx` import the `consent-state.ts` keys. The inline script in `app/layout.tsx` can interpolate them into its template string.
+- target shape: derive the ssg category list from `@sg-today/types` (same change as PWD-06, which is the reference; this finding adds only the labels and the tables below). Move the day page sizes into a non-client `lib/` file both sides import. Have the middleware, `cookie-notice.tsx` and `manage-cookies.tsx` import the `consent-state.ts` keys. The inline script in `app/layout.tsx` can interpolate them into its template string.
 - size: ~20 lines removed / 6 files
 - risk: low. The ssg category order drives `generateStaticParams` and the sitemap, so keep the order explicit.
 - verdict: maybe
@@ -241,7 +241,6 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - The `requireAdmin` try/catch in six routes: 4 explicit lines each (see WEB-23).
 
 ## Could not check
-- Live behaviour of WEB-07 (markdown `/exhibitions` membership) and WEB-13 (`/concerts` range on boundary days). Both are inferred from reading. No page was fetched and no test was run.
 - Whether X/Twitter cards render from `og:image` alone once `twitter-image.tsx` is gone (WEB-09 option b). This needs a network check.
 - The `build:cf` output with `revalidate` removed (WEB-21). The full build was not run on a shared machine.
 - Every line of `admin/runs/page.tsx`, `home-client.tsx`, `event-card.tsx`, `date-range-picker.tsx`, `search-bar.tsx`, `time-section.tsx`, `json-ld.tsx` and `sitemap.ts`. These were outlined by grep and read in the ranges cited above, not end to end.

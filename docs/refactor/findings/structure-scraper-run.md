@@ -2,7 +2,7 @@
 
 Slice: `apps/scraper/src/{index,runner,dedup,audit}.ts`, `src/scripts/*.ts`, and 26 files in `src/lib/` (run plumbing, upsert, cleanup, health signals, digest). It also owns the layout of the whole flat `src/lib/` directory (74 files plus `handlers/`).
 
-Metrics, from `functions.tsv` and `files.tsv` filtered to the slice: 36 files, 7,145 lines, 189 functions. One file is over 500 lines (`lib/email.ts`, 2,495 lines, 81 functions). 11 functions are over 80 lines and 7 of them are in `email.ts`. 8 functions have more than 25 branches. None has more than 5 parameters. The deepest nesting is 7 (`scripts/audit-rules.ts:main`, deleted by PIPE-13), then 5 (`dedup`).
+Metrics, from `functions.tsv` and `files.tsv` filtered to the slice: 36 files, 7,109 lines, 189 functions. One file is over 500 lines (`lib/email.ts`, 2,494 lines, 81 functions). 11 functions are over 80 lines and 7 of them are in `email.ts`. 8 functions have more than 25 branches. None has more than 5 parameters. The deepest nesting is 7 (`scripts/audit-rules.ts:main`, frozen under PIPE-13, P8 decides), then 5 (`dedup`).
 
 The three structural problems that matter most:
 
@@ -129,7 +129,7 @@ interface HealthReport {
 | `buffer`, `inFlight` (category-fix-buffer.ts:38-39) | `enqueueSuspicious` (upsert.ts:335) | `flushAll` (orchestrator.ts:284) | emptied by `flushAll`, `_resetBuffer` in tests | one run's `flushAll` sends the other's events, and the stats land in the wrong digest |
 | `ruleFailures`, `loggedFailures` (rule-engine.ts:53-55) | `tryRules` | none in production (`getRuleFailureStats` has only test callers) | none in production | grows for the process lifetime and never reaches the digest |
 
-  Two runs do share a process. `--cron` mode starts a run at startup (index.ts:150) and schedules another at 03:00 (:144) with no overlap guard. The entry points also disagree on the tail. `runScrapers` clears session dedup, resets the fallback counter, flushes the category buffer, drains everything and resets stats. `--source` mode (index.ts:80-96) calls `runScraper` directly and does none of that, so a residual of fewer than 20 suspicious events is never classified. `runAuditScrapers` (audit.ts:53-59) also skips the flush and the session-dedup clear. The rule "after `runScraper`, flush the category buffer and drain the stores" lives only in `runScrapers`. The first five rows matter only in cron mode or after a throw. The `ruleFailures` row is a live gap in the "never silent" rule today.
+  Two runs do share a process. `--cron` mode starts a run at startup (index.ts:150) and schedules another at 03:00 (:144) with no overlap guard. `--cron` is used only by a long-running local process; production runs `--mode all` (filed as #90, low). The entry points also disagree on the tail. `runScrapers` clears session dedup, resets the fallback counter, flushes the category buffer, drains everything and resets stats. `--source` mode (index.ts:80-96) calls `runScraper` directly and does none of that, so a residual of fewer than 20 suspicious events waits for the next daily run, which queues it again (B23b checked this: true, not a defect, and handed the uneven tail to this finding). `runAuditScrapers` (audit.ts:53-59) also skips the flush and the session-dedup clear. The rule "after `runScraper`, flush the category buffer and drain the stores" lives only in `runScrapers`. The first five rows matter only in cron mode or after a throw. The `ruleFailures` row is a live gap in the "never silent" rule today (#91).
 - target shape: `lib/run/run-context.ts`.
 
 ```ts
@@ -155,8 +155,8 @@ export async function endRun(run: RunContext): Promise<RunSignals>   // flushAll
   1. Add `tests/lib/run-lifecycle.test.ts`. It records into every store, runs `runScrapers` with stubbed sources and a source that throws after recording, then asserts every store is empty afterwards. Today it fails for `deepseek-stats` on the throw path and for `ruleFailures` always.
   2. Add `run-context.ts` with the logs as classes holding today's logic, and make the module functions delegate to `currentRun()`. Keep the test-only reset helpers as `beginRun` and `endRun` wrappers.
   3. Add `runSources`. Port `runScrapers`, then the `--source` branch, then `runAuditScrapers`.
-  4. Put `ruleFailures` in `RunSignals` and add a health watch item for it in SRUN-02's classifier. This ADDs a digest line. It is not a rule change.
-  5. Add the cron overlap guard.
+  4. Put `ruleFailures` in `RunSignals` and add a health watch item for it in SRUN-02's classifier. This is the fix for #91. It lands first on its own `fix/91` branch. This finding does not change behavior.
+  5. Add the cron overlap guard. This is the fix for #90. It lands first on its own `fix/90` branch. This finding does not change behavior.
 - pinned by: `tests/lib/orchestrator.test.ts`, `tests/lib/fetch-failure-stats.test.ts`, `tests/lib/structure-warnings.test.ts`, `tests/lib/scrape-session-dedup.test.ts`, `tests/lib/rule-engine-failure-visibility.test.ts`, `tests/runner.test.ts`, `tests/audit.test.ts`. The lifecycle test in step 1 is new.
 - depends on: none. Land it before SRUN-07, which reports into it.
 - size: about 60 lines removed (scattered resets), about 300 moved / 12 files
@@ -170,7 +170,7 @@ export async function endRun(run: RunContext): Promise<RunSignals>   // flushAll
   1. Return early when empty (:74).
   2. Take `source = events[0].source` (:76). Every caller must pass a single-source batch, and nothing checks that.
   3. Dedup by `source_id` (:78-87). Pure.
-  4. Read stored rows for the no-clobber fallbacks (:99-116). IO. `{ data: existing }` drops `error`. On a failed read `existingMap` is empty, so every stored `image_url`, `on_sale_at` and sold-out state is overwritten with the scrape's nulls, and every row counts as `created`. This is a silent data-loss path.
+  4. Read stored rows for the no-clobber fallbacks (:99-116). IO. `{ data: existing }` drops `error`. On a failed read `existingMap` is empty, so every stored `image_url`, `on_sale_at` and sold-out state is overwritten with the scrape's nulls, and every row counts as `created`. This is a silent data-loss path (#89, reproduced).
   5. Load category keywords (:123). IO, cached.
   6. Build each row (:133-208): strip `_` keys and repair UTF-16, recompute `is_free`, categorize (mutates `firedKeywords`), derive the schedule pattern, add the currency and sold-out defaults, tag affiliate URLs, apply no-clobber patches. All of this is pure given the stored rows, the keywords and the column flag.
   7. Select the occurrence-backstop targets and count the ended skips (:231-247). Pure given `nowMs`.
@@ -188,24 +188,24 @@ export async function endRun(run: RunContext): Promise<RunSignals>   // flushAll
     - Helpers: `singleSource(events): string` (throws on a mixed batch), `dedupeBySourceId`, `toUpsertRow(insert, ctx)`, `applyNoClobber(row, stored, onSaleColumns)`, `selectBackstopTargets(events, nowMs)`
   - `lib/store/upsert.ts` keeps the shell: `readStoredRows(source, ids): Promise<Map<string, StoredRow>>` throws `UpsertEventsError` on a read error, then `planUpsert`, `runOccurrenceBackstop(plan.backstopTargets)`, `writeRows(plan.rows, events.length)`, `touchCategoryKeywords`, `routeSuspiciousCategories(written)`, and returns `plan.counts`. `routeSuspiciousCategories` holds step 11 and lives beside `category-fix-buffer.ts`, because it is category logic.
   - `deriveSchedulePattern` and `toEventInsert` move into the plan file unchanged. `upsertOccurrences` stays where it is.
-  - The `_pendingOccurrences` mutation stays (PIPE-03 removes it by moving occurrence persistence into the runner), but `runOccurrenceBackstop` names it in its signature: `(targets: ScraperEvent[]) => Promise<void>  // writes target._pendingOccurrences`.
+  - The `_pendingOccurrences` mutation stays (it goes once SSRC-01's `defineSource` owns occurrence persistence), but `runOccurrenceBackstop` names it in its signature: `(targets: ScraperEvent[]) => Promise<void>  // writes target._pendingOccurrences`.
 - steps:
-  1. Add a test to `tests/lib/upsert.test.ts`: the stored-row read returns `{ error }`, and the stored `image_url` must not be overwritten. It fails today. Decide the behaviour: throw `UpsertEventsError(fetched count)`, so the run is marked failed and nothing is clobbered. This is a deliberate behaviour change.
+  1. Add a test to `tests/lib/upsert.test.ts`: the stored-row read returns `{ error }`, and the stored `image_url` must not be overwritten. It fails today. Decide the behaviour: throw `UpsertEventsError(fetched count)`, so the run is marked failed and nothing is clobbered. This is the fix for #89. It lands first on its own `fix/89` branch. This finding does not change behavior.
   2. Extract `planUpsert` and its helpers with today's logic. `upsertEvents` calls it. No test changes.
   3. Add direct unit tests for `planUpsert` (no-clobber matrix, the same key set on every row, the ended skip) and drop the equivalent mocked-Supabase cases only where they duplicate.
   4. Move step 11 into `routeSuspiciousCategories`.
   5. Add `singleSource` with a test for a mixed batch.
 - pinned by: `tests/lib/upsert.test.ts` (1,362 lines), `tests/lib/upsert-keyword-usage.test.ts`, and every source test that mocks `upsertEvents`
-- depends on: none. PIPE-03 later moves the call into `runScraper`.
+- depends on: none. After SSRC-01, `defineSource` in `lib/source-run.ts` calls `upsertEvents`.
 - size: about 20 lines removed, about 200 moved / 3 files
-- risk: medium. The behaviour change in step 1 can turn a source red on a transient read error. That is the intent of CLAUDE.md rule 1, and it is better than wiping images. Steps 2 to 5 are pure moves. Not MODIFY.
+- risk: medium. Step 1 belongs to #89: after it, a transient read error turns a source red, which is the intent of CLAUDE.md rule 1 and better than wiping images. Steps 2 to 5 are pure moves. Not MODIFY.
 - verdict: do
 
 ### SRUN-05 Make `dedup` a pure decision over rows plus an idempotent apply step
 - kind: long-function
 - where: apps/scraper/src/dedup.ts:84-304
 - now: 221 lines, 44 branches, depth 5. In order: revive every `duplicate` row (:94-100), page through every non-duplicate row (:119-138), filter to active (:153), mark by canonical URL across sources (:167-190), bucket by `dateKey` and compare every pair (:193-280) with a same-source branch (venue variant or same-time fuzzy, keep the fresher) and a cross-source branch (URL or title, keep by priority), then update in chunks of 100 (:290-301). All decisions push into one mutable `toMark: string[]`, which is also read inside the pair loop (`toMark.includes`, :256, linear per pair).
-  - The order is not idempotent. The revive runs first. If the read then fails (:129-132 logs and returns), every former duplicate is now `active` and nothing re-marks it, so the site shows every duplicate pair until the next good run. PIPE-17 makes the read throw but keeps the order, so the revive would still have happened.
+  - The order is not idempotent. The revive runs first. If the read then fails (:129-132 logs and returns), every former duplicate is now `active` and nothing re-marks it, so the site shows every duplicate pair until the next good run (#78, reproduced). PIPE-17 makes the read throw but keeps the order, so the revive would still have happened.
   - Example of the difficulty: to know why a row is a duplicate, a reader traces which of three passes pushed its id and whether an earlier pass already pushed its pair.
 - target shape: `lib/dedup/plan.ts`, pure:
   - `type DuplicateReason = "canonical-url" | "same-day-url" | "title-match" | "same-source-series" | "same-source-republish"`
@@ -215,14 +215,14 @@ export async function endRun(run: RunContext): Promise<RunSignals>   // flushAll
   - `src/dedup.ts` keeps the shell. It reads rows with `status in ('active','duplicate')` (paged, PIPE-05's helper), treats `duplicate` rows as active for planning (today's revive has the same effect), plans, diffs, then applies `mark` and `revive` in chunks, logging from the marks. A failed read changes nothing. A rerun converges to the same state.
   - `sourcePriority`, `staleOfPair` and `dateKey` move into the plan file. `SOURCE_PRIORITY` see SRUN-09.
 - steps:
-  1. Add a test: the page read fails after a previous run marked duplicates, and no row's status may change. It fails today.
-  2. Extract `planDuplicates` with today's three passes and push order. `dedup` still revives first. `tests/dedup.test.ts` stays green.
-  3. Replace revive-then-mark with the diff. The tests that assert the `update({status:"active"}).eq("status","duplicate")` call shape are a legitimate spec change. Rewrite them to assert end states.
+  1. Add a test: the page read fails after a previous run marked duplicates, and no row's status may change. It fails today. This test and the read-diff-write order are the fix for #78 (the fix direction in #78 is this shape). It lands first on its own `fix/78` branch. This finding does not change behavior.
+  2. Extract `planDuplicates` with the three passes and push order, on the code as #78 left it. `tests/dedup.test.ts` stays green.
+  3. Replace revive-then-mark with the diff. This lands with #78, step 1. The tests that assert the `update({status:"active"}).eq("status","duplicate")` call shape are rewritten there to assert end states.
   4. Replace `toMark.includes` with the `marked` set.
 - pinned by: `tests/dedup.test.ts` (1,244 lines), `tests/dedup-pagination.test.ts`, `tests/lib/dedup-utils.test.ts`
-- depends on: PIPE-05 (paged read helper), PIPE-17 (`stripVenueSuffix` reuse and throw on read error). Do them in the same change.
+- depends on: PIPE-05 (the paged read helper, P3 group 3a) and PIPE-17's `stripVenueSuffix` reuse (P3 group 3g). Throwing on a read error and the read-before-write order belong to #78, which lands first on `fix/78`.
 - size: about 30 lines removed, about 180 moved / 3 files
-- risk: medium. The decision logic is a move. The apply-order change touches the `status` column for every row, so step 3 needs an end-state test on a fixture with prior duplicates, a delisted keeper, and a cancelled row.
+- risk: medium. The decision logic is a move. The apply-order change (#78) touches the `status` column for every row, so it needs an end-state test on a fixture with prior duplicates, a delisted keeper, and a cancelled row.
 - verdict: do
 
 ### SRUN-06 Give health signals a kind, so abandoned rows stop masquerading as parser breaks
@@ -269,8 +269,8 @@ interface PostScrapeReport {
   The report joins `RunSignals` (SRUN-03) and the digest model. A purge error is an act-tier item ("Eventbrite ToS purge failed"). The prune routes non-404 statuses and thrown errors through `recordFetchFailure({ source: "eventbrite-prune", … })` (PIPE-01's helper). `capped` records a `truncation: "budget"` warning. The query orders by `updated_at` ascending, so the cap rotates through the rows.
 - steps:
   1. Add tests: a purge error and a prune 403 must each appear in the digest. Both fail today.
-  2. Add `runPostScrape` and return its report from `runScrapers` into the digest.
-  3. Route the prune failures and the cap through the recorders.
+  2. Add `runPostScrape` and return its report from `runScrapers` into the digest. This is an intended new signal and changes no existing output. It gets its own commit, and the PR description lists the new lines.
+  3. Route the prune failures and the cap through the recorders. This is an intended new signal and changes no existing output. It gets its own commit, and the PR description lists the new lines.
 - pinned by: `tests/lib/cleanup-eventbrite.test.ts`, `tests/lib/orchestrator.test.ts`
 - depends on: PIPE-01, SRUN-03
 - size: about 10 lines removed, 40 added / 3 files
@@ -280,7 +280,7 @@ interface PostScrapeReport {
 ### SRUN-08 The extraction report compares timestamps as strings in a shape the database never returns
 - kind: missing-boundary-parse
 - where: apps/scraper/src/lib/extraction-report.ts:33-89 (the check at :65), apps/scraper/tests/lib/extraction-report.test.ts:78-207
-- now: `buildExtractionReport` counts "date only" rows with `ev.start_time?.endsWith("T00:00:00.000Z")`. PostgREST returns `timestamptz` as `…T16:00:00+00:00`, as `email.ts:1719-1724` documents from a live digest. So the check can never match a real row, and `midnight_utc` on every `scraper_runs.extraction_report` is likely always 0 (inferred: the tests feed `.000Z` strings, and I made no live read). It also tests UTC midnight, while a date-only SGT event is stored as 16:00 UTC, the bug `packages/types/src/time.ts:4-9` already fixed with `isSGTMidnight`. The IO and the classification share one function, so the predicate can only be tested through a mocked query.
+- now: `buildExtractionReport` counts "date only" rows with `ev.start_time?.endsWith("T00:00:00.000Z")`. PostgREST returns `timestamptz` as `…T16:00:00+00:00`, as `email.ts:1719-1724` documents from a live digest. So the check can never match a real row, and `midnight_utc` on every `scraper_runs.extraction_report` is always 0 (#92, reproduced: the 2,469 rows recorded in the repo all have the `+00:00` shape). It also tests UTC midnight, while a date-only SGT event is stored as 16:00 UTC, the bug `packages/types/src/time.ts:4-9` already fixed with `isSGTMidnight`. The IO and the classification share one function, so the predicate can only be tested through a mocked query.
 - target shape: `classifyExtraction(source: string, rows: ExtractionRow[], now: Date): ExtractionReport`, pure, in the same file. It parses `start_time` with `fromISO` and counts date-only rows with `isSGTMidnight` from `@sg-today/types`. `buildExtractionReport` becomes read plus classify. Keep the stored key `midnight_utc` (read by `apps/web/app/admin/runs/page.tsx` and `apps/web/app/admin/api/runs/route.ts`) or ADD a `date_only` key and leave the old one at 0. The owner chooses. I chose ADD in the steps because it does not break the admin page.
 - steps:
   1. Add a test with a `+00:00` fixture (`2026-04-09T16:00:00+00:00`) that expects one date-only row. It fails today.
@@ -289,7 +289,7 @@ interface PostScrapeReport {
 - depends on: none
 - size: about 10 lines / 2 files
 - risk: low. It changes a stored report, not a rule or a row.
-- verdict: do
+- verdict: this is a defect in itself, filed as #92. Fix it test first on the `fix/92` branch.
 
 ### SRUN-09 Source identity is a bare string repeated in five lists
 - kind: weak-type
@@ -299,12 +299,12 @@ interface PostScrapeReport {
 - steps:
   1. Add a test that `SOURCE_PRIORITY` is a permutation of the enabled and disabled `SCHEDULES` keys. It passes today, and it catches the next omission.
   2. Add `SOURCE_KEYS` and `SourceKey`, and type the four lists.
-  3. Delete the `klook` branch (dead, no source) with its test case.
+  3. The `klook` branch has no matching source. It is frozen: it stays where it is, and P8 decides.
 - pinned by: `tests/scraper-schedule.test.ts`, `tests/dedup.test.ts`, `apps/web/tests/lib/scraper-schedule.test.ts`
 - depends on: none
 - size: about 10 lines / 5 files
-- risk: low. Types plus one test. The `klook` removal is dead-code removal.
-- verdict: maybe. Step 1 alone buys most of the value. Steps 2 and 3 are cheap but optional.
+- risk: low. Types plus one test.
+- verdict: maybe. Step 1 alone buys most of the value. Step 2 is cheap but optional.
 
 ### SRUN-10 Group the flat `src/lib/` directory by job
 - kind: module-layout
@@ -312,15 +312,15 @@ interface PostScrapeReport {
 - now: 74 files sit side by side. A reader cannot tell from the listing that `fetch-failure-stats.ts`, `structure-warnings.ts`, `zero-streaks.ts` and `health-history.ts` are one subsystem, or that `deepseek-cache.ts`, `deepseek-category-cache.ts` and `deepseek-onsale-cache.ts` share key and TTL semantics. Per-run stores, DB writers, pure parsers and migration flags interleave alphabetically. The three module docs had to invent the grouping in prose.
 - target shape: the tree in `## Target layout` below. 16 directories, basenames unchanged, `handlers/` unchanged plus `kallang-detail.ts`.
 - steps:
-  1. Land PIPE-13 first, so the five dead scripts and `partition.ts` are deleted rather than moved.
+  1. Leave frozen files out of `lib-moves.json`. `partition.ts` (PIPE-13), `inline-rule-learning.ts` (DATE-04) and `seed-tech-keywords.ts` (OPS-10) stay in `lib/` and get only their import paths rewritten, the one mechanical edit frozen code allows.
   2. Write `scripts/refactor/move-lib.mjs` with a checked-in `lib-moves.json` (old path to new path). It runs `git mv` for each file, then rewrites every relative specifier in `apps/scraper/{src,tests,scripts}` and `apps/web/lib/scraper-schedule.ts`. That covers `from "…"`, `import("…")`, `vi.mock("…")`, `vi.doMock("…")`, `vi.importActual("…")` and `vi.unmock("…")`. Each specifier is resolved against the importer's old location, mapped through the table, and re-relativised from the importer's new location, keeping `.js`.
   3. In the same script, fail if any relative specifier in those trees does not resolve to an existing file. `tsc` checks static imports but not `vi.mock` strings, and a `vi.mock` of a path nothing imports silently mocks nothing.
   4. Rewrite `lib/<name>.ts` references in `docs/**/*.md`, `CLAUDE.md`, `.claude/**`, `.agents/**` and code comments with the same table. Line anchors stay valid because file contents do not change. `docs/scraper-workflow.md` and `.zh-CN.md` go in the same commit.
   5. Gate: `pnpm lint`, `tsc --noEmit` in scraper and web, the full scraper vitest suite, the web unit tests, and `build:cf` (web imports `scraper-schedule.ts`).
   6. Optional second pass with the same tool: mirror `tests/lib/` (140 files) into the same directories.
 - pinned by: the whole suite. The resolver check in step 3 is the guard tests cannot provide.
-- depends on: PIPE-13. Then this lands as one mechanical commit before any other finding in this file and before the PIPE content changes. Reason: a move after content work forces every open branch to rebase across a rewrite of about 1,340 specifiers. A move first costs one rerun of the codemod. No other refactor branch may be open while it lands.
-- size: 74 files moved, about 1,340 specifiers rewritten (measured with `rg`: 667 static imports, 358 `vi.mock` or `vi.doMock`, 316 dynamic imports, with some overlap), about 80 doc files with `lib/*.ts` references, 1 file in `apps/web`
+- depends on: none. It lands as one mechanical commit before any other finding in this file and before the PIPE content changes. Reason: a move after content work forces every open branch to rebase across a rewrite of about 1,340 specifiers. A move first costs one rerun of the codemod. No other refactor branch may be open while it lands.
+- size: 71 files moved (3 frozen files stay), about 1,340 specifiers rewritten (measured with `rg`: 667 static imports, 358 `vi.mock` or `vi.doMock`, 316 dynamic imports, with some overlap), about 80 doc files with `lib/*.ts` references, 1 file in `apps/web`
 - risk: medium. Zero logic change, but `vi.mock` paths can silently stop matching, which step 3 exists to catch. It is a large diff that is reviewed by rerunning the tool, not by reading.
 - verdict: do, with the tool, never by hand
 
@@ -345,7 +345,7 @@ interface PostScrapeReport {
 - target shape: read `error` on all three writes and record it through one recorder (`recordRunWriteFailure(source, step, message)`) whose output SRUN-02 shows as a watch item. The run's own status is unchanged.
 - steps:
   1. Add a test where the insert returns `{ error }`, and the digest must name it.
-  2. Add the recorder and the checks.
+  2. Add the recorder and the checks. This is an intended new signal and changes no existing output. It gets its own commit, and the PR description lists the new lines.
 - pinned by: `tests/runner.test.ts`
 - depends on: SRUN-03
 - size: about 15 lines / 2 files
@@ -413,7 +413,6 @@ apps/scraper/src/lib/
     rule-safety.ts            node:vm sandbox
     rule-validator.ts         checks before a rule is saved
     active-rules.ts           active rule count for the digest
-    inline-rule-learning.ts   phase-2 learning for inline call sites
   autofix/        DeepSeek-backed repair of scraped fields
     auto-fix.ts               two-phase date fix with cache and learning
     inline-autofix.ts         date, price and occurrence backstops
@@ -434,7 +433,6 @@ apps/scraper/src/lib/
     category-keyword-cache.ts paged load of category_keywords
     category-title-key.ts     title key for the cache fallback
     backfill-category.ts      add-only recompute for the backfill script
-    seed-tech-keywords.ts     rows for the tech seed
   price/          price patterns and the DeepSeek price fix
     price-runner.ts           load, run, save price_patterns
     price-auto-fix.ts         DeepSeek price answer to applied price
@@ -449,9 +447,12 @@ apps/scraper/src/lib/
   audit/          local shadow audit only
     audit-db.ts               SQLite schema and access
     validator.ts              midnight, inverted, expired checks (PIPE-16 may delete)
-    partition.ts              (deleted by PIPE-13, listed for completeness)
   handlers/       per-source handlers, unchanged
     kallang-detail.ts         moved in: a per-source detail-page handler
+  (lib/ root)     frozen, not moved, P8 decides
+    inline-rule-learning.ts   DATE-04
+    partition.ts              PIPE-13
+    seed-tech-keywords.ts     OPS-10
 ```
 
 Two calls I made. `date-thinking-policy.ts` goes to `deepseek/`, not `dates/`, because it decides the request shape of a DeepSeek call, like `deepseek-answer-policy.ts`. `map-with-concurrency.ts` goes to `fetch/`, because PIPE-04 makes ten fetch loops its callers, and its `DEEPSEEK_CONCURRENCY` constant should move to `deepseek/deepseek.ts` in the same commit.
@@ -489,7 +490,7 @@ Two calls I made. `date-thinking-policy.ts` goes to `deepseek/`, not `dates/`, b
 | health-history.ts | health/health-history.ts |
 | html-utils.ts | fetch/html-utils.ts |
 | inline-autofix.ts | autofix/inline-autofix.ts |
-| inline-rule-learning.ts | rules/inline-rule-learning.ts |
+| inline-rule-learning.ts | (frozen, DATE-04, stays) |
 | json-ld-authoritative-sources.ts | jsonld/json-ld-authoritative-sources.ts |
 | jsonld-event-safe.ts | jsonld/jsonld-event-safe.ts |
 | jsonld-extractor.ts | jsonld/jsonld-extractor.ts |
@@ -506,7 +507,7 @@ Two calls I made. `date-thinking-policy.ts` goes to `deepseek/`, not `dates/`, b
 | onsale-parse.ts | onsale/onsale-parse.ts |
 | orchestrator.ts | run/orchestrator.ts |
 | parse-step-mode.ts | run/parse-step-mode.ts |
-| partition.ts | audit/partition.ts (deleted by PIPE-13 before the move) |
+| partition.ts | (frozen, PIPE-13, stays) |
 | persist-occurrences.ts | occurrences/persist-occurrences.ts |
 | price-ask-state.ts | price/price-ask-state.ts |
 | price-auto-fix.ts | price/price-auto-fix.ts |
@@ -520,7 +521,7 @@ Two calls I made. `date-thinking-policy.ts` goes to `deepseek/`, not `dates/`, b
 | schedule-parser.ts | dates/schedule-parser.ts |
 | scrape-session-dedup.ts | run/scrape-session-dedup.ts |
 | scraper-schedule.ts | run/scraper-schedule.ts |
-| seed-tech-keywords.ts | category/seed-tech-keywords.ts |
+| seed-tech-keywords.ts | (frozen, OPS-10, stays) |
 | sgt-time.ts | dates/sgt-time.ts |
 | sitemap-parser.ts | fetch/sitemap-parser.ts |
 | structure-warnings.ts | health/structure-warnings.ts |
@@ -533,11 +534,11 @@ Two calls I made. `date-thinking-policy.ts` goes to `deepseek/`, not `dates/`, b
 | well-formed-text.ts | store/well-formed-text.ts |
 | zero-streaks.ts | health/zero-streaks.ts |
 
-Cost, stated plainly. The move rewrites about 1,340 relative specifiers across `src`, `tests` and `scripts` (667 static imports, 358 `vi.mock` or `vi.doMock` paths, 316 dynamic `import()` paths, measured with `rg`), plus one import in `apps/web/lib/scraper-schedule.ts`, plus about 80 doc and skill files that cite `lib/<name>.ts`. No content changes. The risk is a `vi.mock` path that no longer matches anything, which `tsc` cannot see, hence the resolver gate in SRUN-10 step 3. Order: PIPE-13 (delete), then this move as one commit with no other refactor branch open, then SRUN-02, SRUN-01, SRUN-03, SRUN-04, SRUN-05 and the rest, each landing in its new directory. Moving `src/runner.ts` into `lib/run/` is a natural follow-up with the same tool, but it is outside the `lib/` scope I was given.
+Cost, stated plainly. The move rewrites about 1,340 relative specifiers across `src`, `tests` and `scripts` (667 static imports, 358 `vi.mock` or `vi.doMock` paths, 316 dynamic `import()` paths, measured with `rg`), plus one import in `apps/web/lib/scraper-schedule.ts`, plus about 80 doc and skill files that cite `lib/<name>.ts`. No content changes. The risk is a `vi.mock` path that no longer matches anything, which `tsc` cannot see, hence the resolver gate in SRUN-10 step 3. Order: this move as one commit with no other refactor branch open, then SRUN-02, SRUN-01, SRUN-03, SRUN-04, SRUN-05 and the rest, each landing in its new directory. Moving `src/runner.ts` into `lib/run/` is a natural follow-up with the same tool, but it is outside the `lib/` scope I was given.
 
 ## Leave as is
 
-- `lib/health-history.ts` (364 lines, longest function 72): pure core (`computeSignalHistory`, `clearedSignals`) plus an IO shell with injected `deps`. It never throws. Only the JSON cast is a gap (SRUN-11 step 1).
+- `lib/health-history.ts` (363 lines, longest function 72): pure core (`computeSignalHistory`, `clearedSignals`) plus an IO shell with injected `deps`. It never throws. Only the JSON cast is a gap (SRUN-11 step 1).
 - `lib/zero-streaks.ts`: pure `computeStreaksFromRows` plus a lazy-import shell. The `+8h` `sgtDay` is PIPE-11's.
 - `src/runner.ts` `runScraper` (75 lines): linear, one job, already never throws. Only the ignored write errors (SRUN-12).
 - `lib/run-daily.ts` `runScrapeThenDedup`: small, explicit result type, already pinned.
@@ -551,14 +552,13 @@ Cost, stated plainly. The move rewrites about 1,340 relative specifiers across `
 - `lib/email.ts` `renderCallLog`, `renderTokenUsage`, `renderBatchDetail`, `durationOf`, `historyNote`, `renderTable`: text and table formatters that survive SRUN-01 unchanged, reading report rows.
 - `lib/upsert.ts` `upsertOccurrences`: linear, with an RPC fallback that is already counted.
 - `src/audit.ts` `main` (89 lines): linear sequencing. PIPE-16 covers its extra validation pass and PIPE-05 its stride.
-- `src/scripts/audit-rules.ts` `main` (148 lines, depth 7) and the other four unreferenced scripts: PIPE-13 deletes them, so I did not propose a shape.
+- `src/scripts/audit-rules.ts` `main` (148 lines, depth 7) and the other four unreferenced scripts: they are frozen under PIPE-13 and P8 decides, so I did not propose a shape.
 - `src/scripts/delete-all-events.ts`: a 44-line one-job script used by the reset-db skill.
 - `lib/audit-db.ts`: small SQLite accessors for a local tool.
 
 ## Could not check
 
 - I read only the state declarations, resets and exports of `deepseek-stats.ts`, `autofix-buffer.ts`, `category-fix-buffer.ts`, `rule-engine.ts`, `price-runner.ts` and `category-keyword-cache.ts` (other slices), not every writer's body. The writer lists in SRUN-03 come from `rg -l` on each recorder name.
-- The PostgREST timestamp shape in SRUN-08 is inferred from the live-value comment at `email.ts:1719-1724`. I made no database read.
 - `src/scripts/latest-run-audit.ts`, `backfill-eventbrite-images.ts`, `export-events.ts`, `audit-dates.ts`, and the bodies of `lib/validator.ts` and `lib/partition.ts` were not reopened. PIPE-13 and PIPE-16 cover them.
 - Test files were opened only for imports, sizes and the specific assertions cited. The "pinned by" lists come from those reads and from file names.
 - The only code I ran was a stubbed-`fetch` call to `sendScrapeDigest` (no network) to count the duplicate text blocks and the `truncated` colouring for SRUN-01. No vitest run.

@@ -1,6 +1,6 @@
 # Test audit and test plan for the refactor
 
-The refactor ([issue #69](https://github.com/xfsnowind/sg-today/issues/69)) removes dead code and merges duplicated logic without changing behavior. The test suite is the only thing that can prove "without changing behavior". This document records what the suite can and cannot prove today, and the work that makes it a safety net.
+The refactor ([issue #69](https://github.com/xfsnowind/sg-today/issues/69)) reshapes methods, components, utilities and module boundaries without changing behavior. Merging duplicated logic is one part of it, and dead code is removed only in its last phase. The test suite is the only thing that can prove "without changing behavior". This document records what the suite can and cannot prove today, and the work that makes it a safety net. The work has two aims: every test asserts behavior, not implementation, and the E2E suite covers every user-visible flow.
 
 The audit ran on 2026-12-20 at commit `72e81256`. Every one of the 428 test files was opened and given a verdict.
 
@@ -55,11 +55,13 @@ The test counts are static counts per file. A REWRITE verdict does not condemn t
 | Packages | 1 | 79 | 0 | 1 | 0 | 0 | 0 |
 | Root scripts | 3 | 23 | 3 | 0 | 0 | 0 | 0 |
 
+The e2e figures are static counts. test5 and test14 loop, so Playwright lists 71 tests in 20 files, prewarm included.
+
 Seven out of ten files (306 of 428) are KEEP or KEEP-TIDY. The suite is mostly sound. Its weak points are concentrated, and the sections below name them.
 
 ## What can be removed
 
-**Thirteen test files, 183 tests, all of them tests of code that nothing runs.** They go in the same commit as the code they test.
+**The test files listed in frozen-dead-code.md test code that nothing runs.** They are not removed now. The dead code is frozen until the last phase of the refactor, because some of it may be kept on purpose, and these tests stay with it ([frozen-dead-code.md](../refactor/frozen-dead-code.md)). They leave in the same commit as their subject, or stay if the owner keeps the subject. The table below is the audit's list. frozen-dead-code.md holds the current one.
 
 | Test file | Tests | Dead subject |
 | --- | --- | --- |
@@ -68,9 +70,9 @@ Seven out of ten files (306 of 428) are KEEP or KEEP-TIDY. The suite is mostly s
 | `tests/lib/inline-rule-learning.test.ts`, `inline-rule-learning-visibility.test.ts` | 19 | `learnRuleFromInlineCall`, no caller. The owner kept it on purpose, so this deletion needs the owner's yes |
 | `src/social/__tests__/layouts.test.ts`, `fit-image.test.ts`, `reel-chassis.test.ts`, `reel-cover.test.ts`, `text.test.ts`, `translate.test.ts` | 36 | The canvas, layout, and SVG reel generators that direct design replaced |
 
-`tests/fixtures/mandai-keeper-talks-2026-05-01.html` (179 KB) is referenced by no test and goes too.
+**Dead test code, removed in step T1.** `tests/fixtures/mandai-keeper-talks-2026-05-01.html` (179 KB) is referenced by no test.
 
-**About 110 single tests inside files that stay.** Each is listed in the `action` column of the TSV. They fall into three groups: exact copies of a test in another file, tests that assert on data the test built itself, and tests whose assertion cannot fail. Examples:
+About 110 single tests inside files that stay are dead or broken. Each is listed in the `action` column of the TSV. They fall into three groups: exact copies of a test in another file, tests that assert on data the test built itself, and tests whose assertion cannot fail. Examples:
 
 - `tests/lib/category-fix.test.ts`: nine tests check a copy of the predicate written inside the test file, not the real code.
 - `apps/web/tests/components/json-ld.test.ts:22` and `:35`: the test rebuilds the schema and asserts on its own copy. The copy says `ItemList`. The component emits `CollectionPage`.
@@ -87,7 +89,7 @@ Seven out of ten files (306 of 428) are KEEP or KEEP-TIDY. The suite is mostly s
 - Source-text checks. Four scraper `lib` test files and six web test files read a production file as text and match it with a regex. Two guard a real constraint and stay (`check-prerender`, `self-hosted-fonts`). The rest become behavior tests.
 - Mocks that re-implement the subject. Source tests stub `parseDate`, `parseSentosaDate`, and `extractDateTime`, so the real date path never runs through a scraper.
 
-**Tests that hold a forbidden behavior in place.** Source tests for gbtb, nlb, nparks, visitsg (`stb.ts`), and sentosa assert that an HTTP 500 returns `{found: 0}`. `CLAUDE.md` forbids that silent zero. `tests/lib/cleanup-eventbrite.test.ts:96` asserts a swallowed fetch failure. `tests/dedup.test.ts:669` asserts that `dedup()` returns quietly after a failed read. The code changes first, then the test.
+**Tests that hold a forbidden behavior in place.** Source tests for gbtb, nlb, nparks, visitsg (`stb.ts`), and sentosa assert that an HTTP 500 returns `{found: 0}`. `CLAUDE.md` forbids that silent zero. `tests/lib/cleanup-eventbrite.test.ts:96` asserts a swallowed fetch failure (#115, reproduced). `tests/dedup.test.ts:669` asserts that `dedup()` returns quietly after a failed read. The five source tests map to #71 and the dedup test to #78. The fix PR changes the code first, then the test.
 
 **History-split files.** Fifty-three files exist because a fix landed in a new file: six `availability-2026-*.test.ts` files, `*-fix.test.ts`, `*-regression.test.ts`. Each merges into an existing file that the TSV names, with no case lost.
 
@@ -99,42 +101,88 @@ Seven out of ten files (306 of 428) are KEEP or KEEP-TIDY. The suite is mostly s
 
 ## Plan
 
-The steps run in this order. Steps T1 to T4 finish before any production code is reshaped. Each step is a small series of commits, and each commit keeps `pnpm test` green.
+The steps run in this order. Steps T1 to T6 finish for a module before its production code is reshaped. Each step is a small series of commits, and each commit keeps `pnpm test` green.
 
-### T1. Delete tests of dead code with the code
+| Step | Aim | Size |
+| --- | --- | --- |
+| T1 | Remove dead test code | 1 fixture, and the single tests the TSV marks as copies or as unable to fail |
+| T2 | Repair tests that cannot fail or will expire | the rest of the about 110 single tests, 3 files that need a pinned clock |
+| T3 | Build the shared test kit | 4 helpers |
+| T4 | Rewrite tests tied to the implementation as behavior tests | 56 REWRITE files, 1,082 tests |
+| T5 | Add characterization tests before a reshape | 12 sources and 6 other subjects |
+| T6 | Complete the E2E suite | see [e2e-completion-plan.md](e2e-completion-plan.md) |
+| T7 | Cover code that deletes data, spends money, or publishes | 6 groups |
+| T8 | Merge history-split files and settle test locations | 53 MERGE files, 43 moved files |
+| T9 | Add the gates | 5 gates |
+| T10 | Remove the tests of frozen dead code with their subject | the test files listed in frozen-dead-code.md, in the last phase of the refactor |
 
-- [ ] Delete the 13 files and the fixture above in the commits that delete their subjects (issue Phase 1).
-- [ ] Done when `scripts/refactor/unreachable.mjs` no longer lists the subjects and `pnpm test` passes.
+### T1. Remove dead test code
+
+Dead test code does not wait for the dead production code. A test is dead when no outcome of the code under test can make it fail, or when another test already makes the same assertion on the same input.
+
+- [ ] Delete `tests/fixtures/mandai-keeper-talks-2026-05-01.html`.
+- [ ] Delete the single tests that the TSV `action` column marks as an exact copy of a test in another file.
+- [ ] Delete the single tests that run no production code (for example `tests/sources/sistic-fixture.test.ts:54` and `:83`).
+- [ ] Do not delete the test files listed in frozen-dead-code.md. See T10.
+- [ ] Done when the test count drops by exactly the number of tests removed and coverage of live code does not fall.
 
 ### T2. Repair tests that cannot fail or will expire
 
-- [ ] Delete or fix the single tests listed in the TSV `action` column (about 110).
+- [ ] Fix the single tests whose assertion cannot fail but whose subject matters (the TSV `action` column names each one).
 - [ ] Pin the clock in `validator.test.ts`, `jsonld-event-safe.test.ts`, and `schedule-parser.test.ts`.
 - [ ] Done when each repaired test fails after its subject is broken by hand once. Record the mutation in the commit message.
 
 ### T3. Build the shared test kit
 
-- [ ] An in-memory PostgREST fake for the scraper that stores rows and answers `select`, `eq`, `in`, `range`, `upsert`, `update`, and `delete`. Move `dedup`, `upsert`, and the paging tests onto it.
+- [ ] An in-memory PostgREST fake for the scraper that stores rows and answers `select`, `eq`, `in`, `range`, `upsert`, `update`, and `delete`.
 - [ ] `Event` and `ScraperEvent` builders, one per app, replacing the pasted literals.
 - [ ] A translation helper for web tests that reads the real `messages/en.json`.
-- [ ] Read DeepSeek accounting through `getStats()` in the 14 files that spy on it.
-- [ ] Done when the `dedup`, `upsert`, and paging tests run against the fake, and they stay green after the order of two query-builder calls in `dedup.ts` is swapped by hand.
+- [ ] A way to read DeepSeek accounting through `getStats()`.
+- [ ] Done when one existing test file per helper runs on it and stays green.
 
-### T4. Add characterization tests before reshaping
+### T4. Rewrite tests tied to the implementation as behavior tests
+
+This is the main test work. The 56 REWRITE files test behavior that matters, in a way that breaks when the internals change. Each is rewritten to assert what a user of the code can observe: a return value, a thrown error, the rows written, the request sent, the email produced. The TSV names the files and the reason for each.
+
+| Pattern today | Where | Rewrite to |
+| --- | --- | --- |
+| A hand-built mock of the `from().select().eq()` chain | about 27 scraper `lib` test files, `tests/dedup.test.ts` (about 28 of 41 tests), the web admin page tests | Run against the T3 fake and assert on the rows it holds afterwards |
+| `vi.mock` of many modules by path | `tests/lib/orchestrator.test.ts` (25 modules) | Mock only the outer edges (network, database, clock) and let the real modules run |
+| A spy on `deepseek-stats` record functions | 14 files | Read `getStats()` after the call |
+| A production file read as text and matched with a regex | 4 scraper `lib` test files, 6 web test files | A test that calls the code. `check-prerender` and `self-hosted-fonts` guard a real constraint and stay |
+| A mock that re-implements the subject (`parseDate`, `parseSentosaDate`, `extractDateTime` stubbed in source tests) | source tests | Let the real date path run on a recorded page (joins T5) |
+| An assertion that is too loose (`toBeDefined`, `toContain` on a large string) | named per file in the TSV | The full expected value |
+
+- [ ] Rewrite one file per commit. The rewritten test must fail when the behavior is broken by hand, and must stay green when a private helper is renamed or two internal calls swap order. Record both checks in the commit message.
+- [ ] A regression test named for a real incident keeps its input and its expected output. Only the way it reaches the code changes.
+- [ ] Tests that hold a forbidden behavior in place are not rewritten here: the silent `{found: 0}` on HTTP 500 is #71, and `dedup()` returning quietly after a failed read is #78. The fix PR changes the code and the test together. The swallowed fetch failure in `cleanup-eventbrite.test.ts:96` is #115. It is filed first, then changed the same way.
+- [ ] Done when the TSV has no REWRITE row left for the module about to be reshaped.
+
+### T5. Add characterization tests before a reshape
 
 These tests record what the code does today. They are the proof that a reshape changed nothing.
 
-- [ ] One recorded-page test per source: a saved listing and detail response in, `ScraperEvent[]` out, with the real date and price path. Today only sports-hub has one. Missing: eventbrite, sistic, onepa, luma, visitsg, natgallery, sentosa, nparks, esplanade, nlb, meetup, and mandai on its current template. The per-source table is in [refactor-test-audit/scraper-sources.md](refactor-test-audit/scraper-sources.md).
+- [ ] One recorded-page test per source: a saved listing and detail response in, `ScraperEvent[]` out, with the real date and price path. Today sports-hub and gbtb have one (gbtb's uses hand-trimmed JSON). Missing: eventbrite, sistic, onepa, luma, visitsg, natgallery, sentosa, nparks, esplanade, nlb, meetup, and mandai on its current template. The per-source table is in [refactor-test-audit/scraper-sources.md](refactor-test-audit/scraper-sources.md).
 - [ ] Golden files for the digest email: three runs (healthy, zero streak, fetch failures) through `lib/email.ts`, text and HTML. The file is 2,494 lines and is tested only with substring checks.
 - [ ] A golden table for `categorizeEvent`: full output per title, not `toContain`.
 - [ ] `date-handler.ts`: one test per pair of layers that can both parse a text, asserting which wins, and one test that every key in the source-handler table loads.
 - [ ] `getEvents()`: category filter on both query paths, and the thrown error when Supabase fails.
-- [ ] A contract test over `ALL_SOURCES`: a 500 or a thrown error on the first fetch must throw or call `recordFetchFailure`. This test starts red for five sources (gbtb, nlb, nparks, visitsg, sentosa). It turns green with issue item PIPE-01.
+- [ ] A contract test over `ALL_SOURCES`: a 500 or a thrown error on the first fetch must throw or call `recordFetchFailure`. It starts red for the sources that return a silent zero and turns green as their defect issues are fixed.
 - [ ] Home filters: a test that drives each filter control and each recovery chip and asserts the URL and the rendered list together (finding SWC-01).
 - [ ] Every structure finding (`docs/refactor/findings/structure-*.md`) has a `pinned by` line that names the tests that hold the behavior today and the test to add first. Add that test in the commit before the reshape.
-- [ ] Done when every module that the issue's method and component phases touch has a test that fails on a changed output.
+- [ ] Done when every module that a refactor phase touches has a test that fails on a changed output.
 
-### T5. Cover code that deletes data, spends money, or publishes
+### T6. Complete the E2E suite
+
+The flow map, the gaps, and the numbered cases to add are in [e2e-completion-plan.md](e2e-completion-plan.md).
+
+- [ ] Make the suite fail, not skip, when the database returns no events (gate, shared with T9).
+- [ ] Fix or remove the E2E tests that pass without asserting anything.
+- [ ] Add the Tier 1 cases before the web code they protect is reshaped.
+- [ ] Add the Tier 2 cases so every user-visible flow has one E2E test.
+- [ ] Bring `docs/e2e-test-spec.md` and the specs back in step.
+
+### T7. Cover code that deletes data, spends money, or publishes
 
 - [ ] `purgePastEventbriteEvents` (hard `DELETE` on `events`), `savePricePattern`, `getZeroStreaks`, `sumReasoning`.
 - [ ] The sistic detail-budget structure warning reaching the digest.
@@ -143,17 +191,23 @@ These tests record what the code does today. They are the proof that a reshape c
 - [ ] `workers/ig-publisher/src/index.ts` alarm loop, `packages/analytics` `sanitizeParams`, `apps/web/middleware.ts`.
 - [ ] `scripts/social-fb-publish.ts` arm and publish state, `scripts/social-render-html.ts` measurement, and the selection that `social-phase-a.ts` and `social-select.ts` share.
 
-### T6. Merge history-split files and settle test locations
+### T8. Merge history-split files and settle test locations
 
 - [ ] Merge the 53 MERGE files into their targets, one subject per commit. The test count before and after each merge is equal, minus the duplicates the TSV names.
-- [ ] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit.
+- [ ] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The six frozen files in that folder stay where they are until T10.
 
-### T7. Add the gates
+### T9. Add the gates
 
 - [ ] E2e: a global setup that fails the run when the database returns no events, and a CI check on the skip count.
 - [ ] Type-check `apps/scraper/scripts` and the three workers in CI (issue item OPS-06).
 - [ ] Run `apps/web/scripts/check-link-imports.sh` in CI, or delete the claim from `CLAUDE.md`.
+- [ ] A guard test that `lib/handlers/` imports no I/O module. It holds today, so it can be turned on at once.
 - [ ] Correct the coverage and test-count line in `CLAUDE.md` from a measured run.
+
+### T10. Remove the tests of frozen dead code with their subject
+
+- [ ] In the last phase of the refactor, for each item the owner says to delete, remove the code and its tests in one commit. The list is in [frozen-dead-code.md](../refactor/frozen-dead-code.md).
+- [ ] For each item the owner keeps, the tests stay and get the same review as any other test.
 
 ## What this plan does not do
 

@@ -1,6 +1,6 @@
 # Structure findings: scraper sources
 
-Slice: the 17 files in `apps/scraper/src/sources/`. They hold 8,012 lines and 148 named functions. 14 functions are over 80 lines and 11 have more than 25 branches. None takes more than 5 parameters. Four files are over 500 lines: `sistic.ts` (1,251), `sports-hub.ts` (1,114), `eventbrite.ts` (777) and `stb.ts` (758). The longest function is `scrapeSportsHub` (695 lines, 121 branches, depth 7). Counted from `functions.tsv` and `files.tsv` with `grep apps/scraper/src/sources/ | awk`.
+Slice: the 17 files in `apps/scraper/src/sources/`. They hold 8,012 lines and 148 named functions. 14 functions are over 80 lines and 11 have more than 25 branches. None takes more than 5 parameters. Four files are over 500 lines: `sistic.ts` (1,250), `sports-hub.ts` (1,113), `eventbrite.ts` (776) and `stb.ts` (757). The longest function is `scrapeSportsHub` (695 lines, 121 branches, depth 7). Counted from `functions.tsv` and `files.tsv` with `grep apps/scraper/src/sources/ | awk`.
 
 Three structural problems matter most.
 
@@ -100,28 +100,28 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
   2. Move sources one per commit, sportshub first because it has all three tail calls. Replace the tail with `defineSource`. Leave `listing: "partial"` everywhere except sportshub, so no new warnings appear. Each source's existing test file stays green unchanged.
   3. Type `ALL_SOURCES` as `readonly SourceSpec[]` and derive `fn`. Add `tests/sources/source-contract.test.ts`. It fails when a `sources/*.ts` file imports `upsert.js`, `persist-occurrences.js`, `abandoned-rows.js` or `fetch-failure-stats.js`, or calls `politeFetch` or global `fetch` (the last two land with PIPE-01). It also fails when a `lib/handlers/*.ts` file imports `supabase`, `fetch`, `deepseek` or `inline-autofix`.
   4. Set `emptyIsError: true` per source, one commit each, for every source except activesg, reddit and mandai (mandai keeps its 403/429 skip until the owner decides). This is a behaviour change. A dead source moves from the zero-found line to the failed list, and `zero-streaks.ts:55` skips failed rows, so its "days dry" count stops growing. Check that with the email owner before the first flip.
-  5. Set `listing: "complete"` for each source whose listing is never capped (candidates are sistic, mandai, visitsg and natgallery, not esplanade, luma, eventbrite or meetup, as PIPE-03 says). Each one ADDs abandoned-row warnings, so each needs the owner's go-ahead.
+  5. Set `listing: "complete"` for each source whose listing is never capped (candidates are sistic, mandai, visitsg and natgallery, not esplanade, luma, eventbrite or meetup, as PIPE-03 says). Each one ADDs abandoned-row warnings, so each needs the owner's go-ahead. Wiring the abandoned-row check is the fix for #75. It lands first on its own `fix/75` branch. This finding does not change behavior. When a source moves to `defineSource`, it gets `listing: "complete"` only if #75 already wired it.
   6. In the same commit as step 3, rewrite the CLAUDE.md sentence on `reportAbandonedRows` and "scrapers are thin". Rewrite `docs/scraper-workflow.md` §2.2 and §4.1 together with `docs/scraper-workflow.zh-CN.md` (bilingual rule).
 - pinned by: `tests/runner.test.ts`, `tests/lib/orchestrator.test.ts`, `tests/scraper-schedule.test.ts`, `tests/lib/abandoned-rows.test.ts`, `tests/lib/persist-occurrences-orphan-guard.test.ts`, and every `tests/sources/*.test.ts` that mocks `upsertEvents`. Add `tests/lib/source-run.test.ts` first.
-- depends on: none to start. PIPE-01 should land as `ctx.fetchText` and `ctx.fetchJson` instead of a free `fetchRecorded`. That way the source key is bound once and the context can count failures. PIPE-02's helper becomes the occurrences stage.
+- depends on: none to start. PIPE-01 lands first in P3 as a standalone `fetchRecorded(source, url)`, and SSRC-01 wraps it in `ctx.fetchText` and `ctx.fetchJson`. That way the source key is bound once and the context can count failures. PIPE-02's helper becomes the occurrences stage.
 - size: about 120 lines added in one new file, about 70 tail lines removed / 17 sources, `orchestrator.ts`, 2 test files, 4 docs
-- risk: medium. Steps 1 to 3 change no row and no digest line. Steps 4 and 5 are deliberate signal changes, one per commit. No parser, rule or allow-list changes.
+- risk: medium. Steps 1 to 3 change no row and no digest line. Step 4 is a deliberate signal change, one commit per source. Step 5 follows #75. No parser, rule or allow-list changes.
 - verdict: do. It is the design that makes "thin" checkable, and it lets each source move without touching its tests.
 
 ### SSRC-02 Every fetch cap reports itself, through one helper
 - kind: implicit-contract
 - where: listing caps at apps/scraper/src/sources/eventbrite.ts:246 and 251, apps/scraper/src/sources/gardens-by-the-bay.ts:19 and 69, apps/scraper/src/sources/meetup.ts:21 and 274, apps/scraper/src/sources/nlb.ts:10 and 112, apps/scraper/src/sources/onepa.ts:14 and 238, apps/scraper/src/sources/nparks.ts:14 and 315, apps/scraper/src/sources/sports-hub.ts:55 and 426, apps/scraper/src/sources/heritage.ts:34, apps/scraper/src/sources/sistic.ts:151 and 1112-1122, apps/scraper/src/sources/sentosa.ts:157-158 and 177. Detail caps at apps/scraper/src/sources/eventbrite.ts:19 and 529, apps/scraper/src/sources/eventbrite.ts:30 and 444-449, apps/scraper/src/sources/gardens-by-the-bay.ts:24 and 230, apps/scraper/src/sources/nparks.ts:19 and 396-409, apps/scraper/src/sources/sports-hub.ts:57, 542 and 965-974, apps/scraper/src/sources/sistic.ts:156 and 735-772, apps/scraper/src/sources/esplanade.ts:62 and 352-366, apps/scraper/src/sources/stb.ts:358 and 527, apps/scraper/src/sources/luma.ts:96 and 392, apps/scraper/src/sources/meetup.ts:26 and 223
-- now: 20 caps. Four reach the digest. sistic's `listingPagination` and `detailFetchBudget`, sportshub's `MAX_DETAIL_FETCHES` and esplanade's budget warning. Only esplanade sets `truncation: "budget"`, so the other three are filed as parser breaks. Two more log to the console only (eventbrite.ts:444-448, nparks.ts:402-409). Fourteen are silent. Three examples show the cost. sportshub's warning fires at `toEnrich.length >= MAX_DETAIL_FETCHES` on the already-sliced list, so it fires at exactly 100 even when nothing was dropped. stb's `ENRICH_FETCH_LIMIT` counts pages that changed an event, not pages fetched (stb.ts:527, 557, 605), so the fetch count has no bound and the name says the opposite. sentosa asks for `pageNumber: 1, pageSize: 9` per month and logs `resultCount` without comparing it (sentosa.ts:157-158, 177), while its own comment says a scrape "typically returns 7-9 rows" (sentosa.ts:9-14). Inferred, not measured: a month with more than 9 events loses the rest.
+- now: 20 caps. Four reach the digest. sistic's `listingPagination` and `detailFetchBudget`, sportshub's `MAX_DETAIL_FETCHES` and esplanade's budget warning. Only esplanade sets `truncation: "budget"`, so the other three are filed as parser breaks. Two more log to the console only (eventbrite.ts:444-448, nparks.ts:402-409). Fourteen are silent. Three examples show the cost. sportshub's warning fires at `toEnrich.length >= MAX_DETAIL_FETCHES` on the already-sliced list, so it fires at exactly 100 even when nothing was dropped. stb's `ENRICH_FETCH_LIMIT` counts pages that changed an event, not pages fetched (stb.ts:527, 557, 605), so the fetch count has no bound and the name says the opposite (#96, reproduced). sentosa asks for `pageNumber: 1, pageSize: 9` per month and logs `resultCount` without comparing it (sentosa.ts:157-158, 177), while its own comment says a scrape "typically returns 7-9 rows" (sentosa.ts:9-14). Inferred, not measured: a month with more than 9 events loses the rest (filed as #97, which needs one live request to confirm).
 - target shape: `ctx.withinBudget(items, cap, report)` for slices and `ctx.truncated(report)` for page walks, both on `SourceContext` (SSRC-01). Both record `truncation: "budget"` and mark the run partial. A page walk calls `ctx.truncated` when it exits on the cap while upstream still says there is more (`continuation` in eventbrite, `hasNextPage` in meetup and nlb, `totalPages` in gbtb, `resultCount` in sentosa, `total_records` in sistic). Guard test in `tests/sources/source-contract.test.ts`. Every `const MAX_*` and `*_LIMIT` in `sources/*.ts` must appear in a `withinBudget(` or `truncated(` call in the same file.
 - steps:
   1. Move the four reporting sites onto the helper. Keep each `selector` and `detail` string byte for byte. `health-history.ts:126` keys a signal on `truncation`, `selector` and `detail`, so the move from break to budget resets each history once. Say so in the commit.
-  2. Convert the console-only and silent caps one commit per source. Each ADDs a digest line only on a run where the cap binds.
-  3. Rename stb's limit to what it counts (`ENRICH_APPLY_LIMIT`), or bound the fetches. Pick the rename. Bounding fetches is a behaviour change.
+  2. Convert the console-only and silent caps one commit per source. Each ADDs a digest line only on a run where the cap binds. This is an intended new signal and changes no existing output. It gets its own commit, and the PR description lists the new lines.
+  3. Rename stb's limit to what it counts (`ENRICH_APPLY_LIMIT`), or bound the fetches. Pick the rename. Bounding the fetches is the fix for #96. It lands first on its own `fix/96` branch. This finding does not change behavior.
   4. For caps that guard DeepSeek spend or upstream load (eventbrite `MAX_DESC_FETCHES`, luma, meetup), the owner picks between raising the cap and living with a daily budget line. `truncation: "upstream"` is not available, because a guard test pins luma as its only user.
 - pinned by: `tests/sources/sistic-pagination-cap.test.ts`, `tests/lib/sistic-on-sale.test.ts:372`, `tests/lib/sports-hub-onsale.test.ts`, `tests/sources/esplanade.test.ts`, `tests/lib/health-history.test.ts:81-87`, `tests/lib/email-health-summary.test.ts:224`, `tests/lib/structure-warnings.test.ts`. Add `tests/lib/source-run.test.ts` cases for `withinBudget` at cap minus 1, cap and cap plus 1.
 - depends on: SSRC-01
 - size: about 60 lines changed / 12 source files, 1 test file
-- risk: medium. No row changes. New digest lines appear wherever a cap binds today, and that is the point. The sentosa claim needs one live request to confirm, which needs the owner's go-ahead.
+- risk: medium. No row changes. New digest lines appear wherever a cap binds today, and that is the point. The sentosa claim (#97) needs one live request to confirm, which needs the owner's go-ahead.
 - verdict: do.
 
 ### SSRC-03 Split `scrapeSportsHub` into a listing reader, a pure detail reader and a time-strategy table
@@ -151,15 +151,15 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
   5. Extract `listSportsHub` and `extractKallangReleaseTimes`, then move to `defineSource` (SSRC-01) and `ctx.withinBudget` (SSRC-02).
   6. Point test imports at the handler files and drop the re-exports. Update the sportshub time-strategy order in `docs/scraper-workflow.md` and its zh-CN copy, which still lists "JSON-LD → daily-operating-hours → held/scheduled → Show Time".
 - pinned by: `tests/sources/sports-hub.test.ts` (45 tests), `tests/sources/sports-hub-aem.test.ts` (19), `tests/sources/sports-hub-fixture.test.ts`, `tests/sources/sports-hub-match-split.test.ts`, `tests/lib/sports-hub-fetch-telemetry.test.ts`, `tests/lib/sports-hub-onsale.test.ts`, `tests/lib/handlers/sportshub*.test.ts`. Add the step 1 snapshot first.
-- depends on: SSRC-01 for step 5, PIPE-04 for the concurrency call. PIPE-12 is satisfied by step 3. The 12-hour math stays inside the sportshub strategies with its own guards, so it is not shared.
+- depends on: SSRC-01 for step 5, PIPE-04 for the concurrency call. Step 3 and SSRC-10 together cover and replace PIPE-12. This finding is the sportshub half. The 12-hour math stays inside the sportshub strategies with its own guards, so it is not shared.
 - size: about 680 lines moved, `scrapeSportsHub` from 695 to about 60 lines / 4 source files, about 6 test files re-pointed
 - risk: medium. Steps 2 to 4 are moves. They do not change what any parser accepts. The hazard is order. The on-sale signature is stashed before the split, and a split skips the time chain. The step 1 snapshot pins both. The ADD-only rule is not engaged unless a regex changes on the way, and none should.
 - verdict: do.
 
 ### SSRC-04 Split `fetchDetailTime` into pure steps around the DeepSeek call, and give `scrapeSistic` one row type instead of three side tables
 - kind: long-function
-- where: apps/scraper/src/sources/sistic.ts:36-53 (`formatErrorReason`), 338-355 (`fetchDetail`), 373-681 (`fetchDetailTime`), 712-852 (`enrichWithDetailTimes`), 928-1250 (`scrapeSistic`)
-- now: `fetchDetailTime` is 309 lines with 66 branches and five strategies. Step 2 (466-655) is a 190-line DeepSeek cache-call-apply block between two cheap pure steps. The function also takes an out-parameter (`rawSink`, 376-381) because its return type could not grow. Its outer `catch {}` (677-679) swallows network errors from `fetchDetail`, which only records non-OK statuses (346-352), so a detail-API network outage is silent. `scrapeSistic` is 323 lines. It keys three side tables by alias or array index (`aliasMap` 944, `boundsMap` 948, `needsAutoFix` 941), and a fourth (`detailMap`, 1142) is filled by a callee through a parameter. Example: to learn why an event lost its `end_time`, a reader follows `aliasMap` to an index, into `enrichWithDetailTimes`, into five strategies, and back to "Fix B" (834-842). The price-floor pass (1160-1202) is a pure decision written inline. `formatErrorReason` has no production caller (`rg formatErrorReason` finds only its test).
+- where: apps/scraper/src/sources/sistic.ts:36-53 (`formatErrorReason`, frozen, not edited), 338-355 (`fetchDetail`), 373-681 (`fetchDetailTime`), 712-852 (`enrichWithDetailTimes`), 928-1250 (`scrapeSistic`)
+- now: `fetchDetailTime` is 309 lines with 66 branches and five strategies. Step 2 (466-655) is a 190-line DeepSeek cache-call-apply block between two cheap pure steps. The function also takes an out-parameter (`rawSink`, 376-381) because its return type could not grow. Its outer `catch {}` (677-679) swallows network errors from `fetchDetail`, which only records non-OK statuses (346-352), so a detail-API network outage is silent (#94, reproduced). `scrapeSistic` is 323 lines. It keys three side tables by alias or array index (`aliasMap` 944, `boundsMap` 948, `needsAutoFix` 941), and a fourth (`detailMap`, 1142) is filled by a callee through a parameter. Example: to learn why an event lost its `end_time`, a reader follows `aliasMap` to an index, into `enrichWithDetailTimes`, into five strategies, and back to "Fix B" (834-842). The price-floor pass (1160-1202) is a pure decision written inline. `formatErrorReason` has no production caller (`rg formatErrorReason` finds only its test).
 - target shape:
   - `lib/handlers/sistic-detail.ts` (new, pure).
     - Moved as they are: `isScheduleText`, `hasCalendarDate`, `normalizeOverflowTime`, `isWithinStructuredRun`, `contradictsStructuredStartYear`, `parseOnSaleDate`, `mapDetailToTicketFields`, `splitIso` and the `SisticDetailResponse` type.
@@ -181,16 +181,16 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
     - `collectSistic` lists, maps to rows, fetches details for the candidates, applies ticket fields, price floor and occurrences (SSRC-05), drops expired rows, runs autofix and returns.
   - `fetchDetailTime(alias, bounds)` stays exported as `fetchDetail` plus `resolveDetailSchedule`, without `rawSink`, so its roughly 20 test assertions stay valid.
 - steps:
-  1. Delete `formatErrorReason` and its `describe` block (sistic.test.ts:2390-2421). Subtract first.
+  1. `formatErrorReason` has no production caller. It is frozen: it stays in `sources/sistic.ts`, step 2 does not move it, and P8 decides. Its `describe` block (sistic.test.ts:2390-2421) stays with it.
   2. Move the pure helpers named above to `sistic-detail.ts` and `sistic-listing.ts`, with re-exports from `sources/sistic.ts`.
   3. Extract `parseDetailScheduleLocal`, `detailDeepSeekText` and `parseDetailTimeOnly`. Keep each strip expression as it is. Steps 1b and 2 decode `&amp;` and `&nbsp;`, while steps 3 and 4 only strip tags (448-452 against 660 and 669). Merging them would be a MODIFY.
   4. Extract `applyDetailSchedule` and `sisticDetailPriceFloor`.
   5. Introduce `SisticRow`. `enrichWithDetailTimes` keeps its current signature as an adapter over rows for the 78 assertions that call it. A later commit re-points those tests and deletes the adapter and `rawSink`.
-  6. Move to `defineSource` and `ctx.fetchJson`. Network errors on the detail API are then recorded.
+  6. Move to `defineSource` and `ctx.fetchJson`. Recording network errors on the detail API is the fix for #94. It lands first on its own `fix/94` branch. This finding does not change behavior.
 - pinned by: `tests/sources/sistic.test.ts` (110 tests, including the cached-negative-answer cases for `fetchDetailTime`), `tests/sources/sistic-fixture.test.ts`, `tests/sources/sistic-pagination-cap.test.ts`, `tests/lib/sistic-fetch-telemetry.test.ts`, `tests/lib/sistic-on-sale.test.ts`, `tests/lib/handlers/sistic-price.test.ts`, `tests/lib/handlers/sistic.test.ts`. Add a direct test of `parseDetailScheduleLocal` over the payloads in `tests/sources/sistic-fixture.test.ts` before step 3.
 - depends on: SSRC-01 and SSRC-02 for step 6, PIPE-09 for the DeepSeek block, PIPE-11 for the hand-built `+08:00` strings inside `applyDetailSchedule`, which move unchanged.
-- size: about 450 lines moved, about 20 deleted, `scrapeSistic` from 323 to about 70 lines, `fetchDetailTime` from 309 to about 10 / 4 source files, about 5 test files
-- risk: medium. Moves only. The DeepSeek block is not rewritten here, so cache keys, floors and the "remember on both exits" rule stay where they are. Recording detail-API network errors ADDs digest lines.
+- size: about 450 lines moved, `scrapeSistic` from 323 to about 70 lines, `fetchDetailTime` from 309 to about 10 / 4 source files, about 5 test files
+- risk: medium. Moves only. The DeepSeek block is not rewritten here, so cache keys, floors and the "remember on both exits" rule stay where they are. Recording detail-API network errors belongs to #94.
 - verdict: do.
 
 ### SSRC-05 sistic fetches the same detail payload twice, the second time one event at a time
@@ -205,7 +205,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 - depends on: none. It is simpler after SSRC-04 step 5.
 - size: about 10 lines / 1 file plus 1 test
 - risk: low. Same payload, fewer requests. The count saved per run was not measured. It equals the number of events that pass `shouldGenerateOccurrences` and already have a payload (inferred).
-- verdict: do.
+- verdict: this is a defect in itself, filed as #93. Fix it test first on the `fix/93` branch.
 
 ### SSRC-06 Split `scrapeEventbrite`, and type the search result at the boundary instead of `any`
 - kind: long-function
@@ -228,7 +228,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
   2. Move the pure helpers listed above, with re-exports for the existing test imports.
   3. Extract `eventbriteToEvent`, `titleRangeEndDate` and `priceFromTicketClasses`.
   4. Extract `selectDescriptionCandidates`, `applyDescriptionSchedule` and `appendDescriptionExcerpt`. Replace the index-coupled arrays with `{ eb, event }` pairs.
-  5. Move to `defineSource` and `ctx.fetchJson`. This records detail-fetch failures and ADDs digest lines.
+  5. Move to `defineSource` and `ctx.fetchJson`. This records detail-fetch failures and ADDs digest lines. This is an intended new signal and changes no existing output. It gets its own commit, and the PR description lists the new lines.
 - pinned by: `tests/sources/eventbrite.test.ts` (94 tests, including `toISOTimestamp`, `isSingaporeEvent` and price cases), `tests/lib/inline-rule-learning-text.test.ts` (it reads this file's text, so check it after each move), `scripts/retire-non-sg-eventbrite.ts`, which imports `isSingaporeEventDetail` and must be re-pointed.
 - depends on: SSRC-01 and SSRC-02 for step 5, PIPE-09 for the DeepSeek block, DATE-06 for the month table, PIPE-11 for `toISOTimestamp`'s `Intl` math, which moves unchanged.
 - size: about 250 lines moved, `scrapeEventbrite` from 493 to about 80 (about 260 until PIPE-09 lands) / 3 files plus 1 script
@@ -238,7 +238,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 ### SSRC-07 gbtb queries the DB once per "Until X" item inside the page loop and ignores the error
 - kind: mixed-responsibility
 - where: apps/scraper/src/sources/gardens-by-the-bay.ts:62-325 (`scrapeGBTB`), 124-141 (the per-item read), 128-133 and 167-172 (the same source id built twice), 180-182 (free rule), 259-316 (occurrence variant)
-- now: 264 lines, 58 branches, depth 6. The listing loop fetches, parses, decides the date kind, awaits a Supabase read for each "until" item, maps the event and checks the last page, all in one body. The read is `const { data: existing } = await supabase…maybeSingle()` (134-139), so a read error leaves `existing` null and the start collapses to the end date (140). `upsertEvents` does not protect `start_time` from being overwritten (module doc, step 5), so one transient DB error rewrites every running exhibition's start to its last day (inferred from reading, not observed). The source id expression is written twice. The free rule mixes a phrase regex with a title allow-list in one expression.
+- now: 264 lines, 58 branches, depth 6. The listing loop fetches, parses, decides the date kind, awaits a Supabase read for each "until" item, maps the event and checks the last page, all in one body. The read is `const { data: existing } = await supabase…maybeSingle()` (134-139), so a read error leaves `existing` null and the start collapses to the end date (140). `upsertEvents` does not protect `start_time` from being overwritten (module doc, step 5), so one transient DB error rewrites every running exhibition's start to its last day (#95, reproduced). The source id expression is written twice. The free rule mixes a phrase regex with a title allow-list in one expression. A failed listing request breaks the loop silently, filed as #71.
 - target shape:
   - `lib/handlers/gbtb-listing.ts` (new, pure).
     - The `GBTBItem` and `GBTBResponse` types.
@@ -254,20 +254,20 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
     - The detail-price loop runs on `ctx.withinBudget` and `mapWithConcurrency`.
     - `collectGbtb` ends with the occurrence stage.
 - steps:
-  1. Add a test to `tests/sources/gbtb.test.ts`. Two "until" items must issue one events read, and a read error must fail the run instead of writing start equal to end.
+  1. Add a test to `tests/sources/gbtb.test.ts`. Two "until" items must issue one events read. Failing the run on a read error, instead of writing start equal to end, is the fix for #95. It lands first on its own `fix/95` branch. This finding does not change behavior.
   2. Move the pure helpers. `slugFromUrl` keeps its export, because it defines gbtb's `source_id` (first pass, "Not duplication").
-  3. Replace the per-item read with the batched read. Throwing on its error is a behaviour change, so give it its own commit.
+  3. Replace the per-item read with the batched read. It keeps the error behaviour #95 put in place.
   4. Move to `defineSource`. The occurrence variant becomes PIPE-02's helper with its gbtb option.
 - pinned by: `tests/sources/gbtb.test.ts` (29 tests, including "does NOT call applyDateAutoFix on the 'until X' branch" at 503), `tests/sources/gbtb-fixture.test.ts`, `tests/lib/handlers/gbtb.test.ts`, `tests/lib/handlers/gbtb-price.test.ts`. The test mock at gbtb.test.ts:4-19 stubs `maybeSingle` and must learn `.in()`.
 - depends on: SSRC-01, PIPE-02 for the occurrence variant
 - size: about 120 lines moved, `scrapeGBTB` from 264 to about 60 / 2 source files, 2 test files
-- risk: medium. The read change alters error behaviour on purpose. The free rule and the date logic move unchanged. Editing the title allow-list would be a MODIFY.
+- risk: medium. #95 changes the error behaviour first, so this finding only changes how the rows are read. The free rule and the date logic move unchanged. Editing the title allow-list would be a MODIFY.
 - verdict: do.
 
 ### SSRC-08 Move visitsg's venue-page parsers out of the source and make the price write one function
 - kind: misplaced-logic
 - where: apps/scraper/src/sources/stb.ts:289-422 (venue registry, `parseIsoDate`, `extractOfferPrice`), 432-508 (`extractSingaporeSubEvent`), 521-614 (`enrichFromVenueJsonLd`), 616-757 (`extractBodyPrice` and its regexes), 160-241 (`scrapeVisitSG`)
-- now: 758 lines. About 470 of them are pure parsers for third-party venue pages, which have nothing to do with fetching visitsingapore.com. `enrichFromVenueJsonLd` (94 lines, 24 branches, depth 6) mixes the venue lookup, a raw `fetch` with its own headers and timeout, JSON-LD selection, a per-venue date parser and three copies of the price write (553-556, 582-585, 596-599). It fetches one page at a time in a plain loop. Every failure is skipped (538, 606-608). Its limit counts successes, not fetches (SSRC-02). `scrapeVisitSG` swallows a refused listing into `{found: 0}` (165-175), as PIPE-01 lists.
+- now: 757 lines. About 470 of them are pure parsers for third-party venue pages, which have nothing to do with fetching visitsingapore.com. `enrichFromVenueJsonLd` (94 lines, 24 branches, depth 6) mixes the venue lookup, a raw `fetch` with its own headers and timeout, JSON-LD selection, a per-venue date parser and three copies of the price write (553-556, 582-585, 596-599). It fetches one page at a time in a plain loop. Every failure is skipped (538, 606-608). Its limit counts successes, not fetches (SSRC-02, #96). `scrapeVisitSG` swallows a refused listing into `{found: 0}` (165-175), filed as #71.
 - target shape:
   - `lib/handlers/visitsg-cards.ts` (move, pure).
     - `decodeEntities`, `extractCards`, `isVisitSgFree`, `toSourceId`, `VisitSGCard`.
@@ -280,11 +280,11 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 - steps:
   1. Move the parsers with re-exports. `VENUE_PATTERNS` moves as it is, and new entries stay ADD-only.
   2. Extract `readVenuePage` and `applyVenuePatch`. Keep the `fetchFn` parameter on `enrichFromVenueJsonLd`, because the tests pass a stub.
-  3. Move the listing and venue fetches to `ctx`. Refusals are then recorded and ADD digest lines.
+  3. Move the listing and venue fetches to `ctx`. Recording a refused listing is the fix for #71. It lands first on its own `fix/71` branch. This finding does not change behavior. Recording venue-page failures is an intended new signal and changes no existing output. It gets its own commit, and the PR description lists the new lines.
   4. Rename the limit (SSRC-02 step 3).
 - pinned by: `tests/sources/stb.test.ts` (40 tests, including `enrichFromVenueJsonLd` cases), `tests/sources/visitsg-fixture.test.ts`, `tests/sources/stb-price-fallback.test.ts`. Add a `readVenuePage` table test over the venue pages the stb tests already inline, before step 2.
 - depends on: SSRC-01, PIPE-06 (price-pattern fallback), PCD-10 (offer readers). OPS-08 notes `NOISE_PHRASES_RE` drifted from the verifier's copy. This move does not touch it.
-- size: about 500 lines moved, `stb.ts` from 758 to about 150 / 3 files
+- size: about 500 lines moved, `stb.ts` from 757 to about 150 / 3 files
 - risk: low for the moves. `extractBodyPrice` is a price parser, so it moves byte for byte. Editing it is a MODIFY.
 - verdict: do.
 
@@ -308,7 +308,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 - where: apps/scraper/src/sources/nparks.ts:115-309 (`parseEventCards`), 117-132 and 157-161 (debug logging), 216-273 (time resolution), 284-288 (free rule), 311-451 (`scrapeNParks`), 396-409 (the same filter written twice)
 - now: 195 lines, 47 branches. Lines 117-132 print the HTML length, a 200-character "First title context" and the char code of the quote before `event-card-title` on every page. Line 157 prints a line for every card that fails to match. That is debugging output left in a production parser, and it buries the real `[nparks]` lines in the run log. The 12-hour math is written twice with the nparks-specific guards (229-243, 258-272). `scrapeNParks` builds the detail filter twice (397 and 403) only to compare its length with the cap.
 - target shape:
-  - `lib/handlers/nparks-listing.ts` (new, pure). It holds `findNparksCardLinks(html: string): NparksCardLink[]` (135-161), `nparksCardToEvent(link: NparksCardLink): EventInsert | null` (163-305), `resolveNparksCardTimes(dateBlockText: string, start: string | null, end: string | null): { start: string | null, end: string | null }` (215-273, PIPE-12's nparks half, with its `h <= 12` guard and clamp kept), and the moved `normalizeEventType`, `slugFromPath` and `TYPE_HEAD_MAP`.
+  - `lib/handlers/nparks-listing.ts` (new, pure). It holds `findNparksCardLinks(html: string): NparksCardLink[]` (135-161), `nparksCardToEvent(link: NparksCardLink): EventInsert | null` (163-305), `resolveNparksCardTimes(dateBlockText: string, start: string | null, end: string | null): { start: string | null, end: string | null }` (215-273, which covers and replaces PIPE-12's nparks half, with its `h <= 12` guard and clamp kept), and the moved `normalizeEventType`, `slugFromPath` and `TYPE_HEAD_MAP`.
   - `parseEventCards(html)` becomes `findNparksCardLinks(html).map(nparksCardToEvent)`.
   - `sources/nparks.ts` keeps `fetchPage`, the page walk, the date pipeline with its midnight guard (374-379), and the detail loop on `ctx.withinBudget`.
 - steps:
@@ -324,14 +324,14 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 ### SSRC-11 sentosa maps two listing shapes inline and runs its sweep from inside the source
 - kind: mixed-responsibility
 - where: apps/scraper/src/sources/sentosa.ts:262-389 (`scrapeViaJss`), 391-468 (`scrapeSentosa`), 52-79 (`sweepStaleSentosaRows`), 148-184 (`fetchMonthEvents`)
-- now: `scrapeViaJss` is 128 lines with 44 branches. It fetches, extracts the `__JSS_STATE__` script, walks components and coerces each of ten fields across two payload shapes, all inside one `try` that turns every failure into `[]`. `scrapeSentosa` maps the API shape a second way (417-445) and runs the sweep only on the API path. That rule lives in the position of one `await` line (452). Both paths swallow refusals (165-168, 265-268), as PIPE-01 lists.
+- now: `scrapeViaJss` is 128 lines with 44 branches. It fetches, extracts the `__JSS_STATE__` script, walks components and coerces each of ten fields across two payload shapes, all inside one `try` that turns every failure into `[]`. `scrapeSentosa` maps the API shape a second way (417-445) and runs the sweep only on the API path. That rule lives in the position of one `await` line (452). Both paths swallow refusals (165-168, 265-268), filed as #71.
 - target shape:
   - `lib/handlers/sentosa-listing.ts` (new, pure) holds `parseSentosaJss(html: string): JssEventItem[] | null`, `jssItemToEvent(item: JssEventItem): EventInsert | null` (305-381), `apiEventToEvent(ev: SentosaEvent): EventInsert` (417-444), and the moved `firstString`, `stripHtml`, `findEventListingComponent` and free regex.
   - `sources/sentosa.ts` exports a spec whose `collect` tries the API and falls back to JSS with `ctx.markPartial("JSS fallback")`. `afterUpsert(events, { complete })` runs `sweepStaleSentosaRows` only when `complete` is true. The JSS rule becomes data, not position.
 - steps:
   1. Move the pure pieces with re-exports.
   2. Move to `defineSource` with `afterUpsert`.
-  3. Settle the page-1-only question in SSRC-02 with one live request, after the owner's go-ahead.
+  3. Settle the page-1-only question in SSRC-02 (#97) with one live request, after the owner's go-ahead.
 - pinned by: `tests/sources/sentosa.test.ts` (46 tests), `tests/lib/handlers/sentosa.test.ts`
 - depends on: SSRC-01. PIPE-15 decides the sweep's status value. This finding only moves the call.
 - size: about 180 lines moved / 2 files
@@ -342,7 +342,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 - kind: naming
 - where: apps/scraper/src/sources/sistic.ts:691-701, apps/scraper/src/lib/handlers/sportshub.ts:198, callers at apps/scraper/src/sources/sistic.ts:744 and 1211, apps/scraper/src/sources/sports-hub.ts:496 and 932
 - now: sportshub's version is true for the three serialised midnight forms. sistic's version is true for midnight UTC and for any SGT hour from 00:00 to 06:59, computed by `(getUTCHours() + 8) % 24`. Same name, same parameter, different rule. A reader who learns one misreads the other. The sistic one decides which events cost a detail request, and the doc says it is the reason the on-sale gate saves nothing.
-- target shape: rename sistic's to `sisticNeedsDetailTime(startTime: string): boolean` and move it to `lib/handlers/sistic-detail.ts` (SSRC-04). Keep the body unchanged. Narrowing it is the MODIFY already tracked as the #60 follow-up.
+- target shape: rename sistic's to `sisticNeedsDetailTime(startTime: string): boolean` and move it to `lib/handlers/sistic-detail.ts` (SSRC-04). Keep the body unchanged. Narrowing it is a MODIFY. Because of this function, the `loadKnownOnSaleIds` gate that #60 added saves no request. No issue tracks that today, so it needs its own.
 - steps:
   1. Rename and move. Re-point the two callers.
 - pinned by: `tests/sources/sistic.test.ts`, `tests/lib/sistic-on-sale.test.ts`, `tests/lib/handlers/sportshub.test.ts`
@@ -431,5 +431,5 @@ apps/scraper/src/
 - `sources/mandai.ts:1-290`, `sources/heritage.ts` internals, `sources/national-gallery.ts:1-300`, `sources/onepa.ts:1-225` and `sources/nlb.ts:1-170`. I read their tails, caps and fetch sites only.
 - The `lib/handlers/` files and `lib/` modules the sources call. I read their exports and import lines only, as the kickoff directs.
 - The test files. I read import lists, `describe` names, mock setups and counts only, not assertions.
-- No test was run. The sentosa page-size truncation (SSRC-02) and the gbtb start-equals-end rewrite (SSRC-07) are inferred from code. Confirming the first needs a live request and the owner's go-ahead.
+- No test was run. The sentosa page-size truncation (SSRC-02, #97) is inferred from code. Confirming it needs a live request and the owner's go-ahead.
 - I did not count how many sistic events pass `shouldGenerateOccurrences` per run, so SSRC-05's saved request count is not measured.
