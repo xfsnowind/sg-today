@@ -6,9 +6,9 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 
 ### SOC-01 Delete the `generate.ts` canvas path and the Anthropic SDK
 - kind: dead-code
-- where: apps/scraper/src/social/generate.ts:1-168, apps/scraper/src/social/text.ts:1-223, apps/scraper/src/social/templates/rednote.ts:1-132, apps/scraper/src/social/templates/instagram.ts:1-115, apps/scraper/src/social/translate.ts:1-78, apps/scraper/src/social/translation-loader.ts:1-40, apps/scraper/src/social/image.ts:1-631 (keep `downloadImage` at :31-44 until SOC-06), apps/scraper/src/social/types.ts:213-219 (`GeneratedText`), apps/scraper/src/social/types.ts:299-300 (`BRAND_ORANGE*`), apps/scraper/package.json (`@anthropic-ai/sdk`), pnpm-workspace.yaml:121-127 (`zod@4` override that exists only for that SDK)
-- evidence: knip `files[]` lists generate.ts, translation-loader.ts, templates/instagram.ts, templates/rednote.ts. rg: `generate:social` is gone from package.json (generate.ts:19 says so), and the live skills (`sg-today-rednote/SKILL.md:215`, `sg-today-instagram/SKILL.md:151`, `sg-today-weekly-batch/SKILL.md:322`) forbid it. text.ts and translate.ts are imported only by generate.ts, templates/* and their tests. image.ts is imported by templates/*, the 17 chassis (SOC-02) and, for `downloadImage` only, scripts/social-fb-photos.ts:17. `downloadImage` imports `unescapeHtml` from the live image-enricher.ts (#131). `@anthropic-ai/sdk` has one importer in the repo, text.ts:1. text.ts:786+ still carries `#SGToday` in its tag pool, which caption-lint bans. The generate.ts header says it "falls through to the LAYOUTS module", but its imports (generate.ts:30-35) show it renders through templates/* and image.ts.
-- target shape: Delete the seven files and `__tests__/text.test.ts`, `translate.test.ts`, `image.test.ts` (257 lines). Move `downloadImage` per SOC-06, and with it the `image.test.ts` case that pins its URL unescape (#131). Drop the SDK and the zod override. Fix the generate.ts reference in `docs/deployment-and-ops.md` §3 and the `-fixed` skills ("Caller plumbing (`generate.ts`)").
+- where: apps/scraper/src/social/generate.ts:1-168, apps/scraper/src/social/text.ts:1-223, apps/scraper/src/social/templates/rednote.ts:1-132, apps/scraper/src/social/templates/instagram.ts:1-115, apps/scraper/src/social/translate.ts:1-78, apps/scraper/src/social/translation-loader.ts:1-40, apps/scraper/src/social/image.ts:1-631 (`downloadImage` at :31-44 keeps only frozen callers after SOC-06), apps/scraper/src/social/types.ts:213-219 (`GeneratedText`), apps/scraper/src/social/types.ts:299-300 (`BRAND_ORANGE*`), apps/scraper/package.json (`@anthropic-ai/sdk`), pnpm-workspace.yaml:121-127 (`zod@4` override that exists only for that SDK)
+- evidence: knip `files[]` lists generate.ts, translation-loader.ts, templates/instagram.ts, templates/rednote.ts. rg: `generate:social` is gone from package.json (generate.ts:19 says so), and the live skills (`sg-today-rednote/SKILL.md:215`, `sg-today-instagram/SKILL.md:151`, `sg-today-weekly-batch/SKILL.md:322`) forbid it. text.ts and translate.ts are imported only by generate.ts, templates/* and their tests. image.ts is imported by templates/*, the 17 chassis (SOC-02) and, for `downloadImage` only, scripts/social-fb-photos.ts:17. `downloadImage` imports `unescapeHtml` from the live image-enricher.ts (#131). `@anthropic-ai/sdk` has one importer in the repo, text.ts:1. text.ts:10 and :33 still carry `#SGToday` in its tag pool, which caption-lint bans. The generate.ts header says it "falls through to the LAYOUTS module", but its imports (generate.ts:30-35) show it renders through templates/* and image.ts.
+- target shape: Delete the seven files and `__tests__/text.test.ts`, `translate.test.ts`, `image.test.ts` (257 lines). After SOC-06, `downloadImage` keeps only frozen callers (templates/*) and goes with image.ts. The `image.test.ts` case that pins the URL unescape (#131) is rewritten against SOC-06's `fetchPhoto`, not deleted. Drop the SDK and the zod override. Fix the generate.ts reference in `docs/deployment-and-ops.md` §3 and the `-fixed` skills ("Caller plumbing (`generate.ts`)").
 - size: ~1,370 source lines + ~230 test lines removed (the #131 case moves, it is not deleted) / ~14 files (incl. package.json, pnpm-workspace.yaml, lockfile, 3 docs)
 - risk: low. No script, skill or workflow runs it. Not a scraper rule.
 - verdict: P8 decides. For as long as it stays, it carries a runtime dependency that needs a security override (`zod@4`).
@@ -33,7 +33,7 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 
 ### SOC-04 The selection pipeline is written out twice, in `social:phase-a` and `social:select`
 - kind: parallel-implementation
-- where: apps/scraper/scripts/social-phase-a.ts:163-249, apps/scraper/scripts/social-select.ts:59-118, placeholder writes apps/scraper/scripts/social-phase-a.ts:278-300 and apps/scraper/scripts/social-select.ts:126-148 (the target is apps/scraper/src/social/phase-a.ts)
+- where: apps/scraper/scripts/social-phase-a.ts:163-249, apps/scraper/scripts/social-select.ts:59-118, placeholder writes apps/scraper/scripts/social-phase-a.ts:278-328 and apps/scraper/scripts/social-select.ts:126-148 (the target is apps/scraper/src/social/phase-a.ts)
 - evidence: Read both. The same nine steps in the same order: `queryEvents(max*3)`, `liveMusicPool`, `availablePool(availabilityOpts(...))`, `slotCutoff` + `dropStartedBeforeSlot`, `narrowCandidates`, `dateRangeOf`, the `toSelectedEvent` + `priceFact` + `localizeVenueZh` map, `planVariety(rankCoverTemplates(coverSignalsFor(...)))`, then the `/tmp/{platform}-{theme}.json` write. Drift already shipped: `availabilityOpts` exists because "the select script passed childAudience only" (phase-a.ts:138-143, 2026-12-13..19 batch). The placeholder rules still differ: Phase A overwrites a placeholder and keeps a finished post, select skips any existing post.json.
 - target shape: One exported `selectPost(job, publishDate, history)` in phase-a.ts returning `{picked, events, dateRange, variety, coverTemplate, short}`, Both scripts call it and keep argument parsing, logging and their own placeholder write. The two placeholder rules differ, and one `writePlaceholder` with Phase A's rule would change `social:select`'s behaviour, so that change needs its own issue.
 - size: ~70 lines removed / 3 files
@@ -43,7 +43,7 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 ### SOC-05 The Facebook pool re-implements the availability drop and the price string
 - kind: parallel-implementation
 - where: apps/scraper/scripts/social-fb-pool.ts:92-136 (probe loop, drop by `state`, each pool's sign-up deadline), apps/scraper/src/social/availability.ts:494-524 (`closedBeforePost`, `signupClosesAt`), apps/scraper/src/social/fb-pool.ts:67-74 (`priceOf`), apps/scraper/src/social/query.ts:452-457 (`currencyPrefix`)
-- evidence: The FB script shares `closedBeforePost` with `dropUnavailable`, and each pool closes at the first post date among the groups that read it. `priceOf` prints the currency through the exported `currencyPrefix`, and still gives `"?"` for null/null on purpose.
+- evidence: The FB script shares `closedBeforePost` with `dropUnavailable`, and each pool closes at the first post date among the groups that read it. `priceOf` prints the currency through the exported `currencyPrefix`, and still gives `"?"` for null/null on purpose. The script's own probe loop and drop by `state` (social-fb-pool.ts:92-111) stay and do not move onto `dropUnavailable`: each pool reads the per-row verdict (`audiences`, `closesAt`, :119-129), `dropUnavailable` returns only kept, dropped and unknown lists, and the per-group children and adult drops never enter the shared pool.
 - verdict: fixed by #82 and #83 (PR #204, PR #210), nothing left.
 
 ### SOC-06 Event photos are downloaded by two different functions
@@ -98,7 +98,7 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 - target shape: One `postDirs(root, platform, fromDate, toDate)` in post-dir.ts and one `SOCIAL_ROOT`. The two query loaders become filters over `loadPostRecords` output (a record gains `sourceUrls`). Pick one bad-JSON rule and name it.
 - size: ~50 lines removed / 4 files plus scripts
 - risk: medium. The -5 dedup depends on it. `query-window-dedup.test.ts` and `variety-io.test.ts` pin the windows.
-- verdict: maybe. Worth it only together with SOC-07.
+- verdict: maybe. After #167's SSOC-04, when both query loaders already live in `post-history.ts` and P3 has moved SOC-07's date math onto `lib/sgt-time.ts`.
 
 ### SOC-12 7,601 lines at the top level serve only the `-fixed` path
 - kind: other
@@ -116,13 +116,13 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 - target shape: Rename query.ts's to `liveMusicWindowPool` (it has no caller outside query.ts and tests).
 - size: 0 lines / 3 files
 - risk: low. `tests/social/live-music-onsale-pool.test.ts` imports it by name.
-- verdict: maybe. Cheap, but only a naming fix.
+- verdict: maybe. #167's SSOC-04 is the reference: its step 3 does this rename. This finding adds nothing to it and gets no PR of its own.
 
 ### SOC-14 Type copies: `ValueBias` and the platform union
 - kind: exact-clone
-- where: apps/scraper/src/social/query.ts:255, apps/scraper/src/social/types.ts:13, apps/scraper/src/social/post-dir.ts:9, apps/scraper/src/social/query.ts:656 and :713
-- evidence: `ValueBias` is declared identically in both files. knip lists query.ts's copy unused. post-dir.ts and the two query loaders inline `"rednote" | "instagram"` next to `Platform` in types.ts.
-- target shape: Import `Platform` in the three places. The unused `ValueBias` copy at query.ts:255 stays in place: it is frozen, and P8 decides.
+- where: apps/scraper/src/social/query.ts:255, apps/scraper/src/social/types.ts:13, apps/scraper/src/social/post-dir.ts:8, apps/scraper/src/social/query.ts:656 and :713
+- evidence: `ValueBias` is declared identically in both files. knip lists the export of query.ts's copy as having no importer. Inside the file, `scoreEvent` and `selectEvents` use the copy. post-dir.ts and the two query loaders inline `"rednote" | "instagram"` next to `Platform` in types.ts.
+- target shape: Import `Platform` in the three places. The `ValueBias` copy at query.ts:255 stays in place: its `export` is frozen until P8. When SSOC-04 moves `scoreEvent` and `selectEvents` out, they import `ValueBias` from types.ts (the two declarations are identical), and the copy is left with only its frozen `export`. All #167's SSOC-04 needs from this finding is the two loaders' move to `Platform`.
 - size: ~3 lines changed / 2 files
 - risk: low.
 - verdict: do.
@@ -158,10 +158,10 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 - kind: oversized-file
 - where: apps/scraper/src/social/query.ts:1-1006
 - evidence: Read in full. Scoring tables and `scoreEvent` (12-336), `selectEvents` (338-433), display formatting (435-556), the future guard (558-601), date math (603-618, 762-869), disk dedup loaders (620-738), the Supabase query (871-1006).
-- target shape: SOC-07 and SOC-11 take the date math and the loaders out. Move the display helpers (`formatEventTime`, `currencyPrefix`, `formatEventPrice`, `extractVenueFromDescription`, `cleanVenue`, `toSelectedEvent`) to event-facts.ts, which already imports `extractVenueFromDescription` from here. fb-pool.ts imports `extractVenueFromDescription` and `currencyPrefix` (#83) from here, and is repointed to event-facts.ts with them. What remains is scoring and the query, ~550 lines.
+- target shape: SSOC-04 moves the date math (SOC-07 first replaces its internals in P3) and the loaders out. Move the display helpers (`formatEventTime`, `currencyPrefix`, `formatEventPrice`, `extractVenueFromDescription`, `cleanVenue`, `toSelectedEvent`) to event-facts.ts, which already imports `extractVenueFromDescription` from here. fb-pool.ts imports `extractVenueFromDescription` and `currencyPrefix` (#83) from here, and is repointed to event-facts.ts with them. What remains is scoring and the query, ~550 lines.
 - size: 0 lines removed, ~200 moved / 4 files
 - risk: low as a move.
-- verdict: maybe. Only after SOC-07 and SOC-11, or it is churn.
+- verdict: not on its own. #167's SSOC-04 is the reference: its step 1 moves the loaders and step 2 the display helpers. This finding adds nothing to it, stays as SSOC-04's basis, and is ticked with SSOC-04.
 
 ## Not duplication
 

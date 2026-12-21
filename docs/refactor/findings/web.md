@@ -21,7 +21,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 ### WEB-03 The three learned-rule admin pages are one page written three times
 - kind: near-clone
 - where: apps/web/app/admin/rules/page.tsx:28-335, apps/web/app/admin/price-patterns/page.tsx:30-298, apps/web/app/admin/category-keywords/page.tsx:31-348
-- evidence: jscpd reports 13 clones between these files (62, 54, 45, 43, 43, 37, 29, 20, 17, 16, 15, 15, 12, 12, 9 lines). Read all three. Same state set (`rules`, `loading`, `sourceFilter`, `statusFilter`, `pendingDelete`, `actionError`), same `fetchAllRows` load ordered by `source` then `priority`, same `toggleActive`/`deleteRule` via `/admin/api/rule-mutation`, same counters, same status/source selects, same card chrome, same error toast, same `<ConfirmDialog>`. They differ in table name, title, nouns, the grouping key (`source ?? "(any)"` on category-keywords), and the card body (regex + `<RuleResultPreview>`, hit counts, or keyword/category/created/last-used). Drift already happened: price-patterns has no `<Pager>` and no page reset on filter change, while `docs/web-architecture.md` section 1 says the pager "is shared by all three list pages".
+- evidence: jscpd reports 15 clones between these files (62, 54, 45, 43, 43, 37, 29, 20, 17, 16, 15, 15, 12, 12, 9 lines). Read all three. Same state set (`rules`, `loading`, `sourceFilter`, `statusFilter`, `pendingDelete`, `actionError`), same `fetchAllRows` load ordered by `source` then `priority`, same `toggleActive`/`deleteRule` via `/admin/api/rule-mutation`, same counters, same status/source selects, same card chrome, same error toast, same `<ConfirmDialog>`. They differ in table name, title, nouns, the grouping key (`source ?? "(any)"` on category-keywords), and the card body (regex + `<RuleResultPreview>`, hit counts, or keyword/category/created/last-used). Drift already happened: price-patterns has no `<Pager>` and no page reset on filter change, while `docs/web-architecture.md` section 1 says the pager "is shared by all three list pages".
 - target shape: one client component `RuleListPage<T extends LearnedRule>` that takes `{ table, title, noun, sourceOf, renderBody, rowAttr }` and owns load, filters, counters, pager, toast and confirm. Each `page.tsx` becomes a config object plus its `renderBody`. Price-patterns gets pagination as a side effect.
 - size: ~450 lines removed / 4 files (3 pages + 1 new)
 - risk: medium. Tests read `data-rule-name` and `data-rule-keyword` and mock the Supabase chain ending on `.range()` (`tests/admin-rules-page.test.tsx`, `admin-rules-pagination.test.tsx`, `admin-category-keywords-page.test.tsx`, `-pagination.test.tsx`, `-paging.test.tsx`, `admin-price-patterns-page.test.tsx`, `admin-no-native-confirm.test.ts`). Keep both attributes and the `aria-label`s. Not a prerendered page, so no prerender constraint applies.
@@ -31,9 +31,9 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: exact-clone
 - where: apps/web/app/admin/api/ai-fix/route.ts:87-105, apps/web/app/admin/api/session-audit/route.ts:133-152, apps/scraper/src/lib/auto-fix.ts:147-159, apps/web/lib/admin-deepseek.ts:36-86 (`askDateAnswer`, shared by both routes)
 - evidence: both routes call DeepSeek through `askDateAnswer` in `lib/admin-deepseek.ts`, which sets `max_tokens: ADMIN_DATE_MAX_TOKENS` (3600) and documents that thinking stays on by choice (PR #192, #224). What is left of the clone is the answer-to-timestamp builder plus the `events` update: ai-fix 87-105 and session-audit 133-152 match line for line except for names, and the scraper's `auto-fix.ts` 147-159 is a third copy. The `${date}T${time}:00+08:00` builder appears a fourth and fifth time in review/page.tsx:172-183 and review/[id]/page.tsx:74-85 (frozen, not edited). ai-fix is session-audit with one run id, a 20-event cap instead of 120, and a smaller response. Its only caller is `RunCard` (`app/admin/runs/page.tsx:347`).
-- target shape: keep `askDateAnswer` as the one admin DeepSeek client. Put `toSgtIso(date, time)` in `packages/types/src/time.ts` (the scraper's `auto-fix.ts` uses it too), and use it in both routes and the live review page. PWD-03 is the same work and points here. Then decide whether `RunCard` can post `{ run_ids: [run.id] }` to session-audit and `ai-fix` can be deleted.
+- target shape: keep `askDateAnswer` as the one admin DeepSeek client. Both routes and the live review page call `formatSgtIso(dateYmd: string, hhmm: string | null): string`, which DATE-05 moves into `packages/types/src/time.ts`. No `toSgtIso` name: `apps/scraper/src/social/query.ts:604` already has a `toSgtIso(d: Date)` with a different meaning. DATE-05 edits the scraper's `auto-fix.ts` site. PWD-03 is the same work and points here. Then decide whether `RunCard` can post `{ run_ids: [run.id] }` to session-audit and `ai-fix` can be deleted.
 - size: ~25 lines removed by the extraction / 4 files. Deleting ai-fix (`ai-fix/route.ts` is 117 lines) removes ~120 more
-- risk: medium. Each admin click is a live DeepSeek call, so it cannot be smoke-tested without asking the owner first. The unit tests mock `fetch`: `tests/admin-ai-fix-unavailable.test.ts`, `admin-session-audit-unavailable.test.ts`, `admin-deepseek-ceiling.test.ts` and `admin-runs-ai-fix.test.tsx`. Two open defects touch this code, both waiting on the owner: the rest of #124 (whether ai-fix, given an answer, overwrites an event the operator already `confirmed`) and #182 (an `end_date`-only answer is stored as the last day at 00:00 SGT; the root cause is in `isEventOver`). `toSgtIso` and the moved write-back keep both behaviours as they are. This finding does not change them.
+- risk: medium. Each admin click is a live DeepSeek call, so it cannot be smoke-tested without asking the owner first. The unit tests mock `fetch`: `tests/admin-ai-fix-unavailable.test.ts`, `admin-session-audit-unavailable.test.ts`, `admin-deepseek-ceiling.test.ts` and `admin-runs-ai-fix.test.tsx`. Two open defects touch this code, both waiting on the owner: the rest of #124 (whether ai-fix, given an answer, overwrites an event the operator already `confirmed`) and #182 (an `end_date`-only answer is stored as the last day at 00:00 SGT; the root cause is in `isEventOver`). `formatSgtIso` and the moved write-back keep both behaviours as they are. This finding does not change them. Until #124 and #182 are closed, the write-back is only moved, not rewritten.
 - verdict: do (extract). maybe (delete ai-fix). Merging the admin path into the scraper's `applyDateAutoFix` is cross-slice. It would also pick up the date cache and the thinking policy.
 
 ### WEB-05 Concert and exhibition chip filters are one component with two key sets
@@ -52,7 +52,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: export `fetchAllPages` from `@sg-today/supabase-client`, delete `fetchAllRows` from `lib/fetch-all-rows.ts` (its `ADMIN_PAGE_SIZE` export is frozen under WEB-22 and stays in the file until P8), and route the three rule pages, the sitemap lastmod read and the review occurrence read through it with `count: "exact"`.
 - size: ~55 lines removed / 6 files
 - risk: low. Pinned by `tests/admin-category-keywords-paging.test.tsx`, `tests/sitemap-lastmod-paging.test.ts` and `packages/supabase-client/tests/events.test.ts`. The review occurrence change has no test, so add one that mocks a clamped page. The `sitemap.ts:16-19` comment says it avoids the supabase-client filter graph to keep its edge dependency surface small, so check that exporting `fetchAllPages` adds only that one function to the sitemap.
-- verdict: do. PWD-01 is the reference for this work. This finding adds only: the review occurrence read gets `count: "exact"` and a test that mocks a clamped page.
+- verdict: do. PWD-01 is the reference for this work. This finding adds only a test that mocks a clamped page for the review occurrence read. Making that read stop on `count: "exact"` changes how it exits. It waits for decision D10 in #69 and is not done by default.
 
 ### WEB-07 The `/exhibitions` type grouping and sparse-type fold are written twice, in the client and the markdown renderer
 - kind: parallel-implementation
@@ -104,7 +104,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 ### WEB-12 Three public email routes repeat the Resend flow
 - kind: near-clone
 - where: apps/web/app/api/contact/route.ts:26-96, apps/web/app/api/feedback/route.ts:29-136, apps/web/app/api/report-event/route.ts:56-172
-- evidence: jscpd 12 lines (contact 81-92 against feedback 121-132). Read all three. Each runs a `RESEND_API_KEY`/`ADMIN_EMAIL` check (503), `rateLimit(\`<name>:${clientIp}\`)` (429), a body parse (400), length caps, an HTML build, then the same `fetch("https://api.resend.com/emails")` with the same headers, the same `RESEND_FROM ?? FROM_EMAIL`, and the same `slice(0, 200)` error log and 502.
+- evidence: jscpd 12 lines (contact 81-92 against feedback 121-132). Read all three. Each runs a `RESEND_API_KEY`/`ADMIN_EMAIL` check (503), ``rateLimit(`<name>:${clientIp}`)`` (429), a body parse (400), length caps, an HTML build, then the same `fetch("https://api.resend.com/emails")` with the same headers, the same `RESEND_FROM ?? FROM_EMAIL`, and the same `slice(0, 200)` error log and 502.
 - target shape: `lib/admin-email.ts` exporting `sendAdminEmail({ from, subject, html, replyTo?, attachments? })`, which returns a `Response` or null, plus an `emailConfigured()` check. `sendAdminEmail` wraps PWD-05's `sendResendEmail` and adds only the web routes' response mapping. Validation and HTML stay per route.
 - size: ~50 lines removed / 4 files
 - risk: low. Pinned by `tests/api-contact.test.ts`, `api-feedback.test.ts` and `api-report-event.test.ts`. Status codes and messages must stay as they are ("Failed to send report" differs from "Failed to send email").
@@ -123,10 +123,10 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: repeated-config
 - where: apps/scraper/src/lib/extraction-report.ts:9-26, apps/web/app/admin/runs/page.tsx:21-79, apps/web/app/admin/runs/page.tsx:352-359, apps/web/app/admin/api/session-audit/route.ts:20-37, apps/web/app/admin/api/session-audit/route.ts:96-106, apps/web/app/admin/api/ai-fix/route.ts:48-50, apps/web/app/admin/api/ai-fix/route.ts:63-67
 - evidence: `rg 'interface (ExtractionReport|FailedEvent|RunReport)'`. The scraper writes `ExtractionReport`. The runs page re-declares it with `ai_*` fields, session-audit re-declares it as `RunReport` with fewer fields, and ai-fix inlines a third shape. `AuditRow` and `SessionAuditResult` on the page restate the route's response by hand. The "DeepSeek gave no answer" outcome (PR #193, #224) added hand-written fields to every copy: `ai_unavailable` is in `RunReport` and in the page's `ExtractionReport` and `SessionAuditResult`, and the page types `AuditRow.unavailable_reason` as `string` where the route uses `UnavailableReason` from `lib/admin-deepseek.ts`. `RunCard` (`runs/page.tsx:352-359`) also inlines a copy of the ai-fix response (`processed`, `resolved`, `unavailable`, `results`, `message`, `error`).
-- target shape: `ExtractionReport` and `FailedEvent` (with optional `ai_*`) live in `@sg-today/types`. The scraper and all three web sites import them. The session-audit and ai-fix routes each export their response type for the page.
+- target shape: `ExtractionReport` and `FailedEvent` (with optional `ai_*`) live in `@sg-today/types`. The scraper and all three web sites import them. The session-audit and ai-fix response types live in `lib/admin/contracts.ts`, imported by the routes and the page (SWL-09 is the reference).
 - size: ~60 lines removed / 5 files
 - risk: low. Types only.
-- verdict: do. PWD-02 is the reference for this work. This finding adds only: the session-audit and ai-fix routes export their response types, and the page's `AuditRow`, `SessionAuditResult` and the response shape in `RunCard` use them.
+- verdict: PWD-02 is the reference for this work. The session-audit and ai-fix response types (the page's `AuditRow`, `SessionAuditResult` and the response shape in `RunCard`) follow SWL-09. Nothing is left that this finding adds.
 
 ### WEB-15 `/concerts` and the concert rail hand-roll a clock instead of `useRenderClock()`
 - kind: parallel-implementation
@@ -135,7 +135,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: `const { now, live } = useRenderClock()` and use `live ? now : null` where membership must wait for the live clock. Keep `mockNow` on the rail.
 - size: ~20 lines removed / 2 files
 - risk: medium. The render clock starts at build time, not null, so the first client render does change. `e2e/test14-prerender-hydration.spec.ts` hydrates `/concerts` with the clock 53 h ahead and must stay green against the production build.
-- verdict: do. SWC-03 depends on it.
+- verdict: do, but this step changes existing output. It waits for decision D10 in #69 and is not done by default. SWC-03 depends on it; if D10 leaves it undone, SWC-03 takes the fallback in its depends-on line.
 
 ### WEB-16 FAQ locale files repeat their types, link components and lookup
 - kind: near-clone
@@ -159,10 +159,10 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: parallel-implementation
 - where: apps/web/components/event-card.tsx:418-425, apps/web/components/static-events.tsx:49-63, apps/web/lib/markdown/format.ts:71-82, apps/web/lib/event-utils.ts:409-432
 - evidence: read all four. For a row with only `price_max`, the card shows nothing, the crawler block shows "See source" and markdown shows "Up to S$N". For `price_min = 0`, the card shows nothing while the crawler block shows "SGD 0". The currency is written as `$`, `SGD` and `S$`. Sold-out gating differs: the card uses `sold`, the crawler block uses `is_sold_out_known && is_sold_out`.
-- target shape: one `priceInfo(event)` in `lib/event-utils.ts` returning `{ kind: "free" | "soldOut" | "range" | "from" | "upTo" | "unknown", lo, hi }`. Each surface keeps its own string format.
+- target shape: one `priceInfo(event)` in `lib/events/display.ts` (split out of `lib/event-utils.ts` by step 1 of SWL-13, #145, which lands first) returning `{ kind: "free" | "soldOut" | "range" | "from" | "upTo" | "unknown", lo, hi }`. Each surface keeps its own string format.
 - size: ~20 lines removed / 4 files
 - risk: medium. Unifying the decision changes visible text on some rows. The card format is pinned by event-card tests, JSON-LD by `tests/lib/event-utils.test.ts`.
-- verdict: do. SWC-11 depends on it. The formats are separate contracts. Only the decision tree is shared.
+- verdict: do, but this step changes existing output. It waits for decision D10 in #69 and is not done by default. SWC-11 depends on it; if D10 leaves it undone, SWC-11 takes the fallback in its depends-on line. The formats are separate contracts. Only the decision tree is shared.
 
 ### WEB-19 Concert and exhibition rails share a shell written twice
 - kind: near-clone
@@ -222,7 +222,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: oversized-file
 - where: apps/web/app/admin/runs/page.tsx:1-1210, apps/web/app/[locale]/home-client.tsx:1-815, apps/web/components/date-range-picker.tsx:1-781, apps/web/components/event-card.tsx:1-763
 - evidence: `wc -l`. The runs page holds 7 interfaces, 9 helpers and 4 components (`SessionRow`, `RunCard`, `SessionDetail`, `RunsPageContent`). Each other file is one component with many effects.
-- target shape: no split for its own sake. The runs page shrinks with WEB-04 and WEB-14. `event-card.tsx` loses its share sheet to WEB-17.
+- target shape: no split for its own sake. The runs page shrinks with WEB-04, PWD-02 and SWL-09. `event-card.tsx` loses its share sheet to WEB-17.
 - size: n/a
 - risk: n/a
 - verdict: leave. Splitting moves lines without removing duplication.

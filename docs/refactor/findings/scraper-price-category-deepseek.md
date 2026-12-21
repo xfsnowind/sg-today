@@ -70,9 +70,9 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 
 ### PCD-09 Price handlers copy the same HTML and number helpers
 - kind: exact-clone
-- where: apps/scraper/src/lib/handlers/esplanade-price.ts:35-48, apps/scraper/src/lib/handlers/sportshub-price.ts:81-94, apps/scraper/src/lib/handlers/gbtb-price.ts:30-39, apps/scraper/src/lib/handlers/meetup-price.ts:101-103, apps/scraper/src/lib/handlers/esplanade-price.ts:69-76, apps/scraper/src/lib/handlers/_price-base.ts:86-93, apps/scraper/src/lib/handlers/esplanade-price.ts:31, apps/scraper/src/lib/handlers/onepa-price.ts:21, apps/scraper/src/lib/handlers/gbtb-price.ts:55, apps/scraper/src/lib/handlers/sistic-price.ts:27-42 and 171-189
+- where: apps/scraper/src/lib/handlers/esplanade-price.ts:35-48, apps/scraper/src/lib/handlers/sportshub-price.ts:81-94, apps/scraper/src/lib/handlers/gbtb-price.ts:30-39, apps/scraper/src/lib/handlers/meetup-price.ts:101-103, apps/scraper/src/lib/handlers/esplanade-price.ts:69-76, apps/scraper/src/lib/handlers/_price-base.ts:86-93, apps/scraper/src/lib/handlers/esplanade-price.ts:31, apps/scraper/src/lib/handlers/onepa-price.ts:21 (frozen, not edited), apps/scraper/src/lib/handlers/gbtb-price.ts:55, apps/scraper/src/lib/handlers/sistic-price.ts:27-42 and 171-189
 - evidence: jscpd clones esplanade-price.ts:33-53 = sportshub-price.ts:79-96 (`toNumber` + `stripTags`), _price-base.ts:83-96 = esplanade-price.ts:66-78 (`asNumber`), sistic-price.ts:184-205 = sistic-price.ts:37-47 (tier-line loop). `stripTags` is byte-identical in esplanade, sportshub and gbtb (script, style, tags, `&nbsp;`, `&amp;`, whitespace). `lib/html-utils.ts:stripHtmlTags` is weaker (no script/style or entity handling), so it is not a drop-in. `toNumber` is identical in three handlers. The 5000 price ceiling appears in esplanade, onepa, gbtb and `sources/stb.ts:440`. In sistic, `tierLinesWithDashes` repeats `tierLines`' html-to-lines and amount-parsing steps, differing only by also decoding `&amp;`.
-- target shape: export `stripPriceHtml`, `toNumber`, `asNumber` and `MAX_REASONABLE_PRICE` from `_price-base.ts` and import them. In sistic, extract `htmlLines(html, {decodeAmp})` and `amountsIn(s)` and keep both line regexes.
+- target shape: export `stripPriceHtml`, `toNumber`, `asNumber` and `MAX_REASONABLE_PRICE` from `_price-base.ts` and import them. In sistic, extract `htmlLines(html, {decodeAmp})` and `amountsIn(s)` and keep both line regexes. The `MAX_REASONABLE_PRICE` copy in the frozen `onepa-price.ts` (PCD-07) stays as it is until P8.
 - size: ~45 lines removed / 5 files
 - risk: low. Pure moves with identical bodies. The sistic `decodeAmp` flag keeps the colon parser's current behaviour. Pinned by `esplanade-price.test.ts`, `sportshub-price.test.ts`, `gbtb-price.test.ts`, `meetup-price.test.ts`, `sistic-price.test.ts`.
 - verdict: do.
@@ -99,16 +99,16 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 - kind: repeated-config
 - where: apps/scraper/src/lib/category-fix.ts:214-223, packages/types/src/event.ts:332-342, apps/web/lib/ssg-constants.ts:4-13 (web slice), apps/scraper/src/lib/seed-tech-keywords.ts:19-28 (frozen, not edited), apps/scraper/src/lib/categorize.ts:293-296
 - evidence: `VALID_CATEGORIES` is a hand-copied list of the `CATEGORIES` ids in `@sg-today/types`, which the scraper already imports. `docs/data-pipeline.md` §3 lists both as separate places to edit when adding a category. Separately, `TITLE_ONLY` in seed-tech-keywords.ts:19-28 is the same eight words as `TITLE_ONLY_KEYWORDS.tech` in categorize.ts:295.
-- target shape: derive `VALID_CATEGORIES` from `CATEGORIES.map(c => c.id).filter(id => id !== "all")`. The `TITLE_ONLY` copy in the frozen `seed-tech-keywords.ts` stays until P8. Leave the prompt prose and the DB CHECK as they are.
-- size: ~10 lines removed / 2 files, one checklist line removed from `docs/data-pipeline.md` §3
-- risk: low. Same values today. Pinned by `category-fix.test.ts`, `seed-tech-keywords.test.ts`, `categorize-tech.test.ts`.
-- verdict: do.
+- target shape: `VALID_CATEGORIES` uses the `CATEGORY_IDS` that PWD-06 derives from `CATEGORIES` (minus `all`). PWD-06 is the reference, four-step audit included. This finding adds only: remove that line from the `docs/data-pipeline.md` §3 checklist. The `TITLE_ONLY` copy in the frozen `seed-tech-keywords.ts` stays until P8. Leave the prompt prose as it is. The test against the DB CHECK belongs to PWD-06.
+- size: one checklist line removed from `docs/data-pipeline.md` §3. The code change is counted in PWD-06
+- risk: medium, see PWD-06. Same values today, but `VALID_CATEGORIES` filters DeepSeek output, so replacing it is a MODIFY of an allow-list. Pinned by `category-fix.test.ts`, `seed-tech-keywords.test.ts`, `categorize-tech.test.ts`.
+- verdict: do, in the same change as PWD-06.
 
 ### PCD-13 The SGT release-instant builder is written twice
 - kind: near-clone
 - where: apps/scraper/src/lib/onsale-extract.ts:66-68 and 102-110, apps/scraper/src/lib/onsale-parse.ts:35-36 and 95-106
 - evidence: `onSaleInstantFromParts` and `sgtInstant` both range-check the parts against `MIN_YEAR = 2020` and `MAX_YEAR = 2100`, build `DateTime.fromObject(..., {zone: SGT})`, and return `toUtcIso` when valid. Both carry the same "components, never a string" comment. `onsale-extract.ts` already imports from `onsale-parse.ts`. Separately, `sgt-time.ts:77` exports a `sgtInstant(iso)` of the same name that turns an ISO string into an SGT `DateTime`, a different signature and meaning, and `inline-autofix.ts:257` has a third private function of that name.
-- target shape: keep `onSaleInstantFromParts` (it also checks integers) in `onsale-parse.ts`, call it from both, and delete `onsale-parse.ts`'s `sgtInstant`, which also removes one clash with the `sgt-time.ts` export.
+- target shape: move `onSaleInstantFromParts` (it also checks integers) and its parameter type `OnSaleParts` from `onsale-extract.ts` into `onsale-parse.ts`, call it from both (`onsale-extract.ts` already imports `onsale-parse.ts`, and the other direction would be a cycle), and delete `onsale-parse.ts`'s `sgtInstant`, which also removes one clash with the `sgt-time.ts` export.
 - size: ~25 lines removed / 2 files
 - risk: low. `onSaleInstantFromParts` is strictly tighter (integer checks) and the parser only feeds it parsed integers. Pinned by `onsale-extract.test.ts:116-140` and `onsale-parse.test.ts`.
 - verdict: do.
@@ -158,6 +158,6 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 
 - Whether the four migrations in PCD-08 are applied in production and in the shadow-audit Supabase. No database access was used.
 - `onsale-parse.ts` lines 130-352 (show headings, label reader, minimiser) were skimmed by outline, not read line by line.
-- `lib/inline-autofix.ts` `applyPriceAutoFix` was read only at lines 136-187, enough to confirm the price wiring. The rest belongs to the date slice.
+- `lib/inline-autofix.ts` `applyPriceAutoFix` (lines 164-229) was read only as far as needed to confirm the price wiring. The rest of the file belongs to the date slice.
 - `scripts/audit-prices.ts` was not opened beyond its import of `_price-base.ts`.
 - No tests were run.
