@@ -8,6 +8,7 @@
  * clock; the browser flow lives in `scripts/social-fb-publish.ts`.
  */
 import type { FbGroup } from "./fb-groups.js";
+import { lintFbPost, type FbPost } from "./fb-lint.js";
 import { SGT, fromISO, fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
 
 /** An "any time" slot (admin-approved groups) posts at this SGT time. */
@@ -39,9 +40,13 @@ export interface Armed {
   sha: string;
 }
 
-/** One result in `_published.json`. */
+/**
+ * One result in `_published.json`. `missed` and `skipped` sent nothing:
+ * `skipped` is a post `--due` would not send because its group was dropped
+ * after arming (#109).
+ */
 export interface Result {
-  status: "published" | "pending-approval" | "failed" | "missed";
+  status: "published" | "pending-approval" | "failed" | "missed" | "skipped";
   /** When the result was recorded (UTC). */
   at: string;
   error?: string;
@@ -126,11 +131,12 @@ export function catchUpUntil(at: string): string {
   return toUtcIso(deadline > floor ? deadline : floor);
 }
 
-/** Whether the last post attempt (anything but a miss) was under MIN_GAP_MINUTES ago. */
+/** Whether a result may have put the post up: all but a miss or a skip. */
+const sent = (r: Result) => r.status !== "missed" && r.status !== "skipped";
+
+/** Whether the last post attempt (anything that sent) was under MIN_GAP_MINUTES ago. */
 export function tooSoon(results: Result[], now: Date): boolean {
-  return results.some(
-    (r) => r.status !== "missed" && now.getTime() - Date.parse(r.at) < MIN_GAP_MINUTES * 60e3,
-  );
+  return results.some((r) => sent(r) && now.getTime() - Date.parse(r.at) < MIN_GAP_MINUTES * 60e3);
 }
 
 /**
@@ -164,8 +170,11 @@ export interface PastWeek {
   week: string;
   /** Its post files, the group each one is for, and its `- Post on:` date. */
   posts: { file: string; slug: string; postOn: string | null }[];
-  /** `_schedule.json`; empty for a week posted by hand (2026-10-19, 10-26). */
-  armed: Armed[];
+  /**
+   * `_schedule.json`; null when the week has none, as in a week posted by hand
+   * (2026-10-19, 10-26). A disarmed week keeps the file, empty.
+   */
+  armed: Armed[] | null;
   /** `_published.json`. */
   results: Record<string, Result>;
 }
@@ -174,8 +183,9 @@ export interface PastWeek {
  * When the group's latest post before `beforeWeek` went up (UTC ISO): its
  * recorded result's time, else its armed time while it has no result yet,
  * else, in a week posted by hand, its `- Post on:` date at the group's post
- * time. A missed post sent nothing and is skipped; a failed one may have gone
- * up, so it counts. A post never armed in a scheduled week never went up.
+ * time. A missed or skipped post sent nothing and is passed over; a failed
+ * one may have gone up, so it counts. A post never armed in a scheduled week,
+ * or disarmed before it went up, never went up.
  */
 export function lastPostAt(weeks: PastWeek[], g: FbGroup, beforeWeek: string): string | undefined {
   const earlier = weeks
@@ -186,12 +196,12 @@ export function lastPostAt(weeks: PastWeek[], g: FbGroup, beforeWeek: string): s
     if (!post) continue;
     const r = w.results[post.file];
     if (r) {
-      if (r.status === "missed") continue;
+      if (!sent(r)) continue;
       return r.at;
     }
-    const a = w.armed.find((x) => x.file === post.file);
+    const a = w.armed?.find((x) => x.file === post.file);
     if (a) return a.at;
-    if (w.armed.length === 0 && post.postOn) return publishAt(g, post.postOn);
+    if (!w.armed && post.postOn) return publishAt(g, post.postOn);
   }
   return undefined;
 }
@@ -266,10 +276,29 @@ export function publishAtAfterGap(g: FbGroup, postDate: string, last: string | u
   return earliest.toUTC().toISO({ suppressMilliseconds: true })!;
 }
 
-export type PostState = "waiting" | "due" | "missed" | "done" | "failed";
+/**
+ * Where `--due` sends a due post: its group, or, when that group left
+ * FB_GROUPS after the week was armed (#109), the `skipped` result to record,
+ * with the lint's reason. A dropped group is never posted to, and the posts
+ * after it still go up.
+ */
+export function dueTarget(
+  post: FbPost,
+  friday: string,
+  now: Date,
+): { group: FbGroup } | { skipped: Result } {
+  if (post.group) return { group: post.group };
+  const [why] = lintFbPost(post, friday);
+  return { skipped: { status: "skipped", at: now.toISOString(), error: why } };
+}
+
+export type PostState = "waiting" | "due" | "missed" | "skipped" | "done" | "failed";
 
 export function stateOf(a: Armed, r: Result | undefined, now: Date): PostState {
-  if (r) return r.status === "failed" ? "failed" : r.status === "missed" ? "missed" : "done";
+  if (r)
+    return r.status === "failed" || r.status === "missed" || r.status === "skipped"
+      ? r.status
+      : "done";
   const at = Date.parse(a.at);
   if (now.getTime() < at) return "waiting";
   return now.getTime() < Date.parse(catchUpUntil(a.at)) ? "due" : "missed";

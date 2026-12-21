@@ -190,6 +190,34 @@ describe("category batch output ceiling", () => {
     expect(call.anchor_lane).toBe(true);
   });
 
+  it("keeps the reasoning count of both generations when an anchor batch is re-asked", async () => {
+    // A truncation on this thinking-disabled call most likely means thinking
+    // came back on, and `usage.reasoning` is the reading that shows it (#77).
+    mockFetchWithUsage
+      .mockResolvedValueOnce({
+        parsed: null,
+        usage: { ...usage(465), reasoning: 440 },
+        attempts: 1,
+        timedOut: false,
+        failure: "truncated",
+      })
+      .mockResolvedValueOnce({
+        parsed: results(15),
+        usage: { ...usage(285), reasoning: 25 },
+        attempts: 1,
+        timedOut: false,
+      });
+
+    await processBatch(makeBatch(15), { learnAnchor: true });
+
+    const stats = getStats();
+    const call = stats.calls!.find((c) => c.kind === "category")!;
+    expect(call.retried_without_anchor).toBe(true);
+    expect(call.usage!.reasoning).toBe(465);
+    expect(stats.token_usage_by_source["category-batch"].category!.reasoning).toBe(465);
+    expect(stats.total_tokens.reasoning).toBe(465);
+  });
+
   it("does not re-ask a truncated PLAIN batch — there is nothing left to drop", async () => {
     mockFetchWithUsage.mockResolvedValue({
       parsed: null,

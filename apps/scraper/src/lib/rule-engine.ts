@@ -11,37 +11,75 @@ export interface RuleResult {
   endDate: string | null;
 }
 
-let ruleCache: Map<string, DateFormatRule[]> = new Map();
+/**
+ * Failed `date_format_rules` reads of one source after which the run stops
+ * reading the table for it and goes on without its learned rules. Each failed
+ * read can wait out a Supabase timeout, and a lasting outage would otherwise
+ * pay that on every date of the source.
+ */
+export const MAX_RULE_READS = 3;
 
-export async function loadRules(source: string): Promise<DateFormatRule[]> {
-  if (ruleCache.has(source)) return ruleCache.get(source)!;
+/** Per source, the read in flight or done, so concurrent callers share one query. */
+let ruleCache = new Map<string, Promise<DateFormatRule[]>>();
+let failedReads = new Map<string, number>();
 
-  const { data } = await supabase
+/**
+ * Rejects when the read fails, and keeps only a read that worked, until a
+ * source has failed `MAX_RULE_READS` times: its last failure is then kept for
+ * the rest of the run.
+ *
+ * #134: supabase-js does not throw on a failed query; a PostgREST error and a
+ * network error both come back as `{ data: null, error }`. Reading only `data`
+ * turned a timeout into "this source has no learned rules", cached it for the
+ * whole run, and said so nowhere. Now every failed read is recorded for the
+ * digest (`drainRuleReadFailures`), and the next call reads the table again,
+ * up to the cap.
+ */
+export function loadRules(source: string): Promise<DateFormatRule[]> {
+  const cached = ruleCache.get(source);
+  if (cached) return cached;
+  const read = readRules(source);
+  ruleCache.set(source, read);
+  // Registered before any caller's handler, so the cache is settled by the time
+  // a caller sees the rejection.
+  read.catch(() => {
+    const failed = (failedReads.get(source) ?? 0) + 1;
+    failedReads.set(source, failed);
+    if (failed < MAX_RULE_READS && ruleCache.get(source) === read) ruleCache.delete(source);
+  });
+  return read;
+}
+
+async function readRules(source: string): Promise<DateFormatRule[]> {
+  const { data, error } = await supabase
     .from("date_format_rules")
     .select("*")
     .eq("source", source)
     .eq("is_active", true)
     .order("priority", { ascending: false });
+  if (error) {
+    recordRuleReadFailure(source, error.message);
+    throw new Error(`date_format_rules read failed for ${source}: ${error.message}`);
+  }
 
   // Priority ties break oldest-first. Learned rules all share priority 5 and
   // `tryRules` returns the FIRST match, so without a tiebreak the winner was the
   // physical row order Postgres happened to return — reshuffled by any UPDATE.
-  const rules = ((data ?? []) as DateFormatRule[]).sort(
+  return ((data ?? []) as DateFormatRule[]).sort(
     (a, b) =>
       (b.priority ?? 0) - (a.priority ?? 0) ||
       String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) ||
       String(a.id).localeCompare(String(b.id)),
   );
-  ruleCache.set(source, rules);
-  return rules;
 }
 
 export function clearRuleCache(): void {
   ruleCache = new Map();
+  failedReads = new Map();
 }
 
 /**
- * Execution-failure counters for learned rules.
+ * Execution failures of learned rules, one record per rule.
  *
  * Why these exist: `tryRules` used to swallow every `extract_logic` throw in a
  * bare `catch {}`. That is the sole reason a TOTAL failure of the rule layer went
@@ -49,34 +87,99 @@ export function clearRuleCache(): void {
  * `/admin/rules` reported "244 active", every scrape re-paid DeepSeek for formats
  * it had supposedly learned, and no test failed. A skip is a normal outcome; an
  * execution failure is a defect in the rule and must be visible.
+ *
+ * Counting alone was not visible: until #91 nothing read the count, so the
+ * digest never named a broken rule. The orchestrator now drains it per scrape.
+ * Learned price rules (`price-runner.ts`) record here too since #130: their
+ * throws were swallowed the same way.
  */
-let ruleFailures = { total: 0, bySource: {} as Record<string, number> };
-/** Rules already logged this group, so 100 broken rules don't spam per input. */
+export interface RuleFailure {
+  /** The rule's table: `date_format_rules` (/admin/rules) or `price_patterns` (/admin/price-patterns). */
+  kind: "date" | "price";
+  source: string;
+  /** The rule's `pattern_name`: the rule to fix or deactivate in its admin page. */
+  patternName: string;
+  /** The first throw's message this run; later throws of the rule only add to `count`. */
+  error: string;
+  count: number;
+}
+
+/** Keyed by kind, source and pattern_name, so 100 throws of one rule are one record. */
+let ruleFailures = new Map<string, RuleFailure>();
+/** Rules already logged this run, so a broken rule logs once, not once per input. */
 let loggedFailures = new Set<string>();
 
-export interface RuleFailureStats {
-  total: number;
-  bySource: Record<string, number>;
+/**
+ * A source whose `date_format_rules` read failed this run. `count` is the reads
+ * that failed, at most `MAX_RULE_READS`; at the cap, every later date of the
+ * source in the run also went without its learned rules.
+ */
+export interface RuleReadFailure {
+  source: string;
+  /** The first failed read's error this run. */
+  error: string;
+  count: number;
 }
 
-export function getRuleFailureStats(): RuleFailureStats {
-  return { total: ruleFailures.total, bySource: { ...ruleFailures.bySource } };
+let ruleReadFailures = new Map<string, RuleReadFailure>();
+
+function recordRuleReadFailure(source: string, error: string): void {
+  const seen = ruleReadFailures.get(source);
+  if (seen) {
+    seen.count += 1;
+    return;
+  }
+  ruleReadFailures.set(source, { source, error, count: 1 });
+  console.error(
+    `[rule-engine] date_format_rules read FAILED for ${source}: ${error}. ` +
+      `Its dates go on without learned rules; the table is read again, up to ${MAX_RULE_READS} ` +
+      "failed reads this run, then not at all.",
+  );
 }
 
-export function resetRuleFailureStats(): void {
-  ruleFailures = { total: 0, bySource: {} };
+/** Snapshot and clear: called once per scrape by the orchestrator, for the digest. */
+export function drainRuleReadFailures(): RuleReadFailure[] {
+  const out = [...ruleReadFailures.values()];
+  ruleReadFailures = new Map();
+  return out;
+}
+
+/** Snapshot and clear: called once per scrape by the orchestrator, for the digest. */
+export function drainRuleFailures(): RuleFailure[] {
+  const out = [...ruleFailures.values()];
+  ruleFailures = new Map();
   loggedFailures = new Set();
+  return out;
 }
 
-function recordRuleFailure(rule: DateFormatRule, err: unknown): void {
-  ruleFailures.total += 1;
-  ruleFailures.bySource[rule.source] = (ruleFailures.bySource[rule.source] ?? 0) + 1;
-  const key = `${rule.source}\x00${rule.pattern_name}`;
+/**
+ * A learned rule's `extract_logic` threw. `counted: false` only logs it: a
+ * rule still being validated is in no table, so there is nothing to deactivate.
+ */
+export function recordRuleFailure(
+  kind: RuleFailure["kind"],
+  rule: { source: string; pattern_name: string },
+  err: unknown,
+  counted = true,
+): void {
+  const key = `${kind}\x00${rule.source}\x00${rule.pattern_name}`;
+  const error = err instanceof Error ? err.message : String(err);
+  if (counted) {
+    const seen = ruleFailures.get(key);
+    if (seen) seen.count += 1;
+    else
+      ruleFailures.set(key, {
+        kind,
+        source: rule.source,
+        patternName: rule.pattern_name,
+        error,
+        count: 1,
+      });
+  }
   if (loggedFailures.has(key)) return;
   loggedFailures.add(key);
   console.warn(
-    `[rule-engine] extract_logic FAILED for ${rule.source}/${rule.pattern_name}: ` +
-      `${err instanceof Error ? err.message : String(err)}`,
+    `[rule-engine] ${kind} rule extract_logic FAILED for ${rule.source}/${rule.pattern_name}: ${error}`,
   );
 }
 
@@ -90,7 +193,11 @@ function recordRuleFailure(rule: DateFormatRule, err: unknown): void {
  * process/require/fetch and a wall-clock timeout, so a malicious or
  * hallucinated body cannot reach host globals or hang the scrape.
  */
-export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult | null {
+export function tryRules(
+  rules: DateFormatRule[],
+  rawText: string,
+  { candidate = false }: { candidate?: boolean } = {},
+): RuleResult | null {
   for (const rule of rules) {
     if (!rule.is_active) continue;
     // M2 static pre-filter + round-6 R6-H1 bounded execution: isRegexPatternSafe
@@ -109,8 +216,10 @@ export function tryRules(rules: DateFormatRule[], rawText: string): RuleResult |
       // A throw is a DEFECT in the rule, not a normal skip — count and log it so
       // a dead rule layer can't hide again. Deliberately non-fatal: the scrape
       // continues to the next rule (see the 2026-08-10 finding in the counters'
-      // doc comment above).
-      recordRuleFailure(rule, err);
+      // doc comment above). A `candidate` is only logged: the validator is
+      // still judging it, so it is not in date_format_rules to deactivate. If
+      // it is saved and throws in a later scrape, that scrape counts it.
+      recordRuleFailure("date", rule, err, !candidate);
     }
   }
   return null;
@@ -223,6 +332,6 @@ function isPatternNameCollision(message: string | undefined): boolean {
  * hit the same `pattern_name` again). 10 hex chars keeps the label readable
  * while making that practically unreachable.
  */
-function hashSuffix(input: string): string {
+export function hashSuffix(input: string): string {
   return createHash("sha256").update(input).digest("hex").slice(0, 10);
 }

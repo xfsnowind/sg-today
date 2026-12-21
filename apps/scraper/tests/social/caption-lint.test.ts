@@ -21,7 +21,7 @@
  * enforces (IG 2200 chars / 30 tags) and what the format needs.
  */
 import { describe, expect, it } from "vitest";
-import { lintCaption, PLATFORM_LIMITS } from "../../src/social/caption-lint.js";
+import { lintCaption, PLATFORM_LIMITS, RN_NO_URL_FROM } from "../../src/social/caption-lint.js";
 
 describe("lintCaption — instagram", () => {
   const body = (n: number) => "x".repeat(n);
@@ -121,6 +121,71 @@ describe("lintCaption — rednote", () => {
       `## 标题\n\n标题\n\n## 正文\n\n${"字".repeat(700)}\n\n#SGToday\n`,
     );
     expect(errs.some((e) => /SGToday/.test(e))).toBe(true);
+  });
+
+  // Owner's rule, 2026-10-22: Xiaohongshu restricted a note for 网址/站外 links,
+  // so a RedNote caption carries no URL and no sgtoday.sg — the closing CTA the
+  // skill asked for until #132 included.
+  for (const closing of [
+    "收藏这篇，周末照着排～更多活动看 sgtoday.sg",
+    "购票链接 https://www.sistic.com.sg/events/abc",
+    "报名在 www.meetup.com",
+    "收藏这篇～sgtoday.sg",
+  ]) {
+    it(`rejects a link in the caption and quotes its line: ${closing}`, () => {
+      const errs = lintCaption(
+        "rednote",
+        f("新加坡本周末好去处", 700).replace("\n\n#新加坡活动", `\n${closing}\n\n#新加坡活动`),
+      );
+      expect(errs.filter((e) => /url/i.test(e))).toEqual([`url in caption: "${closing}"`]);
+    });
+  }
+
+  for (const closing of ["报名 lu.ma/sg-ai-night", "购票 bit.ly/3xYz"]) {
+    it(`rejects a short link or a non-.sg/.com host: ${closing}`, () => {
+      const errs = lintCaption(
+        "rednote",
+        f("新加坡本周末好去处", 700).replace("\n\n#新加坡活动", `\n${closing}\n\n#新加坡活动`),
+      );
+      expect(errs.filter((e) => /url/i.test(e))).toEqual([`url in caption: "${closing}"`]);
+    });
+  }
+
+  it("does not read a time, price, volume or date with a dot as a link", () => {
+    const body =
+      "7.30pm 开场 · S$12.50 · Vol.2 · 3.5小时 · No.1 · 2026.12.25 · $9.90 · 10 a.m. 入场";
+    const errs = lintCaption(
+      "rednote",
+      f("新加坡本周末好去处", 650).replace("\n\n#新加坡活动", `\n${body}\n\n#新加坡活动`),
+    );
+    expect(errs).toEqual([]);
+  });
+
+  // The rule dates from the 2026-10-22 restriction; the first batch written
+  // without the CTA is 2026-10-24. Captions dated before it are history, and an
+  // all-dates caption-lint run must not fail on them.
+  const withCta = () =>
+    f("新加坡本周末好去处", 700).replace("\n\n#新加坡活动", "\n详情 👉 sgtoday.sg\n\n#新加坡活动");
+  it(`does not URL-check a caption dated before ${RN_NO_URL_FROM}`, () => {
+    expect(RN_NO_URL_FROM).toBe("2026-10-24");
+    expect(lintCaption("rednote", withCta(), "2026-10-23")).toEqual([]);
+  });
+  it(`URL-checks a caption dated ${RN_NO_URL_FROM} or later, and an undated one`, () => {
+    const want = ['url in caption: "详情 👉 sgtoday.sg"'];
+    expect(lintCaption("rednote", withCta(), "2026-10-24").filter((e) => /url/.test(e))).toEqual(
+      want,
+    );
+    expect(lintCaption("rednote", withCta()).filter((e) => /url/.test(e))).toEqual(want);
+  });
+
+  it("rejects a link in the title too", () => {
+    const errs = lintCaption("rednote", f("sgtoday.sg 本周末", 700));
+    expect(errs.filter((e) => /url/i.test(e))).toEqual(['url in caption: "sgtoday.sg 本周末"']);
+  });
+
+  it("leaves Instagram's sgtoday.sg CTA alone", () => {
+    const ig = `## Caption\n\n${"x".repeat(400)} More at sgtoday.sg\n\n## Hashtags\n\n#sg\n`;
+    expect(lintCaption("instagram", ig)).toEqual([]);
   });
 });
 

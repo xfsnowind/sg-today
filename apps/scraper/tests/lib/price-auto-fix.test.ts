@@ -11,13 +11,18 @@ import { processPriceAutoFix } from "../../src/lib/price-auto-fix.js";
 import { callDeepSeekPrice } from "../../src/lib/deepseek.js";
 import { savePricePattern } from "../../src/lib/price-runner.js";
 
+/** The call came back with this answer (null: no call was made). */
+function answerWith(response: Awaited<ReturnType<typeof callDeepSeekPrice>>["response"]) {
+  vi.mocked(callDeepSeekPrice).mockResolvedValue({ response });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe("processPriceAutoFix", () => {
   it("resolves with rule saved active when reusable + confidence >= 80", async () => {
-    vi.mocked(callDeepSeekPrice).mockResolvedValue({
+    answerWith({
       extracted: { min: 25, max: 50, currency: "SGD", isFree: false },
       is_reusable: true,
       confidence: 95,
@@ -44,7 +49,7 @@ describe("processPriceAutoFix", () => {
   });
 
   it("resolves with rule saved INACTIVE when one-off (is_reusable=false) but confidence ≥ 80", async () => {
-    vi.mocked(callDeepSeekPrice).mockResolvedValue({
+    answerWith({
       extracted: { min: 25, max: 25, currency: "SGD", isFree: false },
       is_reusable: false,
       confidence: 90,
@@ -69,7 +74,7 @@ describe("processPriceAutoFix", () => {
   });
 
   it("resolves event but saves rule INACTIVE when 70 ≤ confidence < 80", async () => {
-    vi.mocked(callDeepSeekPrice).mockResolvedValue({
+    answerWith({
       extracted: { min: 12, max: 25, currency: "SGD", isFree: false },
       is_reusable: true,
       confidence: 72,
@@ -94,7 +99,7 @@ describe("processPriceAutoFix", () => {
   });
 
   it("does NOT resolve and does NOT save when confidence < 70", async () => {
-    vi.mocked(callDeepSeekPrice).mockResolvedValue({
+    answerWith({
       extracted: { min: 0, max: 0, currency: "SGD", isFree: false },
       is_reusable: false,
       confidence: 50,
@@ -109,7 +114,7 @@ describe("processPriceAutoFix", () => {
   });
 
   it("resolves but skips saveRule when DeepSeek didn't propose one", async () => {
-    vi.mocked(callDeepSeekPrice).mockResolvedValue({
+    answerWith({
       extracted: { min: 100, max: 100, currency: "SGD", isFree: false },
       is_reusable: false,
       confidence: 90,
@@ -124,7 +129,7 @@ describe("processPriceAutoFix", () => {
   });
 
   it("captures saveRule throw without breaking resolved status", async () => {
-    vi.mocked(callDeepSeekPrice).mockResolvedValue({
+    answerWith({
       extracted: { min: 25, max: 25, currency: "SGD", isFree: false },
       is_reusable: true,
       confidence: 95,
@@ -145,7 +150,7 @@ describe("processPriceAutoFix", () => {
   });
 
   it("returns resolved=false when DeepSeek returns null", async () => {
-    vi.mocked(callDeepSeekPrice).mockResolvedValue(null);
+    answerWith(null);
 
     const result = await processPriceAutoFix("visitsg", "anything");
 

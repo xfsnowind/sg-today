@@ -32,6 +32,7 @@
  * replacement is anchored on what Instagram actually enforces.
  */
 
+import { hasUrl } from "./html-gates.js";
 import { rednoteTagProblems } from "./rednote-topics.js";
 
 export interface PlatformLimits {
@@ -144,7 +145,15 @@ function stripLabels(s: string): string {
  * Messages name the measured value AND the bound, so the fix needs no re-reading
  * of the skill.
  */
-export function lintCaption(platform: string, text: string): string[] {
+/**
+ * Xiaohongshu restricted a note for 网址/站外 links on 2026-10-22; the first
+ * batch written without the sgtoday.sg CTA is 2026-10-24. Earlier RedNote
+ * captions stay as they were published and are not URL-checked.
+ */
+export const RN_NO_URL_FROM = "2026-10-24";
+
+/** `date` is the caption's publish-date directory; undated means a new caption. */
+export function lintCaption(platform: string, text: string, date?: string): string[] {
   const lim = PLATFORM_LIMITS[platform];
   if (!lim) return [`unknown platform "${platform}" — no limits defined`];
 
@@ -219,6 +228,13 @@ export function lintCaption(platform: string, text: string): string[] {
   if (platform === "rednote") {
     const tags = (raw.match(/#[^#\s]+/g) ?? []).filter((t) => t !== "#SGToday");
     errs.push(...rednoteTagProblems(tags));
+    // No URL and no sgtoday.sg anywhere (see RN_NO_URL_FROM). The slides get
+    // the same check in html-gates.
+    if (date === undefined || date >= RN_NO_URL_FROM) {
+      for (const line of text.split("\n")) {
+        if (hasUrl(line)) errs.push(`url in caption: "${line.trim()}"`);
+      }
+    }
   }
 
   for (const req of lim.requiredSections ?? []) {

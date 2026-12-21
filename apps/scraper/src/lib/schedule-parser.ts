@@ -4,7 +4,9 @@
  * Extracted from sistic.ts to be shared by any source scraper.
  */
 
+import { DateTime } from "luxon";
 import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "./date-utils.js";
+import { SGT } from "./sgt-time.js";
 
 export interface ScheduleResult {
   start: string | null;
@@ -181,12 +183,72 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
   return { start: match.start, end: match.end, date: `${yyyy}-${mm}-${dd}`, endDate: null };
 }
 
+const DATED_SESSION_LINE =
+  /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+(\d{1,2})\s+([a-z]{3,9})\s+(\d{4})\s*:\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm).*)$/i;
+const TICKETING_WORDS =
+  /\b(?:tickets?|(?:pre-?)?sales?|on[\s-]sale|book(?:ing)?s?|deadline|regist\w*|clos(?:e|es|ed|ing)|early[\s-]?bird|until)\b/i;
+const DAY_MONTH = /\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+
+/**
+ * Notes written one dated line per show day, earliest first:
+ * "Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM" is 1 Aug at 09:30. A session
+ * starts at the line's first time and has an end only when that time opens
+ * a range ("2PM - 4PM").
+ *
+ * Empty unless every line with a time is such a line, for a real date, with
+ * no second date and no ticketing words ("Ticket sales open", "booking
+ * closes"). Notes with any other shape keep the readings that follow.
+ */
+function parseDatedSessionLines(
+  html: string,
+): { dateStr: string; start: string; end: string | null }[] {
+  const sessions: { dateStr: string; start: string; end: string | null }[] = [];
+  for (const raw of html.split(/\n|<br\s*\/?>|<\/?(?:p|li|div)\b[^>]*>/i)) {
+    const line = raw
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&nbsp;/g, " ")
+      .trim();
+    if (!parseTimeToHHMM(line)) continue;
+    const m = DATED_SESSION_LINE.exec(line);
+    if (!m || TICKETING_WORDS.test(line) || DAY_MONTH.test(m[4])) return [];
+    const mi = MONTH_MAP[m[2].slice(0, 3).toLowerCase()];
+    if (mi === undefined) return [];
+    const date = DateTime.fromObject(
+      { year: Number(m[3]), month: mi + 1, day: Number(m[1]) },
+      { zone: SGT },
+    );
+    if (!date.isValid) return [];
+    const start = parseTimeToHHMM(m[4])!;
+    const range = parseTimeRange(m[4]);
+    sessions.push({
+      dateStr: date.toFormat("yyyy-MM-dd"),
+      start,
+      end: range?.start === start ? range.end : null,
+    });
+  }
+  return sessions.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+}
+
 export function parseMultiSessionNotes(html: string, eventDate?: string): ScheduleResult | null {
   const stripped = html
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .trim();
+
+  const sgtToday = DateTime.now().setZone(SGT);
+  const todayYmd = sgtToday.toFormat("yyyy-MM-dd");
+
+  // Ahead of the weekly reading below, which takes the "Sat," of a dated
+  // line for "every Saturday" and drops the date (#133).
+  const dated = parseDatedSessionLines(html);
+  if (dated.length > 0) {
+    const last = dated[dated.length - 1];
+    const chosen = dated.find((s) => s.dateStr >= todayYmd) ?? last;
+    // Callers write `end` on `endDate`, so it is the last session's end.
+    return { start: chosen.start, end: last.end, date: chosen.dateStr, endDate: last.dateStr };
+  }
 
   const hasDayNames =
     /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
@@ -199,17 +261,9 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   }
 
   if (/\d{1,2}\s+[A-Za-z]{3}\s*&\s*\d{1,2}\s+[A-Za-z]{3}\s*:/.test(stripped)) {
-    const yearMatches = eventDate
-      ? [...eventDate.matchAll(/(\d{4})/g)].map((m) => parseInt(m[1], 10))
-      : [];
-    if (yearMatches.length === 0) yearMatches.push(new Date().getUTCFullYear());
-    const uniqueYears = [...new Set(yearMatches)].sort();
-    const grouped = parseGroupedDates(html, uniqueYears);
+    const grouped = parseGroupedDates(html, groupedSessionYear(eventDate, todayYmd));
     if (grouped.length > 0) {
-      const todayMidnight = new Date();
-      todayMidnight.setUTCHours(0, 0, 0, 0);
-      const todayMs = todayMidnight.getTime() - 8 * 3600 * 1000;
-      const upcoming = grouped.filter((s) => s.dateMs >= todayMs);
+      const upcoming = grouped.filter((s) => s.dateStr >= todayYmd);
       const chosen = upcoming.length > 0 ? upcoming[0] : grouped[grouped.length - 1];
       return {
         start: chosen.start,
@@ -243,7 +297,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     /(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))\s*(?:to|-|–)\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
   const singlePatternG =
     /(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi;
-  const parsed: { dateStr: string; dateMs: number; start: string; end: string | null }[] = [];
+  const parsed: { dateStr: string; start: string; end: string | null }[] = [];
 
   for (const session of sessions) {
     // Track dates matched by range patterns to avoid duplicates with single pattern
@@ -260,7 +314,6 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
       rangeMatchDates.add(dateStr);
       parsed.push({
         dateStr,
-        dateMs: d.getTime(),
         start: st,
         end: parseTimeToHHMM(rm[5]),
       });
@@ -277,7 +330,6 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
       if (!st) continue;
       parsed.push({
         dateStr,
-        dateMs: d.getTime(),
         start: st,
         end: null,
       });
@@ -285,10 +337,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   }
 
   if (parsed.length === 0) return null;
-  const todayMidnight = new Date();
-  todayMidnight.setUTCHours(0, 0, 0, 0);
-  const todayMs = todayMidnight.getTime() - 8 * 3600 * 1000;
-  const upcoming = parsed.filter((s) => s.dateMs >= todayMs);
+  const upcoming = parsed.filter((s) => s.dateStr >= todayYmd);
   const chosen = upcoming.length > 0 ? upcoming[0] : parsed[parsed.length - 1];
   return {
     start: chosen.start,
@@ -332,6 +381,12 @@ export function parseEventDateExplicit(
     .trim();
   if (!text) return null;
 
+  // A four-digit number after a month is a year only inside this window; it
+  // keeps a 24-hour time ("16 May 1930hrs") from being read as one. The SGT
+  // year -2..+4 was the fixed 2024..2030 when this was written (#135).
+  const sgtYear = DateTime.now().setZone(SGT).year;
+  const inYearWindow = (y: number) => y >= sgtYear - 2 && y <= sgtYear + 4;
+
   // Collect every "DD Mon" occurrence (DD with optional weekday prefix and
   // 3-9 char month). Year is OPTIONAL — many strings put the year only at
   // the end ("Fri, 15 May & Sat, 16 May 2026"). Year-less dates inherit
@@ -353,7 +408,7 @@ export function parseEventDateExplicit(
     const mi = MONTH_MAP[monStr];
     if (mi == null || day < 1 || day > 31) continue;
     const year = m[4] ? parseInt(m[4], 10) : inferredYear;
-    if (year == null || year < 2024 || year > 2030) continue;
+    if (year == null || !inYearWindow(year)) continue;
     const dateStr = `${year}-${String(mi + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     fullDates.push({ dateStr, offset: m.index ?? 0 });
     // Second day in a "DD & DD Month YYYY" compact list — inherits the
@@ -405,7 +460,7 @@ export function parseEventDateExplicit(
     const d2 = parseInt(cm[2], 10);
     const mi = MONTH_MAP[cm[3].slice(0, 3).toLowerCase()];
     const y = parseInt(cm[4], 10);
-    if (mi != null && d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 31 && y >= 2024 && y <= 2030) {
+    if (mi != null && d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 31 && inYearWindow(y)) {
       const first = `${y}-${String(mi + 1).padStart(2, "0")}-${String(d1).padStart(2, "0")}`;
       const last = `${y}-${String(mi + 1).padStart(2, "0")}-${String(d2).padStart(2, "0")}`;
       return { firstDate: first, lastDate: last, time: null };
@@ -415,9 +470,83 @@ export function parseEventDateExplicit(
   return null;
 }
 
+/**
+ * The days `event_date` names, as UTC-midnight milliseconds, earliest first.
+ * A day without its own year takes the year of the next day that has one,
+ * one less when its month comes later ("30 Dec - 14 Feb 2027" starts on
+ * 30 Dec 2026).
+ */
+function eventDateDays(eventDate: string): number[] {
+  const tokens = [...eventDate.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?/g)]
+    .map((m) => ({
+      day: parseInt(m[1], 10),
+      mi: MONTH_MAP[m[2].slice(0, 3).toLowerCase()],
+      year: m[3] ? parseInt(m[3], 10) : null,
+    }))
+    .filter((t) => t.mi !== undefined);
+  const days: number[] = [];
+  let later: { mi: number; year: number } | null = null;
+  for (const t of tokens.reverse()) {
+    const year: number | null = t.year ?? (later ? later.year - (t.mi > later.mi ? 1 : 0) : null);
+    if (year === null) continue;
+    days.push(Date.UTC(year, t.mi, t.day));
+    later = { mi: t.mi, year };
+  }
+  return days.sort((a, b) => a - b);
+}
+
+/**
+ * The year of a grouped session date, which the notes write without one.
+ *
+ * When `event_date` names a run of two or more days, the date takes the year
+ * that puts it inside the run: in "Fri, 15 May - Sat, 27 Feb 2027", 15 May
+ * is 2026 and 26 Feb is 2027. A date that no year puts inside the run keeps
+ * the earliest year `event_date` names. A year is a word 20xx, so "2000hrs"
+ * and a postcode are not years.
+ *
+ * Otherwise the year comes from one day: the one `event_date` names, 1 Jan
+ * of the earliest year it names, or today. The date takes that day's year,
+ * or the year after when that would put it more than six months before the
+ * day: "2 Jan" seen on 20 Dec is the coming January.
+ */
+export function groupedSessionYear(
+  eventDate: string | undefined,
+  todayYmd: string,
+): (month: number, day: number) => number {
+  const days = eventDate ? eventDateDays(eventDate) : [];
+  const years = eventDate
+    ? [...eventDate.matchAll(/\b20\d{2}\b/g)].map((m) => parseInt(m[0], 10))
+    : [];
+  if (days.length > 0 && days[days.length - 1] > days[0]) {
+    const startMs = days[0];
+    const endMs = days[days.length - 1];
+    const firstYear = new Date(startMs).getUTCFullYear();
+    const lastYear = new Date(endMs).getUTCFullYear();
+    const earliestYear = Math.min(...years);
+    return (month, day) => {
+      for (let y = firstYear; y <= lastYear; y++) {
+        const ms = Date.UTC(y, month, day);
+        if (ms >= startMs && ms <= endMs) return y;
+      }
+      return earliestYear;
+    };
+  }
+  const anchor = new Date(
+    days[0] ??
+      (years.length > 0 ? Date.UTC(Math.min(...years), 0, 1) : Date.parse(`${todayYmd}T00:00:00Z`)),
+  );
+  const year = anchor.getUTCFullYear();
+  const earliestMs = Date.UTC(year, anchor.getUTCMonth() - 6, anchor.getUTCDate());
+  return (month, day) => (Date.UTC(year, month, day) < earliestMs ? year + 1 : year);
+}
+
+/**
+ * Expand grouped sessions ("30 Dec & 31 Dec: 8pm") into dated sessions,
+ * each date in the year `yearOf` gives its month (0-11) and day.
+ */
 export function parseGroupedDates(
   html: string,
-  years: number[],
+  yearOf: (month: number, day: number) => number,
 ): { dateStr: string; dateMs: number; start: string }[] {
   const lines = html
     .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
@@ -440,17 +569,13 @@ export function parseGroupedDates(
     for (const dm of dateMatches) {
       const mi = MONTH_MAP[dm[2].toLowerCase()];
       if (mi === undefined) continue;
-      for (const y of years) {
-        const d = new Date(Date.UTC(y, mi, parseInt(dm[1], 10)));
-        if (!isNaN(d.getTime())) {
-          results.push({
-            dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
-            dateMs: d.getTime(),
-            start: t,
-          });
-          break;
-        }
-      }
+      const day = parseInt(dm[1], 10);
+      const d = new Date(Date.UTC(yearOf(mi, day), mi, day));
+      results.push({
+        dateStr: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`,
+        dateMs: d.getTime(),
+        start: t,
+      });
     }
   }
   return results.sort((a, b) => a.dateMs - b.dateMs);

@@ -88,7 +88,7 @@ describe("renderStuckAlert", () => {
     expect(renderStuckAlert([post({ state: "pending" })], SLOT + 60_000)).toBeNull();
   });
 
-  it("ignores posts that are not pending", () => {
+  it("ignores posts already published or failed", () => {
     const later = SLOT + 5 * 3600_000;
     expect(renderStuckAlert([post({ state: "published" })], later)).toBeNull();
     expect(renderStuckAlert([post({ state: "failed" })], later)).toBeNull();

@@ -11,6 +11,7 @@
 import { supabase } from "./supabase.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import { runExtractSandboxed, safeRegexTest } from "./rule-safety.js";
+import { hashSuffix, recordRuleFailure } from "./rule-engine.js";
 
 export interface PricePattern {
   id: string;
@@ -67,7 +68,10 @@ function runExtract(rule: PricePattern, text: string): PriceResult | null {
       currency: raw.currency || "SGD",
       ...(raw.isFree !== undefined ? { isFree: raw.isFree } : {}),
     };
-  } catch {
+  } catch (err) {
+    // A throw is a defect in the rule, not a miss: record it for the digest
+    // (#130), then fall through to the next rule as before.
+    recordRuleFailure("price", rule, err);
     return null;
   }
 }
@@ -78,6 +82,17 @@ function runExtract(rule: PricePattern, text: string): PriceResult | null {
  * failures instead of silently dropping the rule. `is_active` defaults
  * true; pass `{ is_active: false }` for the issue #8-style bypass when
  * confidence < 80 so admins can promote via /admin/price-patterns.
+ *
+ * A format's identity is its regex (see saveRule), but price_patterns only
+ * enforces UNIQUE (source, pattern_name), so this picks the row itself
+ * (issue #84):
+ *   - regex already stored: update that row's body only. Its name, priority
+ *     and is_active stay, so a re-learn never undoes an admin's on/off choice,
+ *     and a low-confidence body never replaces a live rule's body.
+ *   - otherwise: INSERT, never upsert, under the model's name, or the name
+ *     plus hashSuffix when a different regex holds it. An insert cannot
+ *     overwrite. A concurrent save that took the name after the read fails it
+ *     with 23505, and one re-read then decides again.
  */
 export async function savePricePattern(
   source: string,
@@ -90,25 +105,78 @@ export async function savePricePattern(
   options: { is_active?: boolean } = {},
 ): Promise<void> {
   const isActive = options.is_active ?? true;
-  const { error } = await supabase.from("price_patterns").upsert(
-    {
+
+  for (let attempt = 1; ; attempt++) {
+    const rows = await readStoredPatterns(source);
+    const sameRegex = rows.find((r) => r.regex_pattern === rule.regex_pattern);
+    if (sameRegex) return updateStoredBody(source, sameRegex, rule, isActive);
+
+    const nameTaken = rows.some((r) => r.pattern_name === rule.pattern_name);
+    const patternName = nameTaken
+      ? `${rule.pattern_name}_${hashSuffix(rule.regex_pattern)}`
+      : rule.pattern_name;
+    const { error } = await supabase.from("price_patterns").insert({
       source,
-      pattern_name: rule.pattern_name,
+      pattern_name: patternName,
       regex_pattern: rule.regex_pattern,
       extract_logic: rule.extract_function,
       example_input: rule.examples[0] ?? null,
       priority: 5,
       is_active: isActive,
       auto_generated: true,
-    },
-    { onConflict: "source,pattern_name" },
-  );
-  if (error) {
+    });
+    if (!error) return;
+    if (error.code === UNIQUE_VIOLATION && attempt === 1) {
+      console.warn(
+        `[price-runner] ${source}/${patternName} was taken after the read; re-reading once`,
+      );
+      continue;
+    }
     console.error(
-      `[price-runner] savePricePattern failed for ${source}/${rule.pattern_name}:`,
+      `[price-runner] savePricePattern failed for ${source}/${patternName}:`,
       error.message,
       error.details,
       error.hint,
+    );
+    throw new Error(`savePricePattern failed: ${error.message}`);
+  }
+}
+
+const UNIQUE_VIOLATION = "23505";
+
+type StoredPattern = Pick<PricePattern, "id" | "pattern_name" | "regex_pattern" | "is_active">;
+
+async function readStoredPatterns(source: string): Promise<StoredPattern[]> {
+  const { data, error } = await supabase
+    .from("price_patterns")
+    .select("id, pattern_name, regex_pattern, is_active")
+    .eq("source", source)
+    .order("created_at", { ascending: true });
+  if (error) {
+    console.error(
+      `[price-runner] savePricePattern could not read ${source}'s stored patterns:`,
+      error.message,
+    );
+    throw new Error(`savePricePattern failed: ${error.message}`);
+  }
+  return (data ?? []) as StoredPattern[];
+}
+
+async function updateStoredBody(
+  source: string,
+  stored: StoredPattern,
+  rule: { extract_function: string; examples: string[] },
+  isActive: boolean,
+): Promise<void> {
+  if (stored.is_active && !isActive) return;
+  const { error } = await supabase
+    .from("price_patterns")
+    .update({ extract_logic: rule.extract_function, example_input: rule.examples[0] ?? null })
+    .eq("id", stored.id);
+  if (error) {
+    console.error(
+      `[price-runner] savePricePattern failed to update ${source}/${stored.pattern_name}:`,
+      error.message,
     );
     throw new Error(`savePricePattern failed: ${error.message}`);
   }

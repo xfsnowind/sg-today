@@ -190,6 +190,140 @@ describe("GET /api/md", () => {
     expect(body).toContain("# Exhibitions");
   });
 
+  // #79: the markdown twin must list what the HTML /exhibitions page lists.
+  describe("/exhibitions lists what the HTML page lists (#79)", () => {
+    // Multi-day NatGallery exhibition: all-day, so the HTML page lists it.
+    const exhibition = (id: string, title: string) =>
+      makeEvent({
+        id,
+        title,
+        source: "natgallery",
+        category: ["arts"],
+        start_time: "2026-04-24T16:00:00.000Z",
+        end_time: "2026-05-31T16:00:00.000Z",
+      });
+
+    async function exhibitionsMarkdown(): Promise<string> {
+      const res = await callGet("/api/md/exhibitions", ["exhibitions"]);
+      return res.text();
+    }
+
+    it("drops timed events", async () => {
+      // makeEvent's default is an 8pm-ish SISTIC concert: a timed event.
+      const concert = makeEvent({ id: "concert", title: "Evening Concert" });
+      mockedGetEvents.mockResolvedValue({
+        data: [exhibition("ex", "Long Exhibition"), concert],
+        count: 2,
+      });
+      const body = await exhibitionsMarkdown();
+      expect(body).toContain("Long Exhibition");
+      expect(body).not.toContain("Evening Concert");
+      expect(body).toContain("_1 exhibition across 1 venue._");
+    });
+
+    it("lists a recurring event once, not once per occurrence", async () => {
+      const occurrence = (day: string) =>
+        makeEvent({
+          id: "daily",
+          title: "Daily Wildlife Show",
+          source: "mandai",
+          category: ["family"],
+          is_recurring: true,
+          start_time: `${day}T16:00:00.000Z`,
+          end_time: null,
+          _occurrence_date: day,
+          _parent_start_time: "2026-04-01T16:00:00.000Z",
+          _parent_end_time: "2026-06-30T16:00:00.000Z",
+        });
+      mockedGetEvents.mockResolvedValue({
+        data: [occurrence("2026-04-25"), occurrence("2026-04-26")],
+        count: 2,
+      });
+      const body = await exhibitionsMarkdown();
+      expect(body.split("### Daily Wildlife Show").length - 1).toBe(1);
+    });
+
+    // Stands in for getEvents over one week of Query 1 rows, keeping the parts
+    // of its contract a caller can see: `data` comes back AFTER the
+    // isEventOver filter, so a page that held ended rows returns short, while
+    // `hasMore`/`nextOffset` follow the raw page. `fetchAll` returns the whole
+    // window, and `source` restricts it.
+    function serveWeek(rows: Event[], isEnded: (e: Event) => boolean) {
+      mockedGetEvents.mockImplementation(
+        (
+          _client: unknown,
+          opts: { offset?: number; limit?: number; fetchAll?: boolean; source?: string | string[] },
+        ) => {
+          const sources = opts.source === undefined ? null : [opts.source].flat();
+          const window = rows.filter((e) => !sources || sources.includes(e.source));
+          const offset = opts.offset ?? 0;
+          const limit = opts.limit ?? 30;
+          const page = opts.fetchAll ? window.slice(offset) : window.slice(offset, offset + limit);
+          return Promise.resolve({
+            data: page.filter((e) => !isEnded(e)),
+            count: window.length,
+            hasMore: !opts.fetchAll && page.length >= limit,
+            nextOffset: offset + page.length,
+          });
+        },
+      );
+    }
+
+    it("lists an exhibition past row 200 when the first rows have ended", async () => {
+      // Query 1 sorts by start_time, so the week's first rows are its earliest
+      // and by midweek many have ended: getEvents returns that page short.
+      const ended = Array.from({ length: 60 }, (_, i) => makeEvent({ id: `ended${i}` }));
+      const running = Array.from({ length: 240 }, (_, i) => exhibition(`ex${i}`, `Show ${i}`));
+      serveWeek([...ended, ...running, exhibition("late", "Late Exhibition")], (e) =>
+        e.id.startsWith("ended"),
+      );
+      const body = await exhibitionsMarkdown();
+      // Not toContain: its failure diff would print every card.
+      expect(body.includes("Late Exhibition"), "row 301 is missing").toBe(true);
+    });
+
+    it("reads only the sources that can list an exhibition", async () => {
+      // An edge request on the Workers Free plan (10 ms CPU). The whole week
+      // is ~1,000 rows, ~860 of them OnePA, Meetup, NLB and Luma sessions
+      // that are never exhibitions. Reading them too about doubled the
+      // handler's CPU (2.5 -> 5.5 ms p50, ~20 ms p90 from GC, replayed).
+      await exhibitionsMarkdown();
+      expect(mockedGetEvents).toHaveBeenCalledTimes(1);
+      const opts = mockedGetEvents.mock.calls[0][1];
+      expect(opts).toMatchObject({ date: "week", fetchAll: true });
+      expect(opts.source).toEqual(expect.arrayContaining(["natgallery", "gbtb", "sistic"]));
+      for (const never of ["onepa", "meetup", "nlb", "luma", "eventbrite"]) {
+        expect(opts.source).not.toContain(never);
+      }
+    });
+
+    it("dates a recurring series by its whole window", async () => {
+      // A GBTB daily long-runner. Its occurrences fold into one row that
+      // carries the series window, 09:00 to 21:00 SGT, so neither end is
+      // SGT midnight.
+      const occurrence = (day: string) =>
+        makeEvent({
+          id: "floral",
+          title: "Floral Fantasy",
+          source: "gbtb",
+          category: ["family"],
+          is_recurring: true,
+          schedule_pattern: null,
+          start_time: `${day}T01:00:00.000Z`,
+          end_time: `${day}T13:00:00.000Z`,
+          _occurrence_date: day,
+          _parent_start_time: "2026-11-01T01:00:00.000Z",
+          _parent_end_time: "2027-01-31T13:00:00.000Z",
+        });
+      mockedGetEvents.mockResolvedValue({
+        data: [occurrence("2026-12-19"), occurrence("2026-12-20")],
+        count: 2,
+      });
+      const body = await exhibitionsMarkdown();
+      expect(body).toContain("- **When:** 1 Nov 2026 → 31 Jan 2027");
+    });
+  });
+
   it("dispatches /events/today to the events generator with the date filter", async () => {
     const res = await callGet("/api/md/events/today", ["events", "today"]);
     expect(res.status).toBe(200);
@@ -216,5 +350,46 @@ describe("GET /api/md", () => {
   it("returns 404 for unknown category", async () => {
     const res = await callGet("/api/md/events/today/bogus", ["events", "today", "bogus"]);
     expect(res.status).toBe(404);
+  });
+
+  // #104: getEvents' `count` is the DB match total before the isEventOver
+  // filter and the r1/r2 merge (prod 2026-09-12: `week` 1,035 against 279
+  // cards). The HTML page stopped showing it in fc3e552d; the count line must
+  // describe the cards this response holds.
+  describe("the count line describes the listed events, not getEvents().count (#104)", () => {
+    const countLine = (body: string) => body.split("\n").find((l) => /^_.*events?\b.*\._$/.test(l));
+
+    for (const [label, path, param] of [
+      ["/events/week", "/api/md/events/week", ["events", "week"]],
+      ["/?date=week", "/api/md?date=week", undefined],
+    ] as const) {
+      it(`${label} counts the rows it lists`, async () => {
+        // Nine rows matched the window; seven had ended, so two came back.
+        mockedGetEvents.mockResolvedValue({
+          data: [makeEvent({ id: "a" }), makeEvent({ id: "b" })],
+          count: 9,
+          hasMore: false,
+          nextOffset: 9,
+        });
+        const body = await (await callGet(path, param ? [...param] : undefined)).text();
+        expect(countLine(body)).toBe("_2 events._");
+      });
+
+      it(`${label} says the list is cut off when the bounded read hit its limit`, async () => {
+        // The 200-row page filled, so the window holds more than this read
+        // returned, and `count` (900) is no total for what renders either.
+        mockedGetEvents.mockResolvedValue({
+          data: [makeEvent({ id: "a" }), makeEvent({ id: "b" }), makeEvent({ id: "c" })],
+          count: 900,
+          hasMore: true,
+          nextOffset: 200,
+        });
+        const body = await (await callGet(path, param ? [...param] : undefined)).text();
+        expect(body).not.toContain("900");
+        expect(countLine(body)).toBe(
+          "_Showing the first 3 events; more are listed on the web page._",
+        );
+      });
+    }
   });
 });

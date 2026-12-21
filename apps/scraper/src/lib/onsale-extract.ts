@@ -272,6 +272,10 @@ export async function extractOnSale(
     return EMPTY;
   }
 
+  if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
+    return EMPTY;
+  }
+
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     console.warn("[onsale] DEEPSEEK_API_KEY not set, skipping");

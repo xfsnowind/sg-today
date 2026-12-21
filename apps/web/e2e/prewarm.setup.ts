@@ -43,6 +43,9 @@ const ROUTES = [
   "/contact",
   "/faq",
   "/privacy",
+  "/admin/login",
+  "/admin/review",
+  "/admin/rules",
 ];
 
 // Generous timeout: this test IS the cold compile, so it must be allowed to

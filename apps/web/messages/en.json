@@ -512,7 +512,7 @@
       "successTitle": "Got it — thanks.",
       "successBody": "We reply within 48 hours on weekdays if a response is needed.",
       "successBackLink": "← Back to SG Today",
-      "fileTooLarge": "\"{name}\" exceeds {maxMb} MB — skipped",
+      "fileTooLarge": "{count, plural, one {\"{name}\" exceeds} other {\"{name}\" exceed}} {maxMb} MB — skipped",
       "errorBody": "Something didn't go through. Try again or email ops@sgtoday.sg."
     }
   },

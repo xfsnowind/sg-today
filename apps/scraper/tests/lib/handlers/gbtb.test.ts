@@ -1,5 +1,18 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { parseDateRange, parseDateRangeDetailed, handle } from "../../../src/lib/handlers/gbtb.js";
+
+// The daily scrape runs at 03:00 SGT, when the UTC date is still yesterday.
+const SUN_0300_SGT = new Date("2026-12-19T19:00:00Z");
+
+function freezeClockAt(instant: Date): void {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(instant);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
 
 describe("gbtb handler", () => {
   describe("parseDateRange", () => {
@@ -45,107 +58,28 @@ describe("gbtb handler", () => {
       expect(end).toBeNull();
     });
 
-    it("parses 'Every Thursday' recurring pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Thursday");
-      const resultDate = new Date(start);
-      // Should be a Thursday (day 4)
-      expect(resultDate.getUTCDay()).toBe(4);
-      // Should be today or in the future
-      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
-      // Should be within 7 days
-      expect(resultDate.getTime()).toBeLessThan(today.getTime() + 7 * 86400000);
-      expect(end).toBeNull();
-    });
+    // #121: the nearest weekday is counted from the SGT date. Counted from the
+    // UTC date, which at the 03:00 SGT scrape is still yesterday, "Every Sat"
+    // on a Sunday gave the Saturday that had just ended.
+    describe("at the 03:00 SGT scrape on Sunday 20 Dec", () => {
+      freezeClockAt(SUN_0300_SGT);
 
-    it("parses 'Every Thursdays' (plural) recurring pattern", () => {
-      const [start, end] = parseDateRange("Every Thursdays");
-      const resultDate = new Date(start);
-      expect(resultDate.getUTCDay()).toBe(4);
-      expect(end).toBeNull();
-    });
+      it.each([
+        ["Every Thursday", "2026-12-24"],
+        ["Every Thursdays", "2026-12-24"],
+        ["Every Mon", "2026-12-21"],
+        ["Every Sunday", "2026-12-20"],
+        ["Every Saturday", "2026-12-26"],
+        ["Every Sat & Sun only", "2026-12-20"],
+        ["Every Sat and Sun", "2026-12-20"],
+        ["Every Tue, Thu & Sat", "2026-12-22"],
+      ])("reads %s as the next such day, today included", (text, date) => {
+        expect(parseDateRange(text)).toEqual([`${date}T00:00:00.000Z`, null]);
+      });
 
-    it("parses 'Every Mon' abbreviated weekday", () => {
-      const [start, end] = parseDateRange("Every Mon");
-      const resultDate = new Date(start);
-      expect(resultDate.getUTCDay()).toBe(1);
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Sunday' recurring pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Sunday");
-      const resultDate = new Date(start);
-      expect(resultDate.getUTCDay()).toBe(0);
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Saturday' recurring pattern", () => {
-      const [start, end] = parseDateRange("Every Saturday");
-      const resultDate = new Date(start);
-      expect(resultDate.getUTCDay()).toBe(6);
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Sat & Sun only' multi-weekday pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Sat & Sun only");
-      const resultDate = new Date(start);
-      // Should be Saturday (6) or Sunday (0)
-      expect([0, 6]).toContain(resultDate.getUTCDay());
-      // Should be today or in the future
-      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
-      // Should be within 7 days
-      expect(resultDate.getTime()).toBeLessThan(today.getTime() + 7 * 86400000);
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Sat and Sun' multi-weekday pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Sat and Sun");
-      const resultDate = new Date(start);
-      expect([0, 6]).toContain(resultDate.getUTCDay());
-      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
-      expect(end).toBeNull();
-    });
-
-    it("parses 'Every Tue, Thu & Sat' multi-weekday pattern", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("Every Tue, Thu & Sat");
-      const resultDate = new Date(start);
-      // Should be Tue (2), Thu (4), or Sat (6)
-      expect([2, 4, 6]).toContain(resultDate.getUTCDay());
-      expect(resultDate.getTime()).toBeGreaterThanOrEqual(today.getTime());
-      expect(end).toBeNull();
-    });
-
-    it("falls back to today for invalid input", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("no date here");
-      expect(start).toBe(today.toISOString());
-      expect(end).toBeNull();
-    });
-
-    it("falls back to today for empty string", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("");
-      expect(start).toBe(today.toISOString());
-      expect(end).toBeNull();
-    });
-
-    it("falls back to today for unknown month abbreviation", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("10 Xyz 2026");
-      expect(start).toBe(today.toISOString());
-      expect(end).toBeNull();
+      it.each(["no date here", "", "10 Xyz 2026"])("falls back to the SGT date for %j", (text) => {
+        expect(parseDateRange(text)).toEqual(["2026-12-20T00:00:00.000Z", null]);
+      });
     });
 
     it("parses range with 'to' separator (audit round 2026-05-01)", () => {
@@ -163,13 +97,16 @@ describe("gbtb handler", () => {
       expect(r.end).toBe("2026-06-30T00:00:00.000Z");
     });
 
-    it("returns kind='until' for 'Until DD Mon YYYY' (only end known)", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const r = parseDateRangeDetailed("Until 30 Jun 2026");
-      expect(r.kind).toBe("until");
-      expect(r.start).toBe(today.toISOString());
-      expect(r.end).toBe("2026-06-30T00:00:00.000Z");
+    describe("at the 03:00 SGT scrape on Sunday 20 Dec", () => {
+      freezeClockAt(SUN_0300_SGT);
+
+      it("returns kind='until' for 'Until DD Mon YYYY', starting on the SGT date", () => {
+        expect(parseDateRangeDetailed("Until 30 Jun 2027")).toEqual({
+          start: "2026-12-20T00:00:00.000Z",
+          end: "2027-06-30T00:00:00.000Z",
+          kind: "until",
+        });
+      });
     });
 
     it("returns kind='until' for 'Until Mon, 30 Jun 2026' with weekday prefix", () => {
@@ -188,6 +125,27 @@ describe("gbtb handler", () => {
       const r = parseDateRangeDetailed("Till 30 Jun 2026");
       expect(r.kind).toBe("until");
       expect(r.end).toBe("2026-06-30T00:00:00.000Z");
+    });
+
+    // Read as "until", the scraper keeps the row's stored start. Left unread, it
+    // fell to the pipeline's shared parser, which moved the start to 31 March.
+    it("returns kind='until' for a full month name", () => {
+      const r = parseDateRangeDetailed("Until 31 March 2026 9.00am - 9.00pm Flower Dome");
+      expect(r.kind).toBe("until");
+      expect(r.end).toBe("2026-03-31T00:00:00.000Z");
+    });
+
+    // The shared parser reads the first of these as 15 April only, and the
+    // second as a row that ends on 13 March.
+    it.each([
+      ["Fri, 13 March - Wed, 15 April 2026", "range", "2026-03-13", "2026-04-15"],
+      ["From 13 March 2026", "from", "2026-03-13", null],
+      ["13 September 2026", "single", "2026-09-13", null],
+    ])("reads a full month name: %s", (text, kind, start, end) => {
+      const r = parseDateRangeDetailed(text);
+      expect(r.kind).toBe(kind);
+      expect(r.start).toBe(`${start}T00:00:00.000Z`);
+      expect(r.end).toBe(end && `${end}T00:00:00.000Z`);
     });
 
     it("returns kind='from' for 'From 13 Feb 2026' (only start known)", () => {
@@ -288,17 +246,69 @@ describe("gbtb handler", () => {
       expect(result?.end).toBeNull();
     });
 
-    it("returns date even for text that falls back to today", () => {
-      // Unlike nparks, gbtb handle() does NOT reject fallback dates
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const result = handle("no date info");
-      expect(result).toEqual({
-        date: today.toISOString().slice(0, 10),
-        start: null,
-        endDate: null,
-        end: null,
+    // #121: a weekly session on the day before the scrape's SGT date is next
+    // week's, at any hour of that SGT day. Before 08:00 SGT the UTC date is
+    // still that day, and the row was written on it, already over.
+    it.each([
+      ["00:00 SGT Sunday", "2026-12-19T16:00:00Z", "2026-12-26"],
+      ["03:00 SGT Sunday", "2026-12-19T19:00:00Z", "2026-12-26"],
+      ["07:59 SGT Sunday", "2026-12-19T23:59:00Z", "2026-12-26"],
+      ["08:00 SGT Sunday", "2026-12-20T00:00:00Z", "2026-12-26"],
+      ["23:59 SGT Saturday", "2026-12-19T15:59:00Z", "2026-12-19"],
+    ])("places 'Every Sat' on the coming Saturday at %s", (_label, now, date) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(now));
+      try {
+        expect(handle("Every Sat 10.00am - 12.00pm Supertree Grove")).toEqual({
+          date,
+          start: "10:00",
+          endDate: date,
+          end: "12:00",
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    // #88: text that names no day is an attraction open every day. It used to
+    // get today's UTC date, which at the 03:00 SGT scrape is yesterday, so the
+    // row had ended before it was written.
+    describe("text that names no day, at 03:00 SGT on 20 Dec", () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-12-19T19:00:00Z"));
       });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it.each([
+        "Ongoing 9.00am - 9.00pm Cloud Forest",
+        "Daily 9.00am - 9.00pm Flower Dome",
+        "Ongoing 9.00am - 9.00pm 18 Marina Gardens Drive",
+      ])("is placed on the SGT date with its hours: %s", (text) => {
+        expect(handle(text)).toEqual({
+          date: "2026-12-20",
+          start: "09:00",
+          endDate: "2026-12-20",
+          end: "21:00",
+        });
+      });
+
+      it("is placed on the SGT date with no time when it has no hours", () => {
+        expect(handle("no date info")).toEqual({
+          date: "2026-12-20",
+          start: null,
+          endDate: null,
+          end: null,
+        });
+      });
+    });
+
+    // A day this parser cannot read ("13 Mar" with no year) is left to the
+    // pipeline's later layers and the DeepSeek backstop, which can answer it.
+    it("returns null for a day it cannot read", () => {
+      expect(handle("Sat, 13 Mar 10.00am - 12.00pm Flower Dome")).toBeNull();
     });
 
     it("handles date range with day-of-week prefix and time range", () => {

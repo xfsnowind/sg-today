@@ -125,7 +125,8 @@ Rules of thumb that came from the reference weeks:
 - **Drop** vendor-booth listings ("Booth Rental", "For Vendors Only"),
   residents-only programmes for another estate, programmes in another language
   or for one community where `englishOnly`, anything whose
-  registration closes before the post date, and NLB rows whose audience tiers
+  registration closes before the post date (compare a row's
+  `(sign-up closes …)` tag with this group's own post date), and NLB rows whose audience tiers
   are adults only for a kids group.
 - **Different lead per group.** Groups with `sharesMembersWith` get different
   order and wording. There are four kids groups and one Page posting into all
@@ -299,7 +300,11 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
 - **Repost gap at arm time** (2026-12-01): for a group with `repostGapDays`
   (the All About network, #1 and #14–16), `--arm` counts the gap from when the
   group's last post actually went up (`_published.json`, else its armed time,
-  else a hand-posted week's `- Post on:` date) and fails with
+  else, in a hand-posted week with no `_schedule.json`, its `- Post on:` date;
+  `--disarm` empties `_schedule.json` rather than deleting it, so a disarmed
+  week's unsent posts do not count, #108; a post published by hand after a
+  disarm must be recorded in that week's `_published.json` as `published`,
+  or it does not count either) and fails with
   `repost-gap: … not before {day, time} SGT`. Move that post's `- Post on:`
   date or take it out of the week. On 2026-11-20 #1 was re-armed and went up
   9.5 days after its previous post; `postDate` only counts dates. When the gap
@@ -311,6 +316,14 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   Saturday; the same-day move still applies on Wednesday or Thursday). Editing
   `_schedule.json` by hand skips this check — re-arm instead.
 - A post edited after arming is skipped (re-arm).
+- A post whose group moved to `DROPPED_FB_GROUPS` (or out of `FB_GROUPS`)
+  after arming is never posted: once due it is recorded `skipped` with the
+  reason, shows that way in `--status`, notifies "FB post skipped" once, and
+  the rest of the week still goes up (#109). Until 2026-12-20 such a post
+  crashed every run and held back every post after it. If the group comes back
+  (dropped by mistake, or its URL fixed in `FB_GROUPS`), re-run `--arm`: it
+  clears the `skipped` results of the posts it arms, and `--due` sends them.
+  A published, failed or missed result is never cleared.
 - The Mac is not always on (owner, 2026-11-04): a late post catches up when the
   Mac, Chrome and the network are back, one every 15 minutes, until **Saturday
   12pm SGT** of its weekend (`catchUpUntil`; at least 3h after its slot; 10am

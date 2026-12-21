@@ -5,6 +5,7 @@ import { putCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { fetchDeepSeekJsonWithUsage, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
 import { recordCategoryFix } from "./autofix-buffer.js";
+import { sumReasoning } from "./reasoning-usage.js";
 
 /**
  * Extract a generalizable keyword from an event title for the
@@ -466,6 +467,7 @@ async function callDeepSeekCategory(
                 prompt: attempt.usage.prompt + second.usage.prompt,
                 completion: attempt.usage.completion + second.usage.completion,
                 total: attempt.usage.total + second.usage.total,
+                ...sumReasoning(attempt.usage.reasoning, second.usage.reasoning),
               }
             : (second.usage ?? attempt.usage),
         attempts: attempt.attempts + second.attempts,

@@ -3,10 +3,16 @@ import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import {
+  generateOccurrences,
+  extractTimeFromISO,
+  lastSessionDate,
+} from "../lib/occurrence-generator.js";
+import { sgtDate } from "../lib/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/fetch-failure-stats.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { truncateWellFormed } from "../lib/well-formed-text.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -210,8 +216,9 @@ function isOnlineEvent(node: MeetupEventNode): boolean {
  * The detail page's JSON-LD includes the host's true offset, so we trust
  * that as the source of truth.
  *
- * Best-effort: any fetch / parse failure is silently skipped, so a
- * Cloudflare 403 on one event won't break the whole scrape.
+ * Best-effort: a page that fails to load or parse is skipped, so a
+ * Cloudflare 403 on one event won't break the whole scrape. A load failure is
+ * recorded through `recordSweepFailures`, so a block reaches the digest (#126).
  */
 export async function enrichOnlineEventTimezones(
   events: EventInsert[],
@@ -219,6 +226,7 @@ export async function enrichOnlineEventTimezones(
 ): Promise<number> {
   let count = 0;
   let scanned = 0;
+  const failed: Array<Omit<FetchFailure, "count">> = [];
   for (let i = 0; i < events.length; i++) {
     if (count >= ONLINE_TZ_FETCH_LIMIT) break;
     const ev = events[i];
@@ -230,13 +238,28 @@ export async function enrichOnlineEventTimezones(
     if (!ev.source_url) continue;
 
     scanned++;
+    const url = ev.source_url;
+    let html: string;
     try {
-      const res = await fetchFn(ev.source_url, {
+      const res = await fetchFn(url, {
         headers: BROWSER_HEADERS,
         signal: AbortSignal.timeout(ONLINE_TZ_FETCH_TIMEOUT_MS),
       });
-      if (!res.ok) continue;
-      const html = await res.text();
+      if (!res.ok) {
+        failed.push({ source: "meetup", url, status: res.status });
+        continue;
+      }
+      // The abort timer still runs while the body streams.
+      html = await res.text();
+    } catch (err) {
+      failed.push({
+        source: "meetup",
+        url,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      continue;
+    }
+    try {
       const ld = extractEventJsonLd(html);
       if (!ld?.startDate) continue;
 
@@ -257,12 +280,15 @@ export async function enrichOnlineEventTimezones(
         count++;
       }
     } catch {
-      // Best-effort — skip any per-event failure (timeout, Cloudflare 403,
-      // malformed JSON-LD, etc.).
+      // Best-effort — skip a page whose JSON-LD will not parse.
     }
   }
+  recordSweepFailures(failed, scanned);
   if (scanned > 0) {
-    console.log(`[meetup] Re-fetched ${scanned} online events; corrected ${count} timezones`);
+    const unread = failed.length > 0 ? ` (${failed.length} failed to load)` : "";
+    console.log(
+      `[meetup] Re-fetched ${scanned} online events${unread}; corrected ${count} timezones`,
+    );
   }
   return count;
 }
@@ -325,10 +351,10 @@ export async function scrapeMeetup(): Promise<{
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? new Date(event.start_time).toISOString().slice(0, 10);
+        const startDate = parsed.startDate ?? sgtDate(event.start_time);
         const endDate =
           parsed.endDate ??
-          (event.end_time ? new Date(event.end_time).toISOString().slice(0, 10) : startDate);
+          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
         const occs = generateOccurrences({
           startDate,
           endDate,
@@ -343,10 +369,10 @@ export async function scrapeMeetup(): Promise<{
     }
   }
 
-  const { created, updated } = await upsertEvents(allEvents);
-
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  await persistPendingOccurrences("meetup", allEvents);
+  const { created, updated } = await upsertEvents(allEvents, {
+    afterWrite: (written) => persistPendingOccurrences("meetup", written),
+  });
 
   return { found: allEvents.length, created, updated };
 }

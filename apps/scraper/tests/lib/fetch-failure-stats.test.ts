@@ -5,6 +5,7 @@ import {
   resetFetchFailures,
   MAX_LISTED_URLS,
   MAX_TRACKED_URLS,
+  recordSweepFailures,
 } from "../../src/lib/fetch-failure-stats.js";
 
 describe("fetch-failure-stats", () => {
@@ -114,5 +115,96 @@ describe("fetch-failure-stats", () => {
 
   it("never throws — telemetry must not fail a scrape", () => {
     expect(() => recordFetchFailure({ source: "x" })).not.toThrow();
+  });
+});
+
+describe("recordSweepFailures", () => {
+  beforeEach(() => resetFetchFailures());
+
+  const timeout = (i: number) => ({ source: "luma", url: `https://l/${i}`, error: "timeout" });
+
+  it("files a few failures among many pages as scattered, naming how many were checked", () => {
+    recordSweepFailures([timeout(1), timeout(2)], 30);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f).toMatchObject({ source: "luma", error: "timeout", count: 2 });
+    expect(f.scattered).toEqual({ checked: 30 });
+  });
+
+  it("escalates more than a tenth of the pages as a block", () => {
+    recordSweepFailures([timeout(1), timeout(2), timeout(3), timeout(4)], 30);
+    const [f] = drainFetchFailures();
+    expect(f.count).toBe(4);
+    expect(f.scattered).toBeUndefined();
+  });
+
+  it("escalates any 403, however few, as a block", () => {
+    recordSweepFailures([{ source: "luma", url: "https://l/a", status: 403 }, timeout(1)], 30);
+    expect(drainFetchFailures().map((f) => f.scattered)).toEqual([undefined, undefined]);
+  });
+
+  it("keeps a 404 out of the judgement and out of scattered", () => {
+    // A 404 is a deleted page with its own no-action digest section; marked
+    // scattered it would render twice, and counted it would turn a stray
+    // timeout into a block.
+    const gone = [1, 2, 3, 4].map((i) => ({ source: "luma", url: `https://l/g${i}`, status: 404 }));
+    recordSweepFailures([...gone, timeout(1)], 30);
+    const rows = drainFetchFailures();
+    const notFound = rows.find((f) => f.status === 404);
+    expect(notFound?.count).toBe(4);
+    expect(notFound?.scattered).toBeUndefined();
+    expect(rows.find((f) => f.error === "timeout")?.scattered).toEqual({ checked: 30 });
+  });
+
+  it("records nothing for a sweep with no failures", () => {
+    recordSweepFailures([], 30);
+    expect(drainFetchFailures()).toEqual([]);
+  });
+});
+
+/**
+ * Guard: a `scattered` fetch failure stays OUT of the subject line, so it is
+ * reserved for a caller that requests many pages per run and judges a handful
+ * of failures to be network weather. Like `truncation: "upstream"`, it must
+ * never become the way to quiet a real outage. The judgement lives in ONE
+ * place, `recordSweepFailures`, and its callers are listed here:
+ *   - the Eventbrite 404 sweep (up to 500 HEADs a run, PR #219);
+ *   - the detail-page JSON-LD passes of luma (≤30 pages), meetup (every
+ *     online event) and visitsg (≤50 venue pages), #126.
+ * A new caller needs that judgement written down first; then add it here.
+ */
+describe("scattered fetch-failure callers", () => {
+  it("only recordSweepFailures marks failures scattered, and its callers are listed", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const { join, relative } = await import("node:path");
+    const root = join(import.meta.dirname, "../../src");
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+        d.isDirectory()
+          ? walk(join(dir, d.name))
+          : d.name.endsWith(".ts")
+            ? [join(dir, d.name)]
+            : [],
+      );
+    const files = walk(root).map((f) => ({
+      path: relative(root, f),
+      text: readFileSync(f, "utf8"),
+    }));
+    const writers = files
+      .filter((f) => /scattered:\s*\{\s*checked/.test(f.text))
+      .map((f) => f.path);
+    expect(writers).toEqual(["lib/fetch-failure-stats.ts"]);
+    const callers = files
+      .filter(
+        (f) => f.path !== "lib/fetch-failure-stats.ts" && /\brecordSweepFailures\b/.test(f.text),
+      )
+      .map((f) => f.path)
+      .sort();
+    expect(callers).toEqual([
+      "lib/cleanup-eventbrite.ts",
+      "sources/luma.ts",
+      "sources/meetup.ts",
+      "sources/stb.ts",
+    ]);
   });
 });

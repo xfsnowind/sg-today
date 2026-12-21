@@ -2,7 +2,7 @@
 
 export const runtime = "edge";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { adminFetch } from "@/lib/admin-fetch";
 import {
@@ -39,6 +39,7 @@ interface ExtractionReport {
   // set after session-level AI audit
   ai_resolved?: number;
   ai_failed?: number;
+  ai_unavailable?: number;
   ai_audited_at?: string;
 }
 
@@ -48,7 +49,8 @@ interface AuditRow {
   source_url: string | null;
   raw_date_text: string | null;
   issue: string;
-  ai_result: "resolved" | "failed" | "no_api_key";
+  ai_result: "resolved" | "failed" | "unavailable";
+  unavailable_reason?: string;
   extracted_start: string | null;
   confidence: number | null;
 }
@@ -62,6 +64,7 @@ interface SessionAuditResult {
   ai_resolved: number;
   ai_failed: number;
   still_failed: number;
+  ai_unavailable: number;
   skipped: number;
   by_source: {
     source: string;
@@ -346,8 +349,28 @@ function RunCard({ run }: { run: MergedRun }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ run_id: run.id }),
       });
-      const data = (await res.json()) as { processed: number; resolved: number; message?: string };
-      setFixResult(data.message ?? `Processed ${data.processed} — ${data.resolved} resolved`);
+      const data = (await res.json()) as {
+        processed: number;
+        resolved: number;
+        unavailable?: number;
+        results?: { status: string; reason?: string }[];
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setFixResult(data.error ?? `HTTP ${res.status}`);
+        return;
+      }
+      // A row that got no answer was left alone, so it is neither resolved nor failed.
+      const reasons = [
+        ...new Set((data.results ?? []).flatMap((r) => (r.reason ? [r.reason] : []))),
+      ];
+      const unanswered = data.unavailable
+        ? `, ${data.unavailable} unavailable (${reasons.join(", ")})`
+        : "";
+      setFixResult(
+        data.message ?? `Processed ${data.processed} — ${data.resolved} resolved${unanswered}`,
+      );
     } catch {
       setFixResult("Request failed");
     } finally {
@@ -585,6 +608,10 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
     (s, r) => s + (r.extraction_report?.ai_failed ?? 0),
     0,
   );
+  const storedAiUnavailable = session.runs.reduce(
+    (s, r) => s + (r.extraction_report?.ai_unavailable ?? 0),
+    0,
+  );
   const displayAudit =
     auditResult ??
     (alreadyAudited
@@ -595,6 +622,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           needs_review: session.totalNeeds,
           ai_resolved: storedAiResolved,
           ai_failed: storedAiFailed,
+          ai_unavailable: storedAiUnavailable,
           by_source: undefined as SessionAuditResult["by_source"] | undefined,
           audit_rows: undefined as SessionAuditResult["audit_rows"] | undefined,
         }
@@ -746,6 +774,15 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                   value: displayAudit.ai_failed,
                   color: "text-red-600",
                 },
+                ...(displayAudit.ai_unavailable
+                  ? [
+                      {
+                        label: "AI unavailable (no answer, not counted)",
+                        value: displayAudit.ai_unavailable,
+                        color: "text-gray-600",
+                      },
+                    ]
+                  : []),
               ].map(({ label, value, color }) => (
                 <tr key={label} className="border-b border-[var(--color-border)] last:border-0">
                   <td className="px-4 py-2 text-[var(--color-text-secondary)]">{label}</td>
@@ -844,7 +881,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                             ? `✓ ${row.extracted_start ?? ""}`
                             : row.ai_result === "failed"
                               ? "failed"
-                              : "no key"}
+                              : `unavailable (${row.unavailable_reason})`}
                         </span>
                       </td>
                       <td className="px-4 py-1.5 text-right text-[var(--color-text-muted)]">
@@ -890,6 +927,14 @@ function RunsPageContent() {
   );
   const [triggerError, setTriggerError] = useState<string | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+  // A failed read is not an empty history: without this, a 401 or 500 body has
+  // no `runs`, becomes [], and renders "No runs found.".
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // The query the runs on screen answer. A failed refresh of that same query
+  // keeps them (a blip after "Run Scraper" must not wipe the history or close
+  // an open session); a failed load of a different window clears them, since
+  // they would read as that window's runs.
+  const shownQuery = useRef<string | null>(null);
   // Paging is SERVER-side and the page unit is a DAY, not a row. Two reasons it
   // can't follow either existing admin pattern:
   //   - `scraper_runs` holds thousands of rows, each with an `extraction_report`
@@ -930,16 +975,22 @@ function RunsPageContent() {
       // error, and the previous result stays on screen.
       if (isInvertedRange(range)) return;
       if (!quiet) setRefreshing(true);
+      // Replaces a bare `/admin/api/runs`, which returned whatever the route's
+      // `.limit(200)` happened to cover — about four days out of four months of
+      // history, with nothing on the page saying the rest existed.
+      const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      // Omitted entirely when null — an empty `from=` would be a value the
+      // route then has to interpret, rather than an absent bound.
+      if (range.from) q.set("from", range.from);
+      if (range.to) q.set("to", range.to);
+      const query = q.toString();
       try {
-        // Replaces a bare `/admin/api/runs`, which returned whatever the route's
-        // `.limit(200)` happened to cover — about four days out of four months of
-        // history, with nothing on the page saying the rest existed.
-        const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-        // Omitted entirely when null — an empty `from=` would be a value the
-        // route then has to interpret, rather than an absent bound.
-        if (range.from) q.set("from", range.from);
-        if (range.to) q.set("to", range.to);
-        const d = (await adminFetch(`/admin/api/runs?${q}`).then((r) => r.json())) as {
+        const res = await adminFetch(`/admin/api/runs?${query}`);
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(body?.error ? `HTTP ${res.status}: ${body.error}` : `HTTP ${res.status}`);
+        }
+        const d = (await res.json()) as {
           runs: ScraperRun[];
           totalDays?: number;
           scanTruncated?: boolean;
@@ -947,7 +998,17 @@ function RunsPageContent() {
         setRuns(d.runs ?? []);
         setTotalDays(d.totalDays ?? 0);
         setScanTruncated(d.scanTruncated ?? false);
+        shownQuery.current = query;
+        setLoadError(null);
         setLastRefreshed(new Date());
+      } catch (e) {
+        if (query !== shownQuery.current) {
+          shownQuery.current = null;
+          setRuns([]);
+          setTotalDays(0);
+          setScanTruncated(false);
+        }
+        setLoadError(e instanceof Error ? e.message : String(e));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -995,13 +1056,27 @@ function RunsPageContent() {
     onPageChange: setPage,
   };
 
+  const loadErrorBanner = loadError && (
+    <p
+      role="alert"
+      className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
+    >
+      Couldn&apos;t load runs: {loadError}
+    </p>
+  );
+
   if (loading) {
     return <p className="text-[var(--color-text-muted)] text-sm">Loading runs…</p>;
   }
 
   // ── Detail view ────────────────────────────────────────────────────────────
   if (activeSession) {
-    return <SessionDetail session={activeSession} onBack={clearSession} />;
+    return (
+      <>
+        {loadErrorBanner}
+        <SessionDetail session={activeSession} onBack={clearSession} />
+      </>
+    );
   }
 
   // ── List view ──────────────────────────────────────────────────────────────
@@ -1102,8 +1177,9 @@ function RunsPageContent() {
       <Pager {...pagerProps} className="mb-4" />
 
       {/* Session list grouped by date */}
+      {loadErrorBanner}
       {byDate.length === 0 ? (
-        <p className="text-[var(--color-text-muted)] text-sm">No runs found.</p>
+        !loadError && <p className="text-[var(--color-text-muted)] text-sm">No runs found.</p>
       ) : (
         <div className="flex flex-col gap-6">
           {byDate.map(({ dateLabel, sessions: daySessions }) => (

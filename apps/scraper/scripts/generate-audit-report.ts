@@ -84,6 +84,7 @@ type OccBucket = {
   occurrence_wrong_time: number;
   occurrence_empty: number;
   occurrence_unverifiable: number;
+  permanently_unverifiable: number;
   not_recurring: number;
   skipped_datetime_wrong: number;
 };
@@ -121,6 +122,7 @@ function emptyOcc(): OccBucket {
     occurrence_wrong_time: 0,
     occurrence_empty: 0,
     occurrence_unverifiable: 0,
+    permanently_unverifiable: 0,
     not_recurring: 0,
     skipped_datetime_wrong: 0,
   };
@@ -308,10 +310,10 @@ lines.push(
 );
 lines.push("");
 lines.push(
-  "| Source | Recurring | Correct | Missing | Extra | Wrong Time | Empty | Unverifiable | Skipped (DT wrong) | Accuracy |",
+  "| Source | Recurring | Correct | Missing | Extra | Wrong Time | Empty | Unverifiable | Permanently Unverifiable | Skipped (DT wrong) | Accuracy |",
 );
 lines.push(
-  "| ------ | --------- | ------- | ------- | ----- | ---------- | ----- | ------------ | ------------------- | -------- |",
+  "| ------ | --------- | ------- | ------- | ----- | ---------- | ----- | ------------ | ------------------------ | ------------------- | -------- |",
 );
 
 const occRows = sourceList
@@ -331,7 +333,7 @@ const occRows = sourceList
 
 for (const { src, b, recurring, verifiable } of occRows) {
   lines.push(
-    `| ${src} | ${recurring} | ${b.occurrence_correct} | ${b.occurrence_missing} | ${b.occurrence_extra} | ${b.occurrence_wrong_time} | ${b.occurrence_empty} | ${b.occurrence_unverifiable} | ${b.skipped_datetime_wrong} | ${pct(b.occurrence_correct, verifiable)} |`,
+    `| ${src} | ${recurring} | ${b.occurrence_correct} | ${b.occurrence_missing} | ${b.occurrence_extra} | ${b.occurrence_wrong_time} | ${b.occurrence_empty} | ${b.occurrence_unverifiable} | ${b.permanently_unverifiable} | ${b.skipped_datetime_wrong} | ${pct(b.occurrence_correct, verifiable)} |`,
   );
 }
 const totalRecurring = totals.recurring;
@@ -342,7 +344,7 @@ const occVerifiable =
   totals.occ.occurrence_wrong_time +
   totals.occ.occurrence_empty;
 lines.push(
-  `| **TOTAL** | **${totalRecurring}** | **${totals.occ.occurrence_correct}** | **${totals.occ.occurrence_missing}** | **${totals.occ.occurrence_extra}** | **${totals.occ.occurrence_wrong_time}** | **${totals.occ.occurrence_empty}** | **${totals.occ.occurrence_unverifiable}** | **${totals.occ.skipped_datetime_wrong}** | **${pct(totals.occ.occurrence_correct, occVerifiable)}** |`,
+  `| **TOTAL** | **${totalRecurring}** | **${totals.occ.occurrence_correct}** | **${totals.occ.occurrence_missing}** | **${totals.occ.occurrence_extra}** | **${totals.occ.occurrence_wrong_time}** | **${totals.occ.occurrence_empty}** | **${totals.occ.occurrence_unverifiable}** | **${totals.occ.permanently_unverifiable}** | **${totals.occ.skipped_datetime_wrong}** | **${pct(totals.occ.occurrence_correct, occVerifiable)}** |`,
 );
 lines.push("");
 
@@ -579,7 +581,7 @@ lines.push(
   `- Date/time correct: ${totals.dt.correct} (${pct(totals.dt.correct, dtVer)} of verifiable) | wrong_date: ${totals.dt.wrong_date} | wrong_time: ${totals.dt.wrong_time} | confirmed unverifiable: ${totals.dt.unverifiable + totals.dt.fetch_failed + totals.dt.permanently_unverifiable}`,
 );
 lines.push(
-  `- Occurrences (eligible: ${occVerifiable}) correct: ${totals.occ.occurrence_correct} (${pct(totals.occ.occurrence_correct, occVerifiable)}) | missing: ${totals.occ.occurrence_missing} | extra: ${totals.occ.occurrence_extra} | wrong_time: ${totals.occ.occurrence_wrong_time} | empty: ${totals.occ.occurrence_empty} | unverifiable: ${totals.occ.occurrence_unverifiable} | skipped (datetime wrong): ${totals.occ.skipped_datetime_wrong}`,
+  `- Occurrences (eligible: ${occVerifiable}) correct: ${totals.occ.occurrence_correct} (${pct(totals.occ.occurrence_correct, occVerifiable)}) | missing: ${totals.occ.occurrence_missing} | extra: ${totals.occ.occurrence_extra} | wrong_time: ${totals.occ.occurrence_wrong_time} | empty: ${totals.occ.occurrence_empty} | unverifiable: ${totals.occ.occurrence_unverifiable} | permanently unverifiable: ${totals.occ.permanently_unverifiable} | skipped (datetime wrong): ${totals.occ.skipped_datetime_wrong}`,
 );
 lines.push(
   `- Category correct: ${totals.cat.category_correct} (${pct(totals.cat.category_correct, totals.events)}) | wrong: ${totals.cat.category_wrong} | missing: ${totals.cat.category_missing} | wrong_free: ${totals.cat.category_wrong_free}`,

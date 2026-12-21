@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { FB_GROUPS, postDate } from "../fb-groups.js";
+import { DROPPED_FB_GROUPS, FB_GROUPS, postDate } from "../fb-groups.js";
+import { parseFbPost } from "../fb-lint.js";
 import {
   GAP_MARGIN_MINUTES,
   HOLD_ALERT_EVERY_MINUTES,
   MAC_HOURS,
   MIN_GAP_MINUTES,
   catchUpUntil,
+  dueTarget,
   holdAlertDue,
   lateness,
   jitterMinutes,
@@ -162,6 +164,14 @@ describe("stateOf", () => {
     expect(stateOf(a, { status: "pending-approval", at: "x" }, now)).toBe("done");
     expect(stateOf(a, { status: "failed", at: "x", error: "e" }, now)).toBe("failed");
   });
+
+  // #109: a post whose group was dropped after arming is recorded skipped, so
+  // --due moves on to the next post instead of reaching it again every run.
+  it("reads a skipped post as skipped, never due again", () => {
+    const now = t("2026-11-04T12:30:00Z");
+    const r: Result = { status: "skipped", at: "x", error: "dropped-group: X" };
+    expect(stateOf(a, r, now)).toBe("skipped");
+  });
 });
 
 describe("tooSoon", () => {
@@ -183,6 +193,12 @@ describe("tooSoon", () => {
 
   it("does not count a missed post: nothing was sent", () => {
     expect(tooSoon([r("missed", 1)], now)).toBe(false);
+  });
+
+  // #109: skipping a dropped group's post sends nothing, so the next due post
+  // goes up on the next run, not 15 minutes later.
+  it("does not count a skipped post: nothing was sent", () => {
+    expect(tooSoon([r("skipped", 1)], now)).toBe(false);
   });
 });
 
@@ -248,7 +264,7 @@ describe("repost gap at arm time", () => {
   });
 
   // A miss sent nothing; a failure may have gone up, so it still counts.
-  it("skips a missed post, and counts a failed one", () => {
+  it("skips a missed or skipped post, and counts a failed one", () => {
     const weeks = [
       week("2026-11-09", {
         results: { [file]: { status: "published", at: "2026-11-11T02:04:00Z" } },
@@ -258,6 +274,9 @@ describe("repost gap at arm time", () => {
     expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-11T02:04:00Z");
     weeks[1].results[file] = { status: "failed", at: "2026-11-20T02:10:00Z" };
     expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-20T02:10:00Z");
+    // #109: a skipped post (its group dropped after arming) never went up either.
+    weeks[1].results[file] = { status: "skipped", at: "2026-11-20T02:10:00Z" };
+    expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-11T02:04:00Z");
   });
 
   it("uses the armed time while the post has no result yet", () => {
@@ -267,7 +286,9 @@ describe("repost gap at arm time", () => {
 
   // 2026-10-19 and 2026-10-26 were posted by hand: no schedule, no results.
   it("falls back to the Post on date in a week posted by hand", () => {
-    const weeks = [week("2026-10-26", { posts: [{ file, slug: net.slug, postOn: "2026-10-31" }] })];
+    const weeks = [
+      week("2026-10-26", { armed: null, posts: [{ file, slug: net.slug, postOn: "2026-10-31" }] }),
+    ];
     expect(lastPostAt(weeks, net, "2026-11-02")).toBe(publishAt(net, "2026-10-31"));
   });
 
@@ -374,5 +395,42 @@ describe("lastPostedDate", () => {
 
   it("is undefined when the group has never posted", () => {
     expect(lastPostedDate([], arts, "2026-12-14")).toBeUndefined();
+  });
+});
+
+// #109: a group can move to DROPPED_FB_GROUPS (or out of FB_GROUPS) after its
+// week was armed. --due read `post.group!.name` of undefined, crashed on that
+// post every run and held back every post after it.
+describe("dueTarget", () => {
+  const now = new Date("2026-12-20T14:46:00Z");
+  const post = (url: string) =>
+    parseFbPost(`# x\n\n- Group: ${url}\n- Image: \`card.png\`\n\n---\n\nText\n`);
+
+  it("sends a post whose group is still in FB_GROUPS to that group", () => {
+    const events = g("all-about-singapore-events");
+    expect(dueTarget(post(events.url), "2026-12-25", now)).toEqual({ group: events });
+  });
+
+  it("skips a post whose group was dropped, naming it and why", () => {
+    const d = DROPPED_FB_GROUPS[0];
+    expect(dueTarget(post(d.url), "2026-12-25", now)).toEqual({
+      skipped: {
+        status: "skipped",
+        at: "2026-12-20T14:46:00.000Z",
+        error: `dropped-group: ${d.name} (dropped ${d.dropped}: ${d.why})`,
+      },
+    });
+  });
+
+  // e.g. a group whose URL was edited in FB_GROUPS after the week was armed.
+  it("skips a post whose group is in neither list, naming its URL", () => {
+    const url = "https://www.facebook.com/groups/no-such-group/";
+    expect(dueTarget(post(url), "2026-12-25", now)).toEqual({
+      skipped: {
+        status: "skipped",
+        at: "2026-12-20T14:46:00.000Z",
+        error: `unknown-group: ${url}`,
+      },
+    });
   });
 });

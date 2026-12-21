@@ -1,5 +1,8 @@
+import { DateTime } from "luxon";
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
@@ -9,8 +12,10 @@ import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { supabase } from "../lib/supabase.js";
+import { SGT, sgtDate, toUtcIso } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
@@ -65,6 +70,10 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   // deferred until after pagination so it runs with bounded parallelism instead
   // of blocking the parse loop one event at a time.
   const autoFixTargets: ScraperEvent[] = [];
+  // How far the walk got against upstream's own page count: the abandoned-row
+  // check runs only when it reached the end (PR #194 review).
+  let pagesRead = 0;
+  let totalPages: number | null = null;
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const url = API_URL.replace("{PAGE}", String(page));
@@ -79,13 +88,32 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       });
       if (!res.ok) {
         console.warn(`[gbtb] HTTP ${res.status} on page ${page}`);
+        recordFetchFailure({ source: "gbtb", url, status: res.status });
         break;
       }
       data = (await res.json()) as GBTBResponse;
     } catch (err) {
-      console.error(`[gbtb] Fetch error on page ${page}: ${err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      // Body.json() throws SyntaxError only when the body arrived but is not
+      // JSON (a WAF or maintenance page): a parse break, not an access failure.
+      if (err instanceof SyntaxError) {
+        console.error(`[gbtb] Page ${page} answered 200 with a body that is not JSON: ${message}`);
+        recordStructureWarning({
+          source: "gbtb",
+          selector: "calendar-of-events JSON",
+          detail: "listing answered 200 with a body that is not JSON",
+          url,
+          sample: message,
+        });
+        break;
+      }
+      console.error(`[gbtb] Fetch error on page ${page}: ${message}`);
+      recordFetchFailure({ source: "gbtb", url, error: message });
       break;
     }
+
+    pagesRead = page;
+    if (data.totalPages !== undefined) totalPages = data.totalPages;
 
     // Prefer items (has detail/date) over searchResults (fallback)
     const results = data.items?.length ? data.items : (data.searchResults ?? []);
@@ -131,12 +159,20 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
               .toLowerCase()
               .replace(/[^a-z0-9]+/g, "-")
               .slice(0, 80);
-        const { data: existing } = await supabase
+        const { data: existing, error } = await supabase
           .from("events")
           .select("start_time")
           .eq("source", "gbtb")
           .eq("source_id", sourceId)
           .maybeSingle();
+        // #95 — a failed read is not "no row": falling through to the end date
+        // wrote it over the real start, and every later run kept it. supabase-js
+        // returns the error instead of throwing, so fail the run before any write.
+        if (error) {
+          throw new Error(
+            `[gbtb] reading the stored start_time of ${sourceId} failed: ${error.message}`,
+          );
+        }
         resolvedStartTime = existing?.start_time ?? detailed.end;
         resolvedEndTime = detailed.end;
       } else {
@@ -147,7 +183,14 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         if (fromPipeline) {
           [resolvedStartTime, resolvedEndTime] = fromPipeline;
         } else {
-          resolvedStartTime = detailed.start;
+          // A day the gbtb parser cannot read ("Sat, 13 Mar"): hold the row on
+          // today's SGT date with no time (SGT midnight) until applyDateAutoFix
+          // answers. The parser's own fallback is UTC midnight of that date,
+          // which is 08:00 SGT.
+          resolvedStartTime =
+            detailed.kind === "fallback"
+              ? toUtcIso(DateTime.now().setZone(SGT).startOf("day"))
+              : detailed.start;
           resolvedEndTime = detailed.end;
           needsAutoFix = true;
         }
@@ -205,6 +248,16 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         data.totalPages !== undefined &&
         data.currentPageNum >= data.totalPages)
     ) {
+      // A 200 with no items before the last page (a WAF or maintenance
+      // answer) is a gap in the listing, not its end.
+      if (results.length === 0 && totalPages !== null && page < totalPages) {
+        recordStructureWarning({
+          source: "gbtb",
+          selector: "calendar-of-events JSON items",
+          detail: `page ${page} of ${totalPages} came back empty, before the listing's last page`,
+          url,
+        });
+      }
       break;
     }
   }
@@ -275,10 +328,8 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       } else if (parsed?.startTime || parsed?.weekdays) {
         // Determine date range and weekdays
         const hasEveryKeyword = /every/i.test(scheduleText);
-        const startDate = parsed.startDate ?? new Date(event.start_time).toISOString().slice(0, 10);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? new Date(event.end_time).toISOString().slice(0, 10) : startDate);
+        const startDate = parsed.startDate ?? sgtDate(event.start_time);
+        const endDate = parsed.endDate ?? (event.end_time ? sgtDate(event.end_time) : startDate);
         const weekdays = hasEveryKeyword
           ? (parsed.weekdays ?? [0, 1, 2, 3, 4, 5, 6])
           : [0, 1, 2, 3, 4, 5, 6];
@@ -315,11 +366,17 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     }
   }
 
-  const { created, updated } = await upsertEvents(inserts);
-
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  await persistPendingOccurrences("gbtb", inserts);
+  const { created, updated } = await upsertEvents(inserts, {
+    afterWrite: (written) => persistPendingOccurrences("gbtb", written),
+  });
+
+  await reportAbandonedRows("gbtb", new Set(inserts.map((e) => e.source_id)), {
+    read: pagesRead,
+    total: totalPages,
+    unit: "pages",
+  });
 
   return { found: inserts.length, created, updated };
 }

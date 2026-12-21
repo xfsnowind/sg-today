@@ -17,16 +17,22 @@ import {
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateField, parseSisticDate } from "../lib/handlers/sistic.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import {
+  generateOccurrences,
+  extractTimeFromISO,
+  lastSessionDate,
+} from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
-import { fromISO, fromSGTWallClock, SGT, toUtcIso } from "../lib/sgt-time.js";
+import { fromISO, fromSGTWallClock, SGT, sgtDate, toUtcIso } from "../lib/sgt-time.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { loadUnendedRowIds } from "../lib/ended-rows.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -89,6 +95,18 @@ export function isWithinStructuredRun(
   const end = endDate ? parseSisticDate(endDate)?.slice(0, 10) : null;
   if (!start || !end) return true;
   return date >= start && date <= end;
+}
+
+/**
+ * True when the listing's structured `end_date` puts the run's last day today
+ * or earlier (SGT). It is read apart from the parsed end_time, so it can
+ * confirm that an entry whose end_time passed is really over. Missing or
+ * unparseable reads as not over.
+ */
+export function structuredRunHasEnded(endDate: string | null | undefined, nowMs: number): boolean {
+  const end = endDate ? parseSisticDate(endDate)?.slice(0, 10) : null;
+  if (!end) return false;
+  return end <= sgtDate(new Date(nowMs).toISOString());
 }
 
 /**
@@ -237,12 +255,14 @@ export function parseOnSaleDate(raw: string | null | undefined): string | null {
  * Project a SISTIC detail payload onto our ticket-state columns (#60).
  *
  * 🚨 Returns ALL THREE fields, always — never a partial object. postgrest-js
- * computes `columns=` as the union of every key in the batch
+ * computes `columns=` as the union of every key in the request
  * (PostgrestQueryBuilder.ts:1080), and upsert.ts passes no `defaultToNull`, so
- * `Prefer: missing=default` is NOT sent. A row missing a key the batch union
- * contains gets NULL from json_to_recordset — and `is_sold_out` is `not null`
- * (initial_schema.sql:28), so the request is rejected and the ENTIRE batch is
- * lost. That is the 2026-08-11 failure mode, not a smaller version of it.
+ * `Prefer: missing=default` is NOT sent. When the whole batch was one request,
+ * a row missing a key the union contained got NULL from json_to_recordset — and
+ * `is_sold_out` is `not null` (initial_schema.sql:28), so the request was
+ * rejected and the ENTIRE batch lost: the 2026-08-11 failure mode. upsertEvents
+ * now sends one request per key set (#186), so a partial object would split the
+ * batch rather than sink it; returning all three keeps it in one request.
  *
  * `prior` carries the stored row, so an absent observation preserves what we
  * already knew instead of asserting false. Same no-clobber shape as
@@ -325,33 +345,52 @@ export function hasCalendarDate(text: string): boolean {
  * Fetch one SISTIC detail payload (#60).
  *
  * Extracted so both `fetchDetailTime` (schedule) and
- * `generateSisticOccurrences` (event_date_notes) share ONE code path — they
- * each hit DETAIL_API_URL separately today, so the same alias could cost two
- * calls against MAX_DETAIL_FETCHES. Also the only path that keeps the RAW
- * payload, which `on_sale_date` / `soldout_status` need: `fetchDetailTime`
- * discards it and returns a `ScheduleResult`.
+ * `generateSisticOccurrences` (event_date_notes) share ONE code path; the
+ * occurrence pass only calls it for an event the schedule pass did not fetch
+ * (#93). Also the only path that keeps the RAW payload, which `on_sale_date` /
+ * `soldout_status` need: `fetchDetailTime` discards it and returns a
+ * `ScheduleResult`.
  *
- * Returns null on a non-OK status. Network errors propagate — every existing
- * caller already wraps its call in try/catch and has done so since before
- * this extraction.
+ * Returns null when the request fails, and records the failure here: both
+ * callers swallow what they catch, so a thrown error reached no digest (#94).
  */
 export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
   const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-  const res = await politeFetch(url, {
-    headers: {
-      Accept: "application/json",
-      "User-Agent": SGTODAY_UA,
-    },
-  });
-  if (!res.ok) {
-    // A null here is read as "no observation this run" by
-    // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
-    // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
-    // move any number the digest reports — it has to be recorded explicitly.
-    recordFetchFailure({ source: "sistic", url, status: res.status });
+  try {
+    const res = await politeFetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": SGTODAY_UA,
+      },
+    });
+    if (!res.ok) {
+      // A null here is read as "no observation this run" by
+      // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
+      // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
+      // move any number the digest reports — it has to be recorded explicitly.
+      recordFetchFailure({ source: "sistic", url, status: res.status });
+      return null;
+    }
+    // Inside the try: politeFetch's abort timer still runs while the body
+    // streams, so a timeout can throw here too.
+    return (await res.json()) as SisticDetailResponse;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // Body.json() throws SyntaxError only when the body arrived but is not
+    // JSON (a WAF or maintenance page): a parse break, not an access failure.
+    if (err instanceof SyntaxError) {
+      recordStructureWarning({
+        source: "sistic",
+        selector: "detail API JSON",
+        detail: "detail answered 200 with a body that is not JSON",
+        url,
+        sample: message,
+      });
+      return null;
+    }
+    recordFetchFailure({ source: "sistic", url, error: message });
     return null;
   }
-  return (await res.json()) as SisticDetailResponse;
 }
 
 /**
@@ -852,13 +891,19 @@ export async function enrichWithDetailTimes(
 }
 
 /**
- * For each recurring SISTIC event, fetch the detail API and generate occurrences
- * from `event_date_notes`. Sets `is_recurring`, `recurrence_pattern`, and
+ * For each recurring SISTIC event, generate occurrences from the detail
+ * payload's `event_date_notes`. Sets `is_recurring`, `recurrence_pattern`, and
  * `_pendingOccurrences` on matching inserts.
+ *
+ * @param details payloads already fetched this run, keyed by source_id. An
+ *   event without one is requested here, including one whose earlier request
+ *   failed: a missing `event_date_notes` writes a recurring event to the DB as
+ *   non-recurring until the next scrape.
  */
 export async function generateSisticOccurrences(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
+  details?: ReadonlyMap<string, SisticDetailResponse>,
 ): Promise<void> {
   for (const [alias, idx] of aliasMap) {
     const ev = inserts[idx];
@@ -875,17 +920,9 @@ export async function generateSisticOccurrences(
       continue;
     }
 
-    // Fetch the detail API to get event_date_notes
-    let notes: string | null = null;
-    try {
-      const detail = await fetchDetail(alias);
-      notes = detail?.event_date_notes ?? null;
-    } catch {
-      // Network failure — leave event as non-recurring; DeepSeek post-scrape
-      // pass can revisit it later
-      continue;
-    }
-
+    // fetchDetail records and returns null on any failure, so nothing throws.
+    const detail = details?.get(alias) ?? (await fetchDetail(alias));
+    const notes = detail?.event_date_notes ?? null;
     if (!notes) continue;
 
     const eventDate = ev.raw_date_text ?? "";
@@ -900,10 +937,9 @@ export async function generateSisticOccurrences(
     } else if (parsed.weekdays && parsed.weekdays.length > 0) {
       // RECURRING — need to generate via date range expansion
       // Derive start/end dates from event's start_time/end_time
-      const startDate = parsed.startDate ?? new Date(ev.start_time).toISOString().slice(0, 10);
+      const startDate = parsed.startDate ?? sgtDate(ev.start_time);
       const endDate =
-        parsed.endDate ??
-        (ev.end_time ? new Date(ev.end_time).toISOString().slice(0, 10) : startDate);
+        parsed.endDate ?? (ev.end_time ? lastSessionDate(ev.start_time, ev.end_time) : startDate);
 
       occurrences = generateOccurrences({
         startDate,
@@ -949,6 +985,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   let page = 0;
   let totalRecords = Infinity;
+  // Records walked, against upstream's total_records: the abandoned-row check
+  // runs only when the walk reached it (PR #194 review).
+  let recordsRead = 0;
 
   while (page < MAX_PAGES && page * PAGE_SIZE < totalRecords) {
     const offset = page * PAGE_SIZE;
@@ -988,7 +1027,22 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     }
 
     const events: SisticEvent[] = data.data ?? [];
-    if (events.length === 0) break;
+    if (events.length === 0) {
+      // Short of total_records, an empty page is a gap in the listing (a
+      // transient fault or an error body), not its end.
+      if (offset < totalRecords) {
+        recordStructureWarning({
+          source: "sistic",
+          selector: "events API data",
+          detail:
+            `page ${page + 1} came back empty at record ${offset} of ${totalRecords}, ` +
+            `before the listing's last page`,
+          url,
+        });
+      }
+      break;
+    }
+    recordsRead += events.length;
 
     for (const ev of events) {
       const title = (ev.title ?? "").trim().replace(/\n/g, " ").replace(/\s+/g, " ");
@@ -1073,6 +1127,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         start_time: startTime,
         end_time: endTime,
         category: categorizeEvent(title, genre),
+        _categoryHint: genre,
         price_min: priceMin,
         price_max: priceMax,
         is_free: isFree,
@@ -1214,7 +1269,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   // Generate occurrences for recurring events
-  await generateSisticOccurrences(inserts, aliasMap);
+  await generateSisticOccurrences(inserts, aliasMap, detailMap);
 
   // Filter out expired events (end_time in the past)
   const nowMs = Date.now();
@@ -1222,8 +1277,40 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     if (!e.end_time) return true; // no end → keep
     return new Date(e.end_time).getTime() > nowMs;
   });
-  const expired = inserts.length - validInserts.length;
-  if (expired > 0) console.log(`[sistic] Filtered out ${expired} expired events`);
+  // An expired entry never becomes a new row (f91f0718), but one whose stored
+  // row the site still lists as upcoming or ongoing is written, so that row's
+  // end_time moves into the past with it (#127). Only when the listing's own
+  // end_date agrees: a past end_time we parsed wrong would otherwise take a
+  // show still on sale off the site for good. A disagreement keeps the row and
+  // goes to the digest.
+  const validInsertsSet = new Set(validInserts);
+  const expired = inserts.filter((e) => !validInsertsSet.has(e));
+  const stillListed = await loadUnendedRowIds(
+    "sistic",
+    expired.map((e) => e.source_id),
+  );
+  const corrections: ScraperEvent[] = [];
+  for (const e of expired) {
+    if (!stillListed.has(e.source_id)) continue;
+    const endDate = boundsMap.get(e.source_id)?.endDate;
+    if (structuredRunHasEnded(endDate, nowMs)) {
+      corrections.push(e);
+      continue;
+    }
+    recordStructureWarning({
+      source: "sistic",
+      selector: "ended entry end_date check",
+      detail:
+        `${e.source_id}: parsed end_time ${e.end_time} has passed but the listing's ` +
+        `end_date "${endDate ?? ""}" has not — stored row left as it was; check the date parse`,
+      url: e.source_url ?? undefined,
+    });
+  }
+  if (expired.length > 0) {
+    console.log(
+      `[sistic] Filtered out ${expired.length} expired events (${corrections.length} written to correct a stored row the site still lists)`,
+    );
+  }
 
   // Fix C — applyDateAutoFix runs AFTER the expired filter so DeepSeek
   // is not invoked on events that get dropped as expired. PR 6c follow-up:
@@ -1234,17 +1321,23 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // stay as-is.
   // Bounded parallelism: each event's DeepSeek call is independent, and a
   // `for await` here let one 5-minute timeout stall every remaining event.
-  const validInsertsSet = new Set(validInserts);
   const autoFixTargets = [...needsAutoFix].filter((event) => validInsertsSet.has(event));
   await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
     applyDateAutoFix(event, "sistic"),
   );
 
-  const { created, updated } = await upsertEvents(validInserts);
-
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  await persistPendingOccurrences("sistic", validInserts);
+  const { created, updated } = await upsertEvents([...validInserts, ...corrections], {
+    afterWrite: (written) => persistPendingOccurrences("sistic", written),
+  });
+
+  // `seen`, not `validInserts`: an event dropped as expired is still listed.
+  await reportAbandonedRows("sistic", seen, {
+    read: recordsRead,
+    total: Number.isFinite(totalRecords) && totalRecords > 0 ? totalRecords : null,
+    unit: "records",
+  });
 
   return { found: validInserts.length, created, updated };
 }

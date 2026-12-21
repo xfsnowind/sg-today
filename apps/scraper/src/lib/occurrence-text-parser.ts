@@ -1,4 +1,6 @@
 import type { OccurrenceInsert, SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
+import { groupedSessionYear } from "./schedule-parser.js";
+import { sgtDate } from "./sgt-time.js";
 
 const MONTHS: Record<string, number> = {
   jan: 0,
@@ -169,11 +171,6 @@ function parseDateStr(dayStr: string, monthStr: string, yearStr: string): string
   const year = parseInt(yearStr, 10);
   if (isNaN(day) || isNaN(year)) return null;
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-function extractYearFromEventDate(eventDate: string): number {
-  const m = eventDate.match(/(\d{4})/);
-  return m ? parseInt(m[1], 10) : new Date().getFullYear();
 }
 
 /** Clean day name: "thursdays" → "thursday", "suns" → "sun" */
@@ -489,9 +486,18 @@ function tryParseRecurring(
  *   "Thursday (12 Mar, 19 Mar, ...) : 11AM - 12PM" (parenthesized list)
  *   "Saturday (28 Mar) : 11AM - 12PM"             (single date in parens)
  *   "Wednesday (22Apr) : 10.30AM - 11.30AM"       (no space before month)
+ * Each date takes the year `yearOf` gives its month (0-11) and day.
  */
-function tryParseGrouped(text: string, year: number): OccurrenceInsert[] | null {
+function tryParseGrouped(
+  text: string,
+  yearOf: (month: number, day: number) => number,
+): OccurrenceInsert[] | null {
   const results: OccurrenceInsert[] = [];
+  const dateOf = (dayStr: string, monthStr: string): string | null => {
+    const month = MONTHS[monthStr.toLowerCase().slice(0, 3)];
+    if (month === undefined) return null;
+    return parseDateStr(dayStr, monthStr, String(yearOf(month, parseInt(dayStr, 10))));
+  };
 
   // Pattern 1: "Day, DD Mon & DD Mon : TIME [- TIME]"
   const p1 = new RegExp(
@@ -509,7 +515,7 @@ function tryParseGrouped(text: string, year: number): OccurrenceInsert[] | null 
     for (const d of dates) {
       const dm = d.trim().match(/(\d{1,2})\s+(\w{3})/);
       if (dm) {
-        const date = parseDateStr(dm[1], dm[2], String(year));
+        const date = dateOf(dm[1], dm[2]);
         if (date) results.push({ date, start_time: start, end_time: end });
       }
     }
@@ -532,7 +538,7 @@ function tryParseGrouped(text: string, year: number): OccurrenceInsert[] | null 
       // Match "DD Mon" or "DDMon" (no space, like "22Apr")
       const dm = d.trim().match(/(\d{1,2})\s*(\w{3})/);
       if (dm) {
-        const date = parseDateStr(dm[1], dm[2], String(year));
+        const date = dateOf(dm[1], dm[2]);
         if (date) results.push({ date, start_time: start, end_time: end });
       }
     }
@@ -596,8 +602,6 @@ export function parseOccurrenceText(notes: string, eventDate: string): Occurrenc
 
   if (plain.length === 0) return null;
 
-  const year = extractYearFromEventDate(eventDate);
-
   // Try EXPLICIT-WITH-TIME-LIST (date followed by ":" and a list of times)
   // before EXPLICIT so the colon + time-list pattern is captured intact.
   const explicitTimeList = tryParseExplicitWithTimeList(plain);
@@ -608,7 +612,10 @@ export function parseOccurrenceText(notes: string, eventDate: string): Occurrenc
   if (explicit) return { occurrences: explicit };
 
   // Try GROUPED (specific dates grouped with shared times)
-  const grouped = tryParseGrouped(plain, year);
+  const grouped = tryParseGrouped(
+    plain,
+    groupedSessionYear(eventDate, sgtDate(new Date().toISOString())),
+  );
   if (grouped) return { occurrences: grouped };
 
   // Try RECURRING (weekday patterns)

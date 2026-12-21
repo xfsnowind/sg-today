@@ -175,8 +175,11 @@ export interface EventFilters {
    * ~250), and ordering by `start_time` instead still cut 19 of 22 because
    * 100 chronological rows only reach a month out. Fetching the headliners
    * explicitly is the only way a bounded payload can guarantee them.
+   *
+   * A list restricts to any of those sources: /exhibitions reads only the
+   * sources that can list an exhibition (#79).
    */
-  source?: string;
+  source?: string | readonly string[];
   /** Dev-only: override current date for testing (YYYY-MM-DD format, SGT noon) */
   mockDate?: string;
 }
@@ -243,6 +246,13 @@ export interface ScraperEvent extends EventInsert {
    * has not settled.
    */
   _pendingOnSaleText?: string;
+  /**
+   * The label the source classifies the event by: a CMS tag, genre, pill
+   * category, event type or venue (#86). `upsertEvents` recomputes every
+   * category and ignores the source's own `category`, so this is how the label
+   * reaches the stored row: it categorizes `${hint} ${title}`. Never stored.
+   */
+  _categoryHint?: string | null;
 }
 
 /**

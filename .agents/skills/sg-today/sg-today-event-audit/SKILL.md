@@ -961,7 +961,8 @@ Pipeline inside the script:
      match → DB free=true + no signals (Meetup convention) → otherwise
      `permanently_unverifiable`.
    - occurrence: keep `occurrence_empty` for recurring (critical, never
-     upgrade).
+     upgrade) → otherwise `permanently_unverifiable`. The script reads the
+     `occ:` retry reasons that `list-retry-candidates.ts` writes.
 4. **Output** to `tmp/audit-result-retry.json` (consumed by `merge-retry.ts`).
 
 Override the run-date (for replay against historical
@@ -1380,8 +1381,8 @@ verifier (audit-side) vs better scraper (scraper-side).
 Denominator is the recurring subset whose date/time verdict is `correct`
 (excludes `skipped_datetime_wrong`).
 
-| Source | Recurring | Correct | Missing | Extra | Wrong Time | Empty | Unverifiable | Skipped (DT wrong) | Accuracy |
-| ------ | --------- | ------- | ------- | ----- | ---------- | ----- | ------------ | ------------------- | -------- |
+| Source | Recurring | Correct | Missing | Extra | Wrong Time | Empty | Unverifiable | Permanently Unverifiable | Skipped (DT wrong) | Accuracy |
+| ------ | --------- | ------- | ------- | ----- | ---------- | ----- | ------------ | ------------------------ | ------------------- | -------- |
 
 (One row per source with at least one recurring event. Sources where the
 denominator is 0 (all events `skipped_datetime_wrong`) show `—` in the

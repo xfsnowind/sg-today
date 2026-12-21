@@ -12,10 +12,12 @@ import { requireAdmin } from "@/lib/require-admin";
 const GITHUB_REPO = "xfsnowind/sg-today";
 const WORKFLOW_FILE = "scraper.yml";
 
+// GitHub rejects API requests without a User-Agent, and the edge runtime's fetch sends none.
 const headers = (token: string) => ({
   Authorization: `Bearer ${token}`,
   Accept: "application/vnd.github+json",
   "X-GitHub-Api-Version": "2022-11-28",
+  "User-Agent": "sgtoday-admin-trigger",
   "Content-Type": "application/json",
 });
 

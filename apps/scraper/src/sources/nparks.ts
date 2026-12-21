@@ -1,10 +1,13 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { EventInsert } from "@sg-today/types";
@@ -75,7 +78,12 @@ export function slugFromPath(href: string, title: string): string {
     .slice(0, 120);
 }
 
-async function fetchPage(page: number): Promise<string> {
+/**
+ * Fetch one listing page. Returns `null` when the upstream rejected the
+ * request (non-OK status or a network/timeout error) — recorded for the
+ * digest, because a rejection and an empty listing need opposite fixes.
+ */
+async function fetchPage(page: number): Promise<string | null> {
   const body = new URLSearchParams({
     searchQuery: "",
     DateFrom: "",
@@ -86,22 +94,31 @@ async function fetchPage(page: number): Promise<string> {
     currentPage: String(page),
   });
 
-  const res = await politeFetch(API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "X-SF-ANTIFORGERY-REQUEST": "1",
-      "User-Agent": SGTODAY_UA,
-      Accept: "text/html, */*",
-      Referer: `${BASE_URL}/visit/events`,
-    },
-    body: body.toString(),
-  });
-
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
+  let raw: string;
+  try {
+    const res = await politeFetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-SF-ANTIFORGERY-REQUEST": "1",
+        "User-Agent": SGTODAY_UA,
+        Accept: "text/html, */*",
+        Referer: `${BASE_URL}/visit/events`,
+      },
+      body: body.toString(),
+    });
+    if (!res.ok) {
+      console.error(`[nparks] HTTP ${res.status} on page ${page}`);
+      recordFetchFailure({ source: "nparks", url: API_URL, status: res.status });
+      return null;
+    }
+    raw = await res.text();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[nparks] Fetch error on page ${page}: ${message}`);
+    recordFetchFailure({ source: "nparks", url: API_URL, error: message });
+    return null;
   }
-  const raw = await res.text();
   // Response may be JSON-encoded HTML string — unescape it
   try {
     const parsed = JSON.parse(raw);
@@ -110,6 +127,16 @@ async function fetchPage(page: number): Promise<string> {
   } catch {
     return raw;
   }
+}
+
+/**
+ * The listing's page count, from the pager's "last page" item
+ * (`<li class="page-item next-last" data-pagerindex="16">` on 2026-12-20);
+ * null when the page has no pager.
+ */
+export function parseLastPage(html: string): number | null {
+  const m = /class="[^"]*\bnext-last\b[^"]*"[^>]*\bdata-pagerindex="(\d+)"/i.exec(html);
+  return m ? Number(m[1]) : null;
 }
 
 export function parseEventCards(html: string): EventInsert[] {
@@ -311,27 +338,42 @@ export function parseEventCards(html: string): EventInsert[] {
 export async function scrapeNParks(): Promise<{ found: number; created: number; updated: number }> {
   const allInserts: EventInsert[] = [];
   const seen = new Set<string>();
+  // How far the walk got against the pager's page count: the abandoned-row
+  // check runs only when it reached the end (PR #194 review).
+  let pagesRead = 0;
+  let lastPage: number | null = null;
+  // A 200 with no cards before the pager's last page (a maintenance answer)
+  // is a gap in the listing, not its end.
+  const warnIfGap = (page: number) => {
+    if (lastPage === null || page > lastPage) return;
+    recordStructureWarning({
+      source: "nparks",
+      selector: "div.event-card",
+      detail: `page ${page} of ${lastPage} had no event cards, before the listing's last page`,
+      url: API_URL,
+    });
+  };
 
   for (let page = 1; page <= MAX_PAGES; page++) {
-    let html: string;
-
-    try {
-      html = await fetchPage(page);
-    } catch (err) {
-      console.error(`[nparks] Fetch error on page ${page}: ${err}`);
-      break;
-    }
+    const html = await fetchPage(page);
+    if (html === null) break;
+    pagesRead = page;
+    lastPage = parseLastPage(html) ?? lastPage;
 
     // Stop if no event cards in response
     if (!/<div[^>]*class="[^"]*event-card[^"]*"/i.test(html)) {
       console.log(`[nparks] No event cards on page ${page}, stopping`);
+      warnIfGap(page);
       break;
     }
 
     const cards = parseEventCards(html);
     console.log(`[nparks] Page ${page}: ${cards.length} events`);
 
-    if (cards.length === 0) break;
+    if (cards.length === 0) {
+      warnIfGap(page);
+      break;
+    }
 
     for (const card of cards) {
       if (!card.source_id || seen.has(card.source_id)) continue;
@@ -447,5 +489,6 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   }
 
   const { created, updated } = await upsertEvents(allInserts);
+  await reportAbandonedRows("nparks", seen, { read: pagesRead, total: lastPage, unit: "pages" });
   return { found: allInserts.length, created, updated };
 }

@@ -159,6 +159,13 @@ export const NO_TIME_SOURCES = new Set([
   "sentosa",
 ]);
 
+/**
+ * Every source `isAllDayEvent` can accept. Its first line returns false for
+ * any other, so a read that keeps only all-day rows can pass this as
+ * getEvents' `source` and lose nothing (/exhibitions, #79).
+ */
+export const ALL_DAY_SOURCES: readonly string[] = [...NO_TIME_SOURCES, "sistic", "gbtb"];
+
 const MULTI_DAY_THRESHOLD_MS = 2 * 86_400_000; // ≥ 2 days
 
 // Exhibitions / placeholder hours from NO_TIME_SOURCES are always early
@@ -194,6 +201,7 @@ export function isAllDayEvent(e: {
   _parent_start_time?: string;
   _parent_end_time?: string | null;
 }): boolean {
+  if (!ALL_DAY_SOURCES.includes(e.source)) return false;
   // GBTB daily long-runners (Botero, David Hockney, Disney Garden of
   // Wonder, the flower-field shows): open EVERY day for weeks/months with
   // real opening hours — exhibitions, not time-bucket events. gbtb can't

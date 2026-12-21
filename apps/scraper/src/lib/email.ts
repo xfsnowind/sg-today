@@ -1,9 +1,11 @@
 // Email digest service using Resend API
 // Install: pnpm --filter @sg-today/scraper add resend
 
+import type { EventbriteCleanup, EventbriteCleanupFailure } from "./cleanup-eventbrite.js";
 import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
 import { MAX_LISTED_URLS } from "./fetch-failure-stats.js";
 import type { SignalHistory, WarningHistory } from "./health-history.js";
+import type { RuleFailure, RuleReadFailure } from "./rule-engine.js";
 import { fromISO, SGT } from "./sgt-time.js";
 import {
   renderUpcomingReleases,
@@ -140,6 +142,8 @@ export interface ScrapeDigest {
       urlCount?: number;
       /** Every url, for the run-to-run diff only (see `FetchFailure.allUrls`). */
       allUrls?: string[];
+      /** See `FetchFailure.scattered`: set = too few to be a block, so it watches. */
+      scattered?: { checked: number };
       /** Days running, new since the last run, url changes (`health-history.ts`). */
       history?: SignalHistory;
     }>;
@@ -159,6 +163,8 @@ export interface ScrapeDigest {
       count?: number;
       /** See `StructureWarning.truncation`: set = a truncated listing, not a break. */
       truncation?: "upstream" | "budget";
+      /** See `StructureWarning.skippedCheck`: set = a check that did not run, not a break. */
+      skippedCheck?: string;
       /** Days running and new since the last run (`health-history.ts`). */
       history?: SignalHistory;
     }>;
@@ -167,6 +173,30 @@ export interface ScrapeDigest {
      * warnings cleared since the last run. Absent = not tracked (old callers).
      */
     warningHistory?: WarningHistory;
+    /**
+     * Learned rules whose `extract_logic` threw this run, one per rule: date
+     * rules (`date_format_rules`) and, since #130, price rules
+     * (`price_patterns`). A rule that throws parses nothing, so its texts fall
+     * back to the other parsers, or to a paid DeepSeek call. Date throws were
+     * counted since 2026-08-10 but read by nothing until #91.
+     * `history`: days running and new since the last run (`health-history.ts`).
+     */
+    ruleFailures?: Array<RuleFailure & { history?: SignalHistory }>;
+    /**
+     * Sources whose `date_format_rules` read failed this run (#134): those
+     * dates ran with none of the source's learned rules. Used to read as "no
+     * rules" and be cached for the run, with no line anywhere.
+     */
+    ruleReadFailures?: Array<RuleReadFailure & { history?: SignalHistory }>;
+    /**
+     * The Eventbrite ToS purge and 404 sweep (#116). A failed step is a line
+     * under Needs action; the counts are one line under No action needed. The
+     * counts alone do not make the section render: they are context on a run
+     * the operator is reading, not a reason to send one.
+     */
+    eventbriteCleanup?: Omit<EventbriteCleanup, "failures"> & {
+      failures: Array<EventbriteCleanupFailure & { history?: SignalHistory }>;
+    };
   };
 }
 
@@ -747,6 +777,16 @@ function historyNote(h: SignalHistory | undefined): string {
 }
 
 /**
+ * A fetch failure someone has to act on. A 404 is upstream data rot needing no
+ * action from us, and a row its caller marked `scattered` is too few failures
+ * among many requests to be a block; anything else is a refusal or a network
+ * failure that warrants an ACTION REQUIRED subject.
+ */
+function needsAction(f: { status?: number; scattered?: { checked: number } }): boolean {
+  return f.status !== 404 && !f.scattered;
+}
+
+/**
  * True when any zero-found source has been dry for at least
  * `ZERO_STREAK_ALERT_DAYS`. Drives the subject-line escalation — a warning the
  * operator cannot see without opening the mail is a warning that gets ignored.
@@ -754,16 +794,26 @@ function historyNote(h: SignalHistory | undefined): string {
 export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   if (!health) return false;
   if (health.failedSources.length > 0) return true;
-  // A 404 is upstream data rot needing no action from us; only a refusal or a
-  // network failure warrants an ACTION REQUIRED subject.
-  if (health.fetchFailures?.some((f) => f.status !== 404)) return true;
+  if (health.fetchFailures?.some(needsAction)) return true;
   // A structural break degrades data quality silently while everything else
   // still looks green — the failure mode most in need of a visible subject.
   // An UPSTREAM truncation is the exception: a ceiling the source imposes and
   // we deliberately do not go past (luma's ToS) applies every run, so letting
   // it escalate made every subject ACTION REQUIRED — the 404 lesson again. A
   // BUDGET truncation (our own cap) still escalates: that one we can fix.
-  if (health.structureWarnings?.some((w) => w.truncation !== "upstream")) return true;
+  // A skipped check is not escalated either: what made the run skip it (a
+  // failed or empty page, a page cap) is on a line of its own.
+  if (health.structureWarnings?.some((w) => w.truncation !== "upstream" && !w.skippedCheck)) {
+    return true;
+  }
+  // A learned rule that throws stays broken until someone fixes or deactivates
+  // it, and every text it matches can cost a DeepSeek call meanwhile.
+  if ((health.ruleFailures ?? []).length > 0) return true;
+  // Every learned rule of the source was off for those dates, not just one.
+  if ((health.ruleReadFailures ?? []).length > 0) return true;
+  // A database write the cleanup could not make: ended rows kept against the
+  // ToS, or dead links left on the site.
+  if ((health.eventbriteCleanup?.failures ?? []).length > 0) return true;
   const streaks = health.zeroStreaks ?? {};
   return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
 }
@@ -800,6 +850,93 @@ interface HealthItem {
 
 const streakOf = (h: SignalHistory | undefined): number => (h ? (h.isNew ? 1 : h.days) : 0);
 
+/** Rules listed per source in the details; the rest are counted, as urls are. */
+const MAX_LISTED_RULES = 5;
+
+function groupBySource<T extends { source: string }>(items: T[]): Map<string, T[]> {
+  const bySource = new Map<string, T[]>();
+  for (const f of items) bySource.set(f.source, [...(bySource.get(f.source) ?? []), f]);
+  return bySource;
+}
+
+/** Per kind of learned rule: its table, where it is fixed, and what a throw costs. */
+const RULE_KINDS: Record<
+  RuleFailure["kind"],
+  { table: string; admin: string; fallback: string; lost: string }
+> = {
+  date: {
+    table: "date_format_rules",
+    admin: "/admin/rules",
+    fallback: "those dates fell back to the other parsers, or to DeepSeek where those fail",
+    lost: "each throw parsed nothing",
+  },
+  price: {
+    table: "price_patterns",
+    admin: "/admin/price-patterns",
+    fallback: "those prices fell back to DeepSeek, or stayed empty",
+    lost: "each throw extracted no price",
+  },
+};
+
+/** `4 ended rows`, `1 row`. */
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/** Per Eventbrite cleanup step: what failed, given the failed writes, what it cost, and the fix. */
+const CLEANUP_STEPS: Record<
+  EventbriteCleanupFailure["step"],
+  { failed: (count: number) => string; so: (count: number) => string; fix: string }
+> = {
+  purge: {
+    failed: () => "the ToS purge could not delete ended events",
+    so: () =>
+      "ended Eventbrite rows stay in the database, which Eventbrite's API terms (§3.1) forbid",
+    fix: "Check Supabase for the failed delete; the next run tries it again.",
+  },
+  "sweep-read": {
+    failed: () => "the 404 sweep could not read its rows",
+    so: () => "no Eventbrite page was checked for deletion this run",
+    fix: "Check Supabase for the failed read.",
+  },
+  cancel: {
+    failed: (n) =>
+      `${plural(n, "row")} whose Eventbrite page now 404s could not be marked cancelled`,
+    so: (n) => `${n === 1 ? "it stays" : "they stay"} on the site with a dead link`,
+    fix: "Check Supabase for the failed update; the next sweep finds them again.",
+  },
+};
+
+/** Each kind present, with its failures grouped by source: one digest line per source and kind. */
+function ruleFailuresByKind<T extends RuleFailure>(
+  items: T[],
+): Array<[RuleFailure["kind"], Map<string, T[]>]> {
+  const out: Array<[RuleFailure["kind"], Map<string, T[]>]> = [];
+  for (const kind of Object.keys(RULE_KINDS) as RuleFailure["kind"][]) {
+    const bySource = groupBySource(items.filter((r) => r.kind === kind));
+    if (bySource.size > 0) out.push([kind, bySource]);
+  }
+  return out;
+}
+
+/**
+ * The duration of one line standing for several signals: the oldest one's age,
+ * plus how many are new. With only new ones, a fresh one's own history, so one
+ * back after a clear run still says so.
+ */
+function groupDuration(histories: Array<SignalHistory | undefined>): {
+  clause: string;
+  days: number;
+} {
+  const fresh = histories.filter((h) => h?.isNew);
+  const longest = histories
+    .filter((h): h is SignalHistory => !!h && !h.isNew)
+    .sort((a, b) => b.days - a.days)[0];
+  if (longest) {
+    const more = fresh.length > 0 ? `; ${fresh.length} new since the last run` : "";
+    return { clause: ` ${durationOf(longest)}${more}.`, days: streakOf(longest) };
+  }
+  return { clause: fresh.length > 0 ? ` ${durationOf(fresh[0])}.` : "", days: 0 };
+}
+
 /**
  * Sort every signal into the tier that says what to do about it.
  *
@@ -822,12 +959,15 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     fetchFailures = [],
     structureWarnings = [],
     warningHistory,
+    ruleFailures = [],
+    ruleReadFailures = [],
+    eventbriteCleanup,
   } = health;
   const act: HealthItem[] = [];
   const watch: HealthItem[] = [];
   const fine: HealthItem[] = [];
   const times = (n: number | undefined) => (n != null && n > 1 ? ` ×${n}` : "");
-  const blocked = fetchFailures.filter((f) => f.status !== 404);
+  const blocked = fetchFailures.filter(needsAction);
   const blockedSources = new Set(blocked.map((f) => f.source));
 
   for (const s of failedSources) {
@@ -885,8 +1025,29 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       days: streakOf(f.history),
     });
   }
+  for (const f of fetchFailures) {
+    if (!f.scattered) continue;
+    const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
+    const pages = f.urlCount ?? f.count ?? 1;
+    watch.push({
+      line:
+        `${f.source}: ${what}${times(f.count)} on ${pages} of ${f.scattered.checked} pages ` +
+        `checked, too few to be a block; those pages are checked again next run.` +
+        durationClause(f.history),
+      days: streakOf(f.history),
+    });
+  }
   for (const w of structureWarnings) {
     if (w.truncation === "upstream") continue;
+    if (w.skippedCheck) {
+      watch.push({
+        line:
+          `${w.source}: ${w.detail}, so rows the listing no longer names go unreported this run.` +
+          durationClause(w.history),
+        days: streakOf(w.history),
+      });
+      continue;
+    }
     if (w.truncation === "budget") {
       act.push({
         line: `${w.source}: our own fetch cap stopped the read early (${w.detail}).${durationClause(w.history)}`,
@@ -901,6 +1062,53 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
         `${sawClause(w.sample)}${durationClause(w.history)}`,
       fix: "Re-read a live page and update the parser; do not loosen it.",
       days: streakOf(w.history),
+    });
+  }
+  // One line per source: on 2026-08-10 all 244 rules threw, and a line per
+  // rule would bury the tier. The rules and their errors are in the details.
+  for (const [kind, bySource] of ruleFailuresByKind(ruleFailures)) {
+    const { admin, fallback } = RULE_KINDS[kind];
+    for (const [source, rules] of bySource) {
+      const what =
+        rules.length === 1
+          ? `the learned ${kind} rule "${rules[0].patternName}" threw an error instead of parsing ` +
+            `(${rules[0].error})${times(rules[0].count)}`
+          : `${rules.length} learned ${kind} rules threw an error instead of parsing ` +
+            `(×${rules.reduce((n, r) => n + r.count, 0)} in all)`;
+      const { clause, days } =
+        rules.length === 1
+          ? { clause: durationClause(rules[0].history), days: streakOf(rules[0].history) }
+          : groupDuration(rules.map((r) => r.history));
+      act.push({
+        line: `${source}: ${what}, so ${fallback}.${clause}`,
+        fix: `Fix or deactivate ${rules.length === 1 ? "it" : "them"} in ${admin}.`,
+        days,
+      });
+    }
+  }
+
+  // #134 covers date_format_rules only: a failed price_patterns read is not reported here.
+  for (const r of ruleReadFailures) {
+    const { table, fallback } = RULE_KINDS.date;
+    act.push({
+      line:
+        `${r.source}: its learned date rules could not be read from ${table} ` +
+        `(${r.error})${times(r.count)}, so ${fallback}.${durationClause(r.history)}`,
+      fix:
+        "Check Supabase for the failed read. The run read the table again on later dates, " +
+        "up to a cap, then parsed the rest of the source's dates without the rules.",
+      days: streakOf(r.history),
+    });
+  }
+
+  for (const f of eventbriteCleanup?.failures ?? []) {
+    const step = CLEANUP_STEPS[f.step];
+    act.push({
+      line:
+        `eventbrite: ${step.failed(f.count)} (${f.error}), so ${step.so(f.count)}.` +
+        durationClause(f.history),
+      fix: step.fix,
+      days: streakOf(f.history),
     });
   }
 
@@ -923,27 +1131,15 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
 
   // A ceiling is one fact about its source however many pages hit it: luma's
   // three category pages are "luma is capped", not three findings.
-  const ceilings = new Map<string, typeof structureWarnings>();
-  for (const w of structureWarnings) {
-    if (w.truncation !== "upstream") continue;
-    ceilings.set(w.source, [...(ceilings.get(w.source) ?? []), w]);
-  }
+  const ceilings = groupBySource(structureWarnings.filter((w) => w.truncation === "upstream"));
   for (const [source, ws] of ceilings) {
-    const fresh = ws.filter((w) => w.history?.isNew).length;
-    const longest = ws
-      .filter((w) => w.history && !w.history.isNew)
-      .sort((a, b) => b.history!.days - a.history!.days)[0]?.history;
-    let dur = "";
-    if (longest)
-      dur = ` ${durationOf(longest)}${fresh > 0 ? `; ${fresh} new since the last run` : ""}.`;
-    // A fresh one's own history, so a ceiling back after a clear run still says so.
-    else if (fresh > 0) dur = ` ${durationOf(ws.find((w) => w.history?.isNew)?.history)}.`;
+    const { clause, days } = groupDuration(ws.map((w) => w.history));
     const n = ws.length;
     fine.push({
       line:
         `${source}: ${n === 1 ? "a listing is" : `${n} listings are`} capped by the source ` +
-        `itself; we deliberately read no further.${dur}`,
-      days: streakOf(longest),
+        `itself; we deliberately read no further.${clause}`,
+      days,
     });
   }
   for (const f of fetchFailures.filter((x) => x.status === 404)) {
@@ -959,6 +1155,16 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
         `(HTTP 404: withdrawn, or not published yet); re-requested every run.${dur}`,
       days: streakOf(h),
     });
+  }
+  if (eventbriteCleanup) {
+    const { deleted, checked, cancelled } = eventbriteCleanup;
+    const done = [
+      ...(deleted != null ? [`the ToS purge deleted ${plural(deleted, "ended row")}`] : []),
+      ...(checked != null
+        ? [`the 404 sweep checked ${plural(checked, "row")} and cancelled ${cancelled}`]
+        : []),
+    ];
+    if (done.length > 0) fine.push({ line: `eventbrite: ${done.join("; ")}.`, days: 0 });
   }
   if (expectedEmptySources.length > 0) {
     // Reported, never hidden — see the `expectedEmptySources` doc comment.
@@ -995,6 +1201,9 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     fetchFailures = [],
     structureWarnings = [],
     warningHistory,
+    ruleFailures = [],
+    ruleReadFailures = [],
+    eventbriteCleanup,
   } = health;
   const cleared = warningHistory?.cleared ?? [];
   if (
@@ -1004,6 +1213,9 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     expectedEmptySources.length === 0 &&
     fetchFailures.length === 0 &&
     structureWarnings.length === 0 &&
+    ruleFailures.length === 0 &&
+    ruleReadFailures.length === 0 &&
+    (eventbriteCleanup?.failures ?? []).length === 0 &&
     // A clean run still says what cleared, and a broken history is itself a
     // failure to report: tomorrow's marks depend on it.
     cleared.length === 0 &&
@@ -1055,7 +1267,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     if (details.length > 0) details.push("");
     details.push(heading);
   };
-  const breaks = structureWarnings.filter((w) => !w.truncation);
+  const breaks = structureWarnings.filter((w) => !w.truncation && !w.skippedCheck);
   const truncations = structureWarnings.filter((w) => w.truncation);
   const renderWarning = (w: (typeof structureWarnings)[number]) => {
     const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
@@ -1143,6 +1355,30 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       for (const f of notFound) details.push(render(f));
     }
   }
+  for (const [kind, bySource] of ruleFailuresByKind(ruleFailures)) {
+    const { table, lost } = RULE_KINDS[kind];
+    openBlock(`Learned ${kind} rules that threw (${table}; ${lost}):`);
+    for (const [source, rules] of bySource) {
+      for (const r of rules.slice(0, MAX_LISTED_RULES)) {
+        const times = r.count > 1 ? ` ×${r.count}` : "";
+        details.push(
+          `  - ${source} / ${r.patternName}${times}: ${r.error}${historyNote(r.history)}`,
+        );
+      }
+      const more = rules.length - MAX_LISTED_RULES;
+      if (more > 0) details.push(`      … +${more} more ${source} rules`);
+    }
+  }
+  if (ruleReadFailures.length > 0) {
+    openBlock(
+      `Learned date rules that could not be read (${RULE_KINDS.date.table}; each failed read ` +
+        "was a date parsed without them):",
+    );
+    for (const r of ruleReadFailures) {
+      const times = r.count > 1 ? ` ×${r.count}` : "";
+      details.push(`  - ${r.source}${times}: ${r.error}${historyNote(r.history)}`);
+    }
+  }
   if (details.length > 0) {
     lines.push("Details (the evidence behind the lines above):", ...details);
   }
@@ -1191,8 +1427,10 @@ function computeHighlights(
   // 404 (upstream data rot, explicitly no action — see renderHealthSection).
   let healthHeadline: string | null = null;
   if (health) {
-    const blocked = (health.fetchFailures ?? []).filter((f) => f.status !== 404);
+    const sourcesOf = (xs: Array<{ source: string }>) => [...new Set(xs.map((x) => x.source))];
+    const blocked = (health.fetchFailures ?? []).filter(needsAction);
     const notFound = (health.fetchFailures ?? []).filter((f) => f.status === 404);
+    const scattered = sourcesOf((health.fetchFailures ?? []).filter((f) => f.scattered));
     // Name only the sources whose streak reached the threshold: 2026-10-13 the
     // subject escalated on structure warnings and this line read "dry 3+ days:
     // natgallery" for a 1-day zero. The escalating causes come first, so the
@@ -1201,8 +1439,7 @@ function computeHighlights(
       (s) => (health.zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS,
     );
     const warnings = health.structureWarnings ?? [];
-    const sourcesOf = (ws: typeof warnings) => [...new Set(ws.map((w) => w.source))];
-    const structure = sourcesOf(warnings.filter((w) => !w.truncation));
+    const structure = sourcesOf(warnings.filter((w) => !w.truncation && !w.skippedCheck));
     const overBudget = sourcesOf(warnings.filter((w) => w.truncation === "budget"));
     const ceilinged = sourcesOf(warnings.filter((w) => w.truncation === "upstream"));
     if (health.failedSources.length > 0) {
@@ -1215,8 +1452,21 @@ function computeHighlights(
       healthHeadline = `parser structure changed: ${structure.join(", ")}`;
     } else if (overBudget.length > 0) {
       healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
+    } else if ((health.ruleReadFailures ?? []).length > 0) {
+      const sources = (health.ruleReadFailures ?? []).map((r) => r.source);
+      healthHeadline = `learned date rules could not be read: ${sources.join(", ")}`;
+    } else if ((health.eventbriteCleanup?.failures ?? []).length > 0) {
+      const steps = (health.eventbriteCleanup?.failures ?? []).map((f) => f.step);
+      healthHeadline = `Eventbrite cleanup failed: ${steps.join(", ")}`;
+    } else if ((health.ruleFailures ?? []).length > 0) {
+      const byKind = ruleFailuresByKind(health.ruleFailures ?? []);
+      const sources = new Set(byKind.flatMap(([, bySource]) => [...bySource.keys()]));
+      const which = byKind.length === 1 ? `${byKind[0][0]} ` : "";
+      healthHeadline = `learned ${which}rules threw: ${[...sources].join(", ")}`;
     } else if (health.zeroFoundSources.length > 0) {
       healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
+    } else if (scattered.length > 0) {
+      healthHeadline = `a few failed fetches: ${scattered.join(", ")} (too few to be a block)`;
     } else if (ceilinged.length > 0) {
       // Below zero-events: a ceiling we chose not to pass is the least urgent
       // fact that still deserves the line, and it never escalates.
@@ -1394,7 +1644,9 @@ function highlightBody(escaped: string): string {
         return `<b>${line}</b>`;
       }
       if (
-        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated/.test(line)
+        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated|Learned date rules that threw/.test(
+          line,
+        )
       ) {
         return `<b style="color:${C.warn}">${line}</b>`;
       }

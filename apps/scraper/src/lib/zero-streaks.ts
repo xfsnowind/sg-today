@@ -46,10 +46,9 @@ function sgtDay(iso: string): string {
  * day (manual dispatch, a re-run after a failure), and a row-based count would
  * inflate the streak. A day with ANY non-zero run breaks the streak.
  */
-export function computeStreaksFromRows(
-  rows: Array<{ source: string; started_at: string; events_found: number | null; status: string }>,
-  todayIso: string,
-): Record<string, number> {
+type RunRow = { source: string; started_at: string; events_found: number | null; status: string };
+
+export function computeStreaksFromRows(rows: RunRow[], todayIso: string): Record<string, number> {
   const perSourceDay = new Map<string, Map<string, number>>();
   for (const r of rows) {
     if (r.status !== "success") continue;
@@ -96,17 +95,32 @@ export async function getZeroStreaks(todayIso?: string): Promise<Record<string, 
     // env is absent, which would make the pure `computeStreaksFromRows` above
     // untestable in unit tests that have no DB credentials.
     const { supabase } = await import("./supabase.js");
-    const { data, error } = await supabase
-      .from("scraper_runs")
-      .select("source,started_at,events_found,status")
-      .gte("started_at", since)
-      .order("started_at", { ascending: false });
-    if (error || !data) {
-      console.warn(`[zero-streaks] could not read scraper_runs: ${error?.message ?? "no data"}`);
-      return {};
+    // Paged (#85): PostgREST clamps each response at db-max-rows (1000), and
+    // 15 sources x 90 days is 1,350 rows. Exhaustion follows the exact `count`,
+    // as in dedup.ts. `id` breaks ties: a run starts every source in one
+    // Promise.allSettled, so `started_at` values can tie, and Postgres keeps no
+    // fixed order for tied rows across OFFSET pages.
+    const PAGE_SIZE = 1000;
+    const rows: RunRow[] = [];
+    for (;;) {
+      const { data, error, count } = await supabase
+        .from("scraper_runs")
+        .select("source,started_at,events_found,status", { count: "exact" })
+        .gte("started_at", since)
+        .order("started_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(rows.length, rows.length + PAGE_SIZE - 1);
+      // A partial read would under-report streaks, so a failed page reports none.
+      if (error || !data) {
+        console.warn(`[zero-streaks] could not read scraper_runs: ${error?.message ?? "no data"}`);
+        return {};
+      }
+      if (data.length === 0) break;
+      rows.push(...data);
+      if (rows.length >= (count ?? 0)) break;
     }
     const today = todayIso ?? new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-    return computeStreaksFromRows(data, today);
+    return computeStreaksFromRows(rows, today);
   } catch (err) {
     console.warn(`[zero-streaks] unexpected error: ${err}`);
     return {};

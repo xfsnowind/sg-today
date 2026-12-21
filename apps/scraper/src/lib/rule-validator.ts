@@ -125,7 +125,7 @@ type SampleVerdict = "pass" | "fail" | "na";
 function ruleRoundTripsSample(rule: DateFormatRule, sample: HistoricalSample): SampleVerdict {
   let result: RuleResult | null;
   try {
-    result = tryRules([rule], sample.raw_date_text);
+    result = tryRules([rule], sample.raw_date_text, { candidate: true });
   } catch {
     // A throw on unrelated text is not evidence the rule is wrong for its own
     // format; the self-check covers the text that matters.
@@ -176,7 +176,7 @@ function passesSelfCheck(rule: DateFormatRule, examples: string[]): boolean | nu
   for (const example of usable) {
     let result: RuleResult | null;
     try {
-      result = tryRules([rule], example);
+      result = tryRules([rule], example, { candidate: true });
     } catch {
       return false;
     }

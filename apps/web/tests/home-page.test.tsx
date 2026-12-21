@@ -3063,3 +3063,69 @@ describe("HomeClient — the concert rail follows the search", () => {
     expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
   });
 });
+
+// Issue #98: each empty-state recovery chip changes the date AND the category.
+// It used to call setDate then setCategory, and the second URL rebuild read the
+// render's stale date/range, so the address bar went back to the old view while
+// the screen showed the new one. A reload or a shared link then opened the old
+// view, and every click reported two filter_views.
+describe("HomeClient — empty-state recovery chips write the view they show", () => {
+  async function renderEmptyAt(query: string) {
+    for (const [k, v] of new URLSearchParams(query)) mockSearchParams.set(k, v);
+    window.history.replaceState(null, "", `/?${query}`);
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
+  }
+
+  async function clickChip(name: string) {
+    mockGetEvents.mockClear();
+    mockTrackEvent.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name }));
+      await vi.advanceTimersByTimeAsync(100);
+    });
+  }
+
+  /** The filters of the main read after the click: what the screen shows. */
+  const shownFilters = () =>
+    mockGetEvents.mock.calls
+      .map((c) => c[1] as Record<string, unknown>)
+      .filter((f) => !f.concertsOnly)
+      .at(-1);
+
+  const filterViews = () => mockTrackEvent.mock.calls.filter((c) => c[0] === "filter_view");
+
+  it("'This weekend' from ?date=tomorrow&category=music writes ?date=weekend", async () => {
+    await renderEmptyAt("date=tomorrow&category=music");
+    await clickChip("This weekend");
+    expect(shownFilters()).toMatchObject({ date: "weekend", category: undefined });
+    expect(window.location.search).toBe("?date=weekend");
+  });
+
+  it("'Today, all categories' from ?date=tomorrow&category=music clears the query", async () => {
+    await renderEmptyAt("date=tomorrow&category=music");
+    await clickChip("Today, all categories");
+    expect(shownFilters()).toMatchObject({ date: "today", category: undefined });
+    expect(window.location.search).toBe("");
+  });
+
+  it("'This week' from a range view drops from/to from the URL", async () => {
+    await renderEmptyAt("from=2026-04-20&to=2026-04-22&category=music");
+    await clickChip("This week");
+    expect(shownFilters()).toMatchObject({ date: "week", from: undefined, to: undefined });
+    expect(window.location.search).toBe("?date=week");
+  });
+
+  it("one click reports one filter_view, for the new view", async () => {
+    await renderEmptyAt("date=tomorrow&category=music");
+    await clickChip("This weekend");
+    expect(filterViews()).toHaveLength(1);
+    expect(filterViews()[0][1]).toMatchObject({
+      filter_date: "weekend",
+      filter_category: "all",
+    });
+  });
+});

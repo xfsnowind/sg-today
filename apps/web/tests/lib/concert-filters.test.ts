@@ -8,6 +8,7 @@ import { describe, it, expect } from "vitest";
 import type { Event } from "@sg-today/types";
 import {
   CONCERT_FILTER_KEYS,
+  applyConcertScope,
   matchesConcertFilter,
   concertFilterCounts,
 } from "@/lib/concert-filters";
@@ -227,5 +228,39 @@ describe("concertFilterCounts — chips must reflect search and date range", () 
     expect(concertFilterCounts(pool, NOW, { search: "BTS" }).all).toBe(
       concertFilterCounts(pool, NOW, { search: "bts" }).all,
     );
+  });
+});
+
+describe("applyConcertScope — the date range compares SGT days", () => {
+  // Supabase returns timestamptz in UTC, and SGT is UTC+8, so an SGT start
+  // between 00:00 and 07:59 still reads as the previous day in the UTC digits.
+  // Reading the day off `start_time.slice(0, 10)` dropped a show on the `from`
+  // day and kept one from the day after `to`. sportshub and sistic store SGT
+  // midnight when the listing gives no time, so it hits headliners.
+  const at = (id: string, start_time: string): Event =>
+    ({ id, title: "Concert", description: null, start_time }) as unknown as Event;
+
+  const ids = (events: Event[]) => events.map((e) => e.id);
+
+  it("keeps a concert at SGT midnight on the `from` day", () => {
+    const sgtMidnight24May = at("gem", "2026-05-23T16:00:00+00:00");
+    expect(ids(applyConcertScope([sgtMidnight24May], { from: "2026-05-24" }))).toEqual(["gem"]);
+  });
+
+  it("keeps a 07:30 SGT concert inside a one-day range on its SGT day", () => {
+    const early24May = at("early", "2026-05-23T23:30:00+00:00");
+    expect(ids(applyConcertScope([early24May], { from: "2026-05-24", to: "2026-05-24" }))).toEqual([
+      "early",
+    ]);
+  });
+
+  it("drops a concert at SGT midnight on the day after `to`", () => {
+    const sgtMidnight25May = at("late", "2026-05-24T16:00:00+00:00");
+    expect(ids(applyConcertScope([sgtMidnight25May], { to: "2026-05-24" }))).toEqual([]);
+  });
+
+  it("keeps a 23:59 SGT concert on the `to` day", () => {
+    const lastMinute24May = at("night", "2026-05-24T15:59:00+00:00");
+    expect(ids(applyConcertScope([lastMinute24May], { to: "2026-05-24" }))).toEqual(["night"]);
   });
 });

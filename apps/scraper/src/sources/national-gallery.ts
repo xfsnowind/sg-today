@@ -17,8 +17,10 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
@@ -26,6 +28,8 @@ import { extractWhenBlock } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
+import { DateTime } from "luxon";
+import { SGT, sgtDate } from "../lib/sgt-time.js";
 import { isSGTMidnight } from "@sg-today/types";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -86,7 +90,7 @@ export function slugFromUrl(url: string): string {
   }
 }
 
-type Fetched = { text: string; finalUrl: string } | { failure: string };
+type Fetched = { text: string; finalUrl: string } | { failure: string; status?: number };
 
 /**
  * Recorded, not swallowed: a refusal and an empty listing both yield 0 events
@@ -102,7 +106,7 @@ async function fetchText(url: string): Promise<Fetched> {
     });
     if (!res.ok) {
       recordFetchFailure({ source: "natgallery", url, status: res.status });
-      return { failure: `HTTP ${res.status}` };
+      return { failure: `HTTP ${res.status}`, status: res.status };
     }
     return { text: await res.text(), finalUrl: res.url || url };
   } catch (err) {
@@ -112,16 +116,46 @@ async function fetchText(url: string): Promise<Fetched> {
   }
 }
 
-async function processBatch(urls: string[]): Promise<ScraperEvent[]> {
+/** A sitemap page that answers 404 or 410 is gone, and its row abandoned for real. */
+const GONE = new Set([404, 410]);
+
+/**
+ * `listed` holds the id of every page that loaded, event or not: a page whose
+ * event this run dropped is still on the site. `unread` counts the pages a
+ * transient failure (network, timeout, 403, 429, 5xx) kept us from reading,
+ * whose rows would read as abandoned.
+ */
+async function processBatch(
+  urls: string[],
+): Promise<{ events: ScraperEvent[]; listed: Set<string>; unread: number }> {
   const results: ScraperEvent[] = [];
+  const listed = new Set<string>();
+  let unread = 0;
   for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
     const batch = urls.slice(i, i + FETCH_CONCURRENCY);
-    const settled = await Promise.allSettled(batch.map((url) => fetchAndExtract(url)));
-    for (const s of settled) {
-      if (s.status === "fulfilled" && s.value) results.push(s.value);
+    const pages = await Promise.all(batch.map((url) => fetchText(url)));
+    for (const page of pages) {
+      if ("failure" in page) {
+        if (page.status === undefined || !GONE.has(page.status)) unread++;
+        continue;
+      }
+      const id = slugFromUrl(page.finalUrl);
+      if (id) listed.add(id);
+      try {
+        const event = extractEvent(page);
+        if (event) results.push(event);
+      } catch (err) {
+        recordStructureWarning({
+          source: "natgallery",
+          selector: "event page",
+          detail: "an event page threw while it was parsed",
+          url: page.finalUrl,
+          sample: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   }
-  return results;
+  return { events: results, listed, unread };
 }
 
 /**
@@ -171,16 +205,17 @@ function applyWhenProse(event: ScraperEvent, html: string): void {
   // Only lift the prose when we recovered a parseable schedule.
   event.raw_date_text = prose;
 
-  const fallbackStartDate = new Date().toISOString().slice(0, 10);
+  const today = DateTime.now().setZone(SGT);
+  const fallbackStartDate = today.toFormat("yyyy-MM-dd");
   // If the JSON-LD end is itself a placeholder (year 3000, 5-year span on a
   // midnight start, etc.), cap occurrence generation at 1 year out so we
   // don't materialise thousands of speculative weekly sessions.
   const useEndCap = looksLikePlaceholderEnd(event.start_time, event.end_time);
-  const oneYearOut = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+  const oneYearOut = today.plus({ days: 365 }).toFormat("yyyy-MM-dd");
   const fallbackEndDate = useEndCap
     ? oneYearOut
     : event.end_time
-      ? new Date(event.end_time).toISOString().slice(0, 10)
+      ? sgtDate(event.end_time)
       : fallbackStartDate;
 
   if (parsed.weekdays && parsed.weekdays.length > 0) {
@@ -238,10 +273,8 @@ export function looksLikePlaceholderEnd(start: string, end: string | null | unde
   return false;
 }
 
-async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
-  const fetched = await fetchText(url);
-  if ("failure" in fetched) return null;
-
+/** The event a loaded page holds, or null when it holds none we can use. */
+function extractEvent(fetched: { text: string; finalUrl: string }): ScraperEvent | null {
   const ev = extractEventJsonLd(fetched.text);
   if (!ev || !ev.name || !ev.startDate || !ev.endDate) return null;
 
@@ -330,7 +363,7 @@ export async function scrapeNatGallery(): Promise<{
 
   if (eventUrls.length === 0) return { found: 0, created: 0, updated: 0 };
 
-  const events = await processBatch(eventUrls);
+  const { events, listed, unread } = await processBatch(eventUrls);
   console.log(`[natgallery] Parsed ${events.length} events from ${eventUrls.length} pages`);
 
   // Dedup by source_id (in case sitemap contains redirect duplicates)
@@ -343,12 +376,18 @@ export async function scrapeNatGallery(): Promise<{
 
   if (unique.length === 0) return { found: 0, created: 0, updated: 0 };
 
-  const { created, updated } = await upsertEvents(unique);
-
   // Persist pending occurrences for events whose "When:" prose parsed into a
   // recurring schedule (P2 — see lib/handlers/natgallery-when.ts).
   // Fault-tolerant per event (H5).
-  await persistPendingOccurrences("natgallery", unique);
+  const { created, updated } = await upsertEvents(unique, {
+    afterWrite: (written) => persistPendingOccurrences("natgallery", written),
+  });
+
+  await reportAbandonedRows("natgallery", listed, {
+    read: eventUrls.length - unread,
+    total: eventUrls.length,
+    unit: "event pages",
+  });
 
   return { found: unique.length, created, updated };
 }

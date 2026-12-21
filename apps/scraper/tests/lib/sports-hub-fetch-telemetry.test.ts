@@ -44,6 +44,10 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
 }));
 
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { EVENTS_URL } from "../../src/sources/sports-hub.js";
 
 const LISTING = "listing-aem-cardlisting-2026-08-24.html";
@@ -126,5 +130,69 @@ describe("sportshub detail-page telemetry", () => {
     await scrapeSportsHub();
 
     expect(drainFetchFailures().filter((f) => f.source === "sportshub")).toEqual([]);
+  });
+});
+
+// #118: the LISTING requests had no telemetry at all. A 500 or a network error
+// on both listings went to console and came back as `{found: 0}`, and the run
+// log then blamed a markup change, so the digest could not tell an access
+// block from a parse break from a quiet day.
+describe("sportshub listing telemetry", () => {
+  beforeEach(() => {
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+
+  it("records an HTTP 500 on the AEM and legacy listings as a fetch failure, not a markup change", async () => {
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, status: 500, text: async () => "" })),
+    );
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(0);
+    const rows = drainFetchFailures().filter((f) => f.source === "sportshub");
+    expect(rows.map((f) => f.status)).toEqual([500]);
+    expect(rows[0].urls).toContain(EVENTS_URL);
+    expect(drainStructureWarnings().filter((w) => w.source === "sportshub")).toEqual([]);
+  });
+
+  it("records a network error on the listing as a fetch failure", async () => {
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("socket hang up");
+      }),
+    );
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(0);
+    const rows = drainFetchFailures().filter((f) => f.source === "sportshub");
+    expect(rows.some((f) => f.error?.includes("socket hang up"))).toBe(true);
+    expect(drainStructureWarnings().filter((w) => w.source === "sportshub")).toEqual([]);
+  });
+
+  it("records a structure warning when the listing answers 200 but yields no events", async () => {
+    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        text: async () => "<html><body><p>No events available</p></body></html>",
+      })),
+    );
+
+    const result = await scrapeSportsHub();
+
+    expect(result.found).toBe(0);
+    expect(drainFetchFailures().filter((f) => f.source === "sportshub")).toEqual([]);
+    const warnings = drainStructureWarnings().filter((w) => w.source === "sportshub");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].url).toBe(EVENTS_URL);
   });
 });

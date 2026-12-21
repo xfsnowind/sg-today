@@ -120,11 +120,20 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
   `pending` for the runtime to retry; a bad token or rejected media goes straight
   to `failed`, so it cannot burn six attempts and then give up anyway.
 - **Attempt ceiling** matches the alarm retry budget (6).
+- **Interrupted publish** (#106): a post still in `publishing` when an alarm
+  starts was left by a run that died before its final save (a deploy, a reset,
+  a storage error). It is marked `failed` with an alert, not retried, because
+  that run may already have published it. The hourly stuck sweep and `/run-due`
+  pick up a post that has been `publishing` for over 30 minutes, counted from
+  `publishingSince` (the slot, for posts stored without it), as well as an
+  overdue `pending` one.
 
 ## Tests
 
 Logic lives in `src/graph.ts` and `src/schedule.ts`, both free of Workers
-runtime dependencies so they run under the scraper's vitest:
+runtime dependencies so they run under the scraper's vitest.
+`stuck-publishing.test.ts` drives `IgScheduler` itself against an in-memory
+storage, with every fetch stubbed:
 
 ```bash
 cd apps/scraper && pnpm vitest run tests/ig-publisher/

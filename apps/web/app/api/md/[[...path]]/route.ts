@@ -1,5 +1,7 @@
 import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
+import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
+import { isAllDayEvent } from "@/lib/event-utils";
 import { estimateTokens } from "@/lib/markdown/tokens";
 import {
   renderAboutMarkdown,
@@ -61,10 +63,10 @@ async function fetchEventsForDate(
   category?: CategoryParam,
   search?: string,
   range?: { from?: string; to?: string },
-): Promise<{ events: Event[]; total: number }> {
+): Promise<{ events: Event[]; truncated: boolean }> {
   try {
     const supabase = getServerSupabase();
-    const { data, count } = await getEvents(supabase, {
+    const { data, hasMore } = await getEvents(supabase, {
       date,
       category,
       search,
@@ -72,17 +74,17 @@ async function fetchEventsForDate(
       to: range?.to,
       limit: 200,
     });
-    return { events: data, total: count };
+    return { events: data, truncated: hasMore };
   } catch {
-    return { events: [], total: 0 };
+    return { events: [], truncated: false };
   }
 }
 
 async function fetchExhibitions(): Promise<Event[]> {
   try {
-    const supabase = getServerSupabase();
-    const { data } = await getEvents(supabase, { date: "week", limit: 200 });
-    return data;
+    // The rows and the filter the HTML /exhibitions page lists (#79).
+    const week = await fetchExhibitionWeek(getServerSupabase());
+    return week.filter((e) => isAllDayEvent(e));
   } catch {
     return [];
   }
@@ -91,9 +93,9 @@ async function fetchExhibitions(): Promise<Event[]> {
 async function fetchConcerts(): Promise<Event[]> {
   try {
     const supabase = getServerSupabase();
-    // Same shape as fetchExhibitions: a bounded server read, since this body
-    // is the response. The HTML page's client refetches; a markdown consumer
-    // gets the first 200, which is the whole catalogue today (211 measured).
+    // A bounded server read, since this body is the response. The HTML
+    // page's client refetches; a markdown consumer gets the first 200,
+    // which is the whole catalogue today (211 measured).
     const { data } = await getEvents(supabase, {
       concertsOnly: true,
       orderBy: "start_time",
@@ -121,7 +123,7 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
     to = undefined;
   }
   const hasRange = !!(from || to);
-  const { events, total } = await fetchEventsForDate(date, category, search, { from, to });
+  const { events, truncated } = await fetchEventsForDate(date, category, search, { from, to });
 
   const rangeLabel = hasRange
     ? from && to
@@ -155,7 +157,7 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
     heading,
     lead,
     events,
-    totalCount: total,
+    truncated,
     limit: 50,
     // A custom window spans days like the multi-day presets do.
     groupByDay: hasRange || date === "week" || date === "next-week" || date === "weekend",
@@ -164,7 +166,7 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
 }
 
 async function renderEventsPage(date: DateParam, category?: CategoryParam): Promise<string> {
-  const { events, total } = await fetchEventsForDate(date, category);
+  const { events, truncated } = await fetchEventsForDate(date, category);
   const heading = category
     ? `Singapore ${CATEGORY_LABELS[category]} — ${DATE_LABELS[date]}`
     : `Singapore Events ${DATE_LABELS[date]}`;
@@ -172,7 +174,7 @@ async function renderEventsPage(date: DateParam, category?: CategoryParam): Prom
   return renderEventsMarkdown({
     heading,
     events,
-    totalCount: total,
+    truncated,
     limit: 50,
     groupByDay: date === "week" || date === "next-week" || date === "weekend",
     canonicalPath,

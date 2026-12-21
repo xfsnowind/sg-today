@@ -14,12 +14,15 @@
  * A skip is a legitimate outcome (a rule for a different format), so this must
  * not throw. But an EXECUTION failure is a defect in the rule and has to surface
  * — counted for the digest and logged once per rule.
+ *
+ * #91: the count was kept but nothing read it. The orchestrator now drains it
+ * per scrape into the digest's health section (tests/lib/orchestrator.test.ts).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: { from: vi.fn() } }));
 
-import { tryRules, getRuleFailureStats, resetRuleFailureStats } from "../../src/lib/rule-engine.js";
+import { tryRules, drainRuleFailures } from "../../src/lib/rule-engine.js";
 import type { DateFormatRule } from "@sg-today/types";
 
 function makeRule(over: Partial<DateFormatRule> = {}): DateFormatRule {
@@ -41,8 +44,11 @@ function makeRule(over: Partial<DateFormatRule> = {}): DateFormatRule {
 
 let warnSpy: ReturnType<typeof vi.spyOn>;
 
+/** Throws recorded so far, summed over rules; drains, as the orchestrator does. */
+const totalThrows = () => drainRuleFailures().reduce((n, f) => n + f.count, 0);
+
 beforeEach(() => {
-  resetRuleFailureStats();
+  drainRuleFailures();
   warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -59,9 +65,15 @@ describe("tryRules surfaces execution failures", () => {
     const rules = [makeRule({ extract_logic: "return { unclosed:" })];
     tryRules(rules, "6/27/2026");
 
-    const stats = getRuleFailureStats();
-    expect(stats.total).toBe(1);
-    expect(stats.bySource.esplanade).toBe(1);
+    expect(drainRuleFailures()).toEqual([
+      {
+        kind: "date",
+        source: "esplanade",
+        patternName: "test_rule",
+        error: expect.stringMatching(/Unexpected|SyntaxError/),
+        count: 1,
+      },
+    ]);
   });
 
   it("logs the failing rule so it is visible in the scrape log", () => {
@@ -86,14 +98,14 @@ describe("tryRules surfaces execution failures", () => {
     const result = tryRules(rules, "6/27/2026");
     expect(result?.date).toBe("2026-06-27");
     // The throw is still recorded even though a later rule succeeded.
-    expect(getRuleFailureStats().total).toBe(1);
+    expect(totalThrows()).toBe(1);
   });
 
   it("does NOT count a non-matching rule as a failure", () => {
     // A rule for another format is a normal skip, not a defect. Counting these
     // would bury the real signal — most rules legitimately don't match most text.
     tryRules([makeRule({ regex_pattern: "never_matches_xyz" })], "6/27/2026");
-    expect(getRuleFailureStats().total).toBe(0);
+    expect(totalThrows()).toBe(0);
   });
 
   it("does NOT count a rule that runs but yields no date", () => {
@@ -102,26 +114,54 @@ describe("tryRules surfaces execution failures", () => {
       [makeRule({ extract_logic: "return { start:'08:00', end:null, date:null, endDate:null };" })],
       "6/27/2026",
     );
-    expect(getRuleFailureStats().total).toBe(0);
+    expect(totalThrows()).toBe(0);
   });
 
-  it("logs each failing rule only once per reset, not once per input", () => {
+  it("logs each failing rule only once per run, not once per input", () => {
     const rules = [makeRule({ extract_logic: "throw new Error('boom');" })];
     tryRules(rules, "6/27/2026");
     tryRules(rules, "7/28/2026");
     tryRules(rules, "8/29/2026");
     // Counting every occurrence is right; spamming the log 3x for one broken
     // rule is not — a source with 100 broken rules would drown the scrape log.
-    expect(getRuleFailureStats().total).toBe(3);
+    expect(totalThrows()).toBe(3);
     const esplanadeWarnings = warnSpy.mock.calls.filter((c) => String(c[0]).includes("test_rule"));
     expect(esplanadeWarnings).toHaveLength(1);
   });
 
-  it("resetRuleFailureStats clears counters between scrape groups", () => {
-    tryRules([makeRule({ extract_logic: "throw new Error('boom');" })], "6/27/2026");
-    expect(getRuleFailureStats().total).toBe(1);
-    resetRuleFailureStats();
-    expect(getRuleFailureStats().total).toBe(0);
-    expect(getRuleFailureStats().bySource).toEqual({});
+  it("drainRuleFailures clears the record, so the next scrape counts and logs afresh", () => {
+    const rules = [makeRule({ extract_logic: "throw new Error('boom');" })];
+    tryRules(rules, "6/27/2026");
+    expect(drainRuleFailures()).toMatchObject([{ patternName: "test_rule", error: "Error: boom" }]);
+    expect(drainRuleFailures()).toEqual([]);
+    tryRules(rules, "7/28/2026");
+    expect(totalThrows()).toBe(1);
+    expect(warnSpy.mock.calls.filter((c) => String(c[0]).includes("test_rule"))).toHaveLength(2);
+  });
+
+  it("keeps one record per rule, with the first error, even when two rules throw", () => {
+    tryRules(
+      [
+        makeRule({ id: "a", pattern_name: "a", extract_logic: "throw new Error('first');" }),
+        makeRule({ id: "b", pattern_name: "b", extract_logic: "throw new Error('other');" }),
+      ],
+      "6/27/2026",
+    );
+    tryRules(
+      [makeRule({ id: "a", pattern_name: "a", extract_logic: "throw new Error('later');" })],
+      "7/28/2026",
+    );
+    expect(drainRuleFailures()).toEqual([
+      { kind: "date", source: "esplanade", patternName: "a", error: "Error: first", count: 2 },
+      { kind: "date", source: "esplanade", patternName: "b", error: "Error: other", count: 1 },
+    ]);
+  });
+
+  it("logs but does not count a candidate the validator is still judging", () => {
+    tryRules([makeRule({ extract_logic: "throw new Error('boom');" })], "6/27/2026", {
+      candidate: true,
+    });
+    expect(drainRuleFailures()).toEqual([]);
+    expect(warnSpy).toHaveBeenCalled();
   });
 });

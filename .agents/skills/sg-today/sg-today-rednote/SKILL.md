@@ -149,8 +149,10 @@ one fixed set. Write each caption from the plan in `_persist.json` `variety`:
   question), then a personal tip only this week's events could give.
 - **Burned phrases fail the lint:** `排好` in any form (按时间排好 / 帮你排好 / 一周排好),
   `收藏起来照着走`, `先别刷手机`, `挑一个就出门`. The opening clause and the closing
-  line must not repeat any RN post within 7 days — reword the 收藏 CTA every time
-  (keep `sgtoday.sg`).
+  line must not repeat any RN post within 7 days — reword the 收藏 CTA every time.
+- **No URL anywhere** — no `sgtoday.sg`, no `www.`, no `https://`, no bare
+  `domain.tld`, in the title, body or CTA. caption-lint fails the line. Xiaohongshu
+  restricted a note for 网址/站外 links on 2026-10-22.
 - **Tags** — ≤ 6 shared with any RN post 2 days either side. **Every tag must be a
   measured 话题 in `RN_TOPICS` (`apps/scraper/src/social/rednote-topics.ts`) with
   ≥ 10万 浏览** — caption-lint fails an unmeasured tag (it may not exist and gets

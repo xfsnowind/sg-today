@@ -3,7 +3,7 @@ import { runScraper, type ScraperFn } from "./runner.js";
 import { runScrapers, ALL_SOURCES } from "./lib/orchestrator.js";
 import { SCHEDULE_GROUPS } from "./lib/scraper-schedule.js";
 import { parseStepMode, VALID_MODES } from "./lib/parse-step-mode.js";
-import { runScrapeThenDedup } from "./lib/run-daily.js";
+import { runScrapeThenDedup, startDailyCron } from "./lib/run-daily.js";
 import { dedup } from "./dedup.js";
 
 // ---------------------------------------------------------------------------
@@ -139,13 +139,11 @@ if (sourceArg) {
   // change cadence; the yaml parity test enforces alignment with
   // .github/workflows/scraper.yml.
   const { daily } = SCHEDULE_GROUPS;
-  const runDaily = () => runScrapeThenDedup({ scrape: runScrapers, dedup: runDedup });
-
-  cron.schedule(daily.cronSgt, runDaily, { timezone: daily.timezone });
   console.log(`[scheduler] Scrape → dedup: ${daily.label}`);
-
-  // Run once immediately on startup
   console.log("\n[scheduler] Running initial scrape on startup...");
-  // Never rejects and must not exit — this process stays alive across failures.
-  void runDaily();
+
+  startDailyCron({
+    schedule: (tick) => cron.schedule(daily.cronSgt, tick, { timezone: daily.timezone }),
+    run: () => runScrapeThenDedup({ scrape: runScrapers, dedup: runDedup }),
+  });
 }

@@ -59,7 +59,7 @@ export function renderExhibitionsMarkdown(opts: RenderOptions): string {
     lines.push(`## ${meta.emoji} ${meta.label}`);
     lines.push("");
     for (const e of list) {
-      lines.push(formatEventCard(e));
+      lines.push(formatEventCard(e, { allDay: true }));
       lines.push("");
     }
   }

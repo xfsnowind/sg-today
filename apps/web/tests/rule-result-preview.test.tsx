@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { RuleResultPreview } from "@/app/admin/rule-result-preview";
 
 // The preview evaluates extract_logic in-browser (Cloudflare Pages forbids
-// new Function server-side). extract_logic ships in four shapes across prod;
-// the preview must run all of them. These cases lock that in.
+// new Function server-side), in the Worker sandbox of lib/rule-sandbox.ts, so
+// a result arrives asynchronously. extract_logic ships in four shapes across
+// prod; the preview must run all of them. These cases lock that in.
 //
 // M2 (round-4): execution is behind an explicit "Run preview" click now (no
 // auto-run on render). renderPreview clicks it so the assertions still exercise
@@ -36,7 +37,7 @@ describe("<RuleResultPreview>", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("resets a shown result when the rule's inputs change in place (FE-3)", () => {
+  it("resets a shown result when the rule's inputs change in place (FE-3)", async () => {
     const { rerender } = render(
       <RuleResultPreview
         table="date_format_rules"
@@ -46,7 +47,7 @@ describe("<RuleResultPreview>", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /run preview/i }));
-    expect(screen.getByText(/"date":"2026-01-01"/)).toBeInTheDocument();
+    expect(await screen.findByText(/"date":"2026-01-01"/)).toBeInTheDocument();
     // Rule text updated in place → the stale result must clear back to the button.
     rerender(
       <RuleResultPreview
@@ -60,7 +61,26 @@ describe("<RuleResultPreview>", () => {
     expect(screen.getByRole("button", { name: /run preview/i })).toBeInTheDocument();
   });
 
-  it("does NOT auto-execute on render — waits for an explicit click (M2)", () => {
+  it("drops a result that arrives after the rule's inputs changed (FE-3)", async () => {
+    const preview = (extractLogic: string) => (
+      <RuleResultPreview
+        table="date_format_rules"
+        regexPattern=""
+        extractLogic={extractLogic}
+        exampleInput="anything"
+      />
+    );
+    const { rerender } = render(preview("return { date: '2026-01-01' };"));
+    fireEvent.click(screen.getByRole("button", { name: /run preview/i }));
+    // Edited while the sandbox is still running the old body.
+    rerender(preview("return { date: '2099-12-31' };"));
+    // The jsdom Worker stand-in answers on the next timer ticks.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByText(/"date":"2026-01-01"/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /run preview/i })).toBeInTheDocument();
+  });
+
+  it("does NOT auto-execute on render — waits for an explicit click (M2)", async () => {
     // Render without the auto-click helper: the untrusted body must not run just
     // because an admin opened the page. A "Run preview" affordance is shown and
     // no Result is present until it is clicked.
@@ -76,67 +96,67 @@ describe("<RuleResultPreview>", () => {
     expect(screen.queryByText(/"date":"2026-01-01"/)).not.toBeInTheDocument();
     // After the click the result appears.
     fireEvent.click(screen.getByRole("button", { name: /run preview/i }));
-    expect(screen.getByText(/"date":"2026-01-01"/)).toBeInTheDocument();
+    expect(await screen.findByText(/"date":"2026-01-01"/)).toBeInTheDocument();
   });
 
-  it("evaluates a bare-body extract_logic", () => {
+  it("evaluates a bare-body extract_logic", async () => {
     renderPreview({
       extractLogic:
         "const m = text.match(/(\\d{4})-(\\d{2})-(\\d{2})/); return m ? { date: m[0], start: null, end: null, endDate: null } : null;",
       exampleInput: "2026-04-15",
     });
-    expect(screen.getByText(/"date":"2026-04-15"/)).toBeInTheDocument();
+    expect(await screen.findByText(/"date":"2026-04-15"/)).toBeInTheDocument();
   });
 
-  it("evaluates a full anonymous function definition", () => {
+  it("evaluates a full anonymous function definition", async () => {
     renderPreview({
       extractLogic:
         "function(text) { const m = text.match(/^(\\d{4}-\\d{2}-\\d{2})T(\\d{2}:\\d{2})/); if (!m) return null; return { date: m[1], start: m[2], end: null, endDate: null }; }",
       exampleInput: "2026-04-21T08:00:00+08:00",
     });
-    expect(screen.getByText(/"date":"2026-04-21".*"start":"08:00"/)).toBeInTheDocument();
+    expect(await screen.findByText(/"date":"2026-04-21".*"start":"08:00"/)).toBeInTheDocument();
   });
 
-  it("evaluates a named function definition", () => {
+  it("evaluates a named function definition", async () => {
     renderPreview({
       extractLogic:
         "function parseDateTime(text) { const m = text.match(/^(\\d{4})-(\\d{2})-(\\d{2})\\s+(\\d{2}):(\\d{2})$/); if (!m) return null; return { date: `${m[1]}-${m[2]}-${m[3]}`, start: `${m[4]}:${m[5]}`, end: null, endDate: null }; }",
       exampleInput: "2026-04-21 08:00",
     });
-    expect(screen.getByText(/"start":"08:00"/)).toBeInTheDocument();
+    expect(await screen.findByText(/"start":"08:00"/)).toBeInTheDocument();
   });
 
-  it("evaluates an arrow function definition", () => {
+  it("evaluates an arrow function definition", async () => {
     renderPreview({
       table: "price_patterns",
       extractLogic:
         "(text) => { const m = text.match(/\\$(\\d+)/); return m ? { min: +m[1], max: +m[1], currency: 'SGD' } : null; }",
       exampleInput: "Tickets from $40",
     });
-    expect(screen.getByText(/"min":40/)).toBeInTheDocument();
+    expect(await screen.findByText(/"min":40/)).toBeInTheDocument();
   });
 
-  it("reports a regex non-match so the rule clearly would not fire", () => {
+  it("reports a regex non-match so the rule clearly would not fire", async () => {
     renderPreview({
       regexPattern: "WONTMATCH",
       extractLogic: "return { date: '2026-01-01', start: null, end: null, endDate: null };",
       exampleInput: "15 June 2026",
     });
-    expect(screen.getByText(/does not match/i)).toBeInTheDocument();
+    expect(await screen.findByText(/does not match/i)).toBeInTheDocument();
   });
 
-  it("surfaces a thrown error instead of crashing", () => {
+  it("surfaces a thrown error instead of crashing", async () => {
     renderPreview({ extractLogic: "throw new Error('boom');", exampleInput: "anything" });
-    expect(screen.getByText(/error:\s*boom/i)).toBeInTheDocument();
+    expect(await screen.findByText(/error:\s*boom/i)).toBeInTheDocument();
   });
 
-  it("shows the real V8 parse error for an invalid (?i) inline-flag regex inside the logic", () => {
+  it("shows the real V8 parse error for an invalid (?i) inline-flag regex inside the logic", async () => {
     // Several real rules use JS-incompatible `(?i)` — the preview should surface
     // the failure, not hide it, so a reviewer knows the rule is broken.
     renderPreview({
       extractLogic: "const re = new RegExp('(?i)foo'); return { date: '2026-01-01' };",
       exampleInput: "foo",
     });
-    expect(screen.getByText(/error:/i)).toBeInTheDocument();
+    expect(await screen.findByText(/error:/i)).toBeInTheDocument();
   });
 });

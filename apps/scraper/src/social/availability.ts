@@ -491,6 +491,38 @@ export interface AvailabilityVerdict<E> {
   unknown: Array<{ title: string; reason: string }>;
 }
 
+const daysBeforeStart = (days: number, startTime: string | null | undefined) =>
+  startTime ? Date.parse(startTime) - days * 86_400_000 : NaN;
+
+/**
+ * Why registration is already closed when a post goes up on `publishDate`
+ * (from 00:00 SGT), or null — "Men Don't Get It!", 2026-11-06 batch.
+ */
+export function closedBeforePost(
+  v: Pick<Availability, "closesAt" | "closesDaysBefore">,
+  startTime: string | null | undefined,
+  publishDate: string,
+): string | null {
+  const postDay = Date.parse(`${publishDate}T00:00:00+08:00`);
+  if (v.closesAt && Date.parse(v.closesAt) < postDay)
+    return `registration closes ${v.closesAt}, before the post`;
+  if (v.closesDaysBefore !== undefined && daysBeforeStart(v.closesDaysBefore, startTime) < postDay)
+    return `registration closes ${v.closesDaysBefore} days before the event, before the post`;
+  return null;
+}
+
+/** When registration closes (epoch ms): the earlier of the two deadlines a page states, or null. */
+export function signupClosesAt(
+  v: Pick<Availability, "closesAt" | "closesDaysBefore">,
+  startTime: string | null | undefined,
+): number | null {
+  const at = [
+    v.closesAt ? Date.parse(v.closesAt) : NaN,
+    v.closesDaysBefore !== undefined ? daysBeforeStart(v.closesDaysBefore, startTime) : NaN,
+  ].filter(Number.isFinite);
+  return at.length ? Math.min(...at) : null;
+}
+
 export async function dropUnavailable<
   E extends {
     title: string;
@@ -551,36 +583,11 @@ export async function dropUnavailable<
     ) {
       verdict = { ...verdict, state: "children", reason: verdict.audiences.join(", ") };
     }
-    // Registration that closes before the publish day starts (SGT) is closed
-    // for every reader of the post — "Men Don't Get It!", 2026-11-06 batch.
-    if (
-      opts.publishDate &&
-      verdict.state === "open" &&
-      verdict.closesAt &&
-      Date.parse(verdict.closesAt) < Date.parse(`${opts.publishDate}T00:00:00+08:00`)
-    ) {
-      verdict = {
-        ...verdict,
-        state: "full",
-        reason: `registration closes ${verdict.closesAt}, before the post`,
-      };
-    }
-    // The same, for a deadline stated relative to the event's own start.
-    const start = e.start_time ? Date.parse(e.start_time) : NaN;
-    if (
-      opts.publishDate &&
-      verdict.state === "open" &&
-      verdict.closesDaysBefore !== undefined &&
-      Number.isFinite(start) &&
-      start - verdict.closesDaysBefore * 86_400_000 <
-        Date.parse(`${opts.publishDate}T00:00:00+08:00`)
-    ) {
-      verdict = {
-        ...verdict,
-        state: "full",
-        reason: `registration closes ${verdict.closesDaysBefore} days before the event, before the post`,
-      };
-    }
+    const closed =
+      opts.publishDate && verdict.state === "open"
+        ? closedBeforePost(verdict, e.start_time, opts.publishDate)
+        : null;
+    if (closed) verdict = { ...verdict, state: "full", reason: closed };
     if (
       verdict.state === "full" ||
       verdict.state === "gone" ||

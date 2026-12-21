@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   extractDaysFromText,
   parseRecurringSchedule,
@@ -498,9 +498,175 @@ describe("parseMultiSessionNotes", () => {
   });
 });
 
+// The daily scrape runs at 03:00 SGT, which is 19:00 UTC the day before, so
+// "today" for a session list has to be the SGT calendar day (#70).
+describe("parseMultiSessionNotes: the upcoming session is judged in SGT", () => {
+  const AT_0300_SGT_20_DEC = new Date("2026-12-19T19:00:00Z");
+  const AT_1200_SGT_20_DEC = new Date("2026-12-20T04:00:00Z");
+  const AT_0100_SGT_1_JAN = new Date("2026-12-31T17:00:00Z");
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("at 03:00 SGT skips a dated session that was yesterday in SGT", () => {
+    vi.useFakeTimers({ now: AT_0300_SGT_20_DEC });
+    const r = parseMultiSessionNotes("<p>19 Dec 2026, 7pm</p><p>21 Dec 2026, 7pm</p>");
+    expect(r?.date).toBe("2026-12-21");
+  });
+
+  it("at 03:00 SGT picks tonight's show of a nightly run, not last night's", () => {
+    vi.useFakeTimers({ now: AT_0300_SGT_20_DEC });
+    const r = parseMultiSessionNotes(
+      "<p>19 Dec 2026, 8pm</p><p>20 Dec 2026, 8pm</p><p>21 Dec 2026, 8pm</p>",
+    );
+    expect(r?.date).toBe("2026-12-20");
+  });
+
+  it("at 03:00 SGT skips yesterday's session in the grouped-dates form", () => {
+    vi.useFakeTimers({ now: AT_0300_SGT_20_DEC });
+    const r = parseMultiSessionNotes("<p>19 Dec & 21 Dec: 7pm</p>", "Sat, 19 Dec 2026");
+    expect(r?.date).toBe("2026-12-21");
+  });
+
+  it("at 01:00 SGT on 1 Jan gives a year-less grouped date the SGT year", () => {
+    vi.useFakeTimers({ now: AT_0100_SGT_1_JAN });
+    const r = parseMultiSessionNotes("<p>2 Jan & 3 Jan: 7pm</p>");
+    expect(r?.date).toBe("2027-01-02");
+  });
+
+  it("at 12:00 SGT the same list already gave the right answer", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes("<p>19 Dec 2026, 7pm</p><p>21 Dec 2026, 7pm</p>");
+    expect(r?.date).toBe("2026-12-21");
+  });
+});
+
+// SISTIC's `event_date_notes` lists grouped sessions without a year
+// ("30 Dec & 31 Dec: 8pm"), so the year comes from `event_date` or the
+// clock. A run that crosses New Year must put December and January in
+// different years (#122).
+describe("parseMultiSessionNotes: grouped dates across New Year", () => {
+  const AT_1200_SGT_20_DEC = new Date("2026-12-20T04:00:00Z");
+  const NOTES = "30 Dec & 31 Dec: 8pm<br>2 Jan & 3 Jan: 8pm";
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("event_date with the year only at the end ('30 Dec - 14 Feb 2027', a real SISTIC shape)", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes(NOTES, "30 Dec - 14 Feb 2027");
+    expect(r?.date).toBe("2026-12-30");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
+  it("event_date with both years ('Wed, 30 Dec 2026 - Sun, 14 Feb 2027')", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes(NOTES, "Wed, 30 Dec 2026 - Sun, 14 Feb 2027");
+    expect(r?.date).toBe("2026-12-30");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
+  it("event_date with both years: sessions only in the later year take that year", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes("6 Feb & 7 Feb: 8pm", "Wed, 30 Dec 2026 - Sun, 14 Feb 2027");
+    expect(r?.date).toBe("2027-02-06");
+    expect(r?.endDate).toBe("2027-02-07");
+  });
+
+  it("lines grouped by showtime, not by date, still get one year each", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes(
+      "30 Dec & 2 Jan: 8pm<br>31 Dec & 3 Jan: 2pm",
+      "30 Dec - 14 Feb 2027",
+    );
+    expect(r?.date).toBe("2026-12-30");
+    expect(r?.start).toBe("20:00");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
+  // A run longer than six months: every date of the later year is less than
+  // six months before the start, but it is still in the later year.
+  it("a nine-month run ('Fri, 15 May - Sat, 27 Feb 2027', 22 live SISTIC rows)", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-20T19:00:00Z") }); // 03:00 SGT 21 Dec
+    const r = parseMultiSessionNotes(
+      "15 May & 16 May: 8pm<br>26 Feb & 27 Feb: 8pm",
+      "Fri, 15 May - Sat, 27 Feb 2027",
+    );
+    expect(r?.date).toBe("2027-02-26");
+    expect(r?.endDate).toBe("2027-02-27");
+  });
+
+  // "2000hrs" is a time, not a year: only a 20xx word counts as a year.
+  it("a 24-hour time in event_date is not a year ('Season 2027: ... (2000hrs)')", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes(
+      "2 Jan & 3 Jan : 8pm (2000hrs)",
+      "Season 2027: 2 Jan & 3 Jan : 8pm (2000hrs)",
+    );
+    expect(r?.date?.slice(0, 4)).toBe("2027");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
+  it("a nine-month run ('Sun, 28 Sep - Sun, 21 Jun 2026', 19 live SISTIC rows)", () => {
+    vi.useFakeTimers({ now: new Date("2025-11-30T19:00:00Z") }); // 03:00 SGT 1 Dec
+    const r = parseMultiSessionNotes(
+      "28 Sep & 5 Oct: 3pm<br>14 Jun & 21 Jun: 3pm",
+      "Sun, 28 Sep - Sun, 21 Jun 2026",
+    );
+    expect(r?.date).toBe("2026-06-14");
+    expect(r?.endDate).toBe("2026-06-21");
+  });
+
+  it("a session the day before the run starts stays in the run's year", () => {
+    vi.useFakeTimers({ now: new Date("2026-04-01T04:00:00Z") });
+    const r = parseMultiSessionNotes("17 Apr & 18 Apr: 8pm", "Sat, 18 Apr - Sat, 16 May 2026");
+    expect(r?.date).toBe("2026-04-17");
+    expect(r?.endDate).toBe("2026-04-18");
+  });
+
+  it("a session after the run ends keeps the earliest year event_date names", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-20T19:00:00Z") });
+    const r = parseMultiSessionNotes("26 Feb & 6 Mar: 8pm", "Fri, 15 May - Sat, 27 Feb 2027");
+    expect(r?.date).toBe("2027-02-26");
+    expect(r?.endDate).toBe("2027-03-06");
+  });
+
+  it("event_date names only the first day: a January session is the next January", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes("30 Dec & 2 Jan: 8pm", "From Wed, 30 Dec 2026");
+    expect(r?.date).toBe("2026-12-30");
+    expect(r?.endDate).toBe("2027-01-02");
+  });
+
+  it("event_date names only the first day: a session late in that year stays in it", () => {
+    vi.useFakeTimers({ now: new Date("2026-03-01T04:00:00Z") });
+    const r = parseMultiSessionNotes("7 Mar & 5 Dec: 2pm", "From Sat, 7 Mar 2026");
+    expect(r?.date).toBe("2026-03-07");
+    expect(r?.endDate).toBe("2026-12-05");
+  });
+
+  it("no event_date: a January session seen in December is next January", () => {
+    vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
+    const r = parseMultiSessionNotes("2 Jan & 3 Jan: 8pm");
+    expect(r?.date).toBe("2027-01-02");
+    expect(r?.endDate).toBe("2027-01-03");
+  });
+
+  it("no event_date: a session earlier this year stays in this year", () => {
+    vi.useFakeTimers({ now: new Date("2026-06-15T04:00:00Z") });
+    const r = parseMultiSessionNotes("13 Mar & 15 Apr: 2pm");
+    expect(r?.date).toBe("2026-04-15");
+    expect(r?.endDate).toBe("2026-04-15");
+  });
+});
+
 describe("parseGroupedDates", () => {
+  const YEAR_2026 = () => 2026;
+
   it("parses '13 Mar & 15 Apr : 2pm' with year [2026] → returns 2 entries with correct dates and start 14:00", () => {
-    const result = parseGroupedDates("13 Mar & 15 Apr : 2pm", [2026]);
+    const result = parseGroupedDates("13 Mar & 15 Apr : 2pm", YEAR_2026);
     expect(result).toHaveLength(2);
     expect(result[0].dateStr).toBe("2026-03-13");
     expect(result[1].dateStr).toBe("2026-04-15");
@@ -509,7 +675,7 @@ describe("parseGroupedDates", () => {
   });
 
   it("parses multiple lines with different times", () => {
-    const result = parseGroupedDates("13 Mar : 10am\n15 Apr : 3pm", [2026]);
+    const result = parseGroupedDates("13 Mar : 10am\n15 Apr : 3pm", YEAR_2026);
     expect(result).toHaveLength(2);
     expect(result[0].dateStr).toBe("2026-03-13");
     expect(result[0].start).toBe("10:00");
@@ -518,28 +684,32 @@ describe("parseGroupedDates", () => {
   });
 
   it("returns empty array for text without colon-separated dates", () => {
-    const result = parseGroupedDates("No dates here at all", [2026]);
+    const result = parseGroupedDates("No dates here at all", YEAR_2026);
     expect(result).toEqual([]);
   });
 
   it("returns empty array for empty string", () => {
-    const result = parseGroupedDates("", [2026]);
+    const result = parseGroupedDates("", YEAR_2026);
     expect(result).toEqual([]);
   });
 
   it("handles HTML tags: '<p>13 Mar : 2pm</p>' → 1 entry", () => {
-    const result = parseGroupedDates("<p>13 Mar : 2pm</p>", [2026]);
+    const result = parseGroupedDates("<p>13 Mar : 2pm</p>", YEAR_2026);
     expect(result).toHaveLength(1);
     expect(result[0].dateStr).toBe("2026-03-13");
     expect(result[0].start).toBe("14:00");
   });
 
-  it("multiple years: uses first valid year from the array", () => {
-    const result = parseGroupedDates("15 Jun : 10am", [2025, 2026]);
-    // The function tries years in order and breaks on first valid date
-    expect(result).toHaveLength(1);
-    expect(result[0].dateStr).toBe("2025-06-15");
-    expect(result[0].start).toBe("10:00");
+  // Deliberately changed (#122): this used to take a list of years and give
+  // every date the first one, so "15 Jun" with [2025, 2026] was always
+  // 2025-06-15 and a December-to-January run landed in a single year. The
+  // caller now gives each date its own year; the rule is pinned through
+  // parseMultiSessionNotes in "grouped dates across New Year".
+  it("gives each date the year yearOf returns for its month and day", () => {
+    const result = parseGroupedDates("30 Dec & 2 Jan : 8pm", (month) =>
+      month === 0 ? 2027 : 2026,
+    );
+    expect(result.map((r) => r.dateStr)).toEqual(["2026-12-30", "2027-01-02"]);
   });
 });
 
@@ -549,6 +719,16 @@ describe("parseEventDateExplicit", () => {
   // detail API's `event_date` field carries the canonical performance dates
   // visible on the page. Without this parser the scraper stored the wrong
   // (preview-day) date and the audit flagged wrong_date.
+
+  // The year window follows the SGT clock (#135), so these 2026 strings need
+  // a 2026 clock.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-05-01T04:00:00Z") });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("returns null for null/empty input", () => {
     expect(parseEventDateExplicit(null)).toBeNull();
@@ -660,6 +840,61 @@ describe("parseEventDateExplicit", () => {
   });
 });
 
+// The year window stops a four-digit number after a month ("16 May 1930hrs")
+// from being read as a year. It was fixed at 2024..2030, so from 2031 on no
+// current-year date parsed (#135). It is now the SGT year -2..+4, which is
+// 2024..2030 in 2026.
+describe("parseEventDateExplicit: the year window follows the SGT clock", () => {
+  const AT_NOON_SGT_1_MAR_2026 = new Date("2026-03-01T04:00:00Z");
+  const AT_NOON_SGT_1_MAR_2031 = new Date("2031-03-01T04:00:00Z");
+  const run = (year: number) => `Fri, 15 May & Sat, 16 May ${year}`;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("in 2031 parses a 2031 run", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2031 });
+    expect(parseEventDateExplicit(run(2031))).toEqual({
+      firstDate: "2031-05-15",
+      lastDate: "2031-05-16",
+      time: null,
+    });
+  });
+
+  it("in 2031 parses a compact 2031 range", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2031 });
+    expect(parseEventDateExplicit("Tue & Wed, 23 - 24 Jun 2031")).toEqual({
+      firstDate: "2031-06-23",
+      lastDate: "2031-06-24",
+      time: null,
+    });
+  });
+
+  it("in 2026 the window is still 2024..2030", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2026 });
+    expect(parseEventDateExplicit(run(2023))).toBeNull();
+    expect(parseEventDateExplicit(run(2024))?.firstDate).toBe("2024-05-15");
+    expect(parseEventDateExplicit(run(2030))?.firstDate).toBe("2030-05-15");
+    expect(parseEventDateExplicit(run(2031))).toBeNull();
+    expect(parseEventDateExplicit("Tue & Wed, 23 - 24 Jun 2031")).toBeNull();
+  });
+
+  it("still rejects a 24-hour time read as a year", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2026 });
+    expect(parseEventDateExplicit("Fri, 15 May 1930hrs & Sat, 16 May 1930hrs")).toBeNull();
+  });
+
+  // Deliberately changed (#135): the window used to accept 2024..2030 at any
+  // clock, so in 2031 a 2028 run still parsed. It now moves with the clock,
+  // and a year more than two behind the SGT year is rejected.
+  it("in 2031 rejects a 2028 run", () => {
+    vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2031 });
+    expect(parseEventDateExplicit(run(2028))).toBeNull();
+    expect(parseEventDateExplicit(run(2029))?.firstDate).toBe("2029-05-15");
+  });
+});
+
 describe("parseMultiSessionNotes — full month name regression (Chinese Calligraphy)", () => {
   // Chinese Calligraphy Workshop's event_date_notes was "Sun, 5 July 2026
   // 2PM - 4PM" (full month "July", not "Jul"). The pre-fix regex required
@@ -678,5 +913,156 @@ describe("parseMultiSessionNotes — full month name regression (Chinese Calligr
     const r = parseMultiSessionNotes("<p>Sun, 5 Jul 2026, 2pm-4pm</p>");
     expect(r).not.toBeNull();
     expect(r!.date).toBe("2026-07-05");
+  });
+});
+
+// SISTIC writes a run of dated sessions as "Sat, 01 Aug 2026: 9.30AM, ...".
+// The weekday prefix made parseMultiSessionNotes read each line as a weekly
+// slot ("every Saturday 9.30am") and drop the date, so the next session was
+// the nearest matching weekday from today, often a day with no show (#133).
+describe("parseMultiSessionNotes: dated session lines ('Sat, 01 Aug 2026: 9.30AM')", () => {
+  // The Wheels on the Bus notes (lite_fctwheels26), as in occurrence-text-parser.test.ts.
+  const WHEELS =
+    "<p>Sat, 01 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 02 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Wed, 05 Aug 2026: 11.30AM<br>Thu, 06 Aug 2026: 9.30AM<br>Fri, 07 Aug 2026: 9.30AM<br>Sat, 08 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 09 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM</p>";
+  const WHEELS_EVENT_DATE = "Sat, 01 Aug - Sun, 09 Aug 2026";
+  const MON_27_JUL_1000_SGT = new Date("2026-07-27T02:00:00Z");
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("before the run, the next session is the first dated line, not Wednesday from today", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(parseMultiSessionNotes(WHEELS, WHEELS_EVENT_DATE)).toEqual({
+      date: "2026-08-01",
+      start: "09:30",
+      end: null,
+      endDate: "2026-08-09",
+    });
+  });
+
+  // `end` is written on `endDate`, so it is the last session's end: 16:00
+  // from the first line would put end_time on 5 Aug before that show starts.
+  it("the end time is the last session's, the day endDate names", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(
+      parseMultiSessionNotes("<p>Sat, 01 Aug 2026: 2PM - 4PM<br>Wed, 05 Aug 2026: 7PM - 9PM</p>"),
+    ).toEqual({ date: "2026-08-01", start: "14:00", end: "21:00", endDate: "2026-08-05" });
+    expect(parseMultiSessionNotes("Sat, 01 Aug 2026: 2PM - 4PM<br>Sun, 09 Aug 2026: 7PM")).toEqual({
+      date: "2026-08-01",
+      start: "14:00",
+      end: null,
+      endDate: "2026-08-09",
+    });
+  });
+
+  it("weekday lines without a date still read as a weekly schedule", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(
+      parseMultiSessionNotes("<p>Tue – Fri: 7.30pm</p><p>Sat : 2.30pm &amp; 7.30pm</p>"),
+    ).toEqual({ date: "2026-07-28", start: "19:30", end: null, endDate: null });
+  });
+
+  it("sessions in <li> items are separate lines", () => {
+    vi.useFakeTimers({ now: MON_27_JUL_1000_SGT });
+    expect(
+      parseMultiSessionNotes(
+        "<ul><li>Sat, 01 Aug 2026: 2PM - 4PM</li><li>Sun, 09 Aug 2026: 2PM - 4PM</li></ul>",
+      ),
+    ).toEqual({ date: "2026-08-01", start: "14:00", end: "16:00", endDate: "2026-08-09" });
+  });
+});
+
+// The dated-line reading applies only when every line with a time is a
+// "Sat, 01 Aug 2026: <time>" session. Anything else in the text keeps the
+// readings that ran before #133; each expectation below is what they return.
+describe("parseMultiSessionNotes: text that is not only dated session lines", () => {
+  const sgt = (wallClock: string) => new Date(`${wallClock}+08:00`);
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Eventbrite passes the whole description (eventbrite.ts).
+  it("a ticket-sales line beside the real session is not the show", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-21T10:00") });
+    expect(
+      parseMultiSessionNotes(
+        "<p>1 Dec 2026: 10AM - Ticket sales open</p><p>Event: Sat, 16 Jan 2027, 7PM - 10PM</p>",
+      ),
+    ).toEqual({ date: "2027-01-16", start: "19:00", end: "22:00", endDate: "2027-01-16" });
+  });
+
+  it("an early-bird deadline line beside the real session is not the show", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-21T10:00") });
+    expect(
+      parseMultiSessionNotes(
+        "<p>Early bird pricing until:</p><p>31 Dec 2026: 11.59PM</p><p>Join us on 16 Jan 2027 7PM - 10PM at the Hub</p>",
+      ),
+    ).toEqual({ date: "2027-01-16", start: "19:00", end: "22:00", endDate: "2027-01-16" });
+  });
+
+  it("a weekday-dated ticket-sales line is never taken as a session", () => {
+    vi.useFakeTimers({ now: sgt("2026-11-25T10:00") });
+    const r = parseMultiSessionNotes(
+      "Mon, 01 Dec 2026: 10AM - Ticket sales open<br>Sat, 16 Jan 2027: 7PM - 10PM",
+    );
+    expect(r?.date).not.toBe("2026-12-01");
+    expect(r?.start).not.toBe("10:00");
+  });
+
+  it("grouped dates beside one dated line keep the grouped reading across the year end", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-21T10:00") });
+    expect(
+      parseMultiSessionNotes(
+        "30 Dec & 31 Dec : 8PM<br>02 Jan 2027: 3PM",
+        "30 Dec 2026 - 02 Jan 2027",
+      ),
+    ).toEqual({ date: "2026-12-30", start: "20:00", end: null, endDate: "2027-01-02" });
+  });
+
+  it("a dated line beside one written without a colon keeps the existing reading", () => {
+    vi.useFakeTimers({ now: sgt("2027-01-09T10:00") });
+    expect(parseMultiSessionNotes("8 Jan 2027: 8PM<br>9 Jan 2027 2PM - 4PM")).toEqual({
+      date: "2027-01-09",
+      start: "14:00",
+      end: "16:00",
+      endDate: "2027-01-09",
+    });
+  });
+
+  it("a weekly slot beside a dated line keeps the weekly reading", () => {
+    vi.useFakeTimers({ now: sgt("2026-07-27T10:00") });
+    expect(
+      parseMultiSessionNotes("Tue – Sat: 8PM<br>Sat, 01 Aug 2026: 2PM (Relaxed performance)"),
+    ).toEqual({ date: "2026-07-28", start: "20:00", end: null, endDate: null });
+    vi.setSystemTime(sgt("2026-08-05T10:00"));
+    expect(parseMultiSessionNotes("Sat, 01 Aug 2026: 8PM<br>Every Sunday: 3PM")).toEqual({
+      date: "2026-08-08",
+      start: "20:00",
+      end: null,
+      endDate: null,
+    });
+  });
+
+  it("an impossible date (31 Sep) is never read as a session", () => {
+    vi.useFakeTimers({ now: sgt("2026-09-01T10:00") });
+    expect(parseMultiSessionNotes("31 Sep 2026: 8PM")).toBeNull();
+    expect(parseMultiSessionNotes("Wed, 31 Sep 2026: 8PM")?.date).not.toBe("2026-09-31");
+  });
+
+  it("two sessions run together in one line keep the existing reading", () => {
+    vi.useFakeTimers({ now: sgt("2026-07-27T10:00") });
+    expect(
+      parseMultiSessionNotes(
+        "<span>Sat, 01 Aug 2026: 2PM</span><span>Sun, 09 Aug 2026: 3PM</span>",
+      ),
+    ).toEqual({ date: "2026-08-01", start: "14:00", end: null, endDate: null });
+  });
+
+  // Without a weekday nothing reads the line as weekly, which is #133.
+  it("dated lines without a weekday keep the existing reading", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-21T10:00") });
+    expect(parseMultiSessionNotes("8 Jan 2027: 6:30PM<br>8 Jan 2027 : 8PM")).toBeNull();
   });
 });

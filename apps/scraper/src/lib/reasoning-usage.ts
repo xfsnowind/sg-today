@@ -8,13 +8,15 @@
  * one of them — so the rule below would be untested exactly where it is used,
  * and each of those suites would need a mock entry for a 3-line function.
  *
- * Both places that sum usage need it: per-attempt inside
+ * Every place that sums usage needs it: per-attempt inside
  * `fetchDeepSeekJsonWithUsage` (a truncated first generation plus its escalated
- * re-ask are both billed), and per-run inside `recordCallDetail`'s aggregation.
+ * re-ask are both billed), the date escalation's `addUsageTotals` in
+ * `deepseek.ts`, the category batch's anchor re-ask in `category-fix.ts`, and
+ * per-run inside `recordCallDetail`'s aggregation.
  * The first cut of the reasoning field implemented the per-attempt half and
  * forgot the aggregate, which is how `category-fix.ts` and CLAUDE.md came to
  * tell readers to "check `reasoning` in the digest" against a field the digest
- * never carried.
+ * never carried. The anchor re-ask dropped it the same way until #77.
  */
 
 /**
