@@ -6,12 +6,12 @@ This module turns the date text a scraper collects into `start_time`, `end_time`
 
 Nothing in this module runs on its own. The daily scrape (`lib/run-daily.ts`, dispatched by `workers/scraper-trigger`) calls source scrapers, and those call in here.
 
-- `extractDateTime(rawText, source, context?)` in `lib/date-handler.ts`. Called by `src/sources/nparks.ts:362`, `src/sources/gardens-by-the-bay.ts:144`, `src/sources/sports-hub.ts:474`, `src/sources/sistic.ts:1007`, and the manual script `src/scripts/audit-rules.ts:164`. No other source calls it.
-- `applyDateAutoFix(event, source)` in `lib/inline-autofix.ts`. Called by `sources/nparks.ts:378`, `sources/gardens-by-the-bay.ts:221`, `sources/sports-hub.ts:935`, and `sources/sistic.ts:1240`.
-- `applyOccurrenceAutoFix(event, source)`. Called from inside `upsertEvents` at `lib/upsert.ts:257`.
+- `extractDateTime(rawText, source, context?)` in `lib/date-handler.ts`. Called by `src/sources/nparks.ts:404`, `src/sources/gardens-by-the-bay.ts:180`, `src/sources/sports-hub.ts:494`, `src/sources/sistic.ts:1061`, and the manual script `src/scripts/audit-rules.ts:164`. No other source calls it.
+- `applyDateAutoFix(event, source)` in `lib/inline-autofix.ts`. Called by `sources/nparks.ts:420`, `sources/gardens-by-the-bay.ts:274`, `sources/sports-hub.ts:955`, and `sources/sistic.ts:1326`.
+- `applyOccurrenceAutoFix(event, source)`. Called from inside `upsertEvents` at `lib/upsert.ts:326`.
 - `shouldGenerateOccurrences` (seven sources), `parseOccurrenceText` and `generateOccurrences` (eight sources, see DATE-02), and `persistPendingOccurrences` (ten sources). `lib/upsert.ts` also calls `parseOccurrenceText` to derive `schedule_pattern`.
 - Per-source parsers called directly by a source, outside the chain: `parseMandaiDateLabels`, `parseSentosaDate`, `parseDate` (stb), `parseEsplanadeDate`, `extractEsplanadeNextData`, `parseHeritageFestDate`, `extractKallangDatesPanel`, `splitKallangSeries`, `extractWhenBlock`.
-- Digest counters read by `lib/orchestrator.ts`: `drainAutoFix`, `getActiveRuleCount`, `getOccurrenceFallbackHits`, `getRuleFailureStats`.
+- Digest counters read by `lib/orchestrator.ts`: `drainAutoFix`, `getActiveRuleCount`, `getOccurrenceFallbackHits`, `drainRuleFailures`, `drainRuleReadFailures`.
 - `parseStepMode` in `lib/parse-step-mode.ts` parses `--mode` for `src/index.ts`. It has nothing to do with dates and sits in this slice by file name only.
 
 ## How it works
@@ -19,7 +19,7 @@ Nothing in this module runs on its own. The daily scrape (`lib/run-daily.ts`, di
 1. A source builds a `ScraperEvent` with `raw_date_text`.
 2. The four chain sources call `extractDateTime`. It returns a `ScheduleResult` (SGT date plus `HH:MM`) or null.
    1. Layer 0, `parseISODateTime` (`lib/date-utils.ts`), owns any complete ISO string.
-   2. Layer 1, `loadRules` and `tryRules` (`lib/rule-engine.ts`), runs active rules for the source in priority order. `tryRules` checks each regex with `isRegexPatternSafe` and `safeRegexTest`, then runs `extract_logic` through `runExtractSandboxed`. A result needs a `date`.
+   2. Layer 1, `loadRules` and `tryRules` (`lib/rule-engine.ts`), runs active rules for the source in priority order. `loadRules` shares one read per source among concurrent callers. A failed read is recorded for the digest and rejects, so `extractDateTime` skips the rules for that text, and the next call reads again, up to `MAX_RULE_READS` (3) failed reads per source per run. `tryRules` checks each regex with `isRegexPatternSafe` and `safeRegexTest`, then runs `extract_logic` through `runExtractSandboxed`. A result needs a `date`.
    3. Layer 2, `parseMultiSessionNotes` (`lib/schedule-parser.ts`), runs only when the text has no explicit `D Mon YYYY` or `YYYY-MM-DD` date.
    4. Layer 3 loads the handler registered for the source in the `sourceHandlers` map and calls its `handle`.
    5. Layer 3.5 runs `parseMultiSessionNotes` for text that does have an explicit date.
@@ -29,8 +29,8 @@ Nothing in this module runs on its own. The daily scrape (`lib/run-daily.ts`, di
 6. `validateRuleBeforePersist` (`lib/rule-validator.ts`) runs the candidate on its own examples, then on the 25 newest verified `events` rows for the source. A matched sample that resolves to `00:00` or lands more than 30 minutes off rejects the rule.
 7. For recurring events a source calls `shouldGenerateOccurrences` (`lib/occurrence-classifier.ts`). A yes sets `is_recurring` and `recurrence_pattern`. `parseOccurrenceText` returns either concrete `occurrences` or `weekdays` plus a date range, and `generateOccurrences` expands the weekdays, capped at 366 days. The rows go on `event._pendingOccurrences`.
 8. `upsertEvents` calls `applyOccurrenceAutoFix` for a recurring event with no rows. It asks DeepSeek for one session and applies it at confidence 80 or higher.
-9. After the upsert, `persistPendingOccurrences` looks up each event id and calls `upsertOccurrences`. It isolates failures per event. A recurring event with no rows is demoted to `is_recurring: false` so the site still shows it.
-10. `autofix-buffer.ts`, `occurrence-fallback-stats.ts`, and the rule-failure counters in `rule-engine.ts` collect counts that the orchestrator puts in the digest.
+9. After the upsert, `persistPendingOccurrences` looks up each event id and calls `upsertOccurrences`. All ten sources pass it as `upsertEvents`' `afterWrite` callback, so it gets only the rows that were written. It isolates failures per event. A recurring event with no rows is demoted to `is_recurring: false` so the site still shows it.
+10. `autofix-buffer.ts`, `occurrence-fallback-stats.ts`, and the rule-failure and rule-read-failure records in `rule-engine.ts` collect what the orchestrator puts in the digest. A rule failure is one record per rule (`kind` date or price, source, `pattern_name`, first error, count), and it reaches Needs action through `health-history.ts`. A candidate rule that throws while `validateRuleBeforePersist` judges it is only logged.
 
 The handler registry in `date-handler.ts` has ten keys. Only `sistic`, `sportshub`, `gbtb`, and `nparks` are reached in production. `esplanade`, `mandai`, `sentosa`, `national-gallery`, and `stb` return null from a stub `handle`. `national-gallery` and `stb` also do not match any source id (the ids are `natgallery` and `visitsg`). `onepa` has a real `handle`, but no production code calls `extractDateTime` with `onepa`.
 
@@ -42,16 +42,16 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l date-handler.ts date-thinking-policy.ts date-utils.ts sgt-time.ts schedule-parser.ts occurrence-*.ts persist-occurrences.ts parse-step-mode.ts auto-fix.ts autofix-buffer.ts inline-autofix.ts inline-rule-learning.ts active-rules.ts rule-engine.ts rule-safety.ts rule-validator.ts jsonld-*.ts json-ld-authoritative-sources.ts kallang-detail.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 43 files and 8,171 lines.
+The slice has 43 files and 8,469 lines.
 
 ### Chain and shared parsers
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `lib/date-handler.ts` | Handler chain, source registry, `ScheduleResult` to ISO | `extractDateTime`, `scheduleToISO`, `registerHandler` | 153 |
+| `lib/date-handler.ts` | Handler chain, source registry, `ScheduleResult` to ISO | `extractDateTime`, `scheduleToISO`, `registerHandler` | 155 |
 | `lib/date-utils.ts` | ISO fast path, month table, time and range helpers | `parseISODateTime`, `MONTH_MAP`, `parseTimeToHHMM`, `parseTimeRange`, `parseDateRangeString`, `parseDayMonthYear` | 191 |
-| `lib/sgt-time.ts` | Luxon wrapper for every SGT conversion | `SGT`, `fromSGTWallClock`, `fromISO`, `toUtcIso`, `sgtDateParts` | 71 |
-| `lib/schedule-parser.ts` | Recurring, multi-session, and grouped-date prose to one next date | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseGroupedDates`, `extractDaysFromText` | 457 |
+| `lib/sgt-time.ts` | Luxon wrapper for every SGT conversion | `SGT`, `fromSGTWallClock`, `fromISO`, `toUtcIso`, `sgtDateParts`, `sgtInstant`, `sgtDate` | 90 |
+| `lib/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseGroupedDates`, `groupedSessionYear`, `extractDaysFromText` | 582 |
 | `lib/date-thinking-policy.ts` | Decides whether a DeepSeek date call keeps thinking mode | `dateTextNeedsThinking`, `needsThinkingForCall` | 181 |
 
 ### Occurrences
@@ -59,8 +59,8 @@ The slice has 43 files and 8,171 lines.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `lib/occurrence-classifier.ts` | Does this text describe a recurring event | `shouldGenerateOccurrences` | 58 |
-| `lib/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern` | `parseOccurrenceText` | 667 |
-| `lib/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO | `generateOccurrences`, `extractTimeFromISO` | 143 |
+| `lib/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText` | 674 |
+| `lib/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate` | 159 |
 | `lib/persist-occurrences.ts` | Per-event fault-isolated write, orphan demotion | `persistPendingOccurrences` | 114 |
 | `lib/occurrence-fallback-stats.ts` | Counter for the non-atomic occurrence write path | `recordOccurrenceFallback`, `getOccurrenceFallbackHits`, `resetOccurrenceFallbackHits` | 22 |
 
@@ -68,12 +68,12 @@ The slice has 43 files and 8,171 lines.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `lib/rule-engine.ts` | Load, run, and save `date_format_rules`, count rule throws | `loadRules`, `tryRules`, `saveRule`, `isCoveredByActiveRule`, `getRuleFailureStats` | 228 |
+| `lib/rule-engine.ts` | Load, run, and save `date_format_rules`. Record rule throws (date and price) and failed rule reads | `loadRules`, `tryRules`, `saveRule`, `isCoveredByActiveRule`, `recordRuleFailure`, `drainRuleFailures`, `drainRuleReadFailures`, `MAX_RULE_READS`, `hashSuffix` | 337 |
 | `lib/rule-safety.ts` | `node:vm` sandbox for rule bodies and regexes | `runExtractSandboxed`, `safeRegexTest`, `isRuleBodySafe` (re-export) | 149 |
 | `lib/rule-validator.ts` | Self-check and regression check before a rule is saved | `validateRuleBeforePersist` | 277 |
 | `lib/active-rules.ts` | Count active rules for the digest | `getActiveRuleCount` | 19 |
 | `lib/auto-fix.ts` | Two-phase DeepSeek date fix with cache and rule learning | `processAutoFix` | 348 |
-| `lib/inline-autofix.ts` | Mutate an event from the date, price, or occurrence backstop | `applyDateAutoFix`, `applyPriceAutoFix`, `applyOccurrenceAutoFix` | 424 |
+| `lib/inline-autofix.ts` | Mutate an event from the date, price, or occurrence backstop | `applyDateAutoFix`, `applyPriceAutoFix`, `applyOccurrenceAutoFix` | 426 |
 | `lib/inline-rule-learning.ts` | Phase-2 learning for inline call sites. No production caller | `learnRuleFromInlineCall` | 127 |
 | `lib/autofix-buffer.ts` | Per-process buffer of autofix outcomes for the digest | `recordDateAutoResolved`, `recordDateNeedsReview`, `drainAutoFix` | 103 |
 
@@ -97,7 +97,7 @@ The slice has 43 files and 8,171 lines.
 | `handlers/sportshub-match-split.ts` | Split a multi-match page into one event per match | `splitKallangSeries`, `extractKallangPriceColumns`, `extractKallangEventTimesByDate` | 361 |
 | `handlers/sportshub-price-table.ts` | Ticket price from the category table | `extractKallangPriceTable` | 87 |
 | `lib/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 294 |
-| `handlers/gbtb.ts` | Range, until, from, single, and "Every" weekday dates | `parseDateRangeDetailed`, `parseDateRange`, `handle` | 160 |
+| `handlers/gbtb.ts` | Range, until, from, single, and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle` | 178 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 92 |
 | `handlers/mandai.ts` | `dateLabels` to start, end, and occurrences | `parseMandaiDateLabels`, stub `handle` | 288 |
 | `handlers/mandai-filter.ts`, `handlers/mandai-source-url.ts` | Drop non-event cards, pick a working `source_url` | `isLikelyMandaiEvent`, `resolveMandaiSourceUrl` | 40, 82 |
@@ -111,13 +111,13 @@ The slice has 43 files and 8,171 lines.
 
 ## Data shapes
 
-- `ScheduleResult` (`lib/schedule-parser.ts:9`) is `{ date, start, endDate, end }`. `date` and `endDate` are SGT `YYYY-MM-DD`. `start` and `end` are SGT `HH:MM`. `RuleResult` in `lib/rule-engine.ts:7` has the same four fields.
+- `ScheduleResult` (`lib/schedule-parser.ts:11`) is `{ date, start, endDate, end }`. `date` and `endDate` are SGT `YYYY-MM-DD`. `start` and `end` are SGT `HH:MM`. `RuleResult` in `lib/rule-engine.ts:7` has the same four fields.
 - `scheduleToISO` emits `YYYY-MM-DDTHH:MM:SS+08:00`. `processAutoFix` emits the same form by string concatenation.
 - The older range parsers (`parseDateRangeString`, `handlers/nparks.ts`, `handlers/gbtb.ts`, `handlers/sistic.ts`, `handlers/stb.ts`) return UTC midnight ISO (`...T00:00:00.000Z`) for a date with no time. That instant is 08:00 SGT. `needsTimeEnrichment` in `handlers/sportshub.ts` treats it as a "no time" sentinel.
-- `OccurrenceInsert` (`packages/types/src/event.ts:221`) is `{ date, start_time, end_time }`. `start_time` is SGT `HH:MM`, not an instant.
+- `OccurrenceInsert` (`packages/types/src/event.ts:224`) is `{ date, start_time, end_time }`. `start_time` is SGT `HH:MM`, not an instant.
 - `OccurrenceTextResult` holds either `occurrences` or `weekdays` with `startTime`, `endTime`, `startDate`, `endDate`, and an optional `SchedulePattern`.
 - `ScraperEvent` fields written here: `start_time`, `end_time`, `raw_date_text`, `is_recurring`, `recurrence_pattern`, `_pendingOccurrences`, `review_status`.
-- `DateFormatRule` (`packages/types/src/event.ts:270`) mirrors a `date_format_rules` row. `extract_logic` is a JavaScript function body written by DeepSeek.
+- `DateFormatRule` (`packages/types/src/event.ts:280`) mirrors a `date_format_rules` row. `extract_logic` is a JavaScript function body written by DeepSeek.
 - `AutoFixResult` (`lib/auto-fix.ts:32`) carries `resolved`, `answered`, `confidence`, the ISO pair, and the rule-save outcome.
 
 Tables:
@@ -139,9 +139,9 @@ Tables:
 - A recurring event renders only through `event_occurrences`. That is why `persistPendingOccurrences` demotes an empty one: [web-architecture.md section 2](../web-architecture.md#2-query-layer--packagessupabase-client) and [scraper-workflow.md section 2.6](../scraper-workflow.md#26-occurrence-expansion--recurring-events).
 - `generateOccurrences` caps every branch at 366 days. Do not move the cap inside one branch.
 - `applyDateAutoFix` returns early when an event has more than one pending occurrence. Sports Hub `dates[]` rows depend on it.
-- `tryRules` counts a throwing rule as a failure and keeps going. Do not turn it back into a silent skip.
+- `tryRules` records a throwing rule as a failure and keeps going. Do not turn it back into a silent skip. A failed `date_format_rules` read is reported too, never cached as "no rules".
 - Changing any parser, regex, table, or handler here is MODIFY in the CLAUDE.md sense and needs the four-step audit.
-- Doc drift: data-pipeline.md section 2, item 6, says `applyDateAutoFix` runs inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there (`lib/upsert.ts:257`). The four sources listed under entry points call `applyDateAutoFix` themselves.
+- Doc drift: data-pipeline.md section 1, "Generic date / price / occurrence backstops", says all three backstops run inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there. The four sources listed under entry points call `applyDateAutoFix` themselves, as section 2 item 6 says, and visitsg and mandai call `applyPriceAutoFix`.
 
 ## Overlap and duplication
 

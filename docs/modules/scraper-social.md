@@ -2,7 +2,7 @@
 
 This module turns active rows in `events` into weekly social posts for RedNote (Xiaohongshu), Instagram reels and Facebook groups. It selects and ranks events per theme, checks that a reader can still get in, plans cross-post variety, and gates what the model designs. Since 2026-09-30 the model writes each slide as HTML and `social:render-html` renders and gates it ("direct design"). The older P×S SVG code library still backs the `-fixed` skills. Instagram is paused since 2026-11-28 but its code stays. Facebook group posts are a separate flow built on the `fb-*` files.
 
-The directory holds 85 tracked non-test files and 21,261 lines (`git ls-files apps/scraper/src/social | grep -v __tests__ | xargs wc -l`). By reachability from a `package.json` script, 30 files (7,277 lines) are live, 24 files (7,601 lines) serve only the `-fixed` path, and 31 files (6,383 lines) have no production caller. See the file map.
+The directory holds 85 tracked non-test files and 21,365 lines (`git ls-files apps/scraper/src/social | grep -v __tests__ | xargs wc -l`). By reachability from a `package.json` script, 30 files (7,379 lines) are live, 24 files (7,601 lines) serve only the `-fixed` path, and 31 files (6,385 lines) have no production caller. See the file map.
 
 ## Entry points
 
@@ -40,15 +40,15 @@ Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scrap
 3. The script narrows the pool. `liveMusicPool` (`live-music-io.ts`) drops non-music SISTIC genres. `availablePool` (`availability-io.ts`) fetches each source page and `dropUnavailable` (`availability.ts`) drops full, gone, online, adult-only or past-deadline events. `slotCutoff` and `dropStartedBeforeSlot` drop RedNote Saturday events that start before 10:00. `narrowCandidates` applies the hard drops, the activity dedup and the cluster cap.
 4. Each pick becomes `toSelectedEvent` plus `priceFact` and `localizeVenueZh` (`event-facts.ts`). `coverSignalsFor` and `rankCoverTemplates` rank covers. `planVariety` (`variety.ts`) picks a cover, a template pool and RedNote title, body and hook styles against the post history that `loadPostRecords` (`variety-io.ts`) reads off disk.
 5. The script writes `/tmp/{platform}-{theme}.json` and a placeholder `post.json`. `social:prep` downloads photos into `raw/` and writes `_persist.json`.
-6. The designer agent writes `slides/*.html`, `selection.json` and `_facts.json`. `social:render-html` measures the DOM in Playwright and `lintHtmlSlide` fails off-canvas, clipped, overflowing or tiny text, upscaled photos, a URL on RedNote, a missing `sgtoday.sg` on Instagram, or a missing `NN / TOTAL` where the slide needs one.
+6. The designer agent writes `slides/*.html`, `selection.json` and `_facts.json`. `social:render-html` measures the DOM in Playwright and `lintHtmlSlide` fails off-canvas, clipped, overflowing or tiny text, upscaled photos, a URL on RedNote (`hasUrl`, which also catches a bare host such as `lu.ma/x`), a missing `sgtoday.sg` on Instagram, or a missing `NN / TOTAL` where the slide needs one.
 7. Phase D runs `lintCaption`, `lintPostImages` and `checkVariety`, then an independent auditor. `generateReel` (`reel.ts`) builds the Instagram mp4 and `reel-audio.ts` mixes a licensed bed. `planRepost` (`repost.ts`) scaffolds the Instagram Saturday repeat.
 
 ### Facebook groups
 
 1. `FB_GROUPS` in `fb-groups.ts` holds each group's rules, slot and landing page. `postDate` picks the post day and honours the repost gap.
-2. `social:fb-pool` queries the `weekendWindow` or `weekWindow` (`fb-pool.ts`), probes availability, and writes `_pool.json` and `_pool.txt` rows (`toPoolRow`, `poolLine`). The model picks per group and the picks are fact-checked on the organiser pages.
+2. `social:fb-pool` queries the `weekendWindow` or `weekWindow` (`fb-pool.ts`), probes availability, drops a row whose registration closes before that pool's first post date (`closedBeforePost`, the rule Phase A applies; a row already running is judged on `closesAt` only), and writes `_pool.json` and `_pool.txt` rows (`toPoolRow`, `poolLine`). A row shows when sign-up closes (`signupClosesAt`) and a non-SGD price carries its currency (`currencyPrefix` from `query.ts`). The model picks per group and the picks are fact-checked on the organiser pages.
 3. Posts land in `output/social/fb-groups/{monday}/{n}-{slug}.md` with `cards.json` and `photos.json`. `validateCards` and `cardHtml` (`fb-cards.ts`), `validatePhotos` (`fb-photos.ts`), and `lintFbPost` and `lintFbWeek` (`fb-lint.ts`) gate them.
-4. `social:fb-publish --arm` writes `_schedule.json` from `publishAtAfterGap` and refuses a gap breach (`repostGapError`). The launchd run posts through Chrome when `stateOf` says `due`, reads the group page with `groupPageVerdict` (`fb-page-state.ts`), and records `_published.json`. `pastWeeks` (`fb-history.ts`) feeds the next week's gap.
+4. `social:fb-publish --arm` writes `_schedule.json` from `publishAtAfterGap` through `armSchedule` (`fb-history.ts`), which also clears a `skipped` result for a post it arms, and refuses a gap breach (`repostGapError`). `--disarm` empties an armed week's schedule to `[]` and leaves a never-armed week alone. The launchd run posts through Chrome when `stateOf` says `due`. `dueTarget` turns a post whose group was dropped or is unknown into a `skipped` result, and the run goes on to the next post. It reads the group page with `groupPageVerdict` (`fb-page-state.ts`) and records `_published.json`. `pastWeeks` (`fb-history.ts`) feeds the next week's gap: `armed: null` is a week posted by hand, and a missed or skipped post does not count as sent.
 
 ### P×S library (`-fixed` skills)
 
@@ -56,19 +56,19 @@ The agent writes `_slides.json`. `social:render-ps` turns it into `SlideData` (`
 
 ## File map
 
-Lines are `wc -l` at `72e81256`.
+Lines are `wc -l` at `0e9086d8`.
 
 ### Live: selection (RedNote and Instagram)
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput`, `PLATFORM_DIMENSIONS` | 300 |
-| `query.ts` | Supabase query, scoring, date windows, dedup history, display formatting | `queryEvents`, `scoreEvent`, `selectEvents`, `computeDateWindow`, `liveMusicPool`, `toSelectedEvent`, `formatEventPrice`, `extractVenueFromDescription`, `assertEventsAreFuture`, `dateRangeOf` | 1006 |
+| `query.ts` | Supabase query, scoring, date windows, dedup history, display formatting | `queryEvents`, `scoreEvent`, `selectEvents`, `computeDateWindow`, `liveMusicPool`, `toSelectedEvent`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `assertEventsAreFuture`, `dateRangeOf` | 1006 |
 | `phase-a.ts` | Publish dates, jobs, hard drops, cluster cap | `computePublishDates`, `resolveBatchAnchor`, `buildJobs`, `availabilityOpts`, `slotCutoff`, `dropStartedBeforeSlot`, `narrowCandidates`, `clusterOf`, `decodeTitleEntities` | 542 |
 | `family.ts` | Family-theme adult and family-office drop | `isAdultOnly`, `isFamilyOfficeEvent` | 29 |
 | `live-music.ts` | Non-music drop rules for the live-music theme | `dropNonMusicShows`, `sisticAlias`, `NON_MUSIC_SISTIC_GENRES` | 179 |
 | `live-music-io.ts` | SISTIC genre fetch for `live-music.ts` | `liveMusicPool` | 30 |
-| `availability.ts` | Per-source "can a reader get in" parsing and drop rules | `readAvailability`, `dropUnavailable`, `probeUrl`, `PROBED_SOURCES` | 598 |
+| `availability.ts` | Per-source "can a reader get in" parsing and drop rules, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES` | 605 |
 | `availability-io.ts` | Cached page fetch for `availability.ts` | `probeAvailability`, `availablePool` | 58 |
 | `event-facts.ts` | Renderer-safe price verdict, non-Singapore venue drop, Chinese venue names | `priceFact`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 341 |
 | `cover-signals.ts` | Cover selector inputs from Phase A picks | `coverSignalsFor`, `POSTER_SOURCES` | 85 |
@@ -82,8 +82,8 @@ Lines are `wc -l` at `72e81256`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `html-gates.ts` | Rules over DOM measurements from `social:render-html` | `lintHtmlSlide`, `imageScale` | 171 |
-| `caption-lint.ts` | `caption.md` length, tag and section limits per platform | `lintCaption`, `PLATFORM_LIMITS` | 233 |
+| `html-gates.ts` | Rules over DOM measurements from `social:render-html`, the shared link test | `lintHtmlSlide`, `imageScale`, `hasUrl` | 180 |
+| `caption-lint.ts` | `caption.md` length, tag and section limits per platform, no URL in a RedNote caption dated from `RN_NO_URL_FROM` | `lintCaption`, `PLATFORM_LIMITS`, `RN_NO_URL_FROM` | 249 |
 | `rednote-topics.ts` | Measured RedNote topics and the composer row picker | `RN_TOPICS`, `rednoteTagProblems`, `pickTopicRow` | 168 |
 | `image-lint.ts` | Slide count, flat bands, reel audio checks | `lintPostImages`, `maxFlatBand`, `geometryFor` | 304 |
 | `reel.ts` | Reel frames, ffmpeg crossfade, audio step | `generateReel`, `collectReelSlides`, `assembleReel`, `padSlideTo916` | 421 |
@@ -95,10 +95,10 @@ Lines are `wc -l` at `72e81256`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `postDate`, `postByError`, `groupLink`, `weekDir`, `areaOf` | 574 |
-| `fb-pool.ts` | Weekend and week windows, pool rows | `weekendWindow`, `weekWindow`, `overlaps`, `toPoolRow`, `poolLine` | 113 |
+| `fb-pool.ts` | Weekend and week windows, pool rows | `weekendWindow`, `weekWindow`, `overlaps`, `toPoolRow`, `poolLine` | 119 |
 | `fb-lint.ts` | Post parser and per-group and per-week rules | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `similarity`, `postedOn`, `postFiles` | 156 |
-| `fb-schedule.ts` | Publish clock, catch-up, repost gap | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf` | 276 |
-| `fb-history.ts` | Reads earlier week folders | `pastWeeks` | 36 |
+| `fb-schedule.ts` | Publish clock, catch-up, repost gap, skip for a dropped group | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf`, `dueTarget` | 305 |
+| `fb-history.ts` | Reads earlier week folders, arms and disarms a week | `pastWeeks`, `armSchedule`, `disarm` | 71 |
 | `fb-cards.ts` | List card HTML and validation | `cardHtml`, `validateCards`, `CARD` | 84 |
 | `fb-photos.ts` | Photo list validation | `validatePhotos`, `MAX_PHOTOS` | 60 |
 | `fb-page-state.ts` | Group page verdict before posting | `groupPageVerdict`, `GROUP_PAGE_SNAPSHOT_JS` | 50 |
@@ -140,7 +140,7 @@ Lines are `wc -l` at `72e81256`.
 | `text.ts` | Claude API caption writer | `generateText`, `buildPrompt` | 223 |
 | `templates/rednote.ts`, `templates/instagram.ts` | Canvas carousel per platform | `generateRednotePost`, `generateInstagramPost` | 132, 115 |
 | `translate.ts`, `translation-loader.ts` | Title localisation and `translations.json` loader | `resolveTitleZh`, `loadTranslationsFromFile` | 78, 40 |
-| `image.ts` | Canvas cover, slide and CTA images. `downloadImage` is live (`social:fb-photos`) | `createEventSlide`, `createCoverImage`, `downloadImage` | 629 |
+| `image.ts` | Canvas cover, slide and CTA images. `downloadImage` is live (`social:fb-photos`) and unescapes HTML entities in the URL | `createEventSlide`, `createCoverImage`, `downloadImage` | 631 |
 | `layouts/index.ts`, `cta.ts`, `fit-image.ts`, `text-fit.ts` | `LAYOUTS` registry and chassis helpers | `LAYOUTS`, `drawBrandCta`, `fitImage`, `fitTitle` | 81, 95, 282, 168 |
 | `layouts/{overlay,block,whitespace,collage,card,polaroid,editorial,frame,tape,duotone,quote,magazine,stamp,notebook,ribbon,clipping,bubble}.ts` | 17 deprecated canvas chassis, one `LayoutFn` each. Only `layouts/index.ts` imports them | default `LayoutFn` per file | 3786 total |
 | `reel-render.ts`, `reel-chassis.ts`, `reel-cover.ts` | SVG reel harness, 9:16 chassis and covers | `renderReelPost`, `renderChassis`, `renderCover` | 168, 210, 208 |
@@ -151,7 +151,7 @@ Lines are `wc -l` at `72e81256`.
 - `ThemeConfig` and `THEMES` (`types.ts`) drive windows and scoring. `SelectedEvent` is the display row built by `toSelectedEvent`.
 - `/tmp/{platform}-{theme}.json` holds `{events, dateRange, releaseDate, cover_template, variety}` for one post. `VarietyPlan` (`variety.ts`) is the `variety` field.
 - `output/social/{date}/{platform}/{theme}/` holds `post.json` (`PostOutput`, the render manifest), `caption.md` (the posted caption, the publish skills' source), `_persist.json`, `_facts.json`, `selection.json`, `slides/*.html`, `raw/`, `reel/`, `reel-{date}.mp4`, and on the `-fixed` path `_slides.json`.
-- `output/social/fb-groups/{monday}/` holds `{n}-{slug}.md`, `cards.json` (`FbCard[]`), `photos.json` (`FbPhoto[]`), `_pool.json` (`PoolRow[]`), `_schedule.json` (`Armed[]`) and `_published.json` (`Record<string, Result>`).
+- `output/social/fb-groups/{monday}/` holds `{n}-{slug}.md`, `cards.json` (`FbCard[]`), `photos.json` (`FbPhoto[]`), `_pool.json` (`PoolRow[]`), `_schedule.json` (`Armed[]`, absent for a week posted by hand, `[]` once disarmed) and `_published.json` (`Record<string, Result>`, status `published`, `pending-approval`, `failed`, `missed` or `skipped`).
 - `apps/scraper/assets/audio/` holds `manifest.json`, `usage.json` and `assignments.json` for `reel-audio.ts`.
 
 ## Invariants and traps
@@ -160,7 +160,7 @@ Lines are `wc -l` at `72e81256`.
 - Phase A jobs run serially in cadence order. The placeholder `post.json` must land before the next job's `queryEvents`, or the cross-post dedup and the cover rotation miss it.
 - `eventTarget` is what Phase A aims for and `eventFloor` is what fails a post. RedNote stops at 17 events because Xiaohongshu caps a note at 18 images (`types.test.ts`).
 - RedNote is pinned out of `REPOSTS`. `REPOSTS` must agree with `REPEAT_SLOTS` in `workers/ig-publisher/src/slots.ts` (`tests/ig-publisher/repost-slots.test.ts`).
-- RedNote slides and captions carry no URL. `lintHtmlSlide` enforces it on slides only.
+- RedNote slides and captions carry no URL. `lintHtmlSlide` enforces it on slides, and `lintCaption` on captions in publish-date folders from `RN_NO_URL_FROM` (2026-10-24), both through `hasUrl`.
 - `JUST_ON_SALE_DAYS` in `query.ts` mirrors `apps/web/lib/concert-badge.ts`. Change both.
 - `availability.ts` keeps a page it cannot read and prints it. Do not turn an unreadable page into a drop or a silence.
 - The selection filters in `phase-a.ts`, `family.ts`, `live-music.ts`, `availability.ts` and `event-facts.ts` are rule tables. Changing or removing one is MODIFY/REMOVE under the four-step audit in the root `CLAUDE.md`.
@@ -172,7 +172,7 @@ Lines are `wc -l` at `72e81256`.
 
 - Three dead clusters: the `generate.ts` canvas path (SOC-01), the 17 `LAYOUTS` chassis (SOC-02) and the SVG reel harness (SOC-03).
 - The selection pipeline is written out twice, in `social:phase-a` and `social:select` (SOC-04).
-- The Facebook pool re-implements the availability drop and the price string (SOC-05).
+- The Facebook pool runs its own availability drop beside `dropUnavailable`, though both share `closedBeforePost`, and its price string beside `formatEventPrice`, though both share `currencyPrefix` (SOC-05).
 - Event photos are downloaded by two different functions (SOC-06).
 - SGT calendar arithmetic is written six ways (SOC-07).
 - The live cover ranker sits inside the SVG cover renderer, and the cover names are listed twice (SOC-08).

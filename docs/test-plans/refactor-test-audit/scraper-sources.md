@@ -26,27 +26,25 @@ Goal: decide which tests stay, go, or are missing before the refactor. No code o
    - `sources/sentosa.test.ts:41-52` replaces `parseSentosaDate` with `new Date(raw + "+08:00")`.
    - `sources/mandai.test.ts:23-36` replaces `parseMandaiDateLabels`. `nlb.test.ts:10`, `stb.test.ts:10` and `sentosa.test.ts:38` replace `html-utils.stripHtmlTags`.
    - `sources/nparks.test.ts:7-10` and `sports-hub.test.ts:47-50` make `extractDateTime` always null. `sistic.test.ts:40-43` defaults it to null.
-2. **Mock in, same value asserted out.** Every "occurrence integration" block mocks `shouldGenerateOccurrences`, `parseOccurrenceText` and `generateOccurrences`, then asserts the mock's own output: `eventbrite.test.ts:1570`, `gbtb.test.ts:546`, `meetup.test.ts:311`, `sports-hub.test.ts:1331`. The same mocks are set for the whole file, so no scrape test in these 5 files runs the real occurrence path. `sistic.test.ts:2425` shows the right shape: real modules, asserted dates.
+2. **Mock in, same value asserted out.** Every "occurrence integration" block mocks `shouldGenerateOccurrences`, `parseOccurrenceText` and `generateOccurrences`, then asserts the mock's own output: `eventbrite.test.ts:1570`, `gbtb.test.ts:546`, `meetup.test.ts:311`, `sports-hub.test.ts:1331`. The same mocks are set for the whole file, so no scrape test in these 5 files runs the real occurrence path. `sistic.test.ts:2553` shows the right shape: real modules, asserted dates.
 3. **Vacuous or contradictory assertions.**
-   - `dedup.test.ts:33`, `:730` and `:772` assert `updateMock).toHaveBeenCalled()`. `dedup()` always calls `update({status:"active"})` first (`dedup.ts:94-97`), so these pass with marking removed. This is inferred from the code. The fix is to read the `.in` ids, as `runPair` at `:884` already does.
-   - `dedup.test.ts:289` is titled "does NOT cross-source dedupe" but asserts one row is marked.
+   - `dedup.test.ts:124`, `:689` and `:728` assert `updateMock).toHaveBeenCalled()`, not which id is hidden. The fix is to read the `.in` ids, as `runPair` at `:830` already does, or to move them onto the `eventsTable` fake (`:42`) and read `statuses()`.
+   - `dedup.test.ts:350` is titled "does NOT cross-source dedupe" but asserts one row is marked.
    - `sistic-fixture.test.ts:54` and `:83` assert on loaded JSON.
    - `mandai-fixture.test.ts:140` has a conditional expect that passes when the result is null.
-   - `sistic.test.ts:305` uses `toBeGreaterThanOrEqual(1)` and `if (ev2) {…}`.
+   - `sistic.test.ts:317` uses `toBeGreaterThanOrEqual(1)` and `if (ev2) {…}`.
    - `eventbrite.test.ts:384` asserts only `found`.
-4. **Tests that pin silent failure, against CLAUDE.md rules 1-2.** Each of these asserts `{found:0}` on HTTP 500 or a network error, and the source has no `recordFetchFailure`:
-   - `gbtb.test.ts:231` and `:243`, `nlb.test.ts:181` and `:193`, `nparks.test.ts:135` and `:148`, `stb.test.ts:157` and `:169`, `sentosa.test.ts:586` and `:602`.
-   - `mandai.test.ts:243` pins a 403 as an empty listing. That is the exact CloudFront shape rule 2 cites.
-   - `meetup.test.ts:692` pins a silently skipped 403.
-   - `dedup.test.ts:669` pins `return` on a read error after every duplicate has already been revived (`dedup.ts:129-132`). A failed read leaves all former duplicates live, logs one line and reports success to `run-daily`. This is a bug a user would hit: duplicates reappear on the site.
-   - These tests need a source fix first. Changing the test alone turns it red.
-5. **Fetch stubs that depend on call order.** `mockResolvedValueOnce` and `callCount` counts: sports-hub 64, sentosa 52, onepa 48, stb 38, meetup 18, nlb 17, mandai 15. `sports-hub.test.ts:110-121` documents how this broke on the AEM migration, but the file still has 33 `callCount === 1` / `callCount <=` checks.
+4. **Zero-on-failure tests that a fetch-failure block now repeats.** Each of these asserts `{found:0}` on HTTP 500, a 403 or a network error and nothing else. The source records the failure (#71, PR #111; mandai's 403/429), and a "listing fetch failures must reach the digest" block feeds the same input and also asserts `drainFetchFailures`, so they can go:
+   - `gbtb.test.ts:241` and `:253` (block at `:720`), `nlb.test.ts:201` and `:213` (`:433`), `nparks.test.ts:136` and `:149` (`:830`), `stb.test.ts:176` and `:188` (`:826`), `sentosa.test.ts:608` and `:624` (`:1054`).
+   - `mandai.test.ts:245` asserts a 403 as an empty listing; `:260` asserts the recorded failure for the same input.
+   - `meetup.test.ts:692` is still titled "silently skips events that 403". The pass records the 403 (#126), and `detail-page-fetch-failures.test.ts` asserts that; the title is wrong, the test is not.
+5. **Fetch stubs that depend on call order.** `mockResolvedValueOnce` and `callCount` counts: sports-hub 64, sentosa 55, onepa 48, stb 40, meetup 18, nlb 21, mandai 17. `sports-hub.test.ts:110-121` documents how this broke on the AEM migration, but the file still has 33 `callCount === 1` / `callCount <=` checks.
 6. **"Golden fixture" files that never run a scraper.** `sistic-fixture`, `natgallery-fixture`, `nparks-fixture`, `visitsg-fixture`, `sports-hub-fixture` and `mandai-fixture` call pure parsers only. Most of those parsers already have 10-40 cases in `tests/lib/handlers/*`. Most `*-2026-06-21` fixtures are hand-written snippets under 3 KB padded with `x`, not captures. `docs/scraper-fixture-coverage.md` also has a stale line: heritage-fest "date-range BAIL" is now parsed natively.
-7. **Tests of the wrong path.** `esplanade.test.ts` drives the legacy JSON-LD fallback (`esplanade.ts:239`), not the live `__NEXT_DATA__` path. `sports-hub.test.ts` drives the Drupal fallback (`sports-hub.ts:419-431`), not AEM. `mandai.test.ts` and `mandai.integration.test.ts` use the data-props template mandai dropped in 2026-07.
+7. **Tests of the wrong path.** `esplanade.test.ts` drives the legacy JSON-LD fallback (`esplanade.ts:244`), not the live `__NEXT_DATA__` path. `sports-hub.test.ts` drives the Drupal fallback (`sports-hub.ts:428-440`), not AEM. `mandai.test.ts` and `mandai.integration.test.ts` use the data-props template mandai dropped in 2026-07.
 
 ## Shared helpers worth extracting
 
-- **Supabase fake that records writes.** Sites: `dedup.test.ts` (25 copies of the select→neq→order→range / update→eq|in chain), `runner.test.ts:3-18` (read back by `mock.results[1]`), `sentosa.test.ts:7-29`, `gbtb.test.ts:5-31`, `migrate-residual-flags.test.ts:8-23`. The same `from→select→eq→eq→single` stub is copied in esplanade, eventbrite, luma, mandai, meetup, national-gallery, onepa and sports-hub.
+- **Supabase fake that records writes.** Sites: `dedup.test.ts` (20 copies of the select→neq→order→range / update→eq|in chain, beside its own `eventsTable` fake at `:42`), `runner.test.ts:3-18` (read back by `mock.results[1]`), `sentosa.test.ts:7-29`, `gbtb.test.ts:5-35`, `migrate-residual-flags.test.ts:8-23`. The same `from→select→eq→eq→single` stub is copied in esplanade, eventbrite, luma, mandai, meetup, national-gallery, onepa and sports-hub.
 - **Fetch stub routed by URL.** Seeds already exist: `luma.test.ts:139` (`defaultRoute`) and `sports-hub.test.ts:119` (`isListingUrl`). It would replace about 300 order-based stubs, plus 44 inline routers in eventbrite and 56 in sistic.
 - **`upsertedRows()` accessor.** `(upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0]` appears 181 times in `sources/`.
 - **One shared mock for the occurrence modules (classifier, text parser, generator).** It is copied in eventbrite, gbtb, luma, meetup and sports-hub; jscpd measures 46 lines between gbtb and meetup. Better to delete these mocks than to share them.
@@ -80,9 +78,8 @@ Goal: decide which tests stay, go, or are missing before the refactor. No code o
 Covered end to end: sportshub (`sports-hub-aem.test.ts`, `sports-hub-match-split.test.ts`) and gbtb (`gbtb-fixture.test.ts`, on hand-trimmed JSON). activesg is a stub.
 
 **Other gaps:**
-- **A failure-signal contract test across all sources.** For every entry in `ALL_SOURCES`, a 500 and a thrown error on the first fetch must either throw or `recordFetchFailure`. Today 0 of gbtb, nlb, sentosa, stb, nparks and mandai call `recordFetchFailure` (grep of `src/sources`). Type: contract.
-- **dedup read failure.** No test requires `dedup()` to fail loudly when the read errors after the revive. Type: unit on `dedup.ts`, then the `run-daily` result.
-- **`reportAbandonedRows`.** CLAUDE.md says it runs at the end of every source's scrape. Only `sports-hub.ts:1051` calls it, and no test pins which sources must. Type: contract over `ALL_SOURCES`.
+- **A failure-signal contract test across all sources.** For every entry in `ALL_SOURCES`, a 500 and a thrown error on the first fetch must either throw or `recordFetchFailure`. Each live source does one or the other today (gbtb, nlb, sentosa, stb, nparks and mandai call `recordFetchFailure`; eventbrite and meetup throw; grep of `src/sources`), but no one test walks `ALL_SOURCES`, so a new source is not held to it. Type: contract.
+- **`reportAbandonedRows`.** Seven sources call it, and `abandoned-rows-coverage.test.ts` pins six of them (gbtb, nparks, sistic, visitsg, natgallery, mandai) for complete and partial listings; sportshub is pinned in its own tests. Nothing ties the list to `ALL_SOURCES`. Type: contract over `ALL_SOURCES`.
 - **`src/index.ts`.** `--source`, `--cron` and step-mode dispatch have no test (`parse-step-mode` is tested in `tests/lib`). Type: unit on an extracted `main(argv)`.
 - **Scripts that write to prod.** `scripts/retire-non-sg-eventbrite.ts` and the `scripts/retire-abandoned-rows.ts` wiring have no test (the lib half is in `tests/lib/abandoned-rows-retire.test.ts`). Type: unit with a recording supabase fake.
 - **Real date and occurrence paths through each scraper.** No source test runs `extractDateTime` or the occurrence generator for eventbrite, gbtb, luma, meetup, nparks or sports-hub. The characterization tests above should run them, with only DeepSeek and supabase faked.
@@ -98,7 +95,7 @@ These break on an internal reshape with behaviour unchanged. Fix them first.
   - `lib/price-runner.js` and `lib/price-prose.js`: both `*-price-fallback` files.
   - `lib/onsale-extract.js`, `lib/abandoned-rows.js`, `lib/persist-occurrences.js`: the sportshub and sistic files.
   - `lib/deepseek-cache.js` and `lib/deepseek-stats.js`: eventbrite, sistic.
-- **Hand-built PostgREST chains.** `dedup.test.ts` and `dedup-pagination.test.ts` (select→neq→order→range), `runner.test.ts` (positional `from()` results), `sentosa.test.ts:795-894` (method-name list) and `migrate-residual-flags.test.ts`. Any query reshape in `dedup.ts` (this branch is `refactor/dedup-consolidation`) turns all 46 dedup tests red. Move them to the recording fake first.
+- **Hand-built PostgREST chains.** `dedup.test.ts` and `dedup-pagination.test.ts` (select→neq→order→range), `runner.test.ts` (positional `from()` results), `sentosa.test.ts:817-916` (method-name list) and `migrate-residual-flags.test.ts`. Any query reshape in `dedup.ts` (this branch is `refactor/dedup-consolidation`) turns the dedup tests on hand-built chains red: 20 in `dedup.test.ts` and the 5 in `dedup-pagination.test.ts`. The 14 tests on `dedup.test.ts`'s `eventsTable` fake (`:42`) read the statuses left behind; that fake is the one to move the rest onto.
 - **Order-based fetch stubs** (pattern 5): adding, reordering or parallelising a fetch breaks them with no change in behaviour.
 - **Private helpers exported only for tests**, which a helper merge would orphan:
   - sentosa `stripHtml`, onepa `stripOnepaHtml`, stb `decodeEntities`: three private HTML strippers.
@@ -107,7 +104,7 @@ These break on an internal reshape with behaviour unchanged. Fix them first.
   - sistic `normalizeOverflowTime`, `formatErrorReason`, `isScheduleText`.
   - mandai `slugify`, `extractImageUrl`; gbtb and esplanade `slugFromUrl`.
   - These test real behaviour, so move each test with its helper. `toISOTimestamp` uses raw `new Date` and `Intl`, which breaks the `lib/sgt-time.ts` rule. Its 13 tests are the safety net for moving it onto `sgt-time`.
-- **The two price-fallback tests** mock the same internals of two cloned functions (`mandai.ts:31`, `stb.ts:256`). Merging those functions into one in `lib/` breaks both files. Rewrite as one `it.each` that asserts only price fields and `applyPriceAutoFix`.
+- **The two price-fallback tests** mock the same internals of two cloned functions (`mandai.ts:33`, `stb.ts:284`). Merging those functions into one in `lib/` breaks both files. Rewrite as one `it.each` that asserts only price fields and `applyPriceAutoFix`.
 - **Naming-only blockers.** `audit.test.ts` (subject is `lib/partition.ts`) and `handlers/heritage-fest-date.test.ts` (a second copy of a `tests/lib/handlers` file) will mislead whoever moves those modules.
 
 ## Not opened

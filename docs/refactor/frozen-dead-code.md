@@ -37,7 +37,7 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 | DATE-03 | `safeParseEvent` has never had a production caller | about 180 source lines and about 200 test lines removed / 5 files (source, test, package.json, lockfile, sportshub.ts header) |  |
 | DATE-04 | `learnRuleFromInlineCall` has no caller and its gates have drifted | 127 source lines and 392 test lines removed / 6 files, plus `docs/data-pipeline.md` and both `docs/scraper-workflow*.md` mentions | `docs/data-pipeline.md` records that it was kept on purpose. |
 | PCD-07 | Dead code with no production caller | ~60 lines removed plus ~40 test lines / 6 files |  |
-| WEB-01 | Delete the orphaned `/admin/review/[id]` route | ~307 lines removed / 1 file |  |
+| WEB-01 | Delete the orphaned `/admin/review/[id]` route | ~302 lines removed / 1 file |  |
 | WEB-09 | `twitter-image.tsx` is a copy of `opengraph-image.tsx` | ~140 lines removed / 1 file | Confirm X renders a card from `og:image` alone. |
 
 ## Dead pieces inside live files
@@ -50,6 +50,7 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 | WEB-22 | Unused exports and one unused dependency | ~20 lines removed / 4 files plus the lockfile |  |
 | PWD-07 | Dead shared exports and a dead table | about 25 lines removed / 2 files, plus an optional migration | The `categories` table part deletes data. |
 | DATE-11 | `NO_TIME_SOURCES` in the occurrence classifier has no effect | 4 lines / 1 file |  |
+| DATE-14 | The gbtb tuple wrapper `parseDateRange` has no production caller | 5 lines removed, about 21 test calls changed / 3 files | The tests that call it test live parsing. They are re-pointed, not deleted. |
 | PIPE-18 | meetup strips a field `upsertEvents` already strips | ~6 lines removed / 1 file |  |
 | SWC-16 | ReportModal: the `open` prop is always true | ~35 lines removed / 4 files |  |
 | SWC-17 | SearchBar: a production-dead callback path and a URL rule buried in a hook | ~45 lines removed / 4 files |  |
@@ -68,7 +69,7 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 
 ## Paths
 
-Verified on commit `d0d54107` (2026-12-20). The code under `apps`, `packages`, `workers` and `supabase` matches that commit. How:
+Verified on commit `52680dfa` (2026-12-21). The code under `apps`, `packages`, `workers` and `supabase` matches that commit. How:
 
 - Whole scraper files: `node scripts/refactor/unreachable.mjs apps/scraper`, then a rerun that drops the frozen scripts and the three `-fixed` package scripts from its entry points.
 - Symbols, package entries and web paths: `rg` over `apps`, `packages`, `workers` and `scripts`, with tests left out.
@@ -133,7 +134,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek-category-cache.ts`
   - the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/upcoming-releases.ts`. The constant is live inside its file.
 - **WEB-01** (`docs/refactor/findings/web.md`)
-  - `apps/web/app/admin/review/[id]/page.tsx` (whole file)
+  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), like the live editor in `admin/review/page.tsx`.
 - **WEB-09** (`docs/refactor/findings/web.md`)
   - `apps/web/app/twitter-image.tsx` (whole file)
 
@@ -153,6 +154,8 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - the database table `categories` and its seed rows. No code reads it.
 - **DATE-11** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - in `apps/scraper/src/lib/occurrence-classifier.ts`: `NO_TIME_SOURCES`, the branch of `shouldGenerateOccurrences` that reads it, and the `isSGTMidnight` import that only that branch uses
+- **DATE-14** (`docs/refactor/findings/scraper-dates-and-rules.md`)
+  - `parseDateRange` in `apps/scraper/src/lib/handlers/gbtb.ts` (the tuple wrapper around `parseDateRangeDetailed`). The `parseDateRange` in `apps/scraper/src/sources/nparks.ts` is a different function and is live.
 - **PIPE-18** (`docs/refactor/findings/scraper-pipeline.md`)
   - the loop in `scrapeMeetup` (`apps/scraper/src/sources/meetup.ts`) that deletes `_meetupOnline`, with its comment
 - **SWC-16** (`docs/refactor/findings/structure-web-components.md`)

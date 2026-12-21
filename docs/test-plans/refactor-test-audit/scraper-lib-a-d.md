@@ -74,7 +74,7 @@ All but the per-site parallelism guards have a behavioural equivalent nearby: re
 
 **Pattern 6. Wall-clock timing.** `deepseek.test.ts:57` and `:70`, `deepseek-throttle.test.ts:83` and `:118`, `deepseek-timeout-policy.test.ts:166`. `deepseek.test.ts:61-65` records that one of these already failed on CI at 116 ms.
 
-**Pattern 7. A test that pins a rule violation.** `cleanup-eventbrite.test.ts:96` "silently skips network errors" pins `catch {}` at `src/lib/cleanup-eventbrite.ts:70`. CLAUDE.md scraper rule 2 forbids that ("Never swallow a fetch failure ... route through `recordFetchFailure`"). The owner decides which one changes.
+**Pattern 7. A test that pins a rule violation.** None left in this slice. `cleanup-eventbrite.test.ts:140` and `:159` assert that a network error and a 403/429/5xx on the 404 sweep reach `recordFetchFailure` (#115, PR #219).
 
 ## Shared helpers worth extracting
 
@@ -86,7 +86,7 @@ All but the per-site parallelism guards have a behavioural equivalent nearby: re
    - `deepseek-onsale-cache.test.ts:41`
    - `deepseek-cache-clock-reset.test.ts:76`, `:113`, `:141`
    - `abandoned-rows.test.ts:33`, `abandoned-rows-retire.test.ts:15`
-   - `cleanup-eventbrite.test.ts:14`
+   - `cleanup-eventbrite.test.ts:21`
    - `category-keyword-cache*.test.ts`, `active-rules.test.ts:17`
 
    A fake that returns only the selected columns would have caught the `hit_count` select bug that `deepseek-cache.test.ts:218-275` now pins by hand.
@@ -106,11 +106,11 @@ All but the per-site parallelism guards have a behavioural equivalent nearby: re
 
 Each gap was checked with `rg` over `apps/scraper/tests`.
 
-1. **`src/lib/cleanup-eventbrite.ts` `purgePastEventbriteEvents`.** This is the ToS purge, and it runs a hard `DELETE` on `events`. No unit test covers it; `orchestrator.test.ts:100` only mocks it.
-   - Untested: the filter (`source=eventbrite`, `end_time < now`), rows with a null `end_time`, and the error path that returns `{deleted:0}`.
+1. **`src/lib/cleanup-eventbrite.ts` `purgePastEventbriteEvents`.** This is the ToS purge, and it runs a hard `DELETE` on `events`. `cleanup-eventbrite.test.ts:314` asserts the deleted count and that a failed delete is reported, not read as zero (#116). Its chain stub ignores the query's filters.
+   - Untested: the filter (`source=eventbrite`, `end_time < now`) and rows with a null `end_time`.
    - Why it matters: a refactor that changes the filter deletes live rows, and nothing fails.
    - Add: a unit test against the Supabase fake that asserts the exact filters. (`pruneCancelledEventbriteEvents` also has no test for its `PRUNE_LIMIT` cap or batch concurrency.)
-2. **`src/lib/category-fix.ts:531` `runCategoryFix`.** No test calls it. It is reached from `src/audit.ts:259` (`pnpm audit`). It queries active events, filters with `isSuspiciousCategory`, chunks, and calls `processBatch`, and a query error silently returns `{0,0}`. Add a characterization test with the fake and a stubbed `fetchDeepSeekJsonWithUsage`.
+2. **`src/lib/category-fix.ts:533` `runCategoryFix`.** No test calls it. It is reached from `src/audit.ts:287` (`pnpm audit`). It queries active events, filters with `isSuspiciousCategory`, chunks, and calls `processBatch`, and a query error silently returns `{0,0}`. Add a characterization test with the fake and a stubbed `fetchDeepSeekJsonWithUsage`.
 3. **`categorizeEvent` full output.** About 180 tests use `toContain` / `not.toContain`, so a refactor that ADDS a stray category passes everything; categorize-tech exists because that happened once. Before reshaping `categorize.ts` (557 lines), add a golden-file test over a few hundred real titles that asserts exact arrays.
 4. **`date-handler.ts` layer precedence.** No test feeds text that two layers both parse and asserts which one wins:
    - DB rule vs shared parser (`date-handler.test.ts:101` uses text only the rule matches);

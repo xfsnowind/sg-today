@@ -55,8 +55,8 @@ Scrape trigger.
 Instagram publish.
 1. `POST /schedule` validates each post with `validatePost()` and `matchesSlot()` (`src/schedule.ts`) against `THEME_SLOTS` (`src/slots.ts`).
 2. The `IgScheduler` Durable Object stores posts and arms an alarm at `nextAlarmAt()`.
-3. `alarm()` picks `nextDue()`, runs `createReelContainer()`, `getContainerStatus()` and `publishContainer()` (`src/graph.ts`) with `captionForInstagram()`.
-4. The hourly cron calls `/sweep-stuck`. The Monday cron calls `/refresh-token`, which uses `pickToken()` and `needsRefresh()` (`src/token-store.ts`).
+3. `alarm()` first marks `failed`, with an alert, any post still in `publishing`: only one alarm runs at a time, so that post was left by a run that died mid-publish, and it is not retried because it may already be live. Otherwise it picks `nextDue()`, stamps `publishingSince`, and runs `createReelContainer()`, `getContainerStatus()` and `publishContainer()` (`src/graph.ts`) with `captionForInstagram()`.
+4. The hourly cron calls `/sweep-stuck`, which alerts on `stuckPosts()` and fires the alarm at once: a `pending` post more than 30 minutes past its slot, or a `publishing` post more than 30 minutes past `publishingSince`. The manual `/run-due` fires the alarm, without an email, for any overdue `pending` post or long-running `publishing` one. The Monday cron calls `/refresh-token`, which uses `pickToken()` and `needsRefresh()` (`src/token-store.ts`).
 
 ## File map
 
@@ -66,11 +66,11 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `Category`, `VenueInsert`, `CATEGORIES`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 355 |
+| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `Category`, `VenueInsert`, `CATEGORIES`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 365 |
 | `packages/types/src/time.ts` | SGT day helpers with fixed +8h math | `isValidIsoDay`, `sgtDayOf`, `isSGTMidnight`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 71 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 3 |
-| `packages/supabase-client/src/events.ts` | Public event query with date windows and pagination | `getEvents`, `fetchAllPages`, `sanitizeSearch` | 574 |
+| `packages/supabase-client/src/events.ts` | Public event query with date windows and pagination | `getEvents`, `fetchAllPages`, `sanitizeSearch` | 577 |
 | `packages/supabase-client/src/index.ts` | Barrel | re-exports | 1 |
 | `packages/rule-safety/src/index.ts` | Static gates for learned rule bodies and regexes | `isRuleBodySafe`, `isRegexPatternSafe`, `MAX_RULE_BODY_LENGTH`, `MAX_REGEX_PATTERN_LENGTH` | 137 |
 | `packages/analytics/src/tracker.ts` | Provider registry, PII scrubbing of params | `setProvider`, `trackEvent`, `trackPageView`, `setUserProperties`, `AnalyticsProvider` | 55 |
@@ -94,16 +94,16 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/index.ts` | Worker routes, auth, `IgScheduler` Durable Object, alarm loop, cron dispatch | `IgScheduler`, `Env`, default `{scheduled, fetch}` | 413 |
-| `src/schedule.ts` | Pure queue logic | `ScheduledPost`, `nextDue`, `nextAlarmAt`, `isStale`, `validatePost`, `matchesSlot`, `MAX_ATTEMPTS`, `STALE_AFTER_MS` | 139 |
+| `src/index.ts` | Worker routes, auth, `IgScheduler` Durable Object, alarm loop, cron dispatch | `IgScheduler`, `Env`, default `{scheduled, fetch}` | 446 |
+| `src/schedule.ts` | Pure queue logic | `ScheduledPost`, `nextDue`, `nextAlarmAt`, `isStale`, `validatePost`, `matchesSlot`, `MAX_ATTEMPTS`, `STALE_AFTER_MS` | 141 |
 | `src/slots.ts` | Weekly SGT slot table, epoch computation | `THEME_SLOTS`, `REPEAT_SLOTS`, `slotFor`, `slotsFor`, `publishAtFor` | 103 |
 | `src/graph.ts` | Instagram Graph container flow and token refresh | `createReelContainer`, `getContainerStatus`, `publishContainer`, `resolveIgUserId`, `refreshAccessToken`, `GraphError` | 193 |
 | `src/token-store.ts` | Which token to use, when to refresh | `pickToken`, `needsRefresh`, `daysUntilExpiry`, `StoredToken` | 71 |
-| `src/alert.ts` | Failure and stuck alerts, Resend send | `renderFailureAlert`, `renderStuckAlert`, `sendAlert`, `formatSgt` | 185 |
+| `src/alert.ts` | Failure and stuck alerts, the stuck test, Resend send | `renderFailureAlert`, `renderStuckAlert`, `stuckPosts`, `publishingTooLong`, `STUCK_GRACE_MS`, `sendAlert`, `formatSgt` | 221 |
 | `src/queue-view.ts` | Text rendering of `/status` | `renderQueue`, `formatSgt`, `StatusPayload`, `QueuePost` | 202 |
 | `src/caption.ts` | Strip markdown emphasis and links | `captionForInstagram` | 35 |
 | `scripts/ig-queue.ts` | CLI shell for `pnpm ig:queue` | none | 83 |
-| `README.md`, `wrangler.toml`, `package.json`, `tsconfig.json` | Operator notes, DO binding, crons, `PUBLISH_ENABLED`, `IG_USER_ID` | none | 131, 46, 19, 16 |
+| `README.md`, `wrangler.toml`, `package.json`, `tsconfig.json` | Operator notes, DO binding, crons, `PUBLISH_ENABLED`, `IG_USER_ID` | none | 140, 46, 19, 16 |
 
 ### workers/scraper-trigger
 
@@ -183,10 +183,11 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 ### TypeScript shapes
 
 - `Event` mirrors every `events` column except `price_asked_at`, plus query-layer fields `_occurrence_date`, `_occurrences`, `_parent_start_time`, `_parent_end_time`.
-- `EventInsert` is the upsert payload. `ScraperEvent` adds `_pendingOccurrences` and `_pendingOnSaleText`, stripped before upsert.
+- `EventInsert` is the upsert payload. `ScraperEvent` adds `_pendingOccurrences`, `_pendingOnSaleText` and `_categoryHint` (the source's own label, which `upsertEvents` prepends to the title when it categorizes), stripped before upsert.
+- `EventFilters.source` is one source or a list. A list becomes `.in()` on both of `getEvents()`'s queries.
 - `Event.status` is typed `"active" | "cancelled" | "postponed"`. The scraper also writes `duplicate` and `inactive` (PWD-13).
 - `ScraperRun` has no `extraction_report` and types `status` as `success | failed | partial`. The runner writes `running`, `success` and `failed` (PWD-02).
-- Worker shapes stay local: `WorkflowRun` (GitHub run), `ScheduledPost` (DO storage key `posts`), `StoredToken` (key `token`), `ResizeJob`.
+- Worker shapes stay local: `WorkflowRun` (GitHub run), `ScheduledPost` (DO storage key `posts`, with `publishingSince` on posts that reached `publishing`), `StoredToken` (key `token`), `ResizeJob`.
 
 ## Invariants and traps
 
@@ -208,7 +209,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 
 - Count-driven Supabase paging loop written in at least 8 places across the package, web and scraper (PWD-01).
 - `scraper_runs.extraction_report` shape declared four times, and `ScraperRun` declared twice with different fields (PWD-02).
-- Two admin routes call DeepSeek with a private prompt, no `max_tokens`, and a hand-built SGT timestamp also found in `auto-fix.ts` (PWD-03).
+- The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
 - SGT formatting and day math copied into three worker files, two web files, the package and the scraper (PWD-04).
 - Six hand-written Resend sends, two of them a jscpd clone between workers (PWD-05).
 - The category id list exists in four TypeScript places and one SQL CHECK. `CATEGORY_GRADIENTS` exists three times (PWD-06).
