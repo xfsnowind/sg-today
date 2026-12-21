@@ -65,7 +65,7 @@ Seven out of ten files (331 of 454) are KEEP or KEEP-TIDY. The suite is mostly s
 
 | Test file | Tests | Dead subject |
 | --- | --- | --- |
-| `tests/lib/handlers/onepa.test.ts` (39 of 70 tests), `onepa-sessions.test.ts`, `onepa-price.test.ts` | 78 | OnePA handlers with no caller since `8b4de9d9` (2026-05-20) |
+| `tests/lib/handlers/onepa.test.ts`, `onepa-sessions.test.ts`, `onepa-price.test.ts` | 109 | OnePA handlers with no caller since `8b4de9d9` (2026-05-20). `onepa.test.ts` is frozen whole: the `handle` and `parseAmPm` it tests also live in `handlers/onepa.ts`, which DATE-01 freezes whole, and `extractDateTime` is never called with the `onepa` key |
 | `tests/lib/handlers/natgallery.test.ts`, `esplanade.test.ts` | 19 | `parseDateString` exports that only tests call |
 | `tests/lib/inline-rule-learning.test.ts`, `inline-rule-learning-visibility.test.ts` | 19 | `learnRuleFromInlineCall`, no caller. The owner kept it on purpose, so this deletion needs the owner's yes |
 | `src/social/__tests__/layouts.test.ts`, `fit-image.test.ts`, `reel-chassis.test.ts`, `reel-cover.test.ts`, `text.test.ts`, `translate.test.ts` | 36 | The canvas, layout, and SVG reel generators that direct design replaced |
@@ -149,7 +149,7 @@ This is the main test work. The 56 REWRITE files test behavior that matters, in 
 | Pattern today | Where | Rewrite to |
 | --- | --- | --- |
 | A hand-built mock of the `from().select().eq()` chain | about 30 scraper `lib` test files, `tests/dedup.test.ts` (20 of 50 tests), the web admin page tests | Run against the T3 fake and assert on the rows it holds afterwards |
-| `vi.mock` of many modules by path | `tests/lib/orchestrator.test.ts` (26 modules) | Mock only the outer edges (network, database, clock) and let the real modules run |
+| `vi.mock` of many modules by path | `tests/lib/orchestrator.test.ts` (26 modules, KEEP in the TSV) | Not rewritten in T4: most of its tests assert the digest, and the call-order tests pin lifecycle invariants that change the email. SRUN-10's move script rewrites its mock paths with the import paths, and the TSV action only adds a `lib/zero-streaks.js` mock and digest assertions |
 | A spy on `deepseek-stats` record functions | 14 files | Read `getStats()` after the call |
 | A production file read as text and matched with a regex | 4 scraper `lib` test files, 6 web test files | A test that calls the code. `check-prerender` and `self-hosted-fonts` guard a real constraint and stay |
 | A mock that re-implements the subject (`parseDate`, `parseSentosaDate`, `extractDateTime` stubbed in source tests) | source tests | Let the real date path run on a recorded page (joins T5) |
@@ -169,7 +169,7 @@ These tests record what the code does today. They are the proof that a reshape c
 - [ ] `date-handler.ts`: one test per pair of layers that can both parse a text, asserting which wins, and one test that every key in the source-handler table loads.
 - [ ] `getEvents()`: category filter on both query paths, and the thrown error when Supabase fails.
 - [ ] A contract test over `ALL_SOURCES`: a 500 or a thrown error on the first fetch must throw or call `recordFetchFailure`. By the code, each live source does one of the two today (#71, PR #111), so the test should start green. It holds the rule for a reshaped or a new source.
-- [ ] Home filters: a test that drives each filter control and asserts the URL and the rendered list together (finding SWC-01). The empty-state recovery chips have one (`apps/web/tests/home-page.test.tsx:3071`, #98): it asserts the URL and the filters of the read that follows.
+- [ ] Home filters: a test that drives each filter control and asserts the URL and the rendered list together (finding SWC-01). The empty-state recovery chips have one (`apps/web/tests/home-page.test.tsx:3072`, #98): it asserts the URL and the filters of the read that follows.
 - [ ] Every structure finding (`docs/refactor/findings/structure-*.md`) has a `pinned by` line that names the tests that hold the behavior today and the test to add first. Add that test in the commit before the reshape.
 - [ ] Done when every module that a refactor phase touches has a test that fails on a changed output.
 

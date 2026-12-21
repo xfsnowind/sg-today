@@ -108,7 +108,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Select events for a social post | `social-phase-a.ts` and `social-select.ts` | SOC-04, OPS-04 |
 | Render a learned-rule admin list | Three pages | WEB-03 |
 
-**Defects.** Both passes turned up bugs that are not refactoring work. Each one was verified by reproducing it with a failing test where the code can run offline, filed as its own GitHub issue, and fixed on its own branch. Issue #69 lists them. Three stay open: #124 (the unavailable path is fixed, and whether an AI answer may overwrite a `confirmed` row waits for the owner), #182 (`isEventOver` for an event that ends at midnight, waits for the owner), and #183 (sportshub's UTC-midnight placeholder, PR #233 not merged). The module docs describe the code with every other fix in place.
+**Defects.** Both passes turned up bugs that are not refactoring work. Each one was verified by reproducing it with a failing test where the code can run offline, filed as its own GitHub issue, and fixed on its own branch. Issue #69 lists them. Twelve are open. Three wait for the owner: #124 (the unavailable path is fixed, and whether an AI answer may overwrite a `confirmed` row is undecided), #182 (`isEventOver` for an event that ends at midnight) and #183 (sportshub's UTC-midnight placeholder, PR #233 not merged). Nine were found when the code was read again after the fixes, #236 to #244, and are not fixed yet. Issue #69 lists what each one blocks. The module docs describe the code with every merged fix in place.
 
 **Docs that the code contradicts.** These statements in `CLAUDE.md` and `docs/` do not match the code:
 

@@ -107,7 +107,7 @@ Out of slice but relevant: run-daily and scraper-schedule tests live at tests/ru
 ## Refactor safety
 These tests break on a pure internal reshape (moved files, renamed exports, merged helpers) while observable behavior stays the same. Rewrite them first, or move them in the same commit as the code.
 
-- **orchestrator.test.ts:93-167.** It has 26 `vi.mock` calls on module paths and named exports, one per source (`scrapeEventbrite` and so on) plus scrape-session-dedup, category-fix-buffer, runner, cleanup-eventbrite, email, deepseek-stats, active-rules, health-history and supabase.
+- **orchestrator.test.ts:93-167.** The audit keeps this file (verdict KEEP in the TSV): most of its tests assert the digest payload. What breaks on a reshape is its mock list, so it is moved in the same commit as the code, not rewritten. It has 26 `vi.mock` calls on module paths and named exports, one per source (`scrapeEventbrite` and so on) plus scrape-session-dedup, category-fix-buffer, runner, cleanup-eventbrite, email, deepseek-stats, active-rules, health-history and supabase.
   - Moving or renaming any source file or export breaks the suite.
   - The call-order tests (:193, :205, :353, :367) record calls on `clearScrapeSessionDedup`, `flushAll`, `purgePastEventbriteEvents` and `resetStats`. Folding any of these into another module breaks them even if the digest is unchanged.
   - Keep the invariants, but assert them through the digest where possible. For example, flushed fixes should appear in `digest.category.fixed`.
