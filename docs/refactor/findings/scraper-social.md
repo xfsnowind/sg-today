@@ -116,7 +116,7 @@ Sequencing follows the issue's phases. SOC-01, SOC-02, SOC-03 and SOC-12 are dea
 - target shape: Rename query.ts's to `liveMusicWindowPool` (it has no caller outside query.ts and tests).
 - size: 0 lines / 3 files
 - risk: low. `tests/social/live-music-onsale-pool.test.ts` imports it by name.
-- verdict: maybe. #167's SSOC-04 is the reference: its step 3 does this rename. This finding adds nothing to it and gets no PR of its own.
+- verdict: not done on its own. SSOC-04 is the reference: its step 3 does this rename. This finding adds nothing to it and is finished with SSOC-04.
 
 ### SOC-14 Type copies: `ValueBias` and the platform union
 - kind: exact-clone
