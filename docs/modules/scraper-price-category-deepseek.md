@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in `apps/scraper/src/lib/` and `apps/scraper/src/lib/handlers/`.
 
-Total size: 35 tracked files, 6,945 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 35 tracked files, 7,052 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -35,7 +35,7 @@ Five call types sit on top of it.
 | --- | --- | --- | --- | --- |
 | Date extraction, occurrence backstop | `callDeepSeekWithFailure` | `deepseek.ts` | `DATE_MAX_TOKENS`, one re-ask at `DATE_MAX_TOKENS_ESCALATED` | per text shape, `needsThinkingForCall` in `date-thinking-policy.ts` |
 | Rule learning | same function, `learnRule: true` | `deepseek.ts` | `LEARN_MAX_TOKENS` | on |
-| Price | `callDeepSeekPrice` | `deepseek.ts` | none sent (see PCD-01) | provider default |
+| Price | `callDeepSeekPrice` | `deepseek.ts` | `PRICE_MAX_TOKENS` (4,000), no re-ask | provider default (on) |
 | Category batch | `callDeepSeekCategory` | `category-fix.ts` | `categoryMaxTokens` | `disabled` |
 | Ticket release | inside `extractOnSale` | `onsale-extract.ts` | `ONSALE_MAX_TOKENS` | provider default |
 
@@ -66,10 +66,10 @@ Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds
 
 The visitsg and mandai prose path:
 
-1. `tryPricePatterns` in `price-runner.ts` runs learned `price_patterns` rows in the `rule-safety.ts` sandbox.
+1. `tryPricePatterns` in `price-runner.ts` runs learned `price_patterns` rows in the `rule-safety.ts` sandbox. A rule that throws is recorded with `recordRuleFailure("price", ...)` from `rule-engine.ts` and reaches the digest's Needs action.
 2. On a miss, `extractPriceProse` in `price-prose.ts` cuts a 200-character snippet around the first price token.
 3. `hydratePriceAskState` in `price-ask-state.ts` copies `price_asked_at` and `raw_price_text` from the database onto the fresh events.
-4. `applyPriceAutoFix` in `inline-autofix.ts` (date slice) skips a snippet asked within `PRICE_ASK_TTL_DAYS`. Otherwise it calls `processPriceAutoFix` in `price-auto-fix.ts`, which calls `callDeepSeekPrice`, applies a price at confidence 70, and saves a learned rule with `savePricePattern`.
+4. `applyPriceAutoFix` in `inline-autofix.ts` (date slice) skips a snippet asked within `PRICE_ASK_TTL_DAYS`. Otherwise it calls `processPriceAutoFix` in `price-auto-fix.ts`, which calls `callDeepSeekPrice`, applies a price at confidence 70, and saves a learned rule with `savePricePattern`. An answer that overran `PRICE_MAX_TOKENS` comes back `truncated` and still stamps `price_asked_at`, so the same snippet is not re-asked every run. `savePricePattern` reads the source's stored patterns first: a stored row with the same regex gets the new body and keeps its `is_active`, a taken `pattern_name` gets a hash suffix, and a unique violation after the read re-reads once.
 5. `runPriceFix` is the audit-time sweep over the same events.
 
 SISTIC is different. `sources/sistic.ts` takes the listing API's `min_price` and lets four passes in `handlers/sistic-price.ts` raise the floor (`publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier`).
@@ -90,10 +90,10 @@ Line counts from `wc -l` on 2026-12-20.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 952 |
+| `deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts and their ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 977 |
 | `deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 120 |
-| `deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 482 |
-| `reasoning-usage.ts` | Sum two optional reasoning-token counts | `sumReasoning` | 36 |
+| `deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 483 |
+| `reasoning-usage.ts` | Sum two optional reasoning-token counts | `sumReasoning` | 38 |
 
 ### Answer caches
 
@@ -108,7 +108,7 @@ Line counts from `wc -l` on 2026-12-20.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 557 |
-| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 721 |
+| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 723 |
 | `category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
 | `category-keyword-cache.ts` | Paged load of `category_keywords`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 102 |
 | `category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
@@ -119,8 +119,8 @@ Line counts from `wc -l` on 2026-12-20.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `price-runner.ts` | Load and run learned `price_patterns`, save a new one | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 133 |
-| `price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 226 |
+| `price-runner.ts` | Load and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 201 |
+| `price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 231 |
 | `price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
 | `price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `handlers/_price-base.ts` | Shared fee and free vocabulary, JSON-LD offer reader | `FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `extractJsonLdOffers` | 193 |
@@ -139,7 +139,7 @@ Line counts from `wc -l` on 2026-12-20.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText` | 352 |
-| `onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale`, `onSaleInstantFromParts` | 391 |
+| `onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale`, `onSaleInstantFromParts` | 395 |
 | `on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 113 |
 | `on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
 | `on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
@@ -166,12 +166,13 @@ Tables read and written:
 | `events.raw_price_text`, `price_asked_at` | `applyPriceAutoFix` (date slice) | `hydratePriceAskState`, `runPriceFix` |
 | `events.on_sale_at`, `on_sale_tiers`, `is_sold_out_known` | sistic, eventbrite, sports-hub sources | `loadKnownOnSaleIds`, `fetchUpcomingReleases`, web |
 | `category_keywords` | `processBatch`, seed script, admin UI | `loadCategoryKeywords` |
-| `price_patterns` | `savePricePattern`, admin UI | `loadPricePatterns` |
+| `price_patterns` | `savePricePattern` (insert, or update of the row with the same regex), admin UI | `loadPricePatterns`, `savePricePattern` |
 | `deepseek_date_cache`, `deepseek_category_cache`, `deepseek_onsale_cache` | the `put*` functions | the `get*` functions |
 
 ## Invariants and traps
 
-- Every DeepSeek request sets `max_tokens`, and `usage.reasoning` is read before a ceiling is moved. See `CLAUDE.md` and [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants). The price call breaks the first rule today (PCD-01).
+- Every DeepSeek request sets `max_tokens`, and `usage.reasoning` is read before a ceiling is moved. See `CLAUDE.md` and [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
+- Raising `PRICE_MAX_TOKENS` requires clearing the `price_asked_at` stamps of truncated answers, or the raise waits out `PRICE_ASK_TTL_DAYS` (30). See [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
 - Moving `DATE_MAX_TOKENS` requires deleting the stale truncation rows. The SQL is in the `TRUNCATED_CONFIDENCE` comment and in [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
 - Each cache upsert writes `created_at` explicitly, and confirming answers are cached. All three caches do both today. The category confirmation write is `cacheAnswer` in `processBatch`. The date write gate is `answerToCache`.
 - An empty on-sale signature is never a cache key. `getCachedOnSale` and `putCachedOnSale` both refuse it.
@@ -185,9 +186,9 @@ Tables read and written:
 
 ## Overlap and duplication
 
-- The price call sends no `max_tokens` and no thinking choice. (PCD-01)
-- Five call types each rebuild the request body, the env gates and the call logging. The on-sale call skips `SKIP_DEEPSEEK`. (PCD-02, PCD-03)
-- Usage is summed in four places. The category re-ask copy drops `reasoning`. (PCD-04)
+- The price call sends no thinking choice, so it runs with thinking on. (PCD-01)
+- Five call types each rebuild the request body, the env gates and the call logging. (PCD-02, PCD-03)
+- Usage is summed in four places. (PCD-04)
 - The three caches repeat one get/put skeleton, with a dead TTL re-check and stale comments. (PCD-05)
 - Four copies of the count-driven Supabase pager, two of them in this slice. (PCD-06)
 - Dead code: `onepa-price.ts`, `fetchDeepSeekJson`, `invalidateCachedDeepSeekCategory`. (PCD-07)

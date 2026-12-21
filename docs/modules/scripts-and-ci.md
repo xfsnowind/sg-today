@@ -2,7 +2,7 @@
 
 This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, three dependency-free Node scripts under `scripts/`, and 56 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
-Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56, of which 53 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (18,896 lines).
+Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56, of which 53 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (18,944 lines).
 
 ## Entry points
 
@@ -69,17 +69,17 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `social-select.ts` | Same selection for one post | live, `social:select`, `sg-today-rednote` | none | 149 | 2026-12-12 |
 | `social-prep.ts` | Download Phase A images, write `_persist.json` | live, `social:prep`, `sg-today-weekly-batch`, `sg-today-rednote` | none | 119 | 2026-10-19 |
 | `social-render-html.ts` | Screenshot `slides/*.html`, run `lintHtmlSlide`, write `_render.json` | live, `social:render-html`, `sg-today-slide-designer` agent | none | 175 | 2026-10-25 |
-| `social-caption-lint.ts` | Gate `caption.md` files with `lintCaption` | live, `social:caption-lint`, `sg-today-slide-auditor` agent | none | 36 | 2026-08-26 |
+| `social-caption-lint.ts` | Gate `caption.md` files with `lintCaption`, passing each file's publish-date folder | live, `social:caption-lint`, `sg-today-slide-auditor` agent | none | 37 | 2026-12-21 |
 | `social-image-lint.ts` | Gate slide geometry | live, `social:image-lint`, `sg-today-slide-auditor` agent | none | 185 | 2026-10-04 |
 | `social-variety-lint.ts` | Gate cross-post variety with `checkVariety` | live, `social:variety-lint`, `sg-today-weekly-batch` | none | 54 | 2026-10-19 |
 | `social-repost.ts` | Scaffold a repeat post from its source post | live, `social:repost`, `sg-today-weekly-batch` (Instagram only, paused) | none | 150 | 2026-11-14 |
 | `social-reel.ts` | Compose `reel-{date}.mp4` with `generateReel` | live, `social:reel`, `sg-today-instagram` (paused) | none | 87 | 2026-10-01 |
 | `social-run-stats.ts` | Measure a batch run's token cost from sub-agent transcripts | on demand, `social:run-stats` | none | 208 | 2026-09-21 |
-| `social-fb-pool.ts` | Weekend and week candidate pools for Facebook groups | live, `social:fb-pool`, `sg-today-fb-groups` | none | 137 | 2026-12-15 |
+| `social-fb-pool.ts` | Weekend and week candidate pools for Facebook groups, dropping rows whose sign-up closes before the pool's first post date | live, `social:fb-pool`, `sg-today-fb-groups` | none | 164 | 2026-12-20 |
 | `social-fb-cards.ts` | Render and gate `cards.json` | live, `social:fb-cards`, `sg-today-fb-groups` | none | 55 | 2026-11-03 |
 | `social-fb-photos.ts` | Download post photos from `photos.json` | live, `social:fb-photos`, `sg-today-fb-groups` | none | 72 | 2026-11-03 |
 | `social-fb-lint.ts` | Gate one week of group posts | live, `social:fb-lint`, `sg-today-fb-groups` | none | 62 | 2026-11-03 |
-| `social-fb-publish.ts` | `--arm`, `--due`, `--status`, `--disarm` over CDP at `localhost:3456` | live, `social:fb-publish`, launchd job | none | 610 | 2026-12-15 |
+| `social-fb-publish.ts` | `--arm`, `--due`, `--status`, `--disarm` over CDP at `localhost:3456`. `--due` records a post for a dropped or unknown group as `skipped` and goes on | live, `social:fb-publish`, launchd job | none | 625 | 2026-12-20 |
 | `social-r2-push.ts` | Upload assets to R2 | live, `social:r2-push`, `sg-today-social-sync` | `pushToR2`, `PushOpts`, `PushResult` | 150 | 2026-11-28 |
 | `social-r2-pull.ts` | Download assets from R2 | live, `social:r2-pull`, `sg-today-social-sync` | `pullFromR2`, `PullOpts`, `PullResult` | 187 | 2026-11-28 |
 | `social-r2-shared.ts` | Bucket, key mapping, walk, client | live, imported by push and pull | `R2_BUCKET`, `SOCIAL_ROOT`, `walkSocialAssets`, `scopePrefix`, `toR2Key`, `keyToLocalPath`, `createR2Client` | 175 | 2026-11-28 |
@@ -98,10 +98,10 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `split-sistic.ts` | Split SISTIC ids into two Phase 2 slices | live, `sg-today-event-audit` | none | 20 | 2026-05-01 |
 | `merge-audit-results.ts` | Merge Phase 2 agent results into `PATHS.merged` | live, `sg-today-event-audit` | none | 73 | 2026-05-01 |
 | `list-retry-candidates.ts` | Write Phase 4 retry candidates | live, `sg-today-event-audit` | none | 52 | 2026-05-01 |
-| `agent-retry-comprehensive.ts` | Phase 4 single-round retry (CDP, SISTIC and Eventbrite APIs) | live, `sg-today-event-audit` default | none | 1,009 | 2026-06-21 |
+| `agent-retry-comprehensive.ts` | Phase 4 single-round retry (CDP, SISTIC and Eventbrite APIs) | live, `sg-today-event-audit` default | none | 1,012 | 2026-12-20 |
 | `merge-retry.ts` | Fold `PATHS.retryResult` into `PATHS.merged` | live, `sg-today-event-audit` | none | 56 | 2026-05-01 |
 | `triage-unverified.ts` | Classify unverified rows into `tmp/audit-triage.md` | live, `sg-today-event-audit` | none | 214 | 2026-05-02 |
-| `generate-audit-report.ts` | Write `docs/audits/event/<date>.md` | live, `sg-today-event-audit` | none | 695 | 2026-08-08 |
+| `generate-audit-report.ts` | Write `docs/audits/event/<date>.md`, with a Permanently Unverifiable occurrence column | live, `sg-today-event-audit` | none | 697 | 2026-12-20 |
 | `diff-audit-reports.ts` | Per-source accuracy delta of two reports | live, `audit:diff`, `docs/scraper-workflow.md` | none | 195 | 2026-05-02 |
 | `audit-prices.ts` | Price verifier CLI and helper library for per-audit `agent-N.ts` | live, `sg-today-event-audit`, `tests/scripts/audit-prices-*.test.ts` | `extractEventbrite`, `extractSistic`, `extractNatGallery`, `extractNparks`, `extractMeetup`, `extractGeneric`, `extractGenericFromHtml`, `findJsonLdOffers` | 972 | 2026-06-21 |
 | `agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`, `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts` | Phase 4 to 4f retry rounds of the 2026-05-04 audit, subsumed by `agent-retry-comprehensive.ts` | one-off, kept as "reference implementations" by `sg-today-event-audit` | none | 1,585, 892, 569, 948, 715 | 2026-05-05 |

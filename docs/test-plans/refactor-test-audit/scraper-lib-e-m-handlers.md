@@ -24,11 +24,11 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 
 **2. The handler tests cover the wrong module.** `handlers/sistic.test.ts:245-918` (85 tests) covers `date-utils` and `schedule-parser`, not SISTIC. I measured the overlap: 24 of 49 HTML inputs already appear verbatim in `schedule-parser.test.ts`, and 10 of 16 time inputs in `date-utils.test.ts`. `source-parsers.test.ts` is a grab-bag of four handlers, and 14 of its cases duplicate the per-handler files.
 
-**3. Copied stub tests.** "`handle()` always returns null" ×3 appears in `esplanade.test.ts:23`, `stb.test.ts:79`, `natgallery.test.ts:84` and `sentosa.test.ts:100` (jscpd: sentosa↔stb, natgallery↔stb, esplanade↔natgallery). Same input, same output, four copies.
+**3. Copied stub tests.** "`handle()` always returns null" ×3 appears in `esplanade.test.ts:23`, `stb.test.ts:84`, `natgallery.test.ts:84` and `sentosa.test.ts:105` (jscpd: sentosa↔stb, natgallery↔stb, esplanade↔natgallery). Same input, same output, four copies.
 
-**4. Near-identical parsers, near-identical tests.** `gbtb.parseDateRange`, `nparks.parseDateRange` and `sportshub.parseDateString` (plus the dead onepa pair) each get their own copy of the same cases: plain range, en-dash, em-dash, cross-year, single date, unknown month, fallback. Examples: `gbtb.test.ts:6-46`, `nparks.test.ts:6-46`, `sportshub.test.ts:12-71`. The fallbacks really do differ (gbtb and nparks return today, sportshub returns `[null,null]`), so only a table-driven file keeps every case: one row per input, one expected column per handler. That file would lose nothing, and it is the characterization net a parser consolidation needs. The weekday-prefix and "to" separator cases differ between handlers today, so keep them as explicit rows.
+**4. Near-identical parsers, near-identical tests.** `gbtb.parseDateRange`, `nparks.parseDateRange` and `sportshub.parseDateString` (plus the dead onepa pair) each get their own copy of the same cases: plain range, en-dash, em-dash, cross-year, single date, unknown month, fallback. Examples: `gbtb.test.ts:19-59`, `nparks.test.ts:6-46`, `sportshub.test.ts:12-71`. The fallbacks really do differ (gbtb and nparks return today, sportshub returns `[null,null]`), so only a table-driven file keeps every case: one row per input, one expected column per handler. That file would lose nothing, and it is the characterization net a parser consolidation needs. The weekday-prefix and "to" separator cases differ between handlers today, so keep them as explicit rows.
 
-**5. Coverage-chasing global mocks.** These swap a global to force a branch that real input cannot reach: `stb.test.ts:66` (`Date.UTC = () => NaN`), `sentosa.test.ts:74` (replaces `globalThis.Date`), and `onepa.test.ts:190-214`. No coverage threshold is enforced (`apps/scraper/vitest.config.ts` has no `thresholds`), so these buy nothing.
+**5. Coverage-chasing global mocks.** These swap a global to force a branch that real input cannot reach: `stb.test.ts:71` (`Date.UTC = () => NaN`), `sentosa.test.ts:79` (replaces `globalThis.Date`), and `onepa.test.ts:190-214`. No coverage threshold is enforced (`apps/scraper/vitest.config.ts` has no `thresholds`), so these buy nothing.
 
 **6. Loose assertions.**
 - In `sistic.test.ts`, `toBeDefined()` on `start`/`date` passes for `null`. There are 28 of them, for example :322, :340, :449, :585.
@@ -39,7 +39,7 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 
 **7. Real-clock time bombs and flakes.**
 - `jsonld-event-safe.test.ts:13,19`: `2031-03-02T00:00` against the 365-day rule. These fail from about March 2030.
-- `gbtb.test.ts:127-149` and `nparks.test.ts:48-70` compute "today" outside the call, so they race at UTC midnight.
+- `gbtb.test.ts:127-149` and `nparks.test.ts:49-71` compute "today" outside the call, so they race at UTC midnight.
 - `map-with-concurrency.test.ts:63` asserts a wall-clock bound of under 180ms.
 
 **8. Five JSON-LD readers, each with its own `@graph` / array / malformed tests:** `jsonld-extractor.test.ts:52-105`, `jsonld-event-safe.test.ts:98-216`, `_price-base.test.ts:100-191`, `sportshub.test.ts:168-326` and `esplanade-price.test.ts:15-55`. The tests are fine. If the refactor merges the readers, a shared contract table should come first.
@@ -48,8 +48,8 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 
 - **Digest send-and-capture**, roughly `sendDigest(digest) → {subject, text, html}` plus `baseDigest(overrides)`. It is inlined or privately copied in `email.test.ts` (about 55 sites), `email-highlights.test.ts:37-90`, `email-health-summary.test.ts:32-54`, `email-warning-history.test.ts:29-49` (clone), `email-escalation-markers.test.ts:52-80`, `email-category-batch-detail.test.ts:43-83`, `email-learn-section.test.ts:34-79` (clone), `email-call-count-table.test.ts:12-55` and `email-call-reconciliation.test.ts:32-47,178-202`. With the helper, a move of `email.ts` edits one import, not about 170 dynamic `import("../../src/lib/email.js")` calls.
 - **DeepSeekStats builder**: `statsWith` in email-category-batch-detail:43 and email-learn-section:34, `stats()` in email-call-count-table:24, and inline in email-call-reconciliation:186.
-- **Supabase chain mock**: `resetSupabaseMockToDefault` in `inline-autofix.test.ts:69`, the builder in `ended-rows.test.ts:29-54`, `mockChain` in `extraction-report.test.ts:3-15`, and `mockFrom` in `health-history.test.ts:3-8,442-501`.
-- **Fixed SGT clock** (fake timers plus a `TODAY_UTC_MIDNIGHT` constant): gbtb.test.ts (5 sites), nparks.test.ts (3), source-parsers.test.ts:262, sentosa.test.ts:47 (`todaySgtMidnight`).
+- **Supabase chain mock**: `resetSupabaseMockToDefault` in `inline-autofix.test.ts:69`, the builder in `ended-rows.test.ts:29-64`, `mockChain` in `extraction-report.test.ts:3-15`, and `mockFrom` in `health-history.test.ts:3-8,442-501`.
+- **Fixed SGT clock** (fake timers plus a `TODAY_UTC_MIDNIGHT` constant): gbtb.test.ts (its own `freezeClockAt` at :7 and two inline blocks), nparks.test.ts (3), source-parsers.test.ts:262 (inline fake timers), sentosa.test.ts:47 (`todaySgtMidnight`).
 - **Fixture loaders**: `fx = (n) => loadFixture("kallang", ...)` is redefined in sportshub-price-table:26, sportshub-match-split:35, kallang-detail-bleed:35 and kallang-onsale-signature:47. Three files hand-roll `readFileSync` instead of using `tests/fixtures/_helpers/load.js`: sportshub-dates-panel:39, nparks-price:10, esplanade-next-data:10.
 - **The 5 `vi.mock` blocks plus `GOOD_RULE`** are cloned between `inline-rule-learning.test.ts:13-40` and `-visibility.test.ts:23-54`. This goes away if both are deleted.
 - **One table-driven stub test** for the null `handle()` handlers (pattern 3).
@@ -85,7 +85,7 @@ These would fail on a pure internal reshape (moves, renames, helper merges) with
 - `inline-autofix.test.ts`: it mocks `auto-fix.js`, `price-auto-fix.js`, `deepseek.js`, `deepseek-cache.js` and `supabase.js`, and about 12 tests assert `processAutoFixMock` / `processPriceAutoFixMock` call counts or args. Merging or renaming `processAutoFix` breaks them.
 - `inline-autofix-cached-negative.test.ts`: mocks `autofix-buffer.js` and `scrape-session-dedup.js` and asserts `recordDateNeedsReview` args.
 - `inline-rule-learning-visibility.test.ts` mocks `deepseek-stats.js recordLearnOutcome`. Moot if deleted.
-- Supabase chain shapes: `health-history.test.ts:449` (`select().gte()`), `ended-rows.test.ts:31` (`select/eq/or/gte/range`), `extraction-report.test.ts:231` (exact select column string), and `inline-autofix.test.ts:69-92` (`select/eq/maybeSingle`, per table). Reordering builder calls or adding a `.order()` breaks them. The filter values are behaviour. The chain order is not.
+- Supabase chain shapes: `health-history.test.ts:673` (`select().gte()`), `ended-rows.test.ts:31` (`select/eq/or/gte/range`), `extraction-report.test.ts:283` (exact select column string), and `inline-autofix.test.ts:69-92` (`select/eq/maybeSingle`, per table). Reordering builder calls or adding a `.order()` breaks them. The filter values are behaviour. The chain order is not.
 - Identity and source-text pins:
   - `esplanade.test.ts:6` (`parseDateString toBe parseDateRangeString`).
   - `inline-rule-learning-text.test.ts:82-83` regexes `applyDateAutoFix(event, "sistic")` and `raw_date_text: ev.event_date` in `src/sources/sistic.ts`, so renaming the variable `event` breaks it.

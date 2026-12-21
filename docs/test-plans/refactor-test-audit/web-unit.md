@@ -26,7 +26,7 @@ The suite is mostly strong. Lib tests assert exact outputs, are named after real
 - `admin-rules-page.test.tsx:128` matches `/inactive/`, which the header `{n} inactive` always renders.
 - `admin-category-keywords-page.test.tsx:120` and `admin-price-patterns-page.test.tsx:111` match `/pending review/`, which the always-present `<option>Inactive only (pending review)</option>` renders.
 - `exhibition-rail.test.tsx:110` uses `toBeLessThanOrEqual(RAIL_MAX)`, which passes with zero cards.
-- `lib/markdown/format.test.ts:215` wraps its only `expect` in `if (descIdx >= 0)`.
+- `lib/markdown/format.test.ts:258` wraps its only `expect` in `if (descIdx >= 0)`.
 - `lib/museum-hours.test.ts:23-77`: every venue-matching case runs at Wed 14:00, where the matched venue and the default hours both return `open`. A matcher that always returns the default passes all 7.
 
 **4. Source-text guards that pin code shape.** `admin-review-status-filter.test.tsx`, `admin-review-occurrences.test.ts` and `admin-no-native-confirm.test.ts` regex over page source. Their stated reason ("driving the page through RTL would test the harness") is contradicted by `admin-review-pagination.test.tsx`, which renders the same page with a supabase fake.
@@ -54,14 +54,14 @@ Checked with `rg` over `apps/web/tests` for each source module path.
 
 | Source | What is untested | Why it matters for a refactor | Test to add |
 | --- | --- | --- | --- |
-| `app/admin/api/ai-fix/route.ts` (150 lines), `session-audit/route.ts` (282), `trigger/route.ts` (52) | No test at all: not the 401 path, input validation, or what is sent to DeepSeek / GitHub | Three of six admin routes are unguarded; a reshape of auth or the prompt builder is invisible | Contract tests like `api-rule-mutation.test.ts`: 401 before any outbound call, 400s, recorded outbound payload (no live DeepSeek) |
+| `app/admin/api/ai-fix/route.ts` (117 lines), `session-audit/route.ts` (250), `trigger/route.ts` (54) | What each sends is tested: the DeepSeek body and the rows written (`admin-ai-fix-unavailable`, `admin-session-audit-unavailable`, `admin-deepseek-ceiling`) and the GitHub calls (`api-admin-trigger`). Not the 401 path or input validation: every one of these tests mocks `requireAdmin` to pass | A reshape of auth is invisible | Contract tests like `api-rule-mutation.test.ts`: 401 before any outbound call, 400s |
 | `requireAdmin` at route level | Every route test mocks `requireAdmin` to reject; only `require-admin.test.ts` tests fail-closed (ADMIN_EMAILS unset) | Moving the check out of a route would still pass its test if the mock is wired | One table test: each route with real `requireAdmin`, unset ADMIN_EMAILS, assert 401 and no DB call |
 | `/admin/rules`, `/admin/price-patterns` paging | Only `/admin/category-keywords` has a >1000-row walk test; the other two mocks return all rows in one `.range()` | The 1000-row clamp is a CLAUDE.md rule for all three pages | Copy `admin-category-keywords-paging.test.tsx` for each |
-| `app/admin/review/[id]/page.tsx` (307), `admin/login/page.tsx` | No test | The review editor saves rules through `normalizeExtractLogic` | Render test of save payload; unit test of `lib/extract-logic.ts` (4 wrapper shapes) |
+| `app/admin/review/[id]/page.tsx` (302), `admin/login/page.tsx` | Only the review page's Test Rule button (`admin-review-test-rule.test.tsx`); its save path and the login page have no test | The review editor saves rules through `normalizeExtractLogic` | Render test of save payload; unit test of `lib/extract-logic.ts` (4 wrapper shapes) |
 | `middleware.ts` | No unit test; only e2e test10/test11 | `/zh/admin*` 308, markdown rewrite, `Vary: Accept` on every response | Unit test calling `middleware(new NextRequest(...))` |
 | `components/report-modal.tsx` (401) | Only the extracted `computeTrapTarget` | Submit flow to `/api/report-event` and issue types untested | Render + submit test |
 | `app/feed.xml/route.ts`, `app/data-sources.txt/route.ts` | No test (escapeXml is unit-tested separately) | Crawler surfaces; `DatasetJsonLd` points at both | Golden-body tests like `robots-txt.test.ts` |
-| `app/[locale]/feedback/feedback-form.tsx` | No test | Posts multipart to `/api/feedback` | Render + submit test like `contact-form.test.tsx` |
+| `app/[locale]/feedback/feedback-form.tsx` | Only the attachment size limit (`feedback-form.test.tsx`); the submit is untested | Posts multipart to `/api/feedback` | Render + submit test like `contact-form.test.tsx` |
 | `lib/escape-html.ts` `escapeHtml`, `httpUrlOrNull` | Only via route tests | Shared by three email routes and calendar export | Add to the merged `tests/lib/escape-html.test.ts` |
 | `app/[locale]/concerts/concerts-client.tsx` | Only URL writes (`concerts-client-url.test.tsx`) | Stadium/rest split and chip counts are tested in lib only, not wired | Render test of sections and chip counts |
 | `scripts/check-link-imports.sh` | Runs nowhere: not in `package.json`, CI or the precommit skill (`rg check-link` finds only docs) | CLAUDE.md says the `next/link` rule is "enforced" by it; it is not | Wire it into `pnpm lint`, or a vitest guard like `self-hosted-fonts.test.ts:29` |

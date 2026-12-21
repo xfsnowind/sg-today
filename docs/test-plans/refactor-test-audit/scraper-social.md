@@ -44,14 +44,14 @@ Do it as one pure-move commit before any merge: move tests to `tests/social/` an
    - `src/social/__tests__/reel.test.ts:180`: the `ffprobe` helper pins `-select_streams v:0`. On an mp4 with an AAC track, `stream=codec_type=audio` still prints `""`. I measured this, so "no audio stream" is never actually checked.
    - `query.test.ts:190`: `selected.every(e => !e.is_sold_out)` passes on `[]`.
    - `image-enricher.test.ts:53,90,99,158`: "without fetching" stubs `fetch` to throw but never asserts it went uncalled. A `catch` in the code would hide a fetch.
-   - `image.test.ts:26-34`: `downloadImage` returns null on a real DNS failure, and it would also pass if it always returned null.
+   - `image.test.ts:27-35`: `downloadImage` returns null on a real DNS failure, and it would also pass if it always returned null.
 3. **Same case twice.**
    - `image-lint.test.ts:86` vs `:111` (identical input and output, "pinned again").
    - `src/.../reel-audio-ledger.test.ts:17,31` vs `tests/social/reel-audio-assignments.test.ts:68` and `tests/social/reel-audio-ledger.test.ts:22`.
    - `query-window-dedup.test.ts:499` vs `tests/social/query-date-window.test.ts:127`.
    - `types.test.ts:51` vs `live-music-onsale-pool.test.ts:63`.
    - `render-harness.test.ts:108-119` (10 cases) is subsumed by `:383-412`, and `:230` by `:449`.
-4. **Logic tests resolved through live registry data.** `fb-schedule.test.ts` reads real `FB_GROUPS` rows (`:80`, `:226`, `:305`), so moving a slot breaks scheduling arithmetic tests. `fb-lint.test.ts:29,149` already shows the fix: spread a fixture group. The registry pins in `fb-groups.test.ts` are deliberate guards and stay.
+4. **Logic tests resolved through live registry data.** `fb-schedule.test.ts` reads real `FB_GROUPS` rows (`:82`, `:242`, `:326`), so moving a slot breaks scheduling arithmetic tests. `fb-lint.test.ts:29,149` already shows the fix: spread a fixture group. The registry pins in `fb-groups.test.ts` are deliberate guards and stay.
 5. **Golden corpora over committed content.** `fb-lint.test.ts:173` (every committed FB week must lint), `variety.test.ts:49` (catalogue vs `.agents/.../template-thumbs`), `tests/social/reel-audio.test.ts:121` (manifest files exist), `caption-lint` via the CLI over 45+ historical captions. They are good guards, but each content commit can turn the unit suite red. Keep them, and name them as corpus tests.
 6. **Temp dirs never removed**: `variety-io.test.ts:15`, `fb-lint.test.ts:209`, `tests/social/reel-audio-assignments.test.ts:69`, `reel.test.ts:101-165` (rm only on success).
 
@@ -66,7 +66,7 @@ Do it as one pure-move commit before any merge: move tests to `tests/social/` an
 ## Coverage gaps
 rg for each module name across both test dirs. All of these have no importing test.
 - **`scripts/social-render-html.ts`** (175 lines). The Playwright half of the live gate builds `SlideMeasure` (rects, `clipRect`, `scale`, bleed and clip-ok markers). `html-gates.test.ts` only feeds hand-built measures, so a refactor that mis-measures passes every test. Add a golden test: render 2-3 tiny HTML fixtures in headless chromium and assert the findings.
-- **`scripts/social-fb-publish.ts`** (610 lines). Publishes unattended to Facebook groups through the owner's Chrome. It handles arm/re-arm, reading and writing `_schedule.json`/`_published.json`, and applying `postByError`/`repostGapError` at arm time. Only the pure helpers in `fb-schedule.ts` are tested. Extract the arm plan into a function, then add a contract test over a temp week folder with no CDP.
+- **`scripts/social-fb-publish.ts`** (625 lines). Publishes unattended to Facebook groups through the owner's Chrome. It handles arm/re-arm, reading and writing `_schedule.json`/`_published.json`, and applying `postByError`/`repostGapError` at arm time. Only the pure helpers in `fb-schedule.ts` (`stateOf`, `dueTarget` and the gap rules) and `armSchedule`/`pastWeeks` in `fb-history.ts` are tested. Extract the arm plan into a function, then add a contract test over a temp week folder with no CDP.
 - **`scripts/social-phase-a.ts`** (347) and **`scripts/social-select.ts`** (149). They wire `narrowCandidates`, `availablePool`, `liveMusicPool`, `rankCoverTemplates` and `planVariety`, then write `/tmp/{platform}-{theme}.json` and placeholder `post.json`. The two scripts already drifted once (`availabilityOpts`, 2026-12-13). Add a characterization test with an in-memory pool and stubbed probes, compared against golden JSON.
 - **`scripts/social-prep.ts`** (119). Rebuilds `_persist.json` from `/tmp`, and a backfill appended to `_persist` vanishes (known trap, project memory). Add a unit test over temp dirs.
 - **`src/social/availability-io.ts`** (58). Per-URL cache (query stripped through `probeUrl`), parallel warm-up, and the "unreadable, kept" log. This is the path that drops events from every post. Add a unit test with stubbed fetch: one fetch per URL across calls, a thrown fetch lands in `unknown`.
