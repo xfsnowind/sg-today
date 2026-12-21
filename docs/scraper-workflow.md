@@ -166,7 +166,11 @@ read as a broken scraper.
 > own internal scheduler. It is not used in production; the scheduling
 > happens in the Cloudflare trigger worker, which dispatches the GitHub
 > Actions workflow. `--cron` is only relevant for
-> local long-lived processes.
+> local long-lived processes. It runs once at startup and again at each
+> 03:00 SGT tick. A tick that fires while a run is still going is skipped
+> and logged at error level (`startDailyCron` in `lib/run-daily.ts`, #90).
+> A run still going at the next day's tick is treated as hung: the process
+> logs it at error level and exits 1, so a restart begins with a fresh run.
 
 ### 1.5 Run cadence summary
 
@@ -212,7 +216,8 @@ scrapers in this order, then send the digest."
   3. `purgePastEventbriteEvents()` +
      `pruneCancelledEventbriteEvents()` — Eventbrite ToS §3.1 + soft
      cancel for 404'd URLs. Runs once per scrape, before the digest so
-     its counts reach the email.
+     its counts reach the email (`No action needed`) and a failed
+     delete, read or cancel write reaches `Needs action` (#116).
   4. `flushAll()` from `category-fix-buffer.ts` — drain residual
      suspicious-category events to DeepSeek (batch < 20 leftovers);
      see Category Tagging §2.5 for the buffer protocol.
@@ -268,8 +273,8 @@ within the source). Set `raw_date_text` whenever you have one — it's
 the input DeepSeek sees when the date pipeline misses.
 
 **ScraperEvent extends EventInsert** — adds transient `_`-prefixed
-fields (e.g. `_pendingOccurrences`, `_meetupOnline`). `upsertEvents`
-strips these before DB write.
+fields (e.g. `_pendingOccurrences`, `_meetupOnline`, `_categoryHint`).
+`upsertEvents` strips these before DB write.
 
 ### 2.3 Date Resolution
 
@@ -285,7 +290,7 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 | Layer | What it tries | When it fires |
 |-------|---------------|---------------|
 | 0 | `parseISODateTime` — fast path for `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | Always first |
-| 1 | `loadRules(source)` + `tryRules` — DB rules from `date_format_rules` (regex + JS extract logic) | Always (skipped silently if DB unavailable, e.g. tests) |
+| 1 | `loadRules(source)` + `tryRules` — DB rules from `date_format_rules` (regex + JS extract logic) | Always. A failed read skips the rules for that text and is reported in the digest (#134). It is retried on later texts up to `MAX_RULE_READS` (3) failures per source per run, then not read again that run |
 | 2 | `parseMultiSessionNotes` — recurring / multi-session / grouped dates | Skipped when `rawText` already contains an explicit calendar date — let the source handler own those |
 | 3 | Source-specific handler at `lib/handlers/{source}.ts` | When the source has a registered handler |
 | 3.5 | `parseMultiSessionNotes` retry — only for explicit-date text the source handler couldn't parse | When Layer 2 was skipped due to explicit date AND Layer 3 returned `null` |
@@ -307,7 +312,12 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 > that swallowed all 244 failures: `/admin/rules` reported "244 active", every
 > scrape re-paid DeepSeek for formats it had "learned", date accuracy stayed at
 > 94.6% (Layers 2/3 were carrying it), and no test failed. Failures now go through
-> `recordRuleFailure` → `getRuleFailureStats()`, logged once per rule per group.
+> `recordRuleFailure`, one record per rule, logged once per rule per run. Until
+> #91 (2026-12-20) nothing read the count, so the digest still said nothing:
+> the orchestrator now drains it (`drainRuleFailures()`) into the health
+> section's `⛔ Needs action` tier, one line per source naming the rule, and the
+> subject escalates. A rule the validator is still judging (`candidate`) is
+> logged but not counted: it is not in `date_format_rules` to deactivate.
 > A non-match, and a rule that runs but yields no date, are NOT failures —
 > counting normal skips would bury the signal.
 >
@@ -320,7 +330,7 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 
 **Key files.**
 - `lib/date-handler.ts` — chain dispatcher + `scheduleToISO()`.
-- `lib/rule-engine.ts` — `loadRules` (cached), `tryRules`, `saveRule`
+- `lib/rule-engine.ts` — `loadRules` (caches only a read that worked), `tryRules`, `saveRule`
   (throws on Supabase error).
 - `lib/schedule-parser.ts`, `lib/date-utils.ts` — shared parsers.
 - `lib/handlers/{source}.ts` — per-source parsers (gbtb, nparks,
@@ -342,7 +352,11 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 **Key files.**
 - `lib/price-runner.ts` — `loadPricePatterns` (cached) +
   `tryPricePatterns` + `savePricePattern` for the sticky-learning
-  loop.
+  loop. A learned price rule whose `extract_logic` throws goes through
+  the date rules' `recordRuleFailure` with `kind: "price"` (#130), so it
+  reaches the digest's `⛔ Needs action` tier naming the rule and
+  `/admin/price-patterns`. It used to be a bare `catch { return null }`,
+  identical to "no rule matched".
 - `lib/price-prose.ts` — `extractPriceProse` lifts $/SGD/free
   snippet from event description.
 - `lib/price-auto-fix.ts` — `processPriceAutoFix` calls DeepSeek
@@ -522,7 +536,17 @@ always wins over an optimistic `is_free=true` flag — see
 4. No-keyword events get `["others"]`.
 
 Recategorization runs on every upsert with full price context **and**
-`dbKeywords`.
+`dbKeywords`, so the source's own `category` never reaches the row. A
+source that classifies by its own label (a CMS tag, genre, pill
+category or event type) hands it over as `_categoryHint`; upsert
+categorizes `${hint} ${title}`. Before #86 the recompute read the bare
+title and every such label was lost: the Kallang `Sport` tag never
+reached HSBC SVNS, and the `Entertainment`-at-an-arena rule never wrote
+a row. A venue name alone is not a label: `Esplanade Theatre` matches
+`theatre` and `Expression Workshop` matches `workshop`, so esplanade
+and natgallery pass no hint. A row whose bare title is suspicious but
+whose hint is not still reads `deepseek_category_cache`, and a hit is
+merged with the hint's category rather than overwritten by it.
 
 **Sticky-learning loop** (LLM Backstop §2.7 → Rule Learning §2.8).
 Suspicious categorizations (only `"others"`, or sistic/sportshub
@@ -888,8 +912,9 @@ Read at every call so tests can override:
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | Exponential backoff base (1s → 2s → 4s) |
 | `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **Process-wide throttle** — chained-promise gate forcing ≥ N ms between successive DeepSeek request *starts*. ≈ 60 RPM at default, comfortably under DeepSeek's free-tier ceiling, and the **only** bound on RPM now that the autofix loops fan out (see Bounded-parallel autofix loops). `vitest.config.ts` pins to `0` for unit tests |
 
-`SKIP_DEEPSEEK=1` is enforced in **three** places (defence in depth):
-`callDeepSeek()`, `callDeepSeekPrice()`, `callDeepSeekCategory()`.
+`SKIP_DEEPSEEK=1` is enforced in **four** places (defence in depth):
+`callDeepSeek()`, `callDeepSeekPrice()`, `callDeepSeekCategory()`, and
+`extractOnSale()` (its model fallback only; the free regex pass still runs).
 `fetchDeepSeekJson` itself does **not** check it — any new caller
 that uses `fetchDeepSeekJson` directly must add its own guard.
 
@@ -1374,7 +1399,9 @@ Resend HTTPS POST.
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
-  empties. Since 2026-12-08 every warning line also carries its
+  empties, and (since 2026-12-20) learned date and price rules that threw (#91,
+  #130), learned date rules that could not be read (#134), and the
+  Eventbrite cleanup's counts and failed database calls (#116). Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
   running` (since 2026-12-16 a signal back after a clear run says
@@ -1454,10 +1481,10 @@ The 14 active sources fall into 4 ergonomic groups:
 | **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each, merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_availability` (cap 250/run) for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
 | **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`) | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail page inline JSON for `"minPrice":N,"maxPrice":N` + sessions array (overrides `start_time`) (cap `MAX_DETAIL_FETCHES=500`) | `item.startDate` + `item.sessionTime` | Detail-page inline JSON (list API always returns 0) | `applyDateAutoFix` inline via per-run `needsAutoFix` Set; entry deleted by each detail-page recovery branch (sessions / explicit-date / weekday-range / "Date & Time:" prose). DeepSeek multi-day fallback cap 10/run, answers memoized to `deepseek_date_cache`. |
-| **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50` | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
+| **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail page for "Admission From $X" / "Activity Fee $X" prose | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
-| **sentosa** | HTML + structured | `sentosa.com.sg` sitemap | Per-detail-page enrichment | Per-page schema | Per-page schema | none |
+| **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, or a missing/non-numeric `resultCount` (API or JSS) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only |
 | **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form) | Card-level only — no detail enrichment | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free") | `applyDateAutoFix` inline when card has no parseable date |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail page for "Price S$NN - S$MM" panel + Event JSON-LD for show times | Card text → `parseDateString` → JSON-LD if midnight | `extractKallangPrice` (anchored on "Price" label) | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
@@ -1465,7 +1492,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents` (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
-| **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` capped best-effort override (display-window guard); cap 30/run | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
+| **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` capped best-effort override (display-window guard); cap 30/run; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
 | **heritage-museum** *(disabled)* | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
 | **heritage-fest** *(disabled)* | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
 
@@ -1489,7 +1516,21 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 - **ToS §3.1 (purge past events).** `purgePastEventbriteEvents()`
   runs after every fast scrape; `pruneCancelledEventbriteEvents()`
-  soft-cancels rows whose public URL now 404s.
+  soft-cancels rows whose public URL now 404s. Only a 404 cancels; any
+  other non-2xx or a network error on that HEAD check is recorded as an
+  `eventbrite` fetch failure (urls are `/e/…` event pages), so a block on
+  our egress IP shows in the digest instead of reading as "still live".
+  The sweep HEADs up to 500 pages, so a few failures are network weather:
+  they are recorded `scattered` and listed under Watch without escalating.
+  Any 403, or failures on more than 10% of the pages, is a block and makes
+  the subject ACTION REQUIRED (`recordSweepFailures` in
+  `lib/fetch-failure-stats.ts`, shared with the luma, meetup and visitsg
+  detail-page passes).
+  A database call either step could not make (the purge's delete, the
+  sweep's read, a cancel write) is not a fetch failure: it is returned as
+  an `EventbriteCleanupFailure`, listed under Needs action with its days
+  running, and escalates the subject (#116). Before that it only reached
+  the run log, and a refused purge read the same as nothing to delete.
 - **`eb.timezone` may not be SGT.** `toISOTimestamp(date, time, tz)`
   uses `Intl.DateTimeFormat` to convert non-SGT to UTC correctly.
   Mistakes here surface as wrong_time off by 60–150 min.
@@ -1545,7 +1586,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   date/time AND price.
 - **Multi-session via `event_date_notes`.** Three formats: EXPLICIT
   (`Sun, 5 Apr, 2pm`), RECURRING (weekday pattern + range), GROUPED
-  (multiple date groups). Order:
+  (multiple date groups). One EXPLICIT form is a dated line per show
+  day, `Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM`;
+  `parseMultiSessionNotes` reads it before RECURRING, which would take
+  the `Sat,` for "every Saturday" and drop the date (#133). It applies
+  only when every line with a time is such a line, for a real date,
+  with no second date and no ticketing words (`Ticket sales open`,
+  `booking closes`); notes with any other line keep the RECURRING /
+  GROUPED / EXPLICIT readings. `<li>` and `<div>` break lines, and the
+  end time is the last session's. Order:
   1. `parseMultiSessionNotes` (shared parser)
   2. **`parseEventDateExplicit`** on `event_date` — covers preview-day
      vs first-show-day mismatches: SISTIC's listing API often sets
@@ -1589,9 +1638,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   DEFAULT: an offset-bearing string stays `isValid` and lands 8
   hours off. A shape it does not recognise raises a structure
   warning; an absent field is the normal non-ticketed case and stays
-  quiet. `mapDetailToTicketFields` always returns all three columns —
-  a partial object poisons the batch `columns=` union and
-  `is_sold_out not null` then rejects the WHOLE batch.
+  quiet. `mapDetailToTicketFields` always returns all three columns.
+  While the batch was one upsert request, a partial object poisoned its
+  `columns=` union and `is_sold_out not null` rejected the WHOLE
+  batch; since #186 `upsertEvents` sends one request per key set, so a
+  partial object would only split the batch.
 - ⚠️ **The incremental gate (`loadKnownOnSaleIds`) saves zero
   requests on this source today.** The listing API returns date
   RANGES with no clock time (`"Mon, 01 Sep - Mon, 28 Sep 2026"`), so
@@ -1634,8 +1685,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      NHB — Asian Civilisations Museum / Peranakan Museum,
      Eventbrite, SISTIC)
   3. Labelled "Date:" prose only as last resort
-- **`ENRICH_FETCH_LIMIT = 50`** per run with 10s timeout; failures
-  silently skipped.
+- **`ENRICH_FETCH_LIMIT = 50`** venue pages read per run, failed
+  pages included, with 10s timeout; failures silently skipped. Pages
+  past the cap reach the digest as a `budget` truncation (#96).
+- **A page with no readable card throws (#120).** The all-happenings
+  page always lists events, so a 200 that yields no `"cardTitle_t":`
+  card (a redesign, an empty shell, or every card unreadable) fails
+  the run with `0 of N cards read from a B-byte listing` instead of
+  returning a quiet `found: 0`. The abandoned-row check does not run.
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` mirrors the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
@@ -1656,7 +1713,25 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Single-edge "Until X" detection.** `parseDateRangeDetailed.kind
   === "until"` preserves any historical `start_time` from DB; if no
   DB row exists, collapses to the end date so re-scrapes are
-  idempotent.
+  idempotent. If that read fails, the run fails before anything is
+  written (#95): read as "no row", a timeout wrote the end date over
+  the real start, and later runs kept it.
+- **Spelled-out months.** Every grammar (range, until, from, single)
+  reads "31 March 2026" as well as "31 Mar 2026". Left unread, the
+  text fell to the shared parser, which takes a range's or an
+  "Until" date's end as the start.
+- **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
+  Forest", kind `"fallback"`): `handle()` puts it on the scrape's SGT
+  date with its hours, worked out again on every run. It never goes
+  to `applyDateAutoFix`: DeepSeek could only answer from the clock,
+  and the 60-day answer cache would replay that day, so the row would
+  end again on day 2 (sistic's `hasCalendarDate` gate is the same
+  lesson). Before #88 it got the UTC date, already ended at the 03:00
+  SGT scrape.
+- **`info` with a day the parser can't read** ("Sat, 13 Mar", no
+  year; kind `"fallback"`): `handle()` returns null, so the row goes
+  on to the shared parsers and then `applyDateAutoFix`. Until that
+  answers, it sits on today's SGT date at SGT midnight with no end.
 - **`is_recurring` for "Every Sat & Sun" / "Daily" schedules**
   generates occurrences via `shouldGenerateOccurrences` →
   `parseOccurrenceText` → `generateOccurrences`.
@@ -1800,7 +1875,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   re-fetches the detail page for events with `eventType ∈ {ONLINE,
   VIRTUAL}`, parses schema.org Event JSON-LD, and overrides
   `start_time` / `end_time` when JSON-LD differs by > 30 min
-  (DST-tolerant). Cap 50/run, 10s timeout.
+  (DST-tolerant). Cap 50/run, 10s timeout. A page that fails to load
+  (non-2xx, network error, body timeout) is skipped and recorded as a
+  `meetup` fetch failure via `recordSweepFailures`: `scattered` unless
+  it is a block (any 403, or more than 10% of the pages) (#126).
 - **Cloudflare 403/503 is permanent.** Same machine retrying always
   fails. Audit marks these `permanently_unverifiable`.
 - **Per-event description price extraction.**
@@ -1821,7 +1899,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    `EventInsert`, call `upsertEvents(inserts)` at the end.
 3. **Required fields per `EventInsert`:** `title`, `start_time`,
    `is_free`, `category` (from `categorizeEvent()`), `is_sold_out`,
-   `source`, `source_id` (unique within the source).
+   `source`, `source_id` (unique within the source). If the source
+   has its own label to classify by (tag, genre, event type, not a
+   bare venue name), set `_categoryHint` too: `upsertEvents`
+   recomputes the category and sees only the title, the description
+   and that hint.
 4. If date parsing isn't trivial, write a handler in
    `lib/handlers/<source>.ts` and have the date-handler chain pick
    it up via `registerHandler` (or the static map in

@@ -9,7 +9,14 @@
 
 import { describe, expect, it } from "vitest";
 import { DateTime } from "luxon";
-import { fromISO, fromSGTWallClock, sgtDateParts, SGT, toUtcIso } from "../../src/lib/sgt-time.js";
+import {
+  fromISO,
+  fromSGTWallClock,
+  sgtDate,
+  sgtDateParts,
+  SGT,
+  toUtcIso,
+} from "../../src/lib/sgt-time.js";
 
 describe("fromSGTWallClock", () => {
   it("parses an ISO without offset as SGT wall-clock (hour preserved)", () => {
@@ -65,6 +72,23 @@ describe("toUtcIso", () => {
   it("emits the `Z` suffix shape upsertEvents expects", () => {
     const d = DateTime.fromObject({ year: 2026, month: 6, day: 21, hour: 11 }, { zone: "UTC" });
     expect(toUtcIso(d)).toBe("2026-06-21T11:00:00.000Z");
+  });
+});
+
+describe("sgtDate", () => {
+  it("is the SGT day of an instant whose UTC day is the day before", () => {
+    expect(sgtDate("2027-01-08T23:00:00.000Z")).toBe("2027-01-09"); // 07:00 SGT
+    expect(sgtDate("2027-01-08T16:00:00.000Z")).toBe("2027-01-09"); // SGT midnight
+    expect(sgtDate("2027-01-09T00:00:00+08:00")).toBe("2027-01-09");
+  });
+
+  it("is the same day as the UTC date from 08:00 SGT on", () => {
+    expect(sgtDate("2027-01-09T00:00:00.000Z")).toBe("2027-01-09");
+    expect(sgtDate("2027-01-09T15:59:00.000Z")).toBe("2027-01-09");
+  });
+
+  it("throws on a string that is not an ISO instant", () => {
+    expect(() => sgtDate("not a date")).toThrow(RangeError);
   });
 });
 

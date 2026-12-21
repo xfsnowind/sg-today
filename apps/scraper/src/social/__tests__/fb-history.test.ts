@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pastWeeks } from "../fb-history.js";
+import { FB_GROUPS, postDate } from "../fb-groups.js";
+import { armSchedule, disarm, pastWeeks } from "../fb-history.js";
+import { lastPostedDate, publishAt } from "../fb-schedule.js";
 
 // `social:fb-pool` and `social:fb-publish -- --arm` both read the repost gap
 // from every earlier week folder, through this loader.
@@ -56,7 +58,7 @@ describe("pastWeeks", () => {
   });
 
   // 2026-10-19 and 2026-10-26 were posted by hand: no schedule, no results.
-  it("gives a week posted by hand an empty schedule and no results", () => {
+  it("gives a week posted by hand no schedule and no results", () => {
     const w = join(root, "2026-10-26");
     mkdirSync(w);
     writeFileSync(
@@ -64,8 +66,98 @@ describe("pastWeeks", () => {
       post(1, "events", "https://www.facebook.com/groups/ExpatSingaporeEvents/", "Sat 31 Oct"),
     );
     const [week] = pastWeeks(root);
-    expect(week.armed).toEqual([]);
+    expect(week.armed).toBeNull();
     expect(week.results).toEqual({});
     expect(week.posts[0].postOn).toBe("2026-10-31");
+  });
+
+  // #108: a week armed and then disarmed (`social:fb-publish -- --disarm`)
+  // sent nothing after the disarm. Its unsent posts must not count toward the
+  // repost gap, or the group sits out the next week too.
+  describe("a disarmed week", () => {
+    const events = FB_GROUPS.find((g) => g.slug === "all-about-singapore-events")!;
+    const arts = FB_GROUPS.find((g) => g.slug === "all-about-singapore-arts")!;
+    const eventsFile = "1-all-about-singapore-events.md";
+    const artsFile = "14-all-about-singapore-arts.md";
+    const armWeek = () => {
+      const w = join(root, "2026-12-14");
+      mkdirSync(w);
+      writeFileSync(join(w, eventsFile), post(1, "events", events.url, "Wed 16 Dec"));
+      writeFileSync(join(w, artsFile), post(14, "arts", arts.url, "Wed 16 Dec"));
+      const armed = [
+        { file: eventsFile, at: publishAt(events, "2026-12-16"), sha: "x" },
+        { file: artsFile, at: publishAt(arts, "2026-12-16"), sha: "x" },
+      ];
+      writeFileSync(join(w, "_schedule.json"), JSON.stringify(armed));
+      return w;
+    };
+
+    it("does not count a post disarmed before its slot as posted", () => {
+      expect(disarm(armWeek())).toBe(true);
+      const last = lastPostedDate(pastWeeks(root), events, "2026-12-21");
+      expect(last).toBeUndefined();
+      // So the next week's list goes up on its usual Wednesday.
+      expect(postDate(events, "2026-12-25", last)).toBe("2026-12-23");
+    });
+
+    it("still counts a post that went up before the week was disarmed", () => {
+      const w = armWeek();
+      const results = { [eventsFile]: { status: "published", at: "2026-12-16T02:07:00Z" } };
+      writeFileSync(join(w, "_published.json"), JSON.stringify(results));
+      disarm(w); // Wed noon: #1 is up, #14's 2.13pm slot has not come
+      const weeks = pastWeeks(root);
+      expect(lastPostedDate(weeks, events, "2026-12-21")).toBe("2026-12-16");
+      expect(lastPostedDate(weeks, arts, "2026-12-21")).toBeUndefined();
+    });
+
+    // A disarm on a week that was never armed (posted by hand) must leave it
+    // a hand-posted week, so its `- Post on:` posts still count.
+    it("leaves a never-armed week as posted by hand", () => {
+      const w = join(root, "2026-12-14");
+      mkdirSync(w);
+      writeFileSync(join(w, eventsFile), post(1, "events", events.url, "Wed 16 Dec"));
+      expect(disarm(w)).toBe(false);
+      expect(existsSync(join(w, "_schedule.json"))).toBe(false);
+      const weeks = pastWeeks(root);
+      expect(weeks[0].armed).toBeNull();
+      expect(lastPostedDate(weeks, events, "2026-12-21")).toBe("2026-12-16");
+    });
+  });
+});
+
+// #109: --due records a post `skipped` once its group has left FB_GROUPS. A
+// re-arm after the group is back (or its post fixed) must send it again, so
+// arming clears the skips of the posts it arms. A result that may have gone
+// up, or a miss, stays: a post never goes up twice.
+describe("armSchedule", () => {
+  let w: string;
+  beforeEach(() => {
+    w = mkdtempSync(join(tmpdir(), "fb-arm-"));
+  });
+  afterEach(() => rmSync(w, { recursive: true, force: true }));
+
+  const read = (f: string) => JSON.parse(readFileSync(join(w, f), "utf8"));
+  const armed = (file: string) => ({ file, at: "2026-12-23T02:07:00Z", sha: "x" });
+
+  it("writes the schedule", () => {
+    expect(armSchedule(w, [armed("1-a.md")])).toEqual([]);
+    expect(read("_schedule.json")).toEqual([armed("1-a.md")]);
+    expect(existsSync(join(w, "_published.json"))).toBe(false);
+  });
+
+  it("clears a skipped result for a post it arms, and keeps every other result", () => {
+    const results = {
+      "1-a.md": { status: "skipped", at: "2026-12-20T14:46:00Z", error: "unknown-group: u" },
+      "2-b.md": { status: "published", at: "2026-12-16T02:07:00Z" },
+      "3-c.md": { status: "failed", at: "2026-12-16T02:30:00Z", error: "e" },
+      "4-d.md": { status: "missed", at: "2026-12-19T04:00:00Z" },
+      "5-e.md": { status: "skipped", at: "2026-12-20T14:46:00Z", error: "dropped-group: E" },
+    };
+    writeFileSync(join(w, "_published.json"), JSON.stringify(results));
+    const all = ["1-a.md", "2-b.md", "3-c.md", "4-d.md"].map(armed);
+    expect(armSchedule(w, all)).toEqual(["1-a.md"]);
+    // 5-e.md is not armed this time: its skip is still what happened to it.
+    const { "1-a.md": _, ...kept } = results;
+    expect(read("_published.json")).toEqual(kept);
   });
 });

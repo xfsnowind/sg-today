@@ -17,12 +17,16 @@ import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.
 import { splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
 import type { LiveListing } from "../lib/abandoned-rows.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import {
+  generateOccurrences,
+  extractTimeFromISO,
+  lastSessionDate,
+} from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { DateTime } from "luxon";
-import { fromISO, SGT, sgtDateParts } from "../lib/sgt-time.js";
+import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
@@ -36,7 +40,7 @@ import {
 import { extractOnSale } from "../lib/onsale-extract.js";
 import { onSaleTiersColumnEnabled } from "../lib/on-sale-tiers-column.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
 /**
@@ -220,6 +224,7 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
     start_time: `${startDay}T00:00:00.000Z`,
     end_time: days.length > 1 && contiguous ? `${endDay}T00:00:00.000Z` : null,
     category: categorizeEvent(`${tagName} ${title}`, description, isFree, "sportshub"),
+    _categoryHint: tagName,
     is_free: isFree,
     is_sold_out: false,
     ticket_url: sourceUrl,
@@ -276,8 +281,8 @@ function decodeHtmlEntities(s: string): string {
  *     </div>
  *   </div>
  */
-export function parseEventCards(html: string): EventInsert[] {
-  const cards: EventInsert[] = [];
+export function parseEventCards(html: string): ScraperEvent[] {
+  const cards: ScraperEvent[] = [];
 
   // Match each top-level event card div (class="event-card col-lg-4" etc, NOT inner event-card__banner)
   const cardRegex =
@@ -343,6 +348,7 @@ export function parseEventCards(html: string): EventInsert[] {
       start_time: startTime,
       end_time: endTime,
       category: categorizeEvent(`${categoryHint} ${rawTitle}`, description, false, "sportshub"),
+      _categoryHint: categoryHint,
       is_free: false,
       is_sold_out: false,
       ticket_url: sourceUrl,
@@ -351,7 +357,7 @@ export function parseEventCards(html: string): EventInsert[] {
       raw_date_text: rawTime || null,
       source_id: sourceId,
       source_url: sourceUrl,
-    } satisfies EventInsert);
+    } satisfies ScraperEvent);
   }
 
   return cards;
@@ -376,11 +382,14 @@ export async function scrapeSportsHub(): Promise<{
       });
       if (!res.ok) {
         console.warn(`[sportshub] HTTP ${res.status} on ${label}`);
+        recordFetchFailure({ source: "sportshub", url, status: res.status });
         return null;
       }
       return await res.text();
     } catch (err) {
-      console.error(`[sportshub] Fetch error on ${label}: ${err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[sportshub] Fetch error on ${label}: ${message}`);
+      recordFetchFailure({ source: "sportshub", url, error: message });
       return null;
     }
   };
@@ -440,11 +449,22 @@ export async function scrapeSportsHub(): Promise<{
   // Kallang always has upcoming concerts. The AEM rebuild produced exactly
   // this shape (`{found: 0}` + status success) and went unnoticed for 60
   // days, so say so loudly enough to show up in the digest / run log.
-  if (inserts.length === 0) {
+  // A listing that could not be fetched is already in the digest as a fetch
+  // failure; only a listing that answered and parsed to nothing is a markup
+  // change.
+  if (inserts.length === 0 && aemHtml === null) {
+    console.error(`[sportshub] ZERO events: the AEM listing ${EVENTS_URL} could not be fetched.`);
+  } else if (inserts.length === 0) {
     console.error(
       `[sportshub] ZERO events parsed from ${EVENTS_URL} — the listing markup has likely changed again. ` +
         `Expected an AEM cardListing data-props blob with a cardList array.`,
     );
+    recordStructureWarning({
+      source: "sportshub",
+      selector: "cardListing data-props cardList",
+      detail: "the AEM listing answered but yielded 0 events (legacy fallback too)",
+      url: EVENTS_URL,
+    });
   }
 
   if (inserts.length === 0) {
@@ -1013,16 +1033,10 @@ export async function scrapeSportsHub(): Promise<{
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {
-        // Use the UTC calendar date of the event.start_time as the
-        // weekday-expansion range bound (preserves the pre-Luxon behaviour
-        // which sliced the UTC-ISO prefix). Luxon's fromISO + toFormat
-        // makes the zone explicit so the slicing is no longer
-        // implementation-dependent on the input string shape.
-        const startDate =
-          parsed.startDate ?? fromISO(event.start_time).toUTC().toFormat("yyyy-MM-dd");
+        const startDate = parsed.startDate ?? sgtDate(event.start_time);
         const endDate =
           parsed.endDate ??
-          (event.end_time ? fromISO(event.end_time).toUTC().toFormat("yyyy-MM-dd") : startDate);
+          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
         const occs = generateOccurrences({
           startDate,
           endDate,
@@ -1037,10 +1051,10 @@ export async function scrapeSportsHub(): Promise<{
     }
   }
 
-  const { created, updated } = await upsertEvents(inserts);
-
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  await persistPendingOccurrences("sportshub", inserts);
+  const { created, updated } = await upsertEvents(inserts, {
+    afterWrite: (written) => persistPendingOccurrences("sportshub", written),
+  });
 
   // Upstream can change how it generates slugs, and `UNIQUE(source, source_id)`
   // treats a slug as a permanent identity — so such a change orphans the old

@@ -118,6 +118,7 @@ function createQueryMock(resolvedData: unknown[], count: number = resolvedData.l
     "gte",
     "lt",
     "or",
+    "in",
     "contains",
     "textSearch",
     "order",
@@ -1785,5 +1786,16 @@ describe("getEvents — source filter (#60 SSR payload)", () => {
 
     const sourceCalls = eventsQuery.eq.mock.calls.filter((c: unknown[]) => c[0] === "source");
     expect(sourceCalls).toHaveLength(0);
+  });
+
+  // /exhibitions (#79) reads only the sources that can list an exhibition: the
+  // week's other ~860 rows about doubled its edge route's CPU.
+  it("restricts to a list of sources, recurring occurrences included", async () => {
+    const { client, eventsQuery, occurrencesQuery } = createClient({ serverNow: wednesday });
+
+    await getEvents(client as never, { date: "week", source: ["natgallery", "gbtb"] });
+
+    expect(eventsQuery.in).toHaveBeenCalledWith("source", ["natgallery", "gbtb"]);
+    expect(occurrencesQuery.in).toHaveBeenCalledWith("event.source", ["natgallery", "gbtb"]);
   });
 });

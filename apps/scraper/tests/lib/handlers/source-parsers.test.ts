@@ -258,11 +258,15 @@ describe("GBTB parsers", () => {
       expect(d.getUTCDay()).toBe(3);
     });
 
-    it("falls back to today for unparseable input", () => {
-      const [start] = parseDateRange("no date here");
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      expect(start).toBe(today.toISOString());
+    // #121: today is the SGT date. At 03:00 SGT on 20 Dec the UTC date is 19 Dec.
+    it("falls back to the SGT date for unparseable input", () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-19T19:00:00Z"));
+      try {
+        expect(parseDateRange("no date here")[0]).toBe("2026-12-20T00:00:00.000Z");
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });

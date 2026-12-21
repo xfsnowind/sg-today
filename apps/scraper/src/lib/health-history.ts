@@ -10,8 +10,9 @@
  * "day 3, same 12 urls" and "a new 404 today" rendered alike, so the only way to
  * spot a change was to compare emails by memory. `zero-streaks.ts` solved the
  * same problem for dry sources (day 1 and day 60 read the same); this does it
- * for fetch failures and structure warnings, which `scraper_runs` does not
- * record, so each run's signals are stored in `scrape_health_snapshots`.
+ * for fetch failures, structure warnings, learned date rules that threw and
+ * failed Eventbrite cleanup steps, which `scraper_runs` does not record, so each run's signals are stored in
+ * `scrape_health_snapshots`.
  *
  * Nothing here filters a warning. Every line still renders; this only adds
  * what the line could not say about itself.
@@ -21,7 +22,9 @@
  * email still goes out.
  */
 import { DateTime } from "luxon";
+import type { EventbriteCleanupFailure } from "./cleanup-eventbrite.js";
 import { MAX_LISTED_URLS, type FetchFailure } from "./fetch-failure-stats.js";
+import type { RuleFailure, RuleReadFailure } from "./rule-engine.js";
 import { SGT } from "./sgt-time.js";
 import type { StructureWarning } from "./structure-warnings.js";
 
@@ -126,6 +129,46 @@ export function structureWarningSignal(
     key: `structure|${w.source}|${w.truncation ?? "break"}|${fold(w.selector)}|${fold(w.detail)}`,
     label: `${w.source}: ${w.detail}`,
     source: w.source,
+  };
+}
+
+/**
+ * One per learned rule, whatever it threw: the rule is what gets fixed or
+ * deactivated. The name is not folded, as it is an identity, not a count. A
+ * price rule's key has its own prefix: `price_patterns` is a separate table, so
+ * a name can be both. The date key kept its #91 shape, so its history carries.
+ */
+export function ruleFailureSignal(
+  r: Pick<RuleFailure, "kind" | "source" | "patternName">,
+): HealthSignal {
+  return {
+    key: `${r.kind === "price" ? "price-rule" : "rule"}|${r.source}|${r.patternName}`,
+    label: `${r.source}: learned ${r.kind} rule "${r.patternName}" threw`,
+    source: r.source,
+  };
+}
+
+export function ruleReadFailureSignal(r: Pick<RuleReadFailure, "source">): HealthSignal {
+  return {
+    key: `rule-read|${r.source}`,
+    label: `${r.source}: learned date rules could not be read`,
+    source: r.source,
+  };
+}
+
+/** What each Eventbrite cleanup step is called in a signal label. */
+const CLEANUP_STEP_LABELS: Record<EventbriteCleanupFailure["step"], string> = {
+  purge: "the ToS purge failed",
+  "sweep-read": "the 404 sweep could not read its rows",
+  cancel: "the 404 sweep's cancel writes failed",
+};
+
+/** One per step, whatever it failed with: the step is what gets looked at. */
+export function cleanupFailureSignal(f: Pick<EventbriteCleanupFailure, "step">): HealthSignal {
+  return {
+    key: `cleanup|eventbrite|${f.step}`,
+    label: `eventbrite: ${CLEANUP_STEP_LABELS[f.step]}`,
+    source: "eventbrite",
   };
 }
 
@@ -254,6 +297,48 @@ export function clearedSignals(
   return out;
 }
 
+/**
+ * The latest run's warnings from each check this run skipped (`skippedCheck`).
+ * A skipped check learned nothing, so stored again under this run they neither
+ * clear nor end their streak. Without this a skipped abandoned-row check read
+ * as "cleared", and the warning came back the next day as NEW, day 1.
+ */
+export function carriedSignals(
+  warnings: Array<Pick<StructureWarning, "source" | "skippedCheck">>,
+  runs: HealthSnapshot[],
+  current: HealthSignal[],
+): HealthSignal[] {
+  const skipped = new Set(
+    warnings.flatMap((w) => (w.skippedCheck ? [`${w.source}|${fold(w.skippedCheck)}`] : [])),
+  );
+  if (skipped.size === 0 || runs.length === 0) return [];
+  const latest = runs.reduce((a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a));
+  const have = new Set(current.map((s) => s.key));
+  return latest.signals.filter((s) => {
+    // The key is `structure|source|truncation|selector|detail`.
+    const [kind, source, , selector] = s.key.split("|");
+    return kind === "structure" && skipped.has(`${source}|${selector}`) && !have.has(s.key);
+  });
+}
+
+/**
+ * The latest run's failures of each Eventbrite cleanup step this run did not
+ * exercise. The `cancel` signal exists only on a run that tried a cancel write:
+ * a run whose sweep could not read its rows, or saw no 404, tried none, so a
+ * cancel failure it never retried must neither clear nor restart at day 1.
+ */
+export function carriedCleanupSignals(
+  skippedSteps: EventbriteCleanupFailure["step"][],
+  runs: HealthSnapshot[],
+  current: HealthSignal[],
+): HealthSignal[] {
+  if (skippedSteps.length === 0 || runs.length === 0) return [];
+  const skipped = new Set(skippedSteps.map((step) => cleanupFailureSignal({ step }).key));
+  const latest = runs.reduce((a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a));
+  const have = new Set(current.map((s) => s.key));
+  return latest.signals.filter((s) => skipped.has(s.key) && !have.has(s.key));
+}
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -299,9 +384,18 @@ export async function saveHealthSnapshot(
 
 type WithHistory<T> = T & { history?: SignalHistory };
 
-export interface TrackInput<F extends FetchFailure, W extends StructureWarning> {
+export interface TrackInput<
+  F extends FetchFailure,
+  W extends StructureWarning,
+  R extends RuleFailure = RuleFailure,
+> {
   fetchFailures: F[];
   structureWarnings: W[];
+  ruleFailures?: R[];
+  ruleReadFailures?: RuleReadFailure[];
+  cleanupFailures?: EventbriteCleanupFailure[];
+  /** Cleanup steps this run did not exercise; see `carriedCleanupSignals`. */
+  skippedCleanupSteps?: EventbriteCleanupFailure["step"][];
   failedSources: string[];
   now?: string;
 }
@@ -315,21 +409,41 @@ export interface TrackDeps {
  * Read the stored runs, annotate this run's warnings, then store this run.
  * Read first, or this run would compare with itself. Never throws.
  */
-export async function trackHealthHistory<F extends FetchFailure, W extends StructureWarning>(
-  input: TrackInput<F, W>,
+export async function trackHealthHistory<
+  F extends FetchFailure,
+  W extends StructureWarning,
+  R extends RuleFailure = RuleFailure,
+>(
+  input: TrackInput<F, W, R>,
   deps: TrackDeps = { load: loadHealthHistory, save: saveHealthSnapshot },
 ): Promise<{
   fetchFailures: WithHistory<F>[];
   structureWarnings: WithHistory<W>[];
+  ruleFailures: WithHistory<R>[];
+  ruleReadFailures: WithHistory<RuleReadFailure>[];
+  cleanupFailures: WithHistory<EventbriteCleanupFailure>[];
   warningHistory: WarningHistory;
 }> {
   const now = input.now ?? new Date().toISOString();
+  const ruleFailures = input.ruleFailures ?? [];
   const fetchSignals = input.fetchFailures.map(fetchFailureSignal);
   const structureSignals = input.structureWarnings.map(structureWarningSignal);
-  const signals = [...fetchSignals, ...structureSignals];
+  const ruleSignals = ruleFailures.map(ruleFailureSignal);
+  const ruleReadFailures = input.ruleReadFailures ?? [];
+  const readSignals = ruleReadFailures.map(ruleReadFailureSignal);
+  const cleanupFailures = input.cleanupFailures ?? [];
+  const cleanupSignals = cleanupFailures.map(cleanupFailureSignal);
+  const signals = [
+    ...fetchSignals,
+    ...structureSignals,
+    ...ruleSignals,
+    ...readSignals,
+    ...cleanupSignals,
+  ];
 
   const warningHistory: WarningHistory = { firstRun: false, cleared: [] };
   let history = new Map<string, SignalHistory>();
+  let carried: HealthSignal[] = [];
   try {
     const loaded = await deps.load(now);
     if ("error" in loaded) {
@@ -338,14 +452,18 @@ export async function trackHealthHistory<F extends FetchFailure, W extends Struc
       const runs = previousRuns(loaded.snapshots, now);
       warningHistory.firstRun = runs.length === 0;
       history = computeSignalHistory(signals, runs, now);
-      warningHistory.cleared = clearedSignals(signals, runs, input.failedSources);
+      carried = [
+        ...carriedSignals(input.structureWarnings, runs, signals),
+        ...carriedCleanupSignals(input.skippedCleanupSteps ?? [], runs, signals),
+      ];
+      warningHistory.cleared = clearedSignals([...signals, ...carried], runs, input.failedSources);
     }
   } catch (err) {
     warningHistory.readError = errorText(err);
   }
 
   try {
-    const saveError = await deps.save(signals, now);
+    const saveError = await deps.save([...signals, ...carried], now);
     if (saveError) warningHistory.saveError = saveError;
   } catch (err) {
     warningHistory.saveError = errorText(err);
@@ -358,6 +476,9 @@ export async function trackHealthHistory<F extends FetchFailure, W extends Struc
   return {
     fetchFailures: input.fetchFailures.map((f, i) => annotate(f, fetchSignals[i])),
     structureWarnings: input.structureWarnings.map((w, i) => annotate(w, structureSignals[i])),
+    ruleFailures: ruleFailures.map((r, i) => annotate(r, ruleSignals[i])),
+    ruleReadFailures: ruleReadFailures.map((r, i) => annotate(r, readSignals[i])),
+    cleanupFailures: cleanupFailures.map((f, i) => annotate(f, cleanupSignals[i])),
     warningHistory,
   };
 }

@@ -24,6 +24,11 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import {
   scrapeVisitSG,
   decodeEntities,
@@ -104,6 +109,19 @@ describe("scrapeVisitSG", () => {
     expect(evt2.title).toBe("Night Festival");
   });
 
+  // #86 — upsertEvents recomputes the category, so the pill has to reach it.
+  it("hands the card's pill categories to upsert as the category hint", async () => {
+    const html = makePageHtml([
+      makeVisitSGCard({ cardPillCategory: ["Arts & Culture", "Family"] }),
+    ]);
+    mockFetch.mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(html) });
+
+    await scrapeVisitSG();
+
+    const [evt] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(evt._categoryHint).toBe("Arts & Culture Family");
+  });
+
   it("prepends domain to relative image URLs", async () => {
     const card = makeVisitSGCard({
       cardImageUrl: "/content/dam/img/relative.jpg",
@@ -140,7 +158,10 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].image_url).toBe("https://cdn.example.com/img.jpg");
   });
 
-  it("returns zeros when no event cards found", async () => {
+  // #120 changed this deliberately: it returned `{found: 0}` and read like a
+  // quiet day. The all-happenings page always lists events, so a 200 with no
+  // card is a broken page or a redesign, and the run must fail.
+  it("throws when the page holds no event card", async () => {
     const html = "<html><body><p>No events right now</p></body></html>";
 
     mockFetch.mockResolvedValueOnce({
@@ -148,9 +169,7 @@ describe("scrapeVisitSG", () => {
       text: () => Promise.resolve(html),
     });
 
-    const result = await scrapeVisitSG();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    await expect(scrapeVisitSG()).rejects.toThrow('"cardTitle_t":');
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
@@ -221,7 +240,7 @@ describe("scrapeVisitSG", () => {
   it("fetches from the correct URL", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      text: () => Promise.resolve("<html></html>"),
+      text: () => Promise.resolve(makePageHtml([makeVisitSGCard()])),
     });
 
     await scrapeVisitSG();
@@ -796,5 +815,140 @@ describe("extractCards", () => {
     const decoded = '{"cardTitle_t": "unclosed';
     const result = extractCards(decoded);
     expect(result).toEqual([]);
+  });
+});
+
+/**
+ * #71: a rejected listing request returned `found: 0` after only a console
+ * line, so the digest's "Fetch failures" block stayed empty and an outage read
+ * like a quiet day — the `catch { return null }` shape CLAUDE.md rule 2 forbids.
+ */
+describe("scrapeVisitSG — listing fetch failures must reach the digest", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+  });
+
+  it("records a non-OK listing response", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+
+    const result = await scrapeVisitSG();
+    expect(result.found).toBe(0);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f).toMatchObject({ source: "visitsg", status: 500 });
+    expect(f.url).toContain("visitsingapore.com");
+  });
+
+  it("records a thrown listing error (timeout / DNS)", async () => {
+    mockFetch.mockRejectedValue(new Error("socket hang up"));
+
+    const result = await scrapeVisitSG();
+    expect(result.found).toBe(0);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({
+      source: "visitsg",
+      error: expect.stringContaining("socket hang up"),
+    });
+    expect(f.status).toBeUndefined();
+  });
+});
+
+/**
+ * #120: a 200 with a full page body and no readable card returned `found: 0`
+ * after one console.log, the silent zero CLAUDE.md rule 1 forbids. The digest
+ * then showed a quiet day, as esplanade, mandai and sportshub did for 39 to 60
+ * days in 2026-08.
+ */
+describe("scrapeVisitSG — a page with no readable card fails the run", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
+  });
+
+  it("throws, naming the card marker, when a 60 KB page carries none", async () => {
+    const redesigned =
+      "<html><head><title>What's On | Visit Singapore</title></head><body>" +
+      '<div class="event-grid" data-props="{&quot;items&quot;:[]}"></div>' +
+      "<p>".padEnd(60_000, "x") +
+      "</p></body></html>";
+    mockFetch.mockResolvedValue({ ok: true, status: 200, text: async () => redesigned });
+
+    await expect(scrapeVisitSG()).rejects.toThrow(/0 of 0 cards read.*"cardTitle_t":/);
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  it("throws when every card on the page is unreadable", async () => {
+    const html =
+      "<html><body>" +
+      `<div data-card="${JSON.stringify({ cardTitle_t: "" }).replace(/"/g, "&#34;")}"></div>` +
+      '<div data-card="{&#34;cardTitle_t&#34;: &#34;Light Festival&#34; oops}"></div>' +
+      "</body></html>";
+    mockFetch.mockResolvedValue({ ok: true, status: 200, text: async () => html });
+
+    await expect(scrapeVisitSG()).rejects.toThrow(/0 of 2 cards read/);
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * #96: ENRICH_FETCH_LIMIT counted the venue pages that changed an event, not
+ * the pages fetched, so a run of failing venue pages had no bound: 120
+ * venue-linked cards meant 120 serial requests of up to 10 s each. The cap is
+ * our own budget, so cutting the list must reach the digest as a budget
+ * truncation (CLAUDE.md: our own fetch caps still escalate).
+ */
+describe("scrapeVisitSG — venue page fetch budget", () => {
+  const ENRICH_FETCH_LIMIT = 50;
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetStructureWarnings();
+  });
+
+  function listVenueCards(n: number) {
+    const cards = Array.from({ length: n }, (_, i) =>
+      makeVisitSGCard({
+        cardTitle_t: `Esplanade show ${i}`,
+        ctaUrl: `https://www.esplanade.com/whats-on/2027/show-${i}`,
+      }),
+    );
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(makePageHtml(cards)) })
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
+  }
+
+  const venueRequests = () =>
+    mockFetch.mock.calls.filter(([url]) => String(url).includes("esplanade.com"));
+  const visitsgWarnings = () => drainStructureWarnings().filter((w) => w.source === "visitsg");
+
+  it("reads at most ENRICH_FETCH_LIMIT venue pages when none of them enrich", async () => {
+    listVenueCards(120);
+
+    await scrapeVisitSG();
+
+    expect(venueRequests()).toHaveLength(ENRICH_FETCH_LIMIT);
+  });
+
+  it("reports the venue pages it did not read as a budget truncation", async () => {
+    listVenueCards(120);
+
+    await scrapeVisitSG();
+
+    const [w, ...rest] = visitsgWarnings();
+    expect(rest).toHaveLength(0);
+    expect(w).toMatchObject({ source: "visitsg", truncation: "budget" });
+    expect(w.detail).toContain("70 not read");
+  });
+
+  it("reads every venue page and reports nothing when they fit the budget", async () => {
+    listVenueCards(ENRICH_FETCH_LIMIT);
+
+    await scrapeVisitSG();
+
+    expect(venueRequests()).toHaveLength(ENRICH_FETCH_LIMIT);
+    expect(visitsgWarnings()).toHaveLength(0);
   });
 });

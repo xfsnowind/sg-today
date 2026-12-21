@@ -1,4 +1,4 @@
-import type { Event } from "@sg-today/types";
+import { sgtDayOf, type Event } from "@sg-today/types";
 import { JUST_ON_SALE_DAYS } from "./concert-badge";
 
 /**
@@ -77,7 +77,7 @@ export function matchesConcertFilter(e: Event, key: ConcertFilterKey | null, now
 export type ConcertScope = {
   /** Lowercased search term, matched against title and description. */
   search?: string;
-  /** Inclusive `YYYY-MM-DD` bounds from `DateRangePicker`. */
+  /** Inclusive SGT `YYYY-MM-DD` bounds from `DateRangePicker`. */
   from?: string | null;
   to?: string | null;
 };
@@ -85,8 +85,8 @@ export type ConcertScope = {
 /** Apply every axis EXCEPT the chips. Shared so counts and the grid agree. */
 export function applyConcertScope(events: Event[], scope: ConcertScope): Event[] {
   let out = events;
-  if (scope.from) out = out.filter((e) => e.start_time.slice(0, 10) >= scope.from!);
-  if (scope.to) out = out.filter((e) => e.start_time.slice(0, 10) <= scope.to!);
+  if (scope.from) out = out.filter((e) => sgtDayOf(new Date(e.start_time)) >= scope.from!);
+  if (scope.to) out = out.filter((e) => sgtDayOf(new Date(e.start_time)) <= scope.to!);
   const q = scope.search?.trim().toLowerCase();
   if (q) {
     out = out.filter(

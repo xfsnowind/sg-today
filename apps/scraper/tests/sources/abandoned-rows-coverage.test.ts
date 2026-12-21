@@ -1,0 +1,656 @@
+/**
+ * Every source whose listing is complete this run reports the rows it
+ * abandoned (#75).
+ *
+ * `reportAbandonedRows` was wired into sportshub alone, while CLAUDE.md said it
+ * ran at the end of every source's scrape. So a slug change anywhere else left
+ * the old rows `active` with a future start_time — shown on the site, never
+ * updated, and never named in the digest. natgallery has one today:
+ * `light-to-night-2027.html` now redirects to
+ * `light-to-night-singapore-2027.html`, and the old row last moved on
+ * 2026-12-14.
+ *
+ * The other half matters as much. The check compares the ids this run saw
+ * against every future active row, so a listing we only read part of (a page
+ * that failed, a page cap, a detail page that failed) makes live rows look
+ * abandoned. A false alarm every day is its own defect, so a partial run must
+ * report nothing, and say in the digest that the check did not run.
+ *
+ * PR #194 review: "complete" must come from the source's own total (an empty
+ * page before it is a gap, not the end), and "seen" means every card the
+ * listing named, including one this run dropped before the upsert.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+type FutureRow = { source_id: string; title: string; start_time: string; updated_at: string };
+
+const db = vi.hoisted(() => ({ futureActiveRows: [] as FutureRow[] }));
+
+// Every table reads as empty except `events`, whose paged read returns the
+// source's future active rows: the read `findAbandonedRows` makes.
+vi.mock("../../src/lib/supabase.js", () => {
+  function chain(table: string) {
+    const rows = () => (table === "events" ? db.futureActiveRows : []);
+    const c: Record<string, unknown> = {};
+    for (const op of ["select", "eq", "neq", "gt", "lt", "not", "in", "is", "order", "update"]) {
+      c[op] = () => c;
+    }
+    c.range = () => Promise.resolve({ data: rows(), count: rows().length, error: null });
+    c.single = () => Promise.resolve({ data: null, error: null });
+    c.maybeSingle = () => Promise.resolve({ data: null, error: null });
+    return c;
+  }
+  return { supabase: { from: (table: string) => chain(table) } };
+});
+vi.mock("../../src/lib/upsert.js", () => ({
+  upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
+}));
+vi.mock("../../src/lib/persist-occurrences.js", () => ({
+  persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/inline-autofix.js", () => ({
+  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
+  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/date-handler.js", () => ({
+  extractDateTime: vi.fn().mockResolvedValue(null),
+  scheduleToISO: vi.fn().mockReturnValue(null),
+}));
+
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
+import { resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
+import { parseLastPage, scrapeNParks } from "../../src/sources/nparks.js";
+import { scrapeSistic } from "../../src/sources/sistic.js";
+import { scrapeVisitSG } from "../../src/sources/stb.js";
+import { scrapeNatGallery } from "../../src/sources/national-gallery.js";
+import { scrapeMandai } from "../../src/sources/mandai.js";
+
+const STALE_ID = "old-slug-show";
+
+/** The listed rows plus one future row the listing no longer mentions. */
+function seed(...listedIds: string[]): void {
+  db.futureActiveRows = [
+    ...listedIds.map((source_id) => ({
+      source_id,
+      title: "Still Listed",
+      start_time: "2027-01-10T12:00:00Z",
+      updated_at: "2026-12-19T19:00:00Z",
+    })),
+    {
+      source_id: STALE_ID,
+      title: "Old Slug Show",
+      start_time: "2027-02-01T12:00:00Z",
+      updated_at: "2026-10-01T19:00:00Z",
+    },
+  ];
+}
+
+/** This run's warnings for `source`: the abandoned-row report, the skip line, and the rest. */
+function warningsOf(source: string) {
+  const all = drainStructureWarnings().filter((w) => w.source === source);
+  return {
+    abandoned: all.filter((w) => w.selector === "abandonedRows"),
+    skipped: all.filter((w) => w.skippedCheck === "abandonedRows"),
+    other: all.filter((w) => w.selector !== "abandonedRows" && !w.skippedCheck),
+  };
+}
+
+/** Exactly the stale row, and not the listed one, reaches the digest. */
+function expectStaleRowReported(source: string): void {
+  const { abandoned, skipped } = warningsOf(source);
+  expect(abandoned).toHaveLength(1);
+  expect(abandoned[0].detail).toMatch(/^1 future active rows/);
+  expect(abandoned[0].sample).toContain(STALE_ID);
+  expect(skipped).toEqual([]);
+}
+
+/** No row is reported, and the digest says the check did not run. */
+function expectCheckSkipped(source: string) {
+  const w = warningsOf(source);
+  expect(w.abandoned).toEqual([]);
+  expect(w.skipped).toHaveLength(1);
+  expect(w.skipped[0].detail).toMatch(/^abandoned-row check skipped \(read \d+ of .+\)$/);
+  return w;
+}
+
+type Reply = { ok: boolean; status: number; url?: string; json?: unknown; text?: string };
+
+function stubFetch(route: (url: string, init?: RequestInit) => Reply): void {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const r = route(url, init);
+      return {
+        ok: r.ok,
+        status: r.status,
+        url: r.url ?? url,
+        json: async () => r.json,
+        text: async () => r.text ?? "",
+      };
+    }),
+  );
+}
+
+const notFound: Reply = { ok: false, status: 404 };
+const serverError: Reply = { ok: false, status: 500 };
+
+beforeEach(() => {
+  resetStructureWarnings();
+  resetFetchFailures();
+  db.futureActiveRows = [];
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("gbtb", () => {
+  function gbtbItem(slug: string) {
+    return {
+      title: `Show ${slug}`,
+      info: '<span class="gbb-event">10 Jan 2027</span> <span class="gbb-hours">7.00pm - 11.00pm</span>',
+      url: `/en/things-to-do/calendar-of-events/${slug}.html`,
+      note: "Free admission",
+    };
+  }
+
+  function gbtbPage(url: string): number {
+    return Number(/\.page\.p(\d+)\./.exec(url)?.[1] ?? 0);
+  }
+
+  it("reports a future row missing from a listing it read to the last page", async () => {
+    seed("new-year-lights");
+    stubFetch(() => ({
+      ok: true,
+      status: 200,
+      json: { items: [gbtbItem("new-year-lights")], totalPages: 1, currentPageNum: 1 },
+    }));
+
+    expect((await scrapeGBTB()).found).toBe(1);
+
+    expectStaleRowReported("gbtb");
+  });
+
+  it("reports nothing, and says so, when a later page fails", async () => {
+    seed("new-year-lights");
+    stubFetch((url) =>
+      gbtbPage(url) === 1
+        ? {
+            ok: true,
+            status: 200,
+            json: { items: [gbtbItem("new-year-lights")], totalPages: 2, currentPageNum: 1 },
+          }
+        : serverError,
+    );
+
+    expect((await scrapeGBTB()).found).toBe(1);
+
+    expectCheckSkipped("gbtb");
+  });
+
+  it("reports nothing, and says so, when the page cap stops the walk before the last page", async () => {
+    seed("show-1");
+    stubFetch((url) => {
+      const page = gbtbPage(url);
+      return {
+        ok: true,
+        status: 200,
+        json: { items: [gbtbItem(`show-${page}`)], totalPages: 9, currentPageNum: page },
+      };
+    });
+
+    expect((await scrapeGBTB()).found).toBe(5);
+
+    expectCheckSkipped("gbtb");
+  });
+
+  // A WAF or maintenance answer can be a 200 with no items. Before totalPages,
+  // that is a gap: every row on pages 2-3 would read as abandoned.
+  it("reports nothing, and says so, when a page before totalPages comes back empty", async () => {
+    seed("new-year-lights");
+    stubFetch((url) => ({
+      ok: true,
+      status: 200,
+      json:
+        gbtbPage(url) === 1
+          ? { items: [gbtbItem("new-year-lights")], totalPages: 3, currentPageNum: 1 }
+          : { items: [], totalPages: 3, currentPageNum: gbtbPage(url) },
+    }));
+
+    expect((await scrapeGBTB()).found).toBe(1);
+
+    const { other } = expectCheckSkipped("gbtb");
+    expect(other.map((w) => w.detail)).toEqual([
+      "page 2 of 3 came back empty, before the listing's last page",
+    ]);
+  });
+});
+
+describe("nparks", () => {
+  function npCard(slug: string): string {
+    return `
+      <div class="card-wrapper event-card">
+        <img class="event-card-img" src="/images/${slug}.jpg" alt="${slug}">
+        <a class="event-card-title" href="/visit/events/${slug}" title="Walk ${slug}">Walk ${slug}</a>
+        <div class="event-card-particular">Sat, 16 Jan 2027 09:00AM - 11:00AM</div>
+      </div>`;
+  }
+
+  /** The pager every live page carries; `next-last` holds the listing's page count. */
+  function npPager(lastPage: number): string {
+    return `<div class="card-listing-pagination"><ul class="pagination justify-content-center">
+      <li class="page-item active" aria-current="page" data-pagerindex="1"><a role="button" class="page-link">1</a></li>
+      <li class="page-item next-last " data-pagerindex="${lastPage}"><a role="button" class="page-link" aria-label="last page"></a></li>
+    </ul></div>`;
+  }
+
+  function npPage(slugs: string[], lastPage = 1): string {
+    const padding = "<!-- " + "x".repeat(1500) + " -->";
+    return `<div class="event-list">${slugs.map(npCard).join(padding)}</div>${npPager(lastPage)}`;
+  }
+
+  function npPageNumber(init?: RequestInit): number {
+    return Number(new URLSearchParams(String(init?.body ?? "")).get("currentPage"));
+  }
+
+  it("reads the page count from the pager the live listing serves", () => {
+    // Copied from the 2026-12-20 listing: page 1 (16 pages) and page 16, the last.
+    const first =
+      '<li class="page-item next " data-pagerindex="2"><a role="button" class="page-link" tabindex="0" aria-label="next page"></a></li> ' +
+      '<li class="page-item next-last " data-pagerindex="16"><a role="button" class="page-link" tabindex="0" aria-label="last page"></a></li>';
+    const last =
+      '<li class="page-item next disabled" data-pagerindex=""><a role="button" class="page-link" tabindex="-1" aria-label="next page"></a></li> ' +
+      '<li class="page-item next-last disabled" data-pagerindex="16"><a role="button" class="page-link" tabindex="-1" aria-label="last page"></a></li>';
+    expect(parseLastPage(first)).toBe(16);
+    expect(parseLastPage(last)).toBe(16);
+    expect(parseLastPage("<html><body>Scheduled maintenance</body></html>")).toBeNull();
+  });
+
+  it("reports a future row missing from a listing it read to the empty page", async () => {
+    seed("nature-walk");
+    stubFetch((url, init) => {
+      if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
+      return npPageNumber(init) === 1
+        ? { ok: true, status: 200, text: npPage(["nature-walk"]) }
+        : { ok: true, status: 200, text: "<div>empty</div>" };
+    });
+
+    expect((await scrapeNParks()).found).toBe(1);
+
+    expectStaleRowReported("nparks");
+  });
+
+  it("reports nothing, and says so, when a later page fails", async () => {
+    seed("nature-walk");
+    stubFetch((url, init) => {
+      if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
+      return npPageNumber(init) === 1
+        ? { ok: true, status: 200, text: npPage(["nature-walk"], 2) }
+        : serverError;
+    });
+
+    expect((await scrapeNParks()).found).toBe(1);
+
+    expectCheckSkipped("nparks");
+  });
+
+  it("reports nothing, and says so, when the page cap stops the walk before the last page", async () => {
+    seed("walk-1");
+    stubFetch((url, init) => {
+      if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
+      // 16 pages, as the live listing had on 2026-12-20: MAX_PAGES reads 5.
+      return { ok: true, status: 200, text: npPage([`walk-${npPageNumber(init)}`], 16) };
+    });
+
+    expect((await scrapeNParks()).found).toBe(5);
+
+    expect(expectCheckSkipped("nparks").skipped[0].detail).toBe(
+      "abandoned-row check skipped (read 5 of 16 pages)",
+    );
+  });
+
+  it("reports nothing, and says so, when a page before the pager's last one has no cards", async () => {
+    seed("nature-walk");
+    stubFetch((url, init) => {
+      if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
+      return npPageNumber(init) === 1
+        ? { ok: true, status: 200, text: npPage(["nature-walk"], 3) }
+        : { ok: true, status: 200, text: "<html><body>Scheduled maintenance</body></html>" };
+    });
+
+    expect((await scrapeNParks()).found).toBe(1);
+
+    const { other } = expectCheckSkipped("nparks");
+    expect(other.map((w) => w.detail)).toEqual([
+      "page 2 of 3 had no event cards, before the listing's last page",
+    ]);
+  });
+
+  it("reports nothing, and says so, when no page carries the pager's page count", async () => {
+    seed("nature-walk");
+    stubFetch((url, init) => {
+      if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
+      return npPageNumber(init) === 1
+        ? { ok: true, status: 200, text: npPage(["nature-walk"]).replace(/next-last/, "gone") }
+        : { ok: true, status: 200, text: "<div>empty</div>" };
+    });
+
+    expect((await scrapeNParks()).found).toBe(1);
+
+    expectCheckSkipped("nparks");
+  });
+});
+
+describe("sistic", () => {
+  function row(i: number) {
+    return {
+      alias: `e${i}`,
+      title: `Event ${i}`,
+      event_date: "Mon, 01 Sep - Mon, 28 Sep 2026",
+      start_date: "Mon, 01 Sep 2026",
+      end_date: "Mon, 28 Sep 2026",
+      primary_genre: "Concerts",
+    };
+  }
+
+  function sisticListing(total: number, failFrom = Infinity, emptyFrom = Infinity) {
+    return (url: string): Reply => {
+      if (url.includes("event-detail")) return { ok: true, status: 200, json: {} };
+      const first = Number(new URL(url).searchParams.get("first") ?? 0);
+      if (first >= failFrom) return serverError;
+      const count = first >= emptyFrom ? 0 : Math.min(30, Math.max(0, total - first));
+      return {
+        ok: true,
+        status: 200,
+        json: {
+          total_records: total,
+          data: Array.from({ length: count }, (_, k) => row(first + k)),
+        },
+      };
+    };
+  }
+
+  beforeEach(() => {
+    // The fixture rows end 28 Sep 2026 and the scraper drops expired rows, so
+    // the clock sits inside their run (same as sistic-pagination-cap.test.ts).
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-03T12:00:00+08:00") });
+  });
+
+  it("reports a future row missing from a listing it walked to total_records", async () => {
+    seed("e0");
+    stubFetch(sisticListing(1));
+
+    expect((await scrapeSistic()).found).toBe(1);
+
+    expectStaleRowReported("sistic");
+  });
+
+  it("reports nothing, and says so, when a later page fails", async () => {
+    seed("e0");
+    stubFetch(sisticListing(60, 30));
+
+    expect((await scrapeSistic()).found).toBe(30);
+
+    expectCheckSkipped("sistic");
+  });
+
+  it("reports nothing, and says so, when MAX_PAGES stops the walk short of total_records", async () => {
+    seed("e0");
+    stubFetch(sisticListing(2000));
+
+    expect((await scrapeSistic()).found).toBe(1200);
+
+    expectCheckSkipped("sistic");
+  });
+
+  it("reports nothing, and says so, when a page before total_records comes back empty", async () => {
+    seed("e0");
+    stubFetch(sisticListing(90, Infinity, 30));
+
+    expect((await scrapeSistic()).found).toBe(30);
+
+    const { other } = expectCheckSkipped("sistic");
+    expect(other.map((w) => w.detail)).toEqual([
+      "page 2 came back empty at record 30 of 90, before the listing's last page",
+    ]);
+  });
+
+  // The expired filter runs after the walk; the listing still names the show.
+  it("does not report a listed event this run dropped as expired", async () => {
+    seed("e0", "e1");
+    const ended = {
+      ...row(1),
+      event_date: "Mon, 03 Aug - Sat, 08 Aug 2026",
+      start_date: "Mon, 03 Aug 2026",
+      end_date: "Sat, 08 Aug 2026",
+    };
+    stubFetch((url) =>
+      url.includes("event-detail")
+        ? { ok: true, status: 200, json: {} }
+        : { ok: true, status: 200, json: { total_records: 2, data: [row(0), ended] } },
+    );
+
+    expect((await scrapeSistic()).found).toBe(1);
+
+    expectStaleRowReported("sistic");
+  });
+});
+
+describe("visitsg", () => {
+  const FOOD = {
+    cardTitle_t: "Singapore Food Festival",
+    cardDescription_t: "<p>A celebration of local cuisine</p>",
+    eventStartDate: "01-10-2027",
+    eventEndDate: "01-20-2027",
+    ctaUrl: "/festivals-events/singapore-food-festival",
+    cardPillCategory: ["Food & Drink"],
+  };
+
+  function listing(...cardJson: string[]): Reply {
+    const divs = cardJson.map((j) => `<div data-card="${j.replace(/"/g, "&#34;")}"></div>`);
+    return { ok: true, status: 200, text: `<html><body>${divs.join("")}</body></html>` };
+  }
+
+  it("reports a future row missing from the listing page", async () => {
+    seed("festivals-events-singapore-food-festival");
+    stubFetch((url) =>
+      url.includes("whats-happening/all-happenings") ? listing(JSON.stringify(FOOD)) : notFound,
+    );
+
+    expect((await scrapeVisitSG()).found).toBe(1);
+
+    expectStaleRowReported("visitsg");
+  });
+
+  // A card whose JSON does not parse has no id we can read, so the run cannot
+  // tell its row from an abandoned one.
+  it("reports nothing, and says so, when a listed card cannot be read", async () => {
+    seed("festivals-events-singapore-food-festival");
+    const broken = '{"cardTitle_t": "Light Festival", "ctaUrl": "/festivals-events/light" oops}';
+    stubFetch((url) =>
+      url.includes("whats-happening/all-happenings")
+        ? listing(JSON.stringify(FOOD), broken)
+        : notFound,
+    );
+
+    expect((await scrapeVisitSG()).found).toBe(1);
+
+    expectCheckSkipped("visitsg");
+  });
+
+  // #120: no card read means no id seen, so every future row would look
+  // abandoned. The run fails instead, and reports no row.
+  it("reports no row when no listed card can be read", async () => {
+    seed("festivals-events-singapore-food-festival");
+    const broken = '{"cardTitle_t": "Light Festival", "ctaUrl": "/festivals-events/light" oops}';
+    stubFetch((url) =>
+      url.includes("whats-happening/all-happenings") ? listing(broken) : notFound,
+    );
+
+    await expect(scrapeVisitSG()).rejects.toThrow(/0 of 1 cards read/);
+
+    expect(warningsOf("visitsg").abandoned).toEqual([]);
+  });
+});
+
+describe("natgallery", () => {
+  const SITEMAP_URL = "https://www.nationalgallery.sg/sitemap.xml";
+  const EVENT_URLS = [
+    "https://www.nationalgallery.sg/sg/en/workshops/art-alive.html",
+    "https://www.nationalgallery.sg/sg/en/workshops/pop-quiz.html",
+  ];
+
+  function sitemap(): string {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
+</urlset>`;
+  }
+
+  function detail(name: string): string {
+    const ld = {
+      "@type": "Event",
+      "@context": "https://schema.org",
+      name,
+      startDate: "2027-01-16T11:00:00.000+08:00",
+      endDate: "2027-01-16T13:00:00.000+08:00",
+    };
+    return `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body></body></html>`;
+  }
+
+  it("reports a future row missing from a sitemap whose every page it read", async () => {
+    seed("art-alive");
+    stubFetch((url) => {
+      if (url === SITEMAP_URL) return { ok: true, status: 200, text: sitemap() };
+      if (EVENT_URLS.includes(url))
+        return { ok: true, status: 200, text: detail(`Event ${url.slice(-12)}`) };
+      return notFound;
+    });
+
+    expect((await scrapeNatGallery()).found).toBe(2);
+
+    expectStaleRowReported("natgallery");
+  });
+
+  it("reports nothing, and says so, when an event page fails with a server error", async () => {
+    seed("art-alive");
+    stubFetch((url) => {
+      if (url === SITEMAP_URL) return { ok: true, status: 200, text: sitemap() };
+      if (url === EVENT_URLS[0])
+        return { ok: true, status: 200, text: detail(`Event ${url.slice(-12)}`) };
+      return serverError;
+    });
+
+    expect((await scrapeNatGallery()).found).toBe(1);
+
+    expectCheckSkipped("natgallery");
+  });
+
+  // A dead sitemap url is common and permanent: counted as unread, it would
+  // turn the check off for good.
+  it("still checks when an event page is gone (404 or 410)", async () => {
+    for (const status of [404, 410]) {
+      seed("art-alive");
+      stubFetch((url) => {
+        if (url === SITEMAP_URL) return { ok: true, status: 200, text: sitemap() };
+        if (url === EVENT_URLS[0]) return { ok: true, status: 200, text: detail("Art Alive") };
+        return { ok: false, status };
+      });
+
+      expect((await scrapeNatGallery()).found).toBe(1);
+
+      expectStaleRowReported("natgallery");
+    }
+  });
+
+  it("does not report a page that loaded but held no event this run", async () => {
+    seed("art-alive", "pop-quiz");
+    stubFetch((url) => {
+      if (url === SITEMAP_URL) return { ok: true, status: 200, text: sitemap() };
+      if (url === EVENT_URLS[0]) return { ok: true, status: 200, text: detail("Art Alive") };
+      // Loaded, but its JSON-LD lost endDate, so the scraper drops the event.
+      return { ok: true, status: 200, text: "<html><head></head><body>Pop Quiz</body></html>" };
+    });
+
+    expect((await scrapeNatGallery()).found).toBe(1);
+
+    expectStaleRowReported("natgallery");
+  });
+
+  // light-to-night-2027 on 2026-12-20: the sitemap url redirects to a new
+  // slug, so the run sees the new id and the old row is abandoned.
+  it("reports the row of a page that now redirects to a new slug", async () => {
+    seed("art-alive", "pop-quiz");
+    stubFetch((url) => {
+      if (url === SITEMAP_URL) return { ok: true, status: 200, text: sitemap() };
+      if (url === EVENT_URLS[0]) return { ok: true, status: 200, text: detail("Art Alive") };
+      return {
+        ok: true,
+        status: 200,
+        url: "https://www.nationalgallery.sg/sg/en/workshops/pop-quiz-2027.html",
+        text: "<html><head></head><body>Pop Quiz 2027</body></html>",
+      };
+    });
+
+    expect((await scrapeNatGallery()).found).toBe(1);
+
+    const { abandoned } = warningsOf("natgallery");
+    expect(abandoned).toHaveLength(1);
+    expect(abandoned[0].detail).toMatch(/^2 future active rows/);
+    expect(abandoned[0].sample).toContain("pop-quiz (");
+  });
+});
+
+describe("mandai", () => {
+  const PLUME = {
+    title: "PLUME Cocktail Masterclass",
+    dateLabels: "20 Jan 2027",
+    timeLabels: ["7:00pm"],
+    image: { src: "/dam/plume.jpg", alt: "" },
+    ctaLink: "/en/discover-mandai/events/plume-cocktail.html",
+    shortDescription: "An exclusive cocktail masterclass at $50 per person.",
+  };
+
+  function listing(cards: object[]): Reply {
+    const props = JSON.stringify({ cardList: cards }).replace(/&/g, "&amp;").replace(/"/g, "&#34;");
+    const html = `<html><body><div data-props="${props}"></div>${"<p>padding</p>".repeat(50)}</body></html>`;
+    return { ok: true, status: 200, text: html };
+  }
+
+  function stubListing(cards: object[]): void {
+    stubFetch((url) =>
+      url.includes("mandai.com/en/discover-mandai/events.html") ? listing(cards) : notFound,
+    );
+  }
+
+  it("reports a future row missing from the listing page", async () => {
+    seed("plume-cocktail-masterclass");
+    stubListing([PLUME]);
+
+    expect((await scrapeMandai()).found).toBe(1);
+
+    expectStaleRowReported("mandai");
+  });
+
+  // A date label the parser cannot read drops the card; the row is still
+  // listed, so "slug change" would be the wrong diagnosis.
+  it("does not report a listed card this run dropped before the upsert", async () => {
+    seed("plume-cocktail-masterclass", "night-safari-trail");
+    stubListing([
+      PLUME,
+      { ...PLUME, title: "Night Safari Trail", dateLabels: "Dates to be announced" },
+    ]);
+
+    expect((await scrapeMandai()).found).toBe(1);
+
+    expectStaleRowReported("mandai");
+  });
+});

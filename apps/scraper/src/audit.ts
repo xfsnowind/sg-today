@@ -58,7 +58,7 @@ async function runAuditScrapers(filter?: Set<string>): Promise<void> {
   console.log("[audit] Scrapers complete.");
 }
 
-async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
+export async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
   console.log("\n[audit] Running validation and auto-fix...");
   clearRuleCache();
 
@@ -70,19 +70,46 @@ async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
   // be re-mapped to a future year — see
   // docs/audits/event/2026-06-21-fix-plan.md P1b.
   const excludedSources = `(${JSON_LD_AUTHORITATIVE_SOURCES.join(",")})`;
-  let query = supabase
-    .from("events")
-    .select("id, title, start_time, end_time, source, raw_date_text, review_status")
-    .eq("status", "active")
-    .is("review_status", null)
-    .not("raw_date_text", "is", null)
-    .not("source", "in", excludedSources);
-  if (filter && filter.size > 0) {
-    query = query.in("source", Array.from(filter));
+  // Paged (#125): PostgREST clamps each response at db-max-rows (1000).
+  // Exhaustion follows the exact `count`, and `id` keeps the order stable
+  // across OFFSET pages. Every page is read before any row is written: the
+  // loop below sets `review_status`, which drops a row out of this filter and
+  // would shift later offsets past unread rows.
+  const PAGE_SIZE = 1000;
+  const events: {
+    id: string;
+    title: string;
+    start_time: string;
+    end_time: string | null;
+    source: string;
+    raw_date_text: string;
+    review_status: string | null;
+  }[] = [];
+  for (;;) {
+    let query = supabase
+      .from("events")
+      .select("id, title, start_time, end_time, source, raw_date_text, review_status", {
+        count: "exact",
+      })
+      .eq("status", "active")
+      .is("review_status", null)
+      .not("raw_date_text", "is", null)
+      .not("source", "in", excludedSources);
+    if (filter && filter.size > 0) {
+      query = query.in("source", Array.from(filter));
+    }
+    const { data, error, count } = await query
+      .order("id", { ascending: true })
+      .range(events.length, events.length + PAGE_SIZE - 1);
+    if (error || !data) {
+      throw new Error(`[audit] could not read events to validate: ${error?.message ?? "no data"}`);
+    }
+    if (data.length === 0) break;
+    events.push(...data);
+    if (events.length >= (count ?? 0)) break;
   }
-  const { data: events } = await query;
 
-  if (!events || events.length === 0) {
+  if (events.length === 0) {
     console.log("[audit] No events to validate");
     return;
   }
@@ -92,6 +119,7 @@ async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
       start_time: event.start_time,
       end_time: event.end_time,
       source: event.source,
+      raw_date_text: event.raw_date_text,
     });
 
     if (validation.valid) continue;

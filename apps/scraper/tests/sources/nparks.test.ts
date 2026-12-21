@@ -19,6 +19,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
 import { scrapeNParks, slugFromPath, parseEventCards } from "../../src/sources/nparks.js";
 
@@ -817,5 +818,61 @@ describe("parseEventCards", () => {
     expect(result).toHaveLength(1);
     expect(result[0].is_free).toBe(false);
     expect(result[0].price_min).toBe(55.05);
+  });
+});
+
+/**
+ * #71: a rejected listing request was thrown by `fetchPage` and swallowed by
+ * the page loop after only a console line, so the digest's "Fetch failures"
+ * block stayed empty and an outage read like a quiet day — the
+ * `catch { return null }` shape CLAUDE.md rule 2 forbids.
+ */
+describe("scrapeNParks — listing fetch failures must reach the digest", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+  });
+
+  it("records a non-OK listing response", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+
+    const result = await scrapeNParks();
+    expect(result.found).toBe(0);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f).toMatchObject({ source: "nparks", status: 500 });
+    expect(f.url).toContain("EventList");
+  });
+
+  it("records a thrown listing error (timeout / DNS)", async () => {
+    mockFetch.mockRejectedValue(new Error("socket hang up"));
+
+    const result = await scrapeNParks();
+    expect(result.found).toBe(0);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({ source: "nparks", error: expect.stringContaining("socket hang up") });
+    expect(f.status).toBeUndefined();
+  });
+
+  it("records a later page's failure even though page 1 succeeded", async () => {
+    let listingCalls = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      if (!url.includes("EventList")) {
+        return { ok: true, text: async () => "<html></html>" };
+      }
+      listingCalls++;
+      if (listingCalls === 1) {
+        return { ok: true, text: async () => makeNParksPage(sampleCards) };
+      }
+      return { ok: false, status: 503 };
+    });
+
+    const result = await scrapeNParks();
+    expect(result.found).toBe(2);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({ source: "nparks", status: 503 });
   });
 });

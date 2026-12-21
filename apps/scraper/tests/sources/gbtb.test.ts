@@ -1,8 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Lookup of existing DB rows by source_id, used by both `single()` (post-upsert
 // occurrence write) and `maybeSingle()` (Until-X start_time preservation).
 const existingRowsBySourceId: Record<string, Record<string, unknown>> = {};
+// supabase-js reports a failed query as `{ data: null, error }`; it does not throw.
+let storedRowReadError: { message: string; code: string } | null = null;
 
 vi.mock("../../src/lib/supabase.js", () => {
   const select = () => {
@@ -17,9 +19,11 @@ vi.mock("../../src/lib/supabase.js", () => {
           data: lastSourceId ? (existingRowsBySourceId[lastSourceId] ?? null) : null,
         }),
       maybeSingle: () =>
-        Promise.resolve({
-          data: lastSourceId ? (existingRowsBySourceId[lastSourceId] ?? null) : null,
-        }),
+        Promise.resolve(
+          storedRowReadError
+            ? { data: null, error: storedRowReadError }
+            : { data: lastSourceId ? (existingRowsBySourceId[lastSourceId] ?? null) : null },
+        ),
     };
     return chain;
   };
@@ -62,6 +66,11 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
 import { scrapeGBTB, slugFromUrl } from "../../src/sources/gardens-by-the-bay.js";
 
@@ -107,6 +116,7 @@ const sampleItems = [
 beforeEach(() => {
   vi.clearAllMocks();
   for (const k of Object.keys(existingRowsBySourceId)) delete existingRowsBySourceId[k];
+  storedRowReadError = null;
 });
 
 describe("scrapeGBTB", () => {
@@ -421,6 +431,31 @@ describe("scrapeGBTB", () => {
     expect(inserted[0].end_time).toBe("2026-06-30T00:00:00.000Z");
   });
 
+  // #95: a failed read is not "no stored row". Collapsing to the end date would
+  // write it over the real opening date, and the next run would keep it.
+  it("fails the run and writes nothing when reading the stored start_time errors", async () => {
+    const itemUntil = {
+      title: "Singapore Garden Festival",
+      info: '<span class="gbb-event">Until 30 Jun 2026</span>',
+      url: "/en/things-to-do/calendar-of-events/sgf.html",
+    };
+    existingRowsBySourceId["sgf"] = { start_time: "2026-02-13T01:00:00.000Z" };
+    storedRowReadError = {
+      message: "canceling statement due to statement timeout",
+      code: "57014",
+    };
+
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("calendar-of-events/_jcr_content")) {
+        return { ok: true, json: async () => makeGBTBResponse([itemUntil]) };
+      }
+      return { ok: true, text: async () => "<html></html>" };
+    });
+
+    await expect(scrapeGBTB()).rejects.toThrow("canceling statement due to statement timeout");
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
   it("falls back to parseDateRange when extractDateTime pipeline returns null", async () => {
     // info text too short (< 3 chars after stripping HTML) makes extractDateTime return null
     const itemWithNoDate = {
@@ -673,5 +708,232 @@ describe("slugFromUrl", () => {
     // Then fallback: replace non-alphanumeric with dash, slice to 80
     const result = slugFromUrl("");
     expect(typeof result).toBe("string");
+  });
+});
+
+/**
+ * #71: a rejected listing request returned `found: 0` (or kept the pages
+ * already read) after only a console line, so the digest's "Fetch failures"
+ * block stayed empty and an outage read like a quiet day — the
+ * `catch { return null }` shape CLAUDE.md rule 2 forbids.
+ */
+describe("scrapeGBTB — listing fetch failures must reach the digest", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+  });
+
+  it("records a non-OK listing response", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(0);
+
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toHaveLength(0);
+    expect(f).toMatchObject({ source: "gbtb", status: 500 });
+    expect(f.url).toContain("calendar-of-events");
+  });
+
+  it("records a thrown listing error (timeout / DNS)", async () => {
+    mockFetch.mockRejectedValue(new Error("socket hang up"));
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(0);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({ source: "gbtb", error: expect.stringContaining("socket hang up") });
+    expect(f.status).toBeUndefined();
+  });
+
+  it("records a later page's failure even though page 1 succeeded", async () => {
+    let listingCalls = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      if (!url.includes("calendar-of-events/_jcr_content")) {
+        return { ok: true, text: async () => "<html></html>" };
+      }
+      listingCalls++;
+      if (listingCalls === 1) {
+        return {
+          ok: true,
+          json: async () =>
+            makeGBTBResponse([sampleItems[0]], { totalPages: 2, currentPageNum: 1 }),
+        };
+      }
+      return { ok: false, status: 503 };
+    });
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(1);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({ source: "gbtb", status: 503 });
+    expect(f.url).toContain(".page.p2.");
+  });
+});
+
+/**
+ * #71 review: the listing answering 200 with a body that is not JSON (a WAF or
+ * challenge page, a maintenance page, a moved endpoint) is a parse break, not
+ * an access failure. Filing it under "Fetch failures" told the operator the
+ * site refused us, and the two need opposite fixes (CLAUDE.md rule 2).
+ */
+describe("scrapeGBTB — a 200 with a non-JSON body is a structure break, not a fetch failure", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+
+  it("records a structure warning and no fetch failure", async () => {
+    // A real Response, so the SyntaxError comes from the platform's Body.json().
+    mockFetch.mockImplementation(
+      async () =>
+        new Response("<!DOCTYPE html><html><body>Access Denied - Request blocked</body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+    );
+
+    const result = await scrapeGBTB();
+    expect(result.found).toBe(0);
+
+    expect(drainFetchFailures()).toEqual([]);
+    const warnings = drainStructureWarnings().filter((w) => w.source === "gbtb");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].detail).toMatch(/not JSON/);
+    expect(warnings[0].sample).toContain("<!DOCTYPE");
+  });
+});
+
+/**
+ * #88: an `info` with hours and a location but no day ("Ongoing", "Daily")
+ * was written as today's UTC date. The daily scrape runs at 03:00 SGT, when the
+ * UTC date is still yesterday, so the row had ended before it was written. Live
+ * row: "Cloud Forest featuring Jurassic World: The Experience", written
+ * 2026-12-20 03:01 SGT as 19 Dec 09:00–21:00.
+ */
+// The daily scrape runs at 03:00 SGT, when the UTC date is still yesterday.
+const AT_0300_SGT_20_DEC = new Date("2026-12-19T19:00:00Z");
+
+function listOne(info: string): void {
+  mockFetch.mockImplementation(async (url: string) => {
+    if (!url.includes("calendar-of-events/_jcr_content")) {
+      return { ok: true, text: async () => "<html></html>" };
+    }
+    return {
+      ok: true,
+      json: async () =>
+        makeGBTBResponse([
+          {
+            title: "Cloud Forest featuring Jurassic World: The Experience",
+            info,
+            url: "/en/things-to-do/calendar-of-events/jurassic-world.html",
+          },
+        ]),
+    };
+  });
+}
+
+describe("scrapeGBTB — an info text with no readable day", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AT_0300_SGT_20_DEC);
+    mockShouldGenerate.mockReturnValue(false);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // DeepSeek could only answer this from the clock, and its answer is cached
+  // for 60 days, so from day 2 the row would have ended again. A "no day"
+  // answer would put the row in /admin/review on every run.
+  it("names no day: placed on the SGT date with its hours, without DeepSeek", async () => {
+    listOne(
+      '<span class="gbb-event">Ongoing</span> <span class="gbb-hours">9.00am - 9.00pm</span> <span class="gbb-location">Cloud Forest</span>',
+    );
+
+    await scrapeGBTB();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(new Date(row.start_time).toISOString()).toBe(
+      new Date("2026-12-20T09:00:00+08:00").toISOString(),
+    );
+    expect(new Date(row.end_time!).toISOString()).toBe(
+      new Date("2026-12-20T21:00:00+08:00").toISOString(),
+    );
+    expect(row.review_status).toBeUndefined();
+  });
+
+  it("names a day the parser cannot read: asks DeepSeek, held on the SGT date meanwhile", async () => {
+    listOne(
+      '<span class="gbb-event">Sat, 13 Mar</span> <span class="gbb-hours">10.00am - 12.00pm</span> <span class="gbb-location">Flower Dome</span>',
+    );
+
+    await scrapeGBTB();
+
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(applyDateAutoFix).mock.calls[0][1]).toBe("gbtb");
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(new Date(row.start_time).toISOString()).toBe(
+      new Date("2026-12-20T00:00:00+08:00").toISOString(),
+    );
+    expect(row.end_time).toBeNull();
+  });
+});
+
+// #121: on Sunday the Saturday session has ended, so the row is next week's.
+describe("scrapeGBTB — an 'Every <weekday>' info text at the 03:00 SGT scrape", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AT_0300_SGT_20_DEC);
+    mockShouldGenerate.mockReturnValue(false);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("writes yesterday's weekday as next week's session, not one already over", async () => {
+    listOne(
+      '<span class="gbb-event">Every Sat</span> <span class="gbb-hours">10.00am - 12.00pm</span> <span class="gbb-location">Supertree Grove</span>',
+    );
+
+    await scrapeGBTB();
+
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(new Date(row.start_time).toISOString()).toBe(
+      new Date("2026-12-26T10:00:00+08:00").toISOString(),
+    );
+    expect(new Date(row.end_time!).toISOString()).toBe(
+      new Date("2026-12-26T12:00:00+08:00").toISOString(),
+    );
+  });
+});
+
+describe("scrapeGBTB — occurrence dates", () => {
+  // A date-only row starts and ends at SGT midnight, which is 16:00 UTC the day
+  // before. Read as a UTC date, the occurrences began a day early and lost the
+  // last day.
+  it("falls back to the SGT dates of the row's start and end", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () =>
+        makeGBTBResponse([
+          {
+            title: "Orchid Show",
+            info: '<span class="gbb-event">Fri, 1 May - Sun, 30 Jun 2026</span> <span class="gbb-location">Flower Dome</span>',
+            url: "/en/things-to-do/calendar-of-events/orchid-show.html",
+          },
+        ]),
+    });
+    mockShouldGenerate.mockReturnValue(true);
+    mockParseOccurrenceText.mockReturnValue({ weekdays: [5, 6, 0] });
+
+    await scrapeGBTB();
+
+    expect(mockGenerateOccurrences).toHaveBeenCalledWith(
+      expect.objectContaining({ startDate: "2026-05-01", endDate: "2026-06-30" }),
+    );
   });
 });

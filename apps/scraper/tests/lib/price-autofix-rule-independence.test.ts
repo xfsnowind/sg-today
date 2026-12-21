@@ -53,13 +53,16 @@ const SAFE_RULE = {
   examples: ["all priced below S$15,000"],
 };
 
+/** What `callDeepSeekPrice` resolves to when the call answered. */
 function answer(over: Record<string, unknown> = {}) {
   return {
-    extracted: { min: null, max: 15000, currency: "SGD", isFree: false },
-    is_reusable: true,
-    confidence: 90,
-    rule: SAFE_RULE,
-    ...over,
+    response: {
+      extracted: { min: null, max: 15000, currency: "SGD", isFree: false },
+      is_reusable: true,
+      confidence: 90,
+      rule: SAFE_RULE,
+      ...over,
+    },
   };
 }
 

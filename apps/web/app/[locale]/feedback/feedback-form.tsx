@@ -29,16 +29,25 @@ export function FeedbackForm() {
   function addFiles(incoming: FileList | null) {
     if (!incoming) return;
     const toAdd: AttachedFile[] = [];
+    const tooLarge: string[] = [];
     for (const file of Array.from(incoming)) {
       if (file.size > MAX_FILE_MB * 1024 * 1024) {
-        setErrorMsg(tForm("fileTooLarge", { name: file.name, maxMb: MAX_FILE_MB }));
+        tooLarge.push(file.name);
         continue;
       }
       const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
       toAdd.push({ file, preview });
     }
     setFiles((prev) => [...prev, ...toAdd]);
-    setErrorMsg("");
+    setErrorMsg(
+      tooLarge.length === 0
+        ? ""
+        : tForm("fileTooLarge", {
+            name: tooLarge.join(", "),
+            count: tooLarge.length,
+            maxMb: MAX_FILE_MB,
+          }),
+    );
   }
 
   function removeFile(idx: number) {

@@ -61,7 +61,11 @@ import { scrapeActiveSG } from "../sources/activesg.js";
 import { scrapeLuma } from "../sources/luma.js";
 import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
 import { flushAll as flushCategoryBuffer } from "./category-fix-buffer.js";
-import { pruneCancelledEventbriteEvents, purgePastEventbriteEvents } from "./cleanup-eventbrite.js";
+import {
+  type EventbriteCleanup,
+  pruneCancelledEventbriteEvents,
+  purgePastEventbriteEvents,
+} from "./cleanup-eventbrite.js";
 import { sendScrapeDigest, type RuleSaveFailure, type ScrapeDigest } from "./email.js";
 import { fetchUpcomingReleases } from "./upcoming-releases-query.js";
 import { getStats, resetStats } from "./deepseek-stats.js";
@@ -70,6 +74,7 @@ import { getActiveRuleCount } from "./active-rules.js";
 import { getZeroStreaks, KNOWN_EMPTY_SOURCES } from "./zero-streaks.js";
 import { drainFetchFailures } from "./fetch-failure-stats.js";
 import { drainStructureWarnings } from "./structure-warnings.js";
+import { drainRuleFailures, drainRuleReadFailures } from "./rule-engine.js";
 import { trackHealthHistory } from "./health-history.js";
 import {
   getOccurrenceFallbackHits,
@@ -131,12 +136,15 @@ function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
  * with its consecutive dry-day streak — without which a 60-day outage renders
  * exactly like a first-day blip. See `zero-streaks.ts` for the full rationale.
  *
- * Fetch failures and structure warnings get the same treatment from
+ * Fetch failures, structure warnings and learned rules that threw get the same treatment from
  * `health-history.ts`: days running, new since the last run, url changes, and
  * what cleared. It reads the stored runs and saves this one before the email
  * goes out, so a broken history is reported in the same digest.
  */
-async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest["health"]> {
+async function buildHealth(
+  summaries: ScraperRunSummary[],
+  cleanup: EventbriteCleanup,
+): Promise<ScrapeDigest["health"]> {
   const zeroAll = summaries
     .filter((s) => s.status === "success" && s.found === 0)
     .map((s) => s.source);
@@ -150,9 +158,22 @@ async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest
     if (allStreaks[s] != null) zeroStreaks[s] = allStreaks[s];
   }
   const failedSources = summaries.filter((s) => s.status === "failed").map((s) => s.source);
-  const { fetchFailures, structureWarnings, warningHistory } = await trackHealthHistory({
+  const {
+    fetchFailures,
+    structureWarnings,
+    ruleFailures,
+    ruleReadFailures,
+    cleanupFailures,
+    warningHistory,
+  } = await trackHealthHistory({
     fetchFailures: drainFetchFailures(),
     structureWarnings: drainStructureWarnings(),
+    ruleFailures: drainRuleFailures(),
+    ruleReadFailures: drainRuleReadFailures(),
+    cleanupFailures: cleanup.failures,
+    // A sweep that saw no 404 wrote no cancel, so yesterday's cancel failure carries.
+    skippedCleanupSteps:
+      cleanup.cancelled > 0 || cleanup.failures.some((f) => f.step === "cancel") ? [] : ["cancel"],
     failedSources,
   });
   return {
@@ -164,6 +185,9 @@ async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest
     structureWarnings,
     warningHistory,
     occurrenceFallbackHits: getOccurrenceFallbackHits(),
+    ruleFailures,
+    ruleReadFailures,
+    eventbriteCleanup: { ...cleanup, failures: cleanupFailures },
   };
 }
 
@@ -177,7 +201,10 @@ async function buildHealth(summaries: ScraperRunSummary[]): Promise<ScrapeDigest
  * across M sources" — a monotonically non-decreasing baseline that reveals
  * rule-save regressions over time even when no individual item errors.
  */
-async function buildScrapeDigest(summaries: ScraperRunSummary[]): Promise<ScrapeDigest> {
+async function buildScrapeDigest(
+  summaries: ScraperRunSummary[],
+  cleanup: EventbriteCleanup,
+): Promise<ScrapeDigest> {
   const drained = drainAutoFix();
   const ruleCount = await getActiveRuleCount();
   return {
@@ -199,7 +226,7 @@ async function buildScrapeDigest(summaries: ScraperRunSummary[]): Promise<Scrape
     },
     ruleSaveFailures: collectRuleSaveFailures(drained),
     deepseek: getStats(),
-    health: await buildHealth(summaries),
+    health: await buildHealth(summaries, cleanup),
     // #61 — read after the scrape, so it reflects release times this run just
     // wrote. Never throws: it returns [] on any failure, because a digest is
     // a report ABOUT failures and must not fail to send because one section
@@ -273,19 +300,26 @@ export async function runScrapers(): Promise<{ failedSources: string[] }> {
   const settled = await Promise.allSettled(ALL_SOURCES.map((s) => runScraper(s.source, s.fn)));
   // Eventbrite ToS §3.1: must purge past-event data on each refresh. This ran
   // in the fast group before the merge; it must still run exactly once per
-  // scrape, and before the digest so its counts reach the email.
-  await purgePastEventbriteEvents();
+  // scrape, and before the digest so its counts and database errors reach the
+  // email (#116).
+  const purge = await purgePastEventbriteEvents();
   // Soft-cancel rows whose public Eventbrite URL now 404s (organizer deleted
   // or unlisted the event between scrapes — search API silently drops them).
-  const audit = await pruneCancelledEventbriteEvents();
-  if (audit.cancelled > 0) {
-    console.log(`[eventbrite-cleanup] Cancelled ${audit.cancelled}/${audit.checked} stale URLs`);
+  const sweep = await pruneCancelledEventbriteEvents();
+  if (sweep.cancelled > 0) {
+    console.log(`[eventbrite-cleanup] Cancelled ${sweep.cancelled}/${sweep.checked} stale URLs`);
   }
+  const cleanup: EventbriteCleanup = {
+    deleted: purge.deleted,
+    checked: sweep.checked,
+    cancelled: sweep.cancelled,
+    failures: [...purge.failures, ...sweep.failures],
+  };
   await flushCategoryBuffer();
   // One email digest per scrape, then reset the DeepSeek counter so a second
   // invocation in the same process starts from zero. Cadence is 1 email/day.
   const summaries = summarize(settled);
-  await sendScrapeDigest(await buildScrapeDigest(summaries), "Scrape");
+  await sendScrapeDigest(await buildScrapeDigest(summaries, cleanup), "Scrape");
   resetStats();
   console.log("[scheduler] Scrapers complete.");
   // Returned so run-daily can fail the job. `Promise.allSettled` + runScraper's

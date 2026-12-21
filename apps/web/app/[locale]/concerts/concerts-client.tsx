@@ -11,7 +11,7 @@ import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
 import { cfImageLoader } from "@/lib/image-loader";
 import { replaceSearchParams } from "@/lib/url-state";
-import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
+import { DateRangePicker, parseRangeParams, type DateRange } from "@/components/date-range-picker";
 import {
   applyConcertScope,
   concertFilterCounts,
@@ -87,10 +87,11 @@ export function ConcertsClient({
   const [active, setActiveState] = useState<ConcertFilterKey | null>(() =>
     parseConcertFilter(searchParams.get("filter")),
   );
-  const [range, setRangeState] = useState<DateRange>(() => ({
-    from: searchParams.get("from") || null,
-    to: searchParams.get("to") || null,
-  }));
+  // A malformed bound ("abc", "2026-13-01") throws in the picker's Intl
+  // formatters, so validate the way the home page and /exhibitions do (#99).
+  const [range, setRangeState] = useState<DateRange>(() =>
+    parseRangeParams(searchParams.get("from"), searchParams.get("to")),
+  );
   const search = (searchParams.get("search") ?? "").trim().toLowerCase();
 
   // The server fetch is capped (its payload ships in the HTML), so pull the

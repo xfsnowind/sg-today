@@ -113,6 +113,49 @@ describe("formatWhenLine", () => {
     expect(line).toContain("→");
   });
 
+  describe("an all-day row (the exhibitions page)", () => {
+    it("renders a multi-day span as dates whatever its clock times", () => {
+      const ev = makeEvent({
+        start_time: "2026-11-01T01:00:00.000Z", // 1 Nov 09:00 SGT
+        end_time: "2027-01-31T13:00:00.000Z", // 31 Jan 21:00 SGT, the last day
+      });
+      expect(formatWhenLine(ev, { allDay: true })).toBe("1 Nov 2026 → 31 Jan 2027");
+    });
+
+    it("still reads a midnight end as exclusive", () => {
+      const ev = makeEvent({
+        start_time: "2026-04-24T00:00:00.000Z", // 24 Apr 08:00 SGT
+        end_time: "2026-05-31T16:00:00.000Z", // 1 Jun 00:00 SGT
+      });
+      expect(formatWhenLine(ev, { allDay: true })).toBe("24 Apr → 31 May");
+    });
+
+    it("names the years when the span crosses one", () => {
+      // NatGallery's OUTBOUND read "26 May → 26 May" without them.
+      const ev = makeEvent({
+        start_time: "2025-05-26T03:33:00.000Z",
+        end_time: "2030-05-26T03:34:00.000Z",
+      });
+      expect(formatWhenLine(ev, { allDay: true })).toBe("26 May 2025 → 26 May 2030");
+    });
+
+    it("keeps a single day's time", () => {
+      const ev = makeEvent({
+        start_time: "2026-04-25T01:00:00.000Z", // 25 Apr 09:00 SGT
+        end_time: "2026-04-25T16:00:00.000Z", // 26 Apr 00:00 SGT: no second day
+      });
+      expect(formatWhenLine(ev, { allDay: true })).toBe(formatWhenLine(ev));
+    });
+  });
+
+  it("keeps the start time of a timed event that crosses midnight", () => {
+    const ev = makeEvent({
+      start_time: "2026-04-25T14:00:00.000Z", // 25 Apr 22:00 SGT
+      end_time: "2026-04-25T19:00:00.000Z", // 26 Apr 03:00 SGT
+    });
+    expect(formatWhenLine(ev)).toMatch(/25 Apr · 10:00\s*pm$/i);
+  });
+
   it("uses occurrence_date when provided (recurring event)", () => {
     const ev = makeEvent({
       start_time: "2026-04-25T11:00:00.000Z",

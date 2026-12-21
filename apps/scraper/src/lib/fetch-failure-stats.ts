@@ -39,6 +39,14 @@ export interface FetchFailure {
    * invent changes (esplanade had 12 404s and showed 5).
    */
   allUrls?: string[];
+  /**
+   * Set by a caller that requested many pages and judged these failures too
+   * few to be a block: `checked` is how many it requested. The digest files the
+   * row under Watch and keeps it out of the subject line. The Eventbrite 404
+   * sweep HEADs up to 500 pages a run, and one timeout among them is network
+   * weather, not an outage (PR #219 review). Set only by `recordSweepFailures`.
+   */
+  scattered?: { checked: number };
 }
 
 /** Urls listed per aggregated row; `urlCount` keeps the true total. */
@@ -51,7 +59,10 @@ export const MAX_LISTED_URLS = 5;
  */
 export const MAX_TRACKED_URLS = 500;
 
-/** Keyed `source|status|error` so repeats aggregate into a count. */
+/**
+ * Keyed `source|status|error|scattered` so repeats aggregate into a count, and a
+ * scattered row never absorbs the same error from a fetch that escalates.
+ */
 const failures = new Map<string, FetchFailure>();
 /** Every distinct url per key, so `urlCount` stays true past the listed few. */
 const urlsByKey = new Map<string, Set<string>>();
@@ -66,7 +77,7 @@ const urlsByKey = new Map<string, Set<string>>();
  */
 export function recordFetchFailure(f: Omit<FetchFailure, "count">): void {
   try {
-    const key = `${f.source}|${f.status ?? ""}|${f.error ?? ""}`;
+    const key = `${f.source}|${f.status ?? ""}|${f.error ?? ""}|${f.scattered ? "scattered" : ""}`;
     const existing = failures.get(key);
     if (existing) {
       existing.count = (existing.count ?? 1) + 1;
@@ -80,6 +91,35 @@ export function recordFetchFailure(f: Omit<FetchFailure, "count">): void {
     }
   } catch {
     // Telemetry must never break a scrape.
+  }
+}
+
+/**
+ * Past this share of the pages requested, a sweep's failures read as a block
+ * and escalate the digest. A block fails nearly every request once it starts (a
+ * CloudFront wall, a rate limit that kicks in mid-sweep), while network weather
+ * on a CI runner fails a handful of 500 (well under 1%). 10% sits far from
+ * both, so neither a bad day nor a real block lands on the wrong side.
+ */
+const BLOCK_SHARE = 0.1;
+
+/**
+ * Record the failed fetches of a sweep: a caller that requests many pages per
+ * run (`requested`, failures included), where one timeout among them is network
+ * weather, not an outage. Any 403, or more than `BLOCK_SHARE` of the pages, is
+ * a block and escalates; fewer are recorded `scattered`, which the digest
+ * watches without escalating. A 404 is a deleted page with its own no-action
+ * section, so it is recorded as is and left out of the judgement.
+ */
+export function recordSweepFailures(
+  failed: Array<Omit<FetchFailure, "count">>,
+  requested: number,
+): void {
+  const refused = failed.filter((f) => f.status !== 404);
+  const blocked = refused.some((f) => f.status === 403) || refused.length > requested * BLOCK_SHARE;
+  for (const f of failed) {
+    const scattered = !blocked && f.status !== 404;
+    recordFetchFailure(scattered ? { ...f, scattered: { checked: requested } } : f);
   }
 }
 

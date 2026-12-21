@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { parseOccurrenceText } from "../../src/lib/occurrence-text-parser.js";
 
 // All test data sourced from real SISTIC detail API responses (2026-04-18 audit)
@@ -594,6 +594,57 @@ describe("parseOccurrenceText", () => {
 
     // Variant: single date in parentheses "Saturday (28 Mar) : 11AM - 12PM"
     // Already covered in lite_joochiatpopiah25 test above
+  });
+
+  // #123: grouped notes write their dates without a year. Every date took the
+  // first year in event_date, so a run across New Year put sessions a year off.
+  describe("GROUPED dates across New Year (#123)", () => {
+    const NEW_YEAR = "30 Dec &amp; 31 Dec: 8pm<br>2 Jan &amp; 3 Jan: 8pm";
+    const dates = (notes: string, eventDate: string) =>
+      parseOccurrenceText(notes, eventDate)?.occurrences?.map((o) => o.date);
+
+    beforeEach(() => vi.useFakeTimers({ now: new Date("2026-12-20T19:00:00Z") })); // 03:00 SGT 21 Dec
+    afterEach(() => vi.useRealTimers());
+
+    it("event_date with the year only at the end ('30 Dec - 14 Feb 2027')", () => {
+      expect(dates(NEW_YEAR, "30 Dec - 14 Feb 2027")).toEqual([
+        "2026-12-30",
+        "2026-12-31",
+        "2027-01-02",
+        "2027-01-03",
+      ]);
+    });
+
+    it("event_date with both years ('Wed, 30 Dec 2026 - Sun, 14 Feb 2027')", () => {
+      expect(dates(NEW_YEAR, "Wed, 30 Dec 2026 - Sun, 14 Feb 2027")).toEqual([
+        "2026-12-30",
+        "2026-12-31",
+        "2027-01-02",
+        "2027-01-03",
+      ]);
+    });
+
+    it("a nine-month run ('Fri, 15 May - Sat, 27 Feb 2027', 22 SISTIC rows on 2026-10-11)", () => {
+      const notes = "15 May &amp; 16 May: 8pm<br>26 Feb &amp; 27 Feb: 8pm";
+      expect(dates(notes, "Fri, 15 May - Sat, 27 Feb 2027")).toEqual([
+        "2026-05-15",
+        "2026-05-16",
+        "2027-02-26",
+        "2027-02-27",
+      ]);
+    });
+
+    // Every source but SISTIC passes the notes as event_date too.
+    it("no year anywhere: a January session seen in December is next January", () => {
+      const notes = "2 Jan &amp; 3 Jan: 8pm";
+      expect(dates(notes, notes)).toEqual(["2027-01-02", "2027-01-03"]);
+    });
+
+    // "2000hrs" is a time, not a year: only a 20xx word counts as a year.
+    it("a 24-hour time in the notes is not a year ('Season 2027: ... (2000hrs)')", () => {
+      const notes = "Season 2027: 2 Jan &amp; 3 Jan : 8pm (2000hrs)";
+      expect(dates(notes, notes)).toEqual(["2027-01-02", "2027-01-03"]);
+    });
   });
 
   // =========================================================================

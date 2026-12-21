@@ -1,0 +1,130 @@
+/**
+ * The local audit's validation pass must PAGE its read (#125).
+ *
+ * `runValidationAndAutoFix` read its candidates in one unpaged request, which
+ * PostgREST clamps at db-max-rows (1000), so every candidate past the first
+ * 1000 was never validated or sent to autofix. It also dropped `error`, so a
+ * failed read printed "No events to validate" like an empty table.
+ *
+ * The fake below clamps every response at 1000 rows and serves the CURRENT
+ * table: a row the loop has already marked (`review_status` set) leaves the
+ * `review_status is null` result set, as it does in Postgres.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const MAX_ROWS = 1000;
+
+interface Row {
+  id: string;
+  title: string;
+  source: string;
+  start_time: string;
+  end_time: string | null;
+  raw_date_text: string;
+  review_status: string | null;
+}
+
+const { state, processAutoFixMock } = vi.hoisted(() => ({
+  state: { rows: [] as Row[], failRead: false, orders: [] as string[][] },
+  processAutoFixMock: vi.fn(),
+}));
+
+function readQuery() {
+  const orders: string[] = [];
+  let range: [number, number] | null = null;
+  let wantCount = false;
+  const q = {
+    select: (_cols: string, opts?: { count?: string }) => {
+      wantCount = opts?.count === "exact";
+      return q;
+    },
+    eq: () => q,
+    is: () => q,
+    not: () => q,
+    in: () => q,
+    order: (col: string) => {
+      orders.push(col);
+      return q;
+    },
+    range: (from: number, to: number) => {
+      range = [from, to];
+      return q;
+    },
+    then: (resolve: (v: unknown) => void) => {
+      state.orders.push(orders);
+      if (state.failRead) {
+        resolve({ data: null, error: { message: "boom" }, count: null });
+        return;
+      }
+      const live = state.rows.filter((r) => r.review_status === null);
+      const [from, to] = range ?? [0, live.length - 1];
+      const data = live.slice(from, Math.min(to + 1, from + MAX_ROWS)).map((r) => ({ ...r }));
+      resolve({ data, error: null, count: wantCount ? live.length : null });
+    },
+  };
+  return q;
+}
+
+vi.mock("../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: (cols: string, opts?: { count?: string }) => readQuery().select(cols, opts),
+      update: (patch: Partial<Row>) => ({
+        eq: (_col: string, id: string) => {
+          const row = state.rows.find((r) => r.id === id);
+          if (row) Object.assign(row, patch);
+          return Promise.resolve({ error: null });
+        },
+      }),
+    }),
+  },
+}));
+
+vi.mock("../src/lib/auto-fix.js", () => ({ processAutoFix: processAutoFixMock }));
+
+// Inverted end (end before start): invalid under every validator rule.
+function invalidRow(i: number): Row {
+  return {
+    id: `id-${i}`,
+    title: `Event ${i}`,
+    source: "nlb",
+    start_time: "2027-01-01T10:00:00.000Z",
+    end_time: "2027-01-01T09:00:00.000Z",
+    raw_date_text: `1 Jan 2027 ${i}`,
+    review_status: null,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.rows = Array.from({ length: 1500 }, (_, i) => invalidRow(i));
+  state.failRead = false;
+  state.orders = [];
+  processAutoFixMock.mockResolvedValue({ resolved: false, deepseekResponse: null });
+});
+
+describe("runValidationAndAutoFix paging", () => {
+  it("validates every candidate past the 1000-row clamp", async () => {
+    const { runValidationAndAutoFix } = await import("../src/audit.js");
+    await runValidationAndAutoFix();
+
+    expect(processAutoFixMock).toHaveBeenCalledTimes(1500);
+    expect(state.rows.every((r) => r.review_status === "needs_review")).toBe(true);
+  });
+
+  it("orders each page by a unique id tiebreaker", async () => {
+    const { runValidationAndAutoFix } = await import("../src/audit.js");
+    await runValidationAndAutoFix();
+
+    expect(state.orders.length).toBeGreaterThan(0);
+    for (const cols of state.orders) expect(cols.at(-1)).toBe("id");
+  });
+
+  it("throws on a failed read instead of reporting no events", async () => {
+    state.failRead = true;
+    const { runValidationAndAutoFix } = await import("../src/audit.js");
+
+    await expect(runValidationAndAutoFix()).rejects.toThrow(/boom/);
+    expect(processAutoFixMock).not.toHaveBeenCalled();
+  });
+});

@@ -93,7 +93,8 @@ Chinese ≤ 14 chars, not a literal translation, plus the original title as a sm
 Latin line), date + weekday + time (`10月3日 周六 · 晚上7点` / `Sat 3 Oct · 7pm`),
 venue, price (`price_fact.text`; `unknown` → `详情见官网` / `See official page`),
 2–3 selling points, and the brand: a small `SG TODAY · {kicker}`, the `NN / TOTAL`
-index, and `sgtoday.sg`. Body text ≥ 22px; nothing under 18px.
+index, and `sgtoday.sg` (instagram only: a RedNote slide carries no URL at all).
+Body text ≥ 22px; nothing under 18px.
 
 **The cover** is the theme's `cover_template` from `_persist.json` (= its
 `variety.cover_template`). Phase A rotates it least-recently-used across the
@@ -113,8 +114,8 @@ in `selection.json`. Draw it differently from the last time this template was us
 | `C07-swiss-color-block` | `sgtoday-swiss-color-block.jpg` |
 | `C02-grid-overlay` | no thumbnail — a photo mosaic with the title over it; design it from that description |
 
-A cover also carries `sgtoday.sg`, the date range (`_persist.json` `dateRange`,
-computed from the picks) and the event count, and no `NN / TOTAL` index.
+A cover also carries `sgtoday.sg` (instagram only), the date range (`_persist.json`
+`dateRange`, computed from the picks) and the event count, and no `NN / TOTAL` index.
 
 **Headline framing — the theme's own words.** The cover headline and the caption
 title (`## 标题` on rednote, the hook on instagram) say what the THEME is, in the
@@ -174,7 +175,8 @@ pnpm --filter @sg-today/scraper social:render-html -- output/social/{date}/{plat
 (`src/social/html-gates.ts`). **Errors fail the run and must be fixed:** text past
 the canvas, text cut by a clipping ancestor (the check a canvas-bounds test misses),
 text wider than its own box, text under 18px, a photo stretched past 2x, a missing
-`sgtoday.sg`, a missing `NN / TOTAL` on an event slide, an image that did not load.
+`sgtoday.sg` on instagram or any URL on rednote, a missing `NN / TOTAL` on an event
+slide, an image that did not load.
 **Advisories** (text under 22px, photo past 1.4x) are yours to judge on the render.
 Findings are kept in `_render.json` for the auditor.
 

@@ -13,7 +13,7 @@
 import type { Event } from "@sg-today/types";
 import { fromISO, fromSGTWallClock, SGT } from "../lib/sgt-time.js";
 import { areaOf, type FbArea } from "./fb-groups.js";
-import { extractVenueFromDescription } from "./query.js";
+import { currencyPrefix, extractVenueFromDescription } from "./query.js";
 
 export interface Window {
   from: string;
@@ -41,6 +41,8 @@ export interface PoolRow {
   source_url: string;
   /** NLB audience tiers, filled by the availability probe. */
   audiences?: string[];
+  /** When registration closes (UTC ISO), filled by the availability probe. */
+  closes_at?: string;
 }
 
 export function weekendWindow(friday: string): Window {
@@ -65,8 +67,9 @@ export function overlaps(e: Pick<Event, "start_time" | "end_time">, w: Window): 
 function priceOf(e: Event): string {
   if (e.is_free) return "free";
   const { price_min: lo, price_max: hi } = e;
-  if (lo != null && hi != null && lo !== hi) return `$${lo}–${hi}`;
-  if (lo != null) return `$${lo}`;
+  const $ = currencyPrefix(e.currency);
+  if (lo != null && hi != null && lo !== hi) return `${$}${lo}–${hi}`;
+  if (lo != null) return `${$}${lo}`;
   return "?";
 }
 
@@ -109,5 +112,8 @@ export function poolLine(r: PoolRow, n: number): string {
     : `${s.toFormat("ccc d HH:mm")}${e ? `–${e.toFormat(e.hasSame(s, "day") ? "HH:mm" : "ccc d HH:mm")}` : ""}`;
   const area = r.area ? ` {${AREA_TAG[r.area]}}` : "";
   const aud = r.audiences?.length ? ` <${r.audiences.join("; ")}>` : "";
-  return `#${n} ${when} [${r.source} · ${r.category.join(",")}] ${r.title} @ ${r.venue || "?"}${area}${aud} | ${r.price}`;
+  const closes = r.closes_at
+    ? ` (sign-up closes ${fromISO(r.closes_at).setZone(SGT).toFormat("ccc d LLL HH:mm")})`
+    : "";
+  return `#${n} ${when} [${r.source} · ${r.category.join(",")}] ${r.title} @ ${r.venue || "?"}${area}${aud}${closes} | ${r.price}`;
 }

@@ -16,6 +16,8 @@ export interface ScheduledPost {
   theme: string;
   state: "pending" | "publishing" | "published" | "failed";
   attempts: number;
+  /** When alarm() wrote `publishing`, epoch ms. Absent on posts stored before #106's fix. */
+  publishingSince?: number;
   containerId?: string;
   mediaId?: string;
   error?: string;

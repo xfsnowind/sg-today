@@ -1,4 +1,5 @@
 import type { OccurrenceInsert } from "@sg-today/types";
+import { sgtInstant } from "./sgt-time.js";
 
 /**
  * Extract the SGT time portion (HH:MM) from an ISO timestamp.
@@ -15,6 +16,21 @@ export function extractTimeFromISO(isoTimestamp: string | null | undefined): str
   const m = sgt.getUTCMinutes();
   if (h === 0 && m === 0) return null;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/**
+ * The SGT date the last session of a run starts on, given the row's start
+ * (the first session's start) and end (the last session's end). An end before
+ * the start's time of day means the session ran past midnight. Only an end
+ * before 08:00 SGT counts as that: no night runs later, and 08:00 SGT is UTC
+ * midnight, which sources stamp on a date-only end.
+ */
+export function lastSessionDate(startIso: string, endIso: string): string {
+  const startClock = sgtInstant(startIso).toFormat("HH:mm:ss.SSS");
+  const end = sgtInstant(endIso);
+  const endClock = end.toFormat("HH:mm:ss.SSS");
+  const pastMidnight = endClock < "08:00" && endClock < startClock;
+  return (pastMidnight ? end.minus({ days: 1 }) : end).toFormat("yyyy-MM-dd");
 }
 
 export interface ExplicitDate {

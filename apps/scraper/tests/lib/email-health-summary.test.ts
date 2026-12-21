@@ -306,9 +306,64 @@ describe("digest health summary", () => {
     expect(section).not.toMatch(/\nDetails/);
   });
 
+  // PR #194 review: a check that did not run must say so rather than go
+  // quiet. Its cause (a failed page, an empty page, a page cap) has its own
+  // line; this one says what that cost, so it watches rather than escalates.
+  const SKIPPED_CHECK = {
+    source: "nparks",
+    selector: "abandonedRows check",
+    detail: "abandoned-row check skipped (read 5 of 16 pages)",
+    skippedCheck: "abandonedRows",
+    history: days(4),
+  };
+
+  it("files a skipped check under Watch, not as a parser break", async () => {
+    const { subject, text } = await send({ structureWarnings: [SKIPPED_CHECK] });
+    const section = healthOf(text);
+    const watch = tier(section, "⚠️ Watch (1)");
+    expect(watch).toContain(
+      "  - nparks: abandoned-row check skipped (read 5 of 16 pages), so rows the listing " +
+        "no longer names go unreported this run. 4 days running.",
+    );
+    expect(section).not.toContain("Parser structure changed");
+    expect(section).not.toContain("parser could not read it");
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(subject).not.toContain("parser structure changed");
+  });
+
+  // PR #219 review: the Eventbrite 404 sweep HEADs up to 500 pages a run. A few
+  // failures among them are network weather, so the sweep marks them
+  // `scattered` and they watch; a block arrives without the mark and escalates.
+  const SCATTERED = {
+    source: "eventbrite",
+    error: "The operation was aborted due to timeout",
+    count: 2,
+    urls: ["https://www.eventbrite.sg/e/1007", "https://www.eventbrite.sg/e/1009"],
+    urlCount: 2,
+    scattered: { checked: 500 },
+    history: days(3),
+  };
+
+  it("files scattered fetch failures under Watch, with their urls in the details", async () => {
+    const { subject, text } = await send({ fetchFailures: [SCATTERED] });
+    const section = healthOf(text);
+    const watch = tier(section, "⚠️ Watch (1)");
+    expect(watch).toContain(
+      "  - eventbrite: The operation was aborted due to timeout ×2 on 2 of 500 pages checked, " +
+        "too few to be a block; those pages are checked again next run. 3 days running.",
+    );
+    expect(section).not.toContain("Needs action");
+    expect(section).toContain("https://www.eventbrite.sg/e/1009");
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(subject).not.toContain("blocked");
+  });
+
   it("says Needs action exactly when the subject says ACTION REQUIRED", async () => {
     const cases: Partial<Health>[] = [
       TODAY,
+      { structureWarnings: [SKIPPED_CHECK] },
+      { fetchFailures: [SCATTERED] },
+      { fetchFailures: [{ ...SCATTERED, scattered: undefined }] },
       { structureWarnings: TODAY.structureWarnings!.filter((w) => w.truncation) },
       { fetchFailures: TODAY.fetchFailures },
       { zeroFoundSources: ["natgallery"], zeroStreaks: { natgallery: 1 } },
@@ -316,12 +371,299 @@ describe("digest health summary", () => {
       { occurrenceFallbackHits: 1 },
       { failedSources: ["nlb"] },
       { fetchFailures: [{ source: "x", status: 429, count: 1 }] },
+      {
+        ruleFailures: [
+          { kind: "date", source: "esplanade", patternName: "r", error: "SyntaxError", count: 1 },
+        ],
+      },
+      { ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 1 }] },
+      {
+        expectedEmptySources: ["activesg"],
+        eventbriteCleanup: { deleted: 4, checked: 120, cancelled: 2, failures: [] },
+      },
+      {
+        eventbriteCleanup: {
+          deleted: null,
+          checked: 120,
+          cancelled: 0,
+          failures: [{ step: "purge", error: "statement timeout", count: 1 }],
+        },
+      },
     ];
     for (const c of cases) {
       vi.resetModules();
       const { subject, text } = await send(c);
       expect(text.includes("⛔ Needs action")).toBe(subject.includes("ACTION REQUIRED"));
     }
+  });
+
+  // #134: a failed date_format_rules read used to pass for "no rules", cached
+  // for the run and said nowhere. The scrape goes on without them; this says so.
+  it("names a source whose learned date rules could not be read", async () => {
+    const { subject, text } = await send({
+      ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 3, history: days(6) }],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const section = healthOf(text);
+    const act = tier(section, "⛔ Needs action (1)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - luma: its learned date rules could not be read from date_format_rules " +
+        "(upstream timeout) ×3, so those dates fell back to the other parsers, or to " +
+        "DeepSeek where those fail. 6 days running.",
+    );
+    expect(act).toMatch(/→ Check Supabase for the failed read/);
+    expect(act).toMatch(
+      /up to a cap, then parsed the rest of the source's dates without the rules/,
+    );
+    expect(text).toMatch(/Health:.*learned date rules could not be read: luma/);
+    const details = section.slice(section.indexOf("\nDetails"));
+    expect(details).toContain("Learned date rules that could not be read");
+    expect(details).toContain("  - luma ×3: upstream timeout — 6 days running");
+  });
+
+  // #116: the Eventbrite ToS purge and the 404 sweep wrote to the database
+  // and, when the write failed, only said so in the run log.
+  it("names each failed Eventbrite cleanup step under Needs action", async () => {
+    const { subject, text } = await send({
+      eventbriteCleanup: {
+        deleted: null,
+        checked: null,
+        cancelled: 0,
+        failures: [
+          { step: "purge", error: "statement timeout", count: 1, history: days(2) },
+          { step: "sweep-read", error: "fetch failed", count: 1 },
+        ],
+      },
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const act = tier(healthOf(text), "⛔ Needs action (2)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - eventbrite: the ToS purge could not delete ended events (statement timeout), so " +
+        "ended Eventbrite rows stay in the database, which Eventbrite's API terms (§3.1) " +
+        "forbid. 2 days running.",
+    );
+    expect(act).toContain(
+      "  - eventbrite: the 404 sweep could not read its rows (fetch failed), so no Eventbrite " +
+        "page was checked for deletion this run.",
+    );
+    expect(act).toMatch(/→ Check Supabase for the failed delete/);
+    expect(text).toMatch(/Health:.*Eventbrite cleanup failed: purge, sweep-read/);
+  });
+
+  it("counts the rows a failed cancel write left on the site", async () => {
+    const { text } = await send({
+      eventbriteCleanup: {
+        deleted: 0,
+        checked: 120,
+        cancelled: 1,
+        failures: [{ step: "cancel", error: "permission denied", count: 2 }],
+      },
+    });
+    expect(tier(healthOf(text), "⛔ Needs action (1)")).toContain(
+      "  - eventbrite: 2 rows whose Eventbrite page now 404s could not be marked cancelled " +
+        "(permission denied), so they stay on the site with a dead link.",
+    );
+  });
+
+  it("reports the cleanup's counts under No action needed, leaving out a step that failed", async () => {
+    const clean = await send({
+      expectedEmptySources: ["activesg"],
+      eventbriteCleanup: { deleted: 4, checked: 120, cancelled: 2, failures: [] },
+    });
+    expect(clean.subject).not.toContain("ACTION REQUIRED");
+    expect(tier(healthOf(clean.text), "✅ No action needed")).toContain(
+      "  - eventbrite: the ToS purge deleted 4 ended rows; the 404 sweep checked 120 rows " +
+        "and cancelled 2.",
+    );
+
+    vi.resetModules();
+    const failed = await send({
+      eventbriteCleanup: {
+        deleted: null,
+        checked: 120,
+        cancelled: 0,
+        failures: [{ step: "purge", error: "statement timeout", count: 1 }],
+      },
+    });
+    expect(tier(healthOf(failed.text), "✅ No action needed")).toContain(
+      "  - eventbrite: the 404 sweep checked 120 rows and cancelled 0.",
+    );
+  });
+
+  // #91: a learned date rule that throws parses nothing, so its texts fall
+  // back to the other parsers, or to a paid DeepSeek call where those fail. On 2026-08-10
+  // all 244 rules were found throwing; nothing had said so for months.
+  it("names a learned date rule that threw, and where to turn it off", async () => {
+    const { subject, text } = await send({
+      ruleFailures: [
+        {
+          kind: "date",
+          source: "esplanade",
+          patternName: "esplanade_mdy_slash",
+          error: "SyntaxError: Unexpected end of input",
+          count: 3,
+        },
+      ],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const section = healthOf(text);
+    const act = tier(section, "⛔ Needs action (1)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      '  - esplanade: the learned date rule "esplanade_mdy_slash" threw an error instead ' +
+        "of parsing (SyntaxError: Unexpected end of input) ×3, so those dates fell back to " +
+        "the other parsers, or to DeepSeek where those fail.",
+    );
+    expect(act).toMatch(/→ Fix or deactivate it in \/admin\/rules/);
+    // The AT A GLANCE line names the reason the subject escalated.
+    expect(text).toMatch(/Health:.*learned date rules threw: esplanade/);
+  });
+
+  // #130: a learned price rule that throws extracts no price, so the event
+  // falls to a paid DeepSeek call or keeps no price. It is fixed elsewhere.
+  it("names a learned price rule that threw apart from a date rule of the same source", async () => {
+    const { subject, text } = await send({
+      ruleFailures: [
+        {
+          kind: "price",
+          source: "visitsg",
+          patternName: "tiered_sgd",
+          error: "Error: text.match(...) is null",
+          count: 2,
+        },
+        { kind: "date", source: "visitsg", patternName: "visitsg_dmy", error: "boom", count: 1 },
+      ],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const section = healthOf(text);
+    const act = tier(section, "⛔ Needs action (2)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      '  - visitsg: the learned price rule "tiered_sgd" threw an error instead of parsing ' +
+        "(Error: text.match(...) is null) ×2, so those prices fell back to DeepSeek, " +
+        "or stayed empty.",
+    );
+    expect(act).toMatch(/→ Fix or deactivate it in \/admin\/price-patterns/);
+    expect(act).toContain('  - visitsg: the learned date rule "visitsg_dmy" threw');
+    const details = section.slice(section.indexOf("\nDetails"));
+    expect(details).toContain("Learned price rules that threw (price_patterns;");
+    expect(details).toContain("  - visitsg / tiered_sgd ×2: Error: text.match(...) is null");
+    expect(details).toContain("Learned date rules that threw (date_format_rules;");
+    expect(text).toMatch(/Health:.*learned rules threw: visitsg/);
+  });
+
+  it("gives one line per source however many of its rules threw, and lists them in the details", async () => {
+    const section = healthOf(
+      (
+        await send({
+          ruleFailures: [
+            ...Array.from({ length: 7 }, (_, i) => ({
+              kind: "date",
+              source: "esplanade",
+              patternName: `esplanade_rule_${i}`,
+              error: "SyntaxError: Function statements require a function name",
+              count: 2,
+            })),
+            { kind: "date", source: "sistic", patternName: "sistic_rule", error: "boom", count: 1 },
+          ],
+        })
+      ).text,
+    );
+    const act = tier(section, "⛔ Needs action (2)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - esplanade: 7 learned date rules threw an error instead of parsing (×14 in all), " +
+        "so those dates fell back to the other parsers, or to DeepSeek where those fail.",
+    );
+    expect(act).toContain('  - sistic: the learned date rule "sistic_rule" threw');
+    const details = section.slice(section.indexOf("\nDetails"));
+    expect(details).toContain("Learned date rules that threw");
+    expect(details).toContain(
+      "  - esplanade / esplanade_rule_0 ×2: SyntaxError: Function statements require a function name",
+    );
+    expect(details).toContain("  - sistic / sistic_rule: boom");
+    // Bounded, like the url lists: the count of the rest stays true.
+    expect(details).toContain("esplanade_rule_4");
+    expect(details).not.toContain("esplanade_rule_5");
+    expect(details).toContain("      … +2 more esplanade rules");
+  });
+
+  // CLAUDE.md "A warning needs a duration": a rule broken for 60 days must not
+  // read like one that broke this morning.
+  it("says how long a learned rule has been throwing, and leads with the oldest", async () => {
+    const section = healthOf(
+      (
+        await send({
+          fetchFailures: [
+            {
+              source: "nlb",
+              status: 403,
+              count: 1,
+              history: { days: 1, atLeast: false, isNew: true },
+            },
+          ],
+          ruleFailures: [
+            {
+              kind: "date",
+              source: "esplanade",
+              patternName: "esplanade_mdy",
+              error: "boom",
+              count: 1,
+              history: days(6),
+            },
+          ],
+        })
+      ).text,
+    );
+    const act = tier(section, "⛔ Needs action (2)")!;
+    expect(act).toContain(
+      '  - esplanade: the learned date rule "esplanade_mdy" threw an error instead of parsing ' +
+        "(boom), so those dates fell back to the other parsers, or to DeepSeek where those fail. " +
+        "6 days running.",
+    );
+    expect(act.indexOf("esplanade:")).toBeLessThan(act.indexOf("nlb:"));
+    const details = section.slice(section.indexOf("\nDetails"));
+    expect(details).toContain("  - esplanade / esplanade_mdy: boom — 6 days running");
+  });
+
+  it("gives a source's line the age of its oldest broken rule and counts the new ones", async () => {
+    const section = healthOf(
+      (
+        await send({
+          ruleFailures: [
+            {
+              kind: "date",
+              source: "esplanade",
+              patternName: "a",
+              error: "x",
+              count: 1,
+              history: days(2),
+            },
+            {
+              kind: "date",
+              source: "esplanade",
+              patternName: "b",
+              error: "x",
+              count: 1,
+              history: days(9),
+            },
+            {
+              kind: "date",
+              source: "esplanade",
+              patternName: "c",
+              error: "x",
+              count: 1,
+              history: { days: 1, atLeast: false, isNew: true },
+            },
+          ],
+        })
+      ).text,
+    );
+    expect(tier(section, "⛔ Needs action (1)")).toContain(
+      "or to DeepSeek where those fail. 9 days running; 1 new since the last run.",
+    );
   });
 
   it("colours the tier headings in the HTML part", async () => {

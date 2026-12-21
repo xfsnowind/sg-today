@@ -39,6 +39,8 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { hasEscalatedHealth, type ScrapeDigest } from "../../src/lib/email.js";
 import {
   scrapeMandai,
   slugify,
@@ -251,6 +253,32 @@ describe("scrapeMandai", () => {
     expect(result).toEqual({ found: 0, created: 0, updated: 0 });
     expect(upsertEvents).not.toHaveBeenCalled();
   });
+
+  // A blocked listing must still reach the digest: heritage's CloudFront 403
+  // read as "0 events" for 41 days. Still a zero, not a throw.
+  for (const status of [403, 429]) {
+    it(`records a listing HTTP ${status} as a fetch failure`, async () => {
+      resetFetchFailures();
+      mockFetch.mockResolvedValueOnce({ ok: false, status });
+
+      const result = await scrapeMandai();
+
+      expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+      expect(drainFetchFailures()).toEqual([
+        expect.objectContaining({ source: "mandai", status, count: 1 }),
+      ]);
+    });
+
+    it(`escalates the digest subject on a listing HTTP ${status}, even once`, async () => {
+      resetFetchFailures();
+      mockFetch.mockResolvedValueOnce({ ok: false, status });
+
+      await scrapeMandai();
+
+      const health = { failedSources: [], fetchFailures: drainFetchFailures() };
+      expect(hasEscalatedHealth(health as unknown as ScrapeDigest["health"])).toBe(true);
+    });
+  }
 
   // BEHAVIOUR CHANGE (2026-08-24), deliberate — was "returns zeros on network
   // failure". Rethrown for the same reason: a swallowed network error reads

@@ -8,12 +8,14 @@ vi.mock("../../src/lib/supabase.js", () => ({
 }));
 
 import {
+  cleanupFailureSignal,
   clearedSignals,
   computeSignalHistory,
   fetchFailureSignal,
   HISTORY_SCAN_DAYS,
   RECURRENCE_WINDOW_DAYS,
   loadHealthHistory,
+  ruleFailureSignal,
   saveHealthSnapshot,
   structureWarningSignal,
   trackHealthHistory,
@@ -108,6 +110,41 @@ describe("signal identity", () => {
     const f = fetchFailureSignal({ source: "luma", error: "x" });
     const w = structureWarningSignal({ source: "luma", selector: "x", detail: "x" });
     expect(f.key).not.toBe(w.key);
+  });
+
+  // #91: a learned date rule that throws is the rule to fix, whatever it threw.
+  it("keys a learned rule that threw by source and rule, and labels it like the digest", () => {
+    const s = ruleFailureSignal({
+      kind: "date",
+      source: "esplanade",
+      patternName: "esplanade_mdy",
+    });
+    expect(s).toEqual({
+      key: "rule|esplanade|esplanade_mdy",
+      label: 'esplanade: learned date rule "esplanade_mdy" threw',
+      source: "esplanade",
+    });
+  });
+
+  // #130: price_patterns and date_format_rules are separate tables, so one
+  // name can be both. The date key keeps its #91 shape, so its history carries.
+  it("keys a learned price rule apart from a date rule of the same name", () => {
+    const price = ruleFailureSignal({ kind: "price", source: "visitsg", patternName: "tiered" });
+    const date = ruleFailureSignal({ kind: "date", source: "visitsg", patternName: "tiered" });
+    expect(price).toEqual({
+      key: "price-rule|visitsg|tiered",
+      label: 'visitsg: learned price rule "tiered" threw',
+      source: "visitsg",
+    });
+    expect(date.key).toBe("rule|visitsg|tiered");
+  });
+
+  it("keeps two rules apart when their names differ only in digits", () => {
+    // Rule names are identities, not counts: folding them would make a fix to
+    // one rule read as still broken while its sibling throws.
+    const a = ruleFailureSignal({ kind: "date", source: "esplanade", patternName: "esplanade_v1" });
+    const b = ruleFailureSignal({ kind: "date", source: "esplanade", patternName: "esplanade_v2" });
+    expect(a.key).not.toBe(b.key);
   });
 });
 
@@ -424,6 +461,193 @@ describe("trackHealthHistory", () => {
       { load: async () => ({ snapshots: [runDaysAgo(1, [esp, nlb])] }), save: async () => null },
     );
     expect(out.warningHistory.cleared).toEqual(["esplanade: HTTP 404"]);
+  });
+
+  // #91: a learned rule that throws needs a duration like every other warning.
+  it("tracks learned rules that threw: days running, saved, and cleared once fixed", async () => {
+    const broken = {
+      kind: "date" as const,
+      source: "esplanade",
+      patternName: "esplanade_mdy",
+      error: "E",
+      count: 2,
+    };
+    const fixed = ruleFailureSignal({
+      kind: "date",
+      source: "esplanade",
+      patternName: "esplanade_dmy",
+    });
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const out = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleFailures: [broken],
+        failedSources: [],
+        now: NOW,
+      },
+      {
+        load: async () => ({
+          snapshots: [
+            runDaysAgo(2, [ruleFailureSignal(broken), fixed]),
+            runDaysAgo(1, [ruleFailureSignal(broken), fixed]),
+          ],
+        }),
+        save,
+      },
+    );
+    expect(out.ruleFailures).toEqual([
+      { ...broken, history: expect.objectContaining({ days: 3, isNew: false }) },
+    ]);
+    expect(out.warningHistory.cleared).toEqual([
+      'esplanade: learned date rule "esplanade_dmy" threw',
+    ]);
+    expect(save.mock.calls[0][0].map((s) => s.key)).toEqual(["rule|esplanade|esplanade_mdy"]);
+  });
+
+  // #134: a failed date_format_rules read needs a duration too: a blip and a
+  // read that fails every day (a broken grant, say) must not read the same.
+  it("tracks a source whose learned rules could not be read: saved, then days running", async () => {
+    const unread = { source: "luma", error: "upstream timeout", count: 3 };
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const first = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleReadFailures: [unread],
+        failedSources: [],
+        now: NOW,
+      },
+      { load: async () => ({ snapshots: [] }), save },
+    );
+    expect(first.ruleReadFailures).toEqual([unread]);
+    const saved = save.mock.calls[0][0];
+    expect(saved).toHaveLength(1);
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleReadFailures: [unread],
+        failedSources: [],
+        now: tomorrow,
+      },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(next.ruleReadFailures[0].history).toMatchObject({ days: 2, isNew: false });
+  });
+
+  // #116: a failed Eventbrite cleanup write needs a duration like any other
+  // warning: one timeout and a purge that fails every day must not read alike.
+  it("tracks a failed Eventbrite cleanup step: saved, then days running, then cleared", async () => {
+    const purge = { step: "purge" as const, error: "statement timeout", count: 1 };
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const input = { fetchFailures: [], structureWarnings: [], failedSources: [] };
+    const first = await trackHealthHistory(
+      { ...input, cleanupFailures: [purge], now: NOW },
+      { load: async () => ({ snapshots: [] }), save },
+    );
+    expect(first.cleanupFailures).toEqual([purge]);
+    const saved = save.mock.calls[0][0];
+    expect(saved).toHaveLength(1);
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      { ...input, cleanupFailures: [purge], now: tomorrow },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(next.cleanupFailures[0].history).toMatchObject({ days: 2, isNew: false });
+
+    const cleared = await trackHealthHistory(
+      { ...input, now: tomorrow },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(cleared.warningHistory.cleared).toEqual(["eventbrite: the ToS purge failed"]);
+  });
+
+  // PR #223 review: the cancel signal exists only on a run that tried to
+  // cancel. A run whose sweep could not read its rows (or saw no 404) tried
+  // nothing, so a still-unfixed cancel failure must not read as cleared and
+  // come back the next day as NEW, day 1.
+  it("carries a cancel failure through a run that attempted no cancel", async () => {
+    const cancel = { step: "cancel" as const, error: "permission denied", count: 2 };
+    const sweepRead = { step: "sweep-read" as const, error: "statement timeout", count: 1 };
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const input = { fetchFailures: [], structureWarnings: [], failedSources: [] };
+    const day1 = runDaysAgo(1, [cleanupFailureSignal(cancel)]);
+
+    const day2 = await trackHealthHistory(
+      { ...input, cleanupFailures: [sweepRead], skippedCleanupSteps: ["cancel"], now: NOW },
+      { load: async () => ({ snapshots: [day1] }), save },
+    );
+    expect(day2.warningHistory.cleared).toEqual([]);
+    const saved = save.mock.calls[0][0];
+    expect(saved.map((s) => s.key)).toEqual([
+      cleanupFailureSignal(sweepRead).key,
+      cleanupFailureSignal(cancel).key,
+    ]);
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const day3 = await trackHealthHistory(
+      { ...input, cleanupFailures: [cancel], now: tomorrow },
+      { load: async () => ({ snapshots: [day1, snap(NOW, saved)] }), save },
+    );
+    expect(day3.cleanupFailures[0].history).toMatchObject({ days: 3, isNew: false });
+  });
+
+  it("clears a cancel failure once a run cancels without one", async () => {
+    const cancel = { step: "cancel" as const, error: "permission denied", count: 2 };
+    const out = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [], failedSources: [], now: NOW },
+      {
+        load: async () => ({ snapshots: [runDaysAgo(1, [cleanupFailureSignal(cancel)])] }),
+        save: async () => null,
+      },
+    );
+    expect(out.warningHistory.cleared).toEqual([
+      "eventbrite: the 404 sweep's cancel writes failed",
+    ]);
+  });
+
+  // PR #194 review: a run that skipped its abandoned-row check learned nothing
+  // about abandoned rows. Read as "cleared", the warning came back the next
+  // day as NEW, day 1: a 30-day stale row would never show its age.
+  it("carries a skipped check's last warnings forward: not cleared, and the streak goes on", async () => {
+    const stale = {
+      source: "gbtb",
+      selector: "abandonedRows",
+      detail: "2 future active rows are no longer in the upstream listing",
+    };
+    const gbtbStale = structureWarningSignal(stale);
+    const gbtbBreak = structureWarningSignal({ source: "gbtb", selector: "info", detail: "d" });
+    const nparksStale = structureWarningSignal({ ...stale, source: "nparks" });
+    const skip = {
+      source: "gbtb",
+      selector: "abandonedRows check",
+      detail: "abandoned-row check skipped (read 1 of 3 pages)",
+      skippedCheck: "abandonedRows",
+    };
+    const yesterday = runDaysAgo(1, [gbtbStale, gbtbBreak, nparksStale]);
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+
+    const today = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [skip], failedSources: [], now: NOW },
+      { load: async () => ({ snapshots: [yesterday] }), save },
+    );
+
+    // Only gbtb skipped the check: its other warning and nparks' did clear.
+    expect(today.warningHistory.cleared).toEqual([gbtbBreak.label, nparksStale.label]);
+    const saved = save.mock.calls[0][0];
+    expect(saved.map((s) => s.key)).toEqual([structureWarningSignal(skip).key, gbtbStale.key]);
+
+    // The next run checks again and still finds the rows: day 3, not new.
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [stale], failedSources: [], now: tomorrow },
+      { load: async () => ({ snapshots: [yesterday, snap(NOW, saved)] }), save },
+    );
+    expect(next.structureWarnings[0].history).toMatchObject({ days: 3, isNew: false });
   });
 
   it("does not mutate the drained warnings", async () => {

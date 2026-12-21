@@ -2,6 +2,8 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
+import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
@@ -302,9 +304,14 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
     const res = await politeFetch(EVENTS_URL, { headers: BROWSER_HEADERS });
 
     if (res.status === 403 || res.status === 429) {
-      // Preserved verbatim in EFFECT: bot-protection responses stay a quiet
-      // skip (they are transient and not our bug). Routed through a sentinel
-      // so the surrounding catch, which now rethrows, lets it past.
+      // Bot protection: no throw, so the run is not marked failed. But it is
+      // recorded, because a persistent block (heritage's CloudFront 403 to CI,
+      // 41 days) otherwise reads as "0 events". Like every non-404 listing
+      // refusal it escalates the digest subject the day it happens;
+      // health-history marks it NEW or N days running so a one-off can be told
+      // from a block. The sentinel lets it past the surrounding catch, which
+      // rethrows everything else.
+      recordFetchFailure({ source: "mandai", url: EVENTS_URL, status: res.status });
       throw new CloudflareSkip(`HTTP ${res.status} (likely Cloudflare protected)`);
     }
 
@@ -347,8 +354,12 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
   console.log(`[mandai] Found ${cards.length} cards (via ${parsed.source})`);
 
   const inserts: ScraperEvent[] = [];
+  // Every card the listing names, taken before the filters below: a card
+  // dropped for an unreadable date label is still listed, not a slug change.
+  const listed = new Set<string>();
 
   for (const card of cards) {
+    if (card.title?.trim()) listed.add(slugify(card.title.trim()));
     const decision = isLikelyMandaiEvent(card);
     if (!decision.ok) continue;
 
@@ -399,13 +410,16 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
 
   await enrichMandaiPriceFromPatterns(inserts);
 
-  const { created, updated } = await upsertEvents(inserts);
-
   // Fault-isolated per-event occurrence persistence (round-4 M3). The prior
   // bare loop let one upsertOccurrences throw abort every LATER event's
   // occurrences in the batch — silently dropping recurring rows until the next
   // slow-group run. The shared helper wraps each event in try/catch.
-  await persistPendingOccurrences("mandai", inserts);
+  const { created, updated } = await upsertEvents(inserts, {
+    afterWrite: (written) => persistPendingOccurrences("mandai", written),
+  });
+
+  // One page holds the whole listing, so every card was seen.
+  await reportAbandonedRows("mandai", listed);
 
   return { found: inserts.length, created, updated };
 }

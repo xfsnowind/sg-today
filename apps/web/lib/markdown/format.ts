@@ -1,5 +1,5 @@
 import type { Event, Venue } from "@sg-today/types";
-import { isSGTMidnight } from "@sg-today/types";
+import { isSGTMidnight, sgtDayOf } from "@sg-today/types";
 import { prettySourceName } from "@/lib/source-utils";
 
 const SGT = "Asia/Singapore";
@@ -18,6 +18,13 @@ const dateNoWeekdayFormatter = new Intl.DateTimeFormat("en-GB", {
   month: "short",
 });
 
+const dateWithYearFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: SGT,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
 const timeFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: SGT,
   hour: "numeric",
@@ -31,8 +38,10 @@ function formatTime(iso: string): string {
 }
 
 function sgtDateString(iso: string): string {
-  // YYYY-MM-DD in SGT — used to detect single-day vs multi-day events
-  return new Date(iso).toLocaleDateString("en-CA", { timeZone: SGT });
+  // YYYY-MM-DD in SGT — used to detect single-day vs multi-day events.
+  // Not toLocaleDateString: it builds a new Intl formatter per call (~40 µs),
+  // which was most of the /exhibitions markdown route's CPU.
+  return sgtDayOf(new Date(iso));
 }
 
 function stripHtml(text: string): string {
@@ -78,7 +87,16 @@ export function formatVenueLine(venue: Venue | null | undefined): string {
   return venue.name;
 }
 
-export function formatWhenLine(event: Event & { occurrence_date?: string }): string {
+/**
+ * `allDay`: the caller lists only `isAllDayEvent` rows (the exhibitions
+ * page). Their span is the run, whatever its clock times: a GBTB daily show
+ * folded to its 09:00–21:00 series window would otherwise print as its first
+ * day alone, like a past one-off.
+ */
+export function formatWhenLine(
+  event: Event & { occurrence_date?: string },
+  { allDay = false }: { allDay?: boolean } = {},
+): string {
   // Recurring events expose the matched session date via occurrence_date.
   // Use it as the source of truth for "when" — the event's start_time is the
   // template, not the actual session.
@@ -91,14 +109,19 @@ export function formatWhenLine(event: Event & { occurrence_date?: string }): str
   const endMidnight = event.end_time ? isSGTMidnight(event.end_time) : false;
   const startDay = sgtDateString(event.start_time);
   const endDay = event.end_time ? sgtDateString(event.end_time) : startDay;
+  // Postgres-style end is exclusive: next-day 00:00 SGT means "runs through
+  // the previous day".
+  const lastDay =
+    event.end_time && endMidnight
+      ? sgtDayOf(new Date(new Date(event.end_time).getTime() - 1))
+      : endDay;
 
-  if (startMidnight && endMidnight && startDay !== endDay) {
-    // Multi-day all-day exhibition. Postgres-style end is exclusive (next-day
-    // 00:00 SGT means "runs through previous day"), so step back one day for
-    // display.
-    const endDate = new Date(`${endDay}T00:00:00+08:00`);
-    endDate.setDate(endDate.getDate() - 1);
-    return `${dateNoWeekdayFormatter.format(new Date(`${startDay}T00:00:00+08:00`))} → ${dateNoWeekdayFormatter.format(endDate)}`;
+  if ((startMidnight && endMidnight && startDay !== endDay) || (allDay && lastDay > startDay)) {
+    // Long runs cross years: OUTBOUND read "26 May → 26 May" for 2025–2030.
+    const formatter =
+      startDay.slice(0, 4) === lastDay.slice(0, 4) ? dateNoWeekdayFormatter : dateWithYearFormatter;
+    const format = (day: string) => formatter.format(new Date(`${day}T00:00:00+08:00`));
+    return `${format(startDay)} → ${format(lastDay)}`;
   }
 
   const dayStr = dateFormatter.format(new Date(event.start_time));
@@ -114,10 +137,13 @@ export function formatWhenLine(event: Event & { occurrence_date?: string }): str
   return `${dayStr} · ${startTime}`;
 }
 
-export function formatEventCard(event: Event & { occurrence_date?: string }): string {
+export function formatEventCard(
+  event: Event & { occurrence_date?: string },
+  options: { allDay?: boolean } = {},
+): string {
   const lines: string[] = [`### ${event.title}`, ""];
 
-  const when = formatWhenLine(event);
+  const when = formatWhenLine(event, options);
   if (when) lines.push(`- **When:** ${when}`);
 
   const where = formatVenueLine(event.venue ?? null);

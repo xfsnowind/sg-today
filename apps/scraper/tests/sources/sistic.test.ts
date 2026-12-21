@@ -42,6 +42,13 @@ vi.mock("../../src/lib/date-handler.js", async (importOriginal) => {
   return { ...actual, extractDateTime: mockExtractDateTime };
 });
 
+// Which ended listing entries still have a stored row the site shows (#127).
+const { mockLoadUnendedRowIds } = vi.hoisted(() => ({ mockLoadUnendedRowIds: vi.fn() }));
+vi.mock("../../src/lib/ended-rows.js", async (importOriginal) => ({
+  ...((await importOriginal()) as Record<string, unknown>),
+  loadUnendedRowIds: mockLoadUnendedRowIds,
+}));
+
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
@@ -57,6 +64,10 @@ import {
   generateSisticOccurrences,
   formatErrorReason,
 } from "../../src/sources/sistic.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import type { EventInsert } from "@sg-today/types";
 
 function makeListResponse(
@@ -130,6 +141,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   // Default: extractDateTime returns null (so existing tests fall through to parseDateField)
   mockExtractDateTime.mockResolvedValue(null);
+  mockLoadUnendedRowIds.mockResolvedValue(new Set());
   // Clear DEEPSEEK_API_KEY to avoid DeepSeek enrichment path
   delete process.env.DEEPSEEK_API_KEY;
 });
@@ -372,6 +384,8 @@ describe("scrapeSistic", () => {
     expect(ev1.description).toBe("Sands Theatre");
     expect(ev1.raw_date_text).toBe("Wed, 15 Apr - Sun, 30 Jun 2026");
     expect(Array.isArray(ev1.category)).toBe(true);
+    // #86 — upsertEvents recomputes the category, so the genre has to reach it.
+    expect(ev1._categoryHint).toBe("Musical");
 
     // Verify free event
     const ev2 = inserted.find(
@@ -593,6 +607,120 @@ describe("scrapeSistic", () => {
 
     // Expired events should be filtered out
     expect(result.found).toBe(0);
+  });
+
+  // #127 — the expired filter is there so a long-over event never becomes a
+  // NEW row (f91f0718). It also stopped every write to a row that already
+  // exists, so when an entry's run moved into the past (a shortened run, or a
+  // parse fix pulling a wrong future end back) the stored row kept its old
+  // future end_time and the site kept listing the event as ongoing.
+  describe("an ended entry whose stored row the site still lists (#127)", () => {
+    const shortenedRun = {
+      id: "SIS900",
+      title: "Shortened Run",
+      alias: "shortened-run",
+      start_date: "Sun, 1 Mar 2026",
+      end_date: "Fri, 20 Mar 2026",
+      event_date: "Sun, 1 Mar - Fri, 20 Mar 2026",
+      venue_name: "Victoria Theatre",
+      primary_genre: "Theatre",
+      min_price: "40.00",
+      max_price: "80.00",
+      thumb_image: null,
+      tag_name: null,
+      price: "From $40",
+    };
+
+    // What the listing serves this test: `shortenedRun` unless a test swaps it.
+    let entry: typeof shortenedRun = shortenedRun;
+
+    beforeEach(() => {
+      entry = shortenedRun;
+      mockFetch.mockImplementation(async (url: string) => {
+        const u = String(url);
+        if (u.includes("/api/events")) {
+          return {
+            ok: true,
+            json: async () => makeListResponse(u.includes("first=0") ? [entry] : [], 1),
+          };
+        }
+        if (u.includes("/api/event-detail")) {
+          return { ok: true, json: async () => makeDetailResponse() };
+        }
+        return { ok: false, status: 404 };
+      });
+    });
+
+    const written = () =>
+      (upsertEvents as ReturnType<typeof vi.fn>).mock.calls.flatMap((c) => c[0] as EventInsert[]);
+
+    it("is written, so the row's end_time moves into the past", async () => {
+      mockLoadUnendedRowIds.mockResolvedValue(new Set(["shortened-run"]));
+
+      const result = await scrapeSistic();
+
+      expect(mockLoadUnendedRowIds).toHaveBeenCalledWith("sistic", ["shortened-run"]);
+      const row = written().find((e) => e.source_id === "shortened-run");
+      expect(row).toBeDefined();
+      expect(new Date(row!.end_time!).getTime()).toBeLessThan(Date.now());
+      // `found` still counts the listing's live events only.
+      expect(result.found).toBe(0);
+      // Fix C holds: no DeepSeek date call for an ended event.
+      expect(applyDateAutoFix).not.toHaveBeenCalled();
+    });
+
+    it("is not written when no stored row is live: an ended event never becomes a new row", async () => {
+      mockLoadUnendedRowIds.mockResolvedValue(new Set());
+
+      await scrapeSistic();
+
+      expect(written().map((e) => e.source_id)).not.toContain("shortened-run");
+    });
+
+    // Before #127 a past end_time we parsed WRONG was harmless: the entry was
+    // dropped and the stored row kept its value. Writing it over a live row
+    // takes a show still on sale off the site, and with its end in the past
+    // nothing ever corrects it. So the listing's own end_date has to agree.
+    describe("the listing's end_date must agree the run is over", () => {
+      beforeEach(() => resetStructureWarnings());
+
+      it("disagrees (end_date still ahead): the row is kept and the digest names the entry", async () => {
+        mockLoadUnendedRowIds.mockResolvedValue(new Set(["shortened-run"]));
+        // A learned rule reads the run as ending 20 Mar; SISTIC says 31 May.
+        mockExtractDateTime.mockResolvedValue({
+          date: "2026-03-01",
+          start: "19:30",
+          endDate: "2026-03-20",
+          end: "22:00",
+        });
+        entry = { ...shortenedRun, end_date: "Sun, 31 May 2026" };
+
+        await scrapeSistic();
+
+        expect(written().map((e) => e.source_id)).not.toContain("shortened-run");
+        const warnings = drainStructureWarnings().filter((w) => w.source === "sistic");
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0].detail).toContain("shortened-run");
+        expect(warnings[0].detail).toContain("Sun, 31 May 2026");
+      });
+
+      it("agrees when the run's last day is today", async () => {
+        mockLoadUnendedRowIds.mockResolvedValue(new Set(["shortened-run"]));
+        // Now is 2026-04-01 00:00 SGT; the last show ended late on 31 Mar.
+        mockExtractDateTime.mockResolvedValue({
+          date: "2026-03-01",
+          start: "19:30",
+          endDate: "2026-03-31",
+          end: "23:00",
+        });
+        entry = { ...shortenedRun, end_date: "Wed, 1 Apr 2026" };
+
+        await scrapeSistic();
+
+        expect(written().map((e) => e.source_id)).toContain("shortened-run");
+        expect(drainStructureWarnings().filter((w) => w.source === "sistic")).toEqual([]);
+      });
+    });
   });
 
   it("handles event with no event_date field (line 311 null branch)", async () => {
@@ -2526,6 +2654,75 @@ describe("generateSisticOccurrences", () => {
     expect(pending[0].end_time).toBe("15:00");
   });
 
+  it("bounds RECURRING notes by the SGT days of a date-only run whose event_date range reads as no dates", async () => {
+    // "30 Dec - 14 Feb 2027" is a real event_date shape (fixture) that the
+    // range reader cannot parse. A date-only row starts at SGT midnight, so
+    // 30 Dec 00:00 SGT is 29 Dec 16:00 UTC, a Tuesday.
+    const inserts: EventInsert[] = [
+      makeInsert({
+        title: "Twice Weekly Show",
+        source_id: "twice-weekly",
+        start_time: "2026-12-29T16:00:00.000Z",
+        end_time: "2027-02-13T16:00:00.000Z",
+        raw_date_text: "30 Dec - 14 Feb 2027",
+      }),
+    ];
+    mockFetch.mockImplementation(async (url: string) =>
+      String(url).includes("/api/event-detail") && String(url).includes("twice-weekly")
+        ? {
+            ok: true,
+            json: async () =>
+              makeDetailResponse({ eventDateNotes: "<p>Every Tuesday &amp; Sunday, 8PM</p>" }),
+          }
+        : { ok: false, status: 404 },
+    );
+
+    await generateSisticOccurrences(inserts, new Map([["twice-weekly", 0]]));
+
+    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as {
+      date: string;
+    }[];
+    expect(pending[0].date).toBe("2027-01-03");
+    expect(pending.at(-1)?.date).toBe("2027-02-14");
+  });
+
+  // #123: the grouped dates took the first year in event_date, the run's END
+  // year here, so the May sessions landed after the run ended.
+  it("gives each GROUPED session the year that puts it inside a cross-year run", async () => {
+    const inserts: EventInsert[] = [
+      makeInsert({
+        source_id: "cross-year-grouped",
+        start_time: "2026-05-14T16:00:00.000Z",
+        end_time: "2027-02-26T16:00:00.000Z",
+        raw_date_text: "Fri, 15 May - Sat, 27 Feb 2027",
+      }),
+    ];
+    mockFetch.mockImplementation(async (url: string) =>
+      String(url).includes("/api/event-detail") && String(url).includes("cross-year-grouped")
+        ? {
+            ok: true,
+            json: async () =>
+              makeDetailResponse({
+                eventDateNotes:
+                  "<p>Fri, 15 May &amp; 16 May : 8PM</p><p>Fri, 26 Feb &amp; 27 Feb : 8PM</p>",
+              }),
+          }
+        : { ok: false, status: 404 },
+    );
+
+    await generateSisticOccurrences(inserts, new Map([["cross-year-grouped", 0]]));
+
+    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as {
+      date: string;
+    }[];
+    expect(pending.map((o) => o.date)).toEqual([
+      "2026-05-15",
+      "2026-05-16",
+      "2027-02-26",
+      "2027-02-27",
+    ]);
+  });
+
   it("does NOT set is_recurring when classifier matches but notes are empty", async () => {
     // Long date span (>14 days) triggers shouldGenerateOccurrences, but with
     // no notes we can't materialise occurrences. is_recurring must remain
@@ -2646,6 +2843,92 @@ describe("generateSisticOccurrences", () => {
     expect(pending.length).toBe(2);
     expect(pending[0].date).toBe("2026-04-05");
     expect(pending[1].date).toBe("2026-04-26");
+  });
+
+  // #93: an event the time-enrichment pass did not fetch (over budget, a failed
+  // request, a start time that needed no enrichment) still needs its notes.
+  it("reads the payloads it is given and fetches only the events without one", async () => {
+    const saturdays = {
+      start_time: "2026-04-04T00:00:00.000Z",
+      end_time: "2026-04-25T00:00:00.000Z",
+      raw_date_text: "Sat, 4 Apr - Sat, 25 Apr 2026",
+    };
+    const inserts: EventInsert[] = [
+      makeInsert({ ...saturdays, source_id: "already-fetched" }),
+      makeInsert({ ...saturdays, source_id: "not-fetched" }),
+    ];
+    const aliasMap = new Map<string, number>([
+      ["already-fetched", 0],
+      ["not-fetched", 1],
+    ]);
+    const notes = "<p>Every Saturday, 2PM - 3PM</p>";
+    const details = new Map([["already-fetched", { event_date_notes: notes }]]);
+
+    mockFetch.mockImplementation(async (url: string) => {
+      if (String(url).includes("code=not-fetched")) {
+        return { ok: true, json: async () => makeDetailResponse({ eventDateNotes: notes }) };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await generateSisticOccurrences(inserts, aliasMap, details);
+
+    expect(mockFetch.mock.calls.map(([url]) => String(url))).toEqual([
+      expect.stringContaining("code=not-fetched"),
+    ]);
+    expect(inserts.map((ev) => ev.is_recurring)).toEqual([true, true]);
+  });
+});
+
+// #93: the occurrence pass re-requested every recurring event's detail payload
+// that the time-enrichment pass had already fetched, one request at a time.
+describe("scrapeSistic — one detail request per event", () => {
+  it("requests a recurring event's detail once and still builds its occurrences", async () => {
+    const listing = {
+      ...sampleEvents[0],
+      title: "Weekend Musical",
+      alias: "weekend-musical",
+      start_date: "Sat, 4 Apr 2026",
+      end_date: "Sat, 25 Apr 2026",
+      event_date: "Sat, 4 Apr - Sat, 25 Apr 2026",
+    };
+    mockFetch.mockImplementation(async (url: string) => {
+      const urlStr = String(url);
+      if (urlStr.includes("/api/events")) {
+        return {
+          ok: true,
+          json: async () => makeListResponse(urlStr.includes("first=0") ? [listing] : [], 1),
+        };
+      }
+      if (urlStr.includes("/api/event-detail")) {
+        return {
+          ok: true,
+          json: async () =>
+            makeDetailResponse({
+              eventDate: listing.event_date,
+              eventDateNotes: "<p>Every Saturday, 2PM - 3PM</p>",
+            }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    await scrapeSistic();
+
+    const detailRequests = mockFetch.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("/api/event-detail"));
+    expect(detailRequests).toEqual([expect.stringContaining("code=weekend-musical")]);
+
+    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const ev = inserted.find((e: Record<string, unknown>) => e.source_id === "weekend-musical");
+    expect(ev.is_recurring).toBe(true);
+    expect(ev._pendingOccurrences.map((o: { date: string }) => o.date)).toEqual([
+      "2026-04-04",
+      "2026-04-11",
+      "2026-04-18",
+      "2026-04-25",
+    ]);
   });
 });
 

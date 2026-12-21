@@ -95,3 +95,29 @@ describe("<ConcertsClient> URL writes on a prerendered page", () => {
     expect(routerReplace).not.toHaveBeenCalled();
   });
 });
+
+// #99: a truncated or hand-edited share link must not crash the page. The
+// picker's Intl formatters throw on an Invalid Date, so a malformed bound has
+// to be dropped before it reaches the picker, as the home page and
+// /exhibitions already do.
+describe("<ConcertsClient> ignores malformed ?from=/?to=", () => {
+  beforeEach(() => {
+    for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
+  });
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it.each([
+    ["from", "abc"],
+    ["to", "abc"],
+    ["from", "2026-13-01"],
+  ])("?%s=%s renders the list and the picker's idle label", (key, value) => {
+    window.history.replaceState(null, "", `/concerts?${key}=${value}`);
+    mockSearchParams.set(key, value);
+    render(<ConcertsClient events={[concert("a"), concert("b")]} />);
+    // The useTranslations mock returns the key, so the idle trigger reads "trigger".
+    expect(screen.getByText("trigger")).toBeInTheDocument();
+    expect(screen.getByText("Concert a")).toBeInTheDocument();
+  });
+});

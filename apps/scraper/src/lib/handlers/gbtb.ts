@@ -3,8 +3,10 @@
  * Handles: parseDateRange from info HTML, gbb-hours span extraction.
  */
 
+import { DateTime } from "luxon";
 import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../date-utils.js";
 import type { ScheduleResult } from "../schedule-parser.js";
+import { SGT } from "../sgt-time.js";
 
 const WEEKDAY_MAP: Record<string, number> = {
   sun: 0,
@@ -46,19 +48,23 @@ export interface GbtbDateResult {
 }
 
 export function parseDateRangeDetailed(raw: string): GbtbDateResult {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
+  // The SGT date, held as UTC midnight like every date below. At the 03:00 SGT
+  // scrape the UTC date is still yesterday, so "Every Sat" on a Sunday gave the
+  // Saturday that had just ended (#121).
+  const today = new Date(`${DateTime.now().setZone(SGT).toISODate()}T00:00:00.000Z`);
   const fallback = today.toISOString();
 
-  // Two-edge range: hyphen, en-dash, or "to" separator.
+  // Two-edge range: hyphen, en-dash, or "to" separator. Every grammar below
+  // also reads a spelled-out month ("31 March"): left unread, the pipeline's
+  // shared parser takes the end date as the start.
   const rangeMatch = raw.match(
-    /(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})(?:\s+(\d{4}))?\s*(?:[-–]|\s+to\s+)\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
+    /(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\s*(?:[-–]|\s+to\s+)\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
   );
   if (rangeMatch) {
     const [, sDay, sMon, sYearRaw, eDay, eMon, eYear] = rangeMatch;
     const sYear = sYearRaw ?? eYear;
-    const sMi = MONTH_MAP[sMon.toLowerCase()];
-    const eMi = MONTH_MAP[eMon.toLowerCase()];
+    const sMi = MONTH_MAP[sMon.slice(0, 3).toLowerCase()];
+    const eMi = MONTH_MAP[eMon.slice(0, 3).toLowerCase()];
     if (sMi !== undefined && eMi !== undefined) {
       const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
       const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
@@ -71,11 +77,11 @@ export function parseDateRangeDetailed(raw: string): GbtbDateResult {
   // Single-edge "Until/Through/Till <DD Mon YYYY>" — only end is known.
   // GBTB renders long-running exhibitions this way once they've started.
   const untilMatch = raw.match(
-    /\b(?:Until|Through|Till)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i,
+    /\b(?:Until|Through|Till)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/i,
   );
   if (untilMatch) {
     const [, day, mon, year] = untilMatch;
-    const mi = MONTH_MAP[mon.toLowerCase()];
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
     if (mi !== undefined) {
       const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
       if (!isNaN(d.getTime())) {
@@ -86,11 +92,11 @@ export function parseDateRangeDetailed(raw: string): GbtbDateResult {
 
   // Single-edge "From/Starts <DD Mon YYYY>" — only start is known.
   const fromMatch = raw.match(
-    /\b(?:From|Starts|Starting)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/i,
+    /\b(?:From|Starts|Starting)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/i,
   );
   if (fromMatch) {
     const [, day, mon, year] = fromMatch;
-    const mi = MONTH_MAP[mon.toLowerCase()];
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
     if (mi !== undefined) {
       const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
       if (!isNaN(d.getTime())) {
@@ -99,10 +105,10 @@ export function parseDateRangeDetailed(raw: string): GbtbDateResult {
     }
   }
 
-  const singleMatch = raw.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+  const singleMatch = raw.match(/(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/);
   if (singleMatch) {
     const [, day, mon, year] = singleMatch;
-    const mi = MONTH_MAP[mon.toLowerCase()];
+    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
     if (mi !== undefined) {
       const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
       if (!isNaN(d.getTime())) {
@@ -145,9 +151,21 @@ export function parseDateRange(raw: string): [string, string | null] {
   return [r.start, r.end];
 }
 
+// A day of the month beside a month name ("13 Mar", "31 March"). The months are
+// spelled out so that "18 Marina Gardens Drive" is not read as a date.
+const DAY_AND_MONTH =
+  /\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
-  const [startISO, endISO] = parseDateRange(rawText);
-  const date = new Date(startISO).toISOString().slice(0, 10);
+  const { start: startISO, end: endISO, kind } = parseDateRangeDetailed(rawText);
+  // A day this parser cannot read goes on to the pipeline's later layers and
+  // the DeepSeek backstop, which can answer it.
+  if (kind === "fallback" && DAY_AND_MONTH.test(rawText)) return null;
+  // Text that names no day ("Ongoing", "Daily") is open every day, so it goes on
+  // the scrape's SGT date, worked out again on every run. Not the backstop:
+  // DeepSeek could only answer from the clock, and a confident answer is cached
+  // for 60 days (#88).
+  const date = startISO.slice(0, 10);
   const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
 
   const range = parseTimeRange(rawText);

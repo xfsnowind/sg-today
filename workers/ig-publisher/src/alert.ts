@@ -22,6 +22,7 @@ export interface AlertPost {
   publishAt: number;
   state: string;
   attempts: number;
+  publishingSince?: number;
   error?: string;
 }
 
@@ -80,6 +81,8 @@ export function renderFailureAlert(post: AlertPost, now: number): Alert {
     `  - "abandoned: alarm fired Nh late" — the slot passed by more than the`,
     `    staleness ceiling. Re-generate for a fresh slot; do not re-arm this one.`,
     `  - "container EXPIRED" — the Graph container outlived its 24h. Re-schedule.`,
+    `  - "interrupted mid-publish" — the alarm died after it started publishing.`,
+    `    The post MAY be live: check the account before re-scheduling it.`,
     `  - "Invalid OAuth token" — rotate IG_ACCESS_TOKEN via wrangler secret put.`,
     `  - "PUBLISH_ENABLED is not 1" — the worker is in dry-run. Note that`,
     `    \`wrangler deploy\` resets this to the wrangler.toml default ("0"), so a`,
@@ -95,30 +98,60 @@ export function renderFailureAlert(post: AlertPost, now: number): Alert {
 }
 
 /**
- * Alert for posts that are overdue and still pending — the shape of the
- * 2026-08-31 incident, where nothing was `failed` yet but nothing was
- * progressing either. Returns null when the queue is healthy.
- *
- * `minOverdueMs` exists because a post is briefly "overdue and pending" during
- * normal publishing: the alarm fires at the slot and the container poll takes up
- * to a minute. Alerting on that would be noise.
+ * How long a post may sit overdue before it counts as stuck. A healthy publish
+ * holds `publishing` for about a minute (the container poll), so this is noise
+ * suppression, not a deadline.
  */
+export const STUCK_GRACE_MS = 30 * 60_000;
+
+/**
+ * A `publishing` post whose publish began more than `graceMs` ago. alarm()
+ * writes `publishing` before calling the Graph API, so a run that dies before
+ * its final save leaves the post there for good (#106).
+ *
+ * Measured from `publishingSince`, not the slot: an alarm that fires hours
+ * late is still healthy for its first minute of publishing. A post stored
+ * before that field existed falls back to its slot.
+ */
+export function publishingTooLong(p: AlertPost, now: number, graceMs = STUCK_GRACE_MS): boolean {
+  return p.state === "publishing" && now - (p.publishingSince ?? p.publishAt) > graceMs;
+}
+
+/**
+ * Posts that are neither published nor failed and are not advancing: pending
+ * past their slot by more than `minOverdueMs` (the shape of the 2026-08-31
+ * incident), or publishing for longer than that.
+ */
+export function stuckPosts<T extends AlertPost>(
+  posts: T[],
+  now: number,
+  minOverdueMs = STUCK_GRACE_MS,
+): T[] {
+  return posts.filter(
+    (p) =>
+      (p.state === "pending" && now - p.publishAt > minOverdueMs) ||
+      publishingTooLong(p, now, minOverdueMs),
+  );
+}
+
+/** Alert for `stuckPosts`, or null when the queue is healthy. */
 export function renderStuckAlert(
   posts: AlertPost[],
   now: number,
-  minOverdueMs = 30 * 60_000,
+  minOverdueMs?: number,
 ): Alert | null {
-  const stuck = posts.filter((p) => p.state === "pending" && now - p.publishAt > minOverdueMs);
+  const stuck = stuckPosts(posts, now, minOverdueMs);
   if (stuck.length === 0) return null;
 
   const lines = [
-    `${stuck.length} Instagram post(s) are past their slot and still pending.`,
+    `${stuck.length} Instagram post(s) are past their slot and not published.`,
     `They have not failed — but nothing is advancing them either.`,
     ``,
   ];
   for (const p of stuck) {
     lines.push(
       `  ${p.id}`,
+      `    state    ${p.state}`,
       `    slot     ${formatSgt(p.publishAt)} SGT (${((now - p.publishAt) / 3600_000).toFixed(1)}h ago)`,
       `    attempts ${p.attempts}`,
       `    error    ${p.error ?? "(none recorded)"}`,
@@ -128,6 +161,9 @@ export function renderStuckAlert(
   lines.push(
     `Re-arm the alarm for everything overdue:`,
     `  POST /run-due   (Authorization: Bearer $SCHEDULE_TOKEN)`,
+    ``,
+    `A post stuck in "publishing" is marked failed on the next alarm, not retried:`,
+    `the run that started it died, and it may already be live.`,
   );
   return {
     subject: `⚠️ SG Today IG publisher STUCK — ${stuck.length} post(s) past slot`,
