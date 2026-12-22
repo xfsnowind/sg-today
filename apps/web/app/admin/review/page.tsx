@@ -220,10 +220,10 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        failure = body?.error ?? `HTTP ${res.status}`;
+        failure = body?.error || `HTTP ${res.status}`;
       }
     } catch (e) {
-      failure = e instanceof Error ? e.message : String(e);
+      failure = (e instanceof Error && e.message) || String(e);
     }
 
     setSaving(false);
