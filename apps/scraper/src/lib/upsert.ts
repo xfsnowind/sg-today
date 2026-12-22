@@ -233,7 +233,17 @@ export async function upsertEvents(
       // sportshub / natgallery / mandai detail-page price extractors) set
       // price_min/max but leave currency unset; explicit null defeats the
       // column default and fails the constraint. Fall back to SGD.
-      currency: insert.currency ?? "SGD",
+      // Only on a row that carries a price: a price and its currency are one
+      // observation, and a row without price keys keeps the stored price
+      // (#186), so it keeps the stored currency too. eventbrite's failed price
+      // request turned a stored US$50 into S$50 (#289). A new row without the
+      // key gets the column default.
+      ...(("price_min" in insert ||
+        "price_max" in insert ||
+        "currency" in insert ||
+        freePrices) && {
+        currency: insert.currency ?? "SGD",
+      }),
       // Same failure as currency, reached through the batch's SHAPE before
       // the upsert went out one request per key set (#186, below): the column
       // list was the union of every row's keys, and a row missing one was
