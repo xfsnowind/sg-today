@@ -55,8 +55,12 @@ export function extractDaysFromText(text: string): number[] {
     const s = DAY_MAP[rangeMatch[1]],
       e = DAY_MAP[rangeMatch[2]];
     if (s !== undefined && e !== undefined) {
-      for (let d = s; d !== (e + 1) % 7; d = (d + 1) % 7) days.push(d);
-      return days;
+      // Stops after the last day, not before the day after it: in "Monday to
+      // Sunday" the day after Sunday is the first day, and the range was empty.
+      for (let d = s; ; d = (d + 1) % 7) {
+        days.push(d);
+        if (d === e) return days;
+      }
     }
   }
   for (const [name, dow] of Object.entries(DAY_MAP)) {
