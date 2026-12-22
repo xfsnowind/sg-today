@@ -162,7 +162,9 @@ export async function upsertEvents(
   // hardcoded keyword block. This is what makes runCategoryFix's DeepSeek
   // corrections survive the 6-hourly recompute (closes issue #7 — recompute
   // output now matches DeepSeek's correction instead of clobbering it).
-  const dbKeywords = await loadCategoryKeywords();
+  // A failed read is recorded for the digest (#253) and costs no batch: the
+  // events are categorised by the built-in keywords alone.
+  const dbKeywords = await loadCategoryKeywords().catch(() => []);
 
   // Collected across the whole batch so the `last_used_at` stamp costs one
   // request per upsert, not one per event. categorizeEvent stays pure and only

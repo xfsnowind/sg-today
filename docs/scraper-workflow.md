@@ -489,7 +489,9 @@ always wins over an optimistic `is_free=true` flag — see
    `category_keywords` via `lib/category-keyword-cache.ts`) and at
    least one rule matches, those categories win. The rest of the
    matching block is **skipped entirely** — this is what makes
-   DeepSeek corrections survive a recompute.
+   DeepSeek corrections survive a recompute. A failed read of the table
+   is not "no rules" (#253): that batch is categorised without them, the
+   next batch reads the table again, and the digest names the read.
 
    Matching requires a **word boundary at each ASCII-alphanumeric edge**
    of the keyword, and both sides are whitespace-collapsed to mirror
@@ -1400,7 +1402,8 @@ Resend HTTPS POST.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
   empties, and (since 2026-12-20) learned date and price rules that threw (#91,
-  #130), learned date and price rules that could not be read (#134, #243), a failed
+  #130), learned date and price rules and category keywords that could not be read
+  (#134, #243, #253), a failed
   read of the dry-day counts (#238), and the
   Eventbrite cleanup's counts and failed database calls (#116). Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in

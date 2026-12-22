@@ -178,6 +178,10 @@ import {
 import { clearRuleCache, MAX_RULE_READS, tryRules } from "../../src/lib/rule-engine.js";
 import { extractDateTime } from "../../src/lib/date-handler.js";
 import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price-runner.js";
+import {
+  clearCategoryKeywordCache,
+  loadCategoryKeywords,
+} from "../../src/lib/category-keyword-cache.js";
 import { supabase } from "../../src/lib/supabase.js";
 import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
 import type { DateFormatRule } from "@sg-today/types";
@@ -1014,5 +1018,90 @@ describe("each run in one process reads the rule tables afresh", () => {
     });
     await runScrapers();
     expect(after).toEqual({ min: 25, max: 25, currency: "SGD" });
+  });
+});
+
+// #253: category_keywords had #134's fault. A failed read was cached as "no
+// learned keywords" for the run, so every upsert categorised its events
+// without the anchors and the digest said nothing. Its cache also outlived the
+// run in `--cron` mode, as #239's did.
+describe("the category_keywords read", () => {
+  type Digest = {
+    health: {
+      ruleReadFailures?: Array<{ kind: string; source: string; error: string; count: number }>;
+    };
+  };
+
+  const learnedKeyword = {
+    keyword: "morning exercise",
+    category: "sports",
+    source: "onepa",
+    match_scope: "both",
+    priority: 5,
+  };
+
+  function serveKeywords(result: {
+    data: unknown[] | null;
+    error: { message: string } | null;
+    count: number | null;
+  }) {
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: () => chain,
+      range: async () => result,
+    };
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  }
+
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    // A fresh process: nothing cached by the tests above.
+    clearCategoryKeywordCache();
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    errorSpy.mockRestore();
+    vi.mocked(supabase.from).mockReset();
+  });
+
+  it("reaches the digest when it fails, marked as a category read, once per failed read", async () => {
+    serveKeywords({ data: null, error: { message: "upstream timeout" }, count: null });
+    runScraperMock.mockImplementationOnce(async () => {
+      // What two upsertEvents batches do: each reads the keywords first.
+      await expect(loadCategoryKeywords()).rejects.toThrow("upstream timeout");
+      await expect(loadCategoryKeywords()).rejects.toThrow("upstream timeout");
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleReadFailures).toEqual([
+      {
+        kind: "category",
+        source: "all sources",
+        error: "upstream timeout",
+        count: 2,
+        history: { days: 5 },
+      },
+    ]);
+  });
+
+  it("applies a keyword learned or switched on after the previous run", async () => {
+    serveKeywords({ data: [], error: null, count: 0 });
+    let before: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      before = await loadCategoryKeywords();
+    });
+    await runScrapers();
+    expect(before).toEqual([]);
+
+    serveKeywords({ data: [learnedKeyword], error: null, count: 1 });
+    let after: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      after = await loadCategoryKeywords();
+    });
+    await runScrapers();
+    expect(after).toEqual([learnedKeyword]);
   });
 });

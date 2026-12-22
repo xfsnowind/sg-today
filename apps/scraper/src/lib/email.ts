@@ -194,8 +194,9 @@ export interface ScrapeDigest {
     /**
      * Sources whose learned-rule table read failed this run: `date_format_rules`
      * (#134) or `price_patterns` (#243), by `kind`. Those dates or prices ran
-     * with none of the source's learned rules. Used to read as "no rules" and
-     * be cached for the run, with no line anywhere.
+     * with none of the source's learned rules. `category_keywords` (#253) is
+     * read whole, so its record names "all sources". Used to read as "no
+     * rules" and be cached for the run, with no line anywhere.
      */
     ruleReadFailures?: Array<RuleReadFailure & { history?: SignalHistory }>;
     /**
@@ -876,27 +877,66 @@ function groupBySource<T extends { source: string }>(items: T[]): Map<string, T[
   return bySource;
 }
 
+/** How a failed read of a learned-rule table reads in the digest. */
+interface RuleRead {
+  /** What could not be read, after "source: ". */
+  rules: string;
+  /** What the run did on later reads: the fix line's tail. */
+  retry: string;
+  /** What one failed read cost: the details heading's tail. */
+  each: string;
+}
+
+/** A table read per source: one source's `item`s went without its rules. */
+const perSourceRead = (item: string): RuleRead => ({
+  rules: `its learned ${item} rules`,
+  retry:
+    `The run read the table again on later ${item}s, up to a cap, ` +
+    `then parsed the rest of the source's ${item}s without the rules.`,
+  each: `a ${item} parsed without them`,
+});
+
+interface RuleTable {
+  table: string;
+  /** What the values the rules would have read fell back to. */
+  fallback: string;
+  read: RuleRead;
+}
+
 /**
- * Per kind of learned rule: its table, where it is fixed, what a throw costs,
- * and what one rule applies to.
+ * Per kind of learned rule: its table, what the run fell back to, and how a
+ * failed read reads. Date and price rules also run, so they say where a rule
+ * that threw is fixed and what a throw costs; category keywords only match.
  */
-const RULE_KINDS: Record<
-  RuleFailure["kind"],
-  { table: string; admin: string; fallback: string; lost: string; item: string }
-> = {
+const RULE_KINDS: Record<RuleReadFailure["kind"], RuleTable> &
+  Record<RuleFailure["kind"], RuleTable & { admin: string; lost: string }> = {
   date: {
-    item: "date",
     table: "date_format_rules",
     admin: "/admin/rules",
     fallback: "those dates fell back to the other parsers, or to DeepSeek where those fail",
     lost: "each throw parsed nothing",
+    read: perSourceRead("date"),
   },
   price: {
-    item: "price",
     table: "price_patterns",
     admin: "/admin/price-patterns",
     fallback: "those prices fell back to DeepSeek, or stayed empty",
     lost: "each throw extracted no price",
+    read: perSourceRead("price"),
+  },
+  // One table for every source, read whole: `source` is "all sources".
+  category: {
+    table: "category_keywords",
+    fallback:
+      "those events were categorised by the built-in keywords alone, or by DeepSeek where " +
+      "those look wrong, over any category a learned rule gave them",
+    read: {
+      rules: "the learned category rules",
+      retry:
+        "The run read the table again for later batches, up to a cap, " +
+        "then categorised the rest of its events without the rules.",
+      each: "a batch of events categorised without them",
+    },
   },
 };
 
@@ -928,11 +968,11 @@ const CLEANUP_STEPS: Record<
 };
 
 /** Each kind present, with its failures grouped by source: one digest line per source and kind. */
-function ruleFailuresByKind<T extends Pick<RuleFailure, "kind" | "source">>(
+function ruleFailuresByKind<T extends Pick<RuleReadFailure, "kind" | "source">>(
   items: T[],
-): Array<[RuleFailure["kind"], Map<string, T[]>]> {
-  const out: Array<[RuleFailure["kind"], Map<string, T[]>]> = [];
-  for (const kind of Object.keys(RULE_KINDS) as RuleFailure["kind"][]) {
+): Array<[T["kind"], Map<string, T[]>]> {
+  const out: Array<[T["kind"], Map<string, T[]>]> = [];
+  for (const kind of Object.keys(RULE_KINDS) as T["kind"][]) {
     const bySource = groupBySource(items.filter((r) => r.kind === kind));
     if (bySource.size > 0) out.push([kind, bySource]);
   }
@@ -1139,14 +1179,12 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   }
 
   for (const r of ruleReadFailures) {
-    const { table, fallback, item } = RULE_KINDS[r.kind];
+    const { table, fallback, read } = RULE_KINDS[r.kind];
     act.push({
       line:
-        `${r.source}: its learned ${r.kind} rules could not be read from ${table} ` +
+        `${r.source}: ${read.rules} could not be read from ${table} ` +
         `(${r.error})${times(r.count)}, so ${fallback}.${durationClause(r.history)}`,
-      fix:
-        `Check Supabase for the failed read. The run read the table again on later ${item}s, ` +
-        `up to a cap, then parsed the rest of the source's ${item}s without the rules.`,
+      fix: `Check Supabase for the failed read. ${read.retry}`,
       days: streakOf(r.history),
     });
   }
@@ -1446,10 +1484,10 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     }
   }
   for (const [kind, bySource] of ruleFailuresByKind(ruleReadFailures)) {
-    const { table, item } = RULE_KINDS[kind];
+    const { table, read } = RULE_KINDS[kind];
     openBlock(
       `Learned ${kind} rules that could not be read (${table}; each failed read ` +
-        `was a ${item} parsed without them):`,
+        `was ${read.each}):`,
     );
     for (const r of [...bySource.values()].flat()) {
       const times = r.count > 1 ? ` ×${r.count}` : "";
