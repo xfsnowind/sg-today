@@ -18,7 +18,11 @@ import { test, expect, type Page } from "@playwright/test";
  * 03:00 build, plus a missed rebuild. Two days moves every countdown, the
  * date pills and "opened today"; five hours moves opening hours.
  *
- * Desktop only — the clock gap is the external condition, not the viewport.
+ * The same HTML is also served for every query string, so Group 2 hydrates
+ * the build's query-less HTML under a filtered URL.
+ *
+ * Desktop only — the clock gap and the query are the external conditions, not
+ * the viewport.
  */
 
 const SHIFT_MS = (2 * 24 + 5) * 60 * 60 * 1000;
@@ -39,13 +43,14 @@ interface HydrationProbe {
 // - a recorder for React 19's two hydration reports: the thrown "Hydration
 //   failed because the server rendered text didn't match the client"
 //   (reportError → window "error") and the logged "A tree hydrated but some
-//   attributes ... didn't match" (console.error).
+//   attributes ... didn't match" (console.error). A production build throws
+//   the first as "Minified React error #418" and never logs the second.
 async function installHydrationProbe(page: Page) {
   await page.addInitScript(() => {
     const probe: HydrationProbe = { commits: 0, errors: [] };
     (window as unknown as { __hydration: HydrationProbe }).__hydration = probe;
     const record = (text: string) => {
-      if (/hydrat|didn't match the client|server rendered/i.test(text)) {
+      if (/hydrat|didn't match the client|server rendered|React error #418/i.test(text)) {
         probe.errors.push(text.slice(0, 4000));
       }
     };
@@ -69,6 +74,30 @@ async function installHydrationProbe(page: Page) {
   });
 }
 
+// Hydration is not one commit: the shell commits first and each <Suspense>
+// boundary (the page body sits under one, for useSearchParams) hydrates in a
+// later pass — and that is where a mismatch surfaces. So wait until commits
+// stop, not for the first one.
+async function expectCleanHydration(page: Page) {
+  const read = () =>
+    page.evaluate(() => (window as unknown as { __hydration: HydrationProbe }).__hydration);
+  let previous = -1;
+  await expect
+    .poll(
+      async () => {
+        const { commits } = await read();
+        const settled = commits > 0 && commits === previous;
+        previous = commits;
+        return settled;
+      },
+      { intervals: [1_000], timeout: 25_000 },
+    )
+    .toBe(true);
+
+  const { errors } = await read();
+  expect(errors, errors.join("\n---\n")).toEqual([]);
+}
+
 test.describe("Test 14: prerendered pages survive a build-to-visit clock gap", () => {
   for (const route of ROUTES) {
     test(`${route} hydrates without a mismatch two days after render`, async ({ page }) => {
@@ -81,27 +110,65 @@ test.describe("Test 14: prerendered pages survive a build-to-visit clock gap", (
       const response = await page.goto(route);
       expect(response?.status()).toBe(200);
 
-      // Hydration is not one commit: the shell commits first and each
-      // <Suspense> boundary (the page body sits under one, for
-      // useSearchParams) hydrates in a later pass — and that is where a
-      // mismatch surfaces. So wait until commits stop, not for the first one.
-      const read = () =>
-        page.evaluate(() => (window as unknown as { __hydration: HydrationProbe }).__hydration);
-      let previous = -1;
-      await expect
-        .poll(
-          async () => {
-            const { commits } = await read();
-            const settled = commits > 0 && commits === previous;
-            previous = commits;
-            return settled;
-          },
-          { intervals: [1_000], timeout: 25_000 },
-        )
-        .toBe(true);
+      await expectCleanHydration(page);
+    });
+  }
+});
 
-      const { errors } = await read();
-      expect(errors, errors.join("\n---\n")).toEqual([]);
+// ─────────────────────────────────────────────────────────────────────────────
+// Group 2: prerendered pages opened with a query string (#241).
+// - The build renders each page once, with no query, and the CDN serves that
+//   HTML for every query. The browser's first render already reads the
+//   visitor's ?date= / ?filter= / ?search=, so anything rendered from them
+//   mismatched and React rebuilt the page body.
+// - The dev server renders per request WITH the query, so the document request
+//   is answered with the bare path's HTML — what the CDN sends. Against the
+//   production build (PLAYWRIGHT_BASE_URL) that is the same HTML anyway.
+// - Each URL stacks every param one page reads, so a reader the fix misses
+//   still fails its route.
+// ─────────────────────────────────────────────────────────────────────────────
+const sgtDay = (daysAhead: number) =>
+  new Date(Date.now() + (8 + daysAhead * 24) * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+const QUERY_ROUTES: Array<{ route: string; applied?: (page: Page) => Promise<void> }> = [
+  {
+    route: "/?date=week&category=tech",
+    applied: (page) =>
+      expect(page.getByRole("tab", { name: /Tech/ })).toHaveAttribute("aria-selected", "true"),
+  },
+  { route: `/?from=${sgtDay(2)}&to=${sgtDay(4)}` },
+  {
+    route: "/?search=jazz",
+    applied: (page) =>
+      expect(page.getByRole("searchbox", { name: /search events/i }).first()).toHaveValue("jazz"),
+  },
+  { route: `/concerts?filter=has-tickets&from=${sgtDay(40)}&search=a` },
+  { route: `/exhibitions?filter=free&from=${sgtDay(1)}&to=${sgtDay(3)}&search=a` },
+];
+
+async function serveBuildHtml(page: Page, route: string) {
+  const target = new URL(route, "http://localhost");
+  await page.route(
+    (url) => url.pathname === target.pathname && url.search === target.search,
+    async (r) => {
+      if (!r.request().isNavigationRequest()) return r.fallback();
+      const bare = new URL(target.pathname, r.request().url());
+      await r.fulfill({ response: await r.fetch({ url: bare.href }) });
+    },
+  );
+}
+
+test.describe("Test 14: prerendered pages hydrate when opened with a query string", () => {
+  for (const { route, applied } of QUERY_ROUTES) {
+    test(`${route} hydrates without a mismatch, then applies the URL`, async ({ page }) => {
+      await installHydrationProbe(page);
+      await serveBuildHtml(page, route);
+
+      const response = await page.goto(route);
+      expect(response?.status()).toBe(200);
+
+      await expectCleanHydration(page);
+      await applied?.(page);
     });
   }
 });
