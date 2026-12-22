@@ -982,7 +982,8 @@ throttle 的指数退避已经处理过瞬时错误）。
   每次调用都买下又丢掉的输出 token，和一条不可达的规则是同一种缺陷，
   只是便宜一些。
 
-测试：`auto-fix-rule-feasible-gate.test.ts`、
+测试：`auto-fix.test.ts`（`rule_feasible` 门槛）、
+`deepseek-split-rule-learning.test.ts`（phase 1 的 prompt）、
 `inline-rule-learning-text.test.ts`。
 
 #### 跨 cron 答案缓存（日期）

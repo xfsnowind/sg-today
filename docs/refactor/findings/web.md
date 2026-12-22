@@ -194,7 +194,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 ### WEB-22 Unused exports and one unused dependency
 - kind: dead-code
 - where: apps/web/lib/attribution.ts (`getInboundAttribution`), apps/web/package.json (`@supabase/ssr`), apps/web/lib/fetch-all-rows.ts:20 (`ADMIN_PAGE_SIZE` export), apps/web/app/admin/date-range-filter.tsx (`hasRange` export), apps/web/app/[locale]/faq/faq-data.zh.tsx (`findFaqItem`)
-- evidence: knip entries, each checked with `rg -l '\b<name>\b' apps/web/{app,components,lib,tests,e2e,scripts}`. `getInboundAttribution` appears only in its own file. `@supabase/ssr` has no import. `hasRange` in the md route is a local variable, not this export. Not dead: `HeroSummaryInner` (two tests import it), `icon1`/`icon2` (manifest), `app/fonts.ts` exports (subsets kept for `fontVariables`).
+- evidence: knip entries, each checked with `rg -l '\b<name>\b' apps/web/{app,components,lib,tests,e2e,scripts}`. `getInboundAttribution` appears only in its own file. `@supabase/ssr` has no import. `hasRange` in the md route is a local variable, not this export. Not dead: `HeroSummaryInner` (`tests/home-page.test.tsx` imports it), `icon1`/`icon2` (manifest), `app/fonts.ts` exports (subsets kept for `fontVariables`).
 - target shape: P8 decides each one. Until then they stay where they are: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) but leaves the `ADMIN_PAGE_SIZE` export in `lib/fetch-all-rows.ts`, and WEB-16 leaves the zh `findFaqItem` in place.
 - size: ~20 lines removed / 4 files plus the lockfile
 - risk: low

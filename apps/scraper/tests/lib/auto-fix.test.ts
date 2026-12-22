@@ -451,3 +451,130 @@ describe("processAutoFix", () => {
     });
   });
 });
+
+/**
+ * Phase 2 is gated on `rule_feasible`, not `is_reusable`.
+ *
+ * The two questions are not the same, and only one of them predicts whether the
+ * expensive call can end in a saved rule:
+ *
+ *   is_reusable    "is this format a consistent pattern other events would use?"
+ *   rule_feasible  "could a single regex + short JS function reliably parse this
+ *                   format's date AND time from the text alone?"
+ *
+ * A format can be perfectly consistent and still be impossible to express as a
+ * rule — the date lives in an adjacent field, the year is implied by context, the
+ * text names a weekday but no date. Those answer `is_reusable: true` and then
+ * either return no rule or return one that cannot survive
+ * `validateRuleBeforePersist`. Every such call is spent before we learn anything.
+ *
+ * This matters because every OTHER gate in the phase-2 path — isRuleBodySafe,
+ * isRegexPatternSafe, validateRuleBeforePersist — runs AFTER the money is gone.
+ * `rule_feasible` is the only one that can decline before spending, which is what
+ * CLAUDE.md's "every DeepSeek call must be able to pay for itself" requires.
+ *
+ * `rule_feasible` is the model's own optimistic self-assessment, so it reduces
+ * waste rather than eliminating it. The three post-call safety gates are
+ * unchanged and stay mandatory: a learned `extract_function` is executed by
+ * `tryRules` on every subsequent scrape.
+ *
+ * Backward compatibility is load-bearing. A response from the older prompt has no
+ * `rule_feasible` field, and treating absent as false would silently stop ALL
+ * rule learning for as long as a stale prompt were deployed — the exact class of
+ * invisible regression this suite exists to catch. Absent falls back to
+ * `is_reusable`; only an explicit `false` blocks.
+ *
+ * The prompt that asks the question is pinned in
+ * `deepseek-split-rule-learning.test.ts`.
+ */
+describe("processAutoFix: rule_feasible gates phase 2", () => {
+  const EXTRACTED = {
+    start_date: "2026-09-05",
+    start_time: "10:00",
+    end_date: null,
+    end_time: "12:00",
+  };
+
+  const RULE = {
+    pattern_name: "nparks_day",
+    regex_pattern: "\\d{2} \\w{3} \\d{4}",
+    extract_function: "return null;",
+    examples: ["Sat, 05 Sep 2026 10:00AM - 12:00PM"],
+  };
+
+  /** A phase-1 response. `rule_feasible` is omitted unless a test sets it. */
+  function phase1(over: Record<string, unknown> = {}) {
+    return { extracted: EXTRACTED, is_reusable: true, confidence: 95, rule: null, ...over };
+  }
+
+  function run(over: Record<string, unknown> = {}) {
+    vi.mocked(callDeepSeek)
+      .mockResolvedValueOnce(phase1(over))
+      .mockResolvedValueOnce(phase1({ ...over, rule: RULE }));
+    return processAutoFix("nparks", "Sat, 05 Sep 2026 10:00AM - 12:00PM");
+  }
+
+  beforeEach(() => {
+    // `mockReset` (not `clearAllMocks`) because every test queues TWO
+    // `mockResolvedValueOnce` responses but the skip cases consume only one.
+    // clearAllMocks wipes the call log and leaves the queue, so the leftover
+    // response became the *first* answer in the next test and shifted every
+    // assertion by one call.
+    vi.mocked(callDeepSeek).mockReset();
+    vi.mocked(saveRule).mockReset().mockResolvedValue(undefined);
+  });
+
+  it("skips phase 2 when rule_feasible is false, even though is_reusable is true", async () => {
+    // The case that motivated this: a consistent format the model itself says it
+    // cannot turn into a regex + function. Under the old gate this spent a full
+    // code-generation call to be told the same thing.
+    const r = await run({ rule_feasible: false, is_reusable: true });
+
+    expect(callDeepSeek).toHaveBeenCalledTimes(1);
+    expect(saveRule).not.toHaveBeenCalled();
+    // The date still commits — phase 1 already answered it.
+    expect(r.resolved).toBe(true);
+    expect(r.startTime).toBe("2026-09-05T10:00:00+08:00");
+  });
+
+  it("runs phase 2 when rule_feasible is true", async () => {
+    const r = await run({ rule_feasible: true });
+
+    expect(callDeepSeek).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(callDeepSeek).mock.calls[1][2]?.learnRule).toBe(true);
+    expect(r.ruleSaved).toBe(true);
+  });
+
+  it("falls back to is_reusable when rule_feasible is absent", async () => {
+    // Prompt-rollout safety: an older deployed prompt returns no such field, and
+    // treating that as false would stop all rule learning with nothing failing.
+    const r = await run();
+
+    expect(callDeepSeek).toHaveBeenCalledTimes(2);
+    expect(r.ruleSaved).toBe(true);
+  });
+
+  it("still declines when rule_feasible is absent and is_reusable is false", async () => {
+    await run({ is_reusable: false });
+
+    expect(callDeepSeek).toHaveBeenCalledTimes(1);
+    expect(saveRule).not.toHaveBeenCalled();
+  });
+
+  it("declines on rule_feasible=false regardless of a true is_reusable and high confidence", async () => {
+    // rule_feasible must be authoritative when present, not merely one of two
+    // votes — otherwise the cheaper signal never actually saves a call.
+    await run({ rule_feasible: false, is_reusable: true, confidence: 100 });
+
+    expect(callDeepSeek).toHaveBeenCalledTimes(1);
+  });
+
+  it("still enforces the confidence floor when rule_feasible is true", async () => {
+    // Feasibility is orthogonal to correctness: a rule learned from an extraction
+    // we do not trust would encode that mistake for every future scrape.
+    await run({ rule_feasible: true, confidence: 75 });
+
+    expect(callDeepSeek).toHaveBeenCalledTimes(1);
+    expect(saveRule).not.toHaveBeenCalled();
+  });
+});
