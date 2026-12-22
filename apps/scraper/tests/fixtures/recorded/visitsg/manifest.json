@@ -1,0 +1,49 @@
+{
+  "exchanges": [
+    {
+      "contentType": "text/html;charset=utf-8",
+      "file": "001-www-visitsingapore-com-whats-happening-all-happenings.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.visitsingapore.com/whats-happening/all-happenings/"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "002-www-science-edu-sg-whats-on-one-ocean.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.science.edu.sg/whats-on/one-ocean"
+    },
+    {
+      "contentType": "text/html;charset=utf-8",
+      "file": "003-www-nationalgallery-sg-sg-en-exhibitions-Lai-Foong-Moi-Crossings-html.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nationalgallery.sg/sg/en/exhibitions/Lai-Foong-Moi-Crossings.html"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "004-www-sistic-com-sg-events-bcj1226.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.sistic.com.sg/events/bcj1226"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "005-www-eventbrite-com-e-countdown-to-2027-at-canopy-changi-village-tickets-20036471.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbrite.com/e/countdown-to-2027-at-canopy-changi-village-tickets-2003647130504"
+    },
+    {
+      "contentType": "text/html; charset=UTF-8",
+      "file": "006-lamcpresents-com-against-the-current-live-in-singapore.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://lamcpresents.com/against-the-current-live-in-singapore/"
+    }
+  ],
+  "note": "The all-happenings page's cardmultifield cut to 10 of its 43 cards (kept byte for byte, by title). Every page less style/svg/comments/link and code scripts (JSON-LD and JSON islands stay; the SISTIC page keeps its scripts, which the price reader reads); venue pages also less their header, nav and footer elements.",
+  "recordedAt": "2026-12-22T14:40:58.886Z",
+  "source": "visitsg"
+}
