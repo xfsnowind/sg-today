@@ -1,0 +1,164 @@
+{
+  "Meta": {
+    "Page": 5,
+    "PageSize": 48,
+    "TotalCount": 1843,
+    "TotalPages": 39
+  },
+  "Items": [
+    {
+      "ID": "PA-Event-38307536",
+      "Name": "Toa Payoh East SCEC Rummy O Games for Seniors (Oct 26 to Dec 26)",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "94a6d955-8e8f-e511-80c3-00155d004f00",
+          "Name": "Toa Payoh East CC",
+          "title": "Toa Payoh East CC"
+        },
+        "OriginalOutlet": {
+          "Id": "95a6d955-8e8f-e511-80c3-00155d004f00",
+          "Name": "Toa Payoh East CC SCEC"
+        },
+        "Event": {
+          "Id": 38307536,
+          "Name": "Toa Payoh East SCEC Rummy O Games for Seniors (Oct 26 to Dec 26)",
+          "CrmID": "e5dbe26b-98d3-4867-b8dd-2156400ca32a",
+          "ProductRefCode": "E38307536"
+        },
+        "Venue": "Toa Payoh East Community Club",
+        "StartDate": "2026-10-04T14:00:00+00:00",
+        "EndDate": "2026-12-27T17:00:00+00:00",
+        "DataExpiryDay": 0,
+        "OrganizerId": 3551,
+        "EventTypeId": 0,
+        "PayoutAccountId": 0,
+        "EventsUserCount": 0,
+        "AttendeeCount": 0,
+        "Mode": "physical",
+        "SummaryBox": "Toa Payoh East CC SCEC Rummy-O GamesDate: Every SundayTime: 2pm to 5pmVenue: Toa Payoh East CC #01-03",
+        "PageTemplateId": 1,
+        "BaseColor": "f23333",
+        "Infinite": 0,
+        "Timezone": "8.0",
+        "TimezoneId": 59,
+        "Private": 0,
+        "Published": 1,
+        "Cancelled": 0,
+        "Archived": 0,
+        "Shareable": 1,
+        "InvitationOnly": 0,
+        "UsePassword": 0,
+        "Slug": "toa-payoh-east-scec-rummy-o-games-for-seniors-oct-26-to-dec-26-38307536",
+        "Created": "2026-07-25 09:48:25",
+        "PublishedById": 5106,
+        "CreatedById": 5106,
+        "Modified": "2026-07-25 10:05:28",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Active Ageing"
+        ],
+        "MinPrice": 0,
+        "MaxPrice": 0,
+        "ProductCode": 38307536,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-07-25T10:31:04.937+00:00",
+        "XmcId": "6a19cfbb71fb4e5d94c4b8b7ce3d29bb",
+        "LastUpdated": "2026-07-25T10:31:06.623+00:00",
+        "RegistrationOpenDate": "2026-10-04T14:00:00+00:00",
+        "PriceScheduleIds": [
+          "PA-Event-38307536_563975"
+        ],
+        "AttendeeForm_xmc": {
+          "Path": "/sitecore/content/PeopleAssociation/PACES/Data/Paces/EventForms/AttendeeForm/2026/07/25/10/31/38307536",
+          "ItemId": "bde2a3356fc24b5a833a4cc6f93febf7"
+        },
+        "TicketEndDate": "2026-12-27T17:00:00+00:00"
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/toa-payoh-east-scec-rummy-o-games-for-seniors-oct-26-to-dec-26-e38307536"
+    },
+    {
+      "ID": "PA-Event-22221949",
+      "Name": "Court Singing BK0104 (27 December 2026, Sunday, 1pm - 5pm)   ",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "672b7c5f-4107-ef11-819b-00155d004f05",
+          "Name": "Yio Chu Kang Court RN",
+          "title": "Yio Chu Kang Court RN"
+        },
+        "OriginalOutlet": {
+          "Id": "672b7c5f-4107-ef11-819b-00155d004f05",
+          "Name": "Yio Chu Kang Court RN"
+        },
+        "Event": {
+          "Id": 22221949,
+          "Name": "Court Singing BK0104 (27 December 2026, Sunday, 1pm - 5pm)   ",
+          "CrmID": "d63569e1-533e-4114-87cb-fced6b1e567a",
+          "ProductRefCode": "E22221949"
+        },
+        "Venue": "Blk 212 Ang Mo Kio Ave 3",
+        "Address": "Singapore 560212, Singapore",
+        "MapLat": "1.3685208613634",
+        "MapLng": "103.84165603749",
+        "MapZoom": "17",
+        "StartDate": "2026-12-27T13:00:00+00:00",
+        "EndDate": "2026-12-27T17:00:00+00:00",
+        "DataExpiryDay": 0,
+        "OrganizerId": 7497,
+        "EventTypeId": 0,
+        "PayoutAccountId": 0,
+        "EventsUserCount": 0,
+        "AttendeeCount": 0,
+        "Mode": "physical",
+        "SummaryBox": "Court Singing BK0104 (27 December 2026, Sunday, 1pm - 5pm)",
+        "PageTemplateId": 1,
+        "BaseColor": "f23333",
+        "Infinite": 0,
+        "Timezone": "8.0",
+        "TimezoneId": 59,
+        "Private": 0,
+        "Published": 1,
+        "Cancelled": 0,
+        "Archived": 0,
+        "Shareable": 1,
+        "InvitationOnly": 0,
+        "UsePassword": 0,
+        "Slug": "court-singing-bk0104-27-december-2026-sunday-1pm---5pm----22221949",
+        "Created": "2026-11-03 08:19:48",
+        "PublishedById": 5371,
+        "CreatedById": 6504,
+        "Modified": "2026-11-03 09:18:56",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Arts & Culture"
+        ],
+        "MinPrice": 100,
+        "MaxPrice": 100,
+        "ProductCode": 22221949,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-11-03T09:30:48.073+00:00",
+        "XmcId": "0696818ed8164e53aa042beb808113e7",
+        "LastUpdated": "2026-11-03T09:30:49.193+00:00",
+        "RegistrationOpenDate": "2026-12-27T13:00:00+00:00",
+        "TicketEndDate": "2026-12-27T17:00:00+00:00",
+        "PriceScheduleIds": [
+          "PA-Event-22221949_600977"
+        ],
+        "AttendeeForm_xmc": {
+          "Path": "/sitecore/content/PeopleAssociation/PACES/Data/Paces/EventForms/AttendeeForm/2026/11/03/09/30/22221949",
+          "ItemId": "24f0cbf3aa034249b1f669b83c057320"
+        }
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/court-singing-bk0104-27-december-2026-sunday-1pm-5pm-e22221949"
+    }
+  ]
+}

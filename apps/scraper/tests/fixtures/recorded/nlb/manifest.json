@@ -1,0 +1,23 @@
+{
+  "exchanges": [
+    {
+      "body": "{\"ascending\":true,\"filter\":{\"FromDate\":\"2026-12-01\",\"Persona\":\"\",\"ToDate\":\"2026-12-31\"},\"isOnline\":false,\"offset\":0,\"pageSize\":20}",
+      "contentType": "text/html; charset=utf-8",
+      "file": "001-www-nlb-gov-sg-main-api-Event-EventFilter.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://www.nlb.gov.sg/main/api/Event/EventFilter"
+    },
+    {
+      "body": "{\"ascending\":true,\"filter\":{\"FromDate\":\"2027-01-01\",\"Persona\":\"\",\"ToDate\":\"2027-01-31\"},\"isOnline\":false,\"offset\":0,\"pageSize\":20}",
+      "contentType": "text/html; charset=utf-8",
+      "file": "002-www-nlb-gov-sg-main-api-Event-EventFilter.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://www.nlb.gov.sg/main/api/Event/EventFilter"
+    }
+  ],
+  "note": "Each month's first EventFilter page cut to 4 results of different event types, hasNextPage set false.",
+  "recordedAt": "2026-12-22T14:29:24.459Z",
+  "source": "nlb"
+}

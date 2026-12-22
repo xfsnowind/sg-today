@@ -62,13 +62,9 @@ function ev(over: Partial<Event> & { id: string }): Event {
 }
 
 describe("live-music window — next week, not this week", () => {
-  it("uses the next-week window rather than weekend-lookahead", () => {
-    // 🚨 The old value collapsed to a single day on a Sunday release, which is
-    // exactly when this theme publishes in the batch cadence.
-    expect(THEMES["live-music"].dateFilter).toBe("next-week");
-  });
-
   it("gives a full seven days from a Sunday release", () => {
+    // 🚨 The old weekend-lookahead value collapsed to a single day on a Sunday
+    // release, which is exactly when this theme publishes in the batch cadence.
     const w = computeDateWindow(THEMES["live-music"], RELEASE);
     const days = (Date.parse(w.end) - Date.parse(w.start)) / 86_400_000;
     expect(days).toBe(7);

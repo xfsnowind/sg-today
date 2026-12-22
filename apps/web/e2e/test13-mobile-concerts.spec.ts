@@ -171,16 +171,22 @@ test.describe("Test 13 mobile — /concerts filter pill", () => {
 
     // The bar is `sticky top-0` (not `top-14` like /exhibitions — this page's
     // nav is not sticky), so it must clamp to the very top of the viewport.
+    // The bar is found from the select it holds: the select's nearest
+    // `position: sticky` ancestor, read from computed style, not class names.
     await test.step("filter bar clamps to viewport top after scroll", async () => {
       if (await isEmptyState(page)) return;
-      const bar = page.locator("div.sticky.top-0").first();
-      await expect(bar).toBeVisible();
+      const select = page.getByRole("combobox", { name: "Filter concerts" });
+      await expect(select).toBeVisible();
       await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
       await page.waitForFunction(() => window.scrollY > 400, undefined, { timeout: 3000 });
-      const box = await bar.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.y).toBeLessThanOrEqual(4);
-      await expect(page.locator('select[aria-label="Filter concerts"]')).toBeVisible();
+      const barTop = await select.evaluate((el) => {
+        let node: Element | null = el;
+        while (node && getComputedStyle(node).position !== "sticky") node = node.parentElement;
+        return node ? node.getBoundingClientRect().top : null;
+      });
+      expect(barTop, "the filter select has no sticky ancestor").not.toBeNull();
+      expect(barTop!).toBeLessThanOrEqual(4);
+      await expect(select).toBeVisible();
     });
 
     // The rail is an overflow-x-auto snap scroller; on a touch viewport it must
@@ -189,9 +195,8 @@ test.describe("Test 13 mobile — /concerts filter pill", () => {
     // 🚨 The scroller carries `scroll-smooth`, so assigning `scrollLeft`
     // ANIMATES. Reading it back on the next line returns the pre-animation
     // value (0) and the assertion fails even though scrolling works. Poll
-    // instead. (The exhibitions spec's equivalent step never caught this —
-    // its `section[aria-label*="Last chance"]` rail no longer exists, so the
-    // step has been early-returning at count 0.)
+    // instead, as the /exhibitions Last chance rail step in
+    // test4-mobile-exhibitions does.
     await test.step("home concert rail is horizontally scrollable", async () => {
       await page.goto("/");
       await page.waitForLoadState("networkidle");

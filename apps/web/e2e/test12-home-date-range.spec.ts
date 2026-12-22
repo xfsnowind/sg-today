@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
+import { refetched } from "./gate";
 
 /**
  * Home-page date-range picker (desktop) — issue #45.
@@ -19,6 +20,9 @@ import { test, expect, type Page } from "@playwright/test";
  * picker bounds (disablePast + maxAheadDays=30 → 2026-07-08 … 2026-08-07)
  * are deterministic.
  *
+ * Only the active date pill carries the "· {count}" suffix ("Today · 39"), so
+ * a pill whose accessible name is its bare label is not selected.
+ *
  * Sister: test12-mobile-home-date-range.spec.ts.
  */
 
@@ -29,8 +33,14 @@ const SUN = "2026-07-12";
 const TRIGGER_NAME = "Filter by dates";
 
 async function gotoHome(page: Page, query = "") {
-  await page.goto(`/?mockDate=${MOCK_DATE}${query}`);
-  await page.waitForLoadState("networkidle");
+  await refetched(page, () => page.goto(`/?mockDate=${MOCK_DATE}${query}`));
+}
+
+/** Vertical centre of an element, to tell whether two controls share a row. */
+async function centreY(locator: Locator): Promise<number> {
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  return box!.y + box!.height / 2;
 }
 
 async function openPopover(page: Page) {
@@ -53,11 +63,11 @@ test.describe("Home date-range picker (desktop)", () => {
     const trigger = page.getByRole("button", { name: TRIGGER_NAME });
     await expect(trigger).toBeVisible();
 
-    // Trigger sits inside the sticky strip, on the same row as the pills.
+    // Trigger sits in the sticky strip, on the same row as the pills.
     await test.step("trigger lives in the sticky filter strip", async () => {
-      const strip = page.locator(".sticky.top-14");
-      await expect(strip.getByRole("button", { name: TRIGGER_NAME })).toBeVisible();
-      await expect(strip.getByRole("button", { name: "Today" })).toBeVisible();
+      const today = page.getByRole("button", { name: /^Today · [\d,]+$/ });
+      await expect(today).toBeVisible();
+      expect(Math.abs((await centreY(trigger)) - (await centreY(today)))).toBeLessThanOrEqual(4);
     });
 
     // Scaffold smoke test — range calendar + disabled Apply (draft == value).
@@ -106,18 +116,19 @@ test.describe("Home date-range picker (desktop)", () => {
       await expect(
         dialog.getByRole("button", { name: "11 July 2026", exact: true }),
       ).toHaveAttribute("aria-pressed", "true");
-      await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+      await refetched(page, () =>
+        dialog.getByRole("button", { name: "Apply", exact: true }).click(),
+      );
       await expect(page).toHaveURL(new RegExp(`from=${SAT}`));
       await expect(page).toHaveURL(new RegExp(`to=${SUN}`));
       await expect(dialog).toHaveCount(0);
     });
 
-    // Range active → every discrete pill deselects; trigger shows the range.
+    // Range active → every discrete pill deselects (bare label, no count);
+    // trigger shows the range.
     await test.step("pills deselect while range is active", async () => {
       for (const name of ["Today", "Tomorrow", "This Weekend"]) {
-        await expect(page.getByRole("button", { name, exact: true })).not.toHaveClass(
-          /bg-gradient/,
-        );
+        await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
       }
       const label = ((await trigger.textContent()) ?? "").replace(/\s+/g, " ");
       expect(label).toMatch(/11 Jul/);
@@ -125,11 +136,10 @@ test.describe("Home date-range picker (desktop)", () => {
     });
 
     // Range-mode grid renders day-grouped sections (multi-day layout), not
-    // the Early Birds / Afternoon Plans time buckets. Fixture-dependent —
-    // early-return when the window has no timed events.
+    // the Early Birds / Afternoon Plans time buckets. That weekend lists
+    // hundreds of events, so a missing day heading is a failure.
     await test.step("event grid groups by day under a range", async () => {
       const dayHeading = page.getByRole("heading", { name: /Saturday, 11 Jul|Sunday, 12 Jul/ });
-      if ((await dayHeading.count()) === 0) return;
       await expect(dayHeading.first()).toBeVisible();
       await expect(page.getByRole("heading", { name: /Afternoon Plans/ })).toHaveCount(0);
     });
@@ -138,10 +148,12 @@ test.describe("Home date-range picker (desktop)", () => {
     // Active pills grow a "· {count}" suffix (audit #121), so name matching
     // uses a prefix regex instead of exact.
     await test.step("pill click clears the range from the URL", async () => {
-      await page.getByRole("button", { name: "Tomorrow", exact: true }).click();
+      await refetched(page, () =>
+        page.getByRole("button", { name: "Tomorrow", exact: true }).click(),
+      );
       await page.waitForURL(/date=tomorrow/, { timeout: 3000 });
       expect(page.url()).not.toMatch(/[?&](from|to)=/);
-      await expect(page.getByRole("button", { name: /^Tomorrow\b/ })).toHaveClass(/bg-gradient/);
+      await expect(page.getByRole("button", { name: /^Tomorrow · [\d,]+$/ })).toBeVisible();
       // Trigger reverts to its placeholder label.
       const label = ((await trigger.textContent()) ?? "").replace(/\s+/g, " ");
       expect(label).toMatch(/Pick dates/);
@@ -157,9 +169,7 @@ test.describe("Home date-range picker (desktop)", () => {
     await test.step("range restored from URL on load", async () => {
       const label = ((await trigger.textContent()) ?? "").replace(/\s+/g, " ");
       expect(label).toMatch(/11 Jul/);
-      await expect(page.getByRole("button", { name: "Today", exact: true })).not.toHaveClass(
-        /bg-gradient/,
-      );
+      await expect(page.getByRole("button", { name: "Today", exact: true })).toBeVisible();
 
       // Reopening shows the committed range selected on the calendar
       // (viewMonth follows `from`), with Apply disabled (draft == value).
@@ -178,12 +188,13 @@ test.describe("Home date-range picker (desktop)", () => {
     // default Today view returns.
     await test.step("Clear removes from/to and restores Today", async () => {
       const dialog = page.locator("[data-date-range-popover]");
-      await dialog.getByRole("button", { name: "Clear", exact: true }).click();
+      await refetched(page, () =>
+        dialog.getByRole("button", { name: "Clear", exact: true }).click(),
+      );
       await expect(dialog).toHaveCount(0);
       await expect.poll(() => page.url(), { timeout: 5000 }).not.toMatch(/[?&]from=/);
       expect(page.url()).not.toMatch(/[?&]to=/);
-      // Active pill carries the "· {count}" suffix (audit #121) → prefix regex.
-      await expect(page.getByRole("button", { name: /^Today\b/ })).toHaveClass(/bg-gradient/);
+      await expect(page.getByRole("button", { name: /^Today · [\d,]+$/ })).toBeVisible();
     });
   });
 });
