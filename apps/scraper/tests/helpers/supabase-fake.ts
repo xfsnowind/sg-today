@@ -206,6 +206,8 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         }
         throw new Error(`fakeSupabase: not("${column}", "${operator}") is not implemented`);
       },
+      // PostgREST's logic tree: `a.lt.x,and(b.is.null,c.gte.y)`.
+      or: (filters: string) => where(logicTree(filters, "or")),
       gt: compared((c) => c > 0),
       gte: compared((c) => c >= 0),
       lt: compared((c) => c < 0),
@@ -395,6 +397,53 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
  * for a column a row lacks. A lone object is sent as JSON, so an undefined
  * field is dropped and its default fills.
  */
+/**
+ * A PostgREST `or=(...)` / `and=(...)` filter: comma-separated conditions
+ * `column.operator.value` (eq, neq, gt, gte, lt, lte, is), and nested `and(...)`
+ * / `or(...)` groups. As in SQL, a comparison with NULL matches nothing.
+ */
+function logicTree(expr: string, combine: "and" | "or"): Filter {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < expr.length; i++) {
+    if (expr[i] === "(") depth++;
+    else if (expr[i] === ")") depth--;
+    else if (expr[i] === "," && depth === 0) {
+      parts.push(expr.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(expr.slice(start));
+  const filters = parts.map((part): Filter => {
+    const group = /^(and|or)\((.*)\)$/.exec(part.trim());
+    if (group) return logicTree(group[2], group[1] as "and" | "or");
+    const [column, operator, ...rest] = part.trim().split(".");
+    const value = rest.join(".");
+    switch (operator) {
+      case "is": {
+        const want = value === "null" ? null : value === "true";
+        return (r) => (r[column] ?? null) === want;
+      }
+      case "eq":
+        return (r) => r[column] != null && String(r[column]) === value;
+      case "neq":
+        return (r) => r[column] != null && String(r[column]) !== value;
+      case "gt":
+        return (r) => r[column] != null && compare(r[column], value) > 0;
+      case "gte":
+        return (r) => r[column] != null && compare(r[column], value) >= 0;
+      case "lt":
+        return (r) => r[column] != null && compare(r[column], value) < 0;
+      case "lte":
+        return (r) => r[column] != null && compare(r[column], value) <= 0;
+      default:
+        throw new Error(`fakeSupabase: or() operator "${operator}" is not implemented`);
+    }
+  });
+  return combine === "or" ? (r) => filters.some((f) => f(r)) : (r) => filters.every((f) => f(r));
+}
+
 function sent(values: Row | Row[], defaultToNull = true): Row[] {
   if (!defaultToNull) {
     throw new Error("fakeSupabase: defaultToNull: false (missing=default) is not implemented");

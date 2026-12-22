@@ -159,6 +159,24 @@ describe("fakeSupabase writes", () => {
 });
 
 describe("fakeSupabase reads", () => {
+  it("answers an or() logic tree with nested and(), comparing timestamps and NULLs as SQL", async () => {
+    const db = fakeSupabase();
+    db.reset({
+      events: [
+        { id: "ended", end_time: "2026-12-01T00:00:00Z", start_time: "2026-11-01T00:00:00Z" },
+        { id: "running", end_time: "2027-01-01T00:00:00Z", start_time: "2026-11-01T00:00:00Z" },
+        { id: "open-past", end_time: null, start_time: "2026-11-01T00:00:00Z" },
+        { id: "open-future", end_time: null, start_time: "2027-02-01T00:00:00Z" },
+      ],
+    });
+    const now = "2026-12-22T14:00:00.000Z";
+    const { data } = await db.client
+      .from("events")
+      .select("id")
+      .or(`end_time.gte.${now},and(end_time.is.null,start_time.gte.${now})`);
+    expect(data).toEqual([{ id: "running" }, { id: "open-future" }]);
+  });
+
   it("excludes the listed values under not('in'), quoted or not, and never matches NULL", async () => {
     const db = eventsDb();
     db.rows("events").push({ id: "d", source: "sistic", source_id: null, status: "active" });
