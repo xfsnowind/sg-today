@@ -6,7 +6,7 @@
  * rows while the cleanup touches 8, and nobody can tell which number is right.
  * So `findAbandonedRows` is the single source of truth and both call it.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 type Row = { source_id: string; title: string; start_time: string; updated_at: string };
 let dbRows: Row[] = [];
@@ -45,6 +45,7 @@ import {
   pairAbandonedRows,
   retireAbandonedRows,
 } from "../../src/lib/abandoned-rows.js";
+import { EVENTS_URL, readSportsHubLiveListing } from "../../src/sources/sports-hub.js";
 
 const future = "2026-12-17T12:00:00.000Z";
 const row = (id: string, title?: string): Row => ({
@@ -59,6 +60,10 @@ const row = (id: string, title?: string): Row => ({
 beforeEach(() => {
   dbRows = [];
   updates = [];
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("findAbandonedRows", () => {
@@ -292,5 +297,58 @@ describe("retireAbandonedRows — only retires PAIRED rows", () => {
 
     expect(res.retired).toBe(0);
     expect(updates).toHaveLength(0);
+  });
+});
+
+// PR #327 review: a sportshub card listed with no dates yet is written
+// nowhere. Paired to it, a stale row would be cancelled with nothing in its
+// place, and the show would vanish from the site.
+describe("retire:abandoned on the sportshub listing", () => {
+  const PATH = "/en/things-to-do/events/";
+
+  function stubListing(cardList: object[]): void {
+    const props = JSON.stringify({ cardList }).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          String(url) === EVENTS_URL
+            ? `<div data-cmp-is="cardListing" data-props="${props}"></div>`
+            : "<html><body>detail</body></html>",
+      })),
+    );
+  }
+
+  it("pairs a stale row to a card with dates, never to a card without", async () => {
+    dbRows = [
+      row("renamed-old-slug", "Concert Renamed World Tour"),
+      row("postponed-old-slug", "Concert Postponed World Tour"),
+    ];
+    stubListing([
+      {
+        title: "Concert Renamed World Tour",
+        displayDate: "10 Jan 2027",
+        dates: ["2027-01-10"],
+        webDetailPath: `${PATH}concert-renamed-world-tour.html`,
+      },
+      {
+        title: "Concert Postponed World Tour",
+        displayDate: "To be announced",
+        dates: [],
+        webDetailPath: `${PATH}concert-postponed-world-tour.html`,
+      },
+    ]);
+
+    // What `scripts/retire-abandoned-rows.ts` does with the reader's answer.
+    const { seenIds, live } = await readSportsHubLiveListing();
+    const res = await retireAbandonedRows("sportshub", seenIds, { apply: true, live });
+
+    expect(res.pairs.map((p) => [p.source_id, p.liveId])).toEqual([
+      ["renamed-old-slug", "concert-renamed-world-tour"],
+      ["postponed-old-slug", null],
+    ]);
+    expect(updates.map((u) => u.ids)).toEqual([["renamed-old-slug"]]);
   });
 });

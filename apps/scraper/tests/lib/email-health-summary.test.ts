@@ -345,6 +345,31 @@ describe("digest health summary", () => {
     expect(subject).not.toContain("parser structure changed");
   });
 
+  // PR #327 review: a stored row whose card is still listed, but with no dates
+  // now, is not abandoned, yet this run did not update it. It watches: a show
+  // postponed to "To be announced" must not escalate the subject every day.
+  const UNWRITTEN = {
+    source: "sportshub",
+    selector: "abandonedRows",
+    detail:
+      "1 future active rows are still listed but have no dates now, so this run did not " +
+      "update them and the site keeps showing their stored date",
+    sample: "an-evening-to-be-announced (stored 2027-01-10)",
+    kind: "unwritten" as const,
+    history: days(3),
+  };
+
+  it("files a stored row listed without dates under Watch, with its days running", async () => {
+    const { subject, text } = await send({ structureWarnings: [UNWRITTEN] });
+    const watch = tier(healthOf(text), "⚠️ Watch (1)");
+    expect(watch).toContain(
+      "  - sportshub: 1 future active rows are still listed but have no dates now, so this run " +
+        "did not update them and the site keeps showing their stored date: " +
+        "an-evening-to-be-announced (stored 2027-01-10). 3 days running.",
+    );
+    expect(subject).not.toContain("ACTION REQUIRED");
+  });
+
   // PR #219 review: the Eventbrite 404 sweep HEADs up to 500 pages a run. A few
   // failures among them are network weather, so the sweep marks them
   // `scattered` and they watch; a block arrives without the mark and escalates.
@@ -376,6 +401,7 @@ describe("digest health summary", () => {
     const cases: Partial<Health>[] = [
       TODAY,
       { structureWarnings: [SKIPPED_CHECK] },
+      { structureWarnings: [UNWRITTEN] },
       { fetchFailures: [SCATTERED] },
       { fetchFailures: [{ ...SCATTERED, scattered: undefined }] },
       { structureWarnings: TODAY.structureWarnings!.filter((w) => w.truncation) },

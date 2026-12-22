@@ -1613,6 +1613,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub`。完整机理、安全属性、以及为什么这个修复不能写成
   maintenance SQL：`docs/data-pipeline.md` §5。
+- **还没有日期的卡片是"仍在列表上"，不是"被遗弃"（#294）。**
+  `dates` 为空（"To be announced"）的卡片不产出行，但它的 id 仍算作
+  seen，所以库里对应的行不会被误报成 slug 变更。这一行也不会被更新，
+  网站上仍显示旧日期：若它是未来的 active 行，digest 会在 Watch 下
+  点名它并写出库里的日期（`N future active rows are still listed but
+  have no dates now…`），标题不升级。`readSportsHubLiveListing` 把
+  这种卡片算作 seen，但从不交给 `pairAbandonedRows` 配对，所以
+  `retire:abandoned` 不会为了一张从未写入的卡片去取消旧行。
 - **两条解析路径是互斥的**，所以上面的问题从来不是"两个解析器都
   跑了"：`parseEventCards`（旧 Drupal DOM）只在
   `parseCardListingJson`（AEM，主路径）返回 0 时才跑。**请保持互斥**
