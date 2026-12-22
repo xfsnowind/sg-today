@@ -460,19 +460,18 @@ export async function scrapeSportsHub(): Promise<{
       `[sportshub] ZERO events parsed from ${EVENTS_URL} — the listing markup has likely changed again. ` +
         `Expected an AEM cardListing data-props blob with a cardList array.`,
     );
+  }
+  // One line for a broken blob, whether or not a fallback saved the run: the
+  // day count keys on the detail, so the fallback outcome goes in the sample.
+  if (aemHtml !== null && fromBlob === 0) {
     recordStructureWarning({
       source: "sportshub",
       selector: "cardListing data-props cardList",
-      detail: "the AEM listing answered but yielded 0 events (legacy fallback too)",
-      url: EVENTS_URL,
-    });
-  } else if (aemHtml !== null && fromBlob === 0) {
-    // A fallback saved the run, but the blob is still broken, and no other
-    // digest line names it.
-    recordStructureWarning({
-      source: "sportshub",
-      selector: "cardListing data-props cardList",
-      detail: "the AEM listing answered but yielded 0 events (a fallback parser supplied them)",
+      detail: "the AEM listing answered but its cardListing blob yielded 0 events",
+      sample:
+        inserts.length === 0
+          ? "no fallback parser found any either"
+          : `a fallback parser supplied ${inserts.length}`,
       url: EVENTS_URL,
     });
   }
