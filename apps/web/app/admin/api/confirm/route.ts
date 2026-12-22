@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { requireAdmin } from "@/lib/require-admin";
+import { readErrorMessage } from "@/lib/read-error";
 
 export const runtime = "edge";
 
@@ -39,11 +40,20 @@ export async function POST(request: Request) {
   if (startTime) update.start_time = startTime;
   if (endTime !== undefined) update.end_time = endTime;
 
-  await supabase.from("events").update(update).eq("id", eventId);
+  // A failed write is answered as a failure, naming the step, or the editor
+  // reads it as saved (#286). A failed event write stops before the rule, so
+  // a retry does not hit the rule's unique keys.
+  const eventWrite = await supabase.from("events").update(update).eq("id", eventId);
+  if (eventWrite.error) {
+    return NextResponse.json(
+      { error: `event not updated: ${readErrorMessage(eventWrite.error, eventWrite.status)}` },
+      { status: 500 },
+    );
+  }
 
   // Optionally save rule
   if (saveRule && rule) {
-    await supabase.from("date_format_rules").insert({
+    const ruleWrite = await supabase.from("date_format_rules").insert({
       source: rule.source,
       pattern_name: rule.pattern_name,
       regex_pattern: rule.regex_pattern,
@@ -53,6 +63,14 @@ export async function POST(request: Request) {
       is_active: true,
       auto_generated: false,
     });
+    if (ruleWrite.error) {
+      return NextResponse.json(
+        {
+          error: `event confirmed, but the rule was not saved: ${readErrorMessage(ruleWrite.error, ruleWrite.status)}`,
+        },
+        { status: 500 },
+      );
+    }
   }
 
   return NextResponse.json({ ok: true });
