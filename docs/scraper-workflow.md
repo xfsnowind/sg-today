@@ -1109,7 +1109,8 @@ Two constraints on the prompt itself:
   output tokens bought and discarded on every call is the same defect as
   an unreachable rule, only cheaper.
 
-Tests: `auto-fix-rule-feasible-gate.test.ts`,
+Tests: `auto-fix.test.ts` (the `rule_feasible` gate),
+`deepseek-split-rule-learning.test.ts` (the phase-1 prompt),
 `inline-rule-learning-text.test.ts`.
 
 #### Cross-cron answer cache (date)
