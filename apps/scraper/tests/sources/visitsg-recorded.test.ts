@@ -14,6 +14,9 @@ import { expect, it, vi } from "vitest";
  * - #263: Christmas Wonderland and D23 Asia link to bare home pages, so both get
  *   source_id "" and upsert's batch dedupe keeps only the first.
  * - #260: "world-class rugby" puts HSBC SVNS in workshops.
+ * - Bach Collegium Japan's SGD 1-17 is not a price: the SISTIC page shows none,
+ *   and `extractBodyPrice` reads the RSC references "$1" and "$17" in the
+ *   page's inline scripts as one (no ticket yet).
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");

@@ -22,7 +22,7 @@
     "wrangler": "4.169.1"
   },
   "lint-staged": {
-    "*.{ts,tsx,js,jsx,mjs,cjs,json,css}": "oxfmt --write"
+    "*.{ts,tsx,js,jsx,mjs,cjs,json,css}": "oxfmt --write --no-error-on-unmatched-pattern"
   },
   "packageManager": "pnpm@12.9.0"
 }
