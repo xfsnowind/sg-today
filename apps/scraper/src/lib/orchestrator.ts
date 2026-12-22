@@ -164,6 +164,7 @@ async function buildHealth(
     ruleFailures,
     ruleReadFailures,
     cleanupFailures,
+    zeroStreaksReadFailure,
     warningHistory,
   } = await trackHealthHistory({
     fetchFailures: drainFetchFailures(),
@@ -174,6 +175,7 @@ async function buildHealth(
     // A sweep that saw no 404 wrote no cancel, so yesterday's cancel failure carries.
     skippedCleanupSteps:
       cleanup.cancelled > 0 || cleanup.failures.some((f) => f.step === "cancel") ? [] : ["cancel"],
+    zeroStreaksReadError,
     failedSources,
   });
   return {
@@ -181,7 +183,7 @@ async function buildHealth(
     zeroFoundSources,
     expectedEmptySources,
     zeroStreaks,
-    zeroStreaksReadError,
+    zeroStreaksReadFailure,
     fetchFailures,
     structureWarnings,
     warningHistory,

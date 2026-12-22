@@ -113,7 +113,7 @@ export async function getZeroStreaks(todayIso?: string): Promise<ZeroStreaksRead
     const PAGE_SIZE = 1000;
     const rows: RunRow[] = [];
     for (;;) {
-      const { data, error, count } = await supabase
+      const { data, error, count, status } = await supabase
         .from("scraper_runs")
         .select("source,started_at,events_found,status", { count: "exact" })
         .gte("started_at", since)
@@ -122,7 +122,9 @@ export async function getZeroStreaks(todayIso?: string): Promise<ZeroStreaksRead
         .range(rows.length, rows.length + PAGE_SIZE - 1);
       // A partial read would under-report streaks, so a failed page reports none.
       if (error || !data) {
-        const readError = error?.message ?? "no data";
+        // postgrest-js gives `{ message: "" }` for a non-OK response with an
+        // empty body (a gateway 502/504), so the status names it instead.
+        const readError = error ? error.message || `HTTP ${status}` : "no data";
         console.warn(`[zero-streaks] could not read scraper_runs: ${readError}`);
         return { streaks: {}, readError };
       }

@@ -133,9 +133,10 @@ export interface ScrapeDigest {
     /**
      * Set when the `scraper_runs` read behind `zeroStreaks` failed (#238):
      * `zeroStreaks` is then empty, so no dry source has a day count or can
-     * escalate on its own. It used to read as "no source is dry".
+     * escalate on its own. It used to read as "no source is dry". An object,
+     * so an empty error message still reads as a failure.
      */
-    zeroStreaksReadError?: string;
+    zeroStreaksReadFailure?: { error: string; history?: SignalHistory };
     expectedEmptySources?: string[];
     fetchFailures?: Array<{
       source: string;
@@ -818,7 +819,7 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   // Every learned rule of the source was off for those dates, not just one.
   if ((health.ruleReadFailures ?? []).length > 0) return true;
   // Without the day counts a 60-day outage cannot escalate below.
-  if (health.zeroStreaksReadError) return true;
+  if (health.zeroStreaksReadFailure) return true;
   // A database write the cleanup could not make: ended rows kept against the
   // ToS, or dead links left on the site.
   if ((health.eventbriteCleanup?.failures ?? []).length > 0) return true;
@@ -963,7 +964,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     zeroFoundSources,
     occurrenceFallbackHits,
     zeroStreaks = {},
-    zeroStreaksReadError,
+    zeroStreaksReadFailure,
     expectedEmptySources = [],
     fetchFailures = [],
     structureWarnings = [],
@@ -986,14 +987,15 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       days: 0,
     });
   }
-  if (zeroStreaksReadError) {
+  if (zeroStreaksReadFailure) {
+    const { error, history } = zeroStreaksReadFailure;
     act.push({
       line:
-        `scraper_runs: the run history could not be read (${zeroStreaksReadError}), so a ` +
+        `scraper_runs: the run history could not be read${error ? ` (${error})` : ""}, so a ` +
         "0-event line cannot say how many days running, and cannot escalate however long " +
-        "the source has been dry.",
+        `the source has been dry.${durationClause(history)}`,
       fix: "Check Supabase for the failed read; the next run reads it again.",
-      days: 0,
+      days: streakOf(history),
     });
   }
   for (const s of zeroFoundSources) {
@@ -1009,7 +1011,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
         fix: blockedSources.has(s) ? undefined : "Re-read the live listing and update the scraper.",
         days: d,
       });
-    } else if (zeroStreaksReadError) {
+    } else if (zeroStreaksReadFailure) {
       watch.push({
         line:
           `${s}: 0 events this run; how many days running is unknown ` +
@@ -1241,7 +1243,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     structureWarnings.length === 0 &&
     ruleFailures.length === 0 &&
     ruleReadFailures.length === 0 &&
-    !health.zeroStreaksReadError &&
+    !health.zeroStreaksReadFailure &&
     (eventbriteCleanup?.failures ?? []).length === 0 &&
     // A clean run still says what cleared, and a broken history is itself a
     // failure to report: tomorrow's marks depend on it.
@@ -1482,7 +1484,7 @@ function computeHighlights(
     } else if ((health.ruleReadFailures ?? []).length > 0) {
       const sources = (health.ruleReadFailures ?? []).map((r) => r.source);
       healthHeadline = `learned date rules could not be read: ${sources.join(", ")}`;
-    } else if (health.zeroStreaksReadError) {
+    } else if (health.zeroStreaksReadFailure) {
       healthHeadline = "dry-day counts could not be read from scraper_runs";
     } else if ((health.eventbriteCleanup?.failures ?? []).length > 0) {
       const steps = (health.eventbriteCleanup?.failures ?? []).map((f) => f.step);
