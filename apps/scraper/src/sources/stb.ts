@@ -202,9 +202,17 @@ export async function scrapeVisitSG(): Promise<{
     );
   }
 
+  // A card with no readable start is not written: stored at scrape time, it
+  // showed as starting today on every run (#264).
+  const undated: VisitSGCard[] = [];
   const inserts: ScraperEvent[] = cards
     .filter((card) => Boolean(card.cardTitle_t))
-    .map((card) => {
+    .flatMap((card) => {
+      const startTime = card.eventStartDate ? parseDate(card.eventStartDate) : null;
+      if (!startTime) {
+        undated.push(card);
+        return [];
+      }
       const title = card.cardTitle_t!;
 
       // Resolve image URL
@@ -213,10 +221,7 @@ export async function scrapeVisitSG(): Promise<{
         imageUrl = `https://www.visitsingapore.com${imageUrl}`;
       }
 
-      // Parse dates
-      const startIso = card.eventStartDate ? parseDate(card.eventStartDate) : null;
       const endIso = card.eventEndDate ? parseDate(card.eventEndDate) : null;
-      const startTime = startIso ?? new Date().toISOString();
 
       // Strip HTML from description
       const rawDescription = card.cardDescription_t ?? "";
@@ -227,8 +232,7 @@ export async function scrapeVisitSG(): Promise<{
       const sourceUrl = ctaUrl;
       const ticketUrl = ctaUrl;
 
-      // Source ID: prefer ctaUrl path, fall back to title
-      const sourceId = toSourceId(ctaUrl ?? title);
+      const sourceId = cardSourceId(card);
 
       // Extra context for categorization: pill category + title + description
       const pillCategories = (card.cardPillCategory ?? []).join(" ");
@@ -236,7 +240,7 @@ export async function scrapeVisitSG(): Promise<{
 
       const isFree = isVisitSgFree(card);
 
-      return {
+      const event: ScraperEvent = {
         title,
         description,
         start_time: startTime,
@@ -251,21 +255,63 @@ export async function scrapeVisitSG(): Promise<{
         raw_date_text: null,
         source_id: sourceId,
         source_url: sourceUrl,
-      } satisfies ScraperEvent;
+      };
+      return [event];
     });
+  reportUndatedCards(undated, cards.length);
 
   await enrichFromVenueJsonLd(inserts);
   await enrichPriceFromPatterns(inserts);
 
   const { created, updated } = await upsertEvents(inserts);
   // One page holds the whole listing, but a card whose JSON did not parse has
-  // no id we can read, so its row would read as abandoned.
-  await reportAbandonedRows("visitsg", new Set(inserts.map((e) => e.source_id)), {
-    read: cards.length,
-    total: listed,
-    unit: "cards",
-  });
+  // no id we can read, so its row would read as abandoned. An undated card is
+  // still listed, so its stored row is not a slug change but an unwritten one,
+  // which the digest names with its stored date.
+  const written = new Set(inserts.map((e) => e.source_id));
+  const unwritten = new Set(undated.map(cardSourceId).filter((id) => !written.has(id)));
+  await reportAbandonedRows(
+    "visitsg",
+    new Set([...written, ...unwritten]),
+    { read: cards.length, total: listed, unit: "cards" },
+    unwritten,
+  );
   return { found: inserts.length, created, updated };
+}
+
+/** Prefer the ctaUrl path, fall back to the title. */
+function cardSourceId(card: VisitSGCard): string {
+  return toSourceId(card.ctaUrl ?? card.cardTitle_t!);
+}
+
+/**
+ * Name the cards left out for an unreadable start date. A few is a Watch line;
+ * none readable is a date format change at STB, and fails the run (CLAUDE.md
+ * rule 1), as a page with no readable card does.
+ */
+function reportUndatedCards(undated: VisitSGCard[], total: number): void {
+  if (undated.length === 0) return;
+  const expected = "eventStartDate (expected MM-DD-YYYY)";
+  const sample = undated
+    .slice(0, 4)
+    .map((c) => {
+      const raw = c.eventStartDate === undefined ? "none" : JSON.stringify(c.eventStartDate);
+      return `${c.cardTitle_t!.trim()} (eventStartDate: ${raw})`;
+    })
+    .join("; ");
+  if (undated.length === total) {
+    throw new Error(`[visitsg] 0 of ${total} cards have a readable ${expected}: ${sample}`);
+  }
+  const detail = `${undated.length} of ${total} cards have no readable ${expected}, so this run did not write them`;
+  console.error(`[visitsg] ${detail}: ${sample}`);
+  recordStructureWarning({
+    source: "visitsg",
+    selector: "eventStartDate",
+    detail,
+    url: PAGE_URL,
+    sample,
+    kind: "unwritten",
+  });
 }
 
 /**

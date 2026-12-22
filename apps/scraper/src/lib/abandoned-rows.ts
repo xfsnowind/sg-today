@@ -78,7 +78,8 @@ export type ListingCoverage = { read: number; total: number | null; unit: string
  * Omitted only when every listed id is always read.
  *
  * `unwritten`: the ids in `seenIds` whose listing entry yielded no event this
- * run (a sportshub card with no dates yet, #294). A stored future row among
+ * run (a sportshub card with no dates yet, #294; a visitsg card with no
+ * readable start date, #264). A stored future row among
  * them is not abandoned, but nothing updated it, so the site keeps its old
  * date. It gets a Watch line of its own, which does not escalate the subject
  * (PR #327 review).

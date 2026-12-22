@@ -1534,6 +1534,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   所以 200 却读不出任何 `"cardTitle_t":` 卡片（改版、空壳页，或所有卡片都解析失败）
   时，本次运行以 `0 of N cards read from a B-byte listing` 失败，不再静默返回
   `found: 0`。abandoned-row 检查不运行。
+- **读不出开始日期的卡片不入库（#264）。** 缺 `eventStartDate`，或它不是
+  `MM-DD-YYYY` 时，以前会把抓取时间存成开始时间，卡片每次运行都显示为"今天开始"。
+  现在这张卡被跳过，并在 Watch 里列出（`N of M cards have no readable
+  eventStartDate`，带标题和原始值；不升级主题行）。它的 id 仍算作 seen，并作为
+  `unwritten` 传入，所以它已存的未来行会单独有一条 Watch，写明存储的日期。页面上
+  没有任何一张卡能读出开始日期时（STB 换了日期格式），本次运行以
+  `0 of M cards have a readable eventStartDate` 失败。2026-12-22 的线上页面
+  （录制页）用的是 `MM-DD-YYYY`；手写 fixture
+  `listing-embedded-cards-2026-06-21.html` 里的 ISO 日期在线上从未出现过。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 镜像 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
