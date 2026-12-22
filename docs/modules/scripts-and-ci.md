@@ -1,6 +1,6 @@
 # Scripts, CI, and tooling
 
-This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, three dependency-free Node scripts under `scripts/`, and 56 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
+This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 56 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
 Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56, of which 53 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (18,944 lines).
 
@@ -36,8 +36,8 @@ flowchart LR
 ### CI and deploy
 
 1. `ci.yml` runs in the `mcr.microsoft.com/playwright:v1.59.1-noble` container. It installs with `pnpm install --frozen-lockfile`.
-2. It runs the root script tests with `node --test` on the three `scripts/*.test.mjs` files, then `node scripts/audit-gate.mjs`.
-3. It runs `pnpm typecheck` (both apps, the four packages, the three workers, and `apps/scraper/scripts/`). Then it runs `pnpm lint`, `pnpm test`, `next build`, and the Playwright suite.
+2. It runs the root script tests with `node --test` on the four `scripts/*.test.mjs` files, then `node scripts/audit-gate.mjs`.
+3. It runs `pnpm typecheck` (both apps, the four packages, the three workers, and `apps/scraper/scripts/`). Then it runs `pnpm lint`, `pnpm test`, `next build`, and the Playwright suite, and `node scripts/e2e-skip-report.mjs` prints the skip count from the suite's JSON report.
 4. `deploy.yml` runs `scripts/deploy-scope.mjs <last deployed sha> HEAD`. `needsDeploy` returns false when every changed file matches `NOT_DEPLOYED` (`apps/scraper/`). A `workflow_dispatch` always deploys.
 5. When `deploy=true`, it runs `pnpm --filter @sg-today/web build:cf` and `wrangler pages deploy`.
 
@@ -137,7 +137,8 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `scripts/audit-gate.mjs` | Production dependency audit gate | `isToolchainPath`, `classifyAdvisory`, `evaluateAudit` | 133 |
 | `scripts/deploy-scope.mjs` | Decide whether a main commit needs a site deploy | `needsDeploy`, `NOT_DEPLOYED` | 52 |
 | `scripts/scraper-run-guard.mjs` | Skip a backup scrape when the slot already ran | `slotStart`, `shouldSkip`, `runGuard` | 120 |
-| `.github/workflows/ci.yml` | Audit gate, tsc, lint, unit, `next build`, E2E | `paths-ignore: apps/scraper/output/social/**` | 120 |
+| `scripts/e2e-skip-report.mjs` | E2E skip count, list and reasons into the job summary. Fails only on a missing report | `summarizeSkips` | 90 |
+| `.github/workflows/ci.yml` | Audit gate, `pnpm typecheck`, lint, unit, `next build`, E2E, E2E skip count | `paths-ignore: apps/scraper/output/social/**` | 126 |
 | `.github/workflows/deploy.yml` | Scope check, `build:cf`, `wrangler pages deploy` | five steps gated on `steps.scope.outputs.deploy` | 81 |
 | `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 147 |
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |

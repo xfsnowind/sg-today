@@ -65,7 +65,7 @@ The main thread aggregates the four sub-agent verdicts into a one-table summary:
 | `pnpm typecheck` | exit 0 / N errors |
 | `pnpm lint` | 0 warnings / N warnings |
 | `pnpm test` | N passed / M failed |
-| `pnpm test:e2e` | N passed / M failed (+ any flakies) |
+| `pnpm test:e2e` | N passed / M failed / K skipped (+ any flakies). `node scripts/e2e-skip-report.mjs apps/web/test-results/e2e-report.json` lists the skipped tests, as CI does |
 
 Then a single sentence: "All green — safe to commit" OR "X step failed — see output".
 
