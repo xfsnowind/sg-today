@@ -1963,18 +1963,30 @@ describe("fetchImageUrl", () => {
     expect(result).toBe("https://img.evbuc.com/small.jpg");
   });
 
-  it("returns null when API returns non-ok", async () => {
+  // #289: a failed request rejects with the failure the run records, named by
+  // its url without the `?token=` that carries the API key.
+  it("rejects with the status when API returns non-ok", async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
 
-    const result = await fetchImageUrl("99999");
-    expect(result).toBeNull();
+    await expect(fetchImageUrl("99999")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/media/99999/",
+        status: 404,
+      },
+    });
   });
 
-  it("returns null when fetch throws", async () => {
+  it("rejects with the error when fetch throws", async () => {
     mockFetch.mockRejectedValueOnce(new Error("Network error"));
 
-    const result = await fetchImageUrl("99999");
-    expect(result).toBeNull();
+    await expect(fetchImageUrl("99999")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/media/99999/",
+        error: "Network error",
+      },
+    });
   });
 
   it("returns null when response has neither url nor image_sizes", async () => {
@@ -2024,18 +2036,28 @@ describe("fetchEventbriteDescription", () => {
     expect(result).toBeNull();
   });
 
-  it("returns null when API returns non-ok", async () => {
+  it("rejects with the status when API returns non-ok", async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
 
-    const result = await fetchEventbriteDescription("evt-003");
-    expect(result).toBeNull();
+    await expect(fetchEventbriteDescription("evt-003")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/events/evt-003/",
+        status: 500,
+      },
+    });
   });
 
-  it("returns null when fetch throws", async () => {
+  it("rejects with the error when fetch throws", async () => {
     mockFetch.mockRejectedValueOnce(new Error("Timeout"));
 
-    const result = await fetchEventbriteDescription("evt-004");
-    expect(result).toBeNull();
+    await expect(fetchEventbriteDescription("evt-004")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/events/evt-004/",
+        error: "Timeout",
+      },
+    });
   });
 
   it("calls the correct API URL with token", async () => {

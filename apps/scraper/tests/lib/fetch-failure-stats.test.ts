@@ -157,6 +157,17 @@ describe("recordSweepFailures", () => {
     expect(rows.find((f) => f.error === "timeout")?.scattered).toEqual({ checked: 30 });
   });
 
+  // eventbrite runs two sweeps a run, its detail requests and the 404 sweep
+  // (#289). Their scattered rows of the same error merge, so the row's pages
+  // checked are both sweeps' pages, or "×2 on 2 of 30" undercounts.
+  it("counts both sweeps' pages on a row two sweeps share", () => {
+    recordSweepFailures([timeout(1), timeout(2)], 30);
+    recordSweepFailures([timeout(3)], 50);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f).toMatchObject({ count: 3, scattered: { checked: 80 } });
+  });
+
   it("records nothing for a sweep with no failures", () => {
     recordSweepFailures([], 30);
     expect(drainFetchFailures()).toEqual([]);
@@ -220,7 +231,10 @@ describe("a sweep's failures in the digest details", () => {
  * place, `recordSweepFailures`, and its callers are listed here:
  *   - the Eventbrite 404 sweep (up to 500 HEADs a run, PR #219);
  *   - the detail-page JSON-LD passes of luma (≤30 pages), meetup (every
- *     online event) and visitsg (≤50 venue pages), #126.
+ *     online event) and visitsg (≤50 venue pages), #126;
+ *   - eventbrite's image, price and description API requests, judged as one
+ *     sweep a run (≤250 price requests, an image per row without one, ≤20
+ *     descriptions): one host and one key, so a block fails all of them, #289.
  * A new caller needs that judgement written down first; then add it here.
  */
 describe("scattered fetch-failure callers", () => {
@@ -252,6 +266,7 @@ describe("scattered fetch-failure callers", () => {
       .sort();
     expect(callers).toEqual([
       "lib/cleanup-eventbrite.ts",
+      "sources/eventbrite.ts",
       "sources/luma.ts",
       "sources/meetup.ts",
       "sources/stb.ts",

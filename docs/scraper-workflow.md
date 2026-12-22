@@ -1588,6 +1588,29 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   and no flag — there is no structural-validation backstop.
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
+- **A failed detail request is recorded, not read as "none" (#289).**
+  The image (`/v3/media/{id}/`), ticket-class price
+  (`/v3/events/{id}/?expand=ticket_classes`) and description
+  (`/v3/events/{id}/`) requests used to answer a non-2xx status or a
+  network error with null, so a 429 read as "no image / no price / no
+  description" and the digest never saw it. Each failure is now an
+  `eventbrite` fetch failure, and each kind's requests are judged as
+  their own `recordSweepFailures` sweep, so one endpoint refused on every
+  request cannot hide behind the other two: a few failures are
+  `scattered` and listed under Watch; any 403, or failures on more than
+  10% of that kind's requests, escalates the subject. A 404 goes to the dead-links section.
+  The recorded url carries no `?token=` (the API key), and the key is
+  scrubbed from error text. A failed price request leaves the price keys
+  off the row, so `upsertEvents` keeps the stored price, and its
+  currency, instead of writing null over it (a row without price keys
+  gets no `SGD` default). Rows past the price cap still send null. A 200
+  whose body is not JSON, or not the shape read from it, got through, so
+  it is a structure warning (selector `image_sizes`, `description.text`
+  or `is_free|ticket_classes`), not a fetch failure. A timeout or a
+  dropped connection while that body downloads did not get through, so it
+  is a fetch failure like one before the headers. Scattered rows of the
+  same error from several sweeps (the kinds, the 404 sweep) merge, and
+  the merged row counts every one's requests as pages checked.
 
 #### sistic
 
