@@ -126,6 +126,21 @@ function dropCodeScripts(html: string): string {
   );
 }
 
+/**
+ * A page reduced to its JSON-LD blocks, less `organizer` and `performer` (they
+ * name people), for a source that reads nothing else from it.
+ */
+function jsonLdOnly(html: string): string {
+  const scripts = [
+    ...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi),
+  ].map((m) => {
+    const data = JSON.parse(m[1]) as unknown;
+    dropKeys(data, ["organizer", "performer"]);
+    return `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+  });
+  return `<html><head>${scripts.join("")}</head><body></body></html>`;
+}
+
 /** The page without its `<header>`, `<nav>` and `<footer>` elements. */
 function dropSiteChrome(html: string): string {
   let out = html;
@@ -385,15 +400,7 @@ export const RECIPES: Record<string, Recipe> = {
           const blob = JSON.stringify({ props: { pageProps } });
           return `<html><head><script id="__NEXT_DATA__" type="application/json">${blob}</script></head><body></body></html>`;
         }
-        // The JSON-LD less its organizer and performer, which name people.
-        const scripts = [
-          ...text.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi),
-        ].map((m) => {
-          const data = JSON.parse(m[1]) as unknown;
-          dropKeys(data, ["organizer", "performer"]);
-          return `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
-        });
-        return `<html><head>${scripts.join("")}</head><body></body></html>`;
+        return jsonLdOnly(text);
       },
     };
   })(),
@@ -468,6 +475,149 @@ export const RECIPES: Record<string, Recipe> = {
             if (d.events.pagination) delete d.events.pagination.continuation;
           }
         });
+      },
+    };
+  })(),
+  natgallery: (() => {
+    // One of each event kind the URL filter keeps, a room-sheet page and the
+    // home page (both filtered out).
+    const KEEP = [
+      "/sg/en.html",
+      "/exhibitions/teo-eng-seng-we-are-happy-are-you-happy.html",
+      "/exhibitions/teo-eng-seng-we-are-happy-are-you-happy/teo-eng-seng-room-sheets.html",
+      "/exhibitions/Lai-Foong-Moi",
+      "/talks/asian-artists-in-paris-new-narratives.html",
+      "/workshops/art-in-motion-discover-music-with-dots-and-lines.html",
+      "/festivals/light-to-night-2026.html",
+      "/guided-tours/back-of-house-tour.html",
+    ];
+    return {
+      hosts: ["www.nationalgallery.sg"],
+      note:
+        "The sitemap cut to 8 of its 1,345 <url> entries: 6 event pages (2 exhibitions, a talk, a " +
+        "workshop, a festival, a guided tour), a room-sheet page and the home page. Event pages less " +
+        "style/svg/comments/link, code scripts (JSON-LD stays), header, nav and footer.",
+      trim: (req, text) =>
+        req.url.endsWith("/sitemap.xml")
+          ? keepElements(text, "url", /<url>/, (u) => KEEP.some((k) => u.includes(k)))
+          : process.env.RECORD_FULL_PAGES
+            ? text
+            : dropSiteChrome(dropCodeScripts(shrinkHtml(text))),
+    };
+  })(),
+  esplanade: (() => {
+    // Plain and festival pages for this month and next year, a past year's
+    // page and a non-event page (both filtered out).
+    const KEEP = [
+      "https://www.esplanade.com/visit",
+      "/whats-on/2025/2025-luka-sulic-life-world-tour-singapore",
+      "/whats-on/2026/sso-christmas-concert",
+      "/whats-on/2026/crazy-christmas-jam",
+      "/whats-on/festivals-and-series/come-together/2026/countdown-to-2027",
+      "/whats-on/festivals-and-series/come-together/2026/i-cant-wait-for-christmas",
+      "/whats-on/2027/beauty-and-the-beast",
+      "/whats-on/2027/hannu-lintu-and-inmo-yang-sibelius-violin-concerto",
+    ];
+    return {
+      hosts: ["www.esplanade.com"],
+      note:
+        "The sitemap cut to 8 of its 3,589 <url> entries: 6 event pages (plain and festival, December " +
+        "2026 and 2027), a 2025 page and the Visit page (both filtered out). Event pages less " +
+        "style/svg/comments/link, code scripts (JSON-LD stays), header, nav and footer; __NEXT_DATA__ " +
+        "keeps only the componentProps nodes whose fields.content carries DateAndTimeItems.",
+      trim: (req, text) =>
+        req.url.endsWith("/sitemap.xml")
+          ? keepElements(text, "url", /<url>/, (u) =>
+              KEEP.some((k) =>
+                k.startsWith("http") ? u.includes(`<loc>${k}</loc>`) : u.includes(k),
+              ),
+            )
+          : process.env.RECORD_FULL_PAGES
+            ? text
+            : dropSiteChrome(dropCodeScripts(shrinkHtml(text))).replace(
+                /(<script id="__NEXT_DATA__"[^>]*>)([\s\S]*?)(<\/script>)/,
+                (_m, open: string, blob: string, close: string) => {
+                  // Only the component nodes whose fields.content carries
+                  // DateAndTimeItems, the shape findContentNode looks for.
+                  type Node = { fields?: { content?: Record<string, unknown> } };
+                  const data = JSON.parse(blob) as {
+                    props?: { pageProps?: { componentProps?: Record<string, Node> } };
+                  };
+                  const nodes = data.props?.pageProps?.componentProps ?? {};
+                  const componentProps = Object.fromEntries(
+                    Object.entries(nodes).filter(
+                      ([, n]) => n?.fields?.content && "DateAndTimeItems" in n.fields.content,
+                    ),
+                  );
+                  return (
+                    open + JSON.stringify({ props: { pageProps: { componentProps } } }) + close
+                  );
+                },
+              ),
+    };
+  })(),
+  meetup: (() => {
+    const KEEP = [
+      "317896879", // pickleball every mon
+      "317721671", // Asian Background Social: Lounge Asia, a Singapore venue at +10:00
+      "317800422", // (Online/Free) English conversation, +07:00
+      "317535295", // New Year Eve Celebration! (to midnight)
+      "317637702", // New Year, New Friends! | Ladies FREE
+      "317294120", // Stock Meet Dec 2026
+    ];
+    return {
+      hosts: ["api.meetup.com", "www.meetup.com"],
+      note:
+        "The recommendedEvents first page cut to 6 of its 19 nodes (by id) with hasNextPage set false; " +
+        "the online event's page reduced to its JSON-LD, less organizer and performer (the page " +
+        "lists attendees).",
+      trim: (req, text) =>
+        req.method === "POST"
+          ? json<{
+              data?: {
+                recommendedEvents?: {
+                  pageInfo: { hasNextPage: boolean };
+                  edges: { node: { id: string } }[];
+                };
+              };
+            }>(text, (d) => {
+              const re = d.data?.recommendedEvents;
+              if (!re) return;
+              re.edges = re.edges.filter((e) => KEEP.includes(e.node.id));
+              re.pageInfo.hasNextPage = false;
+            })
+          : process.env.RECORD_FULL_PAGES
+            ? text
+            : jsonLdOnly(text),
+    };
+  })(),
+  mandai: (() => {
+    // Ranges across a year, a multi-range and a date list, a time with no
+    // date, "Daily" with two venues' hours, a free-admission tag, and cards
+    // with no date at all.
+    const KEEP = [
+      "BTS THE CITY ARIRANG at the Mandai Wildlife Reserve",
+      "Zoolympix: Stars of Mandai Festive Challenge",
+      "Curiosity Cove Birthday",
+      "Dog Playground",
+      "Kickstart Your 2027 with the Cutest New Year",
+      "Night Photography E-Guide",
+      "Ranger Buddies Quest",
+      "Say Hi to Our New Resident",
+      "Selfie Stations",
+    ];
+    return {
+      hosts: ["www.mandai.com"],
+      note:
+        'The events listing cut to 9 of its 16 <li class="card-item"> cards (by data-sort-title), ' +
+        "less style/svg/comments/link, code scripts, header, nav and footer.",
+      trim: (_req, text) => {
+        const cards = keepElements(text, "li", /<li class="card-item\b/, (card) =>
+          KEEP.some((t) => card.includes(`data-sort-title="${t}`)),
+        );
+        return process.env.RECORD_FULL_PAGES
+          ? cards
+          : dropSiteChrome(dropCodeScripts(shrinkHtml(cards)));
       },
     };
   })(),

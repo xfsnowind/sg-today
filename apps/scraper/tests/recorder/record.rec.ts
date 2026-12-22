@@ -17,8 +17,8 @@
  * Every response passes through the source's recipe (`recipes.ts`) before the
  * source reads it. The recipe cuts each listing to a few events, so the source
  * then asks for only those events' detail pages, and the recorder redacts email
- * addresses and Singapore phone numbers and turns CRLF into LF (git would on
- * commit). What is saved is the trimmed response, so the replay sees exactly
+ * addresses, Singapore phone numbers, Google API keys and an API's account id
+ * (`redact` in recipes.ts) and turns CRLF into LF (git would on commit). What is saved is the trimmed response, so the replay sees exactly
  * what this run saw.
  *
  * `RECORD_CACHE` keeps every raw response by request, and a later run reads
@@ -174,20 +174,20 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
 
   expect(refused, "requests outside the recipe's hosts or past RECORD_MAX_REQUESTS").toEqual([]);
 
+  // Every file is checked for a credential before any is written: the
+  // directory is tracked, so a file left behind by a failed check would reach
+  // the next `git add`.
+  const recording: Recording = { source: SOURCE, recordedAt, note: recipe.note, exchanges };
+  const files = new Map([...bodies, ["manifest.json", `${stableJson(recording)}\n`]]);
   const secrets = [process.env.EVENTBRITE_API_KEY].filter((s): s is string => !!s && s.length > 8);
-  for (const [file, text] of bodies) {
+  for (const [file, text] of files) {
     for (const s of secrets) expect(text.includes(s), `a credential in ${file}`).toBe(false);
   }
 
   const dir = join(RECORDINGS_DIR, SOURCE);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  for (const [file, text] of bodies) writeFileSync(join(dir, file), text);
-  const recording: Recording = { source: SOURCE, recordedAt, note: recipe.note, exchanges };
-  writeFileSync(join(dir, "manifest.json"), `${stableJson(recording)}\n`);
-  for (const s of secrets) {
-    expect(readFileSync(join(dir, "manifest.json"), "utf-8").includes(s)).toBe(false);
-  }
+  for (const [file, text] of files) writeFileSync(join(dir, file), text);
 
   // The rows this run produced, to compare two trims of the same responses.
   writeFileSync(join(CACHE, `${SOURCE}.rows.json`), `${stableJson(rows)}\n`);

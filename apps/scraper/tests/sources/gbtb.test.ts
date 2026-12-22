@@ -44,24 +44,6 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
-const mockShouldGenerate = vi.fn().mockReturnValue(false);
-const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
-const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
-
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
-  shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
-}));
-vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
-  parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
-}));
-vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
-  return {
-    ...actual,
-    generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
-  };
-});
-
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
@@ -556,7 +538,28 @@ describe("scrapeGBTB", () => {
   });
 });
 
+// The real classifier, text parser and generator read the info text (the
+// row's raw_date_text); the note is not part of it.
+function occurrenceSummary(row: Record<string, unknown>) {
+  const occ = (row._pendingOccurrences ?? []) as { date: string; start_time: string | null }[];
+  return {
+    is_recurring: row.is_recurring,
+    raw_date_text: row.raw_date_text,
+    count: occ.length,
+    first: occ[0] ?? null,
+    last: occ.at(-1) ?? null,
+  };
+}
+
 describe("scrapeGBTB occurrence integration", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-04-01T04:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("sets is_recurring and _pendingOccurrences for recurring events", async () => {
     const recurringItem = {
       title: "Orchid Show",
@@ -570,37 +573,34 @@ describe("scrapeGBTB occurrence integration", () => {
       json: async () => makeGBTBResponse([recurringItem]),
     });
 
-    mockShouldGenerate.mockReturnValue(true);
-    mockParseOccurrenceText.mockReturnValue({
-      weekdays: [5, 6, 0], // Fri, Sat, Sun
-      startTime: "09:00",
-      endTime: "18:00",
-      startDate: "2026-05-01",
-      endDate: "2026-06-30",
-    });
-    mockGenerateOccurrences.mockReturnValue([
-      { date: "2026-05-01", start_time: "09:00", end_time: "18:00" },
-      { date: "2026-05-02", start_time: "09:00", end_time: "18:00" },
-    ]);
-
     const result = await scrapeGBTB();
     expect(result.found).toBe(1);
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].is_recurring).toBe(true);
-    expect(inserted[0].recurrence_pattern).toBeTruthy();
-    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
-      date: string;
-      start_time: string | null;
-      end_time: string | null;
-    }>;
-    expect(pending).toBeDefined();
-    expect(pending).toHaveLength(2);
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(occurrenceSummary(row)).toEqual({
+      count: 61,
+      first: {
+        date: "2026-05-01",
+        end_time: "18:00",
+        start_time: "09:00",
+      },
+      is_recurring: true,
+      last: {
+        date: "2026-06-30",
+        end_time: "18:00",
+        start_time: "09:00",
+      },
+      raw_date_text: "Fri, 1 May - Sun, 30 Jun 2026   9.00am - 6.00pm",
+    });
   });
 
-  it("generates occurrences even when parser returns weekdays but no time", async () => {
+  // The text parser reads weekdays only with a time, so a weekday run with no
+  // hours is marked recurring and gets no sessions (persistPendingOccurrences
+  // then demotes it). The mocked version of this test had the parser return
+  // weekdays and no time, a result the real parser never gives.
+  it("marks a weekday run with no hours recurring but gives it no sessions", async () => {
     const recurringItem = {
       title: "Nature Walk",
-      info: '<span class="gbb-event">Mon, 1 Jun - Sun, 30 Jun 2026</span>',
+      info: '<span class="gbb-event">Every Sat & Sun, 1 - 30 Jun 2026</span>',
       url: "/en/things-to-do/calendar-of-events/nature-walk.html",
       note: "Every Saturday and Sunday",
     };
@@ -610,36 +610,19 @@ describe("scrapeGBTB occurrence integration", () => {
       json: async () => makeGBTBResponse([recurringItem]),
     });
 
-    mockShouldGenerate.mockReturnValue(true);
-    mockParseOccurrenceText.mockReturnValue({
-      weekdays: [0, 6], // Sat, Sun
-      startTime: undefined, // no time parsed
-      endTime: undefined,
-      startDate: "2026-06-01",
-      endDate: "2026-06-30",
-    });
-    mockGenerateOccurrences.mockReturnValue([
-      { date: "2026-06-06", start_time: null, end_time: null },
-      { date: "2026-06-07", start_time: null, end_time: null },
-    ]);
-
     const result = await scrapeGBTB();
     expect(result.found).toBe(1);
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].is_recurring).toBe(true);
-    // Should still have occurrences even without parsed time
-    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
-      date: string;
-      start_time: string | null;
-      end_time: string | null;
-    }>;
-    expect(pending).toBeDefined();
-    expect(pending).toHaveLength(2);
-    // generateOccurrences should have been called
-    expect(mockGenerateOccurrences).toHaveBeenCalled();
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(occurrenceSummary(row)).toEqual({
+      count: 0,
+      first: null,
+      is_recurring: true,
+      last: null,
+      raw_date_text: "Every Sat & Sun, 1 - 30 Jun 2026",
+    });
   });
 
-  it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
+  it("does not set is_recurring for a single evening", async () => {
     const singleItem = {
       title: "One Night Concert",
       info: '<span class="gbb-event">20 May 2026</span> <span class="gbb-hours">7.00pm - 9.00pm</span>',
@@ -650,8 +633,6 @@ describe("scrapeGBTB occurrence integration", () => {
       ok: true,
       json: async () => makeGBTBResponse([singleItem]),
     });
-
-    mockShouldGenerate.mockReturnValue(false);
 
     const result = await scrapeGBTB();
     expect(result.found).toBe(1);
@@ -820,7 +801,6 @@ describe("scrapeGBTB — an info text with no readable day", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(AT_0300_SGT_20_DEC);
-    mockShouldGenerate.mockReturnValue(false);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -869,7 +849,6 @@ describe("scrapeGBTB — an 'Every <weekday>' info text at the 03:00 SGT scrape"
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(AT_0300_SGT_20_DEC);
-    mockShouldGenerate.mockReturnValue(false);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -896,25 +875,46 @@ describe("scrapeGBTB — occurrence dates", () => {
   // A date-only row starts and ends at SGT midnight, which is 16:00 UTC the day
   // before. Read as a UTC date, the occurrences began a day early and lost the
   // last day.
+  // With no dates in its text, the run's sessions fall in the SGT days of the
+  // row's start and end. The session is 06:00-07:30 SGT on Sat 4 Apr, which is
+  // 22:00-23:30 UTC on Fri 3 Apr: reading the start as a UTC date adds Friday's
+  // session, already over, and reading the end as one leaves no session.
   it("falls back to the SGT dates of the row's start and end", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 05:00 SGT on Saturday 4 April: the next session is that morning.
+    vi.setSystemTime(new Date("2026-04-03T21:00:00Z"));
     mockFetch.mockResolvedValue({
       ok: true,
       json: async () =>
         makeGBTBResponse([
           {
             title: "Orchid Show",
-            info: '<span class="gbb-event">Fri, 1 May - Sun, 30 Jun 2026</span> <span class="gbb-location">Flower Dome</span>',
+            info: '<span class="gbb-event">Every Fri &amp; Sat</span> <span class="gbb-hours">6.00am - 7.30am</span> <span class="gbb-location">Flower Dome</span>',
             url: "/en/things-to-do/calendar-of-events/orchid-show.html",
           },
         ]),
     });
-    mockShouldGenerate.mockReturnValue(true);
-    mockParseOccurrenceText.mockReturnValue({ weekdays: [5, 6, 0] });
 
     await scrapeGBTB();
+    vi.useRealTimers();
 
-    expect(mockGenerateOccurrences).toHaveBeenCalledWith(
-      expect.objectContaining({ startDate: "2026-05-01", endDate: "2026-06-30" }),
-    );
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect({ start: row.start_time, end: row.end_time, ...occurrenceSummary(row) }).toEqual({
+      count: 1,
+      end: "2026-04-04T07:30:00+08:00",
+      first: {
+        date: "2026-04-04",
+        end_time: "07:30",
+        start_time: "06:00",
+      },
+      is_recurring: true,
+      last: {
+        date: "2026-04-04",
+        end_time: "07:30",
+        start_time: "06:00",
+      },
+      raw_date_text: "Every Fri &amp; Sat   6.00am - 7.30am   Flower Dome",
+      start: "2026-04-04T06:00:00+08:00",
+    });
   });
 });

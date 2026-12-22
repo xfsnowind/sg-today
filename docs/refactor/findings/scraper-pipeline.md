@@ -54,7 +54,7 @@ Slice: `apps/scraper/src/{index,runner,dedup,audit}.ts`, `src/sources/*.ts` (17 
 - evidence: jscpd clone mandai.ts:33-42 = stb.ts:284-293. Reading the rest, the two functions differ only in the source literal (`"visitsg"` vs `"mandai"`). mandai's docstring says it is "mirroring `enrichPriceFromPatterns` in `stb.ts`".
 - target shape: SEXT-08 in #158 governs. The two copies become `enrichPriceFromProse(source, events)` in the module that holds `applyPriceAutoFix`: `inline-autofix.ts` today, and step 2 of SEXT-07 splits both out into the price backstop module `price/price-backstop.ts`. It does not go in `lib/price-runner.ts`: `inline-autofix.ts` imports `price-auto-fix.ts` (inline-autofix.ts:16), which imports `price-runner.ts` (price-auto-fix.ts:18), so `price-runner.ts` importing `applyPriceAutoFix` would close the cycle `price-runner` → `inline-autofix` → `price-auto-fix` → `price-runner`. This finding adds only the jscpd evidence above.
 - size: see SEXT-08
-- risk: low. Pure move. Pinned by `tests/sources/stb-price-fallback.test.ts` and `tests/sources/mandai-price-fallback.test.ts`.
+- risk: low. Pure move. Pinned by `tests/sources/mandai-price-fallback.test.ts` (one `describe.each` over mandai and visitsg; `stb-price-fallback.test.ts` merged into it).
 - verdict: do, as part of SEXT-08 in #158 (P4, group 4e).
 
 ### PIPE-07 Three detail-page JSON-LD override loops
