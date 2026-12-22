@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // API_KEY is captured at module load time via `const API_KEY = process.env.EVENTBRITE_API_KEY`.
 // vi.hoisted runs before any vi.mock hoisting + module loading.
@@ -46,24 +46,6 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
   getStats: vi.fn(),
   resetStats: vi.fn(),
 }));
-
-const mockShouldGenerate = vi.fn().mockReturnValue(false);
-const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
-const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
-
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
-  shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
-}));
-vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
-  parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
-}));
-vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
-  return {
-    ...actual,
-    generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
-  };
-});
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -373,12 +355,18 @@ describe("scrapeEventbrite", () => {
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
 
-    // Verify it attempted to fetch the description (GET call to /events/mid123)
+    // It asked for the description (GET /events/mid123/) ...
     const getCalls = mockFetch.mock.calls.filter(
       (c: [string, RequestInit?]) => !c[1]?.method || c[1]?.method === "GET",
     );
-    const descCall = getCalls.find((c: [string]) => c[0].includes("/events/mid123"));
-    expect(descCall).toBeDefined();
+    expect(getCalls.map((c: [string]) => c[0])).toContain(
+      "https://www.eventbriteapi.com/v3/events/mid123/?token=test-api-key",
+    );
+    // ... and, with no description text, left the row as the API gave it.
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2026-04-20T00:00:00.000Z");
+    expect(row.end_time).toBe("2026-04-20T00:00:00.000Z");
+    expect(row.raw_date_text).toBe("2026-04-20 08:00");
   });
 
   it("enriches multi-day recurring events via description fetch", async () => {
@@ -417,9 +405,22 @@ describe("scrapeEventbrite", () => {
       }
       return { ok: false, status: 404 };
     });
+    // The schedule parser dates "the next Tuesday" by the clock.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-25T04:00:00Z"));
 
     const result = await scrapeEventbrite();
+    vi.useRealTimers();
     expect(result.found).toBe(1);
+    // The description's time lands on the series start (the next Tuesday,
+    // 31 Mar, is before it), and the excerpt is kept for the audit trail. The
+    // end is cut to that first session (#266, open).
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2026-04-01T01:00:00.000Z");
+    expect(row.end_time).toBe("2026-04-01T02:00:00.000Z");
+    expect(row.raw_date_text).toBe(
+      "2026-04-01 09:00 | desc: Every Tuesday, 9am to 10am. Bring your own yoga mat.",
+    );
   });
 
   // PR 6c — review_status no longer flagged on the EB enrichment fallback.
@@ -1249,15 +1250,26 @@ describe("scrapeEventbrite", () => {
       return { ok: false, status: 404 };
     });
 
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-25T04:00:00Z"));
     const result = await scrapeEventbrite();
+    vi.useRealTimers();
     expect(result.found).toBe(1);
 
-    // Verify the description fetch was attempted (the event is multi-day + "every" in summary)
-    const getCalls = mockFetch.mock.calls.filter(
-      (c: [string, RequestInit?]) => !c[1]?.method || c[1]?.method === "GET",
+    // The event is multi-day with "every" in its summary, so its description
+    // was read ...
+    const getUrls = mockFetch.mock.calls
+      .filter((c: [string, RequestInit?]) => !c[1]?.method || c[1]?.method === "GET")
+      .map((c: [string]) => c[0]);
+    expect(getUrls).toContain(
+      "https://www.eventbriteapi.com/v3/events/rec-desc-1/?token=test-api-key",
     );
-    const descCall = getCalls.find((c: [string]) => c[0].includes("/events/rec-desc-1"));
-    expect(descCall).toBeDefined();
+    // ... but "every Saturday from 10am to 12pm" is not a schedule the parsers
+    // read, and with DeepSeek off the row keeps the API's start and end.
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2026-04-01T02:00:00.000Z");
+    expect(row.end_time).toBe("2026-06-30T04:00:00.000Z");
+    expect(row.raw_date_text).toBe("2026-04-01 10:00");
   });
 
   // ----------------------------------------------------------------
@@ -1566,174 +1578,160 @@ describe("scrapeEventbrite", () => {
   });
 });
 
+// The real occurrence path: a multi-day run whose title reads as recurring
+// gets its description fetched (events/{id}/), the schedule in it lands in
+// raw_date_text, and the classifier, text parser and generator take it from
+// there. The search answers `results`; each events/{id}/ GET answers
+// `descriptions[id]`; anything else is a 404.
+function serveWithDescriptions(
+  results: Record<string, unknown>[],
+  descriptions: Record<string, string>,
+) {
+  mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+    if (opts?.method === "POST") {
+      return { ok: true, json: async () => makeSearchResponse(results, null) };
+    }
+    const id = /\/v3\/events\/([^/]+)\/\?/.exec(url)?.[1];
+    if (id && !url.includes("expand=ticket_classes") && descriptions[id] !== undefined) {
+      return { ok: true, json: async () => ({ description: { text: descriptions[id] } }) };
+    }
+    return { ok: false, status: 404 };
+  });
+}
+
+function pendingDates(row: Record<string, unknown>): string[] {
+  return ((row._pendingOccurrences ?? []) as { date: string }[]).map((o) => o.date);
+}
+
 describe("scrapeEventbrite occurrence integration", () => {
-  it("sets is_recurring and _pendingOccurrences for recurring events", async () => {
-    const recurringEvent = [
-      {
-        id: "occ-rec-1",
-        name: "Every Saturday Morning Run",
-        summary: "Weekly running group every Saturday",
-        start_date: "2026-04-01",
-        start_time: "07:00",
-        end_date: "2026-06-30",
-        end_time: "08:30",
-        is_free: true,
-        image: { url: "https://img.evbuc.com/run.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
+  // The schedule parser dates "the next session" by the clock: pin it before
+  // each run.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(recurringEvent, null),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    mockShouldGenerate.mockReturnValue(true);
-    mockParseOccurrenceText.mockReturnValue({
-      weekdays: [6], // Saturday
-      startTime: "07:00",
-      endTime: "08:30",
-      startDate: "2026-04-01",
-      endDate: "2026-06-30",
-    });
-    mockGenerateOccurrences.mockReturnValue([
-      { date: "2026-04-04", start_time: "07:00", end_time: "08:30" },
-      { date: "2026-04-11", start_time: "07:00", end_time: "08:30" },
-    ]);
+  // #266, open: the description pass runs parseRecurringSchedule first, and a
+  // schedule with no dates in it sets end_time to the FIRST session, so the
+  // occurrence window below is one day long. The three runs here pin that.
+  // With the end left at the API's, the old mocked-parser versions of these
+  // tests expected 13 Saturdays, 51 days (9 Jan - 28 Feb) and 6 nights (4-9 Jan).
+  it("marks a weekly run recurring but, its end cut to the first session, gives it no sessions (#266, open)", async () => {
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-rec-1",
+          name: "Every Saturday Morning Run",
+          summary: "Weekly running group every Saturday",
+          start_date: "2026-04-01",
+          start_time: "07:00",
+          end_date: "2026-06-30",
+          end_time: "08:30",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/run.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-rec-1": "Every Saturday, 7am to 8.30am. Meet at the park entrance." },
+    );
+    vi.setSystemTime(new Date("2026-03-25T04:00:00Z"));
 
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].is_recurring).toBe(true);
-    expect(inserted[0].recurrence_pattern).toBeTruthy();
-    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
-      date: string;
-      start_time: string | null;
-      end_time: string | null;
-    }>;
-    expect(pending).toBeDefined();
-    expect(pending).toHaveLength(2);
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.is_recurring).toBe(true);
+    expect(row.raw_date_text).toBe(
+      "2026-04-01 07:00 | desc: Every Saturday, 7am to 8.30am. Meet at the park entrance.",
+    );
+    expect(row.recurrence_pattern).toBe(row.raw_date_text);
+    // 07:00-08:30 SGT on 1 Apr, the series start; the 30 Jun end is gone.
+    expect(row.start_time).toBe("2026-03-31T23:00:00.000Z");
+    expect(row.end_time).toBe("2026-04-01T00:30:00.000Z");
+    // No Saturday between 1 Apr and 1 Apr.
+    expect(pendingDates(row)).toEqual([]);
   });
 
-  it("bounds a weekday run with no dates in its text by the SGT days of start and end", async () => {
-    // 07:00 SGT on 9 Jan is 23:00 UTC on 8 Jan; 07:30 SGT on 28 Feb is 23:30 UTC on 27 Feb.
-    const dawnRun = [
-      {
-        id: "occ-dawn-1",
-        name: "Daily Dawn Run",
-        summary: "Run at dawn every day",
-        start_date: "2027-01-09",
-        start_time: "07:00",
-        end_date: "2027-02-28",
-        end_time: "07:30",
-        is_free: true,
-        image: { url: "https://img.evbuc.com/dawn.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) =>
-      opts?.method === "POST"
-        ? { ok: true, json: async () => makeSearchResponse(dawnRun, null) }
-        : { ok: false, status: 404 },
+  it("gives a daily run one session, its end cut to the first (#266, open)", async () => {
+    // 07:00 SGT on 9 Jan is 23:00 UTC on 8 Jan. The occurrence window still
+    // takes the SGT day of start and end, which is now 9 Jan for both.
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-dawn-1",
+          name: "Daily Dawn Run",
+          summary: "Run at dawn every day",
+          start_date: "2027-01-09",
+          start_time: "07:00",
+          end_date: "2027-02-28",
+          end_time: "07:30",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/dawn.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-dawn-1": "Every Monday to Sunday, 7am to 7.30am. All levels welcome." },
     );
-    const { generateOccurrences } = await vi.importActual<
-      typeof import("../../src/lib/occurrence-generator.js")
-    >("../../src/lib/occurrence-generator.js");
-    mockShouldGenerate.mockReturnValue(true);
-    mockParseOccurrenceText.mockReturnValue({
-      weekdays: [0, 1, 2, 3, 4, 5, 6],
-      startTime: "07:00",
-      endTime: "07:30",
-    });
-    mockGenerateOccurrences.mockImplementationOnce(generateOccurrences);
+    vi.setSystemTime(new Date("2027-01-01T04:00:00Z"));
 
     await scrapeEventbrite();
 
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const dates = (row._pendingOccurrences as { date: string }[]).map((o) => o.date);
-    expect(dates[0]).toBe("2027-01-09");
-    expect(dates.at(-1)).toBe("2027-02-28");
-    expect(dates).toHaveLength(51);
+    expect(row.start_time).toBe("2027-01-08T23:00:00.000Z");
+    expect(row.end_time).toBe("2027-01-08T23:30:00.000Z");
+    expect(pendingDates(row)).toEqual(["2027-01-09"]);
   });
 
-  it("ends a nightly run on the SGT day its last session starts, not the day it ends", async () => {
-    // Nightly 21:00 to 02:00 SGT; the last show starts Sat 9 Jan and ends Sun 10 Jan 02:00.
-    const nightlyRun = [
-      {
-        id: "occ-night-1",
-        name: "Nightly Late Show",
-        summary: "A late show every night",
-        start_date: "2027-01-04",
-        start_time: "21:00",
-        end_date: "2027-01-10",
-        end_time: "02:00",
-        is_free: true,
-        image: { url: "https://img.evbuc.com/night.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) =>
-      opts?.method === "POST"
-        ? { ok: true, json: async () => makeSearchResponse(nightlyRun, null) }
-        : { ok: false, status: 404 },
+  it("ends a nightly run before it starts, its end cut to the first night (#266, open)", async () => {
+    // Nightly 21:00 to 02:00 SGT, 4-10 Jan. The cut puts the end at 02:00 on
+    // the START day, five hours before the first show, so no night is generated.
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-night-1",
+          name: "Nightly Late Show",
+          summary: "A late show every night",
+          start_date: "2027-01-04",
+          start_time: "21:00",
+          end_date: "2027-01-10",
+          end_time: "02:00",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/night.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-night-1": "Every Monday to Sunday, 9pm to 2am." },
     );
-    const { generateOccurrences } = await vi.importActual<
-      typeof import("../../src/lib/occurrence-generator.js")
-    >("../../src/lib/occurrence-generator.js");
-    mockShouldGenerate.mockReturnValue(true);
-    mockParseOccurrenceText.mockReturnValue({
-      weekdays: [0, 1, 2, 3, 4, 5, 6],
-      startTime: "21:00",
-      endTime: "02:00",
-    });
-    mockGenerateOccurrences.mockImplementationOnce(generateOccurrences);
+    vi.setSystemTime(new Date("2027-01-01T04:00:00Z"));
 
     await scrapeEventbrite();
 
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const dates = (row._pendingOccurrences as { date: string }[]).map((o) => o.date);
-    expect(dates).toEqual([
-      "2027-01-04",
-      "2027-01-05",
-      "2027-01-06",
-      "2027-01-07",
-      "2027-01-08",
-      "2027-01-09",
-    ]);
+    expect(row.start_time).toBe("2027-01-04T13:00:00.000Z");
+    expect(row.end_time).toBe("2027-01-03T18:00:00.000Z");
+    expect(row.is_recurring).toBe(true);
+    expect(pendingDates(row)).toEqual([]);
   });
 
-  it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
-    const singleEvent = [
-      {
-        id: "occ-single-1",
-        name: "One-time Gala Dinner",
-        summary: "Annual gala dinner",
-        start_date: "2026-05-20",
-        start_time: "19:00",
-        end_date: "2026-05-20",
-        end_time: "23:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/gala.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(singleEvent, null),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    mockShouldGenerate.mockReturnValue(false);
+  it("does not set is_recurring for a single evening", async () => {
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-single-1",
+          name: "One-time Gala Dinner",
+          summary: "Annual gala dinner",
+          start_date: "2026-05-20",
+          start_time: "19:00",
+          end_date: "2026-05-20",
+          end_time: "23:00",
+          is_free: false,
+          image: { url: "https://img.evbuc.com/gala.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      {},
+    );
 
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
