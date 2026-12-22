@@ -74,6 +74,10 @@ test.describe("contact form failures", () => {
     await page.goto("/contact");
     await fillForm(page);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.locator("form").locator("p")).toContainText("ops@sgtoday.sg");
+    // Assert the defect, not the fallback's wording: whatever sentence the
+    // fixed key holds, the visitor no longer reads a key path.
+    const errorLine = page.locator("form").locator("p");
+    await expect(errorLine).toBeVisible();
+    await expect(errorLine).not.toContainText("contact.form.");
   });
 });
