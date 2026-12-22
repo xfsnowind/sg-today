@@ -86,7 +86,7 @@ describe("processBatch → deepseek_category_cache integration", () => {
       "ev-cache-1",
       expect.arrayContaining(["music"]),
       // 4th arg: the title, which backs the normalised-title cache key.
-      expect.any(String),
+      "Symphony Night",
     );
   });
 
@@ -112,7 +112,7 @@ describe("processBatch → deepseek_category_cache integration", () => {
       "ev-cache-2",
       expect.arrayContaining(["music", "free"]),
       // 4th arg: the title, which backs the normalised-title cache key.
-      expect.any(String),
+      "Free Concert",
     );
   });
 

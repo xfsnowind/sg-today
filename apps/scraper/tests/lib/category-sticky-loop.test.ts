@@ -122,9 +122,8 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
       0,
       learnedRules,
     );
-    // Hardcoded fallback applies. "Tasting Workshop" likely matches food.
-    // The point: result does NOT contain anything that came purely from the
-    // learned rule's exclusive scope. Hardcoded result must drive.
-    expect(eventbriteCats).toContain("food"); // hardcoded "tasting" → food
+    // The hardcoded table drives: "tasting" → food, "workshop" → workshops. A
+    // rule that bled across would skip it and leave ["food", "free"].
+    expect(eventbriteCats).toEqual(["food", "workshops", "free"]);
   });
 });
