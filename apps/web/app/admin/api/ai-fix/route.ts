@@ -5,8 +5,9 @@
  * Processes up to 20 events per call to stay within timeout limits.
  * A call that brings back no answer leaves the event alone and is reported as
  * unavailable, with its reason. A failed event write is reported as
- * write_failed, with its error, and counted apart. Without DEEPSEEK_API_KEY it
- * does not run (503).
+ * write_failed, with its error, and counted apart. An event deleted since the
+ * run (the write matched no row) is reported as gone and counted apart too.
+ * Without DEEPSEEK_API_KEY it does not run (503).
  */
 
 import { NextResponse } from "next/server";
@@ -75,9 +76,10 @@ export async function POST(request: Request) {
   let resolved = 0;
   let unavailable = 0;
   let writeFailed = 0;
+  let gone = 0;
   const results: (
     | { id: string; status: "resolved" | "failed"; confidence: number }
-    | { id: string; status: "skipped" }
+    | { id: string; status: "skipped" | "gone" }
     | { id: string; status: "unavailable"; reason: UnavailableReason }
     | { id: string; status: "write_failed"; error: string }
   )[] = [];
@@ -96,11 +98,14 @@ export async function POST(request: Request) {
     }
     // A write that fails leaves the event as it was, so the row is reported
     // as write_failed with the error, never as resolved or sent to review (#287).
+    // The ids come from the run's report, and the event may have been deleted
+    // since: a write that matched no row is reported as gone (#362).
     if (extracted.confidence < CONFIDENCE_THRESHOLD || !extracted.start_date) {
       const write = await supabase
         .from("events")
         .update({ review_status: "needs_review" })
-        .eq("id", ev.id);
+        .eq("id", ev.id)
+        .select("id");
       if (write.error) {
         writeFailed++;
         results.push({
@@ -108,6 +113,9 @@ export async function POST(request: Request) {
           status: "write_failed",
           error: readErrorMessage(write.error, write.status),
         });
+      } else if (!write.data?.length) {
+        gone++;
+        results.push({ id: ev.id, status: "gone" });
       } else {
         results.push({ id: ev.id, status: "failed", confidence: extracted.confidence });
       }
@@ -132,7 +140,8 @@ export async function POST(request: Request) {
         review_status: "auto_resolved",
         deepseek_response: { extracted, confidence: extracted.confidence },
       })
-      .eq("id", ev.id);
+      .eq("id", ev.id)
+      .select("id");
     if (write.error) {
       writeFailed++;
       results.push({
@@ -140,6 +149,11 @@ export async function POST(request: Request) {
         status: "write_failed",
         error: readErrorMessage(write.error, write.status),
       });
+      continue;
+    }
+    if (!write.data?.length) {
+      gone++;
+      results.push({ id: ev.id, status: "gone" });
       continue;
     }
 
@@ -152,6 +166,7 @@ export async function POST(request: Request) {
     resolved,
     unavailable,
     write_failed: writeFailed,
+    gone,
     results,
   });
 }
