@@ -1095,11 +1095,12 @@ export async function scrapeSportsHub(): Promise<{
   // A run fed by a fallback parser skips it: its href ids would name every
   // stored row as a slug change (#242).
   const seenIds = new Set([...inserts.map((e) => e.source_id), ...unwritten]);
-  await reportAbandonedRows("sportshub", seenIds, {
-    read: fromBlob > 0 ? 1 : 0,
-    total: 1,
-    unit: "AEM cardListing blob",
-  });
+  await reportAbandonedRows(
+    "sportshub",
+    seenIds,
+    { read: fromBlob > 0 ? 1 : 0, total: 1, unit: "AEM cardListing blob" },
+    new Set(unwritten),
+  );
 
   return { found: inserts.length, created, updated };
 }

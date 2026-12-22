@@ -94,11 +94,15 @@ function seed(...listedIds: string[]): void {
   ];
 }
 
-/** This run's warnings for `source`: the abandoned-row report, the skip line, and the rest. */
+/**
+ * This run's warnings for `source`: the abandoned-row report, the skip line,
+ * and the rest. The check's Watch line for listed rows it did not update
+ * (`kind: "unwritten"`) is none of them.
+ */
 function warningsOf(source: string) {
   const all = drainStructureWarnings().filter((w) => w.source === source);
   return {
-    abandoned: all.filter((w) => w.selector === "abandonedRows"),
+    abandoned: all.filter((w) => w.selector === "abandonedRows" && !w.kind),
     skipped: all.filter((w) => w.skippedCheck === "abandonedRows"),
     other: all.filter((w) => w.selector !== "abandonedRows" && !w.skippedCheck),
   };
