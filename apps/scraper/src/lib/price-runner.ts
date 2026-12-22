@@ -11,7 +11,7 @@
 import { supabase } from "./supabase.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import { runExtractSandboxed, safeRegexTest } from "./rule-safety.js";
-import { hashSuffix, recordRuleFailure } from "./rule-engine.js";
+import { hashSuffix, recordRuleFailure, ruleTableReads } from "./rule-engine.js";
 
 export interface PricePattern {
   id: string;
@@ -30,25 +30,22 @@ export interface PriceResult {
   isFree?: boolean;
 }
 
-let cache: Map<string, PricePattern[]> = new Map();
-
-export async function loadPricePatterns(source: string): Promise<PricePattern[]> {
-  if (cache.has(source)) return cache.get(source)!;
-
-  const { data } = await supabase
+const priceRuleReads = ruleTableReads<PricePattern>("price", "price_patterns", (source) =>
+  supabase
     .from("price_patterns")
     .select("id, source, pattern_name, regex_pattern, extract_logic, priority, is_active")
     .eq("source", source)
     .eq("is_active", true)
-    .order("priority", { ascending: false });
+    .order("priority", { ascending: false }),
+);
 
-  const rules = (data ?? []) as PricePattern[];
-  cache.set(source, rules);
-  return rules;
+/** A source's active price rules; rejects when the read fails (#243). See `ruleTableReads`. */
+export function loadPricePatterns(source: string): Promise<PricePattern[]> {
+  return priceRuleReads.load(source);
 }
 
 export function clearPricePatternCache(): void {
-  cache = new Map();
+  priceRuleReads.clear();
 }
 
 /**
@@ -187,7 +184,10 @@ export async function tryPricePatterns(
   rawText: string,
 ): Promise<PriceResult | null> {
   if (!rawText || !rawText.trim()) return null;
-  const rules = await loadPricePatterns(source);
+  // A failed read is already logged and recorded for the digest (#243). The
+  // caller falls back as for a prose no rule matches.
+  const rules = await loadPricePatterns(source).catch(() => null);
+  if (!rules) return null;
   for (const rule of rules) {
     // M2 static pre-filter + round-6 R6-H1 bounded execution: cheap static
     // ReDoS reject, then run .test() under a vm wall-clock timeout so a shape

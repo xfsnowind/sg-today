@@ -148,10 +148,15 @@ export function ruleFailureSignal(
   };
 }
 
-export function ruleReadFailureSignal(r: Pick<RuleReadFailure, "source">): HealthSignal {
+/**
+ * One per source and table. The date key kept its #134 shape, so its history
+ * carries; another table's key is prefixed with its kind, as in
+ * `ruleFailureSignal`.
+ */
+export function ruleReadFailureSignal(r: Pick<RuleReadFailure, "kind" | "source">): HealthSignal {
   return {
-    key: `rule-read|${r.source}`,
-    label: `${r.source}: learned date rules could not be read`,
+    key: `${r.kind === "date" ? "" : `${r.kind}-`}rule-read|${r.source}`,
+    label: `${r.source}: learned ${r.kind} rules could not be read`,
     source: r.source,
   };
 }

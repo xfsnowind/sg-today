@@ -192,9 +192,10 @@ export interface ScrapeDigest {
      */
     ruleFailures?: Array<RuleFailure & { history?: SignalHistory }>;
     /**
-     * Sources whose `date_format_rules` read failed this run (#134): those
-     * dates ran with none of the source's learned rules. Used to read as "no
-     * rules" and be cached for the run, with no line anywhere.
+     * Sources whose learned-rule table read failed this run: `date_format_rules`
+     * (#134) or `price_patterns` (#243), by `kind`. Those dates or prices ran
+     * with none of the source's learned rules. Used to read as "no rules" and
+     * be cached for the run, with no line anywhere.
      */
     ruleReadFailures?: Array<RuleReadFailure & { history?: SignalHistory }>;
     /**
@@ -823,7 +824,7 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   // A learned rule that throws stays broken until someone fixes or deactivates
   // it, and every text it matches can cost a DeepSeek call meanwhile.
   if ((health.ruleFailures ?? []).length > 0) return true;
-  // Every learned rule of the source was off for those dates, not just one.
+  // Every learned rule of the source was off for those dates or prices, not just one.
   if ((health.ruleReadFailures ?? []).length > 0) return true;
   // Without the day counts a 60-day outage cannot escalate below.
   if (health.zeroStreaksReadFailure) return true;
@@ -875,18 +876,23 @@ function groupBySource<T extends { source: string }>(items: T[]): Map<string, T[
   return bySource;
 }
 
-/** Per kind of learned rule: its table, where it is fixed, and what a throw costs. */
+/**
+ * Per kind of learned rule: its table, where it is fixed, what a throw costs,
+ * and what one rule applies to.
+ */
 const RULE_KINDS: Record<
   RuleFailure["kind"],
-  { table: string; admin: string; fallback: string; lost: string }
+  { table: string; admin: string; fallback: string; lost: string; item: string }
 > = {
   date: {
+    item: "date",
     table: "date_format_rules",
     admin: "/admin/rules",
     fallback: "those dates fell back to the other parsers, or to DeepSeek where those fail",
     lost: "each throw parsed nothing",
   },
   price: {
+    item: "price",
     table: "price_patterns",
     admin: "/admin/price-patterns",
     fallback: "those prices fell back to DeepSeek, or stayed empty",
@@ -922,7 +928,7 @@ const CLEANUP_STEPS: Record<
 };
 
 /** Each kind present, with its failures grouped by source: one digest line per source and kind. */
-function ruleFailuresByKind<T extends RuleFailure>(
+function ruleFailuresByKind<T extends Pick<RuleFailure, "kind" | "source">>(
   items: T[],
 ): Array<[RuleFailure["kind"], Map<string, T[]>]> {
   const out: Array<[RuleFailure["kind"], Map<string, T[]>]> = [];
@@ -1132,16 +1138,15 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     }
   }
 
-  // #134 covers date_format_rules only: a failed price_patterns read is not reported here.
   for (const r of ruleReadFailures) {
-    const { table, fallback } = RULE_KINDS.date;
+    const { table, fallback, item } = RULE_KINDS[r.kind];
     act.push({
       line:
-        `${r.source}: its learned date rules could not be read from ${table} ` +
+        `${r.source}: its learned ${r.kind} rules could not be read from ${table} ` +
         `(${r.error})${times(r.count)}, so ${fallback}.${durationClause(r.history)}`,
       fix:
-        "Check Supabase for the failed read. The run read the table again on later dates, " +
-        "up to a cap, then parsed the rest of the source's dates without the rules.",
+        `Check Supabase for the failed read. The run read the table again on later ${item}s, ` +
+        `up to a cap, then parsed the rest of the source's ${item}s without the rules.`,
       days: streakOf(r.history),
     });
   }
@@ -1440,12 +1445,13 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       if (more > 0) details.push(`      … +${more} more ${source} rules`);
     }
   }
-  if (ruleReadFailures.length > 0) {
+  for (const [kind, bySource] of ruleFailuresByKind(ruleReadFailures)) {
+    const { table, item } = RULE_KINDS[kind];
     openBlock(
-      `Learned date rules that could not be read (${RULE_KINDS.date.table}; each failed read ` +
-        "was a date parsed without them):",
+      `Learned ${kind} rules that could not be read (${table}; each failed read ` +
+        `was a ${item} parsed without them):`,
     );
-    for (const r of ruleReadFailures) {
+    for (const r of [...bySource.values()].flat()) {
       const times = r.count > 1 ? ` ×${r.count}` : "";
       details.push(`  - ${r.source}${times}: ${r.error}${historyNote(r.history)}`);
     }
@@ -1527,8 +1533,10 @@ function computeHighlights(
     } else if (overBudget.length > 0) {
       healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
     } else if ((health.ruleReadFailures ?? []).length > 0) {
-      const sources = (health.ruleReadFailures ?? []).map((r) => r.source);
-      healthHeadline = `learned date rules could not be read: ${sources.join(", ")}`;
+      const byKind = ruleFailuresByKind(health.ruleReadFailures ?? []);
+      const sources = new Set(byKind.flatMap(([, bySource]) => [...bySource.keys()]));
+      const which = byKind.length === 1 ? `${byKind[0][0]} ` : "";
+      healthHeadline = `learned ${which}rules could not be read: ${[...sources].join(", ")}`;
     } else if (health.zeroStreaksReadFailure) {
       healthHeadline = "dry-day counts could not be read from scraper_runs";
     } else if ((health.eventbriteCleanup?.failures ?? []).length > 0) {
