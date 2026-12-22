@@ -1,0 +1,149 @@
+{
+  "Meta": {
+    "Page": 4,
+    "PageSize": 48,
+    "TotalCount": 1843,
+    "TotalPages": 39
+  },
+  "Items": [
+    {
+      "ID": "PA-Event-79983161",
+      "Name": "Tampines Central WEC - Christmas Open-Top Bus Tour",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "e240354b-8e8f-e511-80c3-00155d004f00",
+          "Name": "Tampines Central CC",
+          "title": "Tampines Central CC"
+        },
+        "OriginalOutlet": {
+          "Id": "E440354B-8E8F-E511-80C3-00155D004F00",
+          "Name": "Tampines Central CC WEC"
+        },
+        "Event": {
+          "Id": 79983161,
+          "Name": "Tampines Central WEC - Christmas Open-Top Bus Tour",
+          "CrmID": "2d1929dc-82a4-4006-8278-a94a10f49a2d",
+          "ProductRefCode": "E79983161"
+        },
+        "Venue": "Our Tampines Hub, Level 3, Function Room 1",
+        "Address": "Tampines Walk, Our Tampines Hub, Singapore",
+        "MapLat": "1.3535348",
+        "MapLng": "103.9402531",
+        "MapZoom": "17",
+        "StartDate": "2026-12-26T17:30:00+00:00",
+        "EndDate": "2026-12-26T21:30:00+00:00",
+        "DataExpiryDay": 0,
+        "OrganizerId": 4503,
+        "EventTypeId": "f4468060-d846-4a43-bf8b-f89b21a76e68",
+        "PayoutAccountId": 0,
+        "EventsUserCount": 0,
+        "AttendeeCount": 6,
+        "Mode": "physical",
+        "SummaryBox": "Join the Singapore Christmas Light-Up Tour and see Singapore shine during the holiday season! This non-stop panoramic Singapore Christmas Light-Up Tour takes you through beautifully decorated streets and iconic landmarks. From the festive lights of Orchard Road to the illuminated Fountain of Wealth, the tour is a perfect way to celebrate Christmas with family and friends.",
+        "PageTemplateId": 1,
+        "BaseColor": "f23333",
+        "Infinite": false,
+        "Timezone": "8.0",
+        "TimezoneId": 59,
+        "Private": 0,
+        "Published": true,
+        "Cancelled": false,
+        "Archived": false,
+        "Shareable": 1,
+        "InvitationOnly": 0,
+        "UsePassword": 0,
+        "Slug": "tampines-central-wec---christmas-open-top-bus-tour-79983161",
+        "Created": "2026-09-30T13:20:25+00:00",
+        "PublishedById": 1392327,
+        "CreatedById": 1392327,
+        "Modified": "2026-10-06T10:29:32+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Christmas"
+        ],
+        "MinPrice": 20,
+        "MaxPrice": 20,
+        "ProductCode": 79983161,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-12-16T17:28:41.97+00:00",
+        "XmcId": "7545DDE1FF354BA780EF99F7051528C1",
+        "LastUpdated": "2026-12-16T17:28:43.956+00:00",
+        "RegistrationOpenDate": "2026-09-30T13:20:25+00:00",
+        "TicketEndDate": "2026-12-26T21:30:00+00:00",
+        "PriceScheduleIds": [
+          "PA-Event-79983161_589209"
+        ],
+        "AttendeeForm_xmc": {
+          "Path": "/sitecore/content/PeopleAssociation/PACES/Data/Paces/EventForms/AttendeeForm/2026/10/04/08/30/79983161",
+          "ItemId": "732564a719a943b29be18afe20ad952e"
+        },
+        "Type": "Event"
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/tampines-central-wec-christmas-open-top-bus-tour-e79983161"
+    },
+    {
+      "ID": "PA-Event-17354624",
+      "Name": "MAEC TIARASUARAMAS MALAY KARAOKE SESSION 169 (26 DEC)",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "2f40354b-8e8f-e511-80c3-00155d004f00",
+          "Name": "Kampong Ubi CC",
+          "title": "Kampong Ubi CC"
+        },
+        "OriginalOutlet": {
+          "Id": "00CB886A-8E8F-E511-80C3-00155D004F00",
+          "Name": "Kembangan MAEC"
+        },
+        "Event": {
+          "Id": 17354624,
+          "Name": "MAEC TIARASUARAMAS MALAY KARAOKE SESSION 169 (26 DEC)",
+          "CrmID": "294e02a8-1089-4a60-971e-4c29261d5eea",
+          "ProductRefCode": "E17354624"
+        },
+        "Venue": "KG UBI CC LVL 2",
+        "Address": "10 Jalan Ubi, Singapore",
+        "MapLat": "1.3178831",
+        "MapLng": "103.9007345",
+        "StartDate": "2026-12-26T17:30:00+00:00",
+        "EndDate": "2026-12-26T21:30:00+00:00",
+        "DataExpiryDay": 0,
+        "EventTypeId": "ff565c48-2da0-4f7e-9807-4cdac8cf2896",
+        "Type": "Event",
+        "Mode": "physical",
+        "Infinite": false,
+        "Published": true,
+        "Cancelled": false,
+        "Archived": false,
+        "Created": "2026-12-22T03:48:51+00:00",
+        "Modified": "2026-12-22T05:14:02+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Arts & Culture"
+        ],
+        "ProductCode": 17354624,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-12-22T06:14:31.762+00:00",
+        "XmcId": "4D974EC19A484F44BD270B0477E0205B",
+        "LastUpdated": "2026-12-22T06:14:34.299+00:00",
+        "RegistrationOpenDate": "2026-12-22T03:48:51+00:00",
+        "MinPrice": 5,
+        "PriceScheduleIds": [
+          "PA-Event-17354624_619084"
+        ],
+        "TicketEndDate": "2026-12-26T21:30:00+00:00",
+        "MaxPrice": 5
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/maec-tiarasuaramas-malay-karaoke-session-169-26-dec-e17354624"
+    }
+  ]
+}

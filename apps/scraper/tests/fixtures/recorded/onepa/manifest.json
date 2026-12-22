@@ -1,0 +1,56 @@
+{
+  "exchanges": [
+    {
+      "contentType": "application/json; charset=utf-8",
+      "file": "001-www-onepa-gov-sg-api-auth-user-anonymous-token.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.onepa.gov.sg/-api/auth/user/anonymous-token"
+    },
+    {
+      "contentType": "application/json; charset=utf-8",
+      "file": "002-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=1"
+    },
+    {
+      "contentType": "application/json; charset=utf-8",
+      "file": "003-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=2"
+    },
+    {
+      "contentType": "application/json; charset=utf-8",
+      "file": "004-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=3"
+    },
+    {
+      "contentType": "application/json; charset=utf-8",
+      "file": "005-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=4"
+    },
+    {
+      "contentType": "application/json; charset=utf-8",
+      "file": "006-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=5"
+    },
+    {
+      "contentType": "application/json; charset=utf-8",
+      "file": "007-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=6"
+    }
+  ],
+  "note": "The anonymous token's value replaced. Each listing page (the walk reads pages 1-6, as it does live) cut to at most 2 items of a category/free/cancelled kind no earlier page kept; every Phone and Email field dropped (the source reads neither).",
+  "recordedAt": "2026-12-22T14:45:15.782Z",
+  "source": "onepa"
+}
