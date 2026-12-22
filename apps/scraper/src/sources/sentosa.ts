@@ -80,6 +80,7 @@ async function sweepStaleSentosaRows(seenSourceIds: Set<string>): Promise<void> 
       selector: "stale-row sweep",
       detail: "stale-row sweep UPDATE failed — ended rows this listing no longer names stay active",
       sample: message,
+      kind: "database",
     });
   } else {
     console.log(
