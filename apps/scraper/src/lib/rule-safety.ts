@@ -92,38 +92,94 @@ function ruleContext(): vm.Context {
   return context;
 }
 
+/**
+ * Run `script` on `value` in a fresh context under the same timeout, and return
+ * what it made if that is a string; null if it is not, or the script timed out
+ * or threw.
+ *
+ * The host must not read a value rule code made (#276, #330). Even `instanceof`
+ * or `typeof value.then` runs a Proxy's traps, and a property read runs a
+ * getter, on the main thread with no timeout. A string is the one thing that
+ * comes back. A FRESH context runs the script: the body may have replaced
+ * `String` or `JSON`, or planted a setter, on its own global. Every script
+ * starts with "use strict": a trap or getter the script calls would otherwise
+ * get it as `arguments.callee.caller`, and through its prototype chain the
+ * fresh context's `Object.prototype`.
+ */
+function stringFrom(value: unknown, script: string): string | null {
+  const context = ruleContext();
+  context.value = value;
+  try {
+    const out: unknown = vm.runInContext(script, context, RULE_RUN);
+    return typeof out === "string" ? out : null;
+  } catch {
+    // Timed out, or the script threw. Whatever it threw stays untouched.
+    return null;
+  }
+}
+
 /** The recorded text of a thrown value whose own text could not be had safely. */
 const UNDESCRIBABLE_THROW =
   "extract_logic threw a value that could not be turned into text within the sandbox timeout";
 
-/**
- * `String(thrown)` for a value the body threw, computed in a vm under the same
- * timeout.
- *
- * #276: the host must not convert it. Even `instanceof` runs a Proxy's traps,
- * and `String()` runs the value's own toString, Symbol.toPrimitive or getters,
- * all on the main thread with no timeout, so one learned rule could hang the
- * scrape or throw out of the failure recorder. A FRESH context converts it: the
- * body may have replaced `String` or planted a setter on its own global.
- */
+/** `String(thrown)` for a value the body threw (#276), or a fixed text. */
 function describeThrown(thrown: unknown): string {
-  const context = ruleContext();
-  context.thrown = thrown;
-  try {
-    const out: unknown = vm.runInContext("String(thrown)", context, RULE_RUN);
-    return typeof out === "string" ? out : UNDESCRIBABLE_THROW;
-  } catch {
-    // Timed out, or the conversion threw. Whatever it threw stays untouched.
-    return UNDESCRIBABLE_THROW;
-  }
+  return stringFrom(thrown, '"use strict"; String(value)') ?? UNDESCRIBABLE_THROW;
 }
+
+/** The recorded text of a returned value that could not be copied out safely. */
+const UNREADABLE_RESULT =
+  "extract_logic returned a value that could not be turned into plain data within the sandbox timeout";
+
+/**
+ * Checks the value a body returned and writes it as JSON, `{"value":…}`, or
+ * `{"rejected":"<why>"}`. Run by `stringFrom`, so every getter or Proxy trap it
+ * reaches runs under the timeout, and the host parses the text into data of its
+ * own (#330). An object is copied field by field from the descriptors the
+ * checks read: own enumerable string-keyed fields only, each a primitive, into
+ * an object with no prototype. So no getter on the prototype, no `toJSON` and
+ * no second Proxy `get` runs, and the copy is exactly what was checked. A
+ * returned function has no value.
+ *
+ * Round-4 M1: a real extractor never returns a promise, so a thenable is
+ * rejected. Round-5/6 SEC-2: a real extractor returns plain data whose fields
+ * are string|number|boolean|null, so an accessor property or a non-null
+ * object or function field is rejected. Reading a descriptor never invokes a
+ * getter, and own-ness avoids matching the inherited toString/valueOf every
+ * plain object has. Symbol keys count, for a Symbol.toPrimitive accessor.
+ */
+const TO_PLAIN_DATA = `"use strict"; (function (r) {
+  function reject(why) { return JSON.stringify({ rejected: why }); }
+  if (r != null && typeof r.then === "function") {
+    return reject("extract_logic returned a thenable; async bodies are not allowed");
+  }
+  if (typeof r === "function") return "{}";
+  if (r === null || typeof r !== "object") return JSON.stringify({ value: r });
+  var copy = Object.create(null);
+  var keys = Object.getOwnPropertyNames(r).concat(Object.getOwnPropertySymbols(r));
+  for (var i = 0; i < keys.length; i++) {
+    var d = Object.getOwnPropertyDescriptor(r, keys[i]);
+    if (!d) continue;
+    if (d.get || d.set) {
+      return reject('extract_logic result has an accessor property "' + String(keys[i]) + '"; only plain data is allowed');
+    }
+    var v = d.value;
+    if (v !== null && (typeof v === "object" || typeof v === "function")) {
+      return reject('extract_logic result field "' + String(keys[i]) + '" is not a primitive; only plain data is allowed');
+    }
+    if (d.enumerable && typeof keys[i] === "string") copy[keys[i]] = v;
+  }
+  return JSON.stringify({ value: copy });
+})(value)`;
 
 /**
  * Execute a learned extract_logic body `(function(text){<body>})(text)` inside
- * an isolated vm context. Returns the body's return value (a plain data object
- * for our rules). Throws a host Error if the body throws, times out, or touches
- * an absent global; its message is `String()` of what the body threw — callers
- * already wrap this in try/catch and skip on failure.
+ * an isolated vm context. Returns a copy of the body's return value made of the
+ * host's own plain data (JSON's: `undefined` fields dropped, NaN and Infinity
+ * become null). Throws a host Error if the body throws, times out, or touches
+ * an absent global, its message `String()` of what the body threw; and if the
+ * value is rejected or cannot be copied in time. Callers already wrap this in
+ * try/catch and skip on failure.
  */
 export function runExtractSandboxed<T = unknown>(body: string, text: string): T {
   // Fresh context per call: no shared state, no host globals. The new V8 realm
@@ -136,49 +192,11 @@ export function runExtractSandboxed<T = unknown>(body: string, text: string): T 
   } catch (thrown) {
     throw new Error(describeThrown(thrown));
   }
-  // Round-4 M1: `timeout` only bounds SYNCHRONOUS execution. A body returning a
-  // thenable (`Promise.resolve().then(()=>{while(true){}})`) passes the timeout
-  // but its continuation runs unbounded on the HOST microtask queue and pins the
-  // process. A real extractor never returns a promise — reject any thenable.
-  if (result != null && typeof (result as { then?: unknown }).then === "function") {
-    throw new Error("extract_logic returned a thenable; async bodies are not allowed");
-  }
-  // Round-5 SEC-2: the timeout also misses work triggered when the HOST later
-  // reads a property. `{get date(){while(true){}}}` (or a looping
-  // toJSON/valueOf) returns in ~1ms but hangs at the caller's first
-  // `result.date` / `JSON.stringify(result)` — OUTSIDE the vm timeout. A
-  // legitimate extractor returns plain DATA (start/end/date/min/max…), so reject
-  // accessors and any serialization/coercion function.
-  if (result != null && typeof result === "object") {
-    const obj = result as Record<string | symbol, unknown>;
-    // OWN properties only — reading a descriptor never invokes a getter, and
-    // own-ness avoids matching the inherited Object.prototype.toString/valueOf
-    // every plain object legitimately has. Symbol keys included because
-    // getOwnPropertyNames misses a Symbol.toPrimitive/Symbol.iterator accessor.
-    const keys = [...Object.getOwnPropertyNames(obj), ...Object.getOwnPropertySymbols(obj)];
-    for (const key of keys) {
-      const d = Object.getOwnPropertyDescriptor(obj, key);
-      if (!d) continue;
-      if (d.get || d.set) {
-        throw new Error(
-          `extract_logic result has an accessor property "${String(key)}"; only plain data is allowed`,
-        );
-      }
-      // Round-6 SEC-2: a shallow accessor check missed NESTED looping hooks —
-      // `{date:{[Symbol.toPrimitive](){while(1){}}}}` has a plain `date` prop
-      // whose VALUE hangs the host when a downstream reader string-coerces it
-      // (formatSgtIso does `${result.date}`). A real extractor returns only
-      // string|number|boolean|null values, so reject any non-null
-      // object/function value (also covers an own toJSON/valueOf/then).
-      const v = d.value;
-      if (v !== null && (typeof v === "object" || typeof v === "function")) {
-        throw new Error(
-          `extract_logic result field "${String(key)}" is not a primitive; only plain data is allowed`,
-        );
-      }
-    }
-  }
-  return result as T;
+  const json = stringFrom(result, TO_PLAIN_DATA);
+  if (json === null) throw new Error(UNREADABLE_RESULT);
+  const copied = JSON.parse(json) as { value?: T; rejected?: string };
+  if (copied.rejected !== undefined) throw new Error(copied.rejected);
+  return copied.value as T;
 }
 
 /**
