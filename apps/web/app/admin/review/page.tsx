@@ -130,6 +130,7 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
   const [ruleFunc, setRuleFunc] = useState("");
   const [testOutput, setTestOutput] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -195,28 +196,39 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
           ? `${endDate}T00:00:00+08:00`
           : null;
 
-    await adminFetch("/admin/api/confirm", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        eventId: event.id,
-        startTime: startISO,
-        endTime: endISO,
-        saveRule: withRule,
-        rule: withRule
-          ? {
-              source: event.source,
-              pattern_name: ruleName,
-              regex_pattern: ruleRegex,
-              extract_function: normalizeExtractLogic(ruleFunc),
-              example_input: event.raw_date_text,
-            }
-          : null,
-      }),
-    });
+    // A refused or failed save keeps the editor open and says why (#286).
+    let failure: string | null = null;
+    try {
+      const res = await adminFetch("/admin/api/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventId: event.id,
+          startTime: startISO,
+          endTime: endISO,
+          saveRule: withRule,
+          rule: withRule
+            ? {
+                source: event.source,
+                pattern_name: ruleName,
+                regex_pattern: ruleRegex,
+                extract_function: normalizeExtractLogic(ruleFunc),
+                example_input: event.raw_date_text,
+              }
+            : null,
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        failure = body?.error || `HTTP ${res.status}`;
+      }
+    } catch (e) {
+      failure = (e instanceof Error && e.message) || String(e);
+    }
 
     setSaving(false);
-    onDone();
+    setSaveError(failure);
+    if (failure === null) onDone();
   }
 
   if (!event)
@@ -388,6 +400,14 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
           </button>
         )}
       </div>
+      {saveError !== null && (
+        <p
+          role="alert"
+          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+        >
+          Save failed: {saveError}
+        </p>
+      )}
     </div>
   );
 }
