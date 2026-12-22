@@ -1,0 +1,70 @@
+{
+  "exchanges": [
+    {
+      "contentType": "application/json",
+      "file": "001-cms-sistic-com-sg-sistic-docroot-api-events.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30"
+    },
+    {
+      "contentType": "application/json",
+      "file": "002-cms-sistic-com-sg-sistic-docroot-api-event-detail.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=cskypark2018"
+    },
+    {
+      "contentType": "application/json",
+      "file": "003-cms-sistic-com-sg-sistic-docroot-api-event-detail.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=sampanrides"
+    },
+    {
+      "contentType": "application/json",
+      "file": "004-cms-sistic-com-sg-sistic-docroot-api-event-detail.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=lite_heritageinacup2025"
+    },
+    {
+      "contentType": "application/json",
+      "file": "005-cms-sistic-com-sg-sistic-docroot-api-event-detail.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=lite_travelsketchingworkshop01"
+    },
+    {
+      "contentType": "application/json",
+      "file": "006-cms-sistic-com-sg-sistic-docroot-api-event-detail.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=lite_coolcats12"
+    },
+    {
+      "contentType": "application/json",
+      "file": "007-cms-sistic-com-sg-sistic-docroot-api-event-detail.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=asmimmnox2026"
+    },
+    {
+      "contentType": "application/json",
+      "file": "008-cms-sistic-com-sg-sistic-docroot-api-event-detail.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=lite_make3pastry"
+    },
+    {
+      "contentType": "application/json",
+      "file": "009-cms-sistic-com-sg-sistic-docroot-api-event-detail.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=lite_thecapitoljazzclub02"
+    }
+  ],
+  "note": "The events API's first page cut to 8 of its 30 entries (by alias) and total_records set to 8, so the walk ends after page 1; each kept entry's event-detail response as served.",
+  "recordedAt": "2026-12-22T15:03:32.537Z",
+  "source": "sistic"
+}

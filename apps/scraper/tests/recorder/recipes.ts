@@ -383,4 +383,32 @@ export const RECIPES: Record<string, Recipe> = {
       },
     };
   })(),
+  sistic: (() => {
+    // Page 1 is sorted by start: long runs (SkyPark since 2022, Sampan Rides to
+    // 2030), workshops, two music residencies, a listing with no min_price, and
+    // one that ended in 2025 (the expired filter drops it).
+    const KEEP = [
+      "cskypark2018",
+      "sampanrides",
+      "lite_heritageinacup2025",
+      "lite_travelsketchingworkshop01",
+      "lite_coolcats12",
+      "asmimmnox2026",
+      "lite_make3pastry",
+      "lite_thecapitoljazzclub02",
+    ];
+    return {
+      hosts: ["cms.sistic.com.sg"],
+      note:
+        "The events API's first page cut to 8 of its 30 entries (by alias) and total_records set to 8, " +
+        "so the walk ends after page 1; each kept entry's event-detail response as served.",
+      trim: (req, text) =>
+        new URL(req.url).pathname.endsWith("/api/events")
+          ? json<{ total_records?: number; data?: { alias?: string }[] }>(text, (d) => {
+              d.data = (d.data ?? []).filter((e) => KEEP.includes(e.alias ?? ""));
+              d.total_records = d.data.length;
+            })
+          : text,
+    };
+  })(),
 };
