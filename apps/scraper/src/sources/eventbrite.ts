@@ -70,6 +70,10 @@ function errorText(err: unknown): string {
   return API_KEY ? text.replaceAll(API_KEY, "<token>") : text;
 }
 
+// The event endpoints have always been asked for JSON. The image endpoint
+// keeps politeFetch's default, any type (#364 review).
+const ACCEPT_JSON = { headers: { Accept: "application/json" } };
+
 /**
  * GET one detail endpoint and `read` its JSON body. `url` names the request in
  * what is recorded; `requestUrl` is it with the token. Rejects with an
@@ -81,16 +85,29 @@ async function fetchDetail<T>(
   requestUrl: string,
   field: string,
   read: (data: any) => T,
+  init?: typeof ACCEPT_JSON,
 ): Promise<T> {
+  const fetchFailed = (err: unknown) =>
+    new EventbriteFetchError({ source: "eventbrite", url, error: errorText(err) });
   let res: Response;
   try {
-    res = await politeFetch(requestUrl, { headers: { Accept: "application/json" } });
+    res = await politeFetch(requestUrl, init);
   } catch (err) {
-    throw new EventbriteFetchError({ source: "eventbrite", url, error: errorText(err) });
+    throw fetchFailed(err);
   }
   if (!res.ok) throw new EventbriteFetchError({ source: "eventbrite", url, status: res.status });
+  let data: unknown;
   try {
-    return read(await res.json());
+    data = await res.json();
+  } catch (err) {
+    // A body that arrived and is not JSON is a SyntaxError. Anything else is
+    // the download failing (a timeout, a dropped connection: #364 review), the
+    // same network failure as one before the headers.
+    if (!(err instanceof SyntaxError)) throw fetchFailed(err);
+    throw new EventbriteBodyError(url, field, errorText(err));
+  }
+  try {
+    return read(data);
   } catch (err) {
     throw new EventbriteBodyError(url, field, errorText(err));
   }
@@ -128,6 +145,7 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
     `${url}?token=${API_KEY}`,
     "description.text",
     (data) => data.description?.text ?? null,
+    ACCEPT_JSON,
   );
 }
 
@@ -159,32 +177,38 @@ export async function fetchEventbritePrice(
   const url = `${EVENT_URL}/${id}/?expand=ticket_classes`;
   // Single event call surfaces both `is_free` (top-level) and the full
   // `ticket_classes` array via expand.
-  return fetchDetail(url, `${url}&token=${API_KEY}`, "is_free|ticket_classes", (data) => {
-    const apiIsFree = data.is_free === true;
-    const classes = (data.ticket_classes ?? []) as Array<{
-      donation?: boolean;
-      hidden?: boolean;
-      cost?: { value?: number; currency?: string };
-    }>;
+  return fetchDetail(
+    url,
+    `${url}&token=${API_KEY}`,
+    "is_free|ticket_classes",
+    (data) => {
+      const apiIsFree = data.is_free === true;
+      const classes = (data.ticket_classes ?? []) as Array<{
+        donation?: boolean;
+        hidden?: boolean;
+        cost?: { value?: number; currency?: string };
+      }>;
 
-    // Filter out donation tickets (free / pay-what-you-want), hidden
-    // tickets (admin-only / private), and zero-cost tickets (typically
-    // RSVP rows for events with one paid + one free option). For
-    // genuinely-free events the entire array is donation/zero-cost and
-    // we fall through to the apiIsFree branch below.
-    const paid = classes.filter((tc) => !tc.donation && !tc.hidden && (tc.cost?.value ?? 0) > 0);
+      // Filter out donation tickets (free / pay-what-you-want), hidden
+      // tickets (admin-only / private), and zero-cost tickets (typically
+      // RSVP rows for events with one paid + one free option). For
+      // genuinely-free events the entire array is donation/zero-cost and
+      // we fall through to the apiIsFree branch below.
+      const paid = classes.filter((tc) => !tc.donation && !tc.hidden && (tc.cost?.value ?? 0) > 0);
 
-    if (paid.length === 0) {
-      return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
-    }
+      if (paid.length === 0) {
+        return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
+      }
 
-    const cents = paid.map((tc) => tc.cost!.value as number);
-    const min = Math.min(...cents) / 100;
-    const max = Math.max(...cents) / 100;
-    const currency = paid[0].cost?.currency ?? "SGD";
+      const cents = paid.map((tc) => tc.cost!.value as number);
+      const min = Math.min(...cents) / 100;
+      const max = Math.max(...cents) / 100;
+      const currency = paid[0].cost?.currency ?? "SGD";
 
-    return { min, max, currency, isFree: false };
-  });
+      return { min, max, currency, isFree: false };
+    },
+    ACCEPT_JSON,
+  );
 }
 
 export function toISOTimestamp(date: string, time: string, timezone?: string): string {
