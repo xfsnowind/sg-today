@@ -6,7 +6,8 @@
  * styled, blocks the main thread, and cannot name the row being deleted. A
  * reintroduced `confirm()` would still "work", so nothing else would fail — it
  * would just quietly look broken again. Each page renders over the shared
- * in-memory PostgREST fake with one row, and the tests delete it.
+ * in-memory PostgREST fake with one row, and the tests delete it or flip its
+ * Active/Disabled toggle.
  */
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -38,6 +39,7 @@ const PAGES: Array<{
   label: string;
   title: string;
   failure: string;
+  toggleFailure: string;
 }> = [
   {
     page: "app/admin/rules/page.tsx",
@@ -58,6 +60,7 @@ const PAGES: Array<{
     label: "iso_with_timezone",
     title: "Delete this rule?",
     failure: "Failed to delete the rule. Please retry.",
+    toggleFailure: "Failed to update the rule. Please retry.",
   },
   {
     page: "app/admin/category-keywords/page.tsx",
@@ -79,6 +82,7 @@ const PAGES: Array<{
     label: "jazz",
     title: "Delete this keyword rule?",
     failure: "Failed to delete the keyword rule. Please retry.",
+    toggleFailure: "Failed to update the keyword rule. Please retry.",
   },
   {
     page: "app/admin/price-patterns/page.tsx",
@@ -102,6 +106,7 @@ const PAGES: Array<{
     label: "from_price",
     title: "Delete this price pattern?",
     failure: "Failed to delete the price pattern. Please retry.",
+    toggleFailure: "Failed to update the price pattern. Please retry.",
   },
 ];
 
@@ -122,7 +127,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe.each(PAGES)("$page", ({ Page, table, row, label, title, failure }) => {
+describe.each(PAGES)("$page", ({ Page, table, row, label, title, failure, toggleFailure }) => {
   async function clickDelete() {
     db.reset({ [table]: [row] });
     render(<Page />);
@@ -148,6 +153,20 @@ describe.each(PAGES)("$page", ({ Page, table, row, label, title, failure }) => {
     expect(await screen.findByRole("alert")).toHaveTextContent(failure);
     expect(alertSpy).not.toHaveBeenCalled();
     expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("reports a failed Active/Disabled toggle inline, not with the native alert()", async () => {
+    fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: "boom" }) });
+    db.reset({ [table]: [row] });
+    render(<Page />);
+    await screen.findByText(label);
+    fireEvent.click(screen.getByRole("button", { name: "Active" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(toggleFailure);
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    // The rule keeps its state.
+    expect(screen.getByRole("button", { name: "Active" })).toBeInTheDocument();
   });
 
   it("uses the in-app ConfirmDialog instead", async () => {
