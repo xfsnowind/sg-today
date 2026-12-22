@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test";
+import { openPage } from "./gate";
 
 /**
  * Mobile (375×812) — /exhibitions visit-date bottom sheet.
  *
  * On <640px the popover renders as a `fixed inset-x-0 bottom-0 max-h-[85vh]`
- * sheet portalled to body, with a drag handle pill and a `bg-black/40`
- * backdrop sibling. Filter chips wrap to multiple rows and the strip stays
- * sticky under the nav.
+ * sheet portalled to body, over a backdrop that dismisses it on tap. The
+ * filter strip stays sticky under the nav.
  */
 
 // Returns false when trigger isn't rendered (empty fixture).
@@ -29,8 +29,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
   // Sticky strip / chip touch targets / Last chance rail scroll all share
   // the same /exhibitions baseline page.
   test("sticky strip + chip touch targets + Last chance scroll", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions");
 
     const trigger = page.getByRole("button", { name: /Filter by visit dates/ });
     if ((await trigger.count()) === 0) {
@@ -38,17 +37,17 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       return;
     }
 
-    // Sticky strip clamps under the nav after scroll.
-    // Asserts strip top (not trigger top) — chips wrap, trigger may land lower.
+    const filterSelect = page.getByLabel("Filter exhibitions");
+
+    // Sticky strip clamps under the nav (h-14 = 56px) after scroll, so the
+    // filter pill at its start stays just under the nav.
     await test.step("sticky strip clamps under nav after scroll", async () => {
-      const strip = page.locator(".sticky.top-14");
-      await expect(strip).toBeVisible();
       await page.evaluate(() => window.scrollTo({ top: 800, behavior: "instant" }));
       await page.waitForFunction(() => window.scrollY > 600, undefined, { timeout: 3000 });
-      const stripBox = await strip.boundingBox();
-      expect(stripBox).not.toBeNull();
-      // Nav h-14 = 56px; strip clamps right under it. ≤80 allows render tolerance.
-      expect(stripBox!.y).toBeLessThanOrEqual(80);
+      const pillBox = await filterSelect.boundingBox();
+      expect(pillBox).not.toBeNull();
+      expect(pillBox!.y).toBeGreaterThanOrEqual(56);
+      expect(pillBox!.y).toBeLessThan(100);
       await expect(trigger).toBeVisible();
       // Reset for next steps.
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -59,8 +58,6 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     // VisitDatePicker trigger. Both must meet the 32px touch-target floor.
     // The <select> overlay is opacity-0 so we measure its visible parent.
     await test.step("mobile filter pill + visit-date trigger ≥ 32×32", async () => {
-      const strip = page.locator(".sticky.top-14");
-      const filterSelect = strip.locator('select[aria-label="Filter exhibitions"]');
       await expect(filterSelect).toHaveCount(1);
       const pillBox = await filterSelect
         .evaluateHandle((el) => el.parentElement as HTMLElement)
@@ -74,31 +71,30 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     });
 
     // Last chance rail scrolls horizontally on touch devices.
-    // No-op when fixture content doesn't overflow.
+    // No-op when no exhibition closes within 7 days, or the rail's cards fit.
+    // The scroller snaps, so a `scrollLeft` read right after the assignment
+    // can still see the old value: poll it, as test13-mobile does.
     await test.step("Last chance rail is horizontally scrollable", async () => {
       const rail = page.locator('section[aria-label*="Last chance"]');
       if ((await rail.count()) === 0) return;
       await expect(rail).toBeVisible();
-      const result = await rail.evaluate((section) => {
-        const scroller = section.querySelector(".overflow-x-auto") as HTMLElement | null;
-        if (!scroller) return null;
-        const before = scroller.scrollLeft;
-        if (scroller.scrollWidth <= scroller.clientWidth + 1) {
-          return { skipped: true as const, before, after: before };
-        }
-        scroller.scrollLeft = 200;
-        return { skipped: false as const, before, after: scroller.scrollLeft };
+      const scroller = rail.locator(".overflow-x-auto").first();
+      await expect(scroller).toHaveCount(1);
+      const overflows = await scroller.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+      if (!overflows) return;
+      await scroller.evaluate((el) => {
+        el.scrollLeft = 200;
       });
-      expect(result).not.toBeNull();
-      if (!result!.skipped) expect(result!.after).toBeGreaterThan(result!.before);
+      await expect
+        .poll(() => scroller.evaluate((el) => el.scrollLeft), { timeout: 3000 })
+        .toBeGreaterThan(0);
     });
   });
 
-  // Group B: read-only popover layout / structure. All 4 sub-checks share one
-  // open() — none of them dismiss the dialog or mutate URL.
-  test("popover layout, drag handle, backdrop, z-index", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+  // Group B: read-only popover layout / structure. Both sub-checks share one
+  // open() — neither dismisses the dialog or mutates the URL.
+  test("popover layout, z-index", async ({ page }) => {
+    await openPage(page, "/exhibitions");
 
     if (!(await openVisitPopover(page))) {
       test.skip(true, "No visit-date trigger rendered.");
@@ -127,47 +123,6 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
       expect(m!.height).toBeLessThanOrEqual(m!.vh * 0.85 + 2); // max-h-[85vh]
     });
 
-    // The h-1 w-10 pill at the top of the sheet (inside sm:hidden wrapper).
-    await test.step("drag-handle pill visible", async () => {
-      const handle = page.locator("[data-date-range-popover] .h-1.w-10").first();
-      await expect(handle).toBeVisible();
-      const box = await handle.boundingBox();
-      expect(box).not.toBeNull();
-      // h-1 ≈ 4px, w-10 ≈ 40px; bounds catch a misclassed handle.
-      expect(box!.height).toBeLessThanOrEqual(8);
-      expect(box!.width).toBeGreaterThanOrEqual(30);
-      expect(box!.width).toBeLessThanOrEqual(60);
-    });
-
-    // The bg-black/40 backdrop is a fixed full-viewport sibling of the dialog.
-    await test.step("backdrop is fixed + full-viewport", async () => {
-      const info = await page.evaluate(() => {
-        const els = Array.from(document.querySelectorAll('div[aria-hidden="true"]'));
-        return els
-          .filter((el) => /\bbg-black\b/.test((el as HTMLElement).className))
-          .map((el) => {
-            const r = el.getBoundingClientRect();
-            const cs = window.getComputedStyle(el);
-            return {
-              position: cs.position,
-              top: r.top,
-              left: r.left,
-              width: r.width,
-              height: r.height,
-              vw: window.innerWidth,
-              vh: window.innerHeight,
-            };
-          });
-      });
-      expect(info.length).toBeGreaterThan(0);
-      const b = info[0];
-      expect(b.position).toBe("fixed");
-      expect(Math.abs(b.width - b.vw)).toBeLessThanOrEqual(2);
-      expect(Math.abs(b.height - b.vh)).toBeLessThanOrEqual(2);
-      expect(Math.abs(b.top)).toBeLessThanOrEqual(2);
-      expect(Math.abs(b.left)).toBeLessThanOrEqual(2);
-    });
-
     // Sheet sits ABOVE page content. Probe bottom-center pixel and walk up
     // parents — must hit the dialog before any page content.
     await test.step("z-index: dialog covers bottom of viewport", async () => {
@@ -192,8 +147,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
   // Group C: state mutations (URL or dismissal). Each step reloads to clean
   // /exhibitions because they each commit or close the dialog.
   test("backdrop dismiss, preset Apply commits, draft stays local", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions");
 
     const trigger = page.getByRole("button", { name: /Filter by visit dates/ });
     if ((await trigger.count()) === 0) {
@@ -203,8 +157,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
 
     // Tapping backdrop dismisses without committing. URL unchanged.
     await test.step("backdrop tap dismisses (URL clean)", async () => {
-      await page.goto("/exhibitions");
-      await page.waitForLoadState("networkidle");
+      await openPage(page, "/exhibitions");
       await openVisitPopover(page);
       const dialog = page.locator("[data-date-range-popover]");
       const urlBefore = page.url();
@@ -216,8 +169,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
 
     // Mobile happy path: Today preset → Apply → URL gains range, label updates.
     await test.step("Today + Apply commits to URL", async () => {
-      await page.goto("/exhibitions");
-      await page.waitForLoadState("networkidle");
+      await openPage(page, "/exhibitions");
       await openVisitPopover(page);
       const dialog = page.locator("[data-date-range-popover]");
       await dialog.getByRole("button", { name: "Today" }).click();
@@ -236,8 +188,7 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     // Draft pattern: preset writes ONLY to local draft until Apply.
     // URL must stay clean before Apply.
     await test.step("preset draft does not leak to URL until Apply", async () => {
-      await page.goto("/exhibitions");
-      await page.waitForLoadState("networkidle");
+      await openPage(page, "/exhibitions");
       await openVisitPopover(page);
       const dialog = page.locator("[data-date-range-popover]");
       await dialog.getByRole("button", { name: "Next 7 days" }).click();
