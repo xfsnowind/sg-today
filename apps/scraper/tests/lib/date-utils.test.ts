@@ -118,9 +118,13 @@ describe("parseISODateTime", () => {
   });
 
   it("parses ISO with Z timezone", () => {
-    const result = parseISODateTime("2026-04-18T05:00:00Z");
-    expect(result).not.toBeNull();
-    expect(result!.date).toBeDefined();
+    // UTC 05:00 = SGT 13:00
+    expect(parseISODateTime("2026-04-18T05:00:00Z")).toEqual({
+      date: "2026-04-18",
+      start: "13:00",
+      endDate: null,
+      end: null,
+    });
   });
 
   it("converts non-SGT timezone to SGT", () => {

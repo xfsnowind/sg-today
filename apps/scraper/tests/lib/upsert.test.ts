@@ -995,6 +995,8 @@ describe("upsertEvents", () => {
         "ev-others",
         "Random Mystery Gathering",
       );
+      expect(mockUpdate).toHaveBeenCalledWith({ category: ["music", "free"] });
+      expect(mockUpdateEq).toHaveBeenCalledWith("id", "db-1");
       expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
       expect(mockRecordCategoryCacheHit).toHaveBeenCalledWith("meetup", undefined);
     });

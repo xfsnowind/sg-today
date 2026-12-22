@@ -360,11 +360,11 @@ describe("scrapeSistic", () => {
 
     const result = await scrapeSistic();
 
-    expect(result.found).toBeGreaterThanOrEqual(1);
+    expect(result.found).toBe(2);
     expect(upsertEvents).toHaveBeenCalledTimes(1);
 
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted.length).toBeGreaterThanOrEqual(1);
+    expect(inserted).toHaveLength(2);
 
     // Find our events in the inserted list
     const ev1 = inserted.find((e: Record<string, unknown>) => e.source_id === "les-miserables");
@@ -391,9 +391,8 @@ describe("scrapeSistic", () => {
     const ev2 = inserted.find(
       (e: Record<string, unknown>) => e.source_id === "free-community-concert",
     );
-    if (ev2) {
-      expect(ev2.is_free).toBe(true);
-    }
+    expect(ev2).toBeDefined();
+    expect(ev2.is_free).toBe(true);
   });
 
   it("returns zeros when no events found", async () => {

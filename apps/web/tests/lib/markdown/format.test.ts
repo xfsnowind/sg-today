@@ -261,8 +261,7 @@ describe("formatEventCard", () => {
     // Description portion (after the bullet block) should be capped
     const lines = md.split("\n");
     const descIdx = lines.findIndex((l, i) => i > 0 && l.length > 60 && !l.startsWith("-"));
-    if (descIdx >= 0) {
-      expect(lines[descIdx].length).toBeLessThan(500);
-    }
+    expect(descIdx).toBeGreaterThan(0);
+    expect(lines[descIdx].length).toBeLessThan(500);
   });
 });
