@@ -1536,6 +1536,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   the subject ACTION REQUIRED (`recordSweepFailures` in
   `lib/fetch-failure-stats.ts`, shared with the luma, meetup and visitsg
   detail-page passes).
+  The sweep HEADs at most 500 rows a run (`PRUNE_LIMIT`). It counts the
+  active future rows first (`count: "exact"`); past 500 it takes them in id
+  order in windows of 500, the next window each SGT day, so every row is
+  checked once every `ceil(total / 500)` days, and the run records a
+  `truncation: "budget"` structure warning with the total, which escalates
+  (#288). Before, it read whichever 500 rows the database returned, mostly
+  the same ones daily, and said nothing about the rest.
   A database call either step could not make (the purge's delete, the
   sweep's read, a cancel write) is not a fetch failure: it is returned as
   an `EventbriteCleanupFailure`, listed under Needs action with its days
