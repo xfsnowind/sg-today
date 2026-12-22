@@ -27,7 +27,7 @@ vi.mock("../../src/lib/category-keyword-cache.js", () => ({
  * tick 2 reproduces the correction — no override needed (closes #7).
  */
 import { categorizeEvent } from "../../src/lib/categorize.js";
-import { buildKeywordRules, extractCategoryKeyword } from "../../src/lib/category-fix.js";
+import { buildKeywordRules } from "../../src/lib/category-fix.js";
 
 describe("category sticky-learning loop (issue #5 + #7)", () => {
   it("simulates cron 1 → DeepSeek fix → cron 2 → output reproduces correction", () => {
@@ -50,23 +50,25 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
       0,
       [], // empty dbKeywords
     );
-    expect(tick1).toContain("others");
-    expect(tick1).not.toContain("workshops");
+    expect(tick1).toEqual(["others"]);
 
     // ── runCategoryFix: DeepSeek says ["workshops"] ──
     // This corresponds to the upsert into category_keywords inside
     // runCategoryFix (after the events.category UPDATE).
     const learnedRules = buildKeywordRules(event, ["workshops"]);
-    expect(learnedRules).toHaveLength(1);
-    expect(learnedRules[0]).toMatchObject({
-      keyword: extractCategoryKeyword(event.title),
-      category: "workshops",
-      source: "meetup",
-      auto_generated: true,
-      is_active: true,
-    });
-    // Sanity: keyword extraction stripped the "@ Bishan CC" venue suffix
-    expect(learnedRules[0].keyword).toBe("elevator speech networking");
+    // The keyword is the title without its "@ Bishan CC" venue suffix.
+    expect(learnedRules).toEqual([
+      {
+        keyword: "elevator speech networking",
+        category: "workshops",
+        source: "meetup",
+        match_scope: "both",
+        priority: 5,
+        auto_generated: true,
+        is_active: true,
+        source_event_count: 1,
+      },
+    ]);
 
     // ── Cron tick 2: loadCategoryKeywords returns the new rule ──
     // Simulate by passing learnedRules directly. categorize() should
@@ -80,8 +82,7 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
       0,
       learnedRules,
     );
-    expect(tick2).toContain("workshops");
-    expect(tick2).not.toContain("others");
+    expect(tick2).toEqual(["workshops"]);
   });
 
   it("learning generalizes — same series at a different venue gets the corrected category", () => {
@@ -101,8 +102,7 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
       0,
       learnedRules,
     );
-    expect(cats).toContain("workshops");
-    expect(cats).not.toContain("others");
+    expect(cats).toEqual(["workshops"]);
   });
 
   it("source-scoped rules don't bleed across sources", () => {
@@ -122,9 +122,8 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
       0,
       learnedRules,
     );
-    // Hardcoded fallback applies. "Tasting Workshop" likely matches food.
-    // The point: result does NOT contain anything that came purely from the
-    // learned rule's exclusive scope. Hardcoded result must drive.
-    expect(eventbriteCats).toContain("food"); // hardcoded "tasting" → food
+    // The hardcoded table drives: "tasting" → food, "workshop" → workshops. A
+    // rule that bled across would skip it and leave ["food", "free"].
+    expect(eventbriteCats).toEqual(["food", "workshops", "free"]);
   });
 });

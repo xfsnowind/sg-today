@@ -830,10 +830,19 @@ describe("parseOccurrenceText", () => {
       const notes =
         "<p>(10:00 AM to 06:00 PM)<br>Closed on Mondays<br><br><strong>Admission timings:&nbsp;</strong><br>10.00 AM&nbsp; – 01.00 PM<br>01.00 PM&nbsp; – 04.00 PM<br>04.00 PM&nbsp; – 06.00 PM<br><strong>Last entry at 04.30 PM</strong><br>&nbsp;<br>The different session timings are designed for capacity control purpose.<br>&nbsp;<br>It is a free-and-easy visit, and there is <u>no</u> time restriction once entered into the galleries.</p>";
       const result = parseOccurrenceText(notes, "Opens on all Tuesdays to Sundays");
-      // Should at minimum not crash; may return RECURRING with Tue-Sun weekdays
-      if (result) {
-        expect(result.weekdays).toBeDefined();
-      }
+      // Tue-Sun, the opening hours, weekly.
+      expect(result).toEqual({
+        weekdays: [0, 2, 3, 4, 5, 6],
+        startTime: "10:00",
+        endTime: "18:00",
+        schedulePattern: {
+          repeatFrequency: "P1W",
+          byDay: ["SU", "TU", "WE", "TH", "FR", "SA"],
+          scheduleTimezone: "Asia/Singapore",
+          startTime: "10:00",
+          endTime: "18:00",
+        },
+      });
     });
   });
 

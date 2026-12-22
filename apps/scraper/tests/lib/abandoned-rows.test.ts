@@ -22,37 +22,19 @@
  * partial listing — one upstream 403 would otherwise wipe the source. That
  * needs measured data on how much the listing fluctuates, which is exactly
  * what this reporting produces.
+ *
+ * The `events` table lives in the shared PostgREST fake, which applies the
+ * query's filters and clamps each response at db-max-rows, so these tests see
+ * the warning a stored table produces, not the builder calls behind it.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-type Row = { source_id: string; title: string; start_time: string; updated_at: string };
-let dbRows: Row[] = [];
-let dbError: { message: string } | null = null;
-let fromThrows = false;
-
-vi.mock("../../src/lib/supabase.js", () => {
-  const builder: Record<string, unknown> = {};
-  for (const op of ["select", "eq", "gt", "order", "limit", "range"]) {
-    builder[op] = (..._args: unknown[]) => {
-      if (op === "range") {
-        return Promise.resolve({
-          data: dbError ? null : dbRows,
-          count: dbError ? null : dbRows.length,
-          error: dbError,
-        });
-      }
-      return builder;
-    };
-  }
-  return {
-    supabase: {
-      from: () => {
-        if (fromThrows) throw new TypeError("supabase.from is not a function");
-        return builder;
-      },
-    },
-  };
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
 });
+
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 
 import { reportAbandonedRows } from "../../src/lib/abandoned-rows.js";
 import {
@@ -60,45 +42,72 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
 
+// Only rows that start after now count, so the clock is held at 12:00 SGT on
+// 3 Sep 2026, the day this check was built.
+const NOW = new Date("2026-09-03T04:00:00.000Z");
 const future = "2026-12-17T12:00:00.000Z";
+const DETAIL_TAIL =
+  " future active rows are no longer in the upstream listing — they will never be updated again. Likely an upstream id/slug change.";
+
+/** A stored `events` row: an active sportshub event in December unless overridden. */
+function eventRow(source_id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    source: "sportshub",
+    source_id,
+    title: source_id.toUpperCase(),
+    status: "active",
+    start_time: future,
+    updated_at: future,
+    ...overrides,
+  };
+}
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   resetStructureWarnings();
-  dbRows = [];
-  dbError = null;
-  fromThrows = false;
+  db.reset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("reportAbandonedRows", () => {
   it("reports a future active row the listing no longer mentions", async () => {
-    dbRows = [
-      {
-        source_id: "bts-world-tour-arirang-singapore",
-        title: "BTS WORLD TOUR 'ARIRANG'",
-        start_time: future,
-        updated_at: "2026-06-24T00:00:00.000Z",
-      },
-    ];
+    db.reset({
+      events: [
+        eventRow("bts-world-tour-arirang-singapore", {
+          title: "BTS WORLD TOUR 'ARIRANG'",
+          updated_at: "2026-06-24T00:00:00.000Z",
+        }),
+        eventRow("bts-world-tour--arirang--in-singapore", { title: "BTS WORLD TOUR 'ARIRANG'" }),
+        // Another source's row and a cancelled row are not this listing's to report.
+        eventRow("bts-world-tour-arirang-singapore-x", { source: "sistic" }),
+        eventRow("cancelled-show", { status: "cancelled" }),
+      ],
+    });
 
     await reportAbandonedRows("sportshub", new Set(["bts-world-tour--arirang--in-singapore"]));
 
-    const w = drainStructureWarnings();
-    expect(w).toHaveLength(1);
-    expect(w[0]).toMatchObject({ source: "sportshub", selector: "abandonedRows" });
-    expect(w[0].detail).toContain("1");
     // The operator needs to know WHICH rows, and how long they have been stale.
-    expect(w[0].sample).toContain("bts-world-tour-arirang-singapore");
+    expect(drainStructureWarnings()).toEqual([
+      {
+        source: "sportshub",
+        selector: "abandonedRows",
+        detail: `1${DETAIL_TAIL}`,
+        sample: "bts-world-tour-arirang-singapore (BTS WORLD TOUR 'ARIRANG', 71d stale)",
+        count: 1,
+      },
+    ]);
   });
 
   it("stays silent when every future row is still listed", async () => {
-    dbRows = [
-      { source_id: "a", title: "A", start_time: future, updated_at: future },
-      { source_id: "b", title: "B", start_time: future, updated_at: future },
-    ];
+    db.reset({ events: [eventRow("a"), eventRow("b")] });
 
     await reportAbandonedRows("sportshub", new Set(["a", "b"]));
 
-    expect(drainStructureWarnings()).toHaveLength(0);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 
   // 🚨 The guard that stops this becoming a source-wiping alarm. An upstream
@@ -107,51 +116,77 @@ describe("reportAbandonedRows", () => {
   // 31 cancelled concerts, and reporting it as such would train the operator
   // to ignore this line.
   it("refuses to report anything when the listing came back empty", async () => {
-    dbRows = [{ source_id: "a", title: "A", start_time: future, updated_at: future }];
+    db.reset({ events: [eventRow("a")] });
 
     await reportAbandonedRows("sportshub", new Set());
 
-    expect(drainStructureWarnings()).toHaveLength(0);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 
   // A past event legitimately disappears from an upcoming-events listing —
   // reporting those would bury the real signal under every show that ever ran.
   it("ignores rows whose event is already over", async () => {
-    // The query filters on start_time > now, so an over row never arrives here;
-    // this pins that the caller-side contract is a FUTURE-only query.
-    dbRows = [];
+    // A row that started two days ago and is gone from the listing.
+    db.reset({
+      events: [
+        eventRow("last-week", {
+          title: "Over",
+          start_time: "2026-09-01T12:00:00.000Z",
+          updated_at: "2026-08-01T00:00:00.000Z",
+        }),
+      ],
+    });
 
     await reportAbandonedRows("sportshub", new Set(["something-else"]));
 
-    expect(drainStructureWarnings()).toHaveLength(0);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 
   // Best-effort: this is telemetry. A read failure must never fail a scrape
   // that has already succeeded in fetching and upserting its events.
   it("survives a query error", async () => {
-    dbError = { message: "boom" };
-    await expect(reportAbandonedRows("sportshub", new Set(["a"]))).resolves.toBeUndefined();
+    db.reset({ events: [eventRow("a")] });
+    db.fault = () => ({ error: { message: "boom" } });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(reportAbandonedRows("sportshub", new Set(["b"]))).resolves.toBeUndefined();
+
+    expect(drainStructureWarnings()).toEqual([]);
   });
 
   it("survives a throwing client", async () => {
-    fromThrows = true;
-    await expect(reportAbandonedRows("sportshub", new Set(["a"]))).resolves.toBeUndefined();
+    db.reset({ events: [eventRow("a")] });
+    db.fault = () => ({ reject: new TypeError("supabase.from is not a function") });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(reportAbandonedRows("sportshub", new Set(["b"]))).resolves.toBeUndefined();
+
+    expect(drainStructureWarnings()).toEqual([]);
   });
 
   it("lists at most a handful of rows but always reports the true count", async () => {
-    dbRows = Array.from({ length: 12 }, (_, i) => ({
-      source_id: `gone-${i}`,
-      title: `Show ${i}`,
-      start_time: future,
-      updated_at: "2026-06-24T00:00:00.000Z",
-    }));
+    db.reset({
+      events: Array.from({ length: 12 }, (_, i) =>
+        eventRow(`gone-${i}`, { title: `Show ${i}`, updated_at: "2026-06-24T00:00:00.000Z" }),
+      ),
+    });
+    // Each response holds 5 rows, so the true count needs three reads.
+    db.maxRows = 5;
 
     await reportAbandonedRows("sportshub", new Set(["still-here"]));
 
-    const w = drainStructureWarnings();
-    expect(w[0].detail).toContain("12");
     // The sample is an excerpt, not the whole list — a digest line must stay
-    // readable — but the count above must be the real total.
-    expect(w[0].sample!.length).toBeLessThan(400);
+    // readable — but the count must be the real total.
+    expect(drainStructureWarnings()).toEqual([
+      {
+        source: "sportshub",
+        selector: "abandonedRows",
+        detail: `12${DETAIL_TAIL}`,
+        sample:
+          "gone-0 (Show 0, 71d stale); gone-1 (Show 1, 71d stale); " +
+          "gone-2 (Show 2, 71d stale); gone-3 (Show 3, 71d stale)",
+        count: 1,
+      },
+    ]);
   });
 });
