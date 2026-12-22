@@ -567,9 +567,10 @@ describe("parseMultiSessionNotes", () => {
     // Sat, 24 Jan 2026 4:15PM - 6:45PM  Wed, 25 Feb 2026 10AM - 12.30PM
     const html = "<p>Sat, 24 Jan 2026 4:15PM - 6:45PM</p><p>Wed, 25 Feb 2026 10AM - 12.30PM</p>";
     const result = parseMultiSessionNotes(html);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBeDefined();
-    expect(result!.end).toBeDefined();
+    // Both sessions are dated; which one is next depends on the clock. Before
+    // #332 "4:15PM" split at its colon and gave a start of 27:00.
+    expect(["16:15", "10:00"]).toContain(result!.start);
+    expect(result!.endDate).toBe("2026-02-25");
   });
 
   it("parses Nanyang Tea two session tour (Group C)", () => {

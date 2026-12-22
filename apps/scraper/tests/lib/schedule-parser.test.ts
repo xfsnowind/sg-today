@@ -342,9 +342,10 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "Sat, 24 Jan 2026 4:15PM - 6:45PM Wed, 25 Feb 2026 10AM - 12.30PM Sat, 25 Apr 2026 4:15PM";
     const r = parseMultiSessionNotes(html);
-    // Today's output, and wrong: "4:15PM" comes back as 27:00 and the dated
-    // sessions are read as a weekly schedule. Pinned so a change shows up.
-    expect(r).toEqual({ start: "27:00", end: "18:45", date: "2026-04-18", endDate: null });
+    // The next dated session, 25 Apr. Before #332 the colon inside "4:15PM"
+    // split the line: "Sat" read as every Saturday, "15PM" as 27:00, so this
+    // was { start: "27:00", end: "18:45", date: "2026-04-18", endDate: null }.
+    expect(r).toEqual({ start: "16:15", end: null, date: "2026-04-25", endDate: "2026-04-25" });
   });
 
   it("parses 'Sat, 04 Apr 2026 4PM Sat, 02 May 2026 4PM...' (no end time per session)", () => {

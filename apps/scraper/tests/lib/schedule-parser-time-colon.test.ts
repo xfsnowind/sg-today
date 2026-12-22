@@ -1,0 +1,174 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+// Offline: no Supabase client, no learned rules, no DeepSeek, fetch stubbed.
+vi.hoisted(() => {
+  vi.stubEnv("EVENTBRITE_API_KEY", "test-api-key");
+  vi.stubEnv("DEEPSEEK_API_KEY", "");
+});
+vi.mock("../../src/lib/supabase.js", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({ eq: () => ({ single: () => Promise.resolve({ data: null }) }) }),
+      }),
+    }),
+  },
+}));
+vi.mock("../../src/lib/rule-engine.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/rule-engine.js")>()),
+  loadRules: vi.fn().mockResolvedValue([]),
+  tryRules: vi.fn().mockReturnValue(null),
+}));
+vi.mock("../../src/lib/upsert.js", () => ({
+  upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
+  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
+}));
+vi.mock("../../src/lib/deepseek-cache.js", () => ({
+  getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
+  putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
+  hashRawText: (s: string, t: string) => `${s}:${t}`,
+  CACHE_TTL_DAYS: 30,
+}));
+vi.mock("../../src/lib/deepseek-stats.js", () => ({
+  recordDateCall: vi.fn(),
+  recordDateCacheHit: vi.fn(),
+  recordPriceCall: vi.fn(),
+  recordCategoryCall: vi.fn(),
+  recordCallDetail: vi.fn(),
+  CATEGORY_BATCH_SOURCE: "category-batch",
+  getStats: vi.fn(),
+  resetStats: vi.fn(),
+}));
+vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+  shouldGenerateOccurrences: () => false,
+}));
+
+const mockFetch = vi.fn();
+vi.stubGlobal("fetch", mockFetch);
+
+import { parseTimeToHHMM } from "../../src/lib/date-utils.js";
+import { parseMultiSessionNotes, parseRecurringSchedule } from "../../src/lib/schedule-parser.js";
+import { extractDateTime, scheduleToISO } from "../../src/lib/date-handler.js";
+import { normalizeOverflowTime } from "../../src/sources/sistic.js";
+import { upsertEvents } from "../../src/lib/upsert.js";
+import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
+
+// #332: parseRecurringSchedule split a line at its FIRST colon to separate
+// "days" from "time". With no "Day:" separator ahead of the time, that colon
+// was the one inside the time ("4:15PM"): the day part ended in "4" and the
+// time part started "15PM". parseTimeToHHMM read "15PM" as 27:00 and "30AM" as
+// 30:00. nparks then wrote 23:00 (clampHHMM), sistic moved the session to
+// 03:00 the next day (normalizeOverflowTime) and eventbrite threw RangeError.
+const sgt = (wallClock: string) => new Date(`${wallClock}+08:00`);
+
+describe("#332: a weekday line whose first colon is inside the time", () => {
+  beforeEach(() => {
+    // Tue 22 Dec 2026, noon SGT: the next Saturday is 26 Dec.
+    vi.useFakeTimers({ now: sgt("2026-12-22T12:00:00"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("parseTimeToHHMM reads an hour past 12 with AM/PM as no time, not 27:00 or 30:00", () => {
+    expect(parseTimeToHHMM("15PM")).toBeNull();
+    expect(parseTimeToHHMM("30AM")).toBeNull();
+    expect(parseTimeToHHMM("12PM")).toBe("12:00");
+    expect(parseTimeToHHMM("12:30AM")).toBe("00:30");
+  });
+
+  // Control: with a "Day:" separator before the time the split lands right.
+  it("'Saturdays: 4:15PM - 6PM' starts at 16:15", () => {
+    const r = parseRecurringSchedule("<p>Saturdays: 4:15PM - 6PM</p>");
+    expect(r).toEqual({ start: "16:15", end: "18:00", date: "2026-12-26", endDate: null });
+  });
+
+  it("'Saturdays, 4:15PM - 6PM' starts at 16:15", () => {
+    const r = parseRecurringSchedule("<p>Saturdays, 4:15PM - 6PM</p>");
+    expect(r).toEqual({ start: "16:15", end: "18:00", date: "2026-12-26", endDate: null });
+  });
+
+  it("'Saturdays, 07:00PM - 10:00PM' starts at 19:00, not 12:00", () => {
+    const r = parseRecurringSchedule("<p>Saturdays, 07:00PM - 10:00PM</p>");
+    expect(r).toEqual({ start: "19:00", end: "22:00", date: "2026-12-26", endDate: null });
+  });
+
+  it("nparks: 'Saturdays, 08:30AM - 10:30AM' is written at 08:30, not 23:00", async () => {
+    const r = await extractDateTime("Saturdays, 08:30AM - 10:30AM", "nparks");
+    expect(r?.start).toBe("08:30");
+    expect(r?.end).toBe("10:30");
+    // nparks writes scheduleToISO's start (nparks.ts:404-418).
+    expect(scheduleToISO(r!)?.[0]).toBe("2026-12-26T08:30:00+08:00");
+  });
+
+  it("sistic: a 4:15PM session is not moved to 03:00 the next day", () => {
+    // enrichWithDetailTimes (sistic.ts:851) hands result.start to normalizeOverflowTime.
+    const r = parseRecurringSchedule("<p>Every Saturday 4:15PM - 6PM</p>");
+    expect(normalizeOverflowTime(r!.date!, r!.start!)).toEqual({
+      date: "2026-12-26",
+      time: "16:15",
+    });
+  });
+});
+
+// SISTIC "Seascape" session notes, as tests/lib/occurrence-text-parser.test.ts:75
+// carries them (audit 2026-04, Group B). One dated line per session, no ":"
+// after the year, so they take the explicit-date reading, as
+// "Fri, 10 Apr 2026 11AM - 12.30PM" does. The colon split read "Sat" as
+// "every Saturday" and "15PM" as the start.
+describe("#332: SISTIC Seascape notes", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("on Sat 10 Jan the next session is Sat 24 Jan 16:15, not today at 27:00", () => {
+    vi.useFakeTimers({ now: sgt("2026-01-10T12:00:00"), toFake: ["Date"] });
+    const notes =
+      "<p>Sat, 24 Jan 2026 4:15PM - 6:45PM</p><p>Wed, 25 Feb 2026 10AM - 12.30PM</p><p>Thu, 26 Feb 2026 7PM - 9.30PM</p><p>Wed, 18 Mar 2026 10AM - 12.30PM</p><p>Thu, 26 Mar 2026 7PM - 9.30PM</p><p>Thu, 02 Apr 2026 7PM - 9.30PM</p><p>Sat, 18 Apr 2026 4:15PM - 6:45PM</p><p>Sun, 26 Apr 2026 2.30PM - 5PM</p><p>Fri, 01 May 2026 2PM - 4.30PM</p>";
+    const r = parseMultiSessionNotes(notes, "Sat, 24 Jan - Fri, 01 May 2026");
+    expect(r).toEqual({ start: "16:15", end: "18:45", date: "2026-01-24", endDate: "2026-05-01" });
+  });
+});
+
+describe("#332: eventbrite description enrichment", () => {
+  const SERIES = {
+    id: "colon-1",
+    name: "Saturday Morning Sketch Club",
+    summary: "Weekly sketching in the park",
+    start_date: "2026-12-05",
+    start_time: "00:00",
+    end_date: "2027-01-30",
+    end_time: "00:00",
+    is_free: false,
+    image: { url: "https://img.evbuc.com/sketch.jpg" },
+    ticket_availability: { is_sold_out: false },
+  };
+  const DESCRIPTION =
+    "Saturdays, 10:30AM - 12:30PM at the Botanic Gardens. All materials provided.";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ now: sgt("2026-12-22T12:00:00"), toFake: ["Date"] });
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (opts?.method === "POST") {
+        return {
+          ok: true,
+          json: async () => ({ events: { results: [SERIES], pagination: { continuation: null } } }),
+        };
+      }
+      if (typeof url === "string" && url.includes("/events/colon-1")) {
+        return { ok: true, json: async () => ({ description: { text: DESCRIPTION } }) };
+      }
+      return { ok: false, status: 404 };
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a 'Saturdays, 10:30AM' description does not abort the whole run", async () => {
+    await expect(scrapeEventbrite()).resolves.toBeDefined();
+    const stored = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.[0];
+    expect(stored?.start_time).toBe("2026-12-26T02:30:00.000Z"); // Sat 26 Dec 10:30 SGT
+  });
+});
