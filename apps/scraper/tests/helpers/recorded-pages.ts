@@ -110,11 +110,11 @@ function sortKeys(v: unknown): unknown {
   );
 }
 
-export function loadRecording(source: string): Recording {
+function loadRecording(source: string): Recording {
   return JSON.parse(readFileSync(join(RECORDINGS_DIR, source, "manifest.json"), "utf-8"));
 }
 
-export function readRecordedBody(source: string, exchange: RecordedExchange): string {
+function readRecordedBody(source: string, exchange: RecordedExchange): string {
   return readFileSync(join(RECORDINGS_DIR, source, exchange.file), "utf-8");
 }
 
@@ -133,7 +133,7 @@ function fetchArgs(input: unknown, init?: RequestInit): { method: string; url: s
   return { method: init?.method ?? "GET", url: String(input) };
 }
 
-export interface ReplayedRun<T> {
+interface ReplayedRun<T> {
   /** What the scrape function returned. */
   result: T;
   /** Every row handed to `upsertEvents`, sorted by `source_id` (stable). */
