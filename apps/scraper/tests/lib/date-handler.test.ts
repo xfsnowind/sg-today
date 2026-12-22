@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
 
@@ -10,6 +10,14 @@ vi.mock("../../src/lib/rule-engine.js", () => ({
 }));
 
 import { extractDateTime, registerHandler, scheduleToISO } from "../../src/lib/date-handler.js";
+
+// The session parsers pick the next session from the current day, so the cases
+// that depend on it hold the clock at noon SGT on Sunday 12 Apr 2026.
+const SUN_12_APR_NOON_SGT = new Date("2026-04-12T04:00:00Z");
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("extractDateTime", () => {
   it("returns result from shared parser when DB rules miss", async () => {
@@ -35,21 +43,31 @@ describe("extractDateTime", () => {
   });
 
   it("returns result for multi-session dates", async () => {
+    vi.useFakeTimers({ now: SUN_12_APR_NOON_SGT, toFake: ["Date"] });
     const result = await extractDateTime(
       "<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>",
       "sistic",
     );
-    expect(result).not.toBeNull();
-    expect(result!.date).toBeDefined();
+    expect(result).toEqual({
+      start: "16:15",
+      end: "18:45",
+      date: "2026-04-25",
+      endDate: "2026-04-25",
+    });
   });
 
   it("returns result for single-time sessions", async () => {
+    vi.useFakeTimers({ now: SUN_12_APR_NOON_SGT, toFake: ["Date"] });
     const result = await extractDateTime(
       "<p>Sun, 12 Apr 2026 10.30AM</p><p>Thu, 30 Apr 2026, 1PM</p>",
       "sistic",
     );
-    expect(result).not.toBeNull();
-    expect(result!.start).toBeDefined();
+    expect(result).toEqual({
+      start: "10:30",
+      end: null,
+      date: "2026-04-12",
+      endDate: "2026-04-30",
+    });
   });
 
   it("returns result for time range format", async () => {
