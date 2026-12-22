@@ -4,19 +4,7 @@ import type { Event } from "@sg-today/types";
 import zh from "../messages/zh.json";
 
 // Serve the real zh catalogue so the badge must come from exhibitionCard.free.
-vi.mock("next-intl", async () => {
-  const messages = (await import("../messages/zh.json")).default as Record<
-    string,
-    Record<string, unknown>
-  >;
-  return {
-    useLocale: () => "zh",
-    useTranslations: (ns: string) => (key: string) => {
-      const value = messages[ns]?.[key];
-      return typeof value === "string" ? value : key;
-    },
-  };
-});
+vi.mock("next-intl", () => import("./helpers/intl").then((m) => m.nextIntl("zh")));
 
 import { ExhibitionCard } from "@/components/exhibition-card";
 import { makeEvent } from "./helpers/event";
