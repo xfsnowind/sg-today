@@ -730,14 +730,16 @@ export async function processBatch(
     let ruleSaved = false;
     let ruleSaveError: string | undefined;
     if (rules.length > 0) {
-      const { error: kwError } = await supabase
+      const { error: kwError, status: kwStatus } = await supabase
         .from("category_keywords")
         .upsert(rules, { onConflict: "keyword,category,source,match_scope" });
       if (kwError) {
+        // An empty body (a 5xx from the gateway) leaves `message` as "", which
+        // reads as "no error" below and drops the lost rule from the digest.
+        ruleSaveError = kwError.message || `HTTP ${kwStatus}`;
         console.error(
-          `[category-fix] failed to persist keyword rules for ${original.id}: ${kwError.message}`,
+          `[category-fix] failed to persist keyword rules for ${original.id}: ${ruleSaveError}`,
         );
-        ruleSaveError = kwError.message;
       } else {
         ruleSaved = true;
         keywordsLearned += rules.length;
