@@ -529,7 +529,8 @@ always wins over an optimistic `is_free=true` flag — see
    `EXTRA_PATTERNS` (per-category complex regex) →
    `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run` match title
    only) →
-   `FALSE_POSITIVE_PHRASES` (e.g., "storytime", "cardio dance") →
+   `FALSE_POSITIVE_PHRASES` (e.g., "storytime", "cardio dance";
+   family still reads "storytime" from the unstripped text, #348) →
    source-aware defaults (gbtb/natgallery → arts;
    sistic/sportshub tour/live → music) →
    description price detection (`$XX` / `SGD XX` prevents false
