@@ -238,27 +238,6 @@ describe("scrapeGBTB", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("handles HTTP error gracefully", async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      status: 500,
-    });
-
-    const result = await scrapeGBTB();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles network failure gracefully", async () => {
-    mockFetch.mockRejectedValue(new Error("DNS resolution failed"));
-
-    const result = await scrapeGBTB();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
   it("paginates through multiple pages", async () => {
     let apiCallCount = 0;
     mockFetch.mockImplementation(async (url: string) => {

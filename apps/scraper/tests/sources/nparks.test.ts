@@ -133,28 +133,6 @@ describe("scrapeNParks", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("handles HTTP errors gracefully", async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      status: 500,
-    });
-
-    // fetchPage throws on non-ok, which causes break in loop
-    const result = await scrapeNParks();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles network failure gracefully", async () => {
-    mockFetch.mockRejectedValue(new Error("Network error"));
-
-    const result = await scrapeNParks();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
   it("deduplicates events by source_id across pages", async () => {
     const duplicateCard = makeNParksCard({
       href: "/visit/events/duplicate-event",

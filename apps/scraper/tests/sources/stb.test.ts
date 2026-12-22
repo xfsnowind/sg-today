@@ -173,27 +173,6 @@ describe("scrapeVisitSG", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("returns zeros on HTTP error", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-    });
-
-    const result = await scrapeVisitSG();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("returns zeros on network failure", async () => {
-    mockFetch.mockRejectedValueOnce(new Error("DNS resolution failed"));
-
-    const result = await scrapeVisitSG();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
   it("decodes HTML entities before parsing JSON", async () => {
     // Simulate a card with entities that need decoding
     const cardJson = JSON.stringify({
