@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import type { Event } from "@sg-today/types";
 import { getEvents } from "@sg-today/supabase-client";
@@ -10,7 +9,7 @@ import { trackEvent } from "@sg-today/analytics";
 import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
 import { cfImageLoader } from "@/lib/image-loader";
-import { replaceSearchParams } from "@/lib/url-state";
+import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
 import { DateRangePicker, parseRangeParams, type DateRange } from "@/components/date-range-picker";
 import {
   applyConcertScope,
@@ -67,7 +66,6 @@ export function ConcertsClient({
   browseAllSlot?: React.ReactNode;
 }) {
   const t = useTranslations("concerts");
-  const searchParams = useSearchParams();
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
 
@@ -84,15 +82,15 @@ export function ConcertsClient({
     return () => clearInterval(i);
   }, []);
 
-  const [active, setActiveState] = useState<ConcertFilterKey | null>(() =>
-    parseConcertFilter(searchParams.get("filter")),
+  const [active, setActiveState] = useUrlState<ConcertFilterKey | null>((params) =>
+    parseConcertFilter(params.get("filter")),
   );
   // A malformed bound ("abc", "2026-13-01") throws in the picker's Intl
   // formatters, so validate the way the home page and /exhibitions do (#99).
-  const [range, setRangeState] = useState<DateRange>(() =>
-    parseRangeParams(searchParams.get("from"), searchParams.get("to")),
+  const [range, setRangeState] = useUrlState<DateRange>((params) =>
+    parseRangeParams(params.get("from"), params.get("to")),
   );
-  const search = (searchParams.get("search") ?? "").trim().toLowerCase();
+  const search = (useRenderSearchParams().get("search") ?? "").trim().toLowerCase();
 
   // The server fetch is capped (its payload ships in the HTML), so pull the
   // complete set once mounted. `fetchAll` is count-driven inside getEvents —
