@@ -1424,6 +1424,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   这种行、日期真实存在、没有第二个日期、也没有票务字样（`Ticket sales
   open`、`booking closes`）时才这样读；只要有别的行，就仍按 RECURRING /
   GROUPED / EXPLICIT 读。`<li>` 和 `<div>` 也算换行，结束时间取最后一场的。
+  RECURRING 在一行里第一个不属于时间的冒号处把星期和时间分开，所以
+  `Sat, 24 Jan 2026 4:15PM - 6:45PM` 仍按带日期的场次读；以前在 `4:15PM`
+  里面切开，开始时间读成 `15PM`，即 27:00（#332）。带 AM/PM 而小时大于 12
+  的不算时间。
   顺序：
   1. `parseMultiSessionNotes`（共享解析器）
   2. **`parseEventDateExplicit`** 对 `event_date` —— 处理 preview-day

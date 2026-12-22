@@ -87,7 +87,9 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
     .filter((s) => s.length > 3);
 
   for (const line of lines) {
-    const colonIdx = line.indexOf(":");
+    // The colon in "Fridays & Saturdays : 9PM", never the one inside a time:
+    // "Saturdays, 4:15PM" has no separator and goes to dtP below (#332).
+    const colonIdx = line.search(/(?<!\b\d{1,2}):|:(?!\d{2})/);
     if (colonIdx !== -1) {
       const dayPart = line.slice(0, colonIdx);
       const timePart = line.slice(colonIdx + 1).trim();
