@@ -1736,6 +1736,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   card (a redesign, an empty shell, or every card unreadable) fails
   the run with `0 of N cards read from a B-byte listing` instead of
   returning a quiet `found: 0`. The abandoned-row check does not run.
+- **A card with no readable start date is not written (#264).** A
+  missing `eventStartDate`, or one that is not `MM-DD-YYYY`, used to
+  be stored as the scrape time, so the card showed as starting today
+  on every run. Now it is left out and named under Watch
+  (`N of M cards have no readable eventStartDate`, with title and raw
+  value; it does not escalate). Its id still counts as seen and is
+  passed as `unwritten`, so a stored future row for it gets its own
+  Watch line with its stored date. If no card on the page has a
+  readable start (a date format change at STB), the run fails with
+  `0 of M cards have a readable eventStartDate`. The live page served
+  `MM-DD-YYYY` on 2026-12-22 (recorded pages); the ISO dates in the
+  hand-written `listing-embedded-cards-2026-06-21.html` fixture were
+  never seen on it.
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` mirrors the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
