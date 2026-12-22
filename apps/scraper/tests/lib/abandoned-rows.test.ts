@@ -40,7 +40,14 @@ import { reportAbandonedRows } from "../../src/lib/abandoned-rows.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
+  type StructureWarning,
 } from "../../src/lib/structure-warnings.js";
+import {
+  structureWarningSignal,
+  trackHealthHistory,
+  type HealthSignal,
+  type HealthSnapshot,
+} from "../../src/lib/health-history.js";
 
 // Only rows that start after now count, so the clock is held at 12:00 SGT on
 // 3 Sep 2026, the day this check was built.
@@ -144,6 +151,7 @@ describe("reportAbandonedRows", () => {
 
   // Best-effort: this is telemetry. A read failure must never fail a scrape
   // that has already succeeded in fetching and upserting its events.
+  // The check that did not run still says so (#342), as a skipped check.
   it("survives a query error", async () => {
     db.reset({ events: [eventRow("a")] });
     db.fault = () => ({ error: { message: "boom" } });
@@ -151,7 +159,15 @@ describe("reportAbandonedRows", () => {
 
     await expect(reportAbandonedRows("sportshub", new Set(["b"]))).resolves.toBeUndefined();
 
-    expect(drainStructureWarnings()).toEqual([]);
+    expect(drainStructureWarnings()).toEqual([
+      {
+        source: "sportshub",
+        selector: "abandonedRows check",
+        detail: "abandoned-row check skipped (events read failed: boom, HTTP 500)",
+        skippedCheck: "abandonedRows",
+        count: 1,
+      },
+    ]);
   });
 
   it("survives a throwing client", async () => {
@@ -161,7 +177,15 @@ describe("reportAbandonedRows", () => {
 
     await expect(reportAbandonedRows("sportshub", new Set(["b"]))).resolves.toBeUndefined();
 
-    expect(drainStructureWarnings()).toEqual([]);
+    expect(drainStructureWarnings()).toEqual([
+      {
+        source: "sportshub",
+        selector: "abandonedRows check",
+        detail: "abandoned-row check skipped (supabase.from is not a function)",
+        skippedCheck: "abandonedRows",
+        count: 1,
+      },
+    ]);
   });
 
   it("lists at most a handful of rows but always reports the true count", async () => {
@@ -188,5 +212,126 @@ describe("reportAbandonedRows", () => {
         count: 1,
       },
     ]);
+  });
+});
+
+/**
+ * #342: a failed read of `events` threw supabase-js's `error`, a plain object,
+ * so the log said "[object Object]", the digest said nothing, and the last
+ * run's abandoned-row warning was listed as cleared.
+ */
+describe("a failed read of events", () => {
+  const TIMEOUT = {
+    code: "57014",
+    message: "canceling statement due to statement timeout",
+    details: null,
+    hint: null,
+  };
+  const SKIPPED = {
+    source: "sportshub",
+    selector: "abandonedRows check",
+    detail:
+      "abandoned-row check skipped (events read failed: canceling statement due to " +
+      "statement timeout, code 57014, HTTP 500)",
+    skippedCheck: "abandonedRows",
+  };
+  /** What a good run reports for the source's abandoned rows. */
+  const ABANDONED: StructureWarning = {
+    source: "sportshub",
+    selector: "abandonedRows",
+    detail: `9${DETAIL_TAIL}`,
+    sample: "old-bts (BTS, 71d stale)",
+    count: 1,
+  };
+
+  beforeEach(() => {
+    db.reset({ events: [eventRow("a")] });
+    db.fault = () => ({ error: TIMEOUT });
+  });
+
+  /** One run's health history, against `snapshots`; also returns what it stored. */
+  async function track(warnings: StructureWarning[], now: string, snapshots: HealthSnapshot[]) {
+    let saved: HealthSignal[] = [];
+    const result = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: warnings, failedSources: [], now },
+      {
+        load: async () => ({ snapshots }),
+        save: async (signals) => {
+          saved = signals;
+          return null;
+        },
+      },
+    );
+    return { ...result, saved };
+  }
+
+  it("logs the database's message, code and status, not [object Object]", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+
+    const logged = warn.mock.calls.map((c) => c.join(" ")).join("\n");
+    expect(logged).not.toContain("[object Object]");
+    expect(logged).toContain("check failed for sportshub");
+    expect(logged).toContain("canceling statement due to statement timeout");
+    expect(logged).toContain("code 57014");
+    expect(logged).toContain("HTTP 500");
+  });
+
+  // postgrest-js uses a non-JSON error body as the message, so a 503 with an
+  // empty body has message "", and the status is all there is to name.
+  it("names the status when the error has no message", async () => {
+    db.fault = () => ({ error: { message: "" }, status: 503 });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+
+    expect(warn.mock.calls.map((c) => c.join(" ")).join("\n")).toContain("HTTP 503");
+  });
+
+  it("tells the digest the check did not run, once per run", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+
+    expect(drainStructureWarnings()).toEqual([{ ...SKIPPED, count: 2 }]);
+  });
+
+  it("does not list the last run's abandoned-row warning as cleared", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const lastRun = {
+      createdAt: "2026-09-02T04:00:00.000Z",
+      signals: [structureWarningSignal(ABANDONED)],
+    };
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    const { warningHistory, saved } = await track(drainStructureWarnings(), NOW.toISOString(), [
+      lastRun,
+    ]);
+
+    expect(warningHistory.cleared).toEqual([]);
+    // Stored again under this run, so its streak does not end here.
+    expect(saved.map((s) => s.key)).toContain(structureWarningSignal(ABANDONED).key);
+  });
+
+  it("keeps the warning's day count going into the next good run", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dayOne = {
+      createdAt: "2026-09-02T04:00:00.000Z",
+      signals: [structureWarningSignal(ABANDONED)],
+    };
+
+    // Day two: the read fails.
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    const failed = await track(drainStructureWarnings(), NOW.toISOString(), [dayOne]);
+    const dayTwo = { createdAt: NOW.toISOString(), signals: failed.saved };
+
+    // Day three: the read works and finds the same rows.
+    const next = await track([ABANDONED], "2026-09-04T04:00:00.000Z", [dayOne, dayTwo]);
+
+    expect(next.structureWarnings[0].history).toMatchObject({ days: 3, isNew: false });
+    // What cleared is the skip itself: the check ran again.
+    expect(next.warningHistory.cleared).toEqual([`sportshub: ${SKIPPED.detail}`]);
   });
 });
