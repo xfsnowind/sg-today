@@ -1588,6 +1588,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   and no flag — there is no structural-validation backstop.
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
+- **A failed detail request is recorded, not read as "none" (#289).**
+  The image (`/v3/media/{id}/`), ticket-class price
+  (`/v3/events/{id}/?expand=ticket_classes`) and description
+  (`/v3/events/{id}/`) requests used to answer a non-2xx status or a
+  network error with null, so a 429 read as "no image / no price / no
+  description" and the digest never saw it. Each failure is now an
+  `eventbrite` fetch failure, and a run's detail requests are judged as
+  one `recordSweepFailures` sweep: a few failures are `scattered` and
+  listed under Watch; any 403, or failures on more than 10% of the
+  requests, escalates the subject. A 404 goes to the dead-links section.
+  The recorded url carries no `?token=` (the API key), and the key is
+  scrubbed from error text. A failed price request leaves the price keys
+  off the row, so `upsertEvents` keeps the stored price instead of
+  writing null over it. Rows past the price cap still send null.
 
 #### sistic
 

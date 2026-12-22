@@ -12,6 +12,7 @@ import {
 import { sgtDate } from "../lib/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -35,10 +36,33 @@ const EVENTBRITE_APPLY_CONFIDENCE = 80;
 const MAX_PRICE_FETCHES = 250;
 const PRICE_FETCH_BATCH = 5;
 
+/**
+ * A detail request Eventbrite did not answer: a non-2xx status, a network error
+ * or timeout, or a body that would not read. `failure` is what the run records
+ * (#289). Its url has no `?token=`, which carries the API key, because recorded
+ * failures reach the digest email and `scrape_health_snapshots`.
+ */
+class EventbriteFetchError extends Error {
+  constructor(readonly failure: Omit<FetchFailure, "count">) {
+    super(`${failure.url}: ${failure.status != null ? `HTTP ${failure.status}` : failure.error}`);
+  }
+}
+
+/** `err` as the EventbriteFetchError of the request to `url`, with the key scrubbed from its text. */
+function asFetchError(url: string, err: unknown): EventbriteFetchError {
+  if (err instanceof EventbriteFetchError) return err;
+  const text = err instanceof Error ? err.message : String(err);
+  // undici's message for a url it cannot parse quotes the url, token included.
+  const error = API_KEY ? text.replaceAll(API_KEY, "<token>") : text;
+  return new EventbriteFetchError({ source: "eventbrite", url, error });
+}
+
+/** Rejects with an EventbriteFetchError when the request fails. */
 export async function fetchImageUrl(imageId: string | number): Promise<string | null> {
+  const url = `${MEDIA_URL}/${imageId}/`;
   try {
-    const res = await politeFetch(`${MEDIA_URL}/${imageId}/?token=${API_KEY}`);
-    if (!res.ok) return null;
+    const res = await politeFetch(`${url}?token=${API_KEY}`);
+    if (!res.ok) throw new EventbriteFetchError({ source: "eventbrite", url, status: res.status });
     const data = await res.json();
     // Prefer the pre-signed `large` (w=1024) variant. The bare `url` field is
     // the full-resolution original (e.g. 8028×4014, ~6 MB) which blows the
@@ -51,26 +75,27 @@ export async function fetchImageUrl(imageId: string | number): Promise<string | 
       data.url ??
       null
     );
-  } catch {
-    return null;
+  } catch (err) {
+    throw asFetchError(url, err);
   }
 }
 
 /**
- * Fetch the full plain-text description for an Eventbrite event.
- * Returns null on failure.
+ * Fetch the full plain-text description for an Eventbrite event: null when it
+ * has none, a rejection with an EventbriteFetchError when the request fails.
  */
 export async function fetchEventbriteDescription(id: string): Promise<string | null> {
   if (!API_KEY) return null;
+  const url = `${EVENT_URL}/${id}/`;
   try {
-    const res = await politeFetch(`${EVENT_URL}/${id}/?token=${API_KEY}`, {
+    const res = await politeFetch(`${url}?token=${API_KEY}`, {
       headers: { Accept: "application/json" },
     });
-    if (!res.ok) return null;
+    if (!res.ok) throw new EventbriteFetchError({ source: "eventbrite", url, status: res.status });
     const data = await res.json();
     return data.description?.text ?? null;
-  } catch {
-    return null;
+  } catch (err) {
+    throw asFetchError(url, err);
   }
 }
 
@@ -89,21 +114,24 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
  * service fee ($24.99–$58.46) is bundled into those numbers. Reading
  * `ticket_classes[].cost.value` instead gives the user-visible price.
  *
- * Returns null on fetch failure or when no usable ticket cost is
- * available; `{0, 0, SGD, true}` when the API explicitly marks the
- * event free.
+ * Returns null when no usable ticket cost is available; `{0, 0, SGD,
+ * true}` when the API explicitly marks the event free. Rejects with an
+ * EventbriteFetchError when the request fails.
  */
 export async function fetchEventbritePrice(
   id: string,
 ): Promise<{ min: number; max: number; currency: string; isFree: boolean } | null> {
   if (!API_KEY) return null;
+  // The expand stays in the recorded url: it tells this request from the
+  // description request for the same event.
+  const url = `${EVENT_URL}/${id}/?expand=ticket_classes`;
   try {
     // Single event call surfaces both `is_free` (top-level) and the full
     // `ticket_classes` array via expand.
-    const res = await politeFetch(`${EVENT_URL}/${id}/?token=${API_KEY}&expand=ticket_classes`, {
+    const res = await politeFetch(`${url}&token=${API_KEY}`, {
       headers: { Accept: "application/json" },
     });
-    if (!res.ok) return null;
+    if (!res.ok) throw new EventbriteFetchError({ source: "eventbrite", url, status: res.status });
     const data = await res.json();
     const apiIsFree = data.is_free === true;
     const classes = (data.ticket_classes ?? []) as Array<{
@@ -129,8 +157,8 @@ export async function fetchEventbritePrice(
     const currency = paid[0].cost?.currency ?? "SGD";
 
     return { min, max, currency, isFree: false };
-  } catch {
-    return null;
+  } catch (err) {
+    throw asFetchError(url, err);
   }
 }
 
@@ -425,15 +453,26 @@ export async function scrapeEventbrite(): Promise<{
     });
   }
 
+  // The image, price and description requests of this run, recorded as ONE
+  // sweep before the upsert (#289): they share a host and a key, so a block
+  // fails all of them, while a few timeouts among hundreds are network weather.
+  // The detail fetchers reject only with an EventbriteFetchError.
+  const detailFailures: Array<Omit<FetchFailure, "count">> = [];
+  let detailRequests = 0;
+  const failureOf = (reason: unknown) => (reason as EventbriteFetchError).failure;
+
   // Batch fetch images for events missing image_url but having image_id
   const needsImage = rawEvents.filter(({ eb, insert }) => !insert.image_url && eb.image_id);
   if (needsImage.length > 0) {
     console.log(`[eventbrite] Fetching ${needsImage.length} images...`);
+    detailRequests += needsImage.length;
     for (let i = 0; i < needsImage.length; i += 10) {
       const batch = needsImage.slice(i, i + 10);
       const results = await Promise.allSettled(batch.map(({ eb }) => fetchImageUrl(eb.image_id)));
       results.forEach((result, idx) => {
-        if (result.status === "fulfilled" && result.value) {
+        if (result.status === "rejected") {
+          detailFailures.push(failureOf(result.reason));
+        } else if (result.value) {
           batch[idx].insert.image_url = result.value;
         }
       });
@@ -454,13 +493,21 @@ export async function scrapeEventbrite(): Promise<{
   const needsPrice = allNeedsPrice.slice(0, MAX_PRICE_FETCHES);
   if (needsPrice.length > 0) {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
+    detailRequests += needsPrice.length;
     for (let i = 0; i < needsPrice.length; i += PRICE_FETCH_BATCH) {
       const batch = needsPrice.slice(i, i + PRICE_FETCH_BATCH);
       const results = await Promise.allSettled(
         batch.map(({ eb }) => fetchEventbritePrice(String(eb.id))),
       );
       results.forEach((result, idx) => {
-        if (result.status === "fulfilled" && result.value) {
+        if (result.status === "rejected") {
+          detailFailures.push(failureOf(result.reason));
+          // No price was observed, so the row carries no price keys and
+          // upsertEvents leaves the stored price alone (it writes only the
+          // columns a row carries, #186). A null would clear it.
+          delete batch[idx].insert.price_min;
+          delete batch[idx].insert.price_max;
+        } else if (result.value) {
           const v = result.value;
           if (v.isFree) {
             // Per-event API canonical answer overrides search-API miss.
@@ -531,9 +578,14 @@ export async function scrapeEventbrite(): Promise<{
     // distrust both.
     const { recordDateAutoResolved } = await import("../lib/autofix-buffer.js");
 
-    for (const { idx, id, reason } of candidates.slice(0, MAX_DESC_FETCHES)) {
+    const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
+    detailRequests += toDescribe.length;
+    for (const { idx, id, reason } of toDescribe) {
       const event = allEvents[idx];
-      const fullDesc = await fetchEventbriteDescription(id);
+      const fullDesc = await fetchEventbriteDescription(id).catch((err: unknown) => {
+        detailFailures.push(failureOf(err));
+        return null;
+      });
       if (!fullDesc || fullDesc.trim().length < 20) {
         // PR 6c — description unfetchable now. The 5 AM cron that previously
         // retried via the "occurrence_picked" flag is gone; applyOccurrenceAutoFix
@@ -742,6 +794,7 @@ export async function scrapeEventbrite(): Promise<{
       }
     }
   }
+  recordSweepFailures(detailFailures, detailRequests);
 
   // Generate occurrences for recurring events
   for (const event of allEvents) {

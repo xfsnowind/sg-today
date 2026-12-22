@@ -1409,6 +1409,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   这条没有结构性验证兜底。
 - **per-event 价格抓取上限。** 250/run（`MAX_PRICE_FETCHES`）；
   截断时打日志。
+- **详情请求失败会被记录，不再读成"没有"（#289）。** 图片
+  （`/v3/media/{id}/`）、票种价格（`/v3/events/{id}/?expand=ticket_classes`）
+  和描述（`/v3/events/{id}/`）三个请求，以前遇到非 2xx 或网络错误直接
+  返回 null，429 读起来就是"没有图片 / 没有价格 / 没有描述"，digest
+  看不到。现在每次失败记成一条 `eventbrite` 的 fetch failure，一次 run
+  的详情请求合起来按一个 `recordSweepFailures` sweep 判断：少量失败记
+  `scattered`，放在 Watch 里；任何 403，或者失败超过请求数的 10%，
+  标题升级。404 进 dead-links 一节。记录的 url 不带 `?token=`（API
+  key），错误文本里的 key 也会被替换掉。价格请求失败时，这一行不带
+  价格字段，`upsertEvents` 因此保留已存的价格，不再用 null 覆盖。超过
+  价格上限的行仍然写 null。
 
 #### sistic
 
