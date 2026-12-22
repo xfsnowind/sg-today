@@ -706,7 +706,8 @@ describe("scrapeGBTB — listing fetch failures must reach the digest", () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
 
     const result = await scrapeGBTB();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f, ...rest] = drainFetchFailures();
     expect(rest).toHaveLength(0);
@@ -718,7 +719,8 @@ describe("scrapeGBTB — listing fetch failures must reach the digest", () => {
     mockFetch.mockRejectedValue(new Error("socket hang up"));
 
     const result = await scrapeGBTB();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f] = drainFetchFailures();
     expect(f).toMatchObject({ source: "gbtb", error: expect.stringContaining("socket hang up") });
