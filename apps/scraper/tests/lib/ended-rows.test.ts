@@ -74,6 +74,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 const NOW = new Date("2026-12-06T03:00:00.000Z");
 const DAY = 86_400_000;
@@ -275,6 +276,29 @@ describe("loadUnendedRowIds", () => {
     expect(warning).toMatchObject({ source: "sistic" });
     expect(warning.detail).toContain("2 ended entries");
     expect(warning.sample).toContain("connection reset");
+  });
+
+  // #248 review: filed as a parser break, the digest told the operator to
+  // re-read the page and update the selectors for a failed Supabase read.
+  it("a DB error renders in the digest as a database failure that points at Supabase", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    dbError = { message: "connection reset" };
+    await loadUnendedRowIds("sistic", ["a", "b"]);
+
+    const { text } = await renderHealthDigest({
+      structureWarnings: drainStructureWarnings(),
+    });
+
+    expect(text).toContain("Health:   ⛔ database step failed: sistic");
+    expect(text).toContain(
+      "  - sistic: a database step failed (stored-row read failed — 2 ended entries not " +
+        'checked, so a stale future end_time may stay live). Saw "connection reset".',
+    );
+    expect(text).toContain("Check Supabase");
+    expect(text).toContain("Database step failed");
+    expect(text).not.toContain("Parser structure changed");
+    expect(text).not.toContain("parser could not read it");
+    expect(text).not.toMatch(/selector/i);
   });
 
   it("a thrown client error returns an empty set and puts the failure in the digest", async () => {

@@ -64,6 +64,7 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
 import { scrapeSentosa, stripHtml, findEventListingComponent } from "../../src/sources/sentosa.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 import type { JssComponent } from "../../src/sources/sentosa.js";
 
 function makeSentosaEvent(overrides: Record<string, unknown> = {}) {
@@ -1512,9 +1513,32 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
     expect(warnings[0]).toMatchObject({ source: "sentosa", selector: "stale-row sweep" });
     expect(warnings[0].detail).toMatch(/sweep/);
     expect(warnings[0].sample).toBe(TIMEOUT);
-    // A break, not a truncation or a skipped check: it escalates the subject.
+    // Not a truncation or a skipped check: it escalates the subject.
     expect(warnings[0].truncation).toBeUndefined();
     expect(warnings[0].skippedCheck).toBeUndefined();
+  });
+
+  // #248 review: filed as a parser break, the digest told the operator to
+  // re-read the page and update the selectors for a Supabase timeout.
+  it("renders in the digest as a database failure that points at Supabase, not the parser", async () => {
+    serveHealthyListing();
+    sweepResult.value = { error: { message: TIMEOUT } };
+    await scrapeSentosa();
+
+    const { text } = await renderHealthDigest({
+      structureWarnings: drainStructureWarnings(),
+    });
+
+    expect(text).toContain("Health:   ⛔ database step failed: sentosa");
+    expect(text).toContain(
+      "  - sentosa: a database step failed (stale-row sweep UPDATE failed — ended rows this " +
+        `listing no longer names stay active). Saw "${TIMEOUT}".`,
+    );
+    expect(text).toContain("Check Supabase");
+    expect(text).toContain("Database step failed");
+    expect(text).not.toContain("Parser structure changed");
+    expect(text).not.toContain("parser could not read it");
+    expect(text).not.toMatch(/selector/i);
   });
 
   it("records nothing when the sweep UPDATE succeeds", async () => {
