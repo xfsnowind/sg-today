@@ -8,6 +8,7 @@ import {
   generateOccurrences,
   extractTimeFromISO,
   lastSessionDate,
+  sessionEndIso,
 } from "../lib/occurrence-generator.js";
 import { sgtDate } from "../lib/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -674,8 +675,11 @@ export async function scrapeEventbrite(): Promise<{
           const newStart = `${baseDate}T${parsedSchedule.start}:00+08:00`;
           event.start_time = new Date(newStart).toISOString();
           if (parsedSchedule.end) {
-            const endDate = parsedSchedule.endDate ?? baseDate;
-            event.end_time = new Date(`${endDate}T${parsedSchedule.end}:00+08:00`).toISOString();
+            event.end_time = sessionEndIso(
+              parsedSchedule.endDate ?? baseDate,
+              parsedSchedule.start,
+              parsedSchedule.end,
+            );
           }
           // Append description excerpt to raw_date_text for audit trail
           const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
