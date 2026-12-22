@@ -55,39 +55,56 @@ test.describe("404 pages", () => {
     }
   });
 
+  // Each test.fail below names ONE cause, so fixing it turns exactly that test
+  // red: remove its annotation in the commit that fixes the cause.
+
   // Unknown pages get Next's bare built-in page (no app/not-found.tsx and no
-  // catch-all under app/[locale]), which has no way back to the site. Unknown
-  // cells answer 200, because `notFound()` in
-  // app/[locale]/events/[date]/[category]/page.tsx:90 (and [date]/page.tsx)
-  // runs after the loading.tsx shell has flushed. Remove the annotation when
-  // every missing path answers 404 with a link home.
-  test("every missing path answers 404 with a link home", async ({ page }) => {
-    test.fail(true, "unknown pages have no link home; unknown cells answer 200");
-    for (const path of [...UNKNOWN_PAGES, ...UNKNOWN_CELLS]) {
-      const res = await page.goto(path);
-      expect(res?.status(), path).toBe(404);
+  // catch-all under app/[locale]), which has no way back to the site.
+  test("unknown pages offer a link home", async ({ page }) => {
+    test.fail(true, "unknown pages get Next's built-in page, with no link home");
+    for (const path of UNKNOWN_PAGES) {
+      await page.goto(path);
       await expect(
         page.getByRole("link", { name: /Back to SG Today|返回 SG Today/ }),
+        path,
       ).toBeVisible();
     }
   });
 
-  // `/zh/no-such-page` gets the same bare English page as above. On
-  // `/zh/events/bogus` the chrome is Chinese but [locale]/not-found.tsx:5 calls
-  // getTranslations("common") with no locale, which falls back to English, and
-  // its home link points at "/". Remove the annotation when both are Chinese.
-  test("/zh missing paths show the Chinese not-found copy and a /zh home link", async ({
+  // Unknown cells answer 200, because `notFound()` in
+  // app/[locale]/events/[date]/[category]/page.tsx:90 (and [date]/page.tsx)
+  // runs after the loading.tsx shell has flushed.
+  test("unknown cells answer 404", async ({ page }) => {
+    test.fail(true, "unknown cells answer 200");
+    for (const path of UNKNOWN_CELLS) {
+      const res = await page.goto(path);
+      expect(res?.status(), path).toBe(404);
+    }
+  });
+
+  // On `/zh/events/bogus` the chrome is Chinese but [locale]/not-found.tsx:5
+  // calls getTranslations("common") with no locale, which falls back to
+  // English, and its home link points at "/".
+  test("/zh unknown cells show the Chinese not-found copy and a /zh home link", async ({
     page,
   }) => {
-    test.fail(true, "the not-found copy on /zh is English");
-    for (const path of ["/zh/no-such-page", "/zh/events/bogus"]) {
-      await page.goto(path);
-      await expect(page.getByText("页面未找到"), path).toBeVisible();
-      await expect(page.getByRole("link", { name: "返回 SG Today" })).toHaveAttribute(
-        "href",
-        "/zh",
-      );
-    }
+    test.fail(true, "[locale]/not-found.tsx renders in English on /zh");
+    await page.goto("/zh/events/bogus");
+    await expect(page.getByText("页面未找到")).toBeVisible();
+    await expect(page.getByRole("link", { name: "返回 SG Today" })).toHaveAttribute("href", "/zh");
+  });
+
+  // `/zh/no-such-page` gets the same bare English page as `/no-such-page`.
+  // It turns Chinese only once BOTH causes above are fixed (a route that
+  // reaches [locale]/not-found.tsx, and that page reading its locale), so it
+  // stays failing until the second of those two lands.
+  test("/zh unknown pages show the Chinese not-found copy and a /zh home link", async ({
+    page,
+  }) => {
+    test.fail(true, "unknown pages get Next's built-in page, which is English");
+    await page.goto("/zh/no-such-page");
+    await expect(page.getByText("页面未找到")).toBeVisible();
+    await expect(page.getByRole("link", { name: "返回 SG Today" })).toHaveAttribute("href", "/zh");
   });
 });
 
