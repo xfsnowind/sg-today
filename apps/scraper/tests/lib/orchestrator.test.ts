@@ -68,6 +68,7 @@ const {
         ruleReadFailures?: object[];
         cleanupFailures?: object[];
         skippedCleanupSteps?: string[];
+        zeroStreaksReadError?: string;
         failedSources: string[];
       }) => {
         callOrder.push("trackHealthHistory");
@@ -83,6 +84,10 @@ const {
             ...f,
             history: { days: 6 },
           })),
+          zeroStreaksReadFailure:
+            input.zeroStreaksReadError === undefined
+              ? undefined
+              : { error: input.zeroStreaksReadError, history: { days: 7 } },
           warningHistory: { firstRun: false, cleared: ["x: HTTP 404"] },
         };
       },
@@ -800,7 +805,7 @@ describe("a scraper_runs read that failed reaches the digest", () => {
     health: {
       zeroFoundSources: string[];
       zeroStreaks?: Record<string, number>;
-      zeroStreaksReadError?: string;
+      zeroStreaksReadFailure?: { error: string; history?: { days: number } };
     };
   };
 
@@ -836,6 +841,10 @@ describe("a scraper_runs read that failed reaches the digest", () => {
     const [digest] = sendDigestMock.mock.calls[0] as [Digest];
     expect(digest.health.zeroFoundSources).toEqual(["sportshub"]);
     expect(digest.health.zeroStreaks).toEqual({});
-    expect(digest.health.zeroStreaksReadError).toBe("canceling statement due to statement timeout");
+    // Through health-history, so the line says how many days the read has failed.
+    expect(digest.health.zeroStreaksReadFailure).toEqual({
+      error: "canceling statement due to statement timeout",
+      history: { days: 7 },
+    });
   });
 });

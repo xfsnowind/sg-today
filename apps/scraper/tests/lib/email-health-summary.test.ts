@@ -377,8 +377,9 @@ describe("digest health summary", () => {
         ],
       },
       { ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 1 }] },
-      { zeroStreaksReadError: "fetch failed" },
-      { zeroFoundSources: ["mandai"], zeroStreaksReadError: "fetch failed" },
+      { zeroStreaksReadFailure: { error: "fetch failed" } },
+      { zeroStreaksReadFailure: { error: "" } },
+      { zeroFoundSources: ["mandai"], zeroStreaksReadFailure: { error: "fetch failed" } },
       {
         expectedEmptySources: ["activesg"],
         eventbriteCleanup: { deleted: 4, checked: 120, cancelled: 2, failures: [] },
@@ -431,7 +432,7 @@ describe("digest health summary", () => {
     const { subject, text } = await send({
       zeroFoundSources: ["sportshub"],
       zeroStreaks: {},
-      zeroStreaksReadError: "canceling statement due to statement timeout",
+      zeroStreaksReadFailure: { error: "canceling statement due to statement timeout" },
     });
     expect(subject).toContain("ACTION REQUIRED");
     const section = healthOf(text);
@@ -452,10 +453,37 @@ describe("digest health summary", () => {
   });
 
   it("reports a failed scraper_runs read on a run with no dry source", async () => {
-    const { subject, text } = await send({ zeroStreaksReadError: "fetch failed" });
+    const { subject, text } = await send({ zeroStreaksReadFailure: { error: "fetch failed" } });
     expect(subject).toContain("ACTION REQUIRED");
     expect(tier(healthOf(text), "⛔ Needs action (1)")).toContain(
       "  - scraper_runs: the run history could not be read (fetch failed)",
+    );
+  });
+
+  // An empty error message is still a failed read: a truthiness test on the
+  // message read a gateway 504 with an empty body as no failure.
+  it("reports a failed scraper_runs read whose error message is empty", async () => {
+    const { subject, text } = await send({
+      zeroFoundSources: ["sportshub"],
+      zeroStreaksReadFailure: { error: "" },
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(tier(healthOf(text), "⛔ Needs action (1)")).toContain(
+      "  - scraper_runs: the run history could not be read",
+    );
+    expect(healthOf(text)).not.toMatch(/quiet day/);
+  });
+
+  // CLAUDE.md rule 3: day 1 and day 60 of a failing read must not read alike.
+  it("says how many days the scraper_runs read has failed", async () => {
+    const { text } = await send({
+      zeroStreaksReadFailure: {
+        error: "statement timeout",
+        history: { days: 2, atLeast: false, isNew: false },
+      },
+    });
+    expect(tier(healthOf(text), "⛔ Needs action (1)")).toMatch(
+      /scraper_runs: the run history could not be read \(statement timeout\).* 2 days running\./,
     );
   });
 

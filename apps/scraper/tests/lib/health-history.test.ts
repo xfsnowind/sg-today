@@ -538,6 +538,48 @@ describe("trackHealthHistory", () => {
     expect(next.ruleReadFailures[0].history).toMatchObject({ days: 2, isNew: false });
   });
 
+  // #238: a scraper_runs read that fails every day (a statement timeout as the
+  // table grows) must not read like a one-off. Its duration comes from
+  // scrape_health_snapshots, a different table, so it survives that failure.
+  it("tracks a failed scraper_runs read: saved, then days running, then cleared", async () => {
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const first = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        zeroStreaksReadError: "statement timeout",
+        failedSources: [],
+        now: NOW,
+      },
+      { load: async () => ({ snapshots: [] }), save },
+    );
+    expect(first.zeroStreaksReadFailure).toEqual({ error: "statement timeout" });
+    const saved = save.mock.calls[0][0];
+    expect(saved.map((s) => s.key)).toEqual(["streak-read|scraper_runs"]);
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        zeroStreaksReadError: "statement timeout",
+        failedSources: [],
+        now: tomorrow,
+      },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(next.zeroStreaksReadFailure?.history).toMatchObject({ days: 2, isNew: false });
+
+    const cleared = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [], failedSources: [], now: tomorrow },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(cleared.zeroStreaksReadFailure).toBeUndefined();
+    expect(cleared.warningHistory.cleared).toEqual([
+      "scraper_runs: dry-day counts could not be read",
+    ]);
+  });
+
   // #116: a failed Eventbrite cleanup write needs a duration like any other
   // warning: one timeout and a purge that fails every day must not read alike.
   it("tracks a failed Eventbrite cleanup step: saved, then days running, then cleared", async () => {

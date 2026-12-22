@@ -25,6 +25,8 @@ const server = vi.hoisted(() => ({
   rows: [] as RunRow[],
   maxRows: 1000,
   failOnRequest: -1,
+  failMessage: "statement timeout",
+  failStatus: 500,
   throwOnRequest: -1,
   requests: 0,
 }));
@@ -37,7 +39,12 @@ function query() {
   const respond = (from: number, to: number) => {
     const request = server.requests++;
     if (request === server.failOnRequest) {
-      return Promise.resolve({ data: null, error: { message: "statement timeout" }, count: null });
+      return Promise.resolve({
+        data: null,
+        error: { message: server.failMessage },
+        count: null,
+        status: server.failStatus,
+      });
     }
     if (request === server.throwOnRequest) return Promise.reject(new TypeError("fetch failed"));
     // Postgres orders tied rows however the plan happens to, and the plan can
@@ -127,6 +134,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   server.maxRows = 1000;
   server.failOnRequest = -1;
+  server.failMessage = "statement timeout";
+  server.failStatus = 500;
   server.throwOnRequest = -1;
   server.requests = 0;
 });
@@ -167,6 +176,18 @@ describe("getZeroStreaks over a server that clamps each response", () => {
 
     expect(await getZeroStreaks()).toEqual({ streaks: {}, readError: "statement timeout" });
     expect(warn).toHaveBeenCalled();
+  });
+
+  // postgrest-js turns a non-OK response with an empty body (a gateway 502/504)
+  // into `{ message: "" }`; an empty error read as no error in the digest.
+  it("names the HTTP status when the failed read has an empty message", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    server.failOnRequest = 0;
+    server.failMessage = "";
+    server.failStatus = 504;
+    server.rows = dailyRuns(80, (s) => (s === "sportshub" ? 0 : 10));
+
+    expect(await getZeroStreaks()).toEqual({ streaks: {}, readError: "HTTP 504" });
   });
 
   it("reports the error when the read throws", async () => {
