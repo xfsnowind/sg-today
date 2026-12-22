@@ -377,6 +377,8 @@ describe("digest health summary", () => {
         ],
       },
       { ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 1 }] },
+      { zeroStreaksReadError: "fetch failed" },
+      { zeroFoundSources: ["mandai"], zeroStreaksReadError: "fetch failed" },
       {
         expectedEmptySources: ["activesg"],
         eventbriteCleanup: { deleted: 4, checked: 120, cancelled: 2, failures: [] },
@@ -420,6 +422,41 @@ describe("digest health summary", () => {
     const details = section.slice(section.indexOf("\nDetails"));
     expect(details).toContain("Learned date rules that could not be read");
     expect(details).toContain("  - luma ×3: upstream timeout — 6 days running");
+  });
+
+  // #238: a failed scraper_runs read came back as `{}`, the answer for "no
+  // source is dry", so a long outage read "may be a quiet day", the subject
+  // stayed calm, and nothing said the read had failed.
+  it("says the day counts could not be read, and calls no dry source a quiet day", async () => {
+    const { subject, text } = await send({
+      zeroFoundSources: ["sportshub"],
+      zeroStreaks: {},
+      zeroStreaksReadError: "canceling statement due to statement timeout",
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const section = healthOf(text);
+    const act = tier(section, "⛔ Needs action (1)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - scraper_runs: the run history could not be read " +
+        "(canceling statement due to statement timeout), so a 0-event line cannot say " +
+        "how many days running, and cannot escalate however long the source has been dry.",
+    );
+    expect(act).toMatch(/→ Check Supabase for the failed read; the next run reads it again/);
+    expect(section).toContain(
+      "  - sportshub: 0 events this run; how many days running is unknown " +
+        "(the run history could not be read).",
+    );
+    expect(section).not.toMatch(/quiet day/);
+    expect(text).toMatch(/Health:.*dry-day counts could not be read from scraper_runs/);
+  });
+
+  it("reports a failed scraper_runs read on a run with no dry source", async () => {
+    const { subject, text } = await send({ zeroStreaksReadError: "fetch failed" });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(tier(healthOf(text), "⛔ Needs action (1)")).toContain(
+      "  - scraper_runs: the run history could not be read (fetch failed)",
+    );
   });
 
   // #116: the Eventbrite ToS purge and the 404 sweep wrote to the database

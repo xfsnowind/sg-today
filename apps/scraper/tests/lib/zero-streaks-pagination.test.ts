@@ -25,6 +25,7 @@ const server = vi.hoisted(() => ({
   rows: [] as RunRow[],
   maxRows: 1000,
   failOnRequest: -1,
+  throwOnRequest: -1,
   requests: 0,
 }));
 
@@ -38,6 +39,7 @@ function query() {
     if (request === server.failOnRequest) {
       return Promise.resolve({ data: null, error: { message: "statement timeout" }, count: null });
     }
+    if (request === server.throwOnRequest) return Promise.reject(new TypeError("fetch failed"));
     // Postgres orders tied rows however the plan happens to, and the plan can
     // change with OFFSET/LIMIT. Model that by flipping the tie order per request.
     const tieDirection = request % 2 === 0 ? 1 : -1;
@@ -125,6 +127,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   server.maxRows = 1000;
   server.failOnRequest = -1;
+  server.throwOnRequest = -1;
   server.requests = 0;
 });
 
@@ -155,12 +158,22 @@ describe("getZeroStreaks over a server that clamps each response", () => {
     expect(streaks).toEqual(Object.fromEntries(SOURCES.map((s) => [s, 80])));
   });
 
-  it("reports no streaks, not a short one, when a later page fails", async () => {
+  // #238: a failed read used to return `{}`, which is also the answer when no
+  // source is dry, so the digest called an 80-day outage a quiet day.
+  it("reports the failed read and no streaks, not a short one, when a later page fails", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     server.failOnRequest = 1;
     server.rows = dailyRuns(80, (s) => (s === "sportshub" ? 0 : 10));
 
-    expect(await getZeroStreaks()).toEqual({});
+    expect(await getZeroStreaks()).toEqual({ streaks: {}, readError: "statement timeout" });
     expect(warn).toHaveBeenCalled();
+  });
+
+  it("reports the error when the read throws", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    server.throwOnRequest = 0;
+    server.rows = dailyRuns(80, (s) => (s === "sportshub" ? 0 : 10));
+
+    expect(await getZeroStreaks()).toEqual({ streaks: {}, readError: "TypeError: fetch failed" });
   });
 });
