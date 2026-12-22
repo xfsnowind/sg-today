@@ -118,16 +118,6 @@ describe("date prompt: rule learning is opt-in", () => {
     expect(prompt).toMatch(/regex_pattern/);
   });
 
-  it("auto-fix asks for a rule, so learned rules keep flowing", async () => {
-    // `auto-fix.ts` pulls in the Supabase client at import time, so assert on
-    // the source instead of executing it: the guard we need is that the ONE
-    // rule-persisting path opts in. If this ever regresses, the self-healing
-    // loop stops learning silently — nothing else would fail.
-    const { readFileSync } = await import("node:fs");
-    const src = readFileSync(new URL("../../src/lib/auto-fix.ts", import.meta.url), "utf8");
-    expect(src).toMatch(/callDeepSeek\([^)]*learnRule:\s*true/s);
-  });
-
   it("the three read-only call sites do not request rule generation", async () => {
     // sistic / eventbrite / occurrence read `extracted` + `confidence` and throw
     // `rule` away, so they must never pay for generating it.

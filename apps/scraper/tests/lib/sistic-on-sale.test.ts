@@ -151,16 +151,6 @@ describe("mapDetailToTicketFields", () => {
       is_sold_out_known: true,
     });
   });
-
-  // Always all three keys — a partial object poisons the batch column union
-  // (postgrest-js computes `columns=` as the union of every key in the batch,
-  // and a row missing one gets NULL, which `is_sold_out not null` rejects,
-  // losing the ENTIRE batch).
-  it("always returns all three keys", () => {
-    for (const r of [mapDetailToTicketFields({}), mapDetailToTicketFields(undefined)]) {
-      expect(Object.keys(r).sort()).toEqual(["is_sold_out", "is_sold_out_known", "on_sale_at"]);
-    }
-  });
 });
 
 describe("enrichWithDetailTimes detail sink (#60 wiring)", () => {

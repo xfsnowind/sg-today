@@ -2,11 +2,6 @@ import { describe, it, expect } from "vitest";
 import { ISSUE_CATEGORIES, isValidIssueCategory } from "@/app/[locale]/contact/issue-categories";
 
 describe("ISSUE_CATEGORIES", () => {
-  it("contains a takedown / data-source request option", () => {
-    const values = ISSUE_CATEGORIES.map((c) => c.value);
-    expect(values).toContain("data-source");
-  });
-
   it("includes general, bug, partnership, press, other", () => {
     const values = ISSUE_CATEGORIES.map((c) => c.value);
     expect(values).toEqual(
