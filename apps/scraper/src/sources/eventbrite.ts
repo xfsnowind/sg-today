@@ -591,249 +591,257 @@ export async function scrapeEventbrite(): Promise<{
     })
     .filter(Boolean) as { idx: number; id: string; reason: string }[];
 
-  if (candidates.length > 0) {
-    console.log(
-      `[eventbrite] Fetching descriptions for ${Math.min(candidates.length, MAX_DESC_FETCHES)} events (${candidates.filter((c) => c.reason === "midnight").length} midnight, ${candidates.filter((c) => c.reason === "multi-day").length} multi-day)`,
-    );
+  try {
+    if (candidates.length > 0) {
+      console.log(
+        `[eventbrite] Fetching descriptions for ${Math.min(candidates.length, MAX_DESC_FETCHES)} events (${candidates.filter((c) => c.reason === "midnight").length} midnight, ${candidates.filter((c) => c.reason === "multi-day").length} multi-day)`,
+      );
 
-    // `callDeepSeekWithFailure`, not `callDeepSeek`: the reason there is no
-    // answer decides whether it may be remembered (a truncation is a fact about
-    // the prompt; a 403 is not).
-    const { callDeepSeekWithFailure } = process.env.DEEPSEEK_API_KEY
-      ? await import("../lib/deepseek.js")
-      : { callDeepSeekWithFailure: null };
-    const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
-      await import("../lib/deepseek-cache.js");
-    const { answerToCache, classifyCachedDate } = await import("../lib/deepseek-answer-policy.js");
-    const { recordDateCacheHit } = await import("../lib/deepseek-stats.js");
-    // The digest's date section is fed by this buffer, and NOTHING in this file
-    // fed it: `recordDateAutoResolved` had exactly one caller
-    // (`lib/inline-autofix.ts`), which eventbrite does not go through. So every
-    // date DeepSeek fixed here was invisible — 2026-09-05 printed
-    // "Auto-resolved: 6" (all sportshub) while the call log on the same page
-    // showed two eventbrite date calls `resolved`, and the live table holds 29
-    // eventbrite rows at review_status = auto_resolved. A report whose count
-    // contradicts its own call log on the same page teaches the reader to
-    // distrust both.
-    const { recordDateAutoResolved } = await import("../lib/autofix-buffer.js");
+      // `callDeepSeekWithFailure`, not `callDeepSeek`: the reason there is no
+      // answer decides whether it may be remembered (a truncation is a fact about
+      // the prompt; a 403 is not).
+      const { callDeepSeekWithFailure } = process.env.DEEPSEEK_API_KEY
+        ? await import("../lib/deepseek.js")
+        : { callDeepSeekWithFailure: null };
+      const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
+        await import("../lib/deepseek-cache.js");
+      const { answerToCache, classifyCachedDate } =
+        await import("../lib/deepseek-answer-policy.js");
+      const { recordDateCacheHit } = await import("../lib/deepseek-stats.js");
+      // The digest's date section is fed by this buffer, and NOTHING in this file
+      // fed it: `recordDateAutoResolved` had exactly one caller
+      // (`lib/inline-autofix.ts`), which eventbrite does not go through. So every
+      // date DeepSeek fixed here was invisible — 2026-09-05 printed
+      // "Auto-resolved: 6" (all sportshub) while the call log on the same page
+      // showed two eventbrite date calls `resolved`, and the live table holds 29
+      // eventbrite rows at review_status = auto_resolved. A report whose count
+      // contradicts its own call log on the same page teaches the reader to
+      // distrust both.
+      const { recordDateAutoResolved } = await import("../lib/autofix-buffer.js");
 
-    const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
-    detailRequests += toDescribe.length;
-    for (const { idx, id, reason } of toDescribe) {
-      const event = allEvents[idx];
-      const fullDesc = await fetchEventbriteDescription(id).catch((err: unknown) => {
-        recordDetailError(err);
-        return null;
-      });
-      if (!fullDesc || fullDesc.trim().length < 20) {
-        // PR 6c — description unfetchable now. The 5 AM cron that previously
-        // retried via the "occurrence_picked" flag is gone; applyOccurrenceAutoFix
-        // (in lib/upsert.ts) re-runs DeepSeek inline post-upsert.
-        continue;
-      }
-
-      // 1. Try schedule parsers first (fast, no API cost)
-      const parsedSchedule = parseRecurringSchedule(fullDesc) ?? parseMultiSessionNotes(fullDesc);
-
-      if (parsedSchedule?.start) {
-        const apiDate = rawEvents[idx].eb.start_date;
-        let baseDate = parsedSchedule.date ?? event.start_time.slice(0, 10);
-        if (apiDate && baseDate < apiDate) {
-          baseDate = apiDate; // Don't go before the series start
-        }
-        const newStart = `${baseDate}T${parsedSchedule.start}:00+08:00`;
-        event.start_time = new Date(newStart).toISOString();
-        if (parsedSchedule.end) {
-          const endDate = parsedSchedule.endDate ?? baseDate;
-          event.end_time = new Date(`${endDate}T${parsedSchedule.end}:00+08:00`).toISOString();
-        }
-        // Append description excerpt to raw_date_text for audit trail
-        const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
-        event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
-        console.log(
-          `[eventbrite] Parser enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
-        );
-        continue;
-      }
-
-      // 2. Fall back to DeepSeek with full description
-      if (!callDeepSeekWithFailure) {
-        // PR 6c — DeepSeek not configured. The cron-driven retry path is
-        // gone; applyOccurrenceAutoFix in upsertEvents will pick it up
-        // post-upsert if/when the key is set.
-        continue;
-      }
-      try {
-        const rawText = `${event.title}. Start: ${event.start_time}, End: ${event.end_time ?? "unknown"}. ${fullDesc.slice(0, 800)}`;
-
-        // Cross-cron answer cache. Skip the HTTP call when we already
-        // resolved this exact (source, raw_text) on a prior scrape.
-        let cached = null;
-        try {
-          cached = await getCachedDeepSeekDate("eventbrite", rawText);
-        } catch (err) {
-          console.warn(
-            `[eventbrite] deepseek_date_cache read failed:`,
-            err instanceof Error ? err.message : String(err),
-          );
-        }
-        // Asked before, and the answer was "this description names no usable
-        // time". Skip the call and leave the event as the API gave it — the row
-        // exists precisely so that answer stops being re-bought.
-        if (classifyCachedDate(cached) === "no-date") {
-          recordDateCacheHit("eventbrite");
-          console.log(
-            `[eventbrite] cache hit (known no-date): "${event.title.slice(0, 40)}" (${reason})`,
-          );
-          continue;
-        }
-        // A dated answer under the bar was paid for and rejected once already;
-        // the cached copy is rejected the same way, and the event is left as the
-        // API gave it — what a fresh one does. Never checked before because no
-        // row under 80 had ever been written.
-        if (cached && cached.startTime && cached.confidence < EVENTBRITE_APPLY_CONFIDENCE) {
-          recordDateCacheHit("eventbrite");
-          console.log(
-            `[eventbrite] cache hit (confidence ${cached.confidence}, below ${EVENTBRITE_APPLY_CONFIDENCE}): "${event.title.slice(0, 40)}" (${reason})`,
-          );
-          continue;
-        }
-        if (cached && cached.startTime) {
-          recordDateCacheHit("eventbrite");
-          event.start_time = new Date(cached.startTime).toISOString();
-          if (cached.endTime) {
-            event.end_time = new Date(cached.endTime).toISOString();
-          }
-          event.review_status = "auto_resolved";
-          const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
-          event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
-          console.log(
-            `[eventbrite] cache hit: "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
-          );
-          // Reported like any other resolution. A cache-served fix is still a
-          // fix — the six sportshub rows in the 2026-09-05 digest were all
-          // cache hits, so this matches the convention already in place.
-          recordDateAutoResolved({
-            title: event.title,
-            source: "eventbrite",
-            time: event.start_time,
-            ruleSaved: false,
-          });
-          continue;
-        }
-
-        // `applyFloor`: a discarded answer reaches no digest section here, so
-        // the call-log label is the only report of it and must use this bar.
-        const { response: ds, failure } = await callDeepSeekWithFailure("eventbrite", rawText, {
-          title: event.title,
-          applyFloor: EVENTBRITE_APPLY_CONFIDENCE,
+      const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
+      detailRequests += toDescribe.length;
+      for (const { idx, id, reason } of toDescribe) {
+        const event = allEvents[idx];
+        const fullDesc = await fetchEventbriteDescription(id).catch((err: unknown) => {
+          recordDetailError(err);
+          return null;
         });
-        let enrichedStart: string | null = null;
-        let enrichedEnd: string | null = null;
-        if (ds && ds.confidence >= EVENTBRITE_APPLY_CONFIDENCE && ds.extracted.start_date) {
-          const newStart = ds.extracted.start_time
-            ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
-            : event.start_time;
+        if (!fullDesc || fullDesc.trim().length < 20) {
+          // PR 6c — description unfetchable now. The 5 AM cron that previously
+          // retried via the "occurrence_picked" flag is gone; applyOccurrenceAutoFix
+          // (in lib/upsert.ts) re-runs DeepSeek inline post-upsert.
+          continue;
+        }
+
+        // 1. Try schedule parsers first (fast, no API cost)
+        const parsedSchedule = parseRecurringSchedule(fullDesc) ?? parseMultiSessionNotes(fullDesc);
+
+        if (parsedSchedule?.start) {
+          const apiDate = rawEvents[idx].eb.start_date;
+          let baseDate = parsedSchedule.date ?? event.start_time.slice(0, 10);
+          if (apiDate && baseDate < apiDate) {
+            baseDate = apiDate; // Don't go before the series start
+          }
+          const newStart = `${baseDate}T${parsedSchedule.start}:00+08:00`;
           event.start_time = new Date(newStart).toISOString();
-          let endIso: string | null = null;
-          if (ds.extracted.end_time && ds.extracted.end_date) {
-            endIso = `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`;
-            event.end_time = new Date(endIso).toISOString();
+          if (parsedSchedule.end) {
+            const endDate = parsedSchedule.endDate ?? baseDate;
+            event.end_time = new Date(`${endDate}T${parsedSchedule.end}:00+08:00`).toISOString();
           }
-          event.review_status = "auto_resolved";
-          event.deepseek_response = ds as unknown as Record<string, unknown>;
+          // Append description excerpt to raw_date_text for audit trail
           const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
           event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
           console.log(
-            `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
+            `[eventbrite] Parser enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
           );
-
-          enrichedStart = event.start_time;
-          enrichedEnd = event.end_time ?? null;
-          // `ruleSaved: false` is literal, not a placeholder: this path
-          // deliberately does no phase-2 rule learning (see the note below).
-          recordDateAutoResolved({
-            title: event.title,
-            source: "eventbrite",
-            time: event.start_time,
-            ruleSaved: false,
-          });
-
-          // NO phase-2 rule learning here — deliberately. This call is not a
-          // format-parsing problem, so there is no reusable format to capture:
-          //   - candidates are selected for having a midnight / multi-day API
-          //     timestamp, i.e. already-known-unreliable;
-          //   - `raw_date_text` is "YYYY-MM-DD HH:MM", which date-handler
-          //     Layer 0 (`parseISODateTime`) parses BEFORE rules run, so a rule
-          //     for that shape is unreachable by construction;
-          //   - the signal DeepSeek actually mines is the free-text DESCRIPTION,
-          //     which is unique per event.
-          // Learning here cost 8-19k tokens per call and produced rules that
-          // anchored on the prompt string (title + "Start:" + description) and
-          // therefore matched nothing on any later scrape. See
-          // tests/lib/inline-rule-learning-text.test.ts.
-        } else if (ds?.extracted.start_date) {
-          // PR 6c — DeepSeek returned but confidence too low / missing
-          // fields. The cron retry path is gone; applyOccurrenceAutoFix
-          // in upsertEvents handles a fresh attempt post-upsert.
-          //
-          // Not applied, but stored as the answer it was (the bar is applied
-          // on the way out of the cache), built the way the branch above
-          // builds an applied one.
-          enrichedStart = new Date(
-            ds.extracted.start_time
-              ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
-              : event.start_time,
-          ).toISOString();
-          enrichedEnd =
-            ds.extracted.end_time && ds.extracted.end_date
-              ? new Date(`${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`).toISOString()
-              : null;
+          continue;
         }
 
-        // ONE write for every outcome, `answerToCache` deciding whether there
-        // is anything worth keeping. This used to live inside the enrich branch
-        // above, so a confident "no usable time in this description" — and a
-        // truncation — were re-bought on every scrape forever. 2026-09-05: two
-        // such calls, 2,259 tokens, events absent from every digest section.
-        //
-        // `floor: 0`: this path applies at EVENTBRITE_APPLY_CONFIDENCE, so an
-        // answer under it buys nothing, and at the default floor (80) it was
-        // never stored either — billed again every scrape. The choice
-        // 386a8a8f made for the occurrence backstop and 470d8199 for sistic.
-        // The "eventbrite" key cannot meet auto-fix.ts (which applies from 70):
-        // this one is title + API times + description, auto-fix's is the bare
-        // `raw_date_text`.
-        const row = answerToCache({
-          response: ds,
-          failure,
-          startTime: enrichedStart,
-          endTime: enrichedEnd,
-          floor: 0,
-        });
-        if (row) {
+        // 2. Fall back to DeepSeek with full description
+        if (!callDeepSeekWithFailure) {
+          // PR 6c — DeepSeek not configured. The cron-driven retry path is
+          // gone; applyOccurrenceAutoFix in upsertEvents will pick it up
+          // post-upsert if/when the key is set.
+          continue;
+        }
+        try {
+          const rawText = `${event.title}. Start: ${event.start_time}, End: ${event.end_time ?? "unknown"}. ${fullDesc.slice(0, 800)}`;
+
+          // Cross-cron answer cache. Skip the HTTP call when we already
+          // resolved this exact (source, raw_text) on a prior scrape.
+          let cached = null;
           try {
-            await putCachedDeepSeekDate("eventbrite", rawText, row);
+            cached = await getCachedDeepSeekDate("eventbrite", rawText);
           } catch (err) {
             console.warn(
-              `[eventbrite] deepseek_date_cache write failed:`,
+              `[eventbrite] deepseek_date_cache read failed:`,
               err instanceof Error ? err.message : String(err),
             );
           }
+          // Asked before, and the answer was "this description names no usable
+          // time". Skip the call and leave the event as the API gave it — the row
+          // exists precisely so that answer stops being re-bought.
+          if (classifyCachedDate(cached) === "no-date") {
+            recordDateCacheHit("eventbrite");
+            console.log(
+              `[eventbrite] cache hit (known no-date): "${event.title.slice(0, 40)}" (${reason})`,
+            );
+            continue;
+          }
+          // A dated answer under the bar was paid for and rejected once already;
+          // the cached copy is rejected the same way, and the event is left as the
+          // API gave it — what a fresh one does. Never checked before because no
+          // row under 80 had ever been written.
+          if (cached && cached.startTime && cached.confidence < EVENTBRITE_APPLY_CONFIDENCE) {
+            recordDateCacheHit("eventbrite");
+            console.log(
+              `[eventbrite] cache hit (confidence ${cached.confidence}, below ${EVENTBRITE_APPLY_CONFIDENCE}): "${event.title.slice(0, 40)}" (${reason})`,
+            );
+            continue;
+          }
+          if (cached && cached.startTime) {
+            recordDateCacheHit("eventbrite");
+            event.start_time = new Date(cached.startTime).toISOString();
+            if (cached.endTime) {
+              event.end_time = new Date(cached.endTime).toISOString();
+            }
+            event.review_status = "auto_resolved";
+            const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
+            event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+            console.log(
+              `[eventbrite] cache hit: "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
+            );
+            // Reported like any other resolution. A cache-served fix is still a
+            // fix — the six sportshub rows in the 2026-09-05 digest were all
+            // cache hits, so this matches the convention already in place.
+            recordDateAutoResolved({
+              title: event.title,
+              source: "eventbrite",
+              time: event.start_time,
+              ruleSaved: false,
+            });
+            continue;
+          }
+
+          // `applyFloor`: a discarded answer reaches no digest section here, so
+          // the call-log label is the only report of it and must use this bar.
+          const { response: ds, failure } = await callDeepSeekWithFailure("eventbrite", rawText, {
+            title: event.title,
+            applyFloor: EVENTBRITE_APPLY_CONFIDENCE,
+          });
+          let enrichedStart: string | null = null;
+          let enrichedEnd: string | null = null;
+          if (ds && ds.confidence >= EVENTBRITE_APPLY_CONFIDENCE && ds.extracted.start_date) {
+            const newStart = ds.extracted.start_time
+              ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
+              : event.start_time;
+            event.start_time = new Date(newStart).toISOString();
+            let endIso: string | null = null;
+            if (ds.extracted.end_time && ds.extracted.end_date) {
+              endIso = `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`;
+              event.end_time = new Date(endIso).toISOString();
+            }
+            event.review_status = "auto_resolved";
+            event.deepseek_response = ds as unknown as Record<string, unknown>;
+            const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
+            event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+            console.log(
+              `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
+            );
+
+            enrichedStart = event.start_time;
+            enrichedEnd = event.end_time ?? null;
+            // `ruleSaved: false` is literal, not a placeholder: this path
+            // deliberately does no phase-2 rule learning (see the note below).
+            recordDateAutoResolved({
+              title: event.title,
+              source: "eventbrite",
+              time: event.start_time,
+              ruleSaved: false,
+            });
+
+            // NO phase-2 rule learning here — deliberately. This call is not a
+            // format-parsing problem, so there is no reusable format to capture:
+            //   - candidates are selected for having a midnight / multi-day API
+            //     timestamp, i.e. already-known-unreliable;
+            //   - `raw_date_text` is "YYYY-MM-DD HH:MM", which date-handler
+            //     Layer 0 (`parseISODateTime`) parses BEFORE rules run, so a rule
+            //     for that shape is unreachable by construction;
+            //   - the signal DeepSeek actually mines is the free-text DESCRIPTION,
+            //     which is unique per event.
+            // Learning here cost 8-19k tokens per call and produced rules that
+            // anchored on the prompt string (title + "Start:" + description) and
+            // therefore matched nothing on any later scrape. See
+            // tests/lib/inline-rule-learning-text.test.ts.
+          } else if (ds?.extracted.start_date) {
+            // PR 6c — DeepSeek returned but confidence too low / missing
+            // fields. The cron retry path is gone; applyOccurrenceAutoFix
+            // in upsertEvents handles a fresh attempt post-upsert.
+            //
+            // Not applied, but stored as the answer it was (the bar is applied
+            // on the way out of the cache), built the way the branch above
+            // builds an applied one.
+            enrichedStart = new Date(
+              ds.extracted.start_time
+                ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
+                : event.start_time,
+            ).toISOString();
+            enrichedEnd =
+              ds.extracted.end_time && ds.extracted.end_date
+                ? new Date(
+                    `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`,
+                  ).toISOString()
+                : null;
+          }
+
+          // ONE write for every outcome, `answerToCache` deciding whether there
+          // is anything worth keeping. This used to live inside the enrich branch
+          // above, so a confident "no usable time in this description" — and a
+          // truncation — were re-bought on every scrape forever. 2026-09-05: two
+          // such calls, 2,259 tokens, events absent from every digest section.
+          //
+          // `floor: 0`: this path applies at EVENTBRITE_APPLY_CONFIDENCE, so an
+          // answer under it buys nothing, and at the default floor (80) it was
+          // never stored either — billed again every scrape. The choice
+          // 386a8a8f made for the occurrence backstop and 470d8199 for sistic.
+          // The "eventbrite" key cannot meet auto-fix.ts (which applies from 70):
+          // this one is title + API times + description, auto-fix's is the bare
+          // `raw_date_text`.
+          const row = answerToCache({
+            response: ds,
+            failure,
+            startTime: enrichedStart,
+            endTime: enrichedEnd,
+            floor: 0,
+          });
+          if (row) {
+            try {
+              await putCachedDeepSeekDate("eventbrite", rawText, row);
+            } catch (err) {
+              console.warn(
+                `[eventbrite] deepseek_date_cache write failed:`,
+                err instanceof Error ? err.message : String(err),
+              );
+            }
+          }
+        } catch (err) {
+          // Not a network failure or a timeout: `callDeepSeekWithFailure` returns
+          // those, and the cache calls catch their own. Whatever throws here is
+          // unexpected (a malformed answer's `new Date(...).toISOString()` did,
+          // #285), so it is logged, not swallowed.
+          console.warn(
+            `[eventbrite] DeepSeek enrichment failed for "${event.title.slice(0, 40)}":`,
+            err instanceof Error ? err.message : String(err),
+          );
         }
-      } catch (err) {
-        // Not a network failure or a timeout: `callDeepSeekWithFailure` returns
-        // those, and the cache calls catch their own. Whatever throws here is
-        // unexpected (a malformed answer's `new Date(...).toISOString()` did,
-        // #285), so it is logged, not swallowed.
-        console.warn(
-          `[eventbrite] DeepSeek enrichment failed for "${event.title.slice(0, 40)}":`,
-          err instanceof Error ? err.message : String(err),
-        );
       }
     }
+  } finally {
+    // Here, not after the loop: code in it outside the DeepSeek try can throw,
+    // and the image and price failures collected above must still be recorded.
+    recordSweepFailures(detailFailures, detailRequests);
   }
-  recordSweepFailures(detailFailures, detailRequests);
 
   // Generate occurrences for recurring events
   for (const event of allEvents) {
