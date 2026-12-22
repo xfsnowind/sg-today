@@ -108,15 +108,15 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
 - kind: implicit-contract
 - where: apps/web/app/[locale]/home-client.tsx:221-228, apps/web/components/date-pills.tsx:30, apps/web/components/date-pills.tsx:55, apps/web/components/mobile-filters.tsx:22, apps/web/components/mobile-filters.tsx:138, apps/web/components/date-range-picker.tsx:158, apps/web/components/date-range-picker.tsx:332-335, apps/web/components/concert-rail.tsx:38-44, apps/web/components/exhibition-rail.tsx:69, apps/web/components/time-section.tsx:265, apps/web/components/time-section.tsx:289, apps/web/lib/render-clock.tsx:31-62
 - now: `?mockDate=` is parsed in `HomeClientInner` from the raw `useSearchParams()` (deliberately not the hydration-safe read: the dev server renders per request with the query) and passed as `mockNow` to `MobileFilters`, `DatePills`, `DateRangePicker`, `ConcertRail`, `ExhibitionRail` and `TimeSections` (42 `mockNow` references across 7 files). Each does `mockNow ?? clock`. Components that read `useNow()` directly never see it: `EventCard` (ended, "New", release badge, the today date cue in `formatTime`), `CollapsibleSection`'s sort, `HeroSummary`'s "updated ago" and `Footer`. So under `?mockDate=` the sections bucket by the mock clock while every card labels against the real one (inferred from reading). A new clock-reading component must remember to accept and forward the prop, and nothing tells it to.
-- target shape: in `lib/render-clock.tsx`, add `RenderClockOverride({ now, children })`, which provides `{ now, live: true, read: () => now }`, and add `read(): Date` to `RenderClock` (the real provider's `read` is `() => new Date()`). `HomeClientInner` wraps its tree in `RenderClockOverride` when `validMockNow` is set. The five components `MobileFilters`, `DatePills`, `DateRangePicker`, `ExhibitionRail` and `TimeSections` drop the `mockNow` prop and call `useNow()`. `ConcertRail` keeps its own clock and its `mockNow` prop: moving it onto `useRenderClock()` would change the first client render and is not done (D10 in #69, see WEB-15). `DateRangePicker`'s open handler calls `useRenderClock().read()` instead of `mockNow ?? new Date()`. `validMockNow` and `getEvents`' `mockDate` string keep coming from the raw `useSearchParams()`.
+- target shape: in `lib/render-clock.tsx`, add `RenderClockOverride({ now, children })`, which provides `{ now, live: true, read: () => now }`, and add `read(): Date` to `RenderClock` (the real provider's `read` is `() => new Date()`). `HomeClientInner` wraps its tree in `RenderClockOverride` when `validMockNow` is set. The five components `MobileFilters`, `DatePills`, `DateRangePicker`, `ExhibitionRail` and `TimeSections` drop the `mockNow` prop and call `useNow()`. `ConcertRail` keeps its own clock and its `mockNow` prop: moving it onto `useRenderClock()` would change the first client render and is not done (D10 in #69, see WEB-15). `DateRangePicker` takes `const clock = useRenderClock()` at the top of the component, and the effect that runs on open (333-335) calls `clock.read()` instead of `mockNow ?? new Date()`; SWC-06 step 1 then moves that reset into `openPicker`. `validMockNow` and `getEvents`' `mockDate` string keep coming from the raw `useSearchParams()`.
 - steps:
   1. Add `RenderClockOverride` and `read()` with a test in `tests/lib/render-clock.test.tsx`.
-  2. Wrap the home tree. `EventCard`, `CollapsibleSection` and `HeroSummary` now follow the mock, which is the fix.
+  2. Wrap the home tree. `EventCard`, `CollapsibleSection`, `HeroSummary` and `Footer` now follow the mock, which is the fix.
   3. Remove `mockNow` from one component at a time, rewriting its unit tests to wrap in `RenderClockOverride`.
 - pinned by: E2E-08, E2E-10, E2E-26, to add (the existing test2, test3 and test12-mobile only open pages with `?mockDate=` and never assert that card labels follow the mock clock), apps/web/tests/components/date-range-picker.test.tsx ("preset (from mockNow)"), apps/web/tests/components/mobile-filters.test.tsx, apps/web/tests/components/time-section.test.ts, apps/web/tests/concert-rail.test.tsx
 - depends on: none
 - size: ~35 lines removed / 8 files plus their tests
-- risk: medium. Under `?mockDate=` card labels change, which is intended. Production never sets the override, since `mockDate` is ignored when `NODE_ENV` is production.
+- risk: medium. Under `?mockDate=`, `EventCard`, `CollapsibleSection`, `HeroSummary` and `Footer` switch to the mock clock. That change exists only in development: `mockDate` is ignored when `NODE_ENV` is production (home-client.tsx:225-226), production never sets the override, and production output does not change, so it is not an output change that D10 in #69 rules out. Say so in the PR description.
 - verdict: do
 
 ### SWC-04 Home markup: filter bar, empty states and analytics hooks out of the page component
@@ -224,24 +224,23 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
 - risk: low. Analytics names and copy keys are copied verbatim.
 - verdict: maybe. It removes one duplicated config and one cast, but the knobs work today.
 
-### SWC-10 EventCard: one open-panel state, panels outside the link, no dead memoisation
+### SWC-10 EventCard: one open-panel state, the navigation guard written once, no dead memoisation
 - kind: implicit-contract
 - where: apps/web/components/event-card.tsx:22-24, apps/web/components/event-card.tsx:96-100, apps/web/components/event-card.tsx:137-142, apps/web/components/event-card.tsx:202-350, apps/web/components/event-card.tsx:723-762, apps/web/components/report-modal.tsx:214-220
 - now: three booleans (`reportOpen`, `calendarOpen`, `overflowOpen`) model one fact, which panel is open. Moving from the sheet to the report is two calls (`openReport(e); closeOverflow()`) whose order matters for focus. The whole card is an `<a>` and the report modal and overflow sheet render inside it (723-746), so every handler must call `e.preventDefault(); e.stopPropagation()` or the click opens the event's site. That pair is written 9 times in this file and once more at the root of `ReportModal`. Nothing enforces it, and a new button that forgets it navigates away. The 8 `useCallback` wrappers protect nothing: they feed DOM buttons and the unmemoised `OverflowSheet`, which receives fresh inline arrows anyway (729-744). Hooks 21.
 - target shape:
   - `type CardPanel = null | "calendar" | "overflow" | "report"` with one `useState<CardPanel>(null)`. Opening the report from the sheet is `setPanel("report")`.
-  - `EventCard` returns `<>{link}{panel === "report" && <ReportModal ... />}{panel === "overflow" && <OverflowSheet ... />}</>`. The panels are fixed-position, so as extra children of `EventGrid`'s grid they take no cell (verify in `components/event-grid.tsx`). `ReportModal` and `OverflowSheet` drop their `stopPropagation` guards.
-  - `cardAction(fn: () => void): (e: React.MouseEvent) => void` in the card file does the prevent-and-stop once. Every in-link button uses it, so the contract is in one place.
+  - This finding does not move the two panels: they stay where the fixes for #290 and #291 put them. The propagation guards on the `ReportModal` root and in `OverflowSheet` (event-card.tsx:96-100, 105, 137-142, report-modal.tsx:214-220) stay as those fixes leave them.
+  - `cardAction(fn: () => void): (e: React.MouseEvent) => void` in the card file does the prevent-and-stop once. The seven handlers `EventCard` hands to buttons (the ones passed to `OverflowSheet` included) all use it, so the contract is in one place.
   - Plain functions instead of the 8 `useCallback` wrappers.
 - steps:
   1. Replace the three booleans with `CardPanel`.
-  2. Render the two panels as siblings of the link. Delete their propagation guards. Carry the always-true `open` prop on `ReportModal` (SWC-16, frozen) through unchanged.
-  3. Add `cardAction` and route the in-link buttons through it.
-  4. Drop the `useCallback` wrappers.
-- pinned by: apps/web/tests/event-card.test.tsx (href gating, badges, ended), E2E-13 (report modal), E2E-14 (overflow sheet), E2E-15 (calendar and share), E2E-16 (save), to add. The existing test3 report step never submits or checks that the modal closed, and no spec opens the overflow sheet. Add a unit test that clicking Save, Share and the calendar items does not follow the card link, and that report-from-sheet leaves only the report open.
-- depends on: WEB-17 (`useFocusTrap` replaces the sheet trap at 309-342)
-- size: ~40 lines removed / 3 files
-- risk: medium. Focus order between the sheet closing and the modal opening must stay (sheet cleanup focuses the trigger, the modal captures it as the return target).
+  2. Add `cardAction` and route the in-link buttons through it.
+  3. Drop the `useCallback` wrappers.
+- pinned by: apps/web/tests/event-card.test.tsx (href gating, badges, ended), E2E-13 (report modal), E2E-14 (overflow sheet), E2E-15 (calendar and share), E2E-16 (save), to add. The existing test3 report step never submits or checks that the modal closed, and no spec opens the overflow sheet. Add a unit test that clicking Save, Share and the calendar items does not follow the card link, that report-from-sheet leaves only the report open, and that the report modal and the overflow sheet render where the fixes for #290 and #291 put them (the fix direction is a portal that moves them out of the card's `<a>`, so the assertion is `!link.contains(dialog)`), which holds their place when SWC-11 extracts `overflow-sheet.tsx`.
+- depends on: WEB-17 (`useFocusTrap` replaces the sheet trap at 309-342). #290 and #291 (fix first). They change where the report modal and the overflow sheet render and how they handle clicks (event-card.tsx:92-105, 723-761, report-modal.tsx:214-220): on a sold-out card the modal covers only the card, and a middle click on a panel opens the event link. This finding merges the state of those two panels and the code that stops navigation; the fixes land on fix/290 and fix/291 branches and merge to main before this finding. This finding changes no behavior
+- size: ~30 lines removed / 1 file (event-card.tsx), plus tests
+- risk: medium. Focus order between the sheet closing and the modal opening must stay (sheet cleanup focuses the trigger, the modal captures it as the return target). This finding does not move the two panels: moving them in a refactor would change existing output (D10 in #69). The two defects that come from the panels sitting inside the `<a>` are #290 (on a sold-out card the modal covers only the card) and #291 (a middle click on a panel opens the event link), and their fixes handle them.
 - verdict: do
 
 ### SWC-11 EventCard: pure view model and four child components
@@ -280,7 +279,7 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
 - kind: parallel-implementation
 - where: apps/web/app/[locale]/concerts/concerts-client.tsx:85-93, apps/web/app/[locale]/concerts/concerts-client.tsx:176-193, apps/web/app/[locale]/exhibitions/exhibitions-client.tsx:86-107, apps/web/app/[locale]/exhibitions/exhibitions-client.tsx:125-133
 - now: `/concerts` (90-92) and `/exhibitions` both parse `?from=`/`?to=` with `parseRangeParams`. The `/concerts` call is the fix for #99 (PR #199). Both pages keep `filter` and the range in `useUrlState` (`lib/url-state.ts`, the fix for #241, PR #249: seeded once from the URL after hydration, the page's own after that), and each setter writes back with its own `replaceSearchParams` call, while `search` on the same pages is read from `useRenderSearchParams()` on every render. Two patterns for the same job on one page, and the "state plus URL write-back" pair is written four times across the two pages.
-- target shape: `useUrlParam<T>(key: string, parse: (raw: string | null) => T): [T, (next: T | null) => void]` and `useUrlRange(): [DateRange, (r: DateRange) => void]` in `apps/web/lib/url-state.ts`, next to `useUrlState`. Both are built on `useUrlState` (the seed and "a write before the seed wins" stay as they are), and the setter sets state and calls `replaceSearchParams`. Both pages replace their four state-and-setter pairs. Analytics stay in the page setters.
+- target shape: `useUrlParam<T>(key: string, parse: (raw: string | null) => T): [T, (next: T | null) => void]` and `useUrlRange(): [DateRange, (r: DateRange) => void]` in `apps/web/lib/url-state.ts`, next to `useUrlState`. Both are built on `useUrlState` (the seed and "a write before the seed wins" stay as they are), and the setter sets state and calls `replaceSearchParams`. Each page replaces its two state-and-setter pairs (`filter` and the range), four in all. Analytics stay in the page setters.
 - steps:
   1. Add `useUrlParam` and `useUrlRange`, with tests in `tests/lib/url-state-read.test.tsx`.
   2. Migrate both pages.
@@ -304,19 +303,19 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
 - risk: low. Note for the owner, no change proposed: exhibition chip counts cover the whole set, while concert chip counts were made scope-aware ("every chip label is a promise").
 - verdict: do
 
-### SWC-15 FeedbackForm: one `errorMsg` for two kinds of error, previews never revoked on unmount, list keyed by index
+### SWC-15 FeedbackForm: the attachment size filter lives in the component, previews never revoked on unmount, list keyed by index
 - kind: other
 - where: apps/web/app/[locale]/feedback/feedback-form.tsx:20-61, apps/web/app/[locale]/feedback/feedback-form.tsx:236-237, apps/web/app/[locale]/contact/contact-form.tsx:57-59
-- now: `addFiles` (29-52) collects the names of oversized files in `tooLarge` and calls `setErrorMsg` once after the loop, naming every skipped file (the fix for #100, PR #200). `errorMsg` holds both attachment errors and send errors, next to a `status` that can also be `"error"`. Object URLs are revoked on remove but never on unmount or success. The file list is keyed by index, so removing the first file re-keys the rest. `ContactForm` has the same `status` plus `errorMsg` pair and a dead `t("errorBody") ?? "..."` fallback, since `t` returns a string.
-- target shape: pure `partitionAttachments(files: File[], maxBytes: number): { accepted: File[], rejected: File[] }`, replacing the loop in `addFiles`. `addFiles` sets `fileError` from `rejected`. A separate `sendError` belongs to the submit path. Revoke previews in an unmount effect. Key list items by `file.name + file.lastModified`. Leave the dead fallback in `ContactForm` in place (dead code, frozen, P8 decides).
+- now: `addFiles` (29-52) collects the names of oversized files in `tooLarge` and calls `setErrorMsg` once after the loop, naming every skipped file (the fix for #100, PR #200). `errorMsg` holds both attachment errors and send errors, next to a `status` that can also be `"error"`. The page has one message slot (270), and the last write wins: submit clears it (67), adding files sets it to "too large" or clears it (42-50, so adding a valid file also clears a send failure), and a failed send sets it to `errorBody` (89). Object URLs are revoked on remove but never on unmount or success. The file list is keyed by index, so removing the first file re-keys the rest. `ContactForm` has the same `status` plus `errorMsg` pair and a dead `t("errorBody") ?? "..."` fallback, since `t` returns a string.
+- target shape: pure `partitionAttachments(files: File[], maxBytes: number): { accepted: File[], rejected: File[] }`, replacing the loop in `addFiles`; `addFiles` still writes `errorMsg` from `rejected`. `errorMsg` stays one state: split into `fileError` and `sendError`, the page would only keep showing the last-written message if each of the three writers cleared the other state, so the two would never hold a value at the same time. That is still one slot with extra clearing rules to remember, so it is not split. Revoke previews in an unmount effect. Key list items by an increasing id assigned when the file is added (the same file can be dropped in twice, so `file.name + file.lastModified` can repeat). Leave the dead fallback in `ContactForm` in place (dead code, frozen, P8 decides).
 - steps:
   1. Add `partitionAttachments` with unit tests and replace the loop in `addFiles`.
-  2. Split `fileError` from `sendError`, revoke on unmount, fix the keys. Both messages render where the one message renders today (above the submit button), and the submit button's `disabled` condition stays as it is.
+  2. Revoke on unmount, fix the keys. The message line and the submit button's `disabled` condition stay as they are.
 - pinned by: apps/web/tests/feedback-form.test.tsx (the "file too large" cases #100 added), apps/web/tests/api-feedback.test.ts (route only), apps/web/tests/contact-form.test.tsx. E2E-27, to add.
 - depends on: none
-- size: ~15 lines changed, ~10 added / 3 files
+- size: ~10 lines changed, ~10 added / 1 file (feedback-form.tsx), plus tests
 - risk: low
-- verdict: maybe. The #100 defect is fixed (PR #200). What remains is the error-state split, the unmount revoke and the list keys, all small tidy-ups.
+- verdict: maybe. The #100 defect is fixed (PR #200). What remains is the pure attachment filter, the unmount revoke and the list keys, all small tidy-ups.
 
 ### SWC-16 ReportModal: the `open` prop is always true
 - kind: other
@@ -478,5 +477,4 @@ Import paths `@/components/date-range-picker` and `@/components/event-card` keep
 
 ## Could not check
 - No test or build was run. The SWC-03 partial mock is inferred from reading. Each finding names the test that would prove it first.
-- Whether `EventGrid`'s CSS grid treats a fixed-position panel sibling as out of flow in every browser (SWC-10). It should, but check `e2e/test4-mobile.spec.ts` after the move.
 - Files outlined but not read line by line: `components/json-ld.tsx`, `static-events.tsx`, `browse-all-nav.tsx`, `related-links.tsx` (server components in `components/`), `rail-header.tsx`, `concert-end-card.tsx`, `exhibition-end-card.tsx` (WEB-19), `exhibition-time-line.tsx`, `load-more.tsx`, `scroll-to-top.tsx`, `html-lang.tsx`, `faq-details.tsx`, `ga4-script.tsx`, `app/[locale]/error.tsx`, `privacy/manage-cookies.tsx`, `exhibitions/last-chance-rail.tsx`, `recently-ended.tsx`, `type-section.tsx`, and the two chip-filter files (WEB-05). `concert-card.tsx` was read only at its link and image lines.
