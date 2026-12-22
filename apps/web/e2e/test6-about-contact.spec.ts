@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openPage } from "./gate";
 
 /**
  * About + Contact pages.
@@ -6,19 +7,13 @@ import { test, expect } from "@playwright/test";
  * Three top-level setups so we can't fully consolidate:
  *   /about             — about page render + outbound link to contact
  *   /contact           — form submit + dropdown options (share setup)
- *   /                  — footer references both pages
+ *   /                  — footer links to About, Contact and FAQ
  */
 
 test.describe("Test 6: About + Contact pages", () => {
   // Group A: /about page. Single goto, single test.
   test("about renders mission + sources + links to contact", async ({ page }) => {
-    // Prewarm /contact: this is the suite's first hit to that route, and
-    // Turbopack's first-compile in CI dev mode can exceed the default 5s
-    // expect timeout, causing the post-click toHaveURL below to flake.
-    await page.goto("/contact");
-
-    await page.goto("/about");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/about");
 
     await expect(page.locator("h1")).toContainText(/About SG Today|About/);
     // Mission copy
@@ -47,8 +42,7 @@ test.describe("Test 6: About + Contact pages", () => {
       return route.fulfill({ status: 200, body: JSON.stringify({ ok: true }) });
     });
 
-    await page.goto("/contact");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/contact");
 
     await expect(page.locator("h1")).toContainText(/Contact/i);
 
@@ -80,13 +74,13 @@ test.describe("Test 6: About + Contact pages", () => {
   });
 
   // Group C: footer links from /. Single goto, single test.
-  test("footer links to About + Contact", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("networkidle");
+  test("footer links to About, Contact and FAQ", async ({ page }) => {
+    await openPage(page, "/");
 
     const footer = page.locator("footer");
     await expect(footer).toBeVisible();
-    await expect(footer.locator('a[href="/about"]')).toBeVisible();
-    await expect(footer.locator('a[href="/contact"]')).toBeVisible();
+    for (const href of ["/about", "/contact", "/faq"]) {
+      await expect(footer.locator(`a[href="${href}"]`)).toBeVisible();
+    }
   });
 });
