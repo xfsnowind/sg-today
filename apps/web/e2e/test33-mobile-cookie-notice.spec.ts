@@ -5,6 +5,7 @@
  * Sister: test33-cookie-notice.spec.ts (desktop, and the /privacy reset).
  */
 import { test, expect, type Locator } from "@playwright/test";
+import { cookieNotice, reloadHome } from "./helpers/cookie-notice";
 
 async function overlaps(a: Locator, b: Locator): Promise<boolean> {
   const [ra, rb] = [await a.boundingBox(), await b.boundingBox()];
@@ -22,7 +23,7 @@ test.describe("cookie notice (mobile)", () => {
     page,
   }) => {
     await page.goto("/");
-    const notice = page.getByRole("region", { name: "Cookie notice" });
+    const notice = cookieNotice(page);
     await expect(notice).toBeVisible();
     await expect(notice.getByRole("link", { name: "Privacy" })).toBeVisible();
 
@@ -37,12 +38,8 @@ test.describe("cookie notice (mobile)", () => {
     await test.step("Got it dismisses it across a reload", async () => {
       await notice.getByRole("button", { name: "Got it" }).click();
       await expect(notice).toHaveCount(0);
-      // The events read fires after hydration, once the notice's mount effect
-      // has had its say (see reloadHome in test33-cookie-notice.spec.ts).
-      const fetched = page.waitForRequest(/\/rest\/v1\/events\?/);
-      await page.reload();
-      await fetched;
-      await expect(page.getByRole("region", { name: "Cookie notice" })).toHaveCount(0);
+      await reloadHome(page);
+      await expect(cookieNotice(page)).toHaveCount(0);
     });
   });
 });

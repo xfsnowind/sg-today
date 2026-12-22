@@ -7,24 +7,10 @@
  * localStorage; the /privacy "Reset cookie preferences" button forgets it.
  *
  * Sister: test33-mobile-cookie-notice.spec.ts (the notice clears the filters).
+ * The reload helper is in helpers/cookie-notice.ts, shared with it.
  */
-import { test, expect, type Page } from "@playwright/test";
-
-function cookieNotice(page: Page) {
-  return page.getByRole("region", { name: "Cookie notice" });
-}
-
-/**
- * Reloads `/` and resolves once the page has hydrated. The notice decides in a
- * mount effect whether to show, so "not there" means nothing until then. The
- * home page's events read fires from an effect of the render AFTER hydration,
- * by which time the notice's own effect has run and rendered.
- */
-async function reloadHome(page: Page) {
-  const fetched = page.waitForRequest(/\/rest\/v1\/events\?/);
-  await page.reload();
-  await fetched;
-}
+import { test, expect } from "@playwright/test";
+import { cookieNotice, reloadHome } from "./helpers/cookie-notice";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Group 1: the notice (E2E-34).
