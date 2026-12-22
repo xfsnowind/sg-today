@@ -1090,9 +1090,10 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       // end_date columns, we pass it through and skip applyDateAutoFix —
       // sending it through DeepSeek would waste tokens and risk
       // overwriting a correct structured date with a less-accurate guess.
-      // Bottom-out events get today's UTC midnight as a placeholder
-      // start_time and the autofix loop runs DeepSeek on them after
-      // enrichWithDetailTimes.
+      // Bottom-out events get UTC midnight of today's SGT date as a
+      // placeholder start_time and the autofix loop runs DeepSeek on them
+      // after enrichWithDetailTimes. The UTC date is yesterday at the 03:00
+      // SGT scrape (#271).
       const pipelineMissed = fromPipeline === null && (fromParse?.[0] ?? null) === null;
       let startTime: string;
       let endTime: string | null;
@@ -1102,9 +1103,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         startTime = fromParse[0];
         endTime = fromParse[1];
       } else {
-        const fallbackDay = new Date();
-        fallbackDay.setUTCHours(0, 0, 0, 0);
-        startTime = fallbackDay.toISOString();
+        startTime = `${sgtDate(new Date().toISOString())}T00:00:00.000Z`;
         endTime = null;
       }
 
