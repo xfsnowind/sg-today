@@ -377,6 +377,11 @@ describe("digest health summary", () => {
         ],
       },
       { ruleReadFailures: [{ kind: "date", source: "luma", error: "upstream timeout", count: 1 }] },
+      {
+        ruleReadFailures: [
+          { kind: "category", source: "all sources", error: "upstream timeout", count: 1 },
+        ],
+      },
       { zeroStreaksReadFailure: { error: "fetch failed" } },
       { zeroStreaksReadFailure: { error: "" } },
       { zeroFoundSources: ["mandai"], zeroStreaksReadFailure: { error: "fetch failed" } },
@@ -463,6 +468,40 @@ describe("digest health summary", () => {
     );
     expect(act).toContain("visitsg: its learned price rules could not be read from price_patterns");
     expect(text).toMatch(/Health:.*learned rules could not be read: visitsg/);
+  });
+
+  // #253: category_keywords is one table for every source, read whole, so its
+  // failed read is one line for the run, not one per source.
+  it("says the learned category rules could not be read, for every source", async () => {
+    const { subject, text } = await send({
+      ruleReadFailures: [
+        {
+          kind: "category",
+          source: "all sources",
+          error: "upstream timeout",
+          count: 2,
+          history: days(3),
+        },
+      ],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const act = tier(healthOf(text), "⛔ Needs action (1)")!;
+    expect(act).toContain(
+      "  - all sources: the learned category rules could not be read from category_keywords " +
+        "(upstream timeout) ×2, so those events were categorised by the built-in keywords " +
+        "alone, or by DeepSeek where those look wrong, over any category a learned rule " +
+        "gave them. 3 days running.",
+    );
+    expect(act).toMatch(
+      /→ Check Supabase for the failed read\. The run read the table again for later batches, up to a cap, then categorised the rest of its events without the rules\./,
+    );
+    expect(text).toMatch(/Health:.*learned category rules could not be read: all sources/);
+    const details = healthOf(text).slice(healthOf(text).indexOf("\nDetails"));
+    expect(details).toContain(
+      "Learned category rules that could not be read (category_keywords; each failed read " +
+        "was a batch of events categorised without them):",
+    );
+    expect(details).toContain("  - all sources ×2: upstream timeout — 3 days running");
   });
 
   // #238: a failed scraper_runs read came back as `{}`, the answer for "no
