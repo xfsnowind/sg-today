@@ -51,8 +51,13 @@ const READ_ERROR = {
   code: "57014",
 };
 
+// What postgrest-js resolves for a 502/503 whose body is empty: it uses the body
+// as the message, so the message is "".
+const EMPTY_BODY_ERROR = { message: "", details: null, hint: null, code: "" };
+
 // The `from` offset whose request fails, or null when every request succeeds.
 let failFrom: number | null = null;
+let readError: { message: string } = READ_ERROR;
 
 vi.mock("@/lib/supabase", () => ({
   getSupabase: () => ({
@@ -63,11 +68,12 @@ vi.mock("@/lib/supabase", () => ({
       builder.range = (from: number, to: number) =>
         Promise.resolve(
           from === failFrom
-            ? { data: null, count: null, error: READ_ERROR }
+            ? { data: null, count: null, error: readError, status: 503 }
             : {
                 data: ROWS.slice(from, Math.min(to + 1, from + CLAMP)),
                 count: TOTAL,
                 error: null,
+                status: 200,
               },
         );
       return builder;
@@ -91,6 +97,7 @@ const PAGES: Array<{ name: string; Page: ComponentType; emptyText: string }> = [
 
 beforeEach(() => {
   failFrom = null;
+  readError = READ_ERROR;
 });
 
 async function renderLoaded(Page: ComponentType) {
@@ -119,6 +126,15 @@ describe.each(PAGES)("$name rule read (#256)", ({ Page, emptyText }) => {
     await renderLoaded(Page);
     expect(screen.getByRole("alert")).toHaveTextContent(READ_ERROR.message);
     for (const row of ROWS) expect(screen.queryByText(row.keyword)).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\d+ total/);
+  });
+
+  it("says the read failed when the error message is empty, naming the HTTP status", async () => {
+    failFrom = 0;
+    readError = EMPTY_BODY_ERROR;
+    await renderLoaded(Page);
+    expect(screen.getByRole("alert")).toHaveTextContent("HTTP 503");
+    expect(screen.queryByText(emptyText)).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\d+ total/);
   });
 });
