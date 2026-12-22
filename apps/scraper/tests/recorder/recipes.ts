@@ -484,4 +484,55 @@ export const RECIPES: Record<string, Recipe> = {
             : dropSiteChrome(dropCodeScripts(shrinkHtml(text))),
     };
   })(),
+  esplanade: (() => {
+    // Plain and festival pages for this month and next year, a past year's
+    // page and a non-event page (both filtered out).
+    const KEEP = [
+      "https://www.esplanade.com/visit",
+      "/whats-on/2025/2025-luka-sulic-life-world-tour-singapore",
+      "/whats-on/2026/sso-christmas-concert",
+      "/whats-on/2026/crazy-christmas-jam",
+      "/whats-on/festivals-and-series/come-together/2026/countdown-to-2027",
+      "/whats-on/festivals-and-series/come-together/2026/i-cant-wait-for-christmas",
+      "/whats-on/2027/beauty-and-the-beast",
+      "/whats-on/2027/hannu-lintu-and-inmo-yang-sibelius-violin-concerto",
+    ];
+    return {
+      hosts: ["www.esplanade.com"],
+      note:
+        "The sitemap cut to 8 of its 3,589 <url> entries: 6 event pages (plain and festival, December " +
+        "2026 and 2027), a 2025 page and the Visit page (both filtered out). Event pages less " +
+        "style/svg/comments/link, code scripts (JSON-LD stays), header, nav and footer; __NEXT_DATA__ " +
+        "keeps only the componentProps nodes whose fields.content carries DateAndTimeItems.",
+      trim: (req, text) =>
+        req.url.endsWith("/sitemap.xml")
+          ? keepElements(text, "url", /<url>/, (u) =>
+              KEEP.some((k) =>
+                k.startsWith("http") ? u.includes(`<loc>${k}</loc>`) : u.includes(k),
+              ),
+            )
+          : process.env.RECORD_FULL_PAGES
+            ? text
+            : dropSiteChrome(dropCodeScripts(shrinkHtml(text))).replace(
+                /(<script id="__NEXT_DATA__"[^>]*>)([\s\S]*?)(<\/script>)/,
+                (_m, open: string, blob: string, close: string) => {
+                  // Only the component nodes whose fields.content carries
+                  // DateAndTimeItems, the shape findContentNode looks for.
+                  type Node = { fields?: { content?: Record<string, unknown> } };
+                  const data = JSON.parse(blob) as {
+                    props?: { pageProps?: { componentProps?: Record<string, Node> } };
+                  };
+                  const nodes = data.props?.pageProps?.componentProps ?? {};
+                  const componentProps = Object.fromEntries(
+                    Object.entries(nodes).filter(
+                      ([, n]) => n?.fields?.content && "DateAndTimeItems" in n.fields.content,
+                    ),
+                  );
+                  return (
+                    open + JSON.stringify({ props: { pageProps: { componentProps } } }) + close
+                  );
+                },
+              ),
+    };
+  })(),
 };

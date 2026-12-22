@@ -78,6 +78,7 @@ occurrence code runs; only the database (the in-memory fake) and the write
 | `sistic` | `sistic-recorded.test.ts` | 2026-12-22: the events API's first page cut to 8 entries (total_records set to 8), and their 8 event details |
 | `eventbrite` | `eventbrite-recorded.test.ts` | 2026-12-22: both searches' first page cut to 10 results, and their media and ticket-class responses (key stripped from every URL) |
 | `natgallery` | `natgallery-recorded.test.ts` | 2026-12-22: the sitemap cut to 8 entries (6 event pages, a room sheet, the home page) and the 6 event pages |
+| `esplanade` | `esplanade-recorded.test.ts` | 2026-12-22: the sitemap cut to 8 entries (6 event pages, a 2025 page, the Visit page) and the 6 event pages, `__NEXT_DATA__` cut to its content nodes |
 
 ## TODO — deferred sources (next pass)
 
