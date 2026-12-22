@@ -21,23 +21,46 @@ const TITLE_MAX = 100;
 // Strip personal data from search terms before they hit GA4. Users sometimes
 // paste contact info into the search box; that's PII we don't want stored in
 // analytics. The term is NFKC-folded first, so full-width input from an IME
-// matches too. In order: emails, 8+ digit runs, an NRIC/FIN (check letter
-// optional, since it is computed from the digits; matched even inside a longer
-// word, as no ordinary word holds a letter and seven digits; a space or dash
-// inside it only counts at a word start, so `events 1234567` stays), a
-// Singapore phone number split into 4-4 by any run of spaces, dots or dashes
-// (3/6/8/9 first, so `2025-2026` stays), and a +65 number grouped any way.
+// matches too. In order: emails, an email cut short at the end of the term
+// (see below), 8+ digit runs, an NRIC/FIN (check letter optional, since it is
+// computed from the digits; matched even inside a longer word, as no ordinary
+// word holds a letter and seven digits; a space, dot or dash inside it only
+// counts at a word start, so `events 1234567` stays), a Singapore phone number
+// split into 4-4 by any run of spaces, dots or dashes (3/6/8/9 first, so
+// `2025-2026` stays), and a +65 number grouped any way.
+// The search box sends its text after a 300 ms pause, so four catch PII cut
+// short at the end of the term: an email before its domain has a dot (also
+// `music@esplanade`, which looks the same), an NRIC letter with 5 or 6 digits
+// (inside a word too, like the full one), and a phone number's first 5 to 7
+// digits, unbroken, split after the fourth, or after +65. A postal code such as
+// `S138617` or `618956` ending a search looks the same and goes too.
 const SEP = String.raw`[\s.\u2010-\u2015-]`;
+const END = String.raw`(?=\s*$)`;
+// An email's local part is a whole run of email characters, since `@` ends it.
+// So each email pattern matches the run with the `@` part optional, and
+// redactEmail keeps a run with no `@` part: the scan then moves past a run in
+// one step, which keeps a long term linear (retrying from every position in the
+// run cost 15.6 s on 100,000 characters). The partial email starts where a run
+// starts, as before. No lookbehind: Safari/iOS 16.0-16.3, in browserslist,
+// throw a SyntaxError on it.
+const EMAIL_PATTERNS = [
+  /[\w.+-]+(?:@[\w-]+\.[\w.-]+)?/g,
+  new RegExp(String.raw`[\w.+-]+(?:@[\w.-]*${END})?`, "g"),
+];
+const redactEmail = (run: string) => (run.includes("@") ? "[redacted]" : run);
 const PII_PATTERNS = [
-  /[\w.+-]+@[\w-]+\.[\w.-]+/g,
   /\b\d{8,}\b/g,
-  /(?:[STFGM]|\b[STFGM][\s-])\d{7}(?!\d)(?:[A-Z]|[\s-][A-Z]\b)?/gi,
+  new RegExp(String.raw`(?:[STFGM]|\b[STFGM]${SEP})\d{7}(?!\d)(?:[A-Z]|${SEP}[A-Z]\b)?`, "gi"),
   new RegExp(String.raw`\b[3689]\d{3}${SEP}+\d{4}(?!\d)`, "g"),
   new RegExp(String.raw`\+65${SEP}*[3689](?:${SEP}*\d){7}(?!\d)`, "g"),
+  new RegExp(String.raw`(?:[STFGM]|\b[STFGM]${SEP})\d{5,6}${END}`, "gi"),
+  new RegExp(String.raw`\b[3689]\d{3}${SEP}*\d{1,3}${END}`, "g"),
+  new RegExp(String.raw`\+65${SEP}*[3689](?:${SEP}*\d){4,6}${END}`, "g"),
 ];
 
 function redactPii(term: string): string {
   let s = term.normalize("NFKC");
+  for (const p of EMAIL_PATTERNS) s = s.replace(p, redactEmail);
   for (const p of PII_PATTERNS) s = s.replace(p, "[redacted]");
   return s;
 }
