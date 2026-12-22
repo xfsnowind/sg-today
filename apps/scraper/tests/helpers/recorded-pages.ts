@@ -118,9 +118,12 @@ function readRecordedBody(source: string, exchange: RecordedExchange): string {
   return readFileSync(join(RECORDINGS_DIR, source, exchange.file), "utf-8");
 }
 
+/** Statuses a `Response` must have no body for, not even an empty one. */
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
+
 /** A `Response` for a recorded exchange, `url` included (esplanade and natgallery read it). */
 export function recordedResponse(exchange: RecordedExchange, body: string): Response {
-  const res = new Response(body, {
+  const res = new Response(NULL_BODY_STATUSES.has(exchange.status) ? null : body, {
     status: exchange.status,
     headers: exchange.contentType ? { "content-type": exchange.contentType } : {},
   });

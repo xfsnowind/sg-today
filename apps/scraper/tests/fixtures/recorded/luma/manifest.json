@@ -1,0 +1,210 @@
+{
+  "exchanges": [
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "001-luma-com-singapore.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/singapore"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "002-luma-com-discover-singapore-family.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/family"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "003-luma-com-discover-singapore-books.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/books"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "004-luma-com-discover-singapore-games.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/games"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "005-luma-com-discover-singapore-tech.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/tech"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "006-luma-com-discover-singapore-food.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/food"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "007-luma-com-discover-singapore-ai.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/ai"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "008-luma-com-discover-singapore-running.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/running"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "009-luma-com-discover-singapore-arts.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/arts"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "010-luma-com-discover-singapore-climate.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/climate"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "011-luma-com-discover-singapore-fitness.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/fitness"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "012-luma-com-discover-singapore-wellness.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/wellness"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "013-luma-com-discover-singapore-crypto.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/discover/singapore/crypto"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "014-luma-com-yvj6rc8n.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/yvj6rc8n"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "015-luma-com-k7gcamz3.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/k7gcamz3"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "016-luma-com-kdjndd7c.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/kdjndd7c"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "017-luma-com-mgwrn6cc.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/mgwrn6cc"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "018-luma-com-lelp4dfk.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/lelp4dfk"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "019-luma-com-v9luwjbx.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/v9luwjbx"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "020-luma-com-n6dbsqw6.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/n6dbsqw6"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "021-luma-com-3iu15nnf.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/3iu15nnf"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "022-luma-com-ikvmiuf6.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/ikvmiuf6"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "023-luma-com-godmgo7y.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/godmgo7y"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "024-luma-com-2klx0g0t.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/2klx0g0t"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "025-luma-com-25dcqvqb.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/25dcqvqb"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "026-luma-com-5adiodpb.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/5adiodpb"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "027-luma-com-egmslcou.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/egmslcou"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "028-luma-com-5kqs6tlg.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/5kqs6tlg"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "029-luma-com-hoi566tb.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://luma.com/hoi566tb"
+    }
+  ],
+  "note": "luma.com/singapore cut to 4 entries and each of the 12 category pages to its first entry no earlier page kept; each entry keeps only api_id, start_at, ticket_info and event (hosts, featured guests and calendar dropped), and __NEXT_DATA__ only the events path the source reads. Cut that short, no page reaches its SSR page size, so the live run's 'listing truncated' lines do not fire. Detail pages keep only their JSON-LD, less its organizer and performer (people's names).",
+  "recordedAt": "2026-12-22T14:59:09.088Z",
+  "source": "luma"
+}

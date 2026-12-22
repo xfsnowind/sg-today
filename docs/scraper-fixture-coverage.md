@@ -62,7 +62,9 @@ occurrence code runs; only the database (the in-memory fake) and the write
   in `apps/scraper` (`tests/recorder/`). It calls the source the way the daily
   run does, trims each listing to a few events with the source's recipe
   (`tests/recorder/recipes.ts`), redacts emails and phone numbers, and refuses
-  any host outside the recipe. A new recording changes the golden: review the
+  any host outside the recipe. Eventbrite needs `EVENTBRITE_API_KEY` in the
+  environment; the recorder drops `token` from every URL it keeps, the raw
+  cache included, and fails if the key appears in anything it saves. A new recording changes the golden: review the
   diff as a change in the site, not in the code.
 
 | Source | Test | Recorded |
@@ -71,6 +73,10 @@ occurrence code runs; only the database (the in-memory fake) and the write
 | `nparks` | `nparks-recorded.test.ts` | 2026-12-22: EventList pages 1-5, 2 cards each, and their 9 detail pages |
 | `visitsg` | `visitsg-recorded.test.ts` | 2026-12-22: the all-happenings page cut to 10 of 43 cards, and the 5 venue pages they link to |
 | `onepa` | `onepa-recorded.test.ts` | 2026-12-22: the anonymous token (value replaced) and listing pages 1-6, 2 items each |
+| `sentosa` | `sentosa-recorded.test.ts` | 2026-12-22: both API month requests refused (success:false), and the events page the run falls back to (9 events) |
+| `luma` | `luma-recorded.test.ts` | 2026-12-22: luma.com/singapore and the 12 category pages cut to 16 events, and their 16 detail pages (JSON-LD only) |
+| `sistic` | `sistic-recorded.test.ts` | 2026-12-22: the events API's first page cut to 8 entries (total_records set to 8), and their 8 event details |
+| `eventbrite` | `eventbrite-recorded.test.ts` | 2026-12-22: both searches' first page cut to 10 results, and their media and ticket-class responses (key stripped from every URL) |
 
 ## TODO — deferred sources (next pass)
 

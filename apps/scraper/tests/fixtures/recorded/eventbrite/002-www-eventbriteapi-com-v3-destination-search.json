@@ -1,0 +1,361 @@
+{
+  "article_search": {},
+  "event_search": {
+    "dates": "current_future",
+    "page_size": 50,
+    "q": "Singapore"
+  },
+  "profile_search": {},
+  "current_user_id": "redacted",
+  "is_staff": false,
+  "search_id": "501bf043-8eaa-46c8-a297-81c92d136713",
+  "served_score_mode": "linear",
+  "events": {
+    "pagination": {
+      "page_size": 50,
+      "object_count": 10000
+    },
+    "aggs": {},
+    "results": [
+      {
+        "id": "2004699441996",
+        "eid": "2004699441996",
+        "eventbrite_event_id": "2004699441996",
+        "name": "An Introduction to Trusts in Singapore Tax Law",
+        "summary": "Join us for seminar on An Introduction to Trusts in Singapore Tax Law",
+        "full_description": null,
+        "start_time": "14:00",
+        "end_time": "17:30",
+        "start_date": "2027-01-06",
+        "end_date": "2027-01-06",
+        "published": "2026-11-17T07:42:46Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-us",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/an-introduction-to-trusts-in-singapore-tax-law-tickets-2004699441996",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=2004699441996",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "300198491",
+        "primary_organizer_id": "21654318544",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "Finance",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/1002"
+          },
+          {
+            "display_name": "Business & Professional",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/101",
+            "localized": {
+              "display_name": "Business & Professional"
+            }
+          },
+          {
+            "display_name": "Class, Training, or Workshop",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/9"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Taxation",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Taxation"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Property",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Property"
+          },
+          {
+            "_type": "tag",
+            "display_name": "stamp_duty",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/stamp_duty"
+          },
+          {
+            "_type": "tag",
+            "display_name": "finance_education",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/finance_education"
+          },
+          {
+            "_type": "tag",
+            "display_name": "fastax_series",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/fastax_series"
+          }
+        ],
+        "image_id": "1198140293",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [
+            "goingFast"
+          ],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "300198491",
+          "name": "Tax Academy of  Singapore Hub",
+          "address": {
+            "address_1": "55 Newton Road",
+            "address_2": "#01-03",
+            "city": "Singapore",
+            "region": "",
+            "postal_code": "307987",
+            "country": "SG",
+            "latitude": "1.3192523",
+            "longitude": "103.8421216",
+            "localized_address_display": "55 Newton Road #01-03, Singapore, 307987",
+            "localized_area_display": "Singapore",
+            "localized_multi_line_address_display": [
+              "55 Newton Road",
+              "#01-03",
+              "Singapore, 307987"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      },
+      {
+        "id": "2006361619614",
+        "eid": "2006361619614",
+        "eventbrite_event_id": "2006361619614",
+        "name": "Baking Singapore’s Banana Pie: A Heritage Experience with Dona Manis",
+        "summary": "Taste different types of  bananas and craft your own unique Singapore banana pie in this hands-on workshop experience.",
+        "full_description": null,
+        "start_time": "11:00",
+        "end_time": "13:00",
+        "start_date": "2027-01-09",
+        "end_date": "2027-01-09",
+        "published": "2026-12-10T02:26:44Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-gb",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/baking-singapores-banana-pie-a-heritage-experience-with-dona-manis-tickets-2006361619614",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=2006361619614",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "300527164",
+        "primary_organizer_id": "121273638368",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "Food",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/10003"
+          },
+          {
+            "display_name": "Food & Drink",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/110",
+            "localized": {
+              "display_name": "Food & Drink"
+            }
+          },
+          {
+            "display_name": "Class, Training, or Workshop",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/9"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Family",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Family"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Food",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Food"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Event",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Event"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Festival",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Festival"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Learning",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Learning"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Baking",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Baking"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Group",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Group"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Pastry",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Pastry"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Pie",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Pie"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Heritage",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Heritage"
+          }
+        ],
+        "image_id": "1191736062",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "300527164",
+          "name": "95 E Coast Rd",
+          "address": {
+            "address_1": "95 East Coast Road",
+            "address_2": "",
+            "city": "Singapore",
+            "region": "",
+            "postal_code": "428793",
+            "country": "SG",
+            "latitude": "1.3056748",
+            "longitude": "103.9041734",
+            "localized_address_display": "95 East Coast Road, Singapore, 428793",
+            "localized_area_display": "Singapore",
+            "localized_multi_line_address_display": [
+              "95 East Coast Road",
+              "Singapore, 428793"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      }
+    ],
+    "promoted_results": []
+  },
+  "articles": {},
+  "profiles": {},
+  "es": [],
+  "suggested_categories": [
+    {
+      "name": "nightlife",
+      "type": "category",
+      "id": "Destination/nightlife"
+    },
+    {
+      "name": "new years eve",
+      "type": "subcategory",
+      "id": "EventbriteSubCategory/16009"
+    },
+    {
+      "name": "music",
+      "type": "category",
+      "id": "EventbriteCategory/103"
+    },
+    {
+      "name": "food & drink",
+      "type": "category",
+      "id": "EventbriteCategory/110"
+    },
+    {
+      "name": "film, media & entertainment",
+      "type": "category",
+      "id": "EventbriteCategory/104"
+    },
+    {
+      "name": "performing & visual arts",
+      "type": "category",
+      "id": "EventbriteCategory/105"
+    }
+  ]
+}
