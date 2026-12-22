@@ -1617,7 +1617,8 @@ describe("scrapeEventbrite occurrence integration", () => {
   // schedule with no dates in it sets end_time to the FIRST session, so the
   // occurrence window below is one day long. The three runs here pin that.
   // With the end left at the API's, the old mocked-parser versions of these
-  // tests expected 13 Saturdays, 51 days (9 Jan - 28 Feb) and 6 nights (4-9 Jan).
+  // tests expected 13 Saturdays, 51 days (9 Jan - 28 Feb) and 6 nights (4-9 Jan);
+  // the two cases after them pin those windows on a schedule with no end.
   it("marks a weekly run recurring but, its end cut to the first session, gives it no sessions (#266, open)", async () => {
     serveWithDescriptions(
       [
@@ -1712,6 +1713,79 @@ describe("scrapeEventbrite occurrence integration", () => {
     expect(row.end_time).toBe("2027-01-03T18:00:00.000Z");
     expect(row.is_recurring).toBe(true);
     expect(pendingDates(row)).toEqual([]);
+  });
+
+  // A schedule with a start and no end leaves end_time as the API gave it, so
+  // the occurrence window runs from the SGT day of the start to the SGT day the
+  // last session starts (`lastSessionDate`).
+  it("bounds a daily run whose schedule gives no end by the SGT days of the API's start and end", async () => {
+    // 07:00 SGT on 9 Jan is 23:00 UTC on 8 Jan; 07:30 SGT on 28 Feb is 23:30
+    // UTC on 27 Feb. Reading either day in UTC loses a session.
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-dawn-2",
+          name: "Daily Dawn Run",
+          summary: "Run at dawn every day",
+          start_date: "2027-01-09",
+          start_time: "07:00",
+          end_date: "2027-02-28",
+          end_time: "07:30",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/dawn.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-dawn-2": "Mon - Sun, 7am. All levels welcome, meet at the park entrance." },
+    );
+    vi.setSystemTime(new Date("2027-01-01T04:00:00Z"));
+
+    await scrapeEventbrite();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2027-01-08T23:00:00.000Z");
+    expect(row.end_time).toBe("2027-02-27T23:30:00.000Z");
+    const dates = pendingDates(row);
+    expect(dates[0]).toBe("2027-01-09");
+    expect(dates.at(-1)).toBe("2027-02-28");
+    expect(dates).toHaveLength(51);
+  });
+
+  it("ends a nightly run whose schedule gives no end on the SGT day its last night starts", async () => {
+    // 21:00 SGT nightly, the API's end 02:00 SGT on 10 Jan: the last night
+    // starts on 9 Jan, so 4-9 Jan is 6 nights, not 7.
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-night-2",
+          name: "Nightly Late Show",
+          summary: "A late show every night",
+          start_date: "2027-01-04",
+          start_time: "21:00",
+          end_date: "2027-01-10",
+          end_time: "02:00",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/night.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-night-2": "Every Monday to Sunday, 9pm till late. Doors open at 8.30pm." },
+    );
+    vi.setSystemTime(new Date("2027-01-01T04:00:00Z"));
+
+    await scrapeEventbrite();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2027-01-04T13:00:00.000Z");
+    expect(row.end_time).toBe("2027-01-09T18:00:00.000Z");
+    expect(pendingDates(row)).toEqual([
+      "2027-01-04",
+      "2027-01-05",
+      "2027-01-06",
+      "2027-01-07",
+      "2027-01-08",
+      "2027-01-09",
+    ]);
   });
 
   it("does not set is_recurring for a single evening", async () => {
