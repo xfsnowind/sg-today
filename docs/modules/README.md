@@ -115,7 +115,6 @@ Two passes read the code. The first looked for dead code and duplication and wro
 - "Scrapers are thin (fetch only)". Four of 17 sources are thin. `sports-hub.ts`, `sistic.ts`, and `eventbrite.ts` hold most of their own parsing (PIPE-14), and `stb.ts` is 815 lines.
 - "Route non-OK statuses and network errors through `recordFetchFailure`". On a listing failure eventbrite and meetup throw instead, which the run does see (PIPE-01). Every other enabled source records it.
 - "Web `lib/` 100%" and "55 Playwright tests". `lib/fetch-home-concerts.ts` and `lib/extract-logic.ts` have no test that imports them, and `pnpm exec playwright test --list` reports 82 tests in 21 files.
-- "Internal `<Link>` ... enforced by `apps/web/scripts/check-link-imports.sh`". No `package.json` script, workflow, hook, or skill runs that script.
 - `docs/web-architecture.md` says the three rule pages share `<Pager>`. `admin/price-patterns/page.tsx` does not use it (WEB-03).
 - `docs/data-pipeline.md` §1 ("Generic date / price / occurrence backstops") says `applyDateAutoFix` and `applyPriceAutoFix` run inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there. §2 item 6 says correctly that four sources call `applyDateAutoFix`, and `applyPriceAutoFix` is called from `sources/stb.ts` and `sources/mandai.ts`.
 
