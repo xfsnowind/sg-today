@@ -5,6 +5,9 @@ const { mockExtractDateTime } = vi.hoisted(() => ({
 }));
 
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+// The abandoned-row check reads `events`, which `{}` cannot answer, and a
+// failed read files a skipped-check warning (#342). It has its own tests.
+vi.mock("../../src/lib/abandoned-rows.js", () => ({ reportAbandonedRows: vi.fn() }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
