@@ -5,13 +5,13 @@
  * source asks for fewer detail pages; it never edits an event it keeps.
  */
 
-export interface RecordedRequest {
+interface RecordedRequest {
   method: string;
   url: string;
   body?: string;
 }
 
-export interface Recipe {
+interface Recipe {
   /** Hostnames the source may request. Anything else is refused. */
   hosts: string[];
   /** Says how the responses were trimmed; saved in the manifest. */
@@ -39,7 +39,7 @@ export function redact(text: string): string {
  * external scripts. Inline scripts stay, since JSON-LD and `__NEXT_DATA__` live
  * in them.
  */
-export function shrinkHtml(html: string): string {
+function shrinkHtml(html: string): string {
   return html
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
@@ -53,7 +53,7 @@ export function shrinkHtml(html: string): string {
  * listing order: a few events that differ beat the first few, which on most
  * listings are one series.
  */
-export function pickVaried<T>(items: T[], kind: (item: T) => unknown, n: number): T[] {
+function pickVaried<T>(items: T[], kind: (item: T) => unknown, n: number): T[] {
   const seen = new Set<unknown>();
   const first = items.filter((it) => !seen.has(kind(it)) && seen.add(kind(it)));
   const picked = new Set([...new Set([...first, ...items])].slice(0, n));
@@ -80,7 +80,7 @@ function elementEnd(html: string, start: number, tag: string): number {
  * whose opening tag matches `open` (whose tag name is `tag`). The markup before
  * the first and after the last stays as it was.
  */
-export function keepElements(
+function keepElements(
   html: string,
   tag: string,
   open: RegExp,
@@ -95,7 +95,7 @@ export function keepElements(
 }
 
 /** The page without each element whose opening tag matches `open`. */
-export function dropElements(html: string, tag: string, open: RegExp): string {
+function dropElements(html: string, tag: string, open: RegExp): string {
   const starts = [...html.matchAll(new RegExp(open.source, "gi"))].map((m) => m.index!);
   let out = html;
   for (const start of starts.reverse())
@@ -104,33 +104,18 @@ export function dropElements(html: string, tag: string, open: RegExp): string {
 }
 
 /** Inline scripts that hold no data a source reads (not JSON-LD, not a JSON data island). */
-export function dropCodeScripts(html: string): string {
+function dropCodeScripts(html: string): string {
   return html.replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, (whole, attrs: string) =>
     /application\/(ld\+)?json|__NEXT_DATA__/i.test(attrs) ? whole : "",
   );
 }
 
 /** The page without its `<header>`, `<nav>` and `<footer>` elements. */
-export function dropSiteChrome(html: string): string {
+function dropSiteChrome(html: string): string {
   let out = html;
   for (const tag of ["header", "nav", "footer"])
     out = dropElements(out, tag, new RegExp(`<${tag}\\b`));
   return out;
-}
-
-/** `keepElements` keeping the elements `pickVaried` picks by `kind`. */
-export function keepVariedElements(
-  html: string,
-  tag: string,
-  open: RegExp,
-  kind: (element: string) => unknown,
-  n: number,
-): string {
-  let picked: Set<string> | undefined;
-  return keepElements(html, tag, open, (e, _i, all) => {
-    picked ??= new Set(pickVaried(all, kind, n));
-    return picked.has(e);
-  });
 }
 
 /**
@@ -138,11 +123,7 @@ export function keepVariedElements(
  * after `marker`, each kept as its original text. Works inside an
  * entity-encoded attribute too: braces and brackets are never encoded.
  */
-export function keepJsonArrayItems(
-  text: string,
-  marker: string,
-  keep: (item: string) => boolean,
-): string {
+function keepJsonArrayItems(text: string, marker: string, keep: (item: string) => boolean): string {
   const open = text.indexOf(marker);
   if (open < 0) throw new Error(`keepJsonArrayItems: no ${marker}`);
   const items: string[] = [];
@@ -163,7 +144,7 @@ export function keepJsonArrayItems(
 }
 
 /** Delete every `keys` property, at any depth. */
-export function dropKeys(value: unknown, keys: string[]): void {
+function dropKeys(value: unknown, keys: string[]): void {
   if (Array.isArray(value)) {
     for (const v of value) dropKeys(v, keys);
   } else if (value && typeof value === "object") {
