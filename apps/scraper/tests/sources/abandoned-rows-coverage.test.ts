@@ -477,6 +477,36 @@ describe("visitsg", () => {
     expectStaleRowReported("visitsg");
   });
 
+  // #264: a card with no readable start date is not written. It is still
+  // listed, so its stored row is not a slug change, but nothing updates that
+  // row either: the digest names it with its stored date, as for sportshub.
+  it("watches a stored future row whose card is listed without a readable start", async () => {
+    seed("festivals-events-singapore-food-festival", "festivals-events-light");
+    const undated = {
+      ...FOOD,
+      cardTitle_t: "Light Festival",
+      ctaUrl: "/festivals-events/light",
+      eventStartDate: "",
+    };
+    stubFetch((url) =>
+      url.includes("whats-happening/all-happenings")
+        ? listing(JSON.stringify(FOOD), JSON.stringify(undated))
+        : notFound,
+    );
+
+    expect((await scrapeVisitSG()).found).toBe(1);
+
+    const rows = drainStructureWarnings().filter(
+      (w) => w.source === "visitsg" && w.selector === "abandonedRows",
+    );
+    expect(rows.filter((w) => !w.kind).map((w) => w.sample)).toEqual([
+      expect.stringContaining(STALE_ID),
+    ]);
+    expect(rows.filter((w) => w.kind === "unwritten").map((w) => w.sample)).toEqual([
+      "festivals-events-light (stored 2027-01-10)",
+    ]);
+  });
+
   // A card whose JSON does not parse has no id we can read, so the run cannot
   // tell its row from an abandoned one.
   it("reports nothing, and says so, when a listed card cannot be read", async () => {
