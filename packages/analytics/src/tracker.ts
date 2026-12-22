@@ -43,16 +43,19 @@ function redactPii(term: string): string {
 }
 
 // The search box keeps its text in the page URL as ?search=, so a URL bound
-// for GA4 gets every search value redacted like a search term. A URL with
-// nothing to redact is returned exactly as it was.
+// for GA4 gets every search value redacted like a search term. Only those
+// values are rewritten; every other byte of the URL is kept.
 export function redactUrl(url: string): string {
   const query = /\?([^#]*)/.exec(url);
   if (!query) return url;
-  const before = new URLSearchParams(query[1]);
-  const after = new URLSearchParams();
-  before.forEach((v, k) => after.append(k, k === "search" ? redactPii(v) : v));
-  if (after.toString() === before.toString()) return url;
-  return url.slice(0, query.index) + `?${after}` + url.slice(query.index + query[0].length);
+  const pairs = query[1].split("&").map((pair) => {
+    const value = new URLSearchParams(pair).get("search");
+    if (value === null) return pair;
+    const safe = redactPii(value);
+    if (safe === value) return pair;
+    return `${pair.slice(0, pair.indexOf("="))}=${new URLSearchParams({ v: safe }).toString().slice(2)}`;
+  });
+  return url.slice(0, query.index + 1) + pairs.join("&") + url.slice(query.index + query[0].length);
 }
 
 function sanitizeParams(params: Record<string, unknown>): Record<string, unknown> {
