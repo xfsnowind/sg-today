@@ -436,7 +436,7 @@ describe("parseMultiSessionNotes", () => {
     expect(r!.start).toBe("15:00");
   });
 
-  it("picks upcoming date from grouped list (Apr 5 past → Apr 26 future)", () => {
+  it("grouped list with a weekday prefix: today's output is 12 Apr, not the Apr 26 session (#265)", () => {
     const html = "Sun, 05 Apr &amp; 26 Apr : 2PM - 3PM Sun, 17 May &amp; 31 May : 2PM - 3PM";
     const r = parseMultiSessionNotes(html);
     // Apr 5 is past and Apr 26 should be picked, but today's output is 12 Apr,
