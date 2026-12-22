@@ -130,6 +130,11 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
     { categories: ["music", "family"], fired: [] },
   ],
   [
+    "storytime's family comes before a category later in the table",
+    { title: "Storytime & Craft Workshop", isFree: false },
+    { categories: ["family", "workshops"], fired: [] },
+  ],
+  [
     "a learned keyword still skips storytime's family",
     {
       title: "Book Club Storytime",
