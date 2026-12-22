@@ -98,6 +98,8 @@ describe("#285 callDeepSeekWithFailure: the four fields are checked at the bound
     { start_time: "7pm" },
     { start_time: "19:00:00" },
     { start_time: "7:00" },
+    { start_time: "19:75" },
+    { end_date: "2026-12-20", end_time: "27:60" },
     { end_date: "2026-12-20", end_time: "10pm" },
     { start_date: "20 Dec 2026" },
     { start_date: "2026-02-30" },
@@ -168,6 +170,22 @@ describe("#285 processAutoFix: a time that is not HH:MM", () => {
       expect(putCachedDeepSeekDate).not.toHaveBeenCalled();
     },
   );
+});
+
+// Before #285 an empty string was falsy at every reader, so `start_time: ""`
+// fell to 00:00 of that day and `end_date: ""` meant no end. The check reads it
+// as absent, so the answer still resolves to what it did before the fix.
+describe('#285 processAutoFix: an empty-string field ("") is absent, as before the fix', () => {
+  it("resolves to 00:00 of the day with no end, and caches it", async () => {
+    answer({ start_date: "2026-12-20", start_time: "", end_date: "", end_time: "" });
+
+    const result = await processAutoFix("nparks", "Sun 20 Dec");
+
+    expect(result.resolved).toBe(true);
+    expect(result.startTime).toBe("2026-12-20T00:00:00+08:00");
+    expect(result.endTime).toBeNull();
+    expect(putCachedDeepSeekDate).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("#285 applyDateAutoFix: a time that is not HH:MM", () => {
