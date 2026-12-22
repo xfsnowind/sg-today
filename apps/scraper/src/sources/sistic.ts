@@ -761,6 +761,10 @@ export async function enrichWithDetailTimes(
   // before #60 (time enrichment only), which is how the 78 assertions in
   // tests/sources/sistic.test.ts call it.
   knownOnSaleIds?: Set<string>,
+  // Rows nothing could date (`needsAutoFix`): their start_time is a
+  // placeholder, not a date of their own to keep, so the detail's date wins
+  // at any hour. The placeholder is 08:00 SGT, later than the 03:00 run (#271).
+  undated?: ReadonlySet<ScraperEvent>,
 ): Promise<void> {
   // Collect events that need time enrichment (midnight or suspicious
   // early-morning SGT) or whose release time we have never captured (#60).
@@ -838,7 +842,7 @@ export async function enrichWithDetailTimes(
         let startDate: string;
         if (result.date) {
           const originalMs = dateObj.getTime();
-          if (originalMs > nowMs) {
+          if (originalMs > nowMs && !undated?.has(inserts[idx])) {
             // Event hasn't started yet — keep original date, just apply time
             startDate = existingDateStr;
           } else {
@@ -1194,7 +1198,14 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   );
 
   const detailMap = new Map<string, SisticDetailResponse>();
-  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds);
+  await enrichWithDetailTimes(
+    inserts,
+    aliasMap,
+    boundsMap,
+    detailMap,
+    knownOnSaleIds,
+    needsAutoFix,
+  );
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
