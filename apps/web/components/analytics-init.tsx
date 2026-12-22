@@ -85,14 +85,15 @@ export function AnalyticsInit() {
 
     // Event delegation for the SSR-rendered "Browse all" hub grid. Anchors
     // carry `data-browse-all="date" | "category"` and we read the link target
-    // from href so this works without re-rendering server-rendered links.
+    // from href so this works without re-rendering server-rendered links. The
+    // /zh grid links to /zh/events/…; its target is the same as the English one.
     const onBrowseClick = (ev: MouseEvent) => {
       const a = (ev.target as HTMLElement | null)?.closest(
         "a[data-browse-all]",
       ) as HTMLAnchorElement | null;
       if (!a) return;
       const linkType = a.dataset.browseAll;
-      const target = a.getAttribute("href")?.replace(/^\/events\//, "") ?? "";
+      const target = a.getAttribute("href")?.replace(/^\/(?:zh\/)?events\//, "") ?? "";
       trackEvent("browse_all_click", { link_type: linkType, target });
     };
     document.addEventListener("click", onBrowseClick);
