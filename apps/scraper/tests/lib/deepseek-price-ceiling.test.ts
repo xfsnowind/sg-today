@@ -23,6 +23,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
+import { deepseekLedger } from "../helpers/deepseek-ledger.js";
 
 // `applyPriceAutoFix` reaches modules that build a client at import time. The
 // truncated path never queries it.
@@ -86,15 +87,14 @@ describe("callDeepSeekPrice output ceiling", () => {
   it("reports an answer cut off at the ceiling as truncated, not failed", async () => {
     stubFetch({ content: '{"extracted": {"min": 20, "max"', finish_reason: "length" });
     const { callDeepSeekPrice } = await import("../../src/lib/deepseek.js");
-    const { getStats, resetStats } = await import("../../src/lib/deepseek-stats.js");
-    resetStats();
+    const deepseek = await deepseekLedger();
 
     const result = await callDeepSeekPrice("visitsg", "Tickets from $20 to $50", {
       title: "Night Safari",
     });
 
     expect(result).toEqual({ response: null, failure: "truncated" });
-    expect(getStats().calls).toEqual([
+    expect(deepseek.calls()).toEqual([
       expect.objectContaining({ kind: "price", title: "Night Safari", outcome: "truncated" }),
     ]);
   });
