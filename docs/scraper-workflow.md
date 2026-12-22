@@ -1401,7 +1401,9 @@ Resend HTTPS POST.
 - Price corrections — fixed counts + sample rows (old → new).
 - DeepSeek API — total + per-source date + category batches/events
   + per-source price.
-- Active rules in DB: N across M sources (observability baseline).
+- Active rules in DB: N across M sources (observability baseline). When
+  `date_format_rules` cannot be read, the line says so and gives the error,
+  instead of 0 across 0 sources (#275).
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
