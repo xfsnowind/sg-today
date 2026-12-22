@@ -70,6 +70,7 @@ import { scrapeSistic } from "../../src/sources/sistic.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import { scrapeNatGallery } from "../../src/sources/national-gallery.js";
 import { scrapeMandai } from "../../src/sources/mandai.js";
+import { EVENTS_URL as SPORTSHUB_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 
 const STALE_ID = "old-slug-show";
 
@@ -652,5 +653,108 @@ describe("mandai", () => {
     expect((await scrapeMandai()).found).toBe(1);
 
     expectStaleRowReported("mandai");
+  });
+});
+
+// Stored sportshub rows carry the ids of the AEM cardListing blob. The two
+// fallback parsers read ids from hrefs instead: the legacy `/events/<slug>`
+// collapses punctuation runs (`bts-world-tour-arirang-singapore`), and a DOM
+// card on the AEM page keeps `.html`. Compared against the stored rows, either
+// names every one of them as a slug change, so only a run whose rows came from
+// the blob may check (#242).
+describe("sportshub", () => {
+  const LEGACY_URL = "https://www.thekallang.com.sg/events";
+  const BTS = "bts-world-tour--arirang--in-singapore";
+  const GNR = "guns-n--roses-2027";
+  const detail: Reply = { ok: true, status: 200, text: "<html><body>detail</body></html>" };
+  const BLOB_BREAK = { selector: "cardListing data-props cardList", url: SPORTSHUB_URL };
+
+  function aemListing(...slugs: string[]): Reply {
+    const cardList = slugs.map((slug) => ({
+      title: `Show ${slug}`,
+      displayDate: "10 Jan 2027",
+      dates: ["2027-01-10"],
+      webDetailPath: `/en/things-to-do/events/${slug}.html`,
+    }));
+    const props = JSON.stringify({ cardList }).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    return {
+      ok: true,
+      status: 200,
+      text: `<html><body><div data-cmp-is="cardListing" data-props="${props}"></div></body></html>`,
+    };
+  }
+
+  function cardsPage(...hrefs: string[]): Reply {
+    const cards = hrefs.map(
+      (href) => `
+        <div class="event-card col-lg-4">
+          <div class="event-card__body">
+            <a class="event-card__title" href="${href}">Show ${href}</a>
+            <div class="event-card__time">10 Jan 2027</div>
+          </div>
+        </div>`,
+    );
+    return { ok: true, status: 200, text: `<html><body>${cards.join("")}</body></html>` };
+  }
+
+  /** The AEM page answers but holds no cardListing blob, so the legacy walk runs. */
+  function stubLegacy(page0: Reply, page1: Reply): void {
+    const emptyPage: Reply = { ok: true, status: 200, text: "<html></html>" };
+    stubFetch((url) =>
+      url === SPORTSHUB_URL
+        ? { ok: true, status: 200, text: "<html><body>no listing</body></html>" }
+        : url === LEGACY_URL
+          ? page0
+          : url === `${LEGACY_URL}?page=1`
+            ? page1
+            : url.startsWith(`${LEGACY_URL}?page=`)
+              ? emptyPage
+              : detail,
+    );
+  }
+
+  it("reports a future row missing from the AEM listing", async () => {
+    seed(BTS);
+    stubFetch((url) => (url === SPORTSHUB_URL ? aemListing(BTS) : detail));
+
+    expect((await scrapeSportsHub()).found).toBe(1);
+
+    expectStaleRowReported("sportshub");
+  });
+
+  it("reports nothing, and says so, when the rows came from the legacy listing", async () => {
+    seed(BTS, GNR);
+    stubLegacy(cardsPage("/events/bts-world-tour-arirang-singapore", "/events/guns-n-roses-2027"), {
+      ok: true,
+      status: 200,
+      text: "<html></html>",
+    });
+
+    expect((await scrapeSportsHub()).found).toBe(2);
+
+    // The real fault is the AEM blob, so it gets its own line.
+    const { other } = expectCheckSkipped("sportshub");
+    expect(other).toContainEqual(expect.objectContaining(BLOB_BREAK));
+  });
+
+  it("reports nothing, and says so, when a legacy page fails", async () => {
+    seed("show-a", "show-b");
+    stubLegacy(cardsPage("/events/show-a"), serverError);
+
+    expect((await scrapeSportsHub()).found).toBe(1);
+
+    expectCheckSkipped("sportshub");
+  });
+
+  it("reports nothing, and says so, when the rows came from DOM cards on the AEM page", async () => {
+    seed(BTS);
+    stubFetch((url) =>
+      url === SPORTSHUB_URL ? cardsPage(`/en/things-to-do/events/${BTS}.html`) : detail,
+    );
+
+    expect((await scrapeSportsHub()).found).toBe(1);
+
+    const { other } = expectCheckSkipped("sportshub");
+    expect(other).toContainEqual(expect.objectContaining(BLOB_BREAK));
   });
 });
