@@ -805,6 +805,7 @@ describe("extractCards", () => {
 describe("scrapeVisitSG — listing fetch failures must reach the digest", () => {
   beforeEach(() => {
     mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
     resetFetchFailures();
   });
 
@@ -812,7 +813,8 @@ describe("scrapeVisitSG — listing fetch failures must reach the digest", () =>
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
 
     const result = await scrapeVisitSG();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f, ...rest] = drainFetchFailures();
     expect(rest).toHaveLength(0);
@@ -824,7 +826,8 @@ describe("scrapeVisitSG — listing fetch failures must reach the digest", () =>
     mockFetch.mockRejectedValue(new Error("socket hang up"));
 
     const result = await scrapeVisitSG();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f] = drainFetchFailures();
     expect(f).toMatchObject({
