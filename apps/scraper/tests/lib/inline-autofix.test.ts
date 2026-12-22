@@ -29,6 +29,11 @@ import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix-bu
 import { hashRawText } from "../../src/lib/deepseek-cache.js";
 import { _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
 import { clearRuleCache } from "../../src/lib/rule-engine.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 const NOW = "2026-04-01T00:00:00.000Z";
 
@@ -628,6 +633,134 @@ describe("applyOccurrenceAutoFix", () => {
     expect(event._pendingOccurrences).toEqual([
       { date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
     ]);
+  });
+});
+
+// #274: the guard reads the stored row and counts its occurrences before asking
+// DeepSeek. supabase-js resolves a failed read as `{ data: null, error }` or
+// `{ count: null, error }`, which the guard read as "no row" / "no occurrences":
+// it paid for a call and set a one-row `_pendingOccurrences`, which
+// persistPendingOccurrences then wrote over the stored 12-row schedule.
+describe("applyOccurrenceAutoFix when a guard read fails (#274)", () => {
+  const TIMEOUT = "canceling statement due to statement timeout";
+  const RAW = "Every Sat, 3 Jan - 28 Mar 2027, 2pm";
+
+  function stored(sourceId: string, rowId: string) {
+    return {
+      events: [{ id: rowId, source: "esplanade", source_id: sourceId }],
+      event_occurrences: Array.from({ length: 12 }, (_, i) => ({
+        id: `${rowId}-occ-${i}`,
+        event_id: rowId,
+      })),
+    };
+  }
+
+  function recurring(sourceId: string): ScraperEvent {
+    return makeEvent({
+      source: "esplanade",
+      source_id: sourceId,
+      is_recurring: true,
+      raw_date_text: RAW,
+    });
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    resetStructureWarnings();
+    db.reset(stored("X1", "uuid-existing"));
+    // A confident one-row answer: what would replace the stored schedule.
+    stubDeepSeek({ date: dateAnswer({ start_date: "2027-01-03", start_time: "14:00" }, 95) });
+  });
+
+  afterEach(() => {
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it.each([
+    ["the row read returns a PostgREST error", "events", { error: { message: TIMEOUT } }, TIMEOUT],
+    [
+      "the row read's fetch throws",
+      "events",
+      { fetchFailed: new TypeError("fetch failed") },
+      "TypeError: fetch failed",
+    ],
+    [
+      "the occurrence count returns a PostgREST error",
+      "event_occurrences",
+      { error: { message: TIMEOUT } },
+      TIMEOUT,
+    ],
+    // A failed HEAD request has no body, so postgrest-js reports `message: ""`.
+    [
+      "the occurrence count fails with an empty body",
+      "event_occurrences",
+      { error: { message: "" }, status: 503 },
+      "HTTP 503",
+    ],
+  ])(
+    "asks nothing and leaves the stored schedule alone when %s",
+    async (_, table, fault, message) => {
+      db.fault = (req) => (req.table === table ? fault : undefined);
+      const event = recurring("X1");
+
+      await applyOccurrenceAutoFix(event, "esplanade");
+
+      expect(deepseek.calls()).toEqual([]);
+      expect(sent).toEqual([]);
+      expect(event._pendingOccurrences).toBeUndefined();
+      expect(db.rows("deepseek_date_cache")).toEqual([]);
+      const [warning, ...rest] = drainStructureWarnings();
+      expect(rest).toEqual([]);
+      expect(warning).toMatchObject({
+        source: "esplanade",
+        kind: "database",
+        sample: message,
+        count: 1,
+      });
+      // The run log names the event.
+      expect(vi.mocked(console.warn).mock.calls.flat().join("\n")).toContain("X1");
+    },
+  );
+
+  it("puts one database line in the digest for every event whose read failed", async () => {
+    db.reset({
+      events: [...stored("X1", "uuid-1").events, ...stored("X2", "uuid-2").events],
+    });
+    db.fault = (req) => (req.table === "events" ? { error: { message: TIMEOUT } } : undefined);
+
+    await applyOccurrenceAutoFix(recurring("X1"), "esplanade");
+    await applyOccurrenceAutoFix(recurring("X2"), "esplanade");
+
+    expect(deepseek.calls()).toEqual([]);
+    const { subject, text } = await renderHealthDigest({
+      structureWarnings: drainStructureWarnings(),
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain("Health:   ⛔ database step failed: esplanade");
+    expect(text).toMatch(/esplanade: a database step failed \([^)]*occurrence[^)]*\) ×2\./);
+    expect(text).toContain(`Saw "${TIMEOUT}".`);
+  });
+
+  it("records nothing when both reads succeed and the schedule is stored", async () => {
+    const event = recurring("X1");
+
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(deepseek.calls()).toEqual([]);
+    expect(event._pendingOccurrences).toBeUndefined();
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("still backstops a new event, whose row read finds nothing, and records nothing", async () => {
+    const event = recurring("NEW1");
+
+    await applyOccurrenceAutoFix(event, "esplanade");
+
+    expect(deepseek.calls()).toEqual([billed("esplanade", "occurrence", "Test Event", "resolved")]);
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2027-01-03", start_time: "14:00", end_time: null },
+    ]);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });
 
