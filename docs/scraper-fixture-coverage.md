@@ -77,6 +77,7 @@ occurrence code runs; only the database (the in-memory fake) and the write
 | `luma` | `luma-recorded.test.ts` | 2026-12-22: luma.com/singapore and the 12 category pages cut to 16 events, and their 16 detail pages (JSON-LD only) |
 | `sistic` | `sistic-recorded.test.ts` | 2026-12-22: the events API's first page cut to 8 entries (total_records set to 8), and their 8 event details |
 | `eventbrite` | `eventbrite-recorded.test.ts` | 2026-12-22: both searches' first page cut to 10 results, and their media and ticket-class responses (key stripped from every URL) |
+| `natgallery` | `natgallery-recorded.test.ts` | 2026-12-22: the sitemap cut to 8 entries (6 event pages, a room sheet, the home page) and the 6 event pages |
 
 ## TODO — deferred sources (next pass)
 
