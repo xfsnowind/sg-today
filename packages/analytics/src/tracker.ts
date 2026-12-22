@@ -19,15 +19,20 @@ const SEARCH_KEYS = new Set(["search_term", "from_search"]);
 const TITLE_MAX = 100;
 // Strip personal data from search terms before they hit GA4. Users sometimes
 // paste contact info into the search box; that's PII we don't want stored in
-// analytics. In order: emails, 8+ digit runs, an NRIC/FIN (check letter
+// analytics. The term is NFKC-folded first, so full-width input from an IME
+// matches too. In order: emails, 8+ digit runs, an NRIC/FIN (check letter
 // optional, since it is computed from the digits; matched even inside a longer
-// word, as no ordinary word holds a letter and seven digits), and a Singapore
-// phone number split by a space or a dash (3/6/8/9 first, so `2025-2026` stays).
+// word, as no ordinary word holds a letter and seven digits; a space or dash
+// inside it only counts at a word start, so `events 1234567` stays), a
+// Singapore phone number split into 4-4 by any run of spaces, dots or dashes
+// (3/6/8/9 first, so `2025-2026` stays), and a +65 number grouped any way.
+const SEP = String.raw`[\s.\u2010-\u2015-]`;
 const PII_PATTERNS = [
   /[\w.+-]+@[\w-]+\.[\w.-]+/g,
   /\b\d{8,}\b/g,
-  /[STFGM]\d{7}(?!\d)[A-Z]?/gi,
-  /\b[3689]\d{3}[\s-]\d{4}\b/g,
+  /(?:[STFGM]|\b[STFGM][\s-])\d{7}(?!\d)(?:[A-Z]|[\s-][A-Z]\b)?/gi,
+  new RegExp(String.raw`\b[3689]\d{3}${SEP}+\d{4}(?!\d)`, "g"),
+  new RegExp(String.raw`\+65${SEP}*[3689](?:${SEP}*\d){7}(?!\d)`, "g"),
 ];
 
 function sanitizeParams(params: Record<string, unknown>): Record<string, unknown> {
@@ -39,7 +44,7 @@ function sanitizeParams(params: Record<string, unknown>): Record<string, unknown
         continue;
       }
       if (SEARCH_KEYS.has(k)) {
-        let s = v;
+        let s = v.normalize("NFKC");
         for (const p of PII_PATTERNS) s = s.replace(p, "[redacted]");
         out[k] = s.length > TITLE_MAX ? s.slice(0, TITLE_MAX) : s;
         continue;
