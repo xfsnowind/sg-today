@@ -2,8 +2,9 @@
  * Issue #286: a failed confirm looked like a successful one.
  *   - POST /admin/api/confirm dropped the `error` of its `events` UPDATE and of
  *     its `date_format_rules` INSERT, and always answered 200 `{ ok: true }`.
- *   - /admin/review's Save never read the response, so even the route's own
- *     400 ("unsafe rule body") closed the editor with no message.
+ *   - /admin/review's Save, and the frozen /admin/review/[id] page's, never
+ *     read the response, so even the route's own 400 ("unsafe rule body")
+ *     closed the editor with no message.
  * The operator read a confirmed event and a saved rule where neither changed.
  *
  * The page and the route share one row-storing Supabase fake, and the page's
@@ -25,7 +26,9 @@ const db = await vi.hoisted(async () => {
     },
   });
 });
-const network = vi.hoisted(() => ({ down: false }));
+// When set, adminFetch answers with this instead of calling the route.
+const network = vi.hoisted(() => ({ answer: null as null | (() => Response) }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({ getSupabase: () => db.client }));
 vi.mock("@/lib/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
 vi.mock("@/lib/require-admin", () => ({
@@ -33,18 +36,20 @@ vi.mock("@/lib/require-admin", () => ({
 }));
 vi.mock("@/lib/admin-fetch", () => ({
   adminFetch: async (url: string, init: RequestInit) => {
-    if (network.down) throw new TypeError("Failed to fetch");
+    if (network.answer) return network.answer();
     const { POST } = await import("@/app/admin/api/confirm/route");
     return POST(new Request(`https://sgtoday.sg${url}`, init));
   },
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => router,
   useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({ id: "e1" }),
 }));
 
 import { POST } from "@/app/admin/api/confirm/route";
 import AdminReviewPage from "@/app/admin/review/page";
+import EventReviewDetail from "@/app/admin/review/[id]/page";
 
 const denied = { message: "permission denied for table events", code: "42501" };
 const rule = {
@@ -95,7 +100,8 @@ const confirm = (body: unknown) =>
   );
 
 beforeEach(() => {
-  network.down = false;
+  network.answer = null;
+  router.push.mockClear();
   db.reset({ events: [pendingEvent()], event_occurrences: [], date_format_rules: [] });
 });
 
@@ -141,27 +147,43 @@ describe("POST /admin/api/confirm when a write fails", () => {
   });
 });
 
-async function openEditor() {
-  render(<AdminReviewPage />);
-  fireEvent.click(await screen.findByText("Confirm test event"));
-  await screen.findByRole("button", { name: "Save Event Only" });
-}
+const editors = [
+  {
+    page: "/admin/review",
+    async open() {
+      render(<AdminReviewPage />);
+      fireEvent.click(await screen.findByText("Confirm test event"));
+      await screen.findByRole("button", { name: "Save Event Only" });
+    },
+    closed: () => screen.queryByRole("button", { name: "Save Event Only" }) === null,
+  },
+  {
+    // Frozen (WEB-01) but still served, so it gets the defect fix too.
+    page: "/admin/review/[id]",
+    async open() {
+      render(<EventReviewDetail />);
+      await screen.findByRole("button", { name: "Save Event Only" });
+    },
+    closed: () => router.push.mock.calls.some(([to]) => to === "/admin/review"),
+  },
+];
 
-describe("/admin/review Save when the confirm fails", () => {
+describe.each(editors)("$page Save when the confirm fails", ({ open, closed }) => {
   it("shows the route's 400 and keeps the editor open", async () => {
     // Reaches a host global, which the route's isRuleBodySafe gate refuses.
     db.reset({ events: [pendingEvent("globalThis.x = 1; return null;")], event_occurrences: [] });
-    await openEditor();
+    await open();
 
     fireEvent.click(screen.getByRole("button", { name: "Save Event + Rule" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Save failed: unsafe rule body");
     expect(screen.getByRole("button", { name: "Save Event + Rule" })).toBeEnabled();
+    expect(closed()).toBe(false);
     expect(event()).toMatchObject(untouched);
   });
 
   it("shows a failed event write, and closes once a retry goes through", async () => {
-    await openEditor();
+    await open();
     failRequests("events", "update", denied);
 
     fireEvent.click(screen.getByRole("button", { name: "Save Event Only" }));
@@ -170,25 +192,48 @@ describe("/admin/review Save when the confirm fails", () => {
       "Save failed: event not updated: permission denied for table events",
     );
     expect(screen.getByRole("button", { name: "Save Event Only" })).toBeEnabled();
+    expect(closed()).toBe(false);
     expect(event()).toMatchObject(untouched);
 
     db.fault = undefined;
     fireEvent.click(screen.getByRole("button", { name: "Save Event Only" }));
 
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Save Event Only" })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(closed()).toBe(true));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(event()).toMatchObject({ review_status: "confirmed" });
   });
 
   it("shows a request that never reached the route, and re-enables Save", async () => {
-    await openEditor();
-    network.down = true;
+    await open();
+    network.answer = () => {
+      throw new TypeError("Failed to fetch");
+    };
 
     fireEvent.click(screen.getByRole("button", { name: "Save Event Only" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Save failed: Failed to fetch");
     expect(screen.getByRole("button", { name: "Save Event Only" })).toBeEnabled();
+    expect(closed()).toBe(false);
+  });
+
+  // An empty message is what #256 found on reads: the alert must still name something.
+  it("names the status when the failed response's error is empty", async () => {
+    await open();
+    network.answer = () => Response.json({ error: "" }, { status: 502 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Event Only" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Save failed: HTTP 502");
+  });
+
+  it("names the error type when a thrown request has an empty message", async () => {
+    await open();
+    network.answer = () => {
+      throw new TypeError("");
+    };
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Event Only" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Save failed: TypeError");
   });
 });
