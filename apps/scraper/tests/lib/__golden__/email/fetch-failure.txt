@@ -7,7 +7,7 @@ Total processed: 0
   ▸ Date:     0 auto-resolved · 0 need review
   ▸ Category: 0 reclassified · 0 rules saved
   ▸ Price:    0 corrected  ➖
-  ▸ Health:   ⛔ blocked: heritage-museum, esplanade, mandai
+  ▸ Health:   ⛔ blocked: heritage-museum; server errors: mandai; unreachable: esplanade
 
 ⚠️  Scraper Health ⚠️
 ════════════════════

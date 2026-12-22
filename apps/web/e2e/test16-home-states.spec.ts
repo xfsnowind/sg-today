@@ -154,6 +154,20 @@ test("E2E-03 a failed read shows the error with Retry, which recovers", async ({
   });
 });
 
+// The contact link in the error line keeps the locale: until #352 it was a
+// plain <a href="/contact">, so a Chinese visitor landed on the English form.
+test("E2E-03 on /zh the error line links to the Chinese contact form", async ({ page }) => {
+  const mock = await mockEvents(page);
+  await page.goto(`/zh?mockDate=${MOCK}`);
+  await expect(page.getByText("这里暂时空空的")).toBeVisible();
+  await readSettled(page, mock);
+
+  mock.offline = true;
+  await page.getByRole("button", { name: "明天", exact: true }).click();
+  await expect(page.getByText(/无法加载活动/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "告诉我们" })).toHaveAttribute("href", "/zh/contact");
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // E2E-04: the loading overlay while a read is in flight.
 // ─────────────────────────────────────────────────────────────────────────────
