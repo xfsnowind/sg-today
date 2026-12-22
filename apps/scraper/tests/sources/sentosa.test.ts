@@ -1028,6 +1028,7 @@ describe("findEventListingComponent", () => {
 describe("scrapeSentosa — listing fetch failures must reach the digest", () => {
   beforeEach(() => {
     mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
     resetFetchFailures();
   });
 
@@ -1050,7 +1051,8 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
     mockFetch.mockRejectedValue(new Error("socket hang up"));
 
     const result = await scrapeSentosa();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f, ...rest] = drainFetchFailures();
     expect(rest).toHaveLength(0);

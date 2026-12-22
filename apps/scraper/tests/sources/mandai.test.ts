@@ -252,6 +252,7 @@ describe("scrapeMandai", () => {
       const result = await scrapeMandai();
 
       expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+      expect(upsertEvents).not.toHaveBeenCalled();
       expect(drainFetchFailures()).toEqual([
         expect.objectContaining({ source: "mandai", status, count: 1 }),
       ]);
