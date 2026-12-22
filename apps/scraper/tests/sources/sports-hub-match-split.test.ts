@@ -184,8 +184,8 @@ describe("readSportsHubLiveListing — the cleanup script's view of upstream", (
   it("lists the per-match ids, not the series id", async () => {
     stubFetch();
     const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
-    const live = await readSportsHubLiveListing();
-    expect(live.map((l) => l.source_id).sort()).toEqual(
+    const { seenIds, live } = await readSportsHubLiveListing();
+    expect([...seenIds].sort()).toEqual(
       [
         BTS_ID,
         `${SERIES_ID}-2026-11-13`,
@@ -203,8 +203,8 @@ describe("readSportsHubLiveListing — the cleanup script's view of upstream", (
   it("keeps the listing id when a detail page cannot be fetched (never over-retire)", async () => {
     stubFetch({ mizuhoStatus: 403 });
     const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
-    const live = await readSportsHubLiveListing();
-    expect(live.map((l) => l.source_id).sort()).toEqual([BTS_ID, SERIES_ID].sort());
+    const { seenIds } = await readSportsHubLiveListing();
+    expect([...seenIds].sort()).toEqual([BTS_ID, SERIES_ID].sort());
   });
 
   it("throws on a failed listing fetch rather than returning an empty listing", async () => {
@@ -218,8 +218,10 @@ describe("readSportsHubLiveListing — the cleanup script's view of upstream", (
 });
 
 // A card whose dates are not out yet yields no row but is still listed, so
-// both id sets count it (#294). featuredCardList repeats cardList rows without
-// `dates`; its copy of the series card must not make the series id seen again.
+// both id sets count it (#294). It is written nowhere, so the cleanup must not
+// pair a stale row to it (PR #327 review). featuredCardList repeats cardList
+// rows without `dates`; its copy of the series card must not make the series
+// id seen again.
 describe("a listed card without dates", () => {
   const TBA_ID = "an-evening-to-be-announced";
   const listing: Listing = {
@@ -254,12 +256,12 @@ describe("a listed card without dates", () => {
     expect(result.found).toBe(4);
   });
 
-  it("is listed by the cleanup reader under the same id", async () => {
+  it("is seen by the cleanup reader under the same id, but is no pairing target", async () => {
     stubFetch({ listing });
     const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
-    const live = await readSportsHubLiveListing();
-    expect(live.map((l) => l.source_id).sort()).toEqual(expectedIds);
-    expect(live).toContainEqual({ source_id: TBA_ID, title: "An Evening To Be Announced" });
+    const { seenIds, live } = await readSportsHubLiveListing();
+    expect([...seenIds].sort()).toEqual(expectedIds);
+    expect(live.map((l) => l.source_id).sort()).toEqual(expectedIds.filter((id) => id !== TBA_ID));
   });
 
   // retire-abandoned-rows aborts on an empty reader: a blob that yields no
@@ -277,6 +279,6 @@ describe("a listed card without dates", () => {
       })),
     );
     const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
-    expect(await readSportsHubLiveListing()).toEqual([]);
+    expect(await readSportsHubLiveListing()).toEqual({ seenIds: new Set(), live: [] });
   });
 });

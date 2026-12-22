@@ -252,6 +252,17 @@ export async function retireAbandonedRows(
 /** Minimal shape of a live listing entry — whatever the source's parser produced. */
 export type LiveListing = { source_id: string; title: string };
 
+/**
+ * What a listing reader for `scripts/retire-abandoned-rows.ts` saw upstream.
+ *
+ * `seenIds` is every id the listing names: a row it holds is not abandoned.
+ * `live` is only the events the scrape writes, the sole entries a stale row
+ * may pair to. A card listed with no dates yet is in the first and not the
+ * second: paired to it, a stale row would be cancelled with nothing written
+ * in its place, and the show would vanish from the site (PR #327 review).
+ */
+export type UpstreamListing = { seenIds: Set<string>; live: LiveListing[] };
+
 export type AbandonedPair = AbandonedRow & {
   /** The live id this show now uses, or null when nothing upstream matches it. */
   liveId: string | null;
