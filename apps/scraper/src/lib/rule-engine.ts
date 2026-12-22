@@ -32,9 +32,9 @@ type RuleRows<T> = PromiseLike<{ data: T[] | null; error: { message: string } | 
  * error both come back as `{ data: null, error }`. Reading only `data` turned a
  * timeout into "this source has no learned rules", cached it for the whole run,
  * and said so nowhere: `date_format_rules` until #134, `price_patterns` until
- * #243. Here every failed read is recorded for the digest
- * (`drainRuleReadFailures`), and the next call reads the table again, up to the
- * cap.
+ * #243, `category_keywords` until #253. Here every failed read is recorded for
+ * the digest (`drainRuleReadFailures`), and the next call reads the table
+ * again, up to the cap.
  */
 export function ruleTableReads<T>(
   kind: RuleReadFailure["kind"],
@@ -156,7 +156,7 @@ let loggedFailures = new Set<string>();
  */
 export interface RuleReadFailure {
   /** Which learned-rule table could not be read. Its own union: not every table read is per-rule. */
-  kind: "date" | "price";
+  kind: "date" | "price" | "category";
   source: string;
   /** The first failed read's error this run. */
   error: string;
@@ -181,7 +181,7 @@ function recordRuleReadFailure(
   ruleReadFailures.set(key, { kind, source, error, count: 1 });
   console.error(
     `[rule-engine] ${table} read FAILED for ${source}: ${error}. ` +
-      `Its ${kind}s go on without learned rules; the table is read again, up to ` +
+      `The run goes on without its learned ${kind} rules; the table is read again, up to ` +
       `${MAX_RULE_READS} failed reads this run, then not at all.`,
   );
 }
