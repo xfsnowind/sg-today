@@ -112,7 +112,7 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
       }
     }
     const dtP =
-      /(?:every\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:and|&)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
+      /(?:every\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:and|&|to|-|–)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
     let dtMatch;
     while ((dtMatch = dtP.exec(line)) !== null) {
       const days = extractDaysFromText(dtMatch[1]);
@@ -127,8 +127,8 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
     }
 
     // Handles "Every Wed to Sun, 2PM" — day range joined by to/dash without a colon,
-    // followed by comma + time (the dtP above misses this because "to Sun" is not
-    // whitespace or comma between the day name and the time value).
+    // followed by comma + time. dtP above reads it too since #332 and pushes the
+    // same entry.
     const dayRangeCommaP =
       /\b((?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:to|and|&|–|-)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)+)\s*,\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
     let drcMatch;
