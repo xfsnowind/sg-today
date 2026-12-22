@@ -96,11 +96,26 @@ function expectedCanonical(locale, p) {
   return `${BASE_URL}${locale === "en" ? "" : `/${locale}`}${p}`;
 }
 
+// Same-site paths with no locale: protocol-relative URLs, Next's assets, the
+// images, and any file with an extension (/feed.xml, /llms.txt). /admin is not
+// here: the site does not link to it from /zh.
+function isLocaleFree(href) {
+  const pathname = href.split(/[?#]/)[0];
+  return (
+    href.startsWith("//") ||
+    /^\/(?:_next|images)\//.test(pathname) ||
+    /\/[^/]*\.[a-z0-9]{2,5}$/i.test(pathname)
+  );
+}
+
 // Internal hrefs of the <a> tags, not of the RSC payload: that carries a client
-// <Link>'s href before the locale is added.
+// <Link>'s href before the locale is added. Only a real href attribute counts
+// (whitespace before it), not data-href.
 function englishLinks(html) {
-  const hrefs = [...html.matchAll(/<a\s[^>]*?\bhref="(\/[^"]*)"/g)].map((m) => m[1]);
-  return [...new Set(hrefs.filter((href) => !/^\/zh(?:[/?#]|$)/.test(href)))];
+  const hrefs = [...html.matchAll(/<a\s(?:[^>]*?\s)?href="(\/[^"]*)"/g)].map((m) => m[1]);
+  return [
+    ...new Set(hrefs.filter((href) => !/^\/zh(?:[/?#]|$)/.test(href) && !isLocaleFree(href))),
+  ];
 }
 
 function maxItemCount(html) {

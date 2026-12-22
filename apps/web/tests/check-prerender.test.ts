@@ -235,6 +235,33 @@ describe("check-prerender", () => {
     expect(code).toBe(0);
   });
 
+  // Resources without a locale prefix are the same file on /zh and on /, so a
+  // /zh page may link to them as they are.
+  it.each([
+    ["a feed file", '<a href="/feed.xml">RSS</a>'],
+    ["a text file", '<a href="/llms.txt">llms</a>'],
+    ["a file with a query", '<a href="/data-sources.txt?v=2">sources</a>'],
+    ["an image", '<a href="/images/og/home">图</a>'],
+    ["a Next asset", '<a href="/_next/static/media/a">字</a>'],
+    ["a protocol-relative URL", '<a href="//www.instagram.com/sgtodaysg/">IG</a>'],
+    ["a data-href attribute", '<a data-href="/contact" href="/zh/contact">联系</a>'],
+  ])("accepts %s on a /zh page", (_name, anchor) => {
+    const files = healthy();
+    files["zh/faq"] = files["zh/faq"].replace("</body>", `${anchor}</body>`);
+    const { code, out } = run(files);
+    expect(out).toContain("prerender check passed");
+    expect(code).toBe(0);
+  });
+
+  // The site never links to the admin from /zh; a link there is a mistake.
+  it("still fails on a /zh link to /admin", () => {
+    const files = healthy();
+    files["zh/faq"] = files["zh/faq"].replace("</body>", '<a href="/admin/review">管理</a></body>');
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toMatch(/zh\/faq.*English.*\/admin\/review/);
+  });
+
   it("fails when a data page was built with no events", () => {
     const files = { ...healthy(), "en/exhibitions": page(EN_NAV, 0) };
     const { code, out } = run(files);
