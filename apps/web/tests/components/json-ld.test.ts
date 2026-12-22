@@ -103,59 +103,69 @@ describe("JSON-LD schema escaping", () => {
   });
 });
 
+// The ItemList inside the rendered EventListJsonLd (CollectionPage.mainEntity).
+type RenderedItemList = {
+  "@type": string;
+  name: string;
+  numberOfItems: number;
+  itemListElement: Array<{ "@type": string; position: number; item: { name: string } }>;
+};
+function renderedList(events: Event[], pageTitle = "Test") {
+  const schema = extractJsonLd(EventListJsonLd({ events, pageTitle }));
+  return { schema, list: schema.mainEntity as RenderedItemList };
+}
+const numbered = (n: number) =>
+  Array.from({ length: n }, (_, i) =>
+    makeEvent({ id: `e-${i}`, title: `Event ${i}`, source_id: `e-${i}` }),
+  );
+
 describe("EventListJsonLd schema", () => {
   describe("basic structure", () => {
-    it("has correct @context and @type", () => {
-      const schema = buildEventListSchema([], "Today's Events");
+    it("has the schema.org @context and an ItemList as its main entity", () => {
+      const { schema, list } = renderedList([], "Today's Events");
       expect(schema["@context"]).toBe("https://schema.org");
-      expect(schema["@type"]).toBe("ItemList");
+      expect(list["@type"]).toBe("ItemList");
     });
 
     it("uses the provided pageTitle as name", () => {
-      const schema = buildEventListSchema([], "Weekend Events");
+      const { schema, list } = renderedList([], "Weekend Events");
       expect(schema.name).toBe("Weekend Events");
+      expect(list.name).toBe("Weekend Events");
     });
 
     it("produces empty itemListElement for no events", () => {
-      const schema = buildEventListSchema([], "Empty");
-      expect(schema.itemListElement).toEqual([]);
+      const { list } = renderedList([], "Empty");
+      expect(list.itemListElement).toEqual([]);
+      expect(list.numberOfItems).toBe(0);
     });
   });
 
   describe("event slicing", () => {
-    it("includes all events when fewer than 10", () => {
-      const events = Array.from({ length: 5 }, (_, i) =>
-        makeEvent({ id: `e-${i}`, title: `Event ${i}`, source_id: `e-${i}` }),
-      );
-      const schema = buildEventListSchema(events, "Test");
-      expect(schema.itemListElement).toHaveLength(5);
+    it("includes all events when there are fewer than 50", () => {
+      const { list } = renderedList(numbered(5));
+      expect(list.itemListElement).toHaveLength(5);
+      expect(list.numberOfItems).toBe(5);
     });
 
-    it("slices to maximum 10 events", () => {
-      const events = Array.from({ length: 15 }, (_, i) =>
-        makeEvent({ id: `e-${i}`, title: `Event ${i}`, source_id: `e-${i}` }),
-      );
-      const schema = buildEventListSchema(events, "Test");
-      expect(schema.itemListElement).toHaveLength(10);
+    it("slices to maximum 50 events", () => {
+      const { list } = renderedList(numbered(55));
+      expect(list.itemListElement).toHaveLength(50);
+      expect(list.numberOfItems).toBe(50);
     });
 
-    it("preserves order when slicing (first 10, not last 10)", () => {
-      const events = Array.from({ length: 12 }, (_, i) =>
-        makeEvent({ id: `e-${i}`, title: `Event ${i}`, source_id: `e-${i}` }),
-      );
-      const schema = buildEventListSchema(events, "Test");
-      expect(schema.itemListElement[0].item.name).toBe("Event 0");
-      expect(schema.itemListElement[9].item.name).toBe("Event 9");
+    it("preserves order when slicing (first 50, not last 50)", () => {
+      const { list } = renderedList(numbered(52));
+      expect(list.itemListElement[0].item.name).toBe("Event 0");
+      expect(list.itemListElement[49].item.name).toBe("Event 49");
     });
   });
 
   describe("ListItem structure", () => {
     it("uses correct @type and 1-based position", () => {
-      const events = [makeEvent(), makeEvent({ id: "e-2", source_id: "e-2" })];
-      const schema = buildEventListSchema(events, "Test");
-      expect(schema.itemListElement[0]["@type"]).toBe("ListItem");
-      expect(schema.itemListElement[0].position).toBe(1);
-      expect(schema.itemListElement[1].position).toBe(2);
+      const { list } = renderedList([makeEvent(), makeEvent({ id: "e-2", source_id: "e-2" })]);
+      expect(list.itemListElement[0]["@type"]).toBe("ListItem");
+      expect(list.itemListElement[0].position).toBe(1);
+      expect(list.itemListElement[1].position).toBe(2);
     });
 
     it("maps event title to item name", () => {
