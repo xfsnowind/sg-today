@@ -20,7 +20,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { isRuleBodySafe } from "../../src/lib/rule-safety.js";
+import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rule-safety.js";
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const RULE_ENGINE = new URL("../../src/lib/rule-engine.ts", import.meta.url).href;
@@ -185,5 +185,45 @@ describe("a value a learned rule returns (#330)", () => {
     expect(price.lines, price.stderr).toEqual([
       { out: { min: 25, max: 25, currency: "SGD" }, failures: [] },
     ]);
+  });
+});
+
+/**
+ * The copy script must be out of the rule's reach, and the copy must be only
+ * what the checks saw. Nothing here can hang, so it runs in process.
+ */
+describe("copying a returned value out of the sandbox (#330 review)", () => {
+  // A sloppy-mode copy script is `arguments.callee.caller` of a trap it calls,
+  // and its prototype chain leads to the copy context's Object.prototype.
+  const CALLER_TRAP = (guard: string) =>
+    `var done = false; return new Proxy({ x: 1 }, { get: function (t, k) {
+      if (!done) { done = true; var f = arguments.callee.caller; ${guard}
+        Object.getPrototypeOf(Object.getPrototypeOf(f)).toJSON = function () { return null; }; }
+      return t[k]; } });`;
+
+  it("a Proxy trap cannot reach the copy script through arguments.callee.caller", () => {
+    const unguarded = CALLER_TRAP("");
+    const guarded = CALLER_TRAP("if (!f) return t[k];");
+    expect(isRuleBodySafe(unguarded)).toBe(true);
+    expect(isRuleBodySafe(guarded)).toBe(true);
+
+    expect(() => runExtractSandboxed(unguarded, TEXT)).toThrow(new Error(UNREADABLE));
+    expect(runExtractSandboxed(guarded, TEXT)).toEqual({ x: 1 });
+  });
+
+  it("only primitive fields come back, whatever toJSON or a get trap says", () => {
+    const bodies = {
+      inheritedToJSON:
+        "return Object.create({ toJSON: function () { return { date: { a: [1, 2] }, start: [3] }; } });",
+      functionToJSON:
+        "var f = function () {}; Object.getPrototypeOf(f).toJSON = function () { return { date: { a: 1 } }; }; return f;",
+      getTrapDisagrees:
+        'return new Proxy({ date: "2026-12-12" }, { get: function (t, k) { return k === "date" ? { a: [1] } : t[k]; } });',
+    };
+    for (const body of Object.values(bodies)) expect(isRuleBodySafe(body), body).toBe(true);
+
+    expect(runExtractSandboxed(bodies.inheritedToJSON, TEXT)).toEqual({});
+    expect(runExtractSandboxed(bodies.functionToJSON, TEXT)).toBeUndefined();
+    expect(runExtractSandboxed(bodies.getTrapDisagrees, TEXT)).toEqual({ date: "2026-12-12" });
   });
 });
