@@ -65,7 +65,15 @@ async function installHydrationProbe(page: Page) {
       renderers: new Map(),
       inject: () => 1,
       checkDCE: () => {},
-      onCommitFiberRoot: () => {
+      // Count the page's own root only. Next's dev overlay is a React root of
+      // its own, mounted on a <nextjs-portal> element, and it re-renders on
+      // every HMR "building"/"built" message. Under parallel workers the dev
+      // server sends those for the whole poll, so its commits never stopped
+      // and the page looked like it never settled (2026-12-22, a failing
+      // /concerts run: the page 9 commits and done, the overlay past 100).
+      // Production has no overlay.
+      onCommitFiberRoot: (_rendererId: number, root: { containerInfo?: Node }) => {
+        if (root.containerInfo?.nodeName === "NEXTJS-PORTAL") return;
         probe.commits++;
       },
       onCommitFiberUnmount: () => {},
