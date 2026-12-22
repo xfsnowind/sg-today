@@ -139,9 +139,31 @@ export interface RuleFailure {
   source: string;
   /** The rule's `pattern_name`: the rule to fix or deactivate in its admin page. */
   patternName: string;
-  /** The first throw's message this run; later throws of the rule only add to `count`. */
+  /**
+   * The first throw's message this run, cut to `MAX_RULE_ERROR_TEXT`
+   * characters; later throws of the rule only add to `count`.
+   */
   error: string;
   count: number;
+}
+
+/**
+ * The most characters of a learned rule's failure text that are recorded,
+ * logged and mailed (#331). The rule controls that text: what it throws, or a
+ * field name the sandbox quotes when it rejects the returned value. Uncut, an
+ * 8,000,000-character throw made a 32 MB digest, and the longest string V8
+ * allows made `tryRules` and the digest throw `RangeError: Invalid string
+ * length`, so no digest was sent.
+ */
+const MAX_RULE_ERROR_TEXT = 1000;
+
+/** `text`, or its start marked with its full length, in at most MAX_RULE_ERROR_TEXT characters. */
+function cutRuleErrorText(text: string): string {
+  if (text.length <= MAX_RULE_ERROR_TEXT) return text;
+  const mark = ` … [cut from ${text.length} characters]`;
+  // The concatenation copies the start out. A bare slice points into `text`,
+  // so a record would keep all of it in memory until the digest is sent.
+  return (" " + text.slice(0, MAX_RULE_ERROR_TEXT - mark.length)).slice(1) + mark;
 }
 
 /** Keyed by kind, source and pattern_name, so 100 throws of one rule are one record. */
@@ -221,14 +243,17 @@ export function recordRuleFailure(
         kind,
         source: rule.source,
         patternName: rule.pattern_name,
-        error,
+        // Cut here and in the log, which a rule reaches once per run: a later
+        // throw only counts, so it never pays for its text.
+        error: cutRuleErrorText(error),
         count: 1,
       });
   }
   if (loggedFailures.has(key)) return;
   loggedFailures.add(key);
   console.warn(
-    `[rule-engine] ${kind} rule extract_logic FAILED for ${rule.source}/${rule.pattern_name}: ${error}`,
+    `[rule-engine] ${kind} rule extract_logic FAILED for ${rule.source}/${rule.pattern_name}: ` +
+      cutRuleErrorText(error),
   );
 }
 
