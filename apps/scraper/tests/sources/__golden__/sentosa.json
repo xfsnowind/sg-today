@@ -1,0 +1,202 @@
+{
+  "events": [
+    {
+      "_categoryHint": "Siloso Point SUSTAINABILITY",
+      "category": [
+        "others",
+        "free"
+      ],
+      "description": "Embark on an experiential journey along Sentosa's Northen coastline led by our volunteer guides!\nOne of...",
+      "end_time": "2026-12-26T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/siloso-headland-intertidal-programme/siloso-headland-intertidal-programme_hero.jpg?revision=e253bcb8-e7c1-4b3a-bf8f-73b78ab44573",
+      "is_free": false,
+      "is_sold_out": false,
+      "source": "sentosa",
+      "source_id": "03e63867cd404b70a187017653b3a86a",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/siloso-headland-intertidal-programme/",
+      "start_time": "2026-03-05T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/siloso-headland-intertidal-programme/",
+      "title": "Siloso Headland Intertidal Programme"
+    },
+    {
+      "_categoryHint": "Palawan Kidz City ENTERTAINMENT",
+      "category": [
+        "family",
+        "free"
+      ],
+      "description": "Calling all movie lovers, beach bums, and stargazers! Sentosa invites you to a magical experience under the...",
+      "end_time": "2026-12-30T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/movies-by-the-beach/movies-by-the-beach_new-kv-2025.jpg?revision=1537ec38-e3cb-4d98-a047-1b01035ccc46",
+      "is_free": false,
+      "is_sold_out": false,
+      "source": "sentosa",
+      "source_id": "1c421f82eb294415a598875730b81f1c",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/movies-by-the-beach/",
+      "start_time": "2026-07-03T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/movies-by-the-beach/",
+      "title": "Movies by the Beach"
+    },
+    {
+      "_categoryHint": "Palawan Ridge FOOD AND DRINKS",
+      "category": [
+        "others",
+        "free"
+      ],
+      "description": "Enjoy a BTS THE CITY-inspired limited-time menu featuring themed mocktails and Korean-inspired bites at...",
+      "end_time": "2026-12-22T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/island-partner-experience/1ac-food-korean.jpg?revision=fba982dc-c252-47f0-a69b-ad5686b00af9",
+      "is_free": false,
+      "is_sold_out": false,
+      "source": "sentosa",
+      "source_id": "30cfc396262e4fca9501832ec5e7e778",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-1-altitude-coast/",
+      "start_time": "2026-12-03T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-1-altitude-coast/",
+      "title": "BTS THE CITY ARIRANG at 1-Altitude Coast"
+    },
+    {
+      "_categoryHint": "Singapore Oceanarium GUIDED TOURS",
+      "category": [
+        "others",
+        "free"
+      ],
+      "description": "Sea jellies have entralled many with their mesmerising nature. Now is the chance to go behind-the-scenes as Singapore Oceanarium sheds light...",
+      "end_time": "2026-12-30T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/singapore-oceanarium-immersive-programme/sgo-immersive-programmes_animalspotlightseajellies_family_1840x1035.jpg?revision=c8783068-1da4-41f9-b298-443cd0e41aa4",
+      "is_free": false,
+      "is_sold_out": false,
+      "source": "sentosa",
+      "source_id": "45a03907276c463b934b65193910ca6d",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/animal-spotlight-sea-jellies/",
+      "start_time": "2025-12-15T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/animal-spotlight-sea-jellies/",
+      "title": "Animal Spotlight Sea Jellies"
+    },
+    {
+      "_categoryHint": "Imbiah Lookout ENTERTAINMENT",
+      "category": [
+        "others",
+        "free"
+      ],
+      "description": "Ready, Set, Shoot!\nThe Desperados at 4D AdventureLand is an action-packed screening which is based on the famous computer game by Spellbound...",
+      "end_time": "2026-12-30T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/attractions/sentosa-4d-adventureland/4dadventureland_hero.jpg?revision=5dbc41db-0fde-4c84-90d3-317af2d9a1ec",
+      "is_free": false,
+      "is_sold_out": false,
+      "source": "sentosa",
+      "source_id": "539c1d28ea7544aaa3a5376951f2e7af",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/sentosa-4d-adventureland-desperados-challenge/",
+      "start_time": "2026-10-16T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/sentosa-4d-adventureland-desperados-challenge/",
+      "title": "Desperados Shooting Game Challenge"
+    },
+    {
+      "_categoryHint": "MARQUEE EVENT",
+      "category": [
+        "others",
+        "free"
+      ],
+      "description": "Strike your most iconic poses as five unique and immersive installations invite fans to discover their own...",
+      "end_time": "2026-12-30T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/photopoints/escape-photo-point.jpg?revision=e46d3da8-eebe-4abf-ab41-b19beba2fac9",
+      "is_free": false,
+      "is_sold_out": false,
+      "source": "sentosa",
+      "source_id": "55c58b2052604f7792e058cd62202bf8",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-photo-points/",
+      "start_time": "2026-12-03T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-photo-points/",
+      "title": "BTS THE CITY ARIRANG Photo points at Central Beach Bazaar & Palawan Green"
+    },
+    {
+      "_categoryHint": "FOOD AND DRINKS",
+      "category": [
+        "others",
+        "free"
+      ],
+      "description": "Sip, cavor, and celebrate the spirit of ARIRANG\nReady to sip, snap and explore? This December, make Starbucks...",
+      "end_time": "2026-12-30T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/island-partner-experience/starbucks-bts-menu.jpg?revision=2c223a0e-474b-4886-b850-8d014e00a272",
+      "is_free": false,
+      "is_sold_out": false,
+      "source": "sentosa",
+      "source_id": "e80b5342073b4630846a6388c09dd287",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-starbucks/",
+      "start_time": "2026-11-30T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-starbucks/",
+      "title": "BTS THE CITY ARIRANG at Starbucks"
+    },
+    {
+      "_categoryHint": "Sensoryscape MARQUEE EVENT",
+      "category": [
+        "others",
+        "free"
+      ],
+      "description": "Discover a different side of Sentosa Sensoryscape as BTS THE CITY ARIRANG Singapore takes over the...",
+      "end_time": "2026-12-30T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/sensoryscape-tape-hammock.jpg?revision=a19d559c-2cd4-4415-8439-8b51c964681f",
+      "is_free": false,
+      "is_sold_out": false,
+      "source": "sentosa",
+      "source_id": "f8028d5df81545f8be8651de9fe155c5",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-sensoryscape-tape-hammock/",
+      "start_time": "2026-12-03T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-sensoryscape-tape-hammock/",
+      "title": "BTS THE CITY ARIRANG Tape Hammock at Sensoryscape​"
+    },
+    {
+      "_categoryHint": "Beach Station MARQUEE EVENT",
+      "category": [
+        "others",
+        "free"
+      ],
+      "description": "This December, discover the unique BTS THE CITY ARIRANG experiences at AltitudeX. BTS THE CITY ARIRANG Indoor...",
+      "end_time": "2026-12-30T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/island-partner-experience/btsthecity-altitudex.jpg?revision=68b1d298-18d5-4610-878b-180af7db25d3",
+      "is_free": false,
+      "is_sold_out": false,
+      "source": "sentosa",
+      "source_id": "fb69e61dbaa24f0d870e3913d525776c",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-altitudex/",
+      "start_time": "2026-12-03T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-altitudex/",
+      "title": "BTS THE CITY ARIRANG @ AltitudeX"
+    }
+  ],
+  "fetchFailures": [
+    {
+      "allUrls": [
+        "https://apim.sentosa.com.sg/event/v1/eventlisting"
+      ],
+      "count": 2,
+      "error": "eventlisting API answered success:false (code 500)",
+      "source": "sentosa",
+      "url": "https://apim.sentosa.com.sg/event/v1/eventlisting",
+      "urlCount": 1,
+      "urls": [
+        "https://apim.sentosa.com.sg/event/v1/eventlisting"
+      ]
+    }
+  ],
+  "requests": [
+    "GET https://www.sentosa.com.sg/en/things-to-do/events/",
+    "POST https://apim.sentosa.com.sg/event/v1/eventlisting {\"featuredEventID\":\"\",\"language\":\"en\",\"month\":1,\"pageNumber\":1,\"pageSize\":9}",
+    "POST https://apim.sentosa.com.sg/event/v1/eventlisting {\"featuredEventID\":\"\",\"language\":\"en\",\"month\":12,\"pageNumber\":1,\"pageSize\":9}"
+  ],
+  "result": {
+    "created": 9,
+    "found": 9,
+    "updated": 0
+  },
+  "structureWarnings": [
+    {
+      "count": 1,
+      "detail": "not a fetch cap: the eventlisting API returned no events this run (since at least 2026-09-27 it refuses requests without the site's request signature, answering HTTP 200 success:false), and the fallback page embeds only the first 9 of 49 listed events",
+      "selector": "__JSS_STATE__ EventListing eventsResults.resultCount",
+      "source": "sentosa",
+      "truncation": "budget",
+      "url": "https://www.sentosa.com.sg/en/things-to-do/events/"
+    }
+  ],
+  "unrecorded": []
+}

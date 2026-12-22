@@ -1,0 +1,126 @@
+{
+  "Meta": {
+    "Page": 6,
+    "PageSize": 48,
+    "TotalCount": 1843,
+    "TotalPages": 39
+  },
+  "Items": [
+    {
+      "ID": "PA-Event-21103718",
+      "Name": "(GSRN) F3A: Discover Health, Enrich Your Mind (28 Dec 2026)",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "D04CD83C-FA4D-EF11-819F-00155D004F06",
+          "Name": "Geylang Serai RN",
+          "title": "Geylang Serai RN"
+        },
+        "OriginalOutlet": {
+          "Id": "D04CD83C-FA4D-EF11-819F-00155D004F06",
+          "Name": "Geylang Serai RN"
+        },
+        "Event": {
+          "Id": 21103718,
+          "Name": "(GSRN) F3A: Discover Health, Enrich Your Mind (28 Dec 2026)",
+          "CrmID": "bb26b416-cc03-4b07-b7d9-93b16868eb5d",
+          "ProductRefCode": "E21103718"
+        },
+        "Venue": "Geylang Serai RN Centre",
+        "Address": "5 Haig Road, Singapore 430005",
+        "MapLat": "1.3125881",
+        "MapLng": "103.8965932",
+        "StartDate": "2026-12-28T10:00:00+00:00",
+        "EndDate": "2026-12-28T13:00:00+00:00",
+        "DataExpiryDay": 0,
+        "EventTypeId": "d255286a-1df6-44e2-8abf-98b51fa8a404",
+        "Type": "Event",
+        "Mode": "physical",
+        "Infinite": false,
+        "Published": true,
+        "Cancelled": false,
+        "Archived": false,
+        "Created": "2026-12-04T08:24:09+00:00",
+        "Modified": "2026-12-14T04:05:22+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Active Ageing"
+        ],
+        "ProductCode": 21103718,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-12-16T18:28:10.129+00:00",
+        "XmcId": "906093B92F4C428CA1261EA3A855A8E4",
+        "LastUpdated": "2026-12-16T18:28:15.725+00:00",
+        "RegistrationOpenDate": "2026-12-04T08:24:09+00:00",
+        "MinPrice": 0,
+        "PriceScheduleIds": [
+          "PA-Event-21103718_611810"
+        ],
+        "TicketEndDate": "2026-12-28T13:00:00+00:00",
+        "MaxPrice": 0
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/gsrn-f3a-discover-health-enrich-your-mind-28-dec-2026-e21103718"
+    },
+    {
+      "ID": "PA-Event-13106279",
+      "Name": "Yuhua Zone 4 RN - 3D Design & Printing (28/12/2026)",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "CE8486FE-9522-EE11-8191-00155D004F06",
+          "Name": "Yuhua Zone 4 RN",
+          "title": "Yuhua Zone 4 RN"
+        },
+        "OriginalOutlet": {
+          "Id": "CE8486FE-9522-EE11-8191-00155D004F06",
+          "Name": "Yuhua Zone 4 RN"
+        },
+        "Event": {
+          "Id": 13106279,
+          "Name": "Yuhua Zone 4 RN - 3D Design & Printing (28/12/2026)",
+          "CrmID": "913a7536-8570-4ad7-b3c3-2e8f34e514db",
+          "ProductRefCode": "E13106279"
+        },
+        "Venue": "Yuhua Zone 4 RN Centre ",
+        "Address": "Blk 223A Jurong East St 21 #01-847 ",
+        "StartDate": "2026-12-28T14:00:00+00:00",
+        "EndDate": "2026-12-28T16:00:00+00:00",
+        "DataExpiryDay": 0,
+        "EventTypeId": "e01e2242-5354-43ea-b05e-f35809bff47c",
+        "Type": "Event",
+        "Mode": "physical",
+        "Infinite": false,
+        "Published": true,
+        "Cancelled": false,
+        "Archived": false,
+        "Created": "2026-12-10T08:33:48+00:00",
+        "Modified": "2026-12-13T09:54:39+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Parenting & Education"
+        ],
+        "ProductCode": 13106279,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-12-13T10:05:54.639+00:00",
+        "XmcId": "FE037C97D4F24F0890520045793971C5",
+        "LastUpdated": "2026-12-13T10:05:55.444+00:00",
+        "RegistrationOpenDate": "2026-12-10T08:33:48+00:00",
+        "MinPrice": 15,
+        "PriceScheduleIds": [
+          "PA-Event-13106279_614904"
+        ],
+        "TicketEndDate": "2026-12-28T16:00:00+00:00",
+        "MaxPrice": 15
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/yuhua-zone-4-rn-3d-design-printing-28-12-2026-e13106279"
+    }
+  ]
+}

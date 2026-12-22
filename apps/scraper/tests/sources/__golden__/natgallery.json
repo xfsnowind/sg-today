@@ -1,0 +1,114 @@
+{
+  "events": [
+    {
+      "category": [
+        "arts"
+      ],
+      "description": "Encounter  1960s Singapore and Malaya through Lai Foong Moi’s art, exploring questions of identity, social transformation, and belonging during an era of change.",
+      "end_time": null,
+      "image_url": "https://www.nationalgallery.sg/content/dam/whats-on/exhibitions/dalam-singapore-lai-foong-moi-crossings/Dalam-SG-LFM-Thumbnail-2.jpg",
+      "is_free": true,
+      "is_sold_out": false,
+      "raw_date_text": "2026-08-14T00:00:00.000+08:00",
+      "source": "natgallery",
+      "source_id": "Lai-Foong-Moi-Crossings",
+      "source_url": "https://www.nationalgallery.sg/sg/en/exhibitions/Lai-Foong-Moi-Crossings.html",
+      "start_time": "2026-08-14T00:00:00.000+08:00",
+      "ticket_url": "https://www.nationalgallery.sg/sg/en/exhibitions/Lai-Foong-Moi-Crossings.html",
+      "title": "Lai Foong Moi: Crossings"
+    },
+    {
+      "category": [
+        "music",
+        "arts",
+        "family"
+      ],
+      "currency": "SGD",
+      "description": "In this programme, LittleCr3atures® invites children to explore the magic of music by using dots and lines to represent different sounds.",
+      "end_time": "2024-12-22T23:00:00.000+08:00",
+      "image_url": "https://www.nationalgallery.sg/content/dam/whats-on/exhibitions/art-in-motion-discover-music-with-dots-and-lines/art-in-motion-thumbnail.webp",
+      "is_free": false,
+      "is_sold_out": false,
+      "price_max": 12,
+      "price_min": 12,
+      "raw_date_text": "11am - 12.30pm (children aged 2-4) & 2-3.30pm (children aged 4-8)",
+      "source": "natgallery",
+      "source_id": "art-in-motion-discover-music-with-dots-and-lines",
+      "source_url": "https://www.nationalgallery.sg/sg/en/workshops/art-in-motion-discover-music-with-dots-and-lines.html",
+      "start_time": "2024-12-22T00:00:00.000+08:00",
+      "ticket_url": "https://www.nationalgallery.sg/sg/en/workshops/art-in-motion-discover-music-with-dots-and-lines.html",
+      "title": "Art in Motion: Discover Music with Dots and Lines"
+    },
+    {
+      "category": [
+        "arts"
+      ],
+      "description": "The symposium will be a sharing of research from two related exhibitions, Trois artistes vietnamiens en France: Lê Phô, Mai-Thu et Vu Cao Dam [Three Vietnamese Artists in France: Lê Phô, Mai-Thu and Vu Cao Dam], held at the Musée Cernuschi from 11 October 2024 – 9 March 2025, and City of Others: Asian Artists in Paris, 1920s-1940s, held at the National Gallery Singapore, 2 Apr – 17 August 2025.",
+      "end_time": "2025-02-20T23:59:00.000+08:00",
+      "image_url": "https://www.nationalgallery.sg/content/dam/whats-on/talks/asian-artists-in-paris-new-narratives/Cernuschi%20Museum%201.jpg",
+      "is_free": false,
+      "is_sold_out": false,
+      "raw_date_text": "2025-02-20T00:00:00.000+08:00",
+      "source": "natgallery",
+      "source_id": "asian-artists-in-paris-new-narratives",
+      "source_url": "https://www.nationalgallery.sg/sg/en/talks/asian-artists-in-paris-new-narratives.html",
+      "start_time": "2025-02-20T00:00:00.000+08:00",
+      "ticket_url": "https://www.nationalgallery.sg/sg/en/talks/asian-artists-in-paris-new-narratives.html",
+      "title": "Asian Artists in Paris: New Narratives (Joint symposium by National Gallery Singapore and Musée Cernuschi)"
+    },
+    {
+      "category": [
+        "arts"
+      ],
+      "currency": "SGD",
+      "description": "Go behind the scenes and visit restricted areas of the former Supreme Court, usually out of bounds to the public, to learn about courtroom proceedings.",
+      "end_time": "2026-03-31T23:59:00.000+08:00",
+      "image_url": "https://www.nationalgallery.sg/content/dam/whats-on/guided-tours/back-of-house-tour/boh-thumbnail.webp",
+      "is_free": false,
+      "is_sold_out": false,
+      "price_max": 40,
+      "price_min": 25,
+      "raw_date_text": "2025-04-02T00:00:00.000+08:00",
+      "source": "natgallery",
+      "source_id": "back-of-house-tour",
+      "source_url": "https://www.nationalgallery.sg/sg/en/guided-tours/back-of-house-tour.html",
+      "start_time": "2025-04-02T00:00:00.000+08:00",
+      "ticket_url": "https://www.nationalgallery.sg/sg/en/guided-tours/back-of-house-tour.html",
+      "title": "Back-of-House Guided Tour: “Former Supreme Court: Unseen, Unheard”"
+    },
+    {
+      "category": [
+        "arts"
+      ],
+      "description": "This exhibition celebrates the ever-evolving artistic life of the inventive and prolific Singaporean artist Teo Eng Seng.",
+      "end_time": "2025-02-02T00:00:00.000+08:00",
+      "image_url": "https://www.nationalgallery.sg/content/dam/whats-on/exhibitions/teo-eng-seng-we-are-happy-are-you-happy/teo-eng-seng-thumbnail.webp",
+      "is_free": false,
+      "is_sold_out": false,
+      "raw_date_text": "2024-09-06T00:00:00.000+08:00",
+      "source": "natgallery",
+      "source_id": "teo-eng-seng-we-are-happy-are-you-happy",
+      "source_url": "https://www.nationalgallery.sg/sg/en/exhibitions/teo-eng-seng-we-are-happy-are-you-happy.html",
+      "start_time": "2024-09-06T00:00:00.000+08:00",
+      "ticket_url": "https://www.nationalgallery.sg/sg/en/exhibitions/teo-eng-seng-we-are-happy-are-you-happy.html",
+      "title": "Teo Eng Seng: We’re Happy. Are You Happy?"
+    }
+  ],
+  "fetchFailures": [],
+  "requests": [
+    "GET https://www.nationalgallery.sg/sg/en/exhibitions/Lai-Foong-Moi-Crossings.html",
+    "GET https://www.nationalgallery.sg/sg/en/exhibitions/teo-eng-seng-we-are-happy-are-you-happy.html",
+    "GET https://www.nationalgallery.sg/sg/en/festivals/light-to-night-2026.html",
+    "GET https://www.nationalgallery.sg/sg/en/guided-tours/back-of-house-tour.html",
+    "GET https://www.nationalgallery.sg/sg/en/talks/asian-artists-in-paris-new-narratives.html",
+    "GET https://www.nationalgallery.sg/sg/en/workshops/art-in-motion-discover-music-with-dots-and-lines.html",
+    "GET https://www.nationalgallery.sg/sitemap.xml"
+  ],
+  "result": {
+    "created": 5,
+    "found": 5,
+    "updated": 0
+  },
+  "structureWarnings": [],
+  "unrecorded": []
+}

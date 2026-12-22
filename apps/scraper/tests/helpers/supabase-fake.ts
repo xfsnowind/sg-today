@@ -199,8 +199,15 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
       not: (column: string, operator: string, value: unknown) => {
         if (operator === "is") return where((r) => (r[column] ?? null) !== value);
         if (operator === "eq") return builder.neq(column, value);
+        if (operator === "in") {
+          // PostgREST's list literal: `("a","b")`, values optionally quoted.
+          const listed = inList(String(value));
+          return where((r) => r[column] != null && !listed.includes(String(r[column])));
+        }
         throw new Error(`fakeSupabase: not("${column}", "${operator}") is not implemented`);
       },
+      // PostgREST's logic tree: `a.lt.x,and(b.is.null,c.gte.y)`.
+      or: (filters: string) => where(logicTree(filters, "or")),
       gt: compared((c) => c > 0),
       gte: compared((c) => c >= 0),
       lt: compared((c) => c < 0),
@@ -365,12 +372,47 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
     return builder;
   }
 
+  /** The values of a PostgREST list literal such as `("a","b\\"c")` or `(1,2)`. */
+  function inList(literal: string): string[] {
+    const body = literal.trim().replace(/^\(/, "").replace(/\)$/, "");
+    const values: string[] = [];
+    for (const m of body.matchAll(/\s*(?:"((?:[^"\\]|\\.)*)"|([^,]*))\s*(?:,|$)/g)) {
+      if (m.index === body.length) break;
+      values.push(m[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : m[2].trim());
+    }
+    return values;
+  }
+
   function uniqueKeys(table: string): string[][] {
     return [["id"], ...(schema[table]?.unique ?? [])];
   }
 
   db.reset();
   return db;
+}
+
+/**
+ * A PostgREST `or=(...)` / `and=(...)` filter: comma-separated `orBranch`
+ * conditions and nested `and(...)` / `or(...)` groups.
+ */
+function logicTree(expr: string, combine: "and" | "or"): Filter {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < expr.length; i++) {
+    if (expr[i] === "(") depth++;
+    else if (expr[i] === ")") depth--;
+    else if (expr[i] === "," && depth === 0) {
+      parts.push(expr.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(expr.slice(start));
+  const filters = parts.map((part): Filter => {
+    const group = /^(and|or)\((.*)\)$/.exec(part.trim());
+    return group ? logicTree(group[2], group[1] as "and" | "or") : orBranch(part);
+  });
+  return combine === "or" ? (r) => filters.some((f) => f(r)) : (r) => filters.every((f) => f(r));
 }
 
 /**
@@ -453,6 +495,43 @@ function fetchFailure(thrown: unknown): FakeResponse {
     code: "",
   };
   return { data: null, error, count: null, status: 0, statusText: "" };
+}
+
+/**
+ * One `column.operator.value` condition of an `or()` / `and()` filter, which
+ * PostgREST reads as text and casts to the column's type. A NULL column matches
+ * only `is.null`. `not.` and `in.(...)` conditions are not implemented.
+ */
+function orBranch(condition: string): Filter {
+  const match = /^([A-Za-z_][A-Za-z0-9_]*)\.(eq|neq|gt|gte|lt|lte|is)\.([^(),]*)$/.exec(
+    condition.trim(),
+  );
+  if (!match) throw new Error(`fakeSupabase: or() branch "${condition}" is not implemented`);
+  const [, column, operator, text] = match;
+  if (operator === "is") {
+    const value = ({ null: null, true: true, false: false } as Record<string, unknown>)[text];
+    if (value === undefined) throw new Error(`fakeSupabase: or() branch "${condition}" is invalid`);
+    return (r) => (r[column] ?? null) === value;
+  }
+  const test: Record<string, (c: number) => boolean> = {
+    eq: (c) => c === 0,
+    neq: (c) => c !== 0,
+    gt: (c) => c > 0,
+    gte: (c) => c >= 0,
+    lt: (c) => c < 0,
+    lte: (c) => c <= 0,
+  };
+  return (r) => {
+    const stored = r[column];
+    if (stored == null) return false;
+    const value =
+      typeof stored === "number"
+        ? Number(text)
+        : typeof stored === "boolean"
+          ? text === "true"
+          : text;
+    return test[operator](compare(stored, value));
+  };
 }
 
 /** A timestamp string as an instant; one without a zone is UTC, like Supabase's session. */

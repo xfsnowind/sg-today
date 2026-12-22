@@ -159,6 +159,36 @@ describe("fakeSupabase writes", () => {
 });
 
 describe("fakeSupabase reads", () => {
+  it("answers an or() logic tree with nested and(), comparing timestamps and NULLs as SQL", async () => {
+    const db = fakeSupabase();
+    db.reset({
+      events: [
+        { id: "ended", end_time: "2026-12-01T00:00:00Z", start_time: "2026-11-01T00:00:00Z" },
+        { id: "running", end_time: "2027-01-01T00:00:00Z", start_time: "2026-11-01T00:00:00Z" },
+        { id: "open-past", end_time: null, start_time: "2026-11-01T00:00:00Z" },
+        { id: "open-future", end_time: null, start_time: "2027-02-01T00:00:00Z" },
+      ],
+    });
+    const now = "2026-12-22T14:00:00.000Z";
+    const { data } = await db.client
+      .from("events")
+      .select("id")
+      .or(`end_time.gte.${now},and(end_time.is.null,start_time.gte.${now})`);
+    expect(data).toEqual([{ id: "running" }, { id: "open-future" }]);
+  });
+
+  it("excludes the listed values under not('in'), quoted or not, and never matches NULL", async () => {
+    const db = eventsDb();
+    db.rows("events").push({ id: "d", source: "sistic", source_id: null, status: "active" });
+    const { data } = await db.client
+      .from("events")
+      .select("id")
+      .not("source_id", "in", '("2","x,y")');
+    expect(data).toEqual([{ id: "a" }, { id: "c" }]);
+    const unquoted = await db.client.from("events").select("id").not("source_id", "in", "(1)");
+    expect(unquoted.data).toEqual([{ id: "b" }]);
+  });
+
   it("matches no NULL in a comparison, as SQL does; is() and not('is') test for it", async () => {
     const db = eventsDb();
     const ids = async (q: PromiseLike<{ data: unknown }>) =>
@@ -168,6 +198,35 @@ describe("fakeSupabase reads", () => {
     expect(await ids(events().neq("review_status", "needs_review"))).toEqual([]);
     expect(await ids(events().is("review_status", null))).toEqual(["a", "c"]);
     expect(await ids(events().not("review_status", "is", null))).toEqual(["b"]);
+  });
+
+  it("keeps a row when any or() branch matches, a NULL only for is.null, and ANDs it with the other filters", async () => {
+    const db = fakeSupabase();
+    db.reset({
+      events: [
+        { id: "never", asked_at: null, seats: 0, sold_out: false },
+        { id: "stale", asked_at: "2026-11-01T00:00:00Z", seats: 5, sold_out: false },
+        { id: "fresh", asked_at: "2026-12-20T00:00:00Z", seats: 5, sold_out: true },
+      ],
+    });
+    const ids = async (q: PromiseLike<{ data: unknown }>) =>
+      ((await q).data as { id: string }[]).map((r) => r.id);
+    const events = () => db.client.from("events").select("id");
+
+    expect(await ids(events().or("asked_at.is.null,asked_at.lt.2026-11-21T19:00:00.000Z"))).toEqual(
+      ["never", "stale"],
+    );
+    expect(await ids(events().or("asked_at.gte.2026-12-20T08:00:00+08:00"))).toEqual(["fresh"]);
+    expect(await ids(events().or("seats.gt.0,sold_out.eq.true").eq("seats", 5))).toEqual([
+      "stale",
+      "fresh",
+    ]);
+    expect(await ids(events().or("seats.eq.0,asked_at.neq.2026-11-01T00:00:00Z"))).toEqual([
+      "never",
+      "fresh",
+    ]);
+    // Nested and() is answered (the logic-tree case above); in.() still throws.
+    expect(() => events().or("seats.in.(0,5)")).toThrow(/not implemented/);
   });
 
   it("orders NULLs last ascending and first descending", async () => {

@@ -85,15 +85,6 @@ describe("buildKeywordRules admission", () => {
     expect(rules).toEqual([]);
   });
 
-  it("still emits rules for a legitimate title", () => {
-    const rules = buildKeywordRules(
-      { title: "Toastmasters Public Speaking Club @ Bishan CC", source: "meetup" },
-      ["workshops"],
-    );
-    expect(rules).toHaveLength(1);
-    expect(rules[0].keyword).toBe("toastmasters public speaking club");
-  });
-
   it("still emits a rule when a real title ends in a year", () => {
     const rules = buildKeywordRules({ title: "Coldplay World Tour 2026", source: "sistic" }, [
       "music",

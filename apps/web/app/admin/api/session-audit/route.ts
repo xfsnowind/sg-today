@@ -3,7 +3,10 @@
  * Runs DeepSeek on all failed extractions in a session (multiple run IDs).
  * Updates events in DB and patches extraction_report with ai_resolved/ai_failed/ai_unavailable counts.
  * A call that brings back no answer is reported as unavailable, with its reason,
- * and counted apart. Without DEEPSEEK_API_KEY the audit does not run (503).
+ * and counted apart. A failed event write is reported as write_failed, with its
+ * error, and counted apart too (ai_write_failed); a report that could not be
+ * stored is named in report_write_errors. Without DEEPSEEK_API_KEY the audit
+ * does not run (503).
  * Body: { run_ids: string[] }
  */
 
@@ -35,6 +38,7 @@ interface RunReport {
   ai_resolved?: number;
   ai_failed?: number;
   ai_unavailable?: number;
+  ai_write_failed?: number;
 }
 
 export async function POST(request: Request) {
@@ -95,10 +99,16 @@ export async function POST(request: Request) {
   // Track per-run results
   const runResults = new Map<
     string,
-    { resolved: number; failed: number; unavailable: number; source: string }
+    { resolved: number; failed: number; unavailable: number; writeFailed: number; source: string }
   >();
   for (const run of runs) {
-    runResults.set(run.id, { resolved: 0, failed: 0, unavailable: 0, source: run.source });
+    runResults.set(run.id, {
+      resolved: 0,
+      failed: 0,
+      unavailable: 0,
+      writeFailed: 0,
+      source: run.source,
+    });
   }
 
   // Track per-event audit outcomes for the detail table
@@ -108,8 +118,9 @@ export async function POST(request: Request) {
     source_url: string | null;
     raw_date_text: string | null;
     issue: string;
-    ai_result: "resolved" | "failed" | "unavailable";
+    ai_result: "resolved" | "failed" | "unavailable" | "write_failed";
     unavailable_reason?: UnavailableReason;
+    write_error?: string;
     extracted_start: string | null;
     confidence: number | null;
   }[] = [];
@@ -117,6 +128,7 @@ export async function POST(request: Request) {
   let totalAiResolved = 0;
   let totalAiFailed = 0;
   let totalAiUnavailable = 0;
+  let totalAiWriteFailed = 0;
 
   for (const { runId, source, event } of toProcess) {
     const extracted = await askDateAnswer(apiKey, source, event.raw_date_text!);
@@ -139,7 +151,9 @@ export async function POST(request: Request) {
       continue;
     }
 
-    if (extracted.confidence >= CONFIDENCE_THRESHOLD && extracted.start_date) {
+    const resolve = extracted.confidence >= CONFIDENCE_THRESHOLD && !!extracted.start_date;
+    let write;
+    if (resolve) {
       const startTime = extracted.start_time
         ? `${extracted.start_date}T${extracted.start_time}:00+08:00`
         : `${extracted.start_date}T00:00:00+08:00`;
@@ -150,7 +164,7 @@ export async function POST(request: Request) {
             ? `${extracted.end_date}T00:00:00+08:00`
             : null;
 
-      await supabase
+      write = await supabase
         .from("events")
         .update({
           start_time: startTime,
@@ -159,7 +173,30 @@ export async function POST(request: Request) {
           deepseek_response: { extracted, confidence: extracted.confidence },
         })
         .eq("id", event.id);
+    } else {
+      write = await supabase
+        .from("events")
+        .update({ review_status: "needs_review" })
+        .eq("id", event.id);
+    }
 
+    // A write that fails leaves the event as it was, so the row is counted as
+    // write_failed with the error, never as resolved or failed (#287).
+    if (write.error) {
+      runStat.writeFailed++;
+      totalAiWriteFailed++;
+      auditRows.push({
+        source,
+        title: event.title,
+        source_url: event.source_url,
+        raw_date_text: event.raw_date_text,
+        issue: event.issue,
+        ai_result: "write_failed",
+        write_error: readErrorMessage(write.error, write.status),
+        extracted_start: null,
+        confidence: extracted.confidence,
+      });
+    } else if (resolve) {
       runStat.resolved++;
       totalAiResolved++;
       auditRows.push({
@@ -173,8 +210,6 @@ export async function POST(request: Request) {
         confidence: extracted.confidence,
       });
     } else {
-      await supabase.from("events").update({ review_status: "needs_review" }).eq("id", event.id);
-
       runStat.failed++;
       totalAiFailed++;
       auditRows.push({
@@ -192,14 +227,16 @@ export async function POST(request: Request) {
 
   // Patch each run's extraction_report with ai stats
   const auditedAt = new Date().toISOString();
+  const reportWriteErrors: { source: string; error: string }[] = [];
   for (const run of runs) {
     const stat = runResults.get(run.id);
     if (!stat) continue;
     // No answer came back for any of this run's rows, so it was not audited.
-    // Keep the report of its last real audit.
-    if (stat.unavailable > 0 && stat.resolved + stat.failed === 0) continue;
+    // Keep the report of its last real audit. A row whose write failed did get
+    // an answer, so its run was audited.
+    if (stat.unavailable > 0 && stat.resolved + stat.failed + stat.writeFailed === 0) continue;
     const existingReport = (run.extraction_report as RunReport) ?? {};
-    await supabase
+    const write = await supabase
       .from("scraper_runs")
       .update({
         extraction_report: {
@@ -207,10 +244,17 @@ export async function POST(request: Request) {
           ai_resolved: stat.resolved,
           ai_failed: stat.failed,
           ai_unavailable: stat.unavailable,
+          ai_write_failed: stat.writeFailed,
           ai_audited_at: auditedAt,
         },
       })
       .eq("id", run.id);
+    if (write.error) {
+      reportWriteErrors.push({
+        source: run.source,
+        error: readErrorMessage(write.error, write.status),
+      });
+    }
   }
 
   // Aggregate stats across all runs
@@ -252,8 +296,10 @@ export async function POST(request: Request) {
     ai_failed: totalAiFailed,
     still_failed: totalAiFailed,
     ai_unavailable: totalAiUnavailable,
+    ai_write_failed: totalAiWriteFailed,
     skipped,
     by_source: bySource,
     audit_rows: auditRows,
+    report_write_errors: reportWriteErrors,
   });
 }

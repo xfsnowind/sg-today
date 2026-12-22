@@ -1,5 +1,5 @@
 import type { DeepSeekResponse } from "@sg-today/types";
-import { LLM_API_URL, LLM_MODEL } from "@sg-today/types";
+import { isWellFormedDateAnswer, LLM_API_URL, LLM_MODEL } from "@sg-today/types";
 import {
   recordCallDetail,
   recordDateCall,
@@ -106,7 +106,8 @@ const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
  *                   permanent 4xx).
  *   - `timeout`     every attempt aborted on the deadline. Billed, no body.
  *   - `network`     fetch itself threw.
- *   - `unparseable` HTTP 200, generation finished, body is not our JSON —
+ *   - `unparseable` HTTP 200, generation finished, body is not our JSON, or
+ *                   a date answer's field is not in the prompt's format —
  *                   prompt/schema drift, not a transport problem.
  *   - `no-content`  HTTP 200 with no `choices[0].message.content` at all.
  *
@@ -605,6 +606,26 @@ function hasExtracted(x: unknown): boolean {
 }
 
 /**
+ * `hasExtracted`, plus the four date fields in the prompt's format
+ * (`isWellFormedDateAnswer`, #285). An answer that fails is no answer, so no
+ * caller writes or caches it and the call log says `failed`.
+ *
+ * A rule-learning call is not format-checked: only its `rule` is read, and a
+ * null learn response is reported nowhere (scraper-workflow.md, "the null
+ * return is overloaded").
+ */
+function isDateAnswer(source: string, x: unknown, learnRule: boolean): boolean {
+  if (!hasExtracted(x)) return false;
+  if (learnRule) return true;
+  const { extracted } = x as { extracted: Record<string, unknown> };
+  if (isWellFormedDateAnswer(extracted)) return true;
+  console.warn(
+    `[deepseek] ${source}: date answer not in the prompt's format, treated as no answer: ${JSON.stringify(extracted)}`,
+  );
+  return false;
+}
+
+/**
  * Extra context the digest's per-event call log needs. Optional at every call
  * site so a caller with no event in hand (e.g. `scripts/audit-rules.ts`) can
  * keep passing two args; the log then falls back to a raw-text excerpt.
@@ -822,7 +843,7 @@ export async function callDeepSeekWithFailure(
   }
 
   const { parsed, usage, attempts, timedOut, failure } = first;
-  const response = hasExtracted(parsed) ? (parsed as DeepSeekResponse) : null;
+  const response = isDateAnswer(source, parsed, learnRule) ? (parsed as DeepSeekResponse) : null;
   // HTTP 200 + JSON that isn't our schema. `parsed` non-null with `response`
   // null is exactly prompt/schema drift, and it had no reason of its own.
   const reason: DeepSeekFailureKind | undefined =

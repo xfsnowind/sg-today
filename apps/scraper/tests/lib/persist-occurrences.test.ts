@@ -10,14 +10,14 @@ vi.mock("../../src/lib/upsert.js", () => ({
 }));
 
 const eqMock = vi.fn();
-const singleMock = vi.fn();
+const maybeSingleMock = vi.fn();
 const chain: Record<string, unknown> = {
   select: vi.fn(() => chain),
   eq: (...a: unknown[]) => {
     eqMock(...a);
     return chain;
   },
-  single: () => singleMock(),
+  maybeSingle: () => maybeSingleMock(),
 };
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: { from: vi.fn(() => chain) },
@@ -29,7 +29,7 @@ type TestEvent = { source_id?: string; _pendingOccurrences?: unknown[] };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  singleMock.mockResolvedValue({ data: { id: "row-1" } });
+  maybeSingleMock.mockResolvedValue({ data: { id: "row-1" } });
 });
 
 describe("persistPendingOccurrences (round-3 H5)", () => {
@@ -72,7 +72,7 @@ describe("persistPendingOccurrences (round-3 H5)", () => {
   });
 
   it("does not call upsertOccurrences when the event row is not found", async () => {
-    singleMock.mockResolvedValue({ data: null });
+    maybeSingleMock.mockResolvedValue({ data: null });
 
     await persistPendingOccurrences("esplanade", [
       { source_id: "missing", _pendingOccurrences: [{ date: "d" }] },

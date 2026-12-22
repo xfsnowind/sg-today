@@ -63,17 +63,57 @@ function buildCallable(body: string): string {
 }
 
 /**
+ * Options for running rule code. `displayErrors: false` (#276): by default node
+ * reads a thrown object's `stack` to decorate it, on the host, after the
+ * timeout has ended, so `throw { get stack() { while (true) {} } }` hung inside
+ * `vm.runInContext` itself.
+ */
+const RULE_RUN: vm.RunningScriptOptions = { timeout: EXEC_TIMEOUT_MS, displayErrors: false };
+
+/** The recorded text of a thrown value whose own text could not be had safely. */
+const UNDESCRIBABLE_THROW =
+  "extract_logic threw a value that could not be turned into text within the sandbox timeout";
+
+/**
+ * `String(thrown)` for a value the body threw, computed in a vm under the same
+ * timeout.
+ *
+ * #276: the host must not convert it. Even `instanceof` runs a Proxy's traps,
+ * and `String()` runs the value's own toString, Symbol.toPrimitive or getters,
+ * all on the main thread with no timeout, so one learned rule could hang the
+ * scrape or throw out of the failure recorder. A FRESH context converts it: the
+ * body may have replaced `String` or planted a setter on its own global.
+ */
+function describeThrown(thrown: unknown): string {
+  const context = vm.createContext(Object.create(null)) as { thrown?: unknown };
+  context.thrown = thrown;
+  try {
+    const out: unknown = vm.runInContext("String(thrown)", context, RULE_RUN);
+    return typeof out === "string" ? out : UNDESCRIBABLE_THROW;
+  } catch {
+    // Timed out, or the conversion threw. Whatever it threw stays untouched.
+    return UNDESCRIBABLE_THROW;
+  }
+}
+
+/**
  * Execute a learned extract_logic body `(function(text){<body>})(text)` inside
  * an isolated vm context. Returns the body's return value (a plain data object
- * for our rules). Throws if the body throws, times out, or touches an absent
- * global — callers already wrap this in try/catch and skip on failure.
+ * for our rules). Throws a host Error if the body throws, times out, or touches
+ * an absent global; its message is `String()` of what the body threw — callers
+ * already wrap this in try/catch and skip on failure.
  */
 export function runExtractSandboxed<T = unknown>(body: string, text: string): T {
   // Fresh context per call: no shared state, no host globals. The new V8 realm
   // provides intrinsics automatically; process/require/fetch it does not.
   const context = vm.createContext(Object.create(null));
   const wrapped = `${buildCallable(body)}(${JSON.stringify(text)})`;
-  const result = vm.runInContext(wrapped, context, { timeout: EXEC_TIMEOUT_MS });
+  let result: unknown;
+  try {
+    result = vm.runInContext(wrapped, context, RULE_RUN);
+  } catch (thrown) {
+    throw new Error(describeThrown(thrown));
+  }
   // Round-4 M1: `timeout` only bounds SYNCHRONOUS execution. A body returning a
   // thenable (`Promise.resolve().then(()=>{while(true){}})`) passes the timeout
   // but its continuation runs unbounded on the HOST microtask queue and pins the

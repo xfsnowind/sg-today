@@ -18,7 +18,7 @@ Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56,
 
 Root `package.json` scripts are thin aliases: `dev`, `build`, `lint`, `typecheck`, and `test` call `turbo`. `test:e2e` and `ig:queue` filter into `@sg-today/web` and `@sg-today/ig-publisher`. `format` runs `oxfmt`. `prepare` installs husky.
 
-`turbo.json` defines five tasks: `build` (outputs `.next/**`, `dist/**`), `dev` (not cached, persistent), `lint`, `typecheck`, and `test`. `typecheck` depends on `^typecheck`, so a change in `packages/types` re-runs the type check of every package that imports it instead of replaying a cached pass. Every package's `typecheck` script is `tsc --noEmit`. The scraper's also runs `tsc -p tsconfig.scripts.json`, which covers the tracked files under `apps/scraper/scripts/`.
+`turbo.json` defines five tasks: `build` (outputs `.next/**`, `dist/**`), `dev` (not cached, persistent), `lint`, `typecheck`, and `test`. `typecheck` depends on `^typecheck`, so a change in `packages/types` re-runs the type check of every package that imports it instead of replaying a cached pass. Every package's `typecheck` script is `tsc --noEmit`. The scraper's also runs `tsc -p tsconfig.scripts.json`, which covers the tracked files under `apps/scraper/scripts/`. `test` passes `PLAYWRIGHT_BROWSERS_PATH` through: turbo hides any environment variable a task does not declare, and without it `tests/scripts/social-render-html.test.ts` looks for Chromium under `$HOME` instead of in the CI image's `/ms-playwright`.
 
 ## How it works
 

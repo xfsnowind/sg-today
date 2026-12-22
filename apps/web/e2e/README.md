@@ -19,7 +19,7 @@ Split into **separate `test()`** only when:
 - Setup URL/query is genuinely different (e.g. `?mockDate=2026-04-25` vs
   `?mockDate=2026-04-26`).
 - Viewport is different (mobile vs desktop) — Playwright projects already
-  enforce this via `testMatch: /test4-mobile/`.
+  enforce this via `testMatch: /test\d+-mobile/`.
 - One scenario commits state and the next needs a clean slate AND going via
   `test.step` with an inline reload would be confusing.
 
@@ -133,14 +133,25 @@ Each spec file starts with a JSDoc block that names:
 
 ---
 
-## 5. Skip cleanly when fixture data is missing
+## 5. An empty page fails; a missing data shape may skip
 
-Use `test.skip(condition, "reason")` at the top of a test, NOT `expect()`,
-when the fixture lacks the data shape the test needs (e.g. no urgent events
-in the DB → no Last chance rail to assert against).
+The `gate` project (`gate.setup.ts`, E2E-01) runs before `desktop` and
+`mobile`. It fails the run when `/` or `/exhibitions` renders its empty state,
+which is also what a dev server without `NEXT_PUBLIC_SUPABASE_*` renders. So
+a spec may assume the database returns events and exhibitions:
 
-Inside `test.step()` blocks, prefer **early-return** over `test.skip()`
-because a step-level `test.skip()` skips the entire test from that point.
+- A step that finds no cards, no sections or no "View all" where the live
+  data always has them FAILS. Assert it (`await expect(cards.first()).toBeVisible()`),
+  never `if ((await cards.count()) === 0) return;`. Those returns were how the
+  suite used to pass against an empty page.
+- `test.skip(condition, "reason")` at the top of a test, or an early return
+  inside a `test.step()`, is only for a data shape the live data can lack on
+  a given day (no exhibition closing this week → no Last chance rail, no
+  headliner on sale). A step-level `test.skip()` skips the rest of the test,
+  so inside a step prefer the early return.
+- A one-shot read (`count()`, `isVisible()`) right after `goto` sees a page
+  whose body has not rendered yet. Open the page with `openPage` or
+  `refetched` from `gate.ts` first (§8b).
 
 A skip still passes, so CI's "E2E skip count" step
 (`scripts/e2e-skip-report.mjs`) lists every skipped test with its reason in
@@ -149,10 +160,10 @@ the only explanation that reaches the summary.
 
 ```ts
 test("rail behaviours", async ({ page }) => {
-  await page.goto(...);
+  await openPage(page, "/exhibitions");
   const section = page.getByRole(...);
   if ((await section.count()) === 0) {
-    test.skip(true, "No exhibitions in fixture; section omitted.");
+    test.skip(true, "No exhibition closes within 7 days; rail omitted.");
     return;
   }
 
@@ -214,7 +225,8 @@ async function setDateInput(page: Page, input: Locator, iso: string) {
 }
 ```
 
-See `test9-exhibitions-popover.spec.ts` for the canonical implementation.
+No spec uses a date input today: the date pickers are calendars, driven
+through their day buttons (test9, test12, test13).
 
 ---
 
@@ -259,29 +271,45 @@ What to wait on instead, in order of preference:
 
 ```ts
 // 1. The element the assertion is about (web-first, auto-retrying):
-await expect(filterArea.getByRole("button", { name: "Next Week" })).toBeVisible();
+await expect(page.getByRole("button", { name: "Next Week" })).toBeVisible();
 
 // 2. The app's own loading state — `home-client` renders role="status" while
-//    fetching, so its absence means the list is final and the page height has
-//    stopped moving:
-await expect(page.getByRole("status")).toHaveCount(0);
+//    fetching. Its absence alone proves nothing (it is also absent before the
+//    fetch starts), so `refetched` waits for the read's reply, then for it:
+await refetched(page, () => nextWeekPill.click());
 
 // 3. Never a premise read once and asserted later. Settle the page first,
 //    then drive the state absolutely so it holds while the assertion polls:
 await page.evaluate(() => window.scrollTo(0, 800));
-await expect(scrollTopButton).toHaveClass(/opacity-100/);
+await expect(scrollTopButton).toHaveCSS("opacity", "1");
 ```
 
-~70 `networkidle` calls remain in this suite. They pass today; converting them
-wholesale is its own change. This is the recipe when the next one flakes.
+`e2e/gate.ts` packages the two waits most specs need:
+
+- `openPage(page, path)`: `goto`, then the H1 is visible. `goto` returns at
+  the load event, and on `/`, `/exhibitions` and `/concerts` the page body is
+  not in the DOM yet, so a one-shot read right after it sees an empty page.
+- `refetched(page, action)`: run a `goto` or a filter change on the home page,
+  then wait for the Supabase read it starts to land and the spinner to clear.
+  The spinner alone is no signal, because it is also absent before the read
+  starts.
+
+About 25 `networkidle` calls remain, in files not otherwise touched since
+(test5, test9, test10-mobile-i18n) and in three places that keep it on
+purpose: `/concerts` (test13, test13-mobile) refetches with no loading state to
+wait for, and test14's last group counts requests, so network quiet is what it
+measures. Convert the others when a file is next touched.
 
 ---
 
 ## 9. Run
 
 ```bash
-# Default (auto-managed dev server on :3000)
+# Default (auto-managed dev server on :3000). Runs `gate` and `prewarm` first.
 cd apps/web && pnpm test:e2e
+
+# Managed dev server on another port (a parallel worktree)
+PLAYWRIGHT_PORT=3241 pnpm test:e2e
 
 # Against an existing dev server (e.g. parallel git worktree on :3002)
 PLAYWRIGHT_BASE_URL=http://localhost:3002 pnpm test:e2e
@@ -289,14 +317,17 @@ PLAYWRIGHT_BASE_URL=http://localhost:3002 pnpm test:e2e
 # Single file / project / grep
 pnpm test:e2e --project=desktop e2e/test8-exhibitions.spec.ts
 pnpm test:e2e --project=mobile -g "bottom sheet"
+
+# Against a warm server, skipping the gate and prewarm projects
+PLAYWRIGHT_BASE_URL=http://localhost:3002 pnpm test:e2e --no-deps e2e/test8-exhibitions.spec.ts
 ```
 
 ---
 
 ## 10. Naming
 
-- Files: `testN-{slug}.spec.ts` for desktop, `test4-mobile{-suffix}.spec.ts`
-  for mobile (Playwright project routing matches `/test4-mobile/`).
+- Files: `testN-{slug}.spec.ts` for desktop, `testN-mobile{-suffix}.spec.ts`
+  for mobile (Playwright project routing matches `/test\d+-mobile/`).
 - Test names: imperative, summary of the WHOLE consolidated test
   (e.g. `"hero, structure, last-chance style, paths back to home"`).
 - `test.step` names: short and concrete (`"Apply commits draft → URL"`,

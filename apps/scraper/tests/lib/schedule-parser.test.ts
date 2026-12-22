@@ -27,40 +27,31 @@ describe("DAY_MAP", () => {
 
 describe("extractDaysFromText", () => {
   it("extracts single day", () => {
-    expect(extractDaysFromText("Every Saturday")).toContain(6);
+    expect(extractDaysFromText("Every Saturday")).toEqual([6]);
   });
 
   it("extracts multiple days with &", () => {
-    const days = extractDaysFromText("Fridays & Saturdays");
-    expect(days).toContain(5);
-    expect(days).toContain(6);
+    expect(extractDaysFromText("Fridays & Saturdays")).toEqual([5, 6]);
   });
 
   it("extracts day range with 'to'", () => {
-    const days = extractDaysFromText("Tuesday to Sunday");
-    expect(days).toEqual(expect.arrayContaining([2, 3, 4, 5, 6, 0]));
-    expect(days).not.toContain(1);
+    expect(extractDaysFromText("Tuesday to Sunday")).toEqual([2, 3, 4, 5, 6, 0]);
   });
 
   it("extracts day range with dash", () => {
-    const days = extractDaysFromText("Thursday - Saturday");
-    expect(days).toEqual(expect.arrayContaining([4, 5, 6]));
+    expect(extractDaysFromText("Thursday - Saturday")).toEqual([4, 5, 6]);
   });
 
   it("extracts day range with em-dash '–'", () => {
-    const days = extractDaysFromText("Tuesday – Friday");
-    expect(days).toEqual(expect.arrayContaining([2, 3, 4, 5]));
+    expect(extractDaysFromText("Tuesday – Friday")).toEqual([2, 3, 4, 5]);
   });
 
   it("extracts days with 'and'", () => {
-    const days = extractDaysFromText("Friday and Saturday");
-    expect(days).toContain(5);
-    expect(days).toContain(6);
+    expect(extractDaysFromText("Friday and Saturday")).toEqual([5, 6]);
   });
 
   it("extracts days Mon-Thu, Fri-Sun ranges", () => {
-    const days = extractDaysFromText("Monday - Thursday");
-    expect(days).toEqual(expect.arrayContaining([1, 2, 3, 4]));
+    expect(extractDaysFromText("Monday - Thursday")).toEqual([1, 2, 3, 4]);
   });
 
   it("returns empty for no day names", () => {
@@ -68,23 +59,33 @@ describe("extractDaysFromText", () => {
   });
 });
 
+// Which session counts as next depends on the day the parser runs. These cases
+// were written around Sunday 12 Apr 2026 ("Apr 5 past → Apr 26 future" below),
+// so both describes hold the clock at noon SGT that day.
+const SUN_12_APR_NOON_SGT = new Date("2026-04-12T04:00:00Z");
+
 describe("parseRecurringSchedule", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: SUN_12_APR_NOON_SGT, toFake: ["Date"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   // ── Standard colon-separated patterns ──────────────────────────────────
 
   it("'Every Wednesdays: 8PM to 10.30PM'", () => {
     const r = parseRecurringSchedule("<p>Every Wednesdays: 8PM to 10.30PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("20:00");
-    expect(r!.end).toBe("22:30");
-    expect(r!.date).not.toBeNull();
+    expect(r).toEqual({ start: "20:00", end: "22:30", date: "2026-04-15", endDate: null });
   });
 
   it("'Every Thursdays : 8PM to 10.30PM' + 'Every Fridays & Saturdays'", () => {
     const html =
       "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
     const r = parseRecurringSchedule(html);
-    expect(r).not.toBeNull();
-    expect(["20:00", "21:00"]).toContain(r!.start);
+    // The Thursday line, the next session on Sun 12 Apr.
+    expect(r).toEqual({ start: "20:00", end: "22:30", date: "2026-04-16", endDate: null });
   });
 
   it("'Thursdays to Saturdays : 9PM to 11.30PM'", () => {
@@ -127,24 +128,21 @@ describe("parseRecurringSchedule", () => {
     const r = parseRecurringSchedule(
       "<p>Every Tuesday &amp; Thursday : 4PM - 6PM<br>Every Saturday : 10AM - 12PM</p>",
     );
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "16:00", end: "18:00", date: "2026-04-14", endDate: null });
   });
 
   it("'Tuesday: 7PM - 10PM / Friday - Sunday : 10AM - 1PM'", () => {
     const r = parseRecurringSchedule(
       "<p>Tuesday: 7PM - 10PM</p><p>Friday - Sunday : 10AM - 1PM &amp; 1PM - 4PM</p>",
     );
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "10:00", end: "13:00", date: "2026-04-12", endDate: null });
   });
 
   it("'Monday - Thursday : 10AM - 9.30PM' multi-day block", () => {
     const r = parseRecurringSchedule(
       "<p>Monday - Thursday : 10AM - 9.30PM</p><p>Friday : 10AM - 7PM</p><p>Saturday : 9AM - 7PM</p><p>Sunday : 12PM - 7PM</p>",
     );
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "12:00", end: "19:00", date: "2026-04-12", endDate: null });
   });
 
   it("'Tuesdays, Thursdays & Saturdays : 10AM or 2PM'", () => {
@@ -157,8 +155,7 @@ describe("parseRecurringSchedule", () => {
     const r = parseRecurringSchedule(
       "<p>Every Saturday : 2.30PM - 4.30PM &amp; 4.30PM - 6.30PM</p><p>Every Sunday : 11AM - 1PM</p>",
     );
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "11:00", end: "13:00", date: "2026-04-12", endDate: null });
   });
 
   it("'Saturdays and Sundays: 1PM, 3PM, 5PM & 7PM'", () => {
@@ -204,20 +201,15 @@ describe("parseRecurringSchedule", () => {
 
   it("'Friday, 2PM to 5PM Saturday and Sunday 1PM to 4PM'", () => {
     const r = parseRecurringSchedule("<p>Friday, 2PM to 5PM Saturday and Sunday 1PM to 4PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "13:00", end: "16:00", date: "2026-04-12", endDate: null });
   });
 
   // ── GAP 1 FIX: day-range + comma + time (no colon) ───────────────────
 
   it("'Every Wed to Sun, 2PM' — day range comma time (was returning null)", () => {
     const r = parseRecurringSchedule("<p>Every Wed to Sun, 2PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("14:00");
-    // Computed date should be Wed-Sun (day 3-6 or 0)
-    expect(r!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    const dow = new Date(r!.date!).getUTCDay();
-    expect([3, 4, 5, 6, 0]).toContain(dow);
+    // Sun 12 Apr, a day of the Wed-Sun range, with 2PM still ahead at noon.
+    expect(r).toEqual({ start: "14:00", end: null, date: "2026-04-12", endDate: null });
   });
 
   it("'Wed to Sun, 2PM - 5PM' — day range comma time range", () => {
@@ -231,60 +223,41 @@ describe("parseRecurringSchedule", () => {
 
   it("'Tue – Thu: 8pm' — em dash separator detected by hasDayNames", () => {
     const r = parseRecurringSchedule("<p>Tue – Thu: 8pm</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("20:00");
-    // Result should be a Tue/Wed/Thu
-    const dow = new Date(r!.date!).getUTCDay();
-    expect([2, 3, 4]).toContain(dow);
+    // Tue 14 Apr, the first day of the range after Sun 12 Apr.
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-04-14", endDate: null });
   });
 
   it("'Tue – Fri: 7.30pm / Sat : 2.30pm / Sun : 1.30pm' (Les Misérables-style)", () => {
     const html = "<p>Tue – Fri: 7.30pm</p><p>Sat : 2.30pm &amp; 7.30pm</p><p>Sun : 1.30pm</p>";
     const r = parseRecurringSchedule(html);
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
-    const dow = new Date(r!.date!).getUTCDay();
-    expect([2, 3, 4, 5, 6, 0]).toContain(dow);
+    expect(r).toEqual({ start: "13:30", end: null, date: "2026-04-12", endDate: null });
   });
 
   // ── Closed-day pattern ──────────────────────────────────────────────
 
   it("'Closed on Mondays 10.00am - 6.00pm'", () => {
     const r = parseRecurringSchedule("<p>Closed on Mondays 10.00am - 6.00pm</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
-    expect(r!.end).toBe("18:00");
-    expect(r!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // Today's output, and wrong: 13 Apr is a Monday, the day the text says it
+    // is closed. Pinned so a change shows up.
+    expect(r).toEqual({ start: "10:00", end: "18:00", date: "2026-04-13", endDate: null });
   });
 
   it("'10am - 6pm' + 'Closed on Monday' (separate lines) — closed on with time range (Tue-Sun)", () => {
     const r = parseRecurringSchedule("<p>10am - 6pm</p><p>Closed on Monday</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
-    expect(r!.end).toBe("18:00");
-    // The result date should NOT be a Monday (day 1)
-    const dow = new Date(r!.date!).getUTCDay();
-    expect(dow).not.toBe(1);
+    // Sun 12 Apr, not a Monday.
+    expect(r).toEqual({ start: "10:00", end: "18:00", date: "2026-04-12", endDate: null });
   });
 
   it("'9am - 5pm' + 'Closed on Saturday and Sunday' (separate lines) — weekday schedule only", () => {
     const r = parseRecurringSchedule("<p>9am - 5pm</p><p>Closed on Saturday and Sunday</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("09:00");
-    expect(r!.end).toBe("17:00");
-    // The result date should NOT be Saturday (6) or Sunday (0)
-    const dow = new Date(r!.date!).getUTCDay();
-    expect([1, 2, 3, 4, 5]).toContain(dow);
+    // Mon 13 Apr: Sun 12 Apr is closed.
+    expect(r).toEqual({ start: "09:00", end: "17:00", date: "2026-04-13", endDate: null });
   });
 
   it("'10am' + 'Closed on Tuesday' (separate lines) — single time only", () => {
     const r = parseRecurringSchedule("<p>10am</p><p>Closed on Tuesday</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
-    expect(r!.end).toBeNull();
-    // The result date should NOT be a Tuesday (day 2)
-    const dow = new Date(r!.date!).getUTCDay();
-    expect(dow).not.toBe(2);
+    // Sun 12 Apr, not a Tuesday.
+    expect(r).toEqual({ start: "10:00", end: null, date: "2026-04-12", endDate: null });
   });
 
   // ── Negative cases ──────────────────────────────────────────────────
@@ -301,35 +274,38 @@ describe("parseRecurringSchedule", () => {
 
   it("computes a real YYYY-MM-DD date string", () => {
     const r = parseRecurringSchedule("<p>Every Saturday : 2PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(r).toEqual({ start: "14:00", end: null, date: "2026-04-18", endDate: null });
   });
 });
 
 describe("parseMultiSessionNotes", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: SUN_12_APR_NOON_SGT, toFake: ["Date"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   // ── Specific-dated sessions (DD Mon YYYY) ───────────────────────────
 
   it("parses specific-date sessions with time range", () => {
     const html = "<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.date).toBeDefined();
-    expect(r!.endDate).toBe("2026-04-25");
+    expect(r).toEqual({ start: "16:15", end: "18:45", date: "2026-04-25", endDate: "2026-04-25" });
   });
 
   it("picks next upcoming session over past ones", () => {
     const html = "<p>Thu, 08 Jan 2026 7PM - 9.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.date).not.toBeNull();
+    expect(r).toEqual({ start: "16:15", end: "18:45", date: "2026-04-25", endDate: "2026-04-25" });
   });
 
   it("parses single-time sessions (no end time)", () => {
     const html =
       "<p>Sat, 28 Feb 2026 6.30PM</p><p>Sun, 12 Apr 2026 10.30AM</p><p>Thu, 30 Apr 2026, 1PM</p>";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "10:30", end: null, date: "2026-04-12", endDate: "2026-04-30" });
   });
 
   it("parses sessions in single <p> (no <br>) — Orchids workshop", () => {
@@ -344,8 +320,7 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "Mon, 30 Mar 2026 3PM Wed, 01 Apr 2026 3PM Sat, 11 Apr 2026 10AM Sat, 25 Apr 2026 3PM";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "15:00", end: null, date: "2026-04-25", endDate: "2026-04-25" });
   });
 
   it("parses 'Sat, 11 Apr 2026 2PM - 4PM Sat, 02 May 2026 2PM - 4PM...' (Beaded Shoes)", () => {
@@ -360,16 +335,16 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "Wed, 15 Apr 2026 4PM - 5.30PM Sun, 19 Apr 2026, 4PM - 5.30PM Wed, 22 Apr 2026, 4PM - 5.30PM";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "16:00", end: "17:30", date: "2026-04-15", endDate: "2026-04-22" });
   });
 
   it("handles '4:15PM - 6:45PM' colon-style time", () => {
     const html =
       "Sat, 24 Jan 2026 4:15PM - 6:45PM Wed, 25 Feb 2026 10AM - 12.30PM Sat, 25 Apr 2026 4:15PM";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    // Today's output, and wrong: "4:15PM" comes back as 27:00 and the dated
+    // sessions are read as a weekly schedule. Pinned so a change shows up.
+    expect(r).toEqual({ start: "27:00", end: "18:45", date: "2026-04-18", endDate: null });
   });
 
   it("parses 'Sat, 04 Apr 2026 4PM Sat, 02 May 2026 4PM...' (no end time per session)", () => {
@@ -386,8 +361,7 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.date).not.toBeNull();
+    expect(r).toEqual({ start: "20:00", end: "22:30", date: "2026-04-16", endDate: null });
   });
 
   it("'Tuesday - Sunday : 11AM - 6PM' (KENGO KUMA exhibition)", () => {
@@ -407,8 +381,7 @@ describe("parseMultiSessionNotes", () => {
     const r = parseMultiSessionNotes(
       "<p>Tue – Fri: 7.30pm</p><p>Sat : 2.30pm &amp; 7.30pm</p><p>Sun : 1.30pm</p>",
     );
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "13:30", end: null, date: "2026-04-12", endDate: null });
   });
 
   // ── Grouped-date formats (DD Mon & DD Mon : time) ───────────────────
@@ -417,10 +390,9 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "Sun, 05 Apr &amp; 26 Apr : 2PM - 4PM Sun, 17 May &amp; 31 May : 2PM - 4PM Sun, 14 Jun &amp; 28 Jun : 2PM - 4PM";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("14:00");
-    expect(r!.end).toBe("16:00");
-    expect(r!.date).not.toBeNull();
+    // Today's output: 12 Apr is a Sunday with no session. The weekday prefix
+    // sends this list to the weekly reading (#265). Pinned so a change shows up.
+    expect(r).toEqual({ start: "14:00", end: "16:00", date: "2026-04-12", endDate: null });
   });
 
   it("parses 'Sat, 04 Apr & 25 Apr : 3PM to 4PM...' (Spice Blending)", () => {
@@ -431,16 +403,12 @@ describe("parseMultiSessionNotes", () => {
     expect(r!.start).toBe("15:00");
   });
 
-  it("picks upcoming date from grouped list (Apr 5 past → Apr 26 future)", () => {
+  it("grouped list with a weekday prefix: today's output is 12 Apr, not the Apr 26 session (#265)", () => {
     const html = "Sun, 05 Apr &amp; 26 Apr : 2PM - 3PM Sun, 17 May &amp; 31 May : 2PM - 3PM";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    // Apr 5 is past, Apr 26 should be picked
-    if (r!.date) {
-      expect(new Date(r!.date).getTime()).toBeGreaterThan(
-        new Date("2026-04-12").getTime() - 86400000,
-      );
-    }
+    // Apr 5 is past and Apr 26 should be picked, but today's output is 12 Apr,
+    // a Sunday with no session (#265). Pinned so a change shows up.
+    expect(r).toEqual({ start: "14:00", end: "15:00", date: "2026-04-12", endDate: null });
   });
 
   it("parses grouped-date format with year inference from eventDate", () => {
@@ -449,16 +417,13 @@ describe("parseMultiSessionNotes", () => {
       html,
       "Fri, 27 Mar - Sun, 29 Mar 2026, Fri, 24 Jul - Sun, 26 Jul 2026",
     );
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
-    expect(r!.endDate).toBe("2026-07-25");
+    expect(r).toEqual({ start: "19:30", end: null, date: "2026-07-24", endDate: "2026-07-25" });
   });
 
   it("parses '8 Apr, 22 Apr & 28 Apr: 7.30pm / 26 Apr: 5pm' (NORTH BY NORTHWEST)", () => {
     const html = "8 Apr, 22 Apr &amp; 28 Apr: 7.30pm\n26 Apr: 5pm";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.start).toBeDefined();
+    expect(r).toEqual({ start: "19:30", end: null, date: "2026-04-22", endDate: "2026-04-28" });
   });
 
   // ── Non-parseable formats ────────────────────────────────────────────
@@ -468,11 +433,7 @@ describe("parseMultiSessionNotes", () => {
   });
 
   it("returns null for '12.30pm & 4.00pm' (time-only, no date context)", () => {
-    // Should not produce a session result — no date info
-    const r = parseMultiSessionNotes("12.30pm &amp; 4.00pm");
-    // Either null or a recurring result — either is acceptable since no specific date
-    // The important thing is it doesn't crash
-    expect(r === null || (r !== null && r.date !== undefined)).toBe(true);
+    expect(parseMultiSessionNotes("12.30pm &amp; 4.00pm")).toBeNull();
   });
 
   it("returns null for empty html", () => {
