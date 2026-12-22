@@ -170,6 +170,34 @@ describe("fakeSupabase reads", () => {
     expect(await ids(events().not("review_status", "is", null))).toEqual(["b"]);
   });
 
+  it("keeps a row when any or() branch matches, a NULL only for is.null, and ANDs it with the other filters", async () => {
+    const db = fakeSupabase();
+    db.reset({
+      events: [
+        { id: "never", asked_at: null, seats: 0, sold_out: false },
+        { id: "stale", asked_at: "2026-11-01T00:00:00Z", seats: 5, sold_out: false },
+        { id: "fresh", asked_at: "2026-12-20T00:00:00Z", seats: 5, sold_out: true },
+      ],
+    });
+    const ids = async (q: PromiseLike<{ data: unknown }>) =>
+      ((await q).data as { id: string }[]).map((r) => r.id);
+    const events = () => db.client.from("events").select("id");
+
+    expect(await ids(events().or("asked_at.is.null,asked_at.lt.2026-11-21T19:00:00.000Z"))).toEqual(
+      ["never", "stale"],
+    );
+    expect(await ids(events().or("asked_at.gte.2026-12-20T08:00:00+08:00"))).toEqual(["fresh"]);
+    expect(await ids(events().or("seats.gt.0,sold_out.eq.true").eq("seats", 5))).toEqual([
+      "stale",
+      "fresh",
+    ]);
+    expect(await ids(events().or("seats.eq.0,asked_at.neq.2026-11-01T00:00:00Z"))).toEqual([
+      "never",
+      "fresh",
+    ]);
+    expect(() => events().or("and(seats.gt.0,sold_out.is.true)")).toThrow(/not implemented/);
+  });
+
   it("orders NULLs last ascending and first descending", async () => {
     const db = eventsDb();
     const order = async (ascending: boolean) =>
