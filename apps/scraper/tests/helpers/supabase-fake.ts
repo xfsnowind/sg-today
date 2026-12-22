@@ -13,8 +13,8 @@
  * - a request runs when it is awaited, against the rows as they are then, so
  *   two reads started together both read before either writes;
  * - unique keys hold: a repeated key fails with 23505, an upsert whose
- *   `onConflict` names no unique key with 42P10, and an upsert that names one
- *   key twice with 21000. A failed write changes nothing;
+ *   `onConflict` names no unique key with 42P10, and an upsert whose rows repeat
+ *   one key value with 21000. A failed write changes nothing;
  * - a comparison with NULL matches nothing, as in SQL (`is` tests for NULL);
  * - `fault` fails chosen requests: it resolves `{ data: null, error }`, the way
  *   supabase-js reports a failed query, or rejects, the way a failed fetch does.
