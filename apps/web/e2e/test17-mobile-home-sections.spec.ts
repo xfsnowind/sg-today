@@ -22,7 +22,9 @@ test.describe("E2E-08 time sections and cards (mobile)", () => {
   test("08:00: sections in time order, card anatomy, collapse", async ({ page }) => {
     await mockEvents(page, { rows: dayRows(DAY) });
     await page.goto(`/?mockDate=${DAY}T08:00:00`);
-    await expect(cardsIn(page, "Early Birds")).toHaveCount(1);
+    // A fixture title, not a count: the server HTML is rendered from live
+    // rows, and they can hold one Early Birds card too.
+    await expect(cardsIn(page, "Early Birds")).toHaveText([`E2E yoga ${DAY}`]);
 
     expect(await sectionOrder(page)).toEqual(["Early Birds", "Afternoon Plans", "After Dark"]);
     await expect(page.getByText("Ended", { exact: true })).toHaveCount(0);
@@ -51,7 +53,7 @@ test.describe("E2E-08 time sections and cards (mobile)", () => {
   test("20:00: After Dark first, ended sections after it, sold out last", async ({ page }) => {
     await mockEvents(page, { rows: dayRows(DAY) });
     await page.goto(`/?mockDate=${DAY}T20:00:00`);
-    await expect(cardsIn(page, "Early Birds")).toHaveCount(1);
+    await expect(cardsIn(page, "Early Birds")).toHaveText([`E2E yoga ${DAY}`]);
 
     expect(await sectionOrder(page)).toEqual(["After Dark", "Early Birds", "Afternoon Plans"]);
     for (const name of ["Early Birds", "Afternoon Plans"]) {

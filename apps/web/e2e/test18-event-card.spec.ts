@@ -271,6 +271,8 @@ test.describe("E2E-17 card links", () => {
 
     await test.step("EventCard on the timeline", () => expectEventCards(timeline));
 
+    // Today's behaviour, kept by SWC-12: these two cards do not gate their
+    // links with `httpUrlOrNull`. A change that adds the gate updates both steps.
     await test.step("ConcertCard on the rail: raw URL, React's stub for javascript:", async () => {
       const rail = page.getByRole("list", { name: "Featured concerts" });
       const link = (id: string) => rail.getByRole("link", { name: new RegExp(`E2E ${id}\\b`) });

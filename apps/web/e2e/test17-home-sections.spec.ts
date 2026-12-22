@@ -31,7 +31,9 @@ test.describe("E2E-08 time sections and cards", () => {
   }) => {
     await mockEvents(page, { rows: dayRows(DAY) });
     await page.goto(`/?mockDate=${DAY}T08:00:00`);
-    await expect(cardsIn(page, "Early Birds")).toHaveCount(1);
+    // A fixture title, not a count: the server HTML is rendered from live
+    // rows, and they can hold one Early Birds card too.
+    await expect(cardsIn(page, "Early Birds")).toHaveText([`E2E yoga ${DAY}`]);
 
     await test.step("three sections in time order, each with its count", async () => {
       expect(await sectionOrder(page, SECTION_NAMES)).toEqual([
@@ -89,7 +91,7 @@ test.describe("E2E-08 time sections and cards", () => {
   }) => {
     await mockEvents(page, { rows: dayRows(DAY) });
     await page.goto(`/?mockDate=${DAY}T20:00:00`);
-    await expect(cardsIn(page, "Early Birds")).toHaveCount(1);
+    await expect(cardsIn(page, "Early Birds")).toHaveText([`E2E yoga ${DAY}`]);
 
     expect(await sectionOrder(page, SECTION_NAMES)).toEqual([
       "After Dark",
@@ -108,7 +110,7 @@ test.describe("E2E-08 time sections and cards", () => {
   test("tomorrow at 20:00: no section is Ended", async ({ page }) => {
     await mockEvents(page, { rows: dayRows(SAT) });
     await page.goto(`/?date=tomorrow&mockDate=${DAY}T20:00:00`);
-    await expect(cardsIn(page, "Early Birds")).toHaveCount(1);
+    await expect(cardsIn(page, "Early Birds")).toHaveText([`E2E yoga ${SAT}`]);
 
     expect(await sectionOrder(page, SECTION_NAMES)).toEqual([
       "Early Birds",
