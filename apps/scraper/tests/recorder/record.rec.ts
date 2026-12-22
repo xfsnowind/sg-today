@@ -71,7 +71,8 @@ async function fetchRaw(input: unknown, init: RequestInit | undefined, key: stri
   const raw: Raw = {
     status: res.status,
     contentType: res.headers.get("content-type") ?? undefined,
-    finalUrl: res.url,
+    // Never keep a credential, even in the scratch cache.
+    finalUrl: stripSecrets(res.url),
     text: await res.text(),
   };
   mkdirSync(join(CACHE, SOURCE), { recursive: true });
@@ -157,7 +158,7 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
       ...(body !== undefined ? { body } : {}),
       status: raw.status,
       ...(raw.contentType ? { contentType: raw.contentType } : {}),
-      ...(raw.finalUrl && raw.finalUrl !== url ? { finalUrl: stripSecrets(raw.finalUrl) } : {}),
+      ...(raw.finalUrl && raw.finalUrl !== stripSecrets(url) ? { finalUrl: raw.finalUrl } : {}),
       file: `${String(exchanges.length + 1).padStart(3, "0")}-${slug(url)}.${extension(raw.contentType, trimmed)}`,
     };
     exchanges.push(exchange);
