@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Per-test supabase chain stub. Tests overwrite `selectResult` and
 // observe `updateCalls` to assert the prune behaviour.
@@ -19,9 +19,28 @@ let deleteResult: { data: Array<{ id: string }> | null; error: unknown } = {
 };
 
 vi.mock("../../src/lib/supabase.js", () => {
+  // `selectResult.data` is the whole table of active future rows, in id order.
+  // A read honours `count: "exact"`, `head`, `limit` and `range`, and settles
+  // whenever it is awaited, like a PostgREST builder.
   function selectChain() {
     let pendingStatus: string | null = null;
     let deleting = false;
+    let head = false;
+    let counting = false;
+    let ordered = false;
+    let page: [number, number] | null = null;
+    let ranged = false;
+    const settle = () => {
+      const { data, error } = selectResult;
+      if (error) return { data: null, error, count: null };
+      const all = data ?? [];
+      const count = counting ? { count: all.length } : {};
+      if (head) return { data: null, error: null, ...count };
+      // Unordered, Postgres pages rows in no fixed order: `limit` gets some first
+      // rows (here the table's first), `range` no stable window at all.
+      if (ranged && !ordered) return { data: null, error: { message: "range without order" } };
+      return { data: page ? all.slice(page[0], page[1] + 1) : all, error: null, ...count };
+    };
     const chain: Record<string, unknown> = {};
     chain.eq = (col: string, val: string) => {
       if (col === "id" && pendingStatus) {
@@ -32,7 +51,21 @@ vi.mock("../../src/lib/supabase.js", () => {
     };
     chain.or = () => chain;
     chain.lt = () => chain;
-    chain.limit = () => Promise.resolve(selectResult);
+    chain.order = () => {
+      ordered = true;
+      return chain;
+    };
+    chain.limit = (n: number) => {
+      page = [0, n - 1];
+      return chain;
+    };
+    chain.range = (from: number, to: number) => {
+      page = [from, to];
+      ranged = true;
+      return chain;
+    };
+    chain.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+      Promise.resolve(settle()).then(resolve, reject);
     chain.single = () => Promise.resolve({ data: null });
     chain.delete = () => {
       deleting = true;
@@ -42,7 +75,12 @@ vi.mock("../../src/lib/supabase.js", () => {
       pendingStatus = payload.status;
       return chain;
     };
-    chain.select = () => (deleting ? Promise.resolve(deleteResult) : chain);
+    chain.select = (_cols: string, opts?: { count?: string; head?: boolean }) => {
+      if (deleting) return Promise.resolve(deleteResult);
+      counting = opts?.count === "exact";
+      head = opts?.head === true;
+      return chain;
+    };
     return chain;
   }
   return {
@@ -60,6 +98,10 @@ import {
   purgePastEventbriteEvents,
 } from "../../src/lib/cleanup-eventbrite.js";
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { hasEscalatedHealth } from "../../src/lib/email.js";
 
 /** `n` active rows with distinct /e/ urls. */
@@ -94,6 +136,7 @@ beforeEach(() => {
   deleteResult = { data: [], error: null };
   mockFetch.mockReset();
   resetFetchFailures();
+  resetStructureWarnings();
 });
 
 describe("pruneCancelledEventbriteEvents", () => {
@@ -308,6 +351,86 @@ describe("pruneCancelledEventbriteEvents", () => {
       failures: [{ step: "sweep-read", error: "boom", count: 1 }],
     });
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+// #288: the sweep read at most 500 rows, unordered and uncounted, and said
+// nothing when it stopped there. Past 500 active rows the database handed
+// back much the same 500 every day, and the rest were never HEAD-checked.
+describe("pruneCancelledEventbriteEvents: the 500-row cap (#288)", () => {
+  /** URLs this run HEAD-checked. */
+  const headed = () => mockFetch.mock.calls.map((c) => String(c[0]));
+  const budgetTruncations = () =>
+    drainStructureWarnings().filter((w) => w.source === "eventbrite" && w.truncation === "budget");
+  /** Run the sweep at 03:00 SGT on 2026-12-(23 + `day`). */
+  async function sweepOnDay(day: number) {
+    vi.setSystemTime(new Date(Date.UTC(2026, 11, 22 + day, 19)));
+    mockFetch.mockClear();
+    return pruneCancelledEventbriteEvents();
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    mockFetch.mockResolvedValue({ ok: true, status: 200 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reports a budget truncation with the total when more rows are active than one run checks", async () => {
+    selectResult = { data: rows(700), error: null };
+
+    const r = await sweepOnDay(0);
+
+    expect(headed()).toHaveLength(500);
+    expect(r.checked).toBe(500);
+    const warned = budgetTruncations();
+    expect(warned).toHaveLength(1);
+    expect(warned[0]!.detail).toMatch(/\b700\b/);
+    expect(warned[0]!.detail).toMatch(/\b500\b/);
+    expect(
+      hasEscalatedHealth({
+        failedSources: [],
+        zeroFoundSources: [],
+        occurrenceFallbackHits: 0,
+        structureWarnings: warned,
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    [700, 2],
+    [1201, 3],
+  ])(
+    "%i rows: every row is HEAD-checked within %i daily runs, at most 500 a run",
+    async (n, days) => {
+      selectResult = { data: rows(n), error: null };
+      const seen = new Set<string>();
+      for (let day = 0; day < days; day++) {
+        await sweepOnDay(day);
+        expect(headed().length).toBeLessThanOrEqual(500);
+        for (const url of headed()) seen.add(url);
+      }
+      expect(seen.size).toBe(n);
+    },
+  );
+
+  it("checks the same rows on a re-run the same SGT day", async () => {
+    selectResult = { data: rows(700), error: null };
+    await sweepOnDay(1);
+    const first = headed();
+    await sweepOnDay(1);
+    expect(headed()).toEqual(first);
+  });
+
+  it("control: exactly 500 rows are all checked, with no truncation", async () => {
+    selectResult = { data: rows(500), error: null };
+
+    const r = await sweepOnDay(0);
+
+    expect(r.checked).toBe(500);
+    expect(new Set(headed()).size).toBe(500);
+    expect(budgetTruncations()).toHaveLength(0);
   });
 });
 
