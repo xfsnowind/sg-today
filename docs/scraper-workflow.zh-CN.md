@@ -1418,8 +1418,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `scattered`，放在 Watch 里；任何 403，或者失败超过请求数的 10%，
   标题升级。404 进 dead-links 一节。记录的 url 不带 `?token=`（API
   key），错误文本里的 key 也会被替换掉。价格请求失败时，这一行不带
-  价格字段，`upsertEvents` 因此保留已存的价格，不再用 null 覆盖。超过
-  价格上限的行仍然写 null。
+  价格字段，`upsertEvents` 因此保留已存的价格和它的币种，不再用 null
+  覆盖（不带价格字段的行不再补 `SGD` 默认值）。超过价格上限的行仍然写
+  null。返回 200 但 body 不是 JSON、或者结构不是读取时预期的那样，说明
+  请求本身通了，所以记成 structure warning（selector 为 `image_sizes`、
+  `description.text` 或 `is_free|ticket_classes`），不记成 fetch
+  failure。404 巡检里同一错误的 scattered 行会和这些合并，合并后的行把
+  两个 sweep 的请求数都算进 pages checked。
 
 #### sistic
 
