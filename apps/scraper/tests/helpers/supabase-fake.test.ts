@@ -94,6 +94,42 @@ describe("fakeSupabase writes", () => {
     expect(db.rows("events")).toEqual(EVENTS);
   });
 
+  it("writes NULL for a column another row of the batch has, over defaults and stored values", async () => {
+    // supabase-js sends an array with `?columns=` set to every row's keys, so
+    // PostgREST fills a row's missing column with NULL, not its default.
+    const db = eventsDb();
+    await db.client.from("events").upsert(
+      [
+        { source: "nlb", source_id: "9", created_at: "2026-12-01T00:00:00Z", status: "active" },
+        { source: "sistic", source_id: "1" },
+        { source: "nlb", source_id: "10" },
+      ],
+      { onConflict: "source,source_id" },
+    );
+
+    expect(db.rows("events")[0]).toMatchObject({ id: "a", created_at: null, status: null });
+    expect(db.rows("events")[4]).toEqual({
+      id: "new-2",
+      source: "nlb",
+      source_id: "10",
+      created_at: null,
+      status: null,
+    });
+  });
+
+  it("drops an undefined field of a single row, so its default still fills", async () => {
+    // A lone object goes out as JSON with no `?columns=`: an undefined key is not sent.
+    const db = eventsDb();
+    await db.client.from("events").insert({ source: "nlb", source_id: "9", created_at: undefined });
+
+    expect(db.rows("events")[3]).toEqual({
+      id: "new-1",
+      source: "nlb",
+      source_id: "9",
+      created_at: "2026-12-22T00:00:00Z",
+    });
+  });
+
   it("updates only the filtered rows, runs the trigger, returns them when asked", async () => {
     const db = eventsDb();
     const { data } = await db.client
@@ -166,5 +202,76 @@ describe("fakeSupabase reads", () => {
       .limit(10);
 
     expect({ data, count }).toEqual({ data: [{ id: "a" }, { id: "b" }], count: 3 });
+  });
+
+  it("refuses a counted range that starts past the last row with 416 PGRST103", async () => {
+    const db = eventsDb();
+    const page = (from: number, count?: "exact") =>
+      db.client
+        .from("events")
+        .select("id", count ? { count } : {})
+        .range(from, from + 9);
+
+    expect(await page(3, "exact")).toMatchObject({ data: [], error: null, count: 3 });
+    expect(await page(4)).toMatchObject({ data: [], error: null });
+    expect(await page(4, "exact")).toEqual({
+      data: null,
+      error: {
+        code: "PGRST103",
+        message: "Requested range not satisfiable",
+        details: "An offset of 4 was requested, but there are only 3 rows.",
+        hint: null,
+      },
+      count: null,
+      status: 416,
+      statusText: "",
+    });
+  });
+
+  it("compares a timestamp without a zone as UTC, as Postgres does in a UTC session", async () => {
+    const tz = process.env.TZ;
+    process.env.TZ = "Asia/Singapore";
+    try {
+      const db = fakeSupabase();
+      db.reset({ runs: [{ id: 1, started_at: "2026-12-20T03:00:00Z" }] });
+      const at = (bound: string) =>
+        db.client.from("runs").select("id").gte("started_at", bound).lte("started_at", bound);
+
+      expect((await at("2026-12-20T03:00:00")).data).toEqual([{ id: 1 }]);
+      expect((await at("2026-12-20 03:00:00")).data).toEqual([{ id: 1 }]);
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  });
+});
+
+describe("fakeSupabase faults", () => {
+  it("answers fetchFailed the way postgrest-js reports a fetch that throws", async () => {
+    const db = fakeSupabase();
+    const cause = Object.assign(new Error("getaddrinfo ENOTFOUND x.supabase.co"), {
+      code: "ENOTFOUND",
+    });
+    db.fault = () => ({ fetchFailed: new TypeError("fetch failed", { cause }) });
+
+    const res = await db.client.from("events").select("id");
+
+    expect(res).toMatchObject({
+      data: null,
+      count: null,
+      status: 0,
+      statusText: "",
+      error: { message: "TypeError: fetch failed", code: "", hint: "" },
+    });
+    expect(res.error?.details).toMatch(
+      /^TypeError: fetch failed\n\nCaused by: Error: getaddrinfo ENOTFOUND x\.supabase\.co \(ENOTFOUND\)\n/,
+    );
+  });
+
+  it("rejects under reject, as only throwOnError() or a throwing mock would", async () => {
+    const db = fakeSupabase();
+    db.fault = () => ({ reject: new Error("boom") });
+
+    await expect(db.client.from("events").select("id")).rejects.toThrow("boom");
   });
 });

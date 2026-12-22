@@ -6,7 +6,12 @@
  *
  * It behaves like PostgREST over Postgres where tests have been fooled before:
  * - every response is clamped at `maxRows` (db-max-rows, 1000), and `count`
- *   comes back only when the request asks for it;
+ *   comes back only when the request asks for it; a counted `range` that starts
+ *   past the last row fails with 416 PGRST103;
+ * - a multi-row insert or upsert writes NULL for a column another row has, over
+ *   the default or the stored value (supabase-js sends `?columns=` for an
+ *   array); an undefined field of a lone row is not sent, so its default fills;
+ * - a timestamp without a zone compares as UTC, Supabase's session zone;
  * - with `unstableTies`, rows that tie on every ordered column come back in an
  *   order that flips per request, as Postgres keeps no order for them across
  *   OFFSET pages;
@@ -16,8 +21,13 @@
  *   `onConflict` names no unique key with 42P10, and an upsert whose rows repeat
  *   one key value with 21000. A failed write changes nothing;
  * - a comparison with NULL matches nothing, as in SQL (`is` tests for NULL);
- * - `fault` fails chosen requests: it resolves `{ data: null, error }`, the way
- *   supabase-js reports a failed query, or rejects, the way a failed fetch does.
+ * - `fault` fails chosen requests. `{ error }` resolves `{ data: null, error }`,
+ *   the way PostgREST reports a failed query. `{ fetchFailed }` resolves what
+ *   postgrest-js makes of a fetch that throws (no network, DNS, abort):
+ *   `status: 0`, `code: ""`, message `"TypeError: fetch failed"`. Without
+ *   `throwOnError()`, which `src/` never calls, a query never rejects, so
+ *   `{ reject }` is only for a test that pins a `catch` around the await
+ *   (`throwOnError()`, or a mock that throws).
  *
  * `vi.mock` factories run before imports, so build it in `vi.hoisted`:
  *
@@ -54,14 +64,21 @@ interface FakeRequest {
   range?: [number, number];
 }
 
-/** What a faulted request does instead of running: answer an error, or reject. */
-type Fault = { error: PostgrestError; status?: number } | { reject: unknown };
+/**
+ * What a faulted request does instead of running: answer PostgREST's error,
+ * answer postgrest-js's `status: 0` for a fetch that threw, or reject.
+ */
+type Fault =
+  | { error: PostgrestError; status?: number }
+  | { fetchFailed: unknown }
+  | { reject: unknown };
 
 interface TableSchema {
   /** Unique keys besides `id`, each a list of columns. */
   unique?: string[][];
   /**
-   * Column defaults, filled on INSERT only, as Postgres fills them. `n` counts
+   * Column defaults, filled on INSERT only and only for a column the request
+   * does not send (a NULL sent stays NULL), as Postgres fills them. `n` counts
    * the rows inserted into the table, failed inserts too, as a sequence does.
    */
   defaults?: (n: number) => Row;
@@ -89,6 +106,7 @@ interface RequestSpec {
   columns?: string;
   count?: string;
   head?: boolean;
+  /** The rows as PostgREST receives them: see `sent`. */
   values?: Row[];
   patch?: Row;
   onConflict?: string;
@@ -102,6 +120,7 @@ type Write = { target?: Row; row: Row };
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}/;
+const ZONELESS = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 
 export function fakeSupabase(options: FakeSupabaseOptions = {}) {
   const schema = options.schema ?? {};
@@ -140,11 +159,17 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
     return {
       select: (columns = "*", opts: { count?: string; head?: boolean } = {}) =>
         request(table, "select", { columns, ...opts }),
-      insert: (values: Row | Row[]) => request(table, "insert", { values: listOf(values) }),
+      insert: (values: Row | Row[], opts: { count?: string; defaultToNull?: boolean } = {}) =>
+        request(table, "insert", { ...opts, values: sent(values, opts.defaultToNull) }),
       upsert: (
         values: Row | Row[],
-        opts: { onConflict?: string; ignoreDuplicates?: boolean; count?: string } = {},
-      ) => request(table, "upsert", { values: listOf(values), ...opts }),
+        opts: {
+          onConflict?: string;
+          ignoreDuplicates?: boolean;
+          count?: string;
+          defaultToNull?: boolean;
+        } = {},
+      ) => request(table, "upsert", { ...opts, values: sent(values, opts.defaultToNull) }),
       update: (patch: Row, opts: { count?: string } = {}) =>
         request(table, "update", { patch, ...opts }),
       delete: (opts: { count?: string } = {}) => request(table, "delete", opts),
@@ -211,6 +236,7 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
       db.requests.push(req);
       const fault = db.fault?.(req);
       if (fault && "reject" in fault) return Promise.reject(fault.reject);
+      if (fault && "fetchFailed" in fault) return Promise.resolve(fetchFailure(fault.fetchFailed));
       if (fault) return Promise.resolve(failure(fault.error, fault.status ?? 500));
       return Promise.resolve(answer(req.n));
     }
@@ -221,6 +247,7 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
       if (op === "select") {
         const sorted = sortRows(hits, order, options.unstableTies && n % 2 === 0 ? -1 : 1);
         const from = range?.[0] ?? 0;
+        if (spec.count && from > hits.length) return outOfRange(from, hits.length, spec.head);
         const asked = range ? range[1] - range[0] + 1 : limit;
         const page = sorted.slice(from, from + Math.min(asked, db.maxRows));
         return respond(page, hits.length, 200);
@@ -346,8 +373,21 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
   return db;
 }
 
-function listOf(values: Row | Row[]): Row[] {
-  return Array.isArray(values) ? values : [values];
+/**
+ * The rows PostgREST receives. supabase-js sends an array with `?columns=` set
+ * to every row's keys, and by default (`defaultToNull`) PostgREST writes NULL
+ * for a column a row lacks. A lone object is sent as JSON, so an undefined
+ * field is dropped and its default fills.
+ */
+function sent(values: Row | Row[], defaultToNull = true): Row[] {
+  if (!defaultToNull) {
+    throw new Error("fakeSupabase: defaultToNull: false (missing=default) is not implemented");
+  }
+  if (!Array.isArray(values)) {
+    return [Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined))];
+  }
+  const columns = [...new Set(values.flatMap((v) => Object.keys(v)))];
+  return values.map((v) => Object.fromEntries(columns.map((c) => [c, v[c] ?? null])));
 }
 
 function columnsOf(list: string): string[] {
@@ -372,10 +412,58 @@ function failure(error: PostgrestError, status: number): FakeResponse {
   return { data: null, error, count: null, status, statusText: "" };
 }
 
+/**
+ * PostgREST's answer to a counted read whose offset is past the total. A HEAD
+ * response has no body, so postgrest-js reports an empty message for it.
+ */
+function outOfRange(offset: number, total: number, head?: boolean): FakeResponse {
+  if (head) return failure({ message: "" }, 416);
+  return failure(
+    {
+      code: "PGRST103",
+      message: "Requested range not satisfiable",
+      details: `An offset of ${offset} was requested, but there are only ${total} rows.`,
+      hint: null,
+    },
+    416,
+  );
+}
+
+/**
+ * What postgrest-js 2.x resolves when its fetch throws and `throwOnError()` is
+ * off (`PostgrestBuilder.then`). Its extra hints for oversized URLs and headers
+ * are left out.
+ */
+function fetchFailure(thrown: unknown): FakeResponse {
+  type Thrown = { name?: string; message?: string; stack?: string; code?: string; cause?: Thrown };
+  const e = thrown as Thrown | undefined;
+  const cause = e?.cause;
+  let details = e?.stack ?? "";
+  if (cause) {
+    details = `${e?.name ?? "FetchError"}: ${e?.message}`;
+    details += `\n\nCaused by: ${cause.name ?? "Error"}: ${cause.message ?? ""}`;
+    if (cause.code) details += ` (${cause.code})`;
+    if (cause.stack) details += `\n${cause.stack}`;
+  }
+  const aborted = e?.name === "AbortError" || e?.code === "ABORT_ERR";
+  const error = {
+    message: `${e?.name ?? "FetchError"}: ${e?.message}`,
+    details,
+    hint: aborted ? "Request was aborted (timeout or manual cancellation)" : "",
+    code: "",
+  };
+  return { data: null, error, count: null, status: 0, statusText: "" };
+}
+
+/** A timestamp string as an instant; one without a zone is UTC, like Supabase's session. */
+function instant(s: string): number {
+  return Date.parse(ZONELESS.test(s) ? `${s.replace(" ", "T")}Z` : s);
+}
+
 /** Timestamps compare as instants, everything else with `<`. */
 function compare(a: unknown, b: unknown): number {
   if (typeof a === "string" && typeof b === "string" && TIMESTAMP.test(a) && TIMESTAMP.test(b)) {
-    const diff = Date.parse(a) - Date.parse(b);
+    const diff = instant(a) - instant(b);
     if (!Number.isNaN(diff)) return diff;
   }
   const x = a as string | number;
