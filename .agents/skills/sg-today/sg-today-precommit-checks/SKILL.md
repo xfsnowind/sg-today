@@ -81,7 +81,7 @@ Sub-agents only report; the **main thread** applies fixes, then re-dispatches ON
 
 ## Performance notes
 
-- Step 3 is the 3,800+-test suite; turbo caches per package, so a re-run after a single-file change only re-tests the touched package.
+- Step 3 runs about 6,900 tests (5,362 scraper, 1,414 web, 172 in a package and a worker; 2026-12-22); turbo caches per package, so a re-run after a single-file change only re-tests the touched package.
 - Step 4 is the slow link (~40s warm, longer cold). The dev server stays running between specs because of `webServer` config in `playwright.config.ts`.
 - CI (`.github/workflows/ci.yml`) also runs gates this skill does not: two `pnpm audit --prod` gates (`--audit-level=critical` and `--audit-level=high`, both blocking) and `pnpm --filter @sg-today/web exec next build`. A dependency change can pass here and still red CI — run `pnpm audit --prod --audit-level=high` locally when `package.json` / `pnpm-lock.yaml` changed.
 - On CI, the serial 1-worker config in `playwright.config.ts` (`workers: process.env.CI ? 1 : undefined`) means E2E takes longer there than locally.
