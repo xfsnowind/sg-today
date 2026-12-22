@@ -55,6 +55,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   delete window.gtag;
+  delete (window as { dataLayer?: unknown }).dataLayer;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
   nav.params = new URLSearchParams();
@@ -73,6 +75,22 @@ const parts = (url: unknown) => {
 };
 
 const typedSearch = () => new URLSearchParams(window.location.search).get("search");
+
+/**
+ * What gtag.js records in the dataLayer when the URL changes through the
+ * History API, as measured with the live container (enhanced measurement's
+ * history page views). gtag sends `oldUrl` as the referrer of every later hit.
+ */
+const gtagSawUrlChange = (oldUrl: string, newUrl: string) => {
+  const w = window as { dataLayer?: unknown[] };
+  w.dataLayer ??= [];
+  w.dataLayer.push({
+    event: "gtm.historyChange-v2",
+    "gtm.historyChangeSource": "replaceState",
+    "gtm.oldUrl": oldUrl,
+    "gtm.newUrl": newUrl,
+  });
+};
 
 describe("a page URL sent to GA4 while its search holds personal data", () => {
   it("is redacted in the page view after a search from another page", () => {
@@ -167,6 +185,71 @@ describe("a page URL sent to GA4 while its search holds personal data", () => {
         ["search", "jazz"],
         ["search", "[redacted]"],
       ],
+    ]);
+  });
+
+  it("keeps every other parameter byte for byte", () => {
+    trackPageView("http://localhost:3000/?flag&q=a%20b&%73earch=S1234567D&x=%7E&bad=%E0");
+    expect(sent("page_view")).toEqual([
+      {
+        page_location: "http://localhost:3000/?flag&q=a%20b&%73earch=%5Bredacted%5D&x=%7E&bad=%E0",
+      },
+    ]);
+  });
+});
+
+describe("a referrer sent to GA4 while its search holds personal data", () => {
+  it("is redacted on an event after the URL left the search", () => {
+    window.history.replaceState(null, "", "/?category=tech");
+    gtagSawUrlChange(`http://localhost:3000/?${QS}`, "http://localhost:3000/?category=tech");
+    trackEvent("filter_view", { page_location: window.location.href, filter_category: "tech" });
+
+    const [params] = sent("filter_view");
+    expect(parts(params.page_referrer)).toEqual([
+      "http://localhost:3000/",
+      [["search", "[redacted] [redacted]"]],
+    ]);
+    expect(params).toMatchObject({
+      page_location: "http://localhost:3000/?category=tech",
+      filter_category: "tech",
+    });
+  });
+
+  it("is redacted on the page view after a search from another page", () => {
+    window.history.replaceState(null, "", `/?${QS}`);
+    nav.pathname = "/";
+    const { rerender } = render(<AnalyticsInit />);
+    window.history.replaceState(null, "", "/about");
+    gtagSawUrlChange(`http://localhost:3000/?${QS}`, "http://localhost:3000/about");
+    nav.pathname = "/about";
+    rerender(<AnalyticsInit />);
+
+    expect(sent("page_view")).toEqual([
+      {
+        page_location: "http://localhost:3000/about",
+        page_referrer: "http://localhost:3000/?search=%5Bredacted%5D+%5Bredacted%5D",
+      },
+    ]);
+  });
+
+  it("follows the latest URL change, not an earlier one", () => {
+    window.history.replaceState(null, "", "/about");
+    gtagSawUrlChange(`http://localhost:3000/?${QS}`, "http://localhost:3000/?category=tech");
+    gtagSawUrlChange("http://localhost:3000/?category=tech", "http://localhost:3000/about");
+    trackEvent("page_ready");
+    expect(sent("page_ready")).toEqual([undefined]);
+  });
+
+  // With no URL change yet, gtag sends document.referrer: a page opened in a
+  // new tab from a search page.
+  it("is redacted on the first page when it came from a search page", () => {
+    vi.spyOn(document, "referrer", "get").mockReturnValue(
+      "http://localhost:3000/?search=S1234567D",
+    );
+    window.history.replaceState(null, "", "/about");
+    trackEvent("page_ready", { z: 1 });
+    expect(sent("page_ready")).toEqual([
+      { page_referrer: "http://localhost:3000/?search=%5Bredacted%5D", z: 1 },
     ]);
   });
 });
