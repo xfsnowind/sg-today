@@ -23,6 +23,7 @@ import {
   type HealthSnapshot,
 } from "../../src/lib/health-history.js";
 import { MAX_LISTED_URLS } from "../../src/lib/fetch-failure-stats.js";
+import type { StructureWarning } from "../../src/lib/structure-warnings.js";
 
 /** 03:05 SGT on 2026-12-08 — the daily run's wall clock. */
 const NOW = "2026-12-07T19:05:00.000Z";
@@ -104,6 +105,21 @@ describe("signal identity", () => {
   it("keeps luma's category pages apart: the slug is in the detail", () => {
     const ai = { ...LUMA_TECH, detail: LUMA_TECH.detail.replace("tech", "ai") };
     expect(structureWarningSignal(LUMA_TECH).key).not.toBe(structureWarningSignal(ai).key);
+  });
+
+  // #237 review: a database failure got its own digest wording; its key did
+  // not change, so a sweep failing since before then keeps its day count.
+  it("keys a database failure as the parser break it was filed as before", () => {
+    const sweep = {
+      source: "sentosa",
+      selector: "stale-row sweep",
+      detail: "stale-row sweep UPDATE failed — ended rows this listing no longer names stay active",
+    };
+    const asDatabase: StructureWarning = { ...sweep, kind: "database" };
+    expect(structureWarningSignal(asDatabase).key).toBe(
+      "structure|sentosa|break|stale-row sweep|" +
+        "stale-row sweep UPDATE failed — ended rows this listing no longer names stay active",
+    );
   });
 
   it("never shares a key between a fetch failure and a structure warning", () => {

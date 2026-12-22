@@ -51,6 +51,15 @@ export interface StructureWarning {
    * nothing new about them (see `abandoned-rows.ts`).
    */
   skippedCheck?: string;
+  /**
+   * "database": the page parsed fine and a Supabase read or write after it
+   * failed, so `selector` names the step, not markup. The digest gives it its
+   * own heading and a Check-Supabase fix: filed as a parser break, a statement
+   * timeout came with "update the selectors" (#248 review). It still escalates.
+   * The health-history key leaves it out, so day counts that began under the
+   * parser-break heading continue.
+   */
+  kind?: "database";
 }
 
 /** Keyed `source|selector|detail` so repeats aggregate into a count. */

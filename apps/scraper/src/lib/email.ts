@@ -172,6 +172,8 @@ export interface ScrapeDigest {
       truncation?: "upstream" | "budget";
       /** See `StructureWarning.skippedCheck`: set = a check that did not run, not a break. */
       skippedCheck?: string;
+      /** See `StructureWarning.kind`: "database" = a Supabase step failed, not the parser. */
+      kind?: "database";
       /** Days running and new since the last run (`health-history.ts`). */
       history?: SignalHistory;
     }>;
@@ -793,6 +795,11 @@ function needsAction(f: { status?: number; scattered?: { checked: number } }): b
   return f.status !== 404 && !f.scattered;
 }
 
+/** A structure warning that means an extractor stopped matching the page. */
+function isParserBreak(w: { truncation?: string; skippedCheck?: string; kind?: string }): boolean {
+  return !w.truncation && !w.skippedCheck && !w.kind;
+}
+
 /**
  * True when any zero-found source has been dry for at least
  * `ZERO_STREAK_ALERT_DAYS`. Drives the subject-line escalation — a warning the
@@ -1084,6 +1091,16 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       });
       continue;
     }
+    if (w.kind === "database") {
+      act.push({
+        line:
+          `${w.source}: a database step failed (${w.detail})${times(w.count)}.` +
+          `${sawClause(w.sample)}${durationClause(w.history)}`,
+        fix: "Check Supabase for the failed query; the next run tries it again.",
+        days: streakOf(w.history),
+      });
+      continue;
+    }
     act.push({
       line:
         `${w.source}: the page loaded, but the parser could not read it (${w.detail})${times(w.count)}.` +
@@ -1296,7 +1313,8 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     if (details.length > 0) details.push("");
     details.push(heading);
   };
-  const breaks = structureWarnings.filter((w) => !w.truncation && !w.skippedCheck);
+  const breaks = structureWarnings.filter((w) => isParserBreak(w));
+  const databaseFailures = structureWarnings.filter((w) => w.kind === "database");
   const truncations = structureWarnings.filter((w) => w.truncation);
   const renderWarning = (w: (typeof structureWarnings)[number]) => {
     const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
@@ -1316,6 +1334,21 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     details.push(
       "  → Re-read a live page and UPDATE the selectors; do not loosen them. " +
         "A selector that matches the wrong panel is worse than one that reports honestly.",
+    );
+  }
+  if (databaseFailures.length > 0) {
+    // Its own heading for the same reason: the parser is fine, so the advice
+    // above would send the operator to the wrong system (#248 review).
+    openBlock("Database step failed (the page parsed fine; a Supabase read or write did not):");
+    for (const w of databaseFailures) {
+      const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
+      details.push(`  - ${w.source}: ${w.detail}${times}${historyNote(w.history)}`);
+      details.push(`      step: ${w.selector}`);
+      if (w.sample) details.push(`      error: ${w.sample}`);
+    }
+    details.push(
+      "  → Check Supabase (query logs, statement timeouts, RLS) for the failed query; " +
+        "the parser is fine. The next run tries the step again.",
     );
   }
   if (truncations.length > 0) {
@@ -1468,7 +1501,8 @@ function computeHighlights(
       (s) => (health.zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS,
     );
     const warnings = health.structureWarnings ?? [];
-    const structure = sourcesOf(warnings.filter((w) => !w.truncation && !w.skippedCheck));
+    const structure = sourcesOf(warnings.filter((w) => isParserBreak(w)));
+    const database = sourcesOf(warnings.filter((w) => w.kind === "database"));
     const overBudget = sourcesOf(warnings.filter((w) => w.truncation === "budget"));
     const ceilinged = sourcesOf(warnings.filter((w) => w.truncation === "upstream"));
     if (health.failedSources.length > 0) {
@@ -1479,6 +1513,8 @@ function computeHighlights(
       healthHeadline = `blocked: ${blocked.map((f) => f.source).join(", ")}`;
     } else if (structure.length > 0) {
       healthHeadline = `parser structure changed: ${structure.join(", ")}`;
+    } else if (database.length > 0) {
+      healthHeadline = `database step failed: ${database.join(", ")}`;
     } else if (overBudget.length > 0) {
       healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
     } else if ((health.ruleReadFailures ?? []).length > 0) {
@@ -1675,7 +1711,7 @@ function highlightBody(escaped: string): string {
         return `<b>${line}</b>`;
       }
       if (
-        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated|Learned date rules that threw/.test(
+        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Database step failed|Listing truncated|Learned date rules that threw/.test(
           line,
         )
       ) {
