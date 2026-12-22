@@ -327,4 +327,60 @@ export const RECIPES: Record<string, Recipe> = {
       );
     },
   },
+  luma: (() => {
+    type Entry = { api_id?: string; event?: { api_id?: string } };
+    const kept = new Set<string>();
+    const id = (e: Entry) => e.event?.api_id ?? e.api_id ?? "";
+    /** Each entry less what normalizeEvent never reads (hosts, featured guests, calendar). */
+    const slim = (e: Entry & Record<string, unknown>) => ({
+      api_id: e.api_id,
+      start_at: e.start_at,
+      ticket_info: e.ticket_info,
+      event: e.event,
+    });
+    const pick = (entries: Entry[], n: number) => {
+      const fresh = entries.filter((e) => !kept.has(id(e))).slice(0, n);
+      for (const e of fresh) kept.add(id(e));
+      return fresh.map((e) => slim(e as Entry & Record<string, unknown>));
+    };
+    return {
+      hosts: ["luma.com"],
+      note:
+        "luma.com/singapore cut to 4 entries and each of the 12 category pages to its first entry no " +
+        "earlier page kept; each entry keeps only api_id, start_at, ticket_info and event (hosts, " +
+        "featured guests and calendar dropped), and __NEXT_DATA__ only the events path the source " +
+        "reads. Cut that short, no page reaches its SSR page size, so the live run's 'listing " +
+        "truncated' lines do not fire. Detail pages keep only their JSON-LD, less its organizer " +
+        "and performer (people's names).",
+      trim: (req, text) => {
+        const next = /<script id="__NEXT_DATA__" type="application\/json">(.*?)<\/script>/s.exec(
+          text,
+        );
+        const path = new URL(req.url).pathname;
+        if (path === "/singapore" || path.startsWith("/discover/singapore/")) {
+          const data = JSON.parse(next![1]) as {
+            props: {
+              pageProps: { initialEvents?: Entry[]; initialData?: { data: { events: Entry[] } } };
+            };
+          };
+          const pp = data.props.pageProps;
+          const pageProps =
+            path === "/singapore"
+              ? { initialData: { data: { events: pick(pp.initialData!.data.events, 4) } } }
+              : { initialEvents: pick(pp.initialEvents ?? [], 1) };
+          const blob = JSON.stringify({ props: { pageProps } });
+          return `<html><head><script id="__NEXT_DATA__" type="application/json">${blob}</script></head><body></body></html>`;
+        }
+        // The JSON-LD less its organizer and performer, which name people.
+        const scripts = [
+          ...text.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi),
+        ].map((m) => {
+          const data = JSON.parse(m[1]) as unknown;
+          dropKeys(data, ["organizer", "performer"]);
+          return `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+        });
+        return `<html><head>${scripts.join("")}</head><body></body></html>`;
+      },
+    };
+  })(),
 };
