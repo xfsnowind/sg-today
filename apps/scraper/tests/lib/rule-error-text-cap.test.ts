@@ -13,7 +13,7 @@
  *   `console.warn` (so `tryRules` throws out of its own catch), then in the
  *   digest, so `sendScrapeDigest` rejects and no digest is sent.
  * - The same text can come from the sandbox's own message: a returned object
- *   whose 8,000,000-character property name holds an object is rejected with
+ *   whose long property name holds an object is rejected with
  *   `extract_logic result field "<name>" is not a primitive`. So the cap
  *   belongs where the text is recorded, not only where a thrown value is
  *   turned into text.
@@ -93,8 +93,14 @@ function runChild(script: string): ChildRun {
 
 const V8_MAX_STRING_LENGTH = 2 ** 29 - 24;
 const throwOf = (n: number) => `throw "x".repeat(${n});`;
-/** No throw in the body: the sandbox's own check names the 8,000,000-character key in its host Error. */
-const HUGE_KEY_BODY = 'var k = "x".repeat(8000000); var o = {}; o[k] = {}; return o;';
+/**
+ * No throw in the body: the sandbox's own check names the key in its host
+ * Error. 100,000 characters is far past the cap and far inside the copy
+ * script's 50 ms timeout. At 8,000,000 the copy ran past the timeout on a busy
+ * CI runner, and the rule then failed with the fixed "could not be turned into
+ * plain data" text instead.
+ */
+const HUGE_KEY_BODY = 'var k = "x".repeat(100000); var o = {}; o[k] = {}; return o;';
 
 /** Run the rule once, then send a digest holding the drained failures through a recording fetch. */
 const ruleThenDigestScript = (body: string) => `
@@ -161,12 +167,12 @@ describe("#331: the recorded text of a failed learned rule", () => {
     expect(digest.bodyLength as number, seen).toBeLessThan(MAX_DIGEST_BODY);
   });
 
-  it("an 8,000,000-character property name in the sandbox's own message is cut too", () => {
+  it("a 100,000-character property name in the sandbox's own message is cut too", () => {
     const { rule, digest, seen } = ruleThenDigest(HUGE_KEY_BODY);
     expect(rule, seen).toMatchObject({ step: "tryRules", returned: null, recorded: 1 });
     expect(rule.errorLength as number, seen).toBeLessThanOrEqual(MAX_ERROR_TEXT);
     expect(rule.errorHead, seen).toBe('extract_logic result field "xxxxxxxxxxxx');
-    expect(rule.errorTail, seen).toMatch(/\[cut from 8000076 characters\]$/);
+    expect(rule.errorTail, seen).toMatch(/\[cut from 100076 characters\]$/);
     expect(digest, seen).toMatchObject({ step: "digest", sends: 1 });
     expect(digest.bodyLength as number, seen).toBeLessThan(MAX_DIGEST_BODY);
   });
