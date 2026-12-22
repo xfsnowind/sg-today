@@ -109,12 +109,23 @@ describe("sportshub on-sale wiring", () => {
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
     await scrapeSportsHub();
 
-    const fetchMock = vi.mocked(globalThis.fetch);
-    const listing = fetchMock.mock.calls.filter(([u]) => String(u) === EVENTS_URL).length;
-    const details = fetchMock.mock.calls.length - listing;
-    // One request per event enriched, exactly as before this feature.
-    expect(listing).toBe(1);
-    expect(details).toBeLessThanOrEqual(6); // 6 rows in the listing fixture
+    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const upserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    const requested = vi.mocked(globalThis.fetch).mock.calls.map(([u]) => String(u));
+    // The listing once, then one detail page per event enriched (all 6 rows of
+    // the listing fixture reach the upsert), exactly as before this feature.
+    expect(upserted).toHaveLength(6);
+    expect(requested).toEqual([
+      EVENTS_URL,
+      ...[
+        "kwm-fan-swap-zone",
+        "power-station-life-goes-on-world-tour-singapore",
+        "good-pet-fair",
+        "singapore-tennis-open-2026",
+        "pokemon-run-30-singapore-edition",
+        "my-chemical-romance-live-in-singapore-2026",
+      ].map((slug) => `https://www.thekallang.com.sg/en/things-to-do/events/${slug}.html`),
+    ]);
   });
 
   it("leaves on_sale_tiers absent for a page with no ladder", async () => {
