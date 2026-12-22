@@ -439,6 +439,56 @@ describe("scrapeOnePA — a cancelled event in either record shape", () => {
 });
 
 /**
+ * #404 — the card reads `is_sold_out`, but JSON-LD availability, the static
+ * list and the markdown read it only when `is_sold_out_known` is set. A
+ * cancelled event left the key out, so the card said "Sold out" while the
+ * crawler-facing outputs listed it as bookable with its price. Cancelled is
+ * an observation; not cancelled says nothing about places left, so it must
+ * not claim a known "available" (InStock) either.
+ */
+describe("onepa Cancelled is a known sold-out state (#404)", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    (upsertEvents as ReturnType<typeof vi.fn>).mockClear();
+  });
+
+  async function written(xp: Record<string, unknown>) {
+    const item = makeEvent(xp) as { xp: Record<string, unknown> };
+    for (const [k, v] of Object.entries(xp)) if (v === undefined) delete item.xp[k];
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([item]))
+      .mockResolvedValueOnce(mockEmptyPage());
+    await scrapeOnePA();
+    return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+  }
+
+  it.each([1, true])("marks a cancelled event (Cancelled: %s) known sold out", async (flag) => {
+    const ev = await written({ Cancelled: flag });
+    expect(ev.is_sold_out).toBe(true);
+    expect(ev.is_sold_out_known).toBe(true);
+  });
+
+  it.each([0, false])(
+    "does not claim a bookable event (Cancelled: %s) known available, and clears a stale cancel",
+    async (flag) => {
+      const ev = await written({ Cancelled: flag });
+      expect(ev.is_sold_out).toBe(false);
+      expect(ev.is_sold_out_known).not.toBe(true);
+      // The listing was read, so a stored "known sold out" from an earlier
+      // cancellation is stale and upsertEvents must not keep it.
+      expect(ev._soldOutObserved).toBe(true);
+    },
+  );
+
+  it("keeps a stored state when the listing row has no Cancelled field", async () => {
+    const ev = await written({ Cancelled: undefined });
+    expect(ev.is_sold_out).toBe(false);
+    expect(ev._soldOutObserved).toBeUndefined();
+  });
+});
+
+/**
  * 2026-08-25: onepa reported `found: 0` in the digest with an EMPTY failure
  * section, so an operator could not tell an upstream rejection from a genuinely
  * quiet listing. Every failure path in onepa.ts returned `[]`/`null` after only
