@@ -24,14 +24,25 @@ describe("createGradientBuffer", () => {
 });
 
 describe("downloadImage", () => {
-  it("returns null for invalid URL", async () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // What fetch does for a host that does not resolve (undici: "fetch failed",
+  // cause ENOTFOUND), and for a 404, without a real lookup.
+  it.each([
+    ["the host does not resolve", () => Promise.reject(new TypeError("fetch failed"))],
+    ["the server answers 404", () => Promise.resolve(new Response("not found", { status: 404 }))],
+  ])("returns null when %s", async (_, answer) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
     const result = await downloadImage("https://invalid.nonexistent.example/img.jpg");
     expect(result).toBeNull();
   });
 
-  it("returns null for empty URL", async () => {
+  it("returns null for empty URL, without a request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
     const result = await downloadImage("");
     expect(result).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
