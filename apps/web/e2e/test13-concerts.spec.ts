@@ -7,7 +7,10 @@
  *      The server renders with the last BUILD time — Cloudflare has no ISR —
  *      so a `now` that decides list MEMBERSHIP must not exist during hydrate
  *      or React discards the subtree. Every assertion here therefore waits
- *      for `networkidle` so the effect has run.
+ *      for `networkidle` so the effect has run. This file and its mobile
+ *      sister keep that wait on purpose (README §8b): the refetch below shows
+ *      no loading state to wait for instead, and adding one would change the
+ *      page.
  *   2. The page refetches with `fetchAll: true` on mount, so the visible card
  *      count can EXCEED the SSR_LIMIT=100 payload. Never assert a count
  *      against the server number.
@@ -49,9 +52,6 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
       await expect(h1).toContainText("Concerts in Singapore");
       const citySpan = h1.locator("span", { hasText: /^Singapore$/ }).first();
       await expect(citySpan).toBeVisible();
-      // Any resolved colour proves the token slot is wired (same probe as test8).
-      const color = await citySpan.evaluate((el) => getComputedStyle(el).color);
-      expect(color).toBeTruthy();
     });
 
     // "Back to today" returns to "/" — the page is reachable standalone, so it
@@ -226,7 +226,8 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
     });
 
     // MusicEvent (not plain Event) is what makes the list eligible for
-    // music-specific rich results.
+    // music-specific rich results. An entry is a MusicEvent exactly when it
+    // names a performer (`buildEventJsonLd` in lib/event-utils.ts).
     //
     // Read the ItemList out of the CollectionPage's mainEntity ONLY.
     // StaticBreadcrumbJsonLd also emits `itemListElement`, but its `item` is a
@@ -234,7 +235,7 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
     // yields `undefined` entries.
     await test.step("events emit MusicEvent when a performer is known", async () => {
       if (empty) return;
-      const eventTypes = await page
+      const entries = await page
         .locator('script[type="application/ld+json"]')
         .evaluateAll((nodes) =>
           nodes.flatMap((n) => {
@@ -242,18 +243,21 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
               const parsed = JSON.parse(n.textContent ?? "{}");
               if (parsed?.["@type"] !== "CollectionPage") return [];
               const list = parsed?.mainEntity?.itemListElement ?? [];
-              return list.map((i: { item?: { "@type"?: string } }) => i?.item?.["@type"]);
+              return list.map((i: { item?: { "@type"?: string; performer?: unknown } }) => ({
+                type: i?.item?.["@type"],
+                hasPerformer: i?.item?.performer != null,
+              }));
             } catch {
               return [];
             }
           }),
         );
-      if (eventTypes.length === 0) return; // no ItemList in this fixture
-      // Every entry must be a valid Event flavour; MusicEvent is the subtype.
-      for (const t of eventTypes) expect(["Event", "MusicEvent"]).toContain(t);
-      // The whole point of the concerts surface: at least one entry should be
-      // the music subtype whenever a performer was captured.
-      expect(eventTypes.every((t) => t === "Event" || t === "MusicEvent")).toBe(true);
+      if (entries.length === 0) return; // no ItemList in this fixture
+      expect(entries.map((e) => e.type)).toEqual(
+        entries.map((e) => (e.hasPerformer ? "MusicEvent" : "Event")),
+      );
+      // Concerts name a performer, so the list is not all plain Events.
+      expect(entries.map((e) => e.type)).toContain("MusicEvent");
     });
   });
 });
@@ -275,11 +279,12 @@ test.describe("/concerts — chip filters", () => {
       return;
     }
 
-    // Scope to the DESKTOP strip specifically. Both filter UIs live inside
-    // `div.sticky.top-0` — the chip strip (`hidden sm:flex`) and the mobile
-    // `<select>` pill (`sm:hidden`) — so a locator on the sticky bar alone can
-    // reach into the wrong one.
-    const strip = page.locator("div.sticky.top-0 .hidden.sm\\:flex");
+    // Scope to the DESKTOP chip strip: the innermost element around the All
+    // chip. The mobile `<select>` pill shares the sticky bar but is hidden at
+    // this width, and its options are not buttons.
+    const strip = page
+      .locator("div", { has: page.getByRole("button", { name: /^All · \d+$/ }) })
+      .last();
     const allChip = strip.getByRole("button", { name: /^All · \d+$/ });
 
     // The strip is the desktop variant (sm:flex). Its All chip carries the
@@ -384,7 +389,9 @@ test.describe("/concerts — chip counts follow the search", () => {
       return;
     }
 
-    const strip = page.locator("div.sticky.top-0 .hidden.sm\\:flex");
+    const strip = page
+      .locator("div", { has: page.getByRole("button", { name: /^All · \d+$/ }) })
+      .last();
     const allChip = strip.getByRole("button", { name: /^All · \d+$/ });
     const readAll = async () => Number(((await allChip.textContent()) ?? "").split("·")[1]!.trim());
 
@@ -734,18 +741,6 @@ test.describe("Home — concert rail", () => {
         if (box) heights.push(box.height);
       }
       expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(2);
-    });
-
-    // Badges are the whole point of the on_sale_at work. At most one per card,
-    // and only from the known vocabulary — a stray badge means concertBadge
-    // returned something the i18n table does not cover.
-    await test.step("badges come from the known vocabulary", async () => {
-      const text = ((await rail.textContent()) ?? "").replace(/\s+/g, " ");
-      const found = text.match(/This week|Just on sale|On sale|Sold out/g) ?? [];
-      // No assertion on presence — a fixture may legitimately have none.
-      for (const b of found) {
-        expect(["This week", "Just on sale", "On sale", "Sold out"]).toContain(b);
-      }
     });
   });
 });
