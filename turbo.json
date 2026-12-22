@@ -4,6 +4,7 @@
     "build": { "dependsOn": ["^build"], "outputs": [".next/**", "dist/**"] },
     "dev": { "cache": false, "persistent": true },
     "lint": {},
-    "test": {}
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "test": { "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"] }
   }
 }

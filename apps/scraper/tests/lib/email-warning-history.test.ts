@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { ScrapeDigest } from "../../src/lib/email.js";
+import { describe, it, expect } from "vitest";
+import { renderHealthDigest as send } from "./render-digest.js";
 
 /**
  * The digest's warning lines carry their history (2026-12-08). The owner asked
@@ -10,44 +10,6 @@ import type { ScrapeDigest } from "../../src/lib/email.js";
  * long it has been there and what changed.
  */
 describe("digest warning history", () => {
-  const originalFetch = globalThis.fetch;
-
-  beforeEach(() => {
-    vi.resetModules();
-    process.env.RESEND_API_KEY = "re_test_key";
-    process.env.ADMIN_EMAIL = "admin@example.com";
-  });
-
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-    delete process.env.RESEND_API_KEY;
-    delete process.env.ADMIN_EMAIL;
-  });
-
-  type Health = NonNullable<ScrapeDigest["health"]>;
-
-  async function send(health: Partial<Health>): Promise<{ subject: string; text: string }> {
-    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
-    vi.stubGlobal("fetch", mockFetch);
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
-    await sendScrapeDigest({
-      totalProcessed: 0,
-      date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
-      category: { fixed: [], rulesSaved: 0 },
-      price: { fixed: [], rulesSaved: 0 },
-      ruleSaveFailures: [],
-      health: {
-        failedSources: [],
-        zeroFoundSources: [],
-        zeroStreaks: {},
-        occurrenceFallbackHits: 0,
-        ...health,
-      },
-    });
-    expect(mockFetch).toHaveBeenCalledOnce();
-    return JSON.parse(mockFetch.mock.calls[0][1].body as string);
-  }
-
   const urls = (n: number) => Array.from({ length: n }, (_, i) => `https://e/p${i}`);
 
   // 2026-12-08: the 12 pages were in esplanade's sitemap with lastmods from

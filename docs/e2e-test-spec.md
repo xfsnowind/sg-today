@@ -1,386 +1,264 @@
 # SG Today — E2E Test Specification
 
-## Overview
+This file lists what the Playwright suite in `apps/web/e2e/` checks, one section per spec file. Each row names a `test()` or `test.step()` by its title as it appears in the code, so `grep` finds it. A case that is not in a spec file does not belong here. Planned cases live in [`test-plans/e2e-completion-plan.md`](test-plans/e2e-completion-plan.md). How to write a spec is in [`apps/web/e2e/README.md`](../apps/web/e2e/README.md).
 
-Comprehensive end-to-end tests for the SG Today web app: home page (date-/category-filtered events), `/exhibitions` index page (chip filters, visit-date popover, sticky filter bar), plus secondary pages (FAQ, About, Contact). Each home-page test case maximizes coverage by verifying all features relevant to a given context (mockDate + viewport). Uses Playwright with `?mockDate=YYYY-MM-DDTHH:mm:ss` to control the SGT date/time. Exhibitions tests live in `test8-exhibitions.spec.ts` (home rail + page core, desktop), `test9-exhibitions-popover.spec.ts` (visit-date popover, desktop) and `test4-mobile-exhibitions.spec.ts` (mobile bottom sheet).
+## Environment
 
-## Test Environment
+- **Runner:** Playwright, config `apps/web/playwright.config.ts`. `cd apps/web && pnpm test:e2e`.
+- **Server:** the config starts `pnpm dev` on `PLAYWRIGHT_PORT` (default 3000). `PLAYWRIGHT_BASE_URL` points the run at a server that is already up and starts none.
+- **Data:** the live production Supabase, read through the anon key (`.env` locally, CI secrets in `ci.yml`). Read-only. Content changes daily, so specs match by shape, not by literal titles or counts (README §8). Admin specs mock Supabase with `page.route` and reach no database.
+- **CI:** one worker, one retry, `forbidOnly`.
 
-- **Framework:** Playwright
-- **Base URL:** `http://localhost:3000` by default (auto-started via `webServer` config). Override with `PLAYWRIGHT_BASE_URL` env var (skips the auto webserver) or `PLAYWRIGHT_PORT` (customises both base URL and managed webserver port). Useful when running E2E from a parallel git-worktree on an alternate port.
-- **Viewports:**
-  - Desktop: 1280x800
-  - Mobile: 375x812 (iPhone 13/14, with touch emulation)
+### Projects
 
-## Mock Date Reference
+| Project | Runs | Depends on | Viewport |
+| --- | --- | --- | --- |
+| `gate` | `gate.setup.ts` | — | — (requests only) |
+| `prewarm` | `prewarm.setup.ts` | — | 1280×800 |
+| `desktop` | every spec except `test\d+-mobile*` and the setup files | `gate`, `prewarm` | 1280×800 |
+| `mobile` | `test\d+-mobile*` | `gate`, `prewarm` | 375×812, touch |
 
-| Alias | mockDate param | Day & Time (SGT) | Purpose |
-|-------|---------------|-------------------|---------|
-| THU_MORNING | 2026-04-24T08:00:00 | Thu 8am | All sections upcoming, exhibitions open |
-| THU_AFTERNOON | 2026-04-24T14:00:00 | Thu 2pm | Default daytime, filter interactions |
-| THU_EVENING | 2026-04-24T20:00:00 | Thu 8pm | "Ended" badges, exhibitions closed |
-| SAT_AFTERNOON | 2026-04-25T14:00:00 | Sat 2pm | Weekend pill behavior |
-| SUN_AFTERNOON | 2026-04-26T14:00:00 | Sun 2pm | Weekend pill behavior |
+### The no-data gate (`gate.setup.ts`, E2E-01)
 
----
+| Test | Asserts |
+| --- | --- |
+| `/ renders data` | `GET /` is 200 and the server HTML's H1 carries an event count above 0 |
+| `/exhibitions renders data` | `GET /exhibitions` is 200 and the H1 carries an "N ongoing" count above 0 |
 
-## Test 1: Desktop — Weekday morning full page audit
+A dev server with no `NEXT_PUBLIC_SUPABASE_*` renders the same empty state as an empty database, so both fail the gate. When the gate fails, `desktop` and `mobile` do not run and the run fails. Behind the gate, a step treats missing cards as a failure. A `test.skip` that remains means a data shape the live data lacks today (no exhibition closing this week, no headliner on sale), not an empty database.
 
-**Context:** THU_MORNING, desktop viewport, default filters (today/all)
-**URL:** `/?mockDate=2026-04-22T08:00:00`
+`e2e/gate.ts` holds the waits the specs share: `openPage` (`goto`, then the H1 is visible) and `refetched` (run a `goto` or a filter change on the home page, then wait for its Supabase read to land).
 
-This is the most comprehensive single test — verifies the entire page structure in a clean morning state where all sections are active.
+### Mock dates
 
-### Nav bar
-- SGtoday logo visible (link to `/`)
-- Search bar visible as inline input (not icon-only)
-- Feedback link visible
+`?mockDate=YYYY-MM-DDTHH:mm:ss` sets the SGT clock the home page renders with (dev builds only). The server HTML and the H1 still use the real clock.
 
-### Header
-- h1 contains "What's on" and "today" with "(Thu, 24 Apr)" mock date suffix
-- Subtitle text matches pattern "X events across Singapore" where X > 0
+| mockDate | Day (SGT) | Used by |
+| --- | --- | --- |
+| `2026-04-24T08:00:00` | Fri 8am | test1 |
+| `2026-04-24T14:00:00` | Fri 2pm | test3, test4-mobile |
+| `2026-04-24T20:00:00` | Fri 8pm | test2 |
+| `2026-04-25T14:00:00`, `2026-04-26T14:00:00` | Sat, Sun 2pm | test3 weekend |
+| `2026-05-01T10:00:00` | Fri 10am | test8 home rail |
+| `2026-07-08T14:00:00` | Wed 2pm | test12, test12-mobile |
 
-### Date pills (weekday set)
-- 5 pills visible: Today, Tomorrow, This Weekend, **This Week**, Past Events
-- "This Week" present (NOT "Next Week" — it's a weekday)
-- "Today" pill has orange gradient background (active state)
-- All other pills have gray surface background (inactive state)
-
-### Category tabs
-- 8 tabs visible: All, Music & Nightlife, Arts & Culture, Food & Drink, Sports & Fitness, Family & Kids, Workshops & Classes, Others
-- Each tab has emoji icon + label text
-- "All" tab has dark background (active state)
-- All other tabs have gray surface background (inactive state)
-
-### Time-of-day sections
-- Events grouped by time: Early Birds (0-12), Afternoon Plans (12-18), After Dark (18+)
-- Each section header has: emoji icon + section name + event count
-- **No "Ended" badge** on any section (8am — all sections upcoming)
-- Sections appear in chronological order
-
-### Exhibitions & Attractions
-- Section header "Exhibitions & Attractions" visible (if exhibition events exist)
-- Horizontal scrollable card row, max 8 cards (`RAIL_MAX`); when totalCount > 8 a `+N more` end card links to `/exhibitions`
-- Header shows count: "{N} ongoing" + "See all N →" link to `/exhibitions`
-- Cards ranked by event lifecycle: future (Opens soon) → urgent (Last chance ≤7d) → new (just opened) → limited → daily; within bucket sorted by date proximity
-- Exhibition cards have: image, title, venue, time line (e.g. "🔥 Last 3 days · ends Mon" / "✨ New · opened today" / "Until 30 Aug · 121d left"), and a status pill (Open now / Closing soon / Opening soon / Closed) when `dateFilter==="today"`
-- Free events get a "Free" pill on the image
-- Closed venues: reduced opacity (60%)
-
-### Event card structure
-- At least 1 event card visible
-- Card anatomy: image (or gradient placeholder), time badge (orange left border), title (max 2 lines), venue with pin icon, category tags (up to 3)
-- Free events: no price badge shown (price area empty)
-- Paid events: price shown as "$X" or "$X – $Y" (amber badge)
-- If any events without image: gradient placeholder with category emoji
-
-### Section collapse/expand
-- If any section has >10 events: only 10 shown initially
-- "View all X" link visible at bottom
-- Click → expands to show all events
-- "Show less" link appears → click collapses back to 10
-
-### Sticky header
-- Scroll down 500px
-- Nav bar remains fixed at top (top: 0)
-- Filter section (date pills + category tabs) sticks below nav (top: ~56px)
-- Filter section has glassmorphism background (backdrop-blur, translucent white)
-- Date pills are in flex-wrap layout on desktop
-- Category tabs are in flex-wrap layout on desktop
-
-### Scroll-to-top button
-- At page top: button with `aria-label="Scroll to top"` exists but is invisible (opacity-0, pointer-events-none)
-- After scrolling 500px+: button becomes visible (opacity-100)
-- Click button → page scrolls to top (scrollY ≈ 0)
-- Button becomes invisible again
+Only the active date pill carries the `· {count}` suffix ("Today · 39"). The specs tell the active pill apart by that suffix.
 
 ---
 
-## Test 2: Desktop — Thursday evening full audit
+## test1-morning-audit (desktop, Fri 8am)
 
-**Context:** THU_EVENING, desktop viewport, default filters (today/all)
-**URL:** `/?mockDate=2026-04-22T20:00:00`
+Test `full morning audit`.
 
-Comprehensive evening audit — verifies all time-sensitive states that differ from the morning view: ended sections, section reordering, closed exhibitions, and After Dark as the primary active section.
+| Step | Asserts |
+| --- | --- |
+| `nav bar present` | Main navigation with logo link, inline search input, feedback link |
+| `hero H1 + inline stat tail` | H1 "Things to do in Singapore … today" with an "N events" stat on the H1's last line, right of centre |
+| `date pills (weekday set, Today active)` | Today active, Tomorrow / This Weekend / This Week / Past Events present, no Next Week |
+| `category tabs (All active, includes overflow)` | All, Music & Nightlife, Arts & Culture, Others reachable (row or More menu), All selected |
+| `no Ended badges in the morning` | No "Ended" anywhere |
+| `exhibitions section header` | Exhibitions rail shows "N ongoing" |
+| `nav logo left-aligns with hero H1` | Left edges within 2px |
+| `event cards + section collapse/expand (top + bottom)` | Cards render. A section shows "View all N" and a bottom "Show N more" pill. Expanding shows "Show less" and "Collapse …". Collapsing from the bottom restores "View all" |
+| `no horizontal page scroll` | `scrollWidth ≤ clientWidth` |
+| `sticky filter clamps after scroll` | After a 500px scroll the Today pill sits under the nav (56–100px from the top) |
+| `scroll-to-top button shows / acts / hides` | Opacity 0 at the top, 1 at 800px, click returns to the top and it hides again |
 
-### Header & subtitle
-- h1 contains "What's on" and "today" with "(Thu, 24 Apr)" mock date suffix
-- Subtitle shows event count: "X events across Singapore" (X > 0)
-- Date pills: Today (active), Tomorrow, This Weekend, This Week, Past Events (weekday set, same as morning)
+## test2-evening-audit (desktop, Fri 8pm)
 
-### "Ended" badge behavior
-- Early Birds section (if has events): "Ended" text visible, section at reduced opacity (opacity-60)
-- Afternoon Plans section (if has events): "Ended" text visible, section at reduced opacity
-- After Dark section: **no** "Ended" badge (8pm is within 18-24 range), full opacity, active
-- Active sections (After Dark) appear **before** ended sections in DOM order
+Test `evening audit — ended sections, closed exhibitions`.
 
-### After Dark as primary section
-- After Dark section is the first visible section (not pushed below ended ones)
-- Section has events with valid cards: title, time badge, venue, category tags
-- Event times are in the evening range (18:00+)
-- Section collapse/expand works if >10 events
+| Step | Asserts |
+| --- | --- |
+| `hero header + weekday pill set` | H1 with "N events". This Week present, no Next Week |
+| `exhibitions evening status` | Rail shows "N ongoing" and at least one "Closed" pill |
+| `Tomorrow page has no Ended badges` | `?date=tomorrow` shows a time section and no "Ended" |
+| `sticky filter + scroll-to-top still work in the evening` | After an 800px scroll the Today pill sits under the nav and the scroll-to-top button is at opacity 1 |
 
-### Exhibitions evening status
-- Exhibitions section header shows "{N} ongoing" + "See all N →" link (count is total all-day events, not filtered by venue open hours)
-  - On Fridays at 8pm, some venues have extended hours (ACM/Peranakan to 9pm, Gardens by the Bay to 9pm, Esplanade to 10pm) so not all card status pills may be "Closed"
-- At least some exhibition cards should show "Closed" status pill in muted color (default venues close at 6pm)
-- Closed cards at reduced opacity (60%)
+## test3-filters-search-modal (desktop)
 
-### Sold-out event cards (if any)
-- Sold-out cards have "Sold Out" badge on image
-- Card at 70% opacity with grayscale filter
-- Sold-out events sorted to bottom of their section
+| Test | Step | Asserts |
+| --- | --- | --- |
+| `filter interactions, search` (Fri 2pm) | `filter interactions and URL sync` | Tomorrow → `date=tomorrow`, `mockDate` kept, Tomorrow active. This Weekend → `date=weekend` and a Saturday or Sunday section. This Week → `date=week` and a "Today" day heading. Past Events → `date=past`, Past active. Arts tab → `category=arts`, tab selected. This Weekend keeps both params. Clicking Today and All clears `date` and `category`, keeps `mockDate` |
+| | `search, category AND, empty state` | Typing lands `?search=music`. Typing across the debounce keeps the whole value. Search keeps the Music tab selected. A no-match term shows "No matches for …" and "Clear search" |
+| `weekend (Sat/Sun) — Next Week pill replaces This Week` | `Saturday → Next Week pill + date range` | Next Week present, no This Week. Clicking it sets `date=next-week`, and day headings fall in 27 Apr – 3 May, never 25 or 26 Apr |
+| | `Sunday → Next Week pill (no This Week)` | Next Week present, no This Week |
 
-### Tomorrow has no "Ended"
-- Navigate to `/?date=tomorrow&mockDate=2026-04-22T20:00:00`
-- Verify: **no** "Ended" badge on any section (the SECTION badge only applies to the "today" filter; the separate per-CARD "Ended" badge only appears while a search is active — see `web-architecture.md` §3)
-- Time sections are all active (full opacity)
-- All sections in chronological order (Early Birds → Afternoon → After Dark)
+## test4-mobile (mobile, Fri 2pm)
 
-### Sticky header at evening
-- Scroll down 500px
-- Sticky filter bar visible with date pills and category tabs
-- Click "After Dark" section — verify it's interactable while sticky header is present
-- Scroll-to-top button visible after scrolling
+Test `mobile layout, dropdowns, sticky, section toggle, scroll-to-top`.
 
----
+| Step | Asserts |
+| --- | --- |
+| `hero stat sits on H1 last-line baseline` | Stat within 10px of the H1's last line |
+| `mobile <select> dropdowns replace desktop pills` | Category tablist hidden. Date and category selects start at today / all. Changing them sets `date=tomorrow`, `category=music` |
+| `sticky filter clamps under nav after scroll` | After a 1000px scroll the date select sits under the nav (56–100px) |
+| `section bottom toggle (collapse from end of section)` | "View all N" present. Bottom "Show N more" expands, "Collapse …" collapses, "View all" returns |
+| `scroll-to-top on mobile` | Opacity 0 at the top, 1 at 800px, click returns to the top and it hides |
 
-## Test 3: Desktop — Filters, search, multi-day, report modal
+## test4-mobile-exhibitions (mobile, `/exhibitions`)
 
-**Context:** THU_AFTERNOON, desktop viewport
-**URL:** `/?mockDate=2026-04-22T14:00:00`
+| Test | Step | Asserts |
+| --- | --- | --- |
+| `sticky strip + chip touch targets + Last chance scroll` | `sticky strip clamps under nav after scroll` | After an 800px scroll the filter pill sits under the nav, trigger visible |
+| | `mobile filter pill + visit-date trigger ≥ 32×32` | Both controls meet the 32px touch floor |
+| | `Last chance rail is horizontally scrollable` | When the rail exists, it holds an element whose computed `overflow-x` scrolls. When that overflows, setting `scrollLeft` scrolls it |
+| `popover layout, z-index` | `fixed-bottom sheet metrics` | Sheet is bottom-anchored, full width, at most 85vh |
+| | `z-index: dialog covers bottom of viewport` | The point 20px above the bottom edge hits the dialog |
+| `backdrop dismiss, preset Apply commits, draft stays local` | `backdrop tap dismisses (URL clean)` | Tapping the backdrop closes the sheet, URL unchanged |
+| | `Today + Apply commits to URL` | `from=` and `to=` in the URL, sheet closed, trigger label is a date |
+| | `preset draft does not leak to URL until Apply` | No `from`/`to` before Apply, both after |
 
-The biggest test — covers all interactive features in a single Thursday afternoon desktop session: filter switching with URL sync, multi-day grouping verification, search behavior, pagination, and report modal lifecycle.
+## test5-ssg-routes (desktop)
 
-### Date pill switching — Tomorrow
-- Click "Tomorrow" pill:
-  - URL updates to contain `date=tomorrow` (and `mockDate` preserved)
-  - h1 updates to "What's on tomorrow"
-  - "Tomorrow" pill becomes active (orange), "Today" becomes inactive (gray)
+One test per route, `<path> loads with correct filters`: `/events/today/music`, `/events/tomorrow/arts`, `/events/weekend/food`, `/events/week/sports`, `/events/next-week/family`, `/events/today/workshops`, `/events/today/others`. Each is 200, the H1 names the date, nav and footer render, and the selected category tab matches the route.
 
-### Date pill switching — Weekend (+ multi-day grouping)
-- Click "This Weekend" pill:
-  - URL contains `date=weekend`
-  - h1 shows "this weekend"
-  - Events switch to **multi-day grouping** (NOT time-of-day sections)
-  - Date group headers visible for Saturday and Sunday
-  - Each header has: day-of-week icon + day name + full date + event count
-  - Saturday icon: party/celebration emoji; Sunday icon: sun emoji
-  - No time-of-day sections (Early Birds/Afternoon/After Dark) within date groups
-  - **No earlier-date sections:** weekday headers (Monday–Friday) must NOT appear — weekend view only shows Saturday/Sunday
-  - Exhibitions & Attractions section should **NOT** appear
+## test6-about-contact (desktop)
 
-### Date pill switching — Week (+ multi-day grouping)
-- Click "This Week" pill:
-  - URL contains `date=week`
-  - Multi-day grouping with day-of-week headers
-  - **No earlier-date sections:** past days within the week must NOT appear. On Thursday, Monday/Tuesday/Wednesday sections must be absent (all their events have ended and are filtered out by `isEventOver()`)
-  - Thursday (today's date): pin icon + "Today" label
-  - Thursday: arrow icon + "Tomorrow" label
-  - Friday: party emoji
-  - Saturday: celebration emoji; Sunday: sun emoji
-  - Only dates from today (Thursday) onward should have section headers
-  - Exhibitions & Attractions section should **NOT** appear
+| Test | Asserts |
+| --- | --- |
+| `about renders mission + sources + links to contact` | H1, mission copy, Eventbrite / SISTIC / National Gallery named, the `/contact` link navigates |
+| `contact form submission + category dropdown options` | Steps `dropdown contains takedown / data-source option` and `happy-path submit + confirmation`: submit disabled until email, message and category are set, then the stubbed `/api/contact` answers and a thank-you shows |
+| `footer links to About, Contact and FAQ` | Footer on `/` links to `/about`, `/contact`, `/faq` |
 
-### Date pill switching — Past
-- Click "Past Events" pill:
-  - URL contains `date=past`
-  - h1 shows "Past events" (with "events" in muted color, different from other headings)
+## test7-faq (desktop)
 
-### Category switching
-- Click "Today" to return to today view
-- Click "Arts & Culture" tab:
-  - URL contains `category=arts`
-  - Tab becomes active (dark bg, white text)
-  - "All" tab becomes inactive
-  - Event cards show arts-related category tags
+| Test | Asserts |
+| --- | --- |
+| `FAQ renders sections + takedown link → /contact?category=data-source` | Steps `renders heading + sections + details` (visitor, publisher, partner sections, at least 9 `details`) and `takedown link deep-links with category preselected` |
+| `contact ?category= preselects valid value, falls back to general for bogus` | Steps `?category=partnership → preselected` and `?category=bogus → general` |
 
-### Combined filter (category + multi-day)
-- Click "This Weekend" pill (with "Arts & Culture" still active):
-  - URL contains both `date=weekend` and `category=arts`
-  - Events are multi-day grouped AND filtered to arts category
-  - Both "This Weekend" pill (orange) and "Arts & Culture" tab (dark) visually active
+## test8-exhibitions (desktop)
 
-### Reset to defaults
-- Click "Today" pill then "All" tab:
-  - URL becomes clean: only `mockDate` param remains (no `date=` or `category=`)
-  - Both "Today" (orange) and "All" (dark) are active
+| Test | Steps | Asserts |
+| --- | --- | --- |
+| `rail renders, links, equal heights, lifecycle ranking` (home, Fri 10am) | `See-all link → /exhibitions`, `end-card overflow + new copy`, `equal card heights`, `lifecycle ranking — future before urgent`, `rail on cf-image, rest of home on the default loader` | Skips if the home page has no exhibitions rail. See-all and end card link to `/exhibitions`. Cards within 2px of one height. "Opens …" before "Last …". Rail images ask for `r=cf-image`, other home images carry no `r` |
+| `hero, structure, last-chance style, paths back to home` | `hero matches home pattern`, `Nav + Footer present`, `card images ask the proxy for Cloudflare Images (r=cf-image)`, `Last chance rail style`, `nav logo → /`, `hero back link → /` | H1 with a "Singapore" span and an "N ongoing" count. Nav, footer, © line. Every card image has `r=cf-image`. Logo and back link lead to `/` |
+| `sticks below nav on scroll + has glassmorphism backdrop` | `sticks at top-14 after scroll`, `backdrop-filter contains blur` | The All chip's sticky container sits at 56px ±2 after scrolling and has a blur backdrop |
+| `toggle, zero-hide, applies to last chance, type sections stay` | `single-select toggle (All ↔ other)`, `zero-count chips are hidden`, `filter applies to Last chance + type sections`, `type sections survive an active filter` | `aria-pressed` moves and `?filter=` follows, re-click clears. No chip at count 0. Under Free, "N matching" equals the chip count and every Last chance title is in the filtered sections. Type sections stay under a filter |
+| `empty filter state shows 'No exhibitions match this filter.'` | — | A 1900 visit window shows the copy |
+| `pure-future visit hides Last chance and Recently ended` | — | A 2099 visit window renders neither rail |
+| `close-by future visit keeps Last chance visible when fixture has urgent events` | — | Skips only when the unfiltered page has no Last chance rail. Otherwise `?to=` today + 7 (SGT) still shows it |
+| `nav search filters in place instead of bouncing home` | `search stays on /exhibitions`, `clearing restores the unfiltered page` | `?search=` lands on `/exhibitions` with the no-match copy. Clear search removes the param and the copy |
 
-### Weekend day-of-week — "Next Week" pill
-- Navigate to `/?mockDate=2026-04-25T14:00:00` (Saturday)
-- Date pills show: Today, Tomorrow, This Weekend, **Next Week**, Past Events
-- "Next Week" present (NOT "This Week" — it's a weekend day)
-- h1 contains "(Sat, 25 Apr)"
-- Click "Next Week" pill:
-  - URL contains `date=next-week`
-  - Multi-day grouping with headers only for next week's dates (Mon Apr 27 – Sun May 3)
-  - **No current-week sections:** Saturday Apr 25 and Sunday Apr 26 headers must NOT appear — next-week view only shows the following Monday–Sunday
-  - Section headers should include "Monday", "Tuesday", etc. for next week
-- Navigate to `/?mockDate=2026-04-26T14:00:00` (Sunday)
-- Same pill set with "Next Week"
-- h1 contains "(Sun, 26 Apr)"
-- Navigate back to `/?mockDate=2026-04-24T14:00:00` (Thursday) for remaining tests
+## test9-exhibitions-popover (desktop, `/exhibitions` visit-date popover)
 
-### Loading overlay
-- During any filter switch: loading overlay appears
-  - Spinner + "Loading events..." text
-  - Content behind at reduced opacity (40%)
-  - Overlay dismisses when data loads
+| Test | Steps |
+| --- | --- |
+| `scaffold, anchor, scroll-anchor, preset on calendar, restart` | `scaffold present + Apply initially disabled`, `anchored to trigger button`, `re-anchors on scroll`, `preset selects on the calendar + enables Apply`, `tapping an earlier day restarts the range`, `month nav and days clamp at today+30` |
+| `Apply commits, Cancel/Outside/Escape discard` | `Apply commits draft → URL`, `Cancel discards (URL clean)`, `Outside click discards (URL clean)`, `Escape discards (URL clean)` |
+| `Clear commits null + reopen resets draft` | `Clear immediately commits {null, null}`, `reopen resets draft to committed value` |
 
-### Search flow
-- Click "Today" + "All" to reset filters first
-- Search input in nav bar is visible and focusable
-- Click search bar (or press `/` keyboard shortcut)
-- Type a search term (e.g., "music")
-- Wait 400ms (300ms debounce + buffer)
-- Events update: count in subtitle changes
-- Category filter is bypassed — results come from all categories
+Each test skips when `/exhibitions` renders no visit-date trigger.
 
-### Search overrides category
-- Clear search, select "Music & Nightlife" category
-- Then search for "workshop"
-- Results should include workshop events even though music tab appears selected
-- Clear search text → events revert to music-only filtered results
+## test10-i18n (desktop)
 
-### Empty results
-- Search for "xyznonexistent12345678"
-- Wait for debounce
-- "No events found" text visible (centered)
-- No time sections visible
-- No exhibitions section visible
-- Subtitle shows "Discover events across Singapore" (0 events fallback text)
+| Test | Asserts |
+| --- | --- |
+| `/exhibitions renders English switcher; click → /zh/exhibitions; cookie set` | Steps `Exhibitions self-link hidden`, `clicking nav switcher → /zh/exhibitions`, `/zh/exhibitions switcher shows EN`. The click sets `sg-locale=zh` |
+| `visiting /exhibitions after sg-locale=zh cookie stays on /exhibitions` | With the cookie set for the run's base URL, no redirect to `/zh` |
+| `/zh/admin/login redirects to /admin/login` | Admin has no locale prefix |
+| `footer 中 button routes /exhibitions → /zh/exhibitions` | The footer switcher works like the nav one |
+| `switching locale from /exhibitions?from=... lands on /zh/exhibitions with the query intact` | Query string survives the switch |
+| `/ has hreflang en and zh-Hans alternate links` | Both `<link rel="alternate">` tags |
+| `/zh/exhibitions footer 关于 → /zh/about` | Internal links keep `/zh` |
+| `/zh/concerts Chinese copy, prefixed links, self-hiding nav link` | Steps `hero + back link in Chinese`, `演唱会 nav link hidden on /zh/concerts`, `filter labels in Chinese (or localized empty state)` |
+| `演唱会 nav link from /zh/exhibitions keeps the /zh prefix` | The Concerts link targets `/zh/concerts` |
 
-### Pagination (load more)
-- Clear search, click "All" category
-- Click "This Week" pill (week filter has many events)
-- If total events > 200: "Load More" button visible below event list
-- Click Load More → more events appended below existing ones
-- Event count increases
-- If all events loaded: "Load More" button disappears
+## test10-mobile-i18n (mobile)
 
-### Report modal — open
-- Click "Today" + "All" to reset filters
-- Hover over the first event card
-- Report/flag icon becomes visible
-- Click the report icon
-- Bottom-sheet modal slides up from bottom
+| Test | Asserts |
+| --- | --- |
+| `中 switcher visible on /exhibitions; click → /zh/exhibitions; cookie set` | Switcher reachable in the mobile nav, sets `sg-locale=zh` |
+| `EN switcher visible on /zh/exhibitions mobile nav` | The reverse switcher |
 
-### Report modal — content & submit
-- Event title shown in modal header
-- 7 issue type chips visible: Wrong date, Wrong time, Wrong venue, Wrong price, Event cancelled, Already sold out, Other issue
-- Each chip has emoji icon + label text
-- Details textarea (optional) visible
-- Click "Wrong date" chip → selected state (visually highlighted)
-- Click "Wrong time" chip → also selected (multi-select works)
-- Type "Event moved to next week" in details textarea
-- Click Submit
-- Button shows loading state (disabled + spinner)
-- Success state appears: green checkmark icon + "Thanks for reporting!" text
-- "Done" button visible
+## test10-link-headers (desktop, requests)
 
-### Report modal — close (3 methods)
-- Click "Done" → modal closes
-- Reopen modal, press Escape → modal closes
-- Reopen modal, click backdrop (area outside modal) → modal closes
-- After each close: modal is no longer in DOM or is hidden
+| Test | Asserts |
+| --- | --- |
+| `homepage advertises sitemap + llms.txt via Link headers` | `Link` header on `/` |
+| `pages.dev hosts are noindexed; the canonical host is not` | `X-Robots-Tag` by host |
+| `robots.txt declares Content-Signal preferences` | `Content-Signal` line in `/robots.txt` |
 
-### Calendar button — Add to Calendar interaction
-- Hover over first event card → calendar button appears (aria-label "Add to Calendar")
-- Click calendar button → dropdown/popover shows "Google Calendar" and "Download .ics"
-- Verify "Google Calendar" option links to `calendar.google.com` URL
-- Verify "Download .ics" option triggers a download
+## test11-markdown-negotiation (desktop, requests)
 
----
+`homepage returns markdown when Accept: text/markdown is set`, `homepage returns HTML when Accept: text/markdown is absent`, `/about, /faq, /contact, /privacy each have a markdown twin`, `/exhibitions returns markdown listing`, `/events/today/music returns category-filtered markdown`, `Accept: text/markdown on an unsupported path falls through to HTML`, `multi-value Accept header still triggers markdown when text/markdown is listed`.
 
-## Test 4: Mobile — Full mobile experience
+## test12-home-date-range (desktop, Wed 2pm)
 
-**Context:** THU_AFTERNOON, mobile viewport (375x812, touch)
-**URL:** `/?mockDate=2026-04-22T14:00:00`
+| Test | Step | Asserts |
+| --- | --- | --- |
+| `scaffold, preset Apply commits URL, pill click clears range` | `trigger lives in the sticky filter strip` | The "Filter by dates" trigger shares a row with the active Today pill |
+| | `popover scaffold: calendar, no presets, Apply disabled` | Heading, no preset buttons, no date inputs, July 2026, Apply disabled |
+| | `past days disabled + month nav clamps to the window` | 7 Jul disabled, 8 Jul enabled, nav stops at August, 7 Aug enabled, 8 Aug disabled |
+| | `tap start + tap end + Apply → ?from=&to=` | `from=2026-07-11`, `to=2026-07-12`, popover closed |
+| | `pills deselect while range is active` | Today, Tomorrow, This Weekend show bare labels. Trigger shows 11 Jul and 12 Jul |
+| | `event grid groups by day under a range` | A "Saturday, 11 Jul" or "Sunday, 12 Jul" heading, no Afternoon Plans |
+| | `pill click clears the range from the URL` | Tomorrow → `date=tomorrow`, no `from`/`to`, Tomorrow active, trigger reads "Pick dates" |
+| `URL preload applies the range, Clear commits null` | `range restored from URL on load` | Trigger shows 11 Jul, Today inactive, both days pressed, Apply disabled |
+| | `Clear removes from/to and restores Today` | Params gone, Today active |
 
-Tests everything unique to the mobile layout in one flow.
+## test12-mobile-home-date-range (mobile, Wed 2pm)
 
-### Mobile filter dropdowns
-- Two `<select>` dropdowns visible side by side in a single row (NOT pill strips)
-- Date dropdown: orange gradient background, shows "Today" as current value
-- Category dropdown: dark background, shows "All" with icon as current value
-- Desktop pill components (DatePills, CategoryTabs) are **hidden** on mobile
-- Change date dropdown to "Tomorrow" → events refresh, h1 updates
-- Change category dropdown to "music" → events filter to music
+| Test | Steps | Asserts |
+| --- | --- | --- |
+| `filter-row trigger, sheet Apply commits, select sentinel round-trip` | `trigger sits in the filter row (≥32px touch target)`, `opens as a bottom sheet`, `tap start + tap end + Apply → ?from=&to=`, `date select flips to the Custom dates sentinel`, `selecting a preset clears the range` | Trigger on the selects' row, at least 32px. Sheet bottom-anchored, full width. No presets or date inputs. Apply sets `from`/`to`. Date select reads "Custom dates". Choosing Tomorrow drops the range and the sentinel |
+| `range restored from URL shows sentinel and active trigger` | — | Date select at `custom-range`, trigger shows 11 Jul and 12 Jul |
 
-### Sticky filter bar
-- Scroll down 400px past the h1 header
-- Nav bar stays at top (sticky)
-- Filter dropdown row sticks below nav (~56px from top)
-- Sticky bar has glassmorphism (backdrop-blur, translucent white background)
-- h1 has scrolled away and is no longer visible
+## test13-concerts (desktop)
 
-### Single-column event grid
-- Event cards render in 1-column layout (not 2-column)
-- Cards span full width
+| Test | Steps |
+| --- | --- |
+| `hero, chrome, self-hiding nav link, card grid, JSON-LD` | `hero + orange city span`, `back-to-today link → /`, `Nav + Footer present`, `Concerts nav link hidden on /concerts`, `intro copy + card grid`, `grid cards stay inside their cell`, `server HTML already carries the headliners`, `card srcsets offer only 256w/512w at one quality`, `card images ask the proxy for Cloudflare Images (r=cf-image)`, `Sports Hub section leads, with its own heading`, `headliners lead the list, not buried by a null release`, `StaticEventsForCrawlers heading in DOM`, `BreadcrumbList + CollectionPage JSON-LD`, `events emit MusicEvent when a performer is known` (each ItemList entry is a MusicEvent exactly when it names a performer, and at least one does) |
+| `All chip, single-select, URL sync, deep link, matching count` | `All chip present + pressed by default`, `chip click → aria-pressed + ?filter= in URL`, `deep link ?filter=has-tickets restores the chip`, `unknown ?filter= value degrades to All` |
+| `counts narrow with the term, and a no-match search keeps the filter bar` | `a matching search shrinks All · N without leaving the page`, `a no-match search keeps the filter bar and shows Layer 2` |
+| `no presets, 180-day reach, two-tap range commits to URL` | `presets are absent, calendar is not`, `calendar reaches ~5 months out, then stops`, `two-tap range + Apply commits ?from=&to=` |
+| `malformed ?from=/?to= are ignored, not fatal` | one step per query (`?from=abc`, `?to=abc`, `?from=2026-13-01`): no error page, H1 renders, trigger reads "Any date" |
+| `cap, links, equal heights, headliner quota` (home concert rail) | `rail is server-rendered, not popped in after load`, `header + see-all → /concerts`, `headliners are present and lead the rail`, `at most 8 event cards`, `end card copy + href when overflowing`, `card content stays inside its slot`, `adjacent cards do not overlap`, `equal card heights` |
 
-### Mobile search
-- Search appears as icon button in nav (not inline input)
-- Tap search icon → overlay slides in
-- Overlay has full-width input with backdrop blur
-- Type query → events filter after debounce
-- Press Escape → overlay closes
+When `/concerts` shows its no-concerts state, the chip, search and show-dates tests skip, and the data steps of the first test and of the malformed-range test return early. The rail test skips when the home page has no concert rail.
 
-### Scroll-to-top on mobile
-- Scroll down 800px
-- Scroll-to-top button element exists with `opacity-100` class (visible)
-- Tap button → page scrolls to top
+## test13-mobile-concerts (mobile)
+
+| Test | Steps |
+| --- | --- |
+| `pill replaces the chip strip, meets touch floor, carries All + counts` | `pill present, chip strip not rendered`, `visible pill ≥ 32×32`, `transparent overlay covers the pill`, `options start with All · N, rest carry counts`, `pill label shows the unfiltered total by default` |
+| `selection commits ?filter=, updates label, clears back to All` | `select a filter → ?filter= + pill label + matching line`, `select All → param cleared`, `deep link renders the filter as selected` |
+| `filter bar stays sticky; home concert rail scrolls on touch` | `filter bar clamps to viewport top after scroll`, `home concert rail is horizontally scrollable` |
+
+## test14-prerender-hydration (desktop)
+
+| Test | Asserts |
+| --- | --- |
+| `<route> hydrates without a mismatch two days after render`, for `/`, `/events/today`, `/exhibitions`, `/concerts`, `/zh` | With the browser clock 2 days 5 hours ahead, React commits settle and no hydration error is reported |
+| `<route> hydrates without a mismatch, then applies the URL`, for five filtered URLs on `/`, `/concerts`, `/exhibitions` | Served the query-less HTML, the page hydrates cleanly and then shows the URL's filter |
+| `<route> refreshes the events in one round, with the URL's filters`, for `/?category=tech`, `/?search=jazz`, `/?category=tech&search=jazz` | One events round, carrying every filter in the URL |
+
+## test15-admin-rule-sandbox (desktop, Supabase mocked)
+
+| Test | Asserts |
+| --- | --- |
+| `Test Rule: no token read, no beacon, busy loop cut off, normal rule runs` | Steps `a normal rule returns its result`, `a body cannot read the session token`, `a busy loop times out`, `the sendBeacon payload sends nothing`, `the page still runs a normal rule afterwards` |
+| `Run preview: a stored rule cannot read the session token` | Same isolation on `/admin/rules` |
+
+## prewarm.setup.ts
+
+`prewarm routes` opens every route a spec visits first, so Turbopack's first compile is paid outside any test's timeout. It asserts nothing, by design.
 
 ---
 
-## Test 5: SSG routes load correctly
+## Refactor cases, tier 1 (#141)
 
-**Context:** Desktop viewport, no mockDate
+Specs added for step T6 of the refactor plan. Each case is specified under its ID in `docs/test-plans/e2e-completion-plan.md` §5. The home and `/concerts` cases answer the browser's Supabase reads from `apps/web/e2e/fixtures/events.ts`.
 
-Verifies that the pre-generated static pages at `/events/[date]/[category]` load with correct content.
-
-### Route list
-Test each route returns a valid page (HTTP 200, has h1, has event content or empty state):
-- `/events/today/music` → h1 contains "today", Music tab active
-- `/events/tomorrow/arts` → h1 contains "tomorrow", Arts tab active
-- `/events/weekend/food` → h1 contains "this weekend", Food tab active
-- `/events/week/sports` → h1 contains "this week", Sports tab active
-- `/events/next-week/family` → h1 contains "next week", Family tab active
-- `/events/today/workshops` → h1 contains "today", Workshops tab active
-- `/events/today/others` → h1 contains "today", Others tab active
-
-### Route consistency
-- Each page has proper nav bar, footer, and filter components
-- Active date pill matches the route's date param
-- Active category tab matches the route's category param
-
-### BreadcrumbList JSON-LD
-- Each SSG page contains a `<script type="application/ld+json">` with `@type: "BreadcrumbList"`
-- Breadcrumb items: Home → Date → Category (3 levels for date+category pages)
-
-### Related links section
-- Each SSG page has a "Related Events" nav section at the bottom
-- Contains links to other categories for the same date
-- Contains links to other dates for the same category
-- Links use correct `/events/[date]/[category]` paths
-
----
-
-## Test Summary
-
-| # | Test Name | mockDate | Viewport | Key Coverage |
-|---|-----------|----------|----------|-------------|
-| 1 | Weekday morning full audit | Thu 8am | Desktop | Nav, header, weekday pills, categories, time sections (no Ended), exhibitions open, event cards, collapse/expand, sticky, scroll-to-top |
-| 2 | Evening full audit | Thu 8pm | Desktop | Header, Ended badges, section reordering, After Dark primary, exhibitions all closed, sold-out cards, tomorrow no Ended, sticky, scroll-to-top |
-| 3 | Filters, search, multi-day, modal | Thu 2pm + Sat/Sun | Desktop | All date/category switches, URL sync, weekend/week grouping, Sat/Sun "Next Week" pill, search, empty state, pagination, loading overlay, report modal, calendar button |
-| 4 | Mobile full experience | Thu 2pm | Mobile | Dropdown filters, sticky, single-column grid, mobile search overlay, scroll-to-top |
-| 5 | SSG route parity | — | Desktop | 7 static routes load with correct active filters |
-| 6 | About / Contact | — | Desktop | Static page render + contact form happy path |
-| 7 | FAQ | — | Desktop | FAQ accordion, anchor links, deep-linked answers |
-| 8 | Exhibitions home rail + page | Fri 10am | Desktop | Home rail render / overflow end card / equal heights / lifecycle ranking; `/exhibitions` hero + Nav + Footer; sticky filter; chip filter applies to type sections AND Last chance; visit-window-driven Last chance / Recently ended visibility; "Back to all events" link; nav search filters in place on /exhibitions (?search= stays on the page — no home redirect) |
-| 9 | Exhibitions visit-date popover | — | Desktop | Portal anchored to trigger + scroll-resize follow; inline range calendar (no native inputs, in-bounds future days derived from the real SGT clock); bounds `[today, today+30d]` — yesterday disabled, prev-month nav disabled on open, nav + days clamp at today+30; Apply commits / Cancel-Escape-outside-click discard / Clear immediate-commit; preset chips (Today / Weekend / Next 7 / Next 30) reflect onto the calendar; earlier tap restarts the range (from > to unrepresentable); reopen resets draft |
-| 4b | Exhibitions mobile bottom sheet | — | Mobile | Sticky filter strip; popover renders as `fixed bottom-0` full-width sheet with drag handle + backdrop; backdrop tap dismisses; z-index above page content; preset+Apply commits to URL; horizontal Last chance rail scrolls; touch targets ≥32×32 |
-| 12 | Home date-range picker | Wed 2pm | Desktop | Shared `<DateRangePicker>` trigger rendered inside the pill row (DatePills `trailing` slot — dashed custom pill idle, active-preset gradient when applied); popover has NO preset shortcuts (pill row is the fast path) and NO native date inputs — inline Monday-start range calendar (tap start → tap end, hover previews the band); out-of-window days disabled and month nav clamped to `[today, today+30d]`; tap-tap range + Apply commits `?from=&to=`; discrete pills deselect while range active; event grid day-grouped under a range; pill click clears range from URL; URL preload restores range; Clear restores Today |
-| 12m | Home mobile date-range sheet | Wed 2pm | Mobile | Trigger joins the two `<select>` pills (≥32px touch target); bottom sheet (no preset shortcuts, inline range calendar) tap-tap range + Apply commits `?from=&to=`; date `<select>` flips to "Custom dates" sentinel while range active; selecting a real preset clears the range; URL preload restores sentinel + active trigger label |
+| Spec | Project | Cases |
+|------|---------|-------|
+| `test16-home-states` | desktop | E2E-02 empty state and recovery chips, E2E-03 fetch error and Retry, E2E-04 loading overlay, E2E-05 search, E2E-11 headline count, E2E-12 Load More |
+| `test16-mobile-home-states` | mobile | E2E-02, E2E-03, E2E-11 with the `<select>` filters |
+| `test17-home-sections` | desktop | E2E-08 time sections and card anatomy, E2E-09 multi-day grouping, E2E-10 card labels under `?mockDate=` (`test.fail()` until SWC-03 step 2) |
+| `test17-mobile-home-sections` | mobile | E2E-08 |
+| `test18-event-card` | desktop | E2E-13 report modal (backdrop close is `test.fail()`, a defect), E2E-15 calendar and share, E2E-16 save, E2E-17 card links |
+| `test18-mobile-event-card` | mobile | E2E-14 "More actions" sheet, E2E-15 and E2E-16 from the sheet |
 
 ---
 

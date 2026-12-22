@@ -1,19 +1,19 @@
 import { test, expect } from "@playwright/test";
+import { openPage } from "./gate";
 
 /**
  * FAQ page + contact ?category= deep-link.
  *
- * Three top-level setups:
+ * Two top-level setups:
  *   /faq                        — page render + takedown anchor + outbound deep-link
  *   /contact?category=…         — query parsing (valid + bogus)
- *   /                           — footer link to FAQ
+ * The footer link to /faq is checked with the other footer links in test6.
  */
 
 test.describe("Test 7: FAQ page + contact querystring deep-link", () => {
   // Group A: /faq page. Render + takedown deep-link share the same goto.
   test("FAQ renders sections + takedown link → /contact?category=data-source", async ({ page }) => {
-    await page.goto("/faq");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/faq");
 
     // Static page render: heading + 3 audience-based sections + multiple details.
     await test.step("renders heading + sections + details", async () => {
@@ -46,23 +46,14 @@ test.describe("Test 7: FAQ page + contact querystring deep-link", () => {
   }) => {
     // Valid category preselects.
     await test.step("?category=partnership → preselected", async () => {
-      await page.goto("/contact?category=partnership");
-      await page.waitForLoadState("networkidle");
+      await openPage(page, "/contact?category=partnership");
       await expect(page.getByLabel(/issue type|category/i)).toHaveValue("partnership");
     });
 
     // Unknown category falls back to "general" (avoids leaking arbitrary input).
     await test.step("?category=bogus → general", async () => {
-      await page.goto("/contact?category=bogus");
-      await page.waitForLoadState("networkidle");
+      await openPage(page, "/contact?category=bogus");
       await expect(page.getByLabel(/issue type|category/i)).toHaveValue("general");
     });
-  });
-
-  // Group C: footer link from /. Single goto, single test.
-  test("footer links to /faq", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("footer").locator('a[href="/faq"]')).toBeVisible();
   });
 });

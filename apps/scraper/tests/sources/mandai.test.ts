@@ -242,18 +242,6 @@ describe("scrapeMandai", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("returns zeros on 403 Cloudflare protection", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 403,
-    });
-
-    const result = await scrapeMandai();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
   // A blocked listing must still reach the digest: heritage's CloudFront 403
   // read as "0 events" for 41 days. Still a zero, not a throw.
   for (const status of [403, 429]) {
@@ -264,6 +252,7 @@ describe("scrapeMandai", () => {
       const result = await scrapeMandai();
 
       expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+      expect(upsertEvents).not.toHaveBeenCalled();
       expect(drainFetchFailures()).toEqual([
         expect.objectContaining({ source: "mandai", status, count: 1 }),
       ]);
