@@ -384,7 +384,7 @@ describe("upsertEvents", () => {
     await upsertEvents(events);
 
     expect(mockSelect).toHaveBeenCalledWith(
-      "id, source_id, image_url, on_sale_at, is_sold_out, is_sold_out_known",
+      "id, source_id, image_url, review_status, on_sale_at, is_sold_out, is_sold_out_known",
     );
     expect(mockEq).toHaveBeenCalledWith("source", "eventbrite");
     expect(mockIn).toHaveBeenCalledWith("source_id", ["eb-1", "eb-2"]);
@@ -555,8 +555,8 @@ describe("upsertEvents", () => {
 
   // The OLD behaviour, deliberately preserved behind the flag: naming a column
   // the deployed schema lacks fails the WHOLE request (verified in production
-  // 2026-08-11), so a pre-migration deploy must still read only the three
-  // original columns.
+  // 2026-08-11), so a pre-migration deploy must still read none of them.
+  // review_status (#272) predates them.
   it("omits the new columns entirely when ON_SALE_COLUMN is off", async () => {
     process.env.ON_SALE_COLUMN = "0";
     try {
@@ -564,7 +564,7 @@ describe("upsertEvents", () => {
 
       await upsertEvents(events);
 
-      expect(mockSelect).toHaveBeenCalledWith("id, source_id, image_url");
+      expect(mockSelect).toHaveBeenCalledWith("id, source_id, image_url, review_status");
     } finally {
       delete process.env.ON_SALE_COLUMN;
     }

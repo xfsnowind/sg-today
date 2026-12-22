@@ -118,8 +118,10 @@ export async function upsertEvents(
   const readStoredRows = (ids: string[]) => {
     const base = supabase.from("events");
     const query = onSaleColumnEnabled()
-      ? base.select("id, source_id, image_url, on_sale_at, is_sold_out, is_sold_out_known")
-      : base.select("id, source_id, image_url");
+      ? base.select(
+          "id, source_id, image_url, review_status, on_sale_at, is_sold_out, is_sold_out_known",
+        )
+      : base.select("id, source_id, image_url, review_status");
     return query.eq("source", source).in("source_id", ids);
   };
   // #89 — this read is what the no-clobber fallback below falls back TO. Its
@@ -150,6 +152,7 @@ export async function upsertEvents(
       e as {
         id: string;
         image_url: string | null;
+        review_status: string | null;
         on_sale_at?: string | null;
         is_sold_out?: boolean;
         is_sold_out_known?: boolean;
@@ -265,6 +268,17 @@ export async function upsertEvents(
     const patch: Record<string, unknown> = {};
     if (stored && !row.image_url && stored.image_url) {
       patch.image_url = stored.image_url;
+    }
+    // #272 — sistic and onepa send `review_status: null` on every row. A null
+    // is no verdict: it clears a flag an earlier run's autofix left, never the
+    // operator's `confirmed`. A verdict this run (auto_resolved, needs_review)
+    // still replaces it.
+    if (
+      "review_status" in row &&
+      row.review_status == null &&
+      stored?.review_status === "confirmed"
+    ) {
+      patch.review_status = stored.review_status;
     }
     // #60 — same no-clobber shape as image_url above, for the same reason: a
     // detail fetch can fail (403 / timeout / MAX_DETAIL_FETCHES cutoff), and
