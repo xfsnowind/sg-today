@@ -17,12 +17,15 @@
  * Every response passes through the source's recipe (`recipes.ts`) before the
  * source reads it. The recipe cuts each listing to a few events, so the source
  * then asks for only those events' detail pages, and the recorder redacts email
- * addresses and Singapore phone numbers. What is saved is the trimmed response,
- * so the replay sees exactly what this run saw.
+ * addresses and Singapore phone numbers and turns CRLF into LF (git would on
+ * commit). What is saved is the trimmed response, so the replay sees exactly
+ * what this run saw.
  *
  * `RECORD_CACHE` keeps every raw response by request, and a later run reads
  * from it before going to the network: changing a recipe and recording again
- * asks the site only for pages it has not answered yet.
+ * asks the site only for pages it has not answered yet. The cache also keeps
+ * the first run's clock, and every run of the source uses it (the replay does
+ * too), so recording again from the cache gives the same recording.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -110,7 +113,16 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
   const entry = ALL_SOURCES.find((s) => s.source === SOURCE);
   expect(entry, `"${SOURCE}" is not in ALL_SOURCES`).toBeDefined();
 
-  const recordedAt = new Date().toISOString();
+  // The clock of the first recording of this source, kept with the cache, so
+  // recording again from the cache runs the source on the same day.
+  const atFile = join(CACHE, SOURCE, "recorded-at.txt");
+  if (!existsSync(atFile)) {
+    mkdirSync(join(CACHE, SOURCE), { recursive: true });
+    writeFileSync(atFile, new Date().toISOString());
+  }
+  const recordedAt = readFileSync(atFile, "utf-8").trim();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(recordedAt));
   const exchanges: RecordedExchange[] = [];
   const bodies = new Map<string, string>();
   const refused: string[] = [];
@@ -130,7 +142,12 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
     if (known) return recordedResponse(known, bodies.get(known.file)!);
 
     const raw = await fetchRaw(input, init, key);
-    const trimmed = redact(recipe.trim({ method, url, body }, raw.text, raw.contentType));
+    // Line endings as git checks them out (LF), so the replay in CI reads the
+    // bytes this run read.
+    const trimmed = redact(recipe.trim({ method, url, body }, raw.text, raw.contentType)).replace(
+      /\r\n?/g,
+      "\n",
+    );
     const exchange: RecordedExchange = {
       method: method.toUpperCase(),
       url: stripSecrets(url),
@@ -147,6 +164,7 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
 
   const result = await entry!.fn();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   const rows = takeUpserted();
 
   expect(refused, "requests outside the recipe's hosts or past RECORD_MAX_REQUESTS").toEqual([]);
@@ -166,6 +184,8 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
     expect(readFileSync(join(dir, "manifest.json"), "utf-8").includes(s)).toBe(false);
   }
 
+  // The rows this run produced, to compare two trims of the same responses.
+  writeFileSync(join(CACHE, `${SOURCE}.rows.json`), `${stableJson(rows)}\n`);
   console.log(
     `[recorder] ${SOURCE}: ${exchanges.length} responses, ${rows.length} rows, result ${JSON.stringify(result)}`,
   );

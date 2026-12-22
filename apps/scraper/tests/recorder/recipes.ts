@@ -49,8 +49,73 @@ export function shrinkHtml(html: string): string {
 export function pickVaried<T>(items: T[], kind: (item: T) => unknown, n: number): T[] {
   const seen = new Set<unknown>();
   const first = items.filter((it) => !seen.has(kind(it)) && seen.add(kind(it)));
-  const picked = new Set([...first, ...items].slice(0, n));
+  const picked = new Set([...new Set([...first, ...items])].slice(0, n));
   return items.filter((it) => picked.has(it));
+}
+
+/**
+ * The whole element that starts at `start` (an index of its opening tag),
+ * through the close tag that balances it.
+ */
+function elementEnd(html: string, start: number, tag: string): number {
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
+  re.lastIndex = start;
+  let depth = 0;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return m.index + m[0].length;
+  }
+  return html.length;
+}
+
+/**
+ * The page with only the `keep` elements of a list of siblings, each an element
+ * whose opening tag matches `open` (whose tag name is `tag`). The markup before
+ * the first and after the last stays as it was.
+ */
+export function keepElements(
+  html: string,
+  tag: string,
+  open: RegExp,
+  keep: (element: string, i: number, all: string[]) => boolean,
+): string {
+  const starts = [...html.matchAll(new RegExp(open.source, "gi"))].map((m) => m.index!);
+  if (starts.length === 0) return html;
+  const elements = starts.map((s) => html.slice(s, elementEnd(html, s, tag)));
+  const end = starts[starts.length - 1] + elements[elements.length - 1].length;
+  const kept = elements.filter((e, i) => keep(e, i, elements));
+  return html.slice(0, starts[0]) + kept.join("\n") + html.slice(end);
+}
+
+/** The page without each element whose opening tag matches `open`. */
+export function dropElements(html: string, tag: string, open: RegExp): string {
+  const starts = [...html.matchAll(new RegExp(open.source, "gi"))].map((m) => m.index!);
+  let out = html;
+  for (const start of starts.reverse())
+    out = out.slice(0, start) + out.slice(elementEnd(out, start, tag));
+  return out;
+}
+
+/** Inline scripts that hold no data a source reads (not JSON-LD, not a JSON data island). */
+export function dropCodeScripts(html: string): string {
+  return html.replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, (whole, attrs: string) =>
+    /application\/(ld\+)?json|__NEXT_DATA__/i.test(attrs) ? whole : "",
+  );
+}
+
+/** `keepElements` keeping the elements `pickVaried` picks by `kind`. */
+export function keepVariedElements(
+  html: string,
+  tag: string,
+  open: RegExp,
+  kind: (element: string) => unknown,
+  n: number,
+): string {
+  let picked: Set<string> | undefined;
+  return keepElements(html, tag, open, (e, _i, all) => {
+    picked ??= new Set(pickVaried(all, kind, n));
+    return picked.has(e);
+  });
 }
 
 function json<T>(text: string, edit: (data: T) => void): string {
@@ -72,4 +137,32 @@ export const RECIPES: Record<string, Recipe> = {
         },
       ),
   },
+  nparks: (() => {
+    const pill = (card: string) =>
+      /event-card-type-cost">([\s\S]*?)<\/div>/.exec(card)?.[1].replace(/\s+/g, " ").trim();
+    const kept = new Set<unknown>();
+    return {
+      hosts: ["www.nparks.gov.sg"],
+      note:
+        "Each EventList page (the walk reads pages 1-5, as it does live) cut to at most 2 cards whose " +
+        "type/cost pill no earlier page kept; pagers as served. Detail pages less the site header and " +
+        "footer, style/svg/comments/link and every script.",
+      trim: (req, text) => {
+        if (req.method !== "POST") {
+          const page = dropCodeScripts(shrinkHtml(text));
+          return dropElements(page, "div", /<div class="sf_colsIn (?:top-header|footer)"/);
+        }
+        const html = JSON.parse(text) as string;
+        let n = 0;
+        const cards = keepElements(html, "div", /<div class="card-wrapper\b/, (card) => {
+          const kind = pill(card);
+          if (n >= 2 || kept.has(kind)) return false;
+          kept.add(kind);
+          n++;
+          return true;
+        });
+        return JSON.stringify(cards);
+      },
+    };
+  })(),
 };
