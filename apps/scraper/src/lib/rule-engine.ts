@@ -37,7 +37,7 @@ type RuleRows<T> = PromiseLike<{ data: T[] | null; error: { message: string } | 
  * cap.
  */
 export function ruleTableReads<T>(
-  kind: RuleFailure["kind"],
+  kind: RuleReadFailure["kind"],
   table: string,
   query: (source: string) => RuleRows<T>,
 ): { load(source: string): Promise<T[]>; clear(): void } {
@@ -46,7 +46,16 @@ export function ruleTableReads<T>(
   let failedReads = new Map<string, number>();
 
   async function read(source: string): Promise<T[]> {
-    const { data, error } = await query(source);
+    let rows: Awaited<RuleRows<T>>;
+    try {
+      rows = await query(source);
+    } catch (err) {
+      // A query can also reject (a failed fetch, a throwing client). Callers
+      // catch the rejection and go on without the rules, so it is recorded
+      // here like a returned error, or it would pass for "no rule matched".
+      rows = { data: null, error: { message: err instanceof Error ? err.message : String(err) } };
+    }
+    const { data, error } = rows;
     if (error) {
       recordRuleReadFailure(kind, table, source, error.message);
       throw new Error(`${table} read failed for ${source}: ${error.message}`);
@@ -146,8 +155,8 @@ let loggedFailures = new Set<string>();
  * of the source in the run also went without its learned rules.
  */
 export interface RuleReadFailure {
-  /** The table that could not be read, as in `RuleFailure`. */
-  kind: RuleFailure["kind"];
+  /** Which learned-rule table could not be read. Its own union: not every table read is per-rule. */
+  kind: "date" | "price";
   source: string;
   /** The first failed read's error this run. */
   error: string;
@@ -158,7 +167,7 @@ export interface RuleReadFailure {
 let ruleReadFailures = new Map<string, RuleReadFailure>();
 
 function recordRuleReadFailure(
-  kind: RuleFailure["kind"],
+  kind: RuleReadFailure["kind"],
   table: string,
   source: string,
   error: string,
@@ -172,7 +181,7 @@ function recordRuleReadFailure(
   ruleReadFailures.set(key, { kind, source, error, count: 1 });
   console.error(
     `[rule-engine] ${table} read FAILED for ${source}: ${error}. ` +
-      `It goes on without its learned ${kind} rules; the table is read again, up to ` +
+      `Its ${kind}s go on without learned rules; the table is read again, up to ` +
       `${MAX_RULE_READS} failed reads this run, then not at all.`,
   );
 }

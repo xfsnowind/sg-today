@@ -184,8 +184,8 @@ export async function tryPricePatterns(
   rawText: string,
 ): Promise<PriceResult | null> {
   if (!rawText || !rawText.trim()) return null;
-  // A failed read is already logged and recorded for the digest (#243). The
-  // caller falls back as for a prose no rule matches.
+  // A failed read, returned or thrown, is already logged and recorded for the
+  // digest (#243). The caller falls back as for a prose no rule matches.
   const rules = await loadPricePatterns(source).catch(() => null);
   if (!rules) return null;
   for (const rule of rules) {
