@@ -1,0 +1,413 @@
+/**
+ * An in-memory PostgREST behind the supabase-js query builder, for tests that
+ * mock `src/lib/supabase.js`. It stores rows and answers each request from
+ * them, so a test asserts the rows left behind and the responses the code saw,
+ * not the builder calls that produced them.
+ *
+ * It behaves like PostgREST over Postgres where tests have been fooled before:
+ * - every response is clamped at `maxRows` (db-max-rows, 1000), and `count`
+ *   comes back only when the request asks for it;
+ * - with `unstableTies`, rows that tie on every ordered column come back in an
+ *   order that flips per request, as Postgres keeps no order for them across
+ *   OFFSET pages;
+ * - a request runs when it is awaited, against the rows as they are then, so
+ *   two reads started together both read before either writes;
+ * - unique keys hold: a repeated key fails with 23505, an upsert whose
+ *   `onConflict` names no unique key with 42P10, and an upsert that names one
+ *   key twice with 21000. A failed write changes nothing;
+ * - a comparison with NULL matches nothing, as in SQL (`is` tests for NULL);
+ * - `fault` fails chosen requests: it resolves `{ data: null, error }`, the way
+ *   supabase-js reports a failed query, or rejects, the way a failed fetch does.
+ *
+ * `vi.mock` factories run before imports, so build it in `vi.hoisted`:
+ *
+ *   const db = await vi.hoisted(async () => {
+ *     const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+ *     return fakeSupabase();
+ *   });
+ *   vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+ *
+ * A builder method it does not implement is undefined, so a query that uses
+ * one fails loudly instead of being answered unfiltered.
+ */
+
+type Row = Record<string, unknown>;
+
+interface PostgrestError {
+  message: string;
+  code?: string;
+  details?: string | null;
+  hint?: string | null;
+}
+
+type Operation = "select" | "insert" | "upsert" | "update" | "delete";
+
+/** One request as the server received it. */
+interface FakeRequest {
+  /** 1-based, counted over every table. */
+  n: number;
+  table: string;
+  op: Operation;
+  /** The columns it ordered by, in order. */
+  order: string[];
+  /** The `range(from, to)` it asked for, if any. */
+  range?: [number, number];
+}
+
+/** What a faulted request does instead of running: answer an error, or reject. */
+type Fault = { error: PostgrestError; status?: number } | { reject: unknown };
+
+interface TableSchema {
+  /** Unique keys besides `id`, each a list of columns. */
+  unique?: string[][];
+  /**
+   * Column defaults, filled on INSERT only, as Postgres fills them. `n` counts
+   * the rows inserted into the table, failed inserts too, as a sequence does.
+   */
+  defaults?: (n: number) => Row;
+  /** Runs on every row an update (or an upsert's update) writes, like a BEFORE UPDATE trigger. */
+  onUpdate?: (row: Row) => void;
+}
+
+interface FakeSupabaseOptions {
+  schema?: Record<string, TableSchema>;
+  /** PostgREST's db-max-rows. Default 1000. */
+  maxRows?: number;
+  /** Flip the order of fully tied rows on every request. */
+  unstableTies?: boolean;
+}
+
+interface FakeResponse {
+  data: unknown;
+  error: PostgrestError | null;
+  count: number | null;
+  status: number;
+  statusText: string;
+}
+
+interface RequestSpec {
+  columns?: string;
+  count?: string;
+  head?: boolean;
+  values?: Row[];
+  patch?: Row;
+  onConflict?: string;
+  ignoreDuplicates?: boolean;
+}
+
+type Filter = (row: Row) => boolean;
+type OrderBy = { column: string; ascending: boolean; nullsFirst: boolean };
+/** One row to write: `target` is the stored row it replaces, absent for a new row. */
+type Write = { target?: Row; row: Row };
+
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}/;
+
+export function fakeSupabase(options: FakeSupabaseOptions = {}) {
+  const schema = options.schema ?? {};
+  const tables = new Map<string, Row[]>();
+  const inserted = new Map<string, number>();
+
+  function rows(table: string): Row[] {
+    if (!tables.has(table)) tables.set(table, []);
+    return tables.get(table)!;
+  }
+
+  const db = {
+    client: { from },
+    /** The table's live rows. Edit them to change the data behind the code's back. */
+    rows,
+    requests: [] as FakeRequest[],
+    fault: undefined as ((request: FakeRequest) => Fault | undefined) | undefined,
+    maxRows: options.maxRows ?? 1000,
+    /** Replace every table with copies of `seed`'s rows. Clears `requests`, `fault`, `maxRows`. */
+    reset(seed: Record<string, Row[]> = {}): void {
+      tables.clear();
+      inserted.clear();
+      for (const [table, seeded] of Object.entries(seed)) {
+        tables.set(
+          table,
+          seeded.map((r) => ({ ...r })),
+        );
+      }
+      db.requests.length = 0;
+      db.fault = undefined;
+      db.maxRows = options.maxRows ?? 1000;
+    },
+  };
+
+  function from(table: string) {
+    return {
+      select: (columns = "*", opts: { count?: string; head?: boolean } = {}) =>
+        request(table, "select", { columns, ...opts }),
+      insert: (values: Row | Row[]) => request(table, "insert", { values: listOf(values) }),
+      upsert: (
+        values: Row | Row[],
+        opts: { onConflict?: string; ignoreDuplicates?: boolean; count?: string } = {},
+      ) => request(table, "upsert", { values: listOf(values), ...opts }),
+      update: (patch: Row, opts: { count?: string } = {}) =>
+        request(table, "update", { patch, ...opts }),
+      delete: (opts: { count?: string } = {}) => request(table, "delete", opts),
+    };
+  }
+
+  function request(table: string, op: Operation, spec: RequestSpec) {
+    const filters: Filter[] = [];
+    const order: OrderBy[] = [];
+    let range: [number, number] | undefined;
+    let limit = Infinity;
+    let columns = spec.columns;
+    let single: "single" | "maybe" | undefined;
+
+    const where = (filter: Filter) => (filters.push(filter), builder);
+    const compared = (test: (c: number) => boolean) => (column: string, value: unknown) =>
+      where((r) => r[column] != null && test(compare(r[column], value)));
+
+    const builder = {
+      eq: (column: string, value: unknown) =>
+        where((r) => r[column] != null && r[column] === value),
+      neq: (column: string, value: unknown) =>
+        where((r) => r[column] != null && r[column] !== value),
+      in: (column: string, values: unknown[]) =>
+        where((r) => r[column] != null && values.includes(r[column])),
+      is: (column: string, value: null | boolean) => where((r) => (r[column] ?? null) === value),
+      not: (column: string, operator: string, value: unknown) => {
+        if (operator === "is") return where((r) => (r[column] ?? null) !== value);
+        if (operator === "eq") return builder.neq(column, value);
+        throw new Error(`fakeSupabase: not("${column}", "${operator}") is not implemented`);
+      },
+      gt: compared((c) => c > 0),
+      gte: compared((c) => c >= 0),
+      lt: compared((c) => c < 0),
+      lte: compared((c) => c <= 0),
+      order: (column: string, opts: { ascending?: boolean; nullsFirst?: boolean } = {}) => {
+        const ascending = opts.ascending ?? true;
+        order.push({ column, ascending, nullsFirst: opts.nullsFirst ?? !ascending });
+        return builder;
+      },
+      range: (from: number, to: number) => ((range = [from, to]), builder),
+      limit: (n: number) => ((limit = n), builder),
+      select: (returning = "*") => ((columns = returning), builder),
+      single: () => ((single = "single"), builder),
+      maybeSingle: () => ((single = "maybe"), builder),
+      // A supabase-js builder is a thenable: the request goes out on `await`.
+      // oxlint-disable-next-line no-thenable
+      then<A = FakeResponse, B = never>(
+        onFulfilled?: ((value: FakeResponse) => A | PromiseLike<A>) | null,
+        onRejected?: ((reason: unknown) => B | PromiseLike<B>) | null,
+      ): Promise<A | B> {
+        return send().then(onFulfilled, onRejected);
+      },
+    };
+
+    function send(): Promise<FakeResponse> {
+      const req: FakeRequest = {
+        n: db.requests.length + 1,
+        table,
+        op,
+        order: order.map((o) => o.column),
+        ...(range ? { range } : {}),
+      };
+      db.requests.push(req);
+      const fault = db.fault?.(req);
+      if (fault && "reject" in fault) return Promise.reject(fault.reject);
+      if (fault) return Promise.resolve(failure(fault.error, fault.status ?? 500));
+      return Promise.resolve(answer(req.n));
+    }
+
+    function answer(n: number): FakeResponse {
+      const all = rows(table);
+      const hits = all.filter((r) => filters.every((f) => f(r)));
+      if (op === "select") {
+        const sorted = sortRows(hits, order, options.unstableTies && n % 2 === 0 ? -1 : 1);
+        const from = range?.[0] ?? 0;
+        const asked = range ? range[1] - range[0] + 1 : limit;
+        const page = sorted.slice(from, from + Math.min(asked, db.maxRows));
+        return respond(page, hits.length, 200);
+      }
+      if (op === "delete") {
+        const kept = all.filter((r) => !hits.includes(r));
+        all.splice(0, all.length, ...kept);
+        return respond(hits, hits.length, 200);
+      }
+      const writes =
+        op === "update"
+          ? hits.map((target) => ({ target, row: updatedRow(target, spec.patch ?? {}) }))
+          : planInsert(op);
+      if ("error" in writes) return failure(writes.error, writes.status);
+      const clash = commit(writes);
+      if (clash) return failure(clash.error, clash.status);
+      const written = writes.map((w) => w.row);
+      return respond(written, written.length, op === "update" ? 200 : 201);
+    }
+
+    /** Like a serial column: it counts every row an insert tried, failed ones too. */
+    function nextInsert(): number {
+      const n = (inserted.get(table) ?? 0) + 1;
+      inserted.set(table, n);
+      return n;
+    }
+
+    function updatedRow(target: Row, patch: Row): Row {
+      const row = { ...target, ...patch };
+      schema[table]?.onUpdate?.(row);
+      return row;
+    }
+
+    /** The rows an insert or upsert writes, or the error Postgres raises before writing any. */
+    function planInsert(kind: Operation): Write[] | ReturnType<typeof conflict> {
+      const all = rows(table);
+      const target = kind === "upsert" ? columnsOf(spec.onConflict ?? "id") : undefined;
+      if (target && !uniqueKeys(table).some((k) => sameColumns(k, target))) {
+        return conflict(
+          "42P10",
+          "there is no unique or exclusion constraint matching the ON CONFLICT specification",
+          400,
+        );
+      }
+      const writes: Write[] = [];
+      const batchKeys = new Set<string>();
+      for (const value of spec.values ?? []) {
+        const key = target && keyOf(value, target);
+        if (key !== undefined && batchKeys.has(key)) {
+          if (spec.ignoreDuplicates) continue;
+          return conflict(
+            "21000",
+            "ON CONFLICT DO UPDATE command cannot affect row a second time",
+            500,
+          );
+        }
+        if (key !== undefined) batchKeys.add(key);
+        const stored = key !== undefined ? all.find((r) => keyOf(r, target!) === key) : undefined;
+        if (stored && spec.ignoreDuplicates) continue;
+        if (stored) writes.push({ target: stored, row: updatedRow(stored, value) });
+        else writes.push({ row: { ...schema[table]?.defaults?.(nextInsert()), ...value } });
+      }
+      return writes;
+    }
+
+    /** Apply `writes`, or nothing and the 23505 when one would repeat a unique key. */
+    function commit(writes: Write[]): ReturnType<typeof conflict> | undefined {
+      const all = rows(table);
+      const replaced = new Set(writes.map((w) => w.target).filter(Boolean));
+      const kept = all.filter((r) => !replaced.has(r));
+      for (const key of uniqueKeys(table)) {
+        const taken = new Set(kept.map((r) => keyOf(r, key)));
+        for (const { row } of writes) {
+          const k = keyOf(row, key);
+          if (k === undefined) continue;
+          if (taken.has(k)) {
+            return conflict(
+              "23505",
+              `duplicate key value violates unique constraint "${table}_${key.join("_")}_key"`,
+              409,
+            );
+          }
+          taken.add(k);
+        }
+      }
+      for (const { target, row } of writes) {
+        if (target) Object.assign(target, row);
+        else all.push(row);
+      }
+      return undefined;
+    }
+
+    function respond(out: Row[], affected: number, status: number): FakeResponse {
+      const count = spec.count ? affected : null;
+      if (spec.head || columns === undefined) {
+        const bodyless = op === "select" ? 200 : op === "update" || op === "delete" ? 204 : 201;
+        return { data: null, error: null, count, status: bodyless, statusText: "" };
+      }
+      const data = out.map(projection(columns));
+      if (!single) return { data, error: null, count, status, statusText: "" };
+      if (data.length === 1) return { data: data[0], error: null, count, status, statusText: "" };
+      if (data.length === 0 && single === "maybe") {
+        return { data: null, error: null, count, status, statusText: "" };
+      }
+      return failure(
+        {
+          code: "PGRST116",
+          message: "JSON object requested, multiple (or no) rows returned",
+          details: `The result contains ${data.length} rows`,
+        },
+        406,
+      );
+    }
+
+    return builder;
+  }
+
+  function uniqueKeys(table: string): string[][] {
+    return [["id"], ...(schema[table]?.unique ?? [])];
+  }
+
+  db.reset();
+  return db;
+}
+
+function listOf(values: Row | Row[]): Row[] {
+  return Array.isArray(values) ? values : [values];
+}
+
+function columnsOf(list: string): string[] {
+  return list.split(",").map((c) => c.trim());
+}
+
+function sameColumns(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((c) => b.includes(c));
+}
+
+/** The row's value for a unique key, or undefined when a part is NULL: NULLs never clash. */
+function keyOf(row: Row, key: string[]): string | undefined {
+  const parts = key.map((c) => row[c]);
+  return parts.some((p) => p == null) ? undefined : JSON.stringify(parts);
+}
+
+function conflict(code: string, message: string, status: number) {
+  return { error: { code, message, details: null, hint: null } as PostgrestError, status };
+}
+
+function failure(error: PostgrestError, status: number): FakeResponse {
+  return { data: null, error, count: null, status, statusText: "" };
+}
+
+/** Timestamps compare as instants, everything else with `<`. */
+function compare(a: unknown, b: unknown): number {
+  if (typeof a === "string" && typeof b === "string" && TIMESTAMP.test(a) && TIMESTAMP.test(b)) {
+    const diff = Date.parse(a) - Date.parse(b);
+    if (!Number.isNaN(diff)) return diff;
+  }
+  const x = a as string | number;
+  const y = b as string | number;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+function sortRows(rows: Row[], order: OrderBy[], tieDirection: 1 | -1): Row[] {
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => {
+      for (const { column, ascending, nullsFirst } of order) {
+        const x = a.row[column];
+        const y = b.row[column];
+        if (x == null || y == null) {
+          if ((x == null) !== (y == null)) return (x == null) === nullsFirst ? -1 : 1;
+          continue;
+        }
+        const c = compare(x, y);
+        if (c !== 0) return ascending ? c : -c;
+      }
+      return (a.index - b.index) * tieDirection;
+    })
+    .map(({ row }) => row);
+}
+
+/**
+ * Only the selected columns, as PostgREST returns them. A select it does not
+ * parse (`*`, an embed, an alias) gets whole rows.
+ */
+function projection(columns: string): (row: Row) => Row {
+  const list = columnsOf(columns);
+  if (!list.every((c) => IDENTIFIER.test(c))) return (row) => ({ ...row });
+  return (row) => Object.fromEntries(list.map((c) => [c, row[c] ?? null]));
+}
