@@ -157,6 +157,17 @@ describe("recordSweepFailures", () => {
     expect(rows.find((f) => f.error === "timeout")?.scattered).toEqual({ checked: 30 });
   });
 
+  // eventbrite runs two sweeps a run, its detail requests and the 404 sweep
+  // (#289). Their scattered rows of the same error merge, so the row's pages
+  // checked are both sweeps' pages, or "×2 on 2 of 30" undercounts.
+  it("counts both sweeps' pages on a row two sweeps share", () => {
+    recordSweepFailures([timeout(1), timeout(2)], 30);
+    recordSweepFailures([timeout(3)], 50);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f).toMatchObject({ count: 3, scattered: { checked: 80 } });
+  });
+
   it("records nothing for a sweep with no failures", () => {
     recordSweepFailures([], 30);
     expect(drainFetchFailures()).toEqual([]);
