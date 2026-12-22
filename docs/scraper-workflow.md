@@ -1875,7 +1875,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   re-fetches the detail page for events with `eventType ∈ {ONLINE,
   VIRTUAL}`, parses schema.org Event JSON-LD, and overrides
   `start_time` / `end_time` when JSON-LD differs by > 30 min
-  (DST-tolerant). Cap 50/run, 10s timeout. A page that fails to load
+  (DST-tolerant). Reads at most 50 detail pages per run
+  (`ONLINE_TZ_FETCH_LIMIT`), failed pages included, 10s timeout; online
+  events past the cap reach the digest as a `budget` truncation (#236).
+  A page that fails to load
   (non-2xx, network error, body timeout) is skipped and recorded as a
   `meetup` fetch failure via `recordSweepFailures`: `scattered` unless
   it is a block (any 403, or more than 10% of the pages) (#126).

@@ -1663,7 +1663,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   所以重抓现在是兜底。`enrichOnlineEventTimezones` 对 `eventType ∈ {ONLINE, VIRTUAL}`
   的事件重抓 detail 页，解 schema.org Event JSON-LD，当 JSON-LD
   与之差超过 30 min 时覆盖 `start_time` / `end_time`（DST 容忍）。
-  cap 50/run，10s 超时。页面加载失败（非 2xx、网络错误、读 body 超时）时跳过，
+  每次运行最多读 50 个 detail 页（`ONLINE_TZ_FETCH_LIMIT`，失败的也算），10s 超时；
+  超出上限的在线事件以 `budget` truncation 进 digest（#236）。
+  页面加载失败（非 2xx、网络错误、读 body 超时）时跳过，
   并经 `recordSweepFailures` 记为 `meetup` 的 fetch failure：除非是被封
   （有 403，或失败超过页面的 10%），否则记为 `scattered`（#126）。
 - **Cloudflare 403/503 是永久的。** 同台机器重试永远失败。审计
