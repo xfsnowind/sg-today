@@ -670,13 +670,16 @@ describe("sportshub", () => {
   const detail: Reply = { ok: true, status: 200, text: "<html><body>detail</body></html>" };
   const BLOB_BREAK = { selector: "cardListing data-props cardList", url: SPORTSHUB_URL };
 
-  function aemListing(...slugs: string[]): Reply {
-    const cardList = slugs.map((slug) => ({
+  function aemCard(slug: string, dates = ["2027-01-10"]) {
+    return {
       title: `Show ${slug}`,
-      displayDate: "10 Jan 2027",
-      dates: ["2027-01-10"],
+      displayDate: dates.length > 0 ? "10 Jan 2027" : "To be announced",
+      dates,
       webDetailPath: `/en/things-to-do/events/${slug}.html`,
-    }));
+    };
+  }
+
+  function aemListing(...cardList: ReturnType<typeof aemCard>[]): Reply {
     const props = JSON.stringify({ cardList }).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
     return {
       ok: true,
@@ -716,7 +719,20 @@ describe("sportshub", () => {
 
   it("reports a future row missing from the AEM listing", async () => {
     seed(BTS);
-    stubFetch((url) => (url === SPORTSHUB_URL ? aemListing(BTS) : detail));
+    stubFetch((url) => (url === SPORTSHUB_URL ? aemListing(aemCard(BTS)) : detail));
+
+    expect((await scrapeSportsHub()).found).toBe(1);
+
+    expectStaleRowReported("sportshub");
+  });
+
+  // A card whose dates are not out yet yields no row. It is still listed, so
+  // "slug change" would be the wrong diagnosis (#294).
+  it("does not report a listed card this run dropped for having no dates", async () => {
+    seed(BTS, GNR);
+    stubFetch((url) =>
+      url === SPORTSHUB_URL ? aemListing(aemCard(GNR), aemCard(BTS, [])) : detail,
+    );
 
     expect((await scrapeSportsHub()).found).toBe(1);
 
