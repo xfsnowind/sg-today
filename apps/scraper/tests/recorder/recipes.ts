@@ -28,13 +28,15 @@ interface Recipe {
 
 /**
  * Email addresses, Singapore phone numbers and Google API keys, which a page
- * may carry beside an event (Eventbrite serves its Maps browser key).
+ * may carry beside an event (Eventbrite serves its Maps browser key), and the
+ * id of the account an API answers for (Eventbrite's `current_user_id`).
  */
 export function redact(text: string): string {
   return (
     text
       .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "redacted@example.com")
       .replace(/AIza[0-9A-Za-z_-]{35}/g, "redacted-google-api-key")
+      .replace(/("current_user_id"\s*:\s*)"?\d+"?/g, '$1"redacted"')
       .replace(/\+65[\s-]?\d{4}[\s-]?\d{4}/g, "+65 XXXX XXXX")
       // A bare local number, "6123 4567" or "6123-4567"; not a run of digits
       // inside an id or a UUID ("…-8123-4567-…"), which the replay must keep
@@ -299,6 +301,172 @@ export const RECIPES: Record<string, Recipe> = {
             return true;
           });
           dropKeys(d.Items, ["Phone", "Email"]);
+        });
+      },
+    };
+  })(),
+  sentosa: {
+    hosts: ["apim.sentosa.com.sg", "www.sentosa.com.sg"],
+    note:
+      "The eventlisting API's two month requests as answered (success:false, so the run falls back " +
+      "to the events page). The events page's __JSS_STATE__ less APOLLO_STATE, the route's own " +
+      "fields and the GenericHero, Header and Footer components; EventListing, with its 9 embedded " +
+      "events, and every other component stay. The page around it as served, less " +
+      "style/svg/comments/link/external scripts.",
+    trim: (req, text) => {
+      if (req.method === "POST") return text;
+      const page = shrinkHtml(text);
+      return page.replace(
+        /(<script[^>]*id="__JSS_STATE__"[^>]*>)([\s\S]*?)(<\/script>)/,
+        (_m, open: string, state: string, close: string) => {
+          const jss = JSON.parse(state) as {
+            APOLLO_STATE?: unknown;
+            sitecore?: {
+              route?: {
+                fields?: unknown;
+                placeholders?: Record<string, { componentName?: string }[]>;
+              };
+            };
+          };
+          delete jss.APOLLO_STATE;
+          if (jss.sitecore?.route) jss.sitecore.route.fields = {};
+          const placeholders = jss.sitecore?.route?.placeholders ?? {};
+          for (const [key, comps] of Object.entries(placeholders)) {
+            placeholders[key] = comps.filter(
+              (c) => !["GenericHero", "Header", "Footer"].includes(c.componentName ?? ""),
+            );
+          }
+          return open + JSON.stringify(jss) + close;
+        },
+      );
+    },
+  },
+  luma: (() => {
+    type Entry = { api_id?: string; event?: { api_id?: string } };
+    const kept = new Set<string>();
+    const id = (e: Entry) => e.event?.api_id ?? e.api_id ?? "";
+    /** Each entry less what normalizeEvent never reads (hosts, featured guests, calendar). */
+    const slim = (e: Entry & Record<string, unknown>) => ({
+      api_id: e.api_id,
+      start_at: e.start_at,
+      ticket_info: e.ticket_info,
+      event: e.event,
+    });
+    const pick = (entries: Entry[], n: number) => {
+      const fresh = entries.filter((e) => !kept.has(id(e))).slice(0, n);
+      for (const e of fresh) kept.add(id(e));
+      return fresh.map((e) => slim(e as Entry & Record<string, unknown>));
+    };
+    return {
+      hosts: ["luma.com"],
+      note:
+        "luma.com/singapore cut to 4 entries and each of the 12 category pages to its first entry no " +
+        "earlier page kept; each entry keeps only api_id, start_at, ticket_info and event (hosts, " +
+        "featured guests and calendar dropped), and __NEXT_DATA__ only the events path the source " +
+        "reads. Cut that short, no page reaches its SSR page size, so the live run's 'listing " +
+        "truncated' lines do not fire. Detail pages keep only their JSON-LD, less its organizer " +
+        "and performer (people's names).",
+      trim: (req, text) => {
+        const next = /<script id="__NEXT_DATA__" type="application\/json">(.*?)<\/script>/s.exec(
+          text,
+        );
+        const path = new URL(req.url).pathname;
+        if (path === "/singapore" || path.startsWith("/discover/singapore/")) {
+          const data = JSON.parse(next![1]) as {
+            props: {
+              pageProps: { initialEvents?: Entry[]; initialData?: { data: { events: Entry[] } } };
+            };
+          };
+          const pp = data.props.pageProps;
+          const pageProps =
+            path === "/singapore"
+              ? { initialData: { data: { events: pick(pp.initialData!.data.events, 4) } } }
+              : { initialEvents: pick(pp.initialEvents ?? [], 1) };
+          const blob = JSON.stringify({ props: { pageProps } });
+          return `<html><head><script id="__NEXT_DATA__" type="application/json">${blob}</script></head><body></body></html>`;
+        }
+        // The JSON-LD less its organizer and performer, which name people.
+        const scripts = [
+          ...text.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi),
+        ].map((m) => {
+          const data = JSON.parse(m[1]) as unknown;
+          dropKeys(data, ["organizer", "performer"]);
+          return `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+        });
+        return `<html><head>${scripts.join("")}</head><body></body></html>`;
+      },
+    };
+  })(),
+  sistic: (() => {
+    // Page 1 is sorted by start: long runs (SkyPark since 2022, Sampan Rides to
+    // 2030), workshops, two music residencies, a listing with no min_price, and
+    // one that ended in 2025 (the expired filter drops it).
+    const KEEP = [
+      "cskypark2018",
+      "sampanrides",
+      "lite_heritageinacup2025",
+      "lite_travelsketchingworkshop01",
+      "lite_coolcats12",
+      "asmimmnox2026",
+      "lite_make3pastry",
+      "lite_thecapitoljazzclub02",
+    ];
+    return {
+      hosts: ["cms.sistic.com.sg"],
+      note:
+        "The events API's first page cut to 8 of its 30 entries (by alias) and total_records set to 8, " +
+        "so the walk ends after page 1; each kept entry's event-detail response as served.",
+      trim: (req, text) =>
+        new URL(req.url).pathname.endsWith("/api/events")
+          ? json<{ total_records?: number; data?: { alias?: string }[] }>(text, (d) => {
+              d.data = (d.data ?? []).filter((e) => KEEP.includes(e.alias ?? ""));
+              d.total_records = d.data.length;
+            })
+          : text,
+    };
+  })(),
+  eventbrite: (() => {
+    type Result = { id?: string };
+    type Search = {
+      event_search?: { q?: string };
+      events?: { results?: Result[]; pagination?: { continuation?: string } };
+    };
+    // From the place search's first page: a multi-week course (#266's shape),
+    // a date range in the title, a month in the title, two 2-day events, a
+    // party past midnight, a Cyrillic title and a quarter in the title.
+    const PLACE = [
+      "2004884696096", // 8-Week Mindfulness Based Cognitive Therapy
+      "1999067716353", // 25-27 Dec Trauma & Deep Pain Healing
+      "2002984633959", // SOSD Shelter Tour Dec 2026
+      "2003386041580", // FitXpo Bootcamp Registration - Jan'27 (9-10 Jan)
+      "2004018833277", // Art of Awakening Visual Facilitation Lab (8-9 Jan)
+      "2005529420484", // MONTI'S NEW YEARS EVE PARTY! (to 03:00)
+      "2005125752101", // Юрий Стоянов - Творческий вечер в Сингапуре
+      "1999651934766", // LIT Board Games Day! (Q4 2026)
+    ];
+    const kept = new Set<string>();
+    return {
+      hosts: ["www.eventbriteapi.com"],
+      note:
+        "Each search's first page with its continuation dropped (so each search reads one page): the " +
+        "place search cut to 8 chosen results, the keyword search to its first 2 results the place " +
+        "search did not return. Media, event and ticket-class responses as served.",
+      trim: (req, text) => {
+        if (!req.url.includes("/destination/search/")) return text;
+        const keyword = (JSON.parse(req.body ?? "{}") as Search).event_search?.q !== undefined;
+        return json<Search>(text, (d) => {
+          const results = d.events?.results ?? [];
+          let picked: Result[];
+          if (!keyword) {
+            picked = results.filter((r) => PLACE.includes(String(r.id)));
+          } else {
+            picked = results.filter((r) => !kept.has(String(r.id))).slice(0, 2);
+          }
+          for (const r of picked) kept.add(String(r.id));
+          if (d.events) {
+            d.events.results = picked;
+            if (d.events.pagination) delete d.events.pagination.continuation;
+          }
         });
       },
     };

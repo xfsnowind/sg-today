@@ -38,3 +38,17 @@ describe("redact", () => {
     );
   });
 });
+
+describe("redact on an API response", () => {
+  it.each([
+    ['"current_user_id": "1234567890123",', '"current_user_id": "redacted",'],
+    ['{"current_user_id":1234567890123}', '{"current_user_id":"redacted"}'],
+  ])("replaces the account id behind the API key in %j", (text, redacted) => {
+    expect(redact(text)).toBe(redacted);
+  });
+
+  it("keeps an organizer id, which is public", () => {
+    const text = '"primary_organizer_id": "21654318544"';
+    expect(redact(text)).toBe(text);
+  });
+});

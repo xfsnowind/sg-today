@@ -159,6 +159,36 @@ describe("fakeSupabase writes", () => {
 });
 
 describe("fakeSupabase reads", () => {
+  it("answers an or() logic tree with nested and(), comparing timestamps and NULLs as SQL", async () => {
+    const db = fakeSupabase();
+    db.reset({
+      events: [
+        { id: "ended", end_time: "2026-12-01T00:00:00Z", start_time: "2026-11-01T00:00:00Z" },
+        { id: "running", end_time: "2027-01-01T00:00:00Z", start_time: "2026-11-01T00:00:00Z" },
+        { id: "open-past", end_time: null, start_time: "2026-11-01T00:00:00Z" },
+        { id: "open-future", end_time: null, start_time: "2027-02-01T00:00:00Z" },
+      ],
+    });
+    const now = "2026-12-22T14:00:00.000Z";
+    const { data } = await db.client
+      .from("events")
+      .select("id")
+      .or(`end_time.gte.${now},and(end_time.is.null,start_time.gte.${now})`);
+    expect(data).toEqual([{ id: "running" }, { id: "open-future" }]);
+  });
+
+  it("excludes the listed values under not('in'), quoted or not, and never matches NULL", async () => {
+    const db = eventsDb();
+    db.rows("events").push({ id: "d", source: "sistic", source_id: null, status: "active" });
+    const { data } = await db.client
+      .from("events")
+      .select("id")
+      .not("source_id", "in", '("2","x,y")');
+    expect(data).toEqual([{ id: "a" }, { id: "c" }]);
+    const unquoted = await db.client.from("events").select("id").not("source_id", "in", "(1)");
+    expect(unquoted.data).toEqual([{ id: "b" }]);
+  });
+
   it("matches no NULL in a comparison, as SQL does; is() and not('is') test for it", async () => {
     const db = eventsDb();
     const ids = async (q: PromiseLike<{ data: unknown }>) =>
@@ -195,7 +225,8 @@ describe("fakeSupabase reads", () => {
       "never",
       "fresh",
     ]);
-    expect(() => events().or("and(seats.gt.0,sold_out.is.true)")).toThrow(/not implemented/);
+    // Nested and() is answered (the logic-tree case above); in.() still throws.
+    expect(() => events().or("seats.in.(0,5)")).toThrow(/not implemented/);
   });
 
   it("orders NULLs last ascending and first descending", async () => {
