@@ -95,19 +95,20 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
     // "Saturdays, 4:15PM" has no separator and goes to dtP below (#332).
     const colonIdx = line.search(/(?<!\b\d{1,2}):|:(?!\d{2})/);
     if (colonIdx !== -1) {
-      const dayPart = line.slice(0, colonIdx);
+      // The colon's time is only for the days after the last time ahead of
+      // it: in "Mon - Fri 9:30AM - 6PM, Sat: 10AM" it is Saturday's, and dtP
+      // reads the weekdays with their own time (#332).
+      const timesEnd =
+        /^.*\b\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)\b/i.exec(line.slice(0, colonIdx))?.[0].length ?? 0;
+      const dayPart = line.slice(timesEnd, colonIdx);
       const timePart = line.slice(colonIdx + 1).trim();
       const days = extractDaysFromText(dayPart);
       if (days.length > 0) {
         const range = parseTimeRange(timePart);
-        if (range) {
-          entries.push({ days, start: range.start, end: range.end });
-          continue;
-        }
-        const single = parseTimeToHHMM(timePart);
-        if (single) {
-          entries.push({ days, start: single, end: null });
-          continue;
+        const start = range?.start ?? parseTimeToHHMM(timePart);
+        if (start) {
+          entries.push({ days, start, end: range?.end ?? null });
+          if (timesEnd === 0) continue;
         }
       }
     }
