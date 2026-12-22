@@ -68,6 +68,7 @@ const {
         ruleReadFailures?: object[];
         cleanupFailures?: object[];
         skippedCleanupSteps?: string[];
+        zeroStreaksReadError?: string;
         failedSources: string[];
       }) => {
         callOrder.push("trackHealthHistory");
@@ -83,6 +84,10 @@ const {
             ...f,
             history: { days: 6 },
           })),
+          zeroStreaksReadFailure:
+            input.zeroStreaksReadError === undefined
+              ? undefined
+              : { error: input.zeroStreaksReadError, history: { days: 7 } },
           warningHistory: { firstRun: false, cleared: ["x: HTTP 404"] },
         };
       },
@@ -790,5 +795,56 @@ describe("a date_format_rules read that failed reaches the digest", () => {
 
     const [second] = sendDigestMock.mock.calls[1] as [Digest];
     expect(second.health.ruleReadFailures).toEqual([]);
+  });
+});
+
+// #238: a failed scraper_runs read answered `{}`, the same as "no source is
+// dry", so the digest had nothing to say the day counts were missing.
+describe("a scraper_runs read that failed reaches the digest", () => {
+  type Digest = {
+    health: {
+      zeroFoundSources: string[];
+      zeroStreaks?: Record<string, number>;
+      zeroStreaksReadFailure?: { error: string; history?: { days: number } };
+    };
+  };
+
+  let warnSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const chain = {
+      select: () => chain,
+      gte: () => chain,
+      order: () => chain,
+      range: async () => ({
+        data: null,
+        error: { message: "canceling statement due to statement timeout" },
+        count: null,
+      }),
+    };
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  });
+  afterEach(() => {
+    warnSpy.mockRestore();
+    vi.mocked(supabase.from).mockReset();
+  });
+
+  it("carries the read error, and no day counts, to the digest", async () => {
+    runScraperMock.mockImplementation(async (name: string) => ({
+      source: name,
+      status: "success",
+      found: name === "sportshub" ? 0 : 5,
+    }));
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.zeroFoundSources).toEqual(["sportshub"]);
+    expect(digest.health.zeroStreaks).toEqual({});
+    // Through health-history, so the line says how many days the read has failed.
+    expect(digest.health.zeroStreaksReadFailure).toEqual({
+      error: "canceling statement due to statement timeout",
+      history: { days: 7 },
+    });
   });
 });

@@ -150,7 +150,7 @@ async function buildHealth(
     .map((s) => s.source);
   const zeroFoundSources = zeroAll.filter((s) => !KNOWN_EMPTY_SOURCES.has(s));
   const expectedEmptySources = zeroAll.filter((s) => KNOWN_EMPTY_SOURCES.has(s));
-  const allStreaks = await getZeroStreaks();
+  const { streaks: allStreaks, readError: zeroStreaksReadError } = await getZeroStreaks();
   // Only carry streaks for sources actually reported this run, so the section
   // never names a source the operator did not just scrape.
   const zeroStreaks: Record<string, number> = {};
@@ -164,6 +164,7 @@ async function buildHealth(
     ruleFailures,
     ruleReadFailures,
     cleanupFailures,
+    zeroStreaksReadFailure,
     warningHistory,
   } = await trackHealthHistory({
     fetchFailures: drainFetchFailures(),
@@ -174,6 +175,7 @@ async function buildHealth(
     // A sweep that saw no 404 wrote no cancel, so yesterday's cancel failure carries.
     skippedCleanupSteps:
       cleanup.cancelled > 0 || cleanup.failures.some((f) => f.step === "cancel") ? [] : ["cancel"],
+    zeroStreaksReadError,
     failedSources,
   });
   return {
@@ -181,6 +183,7 @@ async function buildHealth(
     zeroFoundSources,
     expectedEmptySources,
     zeroStreaks,
+    zeroStreaksReadFailure,
     fetchFailures,
     structureWarnings,
     warningHistory,
