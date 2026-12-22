@@ -403,7 +403,7 @@ Each step ends with `pnpm --dir apps/web test:e2e` green, with the skip count re
 | 5 | Card Tier 1 before SWC-10/11/12/16: E2E-13, -14, -15, -16, -17 | step 2 | `event-card.tsx` and `report-modal.tsx` are split next |
 | 6 | Search and picker Tier 1 before SWC-06/08/17: E2E-06, -07, -18, -19 | step 1 | independent of the fixture |
 | 7 | Exhibitions, markdown, admin guard, forms: E2E-21, -22, -23, -24, -27 | step 1 | before SWC-14/15/21 and SWL-08/10/11 |
-| 8 | E2E-25 `@prod` project and E2E-26 hydration routes | a CI job or a `deploy.yml` step that runs `build:cf` + `wrangler pages dev` | must exist before SWC-01/SWC-13 change URL writes. It is slow, so run it per PR to `main` or nightly, not on every push |
+| 8 | E2E-25 `@prod` project and E2E-26 hydration routes | a CI job or a `deploy.yml` step that runs `build:cf` + `wrangler pages dev` | must exist before SWC-01/SWC-13 change URL writes. It is slow, so run it per PR into `refactor/integration` or nightly, not on every push |
 | 9 | Class-locator cleanup X-02, X-11, X-12, X-13, X-21 | step 1 | do each in the commit that reshapes the component it locates. The locators use roles and names the components already have, so the reshape keeps them |
 | 10 | Tier 2 cases, then the spec rewrite ([section 3](#3-spec-drift)) | steps 1-2 | every flow then has one test. Update `docs/e2e-test-spec.md`, `e2e/README.md` §7/§10 and the test count in `CLAUDE.md` in the same series |
 | 11 | Tier 3 cases | — | when convenient |
