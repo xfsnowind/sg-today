@@ -28,10 +28,14 @@ interface Recipe {
 
 /** Email addresses and Singapore phone numbers, which a page may carry beside an event. */
 export function redact(text: string): string {
-  return text
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "redacted@example.com")
-    .replace(/\+65[\s-]?\d{4}[\s-]?\d{4}/g, "+65 XXXX XXXX")
-    .replace(/\b([689]\d{3})[ -](\d{4})\b/g, "XXXX XXXX");
+  return (
+    text
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "redacted@example.com")
+      .replace(/\+65[\s-]?\d{4}[\s-]?\d{4}/g, "+65 XXXX XXXX")
+      // A bare local number, "6123 4567"; not a run of digits inside an id or a
+      // UUID ("…-8123-4567-…"), which the replay must keep as served.
+      .replace(/(?<![\w-])[689]\d{3} \d{4}(?![\w-])/g, "XXXX XXXX")
+  );
 }
 
 /**
