@@ -623,8 +623,9 @@ describe("categorizeEvent", () => {
         false,
         "sistic",
       );
-      expect(cats).toContain("arts");
       // Theatre shows should keep arts, not get music added
+      expect(cats).toContain("arts");
+      expect(cats).not.toContain("music");
     });
   });
 
