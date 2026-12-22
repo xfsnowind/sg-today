@@ -1,0 +1,263 @@
+{
+  "Total": 44,
+  "Offset": 21,
+  "hasNextPage": false,
+  "Tags": [
+    {
+      "name": "date",
+      "code": "01 Dec 2026 - 31 Dec 2026",
+      "value": "01 Dec 2026 - 31 Dec 2026"
+    }
+  ],
+  "Results": [
+    {
+      "eventId": "5979733",
+      "link": "https://nlb.libcal.com/event/5979733",
+      "title": "Storytime at Harbourfront Library",
+      "summary": "Storytime at Harbourfront Library",
+      "publishedDate": "2026-12-23T16:00:00",
+      "bannerImageUrl": "https://d329ms1y997xa5.cloudfront.net/customers/10765/images/GWSG_Storytime.jpg",
+      "isFree": true,
+      "isOnline": false,
+      "branchCode": "HBPL",
+      "branchName": "Harbourfront Library",
+      "location": {
+        "venue": "Harbourfront Library - Stories Come Alive Room (Level 3)",
+        "address": "1 Harbourfront Walk VivoCity #03-05 (Lobby F) Singapore 098585"
+      },
+      "nlbEventType": {
+        "code": "T16",
+        "name": "Storytelling"
+      },
+      "nlbEducationLevel": {
+        "code": "GEN",
+        "name": "General"
+      },
+      "nlbSubjects": [
+        {
+          "code": "S03.00.00",
+          "name": "Reading"
+        }
+      ],
+      "nlbTargetAudiences": [
+        {
+          "code": "A03",
+          "name": "Preschoolers (4-6 yo)"
+        },
+        {
+          "code": "A04",
+          "name": "Children (7-12 yo)"
+        }
+      ],
+      "nlbLanguage": null,
+      "eventDate": {
+        "startDateTime": "2026-12-24T16:00:00",
+        "endDateTime": "2026-12-24T16:30:00"
+      },
+      "stringEventStartDate": "Thu, 24 Dec 2026",
+      "stringEventEndDate": "Thu, 24 Dec 2026",
+      "stringEventTimeRange": "16:00 - 16:30",
+      "description": "<p paraeid=\"{dcee809c-35a5-4ab0-b583-2c6efe4bbd9d}{16}\" paraid=\"238140499\"><strong>Programme Schedule Update</strong></p>\n\n<p paraeid=\"{dcee809c-35a5-4ab0-b583-2c6efe4bbd9d}{16}\" paraid=\"238140499\">Starting January 2027, Storytime at Harbourfront Library will take place on the 1st and 3rd Sundays of the month, from 11.30am to 12pm.</p>\n\n<p paraeid=\"{dcee809c-35a5-4ab0-b583-2c6efe4bbd9d}{16}\" paraid=\"238140499\"><strong>About the&nbsp;Event</strong></p>\n\n<p paraeid=\"{dcee809c-35a5-4ab0-b583-2c6efe4bbd9d}{26}\" paraid=\"2121288700\">Join us&nbsp;for a storytelling session where&nbsp;we&#39;ll&nbsp;share engaging and delightful tales with children. This programme is&nbsp;suitable&nbsp;for children aged 4&ndash;6.</p>\n\n<p paraeid=\"{dcee809c-35a5-4ab0-b583-2c6efe4bbd9d}{26}\" paraid=\"2121288700\">This programme is a screen-lite activity in support of Grow Well SG.</p>\n\n<p><strong>Registration and Attendance&nbsp;</strong></p>\n\n<ul>\n\t<li>Registration is not&nbsp;required for this programme. Please walk in.&nbsp;Admission is subject to availability and is on a first-come, first-served basis.</li>\n\t<li>Attendance will be taken using the NLB Mobile app. Please download the app (<a href=\"https://go.gov.sg/nlbmobile-attendance\">https://go.gov.sg/nlbmobile-attendance</a>) or update it to the latest version. Then, scan the QR code at the venue to take your attendance upon entry.&nbsp;</li>\n\t<li>Please arrive 10&nbsp;minutes before the session starts. Seats may be released to walk-in participants if you arrive late.</li>\n</ul>\n\n<p><strong>Photography and Videography Notice</strong><br />\nPlease note that photos and/or videos of this programme and its participants may be taken.<br />\nBy participating in this programme, you agree that NLB may take photographs and/or videos of you (or your child as applicable) and use the images and/or videos including to archive, exhibit and publish them for publicity or any other NLB purposes.</p>\n\n<p><strong>Wheelchair-friendly Routes and Social Stories</strong><br />\nTo access our wheelchair-friendly routes (bus and MRT) and social stories, please visit <a href=\"https://go.gov.sg/wheelchair-friendly-routes-social-stories\">https://go.gov.sg/wheelchair-friendly-routes-social-stories</a> and select the respective library to access the information.</p>\n\n<ul>\n</ul>",
+      "bookmarkID": null
+    },
+    {
+      "eventId": "5978412",
+      "link": "https://nlb.libcal.com/event/5978412",
+      "title": "MOLLY Weekend Outreach @ Teck Ghee View",
+      "summary": "MOLLY Weekend Outreach @ Teck Ghee View",
+      "publishedDate": "2026-12-25T09:00:00",
+      "bannerImageUrl": "https://dtvrvhzaa8b2y.cloudfront.net/data/feat_img/4848/template/1761367678.png",
+      "isFree": true,
+      "isOnline": false,
+      "branchCode": "OTHERS",
+      "branchName": "Others",
+      "location": {
+        "venue": "Others",
+        "address": ""
+      },
+      "nlbEventType": {
+        "code": "T23",
+        "name": "Experiential Event"
+      },
+      "nlbEducationLevel": {
+        "code": "GEN",
+        "name": "General"
+      },
+      "nlbSubjects": [
+        {
+          "code": "S03.00.00",
+          "name": "Reading"
+        },
+        {
+          "code": "S09.00.00",
+          "name": "Accessible"
+        }
+      ],
+      "nlbTargetAudiences": [
+        {
+          "code": "A01",
+          "name": "Babies (<1 yo)"
+        },
+        {
+          "code": "A02",
+          "name": "Toddlers (1-3 yo)"
+        },
+        {
+          "code": "A03",
+          "name": "Preschoolers (4-6 yo)"
+        },
+        {
+          "code": "A04",
+          "name": "Children (7-12 yo)"
+        },
+        {
+          "code": "A05",
+          "name": "Teenagers (13-17 yo)"
+        },
+        {
+          "code": "A09",
+          "name": "Parents"
+        },
+        {
+          "code": "A14",
+          "name": "Caregivers"
+        },
+        {
+          "code": "A20",
+          "name": "Persons with disabilities"
+        }
+      ],
+      "nlbLanguage": null,
+      "eventDate": {
+        "startDateTime": "2026-12-26T09:00:00",
+        "endDateTime": "2026-12-26T12:00:00"
+      },
+      "stringEventStartDate": "Sat, 26 Dec 2026",
+      "stringEventEndDate": "Sat, 26 Dec 2026",
+      "stringEventTimeRange": "09:00 - 12:00",
+      "description": "<p style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\"><b>About the Event</b><br />\nMOLLY the Mobile Library is coming to your neighbourhood! </span></span></span></p>\n\n<p style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\">Come onboard MOLLY and enjoy the library experience closer to home. Browse and borrow books for all ages or conveniently return your library books during your visit.</span></span></span></p>\n\n<p style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\"><b>Location</b></span></span></span></p>\n\n<p style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\">Teck Ghee View<br />\n332 Ang Mo Kio Ave 1 S560332</span></span></span></p>\n\n<p style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\"><b>Schedule</b></span></span></span></p>\n\n<ul style=\"margin-bottom:11px\">\n\t<li style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"tab-stops:list 36.0pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\">26 December 2026: 9am - 12pm</span></span></span></span></li>\n</ul>\n\n<p style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\"><b>About MOLLY the Mobile Library</b><br />\n<br />\nAs part of the National Library Board&rsquo;s commitment to promote reading and making books available to all children, MOLLY the Mobile Library provides access to a large collection of children&rsquo;s books, along with services like book borrowing and returning at selected pre-schools, special education (SPED) schools, and communities with limited access to libraries.</span></span></span></p>\n\n<p style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\"><b>Registration and Attendance&nbsp;</b></span></span></span></p>\n\n<ul style=\"margin-bottom:11px\">\n\t<li style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"tab-stops:list 36.0pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\">Registration is not&nbsp;required for this programme.&nbsp;Please walk in. Admission is subject to availability and is on a first-come, first-served basis.</span></span></span></span></li>\n\t<li style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"tab-stops:list 36.0pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\">Parents are strongly encouraged to accompany their child.</span></span></span></span></li>\n</ul>\n\n<p style=\"margin-bottom:11px\"><span style=\"font-size:12pt\"><span style=\"line-height:115%\"><span style=\"font-family:Aptos,sans-serif\"><b>Photography and Videography Notice</b><br />\nPlease note that photos and/or videos of this programme and its participants may be taken.<br />\nBy participating in this programme, you agree that NLB may take photographs and/or videos of you (or your child as applicable) and use the images and/or videos including to archive, exhibit and publish them for publicity or any other NLB purposes.</span></span></span></p>\n\n<p>&nbsp;</p>",
+      "bookmarkID": null
+    },
+    {
+      "eventId": "5982086",
+      "link": "https://nlb.libcal.com/event/5982086",
+      "title": "Fantastical Tales | Ang Mo Kio Library",
+      "summary": "Fantastical Tales | Ang Mo Kio Library",
+      "publishedDate": "2026-12-25T11:00:00",
+      "bannerImageUrl": "https://dtvrvhzaa8b2y.cloudfront.net/misc/4848/events/template/2026_06_04_14_29_01.jpg",
+      "isFree": true,
+      "isOnline": false,
+      "branchCode": "AMKPL",
+      "branchName": "Ang Mo Kio Library",
+      "location": {
+        "venue": "Ang Mo Kio Library - Immersive Hub (Level 4)",
+        "address": "53 Ang Mo Kio Ave 3, #04-01 Singapore 569933"
+      },
+      "nlbEventType": {
+        "code": "T21",
+        "name": "Others"
+      },
+      "nlbEducationLevel": {
+        "code": "GEN",
+        "name": "General"
+      },
+      "nlbSubjects": [
+        {
+          "code": "S03.00.00",
+          "name": "Reading"
+        },
+        {
+          "code": "S09.00.00",
+          "name": "Accessible"
+        }
+      ],
+      "nlbTargetAudiences": [
+        {
+          "code": "A03",
+          "name": "Preschoolers (4-6 yo)"
+        },
+        {
+          "code": "A04",
+          "name": "Children (7-12 yo)"
+        },
+        {
+          "code": "A09",
+          "name": "Parents"
+        },
+        {
+          "code": "A20",
+          "name": "Persons with disabilities"
+        }
+      ],
+      "nlbLanguage": null,
+      "eventDate": {
+        "startDateTime": "2026-12-26T11:00:00",
+        "endDateTime": "2026-12-26T12:00:00"
+      },
+      "stringEventStartDate": "Sat, 26 Dec 2026",
+      "stringEventEndDate": "Sat, 26 Dec 2026",
+      "stringEventTimeRange": "11:00 - 12:00",
+      "description": "<p><strong>About the Event</strong></p>\n\n<p>From tales about wonderful animals to legends about brave adventurers, learn more about stories from all around the world. The animation is played on loop for the duration of the programme and patrons are welcome to join anytime within the programme timing.</p>\n\n<p>This programme is suitable for those aged 7 to 12.&nbsp;</p>\n\n<p>There will be sound and light effects used for the programme, and it may not be suitable for patrons with photosensitive epilepsy.</p>\n\n<p>All animations come with captions and Singapore Sign Language interpretation. The caption-only and sign language-only videos will play in alternate order for the duration of the programme.</p>\n\n<p><strong>Registration and Attendance&nbsp;</strong></p>\n\n<ul>\n\t<li>Registration is not&nbsp;required for this programme. Please walk in.&nbsp;Admission is subject to availability and is on a first-come, first-served basis.</li>\n\t<li>Attendance will be taken using the NLB Mobile app. Please download the app (<a href=\"https://go.gov.sg/nlbmobile-attendance\">https://go.gov.sg/nlbmobile-attendance</a>) or update it to the latest version. Then, scan the QR code at the venue to take your attendance upon entry.&nbsp;</li>\n\t<li>Parents attending with children: please add your child&rsquo;s profile in the NLB Mobile app before arriving, so you can include their attendance in the submission.</li>\n\t<li>Please arrive 10&nbsp;minutes before the session starts. Seats may be released to walk-in participants if you arrive late.</li>\n</ul>\n\n<p><strong>Photography and Videography Notice</strong><br />\nPlease note that photos and/or videos of this programme and its participants may be taken.<br />\nBy participating in this programme, you agree that NLB may take photographs and/or videos of you (or your child as applicable) and use the images and/or videos including to archive, exhibit and publish them for publicity or any other NLB purposes.</p>\n\n<p><strong>Wheelchair-friendly Routes and Social Stories</strong><br />\nTo access our wheelchair-friendly routes (bus and MRT) and social stories, please visit <a href=\"https://go.gov.sg/wheelchair-friendly-routes-social-stories\">https://go.gov.sg/wheelchair-friendly-routes-social-stories</a> and select the respective library to access the information.</p>\n\n<ul>\n</ul>",
+      "bookmarkID": null
+    },
+    {
+      "eventId": "5980036",
+      "link": "https://nlb.libcal.com/event/5980036",
+      "title": "Sewing Starter Session @ Tampines Library | MakeIT",
+      "summary": "Sewing Starter Session @ Tampines Library | MakeIT",
+      "publishedDate": "2026-12-25T15:00:00",
+      "bannerImageUrl": "https://www.nlb.gov.sg/eva/175885344337.jpg",
+      "isFree": true,
+      "isOnline": false,
+      "branchCode": "TRL",
+      "branchName": "Tampines Library",
+      "location": {
+        "venue": "Tampines Library - MakeIT (Level 4)",
+        "address": "1 Tampines Walk Our Tampines Hub #02-01 Singapore 528523"
+      },
+      "nlbEventType": {
+        "code": "T20",
+        "name": "Workshop"
+      },
+      "nlbEducationLevel": {
+        "code": "GEN",
+        "name": "General"
+      },
+      "nlbSubjects": [
+        {
+          "code": "S05.00.00",
+          "name": "Technology"
+        }
+      ],
+      "nlbTargetAudiences": [
+        {
+          "code": "A05",
+          "name": "Teenagers (13-17 yo)"
+        },
+        {
+          "code": "A06",
+          "name": "Young Adults (18-35 yo)"
+        },
+        {
+          "code": "A07",
+          "name": "Adults (36-49 yo)"
+        },
+        {
+          "code": "A08",
+          "name": "Seniors (50 yo and above)"
+        }
+      ],
+      "nlbLanguage": null,
+      "eventDate": {
+        "startDateTime": "2026-12-26T15:00:00",
+        "endDateTime": "2026-12-26T17:30:00"
+      },
+      "stringEventStartDate": "Sat, 26 Dec 2026",
+      "stringEventEndDate": "Sat, 26 Dec 2026",
+      "stringEventTimeRange": "15:00 - 17:30",
+      "description": "<p><strong>About the Event</strong><br />\n<span style=\"background-color:#ffff00;\"></span></p>\n\n<p>Learn how to use MakeIT&rsquo;s sewing machines by making your own tote bag! In the process of doing so, we will be covering the fundamental practices and operation of sewing machines.</p>\n\n<p>This workshop will teach you how to:</p>\n\n<ul>\n\t<li>Identify the features and functions of the Brother A80 Sewing Machine</li>\n\t<li>Practice basic operations for a sewing machine, such as preparing and loading a bobbin, threading a sewing machine, beginning and ending stitches, and how to guide fabric through a sewing machine</li>\n\t<li>Sew a simple lined tote bag from scratch, following our instructors every step along the way.</li>\n</ul>\n\n<p>This session is suitable for beginners, and certifies you to book and use MakeIT&rsquo;s sewing machines. Completing this workshop is required to access and book MakeIT&#39;s Sewing Machines. The sewing machine&nbsp;available at MakeIT is the Brother A80.</p>\n\n<p><span style=\"background-color:#ffff00;\"></span><strong>This programme is suitable for participants aged 13 and above.</strong></p>\n\n<p>&nbsp;</p>\n\n<p><strong>Registration and Attendance&nbsp;</strong></p>\n\n<ul>\n\t<li>Registration is required for this programme. Please register one&nbsp;ticket per person.</li>\n\t<li>Attendance will be taken using the NLB Mobile app. Please download the app (<a href=\"https://go.gov.sg/nlbmobile-attendance\">https://go.gov.sg/nlbmobile-attendance</a>) or update it to the latest version. Then, scan the QR code at the venue to take your attendance upon entry.&nbsp;</li>\n\t<li>Please arrive 10&nbsp;minutes before the session starts. Seats may be released to walk-in participants if you arrive late.</li>\n\t<li>Please note that you will need to scan a QR code to check yourself in for the programme. To facilitate this process, you are required to update your NLB Mobile app to the latest version and ensure you are logged in with your myLibrary username. For participants attending the session with their child, you are encouraged to log into your child&#39;s profile on the app before attending the programme to expedite the check-in process.</li>\n</ul>\n\n<p>&nbsp;</p>\n\n<p><strong>Photography and Videography Notice</strong><br />\nPlease note that photos and/or videos of this programme and its participants may be taken.<br />\nBy participating in this programme, you agree that NLB may take photographs and/or videos of you (or your child as applicable) and use the images and/or videos including to archive, exhibit and publish them for publicity or any other NLB purposes.</p>\n\n<p>&nbsp;</p>\n\n<p><strong>Wheelchair-friendly Routes and Social Stories</strong><br />\nTo access our wheelchair friendly routes (bus and MRT) and social stories, please visit <a href=\"https://go.gov.sg/wheelchair-friendly-routes-social-stories\">https://go.gov.sg/wheelchair-friendly-routes-social-stories</a> and select the respective library to access the information.</p>\n\n<p>&nbsp;</p>",
+      "bookmarkID": null
+    }
+  ],
+  "Message": "API call success"
+}
