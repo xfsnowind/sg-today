@@ -53,7 +53,7 @@ describe("fakeSupabase writes", () => {
     ]);
   });
 
-  it("refuses an upsert on no unique key (42P10) or naming one key twice (21000)", async () => {
+  it("refuses an upsert on no unique key (42P10) or with a key value twice (21000)", async () => {
     const db = eventsDb();
     const noKey = await db.client
       .from("events")
