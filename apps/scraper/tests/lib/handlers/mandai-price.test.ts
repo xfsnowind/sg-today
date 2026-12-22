@@ -97,16 +97,16 @@ describe("extractMandaiPrice", () => {
     });
   });
 
-  it("extracts multi-park tier block with min and max across both parks (Pango-pup $5-90)", () => {
+  it("extracts a multi-park tier block as the span of every park's tiers, not the members' $5 combo (Pango-pup)", () => {
     const desc =
       "Singapore Zoo: Adult S$48, Child S$33. Bird Paradise: Adult S$45, Child S$32. River Wonders: Adult S$42, Child S$30. Combo from $5 for members.";
-    const result = extractMandaiPrice(desc);
-    expect(result).not.toBeNull();
-    expect(result?.is_free).toBe(false);
-    expect(result?.currency).toBe("SGD");
-    // min/max span all collected tiers
-    expect(result?.price_min).toBeLessThanOrEqual(33);
-    expect(result?.price_max).toBeGreaterThanOrEqual(48);
+    // min/max span all six tiers: River Wonders' child $30 to the Zoo's adult $48.
+    expect(extractMandaiPrice(desc)).toEqual({
+      price_min: 30,
+      price_max: 48,
+      currency: "SGD",
+      is_free: false,
+    });
   });
 
   it("extracts 'From $46' for Minecraft Experience", () => {
