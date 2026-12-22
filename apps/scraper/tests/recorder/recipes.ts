@@ -26,15 +26,25 @@ interface Recipe {
   saveAs?: (req: RecordedRequest, trimmed: string) => string;
 }
 
-/** Email addresses and Singapore phone numbers, which a page may carry beside an event. */
+/**
+ * Email addresses, Singapore phone numbers and Google API keys, which a page
+ * may carry beside an event (Eventbrite serves its Maps browser key).
+ */
 export function redact(text: string): string {
   return (
     text
       .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "redacted@example.com")
+      .replace(/AIza[0-9A-Za-z_-]{35}/g, "redacted-google-api-key")
       .replace(/\+65[\s-]?\d{4}[\s-]?\d{4}/g, "+65 XXXX XXXX")
-      // A bare local number, "6123 4567"; not a run of digits inside an id or a
-      // UUID ("…-8123-4567-…"), which the replay must keep as served.
-      .replace(/(?<![\w-])[689]\d{3} \d{4}(?![\w-])/g, "XXXX XXXX")
+      // A bare local number, "6123 4567" or "6123-4567"; not a run of digits
+      // inside an id or a UUID ("…-8123-4567-…"), which the replay must keep
+      // as served.
+      .replace(/(?<![\w-])[689]\d{3}[ -]\d{4}(?![\w-])/g, "XXXX XXXX")
+      // "61234567" is also the shape of an id, so only after a phone label.
+      .replace(
+        /(\b(?:tel|telephone|phone|call|contact|hotline|whatsapp|mobile)\b[:.]?\s{0,3})[689]\d{7}(?!\w)/gi,
+        "$1XXXXXXXX",
+      )
   );
 }
 
@@ -232,8 +242,8 @@ export const RECIPES: Record<string, Recipe> = {
       note:
         "The all-happenings page's cardmultifield cut to 10 of its 43 cards (kept byte for byte, by title). " +
         "Every page less style/svg/comments/link and code scripts (JSON-LD and JSON islands stay; the " +
-        "SISTIC page keeps its scripts, which the price reader reads); venue pages also less their " +
-        "header, nav and footer elements.",
+        "SISTIC page keeps its scripts, where the price reader finds the RSC references it reads as " +
+        "a price); venue pages also less their header, nav and footer elements.",
       trim: (req, text) =>
         req.url.startsWith("https://www.visitsingapore.com/")
           ? keepJsonArrayItems(
@@ -244,7 +254,9 @@ export const RECIPES: Record<string, Recipe> = {
                   card.includes(`&#34;cardTitle_t&#34;:&#34;${t.replace(/&/g, "\\u0026")}&#34;`),
                 ),
             )
-          : // The SISTIC page's price is read out of its inline scripts: keep them.
+          : // The SISTIC page shows no price, but its inline scripts hold RSC
+            // references ("$1", "$17") that the price reader takes for one: keep
+            // them, so the replay reads what the live scrape reads (a defect).
             req.url.startsWith("https://www.sistic.com.sg/")
             ? dropSiteChrome(shrinkHtml(text))
             : dropSiteChrome(dropCodeScripts(shrinkHtml(text))),
