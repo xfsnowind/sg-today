@@ -31,10 +31,10 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: exact-clone
 - where: apps/web/app/admin/api/ai-fix/route.ts:87-105, apps/web/app/admin/api/session-audit/route.ts:133-152, apps/scraper/src/lib/auto-fix.ts:147-159, apps/web/lib/admin-deepseek.ts:36-86 (`askDateAnswer`, shared by both routes)
 - evidence: both routes call DeepSeek through `askDateAnswer` in `lib/admin-deepseek.ts`, which sets `max_tokens: ADMIN_DATE_MAX_TOKENS` (3600) and documents that thinking stays on by choice (PR #192, #224). What is left of the clone is the answer-to-timestamp builder plus the `events` update: ai-fix 87-105 and session-audit 133-152 match line for line except for names, and the scraper's `auto-fix.ts` 147-159 is a third copy. The `${date}T${time}:00+08:00` builder appears a fourth and fifth time in review/page.tsx:172-183 and review/[id]/page.tsx:74-85 (frozen, not edited). ai-fix is session-audit with one run id, a 20-event cap instead of 120, and a smaller response. Its only caller is `RunCard` (`app/admin/runs/page.tsx:347`).
-- target shape: keep `askDateAnswer` as the one admin DeepSeek client. Both routes and the live review page call `formatSgtIso(dateYmd: string, hhmm: string | null): string`, which DATE-05 moves into `packages/types/src/time.ts`. No `toSgtIso` name: `apps/scraper/src/social/query.ts:604` already has a `toSgtIso(d: Date)` with a different meaning. DATE-05 edits the scraper's `auto-fix.ts` site. PWD-03 is the same work and points here. Then decide whether `RunCard` can post `{ run_ids: [run.id] }` to session-audit and `ai-fix` can be deleted.
-- size: ~25 lines removed by the extraction / 4 files. Deleting ai-fix (`ai-fix/route.ts` is 117 lines) removes ~120 more
+- target shape: keep `askDateAnswer` as the one admin DeepSeek client. Both routes and the live review page call `formatSgtIso(dateYmd: string, hhmm: string | null): string`, which DATE-05 moves into `packages/types/src/time.ts`. No `toSgtIso` name: `apps/scraper/src/social/query.ts:604` already has a `toSgtIso(d: Date)` with a different meaning. DATE-05 edits the scraper's `auto-fix.ts` site. PWD-03 is the same work and points here. `ai-fix` stays, and `RunCard` keeps calling it (D5 in #69).
+- size: ~25 lines removed / 4 files
 - risk: medium. Each admin click is a live DeepSeek call, so it cannot be smoke-tested without asking the owner first. The unit tests mock `fetch`: `tests/admin-ai-fix-unavailable.test.ts`, `admin-session-audit-unavailable.test.ts`, `admin-deepseek-ceiling.test.ts` and `admin-runs-ai-fix.test.tsx`. Two open defects touch this code, both waiting on the owner: the rest of #124 (whether ai-fix, given an answer, overwrites an event the operator already `confirmed`) and #182 (an `end_date`-only answer is stored as the last day at 00:00 SGT; the root cause is in `isEventOver`). `formatSgtIso` and the moved write-back keep both behaviours as they are. This finding does not change them. Until #124 and #182 are closed, the write-back is only moved, not rewritten.
-- verdict: do (extract). maybe (delete ai-fix). Merging the admin path into the scraper's `applyDateAutoFix` is cross-slice. It would also pick up the date cache and the thinking policy.
+- verdict: do. Merging the admin path into the scraper's `applyDateAutoFix` is cross-slice. It would also pick up the date cache and the thinking policy.
 
 ### WEB-05 Concert and exhibition chip filters are one component with two key sets
 - kind: near-clone
@@ -49,10 +49,10 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - kind: parallel-implementation
 - where: apps/web/lib/fetch-all-rows.ts:33-55, packages/supabase-client/src/events.ts:140-158, apps/web/app/admin/review/page.tsx:457-474, apps/web/app/sitemap.ts:95-106
 - evidence: read both helpers. Same loop, same three exit rules, same "advance by rows collected" offset. Only the callback signature differs (`(from, to)` with `count` vs `(offset, pageSize)` with `total`). `fetchAllRows`'s own header cites `fetchAllPages` as "same reasoning". `fetchAllRows` has four callers: the three rule pages and the `sitemap.ts` lastmod read that #105 (PR #203) pages with it. The review page's occurrence loop says "stop on the exact count" in its comment but requests no count, exits on `batch.length < CHUNK`, and strides `offset += CHUNK`. That is the short-page heuristic `docs/web-architecture.md` section 1 calls the clamp bug.
-- target shape: export `fetchAllPages` from `@sg-today/supabase-client`, delete `fetchAllRows` from `lib/fetch-all-rows.ts` (its `ADMIN_PAGE_SIZE` export is frozen under WEB-22 and stays in the file until P8), and route the three rule pages, the sitemap lastmod read and the review occurrence read through it with `count: "exact"`.
-- size: ~55 lines removed / 6 files
-- risk: low. Pinned by `tests/admin-category-keywords-paging.test.tsx`, `tests/sitemap-lastmod-paging.test.ts` and `packages/supabase-client/tests/events.test.ts`. The review occurrence change has no test, so add one that mocks a clamped page. The `sitemap.ts:16-19` comment says it avoids the supabase-client filter graph to keep its edge dependency surface small, so check that exporting `fetchAllPages` adds only that one function to the sitemap.
-- verdict: do. PWD-01 is the reference for this work. This finding adds only a test that mocks a clamped page for the review occurrence read. Making that read stop on `count: "exact"` changes how it exits. It waits for decision D10 in #69 and is not done by default.
+- target shape: export `fetchAllPages` from `@sg-today/supabase-client`, delete `fetchAllRows` from `lib/fetch-all-rows.ts` (its `ADMIN_PAGE_SIZE` export is frozen under WEB-22 and stays in the file until P8), and route the three rule pages and the sitemap lastmod read through it with `count: "exact"`. The review occurrence read stays as it is: making it stop on `count: "exact"` would change how it exits, which would change existing output and is not done (D10 in #69).
+- size: ~50 lines removed / 6 files (`fetch-all-rows.ts`, its four callers and supabase-client's `index.ts`)
+- risk: low. Pinned by `tests/admin-category-keywords-paging.test.tsx`, `tests/sitemap-lastmod-paging.test.ts` and `packages/supabase-client/tests/events.test.ts`. The `sitemap.ts:16-19` comment says it avoids the supabase-client filter graph to keep its edge dependency surface small, so check that exporting `fetchAllPages` adds only that one function to the sitemap.
+- verdict: do. PWD-01 is the reference for this work, and this finding adds no work of its own.
 
 ### WEB-07 The `/exhibitions` type grouping and sparse-type fold are written twice, in the client and the markdown renderer
 - kind: parallel-implementation
@@ -135,7 +135,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: `const { now, live } = useRenderClock()` and use `live ? now : null` where membership must wait for the live clock. Keep `mockNow` on the rail.
 - size: ~20 lines removed / 2 files
 - risk: medium. The render clock starts at build time, not null, so the first client render does change. `e2e/test14-prerender-hydration.spec.ts` hydrates `/concerts` with the clock 53 h ahead and must stay green against the production build.
-- verdict: do, but this step changes existing output. It waits for decision D10 in #69 and is not done by default. SWC-03 depends on it; if D10 leaves it undone, SWC-03 takes the fallback in its depends-on line.
+- verdict: not done. The render clock starts at build time, so moving onto it changes the first client render (D10 in #69). Both clocks stay as they are, and SWC-03 does not depend on this finding.
 
 ### WEB-16 FAQ locale files repeat their types, link components and lookup
 - kind: near-clone
@@ -162,7 +162,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: one `priceInfo(event)` in `lib/events/display.ts` (split out of `lib/event-utils.ts` by step 1 of SWL-13, #145, which lands first) returning `{ kind: "free" | "soldOut" | "range" | "from" | "upTo" | "unknown", lo, hi }`. Each surface keeps its own string format.
 - size: ~20 lines removed / 4 files
 - risk: medium. Unifying the decision changes visible text on some rows. The card format is pinned by event-card tests, JSON-LD by `tests/lib/event-utils.test.ts`.
-- verdict: do, but this step changes existing output. It waits for decision D10 in #69 and is not done by default. SWC-11 depends on it; if D10 leaves it undone, SWC-11 takes the fallback in its depends-on line. The formats are separate contracts. Only the decision tree is shared.
+- verdict: not done. Unifying the decision tree changes visible text on some rows (D10 in #69). The four formatters stay as they are, and SWC-11 does not depend on this finding.
 
 ### WEB-19 Concert and exhibition rails share a shell written twice
 - kind: near-clone
