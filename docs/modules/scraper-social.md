@@ -140,7 +140,7 @@ Lines are `wc -l` at `d5e0f666`.
 | `text.ts` | Claude API caption writer | `generateText`, `buildPrompt` | 223 |
 | `templates/rednote.ts`, `templates/instagram.ts` | Canvas carousel per platform | `generateRednotePost`, `generateInstagramPost` | 132, 115 |
 | `translate.ts`, `translation-loader.ts` | Title localisation and `translations.json` loader | `resolveTitleZh`, `loadTranslationsFromFile` | 78, 40 |
-| `image.ts` | Canvas cover, slide and CTA images. `downloadImage` is live (`social:fb-photos`) and unescapes HTML entities in the URL | `createEventSlide`, `createCoverImage`, `downloadImage` | 631 |
+| `image.ts` | Canvas cover, slide and CTA images. `downloadImage` is live (`social:fb-photos`), unescapes HTML entities in the URL, and returns null for a 200 whose bytes are not a JPEG, PNG, GIF, WebP or AVIF (#347) | `createEventSlide`, `createCoverImage`, `downloadImage` | 631 |
 | `layouts/index.ts`, `cta.ts`, `fit-image.ts`, `text-fit.ts` | `LAYOUTS` registry and chassis helpers | `LAYOUTS`, `drawBrandCta`, `fitImage`, `fitTitle` | 81, 95, 282, 168 |
 | `layouts/{overlay,block,whitespace,collage,card,polaroid,editorial,frame,tape,duotone,quote,magazine,stamp,notebook,ribbon,clipping,bubble}.ts` | 17 deprecated canvas chassis, one `LayoutFn` each. Only `layouts/index.ts` imports them | default `LayoutFn` per file | 3786 total |
 | `reel-render.ts`, `reel-chassis.ts`, `reel-cover.ts` | SVG reel harness, 9:16 chassis and covers | `renderReelPost`, `renderChassis`, `renderCover` | 168, 210, 208 |

@@ -28,6 +28,22 @@ export async function createGradientBuffer(
   return Buffer.from(canvas.toBuffer("image/png"));
 }
 
+/**
+ * Whether the bytes start like a JPEG, PNG, GIF, WebP or AVIF. Decided on the
+ * bytes, not the content-type: sharp sniffs the bytes too, and some CDNs send a
+ * real image as application/octet-stream or with no content-type at all (#347).
+ */
+function looksLikeImage(b: Buffer): boolean {
+  const ascii = (from: number, to: number) => b.toString("latin1", from, to);
+  return (
+    (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) ||
+    ascii(0, 8) === "\x89PNG\r\n\x1a\n" ||
+    ascii(0, 4) === "GIF8" ||
+    (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") ||
+    (ascii(4, 8) === "ftyp" && ["avif", "avis"].includes(ascii(8, 12)))
+  );
+}
+
 export async function downloadImage(url: string): Promise<Buffer | null> {
   if (!url) return null;
   try {
@@ -37,7 +53,14 @@ export async function downloadImage(url: string): Promise<Buffer | null> {
       headers: { "User-Agent": "SGToday/1.0" },
     });
     if (!res.ok) return null;
-    return Buffer.from(await res.arrayBuffer());
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!looksLikeImage(buf)) {
+      // A soft 404, a bot-challenge page, a CMS answering with its home page.
+      const type = res.headers.get("content-type") ?? "no content-type";
+      console.warn(`  ✗ ${url}: ${res.status} ${type} (${buf.length} bytes) is not an image`);
+      return null;
+    }
+    return buf;
   } catch {
     return null;
   }
