@@ -46,6 +46,61 @@ describe("downloadImage", () => {
   });
 });
 
+// #347: a 200 that is not an image (a soft 404, a bot-challenge page, a CMS
+// that answers a moved image with its home page) came back as a Buffer of HTML,
+// and every caller treats non-null as "we have the photo".
+describe("downloadImage: a 200 that is not an image", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const URL = "https://www.example.sg/media/event.jpg";
+  const answer = (body: BodyInit, headers: Record<string, string> = {}) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body, { status: 200, headers })),
+    );
+
+  it("returns null for a 200 text/html page, and says why", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    answer(
+      "<!DOCTYPE html><html><head><title>Just a moment...</title></head><body></body></html>",
+      { "content-type": "text/html; charset=UTF-8" },
+    );
+    expect(await downloadImage(URL)).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(URL));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("text/html"));
+  });
+
+  it("returns null for an empty 200", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    answer(new Uint8Array(), { "content-type": "image/jpeg" });
+    expect(await downloadImage(URL)).toBeNull();
+  });
+
+  // Some CDNs send no content-type, or a generic one, for a real image.
+  it.each([
+    ["application/octet-stream", { "content-type": "application/octet-stream" }],
+    ["no content-type", {}],
+  ])("keeps a real image served with %s", async (_, headers) => {
+    const sharp = (await import("sharp")).default;
+    for (const format of ["jpeg", "png", "webp", "gif", "avif"] as const) {
+      const img = await sharp({
+        create: { width: 8, height: 8, channels: 3, background: "#ff6b35" },
+      })
+        .toFormat(format)
+        .toBuffer();
+      answer(new Uint8Array(img), headers);
+      const buf = await downloadImage(URL);
+      expect(buf, format).not.toBeNull();
+      expect((await sharp(buf!).metadata()).format, format).toBe(
+        format === "avif" ? "heif" : format,
+      );
+    }
+  });
+});
+
 // #131: esplanade stores image URLs HTML-escaped ("…ashx?rev=1&amp;hash=2") and
 // the escaped form 404s. social:prep unescapes before it fetches; social:fb-photos
 // goes through resolveBestImage + downloadImage, so downloadImage must too.
