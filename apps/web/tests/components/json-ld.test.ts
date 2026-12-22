@@ -11,6 +11,7 @@ import {
   PersonJsonLd,
   WebsiteJsonLd,
 } from "@/components/json-ld";
+import { makeEvent as baseEvent } from "../helpers/event";
 
 /**
  * Tests for the JSON-LD schema-building and serialization logic.
@@ -18,58 +19,22 @@ import {
  * and used by components/json-ld.tsx.
  */
 
-// Mirrors the EventListJsonLd component's schema, using the real buildEventSchema
-function buildEventListSchema(events: Event[], pageTitle: string) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: pageTitle,
-    itemListElement: events.slice(0, 10).map((event, i) => ({
-      "@type": "ListItem",
-      position: i + 1,
-      item: buildEventSchema(event),
-    })),
-  };
-}
-
-// --- Test data factory ---
-
+// This file's event: an arts event from a source with no display name, with
+// no end time and no source URL. Each test overrides what it is about.
 function makeEvent(overrides: Partial<Event> = {}): Event {
-  return {
+  return baseEvent({
     id: "test-1",
-    title: "Test Event",
     description: "A test event",
-    language: "en",
     start_time: "2026-04-13T10:00:00Z",
     end_time: null,
-    venue_id: null,
     category: ["arts"],
-    price_min: null,
-    price_max: null,
-    currency: "SGD",
-    is_free: false,
-    is_sold_out: false,
-    on_sale_at: null,
-    is_sold_out_known: false,
-    ticket_url: null,
-    image_url: null,
     source: "test",
     source_id: "test-1",
     source_url: null,
-    status: "active",
     created_at: "2026-04-12T00:00:00Z",
     updated_at: "2026-04-12T00:00:00Z",
-    raw_date_text: null,
-    raw_price_text: null,
-    review_status: null,
-    deepseek_response: null,
-    reviewed_at: null,
-    is_recurring: false,
-    recurrence_pattern: null,
-    schedule_pattern: null,
-    venue: null,
     ...overrides,
-  };
+  });
 }
 
 // --- Tests ---
@@ -170,33 +135,33 @@ describe("EventListJsonLd schema", () => {
 
     it("maps event title to item name", () => {
       const event = makeEvent({ title: "Jazz Night at Clarke Quay" });
-      const schema = buildEventListSchema([event], "Test");
-      expect(schema.itemListElement[0].item.name).toBe("Jazz Night at Clarke Quay");
+      const item = buildEventSchema(event);
+      expect(item.name).toBe("Jazz Night at Clarke Quay");
     });
 
     it("maps start_time to startDate", () => {
       const event = makeEvent({ start_time: "2026-04-15T19:00:00Z" });
-      const schema = buildEventListSchema([event], "Test");
-      expect(schema.itemListElement[0].item.startDate).toBe("2026-04-15T19:00:00Z");
+      const item = buildEventSchema(event);
+      expect(item.startDate).toBe("2026-04-15T19:00:00Z");
     });
 
     it("sets item @type to Event", () => {
-      const schema = buildEventListSchema([makeEvent()], "Test");
-      expect(schema.itemListElement[0].item["@type"]).toBe("Event");
+      const item = buildEventSchema(makeEvent());
+      expect(item["@type"]).toBe("Event");
     });
   });
 
   describe("end_time handling", () => {
     it("includes endDate when end_time is present", () => {
       const event = makeEvent({ end_time: "2026-04-13T18:00:00Z" });
-      const schema = buildEventListSchema([event], "Test");
-      expect(schema.itemListElement[0].item.endDate).toBe("2026-04-13T18:00:00Z");
+      const item = buildEventSchema(event);
+      expect(item.endDate).toBe("2026-04-13T18:00:00Z");
     });
 
     it("omits endDate when end_time is null", () => {
       const event = makeEvent({ end_time: null });
-      const schema = buildEventListSchema([event], "Test");
-      expect(schema.itemListElement[0].item).not.toHaveProperty("endDate");
+      const item = buildEventSchema(event);
+      expect(item).not.toHaveProperty("endDate");
     });
   });
 
@@ -212,30 +177,30 @@ describe("EventListJsonLd schema", () => {
           website: null,
         },
       });
-      const schema = buildEventListSchema([event], "Test");
-      const location = schema.itemListElement[0].item.location;
+      const item = buildEventSchema(event);
+      const location = item.location;
       expect(location.name).toBe("Esplanade");
       expect(location["@type"]).toBe("Place");
     });
 
     it("defaults to 'Singapore' when venue is null", () => {
       const event = makeEvent({ venue: null });
-      const schema = buildEventListSchema([event], "Test");
-      expect(schema.itemListElement[0].item.location.name).toBe("Singapore");
+      const item = buildEventSchema(event);
+      expect(item.location.name).toBe("Singapore");
     });
 
     it("defaults to 'Singapore' when venue is undefined", () => {
       const event = makeEvent();
       // Remove venue property entirely
       delete (event as unknown as Record<string, unknown>).venue;
-      const schema = buildEventListSchema([event], "Test");
-      expect(schema.itemListElement[0].item.location.name).toBe("Singapore");
+      const item = buildEventSchema(event);
+      expect(item.location.name).toBe("Singapore");
     });
 
     it("always includes PostalAddress with addressCountry SG", () => {
       const event = makeEvent();
-      const schema = buildEventListSchema([event], "Test");
-      const address = schema.itemListElement[0].item.location.address;
+      const item = buildEventSchema(event);
+      const address = item.location.address;
       expect(address["@type"]).toBe("PostalAddress");
       expect(address.addressCountry).toBe("SG");
     });
@@ -244,14 +209,14 @@ describe("EventListJsonLd schema", () => {
   describe("source_url handling", () => {
     it("includes url when source_url is present", () => {
       const event = makeEvent({ source_url: "https://example.com/event" });
-      const schema = buildEventListSchema([event], "Test");
-      expect(schema.itemListElement[0].item.url).toBe("https://example.com/event");
+      const item = buildEventSchema(event);
+      expect(item.url).toBe("https://example.com/event");
     });
 
     it("omits url when source_url is null", () => {
       const event = makeEvent({ source_url: null });
-      const schema = buildEventListSchema([event], "Test");
-      expect(schema.itemListElement[0].item).not.toHaveProperty("url");
+      const item = buildEventSchema(event);
+      expect(item).not.toHaveProperty("url");
     });
   });
 
@@ -261,8 +226,7 @@ describe("EventListJsonLd schema", () => {
       // free event whose source reported availability, and the point of the
       // three-state change is that it is not asserted otherwise.
       const event = makeEvent({ is_free: true, is_sold_out_known: true });
-      const schema = buildEventListSchema([event], "Test");
-      const item = schema.itemListElement[0].item;
+      const item = buildEventSchema(event);
       expect(item.isAccessibleForFree).toBe(true);
       expect(item.offers).toEqual({
         "@type": "Offer",
@@ -280,26 +244,25 @@ describe("EventListJsonLd schema", () => {
     // it one layer down — honest on screen, lying in the markup.
     it("omits availability when no source ever checked", () => {
       const event = makeEvent({ is_free: true, is_sold_out_known: false });
-      const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+      const item = buildEventSchema(event);
       expect(item.offers).not.toHaveProperty("availability");
     });
 
     it("claims InStock only when a source actually reported availability", () => {
       const event = makeEvent({ is_free: true, is_sold_out: false, is_sold_out_known: true });
-      const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+      const item = buildEventSchema(event);
       expect(item.offers).toMatchObject({ availability: "https://schema.org/InStock" });
     });
 
     it("reports SoldOut when a source observed it", () => {
       const event = makeEvent({ is_free: true, is_sold_out: true, is_sold_out_known: true });
-      const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+      const item = buildEventSchema(event);
       expect(item.offers).toMatchObject({ availability: "https://schema.org/SoldOut" });
     });
 
     it("omits isAccessibleForFree and offers when event is not free", () => {
       const event = makeEvent({ is_free: false });
-      const schema = buildEventListSchema([event], "Test");
-      const item = schema.itemListElement[0].item;
+      const item = buildEventSchema(event);
       expect(item).not.toHaveProperty("isAccessibleForFree");
       expect(item).not.toHaveProperty("offers");
     });
@@ -307,21 +270,19 @@ describe("EventListJsonLd schema", () => {
 
   describe("static schema fields", () => {
     it("includes eventStatus as EventScheduled", () => {
-      const schema = buildEventListSchema([makeEvent()], "Test");
-      expect(schema.itemListElement[0].item.eventStatus).toBe("https://schema.org/EventScheduled");
+      const item = buildEventSchema(makeEvent());
+      expect(item.eventStatus).toBe("https://schema.org/EventScheduled");
     });
 
     it("includes eventAttendanceMode as OfflineEventAttendanceMode", () => {
-      const schema = buildEventListSchema([makeEvent()], "Test");
-      expect(schema.itemListElement[0].item.eventAttendanceMode).toBe(
-        "https://schema.org/OfflineEventAttendanceMode",
-      );
+      const item = buildEventSchema(makeEvent());
+      expect(item.eventAttendanceMode).toBe("https://schema.org/OfflineEventAttendanceMode");
     });
 
     it("includes organizer with pretty source name and url", () => {
       const event = makeEvent({ source: "eventbrite" });
-      const schema = buildEventListSchema([event], "Test");
-      const organizer = schema.itemListElement[0].item.organizer;
+      const item = buildEventSchema(event);
+      const organizer = item.organizer;
       expect(organizer["@type"]).toBe("Organization");
       expect(organizer.name).toBe("Eventbrite");
       expect(organizer.url).toBe("https://www.eventbrite.sg");
@@ -329,8 +290,8 @@ describe("EventListJsonLd schema", () => {
 
     it("falls back to raw slug when source is unknown", () => {
       const event = makeEvent({ source: "test" });
-      const schema = buildEventListSchema([event], "Test");
-      const organizer = schema.itemListElement[0].item.organizer;
+      const item = buildEventSchema(event);
+      const organizer = item.organizer;
       expect(organizer.name).toBe("test");
       expect(organizer).not.toHaveProperty("url");
     });
@@ -351,8 +312,7 @@ describe("EventListJsonLd schema", () => {
           website: null,
         },
       });
-      const schema = buildEventListSchema([event], "Test");
-      const item = schema.itemListElement[0].item;
+      const item = buildEventSchema(event);
       expect(item.endDate).toBe("2026-04-13T22:00:00Z");
       expect(item.url).toBe("https://sistic.com.sg/event/123");
       expect(item.isAccessibleForFree).toBe(true);
@@ -366,8 +326,7 @@ describe("EventListJsonLd schema", () => {
         is_free: false,
         venue: null,
       });
-      const schema = buildEventListSchema([event], "Test");
-      const item = schema.itemListElement[0].item;
+      const item = buildEventSchema(event);
       expect(item).not.toHaveProperty("endDate");
       expect(item).not.toHaveProperty("url");
       expect(item).not.toHaveProperty("isAccessibleForFree");
@@ -378,33 +337,35 @@ describe("EventListJsonLd schema", () => {
 
   describe("full serialization round-trip", () => {
     it("produces valid JSON from a realistic event list", () => {
-      const events = [
-        makeEvent({
-          title: "Live Music <Unplugged>",
-          is_free: true,
-          source_url: "https://example.com",
-          end_time: "2026-04-13T23:00:00Z",
-          venue: {
-            id: "v1",
-            name: "Clarke Quay",
-            address: null,
-            area: null,
-            location: null,
-            website: null,
-          },
-        }),
-      ];
-      const schema = buildEventListSchema(events, "Tonight's Events");
-      const serialized = escapeJsonLd(JSON.stringify(schema));
+      const event = makeEvent({
+        title: "Live Music <Unplugged>",
+        is_free: true,
+        source_url: "https://example.com",
+        end_time: "2026-04-13T23:00:00Z",
+        venue: {
+          id: "v1",
+          name: "Clarke Quay",
+          address: null,
+          area: null,
+          location: null,
+          website: null,
+        },
+      });
+      const html = renderToStaticMarkup(
+        EventListJsonLd({ events: [event], pageTitle: "Tonight's Events" }),
+      );
+      const body = html.match(/<script[^>]*>([\s\S]*?)<\/script>/)![1];
 
       // Should not contain raw < or >
-      expect(serialized).not.toContain("<");
-      expect(serialized).not.toContain(">");
+      expect(body).not.toContain("<");
+      expect(body).not.toContain(">");
 
-      // Should be valid JSON that parses correctly
-      const parsed = JSON.parse(serialized);
-      expect(parsed["@type"]).toBe("ItemList");
-      expect(parsed.itemListElement[0].item.name).toBe("Live Music <Unplugged>");
+      // Should be valid JSON as the browser reads it: the script body, as is
+      const parsed = JSON.parse(body);
+      expect(parsed["@type"]).toBe("CollectionPage");
+      expect(parsed.mainEntity.itemListElement[0].item.name).toBe("Live Music <Unplugged>");
+      // Each list item is the event's own schema, which the tests above pin.
+      expect(parsed.mainEntity.itemListElement[0].item).toEqual(buildEventSchema(event));
     });
   });
 });
@@ -698,13 +659,13 @@ describe("buildEventSchema — MusicEvent for concerts", () => {
   // emit a PerformingGroup performer on a plain Event.
   it("emits MusicEvent when the event is categorised as music", () => {
     const event = makeEvent({ category: ["music"] });
-    const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+    const item = buildEventSchema(event);
     expect(item["@type"]).toBe("MusicEvent");
   });
 
   it("keeps plain Event for everything else", () => {
     const event = makeEvent({ category: ["arts"] });
-    const item = buildEventListSchema([event], "Test").itemListElement[0].item;
+    const item = buildEventSchema(event);
     expect(item["@type"]).toBe("Event");
   });
 
@@ -712,7 +673,7 @@ describe("buildEventSchema — MusicEvent for concerts", () => {
   // Event is the inconsistency a separate switch would eventually produce.
   it("emits MusicEvent exactly when it emits a performer", () => {
     for (const category of [["music"], ["arts"], ["music", "family"], []]) {
-      const item = buildEventListSchema([makeEvent({ category })], "T").itemListElement[0].item;
+      const item = buildEventSchema(makeEvent({ category }));
       expect(item["@type"] === "MusicEvent").toBe(Object.hasOwn(item, "performer"));
     }
   });
@@ -741,7 +702,7 @@ describe("buildEventSchema — structural guard", () => {
       image_url: "https://example.com/i.jpg",
     });
 
-    expect(buildEventListSchema([event], "Test").itemListElement[0].item).toMatchSnapshot();
+    expect(buildEventSchema(event)).toMatchSnapshot();
   });
 
   it("emits a stable shape for an unchecked, price-less event", () => {
@@ -757,7 +718,7 @@ describe("buildEventSchema — structural guard", () => {
       image_url: null,
     });
 
-    expect(buildEventListSchema([event], "Test").itemListElement[0].item).toMatchSnapshot();
+    expect(buildEventSchema(event)).toMatchSnapshot();
   });
 });
 

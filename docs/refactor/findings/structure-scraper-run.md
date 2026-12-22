@@ -197,7 +197,7 @@ export async function endRun(run: RunContext): Promise<RunSignals>   // flushAll
   2. Add direct unit tests for `planUpsert` (no-clobber matrix, a free row clearing prices, the category hint, grouping by key set, the ended skip) and drop the equivalent mocked-Supabase cases only where they duplicate.
   3. Move step 11 into `routeSuspiciousCategories`.
   4. Add `singleSource` with a test for a mixed batch.
-- pinned by: `tests/lib/upsert.test.ts` (1,717 lines), `tests/lib/upsert-keyword-usage.test.ts`, `tests/sources/sports-hub-category-upsert.test.ts`, and every source test that mocks `upsertEvents`
+- pinned by: `tests/lib/upsert.test.ts`, `tests/sources/sports-hub-category-upsert.test.ts`, and every source test that mocks `upsertEvents`
 - depends on: #272, fixed first. It either drops the explicit `review_status: null` that sistic and onepa put on every row, or adds a no-clobber rule to `upsertEvents` (no null written over a stored `confirmed`). The second way changes exactly the stored columns step 4 reads and the no-clobber patch of step 6, and the owner picks one of the two. It lands first on its own `fix/272` branch. This finding does not change behavior. After SSRC-01, `defineSource` in `lib/run/source-run.ts` calls `upsertEvents`.
 - size: about 20 lines removed, about 280 moved / 3 files
 - risk: medium. All pure moves, not MODIFY. Two invariants must hold: one request per key set (a merged request writes a row's missing column as NULL, #186), and a failed stored-row read throws for the whole batch and writes nothing. `tests/lib/upsert.test.ts` pins both.

@@ -23,6 +23,34 @@ export function isValidIsoDay(s: string | null | undefined): s is string {
 }
 
 /**
+ * Whether the four fields of a DeepSeek date answer are in the format its
+ * prompt asks for: `start_date` / `end_date` a real "YYYY-MM-DD" day and
+ * `start_time` / `end_time` "HH:MM", each null, absent or "" otherwise. Every
+ * reader joins them into `${date}T${time}:00+08:00` unchecked, so "7pm" became
+ * "2026-12-20T7pm:00+08:00" and was written to the event (#285). The scraper
+ * (`callDeepSeekWithFailure`) and the admin routes (`askDateAnswer`) treat an
+ * answer that fails as no answer.
+ *
+ * "" counts as absent, so such an answer reads as it did before #285: the
+ * readers that test a field for truthiness drop `start_time: ""` to 00:00 of
+ * that day and `end_date: ""` to no end.
+ *
+ * Minutes must be 00-59. Hours are not capped: an hour past 23 passes, because
+ * sistic reads "27:00" as 03:00 the next day on purpose (`normalizeOverflowTime`).
+ */
+export function isWellFormedDateAnswer(extracted: Record<string, unknown>): boolean {
+  const absent = (v: unknown) => v == null || v === "";
+  const day = (v: unknown) => absent(v) || (typeof v === "string" && isValidIsoDay(v));
+  const clock = (v: unknown) => absent(v) || (typeof v === "string" && /^\d{2}:[0-5]\d$/.test(v));
+  return (
+    day(extracted.start_date) &&
+    day(extracted.end_date) &&
+    clock(extracted.start_time) &&
+    clock(extracted.end_time)
+  );
+}
+
+/**
  * YYYY-MM-DD of an instant in Asia/Singapore. SGT is UTC+8 with no DST, so
  * plain arithmetic is exact. The one canonical derivation — PR #46 review
  * F15 found three copies (the range picker's manual +8h math, getCustomRange

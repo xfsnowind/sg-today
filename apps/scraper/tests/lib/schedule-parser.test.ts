@@ -27,40 +27,31 @@ describe("DAY_MAP", () => {
 
 describe("extractDaysFromText", () => {
   it("extracts single day", () => {
-    expect(extractDaysFromText("Every Saturday")).toContain(6);
+    expect(extractDaysFromText("Every Saturday")).toEqual([6]);
   });
 
   it("extracts multiple days with &", () => {
-    const days = extractDaysFromText("Fridays & Saturdays");
-    expect(days).toContain(5);
-    expect(days).toContain(6);
+    expect(extractDaysFromText("Fridays & Saturdays")).toEqual([5, 6]);
   });
 
   it("extracts day range with 'to'", () => {
-    const days = extractDaysFromText("Tuesday to Sunday");
-    expect(days).toEqual(expect.arrayContaining([2, 3, 4, 5, 6, 0]));
-    expect(days).not.toContain(1);
+    expect(extractDaysFromText("Tuesday to Sunday")).toEqual([2, 3, 4, 5, 6, 0]);
   });
 
   it("extracts day range with dash", () => {
-    const days = extractDaysFromText("Thursday - Saturday");
-    expect(days).toEqual(expect.arrayContaining([4, 5, 6]));
+    expect(extractDaysFromText("Thursday - Saturday")).toEqual([4, 5, 6]);
   });
 
   it("extracts day range with em-dash '–'", () => {
-    const days = extractDaysFromText("Tuesday – Friday");
-    expect(days).toEqual(expect.arrayContaining([2, 3, 4, 5]));
+    expect(extractDaysFromText("Tuesday – Friday")).toEqual([2, 3, 4, 5]);
   });
 
   it("extracts days with 'and'", () => {
-    const days = extractDaysFromText("Friday and Saturday");
-    expect(days).toContain(5);
-    expect(days).toContain(6);
+    expect(extractDaysFromText("Friday and Saturday")).toEqual([5, 6]);
   });
 
   it("extracts days Mon-Thu, Fri-Sun ranges", () => {
-    const days = extractDaysFromText("Monday - Thursday");
-    expect(days).toEqual(expect.arrayContaining([1, 2, 3, 4]));
+    expect(extractDaysFromText("Monday - Thursday")).toEqual([1, 2, 3, 4]);
   });
 
   it("returns empty for no day names", () => {
@@ -86,18 +77,15 @@ describe("parseRecurringSchedule", () => {
 
   it("'Every Wednesdays: 8PM to 10.30PM'", () => {
     const r = parseRecurringSchedule("<p>Every Wednesdays: 8PM to 10.30PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("20:00");
-    expect(r!.end).toBe("22:30");
-    expect(r!.date).not.toBeNull();
+    expect(r).toEqual({ start: "20:00", end: "22:30", date: "2026-04-15", endDate: null });
   });
 
   it("'Every Thursdays : 8PM to 10.30PM' + 'Every Fridays & Saturdays'", () => {
     const html =
       "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
     const r = parseRecurringSchedule(html);
-    expect(r).not.toBeNull();
-    expect(["20:00", "21:00"]).toContain(r!.start);
+    // The Thursday line, the next session on Sun 12 Apr.
+    expect(r).toEqual({ start: "20:00", end: "22:30", date: "2026-04-16", endDate: null });
   });
 
   it("'Thursdays to Saturdays : 9PM to 11.30PM'", () => {
@@ -220,12 +208,8 @@ describe("parseRecurringSchedule", () => {
 
   it("'Every Wed to Sun, 2PM' — day range comma time (was returning null)", () => {
     const r = parseRecurringSchedule("<p>Every Wed to Sun, 2PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("14:00");
-    // Computed date should be Wed-Sun (day 3-6 or 0)
-    expect(r!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    const dow = new Date(r!.date!).getUTCDay();
-    expect([3, 4, 5, 6, 0]).toContain(dow);
+    // Sun 12 Apr, a day of the Wed-Sun range, with 2PM still ahead at noon.
+    expect(r).toEqual({ start: "14:00", end: null, date: "2026-04-12", endDate: null });
   });
 
   it("'Wed to Sun, 2PM - 5PM' — day range comma time range", () => {
@@ -239,11 +223,8 @@ describe("parseRecurringSchedule", () => {
 
   it("'Tue – Thu: 8pm' — em dash separator detected by hasDayNames", () => {
     const r = parseRecurringSchedule("<p>Tue – Thu: 8pm</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("20:00");
-    // Result should be a Tue/Wed/Thu
-    const dow = new Date(r!.date!).getUTCDay();
-    expect([2, 3, 4]).toContain(dow);
+    // Tue 14 Apr, the first day of the range after Sun 12 Apr.
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-04-14", endDate: null });
   });
 
   it("'Tue – Fri: 7.30pm / Sat : 2.30pm / Sun : 1.30pm' (Les Misérables-style)", () => {
@@ -256,40 +237,27 @@ describe("parseRecurringSchedule", () => {
 
   it("'Closed on Mondays 10.00am - 6.00pm'", () => {
     const r = parseRecurringSchedule("<p>Closed on Mondays 10.00am - 6.00pm</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
-    expect(r!.end).toBe("18:00");
-    expect(r!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // Today's output, and wrong: 13 Apr is a Monday, the day the text says it
+    // is closed. Pinned so a change shows up.
+    expect(r).toEqual({ start: "10:00", end: "18:00", date: "2026-04-13", endDate: null });
   });
 
   it("'10am - 6pm' + 'Closed on Monday' (separate lines) — closed on with time range (Tue-Sun)", () => {
     const r = parseRecurringSchedule("<p>10am - 6pm</p><p>Closed on Monday</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
-    expect(r!.end).toBe("18:00");
-    // The result date should NOT be a Monday (day 1)
-    const dow = new Date(r!.date!).getUTCDay();
-    expect(dow).not.toBe(1);
+    // Sun 12 Apr, not a Monday.
+    expect(r).toEqual({ start: "10:00", end: "18:00", date: "2026-04-12", endDate: null });
   });
 
   it("'9am - 5pm' + 'Closed on Saturday and Sunday' (separate lines) — weekday schedule only", () => {
     const r = parseRecurringSchedule("<p>9am - 5pm</p><p>Closed on Saturday and Sunday</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("09:00");
-    expect(r!.end).toBe("17:00");
-    // The result date should NOT be Saturday (6) or Sunday (0)
-    const dow = new Date(r!.date!).getUTCDay();
-    expect([1, 2, 3, 4, 5]).toContain(dow);
+    // Mon 13 Apr: Sun 12 Apr is closed.
+    expect(r).toEqual({ start: "09:00", end: "17:00", date: "2026-04-13", endDate: null });
   });
 
   it("'10am' + 'Closed on Tuesday' (separate lines) — single time only", () => {
     const r = parseRecurringSchedule("<p>10am</p><p>Closed on Tuesday</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
-    expect(r!.end).toBeNull();
-    // The result date should NOT be a Tuesday (day 2)
-    const dow = new Date(r!.date!).getUTCDay();
-    expect(dow).not.toBe(2);
+    // Sun 12 Apr, not a Tuesday.
+    expect(r).toEqual({ start: "10:00", end: null, date: "2026-04-12", endDate: null });
   });
 
   // ── Negative cases ──────────────────────────────────────────────────
@@ -306,8 +274,7 @@ describe("parseRecurringSchedule", () => {
 
   it("computes a real YYYY-MM-DD date string", () => {
     const r = parseRecurringSchedule("<p>Every Saturday : 2PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(r).toEqual({ start: "14:00", end: null, date: "2026-04-18", endDate: null });
   });
 });
 
