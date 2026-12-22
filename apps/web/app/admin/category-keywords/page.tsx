@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
 import { fetchAllRows } from "@/lib/fetch-all-rows";
+import { readErrorMessage } from "@/lib/read-error";
 import { ConfirmDialog } from "../confirm-dialog";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
 
@@ -57,7 +58,7 @@ export default function AdminCategoryKeywordsPage() {
       // hid 491 — including from the "N total" counter, which read like a complete
       // number. Admins can't review or delete a rule that never renders.
       const { rows, truncated } = await fetchAllRows<CategoryKeyword>(async (from, to) => {
-        const { data, count, error } = await getSupabase()
+        const { data, count, error, status } = await getSupabase()
           .from("category_keywords")
           .select("*", { count: "exact" })
           .order("source")
@@ -65,7 +66,7 @@ export default function AdminCategoryKeywordsPage() {
           .range(from, to);
         // A failed page resolves with data null, which would end the walk as an
         // empty last page.
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(readErrorMessage(error, status));
         return { rows: (data ?? []) as CategoryKeyword[], count: count ?? null };
       });
       if (truncated) {
@@ -74,7 +75,6 @@ export default function AdminCategoryKeywordsPage() {
       setRules(rows);
       setLoadError(null);
     } catch (e) {
-      // The rows on screen are kept: they are the last complete read.
       setLoadError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
@@ -179,7 +179,7 @@ export default function AdminCategoryKeywordsPage() {
           Category Keywords
         </h1>
         <div className="flex items-center gap-2 flex-wrap">
-          {!loadError && (
+          {loadError === null && (
             <span className="text-xs text-[var(--color-text-muted)]">
               {rules.length} total · {activeCount} active · {inactiveCount} inactive
             </span>
@@ -226,7 +226,7 @@ export default function AdminCategoryKeywordsPage() {
         </div>
       </div>
 
-      {loadError && (
+      {loadError !== null && (
         <p
           role="alert"
           className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
@@ -237,7 +237,7 @@ export default function AdminCategoryKeywordsPage() {
       {loading ? (
         <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>
       ) : Object.keys(grouped).length === 0 ? (
-        !loadError && (
+        loadError === null && (
           <p className="text-[var(--color-text-muted)] py-12 text-center">
             No category keywords yet
           </p>

@@ -12,6 +12,7 @@ export const runtime = "edge";
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { requireAdmin } from "@/lib/require-admin";
+import { readErrorMessage } from "@/lib/read-error";
 import { askDateAnswer, type UnavailableReason } from "@/lib/admin-deepseek";
 
 const CONFIDENCE_THRESHOLD = 80;
@@ -57,12 +58,20 @@ export async function POST(request: Request) {
 
   const supabase = getAdminSupabase();
 
-  const { data: runs, error } = await supabase
-    .from("scraper_runs")
-    .select("id, source, extraction_report")
-    .in("id", run_ids);
+  const {
+    data: runs,
+    error,
+    status,
+  } = await supabase.from("scraper_runs").select("id, source, extraction_report").in("id", run_ids);
 
-  if (error || !runs?.length) {
+  // A failed read is not a missing run (#256).
+  if (error) {
+    return NextResponse.json(
+      { error: `Couldn't read the runs: ${readErrorMessage(error, status)}` },
+      { status: 500 },
+    );
+  }
+  if (!runs?.length) {
     return NextResponse.json({ error: "Runs not found" }, { status: 404 });
   }
 

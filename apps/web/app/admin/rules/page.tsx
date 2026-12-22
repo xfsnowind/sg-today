@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
 import { fetchAllRows } from "@/lib/fetch-all-rows";
+import { readErrorMessage } from "@/lib/read-error";
 import { ConfirmDialog } from "../confirm-dialog";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
 import { RuleResultPreview } from "../rule-result-preview";
@@ -58,7 +59,7 @@ export default function AdminRulesPage() {
       // walk exits in one round-trip — it's here so growth past the cap can't
       // silently hide rules.
       const { rows, truncated } = await fetchAllRows<Rule>(async (from, to) => {
-        const { data, count, error } = await getSupabase()
+        const { data, count, error, status } = await getSupabase()
           .from("date_format_rules")
           .select("*", { count: "exact" })
           .order("source")
@@ -66,7 +67,7 @@ export default function AdminRulesPage() {
           .range(from, to);
         // A failed page resolves with data null, which would end the walk as an
         // empty last page.
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(readErrorMessage(error, status));
         return { rows: (data ?? []) as Rule[], count: count ?? null };
       });
       if (truncated) {
@@ -75,7 +76,6 @@ export default function AdminRulesPage() {
       setRules(rows);
       setLoadError(null);
     } catch (e) {
-      // The rows on screen are kept: they are the last complete read.
       setLoadError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
@@ -165,7 +165,7 @@ export default function AdminRulesPage() {
           Extraction Rules
         </h1>
         <div className="flex items-center gap-2 flex-wrap">
-          {!loadError && (
+          {loadError === null && (
             <span className="text-xs text-[var(--color-text-muted)]">
               {rules.length} total · {activeCount} active · {inactiveCount} inactive
             </span>
@@ -217,7 +217,7 @@ export default function AdminRulesPage() {
         </div>
       </div>
 
-      {loadError && (
+      {loadError !== null && (
         <p
           role="alert"
           className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
@@ -228,7 +228,7 @@ export default function AdminRulesPage() {
       {loading ? (
         <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>
       ) : Object.keys(grouped).length === 0 ? (
-        !loadError && (
+        loadError === null && (
           <p className="text-[var(--color-text-muted)] py-12 text-center">No rules yet</p>
         )
       ) : (
