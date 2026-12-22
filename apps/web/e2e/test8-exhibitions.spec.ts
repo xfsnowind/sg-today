@@ -368,18 +368,11 @@ test.describe("/exhibitions page — Last chance & Recently ended visibility", (
     expect(await recentlyEndedSummary.count()).toBe(0);
   });
 
-  // ?to=2026-05-29 (open-ended "any time up to 5/29") overlaps with today's
-  // 7-day urgency window, so the *visibility predicate* must still pass: if
-  // any urgent exhibitions exist within the filtered set, Last chance shows.
-  //
-  // Fixture-resilience: a baseline LC of N doesn't guarantee the filtered LC
-  // is ≥ 1 — the filter can exclude all urgent rows (e.g. urgent ones are
-  // outside the visit window, or the urgent rows are non-exhibitions like
-  // OnePA training-academy courses which we explicitly exclude from
-  // /exhibitions). So both baseline AND filtered fetches need skip-on-empty,
-  // otherwise this test is a fixture trap. The real invariant is "Last
-  // chance is opt-in by content", not "Last chance always renders when a
-  // window overlaps urgency".
+  // ?to=<today + 7 SGT> ("any time up to a week from now") overlaps today's
+  // 7-day urgency window, so Last chance must still show.
+  // An urgent exhibition has started and ends by today + 7, so every one on
+  // the unfiltered page also passes this visit filter. Only the baseline
+  // can lack the data shape.
   test("close-by future visit keeps Last chance visible when fixture has urgent events", async ({
     page,
   }) => {
@@ -390,16 +383,13 @@ test.describe("/exhibitions page — Last chance & Recently ended visibility", (
       return;
     }
 
-    await openPage(page, "/exhibitions?to=2026-05-29");
-    const lc = page.locator("section[aria-label*='Last chance']");
-    if ((await lc.count()) === 0) {
-      test.skip(
-        true,
-        "Fixture has urgent events but none fall inside the visit window; nothing to verify.",
-      );
-      return;
-    }
-    await expect(lc.first()).toBeVisible();
+    const [y, m, d] = new Date()
+      .toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })
+      .split("-")
+      .map(Number);
+    const weekAhead = new Date(Date.UTC(y, m - 1, d + 7)).toISOString().slice(0, 10);
+    await openPage(page, `/exhibitions?to=${weekAhead}`);
+    await expect(page.locator("section[aria-label*='Last chance']").first()).toBeVisible();
   });
 
   // Nav search on /exhibitions filters IN PLACE — no bounce to the home
