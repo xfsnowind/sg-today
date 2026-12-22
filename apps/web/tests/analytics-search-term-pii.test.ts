@@ -92,12 +92,16 @@ describe("search terms sent to GA4", () => {
     expect(sentTerm(`yoga ${phone}`)).toBe(expected);
   });
 
-  it.each(["S 1234567 D", "S-1234567-D", "s 1234567 d", "S 1234567"])(
-    "redacts the NRIC written with separators %s",
-    (id) => {
-      expect(sentTerm(`yoga ${id}`)).toBe("yoga [redacted]");
-    },
-  );
+  it.each([
+    "S 1234567 D",
+    "S-1234567-D",
+    "s 1234567 d",
+    "S 1234567",
+    "S\u20101234567",
+    "S\u20131234567\u2013D",
+  ])("redacts the NRIC written with separators %s", (id) => {
+    expect(sentTerm(`yoga ${id}`)).toBe("yoga [redacted]");
+  });
 
   // A Chinese IME in full-width mode types these; the site has a /zh locale.
   it.each(["Ｓ１２３４５６７Ｄ", "９１２３ ４５６７", "９１２３　４５６７", "９１２３４５６７"])(
@@ -142,6 +146,10 @@ describe("search terms sent to GA4", () => {
     ["yoga S 123456", "yoga [redacted]"],
     ["yoga S-12345", "yoga [redacted]"],
     ["yoga Ｓ１２３４５６", "yoga [redacted]"],
+    ["yoga S\u2010123456", "yoga [redacted]"],
+    ["yoga S\u201312345", "yoga [redacted]"],
+    ["yogaS123456", "yoga[redacted]"],
+    ["myicS12345", "myic[redacted]"],
     ["9123456", "[redacted]"],
     ["yoga 91234", "yoga [redacted]"],
     ["yoga 612345", "yoga [redacted]"],
@@ -158,6 +166,27 @@ describe("search terms sent to GA4", () => {
   ])("redacts the number cut short at the end of %s", (term, expected) => {
     expect(sentTerm(term)).toBe(expected);
   });
+
+  // The same pause cuts an email before its domain has a dot, which the full
+  // email pattern needs (#366 review).
+  it.each([
+    ["yoga john.tan@gmail", "yoga [redacted]"],
+    ["john.tan@", "[redacted]"],
+    ["yoga john.tan@gmail.", "yoga [redacted]"],
+    ["yoga john.tan@gmail.c", "yoga [redacted]"],
+    ["yoga Ｊｏｈｎ＠ｇｍａｉｌ", "yoga [redacted]"],
+  ])("redacts the email cut short at the end of %s", (term, expected) => {
+    expect(sentTerm(term)).toBe(expected);
+  });
+
+  // An @ with nothing glued before it is not an email, nor is one with more
+  // text after it, since the pause cuts only at the end.
+  it.each(["@home", "yoga @home", "meet @ 7pm", "jazz @esplanade", "music@esplanade tonight"])(
+    "keeps %s, which is not an email cut short",
+    (term) => {
+      expect(sentTerm(term)).toBe(term);
+    },
+  );
 
   // The pause cuts a term at its end, so a short number with more text after
   // it was typed whole; four digits or fewer is too little of either number.
@@ -183,7 +212,9 @@ describe("search terms sent to GA4", () => {
     ["Star Vista S138617", "Star Vista [redacted]"],
     ["Singapore 618956", "Singapore [redacted]"],
     ["prize $30000", "prize $[redacted]"],
-  ])("redacts %s, written like a number cut short", (term, expected) => {
+    ["posts123456", "post[redacted]"],
+    ["music@esplanade", "[redacted]"],
+  ])("redacts %s, written like a number or an email cut short", (term, expected) => {
     expect(sentTerm(term)).toBe(expected);
   });
 
