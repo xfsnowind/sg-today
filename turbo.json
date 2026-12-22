@@ -5,6 +5,6 @@
     "dev": { "cache": false, "persistent": true },
     "lint": {},
     "typecheck": { "dependsOn": ["^typecheck"] },
-    "test": {}
+    "test": { "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"] }
   }
 }
