@@ -4,8 +4,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // scraper calls `supabase.from("events").update(...).eq(...).eq(...).not(...).lt(...)`;
 // each method records its arguments and returns the chain (lt resolves the
 // promise). Tests inspect `supabaseChainCalls` to assert sweep behaviour.
-const { supabaseChainCalls, mockSupabase } = vi.hoisted(() => {
+// `sweepResult.value` is what the UPDATE resolves with.
+const { supabaseChainCalls, sweepResult, mockSupabase } = vi.hoisted(() => {
   const calls: { method: string; args: unknown[] }[] = [];
+  const result: { value: { error: { message: string } | null } } = { value: { error: null } };
   const chain: Record<string, (...args: unknown[]) => unknown> = {};
   ["update", "eq", "not", "is"].forEach((m) => {
     chain[m] = (...args: unknown[]) => {
@@ -15,10 +17,11 @@ const { supabaseChainCalls, mockSupabase } = vi.hoisted(() => {
   });
   chain.lt = (...args: unknown[]) => {
     calls.push({ method: "lt", args });
-    return Promise.resolve({ error: null });
+    return Promise.resolve(result.value);
   };
   return {
     supabaseChainCalls: calls,
+    sweepResult: result,
     mockSupabase: {
       from: (table: string) => {
         calls.push({ method: "from", args: [table] });
@@ -1454,5 +1457,74 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
     expect(warning).toMatchObject({ source: "sentosa", url: API_URL });
     expect(warning.truncation).toBeUndefined();
     expect(warning.detail).toMatch(/resultCount/);
+  });
+});
+
+/**
+ * #237: the stale-row sweep is a database write. supabase-js reports a failed
+ * UPDATE in its returned `error` and never throws, and the sweep used to only
+ * `console.warn` it, so the rows stayed active with no line in the digest.
+ */
+describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)", () => {
+  const TIMEOUT = "canceling statement due to statement timeout";
+
+  function serveHealthyListing() {
+    mockFetch.mockReset();
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve(
+            makeSentosaApiResponse([
+              makeSentosaEvent({ id: "sweep-a" }),
+              makeSentosaEvent({ id: "sweep-b" }),
+              makeSentosaEvent({ id: "sweep-c" }),
+            ]),
+          ),
+      })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(makeSentosaApiResponse([])) });
+  }
+
+  beforeEach(() => {
+    supabaseChainCalls.length = 0;
+    sweepResult.value = { error: null };
+    resetFetchFailures();
+    resetStructureWarnings();
+    vi.mocked(upsertEvents).mockResolvedValue({ created: 1, updated: 2 });
+  });
+
+  afterEach(() => {
+    sweepResult.value = { error: null };
+    vi.mocked(upsertEvents).mockResolvedValue({ created: 0, updated: 0 });
+  });
+
+  it("records a structure warning naming the sweep and keeps the run's counts", async () => {
+    serveHealthyListing();
+    sweepResult.value = { error: { message: TIMEOUT } };
+
+    const result = await scrapeSentosa();
+
+    // The events were written before the sweep: the run still succeeds.
+    expect(result).toEqual({ found: 3, created: 1, updated: 2 });
+    expect(drainFetchFailures()).toEqual([]);
+    const warnings = drainStructureWarnings().filter((w) => w.source === "sentosa");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ source: "sentosa", selector: "stale-row sweep" });
+    expect(warnings[0].detail).toMatch(/sweep/);
+    expect(warnings[0].sample).toBe(TIMEOUT);
+    // A break, not a truncation or a skipped check: it escalates the subject.
+    expect(warnings[0].truncation).toBeUndefined();
+    expect(warnings[0].skippedCheck).toBeUndefined();
+  });
+
+  it("records nothing when the sweep UPDATE succeeds", async () => {
+    serveHealthyListing();
+
+    const result = await scrapeSentosa();
+
+    expect(result).toEqual({ found: 3, created: 1, updated: 2 });
+    expect(supabaseChainCalls.map((c) => c.method)).toContain("update");
+    expect(drainStructureWarnings()).toEqual([]);
+    expect(drainFetchFailures()).toEqual([]);
   });
 });
