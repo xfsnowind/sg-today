@@ -1599,8 +1599,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   **新行**、旧行再也不会被碰 —— 而旧行仍是 `status: "active"`、
   `start_time` 仍在未来，于是继续对外展示、永不更新。2026-09-03
   实测有 9 行（BTS 已 71 天未更新，日期还与实时列表差一天），且是
-  **偶然发现**的，没有任何告警提到过。现在每轮 sportshub 抓取结束
-  都会由 `reportAbandonedRows` 报进 digest；修复用
+  **偶然发现**的，没有任何告警提到过。现在每轮行来自 AEM blob 的
+  sportshub 抓取结束都会由 `reportAbandonedRows` 报进 digest；行来自
+  兜底解析器的那轮跳过检查并记一条 Watch 行，因为兜底解析器从 href
+  取的 id 和库里的 blob id 永远对不上（#242）。修复用
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub`。完整机理、安全属性、以及为什么这个修复不能写成
   maintenance SQL：`docs/data-pipeline.md` §5。
