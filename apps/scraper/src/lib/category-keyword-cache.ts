@@ -1,4 +1,5 @@
 import { supabase } from "./supabase.js";
+import { ruleTableReads } from "./rule-engine.js";
 
 /**
  * One row in `category_keywords` after the SELECT projection used for runtime
@@ -13,20 +14,20 @@ export interface CategoryKeyword {
   priority: number;
 }
 
-/**
- * Process-lifetime cache — the scraper is one process per cron tick. Callers
- * that write new keywords must call clearCategoryKeywordCache() so the next
- * load picks them up within the same process.
- */
-let cache: CategoryKeyword[] | null = null;
-
 // 1000 matches the default `db-max-rows`, so a table that fits one page still
 // costs one round-trip; the cap allows 50k rules.
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 50;
 
 /**
- * Load every active rule, paging until exhausted.
+ * The table holds every source's keywords and is read whole, so it has one
+ * cache entry, and a failed read is one digest line for the run.
+ */
+const EVERY_SOURCE = "all sources";
+
+/**
+ * Every active rule, paging until exhausted. A failed page fails the whole
+ * read: a partial list would drop an arbitrary share of the anchors unseen.
  *
  * Paging is NOT an optimization — it is required for correctness. PostgREST
  * clamps every response at `db-max-rows` (1000), so the previous single
@@ -38,20 +39,19 @@ const MAX_PAGES = 50;
  * how the original bug hid. Same reasoning as `fetchAllPages` in
  * packages/supabase-client/src/events.ts.
  */
-export async function loadCategoryKeywords(): Promise<CategoryKeyword[]> {
-  if (cache !== null) return cache;
-
+const keywordReads = ruleTableReads<CategoryKeyword>("category", "category_keywords", async () => {
   const rows: CategoryKeyword[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     // Advance by rows ACTUALLY collected: under a server-side clamp a
     // PAGE_SIZE stride would skip the rows in between.
     const offset = rows.length;
-    const { data, count } = await supabase
+    const { data, error, count } = await supabase
       .from("category_keywords")
       .select("keyword, category, source, match_scope, priority", { count: "exact" })
       .eq("is_active", true)
       .order("priority", { ascending: false })
       .range(offset, offset + PAGE_SIZE - 1);
+    if (error) return { data: null, error };
 
     const batch = (data ?? []) as CategoryKeyword[];
     rows.push(...batch);
@@ -60,13 +60,20 @@ export async function loadCategoryKeywords(): Promise<CategoryKeyword[]> {
     if (count != null && rows.length >= count) break;
     if (count == null && batch.length < PAGE_SIZE) break;
   }
+  return { data: rows, error: null };
+});
 
-  cache = rows;
-  return cache;
+/**
+ * Every active keyword rule, read once per run and shared; rejects when the
+ * read fails (#253). See `ruleTableReads`. Callers that write new keywords call
+ * clearCategoryKeywordCache() so the next load picks them up.
+ */
+export function loadCategoryKeywords(): Promise<CategoryKeyword[]> {
+  return keywordReads.load(EVERY_SOURCE);
 }
 
 export function clearCategoryKeywordCache(): void {
-  cache = null;
+  keywordReads.clear();
 }
 
 /**

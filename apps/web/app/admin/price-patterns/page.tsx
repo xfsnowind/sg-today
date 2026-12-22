@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
 import { fetchAllRows } from "@/lib/fetch-all-rows";
+import { readErrorMessage } from "@/lib/read-error";
 import { ConfirmDialog } from "../confirm-dialog";
 import { RuleResultPreview } from "../rule-result-preview";
 
@@ -38,6 +39,9 @@ export default function AdminPricePatternsPage() {
   // Inline failure notice — replaces alert(), which blocked the thread and
   // rendered as browser chrome.
   const [actionError, setActionError] = useState<string | null>(null);
+  // A failed read is not an empty table, and a walk that failed part-way is not
+  // the whole list (#256).
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     loadRules();
@@ -45,24 +49,33 @@ export default function AdminPricePatternsPage() {
 
   async function loadRules() {
     setLoading(true);
-    // Paged for the same reason as /admin/category-keywords: PostgREST clamps
-    // every response at db-max-rows (1000), and a full-but-clamped page looks
-    // identical to a short final page. Empty today, so the walk exits in one
-    // round-trip — it's here so growth past the cap can't silently hide patterns.
-    const { rows, truncated } = await fetchAllRows<PricePattern>(async (from, to) => {
-      const { data, count } = await getSupabase()
-        .from("price_patterns")
-        .select("*", { count: "exact" })
-        .order("source")
-        .order("priority", { ascending: false })
-        .range(from, to);
-      return { rows: (data ?? []) as PricePattern[], count: count ?? null };
-    });
-    if (truncated) {
-      console.warn("[admin/price-patterns] hit the page-walk safety cap; list may be partial");
+    try {
+      // Paged for the same reason as /admin/category-keywords: PostgREST clamps
+      // every response at db-max-rows (1000), and a full-but-clamped page looks
+      // identical to a short final page. Empty today, so the walk exits in one
+      // round-trip — it's here so growth past the cap can't silently hide patterns.
+      const { rows, truncated } = await fetchAllRows<PricePattern>(async (from, to) => {
+        const { data, count, error, status } = await getSupabase()
+          .from("price_patterns")
+          .select("*", { count: "exact" })
+          .order("source")
+          .order("priority", { ascending: false })
+          .range(from, to);
+        // A failed page resolves with data null, which would end the walk as an
+        // empty last page.
+        if (error) throw new Error(readErrorMessage(error, status));
+        return { rows: (data ?? []) as PricePattern[], count: count ?? null };
+      });
+      if (truncated) {
+        console.warn("[admin/price-patterns] hit the page-walk safety cap; list may be partial");
+      }
+      setRules(rows);
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
     }
-    setRules(rows);
-    setLoading(false);
   }
 
   // RLS only permits service_role writes on price_patterns; the anon client
@@ -124,9 +137,11 @@ export default function AdminPricePatternsPage() {
           Price Patterns
         </h1>
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-[var(--color-text-muted)]">
-            {rules.length} total · {activeCount} active · {inactiveCount} inactive
-          </span>
+          {loadError === null && (
+            <span className="text-xs text-[var(--color-text-muted)]">
+              {rules.length} total · {activeCount} active · {inactiveCount} inactive
+            </span>
+          )}
           {pendingReviewCount > 0 && (
             <span className="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium">
               {pendingReviewCount} pending review
@@ -161,10 +176,20 @@ export default function AdminPricePatternsPage() {
         </div>
       </div>
 
+      {loadError !== null && (
+        <p
+          role="alert"
+          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
+        >
+          Couldn&apos;t load price patterns: {loadError}
+        </p>
+      )}
       {loading ? (
         <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>
       ) : Object.keys(grouped).length === 0 ? (
-        <p className="text-[var(--color-text-muted)] py-12 text-center">No price patterns yet</p>
+        loadError === null && (
+          <p className="text-[var(--color-text-muted)] py-12 text-center">No price patterns yet</p>
+        )
       ) : (
         <div className="space-y-8">
           {Object.entries(grouped).map(([source, sourceRules]) => (

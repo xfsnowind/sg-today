@@ -8,6 +8,7 @@ import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
 import { normalizeExtractLogic } from "@/lib/extract-logic";
 import { runRuleInSandbox } from "@/lib/rule-sandbox";
+import { readErrorMessage, type SingleRowRead } from "@/lib/read-error";
 
 export default function EventReviewDetail() {
   const { id } = useParams() as { id: string };
@@ -23,6 +24,9 @@ export default function EventReviewDetail() {
   const [ruleFunc, setRuleFunc] = useState("");
   const [testOutput, setTestOutput] = useState("");
   const [saving, setSaving] = useState(false);
+  // A failed read is not a slow one: without this the page said "Loading..."
+  // forever (#256).
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     getSupabase()
@@ -30,7 +34,11 @@ export default function EventReviewDetail() {
       .select("*")
       .eq("id", id)
       .single()
-      .then(({ data }: { data: Record<string, unknown> | null }) => {
+      .then(({ data, error, status }: SingleRowRead) => {
+        if (error) {
+          setLoadError(readErrorMessage(error, status));
+          return;
+        }
         if (!data) return;
         setEvent(data);
         // Pre-fill from DeepSeek attempt
@@ -108,7 +116,17 @@ export default function EventReviewDetail() {
     router.push("/admin/review");
   }
 
-  if (!event) return <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>;
+  if (!event)
+    return loadError !== null ? (
+      <p
+        role="alert"
+        className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+      >
+        Couldn&apos;t load this event: {loadError}
+      </p>
+    ) : (
+      <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>
+    );
 
   const ds = event.deepseek_response as Record<string, unknown> | null;
 

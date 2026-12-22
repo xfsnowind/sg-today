@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/i18n/navigation";
-import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
@@ -22,7 +21,7 @@ import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
 import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
 import { useRenderClock } from "@/lib/render-clock";
-import { replaceSearchParams } from "@/lib/url-state";
+import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
 
 const SPARSE_THRESHOLD = 3;
 
@@ -84,23 +83,21 @@ export function ExhibitionsClient({
   // then switches to the real time and ticks every 10 minutes.
   const { now, live } = useRenderClock();
 
-  const searchParams = useSearchParams();
-
-  const [active, setActiveState] = useState<FilterKey | null>(() =>
-    parseFilterParam(searchParams.get("filter")),
+  const [active, setActiveState] = useUrlState<FilterKey | null>((params) =>
+    parseFilterParam(params.get("filter")),
   );
 
   // Review F1/F9: raw params crash the picker's Intl formatters on Invalid
   // Dates ("2026-7-5", "2026-13-01") — validate like the home page does.
-  const [visit, setVisitState] = useState<VisitRange>(() =>
-    parseRangeParams(searchParams.get("from"), searchParams.get("to")),
+  const [visit, setVisitState] = useUrlState<VisitRange>((params) =>
+    parseRangeParams(params.get("from"), params.get("to")),
   );
 
   // Nav search on this page filters IN PLACE: the layout <SearchBar> writes
   // ?search= onto /exhibitions instead of bouncing to the home page, and we
   // read it reactively here (no local state — the URL is the source of truth,
   // so back/forward and the SearchBar clear button all just work).
-  const search = (searchParams.get("search") ?? "").trim().toLowerCase();
+  const search = (useRenderSearchParams().get("search") ?? "").trim().toLowerCase();
 
   // URL writes go through the native History API, not the router — this page
   // is prerendered, see lib/url-state.ts.

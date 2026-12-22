@@ -755,7 +755,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                   color: "text-green-600",
                 },
                 {
-                  label: "Date-only (midnight UTC)",
+                  label: "Date-only (00:00 SGT)",
                   value: displayAudit.midnight_utc,
                   color: "text-yellow-600",
                 },

@@ -11,7 +11,7 @@
  * spot a change was to compare emails by memory. `zero-streaks.ts` solved the
  * same problem for dry sources (day 1 and day 60 read the same); this does it
  * for fetch failures, structure warnings, learned date rules that threw and
- * failed Eventbrite cleanup steps, which `scraper_runs` does not record, so each run's signals are stored in
+ * failed Eventbrite cleanup steps (and a failed `scraper_runs` read, #238), which `scraper_runs` does not record, so each run's signals are stored in
  * `scrape_health_snapshots`.
  *
  * Nothing here filters a warning. Every line still renders; this only adds
@@ -148,11 +148,29 @@ export function ruleFailureSignal(
   };
 }
 
-export function ruleReadFailureSignal(r: Pick<RuleReadFailure, "source">): HealthSignal {
+/**
+ * One per source and table. The date key kept its #134 shape, so its history
+ * carries; another table's key is prefixed with its kind, as in
+ * `ruleFailureSignal`.
+ */
+export function ruleReadFailureSignal(r: Pick<RuleReadFailure, "kind" | "source">): HealthSignal {
   return {
-    key: `rule-read|${r.source}`,
-    label: `${r.source}: learned date rules could not be read`,
+    key: `${r.kind === "date" ? "" : `${r.kind}-`}rule-read|${r.source}`,
+    label: `${r.source}: learned ${r.kind} rules could not be read`,
     source: r.source,
+  };
+}
+
+/**
+ * The `scraper_runs` read behind the dry-day counts (#238). Its own history
+ * lives here, in `scrape_health_snapshots`, so a day count survives the
+ * failure it reports.
+ */
+export function zeroStreaksReadSignal(): HealthSignal {
+  return {
+    key: "streak-read|scraper_runs",
+    label: "scraper_runs: dry-day counts could not be read",
+    source: "scraper_runs",
   };
 }
 
@@ -396,6 +414,8 @@ export interface TrackInput<
   cleanupFailures?: EventbriteCleanupFailure[];
   /** Cleanup steps this run did not exercise; see `carriedCleanupSignals`. */
   skippedCleanupSteps?: EventbriteCleanupFailure["step"][];
+  /** Set when `getZeroStreaks` could not read `scraper_runs`. */
+  zeroStreaksReadError?: string;
   failedSources: string[];
   now?: string;
 }
@@ -422,6 +442,7 @@ export async function trackHealthHistory<
   ruleFailures: WithHistory<R>[];
   ruleReadFailures: WithHistory<RuleReadFailure>[];
   cleanupFailures: WithHistory<EventbriteCleanupFailure>[];
+  zeroStreaksReadFailure?: WithHistory<{ error: string }>;
   warningHistory: WarningHistory;
 }> {
   const now = input.now ?? new Date().toISOString();
@@ -433,12 +454,15 @@ export async function trackHealthHistory<
   const readSignals = ruleReadFailures.map(ruleReadFailureSignal);
   const cleanupFailures = input.cleanupFailures ?? [];
   const cleanupSignals = cleanupFailures.map(cleanupFailureSignal);
+  const streakReadError = input.zeroStreaksReadError;
+  const streakReadSignal = zeroStreaksReadSignal();
   const signals = [
     ...fetchSignals,
     ...structureSignals,
     ...ruleSignals,
     ...readSignals,
     ...cleanupSignals,
+    ...(streakReadError !== undefined ? [streakReadSignal] : []),
   ];
 
   const warningHistory: WarningHistory = { firstRun: false, cleared: [] };
@@ -479,6 +503,9 @@ export async function trackHealthHistory<
     ruleFailures: ruleFailures.map((r, i) => annotate(r, ruleSignals[i])),
     ruleReadFailures: ruleReadFailures.map((r, i) => annotate(r, readSignals[i])),
     cleanupFailures: cleanupFailures.map((f, i) => annotate(f, cleanupSignals[i])),
+    ...(streakReadError !== undefined
+      ? { zeroStreaksReadFailure: annotate({ error: streakReadError }, streakReadSignal) }
+      : {}),
     warningHistory,
   };
 }

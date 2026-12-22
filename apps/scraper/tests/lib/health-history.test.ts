@@ -23,6 +23,7 @@ import {
   type HealthSnapshot,
 } from "../../src/lib/health-history.js";
 import { MAX_LISTED_URLS } from "../../src/lib/fetch-failure-stats.js";
+import type { StructureWarning } from "../../src/lib/structure-warnings.js";
 
 /** 03:05 SGT on 2026-12-08 — the daily run's wall clock. */
 const NOW = "2026-12-07T19:05:00.000Z";
@@ -104,6 +105,21 @@ describe("signal identity", () => {
   it("keeps luma's category pages apart: the slug is in the detail", () => {
     const ai = { ...LUMA_TECH, detail: LUMA_TECH.detail.replace("tech", "ai") };
     expect(structureWarningSignal(LUMA_TECH).key).not.toBe(structureWarningSignal(ai).key);
+  });
+
+  // #237 review: a database failure got its own digest wording; its key did
+  // not change, so a sweep failing since before then keeps its day count.
+  it("keys a database failure as the parser break it was filed as before", () => {
+    const sweep = {
+      source: "sentosa",
+      selector: "stale-row sweep",
+      detail: "stale-row sweep UPDATE failed — ended rows this listing no longer names stay active",
+    };
+    const asDatabase: StructureWarning = { ...sweep, kind: "database" };
+    expect(structureWarningSignal(asDatabase).key).toBe(
+      "structure|sentosa|break|stale-row sweep|" +
+        "stale-row sweep UPDATE failed — ended rows this listing no longer names stay active",
+    );
   });
 
   it("never shares a key between a fetch failure and a structure warning", () => {
@@ -508,7 +524,7 @@ describe("trackHealthHistory", () => {
   // #134: a failed date_format_rules read needs a duration too: a blip and a
   // read that fails every day (a broken grant, say) must not read the same.
   it("tracks a source whose learned rules could not be read: saved, then days running", async () => {
-    const unread = { source: "luma", error: "upstream timeout", count: 3 };
+    const unread = { kind: "date" as const, source: "luma", error: "upstream timeout", count: 3 };
     const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
     const first = await trackHealthHistory(
       {
@@ -536,6 +552,81 @@ describe("trackHealthHistory", () => {
       { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
     );
     expect(next.ruleReadFailures[0].history).toMatchObject({ days: 2, isNew: false });
+  });
+
+  // #243: price_patterns is a separate table, so a source's failed price read
+  // must not extend, or be cleared by, its date read's streak.
+  it("tracks a failed price read apart from the same source's date read", async () => {
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const dateRead = { kind: "date" as const, source: "visitsg", error: "timeout", count: 1 };
+    const priceRead = { kind: "price" as const, source: "visitsg", error: "timeout", count: 1 };
+    await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleReadFailures: [dateRead],
+        failedSources: [],
+        now: NOW,
+      },
+      { load: async () => ({ snapshots: [] }), save },
+    );
+    const yesterday = save.mock.calls[0][0];
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleReadFailures: [priceRead],
+        failedSources: [],
+        now: tomorrow,
+      },
+      { load: async () => ({ snapshots: [snap(NOW, yesterday)] }), save },
+    );
+    expect(next.ruleReadFailures[0].history).toMatchObject({ days: 1, isNew: true });
+    expect(next.warningHistory.cleared).toEqual(["visitsg: learned date rules could not be read"]);
+  });
+
+  // #238: a scraper_runs read that fails every day (a statement timeout as the
+  // table grows) must not read like a one-off. Its duration comes from
+  // scrape_health_snapshots, a different table, so it survives that failure.
+  it("tracks a failed scraper_runs read: saved, then days running, then cleared", async () => {
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const first = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        zeroStreaksReadError: "statement timeout",
+        failedSources: [],
+        now: NOW,
+      },
+      { load: async () => ({ snapshots: [] }), save },
+    );
+    expect(first.zeroStreaksReadFailure).toEqual({ error: "statement timeout" });
+    const saved = save.mock.calls[0][0];
+    expect(saved.map((s) => s.key)).toEqual(["streak-read|scraper_runs"]);
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        zeroStreaksReadError: "statement timeout",
+        failedSources: [],
+        now: tomorrow,
+      },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(next.zeroStreaksReadFailure?.history).toMatchObject({ days: 2, isNew: false });
+
+    const cleared = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: [], failedSources: [], now: tomorrow },
+      { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
+    );
+    expect(cleared.zeroStreaksReadFailure).toBeUndefined();
+    expect(cleared.warningHistory.cleared).toEqual([
+      "scraper_runs: dry-day counts could not be read",
+    ]);
   });
 
   // #116: a failed Eventbrite cleanup write needs a duration like any other

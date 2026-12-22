@@ -74,7 +74,9 @@ import { getActiveRuleCount } from "./active-rules.js";
 import { getZeroStreaks, KNOWN_EMPTY_SOURCES } from "./zero-streaks.js";
 import { drainFetchFailures } from "./fetch-failure-stats.js";
 import { drainStructureWarnings } from "./structure-warnings.js";
-import { drainRuleFailures, drainRuleReadFailures } from "./rule-engine.js";
+import { clearRuleCache, drainRuleFailures, drainRuleReadFailures } from "./rule-engine.js";
+import { clearPricePatternCache } from "./price-runner.js";
+import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { trackHealthHistory } from "./health-history.js";
 import {
   getOccurrenceFallbackHits,
@@ -150,7 +152,7 @@ async function buildHealth(
     .map((s) => s.source);
   const zeroFoundSources = zeroAll.filter((s) => !KNOWN_EMPTY_SOURCES.has(s));
   const expectedEmptySources = zeroAll.filter((s) => KNOWN_EMPTY_SOURCES.has(s));
-  const allStreaks = await getZeroStreaks();
+  const { streaks: allStreaks, readError: zeroStreaksReadError } = await getZeroStreaks();
   // Only carry streaks for sources actually reported this run, so the section
   // never names a source the operator did not just scrape.
   const zeroStreaks: Record<string, number> = {};
@@ -164,6 +166,7 @@ async function buildHealth(
     ruleFailures,
     ruleReadFailures,
     cleanupFailures,
+    zeroStreaksReadFailure,
     warningHistory,
   } = await trackHealthHistory({
     fetchFailures: drainFetchFailures(),
@@ -174,6 +177,7 @@ async function buildHealth(
     // A sweep that saw no 404 wrote no cancel, so yesterday's cancel failure carries.
     skippedCleanupSteps:
       cleanup.cancelled > 0 || cleanup.failures.some((f) => f.step === "cancel") ? [] : ["cancel"],
+    zeroStreaksReadError,
     failedSources,
   });
   return {
@@ -181,6 +185,7 @@ async function buildHealth(
     zeroFoundSources,
     expectedEmptySources,
     zeroStreaks,
+    zeroStreaksReadFailure,
     fetchFailures,
     structureWarnings,
     warningHistory,
@@ -297,6 +302,14 @@ export async function runScrapers(): Promise<{ failedSources: string[] }> {
   // DeepSeek promises from prior cron ticks don't poison the cache.
   clearScrapeSessionDedup();
   resetOccurrenceFallbackHits();
+  // #239: read the learned rules afresh each run. In `--cron` mode one process
+  // runs every day, and a cache kept from yesterday missed every rule learned
+  // or switched on since, and stopped reporting a source whose read failed.
+  // category_keywords too (#253): a keyword switched off in the admin page
+  // went on firing.
+  clearRuleCache();
+  clearPricePatternCache();
+  clearCategoryKeywordCache();
   const settled = await Promise.allSettled(ALL_SOURCES.map((s) => runScraper(s.source, s.fn)));
   // Eventbrite ToS §3.1: must purge past-event data on each refresh. This ran
   // in the fast group before the merge; it must still run exactly once per
