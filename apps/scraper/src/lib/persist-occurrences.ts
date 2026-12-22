@@ -34,8 +34,16 @@ export async function persistPendingOccurrences(
     // `event_occurrences`, so a flagged row with an empty occurrence list
     // appears in neither. Demote it so Query 1 surfaces it as an ordinary
     // ranged event. See `demoteOrphanRecurring` for why demoting beats hiding.
+    //
+    // An empty list is not an empty schedule (#403). The occurrence backstop
+    // returns early when the event already has stored occurrences, which keep
+    // rendering it through Query 2, and when its read of them failed, which
+    // tells us nothing. Demoting either one turned per-day listings into a
+    // plain range.
     if (!pending?.length) {
-      if (ev.is_recurring) await demoteOrphanRecurring(source, ev);
+      const mayHaveStored =
+        ev._storedOccurrences === "present" || ev._storedOccurrences === "unknown";
+      if (ev.is_recurring && !mayHaveStored) await demoteOrphanRecurring(source, ev);
       continue;
     }
 

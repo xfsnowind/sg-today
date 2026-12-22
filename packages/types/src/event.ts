@@ -237,6 +237,13 @@ export interface ScraperEvent extends EventInsert {
   /** Occurrences parsed from source, pending write to event_occurrences table */
   _pendingOccurrences?: OccurrenceInsert[];
   /**
+   * What the occurrence backstop's guard read found in `event_occurrences`
+   * before the upsert (#403). Absent when the backstop did not look. An event
+   * with no pending occurrences keeps `is_recurring` unless this says "none" or
+   * is absent: "unknown" (the read failed) is not "none".
+   */
+  _storedOccurrences?: "present" | "none" | "unknown";
+  /**
    * On-sale signature stashed during detail-page enrichment, pending
    * extraction after the loop (#61).
    *

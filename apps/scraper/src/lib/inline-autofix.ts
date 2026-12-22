@@ -272,6 +272,7 @@ function sgtClockTime(iso: string | null): string | null {
 
 /** A guard read failed: skip the backstop for this event and report the read. */
 function skipOnFailedRead(event: ScraperEvent, source: string, message: string): void {
+  event._storedOccurrences = "unknown";
   console.warn(
     `[occurrence-autofix] stored-schedule read failed for ${source}/${event.source_id}, backstop skipped: ${message}`,
   );
@@ -320,8 +321,13 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
       .eq("event_id", parent.id);
     // A failed HEAD request has no body, so its `message` is "".
     if (error) return skipOnFailedRead(event, source, error.message || `HTTP ${status}`);
-    if (count && count > 0) return;
+    if (count && count > 0) {
+      // persistPendingOccurrences must not demote it: the stored rows still render it (#403).
+      event._storedOccurrences = "present";
+      return;
+    }
   }
+  event._storedOccurrences = "none";
 
   // 🚨 Cross-run answer cache. This path used to call DeepSeek DIRECTLY with no
   // cache at all — `dedupedDeepSeekCall` is in-process only ("Dedup is
