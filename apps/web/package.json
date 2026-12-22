@@ -9,7 +9,7 @@
     "preview:cf": "wrangler pages dev .vercel/output/static",
     "deploy:cf": "wrangler pages deploy .vercel/output/static",
     "start": "next start",
-    "lint": "oxlint --ignore-path .oxlintignore .",
+    "lint": "oxlint --ignore-path .oxlintignore . && bash scripts/check-link-imports.sh",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:ui": "vitest --ui",
