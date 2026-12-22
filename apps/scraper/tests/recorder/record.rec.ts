@@ -124,7 +124,10 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(recordedAt));
   const exchanges: RecordedExchange[] = [];
+  /** What is saved, by file. */
   const bodies = new Map<string, string>();
+  /** What the source read, by file (differs from `bodies` only under `saveAs`). */
+  const served = new Map<string, string>();
   const refused: string[] = [];
   let requests = 0;
 
@@ -139,7 +142,7 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
       throw new Error(`recorder refused ${key}`);
     }
     const known = exchanges.find((e) => requestKey(e.method, e.url, e.body) === key);
-    if (known) return recordedResponse(known, bodies.get(known.file)!);
+    if (known) return recordedResponse(known, served.get(known.file)!);
 
     const raw = await fetchRaw(input, init, key);
     // Line endings as git checks them out (LF), so the replay in CI reads the
@@ -158,7 +161,8 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
       file: `${String(exchanges.length + 1).padStart(3, "0")}-${slug(url)}.${extension(raw.contentType, trimmed)}`,
     };
     exchanges.push(exchange);
-    bodies.set(exchange.file, trimmed);
+    served.set(exchange.file, trimmed);
+    bodies.set(exchange.file, recipe.saveAs?.({ method, url, body }, trimmed) ?? trimmed);
     return recordedResponse(exchange, trimmed);
   });
 
