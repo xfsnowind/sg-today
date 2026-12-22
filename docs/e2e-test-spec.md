@@ -381,3 +381,22 @@ Test each route returns a valid page (HTTP 200, has h1, has event content or emp
 | 4b | Exhibitions mobile bottom sheet | — | Mobile | Sticky filter strip; popover renders as `fixed bottom-0` full-width sheet with drag handle + backdrop; backdrop tap dismisses; z-index above page content; preset+Apply commits to URL; horizontal Last chance rail scrolls; touch targets ≥32×32 |
 | 12 | Home date-range picker | Wed 2pm | Desktop | Shared `<DateRangePicker>` trigger rendered inside the pill row (DatePills `trailing` slot — dashed custom pill idle, active-preset gradient when applied); popover has NO preset shortcuts (pill row is the fast path) and NO native date inputs — inline Monday-start range calendar (tap start → tap end, hover previews the band); out-of-window days disabled and month nav clamped to `[today, today+30d]`; tap-tap range + Apply commits `?from=&to=`; discrete pills deselect while range active; event grid day-grouped under a range; pill click clears range from URL; URL preload restores range; Clear restores Today |
 | 12m | Home mobile date-range sheet | Wed 2pm | Mobile | Trigger joins the two `<select>` pills (≥32px touch target); bottom sheet (no preset shortcuts, inline range calendar) tap-tap range + Apply commits `?from=&to=`; date `<select>` flips to "Custom dates" sentinel while range active; selecting a real preset clears the range; URL preload restores sentinel + active trigger label |
+
+---
+
+## Refactor cases, tier 1, part 2 (#141)
+
+Specs added for step T6 of the refactor plan. Each case is specified under its ID in `docs/test-plans/e2e-completion-plan.md` §5.
+
+| Spec | Project | Cases |
+|------|---------|-------|
+| `test19-search` | desktop | E2E-06 search from `/about` and `/zh/about` lands on that locale's home page |
+| `test19-mobile-search` | mobile | E2E-07 search overlay: focus, `?search=`, Escape keeps the search |
+| `test20-picker-keyboard` | desktop | E2E-18 picker Tab trap, Enter commit, Escape, focus return (`/`, `/exhibitions`), E2E-19 draft after a value cleared while closed |
+| `test21-mobile-exhibitions-filter` | mobile | E2E-21 `/exhibitions` filter `<select>` |
+| `test21-zh-exhibitions` | desktop | E2E-22 `/zh/exhibitions` free badge in Chinese |
+| `test22-markdown-routes` | desktop | E2E-23 markdown route table and `?from=`/`?to=` parsing (requests only) |
+| `test23-admin-api-guard` | desktop | E2E-24 the six `/admin/api/*` routes answer 401 with no token (requests only) |
+| `test24-feedback-form` | desktop | E2E-27 attachment size check, submit gate, multipart body (`/api/feedback` stubbed) |
+| `test25-hydration-routes`, `test25-mobile-hydration-routes` | desktop, mobile | E2E-26 test14's two hydration checks on more routes, probe in `e2e/fixtures/hydration.ts` |
+| `prod-smoke.prod.ts` | prod | E2E-25 production-build smoke. Only with `E2E_PROD=1` against a served `build:cf`; the command is in the file |
