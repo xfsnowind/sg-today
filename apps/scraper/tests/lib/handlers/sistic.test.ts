@@ -199,6 +199,45 @@ describe("parseDateField", () => {
   });
 });
 
+// The listing-fixture cases tests/sources/sistic-fixture.test.ts asserted on
+// parseDateField alone; that file now runs them through scrapeSistic, where
+// the date pipeline answers first, so parseDateField keeps its own copy here.
+describe("parseDateField — listing fixture cases (tests/fixtures/sistic)", () => {
+  it("parses a 2-day range using structured start_date + end_date", () => {
+    expect(
+      parseDateField("Fri, 15 May 2026 - Sat, 16 May 2026", "Fri, 15 May 2026", "Sat, 16 May 2026"),
+    ).toEqual(["2026-05-15T00:00:00.000Z", "2026-05-16T00:00:00.000Z"]);
+  });
+
+  it("recovers year boundaries from 'DD Mon - DD Mon YYYY' prose (Dec → Feb)", () => {
+    // Start = 30 Dec 2026 (prevYear correction kicks in because raw "30 Dec"
+    // > "14 Feb 2027" without the correction).
+    expect(parseDateField("30 Dec - 14 Feb 2027", "Wed, 30 Dec 2026", "Sun, 14 Feb 2027")).toEqual([
+      "2026-12-30T00:00:00.000Z",
+      "2027-02-14T00:00:00.000Z",
+    ]);
+  });
+
+  it("preserves the structured 2026 year — does not roll Aug to 2027 (audit 2026-06-21)", () => {
+    // Pre-fix: this returned 2027-08-22 because the end-anchored inference
+    // saw "23 Aug 2026" and the listing-time was after 22 Aug, rolling
+    // the start to 2027. Post-fix: structured start_date wins.
+    expect(parseDateField("22 Aug - 23 Aug 2026", "Sat, 22 Aug 2026", "Sun, 23 Aug 2026")).toEqual([
+      "2026-08-22T00:00:00.000Z",
+      "2026-08-23T00:00:00.000Z",
+    ]);
+  });
+
+  it("parses a yearless single date with time tail from the structured start_date", () => {
+    // parseSisticDate cannot consume the ", 7:30pm" tail; parseDateField falls
+    // back to the structured start_date/end_date for the date.
+    expect(parseSisticDate("Fri, 28 Sep 2026, 7:30pm")).toBeNull();
+    expect(
+      parseDateField("Fri, 28 Sep 2026, 7:30pm", "Fri, 28 Sep 2026", "Fri, 28 Sep 2026"),
+    ).toEqual(["2026-09-28T00:00:00.000Z", "2026-09-28T00:00:00.000Z"]);
+  });
+});
+
 describe("handle (with context)", () => {
   it("threads context.startDate / context.endDate into parseDateField", () => {
     // Repro of audit 2026-06-21 Spice Blending Workshop:
