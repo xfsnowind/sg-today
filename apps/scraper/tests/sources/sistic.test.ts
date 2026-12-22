@@ -879,6 +879,99 @@ describe("scrapeSistic", () => {
     }
   });
 
+  // #271 review: the placeholder is 08:00 SGT today, later than a 03:00 run, so
+  // enrichWithDetailTimes took it for a future date of the row's own and kept it
+  // over the detail's: 2026-12-20T19:30 and 2026-12-20T00:00 at 03:00.
+  it.each([
+    {
+      clock: "03:00",
+      now: "2026-12-19T19:00:00Z",
+      notes: "Show starts at 7.30pm",
+      expected: "2027-01-10T19:30:00+08:00",
+    },
+    {
+      clock: "12:00",
+      now: "2026-12-20T04:00:00Z",
+      notes: "Show starts at 7.30pm",
+      expected: "2027-01-10T19:30:00+08:00",
+    },
+    {
+      clock: "03:00",
+      now: "2026-12-19T19:00:00Z",
+      notes: null,
+      expected: "2027-01-10T00:00:00+08:00",
+    },
+    {
+      clock: "12:00",
+      now: "2026-12-20T04:00:00Z",
+      notes: null,
+      expected: "2027-01-10T00:00:00+08:00",
+    },
+  ])(
+    "dates a row with no readable date from its detail page at $clock SGT (notes: $notes)",
+    async ({ now, notes, expected }) => {
+      vi.setSystemTime(new Date(now));
+      try {
+        const undated = { ...sampleEvents[1], event_date: "", start_date: null, end_date: null };
+        mockFetch.mockImplementation(async (url: string) => {
+          const urlStr = String(url);
+          if (urlStr.includes("/api/events")) {
+            if (urlStr.includes("first=0"))
+              return { ok: true, json: async () => makeListResponse([undated], 1) };
+            return { ok: true, json: async () => makeListResponse([], 1) };
+          }
+          if (urlStr.includes("/api/event-detail"))
+            return {
+              ok: true,
+              json: async () =>
+                makeDetailResponse({
+                  eventDate: "Sun, 10 Jan & Mon, 11 Jan 2027",
+                  eventDateNotes: notes,
+                }),
+            };
+          return { ok: false, status: 404 };
+        });
+
+        await scrapeSistic();
+
+        const [ev] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+        expect(ev.start_time).toBe(expected);
+      } finally {
+        vi.setSystemTime(new Date("2026-04-01T00:00:00+08:00"));
+      }
+    },
+  );
+
+  // A detail that names a time but no date puts the row on the placeholder's
+  // date: today in SGT, as a noon run does (19 Dec at 03:00 before #271).
+  it("puts a row with no readable date on today's SGT date when its detail names only a time", async () => {
+    vi.setSystemTime(new Date("2026-12-19T19:00:00Z")); // 03:00 SGT, 20 Dec 2026
+    try {
+      const undated = { ...sampleEvents[1], event_date: "", start_date: null, end_date: null };
+      mockFetch.mockImplementation(async (url: string) => {
+        const urlStr = String(url);
+        if (urlStr.includes("/api/events")) {
+          if (urlStr.includes("first=0"))
+            return { ok: true, json: async () => makeListResponse([undated], 1) };
+          return { ok: true, json: async () => makeListResponse([], 1) };
+        }
+        if (urlStr.includes("/api/event-detail"))
+          return {
+            ok: true,
+            json: async () => makeDetailResponse({ eventDateNotes: "Show starts at 7.30pm" }),
+          };
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeSistic();
+
+      const [ev] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(ev.start_time).toBe("2026-12-20T19:30:00+08:00");
+    } finally {
+      vi.setSystemTime(new Date("2026-04-01T00:00:00+08:00"));
+    }
+  });
+
   it("does not call applyDateAutoFix when pipeline returns a usable date", async () => {
     mockExtractDateTime.mockResolvedValue({
       date: "2026-04-25",
