@@ -14,7 +14,7 @@ import { supabase } from "./supabase.js";
 import { politeFetch } from "./fetch.js";
 import { type FetchFailure, recordSweepFailures } from "./fetch-failure-stats.js";
 import { sgtDate } from "./sgt-time.js";
-import { recordStructureWarning } from "./structure-warnings.js";
+import { EVENTBRITE_SWEEP_BUDGET_SELECTOR, recordStructureWarning } from "./structure-warnings.js";
 
 const PRUNE_CONCURRENCY = 5;
 /** Pages the 404 sweep HEADs a run, at most. */
@@ -63,8 +63,10 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
  *
  * At most `PRUNE_LIMIT` rows a run (#288). Past that, the rows are split, in
  * id order, into windows of `PRUNE_LIMIT`, and each SGT day checks the next
- * one, so every row is checked once every few days and a re-run the same day
- * checks the same rows. The run records a `truncation: "budget"` warning
+ * one, the last window filled from the start of the order, so every run
+ * checks `PRUNE_LIMIT` rows, a row waits about `ceil(total / PRUNE_LIMIT)`
+ * days (see `sweepWindow` for when it waits longer), and a re-run the same
+ * day checks the same rows. The run records a `truncation: "budget"` warning
  * with the exact total: the cap is ours, so raising it is the fix. Without an
  * order and a count the sweep read whichever 500 rows the database returned,
  * mostly the same ones daily, and never said it had stopped.
@@ -94,24 +96,35 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
   if (total === 0) return { checked: 0, cancelled: 0, failures: [] };
 
   const page = sweepWindow(total, nowIso);
-  const { data: events, error } = await activeRows()
+  const read = await activeRows()
     .order("id")
     .range(page.from, page.from + PRUNE_LIMIT - 1);
-  if (error) return sweepReadFailed(error.message);
+  if (read.error) return sweepReadFailed(read.error.message);
+  let events = read.data ?? [];
+  // The last window holds only the rows left over: fill it from the start of
+  // the id order, so every run checks min(PRUNE_LIMIT, total) rows.
+  const short = Math.min(PRUNE_LIMIT, total) - events.length;
+  if (page.from > 0 && short > 0) {
+    const wrap = await activeRows()
+      .order("id")
+      .range(0, short - 1);
+    if (wrap.error) return sweepReadFailed(wrap.error.message);
+    const seen = new Set(events.map((e) => e.id));
+    events = [...events, ...(wrap.data ?? []).filter((e) => !seen.has(e.id))];
+  }
   if (page.count > 1) {
     const detail =
-      `${total} active future rows to HEAD-check but the sweep budget is ${PRUNE_LIMIT} a run — ` +
-      `checked ${events?.length ?? 0} (window ${page.index + 1} of ${page.count}, in id order), ` +
-      `so each row is checked once every ${page.count} days`;
-    console.error(`[eventbrite-cleanup] ${detail}`);
+      `404 sweep budget of ${PRUNE_LIMIT} a run: checked ${events.length} of ${total} ` +
+      `active future rows, so a row waits about ${page.count} days between checks`;
+    console.error(`[eventbrite-cleanup] ${detail} (window ${page.index + 1} of ${page.count})`);
     recordStructureWarning({
       source: "eventbrite",
-      selector: "404 sweep rows (PRUNE_LIMIT)",
+      selector: EVENTBRITE_SWEEP_BUDGET_SELECTOR,
       detail,
       truncation: "budget",
     });
   }
-  if (!events || events.length === 0) return { checked: 0, cancelled: 0, failures: [] };
+  if (events.length === 0) return { checked: 0, cancelled: 0, failures: [] };
 
   let cancelled = 0;
   let cancelFailure: EventbriteCleanupFailure | null = null;
@@ -155,11 +168,16 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
 }
 
 /**
- * The rows, in id order, this run's sweep checks: window `day mod count` of
+ * Where, in id order, this run's sweep starts: window `day mod count` of
  * `count` windows, `day` being the SGT calendar day. Stateless, as no column
- * says when a row was last checked. A row inserted or removed between days
- * shifts the later windows by one, so a row at a window's edge can wait one
- * more cycle.
+ * says when a row was last checked. While the total holds, a row waits at
+ * most `count` days. It is not exact under churn: ids are random uuids, so a
+ * row added or removed ahead of a window edge moves the rows behind it, and a
+ * total crossing a multiple of `PRUNE_LIMIT` changes `count` and restarts the
+ * rotation, so a row can wait a few cycles. The window index changes only
+ * with `count`: an offset of `day * PRUNE_LIMIT mod total` jumps on every
+ * change of the total, which in a simulation of daily churn left a quarter of
+ * the waits over a cycle and up to 54 days (#393 review).
  */
 function sweepWindow(
   total: number,
