@@ -9,11 +9,15 @@
  * end_time has passed; the cascade FK clears dependent event_occurrences rows.
  */
 
+import { DateTime } from "luxon";
 import { supabase } from "./supabase.js";
 import { politeFetch } from "./fetch.js";
 import { type FetchFailure, recordSweepFailures } from "./fetch-failure-stats.js";
+import { sgtDate } from "./sgt-time.js";
+import { recordStructureWarning } from "./structure-warnings.js";
 
 const PRUNE_CONCURRENCY = 5;
+/** Pages the 404 sweep HEADs a run, at most. */
 const PRUNE_LIMIT = 500;
 const PRUNE_FETCH_TIMEOUT_MS = 8_000;
 
@@ -57,6 +61,14 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
  * pages are recorded `scattered`, which the digest watches without escalating;
  * any 403 or more than a tenth of the pages is a block and escalates.
  *
+ * At most `PRUNE_LIMIT` rows a run (#288). Past that, the rows are split, in
+ * id order, into windows of `PRUNE_LIMIT`, and each SGT day checks the next
+ * one, so every row is checked once every few days and a re-run the same day
+ * checks the same rows. The run records a `truncation: "budget"` warning
+ * with the exact total: the cap is ours, so raising it is the fix. Without an
+ * order and a count the sweep read whichever 500 rows the database returned,
+ * mostly the same ones daily, and never said it had stopped.
+ *
  * `checked` is null when the read failed: no row was checked, which a 0 would
  * pass off as an empty table.
  */
@@ -66,21 +78,38 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
   failures: EventbriteCleanupFailure[];
 }> {
   const nowIso = new Date().toISOString();
-  const { data: events, error } = await supabase
-    .from("events")
-    .select("id, source_url")
-    .eq("source", "eventbrite")
-    .eq("status", "active")
-    .or(`end_time.is.null,end_time.gte.${nowIso}`)
-    .limit(PRUNE_LIMIT);
+  const activeRows = (opts?: { count: "exact"; head: true }) =>
+    supabase
+      .from("events")
+      .select("id, source_url", opts)
+      .eq("source", "eventbrite")
+      .eq("status", "active")
+      .or(`end_time.is.null,end_time.gte.${nowIso}`);
 
-  if (error) {
-    console.error("[eventbrite-cleanup] 404 sweep read failed:", error.message);
-    return {
-      checked: null,
-      cancelled: 0,
-      failures: [{ step: "sweep-read", error: error.message, count: 1 }],
-    };
+  const counted = await activeRows({ count: "exact", head: true });
+  if (counted.error || counted.count == null) {
+    return sweepReadFailed(counted.error?.message ?? "the row count came back empty");
+  }
+  const total = counted.count;
+  if (total === 0) return { checked: 0, cancelled: 0, failures: [] };
+
+  const page = sweepWindow(total, nowIso);
+  const { data: events, error } = await activeRows()
+    .order("id")
+    .range(page.from, page.from + PRUNE_LIMIT - 1);
+  if (error) return sweepReadFailed(error.message);
+  if (page.count > 1) {
+    const detail =
+      `${total} active future rows to HEAD-check but the sweep budget is ${PRUNE_LIMIT} a run — ` +
+      `checked ${events?.length ?? 0} (window ${page.index + 1} of ${page.count}, in id order), ` +
+      `so each row is checked once every ${page.count} days`;
+    console.error(`[eventbrite-cleanup] ${detail}`);
+    recordStructureWarning({
+      source: "eventbrite",
+      selector: "404 sweep rows (PRUNE_LIMIT)",
+      detail,
+      truncation: "budget",
+    });
   }
   if (!events || events.length === 0) return { checked: 0, cancelled: 0, failures: [] };
 
@@ -123,6 +152,32 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
   }
   recordSweepFailures(failed, requested);
   return { checked: events.length, cancelled, failures: cancelFailure ? [cancelFailure] : [] };
+}
+
+/**
+ * The rows, in id order, this run's sweep checks: window `day mod count` of
+ * `count` windows, `day` being the SGT calendar day. Stateless, as no column
+ * says when a row was last checked. A row inserted or removed between days
+ * shifts the later windows by one, so a row at a window's edge can wait one
+ * more cycle.
+ */
+function sweepWindow(
+  total: number,
+  nowIso: string,
+): { index: number; count: number; from: number } {
+  const count = Math.ceil(total / PRUNE_LIMIT);
+  const day = DateTime.fromISO(sgtDate(nowIso), { zone: "utc" }).toMillis() / 86_400_000;
+  const index = day % count;
+  return { index, count, from: index * PRUNE_LIMIT };
+}
+
+function sweepReadFailed(message: string) {
+  console.error("[eventbrite-cleanup] 404 sweep read failed:", message);
+  return {
+    checked: null,
+    cancelled: 0,
+    failures: [{ step: "sweep-read" as const, error: message, count: 1 }],
+  };
 }
 
 /**
