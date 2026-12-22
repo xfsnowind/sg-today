@@ -8,7 +8,7 @@ Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `message
 
 - `pnpm dev` from the repo root, or `cd apps/web && pnpm dev`, runs Next dev with Turbopack. `next.config.ts` loads the root `.env` through `lib/root-env.ts`.
 - `pnpm build:cf` runs `scripts/prime-vercel-project.mjs`, then `vercel build`, then `next-on-pages`, then `scripts/check-prerender.mjs`. `.github/workflows/deploy.yml` runs it once a day after the scrape and on pushes to `main`.
-- `scripts/check-link-imports.sh` fails if user-facing code imports `next/link`. No `package.json` script, workflow or hook runs it, so it runs only by hand.
+- `scripts/check-link-imports.sh` fails if user-facing code imports `next/link`. The `lint` script runs it after oxlint, so `pnpm lint` (CI and the precommit skill) fails on such an import.
 - Every request first passes `middleware.ts`. Its matcher excludes `api`, `admin`, static assets and the feed routes.
 - Prerendered routes (`export const dynamic = "force-static"`): `app/[locale]/page.tsx`, `concerts`, `exhibitions`, `events/[date]`, `events/[date]/[category]`, `about`, `faq`, `privacy`, `contact`, `feedback`.
 - Edge routes (`export const runtime = "edge"`): `app/api/{contact,feedback,report-event}/route.ts`, `app/api/md/[[...path]]/route.ts`, `app/admin/api/*/route.ts`, `app/{sitemap.ts,robots.txt,llms.txt,feed.xml,data-sources.txt}`, `app/opengraph-image.tsx`, `app/twitter-image.tsx`.
@@ -220,10 +220,10 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `middleware.ts` | Admin redirect, markdown rewrite, intl, headers, consent cookie | `middleware`, `config` | 133 |
 | `next.config.ts` | Root env, image loader, redirects, next-intl plugin | default | 79 |
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
-| `playwright.config.ts` | E2E projects, base URL and dev-server start (the specs are documented with the tests) | default | 62 |
+| `playwright.config.ts` | E2E projects, base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 67 |
 | `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 168 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
-| `scripts/check-link-imports.sh` | Bans `next/link` outside admin | n/a | 9 |
+| `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 10 |
 | `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 571, 571 |
 
 ## Data shapes
@@ -250,7 +250,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Admin list reads page past PostgREST's 1,000-row clamp, and exhaustion follows the exact count. See `docs/web-architecture.md` section 1.
 - Learned rule bodies are semi-trusted. A page runs one only through `runRuleInSandbox()`, never with `new Function` in the page's own window, which holds the admin session.
 - `requireAdmin` is fail-closed on an empty `ADMIN_EMAILS`.
-- Internal links import `Link` from `@/i18n/navigation`. `scripts/check-link-imports.sh` checks it when run by hand. Nothing runs it automatically.
+- Internal links import `Link` from `@/i18n/navigation`. `scripts/check-link-imports.sh` checks it as part of `pnpm lint`.
 - `components/date-range-picker.tsx` cannot be used under `/admin`. It needs the next-intl provider and fires analytics.
 
 ## Overlap and duplication

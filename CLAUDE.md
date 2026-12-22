@@ -33,6 +33,7 @@ This file is a summary and is loaded into context on every session — keep it s
 pnpm dev              # Start all apps (web + scraper watch)
 pnpm build            # Build all apps
 pnpm lint             # oxlint across all apps
+pnpm typecheck        # tsc in every package and worker, plus apps/scraper/scripts
 pnpm test             # vitest across all apps
 
 # Web app
@@ -80,7 +81,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - **No AI attribution:** Never include Co-Authored-By or Claude/AI mentions in commits
 - **TDD always:** Every change — bugfix, feature, refactor — follows test-driven development. Write a failing test first (unit for `lib/`/components/route handlers; e2e for UI-level), watch it fail for the right reason, then implement until green. Never ship code without a test that would have caught the bug. Update existing tests when the spec legitimately changes; don't update them just to make red turn green.
 - **Language:** TypeScript throughout, strict mode
-- **Internal `<Link>`:** import from `@/i18n/navigation`, NOT `next/link` (auto-prefixes locale; enforced by `apps/web/scripts/check-link-imports.sh`)
+- **Internal `<Link>`:** import from `@/i18n/navigation`, NOT `next/link` (auto-prefixes locale; enforced by `apps/web/scripts/check-link-imports.sh`, which `pnpm lint` runs)
 - **Never call the DeepSeek API without asking first.** When investigating or reproducing a bug, any live DeepSeek request — a replay script, running a scraper or `extractOnSale`/`applyDateAutoFix` with `DEEPSEEK_API_KEY` set, a variance test — needs explicit user permission beforehand. Say what you'll send, how many calls, and the rough token cost, then wait. Reading code, cached rows, fetched pages and digests is fine without asking.
 - **Adding a category requires a migration** — `category_keywords.category` has a CHECK constraint and a violation fails the whole request, losing the event batch. Full checklist in `docs/data-pipeline.md` §3.
 
@@ -135,4 +136,4 @@ Full list incl. DeepSeek tuning and migration escape hatches: `docs/data-pipelin
 
 ## Test coverage
 
-4,170+ scraper unit tests (258 files). Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web `lib/` 100%. E2E: 55 Playwright tests across 16 specs (desktop/mobile split via `testMatch`/`testIgnore`). Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.
+5,362 scraper unit tests (310 files), 1,414 web unit tests (123 files). Scraper 95.2% statements / 89.3% branches / 95.9% functions. Web `lib/` 94.4% statements, whole web app 77.3%. E2E: 82 Playwright tests in 21 files, prewarm setup included (desktop/mobile split via `testMatch`/`testIgnore`). Measured 2026-12-22 with `pnpm test:coverage` and `playwright test --list`. Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.

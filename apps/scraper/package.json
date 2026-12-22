@@ -12,6 +12,7 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
     "lint": "oxlint .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json",
     "audit": "tsx --env-file=../../.env src/audit.ts",
     "audit:local": "tsx --env-file=../../.env.audit src/audit.ts",
     "audit:seed-rules": "tsx --env-file=../../.env.audit scripts/audit-seed-rules.ts",

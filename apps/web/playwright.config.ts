@@ -9,7 +9,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 1 : undefined,
-  reporter: [["html", { open: "never" }], ["list"]],
+  // CI reads the JSON report with scripts/e2e-skip-report.mjs.
+  reporter: [
+    ["html", { open: "never" }],
+    ["list"],
+    ["json", { outputFile: "test-results/e2e-report.json" }],
+  ],
   timeout: 30_000,
   use: {
     baseURL: BASE_URL,
