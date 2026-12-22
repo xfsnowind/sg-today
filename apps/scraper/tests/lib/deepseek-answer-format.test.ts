@@ -48,7 +48,7 @@ const WELL_FORMED = {
 };
 
 /** DeepSeek answers every request with these `extracted` fields at confidence 95. */
-function answer(extracted: Record<string, string | null>) {
+function answer(extracted: Record<string, string | null>, rule: unknown = null) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => ({
@@ -62,7 +62,7 @@ function answer(extracted: Record<string, string | null>) {
                 extracted,
                 is_reusable: false,
                 confidence: 95,
-                rule: null,
+                rule,
               }),
             },
             finish_reason: "stop",
@@ -136,6 +136,22 @@ describe("#285 callDeepSeekWithFailure: the four fields are checked at the bound
     const out = await callDeepSeekWithFailure("sistic", "Late show", { title: "Late show" });
 
     expect(out.response?.extracted.start_time).toBe("27:00");
+  });
+
+  // Only a learn call's `rule` is read, and a null learn response is reported
+  // nowhere (scraper-workflow.md, "the null return is overloaded").
+  it("does not check a rule-learning call's fields, so its rule still comes back", async () => {
+    const rule = {
+      pattern_name: "sgt_7pm",
+      regex_pattern: "\\d+pm",
+      extract_function: "return null;",
+      examples: ["Sun 20 Dec, 7pm"],
+    };
+    answer({ ...WELL_FORMED, start_time: "7pm" }, rule);
+
+    const out = await callDeepSeekWithFailure("nparks", "Sun 20 Dec, 7pm", { learnRule: true });
+
+    expect(out.response?.rule).toEqual(rule);
   });
 });
 
