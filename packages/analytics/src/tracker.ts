@@ -17,10 +17,18 @@ export function trackEvent(name: string, params?: Record<string, unknown>) {
 const TITLE_KEYS = new Set(["event_title"]);
 const SEARCH_KEYS = new Set(["search_term", "from_search"]);
 const TITLE_MAX = 100;
-// Strip emails and 8+ digit sequences (phone numbers, NRIC-shaped numerics)
-// from search terms before they hit GA4. Users sometimes paste contact info
-// into the search box; that's PII we don't want stored in analytics.
-const PII_PATTERNS = [/[\w.+-]+@[\w-]+\.[\w.-]+/g, /\b\d{8,}\b/g];
+// Strip personal data from search terms before they hit GA4. Users sometimes
+// paste contact info into the search box; that's PII we don't want stored in
+// analytics. In order: emails, 8+ digit runs, an NRIC/FIN (check letter
+// optional, since it is computed from the digits; matched even inside a longer
+// word, as no ordinary word holds a letter and seven digits), and a Singapore
+// phone number split by a space or a dash (3/6/8/9 first, so `2025-2026` stays).
+const PII_PATTERNS = [
+  /[\w.+-]+@[\w-]+\.[\w.-]+/g,
+  /\b\d{8,}\b/g,
+  /[STFGM]\d{7}(?!\d)[A-Z]?/gi,
+  /\b[3689]\d{3}[\s-]\d{4}\b/g,
+];
 
 function sanitizeParams(params: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
