@@ -44,6 +44,31 @@ under `apps/scraper/tests/fixtures/<source>/`. The shared loader is
 - Shared helper at `tests/fixtures/_helpers/load.ts` (`loadFixture` for
   text, `loadJsonFixture<T>` for parsed JSON).
 
+## Recorded pages (one per source, #140 T5)
+
+A recorded-page test runs a whole source (`scrapeX()`) against the responses its
+site gave on one day and pins every row it hands to `upsertEvents`, the requests
+it made, and the fetch failures and structure warnings the digest would list, in
+`tests/sources/__golden__/<source>.json`. The real date, price, category and
+occurrence code runs; only the database (the in-memory fake) and the write
+(`tests/helpers/upsert-capture.ts`) are stood in for, and DeepSeek is off.
+
+- Replay: `tests/helpers/recorded-pages.ts` (`replayRecording`). The clock is the
+  recording's time; a request the recording lacks answers 404 and is listed in
+  `unrecorded`.
+- Recordings: `tests/fixtures/recorded/<source>/manifest.json` plus one file per
+  response. `manifest.json`'s `note` says how the listing was cut down.
+- Recording again: `RECORD_SOURCE=<source> RECORD_CACHE=<scratch dir> pnpm test:record`
+  in `apps/scraper` (`tests/recorder/`). It calls the source the way the daily
+  run does, trims each listing to a few events with the source's recipe
+  (`tests/recorder/recipes.ts`), redacts emails and phone numbers, and refuses
+  any host outside the recipe. A new recording changes the golden: review the
+  diff as a change in the site, not in the code.
+
+| Source | Test | Recorded |
+| ------ | ---- | -------- |
+| `nlb` | `nlb-recorded.test.ts` | 2026-12-22: this month's and next month's first EventFilter page, 4 events each |
+
 ## TODO — deferred sources (next pass)
 
 These sources are NOT yet covered by golden fixtures. The audit catches them
