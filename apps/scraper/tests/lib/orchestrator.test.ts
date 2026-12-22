@@ -175,7 +175,7 @@ import {
   recordStructureWarning,
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
-import { tryRules } from "../../src/lib/rule-engine.js";
+import { clearRuleCache, MAX_RULE_READS, tryRules } from "../../src/lib/rule-engine.js";
 import { extractDateTime } from "../../src/lib/date-handler.js";
 import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price-runner.js";
 import { supabase } from "../../src/lib/supabase.js";
@@ -846,5 +846,111 @@ describe("a scraper_runs read that failed reaches the digest", () => {
       error: "canceling statement due to statement timeout",
       history: { days: 7 },
     });
+  });
+});
+
+// #239: `--cron` runs runScrapers once a day in one long-lived process. The
+// date_format_rules and price_patterns caches outlived the run, so from the
+// second day a rule learned or switched on since went unused, and a source
+// whose rule read kept failing dropped out of the digest.
+describe("each run in one process reads the rule tables afresh", () => {
+  type Digest = {
+    health: { ruleReadFailures?: Array<{ source: string; error: string; count: number }> };
+  };
+
+  const learnedDateRule = {
+    id: "r239",
+    source: "nlb",
+    pattern_name: "code",
+    regex_pattern: "XYZ-CODE",
+    extract_logic: 'return { start: null, end: null, date: "2026-12-25", endDate: null };',
+    example_input: null,
+    example_output: null,
+    priority: 5,
+    is_active: true,
+    auto_generated: true,
+    created_at: "2026-01-01",
+  } as DateFormatRule;
+
+  const learnedPriceRule = {
+    id: "p239",
+    source: "visitsg",
+    pattern_name: "tickets_from_x",
+    regex_pattern: "tickets?\\s+from\\s+\\$(\\d+)",
+    extract_logic:
+      "const m = text.match(/tickets?\\s+from\\s+\\$(\\d+)/i); if (!m) return null; return { min: parseInt(m[1], 10), max: parseInt(m[1], 10), currency: 'SGD' };",
+    priority: 5,
+    is_active: true,
+  };
+
+  function serveRows(result: { data: unknown[] | null; error: { message: string } | null }) {
+    const chain = { select: () => chain, eq: () => chain, order: async () => result };
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  }
+
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    // A fresh process: nothing cached by the tests above.
+    clearRuleCache();
+    clearPricePatternCache();
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    errorSpy.mockRestore();
+    vi.mocked(supabase.from).mockReset();
+  });
+
+  it("reports a source whose date rule read still fails on the next run", async () => {
+    serveRows({ data: null, error: { message: "upstream timeout" } });
+    runScraperMock.mockImplementationOnce(async () => {
+      for (let i = 0; i < MAX_RULE_READS; i++) await extractDateTime("unparseable", "meetup");
+    });
+    await runScrapers();
+    runScraperMock.mockImplementationOnce(async () => {
+      await extractDateTime("unparseable", "meetup");
+    });
+    await runScrapers();
+
+    const [first, second] = sendDigestMock.mock.calls.map(([d]) => d as Digest);
+    expect(first.health.ruleReadFailures?.map((r) => r.count)).toEqual([MAX_RULE_READS]);
+    expect(second.health.ruleReadFailures).toEqual([
+      { source: "meetup", error: "upstream timeout", count: 1, history: { days: 5 } },
+    ]);
+  });
+
+  it("applies a date rule learned or switched on after the previous run", async () => {
+    serveRows({ data: [], error: null });
+    let before: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      before = await extractDateTime("XYZ-CODE-77", "nlb");
+    });
+    await runScrapers();
+    expect(before).toBeNull();
+
+    serveRows({ data: [learnedDateRule], error: null });
+    let after: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      after = (await extractDateTime("XYZ-CODE-77", "nlb"))?.date;
+    });
+    await runScrapers();
+    expect(after).toBe("2026-12-25");
+  });
+
+  it("applies a price rule learned or switched on after the previous run", async () => {
+    serveRows({ data: [], error: null });
+    let before: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      before = await tryPricePatterns("visitsg", "Tickets from $25");
+    });
+    await runScrapers();
+    expect(before).toBeNull();
+
+    serveRows({ data: [learnedPriceRule], error: null });
+    let after: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      after = await tryPricePatterns("visitsg", "Tickets from $25");
+    });
+    await runScrapers();
+    expect(after).toEqual({ min: 25, max: 25, currency: "SGD" });
   });
 });

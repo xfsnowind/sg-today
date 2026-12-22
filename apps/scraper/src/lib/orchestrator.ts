@@ -74,7 +74,8 @@ import { getActiveRuleCount } from "./active-rules.js";
 import { getZeroStreaks, KNOWN_EMPTY_SOURCES } from "./zero-streaks.js";
 import { drainFetchFailures } from "./fetch-failure-stats.js";
 import { drainStructureWarnings } from "./structure-warnings.js";
-import { drainRuleFailures, drainRuleReadFailures } from "./rule-engine.js";
+import { clearRuleCache, drainRuleFailures, drainRuleReadFailures } from "./rule-engine.js";
+import { clearPricePatternCache } from "./price-runner.js";
 import { trackHealthHistory } from "./health-history.js";
 import {
   getOccurrenceFallbackHits,
@@ -300,6 +301,11 @@ export async function runScrapers(): Promise<{ failedSources: string[] }> {
   // DeepSeek promises from prior cron ticks don't poison the cache.
   clearScrapeSessionDedup();
   resetOccurrenceFallbackHits();
+  // #239: read the learned rules afresh each run. In `--cron` mode one process
+  // runs every day, and a cache kept from yesterday missed every rule learned
+  // or switched on since, and stopped reporting a source whose read failed.
+  clearRuleCache();
+  clearPricePatternCache();
   const settled = await Promise.allSettled(ALL_SOURCES.map((s) => runScraper(s.source, s.fn)));
   // Eventbrite ToS §3.1: must purge past-event data on each refresh. This ran
   // in the fast group before the merge; it must still run exactly once per
