@@ -55,6 +55,16 @@ test.describe("404 pages", () => {
     }
   });
 
+  // The home link is a next-intl <Link> in a server component, like the
+  // content pages' links (#353). Its copy is a separate cause, the test.fail
+  // for /zh unknown cells below.
+  test("/zh unknown cells link home to /zh", async ({ page }) => {
+    await page.goto("/zh/events/bogus");
+    await expect(
+      page.getByRole("link", { name: /^(Back to SG Today|返回 SG Today)$/ }),
+    ).toHaveAttribute("href", "/zh");
+  });
+
   // Each test.fail below names ONE cause, so fixing it turns exactly that test
   // red: remove its annotation in the commit that fixes the cause.
 

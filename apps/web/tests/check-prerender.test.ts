@@ -201,6 +201,40 @@ describe("check-prerender", () => {
     expect(out).toMatch(/zh\/events\/week.*<title>.*Singapore Events This Week/);
   });
 
+  // A next-intl <Link> in a SERVER component took its locale from the request,
+  // and a prerender has none: on /zh/faq, /zh/about, /zh/privacy and
+  // /zh/contact the back, about, contact and FAQ-answer links all pointed at
+  // the English pages (#353). Plain <a>s in server components did the same
+  // to the related and browse-all links (#352).
+  it("fails when a /zh page links to an English page", () => {
+    const files = healthy();
+    files["zh/faq"] = files["zh/faq"].replace(
+      "</body>",
+      '<a href="/zh/about">关于</a><a class="x" href="/contact?category=data-source">联系表单</a></body>',
+    );
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toContain("FAILED (1)");
+    expect(out).toMatch(/zh\/faq.*English.*\/contact\?category=data-source/);
+  });
+
+  // The RSC payload carries a client <Link>'s href BEFORE the locale is added,
+  // so only the rendered <a> tags count.
+  it("accepts /zh links, external links, English pages and the RSC payload", () => {
+    const files = healthy();
+    files["zh/faq"] = files["zh/faq"].replace(
+      "</body>",
+      '<a href="/zh">首页</a><a href="/zh/contact?category=press">联系</a>' +
+        '<a href="/zh#top">顶部</a><a href="https://www.instagram.com/sgtodaysg/">IG</a>' +
+        '<a href="mailto:ops@sgtoday.sg">邮件</a><a href="#takedown">#</a>' +
+        '<script>self.__next_f.push([1,"[\\"$\\",\\"$L1\\",null,{\\"href\\":\\"/contact\\"}]"])</script></body>',
+    );
+    files["en/faq"] = files["en/faq"].replace("</body>", '<a href="/contact">Contact</a></body>');
+    const { code, out } = run(files);
+    expect(out).toContain("prerender check passed");
+    expect(code).toBe(0);
+  });
+
   it("fails when a data page was built with no events", () => {
     const files = { ...healthy(), "en/exhibitions": page(EN_NAV, 0) };
     const { code, out } = run(files);
