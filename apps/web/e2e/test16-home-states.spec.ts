@@ -8,6 +8,7 @@ import {
   fixtureEvent,
   mockEvents,
   railCards,
+  readSettled,
   sgt,
   timelineCards,
 } from "./fixtures/events";
@@ -77,6 +78,7 @@ test.describe("E2E-02 browse empty state", () => {
       });
 
       // The next read has rows, so the view the chip opens is visible.
+      await readSettled(page, mock);
       mock.rows = ROWS;
       await page.getByRole("button", { name: chip, exact: true }).click();
 
@@ -108,6 +110,7 @@ test.describe("E2E-02 browse empty state", () => {
     const mock = await mockEvents(page);
     await page.goto(`/?from=2026-04-27&to=2026-04-28&category=music&mockDate=${MOCK}`);
     await expect(page.getByText("Nothing here yet")).toBeVisible();
+    await readSettled(page, mock);
 
     mock.rows = ROWS;
     await page.getByRole("button", { name: "This week", exact: true }).click();
@@ -129,6 +132,7 @@ test("E2E-03 a failed read shows the error with Retry, which recovers", async ({
   const mock = await mockEvents(page);
   await page.goto(`/?mockDate=${MOCK}`);
   await expect(page.getByText("Nothing here yet")).toBeVisible();
+  await readSettled(page, mock);
 
   mock.offline = true;
   await filterBar(page).getByRole("button", { name: "Tomorrow", exact: true }).click();

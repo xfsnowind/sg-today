@@ -4,7 +4,9 @@
  * Both pages refetch their events from Supabase in the browser once they have
  * hydrated, so a route on the REST endpoints decides what the user ends up
  * seeing. The server HTML still comes from the live database: wait for a
- * fixture row (or the empty state) before asserting, never for the first paint.
+ * fixture row before asserting, never for the first paint. An empty answer has
+ * no row to wait for, and live data can render the same empty state: wait for
+ * `readSettled` instead.
  *
  * Every read of a table gets the same rows: nothing here knows which
  * `getEvents` call sent it, because that would tie these tests to the shape of
@@ -93,6 +95,8 @@ interface EventsMock {
   delayMs: number;
   /** Fail every read as a dropped connection does. */
   offline: boolean;
+  /** Reads answered so far, set by the mock. */
+  answered: number;
 }
 
 // `col=op.arg` filters this mock applies. Every other parameter (order, select,
@@ -116,11 +120,19 @@ function matches(row: Record<string, unknown>, params: URLSearchParams): boolean
 }
 
 export async function mockEvents(page: Page, init: Partial<EventsMock> = {}): Promise<EventsMock> {
-  const mock: EventsMock = { rows: [], occurrences: [], delayMs: 0, offline: false, ...init };
+  const mock: EventsMock = {
+    rows: [],
+    occurrences: [],
+    delayMs: 0,
+    offline: false,
+    ...init,
+    answered: 0,
+  };
   const answer = (rowsOf: () => object[]) => async (route: Route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     if (mock.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, mock.delayMs));
+    mock.answered++;
     if (mock.offline) return route.abort("internetdisconnected");
     const url = new URL(request.url());
     const all = rowsOf().filter((row) => matches(row as Record<string, unknown>, url.searchParams));
@@ -146,6 +158,16 @@ export async function mockEvents(page: Page, init: Partial<EventsMock> = {}): Pr
     answer(() => mock.occurrences),
   );
   return mock;
+}
+
+/**
+ * Waits until the mock has answered a read and the home page's loading overlay
+ * is gone, so what is on screen is the mock's answer. Use it before changing
+ * `mock` after an empty answer: the empty state alone may be the server HTML.
+ */
+export async function readSettled(page: Page, mock: EventsMock) {
+  await expect.poll(() => mock.answered).toBeGreaterThan(0);
+  await expect(page.getByRole("status")).toHaveCount(0);
 }
 
 /** A same-origin API route answered with `status`. Returns the request bodies. */
