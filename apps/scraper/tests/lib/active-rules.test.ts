@@ -54,6 +54,17 @@ describe("past PostgREST's 1000-row clamp (#343)", () => {
     expect(await getActiveRuleCount()).toEqual({ total: 1200, sources: 2 });
   });
 
+  // A server whose db-max-rows is below the page size answers each page short,
+  // so the next page has to start after the rows received, not a page later.
+  it("counts every rule when the server clamps below the page size", async () => {
+    db.reset({
+      date_format_rules: [...rules("esplanade", 1, 1100), ...rules("sistic", 1101, 100)],
+    });
+    db.maxRows = 500;
+
+    expect(await getActiveRuleCount()).toEqual({ total: 1200, sources: 2 });
+  });
+
   it("returns the read error when a later page fails, not the first page's count", async () => {
     db.reset({
       date_format_rules: [...rules("esplanade", 1, 1100), ...rules("sistic", 1101, 100)],
