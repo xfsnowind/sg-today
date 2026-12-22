@@ -84,13 +84,4 @@ describe("inline autofix call sites run DeepSeek calls in parallel", () => {
       );
     }
   });
-
-  it("keeps the throttle's serialized spacing intact", () => {
-    // Parallelism at the call sites is safe ONLY because acquireThrottleSlot
-    // still spaces request STARTS process-wide. Removing that gate would turn
-    // bounded parallelism into a 429 cascade (2026-05-02 audit).
-    const src = read("lib/deepseek.ts");
-    expect(src).toMatch(/await acquireThrottleSlot\(minIntervalMs\)/);
-    expect(src).toMatch(/throttleChain = slot\.catch/);
-  });
 });

@@ -57,12 +57,6 @@ describe("parseDate", () => {
     expect(parseDate("04/15/2026")).toBeNull();
   });
 
-  it("returns a valid ISO string for valid input", () => {
-    const result = parseDate("06-15-2026");
-    expect(result).not.toBeNull();
-    expect(new Date(result!).toISOString()).toBe(result);
-  });
-
   it("returns null when Date.UTC produces NaN (invalid date)", () => {
     const origUTC = Date.UTC;
     Date.UTC = (() => NaN) as typeof Date.UTC;

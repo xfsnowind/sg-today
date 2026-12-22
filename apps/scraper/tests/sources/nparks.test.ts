@@ -133,28 +133,6 @@ describe("scrapeNParks", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("handles HTTP errors gracefully", async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      status: 500,
-    });
-
-    // fetchPage throws on non-ok, which causes break in loop
-    const result = await scrapeNParks();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles network failure gracefully", async () => {
-    mockFetch.mockRejectedValue(new Error("Network error"));
-
-    const result = await scrapeNParks();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
   it("deduplicates events by source_id across pages", async () => {
     const duplicateCard = makeNParksCard({
       href: "/visit/events/duplicate-event",
@@ -837,7 +815,8 @@ describe("scrapeNParks — listing fetch failures must reach the digest", () => 
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
 
     const result = await scrapeNParks();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f, ...rest] = drainFetchFailures();
     expect(rest).toHaveLength(0);
@@ -849,7 +828,8 @@ describe("scrapeNParks — listing fetch failures must reach the digest", () => 
     mockFetch.mockRejectedValue(new Error("socket hang up"));
 
     const result = await scrapeNParks();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f] = drainFetchFailures();
     expect(f).toMatchObject({ source: "nparks", error: expect.stringContaining("socket hang up") });
