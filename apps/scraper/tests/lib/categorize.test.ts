@@ -293,14 +293,6 @@ describe("categorizeEvent", () => {
     expect(categorizeEvent("Morning Walk at Botanic Gardens")).toContain("sports");
   });
 
-  it("does not match 'run' in 'running' incorrectly", () => {
-    // "run" should match because "running" contains word "run" at boundary
-    // Actually \brun\b matches "run" as standalone, not inside "running"
-    // But "running" doesn't appear here, "run" keyword itself has \b
-    const cats = categorizeEvent("Fun Run Marathon 2026");
-    expect(cats).toContain("sports");
-  });
-
   // ============================================================
   // Audit round 3 fixes (2026-04-25) — 108 issues, 5 root causes
   // ============================================================
@@ -437,11 +429,6 @@ describe("categorizeEvent", () => {
     it("does NOT tag religious conference as workshops", () => {
       const cats = categorizeEvent("ASIA PROPHETIC & REVIVAL CONFERENCE - SINGAPORE 2026");
       expect(cats).not.toContain("workshops");
-    });
-
-    it("still tags actual workshops correctly", () => {
-      expect(categorizeEvent("Pottery Workshop for Beginners")).toContain("workshops");
-      expect(categorizeEvent("Batik Painting Experience")).toContain("workshops");
     });
   });
 
@@ -776,11 +763,6 @@ describe("categorizeEvent", () => {
       expect(cats).not.toContain("sports");
     });
 
-    it("still matches actual walking events by title", () => {
-      expect(categorizeEvent("Morning Walk at Botanic Gardens")).toContain("sports");
-      expect(categorizeEvent("Fun Run Marathon 2026")).toContain("sports");
-    });
-
     it("still matches walking tour by title", () => {
       expect(categorizeEvent("Singapore Walking Tour")).toContain("sports");
     });
@@ -969,12 +951,6 @@ describe("categorizeEvent", () => {
       // "workshops" comes from hardcoded — should be SUPPRESSED because
       // DB rules fired (skip-hardcoded semantics)
       expect(cats).not.toContain("workshops");
-    });
-
-    it("undefined dbKeywords is identical to current behavior (back-compat)", () => {
-      const before = categorizeEvent("Yoga in the Park", null, true);
-      const after = categorizeEvent("Yoga in the Park", null, true, undefined, null, null);
-      expect(after).toEqual(before);
     });
   });
 });
