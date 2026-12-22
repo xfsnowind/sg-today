@@ -146,10 +146,39 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
     for (const f of failures) expect(f.error).toContain(`Failed to parse URL from ${API}/`);
   });
 
-  it("files a few failures among many requests as scattered", async () => {
-    // 12 events, each asking for an image and a price: 24 requests. Two price
-    // requests are refused, under a tenth of the 24.
-    const results = Array.from({ length: 12 }, (_, i) =>
+  // A timeout or a dropped connection while the body downloads is the same
+  // network failure as one before the headers: the request did not get through,
+  // so it is a fetch failure judged by the sweep, not a structure warning.
+  // Measured with undici (#364 review): a 200 that stalls mid-body rejects
+  // `json()` with a TimeoutError, a dropped one with `TypeError: terminated`.
+  it.each<[string, () => Error]>([
+    [
+      "a timeout",
+      () => new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+    ],
+    ["a dropped connection", () => new TypeError("terminated")],
+  ])("records %s while reading a 200's body as a fetch failure", async (_what, error) => {
+    serve([allThree], async () => ({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw error();
+      },
+    }));
+
+    await scrapeEventbrite();
+
+    expect(drainStructureWarnings().filter((w) => w.source === "eventbrite")).toEqual([]);
+    const failures = eventbriteFailures();
+    expect(failures, "recorded eventbrite fetch failures").toHaveLength(1);
+    expect(failures[0]).toMatchObject({ error: error().message, count: 3, urlCount: 3 });
+    expect(failures[0].status).toBeUndefined();
+  });
+
+  it("files a few failures among many requests of one kind as scattered", async () => {
+    // 30 events, each asking for an image and a price. Two of the 30 price
+    // requests are refused, under a tenth of them.
+    const results = Array.from({ length: 30 }, (_, i) =>
       searchResult(`ev-${i}`, { image: null, image_id: `img-${i}` }),
     );
     serve(results, async (url) => {
@@ -163,7 +192,29 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
 
     const failures = eventbriteFailures();
     expect(failures).toHaveLength(1);
-    expect(failures[0]).toMatchObject({ status: 429, count: 2, scattered: { checked: 24 } });
+    expect(failures[0]).toMatchObject({ status: 429, count: 2, scattered: { checked: 30 } });
+  });
+
+  // Each kind is its own sweep (#364 review): one endpoint refused on every
+  // request has stopped, however many requests the other two answered.
+  it("escalates a kind refused on every request even when it is a small share of the run", async () => {
+    // 15 paid events: 15 price requests, all answered. One starts 08:00 SGT
+    // (midnight UTC), so it also asks for its description, refused: 1 of 16.
+    const results = Array.from({ length: 15 }, (_, i) =>
+      searchResult(`ev-${i}`, i === 0 ? { start_time: "08:00", end_time: "10:00" } : {}),
+    );
+    serve(results, async (url) =>
+      url.includes("expand=ticket_classes")
+        ? ok({ is_free: false, ticket_classes: [{ cost: { value: 2500, currency: "SGD" } }] })
+        : refused(),
+    );
+
+    await scrapeEventbrite();
+
+    const failures = eventbriteFailures();
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatchObject({ status: 429, count: 1, urls: [`${API}/events/ev-0/`] });
+    expect(failures[0].scattered, "a fully refused kind is a block").toBeUndefined();
   });
 
   it("leaves the price off a row whose price request failed, so the stored price stays", async () => {
@@ -229,5 +280,22 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
     const failures = eventbriteFailures();
     expect(failures, "recorded eventbrite fetch failures").toHaveLength(1);
     expect(failures[0]).toMatchObject({ status: 429, count: 2 });
+  });
+});
+
+describe("eventbrite detail request headers", () => {
+  it("asks the image endpoint for any type and the event endpoint for JSON, as before #289", async () => {
+    serve([searchResult("ev-1", { image: null, image_id: "img-1" })], async (url) =>
+      ok(url.includes("/media/") ? { url: "https://img.evbuc.com/x.jpg" } : { is_free: true }),
+    );
+
+    await scrapeEventbrite();
+
+    const accept = (path: string) => {
+      const call = mockFetch.mock.calls.find(([url]) => String(url).includes(path));
+      return (call?.[1] as RequestInit | undefined)?.headers as Record<string, string>;
+    };
+    expect(accept("/media/img-1/").Accept).toBe("*/*");
+    expect(accept("expand=ticket_classes").Accept).toBe("application/json");
   });
 });
