@@ -41,6 +41,9 @@ export default function AdminCategoryKeywordsPage() {
   // Inline failure notice — replaces alert(), which blocked the thread and
   // rendered as browser chrome.
   const [actionError, setActionError] = useState<string | null>(null);
+  // A failed read is not an empty table, and a walk that failed part-way is not
+  // the whole list (#256).
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     loadRules();
@@ -48,24 +51,34 @@ export default function AdminCategoryKeywordsPage() {
 
   async function loadRules() {
     setLoading(true);
-    // Paged: PostgREST clamps every response at db-max-rows (1000), so the
-    // previous single un-paged select showed 1,000 of 1,491 rows and silently
-    // hid 491 — including from the "N total" counter, which read like a complete
-    // number. Admins can't review or delete a rule that never renders.
-    const { rows, truncated } = await fetchAllRows<CategoryKeyword>(async (from, to) => {
-      const { data, count } = await getSupabase()
-        .from("category_keywords")
-        .select("*", { count: "exact" })
-        .order("source")
-        .order("priority", { ascending: false })
-        .range(from, to);
-      return { rows: (data ?? []) as CategoryKeyword[], count: count ?? null };
-    });
-    if (truncated) {
-      console.warn("[admin/category-keywords] hit the page-walk safety cap; list may be partial");
+    try {
+      // Paged: PostgREST clamps every response at db-max-rows (1000), so the
+      // previous single un-paged select showed 1,000 of 1,491 rows and silently
+      // hid 491 — including from the "N total" counter, which read like a complete
+      // number. Admins can't review or delete a rule that never renders.
+      const { rows, truncated } = await fetchAllRows<CategoryKeyword>(async (from, to) => {
+        const { data, count, error } = await getSupabase()
+          .from("category_keywords")
+          .select("*", { count: "exact" })
+          .order("source")
+          .order("priority", { ascending: false })
+          .range(from, to);
+        // A failed page resolves with data null, which would end the walk as an
+        // empty last page.
+        if (error) throw new Error(error.message);
+        return { rows: (data ?? []) as CategoryKeyword[], count: count ?? null };
+      });
+      if (truncated) {
+        console.warn("[admin/category-keywords] hit the page-walk safety cap; list may be partial");
+      }
+      setRules(rows);
+      setLoadError(null);
+    } catch (e) {
+      // The rows on screen are kept: they are the last complete read.
+      setLoadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
     }
-    setRules(rows);
-    setLoading(false);
   }
 
   // RLS only permits service_role writes on category_keywords; the anon client
@@ -166,9 +179,11 @@ export default function AdminCategoryKeywordsPage() {
           Category Keywords
         </h1>
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-[var(--color-text-muted)]">
-            {rules.length} total · {activeCount} active · {inactiveCount} inactive
-          </span>
+          {!loadError && (
+            <span className="text-xs text-[var(--color-text-muted)]">
+              {rules.length} total · {activeCount} active · {inactiveCount} inactive
+            </span>
+          )}
           {pendingReviewCount > 0 && (
             <span className="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium">
               {pendingReviewCount} pending review
@@ -211,10 +226,22 @@ export default function AdminCategoryKeywordsPage() {
         </div>
       </div>
 
+      {loadError && (
+        <p
+          role="alert"
+          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
+        >
+          Couldn&apos;t load category keywords: {loadError}
+        </p>
+      )}
       {loading ? (
         <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>
       ) : Object.keys(grouped).length === 0 ? (
-        <p className="text-[var(--color-text-muted)] py-12 text-center">No category keywords yet</p>
+        !loadError && (
+          <p className="text-[var(--color-text-muted)] py-12 text-center">
+            No category keywords yet
+          </p>
+        )
       ) : (
         <div>
           <Pager {...pagerProps} className="mb-4" />
