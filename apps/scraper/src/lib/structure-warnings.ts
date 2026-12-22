@@ -58,8 +58,13 @@ export interface StructureWarning {
    * timeout came with "update the selectors" (#248 review). It still escalates.
    * The health-history key leaves it out, so day counts that began under the
    * parser-break heading continue.
+   *
+   * "unwritten": stored future rows the listing still names, but whose entry
+   * yielded no event this run (see `reportAbandonedRows`), so the site keeps
+   * their old date. Filed under Watch and never escalates: a show postponed to
+   * "To be announced" can stay so for weeks (PR #327 review).
    */
-  kind?: "database";
+  kind?: "database" | "unwritten";
 }
 
 /** Keyed `source|selector|detail` so repeats aggregate into a count. */

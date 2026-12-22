@@ -65,6 +65,7 @@ import {
 } from "../../src/lib/structure-warnings.js";
 import { resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import { structureWarningSignal } from "../../src/lib/health-history.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
 import { parseLastPage, scrapeNParks } from "../../src/sources/nparks.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
@@ -93,11 +94,15 @@ function seed(...listedIds: string[]): void {
   ];
 }
 
-/** This run's warnings for `source`: the abandoned-row report, the skip line, and the rest. */
+/**
+ * This run's warnings for `source`: the abandoned-row report, the skip line,
+ * and the rest. The check's Watch line for listed rows it did not update
+ * (`kind: "unwritten"`) is none of them.
+ */
 function warningsOf(source: string) {
   const all = drainStructureWarnings().filter((w) => w.source === source);
   return {
-    abandoned: all.filter((w) => w.selector === "abandonedRows"),
+    abandoned: all.filter((w) => w.selector === "abandonedRows" && !w.kind),
     skipped: all.filter((w) => w.skippedCheck === "abandonedRows"),
     other: all.filter((w) => w.selector !== "abandonedRows" && !w.skippedCheck),
   };
@@ -670,13 +675,16 @@ describe("sportshub", () => {
   const detail: Reply = { ok: true, status: 200, text: "<html><body>detail</body></html>" };
   const BLOB_BREAK = { selector: "cardListing data-props cardList", url: SPORTSHUB_URL };
 
-  function aemListing(...slugs: string[]): Reply {
-    const cardList = slugs.map((slug) => ({
+  function aemCard(slug: string, dates = ["2027-01-10"]) {
+    return {
       title: `Show ${slug}`,
-      displayDate: "10 Jan 2027",
-      dates: ["2027-01-10"],
+      displayDate: dates.length > 0 ? "10 Jan 2027" : "To be announced",
+      dates,
       webDetailPath: `/en/things-to-do/events/${slug}.html`,
-    }));
+    };
+  }
+
+  function aemListing(...cardList: ReturnType<typeof aemCard>[]): Reply {
     const props = JSON.stringify({ cardList }).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
     return {
       ok: true,
@@ -716,11 +724,65 @@ describe("sportshub", () => {
 
   it("reports a future row missing from the AEM listing", async () => {
     seed(BTS);
-    stubFetch((url) => (url === SPORTSHUB_URL ? aemListing(BTS) : detail));
+    stubFetch((url) => (url === SPORTSHUB_URL ? aemListing(aemCard(BTS)) : detail));
 
     expect((await scrapeSportsHub()).found).toBe(1);
 
     expectStaleRowReported("sportshub");
+  });
+
+  // A card whose dates are not out yet yields no row. It is still listed, so
+  // "slug change" would be the wrong diagnosis (#294).
+  it("does not report a listed card this run dropped for having no dates", async () => {
+    seed(BTS, GNR);
+    stubFetch((url) =>
+      url === SPORTSHUB_URL ? aemListing(aemCard(GNR), aemCard(BTS, [])) : detail,
+    );
+
+    expect((await scrapeSportsHub()).found).toBe(1);
+
+    expectStaleRowReported("sportshub");
+  });
+
+  // PR #327 review: a stored show whose card now has no dates (postponed to
+  // "To be announced") is seen, so it is not abandoned, but this run writes
+  // nothing for it and the site keeps its old date. The digest must name it,
+  // with that date, and without escalating the subject.
+  it("watches a stored future row whose card is listed without dates", async () => {
+    db.futureActiveRows = [
+      {
+        source_id: GNR,
+        title: "Show GNR",
+        start_time: "2027-01-10T12:00:00Z",
+        updated_at: "2026-12-19T19:00:00Z",
+      },
+      // 00:30 SGT on 2 Feb, so a UTC date would read a day early.
+      {
+        source_id: BTS,
+        title: "Show BTS",
+        start_time: "2027-02-01T16:30:00Z",
+        updated_at: "2026-12-01T19:00:00Z",
+      },
+    ];
+    stubFetch((url) =>
+      url === SPORTSHUB_URL ? aemListing(aemCard(GNR), aemCard(BTS, [])) : detail,
+    );
+
+    expect((await scrapeSportsHub()).found).toBe(1);
+
+    // The stub detail page has no info panel, so the parser's own line is left out.
+    const { subject, text } = await renderHealthDigest({
+      expectedEmptySources: ["activesg"],
+      structureWarnings: drainStructureWarnings().filter((w) => w.selector === "abandonedRows"),
+    });
+    expect(text).toContain(
+      "⚠️ Watch (1):\n" +
+        "  - sportshub: 1 future active rows are still listed but have no dates now, so this " +
+        "run did not update them and the site keeps showing their stored date: " +
+        `${BTS} (stored 2027-02-02).\n`,
+    );
+    expect(text).not.toContain("Needs action");
+    expect(subject).toBe("[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review");
   });
 
   it("reports nothing, and says so, when the rows came from the legacy listing", async () => {

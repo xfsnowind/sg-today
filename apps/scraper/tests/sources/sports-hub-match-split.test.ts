@@ -44,8 +44,10 @@ const SERIES_ID = "mizuho-blue-challenge-the-kallang-football-series-singapore";
 const BTS_ID = "bts-world-tour--arirang--in-singapore";
 const PATH = "/en/things-to-do/events/";
 
+type Listing = { cardList?: object[]; featuredCardList?: object[] };
+
 /** A minimal AEM listing: the Mizuho series card and one single-event card. */
-function listingHtml(): string {
+function listingHtml(extra: Listing = {}): string {
   const props = {
     cardList: [
       {
@@ -70,18 +72,22 @@ function listingHtml(): string {
         image: "/content/dam/bts.jpg",
         webDetailPath: `${PATH}${BTS_ID}.html`,
       },
+      ...(extra.cardList ?? []),
     ],
+    featuredCardList: extra.featuredCardList ?? [],
   };
   const escaped = JSON.stringify(props).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
   return `<html><body><div data-cmp-is="cardListing" data-props="${escaped}"></div></body></html>`;
 }
 
-function stubFetch(opts: { mizuhoStatus?: number } = {}) {
+function stubFetch(opts: { mizuhoStatus?: number; listing?: Listing } = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       const u = String(url);
-      if (u === EVENTS_URL) return { ok: true, status: 200, text: async () => listingHtml() };
+      if (u === EVENTS_URL) {
+        return { ok: true, status: 200, text: async () => listingHtml(opts.listing) };
+      }
       if (u.includes(SERIES_ID)) {
         const status = opts.mizuhoStatus ?? 200;
         return {
@@ -95,8 +101,8 @@ function stubFetch(opts: { mizuhoStatus?: number } = {}) {
   );
 }
 
-async function runScrape() {
-  stubFetch();
+async function runScrape(listing?: Listing) {
+  stubFetch({ listing });
   const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
   const { upsertEvents } = await import("../../src/lib/upsert.js");
   vi.mocked(upsertEvents).mockClear();
@@ -178,8 +184,8 @@ describe("readSportsHubLiveListing — the cleanup script's view of upstream", (
   it("lists the per-match ids, not the series id", async () => {
     stubFetch();
     const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
-    const live = await readSportsHubLiveListing();
-    expect(live.map((l) => l.source_id).sort()).toEqual(
+    const { seenIds, live } = await readSportsHubLiveListing();
+    expect([...seenIds].sort()).toEqual(
       [
         BTS_ID,
         `${SERIES_ID}-2026-11-13`,
@@ -197,8 +203,8 @@ describe("readSportsHubLiveListing — the cleanup script's view of upstream", (
   it("keeps the listing id when a detail page cannot be fetched (never over-retire)", async () => {
     stubFetch({ mizuhoStatus: 403 });
     const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
-    const live = await readSportsHubLiveListing();
-    expect(live.map((l) => l.source_id).sort()).toEqual([BTS_ID, SERIES_ID].sort());
+    const { seenIds } = await readSportsHubLiveListing();
+    expect([...seenIds].sort()).toEqual([BTS_ID, SERIES_ID].sort());
   });
 
   it("throws on a failed listing fetch rather than returning an empty listing", async () => {
@@ -208,5 +214,71 @@ describe("readSportsHubLiveListing — the cleanup script's view of upstream", (
     );
     const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
     await expect(readSportsHubLiveListing()).rejects.toThrow(/403/);
+  });
+});
+
+// A card whose dates are not out yet yields no row but is still listed, so
+// both id sets count it (#294). It is written nowhere, so the cleanup must not
+// pair a stale row to it (PR #327 review). featuredCardList repeats cardList
+// rows without `dates`; its copy of the series card must not make the series
+// id seen again.
+describe("a listed card without dates", () => {
+  const TBA_ID = "an-evening-to-be-announced";
+  const listing: Listing = {
+    cardList: [
+      {
+        title: "An Evening To Be Announced",
+        displayDate: "To be announced",
+        dates: [],
+        webDetailPath: `${PATH}${TBA_ID}.html`,
+      },
+    ],
+    featuredCardList: [
+      {
+        title: "Mizuho Blue Challenge - The Kallang Football Series Singapore",
+        webDetailPath: `${PATH}${SERIES_ID}.html`,
+      },
+    ],
+  };
+  const expectedIds = [
+    BTS_ID,
+    TBA_ID,
+    `${SERIES_ID}-2026-11-13`,
+    `${SERIES_ID}-2026-11-14`,
+    `${SERIES_ID}-2026-11-17`,
+  ].sort();
+
+  it("counts as seen by the scrape, and the split series still does not", async () => {
+    const { result } = await runScrape(listing);
+    const { reportAbandonedRows } = await import("../../src/lib/abandoned-rows.js");
+    const seen = vi.mocked(reportAbandonedRows).mock.calls.at(-1)![1];
+    expect([...seen].sort()).toEqual(expectedIds);
+    expect(result.found).toBe(4);
+  });
+
+  it("is seen by the cleanup reader under the same id, but is no pairing target", async () => {
+    stubFetch({ listing });
+    const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
+    const { seenIds, live } = await readSportsHubLiveListing();
+    expect([...seenIds].sort()).toEqual(expectedIds);
+    expect(live.map((l) => l.source_id).sort()).toEqual(expectedIds.filter((id) => id !== TBA_ID));
+  });
+
+  // retire-abandoned-rows aborts on an empty reader: a blob that yields no
+  // event is a parser break, even when it still names cards.
+  it("leaves the cleanup reader empty when no card yields an event", async () => {
+    const props = JSON.stringify({ cardList: listing.cardList })
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        text: async () => `<div data-cmp-is="cardListing" data-props="${props}"></div>`,
+      })),
+    );
+    const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
+    expect(await readSportsHubLiveListing()).toEqual({ seenIds: new Set(), live: [] });
   });
 });
