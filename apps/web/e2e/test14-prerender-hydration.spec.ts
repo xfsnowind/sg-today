@@ -74,6 +74,13 @@ async function installHydrationProbe(page: Page) {
   });
 }
 
+// Settling is slow under parallel load: with 10 workers, commits took up to
+// 28.6 s to stop on `/?search=jazz` and 15.2 s on a filtered `/concerts`
+// (measured 2026-12-22), past the 25 s poll that used to time out there. The
+// tests that poll run under `test.slow()`, and the poll gets the test's whole
+// budget minus this margin, kept for the `goto` and the final read.
+const POLL_MARGIN_MS = 10_000;
+
 // Hydration is not one commit: the shell commits first and each <Suspense>
 // boundary (the page body sits under one, for useSearchParams) hydrates in a
 // later pass — and that is where a mismatch surfaces. So wait until commits
@@ -90,7 +97,7 @@ async function expectCleanHydration(page: Page) {
         previous = commits;
         return settled;
       },
-      { intervals: [1_000], timeout: 25_000 },
+      { intervals: [1_000], timeout: test.info().timeout - POLL_MARGIN_MS },
     )
     .toBe(true);
 
@@ -101,6 +108,7 @@ async function expectCleanHydration(page: Page) {
 test.describe("Test 14: prerendered pages survive a build-to-visit clock gap", () => {
   for (const route of ROUTES) {
     test(`${route} hydrates without a mismatch two days after render`, async ({ page }) => {
+      test.slow();
       await installHydrationProbe(page);
       // `setFixedTime`, not `install`: only Date moves, timers stay real.
       // `install` fakes timers too, and Next dev removes its hide-until-styled
@@ -161,6 +169,7 @@ async function serveBuildHtml(page: Page, route: string) {
 test.describe("Test 14: prerendered pages hydrate when opened with a query string", () => {
   for (const { route, applied } of QUERY_ROUTES) {
     test(`${route} hydrates without a mismatch, then applies the URL`, async ({ page }) => {
+      test.slow();
       await installHydrationProbe(page);
       await serveBuildHtml(page, route);
 

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { refetched } from "./gate";
 
 /**
  * Weekday morning full-page audit (desktop, Fri 8am SGT).
@@ -15,8 +16,7 @@ const MOCK = "2026-04-24T08:00:00"; // Fri 8am SGT
 
 test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
   test("full morning audit", async ({ page }) => {
-    await page.goto(`/?mockDate=${MOCK}`);
-    await page.waitForLoadState("networkidle");
+    await refetched(page, () => page.goto(`/?mockDate=${MOCK}`));
 
     // Top-level chrome: logo, search, feedback link.
     await test.step("nav bar present", async () => {
@@ -33,9 +33,7 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
       const h1 = page.locator("h1");
       await expect(h1).toContainText("Things to do in Singapore");
       await expect(h1).toContainText("today");
-
-      const heroBody = (await page.locator("body").textContent()) ?? "";
-      expect(heroBody).toMatch(/\d+\s+events|No events today/);
+      await expect(h1).toContainText(/\d+ events?/);
 
       // Stat is a descendant of the H1 → shares the heading's last-line
       // baseline regardless of viewport width.
@@ -51,42 +49,32 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
       expect(statBox!.x).toBeGreaterThan(h1Box!.x + h1Box!.width / 2);
     });
 
-    const filterSection = page.locator(".sticky");
+    // The mobile <select>s are display:none at this width, so role queries
+    // reach only the desktop pills and tabs.
+    const tablist = page.getByRole("tablist", { name: "Event categories" });
 
     // Weekday set: Today / Tomorrow / Weekend / Week / Past — NO "Next Week"
     // (that one only swaps in on Sat/Sun, covered by test3 weekend group).
+    // Only the active pill carries the "· {count}" suffix ("Today · 39").
     await test.step("date pills (weekday set, Today active)", async () => {
-      const desktopPills = filterSection.locator("div.hidden.sm\\:block button");
-      const pillTexts = await desktopPills.allTextContents();
-      // Active pill carries a "· {count}" suffix (e.g. "Today · 39") since
-      // the count was integrated into the active control instead of an
-      // orphan label line. Match by startsWith for that one, exact for
-      // the rest.
-      expect(pillTexts.some((t) => t.startsWith("Today"))).toBe(true);
-      for (const p of ["Tomorrow", "This Weekend", "This Week", "Past Events"]) {
-        expect(pillTexts).toContain(p);
+      await expect(page.getByRole("button", { name: /^Today · [\d,]+$/ })).toBeVisible();
+      for (const name of ["Tomorrow", "This Weekend", "This Week", "Past Events"]) {
+        await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
       }
-      expect(pillTexts).not.toContain("Next Week");
-
-      const todayPill = desktopPills.filter({ hasText: /^Today(?:\s+·\s+\d|$)/ });
-      await expect(todayPill).toHaveClass(/from-\[var\(--color-orange\)\]/);
+      await expect(page.getByRole("button", { name: /^Next Week/ })).toHaveCount(0);
     });
 
     // CategoryTabs collapses overflow into a "More ▾" menu — visible count
     // varies with viewport. Sample category names from both visible row and
     // overflow menu before asserting.
     await test.step("category tabs (All active, includes overflow)", async () => {
-      const tabs = filterSection.locator('div.hidden.sm\\:block [role="tab"]');
+      const tabs = tablist.getByRole("tab");
       const visibleTabTexts = await tabs.allTextContents();
-      const moreBtn = filterSection
-        .locator("div.hidden.sm\\:block button")
-        .filter({ hasText: /More/ });
+      const moreBtn = tablist.getByRole("button", { name: /^More/ });
       let allTabTexts = visibleTabTexts;
       if (await moreBtn.isVisible()) {
         await moreBtn.click();
-        const overflowItems = await filterSection
-          .locator('[role="menu"], div.absolute.right-0 button')
-          .allTextContents();
+        const overflowItems = await tablist.getByRole("button").allTextContents();
         allTabTexts = [...visibleTabTexts, ...overflowItems];
         await page.keyboard.press("Escape"); // close the menu
       }
@@ -111,8 +99,7 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     // "X of Y open now / all closed for today" before the lifecycle ranking
     // refactor). Status pills moved onto individual cards.
     await test.step("exhibitions section header", async () => {
-      const exhibitionsSection = page.locator("section[aria-label='Exhibitions and Attractions']");
-      if (!(await exhibitionsSection.isVisible())) return;
+      const exhibitionsSection = page.getByRole("region", { name: "Exhibitions and Attractions" });
       await expect(exhibitionsSection.getByText(/\d+ ongoing/)).toBeVisible();
     });
 
@@ -126,19 +113,14 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
       expect(Math.abs(logoBox!.x - heroH1Box!.x)).toBeLessThanOrEqual(2);
     });
 
-    // Conditional: only run if fixture has cards. Tests collapse/expand
-    // via the top header button AND the mirrored bottom-of-section pill.
+    // A Friday morning has well over 10 events in a section, so the section
+    // collapses. Tests collapse/expand via the top header button AND the
+    // mirrored bottom-of-section pill.
     await test.step("event cards + section collapse/expand (top + bottom)", async () => {
       const eventCards = page.locator("a").filter({ has: page.locator("h3, h4") });
-      if ((await eventCards.count()) === 0) return;
-
       await expect(eventCards.first().locator("h3, h4").first()).toBeVisible();
 
-      // Use count() (sync snapshot of the locator) to gate the block, then
-      // expect().toBeVisible() to auto-wait for hydration. The previous
-      // isVisible() shortcut would silently skip on a slow page.
       const viewAllLink = page.getByText(/View all \d+/);
-      if ((await viewAllLink.count()) === 0) return;
       await expect(viewAllLink.first()).toBeVisible();
 
       // Bottom pill mirrors the top button when the section is collapsed.
@@ -171,39 +153,31 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
       expect(m.scrollW).toBeLessThanOrEqual(m.clientW);
     });
 
-    // After scrolling, the filter strip clamps to nav-bottom (~56px).
-    // Only assert when fixture has enough content to actually scroll.
+    // After scrolling, the filter strip clamps to nav-bottom (56px), so its
+    // first pill sits just under the nav instead of scrolling away with the
+    // hero. The page is several screens tall, so it must be able to scroll.
     await test.step("sticky filter clamps after scroll", async () => {
-      const stickyBar = page.locator(".sticky.top-14");
-      await expect(stickyBar).toBeVisible();
-
-      await page.evaluate(() => {
-        window.scrollTo({ top: 500, behavior: "instant" });
-        window.dispatchEvent(new Event("scroll"));
-      });
-      await page.waitForTimeout(300);
-      if ((await page.evaluate(() => window.scrollY)) > 300) {
-        const stickyBox = await stickyBar.boundingBox();
-        expect(stickyBox).toBeTruthy();
-        expect(stickyBox!.y).toBeLessThan(70);
-      }
+      await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+      const pillBox = await page.getByRole("button", { name: /^Today · / }).boundingBox();
+      expect(pillBox).toBeTruthy();
+      expect(pillBox!.y).toBeGreaterThanOrEqual(56);
+      expect(pillBox!.y).toBeLessThan(100);
     });
 
-    // Floating "back to top" button appears after sufficient scroll, returns
-    // user to top, then hides itself again.
+    // Floating "back to top" button appears past 500px of scroll, returns the
+    // user to top, then hides itself again. Driven by absolute scrolls, and read
+    // through the rendered opacity rather than the class that sets it.
     await test.step("scroll-to-top button shows / acts / hides", async () => {
-      const scrollBtn = page.locator('[aria-label="Scroll to top"]');
-      // Mouse wheel ensures scroll events actually fire (vs. instant scrollTo).
-      await page.mouse.wheel(0, 300);
-      await page.waitForTimeout(500);
+      const scrollBtn = page.getByRole("button", { name: "Scroll to top" });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(scrollBtn).toHaveCSS("opacity", "0");
 
-      if ((await page.evaluate(() => window.scrollY)) <= 400) return;
-
-      await expect(scrollBtn).toHaveClass(/opacity-100/);
+      await page.evaluate(() => window.scrollTo(0, 800));
+      await expect(scrollBtn).toHaveCSS("opacity", "1");
       await scrollBtn.click();
-      await page.waitForTimeout(800);
-      expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50);
-      await expect(scrollBtn).toHaveClass(/opacity-0/);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(50);
+      await expect(scrollBtn).toHaveCSS("opacity", "0");
     });
   });
 });
