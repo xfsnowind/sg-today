@@ -65,7 +65,7 @@ Handler chain (in priority order):
 
 1. **DB Rules** (`rule-engine.ts`) — dynamic rules in `date_format_rules` table (regex + JS extract logic)
 2. **Shared Parsers** (`schedule-parser.ts`, `date-utils.ts`) — recurring schedules, multi-session, grouped dates
-3. **Source Handlers** (`lib/handlers/{source}.ts`) — per-source date parsing (GBTB date ranges + multi-weekday recurring, NParks cards, etc.)
+3. **Source Handlers** (`lib/handlers/{source}.ts`) — per-source date parsing (GBTB date ranges + multi-weekday recurring, NParks cards, etc.). A handler that throws, or whose module fails to import, is logged and reported in the digest as a structure warning (#292); the text carries on down the chain
 4. **Scraper Fallback** — manual parsing in scraper source files when pipeline returns incomplete results
 5. **DeepSeek Inline (per-source)** — integrated into SISTIC/Eventbrite/OnePA scrapers for arbitrary formats
 6. **DeepSeek Inline (generic, `lib/inline-autofix.ts`)** — the gbtb, sistic, nparks and sportshub scrapers call `applyDateAutoFix` before `upsertEvents`, on the events their own parsing left without a time (each source picks its targets; `validateExtraction` is not involved, it gates only the audit's validation pass); it calls `processAutoFix`, which writes new rules to `date_format_rules`
