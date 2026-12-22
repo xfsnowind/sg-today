@@ -89,7 +89,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 - evidence: `AlertPost` and `QueuePost` are field subsets of `ScheduledPost` with `state` widened to `string`. `publishingSince`, added by #106, is written once in `ScheduledPost` and once in `AlertPost`. knip lists the `THEME_SLOTS` re-export as unused.
 - target shape: `type AlertPost = Pick<ScheduledPost, "id" | "theme" | "publishAt" | "state" | "attempts" | "publishingSince" | "error">`, `QueuePost` likewise. Delete the re-export.
 - size: about 20 lines removed / 3 files
-- risk: low. Type-only. The worker is paused, so nothing ships until it resumes. #279 (fix first). `pnpm ig:queue` gives no warning for a post stuck in `publishing`; the fix adds `publishingSince` to `QueuePost`, the type this finding turns into a `Pick`. It goes on branch `fix/279` and merges to main before this finding. This finding does not change behavior.
+- risk: low. Type-only. The worker is paused, so nothing ships until it resumes. #279 (fix first). `pnpm ig:queue` gives no warning for a post stuck in `publishing`; the fix adds `publishingSince` to `QueuePost`, the type this finding turns into a `Pick`. It goes on branch `fix/279` and merges into the integration branch before this finding. This finding does not change behavior.
 - verdict: do, bundled with PWD-04.
 
 ### PWD-11 Web reaches into the scraper app for the schedule
