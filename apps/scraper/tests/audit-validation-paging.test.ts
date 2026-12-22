@@ -22,10 +22,11 @@ interface Row {
   end_time: string | null;
   raw_date_text: string;
   review_status: string | null;
+  created_at: string | null;
 }
 
 const { state, processAutoFixMock } = vi.hoisted(() => ({
-  state: { rows: [] as Row[], failRead: false, orders: [] as string[][] },
+  state: { rows: [] as Row[], failRead: false, orders: [] as string[][], selects: [] as string[] },
   processAutoFixMock: vi.fn(),
 }));
 
@@ -34,7 +35,8 @@ function readQuery() {
   let range: [number, number] | null = null;
   let wantCount = false;
   const q = {
-    select: (_cols: string, opts?: { count?: string }) => {
+    select: (cols: string, opts?: { count?: string }) => {
+      state.selects.push(cols);
       wantCount = opts?.count === "exact";
       return q;
     },
@@ -92,6 +94,7 @@ function invalidRow(i: number): Row {
     end_time: "2027-01-01T09:00:00.000Z",
     raw_date_text: `1 Jan 2027 ${i}`,
     review_status: null,
+    created_at: "2026-12-01T19:00:00.000Z",
   };
 }
 
@@ -100,6 +103,7 @@ beforeEach(() => {
   state.rows = Array.from({ length: 1500 }, (_, i) => invalidRow(i));
   state.failRead = false;
   state.orders = [];
+  state.selects = [];
   processAutoFixMock.mockResolvedValue({ resolved: false, deepseekResponse: null });
 });
 
@@ -141,6 +145,8 @@ describe("runValidationAndAutoFix on ended rows (#277)", () => {
     end_time: "2026-11-01T04:00:00.000Z",
     raw_date_text: "Sun, 1 Nov 2026, 10:00am - 12:00pm",
     review_status: null,
+    // First stored by the 03:00 SGT scrape of 21 Oct, before it took place.
+    created_at: "2026-10-20T19:00:00.000Z",
   };
 
   it("leaves an ended row whose dates are right alone", async () => {
@@ -160,5 +166,33 @@ describe("runValidationAndAutoFix on ended rows (#277)", () => {
 
     expect(processAutoFixMock).toHaveBeenCalledTimes(1);
     expect(state.rows[0].review_status).toBe("needs_review");
+  });
+
+  it("sends a row that was already over when first stored to autofix", async () => {
+    // Scraped 11 Dec as "Sat 15 Jan", stored in 2026 instead of 2027.
+    state.rows = [
+      {
+        ...endedRow,
+        id: "stored-past",
+        start_time: "2026-01-15T02:00:00.000Z",
+        end_time: "2026-01-15T04:00:00.000Z",
+        raw_date_text: "Sat 15 Jan, 10:00am - 12:00pm",
+        created_at: "2026-12-10T19:00:00.000Z",
+      },
+    ];
+    const { runValidationAndAutoFix } = await import("../src/audit.js");
+    await runValidationAndAutoFix();
+
+    expect(processAutoFixMock).toHaveBeenCalledWith("nlb", "Sat 15 Jan, 10:00am - 12:00pm");
+    expect(state.rows[0].review_status).toBe("needs_review");
+  });
+
+  it("reads created_at, which the stored-past check needs", async () => {
+    state.rows = [{ ...endedRow }];
+    const { runValidationAndAutoFix } = await import("../src/audit.js");
+    await runValidationAndAutoFix();
+
+    expect(state.selects.every((cols) => cols.split(/,\s*/).includes("created_at"))).toBe(true);
+    expect(state.selects.length).toBeGreaterThan(0);
   });
 });
