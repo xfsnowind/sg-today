@@ -13,7 +13,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
 }));
 
 import { extractOnSale } from "../../src/lib/onsale-extract.js";
-import { getStats, resetStats } from "../../src/lib/deepseek-stats.js";
+import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 
 // Label-free prose: the regex reads nothing, so this is the shape that would
 // reach the model.
@@ -38,9 +38,11 @@ function mockCacheMiss() {
   return upsert;
 }
 
-beforeEach(() => {
+let deepseek: DeepSeekLedger;
+
+beforeEach(async () => {
   mockFrom.mockReset();
-  resetStats();
+  deepseek = await deepseekLedger();
   process.env.DEEPSEEK_API_KEY = "test-key";
 });
 
@@ -70,7 +72,7 @@ describe("extractOnSale under SKIP_DEEPSEEK", () => {
 
       expect(r).toEqual({ onSaleAt: null, tiers: [], cached: false });
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(getStats().total_api_calls).toBe(0);
+      expect(deepseek.stats().total_api_calls).toBe(0);
       expect(upsert).not.toHaveBeenCalled();
     },
   );
