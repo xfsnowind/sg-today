@@ -261,4 +261,22 @@ describe("a listed card without dates", () => {
     expect(live.map((l) => l.source_id).sort()).toEqual(expectedIds);
     expect(live).toContainEqual({ source_id: TBA_ID, title: "An Evening To Be Announced" });
   });
+
+  // retire-abandoned-rows aborts on an empty reader: a blob that yields no
+  // event is a parser break, even when it still names cards.
+  it("leaves the cleanup reader empty when no card yields an event", async () => {
+    const props = JSON.stringify({ cardList: listing.cardList })
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        text: async () => `<div data-cmp-is="cardListing" data-props="${props}"></div>`,
+      })),
+    );
+    const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
+    expect(await readSportsHubLiveListing()).toEqual([]);
+  });
 });
