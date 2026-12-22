@@ -42,7 +42,12 @@ export async function installHydrationProbe(page: Page) {
       renderers: new Map(),
       inject: () => 1,
       checkDCE: () => {},
-      onCommitFiberRoot: () => {
+      // Count only the page's own React root. Next's dev overlay is a separate
+      // root on a <nextjs-portal> element that re-renders on every HMR
+      // building/built frame, so under parallel workers the poll never
+      // settled (#313 fixed the same probe in test14). Production has no overlay.
+      onCommitFiberRoot: (_rendererId: number, root: { containerInfo?: Node }) => {
+        if (root.containerInfo?.nodeName === "NEXTJS-PORTAL") return;
         probe.commits++;
       },
       onCommitFiberUnmount: () => {},
