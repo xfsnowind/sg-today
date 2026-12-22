@@ -1,0 +1,1253 @@
+{
+  "article_search": {},
+  "event_search": {
+    "dates": "current_future",
+    "page_size": 50,
+    "places": [
+      "85632605"
+    ]
+  },
+  "profile_search": {},
+  "current_user_id": "1311562214693",
+  "is_staff": false,
+  "search_id": "3ed10b58-e9b3-45c0-a0f4-b2014c8764c4",
+  "served_score_mode": "linear",
+  "events": {
+    "pagination": {
+      "page_size": 50,
+      "object_count": 1728
+    },
+    "aggs": {},
+    "results": [
+      {
+        "id": "2003386041580",
+        "eid": "2003386041580",
+        "eventbrite_event_id": "2003386041580",
+        "name": "FitXpo Bootcamp Registration - Jan'27",
+        "summary": "Follow us on Instagram @wearefitxpo for more information! (-:",
+        "full_description": null,
+        "start_time": "09:00",
+        "end_time": "16:00",
+        "start_date": "2027-01-09",
+        "end_date": "2027-01-10",
+        "published": "2026-10-14T04:04:41Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-us",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/fitxpo-bootcamp-registration-jan27-tickets-2003386041580",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=2003386041580",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "299836092",
+        "primary_organizer_id": "33028352327",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "Personal health",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/7001"
+          },
+          {
+            "display_name": "Health & Wellness",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/107",
+            "localized": {
+              "display_name": "Health & Wellness"
+            }
+          },
+          {
+            "display_name": "Class, Training, or Workshop",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/9"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Yoga",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Yoga"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Fitness",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Fitness"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Pilates",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Pilates"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Nutrition",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Nutrition"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Exercise",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Exercise"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Boxing",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Boxing"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Healthyliving",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Healthyliving"
+          },
+          {
+            "_type": "tag",
+            "display_name": "weight_loss",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/weight_loss"
+          },
+          {
+            "_type": "tag",
+            "display_name": "personal_trainer",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/personal_trainer"
+          },
+          {
+            "_type": "tag",
+            "display_name": "run_club",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/run_club"
+          }
+        ],
+        "image_id": "1198727975",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [
+            "fewTickets"
+          ],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "299836092",
+          "name": "Village Hotel Sentosa",
+          "address": {
+            "address_1": "10 Artillery Ave, #02-01 Palawan Ridge",
+            "address_2": "",
+            "city": "Singapore",
+            "region": "",
+            "postal_code": "099951",
+            "country": "SG",
+            "latitude": "1.253599",
+            "longitude": "103.8203751",
+            "localized_address_display": "10 Artillery Ave, #02-01 Palawan Ridge, Singapore, 099951",
+            "localized_area_display": "Singapore",
+            "localized_multi_line_address_display": [
+              "10 Artillery Ave, #02-01 Palawan Ridge",
+              "Singapore, 099951"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      },
+      {
+        "id": "1999067716353",
+        "eid": "1999067716353",
+        "eventbrite_event_id": "1999067716353",
+        "name": "25-27 Dec Trauma & Deep Pain Healing by Dr David Treleaven &  A/ Prof Angie",
+        "summary": "3-day mindfulness course to help individuals understand and work through the emotional impact of trauma, loss, and deeply held pain.",
+        "full_description": null,
+        "start_time": "09:30",
+        "end_time": "17:30",
+        "start_date": "2026-12-25",
+        "end_date": "2026-12-25",
+        "published": "2026-08-28T08:02:41Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-gb",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/25-27-dec-trauma-deep-pain-healing-by-dr-david-treleaven-a-prof-angie-tickets-1999067716353",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=1999067716353",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "299179014",
+        "primary_organizer_id": "4067900361",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "Mental health",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/7002"
+          },
+          {
+            "display_name": "Health & Wellness",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/107",
+            "localized": {
+              "display_name": "Health & Wellness"
+            }
+          },
+          {
+            "display_name": "Class, Training, or Workshop",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/9"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Mindfulness",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Mindfulness"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Mindful",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Mindful"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Mbsr",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Mbsr"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Mbct",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Mbct"
+          },
+          {
+            "_type": "tag",
+            "display_name": "mindfulness_course",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/mindfulness_course"
+          },
+          {
+            "_type": "tag",
+            "display_name": "cognitive_therapy",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/cognitive_therapy"
+          }
+        ],
+        "image_id": "1192260618",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [
+            "salesEndSoon",
+            "fewTickets"
+          ],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "299179014",
+          "name": "Brahm Centre @ Labrador",
+          "address": {
+            "address_1": "2 Telok Blangah Street 31",
+            "address_2": "#02-00",
+            "city": "Singapore",
+            "region": "",
+            "postal_code": "108942",
+            "country": "SG",
+            "latitude": "1.2721383",
+            "longitude": "103.8064406",
+            "localized_address_display": "2 Telok Blangah Street 31 #02-00, Singapore, 108942",
+            "localized_area_display": "Singapore",
+            "localized_multi_line_address_display": [
+              "2 Telok Blangah Street 31",
+              "#02-00",
+              "Singapore, 108942"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      },
+      {
+        "id": "2004884696096",
+        "eid": "2004884696096",
+        "eventbrite_event_id": "2004884696096",
+        "name": "8-Week Mindfulness Based Cognitive Therapy by A/Prof Angie Chew",
+        "summary": "MBCT blends mindfulness & cognitive therapy to break negative thought patterns, reduce relapse in depression, and boost emotional resilience",
+        "full_description": null,
+        "start_time": "19:00",
+        "end_time": "21:30",
+        "start_date": "2027-03-02",
+        "end_date": "2027-03-02",
+        "published": "2026-11-16T11:33:04Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-gb",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/8-week-mindfulness-based-cognitive-therapy-by-aprof-angie-chew-tickets-2004884696096",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=2004884696096",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "300251774",
+        "primary_organizer_id": "4067900361",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "Mental health",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/7002"
+          },
+          {
+            "display_name": "Health & Wellness",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/107",
+            "localized": {
+              "display_name": "Health & Wellness"
+            }
+          },
+          {
+            "display_name": "Class, Training, or Workshop",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/9"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Resilience",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Resilience"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Mindfulness",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Mindfulness"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Selfcare",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Selfcare"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Mindful",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Mindful"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Mbsr",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Mbsr"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Mbct",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Mbct"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Mental_health",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Mental_health"
+          },
+          {
+            "_type": "tag",
+            "display_name": "mindfulness_course",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/mindfulness_course"
+          },
+          {
+            "_type": "tag",
+            "display_name": "cognitive_therapy",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/cognitive_therapy"
+          },
+          {
+            "_type": "tag",
+            "display_name": "calm_minds",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/calm_minds"
+          }
+        ],
+        "image_id": "1198065225",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "300251774",
+          "name": "Brahm Centre @ Newton L4",
+          "address": {
+            "address_1": "47 Scotts Road",
+            "address_2": "##04-02A",
+            "city": "Singapore",
+            "region": "",
+            "postal_code": "228233",
+            "country": "SG",
+            "latitude": "1.31221",
+            "longitude": "103.8371106",
+            "localized_address_display": "47 Scotts Road ##04-02A, Singapore, 228233",
+            "localized_area_display": "Singapore",
+            "localized_multi_line_address_display": [
+              "47 Scotts Road",
+              "##04-02A",
+              "Singapore, 228233"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      },
+      {
+        "id": "2002984633959",
+        "eid": "2002984633959",
+        "eventbrite_event_id": "2002984633959",
+        "name": "SOSD Shelter Tour Dec 2026",
+        "summary": "Would you like to find out more about SOSD and the happenings within its shelter?",
+        "full_description": null,
+        "start_time": "13:00",
+        "end_time": "14:30",
+        "start_date": "2026-12-27",
+        "end_date": "2026-12-27",
+        "published": "2026-11-03T02:00:56Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-gb",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/sosd-shelter-tour-dec-2026-tickets-2002984633959",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=2002984633959",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "299722778",
+        "primary_organizer_id": "17997037538",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "Animal Welfare",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/11001"
+          },
+          {
+            "display_name": "Charity & Causes",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/111",
+            "localized": {
+              "display_name": "Charity & Causes"
+            }
+          },
+          {
+            "display_name": "Other",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/100"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Charity",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Charity"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Dogs",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Dogs"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Animals",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Animals"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Singapore",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Singapore"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Welfare",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Welfare"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Shelter",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Shelter"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Sosd",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Sosd"
+          }
+        ],
+        "image_id": "1195141969",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [
+            "salesEndSoon",
+            "fewTickets"
+          ],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "299722778",
+          "name": "The Animal Lodge",
+          "address": {
+            "address_1": "59 Sungei Tengah Road",
+            "address_2": "Block G Function Room",
+            "city": "Singapore",
+            "region": "",
+            "postal_code": "699014",
+            "country": "SG",
+            "latitude": "1.380905",
+            "longitude": "103.7259463",
+            "localized_address_display": "59 Sungei Tengah Road Block G Function Room, Singapore, 699014",
+            "localized_area_display": "Singapore",
+            "localized_multi_line_address_display": [
+              "59 Sungei Tengah Road",
+              "Block G Function Room",
+              "Singapore, 699014"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      },
+      {
+        "id": "2005125752101",
+        "eid": "2005125752101",
+        "eventbrite_event_id": "2005125752101",
+        "name": "Юрий Стоянов -  Творческий вечер в Сингапуре. Yuri Stoyanov Live Singapore",
+        "summary": "Легендарный актёр Юрий Стоянов впервые на сцене Сингапура! Искромётный юмор, душевные истории, музыка и живое общение со зрителями.",
+        "full_description": null,
+        "start_time": "20:00",
+        "end_time": "22:00",
+        "start_date": "2027-01-29",
+        "end_date": "2027-01-29",
+        "published": "2026-11-20T10:10:13Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-us",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/-yuri-stoyanov-live-singapore-tickets-2005125752101",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=2005125752101",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "300309872",
+        "primary_organizer_id": "120788958191",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "Comedy",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/5010"
+          },
+          {
+            "display_name": "Performing & Visual Arts",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/105",
+            "localized": {
+              "display_name": "Performing & Visual Arts"
+            }
+          },
+          {
+            "display_name": "Concert or Performance",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/6"
+          },
+          {
+            "_type": "tag",
+            "display_name": "stoyanov",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/stoyanov"
+          }
+        ],
+        "image_id": "1198379942",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "300309872",
+          "name": "Marina One Auditorium",
+          "address": {
+            "address_1": "9 Straits View",
+            "address_2": "",
+            "city": "Singapore",
+            "region": "",
+            "postal_code": "018937",
+            "country": "SG",
+            "latitude": "1.27725",
+            "longitude": "103.8524917",
+            "localized_address_display": "9 Straits View, Singapore, 018937",
+            "localized_area_display": "Singapore",
+            "localized_multi_line_address_display": [
+              "9 Straits View",
+              "Singapore, 018937"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      },
+      {
+        "id": "2005529420484",
+        "eid": "2005529420484",
+        "eventbrite_event_id": "2005529420484",
+        "name": "MONTI'S NEW YEARS EVE PARTY!",
+        "summary": "Usher in 2027, MONTI style! Dance under the stars, sip on cocktails and witness spectacular Marina Bay fireworks from our rooftop or pier.",
+        "full_description": null,
+        "start_time": "18:00",
+        "end_time": "03:00",
+        "start_date": "2026-12-31",
+        "end_date": "2027-01-01",
+        "published": "2026-11-30T16:28:48Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-us",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/montis-new-years-eve-party-tickets-2005529420484",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=2005529420484",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "300384974",
+        "primary_organizer_id": "122024041677",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "Alternative",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/3001"
+          },
+          {
+            "display_name": "Music",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/103",
+            "localized": {
+              "display_name": "Music"
+            }
+          },
+          {
+            "display_name": "Festival or Fair",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/5"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Celebration",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Celebration"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Fireworks",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Fireworks"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Nightlife",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Nightlife"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Newyearseve",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Newyearseve"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Newyearsparty",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Newyearsparty"
+          },
+          {
+            "_type": "tag",
+            "display_name": "nye_countdown",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/nye_countdown"
+          },
+          {
+            "_type": "tag",
+            "display_name": "montis_nye2024",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/montis_nye2024"
+          },
+          {
+            "_type": "tag",
+            "display_name": "montis_celebration",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/montis_celebration"
+          },
+          {
+            "_type": "tag",
+            "display_name": "party_at_montis",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/party_at_montis"
+          },
+          {
+            "_type": "tag",
+            "display_name": "montinights",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/montinights"
+          }
+        ],
+        "image_id": "1198914729",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [
+            "fewTickets"
+          ],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "300384974",
+          "name": "MONTI",
+          "address": {
+            "address_1": "82 Collyer Quay",
+            "address_2": "",
+            "city": "Singapore",
+            "region": "",
+            "postal_code": "049327",
+            "country": "SG",
+            "latitude": "1.2846411",
+            "longitude": "103.8540356",
+            "localized_address_display": "82 Collyer Quay, Singapore, 049327",
+            "localized_area_display": "Singapore",
+            "localized_multi_line_address_display": [
+              "82 Collyer Quay",
+              "Singapore, 049327"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      },
+      {
+        "id": "1999651934766",
+        "eid": "1999651934766",
+        "eventbrite_event_id": "1999651934766",
+        "name": "LIT Board Games Day! (Q4 2026)",
+        "summary": "Draw your cards, roll the dice, and have some fun with fellow improvisers!",
+        "full_description": null,
+        "start_time": "16:00",
+        "end_time": "23:00",
+        "start_date": "2026-12-26",
+        "end_date": "2026-12-26",
+        "published": "2026-09-03T06:47:34Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-us",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/lit-board-games-day-q4-2026-tickets-1999651934766",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=1999651934766",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "299266373",
+        "primary_organizer_id": "68153910043",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "City/Town",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/13003"
+          },
+          {
+            "display_name": "Community & Culture",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/113",
+            "localized": {
+              "display_name": "Community & Culture"
+            }
+          },
+          {
+            "display_name": "Party or Social Gathering",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/11"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Comedy",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Comedy"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Improv",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Improv"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Singapore",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Singapore"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Datenight",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Datenight"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Standupcomedy",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Standupcomedy"
+          }
+        ],
+        "image_id": "1192549258",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [
+            "salesEndSoon",
+            "fewTickets"
+          ],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "299266373",
+          "name": "Larks Improv Theatre",
+          "address": {
+            "address_1": "#04-02 Pek Chuan Bldg.",
+            "address_2": "116 Lavender Street",
+            "city": "Singapore",
+            "region": "",
+            "postal_code": "338730",
+            "country": "SG",
+            "latitude": "1.3118762",
+            "longitude": "103.8623949",
+            "localized_address_display": "#04-02 Pek Chuan Bldg. 116 Lavender Street, Singapore, 338730",
+            "localized_area_display": "Singapore",
+            "localized_multi_line_address_display": [
+              "#04-02 Pek Chuan Bldg.",
+              "116 Lavender Street",
+              "Singapore, 338730"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      },
+      {
+        "id": "2004018833277",
+        "eid": "2004018833277",
+        "eventbrite_event_id": "2004018833277",
+        "name": "Art of Awakening Visual Facilitation Lab - Singapore Jan 2027",
+        "summary": "Visual facilitation is the process of identifying, expressing, moving ideas and conversations forward using visual tools, models, and method",
+        "full_description": null,
+        "start_time": "09:30",
+        "end_time": "17:30",
+        "start_date": "2027-01-08",
+        "end_date": "2027-01-09",
+        "published": "2026-10-28T16:33:52Z",
+        "hide_start_date": false,
+        "hide_end_date": false,
+        "language": "en-us",
+        "timezone": "Asia/Singapore",
+        "url": "https://www.eventbrite.sg/e/art-of-awakening-visual-facilitation-lab-singapore-jan-2027-tickets-2004018833277",
+        "parent_url": null,
+        "tickets_url": "https://www.eventbrite.com/checkout-external?eid=2004018833277",
+        "tickets_by": "Eventbrite",
+        "is_cancelled": null,
+        "is_online_event": false,
+        "is_protected_event": false,
+        "primary_venue_id": "300024759",
+        "primary_organizer_id": "10814957453",
+        "series_id": null,
+        "tags": [
+          {
+            "display_name": "Startups & Small Business",
+            "prefix": "EventbriteSubCategory",
+            "tag": "EventbriteSubCategory/1001"
+          },
+          {
+            "display_name": "Business & Professional",
+            "prefix": "EventbriteCategory",
+            "tag": "EventbriteCategory/101",
+            "localized": {
+              "display_name": "Business & Professional"
+            }
+          },
+          {
+            "display_name": "Class, Training, or Workshop",
+            "prefix": "EventbriteFormat",
+            "tag": "EventbriteFormat/9"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Visualization",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Visualization"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Facilitation",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Facilitation"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Visualthinking",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Visualthinking"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Visualstorytelling",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Visualstorytelling"
+          },
+          {
+            "_type": "tag",
+            "display_name": "Graphicrecording",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/Graphicrecording"
+          },
+          {
+            "_type": "tag",
+            "display_name": "facilitation_skills",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/facilitation_skills"
+          },
+          {
+            "_type": "tag",
+            "display_name": "digital_facilitation",
+            "prefix": "OrganizerTag",
+            "tag": "OrganizerTag/digital_facilitation"
+          }
+        ],
+        "image_id": "1196782005",
+        "checkout_flow": "widget",
+        "debug_info": {},
+        "num_children": 1,
+        "dedup": {
+          "count": 1,
+          "hash": ""
+        },
+        "urgency_signals": {
+          "messages": [],
+          "categories": []
+        },
+        "locations": [
+          {
+            "id": "102191569",
+            "type": "continent",
+            "name": "Asia"
+          },
+          {
+            "id": "85632605",
+            "type": "country",
+            "name": "Singapore"
+          },
+          {
+            "id": "85677041",
+            "type": "region",
+            "name": "Central Singapore"
+          },
+          {
+            "id": "102032341",
+            "type": "locality",
+            "name": "Singapore"
+          }
+        ],
+        "_type": "destination_event",
+        "primary_venue": {
+          "_type": "destination_venue",
+          "id": "300024759",
+          "name": "MAD School",
+          "address": {
+            "address_1": "Riverside Point, #03-22, 30 Merchant Road",
+            "address_2": "",
+            "city": "Singapore",
+            "region": "Singapore",
+            "postal_code": "058282",
+            "country": "SG",
+            "latitude": "1.2892255",
+            "longitude": "103.84426770000005",
+            "localized_address_display": "Riverside Point, #03-22, 30 Merchant Road, Singapore, Singapore 058282",
+            "localized_area_display": "Singapore, Singapore",
+            "localized_multi_line_address_display": [
+              "Riverside Point, #03-22, 30 Merchant Road",
+              "Singapore, Singapore 058282"
+            ]
+          },
+          "venue_profile_id": null,
+          "venue_profile_url": ""
+        }
+      }
+    ],
+    "promoted_results": []
+  },
+  "articles": {},
+  "profiles": {},
+  "es": [],
+  "suggested_categories": [
+    {
+      "name": "nightlife",
+      "type": "category",
+      "id": "Destination/nightlife"
+    },
+    {
+      "name": "new years eve",
+      "type": "subcategory",
+      "id": "EventbriteSubCategory/16009"
+    },
+    {
+      "name": "music",
+      "type": "category",
+      "id": "EventbriteCategory/103"
+    },
+    {
+      "name": "food & drink",
+      "type": "category",
+      "id": "EventbriteCategory/110"
+    },
+    {
+      "name": "film, media & entertainment",
+      "type": "category",
+      "id": "EventbriteCategory/104"
+    },
+    {
+      "name": "performing & visual arts",
+      "type": "category",
+      "id": "EventbriteCategory/105"
+    }
+  ]
+}

@@ -411,4 +411,50 @@ export const RECIPES: Record<string, Recipe> = {
           : text,
     };
   })(),
+  eventbrite: (() => {
+    type Result = { id?: string };
+    type Search = {
+      event_search?: { q?: string };
+      events?: { results?: Result[]; pagination?: { continuation?: string } };
+    };
+    // From the place search's first page: a multi-week course (#266's shape),
+    // a date range in the title, a month in the title, two 2-day events, a
+    // party past midnight, a Cyrillic title and a quarter in the title.
+    const PLACE = [
+      "2004884696096", // 8-Week Mindfulness Based Cognitive Therapy
+      "1999067716353", // 25-27 Dec Trauma & Deep Pain Healing
+      "2002984633959", // SOSD Shelter Tour Dec 2026
+      "2003386041580", // FitXpo Bootcamp Registration - Jan'27 (9-10 Jan)
+      "2004018833277", // Art of Awakening Visual Facilitation Lab (8-9 Jan)
+      "2005529420484", // MONTI'S NEW YEARS EVE PARTY! (to 03:00)
+      "2005125752101", // Юрий Стоянов - Творческий вечер в Сингапуре
+      "1999651934766", // LIT Board Games Day! (Q4 2026)
+    ];
+    const kept = new Set<string>();
+    return {
+      hosts: ["www.eventbriteapi.com"],
+      note:
+        "Each search's first page with its continuation dropped (so each search reads one page): the " +
+        "place search cut to 8 chosen results, the keyword search to its first 2 results the place " +
+        "search did not return. Media, event and ticket-class responses as served.",
+      trim: (req, text) => {
+        if (!req.url.includes("/destination/search/")) return text;
+        const keyword = (JSON.parse(req.body ?? "{}") as Search).event_search?.q !== undefined;
+        return json<Search>(text, (d) => {
+          const results = d.events?.results ?? [];
+          let picked: Result[];
+          if (!keyword) {
+            picked = results.filter((r) => PLACE.includes(String(r.id)));
+          } else {
+            picked = results.filter((r) => !kept.has(String(r.id))).slice(0, 2);
+          }
+          for (const r of picked) kept.add(String(r.id));
+          if (d.events) {
+            d.events.results = picked;
+            if (d.events.pagination) delete d.events.pagination.continuation;
+          }
+        });
+      },
+    };
+  })(),
 };
