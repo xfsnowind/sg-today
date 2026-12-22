@@ -5,6 +5,8 @@ const TIME_SOURCES = new Set(["sistic", "nlb", "meetup", "eventbrite", "gbtb", "
 interface ValidateInput {
   start_time: string;
   end_time: string | null;
+  /** When the row was first stored (`events.created_at`; upserts never rewrite it). */
+  created_at: string | null;
   source: string;
   raw_date_text: string | null;
 }
@@ -58,6 +60,26 @@ function placeholderStart(input: ValidateInput): string | null {
   return null;
 }
 
+/**
+ * Slack for a row stored on the day it happens. A row with no end is judged
+ * by its start, and an all-day start is SGT midnight: any store later that
+ * same SGT day is under 24h after it. A year-less date pushed into the past
+ * ("Sat 15 Jan" scraped in December, stored in the current year) lands months
+ * before the store, far past this.
+ */
+const STORED_SAME_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The row was already over when it was first stored: its year-less date was
+ * read into a past year (what 7d4facd0's "expired" check was for). An event
+ * that ended after it was stored is not this, and is not an issue (#277).
+ */
+function endedBeforeStored(input: ValidateInput): boolean {
+  if (!input.created_at) return false;
+  const lastMs = new Date(input.end_time ?? input.start_time).getTime();
+  return lastMs < new Date(input.created_at).getTime() - STORED_SAME_DAY_MS;
+}
+
 export function validateExtraction(input: ValidateInput): ValidationResult {
   const issues: string[] = [];
   const startMs = new Date(input.start_time).getTime();
@@ -67,10 +89,12 @@ export function validateExtraction(input: ValidateInput): ValidationResult {
 
   // Inverted end_time (end <= start). An end in the past is not an issue
   // (#277): ended events stay active for the Past archive, and an "expired"
-  // check sent every one of them to autofix.
+  // check sent every one of them to autofix. A row already past when it was
+  // stored is (endedBeforeStored).
   if (input.end_time && new Date(input.end_time).getTime() <= startMs) {
     issues.push("inverted_end");
   }
+  if (endedBeforeStored(input)) issues.push("ended_before_stored");
 
   return { valid: issues.length === 0, issues };
 }

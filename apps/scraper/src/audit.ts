@@ -84,11 +84,12 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
     source: string;
     raw_date_text: string;
     review_status: string | null;
+    created_at: string | null;
   }[] = [];
   for (;;) {
     let query = supabase
       .from("events")
-      .select("id, title, start_time, end_time, source, raw_date_text, review_status", {
+      .select("id, title, start_time, end_time, source, raw_date_text, review_status, created_at", {
         count: "exact",
       })
       .eq("status", "active")
@@ -118,6 +119,7 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
     const validation = validateExtraction({
       start_time: event.start_time,
       end_time: event.end_time,
+      created_at: event.created_at,
       source: event.source,
       raw_date_text: event.raw_date_text,
     });
