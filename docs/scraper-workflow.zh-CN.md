@@ -1436,7 +1436,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **`is_recurring` 保守** —— 只在 `parseOccurrenceText` 成功时设，
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
-  occurrence 写失败不会拖死整批。
+  occurrence 写失败不会拖死整批。这个写失败，或读该事件行 id 失败，
+  记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#273）。
 - **最低价跳过仅限轮椅的票档。** listing 的 `min_price` 是**所有**
   票档的最小值，包括只卖给轮椅用户的无障碍票档 —— dino2026 的
   listing 给出 38（即 `Wheelchair : S$38` 票档），而公众最低价是
