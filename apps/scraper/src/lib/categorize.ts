@@ -311,6 +311,11 @@ const FALSE_POSITIVE_PHRASES = [
   /\bcardio dance\b/gi, // "Cardio Dance Fitness" → sports, not arts (strip "dance")
   /\bdance health\b/gi, // "Dance Health & Fitness" → sports, not arts
   /\bperfume making\b/gi, // "Perfume Making Workshop" → workshops, not sports
+  // #260: praise, not a class. `\bclass\b` matches inside "world-class", which
+  // filed rugby and concerts under workshops. "first class" stays unstripped
+  // when spaced, because "your first class is free" is a real class.
+  /\b(?:world|top|high)[- ]class\b/gi,
+  /\bfirst-class\b/gi,
 ];
 
 // Extra regex patterns per category (for patterns too complex for simple keywords)
