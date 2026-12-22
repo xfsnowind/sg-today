@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import type { ScrapeDigest } from "../../src/lib/email.js";
+import { renderHealthDigest as send } from "./render-digest.js";
 
 /**
  * The health section leads with a summary: one plain-language line per
@@ -13,45 +14,7 @@ import type { ScrapeDigest } from "../../src/lib/email.js";
  * a shape the parser does not know") had to be assembled from three lines.
  */
 describe("digest health summary", () => {
-  const originalFetch = globalThis.fetch;
-
-  beforeEach(() => {
-    vi.resetModules();
-    process.env.RESEND_API_KEY = "re_test_key";
-    process.env.ADMIN_EMAIL = "admin@example.com";
-  });
-
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-    delete process.env.RESEND_API_KEY;
-    delete process.env.ADMIN_EMAIL;
-  });
-
   type Health = NonNullable<ScrapeDigest["health"]>;
-
-  async function send(
-    health: Partial<Health>,
-  ): Promise<{ subject: string; text: string; html: string }> {
-    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
-    vi.stubGlobal("fetch", mockFetch);
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
-    await sendScrapeDigest({
-      totalProcessed: 0,
-      date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
-      category: { fixed: [], rulesSaved: 0 },
-      price: { fixed: [], rulesSaved: 0 },
-      ruleSaveFailures: [],
-      health: {
-        failedSources: [],
-        zeroFoundSources: [],
-        zeroStreaks: {},
-        occurrenceFallbackHits: 0,
-        ...health,
-      },
-    });
-    expect(mockFetch).toHaveBeenCalledOnce();
-    return JSON.parse(mockFetch.mock.calls[0][1].body as string);
-  }
 
   /** The health section of the text part, from its heading to the next section. */
   const healthOf = (text: string) => {
@@ -399,7 +362,6 @@ describe("digest health summary", () => {
       },
     ];
     for (const c of cases) {
-      vi.resetModules();
       const { subject, text } = await send(c);
       expect(text.includes("⛔ Needs action")).toBe(subject.includes("ACTION REQUIRED"));
     }
@@ -622,7 +584,6 @@ describe("digest health summary", () => {
         "and cancelled 2.",
     );
 
-    vi.resetModules();
     const failed = await send({
       eventbriteCleanup: {
         deleted: null,
