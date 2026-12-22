@@ -124,7 +124,7 @@ describe("a failed date_format_rules read (#134)", () => {
     }
     expect(table.queries).toBe(MAX_RULE_READS);
     expect(drainRuleReadFailures()).toEqual([
-      { source: "down-src", error: "upstream timeout", count: MAX_RULE_READS },
+      { kind: "date", source: "down-src", error: "upstream timeout", count: MAX_RULE_READS },
     ]);
   });
 
@@ -136,7 +136,7 @@ describe("a failed date_format_rules read (#134)", () => {
     expect(results).toEqual(Array(6).fill(null));
     expect(table.queries).toBe(1);
     expect(drainRuleReadFailures()).toEqual([
-      { source: "busy-src", error: "upstream timeout", count: 1 },
+      { kind: "date", source: "busy-src", error: "upstream timeout", count: 1 },
     ]);
   });
 
