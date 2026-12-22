@@ -14,7 +14,7 @@ vi.mock("../../src/lib/price-runner.js", () => ({
 
 import { processPriceAutoFix, runPriceFix } from "../../src/lib/price-auto-fix.js";
 import { callDeepSeekPrice } from "../../src/lib/deepseek.js";
-import { savePricePattern } from "../../src/lib/price-runner.js";
+import { savePricePattern, clearPricePatternCache } from "../../src/lib/price-runner.js";
 
 /** The call came back with this answer (null: no call was made). */
 function answerWith(response: Awaited<ReturnType<typeof callDeepSeekPrice>>["response"]) {
@@ -249,7 +249,7 @@ describe("runPriceFix does not re-ask about events already asked", () => {
     expect(vi.mocked(callDeepSeekPrice).mock.calls.map((c) => c.slice(0, 2))).toEqual([
       ["sistic", "From $48"],
     ]);
-    expect(result).toEqual({ fixed: 1 });
+    expect(result).toEqual({ fixed: 1, failedWrites: 0 });
     expect(db.rows("events")).toEqual([
       {
         ...priceless("e1", "From $48", null),
@@ -258,5 +258,120 @@ describe("runPriceFix does not re-ask about events already asked", () => {
         currency: "SGD",
       },
     ]);
+  });
+});
+
+/**
+ * #284: `runPriceFix` read its candidates in one unpaged select, which PostgREST
+ * clamps at db-max-rows (1000, the fake does too); it dropped the read's
+ * `error`, so a failed read printed "No events need price fix"; and it counted
+ * a row as fixed without reading the UPDATE's `error`.
+ */
+describe("runPriceFix reads every candidate and reports what failed (#284)", () => {
+  const env = { key: process.env.DEEPSEEK_API_KEY, skip: process.env.SKIP_DEEPSEEK };
+  const lines: string[] = [];
+
+  function candidates(n: number) {
+    return Array.from({ length: n }, (_, i) => ({
+      id: `ev-${String(i).padStart(4, "0")}`,
+      title: `Event ${i}`,
+      source: "visitsg",
+      status: "active",
+      is_free: false,
+      price_min: null,
+      raw_price_text: "Tickets from $25",
+      price_asked_at: null,
+    }));
+  }
+
+  beforeEach(() => {
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    delete process.env.SKIP_DEEPSEEK;
+    lines.length = 0;
+    vi.spyOn(console, "log").mockImplementation((...a) => void lines.push(a.join(" ")));
+    vi.spyOn(console, "error").mockImplementation((...a) => void lines.push(a.join(" ")));
+    answerWith({
+      extracted: { min: 25, max: 25, currency: "SGD", isFree: false },
+      is_reusable: false,
+      confidence: 90,
+      rule: null,
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (env.key === undefined) delete process.env.DEEPSEEK_API_KEY;
+    else process.env.DEEPSEEK_API_KEY = env.key;
+    if (env.skip !== undefined) process.env.SKIP_DEEPSEEK = env.skip;
+  });
+
+  it("reads and fixes every candidate past the 1000-row clamp", async () => {
+    db.reset({ events: candidates(1500) });
+
+    const result = await runPriceFix();
+
+    expect(callDeepSeekPrice).toHaveBeenCalledTimes(1500);
+    expect(result).toEqual({ fixed: 1500, failedWrites: 0 });
+    expect(db.rows("events").filter((r) => r.price_min === null)).toEqual([]);
+  });
+
+  // A server whose db-max-rows is below the page size answers each page short,
+  // so the next page has to start after the rows received, not a page later.
+  it("reads every candidate when the server clamps below the page size", async () => {
+    db.reset({ events: candidates(1500) });
+    db.maxRows = 400;
+
+    await runPriceFix();
+
+    expect(callDeepSeekPrice).toHaveBeenCalledTimes(1500);
+  });
+
+  it("stops on a failed read, says why, and does not report 'nothing to fix'", async () => {
+    db.reset({ events: candidates(3) });
+    db.fault = (req) => (req.op === "select" ? { error: { message: "JWT expired" } } : undefined);
+
+    const result = await runPriceFix();
+
+    expect(result).toEqual({ readError: "JWT expired" });
+    expect(callDeepSeekPrice).not.toHaveBeenCalled();
+    expect(lines.join("\n")).toMatch(/JWT expired/);
+    expect(lines.join("\n")).not.toMatch(/No events need price fix/);
+  });
+
+  it("stops when a later page fails, before asking about the first page", async () => {
+    db.reset({ events: candidates(1500) });
+    db.fault = (req) => (req.n === 2 ? { error: { message: "statement timeout" } } : undefined);
+
+    const result = await runPriceFix();
+
+    expect(result).toEqual({ readError: "statement timeout" });
+    expect(callDeepSeekPrice).not.toHaveBeenCalled();
+  });
+
+  // An empty body (a gateway 504) gives `message: ""`, so the status names it (#238).
+  it("names the HTTP status when the read error has no message", async () => {
+    db.reset({ events: candidates(3) });
+    db.fault = (req) => (req.op === "select" ? { error: { message: "" }, status: 504 } : undefined);
+
+    expect(await runPriceFix()).toEqual({ readError: "HTTP 504" });
+  });
+
+  it("counts a row whose price write failed as failed, not fixed, and prints why", async () => {
+    db.reset({ events: candidates(3) });
+    db.fault = (req) =>
+      req.op === "update"
+        ? { error: { message: "canceling statement due to statement timeout" } }
+        : undefined;
+
+    const result = await runPriceFix();
+
+    expect(result).toEqual({ fixed: 0, failedWrites: 3 });
+    expect(db.rows("events").filter((r) => r.price_min !== null)).toEqual([]);
+    const errors = vi.mocked(console.error).mock.calls.map((c) => c.join(" "));
+    expect(errors).toHaveLength(3);
+    expect(errors[0]).toMatch(/ev-0000/);
+    expect(errors[0]).toMatch(/canceling statement due to statement timeout/);
+    expect(lines.join("\n")).not.toMatch(/→/);
+    expect(clearPricePatternCache).not.toHaveBeenCalled();
   });
 });
