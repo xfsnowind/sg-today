@@ -11,6 +11,19 @@ compatibility_flags = ["nodejs_compat"]
 [observability]
 enabled = true
 
+# Keep the Worker's own console.log lines (upstream errors, blocked hosts,
+# decode failures, "cf.image not applied") and drop the ~5 kB invocation log
+# every request writes. Each image on the site is one invocation, and the
+# account's Workers Logs allowance is 0.5 GB/day on the Free plan: on
+# 2026-12-22, 107k requests (mostly local E2E) filled it and Cloudflare dropped
+# the rest of the day's logs. No sampling, because sampling would drop the
+# error lines too. `enabled` is repeated here because wrangler uploads this
+# table as given, and a logs block without it must not read as "logs off".
+# Pinned by tests/wrangler-config.test.ts.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
 # ── Resize backend switch (#66) ──────────────────────────────────────────────
 # RESIZER picks how cache misses are resized. Switching is a redeploy — edit
 # this line, then `pnpm --filter @sg-today/image-proxy deploy:cf`. No code
