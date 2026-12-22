@@ -1618,7 +1618,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `parseOccurrenceText` succeeds, to avoid orphan
   `is_recurring=true` events with no occurrences.
 - **Per-event `upsertOccurrences` is wrapped in try/catch** so one
-  event's occurrence-write failure doesn't kill the batch.
+  event's occurrence-write failure doesn't kill the batch. That failure,
+  or a failed read of the event's row id, is a structure warning of
+  `kind: "database"`, filed under "Database step failed" (#273).
 - **Price floor skips wheelchair-only tiers.** The listing's
   `min_price` is the minimum over EVERY tier, including accessibility
   tiers sold only to wheelchair users — dino2026 listed 38 (the
