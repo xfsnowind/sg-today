@@ -26,7 +26,7 @@ import { countRenderedEvents } from "@/lib/event-utils";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
 import { useNow } from "@/lib/render-clock";
-import { useRenderSearchParams, useUrlState } from "@/lib/url-state";
+import { useHydrated, useRenderSearchParams, useUrlState } from "@/lib/url-state";
 
 // supabase-js (incl. auth-js / SIWE) is ~35 KB gzipped that we don't need
 // before the user changes a filter. Defer the import so it doesn't sit on
@@ -206,7 +206,7 @@ function HomeClientInner({
   // scroll_depth / fetch_error / load_more_click must attribute to "range"
   // like filter_view does, or range engagement pollutes the Today funnel.
   const dateFilterLabel = rangeActive ? "range" : date;
-  const [search, setSearchState] = useState(() => searchParams.get("search") ?? "");
+  const [search, setSearchState] = useUrlState((params) => params.get("search") ?? "");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
 
@@ -227,8 +227,6 @@ function HomeClientInner({
   const mockNow = mockDateParam ? new Date(mockDateParam + "+08:00") : undefined;
   const validMockNow = mockNow && !isNaN(mockNow.getTime()) ? mockNow : undefined;
 
-  // Skip first fetch — initial data is pre-loaded from server
-  const hasMounted = useRef(false);
   // Monotonic id per fetch so a slow earlier request can't overwrite a newer
   // one's results (M5): rapidly switching date→category fires two fetches with
   // no last-write-wins guard, and whichever resolves last used to win.
@@ -487,13 +485,15 @@ function HomeClientInner({
   // Always fetch fresh data on mount and when filters change.
   // SSR data (initialEvents) is shown instantly for fast first paint,
   // but the client fetch ensures data is never stale after a page refresh.
+  // Not while hydrating: that render holds the build's default filters, and the
+  // next one seeds every filter from the URL in one go, so a filtered full load
+  // fetches once with the URL's filters instead of once per seeding step.
+  const live = useHydrated();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!hasMounted.current) {
-      hasMounted.current = true;
-    }
+    if (!live) return;
     fetchEvents(true);
-  }, [date, category, search, range.from, range.to]);
+  }, [live, date, category, search, range.from, range.to]);
 
   // Scroll-depth milestones (25/50/75/100). Fires once per filter combo —
   // a range change is a filter change too, so the range bounds sit in the

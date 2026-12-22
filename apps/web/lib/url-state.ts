@@ -1,12 +1,21 @@
-import { useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { useSearchParams } from "next/navigation";
 
 const BUILD_QUERY = new URLSearchParams();
 const noSubscription = () => () => {};
 
-// False for the render that hydrates server HTML, true from the next one. A
-// client-side navigation hydrates nothing, so it is true from its first render.
-function useHydrated(): boolean {
+/**
+ * False for the render that hydrates server HTML, true from the next one. A
+ * client-side navigation hydrates nothing, so it is true from its first render.
+ * Work that must see the URL, like a fetch keyed on filter state, waits for it.
+ */
+export function useHydrated(): boolean {
   return useSyncExternalStore(
     noSubscription,
     () => true,
@@ -31,21 +40,28 @@ export function useRenderSearchParams(): URLSearchParams {
 
 /**
  * `useState` seeded from the query: `read` sees the build's empty query while
- * hydrating and the URL's on the render after, once. From then on the state is
- * the component's own, as it was when `useState` read the URL directly.
+ * hydrating and the URL's on the render after, once. A write that lands before
+ * that render (a click React replays as it hydrates) wins over the URL. From
+ * then on the state is the component's own, as it was when `useState` read the
+ * URL directly.
  */
 export function useUrlState<T>(
   read: (params: URLSearchParams) => T,
 ): [T, Dispatch<SetStateAction<T>>] {
   const live = useHydrated();
   const params = useRenderSearchParams();
-  const [value, setValue] = useState(() => read(params));
-  const [seeded, setSeeded] = useState(live);
-  if (live && !seeded) {
-    setSeeded(true);
-    setValue(read(params));
-  }
-  return [value, setValue];
+  const [state, setState] = useState(() => ({ value: read(params), seeded: live }));
+  if (live && !state.seeded) setState({ value: read(params), seeded: true });
+  const setValue = useCallback<Dispatch<SetStateAction<T>>>(
+    (action) =>
+      setState((prev) => {
+        const value =
+          typeof action === "function" ? (action as (prev: T) => T)(prev.value) : action;
+        return Object.is(value, prev.value) ? prev : { value, seeded: true };
+      }),
+    [],
+  );
+  return [state.value, setValue];
 }
 
 /**
