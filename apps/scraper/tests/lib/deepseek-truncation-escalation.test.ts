@@ -27,16 +27,7 @@
  * from "unanswerable".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const recordCallDetail = vi.fn();
-
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
-  recordCallDetail,
-  recordDateCall: vi.fn(),
-  recordPriceCall: vi.fn(),
-  recordCategoryCall: vi.fn(),
-  CATEGORY_BATCH_SOURCE: "category-batch",
-}));
+import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 
 function response(status: number, body: unknown): Response {
   return {
@@ -71,9 +62,11 @@ function answered(completion: number) {
 }
 
 describe("truncation escalation", () => {
+  let deepseek: DeepSeekLedger;
+
   beforeEach(async () => {
     vi.resetModules();
-    recordCallDetail.mockClear();
+    deepseek = await deepseekLedger();
     process.env.DEEPSEEK_API_KEY = "test-key";
     process.env.DEEPSEEK_MIN_INTERVAL_MS = "0";
     process.env.DEEPSEEK_RETRY_BASE_MS = "1";
@@ -99,22 +92,30 @@ describe("truncation escalation", () => {
     const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek.js");
     const out = await callDeepSeekWithFailure("sistic", "raw prose", { title: "axs-mone-2026" });
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    // First ask at the normal ceiling, escalation strictly above it.
-    expect((bodies[0] as { max_tokens: number }).max_tokens).toBe(2400);
-    expect((bodies[1] as { max_tokens: number }).max_tokens).toBeGreaterThan(2400);
-    expect(out.response?.extracted.start_date).toBe("2026-10-22");
-    expect(out.failure).toBeUndefined();
+    // First ask at the normal ceiling, the escalation at 1.5x of it.
+    expect(bodies.map((b) => (b as { max_tokens: number }).max_tokens)).toEqual([2400, 3600]);
+    expect(out).toEqual({
+      response: {
+        extracted: { start_date: "2026-10-22", start_time: "19:30" },
+        confidence: 92,
+      },
+    });
 
     // ONE logical call in the digest, billed for BOTH generations — hiding the
     // escalation's tokens would understate the run exactly like the pre-08-10
     // retry accounting did.
-    expect(recordCallDetail).toHaveBeenCalledTimes(1);
-    const rec = recordCallDetail.mock.calls[0][0];
-    expect(rec.outcome).toBe("resolved");
-    expect(rec.usage.completion).toBe(2400 + 1400);
-    expect(rec.attempts).toBe(2);
-    expect(rec.escalated).toBe(true);
+    expect(deepseek.calls()).toEqual([
+      {
+        source: "sistic",
+        kind: "date",
+        title: "axs-mone-2026",
+        outcome: "resolved",
+        usage: { prompt: 493 + 519, completion: 2400 + 1400, total: 2893 + 1919 },
+        attempts: 2,
+        escalated: true,
+      },
+    ]);
+    expect(deepseek.stats().total_http_requests).toBe(2);
   });
 
   it("gives up after ONE escalation and reports it as truncated", async () => {
@@ -128,9 +129,18 @@ describe("truncation escalation", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(out.failure).toBe("truncated");
-    expect(recordCallDetail.mock.calls[0][0].outcome).toBe("truncated");
-    expect(recordCallDetail.mock.calls[0][0].escalated).toBe(true);
+    expect(out).toEqual({ response: null, failure: "truncated" });
+    expect(deepseek.calls()).toEqual([
+      {
+        source: "gbtb",
+        kind: "occurrence",
+        title: "Race to Sustainability! 2026",
+        outcome: "truncated",
+        usage: { prompt: 986, completion: 4800, total: 5786 },
+        attempts: 2,
+        escalated: true,
+      },
+    ]);
   });
 
   it("does not escalate a transport failure", async () => {
@@ -152,5 +162,15 @@ describe("truncation escalation", () => {
     await callDeepSeekWithFailure("sistic", "raw", { title: "Learn", learnRule: true });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(deepseek.calls()).toEqual([
+      {
+        source: "sistic",
+        kind: "learn",
+        title: "Learn",
+        outcome: "truncated",
+        usage: { prompt: 493, completion: 3000, total: 3493 },
+        attempts: 1,
+      },
+    ]);
   });
 });
