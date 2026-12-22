@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { CATEGORIES } from "@sg-today/types";
 
@@ -15,6 +15,8 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
   const measureRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = useState<number>(CATEGORIES.length);
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const overflowListId = useId();
 
   useEffect(() => {
     const container = containerRef.current;
@@ -70,6 +72,15 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
     };
   }, [active, visibleCount]);
 
+  // More opens a list of filter buttons, so it is a disclosure, not an ARIA
+  // menu (#357): no aria-haspopup, aria-controls names the list, Tab walks
+  // into it, and Escape closes it and puts focus back on More.
+  const closeOnEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !overflowOpen) return;
+    setOverflowOpen(false);
+    moreRef.current?.focus();
+  };
+
   const pillClass = (isActive: boolean) =>
     `shrink-0 flex items-center gap-1 sm:gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${
       isActive
@@ -115,12 +126,13 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
           );
         })}
         {overflow.length > 0 && (
-          <div className="relative">
+          <div className="relative" onKeyDown={closeOnEscape}>
             <button
+              ref={moreRef}
               type="button"
               onClick={() => setOverflowOpen((v) => !v)}
-              aria-haspopup="menu"
               aria-expanded={overflowOpen}
+              aria-controls={overflowOpen ? overflowListId : undefined}
               className={pillClass(false)}
             >
               {t("more")}
@@ -128,7 +140,10 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
             {overflowOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setOverflowOpen(false)} />
-                <div className="absolute right-0 top-full mt-1 z-50 min-w-[180px] rounded-lg border border-[var(--color-border)] bg-white py-1 shadow-lg">
+                <div
+                  id={overflowListId}
+                  className="absolute right-0 top-full mt-1 z-50 min-w-[180px] rounded-lg border border-[var(--color-border)] bg-white py-1 shadow-lg"
+                >
                   {overflow.map((cat) => {
                     const isActive = active === cat.id;
                     return (
