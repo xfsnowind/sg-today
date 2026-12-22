@@ -6,6 +6,7 @@ import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { fetchDeepSeekJsonWithUsage, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
 import { recordCategoryFix } from "./autofix-buffer.js";
 import { sumReasoning } from "./reasoning-usage.js";
+import { recordStructureWarning } from "./structure-warnings.js";
 
 /**
  * Extract a generalizable keyword from an event title for the
@@ -619,6 +620,39 @@ async function cacheAnswer(
   }
 }
 
+/**
+ * The `events` UPDATE of a correction failed (#282): log it and put it in the
+ * digest as a database step, one line per source with a count. It is not a fix,
+ * so the reclassified list leaves it out, and a keyword rule that failed with it
+ * has no fix item to carry its error to the digest, so it gets a line too.
+ */
+function reportUnwrittenCorrection(
+  event: SuspiciousCategoryEvent,
+  message: string,
+  ruleSaveError: string | undefined,
+): void {
+  console.error(
+    `[category-fix] events update failed for ${event.source}/${event.source_id ?? event.id}, category left as it was: ${message}`,
+  );
+  recordStructureWarning({
+    source: event.source,
+    selector: "category fix events update",
+    detail:
+      "category correction not written — the event keeps its old category until a run writes it",
+    sample: message,
+    kind: "database",
+  });
+  if (ruleSaveError) {
+    recordStructureWarning({
+      source: event.source,
+      selector: "category fix keyword rules",
+      detail: "keyword rules of an unwritten category correction not saved",
+      sample: ruleSaveError,
+      kind: "database",
+    });
+  }
+}
+
 export async function processBatch(
   batch: SuspiciousCategoryEvent[],
   /**
@@ -659,18 +693,23 @@ export async function processBatch(
       continue;
     }
 
-    const { error: updateError } = await supabase
+    const { error: updateError, status: updateStatus } = await supabase
       .from("events")
       .update({ category: finalCategory })
       .eq("id", result.id);
 
-    if (updateError) continue;
+    if (!updateError) {
+      console.log(
+        `[category-fix] ${original.title.substring(0, 50)} [${original.source}]: ${JSON.stringify(origNonFree)} → ${JSON.stringify(newNonFree)}`,
+      );
+      fixed++;
+    }
 
-    console.log(
-      `[category-fix] ${original.title.substring(0, 50)} [${original.source}]: ${JSON.stringify(origNonFree)} → ${JSON.stringify(newNonFree)}`,
-    );
-    fixed++;
-
+    // Cached and learned even when the row write failed (#282). Neither is keyed
+    // on the row: the next run's upsert applies the answer through the keyword
+    // rule or the cache hit instead of paying for it again. The cache hit never
+    // learns a rule, so a rule skipped here would stay unlearned for the cache's
+    // 365 days.
     await cacheAnswer(original, finalCategory);
 
     // Sticky learning — persist the correction as category_keywords rows so the
@@ -703,6 +742,15 @@ export async function processBatch(
         ruleSaved = true;
         keywordsLearned += rules.length;
       }
+    }
+
+    if (updateError) {
+      reportUnwrittenCorrection(
+        original,
+        updateError.message || `HTTP ${updateStatus}`,
+        ruleSaveError,
+      );
+      continue;
     }
 
     recordCategoryFix({

@@ -1091,7 +1091,9 @@ upsertEvents recompute → suspicious 行？
     ├─ 答案 CHANGED 了分类？
     │     ├─ events.category UPDATE
     │     ├─ category_keywords UPSERT（现有 sticky 学习）
-    │     └─ deepseek_category_cache UPSERT
+    │     ├─ deepseek_category_cache UPSERT
+    │     └─ UPDATE 失败？→ 上面两次写入照常执行；打日志 +
+    │        digest 里一行 "Database step failed"，不计入 fixed
     │
     └─ 答案 CONFIRMED 了分类？
           ├─ 不做 events UPDATE（没有变化），也不计入 fixed
@@ -1131,6 +1133,13 @@ upsertEvents recompute → suspicious 行？
   已经能产生健康分类，那这行不算可疑，缓存也不会被查。
 - **错误不致命。** 缓存读/写错误回退到 buffer 路径；摘要邮件中
   既有的 keyword 保存失败警示与之独立。
+- **`events` UPDATE 失败时答案照样保留（#282）。** 2026-12-23 之前
+  `processBatch` 遇到它直接 `continue`：不打日志、digest 里没有，
+  已付费的答案既不缓存也不学成关键词，下一轮同一事件再发一次、再付一次。
+  现在缓存和关键词规则照常写入（两者都不按这一行做键，而 `upsertEvents`
+  的缓存命中路径从不学规则），失败以 `kind: "database"` 告警进 digest，
+  每个 source 一行并带计数。同时失败的关键词规则另起一行，因为没有
+  fix 条目替它把错误带进 digest。
 
 ### 2.8 规则学习 —— 自愈闭环
 

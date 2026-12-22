@@ -1231,7 +1231,9 @@ upsertEvents recompute → suspicious row?
     ├─ answer CHANGES the categories?
     │     ├─ events.category UPDATE
     │     ├─ category_keywords UPSERT (existing sticky learning)
-    │     └─ deepseek_category_cache UPSERT
+    │     ├─ deepseek_category_cache UPSERT
+    │     └─ UPDATE failed? → both writes above still run; logged +
+    │        "Database step failed" digest line, not counted as a fix
     │
     └─ answer CONFIRMS the categories?
           ├─ no events UPDATE (nothing changed), not counted as a fix
@@ -1279,6 +1281,15 @@ Key properties:
 - **Errors are non-fatal.** Cache read/write errors fall through to
   the buffer; the digest's existing rule-save-failure surfacing
   still reports keyword save errors separately.
+- **A failed `events` UPDATE keeps the answer (#282).** Until
+  2026-12-23 `processBatch` did a bare `continue` on it: no log, no
+  digest line, and the paid answer was neither cached nor learned, so
+  the next run sent the event again and paid again. Now the cache and
+  the keyword rule are still written (neither is keyed on the row, and
+  the cache-hit path in `upsertEvents` never learns a rule), and the
+  failure reaches the digest as a `kind: "database"` warning, one line
+  per source with a count. A keyword rule that failed with it gets its
+  own line, since there is no fix item to carry its error.
 
 ### 2.8 Rule Learning — self-healing loop
 
