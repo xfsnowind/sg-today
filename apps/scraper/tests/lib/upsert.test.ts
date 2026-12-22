@@ -1480,6 +1480,34 @@ describe("upsertEvents", () => {
       expect(table.get("flagged")?.review_status).toBe("needs_review");
     });
 
+    // #272 — that null is on every sistic and onepa row, and it wrote NULL over
+    // the operator's `confirmed` each day. It clears a flag an earlier run's
+    // autofix left, never a confirmation; a verdict this run still replaces one.
+    it("keeps a stored confirmed on a row that carries a null review_status", async () => {
+      store({ ...makeEvent({ source_id: "confirmed" }), review_status: "confirmed" });
+      store({ ...makeEvent({ source_id: "re-dated" }), review_status: "confirmed" });
+
+      await upsertEvents([
+        makeEvent({ source_id: "confirmed", review_status: null }),
+        makeEvent({ source_id: "re-dated", review_status: "auto_resolved" }),
+      ]);
+
+      expect(table.get("confirmed")?.review_status).toBe("confirmed");
+      expect(table.get("re-dated")?.review_status).toBe("auto_resolved");
+    });
+
+    // The category cache pass reads the status the write returns, so it
+    // skipped the confirmed row only while the write kept it.
+    it("skips the category cache for a confirmed row sent with a null review_status", async () => {
+      const suspicious = { source_id: "confirmed", title: "Random Mystery Gathering" };
+      store({ ...makeEvent(suspicious), review_status: "confirmed" });
+
+      await upsertEvents([makeEvent({ ...suspicious, review_status: null })]);
+
+      expect(mockGetCachedCategory).not.toHaveBeenCalled();
+      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
+    });
+
     // A row judged free this run carries no price keys (nparks: the card says
     // Free, or the detail page confirms it). Grouped by key set, nothing wrote
     // over the fee an earlier run stored, and the event card renders `$12`
