@@ -432,6 +432,39 @@ describe("categorizeEvent", () => {
     });
   });
 
+  // #260: `\bclass\b` matched inside "world-class", so promotional praise in a
+  // description filed rugby and concerts under Workshops.
+  describe("workshops — '<word>-class' praise is not a class (#260)", () => {
+    it("does NOT tag HSBC SVNS (stored as ['workshops'] on 2026-12-19) as workshops", () => {
+      const cats = categorizeEvent(
+        "Sport HSBC SVNS Singapore 2027",
+        "Get ready for two days of world-class rugby action as HSBC SVNS Singapore returns to the National Stadium. (National Stadium)",
+        false,
+        "sportshub",
+      );
+      expect(cats).toContain("sports");
+      expect(cats).not.toContain("workshops");
+    });
+
+    it.each([
+      "A world class string quartet performs Mozart's best-loved works.",
+      "A first-class line-up of string players performs Mozart.",
+      "A top-class string quartet performs Mozart.",
+      "A high-class evening of Mozart by candlelight.",
+    ])("does NOT tag a concert billed %j as workshops", (description) => {
+      const cats = categorizeEvent("Mozart by Candlelight", description, false, "sistic");
+      expect(cats).not.toContain("workshops");
+    });
+
+    it.each([
+      ["Pottery Workshop", "Learn from world-class ceramic artists."],
+      ["Beginner Yoga", "A yoga class taught by world-class instructors."],
+      ["Beginner Salsa", "Your first class is free."],
+    ])("still tags %j (%j) as workshops", (title, description) => {
+      expect(categorizeEvent(title, description)).toContain("workshops");
+    });
+  });
+
   // --- Issue 5: Events missing "arts" category (11 events) ---
   describe("arts — missing category for exhibitions and art events", () => {
     it("categorizes Botero exhibition as arts (with description)", () => {
