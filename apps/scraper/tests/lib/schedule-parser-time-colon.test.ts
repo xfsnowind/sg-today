@@ -286,3 +286,13 @@ describe("#332 review: a colon that comes after a time", () => {
     expect(r).toEqual({ start: "20:00", end: null, date: "2026-12-26", endDate: null });
   });
 });
+
+describe("#332 review: minutes past 59", () => {
+  // Like an hour past 12 with AM/PM, minutes past 59 are no time: "9:75pm"
+  // read as 21:75.
+  it("parseTimeToHHMM reads '9:75pm' as no time, not 21:75", () => {
+    expect(parseTimeToHHMM("9:75pm")).toBeNull();
+    expect(parseTimeToHHMM("10.60am")).toBeNull();
+    expect(parseTimeToHHMM("12:59pm")).toBe("12:59");
+  });
+});
