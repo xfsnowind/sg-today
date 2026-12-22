@@ -70,6 +70,28 @@ function buildCallable(body: string): string {
  */
 const RULE_RUN: vm.RunningScriptOptions = { timeout: EXEC_TIMEOUT_MS, displayErrors: false };
 
+/**
+ * A fresh context for rule code, with no host globals, in which nothing the
+ * body queues can run on the host after the call (#329).
+ *
+ * `timeout` bounds only the synchronous run, and a body gets a promise without
+ * the word `Promise` from `Array.fromAsync` or `Atomics.waitAsync(...).value`.
+ * With its own microtask queue, the context runs the callbacks a body queues
+ * inside `runInContext`, under the timeout; one that becomes due later waits in
+ * a queue nothing drains. Two intrinsics call rule code from a host task
+ * instead, so they are removed: `WebAssembly.instantiate` calls an imported
+ * function as the module's start function, and a `FinalizationRegistry` calls
+ * its callback after a collection.
+ */
+function ruleContext(): vm.Context {
+  const context = vm.createContext(Object.create(null), { microtaskMode: "afterEvaluate" });
+  vm.runInContext(
+    "delete globalThis.FinalizationRegistry; delete globalThis.WebAssembly;",
+    context,
+  );
+  return context;
+}
+
 /** The recorded text of a thrown value whose own text could not be had safely. */
 const UNDESCRIBABLE_THROW =
   "extract_logic threw a value that could not be turned into text within the sandbox timeout";
@@ -85,7 +107,7 @@ const UNDESCRIBABLE_THROW =
  * body may have replaced `String` or planted a setter on its own global.
  */
 function describeThrown(thrown: unknown): string {
-  const context = vm.createContext(Object.create(null)) as { thrown?: unknown };
+  const context = ruleContext();
   context.thrown = thrown;
   try {
     const out: unknown = vm.runInContext("String(thrown)", context, RULE_RUN);
@@ -106,7 +128,7 @@ function describeThrown(thrown: unknown): string {
 export function runExtractSandboxed<T = unknown>(body: string, text: string): T {
   // Fresh context per call: no shared state, no host globals. The new V8 realm
   // provides intrinsics automatically; process/require/fetch it does not.
-  const context = vm.createContext(Object.create(null));
+  const context = ruleContext();
   const wrapped = `${buildCallable(body)}(${JSON.stringify(text)})`;
   let result: unknown;
   try {
