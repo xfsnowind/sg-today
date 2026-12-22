@@ -130,6 +130,63 @@ describe("search terms sent to GA4", () => {
     expect(sentTerm(term)).toBe(expected);
   });
 
+  // The search box sends what it holds after a 300 ms pause, so someone who
+  // stops while typing an NRIC or a phone number sends the part typed so far,
+  // at the end of the term (#366). An NRIC letter with 5 or 6 digits, and 5 to
+  // 7 digits of a phone number, whole, split after the fourth, or after +65.
+  it.each([
+    ["S123456", "[redacted]"],
+    ["yoga S123456", "yoga [redacted]"],
+    ["yoga S12345", "yoga [redacted]"],
+    ["yoga s123456", "yoga [redacted]"],
+    ["yoga S 123456", "yoga [redacted]"],
+    ["yoga S-12345", "yoga [redacted]"],
+    ["yoga Ｓ１２３４５６", "yoga [redacted]"],
+    ["9123456", "[redacted]"],
+    ["yoga 91234", "yoga [redacted]"],
+    ["yoga 612345", "yoga [redacted]"],
+    ["yoga 8123456", "yoga [redacted]"],
+    ["yoga 31234", "yoga [redacted]"],
+    ["yoga 9123 456", "yoga [redacted]"],
+    ["yoga 9123 4", "yoga [redacted]"],
+    ["yoga 9123-45", "yoga [redacted]"],
+    ["yoga 9123–456", "yoga [redacted]"],
+    ["yoga ９１２３　４５６", "yoga [redacted]"],
+    ["yoga +65 9123 456", "yoga +65 [redacted]"],
+    ["yoga +65 912 345", "yoga [redacted]"],
+    ["yoga +65 91234", "yoga +65 [redacted]"],
+  ])("redacts the number cut short at the end of %s", (term, expected) => {
+    expect(sentTerm(term)).toBe(expected);
+  });
+
+  // The pause cuts a term at its end, so a short number with more text after
+  // it was typed whole; four digits or fewer is too little of either number.
+  it.each([
+    "trail run S1000",
+    "yoga S1234",
+    "yoga 9123",
+    "yoga +65 9123",
+    "yoga 912 345",
+    "S138617 Star Vista",
+    "30000 steps challenge",
+    "concerts 2026",
+    "events 12345",
+  ])("keeps %s, which is not a number cut short", (term) => {
+    expect(sentTerm(term)).toBe(term);
+  });
+
+  // An NRIC letter with 6 digits, or 5 to 7 digits that start 3, 6, 8 or 9, is
+  // also how a postal code or a price is written. In the GA4 copy, at the end
+  // of a search, it goes too: the half-typed NRIC or phone number cannot be
+  // told apart from it, and nothing the visitor sees changes (#366, D11 in #69).
+  it.each([
+    ["Star Vista S138617", "Star Vista [redacted]"],
+    ["Singapore 618956", "Singapore [redacted]"],
+    ["prize $30000", "prize $[redacted]"],
+  ])("redacts %s, written like a number cut short", (term, expected) => {
+    expect(sentTerm(term)).toBe(expected);
+  });
+
   it.each([
     "christmas market 2026-12-24 10:30",
     "jazz under $25",
@@ -141,8 +198,9 @@ describe("search terms sent to GA4", () => {
     "Esplanade Concert Hall",
     "M1 Singapore Fringe Festival",
     "F1 Singapore Grand Prix",
+    "F1",
+    "S1000",
     "Singapore 018956",
-    "Star Vista S138617",
     "S1000 trail run",
     "T1 terminal",
     "jazz $1234 5678",
@@ -151,6 +209,7 @@ describe("search terms sent to GA4", () => {
     "ABC1234567",
     "TS12345678",
     "events 1234567",
+    "1234567",
   ])("keeps the ordinary search %s as it is", (term) => {
     expect(sentTerm(term)).toBe(term);
   });
