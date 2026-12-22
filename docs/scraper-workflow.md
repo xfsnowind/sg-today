@@ -1024,7 +1024,10 @@ called" from "called, unusable response" — a signal it does not currently
 carry, and a change wider than this reporting layer. Not observed in
 practice (a response that satisfies the rule schema but not the far
 simpler `extracted` shape is unlikely), so it is recorded rather than
-fixed.
+fixed. For the same reason the format check on the four `extracted` fields
+(#285, see `docs/data-pipeline.md` §2) skips phase-2 calls: only their
+`rule` is read, and checking the rest would send more paid calls down
+this unreported path.
 
 Without part 3 a rejected rule was visible only as a `console.warn` in
 the Actions log — the same failure shape as the bare `catch {}` that let
