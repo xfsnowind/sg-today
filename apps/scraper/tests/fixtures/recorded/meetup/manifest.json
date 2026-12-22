@@ -1,0 +1,22 @@
+{
+  "exchanges": [
+    {
+      "body": "{\"query\":\"\\n  query ($filter: RecommendedEventsFilter!, $first: Int, $after: String) {\\n    recommendedEvents(filter: $filter, first: $first, after: $after) {\\n      pageInfo { hasNextPage endCursor }\\n      edges {\\n        node {\\n          id\\n          title\\n          description\\n          dateTime\\n          endTime\\n          eventUrl\\n          eventType\\n          rsvps { totalCount }\\n          group { name urlname }\\n          venue { name address city country }\\n          feeSettings { amount currency }\\n          featuredEventPhoto {\\n            id\\n            baseUrl\\n          }\\n        }\\n      }\\n    }\\n  }\\n\",\"variables\":{\"after\":null,\"filter\":{\"city\":\"Singapore\",\"country\":\"sg\",\"lat\":1.3521,\"lon\":103.8198},\"first\":20}}",
+      "contentType": "application/json",
+      "file": "001-api-meetup-com-gql-ext.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://api.meetup.com/gql-ext"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "002-www-meetup-com-meetup-group-txqscvrf-events-317800422.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.meetup.com/meetup-group-txqscvrf/events/317800422/"
+    }
+  ],
+  "note": "The recommendedEvents first page cut to 6 of its 19 nodes (by id) with hasNextPage set false; the online event's page reduced to its JSON-LD, less organizer and performer (the page lists attendees).",
+  "recordedAt": "2026-12-22T15:21:27.154Z",
+  "source": "meetup"
+}

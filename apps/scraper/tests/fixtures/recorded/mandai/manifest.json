@@ -1,0 +1,14 @@
+{
+  "exchanges": [
+    {
+      "contentType": "text/html",
+      "file": "001-www-mandai-com-en-discover-mandai-events-html.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.mandai.com/en/discover-mandai/events.html"
+    }
+  ],
+  "note": "The events listing cut to 9 of its 16 <li class=\"card-item\"> cards (by data-sort-title), less style/svg/comments/link, code scripts, header, nav and footer.",
+  "recordedAt": "2026-12-22T15:22:55.644Z",
+  "source": "mandai"
+}
