@@ -24,6 +24,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
 import { deepseekLedger } from "../helpers/deepseek-ledger.js";
+import { makeScraperEvent } from "../helpers/event.js";
 
 // `applyPriceAutoFix` reaches modules that build a client at import time. The
 // truncated path never queries it.
@@ -132,14 +133,13 @@ describe("a truncated price answer is not bought again on the next run", () => {
       content: '{"extracted": {"min": 20, "max"',
       finish_reason: "length",
     });
-    const event = {
+    const event = makeScraperEvent({
       title: "Night Safari",
       start_time: "2026-12-21T12:00:00Z",
-      category: [],
       is_free: false,
       source: "visitsg",
       source_id: "night-safari",
-    } as ScraperEvent;
+    });
 
     await scrapeRun(event);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -158,14 +158,13 @@ describe("a truncated price answer is not bought again on the next run", () => {
         ({ ok: false, status: 403, text: async () => "forbidden" }) as unknown as Response,
     );
     vi.stubGlobal("fetch", fetchMock);
-    const event = {
+    const event = makeScraperEvent({
       title: "Night Safari",
       start_time: "2026-12-21T12:00:00Z",
-      category: [],
       is_free: false,
       source: "visitsg",
       source_id: "night-safari",
-    } as ScraperEvent;
+    });
 
     await scrapeRun(event);
     expect(event.price_asked_at).toBeUndefined();
