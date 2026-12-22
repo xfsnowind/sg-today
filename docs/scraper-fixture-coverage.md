@@ -69,6 +69,7 @@ occurrence code runs; only the database (the in-memory fake) and the write
 | ------ | ---- | -------- |
 | `nlb` | `nlb-recorded.test.ts` | 2026-12-22: this month's and next month's first EventFilter page, 4 events each |
 | `nparks` | `nparks-recorded.test.ts` | 2026-12-22: EventList pages 1-5, 2 cards each, and their 9 detail pages |
+| `visitsg` | `visitsg-recorded.test.ts` | 2026-12-22: the all-happenings page cut to 10 of 43 cards, and the 5 venue pages they link to |
 
 ## TODO — deferred sources (next pass)
 

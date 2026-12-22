@@ -103,6 +103,14 @@ export function dropCodeScripts(html: string): string {
   );
 }
 
+/** The page without its `<header>`, `<nav>` and `<footer>` elements. */
+export function dropSiteChrome(html: string): string {
+  let out = html;
+  for (const tag of ["header", "nav", "footer"])
+    out = dropElements(out, tag, new RegExp(`<${tag}\\b`));
+  return out;
+}
+
 /** `keepElements` keeping the elements `pickVaried` picks by `kind`. */
 export function keepVariedElements(
   html: string,
@@ -116,6 +124,35 @@ export function keepVariedElements(
     picked ??= new Set(pickVaried(all, kind, n));
     return picked.has(e);
   });
+}
+
+/**
+ * The text with only the `keep` objects of the JSON array that opens right
+ * after `marker`, each kept as its original text. Works inside an
+ * entity-encoded attribute too: braces and brackets are never encoded.
+ */
+export function keepJsonArrayItems(
+  text: string,
+  marker: string,
+  keep: (item: string) => boolean,
+): string {
+  const open = text.indexOf(marker);
+  if (open < 0) throw new Error(`keepJsonArrayItems: no ${marker}`);
+  const items: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let i = open + marker.length;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (c === "}") {
+      depth--;
+      if (depth === 0) items.push(text.slice(start, i + 1));
+    } else if (c === "]" && depth === 0) break;
+  }
+  return text.slice(0, open + marker.length) + items.filter(keep).join(",") + text.slice(i);
 }
 
 function json<T>(text: string, edit: (data: T) => void): string {
@@ -163,6 +200,51 @@ export const RECIPES: Record<string, Recipe> = {
         });
         return JSON.stringify(cards);
       },
+    };
+  })(),
+  visitsg: (() => {
+    // Venue pages, a festival day, a year-end run, and the two cards whose
+    // ctaUrl is a bare home page (both get source_id "", #263).
+    const KEEP = [
+      "ONE Ocean: Every Action Ripples",
+      "Lai Foong Moi: Crossings at National Gallery Singapore",
+      "Christmas Wonderland",
+      "D23 Asia: The Ultimate Disney Fan Event",
+      "Christmas",
+      "Marina Bay Countdown 2027",
+      "AGAINST THE CURRENT: Till Death & Back Tour",
+      "Bach Collegium Japan: Handel’s Messiah",
+      "NYE at Canopy Changi Village",
+      " HSBC SVNS Singapore 2027",
+    ];
+    return {
+      hosts: [
+        "www.visitsingapore.com",
+        "www.science.edu.sg",
+        "www.nationalgallery.sg",
+        "lamcpresents.com",
+        "www.sistic.com.sg",
+        "www.eventbrite.com",
+      ],
+      note:
+        "The all-happenings page's cardmultifield cut to 10 of its 43 cards (kept byte for byte, by title). " +
+        "Every page less style/svg/comments/link and code scripts (JSON-LD and JSON islands stay; the " +
+        "SISTIC page keeps its scripts, which the price reader reads); venue pages also less their " +
+        "header, nav and footer elements.",
+      trim: (req, text) =>
+        req.url.startsWith("https://www.visitsingapore.com/")
+          ? keepJsonArrayItems(
+              dropCodeScripts(shrinkHtml(text)),
+              "&#34;cardmultifield&#34;:[",
+              (card) =>
+                KEEP.some((t) =>
+                  card.includes(`&#34;cardTitle_t&#34;:&#34;${t.replace(/&/g, "\\u0026")}&#34;`),
+                ),
+            )
+          : // The SISTIC page's price is read out of its inline scripts: keep them.
+            req.url.startsWith("https://www.sistic.com.sg/")
+            ? dropSiteChrome(shrinkHtml(text))
+            : dropSiteChrome(dropCodeScripts(shrinkHtml(text))),
     };
   })(),
 };
