@@ -509,6 +509,35 @@ describe("upsertEvents", () => {
     expect(Object.keys(fresh).sort()).toEqual(Object.keys(stored).sort());
   });
 
+  // #404 — the fallback is for a row that did not look. A row that read the
+  // source's sold-out signal this run and found nothing (`_soldOutObserved`)
+  // clears a stored known state: an onepa event cancelled on one run and
+  // reinstated on the next would otherwise read "Sold out" forever.
+  it("lets a row that observed no sold-out state clear a stored one (#404)", async () => {
+    mockIn.mockResolvedValue({
+      data: [
+        {
+          id: "row-1",
+          source_id: "pa-1",
+          image_url: null,
+          on_sale_at: null,
+          is_sold_out: true,
+          is_sold_out_known: true,
+        },
+      ],
+      error: null,
+    });
+
+    await upsertEvents([
+      makeEvent({ source: "onepa", source_id: "pa-1", is_sold_out: false, _soldOutObserved: true }),
+    ]);
+
+    const row = mockUpsert.mock.calls.at(-1)?.[0][0];
+    expect(row.is_sold_out).toBe(false);
+    expect(row.is_sold_out_known).toBe(false);
+    expect(row).not.toHaveProperty("_soldOutObserved");
+  });
+
   // is_sold_out is NOT NULL as well, and the fallback writes it beside
   // is_sold_out_known — a scraper that never sets it (reddit, activesg) must
   // not be nulled by a neighbouring restored row either.
