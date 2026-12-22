@@ -80,6 +80,7 @@ occurrence code runs; only the database (the in-memory fake) and the write
 | `natgallery` | `natgallery-recorded.test.ts` | 2026-12-22: the sitemap cut to 8 entries (6 event pages, a room sheet, the home page) and the 6 event pages |
 | `esplanade` | `esplanade-recorded.test.ts` | 2026-12-22: the sitemap cut to 8 entries (6 event pages, a 2025 page, the Visit page) and the 6 event pages, `__NEXT_DATA__` cut to its content nodes |
 | `meetup` | `meetup-recorded.test.ts` | 2026-12-22: the recommendedEvents first page cut to 6 nodes, and the online event's page (JSON-LD only) |
+| `mandai` | `mandai-recorded.test.ts` | 2026-12-22: the events listing (`<li class="card-item">` template) cut to 9 of its 16 cards |
 
 ## TODO — deferred sources (next pass)
 
