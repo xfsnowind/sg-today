@@ -114,6 +114,21 @@ function dropCodeScripts(html: string): string {
   );
 }
 
+/**
+ * A page reduced to its JSON-LD blocks, less `organizer` and `performer` (they
+ * name people), for a source that reads nothing else from it.
+ */
+function jsonLdOnly(html: string): string {
+  const scripts = [
+    ...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi),
+  ].map((m) => {
+    const data = JSON.parse(m[1]) as unknown;
+    dropKeys(data, ["organizer", "performer"]);
+    return `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+  });
+  return `<html><head>${scripts.join("")}</head><body></body></html>`;
+}
+
 /** The page without its `<header>`, `<nav>` and `<footer>` elements. */
 function dropSiteChrome(html: string): string {
   let out = html;
@@ -371,15 +386,7 @@ export const RECIPES: Record<string, Recipe> = {
           const blob = JSON.stringify({ props: { pageProps } });
           return `<html><head><script id="__NEXT_DATA__" type="application/json">${blob}</script></head><body></body></html>`;
         }
-        // The JSON-LD less its organizer and performer, which name people.
-        const scripts = [
-          ...text.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi),
-        ].map((m) => {
-          const data = JSON.parse(m[1]) as unknown;
-          dropKeys(data, ["organizer", "performer"]);
-          return `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
-        });
-        return `<html><head>${scripts.join("")}</head><body></body></html>`;
+        return jsonLdOnly(text);
       },
     };
   })(),
@@ -533,6 +540,41 @@ export const RECIPES: Record<string, Recipe> = {
                   );
                 },
               ),
+    };
+  })(),
+  meetup: (() => {
+    const KEEP = [
+      "317896879", // pickleball every mon
+      "317721671", // Asian Background Social: Lounge Asia, a Singapore venue at +10:00
+      "317800422", // (Online/Free) English conversation, +07:00
+      "317535295", // New Year Eve Celebration! (to midnight)
+      "317637702", // New Year, New Friends! | Ladies FREE
+      "317294120", // Stock Meet Dec 2026
+    ];
+    return {
+      hosts: ["api.meetup.com", "www.meetup.com"],
+      note:
+        "The recommendedEvents first page cut to 6 of its 19 nodes (by id) with hasNextPage set false; " +
+        "the online event's page reduced to its JSON-LD, less organizer and performer (the page " +
+        "lists attendees).",
+      trim: (req, text) =>
+        req.method === "POST"
+          ? json<{
+              data?: {
+                recommendedEvents?: {
+                  pageInfo: { hasNextPage: boolean };
+                  edges: { node: { id: string } }[];
+                };
+              };
+            }>(text, (d) => {
+              const re = d.data?.recommendedEvents;
+              if (!re) return;
+              re.edges = re.edges.filter((e) => KEEP.includes(e.node.id));
+              re.pageInfo.hasNextPage = false;
+            })
+          : process.env.RECORD_FULL_PAGES
+            ? text
+            : jsonLdOnly(text),
     };
   })(),
 };
