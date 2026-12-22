@@ -567,6 +567,33 @@ describe("sendScrapeDigest", () => {
     expect(body.text).not.toMatch(/Active rules in DB/);
   });
 
+  // #275: a failed count read used to print "0 across 0 sources", a fall in a
+  // baseline that should never fall.
+  it("says the active-rule count could not be read when the read failed", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        date: {
+          autoResolved: [],
+          needsReview: [],
+          rulesSaved: 0,
+          activeRuleReadError: "JWT expired",
+        },
+        ruleSaveFailures: [{ source: "x", patternName: "y", field: "date", errorMessage: "boom" }],
+      }),
+    );
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain(
+      "Active rules in DB: could not be read from date_format_rules (JWT expired)",
+    );
+    expect(body.text).not.toMatch(/Active rules in DB: \d/);
+  });
+
   it("renders Category fixed entries when category.fixed is non-empty", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
