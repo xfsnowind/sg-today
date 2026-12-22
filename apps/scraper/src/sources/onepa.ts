@@ -24,6 +24,17 @@ interface OnepaOutlet {
   Email?: string;
 }
 
+/**
+ * A yes/no field in one of the listing's two record shapes, mixed within one
+ * walk (#339): `true`/`false` on most records, `1`/`0` on the older-system
+ * records that also carry `Timezone: "8.0"`.
+ */
+type OnepaFlag = boolean | 0 | 1;
+
+function flagSet(flag: OnepaFlag | undefined): boolean {
+  return flag === true || flag === 1;
+}
+
 interface OnepaXp {
   Outlet?: OnepaOutlet;
   Venue?: string;
@@ -34,8 +45,8 @@ interface OnepaXp {
   CategoriesLevel1?: string[];
   MinPrice?: number;
   MaxPrice?: number;
-  Cancelled?: number;
-  Published?: number;
+  Cancelled?: OnepaFlag;
+  Published?: OnepaFlag;
   Active?: boolean;
   SummaryBox?: string;
   Timezone?: string;
@@ -193,7 +204,7 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   // listing, which always returned 0). min===0 && max===0 means free.
   const isFree = minPrice === 0 && maxPrice === 0;
 
-  const cancelled = xp.Cancelled === 1;
+  const cancelled = flagSet(xp.Cancelled);
   const venueLabel = xp.Outlet?.Name ?? xp.Venue ?? null;
   const summaryText = stripOnepaHtml(xp.SummaryBox);
   const composed = venueLabel ? `${summaryText} (${venueLabel})`.trim() : summaryText;
