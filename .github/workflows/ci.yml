@@ -114,6 +114,7 @@ jobs:
       # No `playwright install` step — the container already has the matching
       # chromium build and its system libraries.
       - name: E2E tests
+        id: e2e
         run: pnpm --filter @sg-today/web test:e2e
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -121,6 +122,8 @@ jobs:
 
       # A skip passes green. This lists the skipped tests and their reasons in
       # the job summary and warns when any skipped. It fails only when the
-      # report is missing: which tests skip depends on the live data.
+      # report is missing: which tests skip depends on the live data. It runs
+      # when the E2E step fails too, since a red suite is when the list matters.
       - name: E2E skip count
+        if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
         run: node scripts/e2e-skip-report.mjs apps/web/test-results/e2e-report.json
