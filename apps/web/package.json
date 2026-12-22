@@ -10,6 +10,7 @@
     "deploy:cf": "wrangler pages deploy .vercel/output/static",
     "start": "next start",
     "lint": "oxlint --ignore-path .oxlintignore .",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",

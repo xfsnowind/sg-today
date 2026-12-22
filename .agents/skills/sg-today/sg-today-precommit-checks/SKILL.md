@@ -11,7 +11,7 @@ The project's standing rule is: before every commit, run **tsc + lint + unit tes
 
 | Step | Command | Why |
 |---|---|---|
-| 1 | `pnpm --filter @sg-today/web exec tsc --noEmit && pnpm --filter @sg-today/scraper exec tsc --noEmit` (root) | TypeScript correctness for both apps — the same two commands `ci.yml`'s Type check step runs. |
+| 1 | `pnpm typecheck` (root) | TypeScript correctness for every package (apps, packages, workers) and `apps/scraper/scripts/` — the command `ci.yml`'s Type check step runs. |
 | 2 | `pnpm lint` (root) | oxlint across the monorepo (web, scraper, packages). Note: web's lint script needs `--ignore-path .oxlintignore` to skip Next.js's auto-generated `next-env.d.ts` — already wired in `apps/web/package.json`. |
 | 3 | `pnpm test` (root) | vitest across web + scraper + packages. |
 | 4 | `pnpm test:e2e` (root alias) | Playwright, auto-starts a Turbopack dev server on `:3000`. The root `test:e2e` script forwards to `--filter @sg-today/web test:e2e`. |
@@ -24,7 +24,7 @@ Steps 1–3 are independent — dispatch those three sub-agents in a **single me
 
 ```
 [single message, 3 parallel sub-agents]
-  agent: tsc      ← web + scraper tsc --noEmit via pnpm --filter, repo root
+  agent: tsc      ← pnpm typecheck, repo root
   agent: lint     ← pnpm lint, repo root
   agent: unit     ← pnpm test, repo root
         ↓ all green
@@ -49,7 +49,7 @@ Return ≤150 words:
 
 | Sub-agent | Command | cwd | `{fail-detail}` to return on FAIL |
 |---|---|---|---|
-| tsc | `pnpm --filter @sg-today/web exec tsc --noEmit && pnpm --filter @sg-today/scraper exec tsc --noEmit` | repo root | which app, then every error's `file:line` + one-line message (cap at 20) |
+| tsc | `pnpm typecheck` | repo root | which package, then every error's `file:line` + one-line message (cap at 20) |
 | lint | `pnpm lint` | repo root | rule + `file:line` per **error**; warnings as counts only |
 | unit | `pnpm test` | repo root | failed test file + test name + the assertion diff |
 | e2e | `pnpm test:e2e` | repo root | failed spec + step name + screenshot paths under `apps/web/test-results/` |
@@ -62,7 +62,7 @@ The main thread aggregates the four sub-agent verdicts into a one-table summary:
 
 | Check | Result |
 |---|---|
-| `tsc --noEmit` | exit 0 / N errors |
+| `pnpm typecheck` | exit 0 / N errors |
 | `pnpm lint` | 0 warnings / N warnings |
 | `pnpm test` | N passed / M failed |
 | `pnpm test:e2e` | N passed / M failed (+ any flakies) |

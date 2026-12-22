@@ -87,10 +87,10 @@ jobs:
       - name: Security audit (prod deps; runtime high/critical blocks, toolchain warns)
         run: node scripts/audit-gate.mjs
 
+      # Every package's `typecheck` script, through turbo. The scraper's also
+      # checks apps/scraper/scripts/ (tsconfig.scripts.json).
       - name: Type check
-        run: |
-          pnpm --filter @sg-today/web exec tsc --noEmit
-          pnpm --filter @sg-today/scraper exec tsc --noEmit
+        run: pnpm typecheck
 
       - name: Lint
         run: pnpm lint
