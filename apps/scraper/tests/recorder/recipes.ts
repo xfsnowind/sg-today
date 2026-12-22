@@ -457,4 +457,31 @@ export const RECIPES: Record<string, Recipe> = {
       },
     };
   })(),
+  natgallery: (() => {
+    // One of each event kind the URL filter keeps, a room-sheet page and the
+    // home page (both filtered out).
+    const KEEP = [
+      "/sg/en.html",
+      "/exhibitions/teo-eng-seng-we-are-happy-are-you-happy.html",
+      "/exhibitions/teo-eng-seng-we-are-happy-are-you-happy/teo-eng-seng-room-sheets.html",
+      "/exhibitions/Lai-Foong-Moi",
+      "/talks/asian-artists-in-paris-new-narratives.html",
+      "/workshops/art-in-motion-discover-music-with-dots-and-lines.html",
+      "/festivals/light-to-night-2026.html",
+      "/guided-tours/back-of-house-tour.html",
+    ];
+    return {
+      hosts: ["www.nationalgallery.sg"],
+      note:
+        "The sitemap cut to 8 of its 1,345 <url> entries: 6 event pages (2 exhibitions, a talk, a " +
+        "workshop, a festival, a guided tour), a room-sheet page and the home page. Event pages less " +
+        "style/svg/comments/link, code scripts (JSON-LD stays), header, nav and footer.",
+      trim: (req, text) =>
+        req.url.endsWith("/sitemap.xml")
+          ? keepElements(text, "url", /<url>/, (u) => KEEP.some((k) => u.includes(k)))
+          : process.env.RECORD_FULL_PAGES
+            ? text
+            : dropSiteChrome(dropCodeScripts(shrinkHtml(text))),
+    };
+  })(),
 };
