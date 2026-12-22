@@ -245,6 +245,22 @@ describe("search terms sent to GA4", () => {
     expect(sentTerm(term)).toBe(term);
   });
 
+  // A page URL with a long ?search= is redacted on every page view, so a long
+  // term must cost time in proportion to its length. The email pattern used to
+  // retry each run of email characters from every position in it: 15.6 s on a
+  // 100,000-character term (#371 review). The bound is loose for slow runners.
+  it.each([
+    ["no @", "a".repeat(100_000)],
+    ["digits", "1".repeat(100_000) + "a"],
+    ["an @ with no domain", "a".repeat(100_000) + "@"],
+    ["an @ with a dotless domain", "a".repeat(100_000) + "@b x"],
+    ["a long domain", "a@" + "b-".repeat(50_000) + "!"],
+  ])("redacts a 100,000-character term with %s in well under a second", (_shape, term) => {
+    const start = performance.now();
+    sentTerm(term);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("redacts from_search the same way", () => {
     expect(
       sent("empty_state_recovery", { action: "clear_search", from_search: "S1234567D 9123 4567" }),
