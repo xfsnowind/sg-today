@@ -32,8 +32,7 @@ describe("validateExtraction", () => {
       source: "sistic",
       raw_date_text: null,
     });
-    expect(r.valid).toBe(false);
-    expect(r.issues).toContain("inverted_end");
+    expect(r).toEqual({ valid: false, issues: ["inverted_end"] });
   });
 
   it("flags expired event", () => {
@@ -43,8 +42,7 @@ describe("validateExtraction", () => {
       source: "sistic",
       raw_date_text: null,
     });
-    expect(r.valid).toBe(false);
-    expect(r.issues).toContain("expired");
+    expect(r).toEqual({ valid: false, issues: ["expired"] });
   });
 
   it("allows future events without end_time", () => {
@@ -64,11 +62,7 @@ describe("validateExtraction", () => {
       source: "sistic",
       raw_date_text: "Sun, 15 Jun 2025 7.30pm",
     });
-    expect(r.valid).toBe(false);
-    expect(r.issues).toContain("midnight_sgt");
-    expect(r.issues).toContain("inverted_end");
-    expect(r.issues).toContain("expired");
-    expect(r.issues.length).toBe(3);
+    expect(r).toEqual({ valid: false, issues: ["midnight_sgt", "inverted_end", "expired"] });
   });
 
   describe("SGT midnight start (the date-only placeholder)", () => {
@@ -90,7 +84,7 @@ describe("validateExtraction", () => {
         source: "nlb",
         raw_date_text: "2028-06-15T11:10:00",
       });
-      expect(r.issues).toContain("midnight_sgt");
+      expect(r.issues).toEqual(["midnight_sgt"]);
     });
 
     it("allows a date-only row whose raw text names no clock time", () => {
@@ -181,8 +175,7 @@ describe("validateExtraction", () => {
         source: "sistic",
         raw_date_text: "Thu, 31 Dec - Fri, 01 Jan 2027",
       });
-      expect(r.valid).toBe(false);
-      expect(r.issues).toContain("midnight_utc");
+      expect(r).toEqual({ valid: false, issues: ["midnight_utc"] });
     });
 
     it("flags it when the raw text names a different time", () => {
@@ -192,7 +185,7 @@ describe("validateExtraction", () => {
         source: "meetup",
         raw_date_text: "2026-12-31T19:30:00+08:00",
       });
-      expect(r.issues).toContain("midnight_utc");
+      expect(r.issues).toEqual(["midnight_utc"]);
     });
 
     it("does not take an ISO offset for the 08:00 it names", () => {
@@ -202,7 +195,7 @@ describe("validateExtraction", () => {
         source: "nlb",
         raw_date_text: "2026-12-31T11:10:00+08:00",
       });
-      expect(r.issues).toContain("midnight_utc");
+      expect(r.issues).toEqual(["midnight_utc"]);
     });
 
     it("allows it from a date-only source", () => {

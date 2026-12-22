@@ -1,30 +1,57 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { DateFormatRule } from "@sg-today/types";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-
-const mockLoadRules = vi.fn().mockResolvedValue([]);
-const mockTryRules = vi.fn().mockReturnValue(null);
-vi.mock("../../src/lib/rule-engine.js", () => ({
-  loadRules: (...args: unknown[]) => mockLoadRules(...args),
-  tryRules: (...args: unknown[]) => mockTryRules(...args),
-}));
+// Learned rules are `date_format_rules` rows in the shared PostgREST fake, read
+// and run by the real rule engine.
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 
 import { extractDateTime, registerHandler, scheduleToISO } from "../../src/lib/date-handler.js";
+import { clearRuleCache, drainRuleReadFailures } from "../../src/lib/rule-engine.js";
 
-// The session parsers pick the next session from the current day, so the cases
-// that depend on it hold the clock at noon SGT on Sunday 12 Apr 2026.
+// The shared parser dates a weekday and picks the next session from the current
+// day, so the clock is held at noon SGT on Sunday 12 Apr 2026.
 const SUN_12_APR_NOON_SGT = new Date("2026-04-12T04:00:00Z");
+
+/** Read by the shared parser as the next Friday, 17 Apr 2026, 19:00-21:00. */
+const EVERY_FRIDAY = "Every Friday : 7PM to 9PM";
+
+/** An active learned sistic rule for `EVERY_FRIDAY` that answers a date the shared parser never would. */
+function everyFridayRule(): DateFormatRule {
+  return {
+    id: "rule-1",
+    source: "sistic",
+    pattern_name: "every_friday",
+    regex_pattern: "^Every Friday",
+    extract_logic: 'return { date: "2026-04-24", start: "19:30", end: "21:30", endDate: null };',
+    example_input: EVERY_FRIDAY,
+    example_output: null,
+    priority: 5,
+    is_active: true,
+    auto_generated: true,
+    created_at: "2026-04-01T00:00:00Z",
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: SUN_12_APR_NOON_SGT, toFake: ["Date"] });
+  db.reset();
+  clearRuleCache();
+  drainRuleReadFailures();
+});
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("extractDateTime", () => {
   it("returns result from shared parser when DB rules miss", async () => {
     const result = await extractDateTime("Every Thursdays : 8PM to 10.30PM", "sistic");
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe("20:00");
-    expect(result!.end).toBe("22:30");
+    expect(result).toEqual({ start: "20:00", end: "22:30", date: "2026-04-16", endDate: null });
   });
 
   it("returns null for unparseable text", async () => {
@@ -43,7 +70,6 @@ describe("extractDateTime", () => {
   });
 
   it("returns result for multi-session dates", async () => {
-    vi.useFakeTimers({ now: SUN_12_APR_NOON_SGT, toFake: ["Date"] });
     const result = await extractDateTime(
       "<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>",
       "sistic",
@@ -57,7 +83,6 @@ describe("extractDateTime", () => {
   });
 
   it("returns result for single-time sessions", async () => {
-    vi.useFakeTimers({ now: SUN_12_APR_NOON_SGT, toFake: ["Date"] });
     const result = await extractDateTime(
       "<p>Sun, 12 Apr 2026 10.30AM</p><p>Thu, 30 Apr 2026, 1PM</p>",
       "sistic",
@@ -71,25 +96,19 @@ describe("extractDateTime", () => {
   });
 
   it("returns result for time range format", async () => {
+    // Tuesday to Sunday, read on a Sunday: today's session.
     const result = await extractDateTime("Tuesday - Sunday : 11AM - 6PM", "sistic");
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe("11:00");
-    expect(result!.end).toBe("18:00");
+    expect(result).toEqual({ start: "11:00", end: "18:00", date: "2026-04-12", endDate: null });
   });
 
   it("calls a registered custom handler", async () => {
-    const customHandler = vi.fn().mockReturnValue({
-      start: "15:00",
-      end: "17:00",
-      date: "2026-05-20",
-      endDate: null,
-    });
+    const answer = { start: "15:00", end: "17:00", date: "2026-05-20", endDate: null };
+    const customHandler = vi.fn().mockReturnValue(answer);
     registerHandler("custom-source", async () => ({ handle: customHandler }));
 
     const result = await extractDateTime("some text for custom source", "custom-source");
     expect(customHandler).toHaveBeenCalledWith("some text for custom source", undefined);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe("15:00");
+    expect(result).toEqual(answer);
   });
 
   it("catches handler error and continues to next layer", async () => {
@@ -99,9 +118,14 @@ describe("extractDateTime", () => {
       },
     }));
 
-    // Text that won't match shared parsers either, so returns null without crashing
-    const result = await extractDateTime("some unparseable text here", "error-source");
-    expect(result).toBeNull();
+    // Explicit-date text the shared parser reads once the handler has failed.
+    const result = await extractDateTime("Sun, 17 May 2026 10AM - 1PM", "error-source");
+    expect(result).toEqual({
+      start: "10:00",
+      end: "13:00",
+      date: "2026-05-17",
+      endDate: "2026-05-17",
+    });
   });
 
   it("falls back to shared parsers for explicit-date text when source handler returns null (Layer 3.5)", async () => {
@@ -110,61 +134,54 @@ describe("extractDateTime", () => {
     }));
 
     const result = await extractDateTime("Fri, 16 May 2026 2PM - 4PM", "layer35-source");
-    expect(result).not.toBeNull();
-    expect(result!.date).toBe("2026-05-16");
-    expect(result!.start).toBe("14:00");
-    expect(result!.end).toBe("16:00");
+    expect(result).toEqual({
+      start: "14:00",
+      end: "16:00",
+      date: "2026-05-16",
+      endDate: "2026-05-16",
+    });
   });
 
-  it("returns DB rule result when tryRules matches (line 64)", async () => {
-    const ruleResult = {
-      date: "2026-08-01",
-      start: "19:00",
-      end: "21:00",
-      endDate: null,
-    };
-    mockTryRules.mockReturnValueOnce(ruleResult);
-    const result = await extractDateTime("some text that rules match", "sistic");
-    expect(result).toBe(ruleResult);
+  it("returns a learned DB rule's answer over the shared parser's for text both read", async () => {
+    db.reset({ date_format_rules: [everyFridayRule()] });
+
+    const result = await extractDateTime(EVERY_FRIDAY, "sistic");
+    expect(result).toEqual({ date: "2026-04-24", start: "19:30", end: "21:30", endDate: null });
   });
 
-  it("returns ISO datetime result for YYYY-MM-DDTHH:MM input (line 58)", async () => {
+  it("returns ISO datetime result for YYYY-MM-DDTHH:MM input", async () => {
     const result = await extractDateTime("2026-06-15T14:30", "sistic");
-    expect(result).not.toBeNull();
-    expect(result!.date).toBe("2026-06-15");
-    expect(result!.start).toBe("14:30");
-    expect(result!.endDate).toBeNull();
-    expect(result!.end).toBeNull();
+    expect(result).toEqual({ date: "2026-06-15", start: "14:30", endDate: null, end: null });
   });
 
   it("returns ISO date-only result for YYYY-MM-DD input", async () => {
     const result = await extractDateTime("2026-06-15", "sistic");
-    expect(result).not.toBeNull();
-    expect(result!.date).toBe("2026-06-15");
-    expect(result!.start).toBeNull();
+    expect(result).toEqual({ date: "2026-06-15", start: null, endDate: null, end: null });
   });
 
-  it("catches loadRules failure and continues (line 64)", async () => {
-    mockLoadRules.mockRejectedValueOnce(new Error("DB connection failed"));
-    // Non-ISO text that shared parsers can handle
-    const result = await extractDateTime("Every Friday : 7PM to 9PM", "sistic");
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe("19:00");
-    expect(result!.end).toBe("21:00");
+  it("skips the learned rules when their read fails and continues to the shared parser", async () => {
+    db.reset({ date_format_rules: [everyFridayRule()] });
+    db.fault = (req) =>
+      req.table === "date_format_rules"
+        ? { error: { message: "DB connection failed" } }
+        : undefined;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const result = await extractDateTime(EVERY_FRIDAY, "sistic");
+    expect(result).toEqual({ start: "19:00", end: "21:00", date: "2026-04-17", endDate: null });
   });
 
-  it("returns shared parser result with date for non-explicit-date text via context eventDate (line 75)", async () => {
-    // Text has no explicit calendar date but parseMultiSessionNotes can produce a date
-    // when given eventDate context — e.g. "Sat, 10AM - 12PM" with eventDate for year resolution
+  it("dates undated recurring text by the clock even when given an eventDate", async () => {
+    // eventDate only sets the year of grouped dates; a weekly schedule's next
+    // session is the next Saturday from today.
     const result = await extractDateTime("Every Saturday : 10AM to 12PM", "unknown-source", {
       eventDate: "2026-07-04",
     });
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe("10:00");
-    expect(result!.end).toBe("12:00");
+    expect(result).toEqual({ start: "10:00", end: "12:00", date: "2026-04-18", endDate: null });
   });
 
-  it("passes context.eventDate to shared parsers for explicit-date text at Layer 3.5 (line 94)", async () => {
+  it("passes context.eventDate to shared parsers for explicit-date text at Layer 3.5", async () => {
     registerHandler("ctx-source", async () => ({
       handle: () => null,
     }));
@@ -172,10 +189,12 @@ describe("extractDateTime", () => {
     const result = await extractDateTime("Sat, 04 Jul 2026 3PM - 5PM", "ctx-source", {
       eventDate: "2026-07-04",
     });
-    expect(result).not.toBeNull();
-    expect(result!.date).toBe("2026-07-04");
-    expect(result!.start).toBe("15:00");
-    expect(result!.end).toBe("17:00");
+    expect(result).toEqual({
+      start: "15:00",
+      end: "17:00",
+      date: "2026-07-04",
+      endDate: "2026-07-04",
+    });
   });
 });
 
@@ -190,7 +209,7 @@ describe("scheduleToISO", () => {
     expect(result).toEqual(["2026-06-15T14:30:00+08:00", "2026-06-15T16:00:00+08:00"]);
   });
 
-  it("returns null when date is null (line 110)", () => {
+  it("returns null when date is null", () => {
     const result = scheduleToISO({
       date: null,
       start: "14:30",
@@ -220,7 +239,7 @@ describe("scheduleToISO", () => {
     expect(result).toEqual(["2026-06-15T14:30:00+08:00", "2026-06-20T10:00:00+08:00"]);
   });
 
-  it("uses endDate with midnight when endDate is set but end time is null (line 110 branch)", () => {
+  it("uses endDate with midnight when endDate is set but end time is null", () => {
     const result = scheduleToISO({
       date: "2026-06-15",
       start: "14:30",
@@ -240,7 +259,7 @@ describe("scheduleToISO", () => {
     expect(result).toEqual(["2026-06-15T09:00:00+08:00", null]);
   });
 
-  it("falls back to same date for endDate when endDate is undefined", () => {
+  it("ends on the start date when endDate is null but an end time is set", () => {
     const result = scheduleToISO({
       date: "2026-06-15",
       start: "09:00",

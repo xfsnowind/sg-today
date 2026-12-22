@@ -17,16 +17,7 @@
  *     genuinely returned no usage
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const recordCallDetail = vi.fn();
-
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
-  recordCallDetail,
-  recordDateCall: vi.fn(),
-  recordPriceCall: vi.fn(),
-  recordCategoryCall: vi.fn(),
-  CATEGORY_BATCH_SOURCE: "category-batch",
-}));
+import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 
 const USAGE_A = { prompt_tokens: 1000, completion_tokens: 2000, total_tokens: 3000 };
 const USAGE_B = { prompt_tokens: 1100, completion_tokens: 2200, total_tokens: 3300 };
@@ -53,9 +44,11 @@ function abortError(): Error {
 }
 
 describe("retry-aware token accounting", () => {
+  let deepseek: DeepSeekLedger;
+
   beforeEach(async () => {
     vi.resetModules();
-    recordCallDetail.mockClear();
+    deepseek = await deepseekLedger();
     process.env.DEEPSEEK_API_KEY = "test-key";
     process.env.DEEPSEEK_MIN_INTERVAL_MS = "0";
     process.env.DEEPSEEK_RETRY_BASE_MS = "1";
@@ -87,10 +80,18 @@ describe("retry-aware token accounting", () => {
     await callDeepSeek("sistic", "9 May 2026, 7pm", { title: "Retried Event" });
 
     expect(n).toBe(2);
-    expect(recordCallDetail).toHaveBeenCalledTimes(1);
-    const rec = recordCallDetail.mock.calls[0][0];
-    // 3000 (attempt 1, billed then discarded) + 3300 (attempt 2).
-    expect(rec.usage).toEqual({ prompt: 2100, completion: 4200, total: 6300 });
+    // ONE row, and it carries 3000 (attempt 1, billed then discarded) + 3300
+    // (attempt 2).
+    expect(deepseek.calls()).toEqual([
+      {
+        source: "sistic",
+        kind: "date",
+        title: "Retried Event",
+        outcome: "resolved",
+        usage: { prompt: 2100, completion: 4200, total: 6300 },
+        attempts: 2,
+      },
+    ]);
   });
 
   it("reports how many HTTP attempts a logical call cost", async () => {
@@ -107,8 +108,19 @@ describe("retry-aware token accounting", () => {
     const { callDeepSeek } = await import("../../src/lib/deepseek.js");
     await callDeepSeek("eventbrite", "raw", { title: "Three Attempts" });
 
-    const rec = recordCallDetail.mock.calls[0][0];
-    expect(rec.attempts).toBe(3);
+    expect(deepseek.calls()).toEqual([
+      {
+        source: "eventbrite",
+        kind: "date",
+        title: "Three Attempts",
+        outcome: "resolved",
+        usage: { prompt: 1000, completion: 2000, total: 3000 },
+        attempts: 3,
+      },
+    ]);
+    // What the provider bills, next to the ONE logical call.
+    expect(deepseek.stats().total_http_requests).toBe(3);
+    expect(deepseek.stats().total_api_calls).toBe(1);
   });
 
   it("marks an all-attempts-timed-out call as billed-but-unknown", async () => {
@@ -123,7 +135,6 @@ describe("retry-aware token accounting", () => {
     const out = await callDeepSeek("sistic", "raw", { title: "Timed Out" });
 
     expect(out).toBeNull();
-    const rec = recordCallDetail.mock.calls[0][0];
     // 1 attempt (was 2, and 3 before that): TIMEOUT_MAX_RETRIES is now 0, since
     // re-sending an identical request is a deterministic failure and the
     // deadline is 5 minutes — a retry would cost another full window.
@@ -131,12 +142,21 @@ describe("retry-aware token accounting", () => {
     // The contract under test is unchanged and still the point of this case: the
     // attempt IS billed by the provider even though no response body ever
     // arrived, so it must be counted rather than treated as free.
-    expect(rec.attempts).toBe(1);
-    expect(rec.outcome).toBe("failed");
+    //
     // No usage block could be read, but the attempts were NOT free. The digest
     // needs to tell this apart from a single-attempt usage-less response.
-    expect(rec.usage).toBeUndefined();
-    expect(rec.timed_out).toBe(true);
+    expect(deepseek.calls()).toEqual([
+      {
+        source: "sistic",
+        kind: "date",
+        title: "Timed Out",
+        outcome: "failed",
+        attempts: 1,
+        timed_out: true,
+      },
+    ]);
+    expect(deepseek.stats().timed_out_calls).toBe(1);
+    expect(deepseek.stats().timed_out_http_requests).toBe(1);
   });
 
   it("does not flag a single-attempt success as timed out", async () => {
@@ -148,10 +168,18 @@ describe("retry-aware token accounting", () => {
     const { callDeepSeek } = await import("../../src/lib/deepseek.js");
     await callDeepSeek("gbtb", "raw", { title: "Clean Call" });
 
-    const rec = recordCallDetail.mock.calls[0][0];
-    expect(rec.attempts).toBe(1);
-    expect(rec.timed_out).toBeFalsy();
-    expect(rec.usage).toEqual({ prompt: 1000, completion: 2000, total: 3000 });
+    // No `timed_out` key at all: toEqual fails on `timed_out: false` as well.
+    expect(deepseek.calls()).toEqual([
+      {
+        source: "gbtb",
+        kind: "date",
+        title: "Clean Call",
+        outcome: "resolved",
+        usage: { prompt: 1000, completion: 2000, total: 3000 },
+        attempts: 1,
+      },
+    ]);
+    expect(deepseek.stats().timed_out_calls).toBe(0);
   });
 
   it("does not retry a permanent 4xx whose body cannot be parsed for usage", async () => {
@@ -167,10 +195,10 @@ describe("retry-aware token accounting", () => {
 
     expect(out).toBeNull();
     expect(mockFetch).toHaveBeenCalledTimes(1);
-    const rec = recordCallDetail.mock.calls[0][0];
-    expect(rec.attempts).toBe(1);
-    // Not a timeout — a fast permanent rejection.
-    expect(rec.timed_out).toBeFalsy();
+    // One attempt, and not a timeout — a fast permanent rejection.
+    expect(deepseek.calls()).toEqual([
+      { source: "sistic", kind: "date", title: "Bad Key", outcome: "failed", attempts: 1 },
+    ]);
   });
 
   it("accumulates usage on the price path too", async () => {
@@ -187,9 +215,15 @@ describe("retry-aware token accounting", () => {
     const { callDeepSeekPrice } = await import("../../src/lib/deepseek.js");
     await callDeepSeekPrice("visitsg", "Tickets from $20", { title: "Priced Event" });
 
-    const rec = recordCallDetail.mock.calls[0][0];
-    expect(rec.kind).toBe("price");
-    expect(rec.attempts).toBe(2);
-    expect(rec.usage).toEqual({ prompt: 2100, completion: 4200, total: 6300 });
+    expect(deepseek.calls()).toEqual([
+      {
+        source: "visitsg",
+        kind: "price",
+        title: "Priced Event",
+        outcome: "resolved",
+        usage: { prompt: 2100, completion: 4200, total: 6300 },
+        attempts: 2,
+      },
+    ]);
   });
 });

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { RuleCount } from "../../src/lib/active-rules.js";
 
 // Track call ordering across the lifecycle so we can assert
 // "clear before scrape" and "flush after scrape" without depending on
@@ -54,7 +55,7 @@ const {
     resetStatsMock: vi.fn(() => {
       callOrder.push("resetStats");
     }),
-    getActiveRuleCountMock: vi.fn(async () => {
+    getActiveRuleCountMock: vi.fn(async (): Promise<RuleCount> => {
       callOrder.push("getActiveRuleCount");
       return { total: 42, sources: 7 };
     }),
@@ -624,6 +625,26 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
     ];
     expect(digest.date.activeRuleCount).toBe(42);
     expect(digest.date.activeSourceCount).toBe(7);
+  });
+
+  // #275: a failed count read reached the digest as 0 rules across 0 sources.
+  it("hands a failed active-rule count read to the digest as its error, with no count", async () => {
+    getActiveRuleCountMock.mockImplementationOnce(async () => ({ readError: "JWT expired" }));
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [
+      {
+        date: {
+          activeRuleCount?: number;
+          activeSourceCount?: number;
+          activeRuleReadError?: string;
+        };
+      },
+    ];
+    expect(digest.date.activeRuleReadError).toBe("JWT expired");
+    expect(digest.date.activeRuleCount).toBeUndefined();
+    expect(digest.date.activeSourceCount).toBeUndefined();
   });
 });
 
