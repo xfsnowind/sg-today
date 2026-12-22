@@ -1517,6 +1517,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
     `parseDailyRange`
 - **DeepSeek fallback** 给解析不了的多日事件（cap 10/run）。
 - **上限：** `MAX_DETAIL_FETCHES=500`、`MAX_PAGES_PER_KEYWORD=3`。
+- **`xp.Cancelled` 是唯一的售罄信号（#404）。** 取消的活动写成
+  `is_sold_out: true, is_sold_out_known: true`，于是 JSON-LD、静态
+  列表和 markdown 跟卡片一样显示 "Sold out"。未取消保持未知（不声称
+  InStock：列表不说还剩多少名额），但该行带 `_soldOutObserved`，
+  所以 `upsertEvents` 会清掉之前存下的取消状态，而不是保留它。
 
 #### visitsg (STB)
 

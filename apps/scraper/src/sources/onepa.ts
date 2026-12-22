@@ -223,6 +223,13 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
     category,
     is_free: isFree,
     is_sold_out: cancelled,
+    // #404 — a cancellation is observed, so it is known: without the flag the
+    // card said "Sold out" while JSON-LD, the static list and the markdown
+    // listed the event as bookable. Not cancelled says nothing about places
+    // left, so it stays unknown (no InStock claim), but it is still a reading
+    // of the flag and clears a stored cancellation in upsertEvents.
+    ...(cancelled && { is_sold_out_known: true }),
+    ...(xp.Cancelled !== undefined && { _soldOutObserved: true }),
     price_min: minPrice,
     price_max: maxPrice,
     currency: "SGD",
