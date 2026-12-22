@@ -17,6 +17,13 @@ export interface Recipe {
   /** Says how the responses were trimmed; saved in the manifest. */
   note: string;
   trim: (req: RecordedRequest, text: string, contentType: string | undefined) => string;
+  /**
+   * What is saved in place of the trimmed text, when it must differ from what
+   * the source read: a credential the source needs live but the recording
+   * must not keep. Only for values the replay never matches on (a token sent
+   * in a header, say).
+   */
+  saveAs?: (req: RecordedRequest, trimmed: string) => string;
 }
 
 /** Email addresses and Singapore phone numbers, which a page may carry beside an event. */
@@ -155,6 +162,17 @@ export function keepJsonArrayItems(
   return text.slice(0, open + marker.length) + items.filter(keep).join(",") + text.slice(i);
 }
 
+/** Delete every `keys` property, at any depth. */
+export function dropKeys(value: unknown, keys: string[]): void {
+  if (Array.isArray(value)) {
+    for (const v of value) dropKeys(v, keys);
+  } else if (value && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    for (const k of keys) delete obj[k];
+    for (const v of Object.values(obj)) dropKeys(v, keys);
+  }
+}
+
 function json<T>(text: string, edit: (data: T) => void): string {
   const data = JSON.parse(text) as T;
   edit(data);
@@ -245,6 +263,47 @@ export const RECIPES: Record<string, Recipe> = {
             req.url.startsWith("https://www.sistic.com.sg/")
             ? dropSiteChrome(shrinkHtml(text))
             : dropSiteChrome(dropCodeScripts(shrinkHtml(text))),
+    };
+  })(),
+  onepa: (() => {
+    interface Item {
+      xp?: {
+        CategoriesLevel1?: string[];
+        MinPrice?: number;
+        Cancelled?: number;
+      };
+    }
+    const kept = new Set<unknown>();
+    const kind = (it: Item) =>
+      `${it.xp?.CategoriesLevel1?.[0]} ${it.xp?.MinPrice === 0 ? "free" : "paid"} ${it.xp?.Cancelled}`;
+    return {
+      hosts: ["www.onepa.gov.sg"],
+      note:
+        "The anonymous token's value replaced. Each listing page (the walk reads pages 1-6, as it does " +
+        "live) cut to at most 2 items of a category/free/cancelled kind no earlier page kept; every " +
+        "Phone and Email field dropped (the source reads neither).",
+      // The source sends the token only as a Bearer header, which the replay
+      // does not match on.
+      saveAs: (req, trimmed) =>
+        req.url.includes("/anonymous-token")
+          ? json<{ access_token?: string }>(trimmed, (d) => {
+              d.access_token = "recorded-anonymous-token";
+            })
+          : trimmed,
+      trim: (req, text) => {
+        if (req.url.includes("/anonymous-token")) return text;
+        return json<{ Items?: Item[] }>(text, (d) => {
+          let n = 0;
+          d.Items = (d.Items ?? []).filter((it) => {
+            const k = kind(it);
+            if (n >= 2 || kept.has(k)) return false;
+            kept.add(k);
+            n++;
+            return true;
+          });
+          dropKeys(d.Items, ["Phone", "Email"]);
+        });
+      },
     };
   })(),
 };
