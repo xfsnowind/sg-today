@@ -174,8 +174,11 @@ export interface ScrapeDigest {
       truncation?: "upstream" | "budget";
       /** See `StructureWarning.skippedCheck`: set = a check that did not run, not a break. */
       skippedCheck?: string;
-      /** See `StructureWarning.kind`: "database" = a Supabase step failed, not the parser. */
-      kind?: "database";
+      /**
+       * See `StructureWarning.kind`: "database" = a Supabase step failed, not the
+       * parser; "unwritten" = still listed rows this run did not update.
+       */
+      kind?: "database" | "unwritten";
       /** Days running and new since the last run (`health-history.ts`). */
       history?: SignalHistory;
     }>;
@@ -824,8 +827,13 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   // it escalate made every subject ACTION REQUIRED — the 404 lesson again. A
   // BUDGET truncation (our own cap) still escalates: that one we can fix.
   // A skipped check is not escalated either: what made the run skip it (a
-  // failed or empty page, a page cap) is on a line of its own.
-  if (health.structureWarnings?.some((w) => w.truncation !== "upstream" && !w.skippedCheck)) {
+  // failed or empty page, a page cap) is on a line of its own. Nor is a
+  // listed row this run did not update: it watches until upstream gives dates.
+  if (
+    health.structureWarnings?.some(
+      (w) => w.truncation !== "upstream" && !w.skippedCheck && w.kind !== "unwritten",
+    )
+  ) {
     return true;
   }
   // A learned rule that throws stays broken until someone fixes or deactivates
@@ -1131,6 +1139,13 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
         line:
           `${w.source}: ${w.detail}, so rows the listing no longer names go unreported this run.` +
           durationClause(w.history),
+        days: streakOf(w.history),
+      });
+      continue;
+    }
+    if (w.kind === "unwritten") {
+      watch.push({
+        line: `${w.source}: ${w.detail}${w.sample ? `: ${w.sample}` : ""}.${durationClause(w.history)}`,
         days: streakOf(w.history),
       });
       continue;
