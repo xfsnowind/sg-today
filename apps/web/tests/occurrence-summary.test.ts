@@ -23,13 +23,23 @@ import { describe, expect, it } from "vitest";
 import { summarizeOccurrences, isDateOnlyPlaceholder } from "@/lib/occurrence-summary";
 
 describe("isDateOnlyPlaceholder", () => {
-  it("flags a UTC-midnight placeholder (renders as 8:00 AM SGT)", () => {
-    expect(isDateOnlyPlaceholder("2026-10-03T00:00:00.000Z")).toBe(true);
-    expect(isDateOnlyPlaceholder("2026-10-03T00:00:00Z")).toBe(true);
+  it("flags SGT midnight whatever offset the string is written in", () => {
+    expect(isDateOnlyPlaceholder("2026-10-03T00:00:00+08:00")).toBe(true);
+    // The same instant as PostgREST returns a timestamptz, and as the scrapers
+    // write it through lib/sgt-time.ts.
+    expect(isDateOnlyPlaceholder("2026-10-02T16:00:00+00:00")).toBe(true);
+    expect(isDateOnlyPlaceholder("2026-10-02T16:00:00.000Z")).toBe(true);
   });
 
-  it("flags an SGT-midnight literal, which applyDateAutoFix also emits", () => {
-    expect(isDateOnlyPlaceholder("2026-10-03T00:00:00+08:00")).toBe(true);
+  it("does not flag 08:00 SGT, which is UTC midnight (#361)", () => {
+    // Deliberate change: this used to be true, because sportshub (#183) and
+    // visitsg (#261) wrote date-only days as UTC midnight. It is also a real
+    // and common start time (an 8:00 am Eventbrite session), and the public
+    // site (isSGTMidnight) shows it as 8:00 am.
+    expect(isDateOnlyPlaceholder("2026-08-13T00:00:00Z")).toBe(false);
+    expect(isDateOnlyPlaceholder("2026-08-13T00:00:00.000Z")).toBe(false);
+    expect(isDateOnlyPlaceholder("2026-08-13T00:00:00+00:00")).toBe(false);
+    expect(isDateOnlyPlaceholder("2026-08-13T08:00:00+08:00")).toBe(false);
   });
 
   it("does not flag a real clock time", () => {

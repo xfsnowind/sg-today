@@ -16,6 +16,8 @@
  * Suspense boundary, so rendering it in a test exercises the harness instead).
  */
 
+import { isSGTMidnight } from "@sg-today/types";
+
 export interface OccurrenceRow {
   date: string;
   start_time: string | null;
@@ -89,19 +91,16 @@ export function summarizeOccurrences(rows: readonly OccurrenceRow[]): Occurrence
 
 /**
  * True when an ISO instant is a date-only placeholder rather than a published
- * time — i.e. midnight in UTC (`…T00:00:00Z`, what the scrapers store for a
- * card that carried no clock time) or midnight in SGT (`…T00:00:00+08:00`, what
- * applyDateAutoFix emits).
+ * time: midnight in SGT, the codebase's one "date only" marker, whatever offset
+ * the string is written in (`…T00:00:00+08:00`, or `…T16:00:00+00:00` the day
+ * before, as PostgREST returns it).
+ *
+ * UTC midnight is 08:00 SGT, a real start time, so it is NOT a placeholder
+ * (#361). The public site reads the same marker through `isSGTMidnight`.
  *
  * The page uses this to label such a value as a date rather than print a
- * "8:00 am" that no source ever claimed.
+ * "12:00 am" that no source ever claimed.
  */
 export function isDateOnlyPlaceholder(iso: string): boolean {
-  if (typeof iso !== "string" || iso === "") return false;
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return false;
-  // Midnight UTC: the scraper's date-only form.
-  if (ms % 86_400_000 === 0) return true;
-  // Midnight SGT (UTC+8) — 16:00Z the previous day.
-  return /T00:00:00(?:\.0+)?\+08:00$/.test(iso);
+  return isSGTMidnight(iso);
 }
