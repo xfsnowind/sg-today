@@ -278,3 +278,23 @@ Specs added for step T6 of the refactor plan. Each case is specified under its I
 | `test24-feedback-form` | desktop | E2E-27 attachment size check, submit gate, multipart body (`/api/feedback` stubbed) |
 | `test25-hydration-routes`, `test25-mobile-hydration-routes` | desktop, mobile | E2E-26 test14's two hydration checks on more routes, probe in `e2e/fixtures/hydration.ts` |
 | `prod-smoke.prod.ts` | prod | E2E-25 production-build smoke. Only with `E2E_PROD=1` against a served `build:cf`; the command is in the file |
+
+---
+
+## Tier 2 cases (E2E-28 to E2E-44)
+
+User-visible flows that had no E2E test, from `docs/test-plans/e2e-completion-plan.md` §5. Data: L live behind the no-data gate, F fixed rows through `page.route` (`e2e/tier2-fixtures.ts`), S stubbed API, R requests only, G no particular data. A `test.fail()` test asserts what the plan asks for and the code does not do yet. Remove its annotation in the commit that fixes the cause it names.
+
+| Spec | Project | Cases | Data | What it asserts |
+|------|---------|-------|------|-----------------|
+| `test30-event-cells` | desktop | E2E-28, E2E-29 | L, R | Related links name every sibling cell and land with the matching tab and pill. Browse all and the home nav links reach their pages. BreadcrumbList, EventList JSON-LD and the crawler list are in the raw server HTML of a cell and a date page. `/zh/events/weekend/food` has a Chinese hero, the Food tab and the same Related cells. `test.fail()`: cell links keep `/zh` |
+| `test31-zh-locale` | desktop | E2E-30, E2E-35 | L | Switching to 中 on `/?date=weekend&category=music` keeps the query, pill and tab, in Chinese, and a pill click stays on `/zh`. Five `/zh` content pages have their Chinese h1 and `<html lang>` zh. The FAQ takedown link preselects the takedown option. `test.fail()`: it lands on `/zh/contact` |
+| `test31-mobile-zh-locale` | mobile | E2E-30 | G | The same switch through the `<select>` filters |
+| `test32-not-found-redirects` | desktop | E2E-31, E2E-32 | R, G | Unknown pages answer 404 with the 404 heading. Unknown cells show the site's not-found page, a link home and `noindex`. Legacy `/events`, `/events/this-weekend/music?utm_source=x`, `/events/this-week` 308 to the real routes with the query kept. `test.fail()`, one per cause: unknown pages offer a link home; unknown cells answer 404; `/zh` unknown cells are Chinese; `/zh` unknown pages are Chinese (needs the first and third causes fixed) |
+| `test33-cookie-notice` | desktop | E2E-33, E2E-34 | G | The notice shows on a first visit with a Privacy link and stays dismissed after "Got it" and a reload. The `/privacy` reset confirms in a status line and the notice is back after a reload |
+| `test33-mobile-cookie-notice` | mobile | E2E-34 | G | The notice does not cover the filter selects, and stays dismissed |
+| `test34-contact-failures` | desktop | E2E-36 | S | A 500 and then a 429 from `/api/contact` show an error line, keep every field and re-enable Send. `test.fail()`: the error line is a sentence, not the key `contact.form.errorBody` |
+| `test35-machine-endpoints` | desktop | E2E-37, E2E-39 | R, L | The sitemap lists both homes and the 40 cells per locale. `llms.txt`, `data-sources.txt` and `feed.xml` answer with their type, and the feed has items. Canonical and hreflang on `/exhibitions`, `/concerts`, `/events/today/music`, `/zh/about` |
+| `test36-mobile-grid` | mobile | E2E-38 | F | Home cards stack in one column, each wider than 85% of the viewport |
+| `test37-admin-pages` | desktop | E2E-40, E2E-41, E2E-42 | F, S | A signed-out `/admin/review` goes to the login form. A rejected login shows GoTrue's message. Behind test15's mocked session: review paging, rules toggle and delete with Cancel and Confirm (the posted row ids), the runs day pager, the runs load-error alert, the scrapers table, logout |
+| `test38-exhibition-status` | desktop | E2E-43, E2E-44 | L, F | `/exhibitions` shows "Recently ended (N)" and expanding lists the cards. On the home rail one exhibition reads Open now at 10:00 and Closed at 20:00, with no pill on the weekend view |
