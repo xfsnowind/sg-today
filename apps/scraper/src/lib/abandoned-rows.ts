@@ -152,11 +152,22 @@ export async function reportAbandonedRows(
     console.warn(`[abandoned-rows] check failed for ${source}: ${reason}`);
     // A check that did not run says so, like the partial-listing skip above,
     // so the last run's warnings carry over instead of reading as cleared (#342).
+    // Unlike that skip, nothing else reports the cause, so the failed read is a
+    // database failure of its own, which escalates. Both details are fixed: the
+    // reason can be a gateway's whole HTML page, and it changes from day to day.
     recordStructureWarning({
       source,
       selector: `${ABANDONED_ROWS_SELECTOR} check`,
-      detail: `abandoned-row check skipped (${reason})`,
+      detail: "abandoned-row check skipped (events read failed)",
+      sample: reason,
       skippedCheck: ABANDONED_ROWS_SELECTOR,
+    });
+    recordStructureWarning({
+      source,
+      selector: `${ABANDONED_ROWS_SELECTOR} events read`,
+      detail: "stored-row read for the abandoned-row check failed",
+      sample: reason,
+      kind: "database",
     });
   }
 }
