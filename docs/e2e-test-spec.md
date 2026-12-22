@@ -259,3 +259,22 @@ Specs added for step T6 of the refactor plan. Each case is specified under its I
 | `test17-mobile-home-sections` | mobile | E2E-08 |
 | `test18-event-card` | desktop | E2E-13 report modal (backdrop close is `test.fail()`, a defect), E2E-15 calendar and share, E2E-16 save, E2E-17 card links |
 | `test18-mobile-event-card` | mobile | E2E-14 "More actions" sheet, E2E-15 and E2E-16 from the sheet |
+
+---
+
+## Refactor cases, tier 1, part 2 (#141)
+
+Specs added for step T6 of the refactor plan. Each case is specified under its ID in `docs/test-plans/e2e-completion-plan.md` §5.
+
+| Spec | Project | Cases |
+|------|---------|-------|
+| `test19-search` | desktop | E2E-06 search from `/about` and `/zh/about` lands on that locale's home page |
+| `test19-mobile-search` | mobile | E2E-07 search overlay: focus, `?search=`, Escape keeps the search |
+| `test20-picker-keyboard` | desktop | E2E-18 picker Tab trap, Enter commit, Escape, focus return (`/`, `/exhibitions`), E2E-19 draft after a value cleared while closed |
+| `test21-mobile-exhibitions-filter` | mobile | E2E-21 `/exhibitions` filter `<select>` |
+| `test21-zh-exhibitions` | desktop | E2E-22 `/zh/exhibitions` free badge in Chinese |
+| `test22-markdown-routes` | desktop | E2E-23 markdown route table and `?from=`/`?to=` parsing (requests only) |
+| `test23-admin-api-guard` | desktop | E2E-24 the six `/admin/api/*` routes answer 401 with no token (requests only) |
+| `test24-feedback-form` | desktop | E2E-27 attachment size check, submit gate, multipart body (`/api/feedback` stubbed) |
+| `test25-hydration-routes`, `test25-mobile-hydration-routes` | desktop, mobile | E2E-26 test14's two hydration checks on more routes, probe in `e2e/fixtures/hydration.ts` |
+| `prod-smoke.prod.ts` | prod | E2E-25 production-build smoke. Only with `E2E_PROD=1` against a served `build:cf`; the command is in the file |

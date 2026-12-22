@@ -239,6 +239,57 @@ describe("digest health summary", () => {
     expect(act).not.toContain("refused");
   });
 
+  // #295: the summary tells a refusal, a server error and no answer at all
+  // apart, and the details listed all three under "upstream rejected the
+  // request". A timeout filed as a refusal sends the reader to look for a block
+  // when the fix is to check whether the site is up.
+  describe("a fetch failure's details heading", () => {
+    const REFUSED = { source: "heritage-museum", status: 403, count: 2 };
+    const SERVER_ERROR = { source: "mandai", status: 503, count: 1 };
+    const NO_ANSWER = {
+      source: "esplanade",
+      error: "TimeoutError: The operation was aborted due to timeout",
+      count: 3,
+    };
+
+    /** The details heading a row is listed under: the nearest unindented line above it. */
+    const headingOver = (section: string, row: string) => {
+      const lines = section.split("\n");
+      const at = lines.findIndex((l) => l.startsWith(row));
+      expect(at).toBeGreaterThan(-1);
+      return lines
+        .slice(0, at)
+        .reverse()
+        .find((l) => l !== "" && !l.startsWith(" "));
+    };
+
+    it("names the cause its summary line names", async () => {
+      const section = healthOf(
+        (await send({ fetchFailures: [REFUSED, NO_ANSWER, SERVER_ERROR] })).text,
+      );
+      expect(section).toContain("  - heritage-museum: the site refused our requests (HTTP 403 ×2)");
+      expect(section).toContain("  - mandai: the site failed with a server error (HTTP 503)");
+      expect(section).toContain("  - esplanade: could not reach the site (TimeoutError");
+
+      expect(headingOver(section, "  - heritage-museum: HTTP 403")).toBe(
+        "Fetch failures (upstream rejected the request, NOT an empty listing):",
+      );
+      const server = headingOver(section, "  - mandai: HTTP 503");
+      expect(server).toMatch(/^Fetch failures\b.*server error/);
+      expect(server).not.toMatch(/rejected|refused/);
+      const noAnswer = headingOver(section, "  - esplanade: TimeoutError");
+      expect(noAnswer).toMatch(/^Fetch failures\b.*could not reach the site/);
+      expect(noAnswer).not.toMatch(/rejected|refused/);
+    });
+
+    it("leaves each cause escalating the subject on its own", async () => {
+      for (const f of [REFUSED, SERVER_ERROR, NO_ANSWER]) {
+        const { subject } = await send({ fetchFailures: [f] });
+        expect(subject).toContain("ACTION REQUIRED");
+      }
+    });
+  });
+
   it("lists a cleared signal once, in the summary", async () => {
     const { text } = await send({
       fetchFailures: [{ source: "esplanade", status: 404, count: 1, url: "https://e/a" }],

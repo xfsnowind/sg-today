@@ -4,7 +4,9 @@
  * Body: { run_id: string } — processes failed_events from that run's extraction_report.
  * Processes up to 20 events per call to stay within timeout limits.
  * A call that brings back no answer leaves the event alone and is reported as
- * unavailable, with its reason. Without DEEPSEEK_API_KEY it does not run (503).
+ * unavailable, with its reason. A failed event write is reported as
+ * write_failed, with its error, and counted apart. Without DEEPSEEK_API_KEY it
+ * does not run (503).
  */
 
 import { NextResponse } from "next/server";
@@ -72,10 +74,12 @@ export async function POST(request: Request) {
 
   let resolved = 0;
   let unavailable = 0;
+  let writeFailed = 0;
   const results: (
     | { id: string; status: "resolved" | "failed"; confidence: number }
     | { id: string; status: "skipped" }
     | { id: string; status: "unavailable"; reason: UnavailableReason }
+    | { id: string; status: "write_failed"; error: string }
   )[] = [];
 
   for (const ev of toProcess) {
@@ -90,9 +94,23 @@ export async function POST(request: Request) {
       results.push({ id: ev.id, status: "unavailable", reason: extracted.unavailable });
       continue;
     }
+    // A write that fails leaves the event as it was, so the row is reported
+    // as write_failed with the error, never as resolved or sent to review (#287).
     if (extracted.confidence < CONFIDENCE_THRESHOLD || !extracted.start_date) {
-      await supabase.from("events").update({ review_status: "needs_review" }).eq("id", ev.id);
-      results.push({ id: ev.id, status: "failed", confidence: extracted.confidence });
+      const write = await supabase
+        .from("events")
+        .update({ review_status: "needs_review" })
+        .eq("id", ev.id);
+      if (write.error) {
+        writeFailed++;
+        results.push({
+          id: ev.id,
+          status: "write_failed",
+          error: readErrorMessage(write.error, write.status),
+        });
+      } else {
+        results.push({ id: ev.id, status: "failed", confidence: extracted.confidence });
+      }
       continue;
     }
 
@@ -106,7 +124,7 @@ export async function POST(request: Request) {
           ? `${extracted.end_date}T00:00:00+08:00`
           : null;
 
-    await supabase
+    const write = await supabase
       .from("events")
       .update({
         start_time: startTime,
@@ -115,6 +133,15 @@ export async function POST(request: Request) {
         deepseek_response: { extracted, confidence: extracted.confidence },
       })
       .eq("id", ev.id);
+    if (write.error) {
+      writeFailed++;
+      results.push({
+        id: ev.id,
+        status: "write_failed",
+        error: readErrorMessage(write.error, write.status),
+      });
+      continue;
+    }
 
     resolved++;
     results.push({ id: ev.id, status: "resolved", confidence: extracted.confidence });
@@ -124,6 +151,7 @@ export async function POST(request: Request) {
     processed: toProcess.length,
     resolved,
     unavailable,
+    write_failed: writeFailed,
     results,
   });
 }
