@@ -1,0 +1,30 @@
+{
+  "exchanges": [
+    {
+      "body": "{\"featuredEventID\":\"\",\"language\":\"en\",\"month\":12,\"pageNumber\":1,\"pageSize\":9}",
+      "contentType": "application/json",
+      "file": "001-apim-sentosa-com-sg-event-v1-eventlisting.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://apim.sentosa.com.sg/event/v1/eventlisting"
+    },
+    {
+      "body": "{\"featuredEventID\":\"\",\"language\":\"en\",\"month\":1,\"pageNumber\":1,\"pageSize\":9}",
+      "contentType": "application/json",
+      "file": "002-apim-sentosa-com-sg-event-v1-eventlisting.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://apim.sentosa.com.sg/event/v1/eventlisting"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "003-www-sentosa-com-sg-en-things-to-do-events.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.sentosa.com.sg/en/things-to-do/events/"
+    }
+  ],
+  "note": "The eventlisting API's two month requests as answered (success:false, so the run falls back to the events page). The events page's __JSS_STATE__ less APOLLO_STATE, the route's own fields and the GenericHero, Header and Footer components; EventListing, with its 9 embedded events, and every other component stay. The page around it as served, less style/svg/comments/link/external scripts.",
+  "recordedAt": "2026-12-22T14:54:28.707Z",
+  "source": "sentosa"
+}

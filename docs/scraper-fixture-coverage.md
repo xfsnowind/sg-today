@@ -71,6 +71,7 @@ occurrence code runs; only the database (the in-memory fake) and the write
 | `nparks` | `nparks-recorded.test.ts` | 2026-12-22: EventList pages 1-5, 2 cards each, and their 9 detail pages |
 | `visitsg` | `visitsg-recorded.test.ts` | 2026-12-22: the all-happenings page cut to 10 of 43 cards, and the 5 venue pages they link to |
 | `onepa` | `onepa-recorded.test.ts` | 2026-12-22: the anonymous token (value replaced) and listing pages 1-6, 2 items each |
+| `sentosa` | `sentosa-recorded.test.ts` | 2026-12-22: both API month requests refused (success:false), and the events page the run falls back to (9 events) |
 
 ## TODO — deferred sources (next pass)
 

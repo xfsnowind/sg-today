@@ -291,4 +291,40 @@ export const RECIPES: Record<string, Recipe> = {
       },
     };
   })(),
+  sentosa: {
+    hosts: ["apim.sentosa.com.sg", "www.sentosa.com.sg"],
+    note:
+      "The eventlisting API's two month requests as answered (success:false, so the run falls back " +
+      "to the events page). The events page's __JSS_STATE__ less APOLLO_STATE, the route's own " +
+      "fields and the GenericHero, Header and Footer components; EventListing, with its 9 embedded " +
+      "events, and every other component stay. The page around it as served, less " +
+      "style/svg/comments/link/external scripts.",
+    trim: (req, text) => {
+      if (req.method === "POST") return text;
+      const page = shrinkHtml(text);
+      return page.replace(
+        /(<script[^>]*id="__JSS_STATE__"[^>]*>)([\s\S]*?)(<\/script>)/,
+        (_m, open: string, state: string, close: string) => {
+          const jss = JSON.parse(state) as {
+            APOLLO_STATE?: unknown;
+            sitecore?: {
+              route?: {
+                fields?: unknown;
+                placeholders?: Record<string, { componentName?: string }[]>;
+              };
+            };
+          };
+          delete jss.APOLLO_STATE;
+          if (jss.sitecore?.route) jss.sitecore.route.fields = {};
+          const placeholders = jss.sitecore?.route?.placeholders ?? {};
+          for (const [key, comps] of Object.entries(placeholders)) {
+            placeholders[key] = comps.filter(
+              (c) => !["GenericHero", "Header", "Footer"].includes(c.componentName ?? ""),
+            );
+          }
+          return open + JSON.stringify(jss) + close;
+        },
+      );
+    },
+  },
 };
