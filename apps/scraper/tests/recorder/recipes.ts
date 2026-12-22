@@ -28,13 +28,15 @@ interface Recipe {
 
 /**
  * Email addresses, Singapore phone numbers and Google API keys, which a page
- * may carry beside an event (Eventbrite serves its Maps browser key).
+ * may carry beside an event (Eventbrite serves its Maps browser key), and the
+ * id of the account an API answers for (Eventbrite's `current_user_id`).
  */
 export function redact(text: string): string {
   return (
     text
       .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "redacted@example.com")
       .replace(/AIza[0-9A-Za-z_-]{35}/g, "redacted-google-api-key")
+      .replace(/("current_user_id"\s*:\s*)"?\d+"?/g, '$1"redacted"')
       .replace(/\+65[\s-]?\d{4}[\s-]?\d{4}/g, "+65 XXXX XXXX")
       // A bare local number, "6123 4567" or "6123-4567"; not a run of digits
       // inside an id or a UUID ("…-8123-4567-…"), which the replay must keep
