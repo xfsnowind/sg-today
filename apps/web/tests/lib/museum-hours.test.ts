@@ -65,6 +65,21 @@ describe("getOpenStatus", () => {
       expect(status).toBe("open");
     });
 
+    // Known defect, pinned as it is (museum-hours.ts:56-63): the matcher looks
+    // for each keyword as a substring of the lower-cased text, and a URL never
+    // holds the space in "gardens by the bay" or "flower dome", so a Gardens by
+    // the Bay URL gets the default hours. Gardens hours would say "open" here.
+    it("does not match a multi-word venue keyword in sourceUrl (known defect)", () => {
+      // Wednesday 7pm SGT => closed (default hours 10-18; gardens hours 9-21 say open)
+      vi.setSystemTime(sgtToUtc(2026, 4, 15, 19)); // Wed
+      const status = getOpenStatus(
+        "Flower Display",
+        "https://www.gardensbythebay.com.sg/en/things-to-do/flower-dome.html",
+        null,
+      );
+      expect(status).toBe("closed");
+    });
+
     it("uses default hours when no venue matches", () => {
       // Wednesday 5pm SGT => closing_soon (default hours 10-18)
       vi.setSystemTime(sgtToUtc(2026, 4, 15, 17)); // Wed
@@ -237,8 +252,8 @@ describe("getOpenStatus", () => {
 
   describe("null parameter handling", () => {
     it("still matches venue from title when sourceUrl and description are null", () => {
-      vi.setSystemTime(sgtToUtc(2026, 4, 15, 14)); // Wed 2pm SGT
-      // Esplanade hours: 10-22, at 2pm should be open
+      vi.setSystemTime(sgtToUtc(2026, 4, 15, 19)); // Wed 7pm SGT
+      // Esplanade hours: 10-22, so open; the default hours (10-18) say closed
       const status = getOpenStatus("Esplanade Concert", null, null);
       expect(status).toBe("open");
     });
@@ -260,7 +275,7 @@ describe("getOpenStatus", () => {
       expect(status).toBe("opening_soon");
     });
 
-    it("Esplanade open until 22 (10pm)", () => {
+    it("Esplanade is closing_soon at 9pm (closes at 22)", () => {
       // Wednesday 9pm SGT => closing_soon (21 >= 22-1)
       vi.setSystemTime(sgtToUtc(2026, 4, 15, 21)); // Wed 9pm SGT
       const status = getOpenStatus("Esplanade Concert", null, null);
@@ -274,13 +289,15 @@ describe("getOpenStatus", () => {
     });
 
     it("National Museum open 10-19", () => {
-      vi.setSystemTime(sgtToUtc(2026, 4, 15, 15)); // Wed 3pm SGT
+      // Wed 5pm SGT => open; the default hours (10-18) say closing_soon
+      vi.setSystemTime(sgtToUtc(2026, 4, 15, 17));
       const status = getOpenStatus("National Museum of Singapore exhibit", null, null);
       expect(status).toBe("open");
     });
 
     it("ArtScience Museum open 10-19", () => {
-      vi.setSystemTime(sgtToUtc(2026, 4, 15, 15)); // Wed 3pm SGT
+      // Wed 5pm SGT => open; the default hours (10-18) say closing_soon
+      vi.setSystemTime(sgtToUtc(2026, 4, 15, 17));
       const status = getOpenStatus("ArtScience Museum Future World", null, null);
       expect(status).toBe("open");
     });
