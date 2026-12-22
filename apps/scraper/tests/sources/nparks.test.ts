@@ -1,16 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+// The real date pipeline runs (`extractDateTime`: DB rules from the fake, then
+// the shared parsers and the nparks handler). DeepSeek stays out: the
+// inline-autofix boundary is mocked, and its behaviour is covered in
+// tests/lib/inline-autofix.test.ts.
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
-vi.mock("../../src/lib/date-handler.js", () => ({
-  extractDateTime: vi.fn().mockResolvedValue(null),
-  scheduleToISO: vi.fn().mockReturnValue(null),
-}));
-// PR 3: mock applyDateAutoFix at the source-level test boundary so the
-// nparks scraper test verifies the call shape, not the inline-autofix
-// behaviour (that's covered separately in tests/lib/inline-autofix.test.ts).
 vi.mock("../../src/lib/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
@@ -21,6 +22,7 @@ vi.stubGlobal("fetch", mockFetch);
 import { upsertEvents } from "../../src/lib/upsert.js";
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
+import { clearRuleCache } from "../../src/lib/rule-engine.js";
 import { scrapeNParks, slugFromPath, parseEventCards } from "../../src/sources/nparks.js";
 
 /**
@@ -76,29 +78,57 @@ const sampleCards = [
   }),
 ];
 
+type Answer = string | { status: number };
+
+/**
+ * Answer the EventList POST by its `currentPage` (`pages[0]` is page 1) and a
+ * detail GET by its path; a page or path not listed answers a page with no
+ * cards. A `{ status }` answer is a failed response.
+ */
+function serve({
+  pages = [],
+  details = {},
+}: {
+  pages?: Answer[];
+  details?: Record<string, Answer>;
+}) {
+  mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    const answer =
+      init?.method === "POST"
+        ? pages[Number(new URLSearchParams(String(init.body)).get("currentPage")) - 1]
+        : details[new URL(url).pathname];
+    if (answer === undefined) return { ok: true, text: async () => "<div>empty</div>" };
+    if (typeof answer === "string") return { ok: true, text: async () => answer };
+    return { ok: false, status: answer.status, text: async () => "" };
+  });
+}
+
+function upserted() {
+  return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  // 12:00 SGT on 1 April 2026, before every date the cases below use.
+  vi.setSystemTime(new Date("2026-04-01T04:00:00Z"));
+  db.reset();
+  clearRuleCache();
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("scrapeNParks", () => {
   it("scrapes events successfully and calls upsertEvents with correct shape", async () => {
-    const pageHtml = makeNParksPage(sampleCards);
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) {
-        return { ok: true, text: async () => pageHtml };
-      }
-      // Second page returns no event cards
-      return { ok: true, text: async () => "<div>empty</div>" };
-    });
+    serve({ pages: [makeNParksPage(sampleCards)] });
 
     const result = await scrapeNParks();
 
     expect(result.found).toBe(2);
     expect(upsertEvents).toHaveBeenCalledTimes(1);
 
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const insertedEvents = upserted();
     expect(insertedEvents).toHaveLength(2);
 
     // Verify first event shape
@@ -106,26 +136,43 @@ describe("scrapeNParks", () => {
     expect(ev1.title).toBe("Nature Walk at Botanic Gardens");
     expect(ev1.source).toBe("nparks");
     expect(ev1.source_id).toBe("nature-walk-botanic-gardens");
-    expect(ev1.start_time).toContain("2026-04-18");
+    // The date pipeline reads the card's date and both times.
+    expect(ev1.start_time).toBe("2026-04-18T09:00:00+08:00");
+    expect(ev1.end_time).toBe("2026-04-18T11:00:00+08:00");
     expect(ev1.is_free).toBe(true);
     expect(ev1.is_sold_out).toBe(false);
-    expect(ev1.image_url).toContain("/images/events/nature-walk.jpg");
-    expect(ev1.source_url).toContain("nparks.gov.sg");
+    expect(ev1.image_url).toBe("https://www.nparks.gov.sg/images/events/nature-walk.jpg");
+    expect(ev1.source_url).toBe(
+      "https://www.nparks.gov.sg/visit/events/nature-walk-botanic-gardens",
+    );
     expect(ev1.ticket_url).toBe(ev1.source_url);
     expect(Array.isArray(ev1.category)).toBe(true);
-    expect(ev1.raw_date_text).toBeTruthy();
+    expect(ev1.raw_date_text).toBe("Sat, 18 Apr 2026 09:00AM - 11:00AM");
 
     // Verify second event — date range
     const ev2 = insertedEvents[1];
     expect(ev2.title).toBe("Bird Watching at Sungei Buloh");
     expect(ev2.source_id).toBe("bird-watching-sungei-buloh");
+    expect(ev2.start_time).toBe("2026-04-10T08:00:00+08:00");
+    expect(ev2.end_time).toBe("2026-06-30T18:00:00+08:00");
+  });
+
+  // #271, open: the nparks date handler takes a start date equal to today's
+  // UTC date for "no date read", so on the day a range opens the pipeline
+  // falls back and the row starts on the range's LAST day. Pinned as it is.
+  it("starts a range that opens today on its last day (#271, open)", async () => {
+    vi.setSystemTime(new Date("2026-04-10T04:00:00Z"));
+    serve({ pages: [makeNParksPage([sampleCards[1]])] }); // 10 Apr 2026 - 30 Jun 2026
+
+    await scrapeNParks();
+
+    const [ev] = upserted();
+    expect(ev.start_time).toBe("2026-06-30T08:00:00+08:00");
+    expect(ev.end_time).toBe("2026-06-30T18:00:00+08:00");
   });
 
   it("returns zeros when no events found", async () => {
-    mockFetch.mockResolvedValue({
-      ok: true,
-      text: async () => "<div>No events</div>",
-    });
+    serve({ pages: ["<div>No events</div>"] });
 
     const result = await scrapeNParks();
 
@@ -142,14 +189,8 @@ describe("scrapeNParks", () => {
     });
     const pageHtml = makeNParksPage([duplicateCard, duplicateCard]);
 
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount <= 2) {
-        return { ok: true, text: async () => pageHtml };
-      }
-      return { ok: true, text: async () => "<div>empty</div>" };
-    });
+    // The same card twice on page 1 and again on page 2.
+    serve({ pages: [pageHtml, pageHtml] });
 
     const result = await scrapeNParks();
 
@@ -160,11 +201,7 @@ describe("scrapeNParks", () => {
   it("handles JSON-parsed non-string response (e.g. JSON object)", async () => {
     // fetchPage: JSON.parse succeeds but result is not a string → returns raw text
     // The raw text happens to be a JSON object stringified, which is valid JSON but not event HTML
-    const jsonObj = JSON.stringify({ status: "ok", html: "<div>no events</div>" });
-    mockFetch.mockResolvedValue({
-      ok: true,
-      text: async () => jsonObj,
-    });
+    serve({ pages: [JSON.stringify({ status: "ok", html: "<div>no events</div>" })] });
 
     const result = await scrapeNParks();
 
@@ -175,16 +212,7 @@ describe("scrapeNParks", () => {
   it("handles JSON-encoded HTML response", async () => {
     const pageHtml = makeNParksPage(sampleCards);
     // NParks sometimes returns JSON-encoded HTML string
-    const jsonEncoded = JSON.stringify(pageHtml);
-
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) {
-        return { ok: true, text: async () => jsonEncoded };
-      }
-      return { ok: true, text: async () => "<div>empty</div>" };
-    });
+    serve({ pages: [JSON.stringify(pageHtml)] });
 
     const result = await scrapeNParks();
 
@@ -196,14 +224,20 @@ describe("scrapeNParks", () => {
   // event for the 5:00 SGT cron, the scraper now invokes
   // `applyDateAutoFix(event, "nparks")` directly so DeepSeek runs (subject
   // to throttle + scrape-session dedup) during the scrape.
-  it("calls applyDateAutoFix when extractDateTime returns null and raw_date_text is non-empty", async () => {
-    const pageHtml = makeNParksPage([sampleCards[0]]);
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) return { ok: true, text: async () => pageHtml };
-      return { ok: true, text: async () => "<div>empty</div>" };
-    });
+  //
+  // "Every Saturday 08:30AM - 10:30AM" is a card text the date pipeline
+  // reads nothing from (no date), while the card parser keeps the 08:30 on
+  // the run's day.
+  const undatedCard = makeNParksCard({
+    href: "/visit/events/nature-walk-botanic-gardens",
+    title: "Nature Walk at Botanic Gardens",
+    date: "Every Saturday 08:30AM - 10:30AM",
+    imageUrl: "/images/events/nature-walk.jpg",
+    isFree: true,
+  });
+
+  it("calls applyDateAutoFix when the date pipeline reads nothing from a non-empty raw_date_text", async () => {
+    serve({ pages: [makeNParksPage([undatedCard])] });
 
     await scrapeNParks();
 
@@ -213,22 +247,18 @@ describe("scrapeNParks", () => {
     const [event, source] = (applyDateAutoFix as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(source).toBe("nparks");
     expect(event.title).toBe("Nature Walk at Botanic Gardens");
-    expect(event.raw_date_text).toBeTruthy();
+    expect(event.raw_date_text).toBe("Every Saturday 08:30AM - 10:30AM");
 
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const inserted = upserted();
     // Default applyDateAutoFix mock is a no-op — review_status stays as
-    // whatever the parsed card had (null), no fallback flag stamped.
+    // whatever the parsed card had (null), no fallback flag stamped, and the
+    // card parser's start stands.
     expect(inserted[0].review_status ?? null).toBeNull();
+    expect(inserted[0].start_time).toBe("2026-04-01T08:30:00+08:00");
   });
 
   it("propagates start_time / end_time / auto_resolved set by applyDateAutoFix", async () => {
-    const pageHtml = makeNParksPage([sampleCards[0]]);
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) return { ok: true, text: async () => pageHtml };
-      return { ok: true, text: async () => "<div>empty</div>" };
-    });
+    serve({ pages: [makeNParksPage([undatedCard])] });
 
     // Simulate a confident DeepSeek response: applyDateAutoFix mutates the
     // in-memory event before upsertEvents sees it.
@@ -240,7 +270,7 @@ describe("scrapeNParks", () => {
 
     await scrapeNParks();
 
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const inserted = upserted();
     expect(inserted[0].start_time).toBe("2026-04-18T09:00:00+08:00");
     expect(inserted[0].end_time).toBe("2026-04-18T11:00:00+08:00");
     expect(inserted[0].review_status).toBe("auto_resolved");
@@ -251,69 +281,57 @@ describe("scrapeNParks", () => {
   // with `start_time` set to SGT midnight even though raw_date_text and the
   // card-parser HH:MM regex both matched a real morning time. Investigation
   // suggested a poisoned `date_format_rules` DB row whose extract_logic mis-
-  // derived start while leaving end_time intact. The pipeline's overwrite at
-  // sources/nparks.ts:341 would replace the card-parser's good time with the
+  // derived start while leaving end_time intact. The pipeline's overwrite in
+  // scrapeNParks would replace the card-parser's good time with the
   // pipeline's bad time when the pipeline returned `start: "00:00"`.
   it("does not overwrite card-parser real time when pipeline returns midnight (audit P0c)", async () => {
-    const pageHtml = makeNParksPage([sampleCards[0]]); // card has "09:00AM - 11:00AM"
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) return { ok: true, text: async () => pageHtml };
-      return { ok: true, text: async () => "<div>empty</div>" };
+    // The suspected poisoned rule: it reads the date right and the time as
+    // midnight. DB rules are the pipeline's first layer, so it wins.
+    db.reset({
+      date_format_rules: [
+        {
+          id: "poisoned-rule",
+          source: "nparks",
+          pattern_name: "date only",
+          regex_pattern: "\\d{2} Apr 2026",
+          extract_logic:
+            'return { start: "00:00", end: "00:00", date: "2026-04-18", endDate: null };',
+          example_input: null,
+          example_output: null,
+          priority: 5,
+          is_active: true,
+          auto_generated: true,
+          created_at: "2026-06-01T00:00:00Z",
+        },
+      ],
     });
-
-    const { extractDateTime, scheduleToISO } = await import("../../src/lib/date-handler.js");
-    // Simulate the suspected DB rule poisoning: extracts the date correctly
-    // but returns midnight time. Card-parser already set start 09:00 / end 11:00.
-    vi.mocked(extractDateTime).mockResolvedValueOnce({
-      start: "00:00",
-      end: "00:00",
-      date: "2026-04-18",
-      endDate: null,
-    });
-    vi.mocked(scheduleToISO).mockReturnValueOnce([
-      "2026-04-18T00:00:00+08:00",
-      "2026-04-18T00:00:00+08:00",
-    ]);
+    serve({ pages: [makeNParksPage([sampleCards[0]])] }); // card has "09:00AM - 11:00AM"
 
     await scrapeNParks();
 
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const inserted = upserted();
     // Card-parser's 09:00 must survive — pipeline's midnight must NOT
     // overwrite. Without the guard, start_time would become
-    // "2026-04-18T00:00:00+08:00" (the value scheduleToISO returns above).
+    // "2026-04-18T00:00:00+08:00" (what the rule's answer converts to).
     // (end_time is null from the card-parser because parseDateRange returns
     // [startISO, null] for a single-date card; only multi-day ranges populate
     // end_time at the card-parser stage. Out of scope for P0c.)
     expect(inserted[0].start_time).toBe("2026-04-18T09:00:00+08:00");
+    expect(inserted[0].end_time).toBeNull();
     // applyDateAutoFix should NOT fire — card-parser data is good.
     expect(applyDateAutoFix).not.toHaveBeenCalled();
   });
 
   it("skips applyDateAutoFix when extractDateTime pipeline succeeds", async () => {
-    const pageHtml = makeNParksPage([sampleCards[0]]);
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) return { ok: true, text: async () => pageHtml };
-      return { ok: true, text: async () => "<div>empty</div>" };
-    });
-
-    const { extractDateTime, scheduleToISO } = await import("../../src/lib/date-handler.js");
-    vi.mocked(extractDateTime).mockResolvedValueOnce({
-      start: "09:00",
-      end: "11:00",
-      date: "2026-04-18",
-      endDate: null,
-    });
-    vi.mocked(scheduleToISO).mockReturnValueOnce(["2026-04-18T09:00:00+08:00", null]);
+    serve({ pages: [makeNParksPage([sampleCards[0]])] });
 
     await scrapeNParks();
 
     expect(applyDateAutoFix).not.toHaveBeenCalled();
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const inserted = upserted();
     expect(inserted[0].review_status ?? null).toBeNull();
+    expect(inserted[0].start_time).toBe("2026-04-18T09:00:00+08:00");
+    expect(inserted[0].end_time).toBe("2026-04-18T11:00:00+08:00");
   });
 
   // I6 (audit 2026-06-21) — detail-page price enrichment loop.
@@ -340,21 +358,14 @@ describe("scrapeNParks", () => {
       </body></html>
     `;
 
-    let callCount = 0;
-    mockFetch.mockImplementation(async (url: string) => {
-      callCount++;
-      // First call is the listing POST; second listing call returns empty
-      // (so the loop terminates); subsequent calls are detail fetches.
-      if (callCount === 1) return { ok: true, text: async () => listingHtml };
-      if (typeof url === "string" && url.includes("/visit/events/june-school-holiday-programmes")) {
-        return { ok: true, text: async () => detailHtml };
-      }
-      return { ok: true, text: async () => "<div>empty</div>" };
+    serve({
+      pages: [listingHtml],
+      details: { "/visit/events/june-school-holiday-programmes": detailHtml },
     });
 
     await scrapeNParks();
 
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const inserted = upserted();
     expect(inserted).toHaveLength(1);
     expect(inserted[0].title).toBe("June School Holiday Programmes");
     // Detail page overrides the listing card's optimistic free flag.
@@ -382,19 +393,14 @@ describe("scrapeNParks", () => {
       </body></html>
     `;
 
-    let callCount = 0;
-    mockFetch.mockImplementation(async (url: string) => {
-      callCount++;
-      if (callCount === 1) return { ok: true, text: async () => listingHtml };
-      if (typeof url === "string" && url.includes("/visit/events/free-guided-walk")) {
-        return { ok: true, text: async () => detailHtml };
-      }
-      return { ok: true, text: async () => "<div>empty</div>" };
+    serve({
+      pages: [listingHtml],
+      details: { "/visit/events/free-guided-walk": detailHtml },
     });
 
     await scrapeNParks();
 
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const inserted = upserted();
     expect(inserted[0].is_free).toBe(true);
     // No price should be stamped on a confirmed-free event.
     expect(inserted[0].price_min ?? null).toBeNull();
@@ -411,20 +417,19 @@ describe("scrapeNParks", () => {
     });
     const listingHtml = makeNParksPage([freeCard]);
 
-    let callCount = 0;
-    mockFetch.mockImplementation(async (url: string) => {
-      callCount++;
-      if (callCount === 1) return { ok: true, text: async () => listingHtml };
-      if (typeof url === "string" && url.includes("/visit/events/some-event")) {
-        throw new Error("network down");
+    serve({ pages: [listingHtml] });
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST" && String(init.body).includes("currentPage=1")) {
+        return { ok: true, text: async () => listingHtml };
       }
+      if (url.includes("/visit/events/some-event")) throw new Error("network down");
       return { ok: true, text: async () => "<div>empty</div>" };
     });
 
     // Should not throw — failures swallowed per sportshub pattern.
     await scrapeNParks();
 
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const inserted = upserted();
     expect(inserted).toHaveLength(1);
     // Card-level free preserved since enrichment failed.
     expect(inserted[0].is_free).toBe(true);
@@ -442,18 +447,12 @@ describe("scrapeNParks", () => {
         <div class="event-card-particular"></div>
       </div>
     `;
-    const pageHtml = makeNParksPage([noDateCard]);
-    let callCount = 0;
-    mockFetch.mockImplementation(async () => {
-      callCount++;
-      if (callCount === 1) return { ok: true, text: async () => pageHtml };
-      return { ok: true, text: async () => "<div>empty</div>" };
-    });
+    serve({ pages: [makeNParksPage([noDateCard])] });
 
     await scrapeNParks();
 
     expect(applyDateAutoFix).not.toHaveBeenCalled();
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const inserted = upserted();
     expect(inserted[0].raw_date_text ?? null).toBeNull();
     expect(inserted[0].review_status ?? null).toBeNull();
   });
@@ -561,8 +560,8 @@ describe("parseEventCards", () => {
     const result = parseEventCards(html);
     expect(result).toHaveLength(1);
     expect(result[0].title).toBe("No Date Event");
-    // start_time should be set (fallback to today via parseDateRange of empty string)
-    expect(result[0].start_time).toBeTruthy();
+    // No date text: the run's clock stands in.
+    expect(result[0].start_time).toBe("2026-04-01T04:00:00.000Z");
   });
 
   it("handles event card with absolute HTTP href and HTTP image URL", () => {
@@ -807,7 +806,6 @@ describe("parseEventCards", () => {
  */
 describe("scrapeNParks — listing fetch failures must reach the digest", () => {
   beforeEach(() => {
-    mockFetch.mockReset();
     resetFetchFailures();
   });
 
@@ -837,17 +835,7 @@ describe("scrapeNParks — listing fetch failures must reach the digest", () => 
   });
 
   it("records a later page's failure even though page 1 succeeded", async () => {
-    let listingCalls = 0;
-    mockFetch.mockImplementation(async (url: string) => {
-      if (!url.includes("EventList")) {
-        return { ok: true, text: async () => "<html></html>" };
-      }
-      listingCalls++;
-      if (listingCalls === 1) {
-        return { ok: true, text: async () => makeNParksPage(sampleCards) };
-      }
-      return { ok: false, status: 503 };
-    });
+    serve({ pages: [makeNParksPage(sampleCards), { status: 503 }] });
 
     const result = await scrapeNParks();
     expect(result.found).toBe(2);
