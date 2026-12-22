@@ -20,7 +20,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const reads: Array<{ data: unknown; error: unknown }> = [];
+// An Error entry stands for a query that rejects instead of returning `{ error }`.
+const reads: Array<{ data: unknown; error: unknown } | Error> = [];
 const table = { queries: 0 };
 vi.mock("../../src/lib/supabase.js", () => {
   const chain = {
@@ -28,8 +29,12 @@ vi.mock("../../src/lib/supabase.js", () => {
     eq: () => chain,
     // A tick of latency, like a real round trip, so concurrent callers overlap.
     order: () =>
-      new Promise((resolve) =>
-        setTimeout(() => resolve(reads.shift() ?? { data: [], error: null }), 0),
+      new Promise((resolve, reject) =>
+        setTimeout(() => {
+          const next = reads.shift() ?? { data: [], error: null };
+          if (next instanceof Error) reject(next);
+          else resolve(next);
+        }, 0),
       ),
   };
   return {
@@ -106,6 +111,21 @@ describe("a failed date_format_rules read (#134)", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0].join(" ")).toContain("logged-src");
     expect(lines[0].join(" ")).toContain("upstream timeout");
+  });
+
+  // A query can also reject (a fetch that fails, a client that throws) rather
+  // than resolve with `{ error }`. That must be reported the same way, not
+  // swallowed by the caller's catch as "no learned rule matched".
+  it("reports a query that rejects, like one that returns an error", async () => {
+    reads.push(new Error("fetch failed"));
+    await expect(extractDateTime(TEXT, "thrown-src")).resolves.toBeNull();
+    const lines = logsNaming("date_format_rules");
+    expect(lines).toHaveLength(1);
+    expect(lines[0].join(" ")).toContain("thrown-src");
+    expect(lines[0].join(" ")).toContain("fetch failed");
+    expect(drainRuleReadFailures()).toEqual([
+      { kind: "date", source: "thrown-src", error: "fetch failed", count: 1 },
+    ]);
   });
 
   it("logs once per source however many extractions it costs", async () => {
