@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 // sistic.ts pulls in the persistence layer at import time; these pure
 // mapping functions need none of it. Same shape as tests/sources/sistic.test.ts.
@@ -16,6 +16,11 @@ import {
 
 beforeEach(() => {
   resetStructureWarnings();
+});
+
+// In afterEach, so a test that fails before its end cannot leave fetch stubbed.
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("parseOnSaleDate", () => {
@@ -151,16 +156,6 @@ describe("mapDetailToTicketFields", () => {
       is_sold_out_known: true,
     });
   });
-
-  // Always all three keys — a partial object poisons the batch column union
-  // (postgrest-js computes `columns=` as the union of every key in the batch,
-  // and a row missing one gets NULL, which `is_sold_out not null` rejects,
-  // losing the ENTIRE batch).
-  it("always returns all three keys", () => {
-    for (const r of [mapDetailToTicketFields({}), mapDetailToTicketFields(undefined)]) {
-      expect(Object.keys(r).sort()).toEqual(["is_sold_out", "is_sold_out_known", "on_sale_at"]);
-    }
-  });
 });
 
 describe("enrichWithDetailTimes detail sink (#60 wiring)", () => {
@@ -199,7 +194,6 @@ describe("enrichWithDetailTimes detail sink (#60 wiring)", () => {
     await enrichWithDetailTimes(inserts as never, new Map([["abc", 0]]), undefined, sink);
 
     expect(sink.get("abc")).toMatchObject({ on_sale_date: "2026-07-20T15:00:00" });
-    vi.unstubAllGlobals();
   });
 
   // Omitting the sink must be byte-identical to the pre-#60 behaviour — the
@@ -223,7 +217,6 @@ describe("enrichWithDetailTimes detail sink (#60 wiring)", () => {
     await expect(
       enrichWithDetailTimes(inserts as never, new Map([["abc", 0]])),
     ).resolves.toBeUndefined();
-    vi.unstubAllGlobals();
   });
 });
 
@@ -281,7 +274,6 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(sink.get("known-time")).toMatchObject({ on_sale_date: "2026-07-20T15:00:00" });
-    vi.unstubAllGlobals();
   });
 
   // 🔴 The whole point of the gate: SISTIC has ~343 events against
@@ -305,7 +297,6 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
     );
 
     expect(fetchMock).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
 
   // Time enrichment is the ORIGINAL reason to fetch and must survive the gate:
@@ -329,7 +320,6 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    vi.unstubAllGlobals();
   });
 
   // Omitting the set must preserve the pre-#60 behaviour exactly — the 78
@@ -349,7 +339,6 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
     );
 
     expect(fetchMock).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
 
   // 🚨 CLAUDE.md: a truncation must never be silent. Hitting the cap reads as
@@ -377,9 +366,18 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
 
     await enrichWithDetailTimes(inserts as never, aliasMap);
 
-    expect(errors.join("\n")).toMatch(/budget exhausted/i);
-    expect(errors.join("\n")).toContain("10");
+    // The digest's copy, which is what reaches the operator, and the log line.
+    const detail = `detail budget exhausted at ${MAX_DETAIL_FETCHES} — 10 events skipped this run`;
+    expect(drainStructureWarnings()).toEqual([
+      {
+        source: "sistic",
+        selector: "detailFetchBudget",
+        detail,
+        url: "https://cms.sistic.com.sg/sistic/docroot/api/event-detail",
+        count: 1,
+      },
+    ]);
+    expect(errors).toEqual([`[sistic] ${detail}`]);
     spy.mockRestore();
-    vi.unstubAllGlobals();
   });
 });

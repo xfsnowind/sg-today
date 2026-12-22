@@ -1,11 +1,12 @@
 import { test, expect } from "@playwright/test";
+import { refetched } from "./gate";
 
 /**
  * Full mobile homepage experience (375×812, Fri 2pm SGT).
  *
  * Single test that walks the mobile-specific surface: hero stat baseline,
  * `<select>` dropdowns replacing desktop pill/tab strips, sticky filter,
- * search overlay, scroll-to-top.
+ * section bottom toggle, scroll-to-top.
  *
  * Sister: test1-morning-audit.spec.ts (desktop full audit),
  *         test4-mobile-exhibitions.spec.ts (mobile bottom sheet popover).
@@ -14,9 +15,8 @@ import { test, expect } from "@playwright/test";
 const MOCK = "2026-04-24T14:00:00"; // Fri 2pm SGT
 
 test.describe("Test 4: Mobile — Full mobile experience", () => {
-  test("mobile layout, dropdowns, sticky, search, scroll-to-top", async ({ page }) => {
-    await page.goto(`/?mockDate=${MOCK}`);
-    await page.waitForLoadState("networkidle");
+  test("mobile layout, dropdowns, sticky, section toggle, scroll-to-top", async ({ page }) => {
+    await refetched(page, () => page.goto(`/?mockDate=${MOCK}`));
 
     // The H1 wraps to multiple lines on 375px. Stat is a descendant of the
     // H1 → must share the last wrapped line's baseline (not fall to its own
@@ -33,59 +33,50 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
       );
     });
 
-    // Anchor on the sticky filter strip — `div.sm:hidden` alone matches many
-    // per-card mobile-only divs after #117 introduced an overflow menu.
-    const mobileFilters = page
-      .locator(".sticky.top-14 div.sm\\:hidden")
-      .filter({ has: page.locator('select[aria-label="Date filter"]') });
-    const dateSelect = mobileFilters.locator('select[aria-label="Date filter"]');
-    const categorySelect = mobileFilters.locator('select[aria-label="Category filter"]');
+    const dateSelect = page.getByLabel("Date filter");
+    const categorySelect = page.getByLabel("Category filter");
 
     // <640px replaces desktop pills/tabs with two compact <select>s.
     // Switching them updates URL + select value (H1 is SSR, doesn't reflect filter).
     await test.step("mobile <select> dropdowns replace desktop pills", async () => {
-      await expect(page.locator(".sticky.top-14 div.hidden.sm\\:block")).not.toBeVisible();
-      await expect(mobileFilters).toBeVisible();
+      await expect(
+        page.getByRole("tablist", { name: "Event categories", includeHidden: true }),
+      ).toBeHidden();
       await expect(dateSelect).toBeVisible();
       await expect(categorySelect).toBeVisible();
       await expect(dateSelect).toHaveValue("today");
       await expect(categorySelect).toHaveValue("all");
 
-      await dateSelect.selectOption("tomorrow");
-      await page.waitForLoadState("networkidle");
+      await refetched(page, () => dateSelect.selectOption("tomorrow"));
       await expect(page).toHaveURL(/date=tomorrow/);
       await expect(dateSelect).toHaveValue("tomorrow");
 
-      await categorySelect.selectOption("music");
-      await page.waitForLoadState("networkidle");
+      await refetched(page, () => categorySelect.selectOption("music"));
       await expect(page).toHaveURL(/category=music/);
 
       // Reset so subsequent steps start from default state.
-      await dateSelect.selectOption("today");
-      await categorySelect.selectOption("all");
-      await page.waitForLoadState("networkidle");
+      await refetched(page, () => dateSelect.selectOption("today"));
+      await refetched(page, () => categorySelect.selectOption("all"));
     });
 
-    // Sticky bar clamps to nav-bottom (~56px) once the user scrolls past
-    // the hero. Scroll generously to dodge hydration/layout-shift races.
+    // The filter row clamps to nav-bottom (56px) once the user scrolls past
+    // the hero, so the date <select> stays just under the nav.
     await test.step("sticky filter clamps under nav after scroll", async () => {
       await page.evaluate(() => window.scrollTo({ top: 1000, behavior: "instant" }));
       await page.waitForFunction(() => window.scrollY > 500, undefined, { timeout: 3000 });
 
-      const stickyBar = page.locator(".sticky.top-14");
-      await expect(stickyBar).toBeVisible();
-      const box = await stickyBar.boundingBox();
+      const box = await dateSelect.boundingBox();
       expect(box).toBeTruthy();
-      // top-14 = 56px → 80px allows for sub-pixel rounding.
-      expect(box!.y).toBeLessThan(80);
+      expect(box!.y).toBeGreaterThanOrEqual(56);
+      expect(box!.y).toBeLessThan(100);
     });
 
-    // Conditional: only when the fixture has a section with >10 events.
-    // The 1-col mobile grid is what motivates the bottom toggle — 27 events
-    // span many viewport heights, so collapse-from-bottom matters most here.
+    // A Friday afternoon has a section with >10 events. The 1-col mobile grid
+    // is what motivates the bottom toggle — 27 events span many viewport
+    // heights, so collapse-from-bottom matters most here.
     await test.step("section bottom toggle (collapse from end of section)", async () => {
       const viewAllLink = page.getByText(/View all \d+/);
-      if ((await viewAllLink.count()) === 0) return;
+      await expect(viewAllLink.first()).toBeVisible();
 
       const bottomMore = page.getByRole("button", { name: /Show \d+ more events?/ });
       await bottomMore.first().scrollIntoViewIfNeeded();
@@ -105,44 +96,21 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
       await expect(viewAllLink.first()).toBeVisible();
     });
 
-    // On mobile the inline search input becomes an icon button → opens an
-    // overlay with a visible <input type="search"/>. Escape dismisses.
-    await test.step("mobile search overlay opens + dismisses on Escape", async () => {
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-      await page.waitForTimeout(200);
-
-      const searchTrigger = page.locator("nav").locator("button").first();
-      if (!(await searchTrigger.isVisible())) return;
-
-      await searchTrigger.click();
-      await page.waitForTimeout(300);
-      const searchInput = page.locator('input[type="search"]:visible');
-      if ((await searchInput.count()) === 0) return;
-      await searchInput.first().fill("test query");
-      await page.waitForTimeout(500);
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
-    });
-
-    // Floating "back to top" appears after enough scroll, returns user to top.
-    // Reload first to get clean state after the search overlay.
+    // Floating "back to top" appears past 500px of scroll, returns the user
+    // to top. Reload first for a clean state, drive the scroll absolutely and
+    // read the rendered opacity rather than the class that sets it.
     await test.step("scroll-to-top on mobile", async () => {
-      await page.goto(`/?mockDate=${MOCK}`);
-      await page.waitForLoadState("networkidle");
+      await refetched(page, () => page.goto(`/?mockDate=${MOCK}`));
+      const scrollBtn = page.getByRole("button", { name: "Scroll to top" });
+      await expect(scrollBtn).toHaveCSS("opacity", "0");
 
-      // Multiple wheel events emulate touch scrolling more reliably.
-      for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 200);
-      await page.waitForTimeout(500);
-
-      if ((await page.evaluate(() => window.scrollY)) <= 400) return;
-
-      const scrollBtn = page.locator('[aria-label="Scroll to top"]');
-      await expect(scrollBtn).toHaveClass(/opacity-100/, { timeout: 3000 });
+      await page.evaluate(() => window.scrollTo(0, 800));
+      await expect(scrollBtn).toHaveCSS("opacity", "1");
       // JS click — fixed-position button may be outside Playwright's hit-test
       // on mobile emulation.
       await scrollBtn.evaluate((el: HTMLElement) => el.click());
-      await page.waitForTimeout(800);
-      expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(50);
+      await expect(scrollBtn).toHaveCSS("opacity", "0");
     });
   });
 });

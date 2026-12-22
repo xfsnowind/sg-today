@@ -179,7 +179,7 @@ Tables read and written:
 - A Step 0 hit in `categorizeEvent` replaces the hardcoded answer. A junk learned anchor is therefore harmful, which is why `isUsableCategoryKeyword` and `chooseAnchor` guard the write side. See [`docs/scraper-workflow.md` §2.5](../scraper-workflow.md#25-category-tagging).
 - A new category needs a migration first. The full checklist is in [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
 - New fee or free phrases go in `_price-base.ts` so `scripts/audit-prices.ts` stays aligned. See [`docs/scraper-workflow.md` §2.4](../scraper-workflow.md#24-price-resolution).
-- `hydratePriceAskState` must run before `applyPriceAutoFix`, and `runPriceFix` must filter `price_asked_at` in the query. Pinned by `tests/lib/price-enrich-hydrates.test.ts` and `tests/lib/price-fix-respects-asked.test.ts`.
+- `hydratePriceAskState` must run before `applyPriceAutoFix`, and `runPriceFix` must filter `price_asked_at` in the query. Pinned by `tests/lib/price-enrich-hydrates.test.ts` and `tests/lib/price-auto-fix.test.ts`.
 - `upcoming-releases.ts` and `reasoning-usage.ts` must not import `supabase.ts` or `deepseek-stats.ts`. The reasons are in each file header.
 - Any change to a regex, keyword table, allow-list or handler here is MODIFY/REMOVE and needs the four-step audit in `CLAUDE.md`.
 - DeepSeek call accounting and the call-site map are in [`docs/scraper-workflow.md` §2.7](../scraper-workflow.md#27-llm-backstop--deepseek-subsystem).

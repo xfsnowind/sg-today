@@ -1,0 +1,212 @@
+{
+  "events": [
+    {
+      "category": [
+        "music",
+        "free"
+      ],
+      "currency": "SGD",
+      "description": "Mandai Wildlife Reserve transforms into a unique destination where fandom can gather, connect and create unforgettable memories together. Journey through Exploria: A World in Connection, where music, nature and technology come together in an immersive BTS The City ARIRANG experience.",
+      "end_time": "2027-01-02T16:00:00.000Z",
+      "image_url": "https://www.mandai.com/content/dam/mandai/exploria/campaign/bts-arirang-at-the-mandai-wildlife-reserve/bts-arirang-exploria-900x600.jpg",
+      "is_free": false,
+      "is_recurring": false,
+      "is_sold_out": false,
+      "price_max": null,
+      "price_min": null,
+      "raw_date_text": "4 Dec 2026 – 3 Jan 2027",
+      "source": "mandai",
+      "source_id": "bts-the-city-arirang-at-the-mandai-wildlife-reserve",
+      "source_url": "https://www.mandai.com/en/discover-mandai/events/exploria/bts-the-city-arirang-at-mandai-wildlife-reserve.html",
+      "start_time": "2026-12-03T16:00:00.000Z",
+      "ticket_url": "https://www.mandai.com/en/discover-mandai/events/exploria/bts-the-city-arirang-at-mandai-wildlife-reserve.html",
+      "title": "BTS THE CITY ARIRANG at the Mandai Wildlife Reserve"
+    },
+    {
+      "_pendingOccurrences": [
+        {
+          "date": "2027-01-01"
+        },
+        {
+          "date": "2027-01-02"
+        },
+        {
+          "date": "2027-01-03"
+        },
+        {
+          "date": "2027-01-09"
+        },
+        {
+          "date": "2027-01-10"
+        }
+      ],
+      "category": [
+        "others",
+        "free"
+      ],
+      "currency": "SGD",
+      "description": "Celebrate the start of a brand-new year at River Wonders with Yaffa, the red panda! From up-close encounters and photo-worthy moments to themed treats and exclusive merchandise, there's something for everyone to enjoy. Don't forget to write down your RED-ZOO-lutions for the year ahead and redeem the cutest reward!",
+      "end_time": "2027-01-09T16:00:00.000Z",
+      "image_url": "https://www.mandai.com/content/dam/mandai/river-wonders/campaign/new-year-pawty/red-panda-new-year-pawty-900x600.jpg",
+      "is_free": false,
+      "is_recurring": true,
+      "is_sold_out": false,
+      "price_max": null,
+      "price_min": null,
+      "raw_date_text": "1 – 3 & 9 – 10 Jan 2027",
+      "source": "mandai",
+      "source_id": "kickstart-your-2027-with-the-cutest-new-year-pawty",
+      "source_url": "https://www.mandai.com/en/river-wonders/animals-and-zones/red-panda.html#event",
+      "start_time": "2026-12-31T16:00:00.000Z",
+      "ticket_url": "https://www.mandai.com/en/river-wonders/animals-and-zones/red-panda.html#event",
+      "title": "Kickstart Your 2027 with the Cutest New Year Pawty"
+    },
+    {
+      "_pendingOccurrences": [
+        {
+          "date": "2026-12-22"
+        },
+        {
+          "date": "2026-12-23"
+        },
+        {
+          "date": "2026-12-24"
+        },
+        {
+          "date": "2026-12-25"
+        },
+        {
+          "date": "2026-12-26"
+        },
+        {
+          "date": "2026-12-27"
+        },
+        {
+          "date": "2026-12-28"
+        },
+        {
+          "date": "2026-12-29"
+        },
+        {
+          "date": "2026-12-30"
+        },
+        {
+          "date": "2026-12-31"
+        },
+        {
+          "date": "2027-01-01"
+        },
+        {
+          "date": "2027-01-02"
+        },
+        {
+          "date": "2027-01-03"
+        },
+        {
+          "date": "2027-01-04"
+        },
+        {
+          "date": "2027-01-05"
+        },
+        {
+          "date": "2027-01-06"
+        },
+        {
+          "date": "2027-01-07"
+        },
+        {
+          "date": "2027-01-08"
+        },
+        {
+          "date": "2027-01-09"
+        },
+        {
+          "date": "2027-01-10"
+        },
+        {
+          "date": "2027-01-11"
+        },
+        {
+          "date": "2027-01-12"
+        },
+        {
+          "date": "2027-01-13"
+        },
+        {
+          "date": "2027-01-14"
+        },
+        {
+          "date": "2027-01-15"
+        },
+        {
+          "date": "2027-01-16"
+        },
+        {
+          "date": "2027-01-17"
+        },
+        {
+          "date": "2027-01-18"
+        },
+        {
+          "date": "2027-01-19"
+        },
+        {
+          "date": "2027-01-20"
+        }
+      ],
+      "category": [
+        "family",
+        "free"
+      ],
+      "currency": "SGD",
+      "description": "Get ready for an adventure like no other! Each Ranger Buddies Quest Mission Booklet features four animals to discover through exciting activities that inspire kids to explore, learn, and protect the wild. Designed for children aged 4 to 10, complete the missions to redeem exclusive reward badges.",
+      "end_time": null,
+      "image_url": "https://www.mandai.com/content/dam/mandai/singapore-zoo/animals-zones/kidzworld/ranger-buddies-quest/website-combined-900x600.png",
+      "is_free": false,
+      "is_recurring": true,
+      "is_sold_out": false,
+      "price_max": null,
+      "price_min": null,
+      "raw_date_text": "Daily",
+      "source": "mandai",
+      "source_id": "ranger-buddies-quest",
+      "source_url": "https://www.mandai.com/en/ranger-buddies-at-mandai-wildlife-reserve/ranger-buddies-quest.html#missions",
+      "start_time": "2026-12-21T16:00:00.000Z",
+      "ticket_url": "https://www.mandai.com/en/ranger-buddies-at-mandai-wildlife-reserve/ranger-buddies-quest.html#missions",
+      "title": "Ranger Buddies Quest"
+    },
+    {
+      "category": [
+        "others",
+        "free"
+      ],
+      "currency": "SGD",
+      "description": "Become a Zoolympian! Take on 10 immersive wildlife-inspired challenges based on the remarkable abilities of the Stars of Mandai. Swing, climb, balance and race your way through the games, collect stamps, earn your Zoolympian medal and continue the adventure by meeting the real animal stars across Mandai Wildlife Reserve.",
+      "end_time": "2027-01-02T16:00:00.000Z",
+      "image_url": "https://www.mandai.com/content/dam/mandai/destination/campaign/zoolympix/2026/zoolympix-events-900x600.jpg",
+      "is_free": false,
+      "is_recurring": false,
+      "is_sold_out": false,
+      "price_max": null,
+      "price_min": null,
+      "raw_date_text": "7 Nov 2026 – 3 Jan 2027",
+      "source": "mandai",
+      "source_id": "zoolympix-stars-of-mandai-festive-challenge",
+      "source_url": "https://www.mandai.com/en/discover-mandai/events/zoolympix.html",
+      "start_time": "2026-11-06T16:00:00.000Z",
+      "ticket_url": "https://www.mandai.com/en/discover-mandai/events/zoolympix.html",
+      "title": "Zoolympix: Stars of Mandai Festive Challenge"
+    }
+  ],
+  "fetchFailures": [],
+  "requests": [
+    "GET https://www.mandai.com/en/discover-mandai/events.html"
+  ],
+  "result": {
+    "created": 4,
+    "found": 4,
+    "updated": 0
+  },
+  "structureWarnings": [],
+  "unrecorded": []
+}

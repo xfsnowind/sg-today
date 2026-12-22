@@ -136,4 +136,4 @@ Full list incl. DeepSeek tuning and migration escape hatches: `docs/data-pipelin
 
 ## Test coverage
 
-5,362 scraper unit tests (310 files), 1,414 web unit tests (123 files). Scraper 95.2% statements / 89.3% branches / 95.9% functions. Web `lib/` 94.4% statements, whole web app 77.3%. E2E: 82 Playwright tests in 21 files, prewarm setup included (desktop/mobile split via `testMatch`/`testIgnore`). Measured 2026-12-22 with `pnpm test:coverage` and `playwright test --list`. Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.
+5,362 scraper unit tests (310 files), 1,414 web unit tests (123 files). Scraper 95.2% statements / 89.3% branches / 95.9% functions. Web `lib/` 94.4% statements, whole web app 77.3%. E2E: 83 Playwright tests in 22 files, the gate and prewarm setups included (desktop/mobile split via `testMatch`/`testIgnore`). Measured 2026-12-22 with `pnpm test:coverage` and `playwright test --list`. Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.

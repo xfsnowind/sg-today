@@ -38,14 +38,18 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
-// Issue #5 — upsert now also calls loadCategoryKeywords. Mock it to return
-// no rules so the existing tests remain hardcoded-only behaviour.
-// touchCategoryKeywords stamps last_used_at for the anchors Step 0 fired. With
-// loadCategoryKeywords returning [] nothing can fire, so it is never called with
-// a non-empty set here — but it must still be exported or the import throws.
+// Issue #5 — upsert now also calls loadCategoryKeywords. The beforeEach of
+// upsertEvents makes it return no rules so the tests stay hardcoded-only
+// behaviour; the keyword-usage describes override it. touchCategoryKeywords
+// stamps last_used_at for the anchors Step 0 fired, so with no rules it is
+// never called with a non-empty set.
+const { mockLoadKeywords, mockTouchKeywords } = vi.hoisted(() => ({
+  mockLoadKeywords: vi.fn().mockResolvedValue([]),
+  mockTouchKeywords: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("../../src/lib/category-keyword-cache.js", () => ({
-  loadCategoryKeywords: vi.fn().mockResolvedValue([]),
-  touchCategoryKeywords: vi.fn().mockResolvedValue(undefined),
+  loadCategoryKeywords: mockLoadKeywords,
+  touchCategoryKeywords: mockTouchKeywords,
 }));
 
 // PR 5: upsert wires the category-fix buffer. Mock enqueueSuspicious so
@@ -120,6 +124,9 @@ describe("upsertEvents", () => {
     vi.clearAllMocks();
     // Default: no existing events, upsert succeeds (with empty rows)
     mockIn.mockResolvedValue({ data: [], error: null });
+    // Default: no learned category keywords.
+    mockLoadKeywords.mockResolvedValue([]);
+    mockTouchKeywords.mockResolvedValue(undefined);
     mockUpsert.mockImplementation(() => ({ select: mockUpsertSelect }));
     mockUpsertSelect.mockResolvedValue({ data: [], error: null });
     mockUpdate.mockImplementation(() => ({ eq: mockUpdateEq }));
@@ -197,9 +204,6 @@ describe("upsertEvents", () => {
       makeEvent({ source_id: "ev-002", title: "Second" }),
     ];
 
-    mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
-
     const result = await upsertEvents(events);
 
     // Should only upsert 2 unique events
@@ -219,7 +223,6 @@ describe("upsertEvents", () => {
       data: [{ id: "db-1", source_id: "ev-001", image_url: "https://cdn.example.com/image.jpg" }],
       error: null,
     });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -236,7 +239,6 @@ describe("upsertEvents", () => {
       data: [{ id: "db-1", source_id: "ev-001", image_url: "https://old.example.com/pic.jpg" }],
       error: null,
     });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -256,7 +258,6 @@ describe("upsertEvents", () => {
       data: [{ id: "db-1", source_id: "ev-001", image_url: null }],
       error: null,
     });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     const result = await upsertEvents(events);
 
@@ -266,7 +267,6 @@ describe("upsertEvents", () => {
   it("throws on supabase upsert error", async () => {
     const events = [makeEvent()];
 
-    mockIn.mockResolvedValue({ data: [], error: null });
     mockUpsertSelect.mockResolvedValue({
       data: null,
       error: { message: "unique constraint violated" },
@@ -278,7 +278,6 @@ describe("upsertEvents", () => {
   });
 
   it("throws an UpsertEventsError carrying how many events the batch held", async () => {
-    mockIn.mockResolvedValue({ data: [], error: null });
     mockUpsertSelect.mockResolvedValue({
       data: null,
       error: { message: "invalid input syntax for type json" },
@@ -371,9 +370,6 @@ describe("upsertEvents", () => {
   it("calls upsert with onConflict source,source_id", async () => {
     const events = [makeEvent()];
 
-    mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
-
     await upsertEvents(events);
 
     expect(mockUpsert).toHaveBeenCalledWith(expect.any(Array), { onConflict: "source,source_id" });
@@ -384,9 +380,6 @@ describe("upsertEvents", () => {
       makeEvent({ source: "eventbrite", source_id: "eb-1" }),
       makeEvent({ source: "eventbrite", source_id: "eb-2" }),
     ];
-
-    mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -405,8 +398,6 @@ describe("upsertEvents", () => {
   // an existing batched read, so widening it costs no extra round trip.
   it("reads the ticket-state columns so the no-clobber fallback has data", async () => {
     const events = [makeEvent({ source: "sistic", source_id: "s-1" })];
-    mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -433,7 +424,6 @@ describe("upsertEvents", () => {
       ],
       error: null,
     });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents([
       makeEvent({ source: "sistic", source_id: "s-1", on_sale_at: null, is_sold_out: false }),
@@ -461,7 +451,6 @@ describe("upsertEvents", () => {
       ],
       error: null,
     });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents([
       makeEvent({
@@ -503,7 +492,6 @@ describe("upsertEvents", () => {
       ],
       error: null,
     });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     // Neither row carries is_sold_out_known: the first is a stored row whose
     // known state the fallback restores, the second is new.
@@ -538,7 +526,6 @@ describe("upsertEvents", () => {
       ],
       error: null,
     });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents([
       makeEvent({ source: "reddit", source_id: "r-old" }),
@@ -557,9 +544,6 @@ describe("upsertEvents", () => {
   it("does not write is_sold_out_known when ON_SALE_COLUMN is off", async () => {
     process.env.ON_SALE_COLUMN = "0";
     try {
-      mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
-
       await upsertEvents([makeEvent({ source: "eventbrite", source_id: "eb-1" })]);
 
       const row = mockUpsert.mock.calls.at(-1)?.[0][0] as Record<string, unknown>;
@@ -577,8 +561,6 @@ describe("upsertEvents", () => {
     process.env.ON_SALE_COLUMN = "0";
     try {
       const events = [makeEvent({ source: "sistic", source_id: "s-1" })];
-      mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
       await upsertEvents(events);
 
@@ -592,7 +574,6 @@ describe("upsertEvents", () => {
     const events = [makeEvent({ source_id: "ev-001" })];
 
     mockIn.mockResolvedValue({ data: null, error: null });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     const result = await upsertEvents(events);
 
@@ -612,9 +593,6 @@ describe("upsertEvents", () => {
       }),
     ];
 
-    mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
-
     await upsertEvents(events);
 
     const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
@@ -633,9 +611,6 @@ describe("upsertEvents", () => {
         category: ["music", "free"],
       }),
     ];
-
-    mockIn.mockResolvedValue({ data: [], error: null });
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
     await upsertEvents(events);
 
@@ -682,9 +657,6 @@ describe("upsertEvents", () => {
         }),
       ];
 
-      mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
-
       await upsertEvents(events);
 
       const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
@@ -703,9 +675,6 @@ describe("upsertEvents", () => {
         }),
       ];
 
-      mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
-
       await upsertEvents(events);
 
       const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
@@ -718,9 +687,6 @@ describe("upsertEvents", () => {
       const events = [
         makeEvent({ source_id: "ev-null", source_url: undefined, ticket_url: undefined }),
       ];
-
-      mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
       await upsertEvents(events);
 
@@ -743,7 +709,6 @@ describe("upsertEvents", () => {
         }),
       ];
 
-      mockIn.mockResolvedValue({ data: [], error: null });
       mockUpsertSelect.mockResolvedValue({
         data: [
           {
@@ -782,7 +747,6 @@ describe("upsertEvents", () => {
         }),
       ];
 
-      mockIn.mockResolvedValue({ data: [], error: null });
       mockUpsertSelect.mockResolvedValue({
         data: [
           {
@@ -816,7 +780,6 @@ describe("upsertEvents", () => {
         }),
       ];
 
-      mockIn.mockResolvedValue({ data: [], error: null });
       mockUpsertSelect.mockResolvedValue({
         data: [
           {
@@ -849,7 +812,6 @@ describe("upsertEvents", () => {
         }),
       ];
 
-      mockIn.mockResolvedValue({ data: [], error: null });
       mockUpsertSelect.mockResolvedValue({
         data: [
           {
@@ -877,7 +839,6 @@ describe("upsertEvents", () => {
         makeEvent({ source_id: "ev-c", source: "sportshub", category: ["arts"] }),
       ];
 
-      mockIn.mockResolvedValue({ data: [], error: null });
       mockUpsertSelect.mockResolvedValue({
         data: [
           {
@@ -956,7 +917,6 @@ describe("upsertEvents", () => {
 
   describe("deepseek_category_cache integration", () => {
     function setupSuspiciousUpsert(reviewStatus: string | null = null): void {
-      mockIn.mockResolvedValue({ data: [], error: null });
       mockUpsertSelect.mockResolvedValue({
         data: [
           {
@@ -995,6 +955,8 @@ describe("upsertEvents", () => {
         "ev-others",
         "Random Mystery Gathering",
       );
+      expect(mockUpdate).toHaveBeenCalledWith({ category: ["music", "free"] });
+      expect(mockUpdateEq).toHaveBeenCalledWith("id", "db-1");
       expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
       expect(mockRecordCategoryCacheHit).toHaveBeenCalledWith("meetup", undefined);
     });
@@ -1326,8 +1288,6 @@ describe("upsertEvents", () => {
           raw_date_text: "Wed, 07 Jan - Wed, 27 May 2026",
         }),
       ];
-      mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
       await upsertEvents(events);
 
@@ -1351,8 +1311,6 @@ describe("upsertEvents", () => {
           recurrence_pattern: null,
         }),
       ];
-      mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
       await upsertEvents(events);
 
@@ -1373,8 +1331,6 @@ describe("upsertEvents", () => {
           raw_date_text: "TBC",
         }),
       ];
-      mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
       await upsertEvents(events);
 
@@ -1401,8 +1357,6 @@ describe("upsertEvents", () => {
           schedule_pattern: explicit,
         }),
       ];
-      mockIn.mockResolvedValue({ data: [], error: null });
-      mockUpsertSelect.mockResolvedValue({ data: [], error: null });
 
       await upsertEvents(events);
 
@@ -1595,6 +1549,125 @@ describe("upsertEvents", () => {
       await upsertEvents(events, { afterWrite });
 
       expect(afterWrite).toHaveBeenCalledWith(events);
+    });
+  });
+
+  /**
+   * `upsertEvents` stamps `last_used_at` for the Step 0 anchors that fired.
+   *
+   * `categorizeEvent` reports fired anchors via a collector rather than writing
+   * them, because it is pure by design (its rule shape is re-declared inline
+   * specifically to avoid a supabase dependency). `upsertEvents` is the only call
+   * site that passes `dbKeywords`, so it is also the only place the write-back can
+   * live — the other 19 call sites never reach Step 0.
+   *
+   * Batched deliberately: one request per upsert batch, collecting across every
+   * event, not one request per event.
+   */
+  function keywordEvent(over: Record<string, unknown> = {}) {
+    return {
+      source: "onepa",
+      source_id: `id-${Math.random()}`,
+      title: "20260811 Morning Exercise at Rainbow Ville",
+      description: null,
+      start_time: "2026-08-11T01:00:00Z",
+      end_time: "2026-08-11T02:00:00Z",
+      venue_name: "Rainbow Ville",
+      source_url: "https://example.com/a",
+      is_free: true,
+      ...over,
+    } as never;
+  }
+
+  describe("keyword-usage write-back", () => {
+    beforeEach(() => {
+      mockLoadKeywords.mockResolvedValue([
+        {
+          keyword: "morning exercise",
+          category: "sports",
+          source: "onepa",
+          match_scope: "both",
+          priority: 5,
+        },
+      ]);
+    });
+
+    it("stamps last_used_at for the anchor that fired", async () => {
+      await upsertEvents([keywordEvent()]);
+
+      expect(mockTouchKeywords).toHaveBeenCalledTimes(1);
+      expect([...(mockTouchKeywords.mock.calls[0][0] as Set<string>)]).toEqual([
+        "morning exercise",
+      ]);
+    });
+
+    it("collects across the whole batch in ONE call, not per event", async () => {
+      mockLoadKeywords.mockResolvedValue([
+        {
+          keyword: "morning exercise",
+          category: "sports",
+          source: "onepa",
+          match_scope: "both",
+          priority: 5,
+        },
+        {
+          keyword: "durian party",
+          category: "food",
+          source: "onepa",
+          match_scope: "both",
+          priority: 5,
+        },
+      ]);
+
+      await upsertEvents([
+        keywordEvent({ title: "20260811 Morning Exercise at Rainbow Ville" }),
+        keywordEvent({ title: "20260812 Durian Party at Tampines" }),
+      ]);
+
+      expect(mockTouchKeywords).toHaveBeenCalledTimes(1);
+      expect([...(mockTouchKeywords.mock.calls[0][0] as Set<string>)].sort()).toEqual([
+        "durian party",
+        "morning exercise",
+      ]);
+    });
+
+    it("does not call the write-back when no anchor fired", async () => {
+      mockLoadKeywords.mockResolvedValue([
+        {
+          keyword: "nothing matches this",
+          category: "sports",
+          source: "onepa",
+          match_scope: "both",
+          priority: 5,
+        },
+      ]);
+
+      await upsertEvents([keywordEvent()]);
+
+      // A no-op call would be harmless, but asserting it keeps the guard against
+      // an empty IN() request at the layer that knows the batch is empty.
+      const calls = mockTouchKeywords.mock.calls.filter((c) => (c[0] as Set<string>).size > 0);
+      expect(calls).toHaveLength(0);
+    });
+  });
+
+  // #253: a failed category_keywords read rejects instead of answering "no
+  // keywords". It must not cost the batch: the events are categorised by the
+  // built-in keywords alone, as on a day no anchor matches, and the digest names
+  // the failed read.
+  describe("when the category_keywords read fails (#253)", () => {
+    it("still writes the batch, with no learned keyword fired", async () => {
+      mockLoadKeywords.mockRejectedValue(
+        new Error("category_keywords read failed: upstream timeout"),
+      );
+      const ev = keywordEvent();
+
+      await expect(upsertEvents([ev])).resolves.toEqual({ created: 1, updated: 0 });
+
+      const written = mockUpsert.mock.calls.flatMap(([rows]) => rows as { source_id: string }[]);
+      expect(written.map((r) => r.source_id)).toEqual([(ev as { source_id: string }).source_id]);
+      const fired = mockTouchKeywords.mock.calls.filter((c) => (c[0] as Set<string>).size > 0);
+      expect(fired).toHaveLength(0);
     });
   });
 });

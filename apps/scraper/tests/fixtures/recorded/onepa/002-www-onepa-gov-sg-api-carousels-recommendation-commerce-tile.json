@@ -1,0 +1,126 @@
+{
+  "Meta": {
+    "Page": 1,
+    "PageSize": 48,
+    "TotalCount": 1843,
+    "TotalPages": 39
+  },
+  "Items": [
+    {
+      "ID": "PA-Event-58886172",
+      "Name": "KB Spring RN - Tue and Fri (8.30am - 11.30am) [$4] - 22 Dec 2026",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "531CD3A0-8E25-ED11-8175-00155D004F05",
+          "Name": "Kebun Baru Spring RN",
+          "title": "Kebun Baru Spring RN"
+        },
+        "OriginalOutlet": {
+          "Id": "531CD3A0-8E25-ED11-8175-00155D004F05",
+          "Name": "Kebun Baru Spring RN"
+        },
+        "Event": {
+          "Id": 58886172,
+          "Name": "KB Spring RN - Tue and Fri (8.30am - 11.30am) [$4] - 22 Dec 2026",
+          "CrmID": "85828790-b730-4f96-9ceb-26bec6ac841b",
+          "ProductRefCode": "E58886172"
+        },
+        "Venue": "Kebun Baru Spring RN centre",
+        "Address": "Singapore 560134",
+        "MapLat": "1.37254",
+        "MapLng": "103.8422771",
+        "StartDate": "2026-12-22T16:00:00+00:00",
+        "EndDate": "2026-12-22T23:30:00+00:00",
+        "DataExpiryDay": 0,
+        "EventTypeId": "f348382b-3b74-4159-b32f-e8f123a7507e",
+        "Type": "Event",
+        "Mode": "physical",
+        "Infinite": false,
+        "Published": true,
+        "Cancelled": false,
+        "PublishBegin": "2026-12-21T00:00:00+00:00",
+        "Archived": false,
+        "Created": "2026-11-10T05:45:35+00:00",
+        "Modified": "2026-12-22T02:38:28+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Neighbourhood Events"
+        ],
+        "ProductCode": 58886172,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": true,
+        "DateModified": "2026-12-22T02:43:02.454+00:00",
+        "XmcId": "7C05D54A6FEF4FDBB4417B45370A7D5C",
+        "LastUpdated": "2026-12-22T02:43:07.172+00:00",
+        "RegistrationOpenDate": "2026-12-21T00:00:00+00:00",
+        "MinPrice": 4,
+        "PriceScheduleIds": [
+          "PA-Event-58886172_603025"
+        ],
+        "TicketEndDate": "2026-12-22T23:30:00+00:00",
+        "MaxPrice": 4
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/kb-spring-rn-tue-and-fri-8-30am-11-30am-4-22-dec-2026-e58886172"
+    },
+    {
+      "ID": "PA-Event-28099463",
+      "Name": "Parc Central Big Bus Singapore Christmas Light-Up Tour - 26 Dec 2026 (Strictly for residents of Parc",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "ec40354b-8e8f-e511-80c3-00155d004f00",
+          "Name": "Tampines West CC",
+          "title": "Tampines West CC"
+        },
+        "OriginalOutlet": {
+          "Id": "15A7D955-8E8F-E511-80C3-00155D004F00",
+          "Name": "Tampines West CCC"
+        },
+        "Event": {
+          "Id": 28099463,
+          "Name": "Parc Central Big Bus Singapore Christmas Light-Up Tour - 26 Dec 2026 (Strictly for residents of Parc Central Residences)",
+          "CrmID": "d6357476-5c65-4088-b41d-8c34d0ced1ad",
+          "ProductRefCode": "E28099463"
+        },
+        "Venue": "Orchard Rd",
+        "StartDate": "2026-12-26T19:30:00+00:00",
+        "EndDate": "2026-12-26T21:00:00+00:00",
+        "DataExpiryDay": 0,
+        "EventTypeId": "77764f8f-1998-4f65-bbb7-e20a2d314c1b",
+        "Type": "Event",
+        "Mode": "physical",
+        "Infinite": false,
+        "Published": true,
+        "Cancelled": false,
+        "Archived": false,
+        "Created": "2026-11-20T15:00:32+00:00",
+        "Modified": "2026-11-27T05:19:18+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Local Outings & Tours"
+        ],
+        "ProductCode": 28099463,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-12-16T18:03:26.255+00:00",
+        "XmcId": "4CC910770A5546DBA5987DA0E04EDA9A",
+        "LastUpdated": "2026-12-16T18:03:29.458+00:00",
+        "RegistrationOpenDate": "2026-11-20T15:00:32+00:00",
+        "MinPrice": 5,
+        "PriceScheduleIds": [
+          "PA-Event-28099463_606593"
+        ],
+        "TicketEndDate": "2026-12-22T23:59:00+00:00",
+        "MaxPrice": 5
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/parc-central-big-bus-singapore-christmas-light-up-tour-26-dec-2026-strictly-for-residents-of-parc-central-residences-e28099463"
+    }
+  ]
+}

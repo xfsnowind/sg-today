@@ -1,0 +1,28 @@
+SG Today Scraper Report
+========================
+Total processed: 0
+
+  AT A GLANCE
+  ▸ 0 events processed
+  ▸ Date:     0 auto-resolved · 0 need review
+  ▸ Category: 0 reclassified · 0 rules saved
+  ▸ Price:    0 corrected  ➖
+
+⚠️  Scraper Health ⚠️
+════════════════════
+✅ No action needed (2):
+  - eventbrite: the ToS purge deleted 4 ended rows; the 404 sweep checked 132 rows and cancelled 1.
+  - Expected empty (known, not a break): activesg
+
+──── Date / Time ────
+Auto-resolved: 0
+Needs review:  0
+Rules saved:   0
+
+──── Category ────
+Events reclassified: 0
+Rules saved:         0
+
+──── Price ────
+Events corrected: 0
+Rules saved:      0

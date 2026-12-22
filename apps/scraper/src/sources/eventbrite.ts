@@ -730,8 +730,15 @@ export async function scrapeEventbrite(): Promise<{
             );
           }
         }
-      } catch {
-        // PR 6c — network / timeout. applyOccurrenceAutoFix retries inline.
+      } catch (err) {
+        // Not a network failure or a timeout: `callDeepSeekWithFailure` returns
+        // those, and the cache calls catch their own. Whatever throws here is
+        // unexpected (a malformed answer's `new Date(...).toISOString()` did,
+        // #285), so it is logged, not swallowed.
+        console.warn(
+          `[eventbrite] DeepSeek enrichment failed for "${event.title.slice(0, 40)}":`,
+          err instanceof Error ? err.message : String(err),
+        );
       }
     }
   }

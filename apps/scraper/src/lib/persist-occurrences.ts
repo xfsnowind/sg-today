@@ -1,4 +1,5 @@
 import type { ScraperEvent } from "@sg-today/types";
+import { recordStructureWarning } from "./structure-warnings.js";
 import { supabase } from "./supabase.js";
 import { upsertOccurrences } from "./upsert.js";
 
@@ -39,19 +40,34 @@ export async function persistPendingOccurrences(
     }
 
     try {
-      const { data } = await supabase
+      // maybeSingle, not single: single answers a missing row with an error
+      // (PGRST116), and every error left here is a failed read (#273).
+      const { data, error } = await supabase
         .from("events")
         .select("id")
         .eq("source", source)
         .eq("source_id", ev.source_id)
-        .single();
+        .maybeSingle();
+      if (error) throw error;
       if (data?.id) await upsertOccurrences(data.id, pending);
     } catch (err) {
+      // supabase-js resolves `error` as a plain object, and upsertOccurrences throws it as is.
+      const message =
+        err instanceof Error
+          ? err.message
+          : ((err as { message?: string })?.message ?? String(err));
       console.warn(
-        `[${source}] persist occurrences failed for ${ev.source_id} (continuing): ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        `[${source}] persist occurrences failed for ${ev.source_id} (continuing): ${message}`,
       );
+      recordStructureWarning({
+        source,
+        selector: "persist occurrences",
+        detail:
+          "occurrences not written — a recurring event's dates on the site stay stale or " +
+          "missing until a run writes them",
+        sample: message,
+        kind: "database",
+      });
     }
   }
 }

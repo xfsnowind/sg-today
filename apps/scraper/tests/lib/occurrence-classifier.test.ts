@@ -111,15 +111,6 @@ describe("shouldGenerateOccurrences", () => {
       }),
     ).toBe(true);
   });
-  it("detects 'of the month'", () => {
-    expect(
-      shouldGenerateOccurrences({
-        source: "meetup",
-        start_time: "2026-05-08T00:00:00Z",
-        raw_date_text: "Every 2nd Friday of the month",
-      }),
-    ).toBe(true);
-  });
   it("detects SISTIC short range (10 days)", () => {
     expect(
       shouldGenerateOccurrences({

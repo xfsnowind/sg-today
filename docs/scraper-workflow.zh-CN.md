@@ -906,7 +906,9 @@ throttle 的指数退避已经处理过瞬时错误）。
 都不对。要正确区分,需要 `callDeepSeek` 把"没调用"和"调用了但响应不可用"
 分开,而它目前并不携带这个信号,改动范围也超出这一层上报逻辑。实际未观察到过
 (一个能满足规则 schema、却连远为简单的 `extracted` 形状都不满足的响应,
-可能性很低),所以只记录而不修。
+可能性很低),所以只记录而不修。出于同样的原因，`extracted` 四个字段的格式
+检查(#285,见 `docs/data-pipeline.md` §2)不用于 phase-2 调用：它们只读
+`rule`,再检查其余字段只会让更多花了钱的调用落进这条不上报的路径。
 
 没有第 3 部分时，被拒的规则只能在 Actions 日志的 `console.warn` 里看到
 —— 与那个让 `/admin/rules` 报告 244 条"活跃"规则、而其中没有一条能执行
@@ -982,7 +984,8 @@ throttle 的指数退避已经处理过瞬时错误）。
   每次调用都买下又丢掉的输出 token，和一条不可达的规则是同一种缺陷，
   只是便宜一些。
 
-测试：`auto-fix-rule-feasible-gate.test.ts`、
+测试：`auto-fix.test.ts`（`rule_feasible` 门槛）、
+`deepseek-split-rule-learning.test.ts`（phase 1 的 prompt）、
 `inline-rule-learning-text.test.ts`。
 
 #### 跨 cron 答案缓存（日期）
@@ -1242,7 +1245,8 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - 价格修正 —— 修复数 + 样本行（旧 → 新）。
 - DeepSeek API —— 总数 + 单源 date + 分类 batches/events + 单源
   price。
-- DB 中活跃规则数：N 条覆盖 M 个源（可观测性基线）。
+- DB 中活跃规则数：N 条覆盖 M 个源（可观测性基线）。`date_format_rules`
+  读失败时，这一行写明读失败并附上错误，不再写 0 条覆盖 0 个源（#275）。
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
@@ -1432,7 +1436,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **`is_recurring` 保守** —— 只在 `parseOccurrenceText` 成功时设，
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
-  occurrence 写失败不会拖死整批。
+  occurrence 写失败不会拖死整批。这个写失败，或读该事件行 id 失败，
+  记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#273）。
 - **最低价跳过仅限轮椅的票档。** listing 的 `min_price` 是**所有**
   票档的最小值，包括只卖给轮椅用户的无障碍票档 —— dino2026 的
   listing 给出 38（即 `Wheelchair : S$38` 票档），而公众最低价是

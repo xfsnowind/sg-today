@@ -44,6 +44,44 @@ under `apps/scraper/tests/fixtures/<source>/`. The shared loader is
 - Shared helper at `tests/fixtures/_helpers/load.ts` (`loadFixture` for
   text, `loadJsonFixture<T>` for parsed JSON).
 
+## Recorded pages (one per source, #140 T5)
+
+A recorded-page test runs a whole source (`scrapeX()`) against the responses its
+site gave on one day and pins every row it hands to `upsertEvents`, the requests
+it made, and the fetch failures and structure warnings the digest would list, in
+`tests/sources/__golden__/<source>.json`. The real date, price, category and
+occurrence code runs; only the database (the in-memory fake) and the write
+(`tests/helpers/upsert-capture.ts`) are stood in for, and DeepSeek is off.
+
+- Replay: `tests/helpers/recorded-pages.ts` (`replayRecording`). The clock is the
+  recording's time; a request the recording lacks answers 404 and is listed in
+  `unrecorded`.
+- Recordings: `tests/fixtures/recorded/<source>/manifest.json` plus one file per
+  response. `manifest.json`'s `note` says how the listing was cut down.
+- Recording again: `RECORD_SOURCE=<source> RECORD_CACHE=<scratch dir> pnpm test:record`
+  in `apps/scraper` (`tests/recorder/`). It calls the source the way the daily
+  run does, trims each listing to a few events with the source's recipe
+  (`tests/recorder/recipes.ts`), redacts emails and phone numbers, and refuses
+  any host outside the recipe. Eventbrite needs `EVENTBRITE_API_KEY` in the
+  environment; the recorder drops `token` from every URL it keeps, the raw
+  cache included, and fails if the key appears in anything it saves. A new recording changes the golden: review the
+  diff as a change in the site, not in the code.
+
+| Source | Test | Recorded |
+| ------ | ---- | -------- |
+| `nlb` | `nlb-recorded.test.ts` | 2026-12-22: this month's and next month's first EventFilter page, 4 events each |
+| `nparks` | `nparks-recorded.test.ts` | 2026-12-22: EventList pages 1-5, 2 cards each, and their 9 detail pages |
+| `visitsg` | `visitsg-recorded.test.ts` | 2026-12-22: the all-happenings page cut to 10 of 43 cards, and the 5 venue pages they link to |
+| `onepa` | `onepa-recorded.test.ts` | 2026-12-22: the anonymous token (value replaced) and listing pages 1-6, 2 items each |
+| `sentosa` | `sentosa-recorded.test.ts` | 2026-12-22: both API month requests refused (success:false), and the events page the run falls back to (9 events) |
+| `luma` | `luma-recorded.test.ts` | 2026-12-22: luma.com/singapore and the 12 category pages cut to 16 events, and their 16 detail pages (JSON-LD only) |
+| `sistic` | `sistic-recorded.test.ts` | 2026-12-22: the events API's first page cut to 8 entries (total_records set to 8), and their 8 event details |
+| `eventbrite` | `eventbrite-recorded.test.ts` | 2026-12-22: both searches' first page cut to 10 results, and their media and ticket-class responses (key stripped from every URL) |
+| `natgallery` | `natgallery-recorded.test.ts` | 2026-12-22: the sitemap cut to 8 entries (6 event pages, a room sheet, the home page) and the 6 event pages |
+| `esplanade` | `esplanade-recorded.test.ts` | 2026-12-22: the sitemap cut to 8 entries (6 event pages, a 2025 page, the Visit page) and the 6 event pages, `__NEXT_DATA__` cut to its content nodes |
+| `meetup` | `meetup-recorded.test.ts` | 2026-12-22: the recommendedEvents first page cut to 6 nodes, and the online event's page (JSON-LD only) |
+| `mandai` | `mandai-recorded.test.ts` | 2026-12-22: the events listing (`<li class="card-item">` template) cut to 9 of its 16 cards |
+
 ## TODO — deferred sources (next pass)
 
 These sources are NOT yet covered by golden fixtures. The audit catches them

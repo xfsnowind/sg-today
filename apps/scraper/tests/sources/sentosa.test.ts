@@ -1,57 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// Stale-row sweep mock (P2b) — capture chained supabase update calls. The
-// scraper calls `supabase.from("events").update(...).eq(...).eq(...).not(...).lt(...)`;
-// each method records its arguments and returns the chain (lt resolves the
-// promise). Tests inspect `supabaseChainCalls` to assert sweep behaviour.
-// `sweepResult.value` is what the UPDATE resolves with.
-const { supabaseChainCalls, sweepResult, mockSupabase } = vi.hoisted(() => {
-  const calls: { method: string; args: unknown[] }[] = [];
-  const result: { value: { error: { message: string } | null } } = { value: { error: null } };
-  const chain: Record<string, (...args: unknown[]) => unknown> = {};
-  ["update", "eq", "not", "is"].forEach((m) => {
-    chain[m] = (...args: unknown[]) => {
-      calls.push({ method: m, args });
-      return chain;
-    };
-  });
-  chain.lt = (...args: unknown[]) => {
-    calls.push({ method: "lt", args });
-    return Promise.resolve(result.value);
-  };
-  return {
-    supabaseChainCalls: calls,
-    sweepResult: result,
-    mockSupabase: {
-      from: (table: string) => {
-        calls.push({ method: "from", args: [table] });
-        return chain;
-      },
-    },
-  };
+// The real parseSentosaDate, HTML stripping and categorisation run. The
+// database is the in-memory fake, so the stale-row sweep is read back from the
+// rows it leaves; the write of the scraped rows is stood in for.
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
 });
-
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: mockSupabase }));
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
-}));
-vi.mock("../../src/lib/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("attractions"),
-}));
-vi.mock("../../src/lib/html-utils.js", () => ({
-  stripHtmlTags: vi.fn((s: string) => s.replace(/<[^>]+>/g, " ").trim()),
-}));
-vi.mock("../../src/lib/handlers/sentosa.js", () => ({
-  parseSentosaDate: vi.fn((raw: string) => {
-    if (!raw) return new Date("2026-01-01").toISOString();
-    try {
-      const d = new Date(`${raw}+08:00`);
-      if (!isNaN(d.getTime())) return d.toISOString();
-    } catch {
-      /* ignore */
-    }
-    return new Date("2026-01-01").toISOString();
-  }),
 }));
 
 const mockFetch = vi.fn();
@@ -93,10 +51,47 @@ function makeSentosaApiResponse(events: unknown[], resultCount?: number) {
   };
 }
 
+const API_URL = "https://apim.sentosa.com.sg/event/v1/eventlisting";
+// The run reads this month and the next: April and May 2026.
+const NOW = "2026-04-10T04:00:00.000Z";
+const CURRENT_MONTH = 4;
+const NEXT_MONTH = 5;
+
+type Answer = Record<string, unknown> | { reject: unknown };
+
+/**
+ * Answer the month API by the month in the request body (page 1 of this month
+ * and of the next), and the events page the run falls back to. A request not
+ * given an answer gets an empty month, or an empty page. `{ reject }` throws.
+ */
+function serve(current?: Answer, next?: Answer, page?: Answer) {
+  mockFetch.mockImplementation(async (url: string, init?: { body?: string }) => {
+    let answer: Answer | undefined;
+    if (url === API_URL) {
+      const { month, pageNumber } = JSON.parse(init?.body ?? "{}");
+      if (pageNumber === 1)
+        answer = month === CURRENT_MONTH ? current : month === NEXT_MONTH ? next : undefined;
+      answer ??= { ok: true, json: () => Promise.resolve(makeSentosaApiResponse([])) };
+    } else {
+      answer = page ?? { ok: true, text: () => Promise.resolve("<html></html>") };
+    }
+    if ("reject" in answer) throw answer.reject;
+    return answer;
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(NOW));
+  db.reset();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("scrapeSentosa", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    supabaseChainCalls.length = 0;
   });
 
   it("scrapes events from API for current and next month", async () => {
@@ -115,15 +110,16 @@ describe("scrapeSentosa", () => {
     const response2 = makeSentosaApiResponse([event2]);
 
     // scrapeSentosa calls fetchMonthEvents for current and next month (Promise.all)
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(response1),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(response2),
-      });
+      },
+    );
 
     const result = await scrapeSentosa();
 
@@ -143,6 +139,10 @@ describe("scrapeSentosa", () => {
       "https://www.sentosa.com.sg/en/things-to-do/events/beach-festival",
     );
     expect(evt1.is_sold_out).toBe(false);
+    // parseSentosaDate keeps the SGT calendar day, at midnight.
+    expect(evt1.start_time).toBe("2026-04-14T16:00:00.000Z");
+    expect(evt1.end_time).toBe("2026-04-19T16:00:00.000Z");
+    expect(evt1.description).toBe("A fun beach festival with live music and food.");
 
     // Verify second event
     const evt2 = insertedEvents[1];
@@ -152,12 +152,13 @@ describe("scrapeSentosa", () => {
 
   // #86 — upsertEvents recomputes the category, so venue and category have to reach it.
   it("hands the venue and category to upsert as the category hint", async () => {
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(makeSentosaApiResponse([makeSentosaEvent()])),
-      })
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(makeSentosaApiResponse([])) });
+      },
+      { ok: true, json: () => Promise.resolve(makeSentosaApiResponse([])) },
+    );
 
     await scrapeSentosa();
 
@@ -171,15 +172,16 @@ describe("scrapeSentosa", () => {
     const response = makeSentosaApiResponse([sameEvent]);
 
     // Both months return the same event
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(response),
-      });
+      },
+    );
 
     const result = await scrapeSentosa();
 
@@ -198,15 +200,16 @@ describe("scrapeSentosa", () => {
     const response = makeSentosaApiResponse([freeEvent]);
     const emptyResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyResponse),
-      });
+      },
+    );
 
     await scrapeSentosa();
 
@@ -224,15 +227,16 @@ describe("scrapeSentosa", () => {
     const response = makeSentosaApiResponse([compEvent]);
     const emptyResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyResponse),
-      });
+      },
+    );
 
     await scrapeSentosa();
 
@@ -249,15 +253,16 @@ describe("scrapeSentosa", () => {
   describe("free-admission detection (P2b audit 2026-06-21)", () => {
     async function runWithDescription(description: string) {
       const ev = makeSentosaEvent({ id: "evt-free-probe", description });
-      mockFetch
-        .mockResolvedValueOnce({
+      serve(
+        {
           ok: true,
           json: () => Promise.resolve(makeSentosaApiResponse([ev])),
-        })
-        .mockResolvedValueOnce({
+        },
+        {
           ok: true,
           json: () => Promise.resolve(makeSentosaApiResponse([])),
-        });
+        },
+      );
       await scrapeSentosa();
       const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
       return inserted[0];
@@ -321,17 +326,16 @@ describe("scrapeSentosa", () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
     // Both month API calls return empty
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      // JSS fallback HTML fetch
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         text: () =>
           Promise.resolve(
@@ -368,7 +372,8 @@ describe("scrapeSentosa", () => {
               })}</script>
             </body></html>`,
           ),
-      });
+      },
+    );
 
     const result = await scrapeSentosa();
 
@@ -387,10 +392,10 @@ describe("scrapeSentosa", () => {
     // `imageUrl`, `detailPageUrl` etc. live directly on the item. The
     // scraper must read both shapes for backwards compat.
     const emptyApiResponse = makeSentosaApiResponse([]);
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(emptyApiResponse) })
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(emptyApiResponse) })
-      .mockResolvedValueOnce({
+    serve(
+      { ok: true, json: () => Promise.resolve(emptyApiResponse) },
+      { ok: true, json: () => Promise.resolve(emptyApiResponse) },
+      {
         ok: true,
         text: () =>
           Promise.resolve(
@@ -427,7 +432,8 @@ describe("scrapeSentosa", () => {
               })}</script>
             </body></html>`,
           ),
-      });
+      },
+    );
 
     const result = await scrapeSentosa();
     expect(result.found).toBe(1);
@@ -445,10 +451,10 @@ describe("scrapeSentosa", () => {
     // The previous parser called `detailPath.startsWith(...)` on an array and
     // crashed the whole fallback. Regression for that exact failure mode.
     const emptyApiResponse = makeSentosaApiResponse([]);
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(emptyApiResponse) })
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(emptyApiResponse) })
-      .mockResolvedValueOnce({
+    serve(
+      { ok: true, json: () => Promise.resolve(emptyApiResponse) },
+      { ok: true, json: () => Promise.resolve(emptyApiResponse) },
+      {
         ok: true,
         text: () =>
           Promise.resolve(
@@ -487,7 +493,8 @@ describe("scrapeSentosa", () => {
               })}</script>
             </body></html>`,
           ),
-      });
+      },
+    );
 
     const result = await scrapeSentosa();
     expect(result.found).toBe(1);
@@ -502,23 +509,23 @@ describe("scrapeSentosa", () => {
   it("returns zeros when JSS __JSS_STATE__ contains invalid JSON", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      // JSS fallback — __JSS_STATE__ script has invalid JSON
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         text: () =>
           Promise.resolve(
             `<html><body><script id="__JSS_STATE__">NOT VALID JSON AT ALL</script></body></html>`,
           ),
-      });
+      },
+    );
 
     const result = await scrapeSentosa();
 
@@ -529,17 +536,16 @@ describe("scrapeSentosa", () => {
   it("returns zeros when JSS has __JSS_STATE__ but no EventListing component", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      // JSS fallback — valid JSON but no EventListing component
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         text: () =>
           Promise.resolve(
@@ -553,7 +559,8 @@ describe("scrapeSentosa", () => {
               },
             })}</script></body></html>`,
           ),
-      });
+      },
+    );
 
     const result = await scrapeSentosa();
 
@@ -564,74 +571,53 @@ describe("scrapeSentosa", () => {
   it("returns zeros when JSS fallback page returns HTTP error", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      // JSS fallback page returns HTTP error
-      .mockResolvedValueOnce({
+      },
+      {
         ok: false,
         status: 503,
-      });
+      },
+    );
 
+    resetFetchFailures();
     const result = await scrapeSentosa();
 
     expect(result).toEqual({ found: 0, created: 0, updated: 0 });
     expect(upsertEvents).not.toHaveBeenCalled();
+    // The rejected fallback page reaches the digest.
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f).toMatchObject({
+      source: "sentosa",
+      status: 503,
+      url: "https://www.sentosa.com.sg/en/things-to-do/events/",
+    });
   });
 
   it("returns zeros when both API and JSS fallback return nothing", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      // JSS fallback - no __JSS_STATE__ script
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         text: () => Promise.resolve("<html><body>No events</body></html>"),
-      });
-
-    const result = await scrapeSentosa();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles API HTTP error gracefully for one month", async () => {
-    const event = makeSentosaEvent();
-    const response = makeSentosaApiResponse([event]);
-
-    // First month fails, second month succeeds
-    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 }).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve(response),
-    });
-
-    const result = await scrapeSentosa();
-
-    // Still gets the event from the successful month
-    expect(result.found).toBe(1);
-  });
-
-  it("handles network failure for API gracefully", async () => {
-    // Both month fetches fail
-    mockFetch
-      .mockRejectedValueOnce(new Error("Network error"))
-      .mockRejectedValueOnce(new Error("Network error"))
-      // JSS fallback also fails
-      .mockRejectedValueOnce(new Error("Network error"));
+      },
+    );
 
     const result = await scrapeSentosa();
 
@@ -642,34 +628,40 @@ describe("scrapeSentosa", () => {
   it("POSTs to the correct API URL with subscription key", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      // JSS fallback
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         text: () => Promise.resolve("<html></html>"),
-      });
+      },
+    );
 
     await scrapeSentosa();
 
-    // Check the API calls (first two)
-    const [url1, opts1] = mockFetch.mock.calls[0];
-    expect(url1).toBe("https://apim.sentosa.com.sg/event/v1/eventlisting");
-    expect(opts1.method).toBe("POST");
-    expect(opts1.headers["Content-Type"]).toBe("application/json");
-    expect(opts1.headers["Ocp-Apim-Subscription-Key"]).toBe("26789059376f45f887c4ecea04fab146");
-
-    const body1 = JSON.parse(opts1.body);
-    expect(body1.language).toBe("en");
-    expect(body1.pageSize).toBe(9);
-    expect(body1.pageNumber).toBe(1);
+    // One POST per month, page 1 each, with the subscription key.
+    const posts = mockFetch.mock.calls.filter(([url]) => url === API_URL);
+    expect(posts).toHaveLength(2);
+    for (const [, opts] of posts) {
+      expect(opts.method).toBe("POST");
+      expect(opts.headers["Content-Type"]).toBe("application/json");
+      expect(opts.headers["Ocp-Apim-Subscription-Key"]).toBe("26789059376f45f887c4ecea04fab146");
+    }
+    const bodies = posts.map(([, opts]) => JSON.parse(opts.body));
+    const body = (month: number) => ({
+      pageNumber: 1,
+      pageSize: 9,
+      language: "en",
+      month,
+      featuredEventID: "",
+    });
+    expect(bodies).toEqual(expect.arrayContaining([body(CURRENT_MONTH), body(NEXT_MONTH)]));
   });
 
   it("resolves relative detailPageUrl to full URL", async () => {
@@ -679,15 +671,16 @@ describe("scrapeSentosa", () => {
     const response = makeSentosaApiResponse([event]);
     const emptyResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyResponse),
-      });
+      },
+    );
 
     await scrapeSentosa();
 
@@ -704,15 +697,16 @@ describe("scrapeSentosa", () => {
     const response = makeSentosaApiResponse([event]);
     const emptyResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyResponse),
-      });
+      },
+    );
 
     await scrapeSentosa();
 
@@ -724,17 +718,16 @@ describe("scrapeSentosa", () => {
   it("handles JSS event with minimal fields (no description, startDate, or detailPath)", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      // JSS fallback HTML fetch with minimal event fields
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         text: () =>
           Promise.resolve(
@@ -771,7 +764,8 @@ describe("scrapeSentosa", () => {
               })}</script>
             </body></html>`,
           ),
-      });
+      },
+    );
 
     const result = await scrapeSentosa();
 
@@ -781,7 +775,7 @@ describe("scrapeSentosa", () => {
     expect(evt.title).toBe("Minimal JSS Event");
     expect(evt.description).toBeNull();
     // startDate not provided → falls back to new Date().toISOString()
-    expect(evt.start_time).toBeTruthy();
+    expect(evt.start_time).toBe(NOW);
     expect(evt.end_time).toBeNull();
     expect(evt.image_url).toBeNull();
     expect(evt.source_url).toBeNull();
@@ -792,20 +786,20 @@ describe("scrapeSentosa", () => {
     const badResponse = { code: 400, success: false, data: null };
     const emptyApiResponse = makeSentosaApiResponse([]);
 
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () => Promise.resolve(badResponse),
-      })
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         json: () => Promise.resolve(emptyApiResponse),
-      })
-      // JSS fallback
-      .mockResolvedValueOnce({
+      },
+      {
         ok: true,
         text: () => Promise.resolve("<html></html>"),
-      });
+      },
+    );
 
     const result = await scrapeSentosa();
 
@@ -818,105 +812,76 @@ describe("scrapeSentosa", () => {
   // forever (e.g. "Movies by the Beach" 2025-11-01..2025-11-30 still flagged
   // active in DB on 2026-06-21). The sweep deactivates rows whose
   // source_id was NOT in the current scrape AND whose end_time is past.
+  // Sweep fixtures: what the events table holds before the run.
+  const PAST = "2026-03-01T00:00:00.000Z";
+  const FUTURE = "2026-06-01T00:00:00.000Z";
+  const stored = (id: string, source_id: string, end_time: string, extra = {}) => ({
+    id,
+    source: "sentosa",
+    source_id,
+    status: "active",
+    end_time,
+    ...extra,
+  });
+  const statuses = () => Object.fromEntries(db.rows("events").map((r) => [r.id, r.status]));
+
   it("sweeps stale rows after a healthy API scrape (P2b audit)", async () => {
     // 3+ events returned → healthy-floor guard passes → sweep runs.
+    db.reset({
+      events: [
+        stored("ended-unlisted", "sentosa-old", PAST),
+        stored("ended-listed", "sentosa-fresh-1", PAST),
+        stored("running-unlisted", "sentosa-running", FUTURE),
+        stored("other-source", "sentosa-old", PAST, { source: "luma" }),
+        stored("ended-cancelled", "sentosa-gone", PAST, { status: "cancelled" }),
+      ],
+    });
     const evt1 = makeSentosaEvent({ id: "sentosa-fresh-1" });
     const evt2 = makeSentosaEvent({ id: "sentosa-fresh-2" });
     const evt3 = makeSentosaEvent({ id: "sentosa-fresh-3" });
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(makeSentosaApiResponse([evt1, evt2, evt3])),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(makeSentosaApiResponse([])),
-      });
+    serve({
+      ok: true,
+      json: () => Promise.resolve(makeSentosaApiResponse([evt1, evt2, evt3])),
+    });
 
     await scrapeSentosa();
 
-    // Sweep chain MUST run: from("events") + update({status:"inactive"}) +
-    // eq("source","sentosa") + eq("status","active") + not("source_id","in",...) + lt("end_time", iso).
-    const methods = supabaseChainCalls.map((c) => c.method);
-    expect(methods).toContain("from");
-    expect(methods).toContain("update");
-    expect(methods).toContain("not");
-    expect(methods).toContain("lt");
-
-    const fromCall = supabaseChainCalls.find((c) => c.method === "from");
-    expect(fromCall?.args[0]).toBe("events");
-
-    const updateCall = supabaseChainCalls.find((c) => c.method === "update");
-    expect(updateCall?.args[0]).toEqual({ status: "inactive" });
-
-    // .eq("source", "sentosa") AND .eq("status", "active") must both appear.
-    const eqCalls = supabaseChainCalls.filter((c) => c.method === "eq");
-    expect(eqCalls).toEqual(
-      expect.arrayContaining([
-        { method: "eq", args: ["source", "sentosa"] },
-        { method: "eq", args: ["status", "active"] },
-      ]),
-    );
-
-    // .not("source_id", "in", "(<csv of seen ids>)") — IDs must be quoted.
-    const notCall = supabaseChainCalls.find((c) => c.method === "not");
-    expect(notCall?.args[0]).toBe("source_id");
-    expect(notCall?.args[1]).toBe("in");
-    const notList = notCall?.args[2] as string;
-    expect(notList).toContain("sentosa-fresh-1");
-    expect(notList).toContain("sentosa-fresh-2");
-    expect(notList).toContain("sentosa-fresh-3");
-
-    // .lt("end_time", "<iso>") — gate to past-end rows only.
-    const ltCall = supabaseChainCalls.find((c) => c.method === "lt");
-    expect(ltCall?.args[0]).toBe("end_time");
-    expect(typeof ltCall?.args[1]).toBe("string");
+    // Only an active sentosa row that this listing no longer names AND whose
+    // run ended before now is retired.
+    expect(statuses()).toEqual({
+      "ended-unlisted": "inactive",
+      "ended-listed": "active",
+      "running-unlisted": "active",
+      "other-source": "active",
+      "ended-cancelled": "cancelled",
+    });
   });
 
   it("skips sweep when API returns fewer rows than the healthy-floor", async () => {
     // 2 events < MIN_HEALTHY (3) — sweep MUST NOT fire so an API outage
     // can't accidentally deactivate the whole source.
+    db.reset({ events: [stored("ended-unlisted", "sentosa-old", PAST)] });
     const evt1 = makeSentosaEvent({ id: "sentosa-low-1" });
     const evt2 = makeSentosaEvent({ id: "sentosa-low-2" });
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(makeSentosaApiResponse([evt1, evt2])),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(makeSentosaApiResponse([])),
-      });
+    serve({
+      ok: true,
+      json: () => Promise.resolve(makeSentosaApiResponse([evt1, evt2])),
+    });
 
     await scrapeSentosa();
 
-    // No `update` call → sweep skipped.
-    const methods = supabaseChainCalls.map((c) => c.method);
-    expect(methods).not.toContain("update");
+    expect(statuses()).toEqual({ "ended-unlisted": "active" });
   });
 
   it("does not sweep when API returns 0 events (JSS fallback path)", async () => {
     // API returns 0 → JSS fallback path. No sweep — even if JSS recovers
     // some rows, the API outage means the seen-set is unreliable.
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(makeSentosaApiResponse([])),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(makeSentosaApiResponse([])),
-      })
-      // JSS fallback fetch — returns empty HTML
-      .mockResolvedValueOnce({
-        ok: true,
-        text: () => Promise.resolve("<html></html>"),
-      });
+    db.reset({ events: [stored("ended-unlisted", "sentosa-old", PAST)] });
+    serve();
 
     await scrapeSentosa();
 
-    const methods = supabaseChainCalls.map((c) => c.method);
-    expect(methods).not.toContain("update");
+    expect(statuses()).toEqual({ "ended-unlisted": "active" });
   });
 });
 
@@ -1058,6 +1023,7 @@ describe("findEventListingComponent", () => {
 describe("scrapeSentosa — listing fetch failures must reach the digest", () => {
   beforeEach(() => {
     mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
     resetFetchFailures();
   });
 
@@ -1080,7 +1046,8 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
     mockFetch.mockRejectedValue(new Error("socket hang up"));
 
     const result = await scrapeSentosa();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f, ...rest] = drainFetchFailures();
     expect(rest).toHaveLength(0);
@@ -1093,10 +1060,13 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
   });
 
   it("records one month's failure even though the other month succeeded", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false, status: 503 }).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve(makeSentosaApiResponse([makeSentosaEvent()])),
-    });
+    serve(
+      { ok: false, status: 503 },
+      {
+        ok: true,
+        json: () => Promise.resolve(makeSentosaApiResponse([makeSentosaEvent()])),
+      },
+    );
 
     const result = await scrapeSentosa();
     expect(result.found).toBe(1);
@@ -1470,9 +1440,20 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
   const TIMEOUT = "canceling statement due to statement timeout";
 
   function serveHealthyListing() {
+    db.reset({
+      events: [
+        {
+          id: "ended-unlisted",
+          source: "sentosa",
+          source_id: "sweep-old",
+          status: "active",
+          end_time: "2026-03-01T00:00:00.000Z",
+        },
+      ],
+    });
     mockFetch.mockReset();
-    mockFetch
-      .mockResolvedValueOnce({
+    serve(
+      {
         ok: true,
         json: () =>
           Promise.resolve(
@@ -1482,31 +1463,38 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
               makeSentosaEvent({ id: "sweep-c" }),
             ]),
           ),
-      })
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(makeSentosaApiResponse([])) });
+      },
+      { ok: true, json: () => Promise.resolve(makeSentosaApiResponse([])) },
+    );
   }
 
+  /** Fail the sweep's UPDATE the way PostgREST reports a statement timeout. */
+  const failTheSweep = () => {
+    db.fault = (req) =>
+      req.table === "events" && req.op === "update"
+        ? { error: { message: TIMEOUT, code: "57014" } }
+        : undefined;
+  };
+
   beforeEach(() => {
-    supabaseChainCalls.length = 0;
-    sweepResult.value = { error: null };
     resetFetchFailures();
     resetStructureWarnings();
     vi.mocked(upsertEvents).mockResolvedValue({ created: 1, updated: 2 });
   });
 
   afterEach(() => {
-    sweepResult.value = { error: null };
     vi.mocked(upsertEvents).mockResolvedValue({ created: 0, updated: 0 });
   });
 
   it("records a structure warning naming the sweep and keeps the run's counts", async () => {
     serveHealthyListing();
-    sweepResult.value = { error: { message: TIMEOUT } };
+    failTheSweep();
 
     const result = await scrapeSentosa();
 
     // The events were written before the sweep: the run still succeeds.
     expect(result).toEqual({ found: 3, created: 1, updated: 2 });
+    expect(db.rows("events").map((r) => r.status)).toEqual(["active"]);
     expect(drainFetchFailures()).toEqual([]);
     const warnings = drainStructureWarnings().filter((w) => w.source === "sentosa");
     expect(warnings).toHaveLength(1);
@@ -1522,7 +1510,7 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
   // re-read the page and update the selectors for a Supabase timeout.
   it("renders in the digest as a database failure that points at Supabase, not the parser", async () => {
     serveHealthyListing();
-    sweepResult.value = { error: { message: TIMEOUT } };
+    failTheSweep();
     await scrapeSentosa();
 
     const { text } = await renderHealthDigest({
@@ -1547,7 +1535,8 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
     const result = await scrapeSentosa();
 
     expect(result).toEqual({ found: 3, created: 1, updated: 2 });
-    expect(supabaseChainCalls.map((c) => c.method)).toContain("update");
+    // The sweep ran: the ended row the listing no longer names is retired.
+    expect(db.rows("events").map((r) => r.status)).toEqual(["inactive"]);
     expect(drainStructureWarnings()).toEqual([]);
     expect(drainFetchFailures()).toEqual([]);
   });

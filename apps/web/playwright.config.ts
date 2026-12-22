@@ -19,10 +19,27 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     browserName: "chromium",
+    // No E2E request reaches the production image proxy. Every event image is
+    // an img.sgtoday.sg URL (lib/image-loader.ts): a Free-plan Worker where each
+    // hit is one invocation of the account's 100k/day and one logged event of
+    // the 0.5 GB/day of Workers Logs. On 2026-12-22 local runs sent it ~98k
+    // requests, blew the log allowance and pushed the account past 100k. The
+    // images fail to load instead; CI already saw that (Bot Fight Mode 403s its
+    // runners) and stayed green. Pinned by e2e/test50-no-prod-images.spec.ts.
+    launchOptions: { args: ["--host-resolver-rules=MAP img.sgtoday.sg ~NOTFOUND"] },
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
   projects: [
+    // No-data gate (E2E-01): fails the run when `/` or `/exhibitions` renders
+    // its empty state, instead of letting the specs below pass on an empty
+    // page. See e2e/gate.setup.ts.
+    {
+      name: "gate",
+      testMatch: /gate\.setup\.ts/,
+      // The first request to each route pays its cold compile.
+      timeout: 180_000,
+    },
     // Pays Turbopack's per-route first compile before any test's clock starts.
     // Without it the first navigation of the run lands inside whichever spec
     // happens to go first and blows its 30s budget — measured 2026-09-05 as
@@ -37,11 +54,11 @@ export default defineConfig({
     },
     {
       name: "desktop",
-      // `prewarm.setup.ts` is excluded explicitly: `testIgnore` for mobile
-      // does not match it, so without this it would also run as a desktop test.
-      testIgnore: [/test\d+-mobile/, /prewarm\.setup/],
+      // The setup files are excluded explicitly: `testIgnore` for mobile does
+      // not match them, so without this they would also run as desktop tests.
+      testIgnore: [/test\d+-mobile/, /prewarm\.setup/, /gate\.setup/],
       use: { viewport: { width: 1280, height: 800 } },
-      dependencies: ["prewarm"],
+      dependencies: ["gate", "prewarm"],
     },
     {
       name: "mobile",
@@ -51,8 +68,20 @@ export default defineConfig({
         isMobile: true,
         hasTouch: true,
       },
-      dependencies: ["prewarm"],
+      dependencies: ["gate", "prewarm"],
     },
+    // E2E-25, the production-build smoke (e2e/prod-smoke.prod.ts). Only with
+    // E2E_PROD set, against a `build:cf` served at PLAYWRIGHT_BASE_URL: the dev
+    // server honours ?mockDate= and never shows the URL-write bug it guards.
+    ...(process.env.E2E_PROD
+      ? [
+          {
+            name: "prod",
+            testMatch: /\.prod\.ts$/,
+            use: { viewport: { width: 1280, height: 800 } },
+          },
+        ]
+      : []),
   ],
   // Skip the auto-managed dev server when an external one is provided —
   // useful when running E2E from a parallel worktree on a non-default port.

@@ -33,7 +33,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const single = vi.fn();
+const maybeSingle = vi.fn();
 const update = vi.fn();
 const eqUpdate = vi.fn();
 const from = vi.fn();
@@ -49,7 +49,7 @@ function wireSupabase() {
   eqUpdate.mockResolvedValue({ error: null });
   update.mockReturnValue({ eq: eqUpdate });
   from.mockReturnValue({
-    select: () => ({ eq: () => ({ eq: () => ({ single }) }) }),
+    select: () => ({ eq: () => ({ eq: () => ({ maybeSingle }) }) }),
     update,
   });
 }
@@ -57,7 +57,7 @@ function wireSupabase() {
 beforeEach(() => {
   vi.clearAllMocks();
   wireSupabase();
-  single.mockResolvedValue({ data: { id: "evt-1" }, error: null });
+  maybeSingle.mockResolvedValue({ data: { id: "evt-1" }, error: null });
 });
 
 describe("persistPendingOccurrences — orphan recurring guard", () => {
