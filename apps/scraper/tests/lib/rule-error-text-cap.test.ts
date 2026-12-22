@@ -111,7 +111,7 @@ catch (e) { tryRulesOut = { threw: String(e && e.message).slice(0, 80) }; }
 const failures = drainRuleFailures();
 const error = failures[0] ? failures[0].error : "";
 say({ step: "tryRules", ...tryRulesOut, recorded: failures.length, errorLength: error.length,
-  errorHead: error.slice(0, 40), errorTail: error.slice(-60) });
+  errorHead: error.slice(0, 40), errorTail: error.slice(-60), wellFormed: error.isWellFormed() });
 const sent = [];
 globalThis.fetch = async (_url, init) => { sent.push(init.body.length); return { ok: true }; };
 process.env.RESEND_API_KEY = "re_test_key";
@@ -175,6 +175,15 @@ describe("#331: the recorded text of a failed learned rule", () => {
     expect(rule.errorTail, seen).toMatch(/\[cut from 100076 characters\]$/);
     expect(digest, seen).toMatchObject({ step: "digest", sends: 1 });
     expect(digest.bodyLength as number, seen).toBeLessThan(MAX_DIGEST_BODY);
+  });
+
+  it("a cut through a surrogate pair leaves no lone surrogate before the mark", () => {
+    // 1,200 two-unit emoji: the cut point falls inside a pair unless it steps back.
+    const { rule, seen } = ruleThenDigest('throw "\\u{1F600}".repeat(600);');
+    expect(rule, seen).toMatchObject({ step: "tryRules", returned: null, recorded: 1 });
+    expect(rule.errorLength as number, seen).toBeLessThanOrEqual(MAX_ERROR_TEXT);
+    expect(rule.errorTail, seen).toMatch(/\u{1F600} … \[cut from 1200 characters\]$/u);
+    expect(rule.wellFormed, seen).toBe(true);
   });
 
   it("the record of a cut text does not keep the whole thrown text in memory", () => {
