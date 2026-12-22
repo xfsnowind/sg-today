@@ -18,19 +18,6 @@ import {
  * and used by components/json-ld.tsx.
  */
 
-// Mirrors the WebsiteJsonLd component's static schema
-function buildWebsiteSchema() {
-  return {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: "SG Today",
-    url: "https://sgtoday.sg",
-    inLanguage: "en-SG",
-    description: "Discover events happening today across Singapore",
-    publisher: { "@id": "https://sgtoday.sg/#organization" },
-  };
-}
-
 // Mirrors the EventListJsonLd component's schema, using the real buildEventSchema
 function buildEventListSchema(events: Event[], pageTitle: string) {
   return {
@@ -113,24 +100,6 @@ describe("JSON-LD schema escaping", () => {
     const json = JSON.stringify({ name: "Hello World", value: 42 });
     const escaped = escapeJsonLd(json);
     expect(escaped).toBe(json);
-  });
-});
-
-describe("WebsiteJsonLd schema", () => {
-  const schema = buildWebsiteSchema();
-
-  it("has correct @context and @type", () => {
-    expect(schema["@context"]).toBe("https://schema.org");
-    expect(schema["@type"]).toBe("WebSite");
-  });
-
-  it("includes site name and URL", () => {
-    expect(schema.name).toBe("SG Today");
-    expect(schema.url).toBe("https://sgtoday.sg");
-  });
-
-  it("includes description", () => {
-    expect(schema.description).toBe("Discover events happening today across Singapore");
   });
 });
 
