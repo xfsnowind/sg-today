@@ -21,6 +21,13 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+// The real parser, with a way to make one call throw.
+const parseRecurringSchedule = vi.hoisted(() => vi.fn());
+vi.mock("../../src/lib/schedule-parser.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/schedule-parser.js")>();
+  parseRecurringSchedule.mockImplementation(actual.parseRecurringSchedule);
+  return { ...actual, parseRecurringSchedule };
+});
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -202,5 +209,25 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
     expect(warnings.map((w) => w.url).sort()).toEqual([...urls].sort());
     // Nothing was read, so the stored price stays, as on a failed request.
     expect(takeUpserted()[0]).not.toHaveProperty("price_min");
+  });
+
+  // Code outside the DeepSeek try in the description loop can throw (a parsed
+  // time `new Date(...).toISOString()` rejects, #285). The run fails, and the
+  // image and price failures it collected before that still reach the digest.
+  it("records the failures already collected when the description loop throws", async () => {
+    serve([allThree], async (url) =>
+      url.startsWith(`${API}/events/ev-1/?token=`)
+        ? ok({ description: { text: "Every Tuesday at 7pm." } })
+        : refused(),
+    );
+    parseRecurringSchedule.mockImplementationOnce(() => {
+      throw new RangeError("Invalid time value");
+    });
+
+    await expect(scrapeEventbrite()).rejects.toThrow("Invalid time value");
+
+    const failures = eventbriteFailures();
+    expect(failures, "recorded eventbrite fetch failures").toHaveLength(1);
+    expect(failures[0]).toMatchObject({ status: 429, count: 2 });
   });
 });
