@@ -1375,8 +1375,10 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     // live) and needs no action from us; a 403/429/5xx or a network error means
     // we were refused or could not connect, which does. Splitting them keeps
     // the actionable line short — esplanade's stale sitemap entries would
-    // otherwise sit next to heritage's geo-block and read the same.
-    const blocked = fetchFailures.filter((f) => f.status !== 404);
+    // otherwise sit next to heritage's geo-block and read the same. A scattered
+    // row watches in the summary, so it gets its own block too (#240).
+    const blocked = fetchFailures.filter(needsAction);
+    const scattered = fetchFailures.filter((f) => f.scattered);
     const notFound = fetchFailures.filter((f) => f.status === 404);
     const render = (f: (typeof fetchFailures)[number]) => {
       const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
@@ -1403,6 +1405,13 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     if (blocked.length > 0) {
       openBlock("Fetch failures (upstream rejected the request, NOT an empty listing):");
       for (const f of blocked) details.push(render(f));
+    }
+    if (scattered.length > 0) {
+      openBlock(
+        "Fetch failures, scattered (too few to be a block among the pages checked; " +
+          "those pages are checked again next run):",
+      );
+      for (const f of scattered) details.push(render(f));
     }
     if (notFound.length > 0) {
       // "Not live", not "withdrawn": on 2026-12-08 the 12 esplanade 404s were
