@@ -33,6 +33,7 @@ This file is a summary and is loaded into context on every session — keep it s
 pnpm dev              # Start all apps (web + scraper watch)
 pnpm build            # Build all apps
 pnpm lint             # oxlint across all apps
+pnpm typecheck        # tsc in every package and worker, plus apps/scraper/scripts
 pnpm test             # vitest across all apps
 
 # Web app
@@ -135,4 +136,4 @@ Full list incl. DeepSeek tuning and migration escape hatches: `docs/data-pipelin
 
 ## Test coverage
 
-4,170+ scraper unit tests (258 files). Scraper 98.2% statements / 86.5% branches / 94.4% functions. Web `lib/` 100%. E2E: 55 Playwright tests across 16 specs (desktop/mobile split via `testMatch`/`testIgnore`). Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.
+5,362 scraper unit tests (310 files), 1,414 web unit tests (123 files). Scraper 95.2% statements / 89.3% branches / 95.9% functions. Web `lib/` 94.4% statements, whole web app 77.3%. E2E: 82 Playwright tests in 21 files, prewarm setup included (desktop/mobile split via `testMatch`/`testIgnore`). Measured 2026-12-22 with `pnpm test:coverage` and `playwright test --list`. Date accuracy 94.6% verifiable (audit 2026-06-06), category 98.9%, price 94.4%, composite health 96.0%.
