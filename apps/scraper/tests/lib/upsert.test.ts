@@ -1448,6 +1448,23 @@ describe("upsertEvents", () => {
       expect(table.get("carried")?.[column]).toEqual(fresh);
     });
 
+    // A price and its currency are one observation. eventbrite leaves the price
+    // keys off a row whose price request failed (#289), and the SGD default
+    // then turned a stored US$50 into S$50 until a later request succeeded.
+    it("keeps a stored currency on a row that carries no price", async () => {
+      store({ ...makeEvent({ source_id: "usd" }), price_min: 50, price_max: 50, currency: "USD" });
+
+      await upsertEvents([
+        makeEvent({ source_id: "usd" }),
+        makeEvent({ source_id: "priced", price_min: 20, price_max: 20 }),
+      ]);
+
+      expect(table.get("usd")).toMatchObject({ price_min: 50, price_max: 50, currency: "USD" });
+      // A price without a currency still gets the default: an explicit null
+      // fails the column's NOT NULL.
+      expect(table.get("priced")).toMatchObject({ price_min: 20, currency: "SGD" });
+    });
+
     // Absent and null are different requests: sistic and onepa send
     // `review_status: null` on purpose, and that must still clear.
     it("still writes a null the row carries", async () => {

@@ -1409,6 +1409,24 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   这条没有结构性验证兜底。
 - **per-event 价格抓取上限。** 250/run（`MAX_PRICE_FETCHES`）；
   截断时打日志。
+- **详情请求失败会被记录，不再读成"没有"（#289）。** 图片
+  （`/v3/media/{id}/`）、票种价格（`/v3/events/{id}/?expand=ticket_classes`）
+  和描述（`/v3/events/{id}/`）三个请求，以前遇到非 2xx 或网络错误直接
+  返回 null，429 读起来就是"没有图片 / 没有价格 / 没有描述"，digest
+  看不到。现在每次失败记成一条 `eventbrite` 的 fetch failure，一次 run
+  的三种详情请求各自按一个 `recordSweepFailures` sweep 判断，这样一个
+  接口全部被拒时不会被另外两个的请求数稀释：少量失败记 `scattered`，
+  放在 Watch 里；任何 403，或者失败超过这一种请求数的 10%，标题升级。404 进 dead-links 一节。记录的 url 不带 `?token=`（API
+  key），错误文本里的 key 也会被替换掉。价格请求失败时，这一行不带
+  价格字段，`upsertEvents` 因此保留已存的价格和它的币种，不再用 null
+  覆盖（不带价格字段的行不再补 `SGD` 默认值）。超过价格上限的行仍然写
+  null。返回 200 但 body 不是 JSON、或者结构不是读取时预期的那样，说明
+  请求本身通了，所以记成 structure warning（selector 为 `image_sizes`、
+  `description.text` 或 `is_free|ticket_classes`），不记成 fetch
+  failure。下载这个 body 时超时或连接断开，说明请求没有通，和响应头
+  之前的失败一样记成 fetch failure。多个 sweep（三种请求、404 巡检）里
+  同一错误的 scattered 行会合并，合并后的行把每个 sweep 的请求数都算进
+  pages checked。
 
 #### sistic
 

@@ -1,0 +1,176 @@
+/**
+ * A search term must not carry a Singapore NRIC/FIN or a phone number to GA4,
+ * however the user wrote it (#358). These go through the real `trackEvent` and
+ * GA4 provider; only `window.gtag`, the gtag.js queue, is replaced by a
+ * recorder, and a stubbed `fetch` fails the test if anything reaches for the
+ * network.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createGA4Provider, setProvider, trackEvent } from "@sg-today/analytics";
+
+let gtag: ReturnType<typeof vi.fn>;
+let fetchSpy: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  gtag = vi.fn();
+  fetchSpy = vi.fn();
+  vi.stubGlobal("fetch", fetchSpy);
+  window.gtag = gtag;
+  setProvider(createGA4Provider());
+});
+
+afterEach(() => {
+  expect(fetchSpy).not.toHaveBeenCalled();
+  delete window.gtag;
+  vi.unstubAllGlobals();
+});
+
+const sent = (name: string, params: Record<string, unknown>) => {
+  trackEvent(name, params);
+  expect(gtag).toHaveBeenCalledTimes(1);
+  const [command, sentName, sentParams] = gtag.mock.calls[0];
+  expect([command, sentName]).toEqual(["event", name]);
+  return sentParams as Record<string, unknown>;
+};
+
+const sentTerm = (term: string) =>
+  sent("view_search_results", { search_term: term, result_count: 0 }).search_term;
+
+describe("search terms sent to GA4", () => {
+  it("redacts an email and an unbroken 8-digit phone, as before", () => {
+    expect(sentTerm("yoga me@example.com 91234567")).toBe("yoga [redacted] [redacted]");
+  });
+
+  it.each(["S1234567D", "T0123456G", "F1234567N", "G1234567X", "M1234567K"])(
+    "redacts the NRIC/FIN %s",
+    (id) => {
+      expect(sentTerm(`yoga ${id}`)).toBe("yoga [redacted]");
+    },
+  );
+
+  it("redacts an NRIC typed in lower case", () => {
+    expect(sentTerm("yoga s1234567d")).toBe("yoga [redacted]");
+  });
+
+  // The check letter is computed from the digits, so the rest identifies the
+  // person on its own. The search box also sends whatever sits in it after a
+  // 300 ms pause, so someone who stops before the letter sends exactly this.
+  it("redacts an NRIC without its check letter", () => {
+    expect(sentTerm("yoga S1234567")).toBe("yoga [redacted]");
+  });
+
+  it.each([
+    ["9123 4567", "yoga [redacted]"],
+    ["9123-4567", "yoga [redacted]"],
+    ["+65 9123 4567", "yoga +65 [redacted]"],
+    ["+65-9123-4567", "yoga +65-[redacted]"],
+    ["+65 91234567", "yoga +65 [redacted]"],
+    ["6123 4567", "yoga [redacted]"],
+    ["8123 4567", "yoga [redacted]"],
+    ["3123 4567", "yoga [redacted]"],
+  ])("redacts the phone number %s", (phone, expected) => {
+    expect(sentTerm(`yoga ${phone}`)).toBe(expected);
+  });
+
+  // A paste often doubles a space, and people write dots, spaced dashes or an
+  // en dash between the halves, or group a +65 number 3-5.
+  it.each([
+    ["9123  4567", "yoga [redacted]"],
+    ["9123.4567", "yoga [redacted]"],
+    ["9123 - 4567", "yoga [redacted]"],
+    ["9123–4567", "yoga [redacted]"],
+    ["9123—4567", "yoga [redacted]"],
+    ["+65 912 34567", "yoga [redacted]"],
+  ])("redacts the phone number with the separator in %s", (phone, expected) => {
+    expect(sentTerm(`yoga ${phone}`)).toBe(expected);
+  });
+
+  it.each([
+    ["9123 4567hp", "yoga [redacted]hp"],
+    ["+65 9123 4567ext", "yoga +65 [redacted]ext"],
+  ])("redacts a phone number with letters glued after it: %s", (phone, expected) => {
+    expect(sentTerm(`yoga ${phone}`)).toBe(expected);
+  });
+
+  it.each(["S 1234567 D", "S-1234567-D", "s 1234567 d", "S 1234567"])(
+    "redacts the NRIC written with separators %s",
+    (id) => {
+      expect(sentTerm(`yoga ${id}`)).toBe("yoga [redacted]");
+    },
+  );
+
+  // A Chinese IME in full-width mode types these; the site has a /zh locale.
+  it.each(["Ｓ１２３４５６７Ｄ", "９１２３ ４５６７", "９１２３　４５６７", "９１２３４５６７"])(
+    "redacts the full-width %s",
+    (term) => {
+      expect(sentTerm(`yoga ${term}`)).toBe("yoga [redacted]");
+    },
+  );
+
+  // The GA4 copy is folded to ASCII even when nothing in it is redacted.
+  it("sends a full-width ordinary search folded to ASCII", () => {
+    expect(sentTerm("Ｆ１ 新加坡")).toBe("F1 新加坡");
+  });
+
+  // A word after a separated NRIC is not its check letter.
+  it("keeps the word after an NRIC", () => {
+    expect(sentTerm("S1234567 at Esplanade")).toBe("[redacted] at Esplanade");
+  });
+
+  // A letter followed by exactly seven digits never occurs inside an ordinary
+  // word, so the NRIC shape is redacted wherever it sits: losing part of a code
+  // from the GA4 copy of a search costs nothing, leaking an NRIC does. More
+  // than seven digits after the letter is some other number, not an NRIC.
+  it.each([
+    ["myicS1234567D", "myic[redacted]"],
+    ["ticket TKT-S1234567D-01", "ticket TKT-[redacted]-01"],
+    ["ticket ABS1234567DX", "ticket AB[redacted]X"],
+    ["order G12345678", "order G12345678"],
+  ])("handles an NRIC inside a longer word or a ticket id: %s", (term, expected) => {
+    expect(sentTerm(term)).toBe(expected);
+  });
+
+  it.each([
+    "christmas market 2026-12-24 10:30",
+    "jazz under $25",
+    "gala dinner S$1,200",
+    "2025-2026 season",
+    "workshop 0930-1130",
+    "top 10 concerts 2026",
+    "concerts 2026 under 1234567",
+    "Esplanade Concert Hall",
+    "M1 Singapore Fringe Festival",
+    "F1 Singapore Grand Prix",
+    "Singapore 018956",
+    "Star Vista S138617",
+    "S1000 trail run",
+    "T1 terminal",
+    "jazz $1234 5678",
+    "2019-2020 season",
+    "talk 9:30-11:30",
+    "ABC1234567",
+    "TS12345678",
+    "events 1234567",
+  ])("keeps the ordinary search %s as it is", (term) => {
+    expect(sentTerm(term)).toBe(term);
+  });
+
+  it("redacts from_search the same way", () => {
+    expect(
+      sent("empty_state_recovery", { action: "clear_search", from_search: "S1234567D 9123 4567" }),
+    ).toEqual({ action: "clear_search", from_search: "[redacted] [redacted]" });
+  });
+
+  it("passes the other parameters of an event through untouched", () => {
+    const params = {
+      event_title: "Jazz by the Bay: Christmas Eve 2026-12-24 10:30",
+      event_source: "esplanade",
+      event_category: "music",
+      price: "$25",
+      venue: "Esplanade Concert Hall, 1 Esplanade Drive, Singapore 038981",
+      saved_count: 12,
+      position: 3,
+    };
+    expect(sent("event_save", params)).toEqual(params);
+  });
+});

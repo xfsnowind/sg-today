@@ -67,6 +67,9 @@ const failures = new Map<string, FetchFailure>();
 /** Every distinct url per key, so `urlCount` stays true past the listed few. */
 const urlsByKey = new Map<string, Set<string>>();
 
+const keyOf = (f: Omit<FetchFailure, "count">): string =>
+  `${f.source}|${f.status ?? ""}|${f.error ?? ""}|${f.scattered ? "scattered" : ""}`;
+
 /**
  * Record one rejected fetch. Safe to call from inside a `catch`.
  *
@@ -77,7 +80,7 @@ const urlsByKey = new Map<string, Set<string>>();
  */
 export function recordFetchFailure(f: Omit<FetchFailure, "count">): void {
   try {
-    const key = `${f.source}|${f.status ?? ""}|${f.error ?? ""}|${f.scattered ? "scattered" : ""}`;
+    const key = keyOf(f);
     const existing = failures.get(key);
     if (existing) {
       existing.count = (existing.count ?? 1) + 1;
@@ -117,9 +120,21 @@ export function recordSweepFailures(
 ): void {
   const refused = failed.filter((f) => f.status !== 404);
   const blocked = refused.some((f) => f.status === 403) || refused.length > requested * BLOCK_SHARE;
+  // A scattered row an earlier sweep left takes this sweep's pages too, as its
+  // count takes this sweep's failures: eventbrite's detail requests and its
+  // 404 sweep share rows (#289).
+  const joined = new Set<string>();
   for (const f of failed) {
     const scattered = !blocked && f.status !== 404;
-    recordFetchFailure(scattered ? { ...f, scattered: { checked: requested } } : f);
+    const row = scattered ? { ...f, scattered: { checked: requested } } : f;
+    const key = keyOf(row);
+    if (scattered && !joined.has(key)) {
+      joined.add(key);
+      const earlier = failures.get(key);
+      if (earlier?.scattered)
+        earlier.scattered = { checked: earlier.scattered.checked + requested };
+    }
+    recordFetchFailure(row);
   }
 }
 
