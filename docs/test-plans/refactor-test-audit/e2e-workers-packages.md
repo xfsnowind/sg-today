@@ -4,10 +4,10 @@ Static audit. Every file in the slice was opened and read in full except `packag
 
 ## Summary
 - 41 test files. KEEP 27, KEEP-TIDY 9, REWRITE 5, MERGE 0, DELETE 0.
-- Runtime test counts: e2e 73 spec tests + 1 prewarm (inventory undercounts test5 and test14 because they loop: 7 and 5, not 1). Worker tests 245 (ig-publisher 136, scraper-trigger 54, image-proxy 55). supabase-client 80. Root scripts 23.
+- Runtime test counts: e2e 81 spec tests + 1 prewarm (inventory undercounts test5 and test14 because they loop: 7 and 13, not 1 and 3). Worker tests 245 (ig-publisher 136, scraper-trigger 54, image-proxy 55). supabase-client 80. Root scripts 23.
 - REWRITE touches 9 e2e tests (test1, test2, test3 x2, test4-mobile, test13 x4). The fix is at step level, not whole files.
 - Step-level deletions, all inside KEEP-TIDY or REWRITE files: test8 step "search stays on /exhibitions" (dup of test8:433), test3:108-109 (`Array.isArray`), test13 "badges come from the known vocabulary" (tautology).
-- CLAUDE.md says "55 Playwright tests across 16 specs". The real count is 69 across 19 specs, plus prewarm.
+- CLAUDE.md says "55 Playwright tests across 16 specs". The real count is 81 across 20 specs, plus prewarm.
 
 ## Patterns
 1. **Vacuous pass on an empty page.** The home audits return early from a step when data is missing, and the step then counts as passed, not skipped. An empty DB still turns the whole home audit green.

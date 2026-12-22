@@ -46,7 +46,7 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 
 ## Shared helpers worth extracting
 
-- **Digest send-and-capture**, roughly `sendDigest(digest) → {subject, text, html}` plus `baseDigest(overrides)`. It is inlined or privately copied in `email.test.ts` (about 55 sites), `email-highlights.test.ts:37-90`, `email-health-summary.test.ts:32-54`, `email-warning-history.test.ts:29-49` (clone), `email-escalation-markers.test.ts:52-80`, `email-category-batch-detail.test.ts:43-83`, `email-learn-section.test.ts:34-79` (clone), `email-call-count-table.test.ts:12-55` and `email-call-reconciliation.test.ts:32-47,178-202`. With the helper, a move of `email.ts` edits one import, not about 170 dynamic `import("../../src/lib/email.js")` calls.
+- **Digest send-and-capture**, roughly `sendDigest(digest) → {subject, text, html}` plus `baseDigest(overrides)`. The health-only half exists: `renderHealthDigest(health)` in `tests/lib/render-digest.ts`, used by `ended-rows.test.ts`, `fetch-failure-stats.test.ts` and `sources/sentosa.test.ts`. The rest is inlined or privately copied in `email.test.ts` (about 55 sites), `email-highlights.test.ts:37-90`, `email-health-summary.test.ts:32-54` and `email-warning-history.test.ts:29-49` (both clones of `renderHealthDigest`), `email-escalation-markers.test.ts:52-80`, `email-category-batch-detail.test.ts:43-83`, `email-learn-section.test.ts:34-79` (clone), `email-call-count-table.test.ts:12-55` and `email-call-reconciliation.test.ts:32-47,178-202`. With the helper, a move of `email.ts` edits one import, not about 170 dynamic `import("../../src/lib/email.js")` calls.
 - **DeepSeekStats builder**: `statsWith` in email-category-batch-detail:43 and email-learn-section:34, `stats()` in email-call-count-table:24, and inline in email-call-reconciliation:186.
 - **Supabase chain mock**: `resetSupabaseMockToDefault` in `inline-autofix.test.ts:69`, the builder in `ended-rows.test.ts:29-64`, `mockChain` in `extraction-report.test.ts:3-15`, and `mockFrom` in `health-history.test.ts:3-8,442-501`.
 - **Fixed SGT clock** (fake timers plus a `TODAY_UTC_MIDNIGHT` constant): gbtb.test.ts (its own `freezeClockAt` at :7 and two inline blocks), nparks.test.ts (3), source-parsers.test.ts:262 (inline fake timers), sentosa.test.ts:47 (`todaySgtMidnight`).
@@ -56,7 +56,7 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 
 ## Coverage gaps
 
-- **`src/lib/email.ts` (2,494 lines).**
+- **`src/lib/email.ts` (2,868 lines).**
   - Untested: the whole document. The 10 files only check substrings and regexes, about 190 of them.
   - Why it matters: a reshape that reorders sections, changes spacing or drops a line nobody grepped for still passes. This module is the likeliest refactor target in the slice.
   - Add: golden-file characterization of `text` and `html` for 3 digests: a quiet run, the 2026-12-15 health shape (`email-health-summary.test.ts:74` `TODAY`), and a heavy DeepSeek run (`email-highlights.test.ts:48`).
@@ -85,7 +85,7 @@ These would fail on a pure internal reshape (moves, renames, helper merges) with
 - `inline-autofix.test.ts`: it mocks `auto-fix.js`, `price-auto-fix.js`, `deepseek.js`, `deepseek-cache.js` and `supabase.js`, and about 12 tests assert `processAutoFixMock` / `processPriceAutoFixMock` call counts or args. Merging or renaming `processAutoFix` breaks them.
 - `inline-autofix-cached-negative.test.ts`: mocks `autofix-buffer.js` and `scrape-session-dedup.js` and asserts `recordDateNeedsReview` args.
 - `inline-rule-learning-visibility.test.ts` mocks `deepseek-stats.js recordLearnOutcome`. Moot if deleted.
-- Supabase chain shapes: `health-history.test.ts:673` (`select().gte()`), `ended-rows.test.ts:31` (`select/eq/or/gte/range`), `extraction-report.test.ts:283` (exact select column string), and `inline-autofix.test.ts:69-92` (`select/eq/maybeSingle`, per table). Reordering builder calls or adding a `.order()` breaks them. The filter values are behaviour. The chain order is not.
+- Supabase chain shapes: `health-history.test.ts:764` (`select().gte()`), `ended-rows.test.ts:31` (`select/eq/or/gte/range`), `extraction-report.test.ts:283` (exact select column string), and `inline-autofix.test.ts:69-92` (`select/eq/maybeSingle`, per table). Reordering builder calls or adding a `.order()` breaks them. The filter values are behaviour. The chain order is not.
 - Identity and source-text pins:
   - `esplanade.test.ts:6` (`parseDateString toBe parseDateRangeString`).
   - `inline-rule-learning-text.test.ts:82-83` regexes `applyDateAutoFix(event, "sistic")` and `raw_date_text: ev.event_date` in `src/sources/sistic.ts`, so renaming the variable `event` breaks it.

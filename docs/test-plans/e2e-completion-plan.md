@@ -2,27 +2,27 @@
 
 This is step T6 of the [refactor test plan](refactor-test-plan.md), for [issue #69](https://github.com/xfsnowind/sg-today/issues/69). Before the web code is reshaped, every user-visible flow of the public site and the admin panel should have an E2E test that fails when that flow breaks. This document lists the flows, says which ones a test covers today, and lists the cases to add, fix or remove. It is a plan only. No test was written or run for it.
 
-Static analysis on 2026-12-21 at commit `52680dfa`. I read all 20 spec files, `prewarm.setup.ts`, `playwright.config.ts`, `e2e/README.md`, `docs/e2e-test-spec.md`, the e2e slice of the audit ([e2e-workers-packages.md](refactor-test-audit/e2e-workers-packages.md)) and the routes and components they drive. The only command I ran was `pnpm --dir apps/web exec playwright test --list`, which lists 74 tests in 21 files. A claim marked **(inferred)** comes from reading code. I did not run it.
+Static analysis on 2026-12-21 at commit `52680dfa`, rechecked on 2026-12-22 at commit `8318bc97` for the fixes of #236 to #244, #253 and #256 (in `apps/web/e2e` only `test14-prerender-hydration.spec.ts` changed). I read all 20 spec files, `prewarm.setup.ts`, `playwright.config.ts`, `e2e/README.md`, `docs/e2e-test-spec.md`, the e2e slice of the audit ([e2e-workers-packages.md](refactor-test-audit/e2e-workers-packages.md)) and the routes and components they drive. The only command I ran was `pnpm --dir apps/web exec playwright test --list`, which lists 82 tests in 21 files. A claim marked **(inferred)** comes from reading code. I did not run it.
 
 ## Overview
 
 | Measure | Count |
 | --- | --- |
-| Tests today | 74 in 21 files: 62 desktop, 11 mobile, 1 prewarm |
+| Tests today | 82 in 21 files: 70 desktop, 11 mobile, 1 prewarm |
 | Tests that can `test.skip` on missing data | 17 (test8 5, test9 3, test4-mobile-exhibitions 3, test13 4, test13-mobile 2) |
 | Steps that `return` early and still count as passed | 60+ sites (listed per file in [Inventory](#1-inventory)) |
-| User-visible flows mapped | 105 |
-| Covered | 37 |
+| User-visible flows mapped | 107 |
+| Covered | 39 |
 | Partly covered | 29 |
 | Not covered | 39 |
 | Cases to add | 47: Tier 1 26, Tier 2 17, Tier 3 4. E2E-20 is retired: test13 covers it |
-| Existing tests or steps to fix or remove | 25, plus 2 reviewed and kept (X-23, X-25) |
+| Existing tests or steps to fix or remove | 25, plus 3 reviewed and kept (X-23, X-25, X-28) |
 
 The main points, with a link to each section:
 
 1. **The suite can pass when the database returns nothing.** Most home-page steps return early on an empty page, and nothing fails the run when Supabase is empty or not configured. The first addition is a gate (E2E-01) that fails the run when the data is missing. See [Order](#7-order).
 2. **Several refactor targets cite E2E tests that do not test them.** SWC-10 cites `test4-mobile` for the mobile overflow sheet, but no spec opens that sheet. SWC-16 cites the `test3` report modal step, but that step never submits, never checks that the modal closed, and is likely clicking the Share button instead of Report **(inferred)**. SWC-01's recovery chips and SWC-04's empty and error states have no E2E test at all. See [Cases to add](#5-cases-to-add).
-3. **Home client states can be made deterministic cheaply.** The home page and `/concerts` refetch from Supabase in the browser on mount. A Playwright `page.route` mock on the Supabase REST endpoints therefore controls what the user ends up seeing. `/exhibitions` and all server HTML do not refetch in the browser, so those still need live data behind the gate. See [Data dependence](#4-data-dependence).
+3. **Home client states can be made deterministic cheaply.** The home page and `/concerts` refetch from Supabase in the browser once the page has hydrated. A Playwright `page.route` mock on the Supabase REST endpoints therefore controls what the user ends up seeing. `/exhibitions` and all server HTML do not refetch in the browser, so those still need live data behind the gate. See [Data dependence](#4-data-dependence).
 4. **One bug class is only visible against the production build.** On 2026-12-02 filter URLs failed to commit in production, and CI runs E2E only against the dev server. A small `@prod` subset is needed before SWC-01 and SWC-13 reshape the URL writes (E2E-25).
 5. **The spec has drifted from the code in both directions.** See [Spec drift](#3-spec-drift).
 6. **Admin UI flows can run in a browser with no real account.** `test15-admin-rule-sandbox` already does it: it mocks GoTrue and the REST reads with `page.route` and signs in through the login form. The server guard is covered by a no-bearer 401 request test. See [Admin](#admin-sign-in).
@@ -53,7 +53,7 @@ Sections: [1 Inventory](#1-inventory) · [2 Flow map](#2-flow-map) · [3 Spec dr
 | `test12-mobile-home-date-range` | mobile | 2 | trigger in filter row, sheet shape, Apply, Custom dates sentinel, preset clears range, URL preload | none | `.sticky.top-14` :49 |
 | `test13-concerts` | desktop | 6 | /concerts hero, chrome, self-hiding link, grid, overflow, server-HTML headliners, srcset widths, cf-image, Sports Hub split, ordering, crawler text, JSON-LD; chips + deep link + unknown filter; counts follow search; show-dates picker; malformed `?from=`/`?to=` render the page, not the error page; home concert rail | skip :274, :383, :492, :598. Early return on empty data :83, :96, :115, :128, :147, :162, :164, :177, :193, :197, :199, :207, :236, :251, :307, :349, :546, :574, :644, :657, :681, :712, :730 | `div.sticky.top-0 .hidden.sm\:flex` :282. :256 repeats :253. :742-749 extracts badges with the vocabulary regex, then asserts they are in the same vocabulary |
 | `test13-mobile-concerts` | mobile | 3 | pill replaces strip, touch floor, overlay covers pill, options + counts, select commits + clears, deep link, sticky bar, home rail touch scroll | skip :34, :118, :127. Early return :175, :199, :204 | the comment at :192-194 says the Last chance rail no longer exists. It does: `last-chance-rail.tsx:19` labels it "Last chance — …" |
-| `test14-prerender-hydration` | desktop | 5 (loop) | `/`, `/events/today`, `/exhibitions`, `/concerts`, `/zh` hydrate with no mismatch 53 h after render | none. The `/zh` commit-settle poll (:91-101) times out under full parallel load (X-27) | none |
+| `test14-prerender-hydration` | desktop | 13 (loop) | `/`, `/events/today`, `/exhibitions`, `/concerts`, `/zh` hydrate with no mismatch 53 h after render. Five filtered URLs on `/`, `/concerts` and `/exhibitions`, served the build's query-less HTML, hydrate with no mismatch and then apply the URL. A filtered full load of `/` sends one events round, carrying the URL's filters | none. The commit-settle poll in `expectCleanHydration` (:81-99), which the first ten tests share, times out on `/zh` under full parallel load (X-27) | a round is recognised by the concert-rail read's query string, `order=on_sale_at` with no `source=` (:184-187), so a change to that query breaks the count, not the page (X-28) |
 | `test15-admin-rule-sandbox` | desktop | 2 | admin sign-in through the login form (GoTrue and REST mocked), review editor Test Rule and rules Run preview: a rule body cannot read the session token, a `sendBeacon` sends nothing, a busy loop is cut off after 2 s, a normal rule still returns its result | none | `input[type="email"]` and `input[type="password"]` :120-121. `locator("textarea")` :147, `locator("pre")` :148 |
 | `prewarm.setup.ts` | prewarm | 1 | compiles routes before the timed tests, `/admin/login`, `/admin/review` and `/admin/rules` included (asserts nothing, by design) | n/a | n/a |
 
@@ -113,7 +113,7 @@ Status: **C** covered, **P** partly covered (what is missing is named), **N** no
 | # | Flow | Status | Evidence / what is missing | Case |
 | --- | --- | --- | --- | --- |
 | F43 | `/events/{date}/{category}` loads with the active tab | C | test5:24 (7 of 40 cells) | — |
-| F44 | `/events/{date}` date-only page | P | hydration only (test14:74) | E2E-28 |
+| F44 | `/events/{date}` date-only page | P | hydration only (test14:101) | E2E-28 |
 | F45 | Related Events and Browse all links navigate | N | — | E2E-28 |
 | F46 | BreadcrumbList / EventList JSON-LD, crawler list on cells | N | covered for `/concerts` only (test13:213) | E2E-28 |
 | F47 | Invalid cell `/events/bogus`, `/events/today/bogus` returns 404 | N | `notFound()` at `events/[date]/[category]/page.tsx:90` | E2E-31 |
@@ -186,10 +186,12 @@ Status: **C** covered, **P** partly covered (what is missing is named), **N** no
 | F89 | sitemap.xml, llms.txt, feed.xml, data-sources.txt | N | unit only | E2E-37 |
 | F90 | OG / Twitter image, icons, manifest | N | — | E2E-46 |
 | F91 | `sg-consent-default` cookie from `cf-ipcountry` | N | middleware.ts:41, :91 | E2E-45 |
-| F92 | Hydration survives the build-to-visit clock gap | P | 5 routes, desktop only (test14:26). The content pages, the cells, `/zh/exhibitions` and `/zh/concerts` are not checked | E2E-26 |
+| F92 | Hydration survives the build-to-visit clock gap | P | 5 routes, desktop only (test14:101). The content pages, the cells, `/zh/exhibitions` and `/zh/concerts` are not checked | E2E-26 |
 | F93 | Filter URL writes commit in the production build | N | dev server only. See `docs/deployment-and-ops.md` §4, "URL writes" and "E2E against the production build" | E2E-25 |
 | F94 | `?mockDate=` is ignored in production | N | no automated test anywhere (mock-date plan 11.1) | E2E-25 |
 | F95 | Canonical + hreflang per page family | P | `/` only. `check-prerender.mjs` checks canonical at build | E2E-39 |
+| F106 | A prerendered page opened with a query string hydrates with no mismatch, then applies the URL | C | test14:161: `/` with `date`+`category`, `from`+`to` and `search`, `/concerts` and `/exhibitions` with `filter`, a range and `search`, desktop only. The `/zh` twins, the nav `SearchBar` on other pages and the mobile project are not checked | E2E-26 |
+| F107 | A filtered full load of `/` fetches the events once, with the URL's filters | C | test14:189 (`category`, `search`, both) | X-28 |
 
 ### Admin `/admin/*`
 
@@ -227,13 +229,13 @@ Status: **C** covered, **P** partly covered (what is missing is named), **N** no
 | h1 "What's on today (Thu, 24 Apr)" (:40, :107) | "Things to do in Singapore … today", with no mock-date suffix (test1:34, test2:24) |
 | 2026-04-24 is a Thursday (:19-21) | it is a Friday (test1:14, test2:14) |
 | empty search shows "No events found" (:248) | "No matches for …" + "Clear search" (test3:209) |
-| search bypasses the category (:237, :240-243) | search ANDs with the category since 2026-08-26 (`home-client.tsx:383-390`, test3:190). `docs/web-architecture.md` §3 line 32 still says "Search is global — bypasses category filter" |
+| search bypasses the category (:237, :240-243) | search ANDs with the category since 2026-08-26 (`home-client.tsx:385-392`, test3:190). `docs/web-architecture.md` §3 line 32 still says "Search is global — bypasses category filter" |
 | 7 report chips | test3:269 asserts at least 5 |
 | Load More appears over 200 events (:256) | under `fetchAll` the gate is `hasMore`, i.e. page fullness or the safety cap (`docs/web-architecture.md` §2) |
 | Test 6, 7, 8, 9, 4b, 12, 12m | appear only as one-line rows in the summary table. They have no body section |
 | `e2e/README.md` §7 names test9 as the canonical `setDateInput` site | test9 has no date inputs any more |
 | `e2e/README.md` §10 mobile routing `/test4-mobile/` | config uses `/test\d+-mobile/` (playwright.config.ts:43) |
-| `CLAUDE.md` "55 Playwright tests across 16 specs", `deployment-and-ops.md` §4 the same | 74 tests in 21 files (`playwright test --list`) |
+| `CLAUDE.md` "55 Playwright tests across 16 specs", `deployment-and-ops.md` §4 the same | 82 tests in 21 files (`playwright test --list`) |
 
 ### Tests with no spec entry
 
@@ -251,7 +253,7 @@ The suite runs against the live production Supabase (CI `ci.yml:116-120` passes 
 | Approach | Reaches | Cannot reach | Cost |
 | --- | --- | --- | --- |
 | **Data-sentinel gate** (setup project) | every spec: fails the run instead of skipping | — | ~40 lines. One extra project in `playwright.config.ts` that `desktop` and `mobile` depend on |
-| **`page.route` on Supabase REST** (`**/rest/v1/events*`, `**/rest/v1/event_occurrences*`) | anything rendered by a browser refetch: home `HomeClient` (refetches on mount, `home-client.tsx:483-492`) and `/concerts` (`concerts-client.tsx:101-105`). The client-side transforms in `getEvents` (ended policy, occurrence flatten, merge) still run on the fixture | server HTML, JSON-LD and crawler text, and `/exhibitions`, which does not refetch in the browser (no `getEvents` in `exhibitions-client.tsx`). Also bypasses the PostgREST predicates, so it cannot test query correctness | a fixture module (`e2e/fixtures/events.ts`) plus a `mockEvents(page, rows)` helper that answers every `events` request with the same rows and sets `content-range` for `count: "exact"`. Answering every request the same way keeps it out of SWL-01/SWL-02's query shape. Dispatching per query would tie it to that shape |
+| **`page.route` on Supabase REST** (`**/rest/v1/events*`, `**/rest/v1/event_occurrences*`) | anything rendered by a browser refetch: home `HomeClient` (refetches once hydrated, with the URL's filters, `home-client.tsx:485-496`) and `/concerts` (`concerts-client.tsx:99-103`). The client-side transforms in `getEvents` (ended policy, occurrence flatten, merge) still run on the fixture | server HTML, JSON-LD and crawler text, and `/exhibitions`, which does not refetch in the browser (no `getEvents` in `exhibitions-client.tsx`). Also bypasses the PostgREST predicates, so it cannot test query correctness | a fixture module (`e2e/fixtures/events.ts`) plus a `mockEvents(page, rows)` helper that answers every `events` request with the same rows and sets `content-range` for `count: "exact"`. Answering every request the same way keeps it out of SWL-01/SWL-02's query shape. Dispatching per query would tie it to that shape |
 | **`page.route` on same-origin APIs** (`/api/contact`, `/api/feedback`, `/api/report-event`, `/admin/api/*`) | form success / error / 429 states, request payload shape | the route handler itself (unit-tested) | trivial, already done in test6:42. Required in CI: E2E has no `RESEND_API_KEY`, so the real routes return 503 (`report-event/route.ts:58-63`) |
 | **Dev clock `?mockDate=`** | home sections, pills, picker bounds, rails, and client `getEvents` window (`events.ts:225`) | `EventCard`, `CollapsibleSection` sort and `HeroSummary` read the real clock (SWC-03 **(inferred)**). Ignored in production builds | free |
 | **`page.clock.setFixedTime`** | browser clock for prerender-gap tests (test14) and for `/exhibitions`/`/concerts` pickers | the server's clock | free |
@@ -303,7 +305,7 @@ Columns: **Project** D desktop, M mobile, B both. **Data**: G gate only (no spec
 | E2E-14 | Mobile "More actions" sheet | tap "More actions", then "Report event issue". In a new sheet tap Cancel. In a third, press Escape | the sheet is a dialog. Report from the sheet leaves exactly one dialog, the report modal. Cancel and Escape close the sheet, and focus returns to the trigger | M | F | SWC-10 |
 | E2E-15 | Calendar and share | desktop: open "Add to Calendar", choose Google, then Download `.ics`, then Share. Mobile: the same three from the sheet | Google opens a popup whose URL is `calendar.google.com` with the event title. The download has an `.ics` name and its body contains `BEGIN:VCALENDAR` and the title. Share calls a `navigator.share` stub (installed with `addInitScript`) with a URL that carries `utm_source=whatsapp_share`. With the stub removed, the WhatsApp popup URL holds the same text. The card's own link never navigates | B | F | SWC-10, SWC-11 |
 | E2E-16 | Save event | click "Save event" on a card, reload, then click "Remove from saved" | `aria-pressed` turns true. The nav counter reads "1 saved event". After reload both survive. Removing hides the counter | B | F | SWC-10, SWC-11 |
-| E2E-17 | Card links | fixture rows with an http `source_url`, a `javascript:` `source_url`, and an empty `source_url` with a valid `ticket_url`, on the timeline, the concert rail (`/`), and `/concerts` | the safe row's href is http(s) with `utm_source=sgtoday`, `utm_medium=event_card` and `target=_blank`. The `javascript:` row renders no link on any card type. `test.fail()` for `ConcertCard` until SWC-12 step 3. React already replaces such an href with a throwing stub, and B29b checked it is not a defect, so the case asserts that no link renders, not that a click fails. `ExhibitionCard` stays at unit level, because `/exhibitions` cannot be mocked | D | F | SWC-12 |
+| E2E-17 | Card links | fixture rows with an http `source_url`, a `javascript:` `source_url`, and an empty `source_url` with a valid `ticket_url`, on the timeline, the concert rail (`/`), and `/concerts` | the safe row's href is http(s) with `utm_source=sgtoday`, `utm_medium=event_card` and `target=_blank`. The `javascript:` row carries no `javascript:` href on any card type: `EventCard` renders it as a non-link, and `ConcertCard` keeps its `"#"` fallback link, which SWC-12 does not change (#69 D10). `test.fail()` for `ConcertCard` until SWC-12 step 3. React already replaces such an href with a throwing stub, and B29b checked it is not a defect, so the case asserts the href, not that a click fails. `ExhibitionCard` stays at unit level, because `/exhibitions` cannot be mocked | D | F | SWC-12 |
 | E2E-18 | Picker keyboard and focus | on `/` and `/exhibitions`: open the picker, Tab past the last control, pick a range, press Enter. Reopen, press Escape | focus stays inside the dialog. Enter commits `from`/`to`. Escape closes without changing the URL. Focus returns to the trigger | D | G | SWC-06, SWC-08 |
 | E2E-19 | Draft follows a value changed while closed | on `/?from=…&to=…` click Tomorrow (clears the range), then open the picker | no day is pressed and Apply is disabled | D | G | SWC-06 |
 | E2E-21 | `/exhibitions` mobile filter select | select an option in "Filter exhibitions", then select All | URL gains `?filter=…`, the "N matching" line appears, the type sections stay. All clears the param | M | L | SWC-14 |
@@ -311,7 +313,7 @@ Columns: **Project** D desktop, M mobile, B both. **Data**: G gate only (no spec
 | E2E-23 | Markdown route table and range parsing | `Accept: text/markdown` on `/concerts`, `/events/today`, `/events/today/bogus`, `/events/bogus`, `/?from=2026-07-11&to=2026-07-12`, `/?from=2026-07-12&to=2026-07-11`, `/?from=2026-13-01` | the first two are 200 `text/markdown` with their headings. The two bogus paths fall through to HTML and return no markdown 404. The valid range prints `2026-07-11 → 2026-07-12`. The inverted and the impossible ranges print no range label (`api/md/[[...path]]/route.ts:119-124`) | D | R | SWL-10, SWL-11 |
 | E2E-24 | Admin API guard | `request` to each of the six `/admin/api/*` routes with no `Authorization` header, then with `Authorization: bearer` and an empty token | 401 with a JSON `{error}` body. Nothing else is called | D | R | SWL-08 |
 | E2E-25 | Production-build smoke (`@prod`) | run against `wrangler pages dev` of `build:cf`. Click a home pill. Apply a home range. Click an `/exhibitions` chip and Apply a visit date. Click a `/concerts` chip and the same on `/zh/concerts`. Open `/?mockDate=2026-04-24T20:00:00` | every click commits its query to the address bar (`expect(page).toHaveURL`). `/zh/concerts` stays under `/zh`. `mockDate` changes nothing: the pills match the real SGT day | D | L | SWC-01, SWC-06, SWC-13 |
-| E2E-26 | Hydration clock gap, more routes | extend test14 `ROUTES` with `/events/today/music`, `/events/weekend`, `/zh/exhibitions`, `/zh/concerts`, `/about`, `/faq`, `/contact`, `/feedback`, `/privacy`, and run the set in the mobile project too | no hydration error on any route | B | L | SWC-03 |
+| E2E-26 | Hydration, more routes | extend test14 `ROUTES` with `/events/today/music`, `/events/weekend`, `/zh/exhibitions`, `/zh/concerts`, `/about`, `/faq`, `/contact`, `/feedback`, `/privacy`. Extend `QUERY_ROUTES` with `/zh?date=week&category=tech`, `/zh/concerts?filter=has-tickets`, `/zh/exhibitions?filter=free` and `/about?search=jazz` (the nav `SearchBar` reads `?search=` on every page). Run both sets in the mobile project too | no hydration error on any route, and each query route applies its URL | B | L | SWC-01, SWC-03, SWC-13, SWC-17 |
 | E2E-27 | Feedback form | fill the form, attach an 11 MB buffer through `setInputFiles`, then a small image, remove it, Submit (stub `/api/feedback`) | the oversize file shows `"<name>" exceeds 10 MB — skipped` and is not listed. Two oversize files in one pick are both named in that one message. Submit is disabled until email and message are filled. The stubbed request is multipart with the fields. The done state shows | D | S | SWC-15 |
 
 ### Tier 2: user-visible flows with no coverage
@@ -355,12 +357,12 @@ Columns: **Project** D desktop, M mobile, B both. **Data**: G gate only (no spec
 
 ## 6. Cases to fix or remove
 
-25 rows need a fix or a removal. X-23 and X-25 were reviewed and are kept.
+25 rows need a fix or a removal. X-23, X-25 and X-28 were reviewed and are kept.
 
 | ID | Test (`file:line`) | Problem | Action |
 | --- | --- | --- | --- |
 | X-01 | test1:131-161, test1:115 | early returns make the steps pass on an empty page | after E2E-01, turn each `return` into a failure. Move card and collapse checks to E2E-08 and keep test1 for chrome and layout |
-| X-02 | test1:72, test3:45, :115, :151, test12:118, :144, :186 | active pill read from a Tailwind class | assert the URL plus the `· N` count suffix only the active pill carries, or add `aria-pressed` to `DatePills` (one-line product change, which also fixes an a11y gap) and assert that |
+| X-02 | test1:72, test3:45, :115, :151, test12:118, :144, :186 | active pill read from a Tailwind class | assert the URL plus the `· N` count suffix only the active pill carries. Adding `aria-pressed` to `DatePills` would change the rendered output, so it is not done (#69 D10, D11) |
 | X-03 | test2:39-60 | tautology (:59) and a DOM walk (:51) | delete. E2E-08 replaces it |
 | X-04 | test2:74-81 | class contains `opacity` | delete. E2E-08 asserts sold-out sorts last |
 | X-05 | test3:93-109 | poll accepts "Today" (:97). `Array.isArray` (:108-109) cannot fail | delete :108-109. Replace the poll with a day-section heading check, or rely on E2E-09 |
@@ -369,8 +371,8 @@ Columns: **Project** D desktop, M mobile, B both. **Data**: G gate only (no spec
 | X-08 | test3:238-296 | likely clicks Share (:257-260, inferred). Never submits. Never asserts the modal closed | delete. E2E-13 replaces it |
 | X-09 | test3:142-154 | "reset" is a `goto`, not the click path | click Today and All, then assert the clean URL |
 | X-10 | test4-mobile:110-125 | no `expect`, two early returns | delete. E2E-07 replaces it |
-| X-11 | test1:194-207, test4-mobile:129-146 | return early on short pages. State read from `opacity-*` classes | after the gate, settle with `role="status"` count 0, scroll absolutely, and fail if the page cannot scroll. The button stays focusable while invisible (`scroll-to-top.tsx:23-33`). Adding `aria-hidden`/`tabIndex={-1}` while hidden would let tests assert by role |
-| X-12 | `.sticky.top-14` in test1, test2, test4-mobile, test4-mobile-exhibitions, test8, test12, test12-mobile. test13:282 `div.sticky.top-0 .hidden.sm\:flex` | layout classes as locators | give each filter bar an accessible name (`role="toolbar"` or `region` + `aria-label`) and locate by role. The `boundingBox().y` checks are behaviour and stay |
+| X-11 | test1:194-207, test4-mobile:129-146 | return early on short pages. State read from `opacity-*` classes | after the gate, settle with `role="status"` count 0, scroll absolutely, and fail if the page cannot scroll. Read the state with `toHaveCSS("opacity", …)`, not the class names. The button stays focusable while invisible (`scroll-to-top.tsx:23-33`). Making it unfocusable while hidden would change the output, so it is not done (#69 D10, D11) |
+| X-12 | `.sticky.top-14` in test1, test2, test4-mobile, test4-mobile-exhibitions, test8, test12, test12-mobile. test13:282 `div.sticky.top-0 .hidden.sm\:flex` | layout classes as locators | locate each bar through a control inside it that already has a role and a name (a date pill, the category `tablist`, the search box), for example `page.locator("div", { has: page.getByRole("tablist") })`. Giving the bars an accessible name would change the rendered output, so it is not done (#69 D10, D11). The `boundingBox().y` checks are behaviour and stay |
 | X-13 | test4-mobile-exhibitions:130-140, :142-169 | drag handle by `.h-1.w-10` (decorative, `aria-hidden`). Backdrop by `bg-black` class | delete the handle step. Backdrop: keep the tap-dismiss step (:205) and drop the class scan |
 | X-14 | test8:193-207, test8:456-457 | duplicate of test8:433. Dead `export type` | delete both |
 | X-15 | test8:122-127, test13:52-54 | "computed colour is truthy" passes for any colour | delete the colour check, keep the span text check |
@@ -384,8 +386,9 @@ Columns: **Project** D desktop, M mobile, B both. **Data**: G gate only (no spec
 | X-23 | test8, test9, test4-mobile-exhibitions, test13, test13-mobile `test.skip` guards (17) | correct pattern, but they cannot tell an empty DB from a dry data shape | keep them, and have E2E-01 run first so a skip means a dry data shape. Report the skip count in CI (refactor plan T9) |
 | X-24 | the `openPopover` copies (test9:56, test12:36, test12-mobile:28, test4-mobile-exhibitions:13) and the SGT date helpers (test9:70-116, test13:437-467) | copied helpers | move them to `e2e/helpers/date-range.ts` before E2E-18 and E2E-19 add more callers |
 | X-25 | test3:177-188 (mid-typing race), test8/test13 cf-image and srcset checks | these look implementation-tied but assert user-visible input and outgoing request URLs | keep. No change |
-| X-26 | 84 `waitForLoadState("networkidle")` calls | README §8b already names them as the flake source | when a file is touched for the cases above, replace its waits with state waits (`role="status"` count 0, the target element) in the same commit |
-| X-27 | test14:91-101, the `/zh` route | the commit-settle poll (1 s interval, 25 s timeout) times out under full parallel load and passes alone. The last full run on `main` (`0e9086d8`) was 72 passed, 1 skipped, 1 failed, and the failure was this test | measure how long `/zh` takes to settle under load, then give the poll a budget that holds there: `test.slow()` with a poll timeout taken from `test.info().timeout`, or test14 in its own project with fewer workers. No `retries`: a retry hides the flake instead of fixing it. Fix it before E2E-26 adds nine routes to the same poll |
+| X-26 | 85 `waitForLoadState("networkidle")` calls | README §8b already names them as the flake source | when a file is touched for the cases above, replace its waits with state waits (`role="status"` count 0, the target element) in the same commit |
+| X-27 | test14:81-99 (`expectCleanHydration`), the `/zh` route | the commit-settle poll (1 s interval, 25 s timeout) times out under full parallel load and passes alone. The first two groups, ten tests, share it. The last full run on `main` (`0e9086d8`) was 72 passed, 1 skipped, 1 failed, and the failure was this test | measure how long `/zh` takes to settle under load, then give the poll a budget that holds there: `test.slow()` with a poll timeout taken from `test.info().timeout`, or test14 in its own project with fewer workers. No `retries`: a retry hides the flake instead of fixing it. Fix it before E2E-26 adds thirteen routes to the same poll |
+| X-28 | test14:184-187 (`isConcertRailRead`) | the third group counts event rounds by the concert-rail read's query string (`order=on_sale_at`, no `source=`). It asserts a real outcome, one fetch per full load, but its matcher follows the query shape that SWL-01 and SWL-02 change | keep. The commit that reshapes the `getEvents` reads updates the matcher in the same commit and checks by hand that the test still fails on a double fetch |
 
 ## 7. Order
 
@@ -401,7 +404,7 @@ Each step ends with `pnpm --dir apps/web test:e2e` green, with the skip count re
 | 6 | Search and picker Tier 1 before SWC-06/08/17: E2E-06, -07, -18, -19 | step 1 | independent of the fixture |
 | 7 | Exhibitions, markdown, admin guard, forms: E2E-21, -22, -23, -24, -27 | step 1 | before SWC-14/15/21 and SWL-08/10/11 |
 | 8 | E2E-25 `@prod` project and E2E-26 hydration routes | a CI job or a `deploy.yml` step that runs `build:cf` + `wrangler pages dev` | must exist before SWC-01/SWC-13 change URL writes. It is slow, so run it per PR to `main` or nightly, not on every push |
-| 9 | Class-locator cleanup X-02, X-11, X-12, X-13, X-21 | the small a11y additions (`aria-pressed` on pills, a named filter bar, a hidden scroll button that is not focusable) | do each in the commit that reshapes the component it locates. The new names are the contract the reshape keeps |
+| 9 | Class-locator cleanup X-02, X-11, X-12, X-13, X-21 | step 1 | do each in the commit that reshapes the component it locates. The locators use roles and names the components already have, so the reshape keeps them |
 | 10 | Tier 2 cases, then the spec rewrite ([section 3](#3-spec-drift)) | steps 1-2 | every flow then has one test. Update `docs/e2e-test-spec.md`, `e2e/README.md` §7/§10 and the test count in `CLAUDE.md` in the same series |
 | 11 | Tier 3 cases | — | when convenient |
 

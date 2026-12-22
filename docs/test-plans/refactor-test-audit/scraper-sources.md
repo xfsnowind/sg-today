@@ -15,7 +15,7 @@ Goal: decide which tests stay, go, or are missing before the refactor. No code o
 | DELETE (file) | 0 | 0 |
 
 - Fixture rows: `fixtures/mandai-keeper-talks-2026-05-01.html` is DELETE (no test references it). `fixtures/mandai-events-2026-05-01.html` is KEEP-TIDY (move it under `fixtures/mandai/`). `_helpers/load.ts` is KEEP.
-- Single tests to delete: `activesg.test.ts` 'returns the correct shape', `gbtb.test.ts:403` (same case as `gbtb-fixture.test.ts:116`), `meetup.test.ts:286` and `:268` (same as `:461`, `:440`), and `sistic-fixture.test.ts:54` and `:83`, which assert on the fixture JSON and run no code.
+- Single tests to delete: `activesg.test.ts` 'returns the correct shape', `gbtb.test.ts:403` (same case as `gbtb-fixture.test.ts:116`), `meetup.test.ts:290` and `:272` (same as `:465`, `:444`), and `sistic-fixture.test.ts:54` and `:83`, which assert on the fixture JSON and run no code.
 - Merges: `handlers/heritage-fest-date.test.ts` into `tests/lib/handlers/heritage-fest-date.test.ts`. `nparks-fixture.test.ts` into `nparks.test.ts`. `stb-price-fallback.test.ts` into `mandai-price-fallback.test.ts` as one `it.each`.
 - REWRITE in this slice almost always means a whole scrape test is wired to fakes, not that the cases are wrong. The regression cases named after real events stay. The harness under them changes.
 
@@ -23,10 +23,10 @@ Goal: decide which tests stay, go, or are missing before the refactor. No code o
 
 1. **Mocks that reimplement the code under test.** The scrape tests then check the stub, not the parser.
    - `sources/stb.test.ts:13-21` replaces `handlers/stb.parseDate` with a regex.
-   - `sources/sentosa.test.ts:41-52` replaces `parseSentosaDate` with `new Date(raw + "+08:00")`.
-   - `sources/mandai.test.ts:23-36` replaces `parseMandaiDateLabels`. `nlb.test.ts:10`, `stb.test.ts:10` and `sentosa.test.ts:38` replace `html-utils.stripHtmlTags`.
+   - `sources/sentosa.test.ts:44-55` replaces `parseSentosaDate` with `new Date(raw + "+08:00")`.
+   - `sources/mandai.test.ts:23-36` replaces `parseMandaiDateLabels`. `nlb.test.ts:10`, `stb.test.ts:10` and `sentosa.test.ts:41` replace `html-utils.stripHtmlTags`.
    - `sources/nparks.test.ts:7-10` and `sports-hub.test.ts:47-50` make `extractDateTime` always null. `sistic.test.ts:40-43` defaults it to null.
-2. **Mock in, same value asserted out.** Every "occurrence integration" block mocks `shouldGenerateOccurrences`, `parseOccurrenceText` and `generateOccurrences`, then asserts the mock's own output: `eventbrite.test.ts:1570`, `gbtb.test.ts:546`, `meetup.test.ts:311`, `sports-hub.test.ts:1331`. The same mocks are set for the whole file, so no scrape test in these 5 files runs the real occurrence path. `sistic.test.ts:2553` shows the right shape: real modules, asserted dates.
+2. **Mock in, same value asserted out.** Every "occurrence integration" block mocks `shouldGenerateOccurrences`, `parseOccurrenceText` and `generateOccurrences`, then asserts the mock's own output: `eventbrite.test.ts:1570`, `gbtb.test.ts:546`, `meetup.test.ts:315`, `sports-hub.test.ts:1331`. The same mocks are set for the whole file, so no scrape test in these 5 files runs the real occurrence path. `sistic.test.ts:2553` shows the right shape: real modules, asserted dates.
 3. **Vacuous or contradictory assertions.**
    - `dedup.test.ts:124`, `:689` and `:728` assert `updateMock).toHaveBeenCalled()`, not which id is hidden. The fix is to read the `.in` ids, as `runPair` at `:830` already does, or to move them onto the `eventsTable` fake (`:42`) and read `statuses()`.
    - `dedup.test.ts:350` is titled "does NOT cross-source dedupe" but asserts one row is marked.
@@ -35,21 +35,21 @@ Goal: decide which tests stay, go, or are missing before the refactor. No code o
    - `sistic.test.ts:317` uses `toBeGreaterThanOrEqual(1)` and `if (ev2) {…}`.
    - `eventbrite.test.ts:384` asserts only `found`.
 4. **Zero-on-failure tests that a fetch-failure block now repeats.** Each of these asserts `{found:0}` on HTTP 500, a 403 or a network error and nothing else. The source records the failure (#71, PR #111; mandai's 403/429), and a "listing fetch failures must reach the digest" block feeds the same input and also asserts `drainFetchFailures`, so they can go:
-   - `gbtb.test.ts:241` and `:253` (block at `:720`), `nlb.test.ts:201` and `:213` (`:433`), `nparks.test.ts:136` and `:149` (`:830`), `stb.test.ts:176` and `:188` (`:826`), `sentosa.test.ts:608` and `:624` (`:1054`).
+   - `gbtb.test.ts:241` and `:253` (block at `:720`), `nlb.test.ts:201` and `:213` (`:433`), `nparks.test.ts:136` and `:149` (`:830`), `stb.test.ts:176` and `:188` (`:826`), `sentosa.test.ts:612` and `:628` (`:1058`).
    - `mandai.test.ts:245` asserts a 403 as an empty listing; `:260` asserts the recorded failure for the same input.
-   - `meetup.test.ts:692` is still titled "silently skips events that 403". The pass records the 403 (#126), and `detail-page-fetch-failures.test.ts` asserts that; the title is wrong, the test is not.
+   - `meetup.test.ts:696` is still titled "silently skips events that 403". The pass records the 403 (#126), and `detail-page-fetch-failures.test.ts` asserts that; the title is wrong, the test is not.
 5. **Fetch stubs that depend on call order.** `mockResolvedValueOnce` and `callCount` counts: sports-hub 64, sentosa 55, onepa 48, stb 40, meetup 18, nlb 21, mandai 17. `sports-hub.test.ts:110-121` documents how this broke on the AEM migration, but the file still has 33 `callCount === 1` / `callCount <=` checks.
 6. **"Golden fixture" files that never run a scraper.** `sistic-fixture`, `natgallery-fixture`, `nparks-fixture`, `visitsg-fixture`, `sports-hub-fixture` and `mandai-fixture` call pure parsers only. Most of those parsers already have 10-40 cases in `tests/lib/handlers/*`. Most `*-2026-06-21` fixtures are hand-written snippets under 3 KB padded with `x`, not captures. `docs/scraper-fixture-coverage.md` also has a stale line: heritage-fest "date-range BAIL" is now parsed natively.
-7. **Tests of the wrong path.** `esplanade.test.ts` drives the legacy JSON-LD fallback (`esplanade.ts:244`), not the live `__NEXT_DATA__` path. `sports-hub.test.ts` drives the Drupal fallback (`sports-hub.ts:428-440`), not AEM. `mandai.test.ts` and `mandai.integration.test.ts` use the data-props template mandai dropped in 2026-07.
+7. **Tests of the wrong path.** `esplanade.test.ts` drives the legacy JSON-LD fallback (`esplanade.ts:244`), not the live `__NEXT_DATA__` path. `sports-hub.test.ts` drives the Drupal fallback (`sports-hub.ts:429-441`), not AEM. `mandai.test.ts` and `mandai.integration.test.ts` use the data-props template mandai dropped in 2026-07.
 
 ## Shared helpers worth extracting
 
-- **Supabase fake that records writes.** Sites: `dedup.test.ts` (20 copies of the select→neq→order→range / update→eq|in chain, beside its own `eventsTable` fake at `:42`), `runner.test.ts:3-18` (read back by `mock.results[1]`), `sentosa.test.ts:7-29`, `gbtb.test.ts:5-35`, `migrate-residual-flags.test.ts:8-23`. The same `from→select→eq→eq→single` stub is copied in esplanade, eventbrite, luma, mandai, meetup, national-gallery, onepa and sports-hub.
+- **Supabase fake that records writes.** Sites: `dedup.test.ts` (20 copies of the select→neq→order→range / update→eq|in chain, beside its own `eventsTable` fake at `:42`), `runner.test.ts:3-18` (read back by `mock.results[1]`), `sentosa.test.ts:8-34`, `gbtb.test.ts:5-35`, `migrate-residual-flags.test.ts:8-23`. The same `from→select→eq→eq→single` stub is copied in esplanade, eventbrite, luma, mandai, meetup, national-gallery, onepa and sports-hub.
 - **Fetch stub routed by URL.** Seeds already exist: `luma.test.ts:139` (`defaultRoute`) and `sports-hub.test.ts:119` (`isListingUrl`). It would replace about 300 order-based stubs, plus 44 inline routers in eventbrite and 56 in sistic.
 - **`upsertedRows()` accessor.** `(upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0]` appears 181 times in `sources/`.
 - **One shared mock for the occurrence modules (classifier, text parser, generator).** It is copied in eventbrite, gbtb, luma, meetup and sports-hub; jscpd measures 46 lines between gbtb and meetup. Better to delete these mocks than to share them.
 - **The deepseek-cache and deepseek-stats mock blocks** are the same in `eventbrite.test.ts:31-48` and `sistic.test.ts:21-39`.
-- **Sitemap and JSON-LD page builders.** `esplanade.test.ts:43-58`, `national-gallery.test.ts:35-55` (42-line clone) and `meetup.test.ts:593`.
+- **Sitemap and JSON-LD page builders.** `esplanade.test.ts:43-58`, `national-gallery.test.ts:35-55` (42-line clone) and `meetup.test.ts:597`.
 - **The r2 tmp-root setup (`seed`/`touch` + `makeClient`)** is in all 3 `scripts/social-r2-*.test.ts`.
 - **Freezing the clock** with `vi.useFakeTimers({toFake:["Date"]})` appears in sistic, sistic-pagination-cap, match-split and esplanade.
 
@@ -95,7 +95,7 @@ These break on an internal reshape with behaviour unchanged. Fix them first.
   - `lib/price-runner.js` and `lib/price-prose.js`: both `*-price-fallback` files.
   - `lib/onsale-extract.js`, `lib/abandoned-rows.js`, `lib/persist-occurrences.js`: the sportshub and sistic files.
   - `lib/deepseek-cache.js` and `lib/deepseek-stats.js`: eventbrite, sistic.
-- **Hand-built PostgREST chains.** `dedup.test.ts` and `dedup-pagination.test.ts` (select→neq→order→range), `runner.test.ts` (positional `from()` results), `sentosa.test.ts:817-916` (method-name list) and `migrate-residual-flags.test.ts`. Any query reshape in `dedup.ts` (this branch is `refactor/dedup-consolidation`) turns the dedup tests on hand-built chains red: 20 in `dedup.test.ts` and the 5 in `dedup-pagination.test.ts`. The 14 tests on `dedup.test.ts`'s `eventsTable` fake (`:42`) read the statuses left behind; that fake is the one to move the rest onto.
+- **Hand-built PostgREST chains.** `dedup.test.ts` and `dedup-pagination.test.ts` (select→neq→order→range), `runner.test.ts` (positional `from()` results), `sentosa.test.ts:821-920` (method-name list) and `migrate-residual-flags.test.ts`. Any query reshape in `dedup.ts` (this branch is `refactor/dedup-consolidation`) turns the dedup tests on hand-built chains red: 20 in `dedup.test.ts` and the 5 in `dedup-pagination.test.ts`. The 14 tests on `dedup.test.ts`'s `eventsTable` fake (`:42`) read the statuses left behind; that fake is the one to move the rest onto.
 - **Order-based fetch stubs** (pattern 5): adding, reordering or parallelising a fetch breaks them with no change in behaviour.
 - **Private helpers exported only for tests**, which a helper merge would orphan:
   - sentosa `stripHtml`, onepa `stripOnepaHtml`, stb `decodeEntities`: three private HTML strippers.

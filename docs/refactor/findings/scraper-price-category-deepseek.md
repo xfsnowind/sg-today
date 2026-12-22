@@ -43,11 +43,11 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 
 ### PCD-06 Count-driven Supabase pager written four times
 - kind: near-clone
-- where: apps/scraper/src/lib/category-keyword-cache.ts:41-66, apps/scraper/src/lib/on-sale-state.ts:80-113, apps/scraper/src/lib/ended-rows.ts:82-112 (pipeline slice), apps/scraper/src/lib/abandoned-rows.ts:154-181 (pipeline slice)
-- evidence: each declares `PAGE_SIZE = 1000`, `MAX_PAGES = 50`, advances by rows received, and breaks on `count != null && received >= count` or a short page. `rg -n "count != null && \w+(\.length)? >= count" apps/scraper/src` returns all four. Each comment re-tells the same 445-of-1,445 lesson.
-- target shape: PIPE-05 governs: the scraper sites call `fetchAllPages` from `packages/supabase-client`. This finding adds only the two sites PIPE-05 does not list, `category-keyword-cache.ts` and `on-sale-state.ts`. The four callers map rows themselves.
+- where: apps/scraper/src/lib/category-keyword-cache.ts:42-64, apps/scraper/src/lib/on-sale-state.ts:80-113, apps/scraper/src/lib/ended-rows.ts:82-112 (pipeline slice), apps/scraper/src/lib/abandoned-rows.ts:158-185 (pipeline slice)
+- evidence: each declares `PAGE_SIZE = 1000`, `MAX_PAGES = 50`, advances by rows received, and breaks on `count != null && received >= count` or a short page. `rg -n "count != null && \w+(\.length)? >= count" apps/scraper/src` returns all four. Each comment re-tells the same 445-of-1,445 lesson. The `category-keyword-cache.ts` copy is the query callback of `ruleTableReads` (#253): a failed page returns `{ data: null, error }` and fails the whole read.
+- target shape: PIPE-05 governs: the scraper sites call `fetchAllPages` from `packages/supabase-client`. This finding adds only the two sites PIPE-05 does not list, `category-keyword-cache.ts` and `on-sale-state.ts`. The four callers map rows themselves. Once `category-keyword-cache.ts` moves over, a failed page is thrown by `fetchPage` with the same message, and `ruleTableReads` records a thrown error the same way as a returned one, so the digest line does not change.
 - size: ~60 lines removed / 5 files
-- risk: low. Pinned by `category-keyword-cache-pagination.test.ts`, `sistic-on-sale-incremental.test.ts`, and the ended/abandoned-row suites in the pipeline slice.
+- risk: low. Pinned by `category-keyword-cache-pagination.test.ts`, `category-keyword-cache-read-failure.test.ts`, `sistic-on-sale-incremental.test.ts`, and the ended/abandoned-row suites in the pipeline slice.
 - verdict: do (P3, group 3a), in the same change as PIPE-05.
 
 ### PCD-07 Dead code with no production caller
@@ -81,14 +81,14 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 - kind: parallel-implementation
 - where: apps/scraper/src/lib/handlers/_price-base.ts:95-193, apps/scraper/src/lib/handlers/esplanade-price.ts:54-126, apps/scraper/src/sources/stb.ts:418-448 (sources slice), apps/scraper/scripts/audit-prices-html-b.ts:225-240 (frozen, not edited)
 - evidence: `_price-base.extractJsonLdOffers` takes min and max over all offers and recurses into `@graph`, `mainEntity`, `subEvent`, `itemListElement`. esplanade's `fromJsonLd` returns the FIRST offer and never recurses. stb's `extractOfferPrice` reads all three price keys with a 5000 cap. jscpd clone _price-base.ts:151-173 = audit-prices-html-b.ts:225-240, and that script has no caller (`rg audit-prices-html-b` finds only its own usage comment). `lib/jsonld-extractor.ts` is a fourth JSON-LD walker for dates.
-- target shape: esplanade calls `extractJsonLdOffers` and maps the result. stb does the same if its slice agrees. `audit-prices-html-b.ts` stays in place: it is frozen with OPS-01, and P8 decides.
-- size: ~70 lines removed / 2-3 files
-- risk: medium. Changing esplanade from first-offer to min-max is a MODIFY and needs the four-step audit. Pinned by `esplanade-price.test.ts` and `_price-base.test.ts`. Add a test with two offers to record the chosen behaviour.
-- verdict: maybe. Worth it only with the audit. JSON-LD is rare on esplanade (its own header says so), so the behaviour change is small.
+- target shape: the three readers stay apart. esplanade calling `extractJsonLdOffers` would turn "the first offer" into "min and max over all offers"; stb calling it would drop the 5000 cap and take the last currency instead of the first. Both change the stored price. `audit-prices-html-b.ts` stays in place: it is frozen with OPS-01, and P8 decides.
+- size: none
+- risk: changing esplanade from first-offer to min-max would change existing output and is not done (D10 in #69). The same holds for moving stb onto the shared reader.
+- verdict: not done. Each reader's choice of value is part of today's output, so merging them changes output.
 
 ### PCD-11 The `category_keywords` row type is declared five times
 - kind: repeated-config
-- where: apps/scraper/src/lib/category-keyword-cache.ts:7-14, apps/scraper/src/lib/categorize.ts:378-384, apps/scraper/src/lib/backfill-category.ts:26-32, apps/scraper/src/lib/category-fix.ts:39-48, apps/scraper/src/lib/seed-tech-keywords.ts:3-12 (frozen, not edited)
+- where: apps/scraper/src/lib/category-keyword-cache.ts:8-15, apps/scraper/src/lib/categorize.ts:378-384, apps/scraper/src/lib/backfill-category.ts:26-32, apps/scraper/src/lib/category-fix.ts:39-48, apps/scraper/src/lib/seed-tech-keywords.ts:3-12 (frozen, not edited)
 - evidence: `CategoryKeyword`, `CategoryKeywordRule` and `KeywordRule` are the same five fields. `BuiltKeywordRule` and `SeedRule` are the same eight fields. `categorize.ts:374-377` says it re-declares to avoid a supabase runtime dependency, but `import type` has no runtime cost.
 - target shape: `CategoryKeywordRule` stays in `categorize.ts`. The cache and backfill `import type` it. `seed-tech-keywords.ts` is reached only by the frozen OPS-10 script, so its `SeedRule` stays as it is until P8.
 - size: ~20 lines removed / 3 files
@@ -115,12 +115,12 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 
 ### PCD-14 Price and date learned-rule runners are parallel
 - kind: parallel-implementation
-- where: apps/scraper/src/lib/price-runner.ts:33-201, apps/scraper/src/lib/rule-engine.ts:20-79 and 159-226 (date slice), apps/scraper/src/lib/price-auto-fix.ts:50-138, apps/scraper/src/lib/auto-fix.ts (date slice)
-- evidence: `price-runner.ts:4` says it "Mirrors lib/rule-engine.ts". Both keep a per-source cache with a clear function, filter with `isRegexPatternSafe` then `safeRegexTest`, and run `runExtractSandboxed`. Both hand a throwing rule to the same `recordRuleFailure` (rule-engine.ts:159-184), which price joined with #130 (price-runner.ts:71-75). `price-runner.ts` also borrows `hashSuffix` from `rule-engine.ts` to save a rule (#84). The parallel parts are the loaders and the run loops: the date loader reports a failed read and retries a bounded number of times (#134), the price loader does not.
+- where: apps/scraper/src/lib/price-runner.ts:51-74 and 182-201, apps/scraper/src/lib/rule-engine.ts:204-275 (date slice), apps/scraper/src/lib/price-auto-fix.ts:50-138, apps/scraper/src/lib/auto-fix.ts (date slice)
+- evidence: `price-runner.ts:4` says it "Mirrors lib/rule-engine.ts". Both load through the same `ruleTableReads` (rule-engine.ts:22-86, price since #243): a per-source cache, a failed read reported and retried a bounded number of times, cleared by the orchestrator every run (#239). Both filter with `isRegexPatternSafe` then `safeRegexTest`, and run `runExtractSandboxed`. Both hand a throwing rule to the same `recordRuleFailure` (rule-engine.ts:208-233), which price joined with #130 (price-runner.ts:68-72). `price-runner.ts` also borrows `hashSuffix` from `rule-engine.ts` to save a rule (#84). Only the run loops are parallel.
 - target shape: one `runLearnedRules<T>(rules, text, validate)` that both call. Tables, result shapes and save logic stay separate.
 - size: ~25 lines removed / 2 files
-- risk: medium. Touches sandboxed rule execution. Pinned by `price-runner.test.ts`, `price-autofix-rule-independence.test.ts`, and the rule-engine suites in the date slice.
-- verdict: maybe, in P7. #130 (PR #217) wired the price runner's failure record. What is left is merging the run loops, and SEXT-05 replaces this finding.
+- risk: medium. Touches sandboxed rule execution. #276 (fix first). It turns a value a learned rule throws into a string within the sandbox timeout, and changes `recordRuleFailure` (rule-engine.ts:215) and the catch of both run loops (rule-engine.ts:264-272, price-runner.ts:68-72), on the fix/276 branch, and lands on main before this finding. This finding changes no behaviour. Pinned by `price-runner.test.ts`, `price-autofix-rule-independence.test.ts`, and the rule-engine suites in the date slice.
+- verdict: maybe, in P7. #130 (PR #217) wired the price runner's failure record, and #243 put the price loader on `ruleTableReads`. What is left is merging the run loops, and SEXT-05 replaces this finding.
 
 ### PCD-15 `deepseek-stats.ts` keeps two ledgers of the same calls
 - kind: parallel-implementation
@@ -152,7 +152,7 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 - The four sistic floor passes: each is an ADD-only pass with its own production case. Only the line parsing is shared (PCD-09).
 - The per-source price extractors in general: each reads a different page layout. Only their helpers are clones.
 - `callDeepSeek` wrapping `callDeepSeekWithFailure`: three production callers (`auto-fix.ts:222`, `inline-rule-learning.ts:84`, `scripts/audit-rules.ts:196`) that do not use the failure reason, so it is not a one-caller wrapper. Its comment at deepseek.ts:846 says "six", which is stale.
-- `upcoming-releases.ts:42-48` `esc` against `email.ts:1532` `esc`: identical, but the upcoming file is pure on purpose. Worth one shared `escapeHtml` only if the pipeline slice finds more copies.
+- `upcoming-releases.ts:42-48` `esc` against `email.ts:1654` `esc`: identical, but the upcoming file is pure on purpose. Worth one shared `escapeHtml` only if the pipeline slice finds more copies.
 
 ## Could not check
 

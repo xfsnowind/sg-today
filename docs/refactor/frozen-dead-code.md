@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The 28 test files and the 14 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The 28 test files and the 15 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: WEB-06 removes `fetchAllRows` from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -37,7 +37,7 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 | DATE-03 | `safeParseEvent` has never had a production caller | about 180 source lines and about 200 test lines removed / 5 files (source, test, package.json, lockfile, sportshub.ts header) |  |
 | DATE-04 | `learnRuleFromInlineCall` has no caller and its gates have drifted | 127 source lines and 392 test lines removed / 6 files, plus `docs/data-pipeline.md` and both `docs/scraper-workflow*.md` mentions | `docs/data-pipeline.md` records that it was kept on purpose. |
 | PCD-07 | Dead code with no production caller | ~60 lines removed plus ~40 test lines / 6 files |  |
-| WEB-01 | Delete the orphaned `/admin/review/[id]` route | ~302 lines removed / 1 file |  |
+| WEB-01 | Delete the orphaned `/admin/review/[id]` route | ~320 lines removed / 1 file |  |
 | WEB-09 | `twitter-image.tsx` is a copy of `opengraph-image.tsx` | ~140 lines removed / 1 file | Confirm X renders a card from `og:image` alone. |
 
 ## Dead pieces inside live files
@@ -62,14 +62,13 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 | SOC-08 | `pickCoverTemplate` and `assignCoverTemplates` are called only by tests | ~16 lines removed / 1 file, plus 2 tests |  |
 | SOC-14 | The `ValueBias` copy in `query.ts` is exported but never imported | 1 keyword / 1 file |  |
 | PCD-05 | The category cache re-checks a TTL it already checked | 3 lines removed / 1 file |  |
-| SWC-02 | The `hasMounted` ref in `HomeClientInner` has no effect | ~5 lines removed / 1 file |  |
 | SWC-15 | The `?? "..."` fallback after `t("errorBody")` in `ContactForm` never applies | 1 line removed / 1 file |  |
 | SWC (Leave as is) | The `__sgTodayAnalyticsInitTimer` window stash in `AnalyticsInit` does nothing | ~7 lines removed / 1 file |  |
 | SWL-13 | The SGT-midnight `sistic` branch in `formatTime` is unreachable | 1 line removed / 1 file |  |
 
 ## Paths
 
-Verified on commit `52680dfa` (2026-12-21). The code under `apps`, `packages`, `workers` and `supabase` matches that commit. How:
+Verified on commit `8318bc97` (2026-12-22). The code under `apps`, `packages`, `workers` and `supabase` matches that commit and `main` at `d5e0f666`. How:
 
 - Whole scraper files: `node scripts/refactor/unreachable.mjs apps/scraper`, then a rerun that drops the frozen scripts and the three `-fixed` package scripts from its entry points.
 - Symbols, package entries and web paths: `rg` over `apps`, `packages`, `workers` and `scripts`, with tests left out.
@@ -134,7 +133,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek-category-cache.ts`
   - the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/upcoming-releases.ts`. The constant is live inside its file.
 - **WEB-01** (`docs/refactor/findings/web.md`)
-  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), like the live editor in `admin/review/page.tsx`.
+  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), like the live editor in `admin/review/page.tsx`.
 - **WEB-09** (`docs/refactor/findings/web.md`)
   - `apps/web/app/twitter-image.tsx` (whole file)
 
@@ -180,8 +179,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - the `export` keyword on the `ValueBias` copy in `apps/scraper/src/social/query.ts`. Nothing imports it from there. The type is used inside the file.
 - **PCD-05** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
   - in `getCachedDeepSeekCategory` (`apps/scraper/src/lib/deepseek-category-cache.ts`): the second TTL check (`createdAt`, `ageMs`, `if (ageMs > ttlMs) return null`). The check above it already returned for an expired row.
-- **SWC-02** (`docs/refactor/findings/structure-web-components.md`)
-  - the `hasMounted` ref in `HomeClientInner` (`apps/web/app/[locale]/home-client.tsx`) and the `if` in the fetch effect that only sets it
 - **SWC-15** (`docs/refactor/findings/structure-web-components.md`)
   - the `?? "Something didn't go through. ..."` fallback after `t("errorBody")` in `ContactForm` (`apps/web/app/[locale]/contact/contact-form.tsx`). `t` always returns a string.
 - **SWC, "Leave as is"** (`docs/refactor/findings/structure-web-components.md`)
@@ -241,7 +238,7 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `onepa.test.ts` is frozen whole. Every export it tests lives in `handlers/onepa.ts`, which DATE-01 freezes whole, so it has no live half. `inline-rule-learning-text.test.ts` stays live: it reads `src/sources` text and does not import the module.
 
-**Groups inside live test files: 14 groups, 60 tests.** The rest of each file is live.
+**Groups inside live test files: 15 groups, 61 tests.** The rest of each file is live.
 
 | Test file | Group | Tests | Subject |
 | --- | --- | --- | --- |
@@ -259,8 +256,11 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/affiliate.test.ts` | `it("adds aid param to klook URLs")` | 1 | SRUN-09 |
 | `apps/web/tests/home-page.test.tsx` | `it("calls onSearch with debounced value")` in `describe("Nav")` | 1 | SWC-17 |
 | `apps/web/tests/lib/markdown/format.test.ts` | `it("uses occurrence_date when provided (recurring event)")` | 1 | SWL-12 |
+| `apps/web/tests/admin-review-load-error.test.tsx` | `it("shows the error on /admin/review/[id] instead of Loading... forever")` and the `EventReviewDetail` import | 1 | WEB-01 |
 
-Total: 42 test files, 519 tests. The other new dead pieces (SOC-06, SOC-14, PCD-05, SWC-02, SWC-15, the analytics timer, SWL-13) have no test of their own.
+`apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
+
+Total: 43 test files, 520 tests. The other new dead pieces (SOC-06, SOC-14, PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
 
 ## Unreachable by decision, not frozen as dead
 
