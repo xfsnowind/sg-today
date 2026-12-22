@@ -70,6 +70,18 @@ export default defineConfig({
       },
       dependencies: ["gate", "prewarm"],
     },
+    // E2E-25, the production-build smoke (e2e/prod-smoke.prod.ts). Only with
+    // E2E_PROD set, against a `build:cf` served at PLAYWRIGHT_BASE_URL: the dev
+    // server honours ?mockDate= and never shows the URL-write bug it guards.
+    ...(process.env.E2E_PROD
+      ? [
+          {
+            name: "prod",
+            testMatch: /\.prod\.ts$/,
+            use: { viewport: { width: 1280, height: 800 } },
+          },
+        ]
+      : []),
   ],
   // Skip the auto-managed dev server when an external one is provided —
   // useful when running E2E from a parallel worktree on a non-default port.

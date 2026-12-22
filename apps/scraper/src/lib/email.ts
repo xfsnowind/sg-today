@@ -806,6 +806,36 @@ function needsAction(f: { status?: number; scattered?: { checked: number } }): b
   return f.status !== 404 && !f.scattered;
 }
 
+/**
+ * Why a `needsAction` fetch failure happened: three stories with three fixes.
+ * A 403/429 means we are being turned away, a 5xx means the site itself broke,
+ * and no status at all means we never got an answer. The summary line and the
+ * details heading both read this table, so they name the same cause (#295).
+ */
+const FETCH_CAUSES = {
+  refused: {
+    line: "the site refused our requests",
+    fix: "Check whether we are blocked or rate-limited; the urls are in the details.",
+    heading: "Fetch failures (upstream rejected the request, NOT an empty listing):",
+  },
+  server: {
+    line: "the site failed with a server error",
+    fix: "Usually transient; check the site if it persists.",
+    heading: "Fetch failures (the site failed with a server error, NOT an empty listing):",
+  },
+  unreachable: {
+    line: "could not reach the site",
+    fix: "Check whether the site is down or timing out.",
+    heading:
+      "Fetch failures (could not reach the site: a network error or timeout, NOT an empty listing):",
+  },
+} as const;
+
+function fetchCause(f: { status?: number }): keyof typeof FETCH_CAUSES {
+  if (f.status == null) return "unreachable";
+  return f.status >= 500 ? "server" : "refused";
+}
+
 /** A structure warning that means an extractor stopped matching the page. */
 function isParserBreak(w: { truncation?: string; skippedCheck?: string; kind?: string }): boolean {
   return !w.truncation && !w.skippedCheck && !w.kind;
@@ -1096,25 +1126,11 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     }
   }
   for (const f of blocked) {
-    // Three different stories with three different fixes: a 403/429 means we
-    // are being turned away, a 5xx means the site itself broke, and no status
-    // at all means we never got an answer.
     const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
-    const [cause, fix] =
-      f.status == null
-        ? ["could not reach the site", "Check whether the site is down or timing out."]
-        : f.status >= 500
-          ? [
-              "the site failed with a server error",
-              "Usually transient; check the site if it persists.",
-            ]
-          : [
-              "the site refused our requests",
-              "Check whether we are blocked or rate-limited; the urls are in the details.",
-            ];
+    const { line, fix } = FETCH_CAUSES[fetchCause(f)];
     act.push({
       line:
-        `${f.source}: ${cause} (${what}${times(f.count)}), so those pages were not read.` +
+        `${f.source}: ${line} (${what}${times(f.count)}), so those pages were not read.` +
         durationClause(f.history),
       fix,
       days: streakOf(f.history),
@@ -1440,7 +1456,9 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     // we were refused or could not connect, which does. Splitting them keeps
     // the actionable line short — esplanade's stale sitemap entries would
     // otherwise sit next to heritage's geo-block and read the same. A scattered
-    // row watches in the summary, so it gets its own block too (#240).
+    // row watches in the summary, so it gets its own block too (#240). An
+    // actionable row goes under the heading of the cause its summary line
+    // names (#295).
     const blocked = fetchFailures.filter(needsAction);
     const scattered = fetchFailures.filter((f) => f.scattered);
     const notFound = fetchFailures.filter((f) => f.status === 404);
@@ -1466,9 +1484,11 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
         ...(more > 0 ? [`      … +${more} more`] : []),
       ].join("\n");
     };
-    if (blocked.length > 0) {
-      openBlock("Fetch failures (upstream rejected the request, NOT an empty listing):");
-      for (const f of blocked) details.push(render(f));
+    for (const [cause, { heading }] of Object.entries(FETCH_CAUSES)) {
+      const rows = blocked.filter((f) => fetchCause(f) === cause);
+      if (rows.length === 0) continue;
+      openBlock(heading);
+      for (const f of rows) details.push(render(f));
     }
     if (scattered.length > 0) {
       openBlock(

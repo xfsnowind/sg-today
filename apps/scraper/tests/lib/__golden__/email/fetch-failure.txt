@@ -28,8 +28,12 @@ Fetch failures (upstream rejected the request, NOT an empty listing):
   - heritage-museum: HTTP 403 ×2 — 41 days running
       https://www.heritage.sg/whats-on
       https://www.heritage.sg/whats-on?page=2
-  - esplanade: TimeoutError: The operation was aborted due to timeout ×3 — NEW since the last run (https://www.esplanade.com/whats-on)
+
+Fetch failures (the site failed with a server error, NOT an empty listing):
   - mandai: HTTP 503 — 2 days running (https://www.mandai.com/en/whats-on.html)
+
+Fetch failures (could not reach the site: a network error or timeout, NOT an empty listing):
+  - esplanade: TimeoutError: The operation was aborted due to timeout ×3 — NEW since the last run (https://www.esplanade.com/whats-on)
 
 ──── Date / Time ────
 Auto-resolved: 0
