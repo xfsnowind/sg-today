@@ -161,9 +161,13 @@ const MAX_RULE_ERROR_TEXT = 1000;
 function cutRuleErrorText(text: string): string {
   if (text.length <= MAX_RULE_ERROR_TEXT) return text;
   const mark = ` … [cut from ${text.length} characters]`;
+  let end = MAX_RULE_ERROR_TEXT - mark.length;
+  // Never end on a high surrogate: that would split a pair and leave a lone one.
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
   // The concatenation copies the start out. A bare slice points into `text`,
   // so a record would keep all of it in memory until the digest is sent.
-  return (" " + text.slice(0, MAX_RULE_ERROR_TEXT - mark.length)).slice(1) + mark;
+  return (" " + text.slice(0, end)).slice(1) + mark;
 }
 
 /** Keyed by kind, source and pattern_name, so 100 throws of one rule are one record. */
