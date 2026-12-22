@@ -94,7 +94,7 @@ test.describe("404 pages", () => {
 
   // On `/zh/events/bogus` the chrome is Chinese but [locale]/not-found.tsx:5
   // calls getTranslations("common") with no locale, which falls back to
-  // English, and its home link points at "/".
+  // English.
   test("/zh unknown cells show the Chinese not-found copy and a /zh home link", async ({
     page,
   }) => {
