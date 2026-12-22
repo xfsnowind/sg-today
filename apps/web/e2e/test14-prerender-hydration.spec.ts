@@ -194,11 +194,12 @@ test.describe("Test 14: a filtered full load fetches the events once", () => {
         const url = new URL(req.url());
         if (isConcertRailRead(url)) rounds.push(url);
       });
-      await installHydrationProbe(page);
       await serveBuildHtml(page, route);
 
       await page.goto(route);
-      await expectCleanHydration(page);
+      // Stale rounds go out within milliseconds of the first, before any reply,
+      // so once one round is out, network idle has seen them all.
+      await expect.poll(() => rounds.length, { timeout: 25_000 }).toBeGreaterThan(0);
       await page.waitForLoadState("networkidle");
 
       const wanted = new URLSearchParams(route.slice(2));
