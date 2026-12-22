@@ -2,8 +2,9 @@
 
 import { useRef, useCallback, useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
+import { useRenderSearchParams } from "@/lib/url-state";
 
 interface SearchBarProps {
   // When provided, the parent owns search state (e.g. `home-client` reads
@@ -25,8 +26,7 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
   const t = useTranslations("search");
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const urlSearch = searchParams.get("search") ?? "";
+  const urlSearch = useRenderSearchParams().get("search") ?? "";
   const [value, setValue] = useState(initialValue ?? urlSearch);
   // Tracks whether the next URL change was caused by SearchBar itself
   // (vs back/forward / external link). Without this, the URL → value

@@ -1,3 +1,53 @@
+import { useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
+import { useSearchParams } from "next/navigation";
+
+const BUILD_QUERY = new URLSearchParams();
+const noSubscription = () => () => {};
+
+// False for the render that hydrates server HTML, true from the next one. A
+// client-side navigation hydrates nothing, so it is true from its first render.
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * The query string as a prerendered page may RENDER it.
+ *
+ * The build renders each filter page once, with no query (under force-static
+ * Next 15.5 skips its useSearchParams client-rendering bailout), and that HTML
+ * is served for every query. The browser's first render already sees the
+ * visitor's `?date=` / `?filter=` / `?search=`, so rendering from them
+ * mismatched the HTML and React rebuilt the page body (#241). The hydrating
+ * render gets the build's empty query instead; the next render gets the URL.
+ */
+export function useRenderSearchParams(): URLSearchParams {
+  const params = useSearchParams();
+  return useHydrated() ? params : BUILD_QUERY;
+}
+
+/**
+ * `useState` seeded from the query: `read` sees the build's empty query while
+ * hydrating and the URL's on the render after, once. From then on the state is
+ * the component's own, as it was when `useState` read the URL directly.
+ */
+export function useUrlState<T>(
+  read: (params: URLSearchParams) => T,
+): [T, Dispatch<SetStateAction<T>>] {
+  const live = useHydrated();
+  const params = useRenderSearchParams();
+  const [value, setValue] = useState(() => read(params));
+  const [seeded, setSeeded] = useState(live);
+  if (live && !seeded) {
+    setSeeded(true);
+    setValue(read(params));
+  }
+  return [value, setValue];
+}
+
 /**
  * Write querystring-only filter state to the URL of the page we are on, with
  * the native History API instead of `router.replace()`.

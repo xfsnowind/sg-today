@@ -26,6 +26,7 @@ import { countRenderedEvents } from "@/lib/event-utils";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
 import { useNow } from "@/lib/render-clock";
+import { useRenderSearchParams, useUrlState } from "@/lib/url-state";
 
 // supabase-js (incl. auth-js / SIWE) is ~35 KB gzipped that we don't need
 // before the user changes a filter. Defer the import so it doesn't sit on
@@ -136,7 +137,7 @@ function HomeClientInner({
   // <BrowseAllNav> hub grid stays outside in the page files.
   const t = useTranslations("home");
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const searchParams = useRenderSearchParams();
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
   // The number shown by the hero stat, the active date pill, the range trigger
@@ -180,24 +181,24 @@ function HomeClientInner({
   // legacy formula only when a page didn't pass it (kept for back-compat).
   const [hasMore, setHasMore] = useState(initialHasMore ?? initialEvents.length < initialCount);
   const [fetchError, setFetchError] = useState(false);
-  const [date, setDateState] = useState<DateFilter>(() => {
+  const [date, setDateState] = useUrlState<DateFilter>((params) => {
     // Mutual exclusion also applies on load (review F6): when a valid range
     // rides in the URL it wins, so the preset must reset to the default —
     // otherwise a hidden ?date= survives in state and Clear re-activates it.
-    const preloaded = parseRangeParams(searchParams.get("from"), searchParams.get("to"));
+    const preloaded = parseRangeParams(params.get("from"), params.get("to"));
     if (preloaded.from || preloaded.to) return "today";
     if (initialDate) return initialDate;
-    const d = searchParams.get("date") as DateFilter;
+    const d = params.get("date") as DateFilter;
     return VALID_DATES.includes(d) ? d : "today";
   });
-  const [category, setCategoryState] = useState(
-    () => initialCategory ?? searchParams.get("category") ?? "all",
+  const [category, setCategoryState] = useUrlState(
+    (params) => initialCategory ?? params.get("category") ?? "all",
   );
   // Issue #45: arbitrary from/to window. When either bound is set the range
   // wins over the discrete `date` preset (pills deselect; getEvents gives
   // the range precedence) — and picking a pill clears the range again.
-  const [range, setRangeState] = useState<DateRange>(() =>
-    parseRangeParams(searchParams.get("from"), searchParams.get("to")),
+  const [range, setRangeState] = useUrlState<DateRange>((params) =>
+    parseRangeParams(params.get("from"), params.get("to")),
   );
   const rangeActive = !!(range.from || range.to);
   // What sibling analytics events report as date_filter (review F8): while a
@@ -217,9 +218,12 @@ function HomeClientInner({
     setSearchState((prev) => (prev === next ? prev : next));
   }, [searchParams]);
 
-  // Dev-only: mock current datetime via ?mockDate=YYYY-MM-DDTHH:mm:ss (treated as SGT)
+  // Dev-only: mock current datetime via ?mockDate=YYYY-MM-DDTHH:mm:ss (treated as SGT).
+  // Raw params on purpose: the dev server renders per request WITH the query,
+  // and the mount fetch must already carry the mocked date.
+  const rawParams = useSearchParams();
   const mockDateParam =
-    process.env.NODE_ENV !== "production" ? (searchParams.get("mockDate") ?? undefined) : undefined;
+    process.env.NODE_ENV !== "production" ? (rawParams.get("mockDate") ?? undefined) : undefined;
   const mockNow = mockDateParam ? new Date(mockDateParam + "+08:00") : undefined;
   const validMockNow = mockNow && !isNaN(mockNow.getTime()) ? mockNow : undefined;
 
