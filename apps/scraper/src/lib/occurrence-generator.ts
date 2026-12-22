@@ -1,5 +1,5 @@
 import type { OccurrenceInsert } from "@sg-today/types";
-import { sgtInstant } from "./sgt-time.js";
+import { fromSGTWallClock, sgtInstant, toUtcIso } from "./sgt-time.js";
 
 /**
  * Extract the SGT time portion (HH:MM) from an ISO timestamp.
@@ -29,8 +29,25 @@ export function lastSessionDate(startIso: string, endIso: string): string {
   const startClock = sgtInstant(startIso).toFormat("HH:mm:ss.SSS");
   const end = sgtInstant(endIso);
   const endClock = end.toFormat("HH:mm:ss.SSS");
-  const pastMidnight = endClock < "08:00" && endClock < startClock;
-  return (pastMidnight ? end.minus({ days: 1 }) : end).toFormat("yyyy-MM-dd");
+  return (endsPastMidnight(startClock, endClock) ? end.minus({ days: 1 }) : end).toFormat(
+    "yyyy-MM-dd",
+  );
+}
+
+/**
+ * The UTC instant a session ends, given the SGT date it starts on and its SGT
+ * start and end times ("HH:MM"). The inverse of lastSessionDate, by the same
+ * rule: "10pm - 2am" ends the next day (#344).
+ */
+export function sessionEndIso(day: string, start: string, end: string): string {
+  const sameDay = fromSGTWallClock(`${day}T${end}`);
+  if (!sameDay.isValid) throw new RangeError(`Not an SGT date and time: "${day}T${end}"`);
+  return toUtcIso(endsPastMidnight(start, end) ? sameDay.plus({ days: 1 }) : sameDay);
+}
+
+/** Compares the times as strings: both zero-padded, "HH:MM" or longer. */
+function endsPastMidnight(startClock: string, endClock: string): boolean {
+  return endClock < "08:00" && endClock < startClock;
 }
 
 export interface ExplicitDate {

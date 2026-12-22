@@ -1407,6 +1407,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   高置信度回答 → 行被内存内重写 + `review_status="auto_resolved"`。
   持续失败的行保留原 midnight-UTC `start_time` 且没有 flag ——
   这条没有结构性验证兜底。
+- **描述里跨午夜的场次结束在第二天（#344）。** 解析器路径改写这一行时，
+  `sessionEndIso`（`lib/occurrence-generator.ts`）把 "Every Friday, 10pm -
+  2am" 的结束放在周六，规则和 `lastSessionDate` 读回它时用的一样：结束早于
+  08:00 且早于开始，就是过了午夜。以前结束落在开始那天，比开始早 20 小时，
+  抓取之后紧接着的 ToS 清理（`end_time < now`）在活动当天 03:00 那一轮把这一行删掉。
 - **per-event 价格抓取上限。** 250/run（`MAX_PRICE_FETCHES`）；
   截断时打日志。
 - **详情请求失败会被记录，不再读成"没有"（#289）。** 图片

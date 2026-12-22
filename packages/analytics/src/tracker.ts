@@ -16,6 +16,7 @@ export function trackEvent(name: string, params?: Record<string, unknown>) {
 
 const TITLE_KEYS = new Set(["event_title"]);
 const SEARCH_KEYS = new Set(["search_term", "from_search"]);
+const URL_KEYS = new Set(["page_location"]);
 const TITLE_MAX = 100;
 // Strip personal data from search terms before they hit GA4. Users sometimes
 // paste contact info into the search box; that's PII we don't want stored in
@@ -35,6 +36,28 @@ const PII_PATTERNS = [
   new RegExp(String.raw`\+65${SEP}*[3689](?:${SEP}*\d){7}(?!\d)`, "g"),
 ];
 
+function redactPii(term: string): string {
+  let s = term.normalize("NFKC");
+  for (const p of PII_PATTERNS) s = s.replace(p, "[redacted]");
+  return s;
+}
+
+// The search box keeps its text in the page URL as ?search=, so a URL bound
+// for GA4 gets every search value redacted like a search term. Only those
+// values are rewritten; every other byte of the URL is kept.
+export function redactUrl(url: string): string {
+  const query = /\?([^#]*)/.exec(url);
+  if (!query) return url;
+  const pairs = query[1].split("&").map((pair) => {
+    const value = new URLSearchParams(pair).get("search");
+    if (value === null) return pair;
+    const safe = redactPii(value);
+    if (safe === value) return pair;
+    return `${pair.slice(0, pair.indexOf("="))}=${new URLSearchParams({ v: safe }).toString().slice(2)}`;
+  });
+  return url.slice(0, query.index + 1) + pairs.join("&") + url.slice(query.index + query[0].length);
+}
+
 function sanitizeParams(params: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(params)) {
@@ -44,9 +67,12 @@ function sanitizeParams(params: Record<string, unknown>): Record<string, unknown
         continue;
       }
       if (SEARCH_KEYS.has(k)) {
-        let s = v.normalize("NFKC");
-        for (const p of PII_PATTERNS) s = s.replace(p, "[redacted]");
+        const s = redactPii(v);
         out[k] = s.length > TITLE_MAX ? s.slice(0, TITLE_MAX) : s;
+        continue;
+      }
+      if (URL_KEYS.has(k)) {
+        out[k] = redactUrl(v);
         continue;
       }
     }
@@ -56,7 +82,7 @@ function sanitizeParams(params: Record<string, unknown>): Record<string, unknown
 }
 
 export function trackPageView(url: string) {
-  provider?.trackPageView(url);
+  provider?.trackPageView(redactUrl(url));
 }
 
 /**
