@@ -33,6 +33,8 @@ describe("redact", () => {
     // Built at run time, so the file holds no string a secret scanner flags.
     const key = ["AIza", "Sy", "a1B2-c3D4_e5F6".repeat(2), "g7H8i"].join("");
     expect(key).toHaveLength(39);
-    expect(redact(`"googleMapsApiKey":"${key}"`)).toBe('"googleMapsApiKey":"redacted-google-api-key"');
+    expect(redact(`"googleMapsApiKey":"${key}"`)).toBe(
+      '"googleMapsApiKey":"redacted-google-api-key"',
+    );
   });
 });
