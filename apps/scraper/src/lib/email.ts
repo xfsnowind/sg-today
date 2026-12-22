@@ -70,6 +70,8 @@ export interface ScrapeDigest {
     activeRuleCount?: number;
     /** Distinct sources covering those active rules. */
     activeSourceCount?: number;
+    /** Set instead of the two counts when date_format_rules could not be read (#275). */
+    activeRuleReadError?: string;
   };
   category: {
     fixed: CategoryFixItem[];
@@ -223,7 +225,11 @@ function renderDateSection(date: ScrapeDigest["date"]): string {
     `Rules saved:   ${date.rulesSaved}`,
   ];
 
-  if (date.activeRuleCount !== undefined) {
+  if (date.activeRuleReadError !== undefined) {
+    lines.push(
+      `Active rules in DB: could not be read from date_format_rules (${date.activeRuleReadError})`,
+    );
+  } else if (date.activeRuleCount !== undefined) {
     lines.push(
       `Active rules in DB: ${date.activeRuleCount} across ${date.activeSourceCount ?? 0} sources`,
     );
