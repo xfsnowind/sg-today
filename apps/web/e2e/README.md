@@ -142,6 +142,11 @@ in the DB → no Last chance rail to assert against).
 Inside `test.step()` blocks, prefer **early-return** over `test.skip()`
 because a step-level `test.skip()` skips the entire test from that point.
 
+A skip still passes, so CI's "E2E skip count" step
+(`scripts/e2e-skip-report.mjs`) lists every skipped test with its reason in
+the job summary and warns when any skipped. Give every skip a reason: it is
+the only explanation that reaches the summary.
+
 ```ts
 test("rail behaviours", async ({ page }) => {
   await page.goto(...);

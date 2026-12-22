@@ -220,7 +220,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `middleware.ts` | Admin redirect, markdown rewrite, intl, headers, consent cookie | `middleware`, `config` | 133 |
 | `next.config.ts` | Root env, image loader, redirects, next-intl plugin | default | 79 |
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
-| `playwright.config.ts` | E2E projects, base URL and dev-server start (the specs are documented with the tests) | default | 62 |
+| `playwright.config.ts` | E2E projects, base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 67 |
 | `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 168 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
 | `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 10 |
