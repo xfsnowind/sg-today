@@ -1586,6 +1586,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   in-memory with `review_status="auto_resolved"`. Persistent
   failures leave the row with the original midnight-UTC `start_time`
   and no flag — there is no structural-validation backstop.
+- **A description session past midnight ends the next day (#344).**
+  When the parser path rewrites the row, `sessionEndIso`
+  (`lib/occurrence-generator.ts`) puts the end of "Every Friday, 10pm -
+  2am" on Saturday, by the rule `lastSessionDate` reads it back with: an
+  end before 08:00 and before the start is past midnight. The end used to
+  land on the start day, 20 hours before the start, and the ToS purge
+  right after the scrape (`end_time < now`) deleted the row in the 03:00
+  run of the day it happened.
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
 - **A failed detail request is recorded, not read as "none" (#289).**
