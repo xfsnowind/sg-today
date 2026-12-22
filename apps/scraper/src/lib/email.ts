@@ -2759,6 +2759,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     category.fixed.length > 0 ||
     price.fixed.length > 0 ||
     ruleSaveFailures.length > 0 ||
+    date.activeRuleReadError !== undefined ||
     deepseekTotal > 0 ||
     dateCacheTotal > 0 ||
     categoryCacheTotal > 0 ||
