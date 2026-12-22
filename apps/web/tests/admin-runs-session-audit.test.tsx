@@ -138,3 +138,21 @@ describe("/admin/runs AI audit when DeepSeek brings back no answer", () => {
     expect(within(metric(/^Extraction failed$/)).getByText("1")).toBeTruthy();
   });
 });
+
+// Issue #244: since #92 the report's midnight_utc counts rows at SGT midnight
+// (isSGTMidnight, 16:00 UTC the day before). UTC midnight is 08:00 SGT.
+describe("/admin/runs AI audit date-only row", () => {
+  it("names the SGT-midnight instant the date-only count is taken at", async () => {
+    runs = [
+      {
+        ...run,
+        extraction_report: { ...run.extraction_report, ai_audited_at: "2026-08-13T03:00:00.000Z" },
+      },
+    ];
+    render(<AdminRunsPage />);
+
+    const label = await screen.findByText(/^Date-only \(/);
+    expect(label.textContent).toBe("Date-only (00:00 SGT)");
+    expect(within(label.closest("tr")!).getByText("2")).toBeTruthy();
+  });
+});
