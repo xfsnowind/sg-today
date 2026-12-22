@@ -237,3 +237,52 @@ describe("#332 review: a day range joined by to, - or – before the time", () =
     expect(r).toEqual({ start: "09:30", end: "18:00", date: "2026-12-23", endDate: null });
   });
 });
+
+describe("#332 review: a colon that comes after a time", () => {
+  beforeEach(() => {
+    // Wed 23 Dec 2026, noon SGT.
+    vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The split took every day before the colon and gave it the time after the
+  // colon, so days named before an earlier time got the later time.
+  it.each(["Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM", "Mon - Fri 9.30AM - 6PM, Sat: 10AM - 2PM"])(
+    "'%s' gives a weekday its own 09:30 - 18:00, not Saturday's 10:00 - 14:00",
+    (line) => {
+      const r = parseRecurringSchedule(`<p>${line}</p>`);
+      expect(r).toEqual({ start: "09:30", end: "18:00", date: "2026-12-23", endDate: null });
+    },
+  );
+
+  it.each([
+    ["Every Saturday 10:00am - 12:00pm (Registration: 9:30am)", "10:00", "12:00"],
+    ["Saturdays 7:30pm - 9:30pm, Doors open: 7pm", "19:30", "21:30"],
+    ["Sat 8:00PM, Sun: 3PM", "20:00", null],
+  ])("'%s' starts at %s, not at the time after the colon", (line, start, end) => {
+    const r = parseRecurringSchedule(`<p>${line}</p>`);
+    expect(r).toEqual({ start, end, date: "2026-12-26", endDate: null });
+  });
+
+  // The day after the colon keeps the colon's time. On Saturday the old split
+  // had only Mon - Fri (the range dropped "Sat") and dated the line Monday.
+  it("on Saturday, 'Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM' is today 10:00 - 14:00", () => {
+    vi.setSystemTime(sgt("2026-12-26T09:00:00"));
+    const r = parseRecurringSchedule("<p>Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM</p>");
+    expect(r).toEqual({ start: "10:00", end: "14:00", date: "2026-12-26", endDate: null });
+  });
+
+  // Controls: the colon's day gets the colon's time, as before.
+  it("on Sunday, 'Sat 8:00PM, Sun: 3PM' is today 15:00", () => {
+    vi.setSystemTime(sgt("2026-12-27T09:00:00"));
+    const r = parseRecurringSchedule("<p>Sat 8:00PM, Sun: 3PM</p>");
+    expect(r).toEqual({ start: "15:00", end: null, date: "2026-12-27", endDate: null });
+  });
+
+  it("'Doors 7pm, Saturdays: 8pm' is Saturday 20:00", () => {
+    const r = parseRecurringSchedule("<p>Doors 7pm, Saturdays: 8pm</p>");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-12-26", endDate: null });
+  });
+});
