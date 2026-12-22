@@ -432,6 +432,72 @@ describe("pruneCancelledEventbriteEvents: the 500-row cap (#288)", () => {
     expect(new Set(headed()).size).toBe(500);
     expect(budgetTruncations()).toHaveLength(0);
   });
+
+  /**
+   * Run the sweep on days 0..`days - 1` with `tableOn(day)` rows active, and
+   * return the longest wait, in days, of any of the first `tracked` rows: from
+   * the day before the first run to its first check, then between checks.
+   */
+  async function worstWait(tableOn: (day: number) => number, days: number, tracked: number) {
+    const last = new Map(rows(tracked).map((r) => [r.source_url, -1]));
+    let worst = 0;
+    for (let day = 0; day < days; day++) {
+      selectResult = { data: rows(tableOn(day)), error: null };
+      await sweepOnDay(day);
+      for (const url of headed()) {
+        const prev = last.get(url);
+        if (prev === undefined) continue;
+        worst = Math.max(worst, day - prev);
+        last.set(url, day);
+      }
+    }
+    for (const prev of last.values()) worst = Math.max(worst, days - prev);
+    return worst;
+  }
+
+  it.each([
+    [501, 2],
+    [700, 2],
+    [1000, 2],
+    [1201, 3],
+  ])("%i rows, unchanged: no row waits more than %i days between checks", async (n, cycle) => {
+    expect(await worstWait(() => n, 4 * cycle, n)).toBeLessThanOrEqual(cycle);
+  });
+
+  // #393 review: with the total swinging between 1000 and 1001 in step with
+  // the day, the window count flips between 2 and 3 and restarts the rotation.
+  // A row may then wait two of the longer cycles, but every row is reached:
+  // an offset of `day * 500 % total` jumps on every change of the total, and
+  // here it left rows 500-999 unchecked for about 1,000 days.
+  it.each([0, 1])(
+    "a total flipping between 1000 and 1001 by day (phase %i) still reaches every row within 6 days",
+    async (phase) => {
+      const tableOn = (day: number) => ((day + phase) % 2 === 0 ? 1000 : 1001);
+      expect(await worstWait(tableOn, 24, 1000)).toBeLessThanOrEqual(6);
+    },
+  );
+
+  // #393 review: the last window held only what was left over, so 501 rows
+  // checked one row every other day, and one timeout among them was a tenth
+  // of the pages: a block, ACTION REQUIRED.
+  it("checks 500 rows on every run, filling the last window from the start of the id order", async () => {
+    selectResult = { data: rows(501), error: null };
+    for (let day = 0; day < 2; day++) {
+      const r = await sweepOnDay(day);
+      expect(r.checked).toBe(500);
+      expect(new Set(headed()).size).toBe(500);
+    }
+  });
+
+  it("one timeout among a run's 500 pages does not escalate, whichever window the run checks", async () => {
+    selectResult = { data: rows(501), error: null };
+    answer((i) => (i === 500 ? new Error("The operation was aborted due to timeout") : null));
+    for (let day = 0; day < 2; day++) {
+      resetFetchFailures();
+      await sweepOnDay(day);
+      expect(escalates(drainFetchFailures())).toBe(false);
+    }
+  });
 });
 
 describe("purgePastEventbriteEvents", () => {
