@@ -8,11 +8,11 @@ import { renderHealthDigest } from "./render-digest.js";
  * the proof that a reshape of `email.ts` (SRUN-01, SRUN-02 in #69) changed no
  * output: any difference in a golden is a change in the email.
  *
- * Recorded before two open defects are fixed, so their fixes update these
+ * Recorded before two open defects were fixed, so their fixes update these
  * files on purpose:
- * - #295 moves a fetch failure with no HTTP status (and a 5xx) out from under
- *   the "upstream rejected the request" heading. The fetch-failure run's
- *   esplanade timeout and mandai 503 sit under that heading today.
+ * - #295 (fixed) moved a fetch failure with no HTTP status and a 5xx out from
+ *   under the "upstream rejected the request" heading: the fetch-failure
+ *   run's esplanade timeout and mandai 503 each sit under their own cause now.
  * - #275 changes the date part's "Active rules in DB" line. These health-only
  *   runs do not set `activeRuleCount`, so the line is absent here and the fix
  *   updates these files only if it renders a line when the count is absent.
