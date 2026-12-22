@@ -502,14 +502,18 @@ export async function scrapeEventbrite(): Promise<{
     });
   }
 
-  // The image, price and description requests of this run, recorded as ONE
-  // sweep before the upsert (#289): they share a host and a key, so a block
-  // fails all of them, while a few timeouts among hundreds are network weather.
-  // The detail fetchers reject only with an EventbriteFetchError, collected
-  // for the sweep, or an EventbriteBodyError, a structure warning.
-  const detailFailures: Array<Omit<FetchFailure, "count">> = [];
-  let detailRequests = 0;
-  const recordDetailError = (reason: unknown) => {
+  // The image, price and description requests of this run, recorded before the
+  // upsert as one sweep per kind (#289): a few timeouts among hundreds are
+  // network weather, while one endpoint refused on every request has stopped,
+  // however many the other two answered (#364 review). The detail fetchers
+  // reject only with an EventbriteFetchError, collected for its kind's sweep,
+  // or an EventbriteBodyError, a structure warning.
+  const sweeps = {
+    image: { failed: [] as Array<Omit<FetchFailure, "count">>, requested: 0 },
+    price: { failed: [] as Array<Omit<FetchFailure, "count">>, requested: 0 },
+    description: { failed: [] as Array<Omit<FetchFailure, "count">>, requested: 0 },
+  };
+  const recordDetailError = (sweep: (typeof sweeps)["image"], reason: unknown) => {
     if (reason instanceof EventbriteBodyError) {
       recordStructureWarning({
         source: "eventbrite",
@@ -520,7 +524,7 @@ export async function scrapeEventbrite(): Promise<{
         sample: reason.message,
       });
     } else {
-      detailFailures.push((reason as EventbriteFetchError).failure);
+      sweep.failed.push((reason as EventbriteFetchError).failure);
     }
   };
 
@@ -528,13 +532,13 @@ export async function scrapeEventbrite(): Promise<{
   const needsImage = rawEvents.filter(({ eb, insert }) => !insert.image_url && eb.image_id);
   if (needsImage.length > 0) {
     console.log(`[eventbrite] Fetching ${needsImage.length} images...`);
-    detailRequests += needsImage.length;
+    sweeps.image.requested = needsImage.length;
     for (let i = 0; i < needsImage.length; i += 10) {
       const batch = needsImage.slice(i, i + 10);
       const results = await Promise.allSettled(batch.map(({ eb }) => fetchImageUrl(eb.image_id)));
       results.forEach((result, idx) => {
         if (result.status === "rejected") {
-          recordDetailError(result.reason);
+          recordDetailError(sweeps.image, result.reason);
         } else if (result.value) {
           batch[idx].insert.image_url = result.value;
         }
@@ -556,7 +560,7 @@ export async function scrapeEventbrite(): Promise<{
   const needsPrice = allNeedsPrice.slice(0, MAX_PRICE_FETCHES);
   if (needsPrice.length > 0) {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
-    detailRequests += needsPrice.length;
+    sweeps.price.requested = needsPrice.length;
     for (let i = 0; i < needsPrice.length; i += PRICE_FETCH_BATCH) {
       const batch = needsPrice.slice(i, i + PRICE_FETCH_BATCH);
       const results = await Promise.allSettled(
@@ -564,7 +568,7 @@ export async function scrapeEventbrite(): Promise<{
       );
       results.forEach((result, idx) => {
         if (result.status === "rejected") {
-          recordDetailError(result.reason);
+          recordDetailError(sweeps.price, result.reason);
           // No price was observed, so the row carries no price keys and
           // upsertEvents leaves the stored price alone (it writes only the
           // columns a row carries, #186). A null would clear it.
@@ -644,11 +648,11 @@ export async function scrapeEventbrite(): Promise<{
       const { recordDateAutoResolved } = await import("../lib/autofix-buffer.js");
 
       const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
-      detailRequests += toDescribe.length;
+      sweeps.description.requested = toDescribe.length;
       for (const { idx, id, reason } of toDescribe) {
         const event = allEvents[idx];
         const fullDesc = await fetchEventbriteDescription(id).catch((err: unknown) => {
-          recordDetailError(err);
+          recordDetailError(sweeps.description, err);
           return null;
         });
         if (!fullDesc || fullDesc.trim().length < 20) {
@@ -864,7 +868,8 @@ export async function scrapeEventbrite(): Promise<{
   } finally {
     // Here, not after the loop: code in it outside the DeepSeek try can throw,
     // and the image and price failures collected above must still be recorded.
-    recordSweepFailures(detailFailures, detailRequests);
+    for (const { failed, requested } of Object.values(sweeps))
+      recordSweepFailures(failed, requested);
   }
 
   // Generate occurrences for recurring events
