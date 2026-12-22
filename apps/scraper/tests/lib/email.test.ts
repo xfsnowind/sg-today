@@ -594,6 +594,31 @@ describe("sendScrapeDigest", () => {
     expect(body.text).not.toMatch(/Active rules in DB: \d/);
   });
 
+  // #275 review: a run whose only signal is the failed read must still send.
+  it("sends the digest when the failed active-rule count read is its only content", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    await sendScrapeDigest(
+      makeDigest({
+        date: {
+          autoResolved: [],
+          needsReview: [],
+          rulesSaved: 0,
+          activeRuleReadError: "JWT expired",
+        },
+      }),
+    );
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.text).toContain(
+      "Active rules in DB: could not be read from date_format_rules (JWT expired)",
+    );
+  });
+
   it("renders Category fixed entries when category.fixed is non-empty", async () => {
     process.env.RESEND_API_KEY = "re_test_key";
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
