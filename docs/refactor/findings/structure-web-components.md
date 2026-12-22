@@ -6,7 +6,7 @@ The problems that matter most:
 
 1. Home filter state is four `useUrlState` copies of the URL plus a hand-built URL writer that mixes new values with values captured at render. Preset-or-range exclusion is a convention repeated in three places. Date and category write the URL once through `applyFilters` (the fix for #98), while range and search each still write it on their own (SWC-01).
 2. The three big components keep "reset when it opens" and "mirror the URL" as effects, keep one concept in several booleans, and thread the dev clock `mockNow` through six components while four others read the real clock (SWC-03, SWC-06, SWC-10).
-3. Boundaries are applied per component instead of once. `EventCard` gates outbound URLs to http(s), `ConcertCard` and `ExhibitionCard` do not (SWC-12).
+3. Boundaries are applied per component instead of once. `EventCard` gates outbound URLs to http(s), `ConcertCard` and `ExhibitionCard` do not; adding the gate to them would change existing output and is not done (D10 in #69). The image http check is written once in `EventCard` and again in `ConcertCard` (SWC-12).
 
 WEB-25 judged the three big files "leave" because a split would only move lines. The splits below are different: each removes state, effects or a rule the caller must remember.
 
@@ -262,20 +262,19 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
 - risk: low. No behavior change. The badge order is pinned by "prefers Ended over Sold out" and "lets a confirmed sold-out win over a release badge".
 - verdict: do
 
-### SWC-12 `ConcertCard` and `ExhibitionCard` links skip the http(s) check `EventCard` applies
-- kind: missing-boundary-parse
-- where: apps/web/components/event-card.tsx:391-396, apps/web/components/event-card.tsx:454, apps/web/components/concert-card.tsx:61, apps/web/components/concert-card.tsx:67, apps/web/components/exhibition-card.tsx:77, apps/web/components/exhibition-card.tsx:84, apps/web/components/exhibition-card.tsx:132, apps/web/components/exhibition-card.tsx:139
-- now: `EventCard` treats scraped `source_url` and `ticket_url` as untrusted and gates them with `httpUrlOrNull` (M7). `ConcertCard` and both `ExhibitionCard` variants render `href={event.source_url || event.ticket_url || "#"}` raw, with no http(s) check. React 19 replaces a `javascript:` href with a throwing stub and browsers block top-level `data:` navigation, so nothing executes today (verified in B29b, not a defect), but the three cards apply different boundary rules. The `"#"` fallback with `target="_blank"` opens a copy of the current page in a new tab. The three cards also disagree on the fallback operator (`??` in `EventCard`, so an empty-string `source_url` never falls through to `ticket_url`, `||` in the others) and on images (`startsWith("http")` in two cards, any truthy string in `ExhibitionCard`).
-- target shape: in `apps/web/lib/url-utils.ts`, `eventLinkUrl(event): string | null` returns `httpUrlOrNull(event.source_url || event.ticket_url || null)`, and `eventImageUrl(event): string | null` returns `image_url` when it starts with `"http"` (the rule `EventCard` and `ConcertCard` apply today). `ConcertCard` and both `ExhibitionCard` variants write `href={eventLinkUrl(event) ?? "#"}`, stay an `<a>`, and keep the `"#"` fallback: rendering a non-link `div` for a null link would change existing output and is not done (D10 in #69). `EventCard` and `ConcertCard` call `eventImageUrl`. `ExhibitionCard` keeps rendering any non-empty `image_url`: accepting only http would stop it showing a non-http image, which would change existing output and is not done (D10 in #69). `EventCard`'s link keeps today's `??` and its `buildOutboundUrl` wrap and does not move onto `eventLinkUrl`: switching it to `||` would turn a card with an empty-string `source_url` and a valid `ticket_url` into a link, which would change existing output and is not done (D10 in #69).
+### SWC-12 `EventCard` and `ConcertCard` each write the image http check
+- kind: parallel-implementation
+- where: apps/web/components/event-card.tsx:454, apps/web/components/concert-card.tsx:67, apps/web/components/exhibition-card.tsx:84, apps/web/components/exhibition-card.tsx:139, apps/web/lib/url-utils.ts
+- now: `EventCard` (event-card.tsx:454) and `ConcertCard` (concert-card.tsx:67) each write the same condition, `event.image_url && event.image_url.startsWith("http")`, to decide whether to render the image. Both `ExhibitionCard` variants (exhibition-card.tsx:84, 139) accept any non-empty `image_url`. The three cards' links differ too: `EventCard` gates `source_url` and `ticket_url` with `httpUrlOrNull` (M7), while `ConcertCard` and both `ExhibitionCard` variants render `href={event.source_url || event.ticket_url || "#"}` raw. React 19 replaces a `javascript:` href with a throwing stub and browsers block top-level `data:` navigation, so nothing executes today (verified in B29b, not a defect).
+- target shape: add `eventImageUrl(event): string | null` to `apps/web/lib/url-utils.ts`, returning `image_url` when it starts with `"http"` and null otherwise, which is the two cards' condition today. `EventCard` and `ConcertCard` call it. `ExhibitionCard`'s image and all three cards' links stay as they are: an http(s) gate on the `ConcertCard` and `ExhibitionCard` links would turn a non-http(s) link into `"#"`, and accepting only http images in `ExhibitionCard` would stop it showing a non-http image; both change existing output and are not done (D10 in #69).
 - steps:
-  1. Add a failing test per card: a `javascript:` `source_url` must not render as an href (copy the M7 tests in `tests/event-card.test.tsx`).
-  2. Add `eventLinkUrl` and `eventImageUrl` with unit tests, including the empty-string fallback.
-  3. Use `eventLinkUrl(event) ?? "#"` in `ConcertCard` and both `ExhibitionCard` variants, and `eventImageUrl` in `EventCard` and `ConcertCard`.
-- pinned by: apps/web/tests/event-card.test.tsx (M7), apps/web/tests/concert-card.test.tsx, apps/web/tests/exhibition-card.test.tsx
+  1. Add `eventImageUrl` with unit tests (http, https, non-http, empty string, null).
+  2. Move `EventCard` and `ConcertCard` onto `eventImageUrl`; the existing card tests stay as they are and keep passing.
+- pinned by: apps/web/tests/event-card.test.tsx, apps/web/tests/concert-card.test.tsx
 - depends on: none
-- size: ~10 lines removed, ~20 added / 5 files
-- risk: low. `EventCard`'s link does not change, and neither do the other two cards' fallback order and `"#"`. Only a row whose `source_url` and `ticket_url` are both non-http(s) changes: its href goes from the raw value to `"#"`. Check first that the database has no such row; if it has, this step would change existing output and is not done (D10 in #69).
-- verdict: do
+- size: 2 duplicated conditions removed, ~5 lines added / 3 files
+- risk: low. The condition moves unchanged, so whether either card renders its image does not change.
+- verdict: maybe. The duplication is one line in two places.
 
 ### SWC-13 Both list pages copy URL params into state
 - kind: parallel-implementation
@@ -398,7 +397,7 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
 - steps:
   1. Extract the image and body components.
 - pinned by: apps/web/tests/exhibition-card.test.tsx, apps/web/tests/exhibition-card-zh.test.tsx (the zh badge assertion #101 added), apps/web/tests/exhibition-rail.test.tsx, apps/web/e2e/test8-exhibitions.spec.ts. The `/zh` badge: E2E-22, to add (test8 never opens `/zh`)
-- depends on: SWC-12 (the link gating lands first)
+- depends on: none
 - size: ~40 lines removed / 2 files
 - risk: low
 - verdict: maybe (split).

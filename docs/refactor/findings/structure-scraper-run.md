@@ -299,7 +299,7 @@ export function drainStructureWarnings(): HealthWarning[]
   5. Gate: `pnpm lint`, `tsc --noEmit` in scraper and web, the full scraper vitest suite, the web unit tests, and `build:cf` (web imports `scraper-schedule.ts`).
   6. Optional second pass with the same tool: mirror the 144 top-level test files in `tests/lib/` into the same directories, leaving `tests/lib/handlers/` as it is.
 - pinned by: the whole suite. The resolver check in step 3 is the guard tests cannot provide.
-- depends on: every open scraper defect, fixed first, 20 in all: #183 (PR #233, changes `src/dedup.ts` and `sources/sports-hub.ts`), #259 (`sources/sports-hub.ts`), #260 (`lib/categorize.ts`), #261 (`lib/handlers/stb.ts`, `sources/stb.ts`), #262 (`sources/gardens-by-the-bay.ts`, `nparks.ts`, `nlb.ts`), #263 and #264 (`sources/stb.ts`), #265, #268 and #270 (`lib/schedule-parser.ts`), #266 (`sources/eventbrite.ts`), #267 (`lib/occurrence-text-parser.ts`), #269 (`lib/occurrence-text-parser.ts`, `lib/schedule-parser.ts`), #271 (`lib/handlers/nparks.ts`, `sources/nparks.ts`), #272 (`sources/sistic.ts`, `sources/onepa.ts`, or `lib/upsert.ts`), #273 (`lib/persist-occurrences.ts`), #274 (`lib/inline-autofix.ts`), #275 (`lib/active-rules.ts`, `lib/email.ts`), #276 (`lib/rule-engine.ts`, `lib/price-runner.ts`, `lib/rule-safety.ts`), #277 (`lib/validator.ts`, `src/audit.ts`). The `lib/` files they change are all in the move table, and the source files they change and the tests they add import `lib/`, so those specifiers get rewritten. Each lands first on its own `fix/N` branch. This finding does not change behavior. No branch that changes `apps/scraper/` may be open while it lands, refactor and `fix/*` branches alike, so it needs a window of its own. It goes before the method refactors (D6 in #69): once the defect fixes above are in `main`, it lands first as one mechanical commit, before the other SRUN findings (#150, #156, #157) and the PIPE content changes. New files that later findings create go straight into their subdirectory in the target layout. Reason: a move after content work forces every open branch to rebase across a rewrite of about 1,340 specifiers. A move first costs one rerun of the codemod.
+- depends on: every open scraper defect, fixed first, 26 in all: #183 (PR #233, changes `src/dedup.ts` and `sources/sports-hub.ts`), #259 (`sources/sports-hub.ts`), #260 (`lib/categorize.ts`), #261 (`lib/handlers/stb.ts`, `sources/stb.ts`), #262 (`sources/gardens-by-the-bay.ts`, `nparks.ts`, `nlb.ts`), #263 and #264 (`sources/stb.ts`), #265, #268 and #270 (`lib/schedule-parser.ts`), #266 (`sources/eventbrite.ts`), #267 (`lib/occurrence-text-parser.ts`), #269 (`lib/occurrence-text-parser.ts`, `lib/schedule-parser.ts`), #271 (`lib/handlers/nparks.ts`, `sources/nparks.ts`), #272 (`sources/sistic.ts`, `sources/onepa.ts`, or `lib/upsert.ts`), #273 (`lib/persist-occurrences.ts`), #274 (`lib/inline-autofix.ts`), #275 (`lib/active-rules.ts`, `lib/email.ts`), #276 (`lib/rule-engine.ts`, `lib/price-runner.ts`, `lib/rule-safety.ts`), #277 (`lib/validator.ts`, `src/audit.ts`), #280 (`sources/luma.ts`), #281 (`sources/sports-hub.ts`), #282 and #283 (`lib/category-fix.ts`), #284 (`lib/price-auto-fix.ts`), #285 (`lib/auto-fix.ts`, `lib/deepseek.ts`, `lib/inline-autofix.ts`). The `lib/` files they change are all in the move table, and the source files they change and the tests they add import `lib/`, so those specifiers get rewritten. Each lands first on its own `fix/N` branch. This finding does not change behavior. No branch that changes `apps/scraper/` may be open while it lands, refactor and `fix/*` branches alike, so it needs a window of its own. It goes before the method refactors (D6 in #69): once the defect fixes above are in `main`, it lands first as one mechanical commit, before the other SRUN findings (#150, #156, #157) and the PIPE content changes. New files that later findings create go straight into their subdirectory in the target layout. Reason: a move after content work forces every open branch to rebase across a rewrite of about 1,340 specifiers. A move first costs one rerun of the codemod.
 - size: 71 files moved (3 frozen files stay), about 1,340 specifiers rewritten (measured with `rg`: 667 static imports, 358 `vi.mock` or `vi.doMock`, 316 dynamic imports, with some overlap), about 80 doc files with `lib/*.ts` references, 1 file in `apps/web`
 - risk: medium. Zero logic change, but `vi.mock` paths can silently stop matching, which step 3 exists to catch. It is a large diff that is reviewed by rerunning the tool, not by reading.
 - verdict: do, with the tool, never by hand
@@ -334,7 +334,7 @@ export function drainStructureWarnings(): HealthWarning[]
 
 ## Target layout
 
-Basenames stay unchanged, so `rg <name>` and the docs keep working and only the directory prefix changes. Splits named in SRUN-01, SRUN-03, SRUN-04 and SRUN-05 create their new files directly inside these directories.
+Basenames stay unchanged, so `rg <name>` and the docs keep working and only the directory prefix changes. Splits named in SRUN-01, SRUN-03, SRUN-04 and SRUN-05, and the files other findings create, go directly inside these directories. A file in parentheses marked "new" does not exist yet, and the parentheses name the finding that creates it; the file count given for `src/lib/` (74 files) counts only the files that exist today.
 
 ```
 apps/scraper/src/lib/
@@ -345,6 +345,7 @@ apps/scraper/src/lib/
     parse-step-mode.ts        --mode argv parsing
     scrape-session-dedup.ts   share in-flight DeepSeek promises within one run
     (run-context.ts, session.ts, post-scrape.ts: new, SRUN-03 and SRUN-07)
+    (source-run.ts: new, SSRC-01)
   store/          writes to the events table and the row lifecycle
     supabase.ts               service-role client
     upsert.ts                 batch upsert of events and occurrences
@@ -378,6 +379,7 @@ apps/scraper/src/lib/
     jsonld-extractor.ts       first Event node from a page
     jsonld-event-safe.ts      placeholder-date predicate, typed parser
     json-ld-authoritative-sources.ts  sources the audit keeps out of autofix
+    (detail-override.ts: new, PIPE-07)
   dates/          the date chain and its shared parsers
     date-handler.ts           handler chain and source registry
     date-utils.ts             ISO fast path, month table, time and range helpers
@@ -393,10 +395,12 @@ apps/scraper/src/lib/
     rule-safety.ts            node:vm sandbox
     rule-validator.ts         checks before a rule is saved
     active-rules.ts           active rule count for the digest
+    (learned-rules.ts: new, SEXT-05; date-rule-learning.ts: new, SEXT-02)
   autofix/        DeepSeek-backed repair of scraped fields
     auto-fix.ts               two-phase date fix with cache and learning
     inline-autofix.ts         date, price and occurrence backstops
     autofix-buffer.ts         per-run log of autofix outcomes
+    (date-backstop.ts: new, SEXT-07)
   deepseek/       transport, call policy, accounting, answer caches
     deepseek.ts               HTTP transport, throttle, retry, prompts
     deepseek-answer-policy.ts write gate and read meaning for the date cache
@@ -406,6 +410,7 @@ apps/scraper/src/lib/
     deepseek-cache.ts         deepseek_date_cache and the shared key hash
     deepseek-category-cache.ts  deepseek_category_cache
     deepseek-onsale-cache.ts  deepseek_onsale_cache
+    (deepseek-call.ts: new, SEXT-01; date-answer.ts: new, SEXT-02; date-cached-ask.ts: new, PIPE-09)
   category/       categorisation and its repair loop
     categorize.ts             pure classifier
     category-fix.ts           suspicious check, prompt, apply, learn
@@ -413,11 +418,13 @@ apps/scraper/src/lib/
     category-keyword-cache.ts paged load of category_keywords
     category-title-key.ts     title key for the cache fallback
     backfill-category.ts      add-only recompute for the backfill script
+    (category-anchor.ts, category-batch.ts: new, SEXT-07)
   price/          price patterns and the DeepSeek price fix
     price-runner.ts           load, run, save price_patterns
     price-auto-fix.ts         DeepSeek price answer to applied price
     price-ask-state.ts        price_asked_at hydration
     price-prose.ts            price snippet from a description
+    (price-backstop.ts: new, SEXT-07)
   onsale/         ticket release times
     onsale-parse.ts           regex release-ladder parser
     onsale-extract.ts         cache, regex, DeepSeek fallback
@@ -426,9 +433,11 @@ apps/scraper/src/lib/
     on-sale-tiers-column.ts   ON_SALE_TIERS_COLUMN flag
   audit/          local shadow audit only
     audit-db.ts               SQLite schema and access
-    validator.ts              midnight, inverted, expired checks (PIPE-16 may delete)
+    validator.ts              midnight, inverted, expired checks
+    (price-verify.ts, price-verify-io.ts: new, SSOC-06; audit-retry.ts: new, SSOC-08)
   handlers/       per-source handlers, unchanged
     kallang-detail.ts         moved in: a per-source detail-page handler
+    (sportshub-listing.ts, visitsg-cards.ts and the other per-source handlers: new, see the target layout in structure-scraper-sources.md)
   (lib/ root)     frozen, not moved, P8 decides
     inline-rule-learning.ts   DATE-04
     partition.ts              PIPE-13
@@ -531,7 +540,7 @@ For the cost and the prerequisites, see SRUN-10's size, risk and depends on. Ord
 - `lib/email.ts` `highlightBody` (187 lines, 15 branches): a linear regex pipeline with a documented escape-first security order. SRUN-01 shrinks its input but keeps it.
 - `lib/email.ts` `renderCallLog`, `renderTokenUsage`, `renderBatchDetail`, `durationOf`, `historyNote`, `renderTable`: text and table formatters that survive SRUN-01 unchanged, reading report rows.
 - `lib/upsert.ts` `upsertOccurrences`: linear, with an RPC fallback that is already counted.
-- `src/audit.ts` `main` (89 lines): linear sequencing. PIPE-16 covers its extra validation pass and PIPE-05 its stride.
+- `src/audit.ts` `main` (89 lines): linear sequencing. Its extra validation pass stays as it is, and PIPE-16 only writes that down in the file header and the docs; PIPE-05 covers its stride.
 - `src/scripts/audit-rules.ts` `main` (148 lines, depth 7) and the other four unreferenced scripts: they are frozen under PIPE-13 and P8 decides, so I did not propose a shape.
 - `src/scripts/delete-all-events.ts`: a 44-line one-job script used by the reset-db skill.
 - `lib/audit-db.ts`: small SQLite accessors for a local tool.

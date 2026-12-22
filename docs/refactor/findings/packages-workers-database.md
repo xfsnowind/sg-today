@@ -78,10 +78,10 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 - kind: parallel-implementation
 - where: apps/scraper/src/lib/rule-safety.ts:36-63 (`FUNCTION_EXPRESSION_START`, `buildCallable`), apps/web/app/admin/rule-result-preview.tsx:31-38 (`toFunctionBody`), apps/web/lib/extract-logic.ts:16-29 (`normalizeExtractLogic`), apps/web/app/admin/review/page.tsx:168-171, apps/web/app/admin/review/[id]/page.tsx:65-68 (frozen, not edited)
 - evidence: read all. The scraper wraps a bare body and invokes an expression. The preview's `toFunctionBody` does the same, producing a body like `return (<expression>)(text);`, with different regexes (it accepts `async (x) =>`, the scraper accepts `function*` and `async function`). `normalizeExtractLogic` strips the wrapper instead. All three web callers hand the converted body to `runRuleInSandbox` (`apps/web/lib/rule-sandbox.ts`, added by the fix for #74, PR #191), which runs `isRuleBodySafe` first and then executes in an opaque-origin Worker with a 2 s timeout. So the web side already has one executor but still two shape detectors. The production-row shape counts in the preview comment (45/62/205/2) show all four shapes are live.
-- target shape: Move one `toCallableSource(body)` into `packages/rule-safety`, used by the scraper's `vm` sandbox and by `runRuleInSandbox`. `runRuleInSandbox` takes the raw `extract_logic` and converts it itself, so the preview's `toFunctionBody` and the `normalizeExtractLogic` calls at Test Rule in the two review pages go away. The save-time `normalizeExtractLogic` stays. WEB-02 is done by #74 (PR #191): the web side has one executor, `runRuleInSandbox`. The two shape detectors left belong to this finding.
-- size: about 25 lines removed / 5 files
-- risk: medium. The scraper side is the sandbox for DeepSeek-written code, so this is a MODIFY needing the four-step audit. #276 (fix first). A value a learned rule throws is turned into text by `String(err)` outside the vm timeout; the fix wraps the rule body's execution inside `runExtractSandboxed` (rule-safety.ts:71-126), the very line this finding moves onto `toCallableSource`. It goes on branch `fix/276` and merges to main before the scraper half of this finding. This finding does not change behavior. Pinned by apps/scraper/tests/lib/rule-safety.test.ts, apps/web/tests/lib/rule-sandbox.test.ts, apps/web/tests/rule-result-preview.test.tsx, apps/web/tests/admin-review-test-rule.test.tsx, apps/web/e2e/test15-admin-rule-sandbox.spec.ts. Admin-only browser code on the web side, run in the Worker sandbox.
-- verdict: do, scraper side last.
+- target shape: No change; each of the three detectors stays. Merging them into one `toCallableSource` changes how some rule bodies are classified: the scraper accepts `async function` and not `async (x) =>`, the preview the other way round; `normalizeExtractLogic`, which the two review pages' Test Rule uses, does not strip `function*` or an arrow without braces, so moving Test Rule onto the calling conversion changes the test result for those two shapes as well. What keeps every classification as it is comes down to moving each regex unchanged into one package, which removes no copy.
+- size: none
+- risk: none, no code changes.
+- verdict: not done. Merging the shape detectors changes how an `async` arrow, an `async function` and a generator body are classified, which is existing output (D10 in #69); the part that keeps every classification is only a move and removes no duplication.
 
 ### PWD-10 Three shapes of one post inside `ig-publisher`
 - kind: near-clone
@@ -136,6 +136,25 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 - size: about 20 lines / 3 files
 - risk: low
 - verdict: leave. Instagram is paused since 2026-11-28, the parity test holds, and RedNote's cadence (`PLATFORM_DAY_OFFSET`) already differs from the worker's, so the tables change for different reasons.
+
+### PWD-16 The read-failure rule "an empty message falls back to the HTTP status" is written twice
+- kind: parallel-implementation
+- where: apps/web/lib/read-error.ts:1-8 (`readErrorMessage`), apps/scraper/src/lib/zero-streaks.ts:125-127 (`getZeroStreaks`)
+- evidence: read both. The web copy:
+  ```ts
+  export function readErrorMessage(error: { message: string }, status: number): string {
+    return error.message || `HTTP ${status}`;
+  }
+  ```
+  The scraper copy sits in `getZeroStreaks`' paging loop:
+  ```ts
+  const readError = error ? error.message || `HTTP ${status}` : "no data";
+  ```
+  Both comments say the same thing: postgrest-js uses a non-JSON error body as the message, so a 502, 503 or 504 with an empty body has an empty message and the status is the only thing that names the error (#256 and #238 each added a copy). The web side has 7 callers: the three rule pages, the review page, the frozen `[id]` page, and the `ai-fix` and `session-audit` routes. The scraper's other read failures do not use the rule, checked with `rg -n 'error\.message|HTTP \$\{' apps/scraper/src/lib`: `ruleTableReads` (rule-engine.ts:59-61), `loadHealthHistory` (health-history.ts:374) and ended-rows.ts:101 and 169 use `error.message` raw, and abandoned-rows.ts:171 throws `error` as it is.
+- target shape: move `readErrorMessage` to `packages/supabase-client/src/read-error.ts`, exported from the package barrel. The scraper gains a `@sg-today/supabase-client` dependency (it already depends on `@supabase/supabase-js`, and its tsconfig uses `bundler` resolution), and `zero-streaks.ts` calls `readErrorMessage(error, status)`, with the `"no data"` branch unchanged. The web `lib/read-error.ts` re-exports it from the package and keeps `SingleRowRead`, so none of the 7 web callers changes and the frozen `[id]` page is not touched. Only the two sites that already share the rule are covered: making the scraper's other reads fall back to the status on an empty message would turn today's empty string in the digest into `HTTP N`, which changes existing output and is not done (D10 in #69).
+- size: ~6 lines removed, ~8 added / 5 files (the new file, the barrel, the web `read-error.ts`, `zero-streaks.ts`, the scraper `package.json`)
+- risk: low. The expression moves unchanged, so neither side's text changes. Pinned by apps/scraper/tests/lib/zero-streaks-pagination.test.ts:190 (an empty body gives `HTTP 504`) and apps/web/tests/admin-run-read-error.test.ts, admin-review-load-error.test.tsx, admin-rule-pages-load-error.test.tsx (an empty body gives `HTTP 503`).
+- verdict: maybe. The rule is one line; the gain is that the two sides cannot drift apart.
 
 ## Not duplication
 
