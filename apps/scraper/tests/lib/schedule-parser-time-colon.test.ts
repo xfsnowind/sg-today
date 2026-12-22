@@ -47,7 +47,11 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { parseTimeToHHMM } from "../../src/lib/date-utils.js";
-import { parseMultiSessionNotes, parseRecurringSchedule } from "../../src/lib/schedule-parser.js";
+import {
+  extractDaysFromText,
+  parseMultiSessionNotes,
+  parseRecurringSchedule,
+} from "../../src/lib/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../../src/lib/date-handler.js";
 import { normalizeOverflowTime } from "../../src/sources/sistic.js";
 import { upsertEvents } from "../../src/lib/upsert.js";
@@ -170,5 +174,36 @@ describe("#332: eventbrite description enrichment", () => {
     await expect(scrapeEventbrite()).resolves.toBeDefined();
     const stored = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.[0];
     expect(stored?.start_time).toBe("2026-12-26T02:30:00.000Z"); // Sat 26 Dec 10:30 SGT
+  });
+});
+
+// Review of #338: with the colon inside the time no longer a separator, a
+// line with a day range and no "Day:" separator is read by the day-and-time
+// pattern (dtP), so the range has to survive there.
+describe("#332 review: a day range that wraps the whole week", () => {
+  beforeEach(() => {
+    // Wed 23 Dec 2026, noon SGT.
+    vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The range loop stopped before its first day when the range ends on the
+  // day before it starts, so "Monday to Sunday" was no day at all, and the
+  // line kept only the "Sunday" that dtP matched (next Sunday, 27 Dec).
+  it("'Monday to Sunday' is every day, not no day", () => {
+    expect(extractDaysFromText("Monday to Sunday")).toEqual([1, 2, 3, 4, 5, 6, 0]);
+    expect(extractDaysFromText("Sat - Fri")).toEqual([6, 0, 1, 2, 3, 4, 5]);
+  });
+
+  it("'Every Monday to Sunday, 7am to 7.30am' is today, not next Sunday", () => {
+    const r = parseRecurringSchedule("<p>Every Monday to Sunday, 7am to 7.30am</p>");
+    expect(r).toEqual({ start: "07:00", end: "07:30", date: "2026-12-23", endDate: null });
+  });
+
+  it("'Monday to Sunday: 10am - 6pm' is today, not null", () => {
+    const r = parseRecurringSchedule("<p>Monday to Sunday: 10am - 6pm</p>");
+    expect(r).toEqual({ start: "10:00", end: "18:00", date: "2026-12-23", endDate: null });
   });
 });
