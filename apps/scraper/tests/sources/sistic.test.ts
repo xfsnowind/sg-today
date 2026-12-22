@@ -851,6 +851,34 @@ describe("scrapeSistic", () => {
     expect(sourceIds).toContain("free-community-concert");
   });
 
+  // #271: at the 03:00 SGT scrape the UTC date is still yesterday, and the
+  // placeholder was its midnight: 19 Dec, already over, so the site hid the row
+  // until the backstop answered.
+  it("holds a row with no readable date on today's SGT date for the backstop", async () => {
+    vi.setSystemTime(new Date("2026-12-19T19:00:00Z")); // 03:00 SGT, 20 Dec 2026
+    try {
+      const undated = { ...sampleEvents[1], event_date: "", start_date: null, end_date: null };
+      mockFetch.mockImplementation(async (url: string) => {
+        const urlStr = String(url);
+        if (urlStr.includes("/api/events")) {
+          if (urlStr.includes("first=0"))
+            return { ok: true, json: async () => makeListResponse([undated], 1) };
+          return { ok: true, json: async () => makeListResponse([], 1) };
+        }
+        if (urlStr.includes("/api/event-detail"))
+          return { ok: true, json: async () => makeDetailResponse() };
+        return { ok: false, status: 404 };
+      });
+
+      await scrapeSistic();
+
+      const [ev] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(ev.start_time).toBe("2026-12-20T00:00:00.000Z");
+    } finally {
+      vi.setSystemTime(new Date("2026-04-01T00:00:00+08:00"));
+    }
+  });
+
   it("does not call applyDateAutoFix when pipeline returns a usable date", async () => {
     mockExtractDateTime.mockResolvedValue({
       date: "2026-04-25",
