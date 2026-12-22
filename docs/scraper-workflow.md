@@ -1604,7 +1604,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   with no second date and no ticketing words (`Ticket sales open`,
   `booking closes`); notes with any other line keep the RECURRING /
   GROUPED / EXPLICIT readings. `<li>` and `<div>` break lines, and the
-  end time is the last session's. Order:
+  end time is the last session's. RECURRING splits a line into days and
+  time at its first colon outside a time, so
+  `Sat, 24 Jan 2026 4:15PM - 6:45PM` stays a dated session; splitting
+  inside `4:15PM` read the start as `15PM`, 27:00 (#332). A time with
+  AM/PM whose hour is past 12 is no time. Order:
   1. `parseMultiSessionNotes` (shared parser)
   2. **`parseEventDateExplicit`** on `event_date` — covers preview-day
      vs first-show-day mismatches: SISTIC's listing API often sets
