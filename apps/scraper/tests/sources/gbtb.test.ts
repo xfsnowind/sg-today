@@ -876,8 +876,9 @@ describe("scrapeGBTB — occurrence dates", () => {
   // before. Read as a UTC date, the occurrences began a day early and lost the
   // last day.
   // With no dates in its text, the run's sessions fall in the SGT days of the
-  // row's start and end: 07:00 SGT on Sat 4 Apr is 23:00 UTC on Fri 3 Apr, so
-  // a UTC reading would add Friday's session, already over.
+  // row's start and end. The session is 06:00-07:30 SGT on Sat 4 Apr, which is
+  // 22:00-23:30 UTC on Fri 3 Apr: reading the start as a UTC date adds Friday's
+  // session, already over, and reading the end as one leaves no session.
   it("falls back to the SGT dates of the row's start and end", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     // 05:00 SGT on Saturday 4 April: the next session is that morning.
@@ -888,7 +889,7 @@ describe("scrapeGBTB — occurrence dates", () => {
         makeGBTBResponse([
           {
             title: "Orchid Show",
-            info: '<span class="gbb-event">Every Fri &amp; Sat</span> <span class="gbb-hours">7.00am - 9.00am</span> <span class="gbb-location">Flower Dome</span>',
+            info: '<span class="gbb-event">Every Fri &amp; Sat</span> <span class="gbb-hours">6.00am - 7.30am</span> <span class="gbb-location">Flower Dome</span>',
             url: "/en/things-to-do/calendar-of-events/orchid-show.html",
           },
         ]),
@@ -900,20 +901,20 @@ describe("scrapeGBTB — occurrence dates", () => {
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect({ start: row.start_time, end: row.end_time, ...occurrenceSummary(row) }).toEqual({
       count: 1,
-      end: "2026-04-04T09:00:00+08:00",
+      end: "2026-04-04T07:30:00+08:00",
       first: {
         date: "2026-04-04",
-        end_time: "09:00",
-        start_time: "07:00",
+        end_time: "07:30",
+        start_time: "06:00",
       },
       is_recurring: true,
       last: {
         date: "2026-04-04",
-        end_time: "09:00",
-        start_time: "07:00",
+        end_time: "07:30",
+        start_time: "06:00",
       },
-      raw_date_text: "Every Fri &amp; Sat   7.00am - 9.00am   Flower Dome",
-      start: "2026-04-04T07:00:00+08:00",
+      raw_date_text: "Every Fri &amp; Sat   6.00am - 7.30am   Flower Dome",
+      start: "2026-04-04T06:00:00+08:00",
     });
   });
 });
