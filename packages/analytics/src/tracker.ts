@@ -27,13 +27,22 @@ const TITLE_MAX = 100;
 // inside it only counts at a word start, so `events 1234567` stays), a
 // Singapore phone number split into 4-4 by any run of spaces, dots or dashes
 // (3/6/8/9 first, so `2025-2026` stays), and a +65 number grouped any way.
+// The search box sends its text after a 300 ms pause, so three more catch a
+// number cut short at the end of the term: an NRIC letter with 5 or 6 digits,
+// and a phone number's first 5 to 7 digits, unbroken, split after the fourth,
+// or after +65. A postal code such as `S138617` or `618956` ending a search
+// looks the same and goes too.
 const SEP = String.raw`[\s.\u2010-\u2015-]`;
+const END = String.raw`(?=\s*$)`;
 const PII_PATTERNS = [
   /[\w.+-]+@[\w-]+\.[\w.-]+/g,
   /\b\d{8,}\b/g,
   /(?:[STFGM]|\b[STFGM][\s-])\d{7}(?!\d)(?:[A-Z]|[\s-][A-Z]\b)?/gi,
   new RegExp(String.raw`\b[3689]\d{3}${SEP}+\d{4}(?!\d)`, "g"),
   new RegExp(String.raw`\+65${SEP}*[3689](?:${SEP}*\d){7}(?!\d)`, "g"),
+  new RegExp(String.raw`\b[STFGM][\s-]?\d{5,6}${END}`, "gi"),
+  new RegExp(String.raw`\b[3689]\d{3}${SEP}*\d{1,3}${END}`, "g"),
+  new RegExp(String.raw`\+65${SEP}*[3689](?:${SEP}*\d){4,6}${END}`, "g"),
 ];
 
 function redactPii(term: string): string {
