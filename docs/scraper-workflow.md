@@ -1024,7 +1024,10 @@ called" from "called, unusable response" — a signal it does not currently
 carry, and a change wider than this reporting layer. Not observed in
 practice (a response that satisfies the rule schema but not the far
 simpler `extracted` shape is unlikely), so it is recorded rather than
-fixed.
+fixed. For the same reason the format check on the four `extracted` fields
+(#285, see `docs/data-pipeline.md` §2) skips phase-2 calls: only their
+`rule` is read, and checking the rest would send more paid calls down
+this unreported path.
 
 Without part 3 a rejected rule was visible only as a `console.warn` in
 the Actions log — the same failure shape as the bare `catch {}` that let
@@ -1398,7 +1401,9 @@ Resend HTTPS POST.
 - Price corrections — fixed counts + sample rows (old → new).
 - DeepSeek API — total + per-source date + category batches/events
   + per-source price.
-- Active rules in DB: N across M sources (observability baseline).
+- Active rules in DB: N across M sources (observability baseline). When
+  `date_format_rules` cannot be read, the line says so and gives the error,
+  instead of 0 across 0 sources (#275).
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected

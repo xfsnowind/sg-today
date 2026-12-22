@@ -19,6 +19,14 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     browserName: "chromium",
+    // No E2E request reaches the production image proxy. Every event image is
+    // an img.sgtoday.sg URL (lib/image-loader.ts): a Free-plan Worker where each
+    // hit is one invocation of the account's 100k/day and one logged event of
+    // the 0.5 GB/day of Workers Logs. On 2026-12-22 local runs sent it ~98k
+    // requests, blew the log allowance and pushed the account past 100k. The
+    // images fail to load instead; CI already saw that (Bot Fight Mode 403s its
+    // runners) and stayed green. Pinned by e2e/test50-no-prod-images.spec.ts.
+    launchOptions: { args: ["--host-resolver-rules=MAP img.sgtoday.sg ~NOTFOUND"] },
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },

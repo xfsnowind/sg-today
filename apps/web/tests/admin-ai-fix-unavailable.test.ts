@@ -114,6 +114,15 @@ describe("ai-fix when DeepSeek brings back no answer", () => {
           '{"extracted":{"start_date":"2026-05-03","start_time":null,"end_date":null,"end_time":null}}',
         ),
     },
+    // A field outside the prompt's format (#285): "8pm" was joined into
+    // "2026-05-03T8pm:00+08:00" and written to the event as auto_resolved.
+    {
+      reason: "parse",
+      answer: async () =>
+        reply(
+          '{"extracted":{"start_date":"2026-05-03","start_time":"8pm","end_date":null,"end_time":null},"confidence":95}',
+        ),
+    },
   ])("reports $reason as unavailable and writes no event", async ({ reason, answer }) => {
     vi.stubGlobal("fetch", vi.fn(answer));
 
