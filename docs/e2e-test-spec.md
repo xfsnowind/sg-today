@@ -381,3 +381,18 @@ Test each route returns a valid page (HTTP 200, has h1, has event content or emp
 | 4b | Exhibitions mobile bottom sheet | — | Mobile | Sticky filter strip; popover renders as `fixed bottom-0` full-width sheet with drag handle + backdrop; backdrop tap dismisses; z-index above page content; preset+Apply commits to URL; horizontal Last chance rail scrolls; touch targets ≥32×32 |
 | 12 | Home date-range picker | Wed 2pm | Desktop | Shared `<DateRangePicker>` trigger rendered inside the pill row (DatePills `trailing` slot — dashed custom pill idle, active-preset gradient when applied); popover has NO preset shortcuts (pill row is the fast path) and NO native date inputs — inline Monday-start range calendar (tap start → tap end, hover previews the band); out-of-window days disabled and month nav clamped to `[today, today+30d]`; tap-tap range + Apply commits `?from=&to=`; discrete pills deselect while range active; event grid day-grouped under a range; pill click clears range from URL; URL preload restores range; Clear restores Today |
 | 12m | Home mobile date-range sheet | Wed 2pm | Mobile | Trigger joins the two `<select>` pills (≥32px touch target); bottom sheet (no preset shortcuts, inline range calendar) tap-tap range + Apply commits `?from=&to=`; date `<select>` flips to "Custom dates" sentinel while range active; selecting a real preset clears the range; URL preload restores sentinel + active trigger label |
+
+---
+
+## Refactor cases, tier 1 (#141)
+
+Specs added for step T6 of the refactor plan. Each case is specified under its ID in `docs/test-plans/e2e-completion-plan.md` §5. The home and `/concerts` cases answer the browser's Supabase reads from `apps/web/e2e/fixtures/events.ts`.
+
+| Spec | Project | Cases |
+|------|---------|-------|
+| `test16-home-states` | desktop | E2E-02 empty state and recovery chips, E2E-03 fetch error and Retry, E2E-04 loading overlay, E2E-05 search, E2E-11 headline count, E2E-12 Load More |
+| `test16-mobile-home-states` | mobile | E2E-02, E2E-03, E2E-11 with the `<select>` filters |
+| `test17-home-sections` | desktop | E2E-08 time sections and card anatomy, E2E-09 multi-day grouping, E2E-10 card labels under `?mockDate=` (`test.fail()` until SWC-03 step 2) |
+| `test17-mobile-home-sections` | mobile | E2E-08 |
+| `test18-event-card` | desktop | E2E-13 report modal (backdrop close is `test.fail()`, a defect), E2E-15 calendar and share, E2E-16 save, E2E-17 card links |
+| `test18-mobile-event-card` | mobile | E2E-14 "More actions" sheet, E2E-15 and E2E-16 from the sheet |
