@@ -342,11 +342,8 @@ describe("retire:abandoned on the sportshub listing", () => {
     ]);
 
     // What `scripts/retire-abandoned-rows.ts` does with the reader's answer.
-    const live = await readSportsHubLiveListing();
-    const res = await retireAbandonedRows("sportshub", new Set(live.map((l) => l.source_id)), {
-      apply: true,
-      live,
-    });
+    const { seenIds, live } = await readSportsHubLiveListing();
+    const res = await retireAbandonedRows("sportshub", seenIds, { apply: true, live });
 
     expect(res.pairs.map((p) => [p.source_id, p.liveId])).toEqual([
       ["renamed-old-slug", "concert-renamed-world-tour"],

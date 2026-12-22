@@ -15,7 +15,7 @@ import {
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
 import { splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
-import type { LiveListing } from "../lib/abandoned-rows.js";
+import type { LiveListing, UpstreamListing } from "../lib/abandoned-rows.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import {
   generateOccurrences,
@@ -134,17 +134,17 @@ function aemSlug(webDetailPath: string, fallbackTitle: string): string {
 }
 
 /**
- * `dropped` collects the cards the blob lists but yields no event for (no
- * dates yet, or no title). They are still listed, so the abandoned-row check
- * counts them as seen (#294). A featuredCardList copy of a card that did yield
- * an event is not one of them.
+ * `unwritten` collects the ids of the cards the blob lists but yields no event
+ * for (no dates yet, or no title). They are still listed, so the abandoned-row
+ * check counts them as seen (#294). A featuredCardList copy of a card that did
+ * yield an event is not one of them.
  */
-export function parseCardListingJson(html: string, dropped: LiveListing[] = []): ScraperEvent[] {
+export function parseCardListingJson(html: string, unwritten: string[] = []): ScraperEvent[] {
   if (!html) return [];
 
   const blobRe = /data-cmp-is="cardListing"[^>]*?\sdata-props="([^"]*)"/gi;
   const byPath = new Map<string, ScraperEvent>();
-  const droppedByPath = new Map<string, LiveListing>();
+  const unwrittenByPath = new Map<string, string>();
   let blob: RegExpExecArray | null;
 
   while ((blob = blobRe.exec(html)) !== null) {
@@ -167,10 +167,7 @@ export function parseCardListingJson(html: string, dropped: LiveListing[] = []):
         if (!event) {
           if (typeof card.webDetailPath === "string" && card.webDetailPath) {
             const title = typeof card.title === "string" ? card.title.trim() : "";
-            droppedByPath.set(resolveUrl(card.webDetailPath), {
-              source_id: aemSlug(card.webDetailPath, title),
-              title,
-            });
+            unwrittenByPath.set(resolveUrl(card.webDetailPath), aemSlug(card.webDetailPath, title));
           }
           continue;
         }
@@ -181,8 +178,8 @@ export function parseCardListingJson(html: string, dropped: LiveListing[] = []):
     }
   }
 
-  for (const [path, card] of droppedByPath) {
-    if (!byPath.has(path)) dropped.push(card);
+  for (const [path, id] of unwrittenByPath) {
+    if (!byPath.has(path)) unwritten.push(id);
   }
   return [...byPath.values()];
 }
@@ -429,13 +426,13 @@ export async function scrapeSportsHub(): Promise<{
   // One GET is the whole list — the blob is not paginated. See
   // `parseCardListingJson` for why this replaced the DOM scrape.
   let fromBlob = 0;
-  const dropped: LiveListing[] = [];
+  const unwritten: string[] = [];
   const aemHtml = await fetchListing(EVENTS_URL, "AEM listing");
   if (aemHtml) {
-    const fromJson = parseCardListingJson(aemHtml, dropped);
+    const fromJson = parseCardListingJson(aemHtml, unwritten);
     console.log(
       `[sportshub] AEM cardListing: ${fromJson.length} events, ` +
-        `${dropped.length} listed cards skipped (no dates or no title)`,
+        `${unwritten.length} listed cards skipped (no dates or no title)`,
     );
     fromBlob = collect(fromJson);
 
@@ -1097,7 +1094,7 @@ export async function scrapeSportsHub(): Promise<{
   // upsert so this run's ids are already persisted and cannot be flagged.
   // A run fed by a fallback parser skips it: its href ids would name every
   // stored row as a slug change (#242).
-  const seenIds = new Set([...inserts, ...dropped].map((e) => e.source_id));
+  const seenIds = new Set([...inserts.map((e) => e.source_id), ...unwritten]);
   await reportAbandonedRows("sportshub", seenIds, {
     read: fromBlob > 0 ? 1 : 0,
     total: 1,
@@ -1121,8 +1118,9 @@ export async function scrapeSportsHub(): Promise<{
  * Fails safe: a detail page that cannot be fetched keeps its LISTING id, so a
  * 403 can only make a row look live (not retired), never abandoned. A failed
  * listing fetch throws — an empty listing would make every row look abandoned.
+ * A card with no dates yet is seen but not live (`UpstreamListing`).
  */
-export async function readSportsHubLiveListing(): Promise<LiveListing[]> {
+export async function readSportsHubLiveListing(): Promise<UpstreamListing> {
   const res = await politeFetch(EVENTS_URL, {
     headers: {
       "User-Agent": SGTODAY_UA,
@@ -1131,11 +1129,13 @@ export async function readSportsHubLiveListing(): Promise<LiveListing[]> {
     },
   });
   if (!res.ok) throw new Error(`upstream listing returned HTTP ${res.status}`);
-  const live: LiveListing[] = [];
-  const events = parseCardListingJson(await res.text(), live);
+  const unwritten: string[] = [];
+  const events = parseCardListingJson(await res.text(), unwritten);
   // A blob that yields no event is a parser break, and the scrape skips its
   // check on one. Return nothing so the cleanup still refuses it.
-  if (events.length === 0) return [];
+  if (events.length === 0) return { seenIds: new Set(), live: [] };
+
+  const live: LiveListing[] = [];
 
   for (let i = 0; i < events.length; i += DETAIL_BATCH_SIZE) {
     const batch = events.slice(i, i + DETAIL_BATCH_SIZE);
@@ -1166,5 +1166,5 @@ export async function readSportsHubLiveListing(): Promise<LiveListing[]> {
     );
     for (const e of expanded.flat()) live.push({ source_id: e.source_id, title: e.title });
   }
-  return live;
+  return { seenIds: new Set([...live.map((l) => l.source_id), ...unwritten]), live };
 }
