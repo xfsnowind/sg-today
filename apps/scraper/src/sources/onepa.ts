@@ -25,9 +25,9 @@ interface OnepaOutlet {
 }
 
 /**
- * A yes/no field in one of the listing's two record shapes, mixed within one
- * walk (#339): `true`/`false` on most records, `1`/`0` on the older-system
- * records that also carry `Timezone: "8.0"`.
+ * A yes/no field that comes in two shapes within one listing walk (#339): in
+ * the recorded walk (`tests/fixtures/recorded/onepa/`), pages 1-4 and 6 send
+ * `true`/`false`, page 5 sends `1`/`0`.
  */
 type OnepaFlag = boolean | 0 | 1;
 
