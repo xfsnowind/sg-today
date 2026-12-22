@@ -408,11 +408,12 @@ export async function scrapeSportsHub(): Promise<{
   // ---- Path A (primary, 2026-08-24): AEM cardListing JSON --------------
   // One GET is the whole list — the blob is not paginated. See
   // `parseCardListingJson` for why this replaced the DOM scrape.
+  let fromBlob = 0;
   const aemHtml = await fetchListing(EVENTS_URL, "AEM listing");
   if (aemHtml) {
     const fromJson = parseCardListingJson(aemHtml);
     console.log(`[sportshub] AEM cardListing: ${fromJson.length} events`);
-    collect(fromJson);
+    fromBlob = collect(fromJson);
 
     // Belt-and-braces: if the CMS ever re-renders real cards into this page,
     // pick those up too rather than depending on the blob alone.
@@ -459,10 +460,18 @@ export async function scrapeSportsHub(): Promise<{
       `[sportshub] ZERO events parsed from ${EVENTS_URL} — the listing markup has likely changed again. ` +
         `Expected an AEM cardListing data-props blob with a cardList array.`,
     );
+  }
+  // One line for a broken blob, whether or not a fallback saved the run: the
+  // day count keys on the detail, so the fallback outcome goes in the sample.
+  if (aemHtml !== null && fromBlob === 0) {
     recordStructureWarning({
       source: "sportshub",
       selector: "cardListing data-props cardList",
-      detail: "the AEM listing answered but yielded 0 events (legacy fallback too)",
+      detail: "the AEM listing answered but its cardListing blob yielded 0 events",
+      sample:
+        inserts.length === 0
+          ? "no fallback parser found any either"
+          : `a fallback parser supplied ${inserts.length}`,
       url: EVENTS_URL,
     });
   }
@@ -1062,7 +1071,13 @@ export async function scrapeSportsHub(): Promise<{
   // stay on the site and are never updated again. That happened here on
   // 2026-08-24 and was found only by accident 71 days later. Runs after the
   // upsert so this run's ids are already persisted and cannot be flagged.
-  await reportAbandonedRows("sportshub", new Set(inserts.map((e) => e.source_id)));
+  // A run fed by a fallback parser skips it: its href ids would name every
+  // stored row as a slug change (#242).
+  await reportAbandonedRows("sportshub", new Set(inserts.map((e) => e.source_id)), {
+    read: fromBlob > 0 ? 1 : 0,
+    total: 1,
+    unit: "AEM cardListing blob",
+  });
 
   return { found: inserts.length, created, updated };
 }

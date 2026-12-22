@@ -1803,7 +1803,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   on the site, never updated. Nine were live on 2026-09-03 (BTS 71
   days untouched, start date a day off the live listing) and were
   found by accident, not by an alert. `reportAbandonedRows` now
-  reports these into the digest at the end of every sportshub scrape;
+  reports these into the digest at the end of every sportshub scrape
+  whose rows came from the AEM blob. A run fed by a fallback parser
+  skips it with a Watch line, because the fallbacks' href ids never
+  match the stored blob ids (#242);
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub` repairs them. Full mechanism, safety properties and why
   the repair cannot be maintenance SQL: `docs/data-pipeline.md` §5.

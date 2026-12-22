@@ -49,9 +49,10 @@ export type AbandonedRow = {
 export const ABANDONED_ROWS_SELECTOR = "abandonedRows";
 
 /**
- * How much of a paged listing this run read, in the listing's own unit.
- * `total` is upstream's own count (`totalPages`, `total_records`, the pager's
- * last page), or null when upstream gave none.
+ * How much of the listing this run read as ids that match the stored rows, in
+ * a unit the caller names: pages, cards, or one blob. `total` is upstream's own
+ * count (`totalPages`, `total_records`, the pager's last page), or null when
+ * upstream gave none.
  */
 export type ListingCoverage = { read: number; total: number | null; unit: string };
 
@@ -65,12 +66,15 @@ export type ListingCoverage = { read: number; total: number | null; unit: string
  * pass it only after a successful parse. An empty set is treated as "we learned
  * nothing" and reports nothing — see the guard below.
  *
- * `coverage`, for a listing read in parts: unless upstream's own count proves
- * the run read all of it, every row past the gap would read as abandoned. Such
- * a run skips the check and says so in the digest (`skippedCheck`), which also
- * keeps the last report's streak going. An empty page before that count is a
- * gap, not the end (PR #194 review). Omitted when one response holds the
- * whole listing.
+ * `coverage`: unless it proves the run read all of the listing, every row the
+ * run could not see would read as abandoned. Such a run skips the check and
+ * says so in the digest (`skippedCheck`), which also keeps the last report's
+ * streak going. A paged listing counts pages, and an empty page before
+ * upstream's count is a gap, not the end (PR #194 review). A one-response
+ * listing passes it too when part of that response can yield no stored id:
+ * visitsg counts the cards whose JSON parsed, sportshub reads 0 of 1 blob when
+ * a fallback parser, whose href ids never match the stored rows, fed the run.
+ * Omitted only when every listed id is always read.
  *
  * Best-effort: this is telemetry, so a read failure must never fail a scrape
  * that has already fetched and upserted its events.
