@@ -1246,7 +1246,8 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - DeepSeek API —— 总数 + 单源 date + 分类 batches/events + 单源
   price。
 - DB 中活跃规则数：N 条覆盖 M 个源（可观测性基线）。`date_format_rules`
-  读失败时，这一行写明读失败并附上错误，不再写 0 条覆盖 0 个源（#275）。
+  读失败时，这一行写明读失败并附上错误，不再写 0 条覆盖 0 个源（#275）。计数分页读取，
+  越过 PostgREST 每次 1,000 行的上限，不会停在 1,000 条（#343）。
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
