@@ -33,9 +33,11 @@ const ROUTES = [
 
 const QUERY_ROUTES: Array<{ route: string; applied: (page: Page) => Promise<void> }> = [
   {
-    route: "/zh?date=week&category=tech",
+    // `weekend`, not `week`: on an SGT weekend the select offers `next-week`
+    // in place of `week`, so `week` would read back as the first option.
+    route: "/zh?date=weekend&category=tech",
     applied: async (page) => {
-      await expect(page.getByRole("combobox", { name: "日期筛选" })).toHaveValue("week");
+      await expect(page.getByRole("combobox", { name: "日期筛选" })).toHaveValue("weekend");
       await expect(page.getByRole("combobox", { name: "分类筛选" })).toHaveValue("tech");
     },
   },

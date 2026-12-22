@@ -33,7 +33,7 @@ const ROUTES = [
 
 const QUERY_ROUTES: Array<{ route: string; applied: (page: Page) => Promise<void> }> = [
   {
-    route: "/zh?date=week&category=tech",
+    route: "/zh?date=weekend&category=tech",
     applied: (page) =>
       expect(page.getByRole("tab", { name: /科技/ })).toHaveAttribute("aria-selected", "true"),
   },
