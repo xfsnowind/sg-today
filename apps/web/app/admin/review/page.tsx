@@ -31,8 +31,8 @@ interface ReviewEvent {
 }
 
 /** SGT date, with the clock time omitted when the value is a date-only
- * placeholder. `T00:00:00.000Z` renders as "8:00 am" in Asia/Singapore, and
- * printing that implies a start time the source never published. */
+ * placeholder (SGT midnight). Printing "12:00 am" for it implies a start time
+ * the source never published. */
 function formatSgtSmart(iso: string): string {
   const dateOnly = isDateOnlyPlaceholder(iso);
   return new Date(iso).toLocaleString("en-SG", {
@@ -99,8 +99,8 @@ function OccurrenceDates({
       <>
         <p className="font-medium text-[var(--color-text)]">{summary.count} dates</p>
         <p>
-          {formatSgtSmart(`${summary.firstDate}T00:00:00.000Z`)} –{" "}
-          {formatSgtSmart(`${summary.lastDate}T00:00:00.000Z`)}
+          {formatSgtSmart(`${summary.firstDate}T00:00:00+08:00`)} –{" "}
+          {formatSgtSmart(`${summary.lastDate}T00:00:00+08:00`)}
         </p>
         {summary.sharedTime && <p>{formatClock(summary.sharedTime)}</p>}
       </>
@@ -110,8 +110,8 @@ function OccurrenceDates({
   // `span` / `single`: consecutive days (or one day), so a range is honest.
   return (
     <>
-      <p>{formatSgtSmart(`${summary.firstDate}T00:00:00.000Z`)}</p>
-      {summary.kind === "span" && <p>to {formatSgtSmart(`${summary.lastDate}T00:00:00.000Z`)}</p>}
+      <p>{formatSgtSmart(`${summary.firstDate}T00:00:00+08:00`)}</p>
+      {summary.kind === "span" && <p>to {formatSgtSmart(`${summary.lastDate}T00:00:00+08:00`)}</p>}
       {summary.sharedTime && <p>{formatClock(summary.sharedTime)}</p>}
       {summary.kind === "span" && <p>{summary.count} days</p>}
     </>
