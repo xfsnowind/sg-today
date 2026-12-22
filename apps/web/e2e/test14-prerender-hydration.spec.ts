@@ -172,3 +172,39 @@ test.describe("Test 14: prerendered pages hydrate when opened with a query strin
     });
   }
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Group 3: a filtered full load fetches the events once (#241 review).
+// - The home page refreshes its events on mount. Hydrating with the build's
+//   empty query must not fire that refresh with the default filters, and the
+//   URL's filters must all land in the same round, `search` included.
+// - A round is three getEvents calls, and the main one pages, so each round is
+//   counted by its concert-rail read: `order=on_sale_at`, no `source=` filter.
+// ─────────────────────────────────────────────────────────────────────────────
+const isConcertRailRead = (url: URL) =>
+  url.pathname.endsWith("/rest/v1/events") &&
+  (url.searchParams.get("order") ?? "").startsWith("on_sale_at") &&
+  !url.searchParams.has("source");
+
+test.describe("Test 14: a filtered full load fetches the events once", () => {
+  for (const route of ["/?category=tech", "/?search=jazz", "/?category=tech&search=jazz"]) {
+    test(`${route} refreshes the events in one round, with the URL's filters`, async ({ page }) => {
+      const rounds: URL[] = [];
+      page.on("request", (req) => {
+        const url = new URL(req.url());
+        if (isConcertRailRead(url)) rounds.push(url);
+      });
+      await installHydrationProbe(page);
+      await serveBuildHtml(page, route);
+
+      await page.goto(route);
+      await expectCleanHydration(page);
+      await page.waitForLoadState("networkidle");
+
+      const wanted = new URLSearchParams(route.slice(2));
+      expect(rounds.map(String)).toHaveLength(1);
+      const sent = decodeURIComponent(rounds[0].search);
+      for (const value of wanted.values()) expect(sent).toContain(value);
+    });
+  }
+});

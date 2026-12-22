@@ -1,4 +1,4 @@
-import React, { act } from "react";
+import React, { act, useLayoutEffect } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { render, screen } from "@testing-library/react";
@@ -87,5 +87,24 @@ describe("useUrlState", () => {
     nav.params = new URLSearchParams("filter=family");
     rerender(<Chip />);
     expect(screen.getByTestId("chip").textContent).toBe("open");
+  });
+
+  it("keeps a write made after hydration commits but before the seed render", async () => {
+    // A click on a filter before the page body hydrates is replayed as React
+    // hydrates it, so its write lands ahead of the seed render. A layout effect
+    // of the hydrating commit writes at the same point.
+    let pending = true;
+    function ClickedEarly() {
+      const [chip, set] = useUrlState((params) => params.get("filter") ?? "all");
+      useLayoutEffect(() => {
+        if (!pending) return;
+        pending = false;
+        set("open");
+      });
+      return <p data-testid="chip">{chip}</p>;
+    }
+    const r = await buildThenVisit(<ClickedEarly />, "filter=free");
+    expect(r.onRecoverableError).not.toHaveBeenCalled();
+    expect(r.container.textContent).toBe("open");
   });
 });
