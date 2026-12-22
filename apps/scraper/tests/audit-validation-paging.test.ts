@@ -128,3 +128,37 @@ describe("runValidationAndAutoFix paging", () => {
     expect(processAutoFixMock).not.toHaveBeenCalled();
   });
 });
+
+// #277: ended events stay `status = active` (the Past archive lists them), so
+// an end in the past is not a sign the stored date is wrong.
+describe("runValidationAndAutoFix on ended rows (#277)", () => {
+  // An nlb talk on Sun 1 Nov 2026, 10am to 12pm SGT, stored right.
+  const endedRow: Row = {
+    id: "ended-ok",
+    title: "Library talk",
+    source: "nlb",
+    start_time: "2026-11-01T02:00:00.000Z",
+    end_time: "2026-11-01T04:00:00.000Z",
+    raw_date_text: "Sun, 1 Nov 2026, 10:00am - 12:00pm",
+    review_status: null,
+  };
+
+  it("leaves an ended row whose dates are right alone", async () => {
+    state.rows = [{ ...endedRow }];
+    const { runValidationAndAutoFix } = await import("../src/audit.js");
+    await runValidationAndAutoFix();
+
+    expect(processAutoFixMock).not.toHaveBeenCalled();
+    expect(state.rows[0].review_status).toBeNull();
+  });
+
+  it("still sends an ended row whose start lost its time", async () => {
+    // Start fell to SGT midnight while the text names 10:00am.
+    state.rows = [{ ...endedRow, id: "ended-lost-time", start_time: "2026-10-31T16:00:00.000Z" }];
+    const { runValidationAndAutoFix } = await import("../src/audit.js");
+    await runValidationAndAutoFix();
+
+    expect(processAutoFixMock).toHaveBeenCalledTimes(1);
+    expect(state.rows[0].review_status).toBe("needs_review");
+  });
+});

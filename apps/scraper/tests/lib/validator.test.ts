@@ -35,14 +35,16 @@ describe("validateExtraction", () => {
     expect(r).toEqual({ valid: false, issues: ["inverted_end"] });
   });
 
-  it("flags expired event", () => {
+  // #277: an event that has ended is not a bad extraction. Ended rows stay
+  // active for the Past archive, and the audit sent every one to autofix.
+  it("passes an event that has already ended", () => {
     const r = validateExtraction({
       start_time: "2025-01-01T03:00:00+00:00",
       end_time: "2025-01-02T03:00:00+00:00",
       source: "sistic",
       raw_date_text: null,
     });
-    expect(r).toEqual({ valid: false, issues: ["expired"] });
+    expect(r).toEqual({ valid: true, issues: [] });
   });
 
   it("allows future events without end_time", () => {
@@ -58,11 +60,11 @@ describe("validateExtraction", () => {
   it("flags multiple issues simultaneously", () => {
     const r = validateExtraction({
       start_time: "2025-06-15T00:00:00+08:00",
-      end_time: "2025-06-14T00:00:00+00:00", // inverted AND expired
+      end_time: "2025-06-14T00:00:00+00:00", // inverted, and ended (not an issue)
       source: "sistic",
       raw_date_text: "Sun, 15 Jun 2025 7.30pm",
     });
-    expect(r).toEqual({ valid: false, issues: ["midnight_sgt", "inverted_end", "expired"] });
+    expect(r).toEqual({ valid: false, issues: ["midnight_sgt", "inverted_end"] });
   });
 
   describe("SGT midnight start (the date-only placeholder)", () => {
