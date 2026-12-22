@@ -9,8 +9,10 @@ import { expect, it, vi } from "vitest";
  * reaches `applyPriceAutoFix` and stays priceless. `__golden__/visitsg.json` is
  * the whole output.
  *
+ * A date-only card starts and ends at SGT midnight (#261; it was UTC midnight,
+ * 08:00 SGT). Only Lai Foong Moi gets a time, from its National Gallery page.
+ *
  * Open defects this output shows, pinned as they are:
- * - #261: a date-only card starts at UTC midnight (08:00 SGT).
  * - #263: Christmas Wonderland and D23 Asia link to bare home pages, so both get
  *   source_id "" and upsert's batch dedupe keeps only the first.
  * - #260: "world-class rugby" puts HSBC SVNS in workshops.

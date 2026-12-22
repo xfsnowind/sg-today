@@ -111,10 +111,11 @@ describe("scrapeVisitSG", () => {
     // source_id derived from ctaUrl
     expect(evt1.source_id).toBe("festivals-events-singapore-food-festival");
     expect(evt1.description).toBe("A celebration of local cuisine");
-    // The STB card's dates are date-only and land on UTC midnight, 08:00 SGT
-    // (#261, open; pinned as it is).
-    expect(evt1.start_time).toBe("2026-04-15T00:00:00.000Z");
-    expect(evt1.end_time).toBe("2026-04-30T00:00:00.000Z");
+    // The STB card's dates are date-only, so they land on SGT midnight of each
+    // day, the shape every reader takes for "no time" (#261; was UTC midnight,
+    // 08:00 SGT).
+    expect(evt1.start_time).toBe("2026-04-14T16:00:00.000Z");
+    expect(evt1.end_time).toBe("2026-04-29T16:00:00.000Z");
 
     // Verify second event
     const evt2 = insertedEvents[1];
@@ -637,8 +638,8 @@ describe("scrapeVisitSG", () => {
 
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(insertedEvents).toHaveLength(1);
-    // Falls back to VisitSG's (incorrect but available) end date
-    expect(insertedEvents[0].end_time).toBe("2026-05-02T00:00:00.000Z");
+    // Falls back to VisitSG's (incorrect but available) end date, date-only
+    expect(insertedEvents[0].end_time).toBe("2026-05-01T16:00:00.000Z");
   });
 });
 
