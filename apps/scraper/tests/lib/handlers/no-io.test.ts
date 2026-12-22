@@ -103,7 +103,7 @@ function impureReach(entries: string[]): string[] {
 }
 
 describe("lib/handlers/ does no I/O", () => {
-  const handlers = readdirSync(HANDLERS)
+  const handlers = readdirSync(HANDLERS, { recursive: true, encoding: "utf8" })
     .filter((f) => f.endsWith(".ts"))
     .map((f) => join(HANDLERS, f));
 
