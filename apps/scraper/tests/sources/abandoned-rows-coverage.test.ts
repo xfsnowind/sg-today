@@ -64,6 +64,7 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
 import { resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { structureWarningSignal } from "../../src/lib/health-history.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
 import { parseLastPage, scrapeNParks } from "../../src/sources/nparks.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
@@ -756,5 +757,26 @@ describe("sportshub", () => {
 
     const { other } = expectCheckSkipped("sportshub");
     expect(other).toContainEqual(expect.objectContaining(BLOB_BREAK));
+  });
+
+  // The day count keys on the detail, so a blob break must read the same
+  // whether or not a fallback rescued the run, or it restarts at NEW.
+  it("files a broken blob under one signal whether or not a fallback rescued the run", async () => {
+    const blobBreakKeys = () =>
+      warningsOf("sportshub")
+        .other.filter((w) => w.selector === BLOB_BREAK.selector)
+        .map((w) => structureWarningSignal(w).key);
+    const empty: Reply = { ok: true, status: 200, text: "<html></html>" };
+
+    stubLegacy(cardsPage("/events/show-a"), empty);
+    expect((await scrapeSportsHub()).found).toBe(1);
+    const rescued = blobBreakKeys();
+
+    stubLegacy(empty, empty);
+    expect((await scrapeSportsHub()).found).toBe(0);
+    const unrescued = blobBreakKeys();
+
+    expect(rescued).toHaveLength(1);
+    expect(unrescued).toEqual(rescued);
   });
 });
