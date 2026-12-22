@@ -26,6 +26,10 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import { takeUpserted } from "../helpers/upsert-capture.js";
 
@@ -79,6 +83,7 @@ function eventbriteFailures() {
 beforeEach(() => {
   mockFetch.mockReset();
   resetFetchFailures();
+  resetStructureWarnings();
   takeUpserted();
 });
 
@@ -168,5 +173,34 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
     expect(rows.get("failed")).not.toHaveProperty("price_max");
     // Eventbrite answered and listed no paid ticket: that is an observation.
     expect(rows.get("no-tickets")).toMatchObject({ price_min: null, price_max: null });
+  });
+
+  // A 200 we cannot read is a parse break: the request got through, so it is
+  // filed under structure warnings, not as an access failure. The two need
+  // opposite fixes (new parsing vs a new egress or key).
+  it("files a 200 it cannot read as a structure warning, not a fetch failure", async () => {
+    serve([allThree], async (url) => {
+      if (url.includes("/media/")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => {
+            throw new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`);
+          },
+        };
+      }
+      // ticket_classes in another shape: `.filter` on it throws.
+      if (url.includes("expand=ticket_classes")) return ok({ is_free: false, ticket_classes: {} });
+      return ok(null);
+    });
+
+    await scrapeEventbrite();
+
+    expect(eventbriteFailures(), "recorded eventbrite fetch failures").toEqual([]);
+    const warnings = drainStructureWarnings().filter((w) => w.source === "eventbrite");
+    expect(JSON.stringify(warnings), "a structure warning carries the API key").not.toContain(KEY);
+    expect(warnings.map((w) => w.url).sort()).toEqual([...urls].sort());
+    // Nothing was read, so the stored price stays, as on a failed request.
+    expect(takeUpserted()[0]).not.toHaveProperty("price_min");
   });
 });
