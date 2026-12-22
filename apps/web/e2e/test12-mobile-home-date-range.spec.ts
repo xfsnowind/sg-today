@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { refetched } from "./gate";
 
 /**
  * Mobile (375×812) — home-page date-range picker (issue #45).
@@ -21,8 +22,7 @@ const SAT = "2026-07-11";
 const SUN = "2026-07-12";
 
 async function gotoHome(page: Page, query = "") {
-  await page.goto(`/?mockDate=${MOCK_DATE}${query}`);
-  await page.waitForLoadState("networkidle");
+  await refetched(page, () => page.goto(`/?mockDate=${MOCK_DATE}${query}`));
 }
 
 async function openSheet(page: Page) {
@@ -43,14 +43,17 @@ test.describe("Test 12 mobile — home date-range bottom sheet", () => {
     const trigger = page.getByRole("button", { name: "Filter by dates" });
     await expect(trigger).toBeVisible();
 
-    // The trigger joins the date + category select pills and meets the 32px
-    // touch-target floor.
+    // The trigger joins the date + category select pills on one row and meets
+    // the 32px touch-target floor.
     await test.step("trigger sits in the filter row (≥32px touch target)", async () => {
-      const strip = page.locator(".sticky.top-14");
-      await expect(strip.getByLabel("Date filter")).toHaveCount(1);
-      await expect(strip.getByLabel("Category filter")).toHaveCount(1);
+      const centre = (b: { y: number; height: number } | null) => b!.y + b!.height / 2;
       const box = await trigger.boundingBox();
       expect(box).not.toBeNull();
+      for (const label of ["Date filter", "Category filter"]) {
+        const select = page.getByLabel(label);
+        await expect(select).toHaveCount(1);
+        expect(Math.abs(centre(await select.boundingBox()) - centre(box))).toBeLessThanOrEqual(4);
+      }
       expect(box!.width).toBeGreaterThanOrEqual(32);
       expect(box!.height).toBeGreaterThanOrEqual(32);
     });
@@ -81,7 +84,9 @@ test.describe("Test 12 mobile — home date-range bottom sheet", () => {
       await expect(dialog.locator('input[type="date"]')).toHaveCount(0);
       await dialog.getByRole("button", { name: "11 July 2026", exact: true }).click();
       await dialog.getByRole("button", { name: "12 July 2026", exact: true }).click();
-      await dialog.getByRole("button", { name: "Apply", exact: true }).click({ force: true });
+      await refetched(page, () =>
+        dialog.getByRole("button", { name: "Apply", exact: true }).click({ force: true }),
+      );
       await expect(page).toHaveURL(new RegExp(`from=${SAT}`));
       await expect(page).toHaveURL(new RegExp(`to=${SUN}`));
       await expect(dialog).toHaveCount(0);
