@@ -44,6 +44,10 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
 import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
+import {
   scrapeMeetup,
   buildImageUrl,
   normalizeEvent,
@@ -729,5 +733,98 @@ describe("enrichOnlineEventTimezones", () => {
 
     expect(corrected).toBe(50);
     expect(fetchFn).toHaveBeenCalledTimes(50);
+  });
+});
+
+/**
+ * #236: ONLINE_TZ_FETCH_LIMIT counted the timezones a page corrected, not the
+ * pages fetched. Corrections are rare, so a run read every online event's
+ * detail page: up to 100 serial requests of up to 10 s each, twice the budget
+ * the limit exists to keep. The cap is our own budget, so cutting the list
+ * must reach the digest as a budget truncation (CLAUDE.md: our own fetch caps
+ * still escalate).
+ */
+describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
+  const ONLINE_TZ_FETCH_LIMIT = 50;
+
+  beforeEach(() => {
+    resetStructureWarnings();
+  });
+
+  function onlineEvents(n: number) {
+    return Array.from({ length: n }, (_, i) =>
+      makeOnlineInsert({
+        source_id: `tz-${i}`,
+        source_url: `https://www.meetup.com/x/events/tz-${i}/`,
+      }),
+    );
+  }
+
+  const meetupWarnings = () => drainStructureWarnings().filter((w) => w.source === "meetup");
+
+  it("reads at most ONLINE_TZ_FETCH_LIMIT pages when no event needs a correction", async () => {
+    // Same instant as the stored value, so nothing is corrected.
+    const html = buildJsonLdHtml("2026-04-25T18:00:00+08:00", "2026-04-25T20:00:00+08:00");
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(html) });
+
+    await enrichOnlineEventTimezones(onlineEvents(80), fetchFn as unknown as typeof fetch);
+
+    expect(fetchFn).toHaveBeenCalledTimes(ONLINE_TZ_FETCH_LIMIT);
+  });
+
+  it("reads at most ONLINE_TZ_FETCH_LIMIT pages when every page is refused", async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+
+    await enrichOnlineEventTimezones(onlineEvents(80), fetchFn as unknown as typeof fetch);
+
+    expect(fetchFn).toHaveBeenCalledTimes(ONLINE_TZ_FETCH_LIMIT);
+  });
+
+  it("does not spend the budget on events that are not online", async () => {
+    const physical = Array.from({ length: 60 }, (_, i) => {
+      const ev = makeOnlineInsert({ source_id: `phys-${i}` });
+      delete ev._meetupOnline;
+      return ev;
+    });
+    const events = [...physical, ...onlineEvents(ONLINE_TZ_FETCH_LIMIT)];
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+
+    await enrichOnlineEventTimezones(events, fetchFn as unknown as typeof fetch);
+
+    expect(fetchFn).toHaveBeenCalledTimes(ONLINE_TZ_FETCH_LIMIT);
+    expect(fetchFn.mock.calls.map(([url]) => String(url))).not.toContainEqual(
+      expect.stringContaining("phys-"),
+    );
+  });
+
+  it("reports the pages it did not read as a budget truncation", async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+
+    await enrichOnlineEventTimezones(onlineEvents(80), fetchFn as unknown as typeof fetch);
+
+    const [w, ...rest] = meetupWarnings();
+    expect(rest).toHaveLength(0);
+    expect(w).toMatchObject({ source: "meetup", truncation: "budget" });
+    expect(w.detail).toContain("30 not read");
+  });
+
+  it("reads every page and reports nothing when they fit the budget", async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+
+    await enrichOnlineEventTimezones(
+      onlineEvents(ONLINE_TZ_FETCH_LIMIT),
+      fetchFn as unknown as typeof fetch,
+    );
+
+    expect(fetchFn).toHaveBeenCalledTimes(ONLINE_TZ_FETCH_LIMIT);
+    expect(meetupWarnings()).toHaveLength(0);
   });
 });

@@ -60,9 +60,8 @@ export async function extractDateTime(
     const ruleResult = tryRules(rules, rawText);
     if (ruleResult) return ruleResult;
   } catch {
-    // Skip the rules for this text. A failed read is already logged and
-    // reported by `loadRules` (#134); a client with no `from` (test stubs)
-    // throws here too.
+    // Skip the rules for this text. A failed read, returned or thrown, is
+    // already logged and reported by `loadRules` (#134).
   }
 
   // Layer 2: Shared parsers (recurring, multi-session, grouped dates)

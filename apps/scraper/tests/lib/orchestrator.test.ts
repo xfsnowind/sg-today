@@ -68,6 +68,7 @@ const {
         ruleReadFailures?: object[];
         cleanupFailures?: object[];
         skippedCleanupSteps?: string[];
+        zeroStreaksReadError?: string;
         failedSources: string[];
       }) => {
         callOrder.push("trackHealthHistory");
@@ -83,6 +84,10 @@ const {
             ...f,
             history: { days: 6 },
           })),
+          zeroStreaksReadFailure:
+            input.zeroStreaksReadError === undefined
+              ? undefined
+              : { error: input.zeroStreaksReadError, history: { days: 7 } },
           warningHistory: { firstRun: false, cleared: ["x: HTTP 404"] },
         };
       },
@@ -170,9 +175,13 @@ import {
   recordStructureWarning,
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
-import { tryRules } from "../../src/lib/rule-engine.js";
+import { clearRuleCache, MAX_RULE_READS, tryRules } from "../../src/lib/rule-engine.js";
 import { extractDateTime } from "../../src/lib/date-handler.js";
 import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price-runner.js";
+import {
+  clearCategoryKeywordCache,
+  loadCategoryKeywords,
+} from "../../src/lib/category-keyword-cache.js";
 import { supabase } from "../../src/lib/supabase.js";
 import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
 import type { DateFormatRule } from "@sg-today/types";
@@ -777,7 +786,7 @@ describe("a date_format_rules read that failed reaches the digest", () => {
 
     const [digest] = sendDigestMock.mock.calls[0] as [Digest];
     expect(digest.health.ruleReadFailures).toEqual([
-      { source: "luma", error: "upstream timeout", count: 2, history: { days: 5 } },
+      { kind: "date", source: "luma", error: "upstream timeout", count: 2, history: { days: 5 } },
     ]);
   });
 
@@ -790,5 +799,309 @@ describe("a date_format_rules read that failed reaches the digest", () => {
 
     const [second] = sendDigestMock.mock.calls[1] as [Digest];
     expect(second.health.ruleReadFailures).toEqual([]);
+  });
+});
+
+// #243: the price_patterns read had the same shape as #134's. A failed read was
+// cached as "no learned price rules" for the run, so every visitsg / mandai
+// price a rule would have read went to DeepSeek, and the digest said nothing.
+describe("a price_patterns read that failed reaches the digest", () => {
+  type Digest = {
+    health: {
+      ruleReadFailures?: Array<{ kind: string; source: string; error: string; count: number }>;
+    };
+  };
+
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: async () => ({ data: null, error: { message: "upstream timeout" } }),
+    };
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  });
+  afterEach(() => {
+    errorSpy.mockRestore();
+    vi.mocked(supabase.from).mockReset();
+  });
+
+  it("names the source, marked as a price read, and counts every event that ran without its rules", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      // What stb.ts does per card before it falls back to DeepSeek.
+      expect(await tryPricePatterns("visitsg", "Tickets from $25")).toBeNull();
+      expect(await tryPricePatterns("visitsg", "Tickets from $40")).toBeNull();
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleReadFailures).toEqual([
+      {
+        kind: "price",
+        source: "visitsg",
+        error: "upstream timeout",
+        count: 2,
+        history: { days: 5 },
+      },
+    ]);
+  });
+
+  it("keeps a source's failed date read and failed price read apart", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      await extractDateTime("some unparseable text", "visitsg");
+      await tryPricePatterns("visitsg", "Tickets from $25");
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleReadFailures?.map((r) => [r.kind, r.source, r.count])).toEqual([
+      ["date", "visitsg", 1],
+      ["price", "visitsg", 1],
+    ]);
+  });
+});
+
+// #238: a failed scraper_runs read answered `{}`, the same as "no source is
+// dry", so the digest had nothing to say the day counts were missing.
+describe("a scraper_runs read that failed reaches the digest", () => {
+  type Digest = {
+    health: {
+      zeroFoundSources: string[];
+      zeroStreaks?: Record<string, number>;
+      zeroStreaksReadFailure?: { error: string; history?: { days: number } };
+    };
+  };
+
+  let warnSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const chain = {
+      select: () => chain,
+      gte: () => chain,
+      order: () => chain,
+      range: async () => ({
+        data: null,
+        error: { message: "canceling statement due to statement timeout" },
+        count: null,
+      }),
+    };
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  });
+  afterEach(() => {
+    warnSpy.mockRestore();
+    vi.mocked(supabase.from).mockReset();
+  });
+
+  it("carries the read error, and no day counts, to the digest", async () => {
+    runScraperMock.mockImplementation(async (name: string) => ({
+      source: name,
+      status: "success",
+      found: name === "sportshub" ? 0 : 5,
+    }));
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.zeroFoundSources).toEqual(["sportshub"]);
+    expect(digest.health.zeroStreaks).toEqual({});
+    // Through health-history, so the line says how many days the read has failed.
+    expect(digest.health.zeroStreaksReadFailure).toEqual({
+      error: "canceling statement due to statement timeout",
+      history: { days: 7 },
+    });
+  });
+});
+
+// #239: `--cron` runs runScrapers once a day in one long-lived process. The
+// date_format_rules and price_patterns caches outlived the run, so from the
+// second day a rule learned or switched on since went unused, and a source
+// whose rule read kept failing dropped out of the digest.
+describe("each run in one process reads the rule tables afresh", () => {
+  type Digest = {
+    health: { ruleReadFailures?: Array<{ source: string; error: string; count: number }> };
+  };
+
+  const learnedDateRule = {
+    id: "r239",
+    source: "nlb",
+    pattern_name: "code",
+    regex_pattern: "XYZ-CODE",
+    extract_logic: 'return { start: null, end: null, date: "2026-12-25", endDate: null };',
+    example_input: null,
+    example_output: null,
+    priority: 5,
+    is_active: true,
+    auto_generated: true,
+    created_at: "2026-01-01",
+  } as DateFormatRule;
+
+  const learnedPriceRule = {
+    id: "p239",
+    source: "visitsg",
+    pattern_name: "tickets_from_x",
+    regex_pattern: "tickets?\\s+from\\s+\\$(\\d+)",
+    extract_logic:
+      "const m = text.match(/tickets?\\s+from\\s+\\$(\\d+)/i); if (!m) return null; return { min: parseInt(m[1], 10), max: parseInt(m[1], 10), currency: 'SGD' };",
+    priority: 5,
+    is_active: true,
+  };
+
+  function serveRows(result: { data: unknown[] | null; error: { message: string } | null }) {
+    const chain = { select: () => chain, eq: () => chain, order: async () => result };
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  }
+
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    // A fresh process: nothing cached by the tests above.
+    clearRuleCache();
+    clearPricePatternCache();
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    errorSpy.mockRestore();
+    vi.mocked(supabase.from).mockReset();
+  });
+
+  it("reports a source whose date rule read still fails on the next run", async () => {
+    serveRows({ data: null, error: { message: "upstream timeout" } });
+    runScraperMock.mockImplementationOnce(async () => {
+      for (let i = 0; i < MAX_RULE_READS; i++) await extractDateTime("unparseable", "meetup");
+    });
+    await runScrapers();
+    runScraperMock.mockImplementationOnce(async () => {
+      await extractDateTime("unparseable", "meetup");
+    });
+    await runScrapers();
+
+    const [first, second] = sendDigestMock.mock.calls.map(([d]) => d as Digest);
+    expect(first.health.ruleReadFailures?.map((r) => r.count)).toEqual([MAX_RULE_READS]);
+    expect(second.health.ruleReadFailures).toEqual([
+      { kind: "date", source: "meetup", error: "upstream timeout", count: 1, history: { days: 5 } },
+    ]);
+  });
+
+  it("applies a date rule learned or switched on after the previous run", async () => {
+    serveRows({ data: [], error: null });
+    let before: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      before = await extractDateTime("XYZ-CODE-77", "nlb");
+    });
+    await runScrapers();
+    expect(before).toBeNull();
+
+    serveRows({ data: [learnedDateRule], error: null });
+    let after: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      after = (await extractDateTime("XYZ-CODE-77", "nlb"))?.date;
+    });
+    await runScrapers();
+    expect(after).toBe("2026-12-25");
+  });
+
+  it("applies a price rule learned or switched on after the previous run", async () => {
+    serveRows({ data: [], error: null });
+    let before: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      before = await tryPricePatterns("visitsg", "Tickets from $25");
+    });
+    await runScrapers();
+    expect(before).toBeNull();
+
+    serveRows({ data: [learnedPriceRule], error: null });
+    let after: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      after = await tryPricePatterns("visitsg", "Tickets from $25");
+    });
+    await runScrapers();
+    expect(after).toEqual({ min: 25, max: 25, currency: "SGD" });
+  });
+});
+
+// #253: category_keywords had #134's fault. A failed read was cached as "no
+// learned keywords" for the run, so every upsert categorised its events
+// without the anchors and the digest said nothing. Its cache also outlived the
+// run in `--cron` mode, as #239's did.
+describe("the category_keywords read", () => {
+  type Digest = {
+    health: {
+      ruleReadFailures?: Array<{ kind: string; source: string; error: string; count: number }>;
+    };
+  };
+
+  const learnedKeyword = {
+    keyword: "morning exercise",
+    category: "sports",
+    source: "onepa",
+    match_scope: "both",
+    priority: 5,
+  };
+
+  function serveKeywords(result: {
+    data: unknown[] | null;
+    error: { message: string } | null;
+    count: number | null;
+  }) {
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: () => chain,
+      range: async () => result,
+    };
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  }
+
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    // A fresh process: nothing cached by the tests above.
+    clearCategoryKeywordCache();
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    errorSpy.mockRestore();
+    vi.mocked(supabase.from).mockReset();
+  });
+
+  it("reaches the digest when it fails, marked as a category read, once per failed read", async () => {
+    serveKeywords({ data: null, error: { message: "upstream timeout" }, count: null });
+    runScraperMock.mockImplementationOnce(async () => {
+      // What two upsertEvents batches do: each reads the keywords first.
+      await expect(loadCategoryKeywords()).rejects.toThrow("upstream timeout");
+      await expect(loadCategoryKeywords()).rejects.toThrow("upstream timeout");
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleReadFailures).toEqual([
+      {
+        kind: "category",
+        source: "all sources",
+        error: "upstream timeout",
+        count: 2,
+        history: { days: 5 },
+      },
+    ]);
+  });
+
+  it("applies a keyword learned or switched on after the previous run", async () => {
+    serveKeywords({ data: [], error: null, count: 0 });
+    let before: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      before = await loadCategoryKeywords();
+    });
+    await runScrapers();
+    expect(before).toEqual([]);
+
+    serveKeywords({ data: [learnedKeyword], error: null, count: 1 });
+    let after: unknown = "unset";
+    runScraperMock.mockImplementationOnce(async () => {
+      after = await loadCategoryKeywords();
+    });
+    await runScrapers();
+    expect(after).toEqual([learnedKeyword]);
   });
 });

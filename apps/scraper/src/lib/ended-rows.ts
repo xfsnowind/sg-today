@@ -150,6 +150,7 @@ export async function loadUnendedRowIds(
         `stored-row read failed — ${ids.length} ended entries not checked, ` +
         `so a stale future end_time may stay live`,
       sample: message,
+      kind: "database",
     });
     return new Set();
   }

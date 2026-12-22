@@ -376,7 +376,15 @@ describe("digest health summary", () => {
           { kind: "date", source: "esplanade", patternName: "r", error: "SyntaxError", count: 1 },
         ],
       },
-      { ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 1 }] },
+      { ruleReadFailures: [{ kind: "date", source: "luma", error: "upstream timeout", count: 1 }] },
+      {
+        ruleReadFailures: [
+          { kind: "category", source: "all sources", error: "upstream timeout", count: 1 },
+        ],
+      },
+      { zeroStreaksReadFailure: { error: "fetch failed" } },
+      { zeroStreaksReadFailure: { error: "" } },
+      { zeroFoundSources: ["mandai"], zeroStreaksReadFailure: { error: "fetch failed" } },
       {
         expectedEmptySources: ["activesg"],
         eventbriteCleanup: { deleted: 4, checked: 120, cancelled: 2, failures: [] },
@@ -401,7 +409,9 @@ describe("digest health summary", () => {
   // for the run and said nowhere. The scrape goes on without them; this says so.
   it("names a source whose learned date rules could not be read", async () => {
     const { subject, text } = await send({
-      ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 3, history: days(6) }],
+      ruleReadFailures: [
+        { kind: "date", source: "luma", error: "upstream timeout", count: 3, history: days(6) },
+      ],
     });
     expect(subject).toContain("ACTION REQUIRED");
     const section = healthOf(text);
@@ -420,6 +430,140 @@ describe("digest health summary", () => {
     const details = section.slice(section.indexOf("\nDetails"));
     expect(details).toContain("Learned date rules that could not be read");
     expect(details).toContain("  - luma ×3: upstream timeout — 6 days running");
+  });
+
+  // #243: the same failure on price_patterns. The line has to name the table
+  // and what the prices fell back to, or it reads as a date problem.
+  it("names a source whose learned price rules could not be read", async () => {
+    const { subject, text } = await send({
+      ruleReadFailures: [
+        { kind: "price", source: "mandai", error: "upstream timeout", count: 2, history: days(3) },
+      ],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const act = tier(healthOf(text), "⛔ Needs action (1)")!;
+    expect(act).toContain(
+      "  - mandai: its learned price rules could not be read from price_patterns " +
+        "(upstream timeout) ×2, so those prices fell back to DeepSeek, or stayed empty. " +
+        "3 days running.",
+    );
+    expect(act).toMatch(/then parsed the rest of the source's prices without the rules/);
+    expect(text).toMatch(/Health:.*learned price rules could not be read: mandai/);
+    const details = healthOf(text).slice(healthOf(text).indexOf("\nDetails"));
+    expect(details).toContain("Learned price rules that could not be read (price_patterns;");
+    expect(details).toContain("  - mandai ×2: upstream timeout — 3 days running");
+    expect(details).not.toContain("date_format_rules");
+  });
+
+  it("says which table each failed read was, when date and price both failed", async () => {
+    const { text } = await send({
+      ruleReadFailures: [
+        { kind: "date", source: "visitsg", error: "upstream timeout", count: 1 },
+        { kind: "price", source: "visitsg", error: "upstream timeout", count: 1 },
+      ],
+    });
+    const act = tier(healthOf(text), "⛔ Needs action (2)")!;
+    expect(act).toContain(
+      "visitsg: its learned date rules could not be read from date_format_rules",
+    );
+    expect(act).toContain("visitsg: its learned price rules could not be read from price_patterns");
+    expect(text).toMatch(/Health:.*learned rules could not be read: visitsg/);
+  });
+
+  // #253: category_keywords is one table for every source, read whole, so its
+  // failed read is one line for the run, not one per source.
+  it("says the learned category rules could not be read, for every source", async () => {
+    const { subject, text } = await send({
+      ruleReadFailures: [
+        {
+          kind: "category",
+          source: "all sources",
+          error: "upstream timeout",
+          count: 2,
+          history: days(3),
+        },
+      ],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const act = tier(healthOf(text), "⛔ Needs action (1)")!;
+    expect(act).toContain(
+      "  - all sources: the learned category rules could not be read from category_keywords " +
+        "(upstream timeout) ×2, so those events were categorised by the built-in keywords " +
+        "alone, or by DeepSeek where those look wrong, over any category a learned rule " +
+        "gave them. 3 days running.",
+    );
+    expect(act).toMatch(
+      /→ Check Supabase for the failed read\. The run read the table again for later batches, up to a cap, then categorised the rest of its events without the rules\./,
+    );
+    expect(text).toMatch(/Health:.*learned category rules could not be read: all sources/);
+    const details = healthOf(text).slice(healthOf(text).indexOf("\nDetails"));
+    expect(details).toContain(
+      "Learned category rules that could not be read (category_keywords; each failed read " +
+        "was a batch of events categorised without them):",
+    );
+    expect(details).toContain("  - all sources ×2: upstream timeout — 3 days running");
+  });
+
+  // #238: a failed scraper_runs read came back as `{}`, the answer for "no
+  // source is dry", so a long outage read "may be a quiet day", the subject
+  // stayed calm, and nothing said the read had failed.
+  it("says the day counts could not be read, and calls no dry source a quiet day", async () => {
+    const { subject, text } = await send({
+      zeroFoundSources: ["sportshub"],
+      zeroStreaks: {},
+      zeroStreaksReadFailure: { error: "canceling statement due to statement timeout" },
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const section = healthOf(text);
+    const act = tier(section, "⛔ Needs action (1)")!;
+    expect(act).not.toBeNull();
+    expect(act).toContain(
+      "  - scraper_runs: the run history could not be read " +
+        "(canceling statement due to statement timeout), so a 0-event line cannot say " +
+        "how many days running, and cannot escalate however long the source has been dry.",
+    );
+    expect(act).toMatch(/→ Check Supabase for the failed read; the next run reads it again/);
+    expect(section).toContain(
+      "  - sportshub: 0 events this run; how many days running is unknown " +
+        "(the run history could not be read).",
+    );
+    expect(section).not.toMatch(/quiet day/);
+    expect(text).toMatch(/Health:.*dry-day counts could not be read from scraper_runs/);
+  });
+
+  it("reports a failed scraper_runs read on a run with no dry source", async () => {
+    const { subject, text } = await send({ zeroStreaksReadFailure: { error: "fetch failed" } });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(tier(healthOf(text), "⛔ Needs action (1)")).toContain(
+      "  - scraper_runs: the run history could not be read (fetch failed)",
+    );
+  });
+
+  // An empty error message is still a failed read: a truthiness test on the
+  // message read a gateway 504 with an empty body as no failure.
+  it("reports a failed scraper_runs read whose error message is empty", async () => {
+    const { subject, text } = await send({
+      zeroFoundSources: ["sportshub"],
+      zeroStreaksReadFailure: { error: "" },
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(tier(healthOf(text), "⛔ Needs action (1)")).toContain(
+      "  - scraper_runs: the run history could not be read",
+    );
+    expect(healthOf(text)).not.toMatch(/quiet day/);
+  });
+
+  // CLAUDE.md rule 3: day 1 and day 60 of a failing read must not read alike.
+  it("says how many days the scraper_runs read has failed", async () => {
+    const { text } = await send({
+      zeroStreaksReadFailure: {
+        error: "statement timeout",
+        history: { days: 2, atLeast: false, isNew: false },
+      },
+    });
+    expect(tier(healthOf(text), "⛔ Needs action (1)")).toMatch(
+      /scraper_runs: the run history could not be read \(statement timeout\).* 2 days running\./,
+    );
   });
 
   // #116: the Eventbrite ToS purge and the 404 sweep wrote to the database

@@ -130,6 +130,13 @@ export interface ScrapeDigest {
     zeroFoundSources: string[];
     occurrenceFallbackHits: number;
     zeroStreaks?: Record<string, number>;
+    /**
+     * Set when the `scraper_runs` read behind `zeroStreaks` failed (#238):
+     * `zeroStreaks` is then empty, so no dry source has a day count or can
+     * escalate on its own. It used to read as "no source is dry". An object,
+     * so an empty error message still reads as a failure.
+     */
+    zeroStreaksReadFailure?: { error: string; history?: SignalHistory };
     expectedEmptySources?: string[];
     fetchFailures?: Array<{
       source: string;
@@ -165,6 +172,8 @@ export interface ScrapeDigest {
       truncation?: "upstream" | "budget";
       /** See `StructureWarning.skippedCheck`: set = a check that did not run, not a break. */
       skippedCheck?: string;
+      /** See `StructureWarning.kind`: "database" = a Supabase step failed, not the parser. */
+      kind?: "database";
       /** Days running and new since the last run (`health-history.ts`). */
       history?: SignalHistory;
     }>;
@@ -183,8 +192,10 @@ export interface ScrapeDigest {
      */
     ruleFailures?: Array<RuleFailure & { history?: SignalHistory }>;
     /**
-     * Sources whose `date_format_rules` read failed this run (#134): those
-     * dates ran with none of the source's learned rules. Used to read as "no
+     * Sources whose learned-rule table read failed this run: `date_format_rules`
+     * (#134) or `price_patterns` (#243), by `kind`. Those dates or prices ran
+     * with none of the source's learned rules. `category_keywords` (#253) is
+     * read whole, so its record names "all sources". Used to read as "no
      * rules" and be cached for the run, with no line anywhere.
      */
     ruleReadFailures?: Array<RuleReadFailure & { history?: SignalHistory }>;
@@ -786,6 +797,11 @@ function needsAction(f: { status?: number; scattered?: { checked: number } }): b
   return f.status !== 404 && !f.scattered;
 }
 
+/** A structure warning that means an extractor stopped matching the page. */
+function isParserBreak(w: { truncation?: string; skippedCheck?: string; kind?: string }): boolean {
+  return !w.truncation && !w.skippedCheck && !w.kind;
+}
+
 /**
  * True when any zero-found source has been dry for at least
  * `ZERO_STREAK_ALERT_DAYS`. Drives the subject-line escalation — a warning the
@@ -809,8 +825,10 @@ export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
   // A learned rule that throws stays broken until someone fixes or deactivates
   // it, and every text it matches can cost a DeepSeek call meanwhile.
   if ((health.ruleFailures ?? []).length > 0) return true;
-  // Every learned rule of the source was off for those dates, not just one.
+  // Every learned rule of the source was off for those dates or prices, not just one.
   if ((health.ruleReadFailures ?? []).length > 0) return true;
+  // Without the day counts a 60-day outage cannot escalate below.
+  if (health.zeroStreaksReadFailure) return true;
   // A database write the cleanup could not make: ended rows kept against the
   // ToS, or dead links left on the site.
   if ((health.eventbriteCleanup?.failures ?? []).length > 0) return true;
@@ -859,22 +877,66 @@ function groupBySource<T extends { source: string }>(items: T[]): Map<string, T[
   return bySource;
 }
 
-/** Per kind of learned rule: its table, where it is fixed, and what a throw costs. */
-const RULE_KINDS: Record<
-  RuleFailure["kind"],
-  { table: string; admin: string; fallback: string; lost: string }
-> = {
+/** How a failed read of a learned-rule table reads in the digest. */
+interface RuleRead {
+  /** What could not be read, after "source: ". */
+  rules: string;
+  /** What the run did on later reads: the fix line's tail. */
+  retry: string;
+  /** What one failed read cost: the details heading's tail. */
+  each: string;
+}
+
+/** A table read per source: one source's `item`s went without its rules. */
+const perSourceRead = (item: string): RuleRead => ({
+  rules: `its learned ${item} rules`,
+  retry:
+    `The run read the table again on later ${item}s, up to a cap, ` +
+    `then parsed the rest of the source's ${item}s without the rules.`,
+  each: `a ${item} parsed without them`,
+});
+
+interface RuleTable {
+  table: string;
+  /** What the values the rules would have read fell back to. */
+  fallback: string;
+  read: RuleRead;
+}
+
+/**
+ * Per kind of learned rule: its table, what the run fell back to, and how a
+ * failed read reads. Date and price rules also run, so they say where a rule
+ * that threw is fixed and what a throw costs; category keywords only match.
+ */
+const RULE_KINDS: Record<RuleReadFailure["kind"], RuleTable> &
+  Record<RuleFailure["kind"], RuleTable & { admin: string; lost: string }> = {
   date: {
     table: "date_format_rules",
     admin: "/admin/rules",
     fallback: "those dates fell back to the other parsers, or to DeepSeek where those fail",
     lost: "each throw parsed nothing",
+    read: perSourceRead("date"),
   },
   price: {
     table: "price_patterns",
     admin: "/admin/price-patterns",
     fallback: "those prices fell back to DeepSeek, or stayed empty",
     lost: "each throw extracted no price",
+    read: perSourceRead("price"),
+  },
+  // One table for every source, read whole: `source` is "all sources".
+  category: {
+    table: "category_keywords",
+    fallback:
+      "those events were categorised by the built-in keywords alone, or by DeepSeek where " +
+      "those look wrong, over any category a learned rule gave them",
+    read: {
+      rules: "the learned category rules",
+      retry:
+        "The run read the table again for later batches, up to a cap, " +
+        "then categorised the rest of its events without the rules.",
+      each: "a batch of events categorised without them",
+    },
   },
 };
 
@@ -906,11 +968,11 @@ const CLEANUP_STEPS: Record<
 };
 
 /** Each kind present, with its failures grouped by source: one digest line per source and kind. */
-function ruleFailuresByKind<T extends RuleFailure>(
+function ruleFailuresByKind<T extends Pick<RuleReadFailure, "kind" | "source">>(
   items: T[],
-): Array<[RuleFailure["kind"], Map<string, T[]>]> {
-  const out: Array<[RuleFailure["kind"], Map<string, T[]>]> = [];
-  for (const kind of Object.keys(RULE_KINDS) as RuleFailure["kind"][]) {
+): Array<[T["kind"], Map<string, T[]>]> {
+  const out: Array<[T["kind"], Map<string, T[]>]> = [];
+  for (const kind of Object.keys(RULE_KINDS) as T["kind"][]) {
     const bySource = groupBySource(items.filter((r) => r.kind === kind));
     if (bySource.size > 0) out.push([kind, bySource]);
   }
@@ -955,6 +1017,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     zeroFoundSources,
     occurrenceFallbackHits,
     zeroStreaks = {},
+    zeroStreaksReadFailure,
     expectedEmptySources = [],
     fetchFailures = [],
     structureWarnings = [],
@@ -977,6 +1040,17 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       days: 0,
     });
   }
+  if (zeroStreaksReadFailure) {
+    const { error, history } = zeroStreaksReadFailure;
+    act.push({
+      line:
+        `scraper_runs: the run history could not be read${error ? ` (${error})` : ""}, so a ` +
+        "0-event line cannot say how many days running, and cannot escalate however long " +
+        `the source has been dry.${durationClause(history)}`,
+      fix: "Check Supabase for the failed read; the next run reads it again.",
+      days: streakOf(history),
+    });
+  }
   for (const s of zeroFoundSources) {
     const d = zeroStreaks[s] ?? 0;
     // A refused source is dry BECAUSE it is refused; its fetch line says so
@@ -989,6 +1063,13 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
         line: `${s}: 0 events for ${d} days running.${why}`,
         fix: blockedSources.has(s) ? undefined : "Re-read the live listing and update the scraper.",
         days: d,
+      });
+    } else if (zeroStreaksReadFailure) {
+      watch.push({
+        line:
+          `${s}: 0 events this run; how many days running is unknown ` +
+          "(the run history could not be read).",
+        days: 0,
       });
     } else {
       const sofar = d > 0 ? ` (${d} day${d === 1 ? "" : "s"} so far)` : "";
@@ -1056,6 +1137,16 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       });
       continue;
     }
+    if (w.kind === "database") {
+      act.push({
+        line:
+          `${w.source}: a database step failed (${w.detail})${times(w.count)}.` +
+          `${sawClause(w.sample)}${durationClause(w.history)}`,
+        fix: "Check Supabase for the failed query; the next run tries it again.",
+        days: streakOf(w.history),
+      });
+      continue;
+    }
     act.push({
       line:
         `${w.source}: the page loaded, but the parser could not read it (${w.detail})${times(w.count)}.` +
@@ -1087,16 +1178,13 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     }
   }
 
-  // #134 covers date_format_rules only: a failed price_patterns read is not reported here.
   for (const r of ruleReadFailures) {
-    const { table, fallback } = RULE_KINDS.date;
+    const { table, fallback, read } = RULE_KINDS[r.kind];
     act.push({
       line:
-        `${r.source}: its learned date rules could not be read from ${table} ` +
+        `${r.source}: ${read.rules} could not be read from ${table} ` +
         `(${r.error})${times(r.count)}, so ${fallback}.${durationClause(r.history)}`,
-      fix:
-        "Check Supabase for the failed read. The run read the table again on later dates, " +
-        "up to a cap, then parsed the rest of the source's dates without the rules.",
+      fix: `Check Supabase for the failed read. ${read.retry}`,
       days: streakOf(r.history),
     });
   }
@@ -1215,6 +1303,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     structureWarnings.length === 0 &&
     ruleFailures.length === 0 &&
     ruleReadFailures.length === 0 &&
+    !health.zeroStreaksReadFailure &&
     (eventbriteCleanup?.failures ?? []).length === 0 &&
     // A clean run still says what cleared, and a broken history is itself a
     // failure to report: tomorrow's marks depend on it.
@@ -1267,7 +1356,8 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     if (details.length > 0) details.push("");
     details.push(heading);
   };
-  const breaks = structureWarnings.filter((w) => !w.truncation && !w.skippedCheck);
+  const breaks = structureWarnings.filter((w) => isParserBreak(w));
+  const databaseFailures = structureWarnings.filter((w) => w.kind === "database");
   const truncations = structureWarnings.filter((w) => w.truncation);
   const renderWarning = (w: (typeof structureWarnings)[number]) => {
     const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
@@ -1287,6 +1377,21 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     details.push(
       "  → Re-read a live page and UPDATE the selectors; do not loosen them. " +
         "A selector that matches the wrong panel is worse than one that reports honestly.",
+    );
+  }
+  if (databaseFailures.length > 0) {
+    // Its own heading for the same reason: the parser is fine, so the advice
+    // above would send the operator to the wrong system (#248 review).
+    openBlock("Database step failed (the page parsed fine; a Supabase read or write did not):");
+    for (const w of databaseFailures) {
+      const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
+      details.push(`  - ${w.source}: ${w.detail}${times}${historyNote(w.history)}`);
+      details.push(`      step: ${w.selector}`);
+      if (w.sample) details.push(`      error: ${w.sample}`);
+    }
+    details.push(
+      "  → Check Supabase (query logs, statement timeouts, RLS) for the failed query; " +
+        "the parser is fine. The next run tries the step again.",
     );
   }
   if (truncations.length > 0) {
@@ -1313,8 +1418,10 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     // live) and needs no action from us; a 403/429/5xx or a network error means
     // we were refused or could not connect, which does. Splitting them keeps
     // the actionable line short — esplanade's stale sitemap entries would
-    // otherwise sit next to heritage's geo-block and read the same.
-    const blocked = fetchFailures.filter((f) => f.status !== 404);
+    // otherwise sit next to heritage's geo-block and read the same. A scattered
+    // row watches in the summary, so it gets its own block too (#240).
+    const blocked = fetchFailures.filter(needsAction);
+    const scattered = fetchFailures.filter((f) => f.scattered);
     const notFound = fetchFailures.filter((f) => f.status === 404);
     const render = (f: (typeof fetchFailures)[number]) => {
       const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
@@ -1341,6 +1448,13 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     if (blocked.length > 0) {
       openBlock("Fetch failures (upstream rejected the request, NOT an empty listing):");
       for (const f of blocked) details.push(render(f));
+    }
+    if (scattered.length > 0) {
+      openBlock(
+        "Fetch failures, scattered (too few to be a block among the pages checked; " +
+          "those pages are checked again next run):",
+      );
+      for (const f of scattered) details.push(render(f));
     }
     if (notFound.length > 0) {
       // "Not live", not "withdrawn": on 2026-12-08 the 12 esplanade 404s were
@@ -1369,12 +1483,13 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       if (more > 0) details.push(`      … +${more} more ${source} rules`);
     }
   }
-  if (ruleReadFailures.length > 0) {
+  for (const [kind, bySource] of ruleFailuresByKind(ruleReadFailures)) {
+    const { table, read } = RULE_KINDS[kind];
     openBlock(
-      `Learned date rules that could not be read (${RULE_KINDS.date.table}; each failed read ` +
-        "was a date parsed without them):",
+      `Learned ${kind} rules that could not be read (${table}; each failed read ` +
+        `was ${read.each}):`,
     );
-    for (const r of ruleReadFailures) {
+    for (const r of [...bySource.values()].flat()) {
       const times = r.count > 1 ? ` ×${r.count}` : "";
       details.push(`  - ${r.source}${times}: ${r.error}${historyNote(r.history)}`);
     }
@@ -1439,7 +1554,8 @@ function computeHighlights(
       (s) => (health.zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS,
     );
     const warnings = health.structureWarnings ?? [];
-    const structure = sourcesOf(warnings.filter((w) => !w.truncation && !w.skippedCheck));
+    const structure = sourcesOf(warnings.filter((w) => isParserBreak(w)));
+    const database = sourcesOf(warnings.filter((w) => w.kind === "database"));
     const overBudget = sourcesOf(warnings.filter((w) => w.truncation === "budget"));
     const ceilinged = sourcesOf(warnings.filter((w) => w.truncation === "upstream"));
     if (health.failedSources.length > 0) {
@@ -1450,11 +1566,17 @@ function computeHighlights(
       healthHeadline = `blocked: ${blocked.map((f) => f.source).join(", ")}`;
     } else if (structure.length > 0) {
       healthHeadline = `parser structure changed: ${structure.join(", ")}`;
+    } else if (database.length > 0) {
+      healthHeadline = `database step failed: ${database.join(", ")}`;
     } else if (overBudget.length > 0) {
       healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
     } else if ((health.ruleReadFailures ?? []).length > 0) {
-      const sources = (health.ruleReadFailures ?? []).map((r) => r.source);
-      healthHeadline = `learned date rules could not be read: ${sources.join(", ")}`;
+      const byKind = ruleFailuresByKind(health.ruleReadFailures ?? []);
+      const sources = new Set(byKind.flatMap(([, bySource]) => [...bySource.keys()]));
+      const which = byKind.length === 1 ? `${byKind[0][0]} ` : "";
+      healthHeadline = `learned ${which}rules could not be read: ${[...sources].join(", ")}`;
+    } else if (health.zeroStreaksReadFailure) {
+      healthHeadline = "dry-day counts could not be read from scraper_runs";
     } else if ((health.eventbriteCleanup?.failures ?? []).length > 0) {
       const steps = (health.eventbriteCleanup?.failures ?? []).map((f) => f.step);
       healthHeadline = `Eventbrite cleanup failed: ${steps.join(", ")}`;
@@ -1644,7 +1766,7 @@ function highlightBody(escaped: string): string {
         return `<b>${line}</b>`;
       }
       if (
-        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Listing truncated|Learned date rules that threw/.test(
+        /^⚠️|Scraper Health|Fetch failures|Parser structure changed|Database step failed|Listing truncated|Learned date rules that threw/.test(
           line,
         )
       ) {

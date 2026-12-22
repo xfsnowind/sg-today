@@ -507,6 +507,14 @@ Filed on 2026-12-20 by a later audit pass; same process. #124 is fixed only for 
 - **Data kept current.** An ended SISTIC entry corrects a still-shown row when the listing agrees (#127) · `94511fe1`; audit validation pages past 1,000 rows (#125) · `5378ff5d`.
 - **Admin and social.** ai-fix leaves events alone when DeepSeek gives no answer (#124, partial) · `41013b1b`; fb-photos unescapes stored image URLs (#131) · `cedd7d0a`; RedNote captions reject any URL from 2026-10-24 (#132) · `e44d69d1`.
 
+#### Third batch: #236–#244, #253, #256 (2026-12-22)
+
+Filed while re-checking the first two batches' fixes, plus #253 and #256, which this batch's reviews found; same process. #66 (image-proxy cold-burst limits) and #124 (overwrite of `confirmed`) stay open for owner decisions.
+
+- **Silent failures now reach the digest.** A failed `scraper_runs` read names itself and escalates, with days running (#238) · `0ad9bcaa`; sentosa's stale-row sweep failure, under its own "Database step failed" heading with ended-rows' read failure (#237) · `c0f21962`; a failed `price_patterns` read (#243) · `14780021` and `category_keywords` read (#253) · `9f77df33` go through one shared `ruleTableReads`, which also records a rejecting query; rule caches reset at the start of every run (#239) · `3f7fd050`.
+- **Digest says what happened.** meetup's online re-fetch cap counts requests and reports a budget truncation past 50 (#236) · `f282b2f6`; sportshub skips the abandoned-row check when a fallback fed the run, and reports the empty AEM blob (#242) · `eae50c16`; scattered fetch failures get their own details heading (#240) · `61102b17`.
+- **Web and admin.** Prerendered `/`, `/concerts`, `/exhibitions` hydrate with query params via `useRenderSearchParams` / `useUrlState`, one fetch round as before (#241) · `7d80de3f`; the admin rule pages, `/admin/review` and the run routes show a failed read instead of an empty list or a 404 (#256) · `c1786183`; the AI Audit row is labelled `Date-only (00:00 SGT)` (#244) · `c6bcb567`.
+
 ## 4. Refactors and architecture
 
 - **Thin scrapers + one date-handler chain.**

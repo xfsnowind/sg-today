@@ -489,7 +489,9 @@ always wins over an optimistic `is_free=true` flag — see
    `category_keywords` via `lib/category-keyword-cache.ts`) and at
    least one rule matches, those categories win. The rest of the
    matching block is **skipped entirely** — this is what makes
-   DeepSeek corrections survive a recompute.
+   DeepSeek corrections survive a recompute. A failed read of the table
+   is not "no rules" (#253): that batch is categorised without them, the
+   next batch reads the table again, and the digest names the read.
 
    Matching requires a **word boundary at each ASCII-alphanumeric edge**
    of the keyword, and both sides are whitespace-collapsed to mirror
@@ -1400,7 +1402,9 @@ Resend HTTPS POST.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
   empties, and (since 2026-12-20) learned date and price rules that threw (#91,
-  #130), learned date rules that could not be read (#134), and the
+  #130), learned date and price rules and category keywords that could not be read
+  (#134, #243, #253), a failed
+  read of the dry-day counts (#238), and the
   Eventbrite cleanup's counts and failed database calls (#116). Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
@@ -1484,7 +1488,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail page for "Admission From $X" / "Activity Fee $X" prose | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
-| **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, or a missing/non-numeric `resultCount` (API or JSS) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only |
+| **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, or a missing/non-numeric `resultCount` (API or JSS) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
 | **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form) | Card-level only — no detail enrichment | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free") | `applyDateAutoFix` inline when card has no parseable date |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail page for "Price S$NN - S$MM" panel + Event JSON-LD for show times | Card text → `parseDateString` → JSON-LD if midnight | `extractKallangPrice` (anchored on "Price" label) | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
@@ -1802,7 +1806,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   on the site, never updated. Nine were live on 2026-09-03 (BTS 71
   days untouched, start date a day off the live listing) and were
   found by accident, not by an alert. `reportAbandonedRows` now
-  reports these into the digest at the end of every sportshub scrape;
+  reports these into the digest at the end of every sportshub scrape
+  whose rows came from the AEM blob. A run fed by a fallback parser
+  skips it with a Watch line, because the fallbacks' href ids never
+  match the stored blob ids (#242);
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub` repairs them. Full mechanism, safety properties and why
   the repair cannot be maintenance SQL: `docs/data-pipeline.md` §5.
@@ -1875,7 +1882,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   re-fetches the detail page for events with `eventType ∈ {ONLINE,
   VIRTUAL}`, parses schema.org Event JSON-LD, and overrides
   `start_time` / `end_time` when JSON-LD differs by > 30 min
-  (DST-tolerant). Cap 50/run, 10s timeout. A page that fails to load
+  (DST-tolerant). Reads at most 50 detail pages per run
+  (`ONLINE_TZ_FETCH_LIMIT`), failed pages included, 10s timeout; online
+  events past the cap reach the digest as a `budget` truncation (#236).
+  A page that fails to load
   (non-2xx, network error, body timeout) is skipped and recorded as a
   `meetup` fetch failure via `recordSweepFailures`: `scattered` unless
   it is a block (any 403, or more than 10% of the pages) (#126).

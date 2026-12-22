@@ -434,7 +434,9 @@ DeepSeek；调用方决定要不要升级。
 1. **Step 0（DB 规则）** —— 如果传入了 `dbKeywords`（来自
    `lib/category-keyword-cache.ts` 加载的 `category_keywords`）且至少
    匹中一条规则,那这些分类就赢。后面的匹配块**整个跳过** —— 这就是
-   让 DeepSeek 修正能在重算后存活下来的机制。
+   让 DeepSeek 修正能在重算后存活下来的机制。读这张表失败不等于「没有
+   规则」(#253):这一批事件不带这些规则分类,下一批重新读表,digest
+   会写明这次读取失败。
 
    匹配要求关键词**每个 ASCII 字母数字边缘都有词边界**,并且两侧都做
    空白归一化以对齐 `extractCategoryKeyword`。两者都在 2026-08-10 修
@@ -1244,7 +1246,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
-  起）执行抛错的已学日期规则和价格规则（#91、#130），读取失败的已学日期规则（#134），以及 Eventbrite 清理的计数和失败的数据库调用（#116）。自 2026-12-08
+  起）执行抛错的已学日期规则和价格规则（#91、#130），读取失败的已学日期规则、价格规则和分类关键词（#134、#243、#253），读不到的连续无数据天数（#238），以及 Eventbrite 清理的计数和失败的数据库调用（#116）。自 2026-12-08
   起，每条告警还带上它的历史（`lib/health-history.ts`，存在
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
   `N days running`（自 2026-12-16 起，中间隔过正常运行又回来的信号写
@@ -1321,7 +1323,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文 | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
-| **sentosa** | API + JSS 兜底 | `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断）。至少从 2026-09-27 起，API 对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`（网站现在给请求签名），所以每次运行都退到 `/en/things-to-do/events/` 的 `__JSS_STATE__`，它只内嵌 `eventsResults.resultCount` 的前 9 条（2026-12-20 为 53 条）：每次运行一条 **budget** 截断（#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、或 `resultCount` 缺失/非数字（API 或 JSS）都记为 structure warning | 无 | API / JSS 的 `startDate`、`endDate`（`parseSentosaDate`） | 只认免费入场短语（`SENTOSA_FREE_ADMISSION_REGEX`） | 过期行清理只在 API 抓取后运行 |
+| **sentosa** | API + JSS 兜底 | `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断）。至少从 2026-09-27 起，API 对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`（网站现在给请求签名），所以每次运行都退到 `/en/things-to-do/events/` 的 `__JSS_STATE__`，它只内嵌 `eventsResults.resultCount` 的前 9 条（2026-12-20 为 53 条）：每次运行一条 **budget** 截断（#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、或 `resultCount` 缺失/非数字（API 或 JSS）都记为 structure warning | 无 | API / JSS 的 `startDate`、`endDate`（`parseSentosaDate`） | 只认免费入场短语（`SENTOSA_FREE_ADMISSION_REGEX`） | 过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
 | **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form） | 仅卡片级 —— 无 detail enrichment | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail 页拿 "Price S$NN - S$MM" 面板 + Event JSON-LD 拿演出时间 | 卡片文本 → `parseDateString` → midnight 时回 JSON-LD | `extractKallangPrice`（锚定"Price"标签） | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + `__NEXT_DATA__`（JSON-LD 兜底） | `esplanade.com` sitemap → `selectDetailUrls`：跳过结束超过 7 天（且 30 天内写过）的行，年份新的优先，`MAX_DETAIL_FETCHES` = 1200；可读页数超过上限 = **budget** 截断（会升级标题）。2026-12-06 之前上限是 200、按 sitemap 顺序截取，`/whats-on/2027/` 和 festival 页全部被静默丢掉（12 月只剩 6 个未结束的行） | 单 detail 页 | `__NEXT_DATA__` 的 `DateScheduleByDays` / `DateAndTimeItems`（ISO 瞬间）；旧版 JSON-LD `Event.startDate` | 单页（blob 分档价格 → HTML 表格） | 无。页面加载成功但没解析出活动 → structure warning（`explainEsplanadeMiss`），`[CANCELLED]`/`[POSTPONED]` 且没有场次的页面除外（只写日志） |
@@ -1599,8 +1601,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   **新行**、旧行再也不会被碰 —— 而旧行仍是 `status: "active"`、
   `start_time` 仍在未来，于是继续对外展示、永不更新。2026-09-03
   实测有 9 行（BTS 已 71 天未更新，日期还与实时列表差一天），且是
-  **偶然发现**的，没有任何告警提到过。现在每轮 sportshub 抓取结束
-  都会由 `reportAbandonedRows` 报进 digest；修复用
+  **偶然发现**的，没有任何告警提到过。现在每轮行来自 AEM blob 的
+  sportshub 抓取结束都会由 `reportAbandonedRows` 报进 digest；行来自
+  兜底解析器的那轮跳过检查并记一条 Watch 行，因为兜底解析器从 href
+  取的 id 和库里的 blob id 永远对不上（#242）。修复用
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub`。完整机理、安全属性、以及为什么这个修复不能写成
   maintenance SQL：`docs/data-pipeline.md` §5。
@@ -1663,7 +1667,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   所以重抓现在是兜底。`enrichOnlineEventTimezones` 对 `eventType ∈ {ONLINE, VIRTUAL}`
   的事件重抓 detail 页，解 schema.org Event JSON-LD，当 JSON-LD
   与之差超过 30 min 时覆盖 `start_time` / `end_time`（DST 容忍）。
-  cap 50/run，10s 超时。页面加载失败（非 2xx、网络错误、读 body 超时）时跳过，
+  每次运行最多读 50 个 detail 页（`ONLINE_TZ_FETCH_LIMIT`，失败的也算），10s 超时；
+  超出上限的在线事件以 `budget` truncation 进 digest（#236）。
+  页面加载失败（非 2xx、网络错误、读 body 超时）时跳过，
   并经 `recordSweepFailures` 记为 `meetup` 的 fetch failure：除非是被封
   （有 403，或失败超过页面的 10%），否则记为 `scattered`（#126）。
 - **Cloudflare 403/503 是永久的。** 同台机器重试永远失败。审计

@@ -12,7 +12,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockUpsert, mockTouch, mockLoadKeywords } = vi.hoisted(() => ({
+const { mockUpsertRows, mockUpsert, mockTouch, mockLoadKeywords } = vi.hoisted(() => ({
+  mockUpsertRows: vi.fn(),
   mockUpsert: vi.fn(),
   mockTouch: vi.fn().mockResolvedValue(undefined),
   mockLoadKeywords: vi.fn(),
@@ -22,7 +23,10 @@ vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
     from: vi.fn(() => ({
       select: vi.fn(() => ({ eq: vi.fn(() => ({ in: vi.fn().mockResolvedValue({ data: [] }) })) })),
-      upsert: vi.fn(() => ({ select: mockUpsert })),
+      upsert: vi.fn((rows: unknown) => {
+        mockUpsertRows(rows);
+        return { select: mockUpsert };
+      }),
     })),
   },
 }));
@@ -138,5 +142,25 @@ describe("upsertEvents keyword-usage write-back", () => {
     // an empty IN() request at the layer that knows the batch is empty.
     const calls = mockTouch.mock.calls.filter((c) => (c[0] as Set<string>).size > 0);
     expect(calls).toHaveLength(0);
+  });
+});
+
+// #253: a failed category_keywords read rejects instead of answering "no
+// keywords". It must not cost the batch: the events are categorised by the
+// built-in keywords alone, as on a day no anchor matches, and the digest names
+// the failed read.
+describe("upsertEvents when the category_keywords read fails (#253)", () => {
+  it("still writes the batch, with no learned keyword fired", async () => {
+    mockLoadKeywords.mockRejectedValue(
+      new Error("category_keywords read failed: upstream timeout"),
+    );
+    const ev = event();
+
+    await expect(upsertEvents([ev])).resolves.toEqual({ created: 1, updated: 0 });
+
+    const written = mockUpsertRows.mock.calls.flatMap(([rows]) => rows as { source_id: string }[]);
+    expect(written.map((r) => r.source_id)).toEqual([(ev as { source_id: string }).source_id]);
+    const fired = mockTouch.mock.calls.filter((c) => (c[0] as Set<string>).size > 0);
+    expect(fired).toHaveLength(0);
   });
 });

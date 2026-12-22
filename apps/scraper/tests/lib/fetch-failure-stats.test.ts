@@ -7,6 +7,7 @@ import {
   MAX_TRACKED_URLS,
   recordSweepFailures,
 } from "../../src/lib/fetch-failure-stats.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 describe("fetch-failure-stats", () => {
   beforeEach(() => resetFetchFailures());
@@ -159,6 +160,55 @@ describe("recordSweepFailures", () => {
   it("records nothing for a sweep with no failures", () => {
     recordSweepFailures([], 30);
     expect(drainFetchFailures()).toEqual([]);
+  });
+});
+
+/**
+ * #240: the summary watches a scattered row as "too few to be a block", and the
+ * details listed its urls under the heading for a block, beside a real 403.
+ */
+describe("a sweep's failures in the digest details", () => {
+  beforeEach(() => resetFetchFailures());
+
+  const BLOCK_HEADING = "Fetch failures (upstream rejected the request, NOT an empty listing):";
+  const ebTimeout = (id: number) => ({
+    source: "eventbrite",
+    url: `https://www.eventbrite.sg/e/${id}`,
+    error: "The operation was aborted due to timeout",
+  });
+
+  /** The details heading a url is listed under: the nearest unindented line above it. */
+  const headingOver = (text: string, url: string) => {
+    const lines = text.split("\n");
+    const at = lines.findIndex((l) => l.startsWith(" ") && l.includes(url));
+    if (at === -1) return undefined;
+    return lines
+      .slice(0, at)
+      .reverse()
+      .find((l) => l !== "" && !l.startsWith(" "));
+  };
+
+  it("lists scattered urls under a heading that agrees with Watch, not under the block heading", async () => {
+    recordSweepFailures([ebTimeout(1007), ebTimeout(1009)], 500);
+    const { subject, text, html } = await renderHealthDigest({
+      fetchFailures: drainFetchFailures(),
+    });
+
+    expect(text).toContain("on 2 of 500 pages checked, too few to be a block");
+    expect(subject).not.toContain("ACTION REQUIRED");
+    const heading = headingOver(text, "https://www.eventbrite.sg/e/1009");
+    expect(heading).toMatch(/^Fetch failures\b.*too few to be a block/);
+    expect(text).not.toContain(BLOCK_HEADING);
+    expect(html).toContain(`<b style="color:#9a6700">${heading}</b>`);
+  });
+
+  it("keeps a block under the block heading when scattered rows share the digest", async () => {
+    recordSweepFailures([ebTimeout(1007), ebTimeout(1009)], 500);
+    recordSweepFailures([{ source: "luma", url: "https://luma.com/x", status: 403 }], 30);
+    const { text } = await renderHealthDigest({ fetchFailures: drainFetchFailures() });
+
+    expect(headingOver(text, "https://luma.com/x")).toBe(BLOCK_HEADING);
+    expect(headingOver(text, "https://www.eventbrite.sg/e/1007")).toMatch(/too few to be a block/);
   });
 });
 

@@ -13,6 +13,7 @@ import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/fetch-failure-stats.js";
+import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { truncateWellFormed } from "../lib/well-formed-text.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -27,8 +28,9 @@ const GQL_ENDPOINT = "https://api.meetup.com/gql-ext";
 const MAX_PAGES = 5;
 const PAGE_SIZE = 20;
 
-// JSON-LD enrichment cap for online events (timezone correction). Meetup
-// detail pages rate-limit aggressively; 50 fetches keeps us well below.
+// JSON-LD enrichment cap for online events (timezone correction): detail
+// pages read per run, failed ones included. Meetup detail pages rate-limit
+// aggressively; 50 fetches keeps us well below.
 const ONLINE_TZ_FETCH_LIMIT = 50;
 const ONLINE_TZ_FETCH_TIMEOUT_MS = 10_000;
 // Override start_time / end_time only when JSON-LD differs from the GraphQL
@@ -219,26 +221,40 @@ function isOnlineEvent(node: MeetupEventNode): boolean {
  * Best-effort: a page that fails to load or parse is skipped, so a
  * Cloudflare 403 on one event won't break the whole scrape. A load failure is
  * recorded through `recordSweepFailures`, so a block reaches the digest (#126).
+ * Reads at most ONLINE_TZ_FETCH_LIMIT pages per run, failed ones included, and
+ * reports the rest as a budget truncation (#236).
  */
 export async function enrichOnlineEventTimezones(
   events: EventInsert[],
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
-  let count = 0;
-  let scanned = 0;
-  const failed: Array<Omit<FetchFailure, "count">> = [];
-  for (let i = 0; i < events.length; i++) {
-    if (count >= ONLINE_TZ_FETCH_LIMIT) break;
-    const ev = events[i];
-    // _meetupOnline is a transient marker set during normalizeEvent. We can't
-    // re-derive eventType from the EventInsert shape, so the scrapeMeetup
-    // pipeline tags online events on the way in.
-    const flagged = (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline;
-    if (!flagged) continue;
-    if (!ev.source_url) continue;
+  // _meetupOnline is a transient marker set during normalizeEvent. We can't
+  // re-derive eventType from the EventInsert shape, so the scrapeMeetup
+  // pipeline tags online events on the way in.
+  const candidates = events.flatMap((ev) =>
+    (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline && ev.source_url
+      ? [{ ev, url: ev.source_url }]
+      : [],
+  );
+  if (candidates.length > ONLINE_TZ_FETCH_LIMIT) {
+    const detail =
+      `${candidates.length} online event pages to read but the fetch budget is ` +
+      `${ONLINE_TZ_FETCH_LIMIT} — ${candidates.length - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
+      "so their timezones are not checked";
+    console.error(`[meetup] ${detail}`);
+    recordStructureWarning({
+      source: "meetup",
+      selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
+      detail,
+      url: GQL_ENDPOINT,
+      truncation: "budget",
+    });
+  }
 
-    scanned++;
-    const url = ev.source_url;
+  const toRead = candidates.slice(0, ONLINE_TZ_FETCH_LIMIT);
+  let count = 0;
+  const failed: Array<Omit<FetchFailure, "count">> = [];
+  for (const { ev, url } of toRead) {
     let html: string;
     try {
       const res = await fetchFn(url, {
@@ -283,11 +299,11 @@ export async function enrichOnlineEventTimezones(
       // Best-effort — skip a page whose JSON-LD will not parse.
     }
   }
-  recordSweepFailures(failed, scanned);
-  if (scanned > 0) {
+  recordSweepFailures(failed, toRead.length);
+  if (toRead.length > 0) {
     const unread = failed.length > 0 ? ` (${failed.length} failed to load)` : "";
     console.log(
-      `[meetup] Re-fetched ${scanned} online events${unread}; corrected ${count} timezones`,
+      `[meetup] Re-fetched ${toRead.length} online events${unread}; corrected ${count} timezones`,
     );
   }
   return count;
