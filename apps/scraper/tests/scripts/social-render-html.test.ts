@@ -102,6 +102,8 @@ const report = () =>
 describe("social:render-html", () => {
   it("reports every slide's findings and largest font in _render.json", () => {
     expect(run.error).toBeUndefined();
+    const written = existsSync(join(post, "_render.json"));
+    expect(written, `no _render.json; the script said:\n${run.stdout}\n${run.stderr}`).toBe(true);
     expect(report()).toEqual({
       platform: "rednote",
       canvas: { w: 1080, h: 1440 },
