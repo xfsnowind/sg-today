@@ -10,6 +10,7 @@ import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
+import { sgtDate } from "../lib/sgt-time.js";
 import type { EventInsert } from "@sg-today/types";
 
 const BASE_URL = "https://www.nparks.gov.sg";
@@ -235,8 +236,11 @@ export function parseEventCards(html: string): EventInsert[] {
 
     // Extract just the date portion (first part, before any time)
     const dateText = dateBlockText.split(/\s{2,}|\n/)[0].trim() || dateBlockText;
+    // A date the parser can't read holds the row on today's SGT date until
+    // applyDateAutoFix answers, at UTC midnight like the parser's dates. The
+    // UTC date is yesterday at the 03:00 SGT scrape (#271).
     const [startTime, endTime] = dateText
-      ? parseDateRange(dateText)
+      ? (parseDateRange(dateText) ?? [`${sgtDate(new Date().toISOString())}T00:00:00.000Z`, null])
       : [new Date().toISOString(), null];
 
     // Extract daily opening/closing times from "09:00AM - 06:00PM"
