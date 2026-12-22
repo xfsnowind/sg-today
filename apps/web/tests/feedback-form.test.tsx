@@ -9,13 +9,7 @@ vi.mock("@/i18n/navigation", () => ({
     </a>
   ),
 }));
-vi.mock("next-intl", () => ({
-  useLocale: () => "en",
-  useTranslations: (ns: string) => (key: string, params?: Record<string, unknown>) =>
-    ns === "feedback.form" && key === "fileTooLarge"
-      ? `fileTooLarge:${params?.name}:${params?.maxMb}`
-      : key,
-}));
+vi.mock("next-intl", () => import("./helpers/intl").then((m) => m.nextIntl("en")));
 vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 
 import { FeedbackForm } from "@/app/[locale]/feedback/feedback-form";
@@ -36,21 +30,21 @@ describe("<FeedbackForm> attachment size limit", () => {
     const { container } = render(<FeedbackForm />);
     pick(container, [fileOfMb("big.pdf", 11)]);
     expect(screen.queryByText("big.pdf")).not.toBeInTheDocument();
-    expect(screen.getByText("fileTooLarge:big.pdf:10")).toBeInTheDocument();
+    expect(screen.getByText('"big.pdf" exceeds 10 MB — skipped')).toBeInTheDocument();
   });
 
   it("keeps the message when a good file arrives in the same pick", () => {
     const { container } = render(<FeedbackForm />);
     pick(container, [fileOfMb("big.pdf", 11), fileOfMb("ok.pdf", 1)]);
     expect(screen.getByText("ok.pdf")).toBeInTheDocument();
-    expect(screen.getByText("fileTooLarge:big.pdf:10")).toBeInTheDocument();
+    expect(screen.getByText('"big.pdf" exceeds 10 MB — skipped')).toBeInTheDocument();
   });
 
   it("names every oversized file in one pick", () => {
     const { container } = render(<FeedbackForm />);
     pick(container, [fileOfMb("a.pdf", 12), fileOfMb("b.pdf", 15), fileOfMb("c.pdf", 1)]);
     expect(screen.getByText("c.pdf")).toBeInTheDocument();
-    expect(screen.getByText("fileTooLarge:a.pdf, b.pdf:10")).toBeInTheDocument();
+    expect(screen.getByText('"a.pdf, b.pdf" exceed 10 MB — skipped')).toBeInTheDocument();
   });
 
   it("clears the message once a later pick is all within the limit", () => {
@@ -58,6 +52,6 @@ describe("<FeedbackForm> attachment size limit", () => {
     pick(container, [fileOfMb("big.pdf", 11)]);
     pick(container, [fileOfMb("ok.pdf", 1)]);
     expect(screen.getByText("ok.pdf")).toBeInTheDocument();
-    expect(screen.queryByText("fileTooLarge:big.pdf:10")).not.toBeInTheDocument();
+    expect(screen.queryByText('"big.pdf" exceeds 10 MB — skipped')).not.toBeInTheDocument();
   });
 });
