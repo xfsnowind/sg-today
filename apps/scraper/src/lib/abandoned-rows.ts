@@ -28,6 +28,7 @@
  * listing actually fluctuates, and this reporting is what produces it.
  */
 import { supabase } from "./supabase.js";
+import { sgtDate } from "./sgt-time.js";
 import { recordStructureWarning } from "./structure-warnings.js";
 
 /** 1000 matches the default `db-max-rows`; the cap allows 50k rows per source. */
@@ -76,6 +77,12 @@ export type ListingCoverage = { read: number; total: number | null; unit: string
  * a fallback parser, whose href ids never match the stored rows, fed the run.
  * Omitted only when every listed id is always read.
  *
+ * `unwritten`: the ids in `seenIds` whose listing entry yielded no event this
+ * run (a sportshub card with no dates yet, #294). A stored future row among
+ * them is not abandoned, but nothing updated it, so the site keeps its old
+ * date. It gets a Watch line of its own, which does not escalate the subject
+ * (PR #327 review).
+ *
  * Best-effort: this is telemetry, so a read failure must never fail a scrape
  * that has already fetched and upserted its events.
  */
@@ -83,6 +90,7 @@ export async function reportAbandonedRows(
   source: string,
   seenIds: Set<string>,
   coverage?: ListingCoverage,
+  unwritten: Set<string> = new Set(),
 ): Promise<void> {
   if (coverage && (coverage.total === null || coverage.read < coverage.total)) {
     recordStructureWarning({
@@ -100,7 +108,26 @@ export async function reportAbandonedRows(
   // fetch-failure-stats and the per-source zero-event alerts — not a mass
   // cancellation.
   try {
-    const stale = await findAbandonedRows(source, seenIds);
+    // Looked up as unseen, so the one read returns their rows with the stale ones.
+    const written = new Set([...seenIds].filter((id) => !unwritten.has(id)));
+    const rows = await findAbandonedRows(source, written);
+    const stale = rows.filter((r) => !unwritten.has(r.source_id));
+    const held = rows.filter((r) => unwritten.has(r.source_id));
+
+    if (held.length > 0) {
+      recordStructureWarning({
+        source,
+        selector: ABANDONED_ROWS_SELECTOR,
+        detail:
+          `${held.length} future active rows are still listed but have no dates now, so this ` +
+          `run did not update them and the site keeps showing their stored date`,
+        sample: held
+          .slice(0, SAMPLE_LIMIT)
+          .map((r) => `${r.source_id} (stored ${sgtDate(r.start_time)})`)
+          .join("; "),
+        kind: "unwritten",
+      });
+    }
     if (stale.length === 0) return;
 
     const now = Date.now();
@@ -251,6 +278,17 @@ export async function retireAbandonedRows(
 
 /** Minimal shape of a live listing entry — whatever the source's parser produced. */
 export type LiveListing = { source_id: string; title: string };
+
+/**
+ * What a listing reader for `scripts/retire-abandoned-rows.ts` saw upstream.
+ *
+ * `seenIds` is every id the listing names: a row it holds is not abandoned.
+ * `live` is only the events the scrape writes, the sole entries a stale row
+ * may pair to. A card listed with no dates yet is in the first and not the
+ * second: paired to it, a stale row would be cancelled with nothing written
+ * in its place, and the show would vanish from the site (PR #327 review).
+ */
+export type UpstreamListing = { seenIds: Set<string>; live: LiveListing[] };
 
 export type AbandonedPair = AbandonedRow & {
   /** The live id this show now uses, or null when nothing upstream matches it. */

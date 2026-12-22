@@ -1825,6 +1825,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub` repairs them. Full mechanism, safety properties and why
   the repair cannot be maintenance SQL: `docs/data-pipeline.md` §5.
+- **A card with no dates yet is listed, not abandoned (#294).** A
+  card whose `dates` is empty ("To be announced") yields no row, but
+  its id still counts as seen, so its stored row is not reported as a
+  slug change. Nothing updates that row either, so the site keeps its
+  old date: a future active one is named under Watch with its stored
+  date (`N future active rows are still listed but have no dates
+  now…`), and the subject does not escalate.
+  `readSportsHubLiveListing` counts the card as seen but never offers
+  it to `pairAbandonedRows`, so `retire:abandoned` cannot cancel a
+  stale row in favour of a card that was never written.
 - **The two parse paths are mutually exclusive**, so this was never
   "both parsers ran": `parseEventCards` (legacy Drupal DOM) runs only
   when `parseCardListingJson` (AEM, primary) yields zero. Keep it
