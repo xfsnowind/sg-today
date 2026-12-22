@@ -10,99 +10,36 @@
  *      (regex, extract_logic and is_active), so a working pattern is lost.
  *
  * The fake table models the LIVE schema (20260503010000_add_price_patterns.sql):
- * its only unique key is `(source, pattern_name)`. An insert that repeats it is
- * rejected with 23505, and an upsert whose conflict target names no unique key
- * with 42P10, as Postgres does, so a fix that leans on a `(source,
- * regex_pattern)` constraint that does not exist yet fails here exactly as it
- * would in production. Reads snapshot the rows when called, so two saves
- * started together both read before either writes, which is the race
- * `mapWithConcurrency` in stb/mandai can produce.
+ * its only unique key is `(source, pattern_name)`. The shared fake
+ * (`tests/helpers/supabase-fake.ts`) rejects an insert that repeats it with
+ * 23505, and an upsert whose conflict target names no unique key with 42P10,
+ * as Postgres does, so a fix that leans on a `(source, regex_pattern)`
+ * constraint that does not exist yet fails here exactly as it would in
+ * production. A read runs when it is awaited, so two saves started together
+ * both read before either writes, which is the race `mapWithConcurrency` in
+ * stb/mandai can produce.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => {
-  type Row = Record<string, unknown>;
-  const UNIQUE_KEY = ["source", "pattern_name"];
-  const rows: Row[] = [];
-  let clock = 0;
-  const state = { readError: null as { message: string } | null };
-
-  const supabase = {
-    from: () => ({
-      select: () => {
-        const filters: [string, unknown][] = [];
-        const query = {
-          eq(column: string, value: unknown) {
-            filters.push([column, value]);
-            return query;
-          },
-          // Rows are kept in insertion (= created_at) order already.
-          order: async () => {
-            if (state.readError) return { data: null, error: state.readError };
-            const data = rows
-              .filter((r) => filters.every(([column, value]) => r[column] === value))
-              .map((r) => ({ ...r }));
-            return { data, error: null };
-          },
-        };
-        return query;
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase({
+    schema: {
+      price_patterns: {
+        unique: [["source", "pattern_name"]],
+        defaults: (n) => ({ id: `row-${n}`, created_at: n }),
       },
-      insert: async (row: Row) => {
-        if (rows.some((r) => UNIQUE_KEY.every((column) => r[column] === row[column]))) {
-          return {
-            error: {
-              code: "23505",
-              message:
-                'duplicate key value violates unique constraint "price_patterns_source_pattern_name_key"',
-            },
-          };
-        }
-        rows.push({ ...row, id: `row-${++clock}`, created_at: clock });
-        return { error: null };
-      },
-      update: (patch: Row) => ({
-        eq: async (column: string, value: unknown) => {
-          for (const r of rows) if (r[column] === value) Object.assign(r, patch);
-          return { error: null };
-        },
-      }),
-      upsert: async (row: Row, { onConflict }: { onConflict: string }) => {
-        const target = onConflict.split(",");
-        if (target.join() !== UNIQUE_KEY.join()) {
-          return {
-            error: {
-              code: "42P10",
-              message:
-                "there is no unique or exclusion constraint matching the ON CONFLICT specification",
-            },
-          };
-        }
-        const hit = rows.find((r) => target.every((column) => r[column] === row[column]));
-        if (hit) Object.assign(hit, row);
-        else rows.push({ ...row, id: `row-${++clock}`, created_at: clock });
-        return { error: null };
-      },
-    }),
-  };
-
-  return {
-    supabase,
-    rows,
-    state,
-    reset() {
-      rows.length = 0;
-      clock = 0;
-      state.readError = null;
     },
-  };
+  });
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.supabase }));
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 
 import { savePricePattern } from "../../src/lib/price-runner.js";
 
 const FROM_REGEX = "from\\s*\\$(\\d+)";
 const RANGE_REGEX = "\\$(\\d+)\\s*-\\s*\\$(\\d+)";
+const rows = () => db.rows("price_patterns");
 
 beforeEach(() => {
   db.reset();
@@ -123,7 +60,7 @@ describe("savePricePattern dedups on the regex, not the model-chosen name", () =
       examples: ["From $35"],
     });
 
-    const stored = db.rows.filter((r) => r.regex_pattern === FROM_REGEX);
+    const stored = rows().filter((r) => r.regex_pattern === FROM_REGEX);
     expect(stored).toHaveLength(1);
     expect(stored[0].extract_logic).toBe("return { min: 2, max: 2, currency: 'SGD' };");
   });
@@ -146,7 +83,7 @@ describe("savePricePattern dedups on the regex, not the model-chosen name", () =
       { is_active: false },
     );
 
-    const first = db.rows.find((r) => r.regex_pattern === FROM_REGEX);
+    const first = rows().find((r) => r.regex_pattern === FROM_REGEX);
     expect(first).toMatchObject({
       pattern_name: "price_range",
       extract_logic: "return { min: 1, max: 1, currency: 'SGD' };",
@@ -154,7 +91,7 @@ describe("savePricePattern dedups on the regex, not the model-chosen name", () =
     });
 
     // The new regex is not lost either: it lands under a disambiguated name.
-    const second = db.rows.find((r) => r.regex_pattern === RANGE_REGEX);
+    const second = rows().find((r) => r.regex_pattern === RANGE_REGEX);
     expect(second).toMatchObject({ is_active: false });
     expect(second!.pattern_name).not.toBe("price_range");
     expect(second!.pattern_name).toMatch(/^price_range_/);
@@ -175,7 +112,7 @@ describe("savePricePattern dedups on the regex, not the model-chosen name", () =
       examples: ["$20 - $50"],
     });
 
-    expect(db.rows.map((r) => [r.source, r.pattern_name])).toEqual([
+    expect(rows().map((r) => [r.source, r.pattern_name])).toEqual([
       ["mandai", "adult_ticket_price"],
       ["visitsg", "adult_ticket_price"],
     ]);
@@ -184,7 +121,10 @@ describe("savePricePattern dedups on the regex, not the model-chosen name", () =
   it("fails loudly instead of writing blind when the stored patterns cannot be read", async () => {
     // Without the read it cannot tell an update from an overwrite, so a failed
     // read must surface in ruleSaveError (and the digest), not guess.
-    db.state.readError = { message: "permission denied for table price_patterns" };
+    db.fault = (r) =>
+      r.op === "select"
+        ? { error: { message: "permission denied for table price_patterns" } }
+        : undefined;
 
     await expect(
       savePricePattern("visitsg", {
@@ -194,7 +134,7 @@ describe("savePricePattern dedups on the regex, not the model-chosen name", () =
         examples: ["$20 - $50"],
       }),
     ).rejects.toThrow(/savePricePattern failed: permission denied/);
-    expect(db.rows).toHaveLength(0);
+    expect(rows()).toHaveLength(0);
   });
 });
 
@@ -219,13 +159,13 @@ describe("savePricePattern under concurrent saves (mapWithConcurrency)", () => {
       ),
     ]);
 
-    expect(db.rows).toHaveLength(2);
-    expect(db.rows.find((r) => r.regex_pattern === FROM_REGEX)).toMatchObject({
+    expect(rows()).toHaveLength(2);
+    expect(rows().find((r) => r.regex_pattern === FROM_REGEX)).toMatchObject({
       pattern_name: "adult_ticket_price",
       extract_logic: "return { min: 1, max: 1, currency: 'SGD' };",
       is_active: true,
     });
-    const second = db.rows.find((r) => r.regex_pattern === RANGE_REGEX);
+    const second = rows().find((r) => r.regex_pattern === RANGE_REGEX);
     expect(second).toMatchObject({
       extract_logic: "return { min: 2, max: 3, currency: 'SGD' };",
       is_active: false,
@@ -243,7 +183,7 @@ describe("savePricePattern under concurrent saves (mapWithConcurrency)", () => {
       });
     await Promise.all([save("return null;"), save("return null;")]);
 
-    expect(db.rows.filter((r) => r.regex_pattern === FROM_REGEX)).toHaveLength(1);
+    expect(rows().filter((r) => r.regex_pattern === FROM_REGEX)).toHaveLength(1);
   });
 });
 
@@ -256,7 +196,7 @@ describe("a re-learn of a stored regex leaves the row's on/off state and priorit
       examples: ["Tickets from $20"],
     });
     // What an admin (or a later reviewed edit) leaves on the row.
-    Object.assign(db.rows[0], overrides);
+    Object.assign(rows()[0], overrides);
   }
 
   it("does not switch off or rewrite a live rule on a low-confidence re-learn", async () => {
@@ -273,8 +213,8 @@ describe("a re-learn of a stored regex leaves the row's on/off state and priorit
       { is_active: false },
     );
 
-    expect(db.rows).toHaveLength(1);
-    expect(db.rows[0]).toMatchObject({
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({
       pattern_name: "tickets_from_price",
       extract_logic: "return { min: 1, max: 1, currency: 'SGD' };",
       is_active: true,
@@ -292,8 +232,8 @@ describe("a re-learn of a stored regex leaves the row's on/off state and priorit
       examples: ["From $35"],
     });
 
-    expect(db.rows).toHaveLength(1);
-    expect(db.rows[0]).toMatchObject({
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({
       pattern_name: "tickets_from_price",
       extract_logic: "return { min: 2, max: 2, currency: 'SGD' };",
       is_active: false,

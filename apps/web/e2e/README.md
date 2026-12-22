@@ -153,6 +153,11 @@ a spec may assume the database returns events and exhibitions:
   whose body has not rendered yet. Open the page with `openPage` or
   `refetched` from `gate.ts` first (§8b).
 
+A skip still passes, so CI's "E2E skip count" step
+(`scripts/e2e-skip-report.mjs`) lists every skipped test with its reason in
+the job summary and warns when any skipped. Give every skip a reason: it is
+the only explanation that reaches the summary.
+
 ```ts
 test("rail behaviours", async ({ page }) => {
   await openPage(page, "/exhibitions");
