@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import type { Locale } from "@/i18n/routing";
+import { localizedPath, type Locale } from "@/i18n/routing";
 import { generateRelatedLinks } from "@/lib/ssg-utils";
 import {
   DATE_LABELS,
@@ -43,7 +43,7 @@ export async function RelatedLinks({
             {sameDateLinks.map((link) => (
               <a
                 key={link.href}
-                href={link.href}
+                href={localizedPath(link.href, locale)}
                 className="rounded-full border border-gray-200 px-3 py-1 text-xs text-gray-600 transition-colors hover:border-orange-300 hover:text-orange-600"
               >
                 {link.label}
@@ -62,7 +62,7 @@ export async function RelatedLinks({
             {sameCategoryLinks.map((link) => (
               <a
                 key={link.href}
-                href={link.href}
+                href={localizedPath(link.href, locale)}
                 className="rounded-full border border-gray-200 px-3 py-1 text-xs text-gray-600 transition-colors hover:border-orange-300 hover:text-orange-600"
               >
                 {link.label}

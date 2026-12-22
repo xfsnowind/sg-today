@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import type { Locale } from "@/i18n/routing";
+import { localizedPath, type Locale } from "@/i18n/routing";
 
 // Server-rendered "Browse all events" hub link grid (5 dates + 6 categories).
 // Lifted out of home-client.tsx so the 11 hub links live in SSR HTML for
@@ -39,7 +39,12 @@ export async function BrowseAllNav({ locale }: { locale: Locale }) {
           <h3 className="text-xs font-medium text-[var(--color-text-muted)] mb-2">{t("byDate")}</h3>
           <div className="flex flex-wrap gap-2">
             {DATE_LINKS.map((l) => (
-              <a key={l.href} href={l.href} className={LINK_CLS} data-browse-all="date">
+              <a
+                key={l.href}
+                href={localizedPath(l.href, locale)}
+                className={LINK_CLS}
+                data-browse-all="date"
+              >
                 {t(l.labelKey)}
               </a>
             ))}
@@ -51,7 +56,12 @@ export async function BrowseAllNav({ locale }: { locale: Locale }) {
           </h3>
           <div className="flex flex-wrap gap-2">
             {CATEGORY_LINKS.map((l) => (
-              <a key={l.href} href={l.href} className={LINK_CLS} data-browse-all="category">
+              <a
+                key={l.href}
+                href={localizedPath(l.href, locale)}
+                className={LINK_CLS}
+                data-browse-all="category"
+              >
                 {t(l.labelKey)}
               </a>
             ))}
