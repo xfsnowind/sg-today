@@ -61,20 +61,15 @@ function placeholderStart(input: ValidateInput): string | null {
 export function validateExtraction(input: ValidateInput): ValidationResult {
   const issues: string[] = [];
   const startMs = new Date(input.start_time).getTime();
-  const nowMs = Date.now();
 
   const placeholder = placeholderStart(input);
   if (placeholder) issues.push(placeholder);
 
-  // Inverted end_time (end <= start)
-  if (input.end_time) {
-    const endMs = new Date(input.end_time).getTime();
-    if (endMs <= startMs) {
-      issues.push("inverted_end");
-    }
-    if (endMs < nowMs) {
-      issues.push("expired");
-    }
+  // Inverted end_time (end <= start). An end in the past is not an issue
+  // (#277): ended events stay active for the Past archive, and an "expired"
+  // check sent every one of them to autofix.
+  if (input.end_time && new Date(input.end_time).getTime() <= startMs) {
+    issues.push("inverted_end");
   }
 
   return { valid: issues.length === 0, issues };

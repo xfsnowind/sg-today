@@ -64,8 +64,8 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
 
   // JSON-LD / API-driven sources are excluded: their start_time/end_time
   // are structured ISO with year + tz, so a "validation failed" verdict
-  // (e.g. end_time < now for an exhibition that already ended) does NOT
-  // mean the row's date prose needs DeepSeek to guess a year. Sending
+  // does NOT mean the row's date prose needs DeepSeek to guess a year
+  // (an ended exhibition was the case, before #277 dropped "expired"). Sending
   // them through autofix instead caused yearless raw_date_text prose to
   // be re-mapped to a future year — see
   // docs/audits/event/2026-06-21-fix-plan.md P1b.
