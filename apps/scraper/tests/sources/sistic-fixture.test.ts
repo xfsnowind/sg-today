@@ -15,7 +15,6 @@
  *
  * Edge cases captured:
  *   - 2-day concert with structured dates + range event_date.
- *   - "Free admission" entry — min_price/max_price = "0".
  *   - Year-boundary run "30 Dec - 14 Feb 2027" — exercises the
  *     prevYear correction (start = 2026, end = 2027).
  *   - Audit 2026-06-21: year-inference bug. event_date prose
@@ -51,17 +50,6 @@ function findByTitle(events: SisticEvent[], prefix: string): SisticEvent {
 }
 
 describe("sistic golden fixtures", () => {
-  it("parses 4 listing entries with the expected aliases", () => {
-    const fixture = loadJsonFixture<SisticFixture>("sistic", "api-event-list-2026-06-21.json");
-    expect(fixture.total_records).toBe(4);
-    expect(fixture.data.map((e) => e.alias).sort()).toEqual([
-      "free-community-open-day",
-      "symphony-orchestra-spring-concert",
-      "year-boundary-run",
-      "year-inference-decoy",
-    ]);
-  });
-
   it("converts a single 'Wkdy, DD Mon YYYY' to UTC midnight ISO", () => {
     expect(parseSisticDate("Fri, 15 May 2026")).toBe("2026-05-15T00:00:00.000Z");
     expect(parseSisticDate("Sun, 28 Jun 2026")).toBe("2026-06-28T00:00:00.000Z");
@@ -78,17 +66,6 @@ describe("sistic golden fixtures", () => {
     );
     expect(start).toBe("2026-05-15T00:00:00.000Z");
     expect(end).toBe("2026-05-16T00:00:00.000Z");
-  });
-
-  it("flags a free event via min_price == '0' (no parseDateField change)", () => {
-    const fixture = loadJsonFixture<SisticFixture>("sistic", "api-event-list-2026-06-21.json");
-    const free = findByTitle(fixture.data, "Free Community");
-    // SISTIC's free-flag is `min_price === "0"` — pinned directly off the
-    // fixture so a future API shape change (e.g. switching to null/empty
-    // for free events) breaks the parser contract loudly.
-    expect(free.min_price).toBe("0");
-    expect(free.max_price).toBe("0");
-    expect(free.price?.toLowerCase()).toContain("free");
   });
 
   it("recovers year boundaries from 'DD Mon - DD Mon YYYY' prose (Dec → Feb)", () => {

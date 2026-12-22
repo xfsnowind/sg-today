@@ -10,33 +10,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// An Error entry stands for a query that rejects instead of returning `{ error }`.
-const pages: Array<{ data: unknown; error: unknown; count: number | null } | Error> = [];
-const table = { queries: 0 };
-vi.mock("../../src/lib/supabase.js", () => {
-  const chain = {
-    select: () => chain,
-    eq: () => chain,
-    order: () => chain,
-    // A tick of latency, like a real round trip, so concurrent callers overlap.
-    range: () =>
-      new Promise((resolve, reject) =>
-        setTimeout(() => {
-          const next = pages.shift() ?? { data: [], error: null, count: 0 };
-          if (next instanceof Error) reject(next);
-          else resolve(next);
-        }, 0),
-      ),
-  };
-  return {
-    supabase: {
-      from: () => {
-        table.queries += 1;
-        return chain;
-      },
-    },
-  };
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
 });
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 
 import {
   clearCategoryKeywordCache,
@@ -51,15 +29,19 @@ const KEYWORD = {
   match_scope: "both",
   priority: 5,
 };
-const TIMEOUT = { data: null, error: { message: "upstream timeout" }, count: null };
+const TIMEOUT = { error: { message: "upstream timeout" } };
+/** Fail the reads numbered in `failing`, or every read when it is omitted. */
+const failReads = (...failing: number[]) => {
+  db.fault = (r) => (failing.length === 0 || failing.includes(r.n) ? TIMEOUT : undefined);
+};
+const queries = () => db.requests.length;
 
 let errorSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   clearCategoryKeywordCache();
   drainRuleReadFailures();
-  pages.length = 0;
-  table.queries = 0;
+  db.reset({ category_keywords: [{ ...KEYWORD, is_active: true }] });
   errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -69,18 +51,16 @@ const logsNaming = (needle: string) =>
 
 describe("a failed category_keywords read (#253)", () => {
   it("control: a good read returns the keywords", async () => {
-    pages.push({ data: [KEYWORD], error: null, count: 1 });
     expect(await loadCategoryKeywords()).toEqual([KEYWORD]);
   });
 
   it("rejects instead of answering an empty keyword list", async () => {
-    pages.push(TIMEOUT);
+    failReads(1);
     await expect(loadCategoryKeywords()).rejects.toThrow("upstream timeout");
   });
 
   it("is not cached as 'no keywords' for the rest of the run", async () => {
-    pages.push(TIMEOUT);
-    pages.push({ data: [KEYWORD], error: null, count: 1 });
+    failReads(1);
     await loadCategoryKeywords().catch(() => {});
     expect(await loadCategoryKeywords()).toEqual([KEYWORD]);
   });
@@ -88,17 +68,19 @@ describe("a failed category_keywords read (#253)", () => {
   // 1,500 rows take two pages. A failed second page left the first page's 1,000
   // rows, an arbitrary two thirds of the anchors.
   it("fails the whole read when a later page fails, not only the first", async () => {
-    pages.push({
-      data: Array.from({ length: 1000 }, (_, i) => ({ ...KEYWORD, keyword: `kw-${i}` })),
-      error: null,
-      count: 1500,
+    db.reset({
+      category_keywords: Array.from({ length: 1500 }, (_, i) => ({
+        ...KEYWORD,
+        keyword: `kw-${i}`,
+        is_active: true,
+      })),
     });
-    pages.push(TIMEOUT);
+    failReads(2);
     await expect(loadCategoryKeywords()).rejects.toThrow("upstream timeout");
   });
 
   it("is recorded for the digest, as a category read", async () => {
-    pages.push(TIMEOUT);
+    failReads(1);
     await loadCategoryKeywords().catch(() => {});
     expect(drainRuleReadFailures()).toEqual([
       { kind: "category", source: "all sources", error: "upstream timeout", count: 1 },
@@ -109,7 +91,7 @@ describe("a failed category_keywords read (#253)", () => {
   });
 
   it("reports a query that rejects, like one that returns an error", async () => {
-    pages.push(new Error("fetch failed"));
+    db.fault = (r) => (r.n === 1 ? { reject: new Error("fetch failed") } : undefined);
     await expect(loadCategoryKeywords()).rejects.toThrow("fetch failed");
     expect(drainRuleReadFailures()).toEqual([
       { kind: "category", source: "all sources", error: "fetch failed", count: 1 },
@@ -118,12 +100,12 @@ describe("a failed category_keywords read (#253)", () => {
 
   // All 15 sources upsert at once under runScrapers' Promise.allSettled.
   it("shares one read among concurrent upserts", async () => {
-    pages.push(TIMEOUT, TIMEOUT, TIMEOUT);
+    failReads();
     const results = await Promise.allSettled(
       Array.from({ length: 6 }, () => loadCategoryKeywords()),
     );
     expect(results.every((r) => r.status === "rejected")).toBe(true);
-    expect(table.queries).toBe(1);
+    expect(queries()).toBe(1);
     expect(drainRuleReadFailures()).toEqual([
       { kind: "category", source: "all sources", error: "upstream timeout", count: 1 },
     ]);
@@ -131,20 +113,19 @@ describe("a failed category_keywords read (#253)", () => {
 
   it("stops reading the table after MAX_RULE_READS failures, and still reports them", async () => {
     const batches = MAX_RULE_READS + 4;
-    for (let i = 0; i < batches; i++) pages.push(TIMEOUT);
+    failReads();
     for (let i = 0; i < batches; i++) await expect(loadCategoryKeywords()).rejects.toThrow();
-    expect(table.queries).toBe(MAX_RULE_READS);
+    expect(queries()).toBe(MAX_RULE_READS);
     expect(drainRuleReadFailures()).toEqual([
       { kind: "category", source: "all sources", error: "upstream timeout", count: MAX_RULE_READS },
     ]);
   });
 
   it("a new run (clearCategoryKeywordCache) reads the table again after giving up", async () => {
-    for (let i = 0; i < MAX_RULE_READS; i++) pages.push(TIMEOUT);
+    failReads();
     for (let i = 0; i < MAX_RULE_READS + 1; i++) await loadCategoryKeywords().catch(() => {});
     clearCategoryKeywordCache();
-    pages.length = 0;
-    pages.push({ data: [KEYWORD], error: null, count: 1 });
+    db.fault = undefined;
     expect(await loadCategoryKeywords()).toEqual([KEYWORD]);
   });
 });

@@ -9,7 +9,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 1 : undefined,
-  reporter: [["html", { open: "never" }], ["list"]],
+  // CI reads the JSON report with scripts/e2e-skip-report.mjs.
+  reporter: [
+    ["html", { open: "never" }],
+    ["list"],
+    ["json", { outputFile: "test-results/e2e-report.json" }],
+  ],
   timeout: 30_000,
   use: {
     baseURL: BASE_URL,
@@ -18,6 +23,15 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
+    // No-data gate (E2E-01): fails the run when `/` or `/exhibitions` renders
+    // its empty state, instead of letting the specs below pass on an empty
+    // page. See e2e/gate.setup.ts.
+    {
+      name: "gate",
+      testMatch: /gate\.setup\.ts/,
+      // The first request to each route pays its cold compile.
+      timeout: 180_000,
+    },
     // Pays Turbopack's per-route first compile before any test's clock starts.
     // Without it the first navigation of the run lands inside whichever spec
     // happens to go first and blows its 30s budget — measured 2026-09-05 as
@@ -32,11 +46,11 @@ export default defineConfig({
     },
     {
       name: "desktop",
-      // `prewarm.setup.ts` is excluded explicitly: `testIgnore` for mobile
-      // does not match it, so without this it would also run as a desktop test.
-      testIgnore: [/test\d+-mobile/, /prewarm\.setup/],
+      // The setup files are excluded explicitly: `testIgnore` for mobile does
+      // not match them, so without this they would also run as desktop tests.
+      testIgnore: [/test\d+-mobile/, /prewarm\.setup/, /gate\.setup/],
       use: { viewport: { width: 1280, height: 800 } },
-      dependencies: ["prewarm"],
+      dependencies: ["gate", "prewarm"],
     },
     {
       name: "mobile",
@@ -46,7 +60,7 @@ export default defineConfig({
         isMobile: true,
         hasTouch: true,
       },
-      dependencies: ["prewarm"],
+      dependencies: ["gate", "prewarm"],
     },
   ],
   // Skip the auto-managed dev server when an external one is provided —

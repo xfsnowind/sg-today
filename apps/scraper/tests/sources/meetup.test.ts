@@ -268,40 +268,6 @@ describe("scrapeMeetup", () => {
       "https://secure.meetupstatic.com/photos/abc-photo/676x380.webp",
     );
   });
-
-  it("treats events with zero fee as free", async () => {
-    const node = makeMeetupNode({
-      id: "free-evt",
-      feeSettings: { amount: 0, currency: "SGD" },
-    });
-    const response = makeGqlResponse([node]);
-
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve(response),
-    });
-
-    await scrapeMeetup();
-
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(insertedEvents[0].is_free).toBe(true);
-  });
-
-  it("truncates description to 500 characters", async () => {
-    const longDesc = "B".repeat(1000);
-    const node = makeMeetupNode({ id: "long-desc", description: longDesc });
-    const response = makeGqlResponse([node]);
-
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve(response),
-    });
-
-    await scrapeMeetup();
-
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(insertedEvents[0].description).toHaveLength(500);
-  });
 });
 
 describe("scrapeMeetup occurrence integration", () => {

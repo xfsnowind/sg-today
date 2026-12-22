@@ -5,6 +5,7 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
     "test": "turbo test",
     "test:e2e": "pnpm --filter @sg-today/web test:e2e",
     "ig:queue": "pnpm --filter @sg-today/ig-publisher queue",

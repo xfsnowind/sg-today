@@ -167,19 +167,20 @@ Every `where` below was opened. "Measured" means I ran it with `pnpm exec tsx` o
   interface DateLayer {
     readonly name: DateLayerName
     readonly when?: (text: string) => boolean
+    readonly accept?: (r: ScheduleResult) => boolean
     readonly run: (text: string, source: string, hints: DateHints) => ScheduleResult | null | Promise<ScheduleResult | null>
   }
   const DATE_CHAIN: readonly DateLayer[] = [
     { name: "iso", run: (t) => parseISODateTime(t) },
     { name: "learned-rule", run: async (t, s) => tryRules(await loadRules(s), t) },
-    { name: "shared-undated", when: (t) => !hasExplicitDate(t), run: (t) => parseMultiSessionNotes(t) },
+    { name: "shared-undated", when: (t) => !hasExplicitDate(t), run: (t) => parseMultiSessionNotes(t), accept: (r) => !!r.date },
     { name: "source-handler", run: runSourceHandler },
-    { name: "shared-dated", when: hasExplicitDate, run: (t) => parseMultiSessionNotes(t) },
+    { name: "shared-dated", when: hasExplicitDate, run: (t) => parseMultiSessionNotes(t), accept: (r) => !!r.date },
   ]
   export async function extractDateTime(text: string, source: string, hints: DateHints = {}): Promise<ScheduleResult | null>
   ```
 
-  `extractDateTime` loops over `DATE_CHAIN`, accepts a result only when `r.date` is set, and skips a thrown layer, as today. Recording the throw is defect #292 and comes with its fix; this finding moves the `catch` as fixed. The DeepSeek backstop stays outside the array, because it is batched and deferred by design. What moves into one place is each source's acceptance rule: `SOURCE_DATE_PROFILES: Record<string, { load: () => Promise<{ handle: SourceHandler }>, accept: (r: ScheduleResult) => boolean }>`, with `accept` for sportshub `r.start !== null` and for nparks `r.start !== "00:00"`. A source then calls `resolveDate(text, source, hints): Promise<{ kind: "resolved", iso: [string, string | null] } | { kind: "needs-backstop" }>` instead of `extractDateTime` plus `scheduleToISO` plus its own check.
+  `extractDateTime` loops over `DATE_CHAIN` and each layer's `accept` decides, as today: the two shared-parser layers need `r.date`, every other layer accepts any non-null result. Layer 3 accepts a handler result without a date today, which #305's `date-handler-layers.test.ts` pins; making every layer require a date would change existing output and is not done (D10 in #69). A thrown layer is skipped, as today. Recording the throw is defect #292 and comes with its fix; this finding moves the `catch` as fixed. The DeepSeek backstop stays outside the array, because it is batched and deferred by design. What moves into one place is each source's acceptance rule: `SOURCE_DATE_PROFILES: Record<string, { load: () => Promise<{ handle: SourceHandler }>, accept: (r: ScheduleResult) => boolean }>`, with `accept` for sportshub `r.start !== null` and for nparks `r.start !== "00:00"`. A source then calls `resolveDate(text, source, hints): Promise<{ kind: "resolved", iso: [string, string | null] } | { kind: "needs-backstop" }>` instead of `extractDateTime` plus `scheduleToISO` plus its own check.
 - steps: (1) Replace the body of `extractDateTime` with the array and loop, a pure move. `date-handler.test.ts` stays green. (2) Type `DateHints` and drop the dead `eventDate` read. (3) Add `accept` per source and `resolveDate`, migrate the four sources one per commit.
 - pinned by: tests/lib/date-handler.test.ts, tests/lib/handlers/gbtb.test.ts, tests/lib/handlers/nparks.test.ts, tests/lib/handlers/sistic.test.ts, tests/lib/handlers/sportshub.test.ts, tests/lib/schedule-parser.test.ts, tests/sources/nparks.test.ts, tests/sources/sistic.test.ts, tests/sources/sports-hub.test.ts, tests/sources/gbtb.test.ts (#88 added the cases that `info` naming no day stays on the SGT date and an unread date goes to the backstop), tests/lib/rule-engine-read-failure.test.ts.
 - depends on: DATE-05. DATE-01's six dead registry keys (onepa, mandai, sentosa, esplanade, national-gallery, stb) are frozen until P8, and step 1 carries them into the new array unchanged. #271 (fix first). It changes where nparks uses a UTC date as "today" and as the "no date parsed" marker (handlers/nparks.ts:10-12 and 57-61, sources/nparks.ts:238-240 and 416-421), on the fix/271 branch, and lands on the integration branch before this finding. This finding changes no behaviour. Only step 3's move of the nparks acceptance check waits for it. #292 (fix first). It makes the Layer 3 `catch` record a handler's throw (date-handler.ts:78-88), and step 1 writes that layer into the array; it lands on a fix/292 branch and merges into the integration branch before this finding. This finding changes no behavior.
