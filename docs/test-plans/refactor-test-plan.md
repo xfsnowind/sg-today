@@ -166,7 +166,7 @@ This is the main test work. The 56 REWRITE files test behavior that matters, in 
 These tests record what the code does today. They are the proof that a reshape changed nothing.
 
 - [ ] One recorded-page test per source: a saved listing and detail response in, `ScraperEvent[]` out, with the real date and price path. Today sports-hub and gbtb have one (gbtb's uses hand-trimmed JSON). Missing: eventbrite, sistic, onepa, luma, visitsg, natgallery, sentosa, nparks, esplanade, nlb, meetup, and mandai on its current template. The per-source table is in [refactor-test-audit/scraper-sources.md](refactor-test-audit/scraper-sources.md).
-- [ ] Golden files for the digest email: three runs (healthy, zero streak, fetch failures) through `lib/email.ts`, text and HTML, sent with `renderHealthDigest`. The file is 2,868 lines and is tested only with substring checks.
+- [ ] Golden files for the digest email: `tests/lib/email-golden.test.ts`. Three runs (healthy, zero streak, fetch failures) through `lib/email.ts`, text and HTML, sent with `renderHealthDigest` and pinned with `toMatchFileSnapshot`. Step 1 of SRUN-01 in #157 adds three fixtures to the same file. `lib/email.ts` is 2,868 lines and is tested only with substring checks. The fix for the open defect #275 changes the digest's "Active rules in DB" line. If the golden is recorded before that fix, the fix PR updates it.
 - [ ] A golden table for `categorizeEvent`: full output per title, not `toContain`.
 - [ ] `date-handler.ts`: one test per pair of layers that can both parse a text, asserting which wins, and one test that every key in the source-handler table loads.
 - [ ] `getEvents()`: category filter on both query paths, and the thrown error when Supabase fails.

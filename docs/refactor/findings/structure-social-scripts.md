@@ -180,7 +180,7 @@ Sequencing: SSOC-01's remaining shared types come before SSOC-08 and SSOC-12. SS
 - pinned by: src/social/__tests__/query.test.ts, query-window-dedup.test.ts, date-range.test.ts, venue-extractor.test.ts, tests/social/query-date-window.test.ts, friday-night-theme.test.ts, live-music-onsale-pool.test.ts. They pin every moved function. Step 4 needs one new test that `queryEvents` with `dedup: { kind: "off" }` scores without the penalty, on a stubbed client.
 - depends on: SOC-14 (the two loaders' platform union becomes `Platform`). All three callers pass `releaseDate` today (`social-phase-a.ts:165`, `social-select.ts:60`, the frozen `generate.ts:113`). When step 4 turns the options into a request object, the frozen `generate.ts` (SOC-01) changes only that one call. Lands after SOC-07 (P3) and before SOC-11.
 - size: ~600 lines moved, ~25 removed / 6 source files, 3 scripts, 7 tests
-- risk: low. Moves plus one signature change with two callers. The scoring and selection rules are unchanged, so not MODIFY.
+- risk: low. Moves plus one signature change, whose callers are the two live scripts and the one call in the frozen `generate.ts` (only the call changes). The scoring and selection rules are unchanged, so not MODIFY.
 - verdict: do. This finding carries out SOC-18's split, and step 3 does SOC-13's rename. SOC-07 is in P3 in the issue body and goes first. SSOC-04 moves after it, so SOC-11 lands in one small file instead of inside a 1,006-line one.
 
 ### SSOC-05 The FB week gate is written twice with different rules, and its findings are parsed by prefix
@@ -199,9 +199,9 @@ Sequencing: SSOC-01's remaining shared types come before SSOC-08 and SSOC-12. SS
 - steps: 1) Add `fridayOfWeek` and replace the two copies. 2) Change the three lint functions to return `FbFinding[]` and print `${rule}: ${message}`, so the printed text stays the same. 3) Add `checkWeek` and use it in place of `gate` in `--arm` and `--dry-run`. The messages keep `gate`'s wording and `--dry-run` still filters on the post's file name, so the output does not change. 4) Use `ReadyPost` in fb-publish and delete the `!` assertions. At `--due`, a post whose group was dropped is still recorded `skipped` by `dueTarget` (SSOC-02 `record-skipped`), which reads its reason from `FbFinding.message`. This finding does not change behavior.
 - pinned by: src/social/__tests__/fb-lint.test.ts, fb-photos.test.ts, fb-groups.test.ts. Step 2 changes their assertions from string prefixes to `.rule`, which is the same behaviour read a new way. Add a `checkWeek` case for a post with no `- Image:` line first.
 - depends on: none
-- size: ~40 lines removed / 6 files plus 3 test files
+- size: `gate` and `fridayOf` (~22 lines) move from fb-publish into fb-lint.ts's `checkWeek` and fb-groups.ts's `fridayOfWeek`, ~30 lines added (`FbRule`, `FbFinding`, `ReadyPost` and printing as `${rule}: ${message}`), net ~10 lines added / 6 files plus 3 test files (estimated from function lengths, not counted line by line)
 - risk: low. No output changes.
-- verdict: do
+- verdict: do. fb-lint's and `--arm`'s week checks both still exist after this finding (D10 in #69); what it unifies is the finding type, the Friday computation, and the `--arm` and `--dry-run` entry points.
 
 ### SSOC-06 `audit-prices.ts` is a CLI and a helper library in one file
 - kind: misplaced-logic
@@ -283,7 +283,7 @@ Sequencing: SSOC-01's remaining shared types come before SSOC-08 and SSOC-12. SS
   | Script | Lines | Moves to | Script keeps | Finding |
   | --- | ---: | --- | --- | --- |
   | `social-fb-publish.ts` | 625 | `gate` to fb-lint.ts `checkWeek`, arm and due decisions to src/social/fb-publish.ts, `fridayOf` to fb-groups.ts | argv, lock, `ready()`, CDP `publish()`, notify and alert ledger, file IO | SSOC-02, SSOC-05 |
-  | `social-phase-a.ts` | 347 | the per-job pipeline (SOC-04 `selectPost`), anchor resolution and shortfall to phase-a.ts | argv, plan and per-job printing, summary | SSOC-10 |
+  | `social-phase-a.ts` | 347 | the per-job pipeline (SOC-04 `selectPost`), anchor resolution and shortfall to phase-a.ts | argv, plan and per-job printing, the placeholder write (SOC-04), summary | SSOC-10 |
   | `social-run-stats.ts` | 208 | the per-line transcript fold (:99-127), `phaseOf`, `add`, `blank` to `src/social/run-stats.ts`, which absorbs `run-stats-render-re.ts` (a 16-line file that exists only so a test can reach one regex) | session lookup, printing | here, maybe |
   | `social-image-lint.ts` | 185 | the file discovery in `collect` (:82-147) to the post layout | sharp row stats, ffprobe, glob, printing | SSOC-11 |
   | `social-render-html.ts` | 175 | `CANVAS` (SOC-09), output names (SSOC-11) | Playwright, the in-page `MEASURE` string, base.css | leave |
@@ -308,14 +308,14 @@ Sequencing: SSOC-01's remaining shared types come before SSOC-08 and SSOC-12. SS
 ### SSOC-10 `social-phase-a.ts` `main` after SOC-04: anchor resolution and shortfall
 - kind: long-function
 - where: apps/scraper/scripts/social-phase-a.ts:66-342 (`main`, 277 lines, 35 branches), :70-96 (anchor), :88 (re-derives the Sunday cutoff), :192-203 (floor and target), apps/scraper/scripts/social-select.ts:83-85, apps/scraper/src/social/phase-a.ts:13-15, :93-106 (`resolveBatchAnchor`)
-- now: SOC-04 takes the per-job pipeline and the placeholder write (:163-328) out. What stays still holds two decisions. The `--date` branch re-implements the Sunday rule that `resolveBatchAnchor` owns (`explicitDate === today && now > SUNDAY_NEXT_WEEK_CUTOFF` at :88 against phase-a.ts:100), and exits from inside it. The floor and target classification (:196-203) is written again, without the target half, in social-select.ts:83-85. phase-a.ts's header says "the IO lives in `runPhaseA`", a function that does not exist.
+- now: SOC-04 takes the per-job pipeline (:163-249) out and leaves the placeholder write (:278-328) in the script (SOC-04 governs). What stays still holds two decisions. The `--date` branch re-implements the Sunday rule that `resolveBatchAnchor` owns (`explicitDate === today && now > SUNDAY_NEXT_WEEK_CUTOFF` at :88 against phase-a.ts:100), and exits from inside it. The floor and target classification (:196-203) is written again, without the target half, in social-select.ts:83-85. phase-a.ts's header says "the IO lives in `runPhaseA`", a function that does not exist.
 - target shape: In phase-a.ts.
   ```ts
   export function resolveRunAnchor(r: { explicitDate?: string, today: string, now: string }): { anchor: string, skipNextWeek: boolean }   // throws with today's messages
   export type Shortfall = { kind: "ok" } | { kind: "under-target", got: number, target: number } | { kind: "under-floor", got: number, floor: number }
   export function shortfall(got: number, target: number, floor: number): Shortfall
   ```
-  `main` keeps argv, the plan listing, per-job log lines and the summary, ~110 lines.
+  `main` keeps argv, the plan listing, per-job log lines, the placeholder write and the summary, ~160 lines (277 less the ~85 SOC-04 takes and the ~30 this finding moves).
 - steps: 1) Add `resolveRunAnchor` over `resolveBatchAnchor` and call it. 2) Add `shortfall` and use it in both scripts. 3) Fix the header.
 - pinned by: phase-a.test.ts `resolveBatchAnchor` and `isSunday`. Add `resolveRunAnchor` cases for a past date, a non-Sunday and a Sunday past 14:30.
 - depends on: SOC-04
@@ -472,7 +472,7 @@ src/social/
 - `generate-brand-images.ts` (595 lines): linear canvas drawing, on demand.
 - The R2 scripts, `social-repost.ts`, `social-render-html.ts`: IO shells over tested functions.
 - `fb-groups.ts` (574 lines): the `FB_GROUPS` registry is data. Every function is under 10 lines.
-- `ps/covers.ts` (1,075 lines): only `rankCoverTemplates` and `assignCoverTemplates` (:1011-1075) are live, and SOC-08 moves them. `COVERS` is a `Record<string, ...>`, so `keyof typeof COVERS` is `string` and the ranker's return type promises nothing. SOC-08's typing against `COVER_TEMPLATES` fixes that. The renderer is the `-fixed` path (SOC-12).
+- `ps/covers.ts` (1,075 lines): only `CoverSignals` and `rankCoverTemplates` (:1011-1055) are live, and SOC-08 moves them. `pickCoverTemplate` and `assignCoverTemplates` (:1057-1075) are called only by tests, are frozen under SOC-08 and stay where they are. `COVERS` is a `Record<string, ...>`, so `keyof typeof COVERS` is `string` and the ranker's return type promises nothing. SOC-08's typing against `COVER_TEMPLATES` fixes that. The renderer is the `-fixed` path (SOC-12).
 - `createEventSlide` (image.ts:326): not live. Its callers are `templates/*.ts` and `layouts/card.ts`, which are frozen under SOC-01 and SOC-02, and P8 decides them.
 - `lintSlide` (slide-lint.ts:150): not live. Its only caller is `render-harness.ts` on the `-fixed` path. It is frozen under SOC-12, and P8 decides it.
 
