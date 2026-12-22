@@ -298,3 +298,11 @@ User-visible flows that had no E2E test, from `docs/test-plans/e2e-completion-pl
 | `test36-mobile-grid` | mobile | E2E-38 | F | Home cards stack in one column, each wider than 85% of the viewport |
 | `test37-admin-pages` | desktop | E2E-40, E2E-41, E2E-42 | F, S | A signed-out `/admin/review` goes to the login form. A rejected login shows GoTrue's message. Behind test15's mocked session: review paging, rules toggle and delete with Cancel and Confirm (the posted row ids), the runs day pager, the runs load-error alert, the scrapers table, logout |
 | `test38-exhibition-status` | desktop | E2E-43, E2E-44 | L, F | `/exhibitions` shows "Recently ended (N)" and expanding lists the cards. On the home rail one exhibition reads Open now at 10:00 and Closed at 20:00, with no pill on the weekend view |
+
+## Tier 3 cases (E2E-45 to E2E-48)
+
+| Spec | Project | Cases | Data | What it asserts |
+|------|---------|-------|------|-----------------|
+| `test40-request-surfaces` | desktop | E2E-45, E2E-46 | R | `/` sets `sg-consent-default=granted` for SG and no country, `denied` for DE and GB, site-wide for a week. The OG and Twitter images are 1200x630 PNGs. The manifest lists `/icon`, `/icon1`, `/icon2`, `/apple-icon`, and each serves a PNG of its stated size |
+| `test41-category-menu-keyboard` | desktop (700px) | E2E-47 | G | Enter opens the category "More" menu, Tab reaches an item, Enter selects it: the URL gets the category, the tab is selected, the menu closes. `test.fail()`: ArrowDown moves focus into the menu |
+| `test42-clock-edges` | desktop | E2E-48 | G, F | Friday 23:59 offers This Week and Saturday 00:01 Next Week. One Asian Civilisations Museum exhibition reads Opening soon at 09:59, Open now at 10:00, Closed at Thursday 20:00, Closing soon at Friday 20:00 and Closed at 21:00; on Monday 14:00 a Science Centre one reads Closed beside it. At midnight the three time sections show with none Ended, at 23:59 only After Dark is live, and Early Birds and Afternoon Plans read Ended from 12:00 and 18:00, not a minute before. The week view labels 1 Jan 2027 Tomorrow at 31 Dec 23:59 and Today at 00:00. Not covered: which events a view lists at an edge (23:59 against 00:01, 1 Jan under Today and Tomorrow), a PostgREST window a browser fixture cannot move |
