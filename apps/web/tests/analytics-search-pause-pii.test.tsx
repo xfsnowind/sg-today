@@ -52,12 +52,13 @@ const sentOnce = (name: string) => {
   return calls[0][2] as Record<string, unknown>;
 };
 
-describe("a number half-typed into the search box when the 300 ms pause fires", () => {
+describe("a number or an email half-typed into the search box when the 300 ms pause fires", () => {
   it.each([
     ["S123456", "[redacted]"],
     ["9123456", "[redacted]"],
     ["9123 456", "[redacted]"],
     ["+65 9123 456", "+65 [redacted]"],
+    ["john.tan@gmail", "[redacted]"],
   ])("never reaches GA4: %s", async (typed, redacted) => {
     render(<SearchBar />);
     const input = screen.getAllByRole("searchbox", { name: "Search events" })[0];
@@ -79,6 +80,6 @@ describe("a number half-typed into the search box when the 300 ms pause fires", 
     expect(cleared).toHaveProperty("page_location");
     expect(new URL(String(cleared.page_location)).searchParams.get("search")).toBe(redacted);
     const everything = JSON.stringify(gtag.mock.calls);
-    for (const digits of typed.match(/\d{3,}/g)!) expect(everything).not.toContain(digits);
+    for (const part of typed.match(/\d{3,}|[^\s@]+(?=@)/g)!) expect(everything).not.toContain(part);
   });
 });
