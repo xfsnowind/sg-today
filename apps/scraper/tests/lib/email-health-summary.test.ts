@@ -376,7 +376,7 @@ describe("digest health summary", () => {
           { kind: "date", source: "esplanade", patternName: "r", error: "SyntaxError", count: 1 },
         ],
       },
-      { ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 1 }] },
+      { ruleReadFailures: [{ kind: "date", source: "luma", error: "upstream timeout", count: 1 }] },
       { zeroStreaksReadFailure: { error: "fetch failed" } },
       { zeroStreaksReadFailure: { error: "" } },
       { zeroFoundSources: ["mandai"], zeroStreaksReadFailure: { error: "fetch failed" } },
@@ -404,7 +404,9 @@ describe("digest health summary", () => {
   // for the run and said nowhere. The scrape goes on without them; this says so.
   it("names a source whose learned date rules could not be read", async () => {
     const { subject, text } = await send({
-      ruleReadFailures: [{ source: "luma", error: "upstream timeout", count: 3, history: days(6) }],
+      ruleReadFailures: [
+        { kind: "date", source: "luma", error: "upstream timeout", count: 3, history: days(6) },
+      ],
     });
     expect(subject).toContain("ACTION REQUIRED");
     const section = healthOf(text);
@@ -423,6 +425,44 @@ describe("digest health summary", () => {
     const details = section.slice(section.indexOf("\nDetails"));
     expect(details).toContain("Learned date rules that could not be read");
     expect(details).toContain("  - luma ×3: upstream timeout — 6 days running");
+  });
+
+  // #243: the same failure on price_patterns. The line has to name the table
+  // and what the prices fell back to, or it reads as a date problem.
+  it("names a source whose learned price rules could not be read", async () => {
+    const { subject, text } = await send({
+      ruleReadFailures: [
+        { kind: "price", source: "mandai", error: "upstream timeout", count: 2, history: days(3) },
+      ],
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    const act = tier(healthOf(text), "⛔ Needs action (1)")!;
+    expect(act).toContain(
+      "  - mandai: its learned price rules could not be read from price_patterns " +
+        "(upstream timeout) ×2, so those prices fell back to DeepSeek, or stayed empty. " +
+        "3 days running.",
+    );
+    expect(act).toMatch(/then parsed the rest of the source's prices without the rules/);
+    expect(text).toMatch(/Health:.*learned price rules could not be read: mandai/);
+    const details = healthOf(text).slice(healthOf(text).indexOf("\nDetails"));
+    expect(details).toContain("Learned price rules that could not be read (price_patterns;");
+    expect(details).toContain("  - mandai ×2: upstream timeout — 3 days running");
+    expect(details).not.toContain("date_format_rules");
+  });
+
+  it("says which table each failed read was, when date and price both failed", async () => {
+    const { text } = await send({
+      ruleReadFailures: [
+        { kind: "date", source: "visitsg", error: "upstream timeout", count: 1 },
+        { kind: "price", source: "visitsg", error: "upstream timeout", count: 1 },
+      ],
+    });
+    const act = tier(healthOf(text), "⛔ Needs action (2)")!;
+    expect(act).toContain(
+      "visitsg: its learned date rules could not be read from date_format_rules",
+    );
+    expect(act).toContain("visitsg: its learned price rules could not be read from price_patterns");
+    expect(text).toMatch(/Health:.*learned rules could not be read: visitsg/);
   });
 
   // #238: a failed scraper_runs read came back as `{}`, the answer for "no

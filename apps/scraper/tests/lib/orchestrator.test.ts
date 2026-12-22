@@ -782,7 +782,7 @@ describe("a date_format_rules read that failed reaches the digest", () => {
 
     const [digest] = sendDigestMock.mock.calls[0] as [Digest];
     expect(digest.health.ruleReadFailures).toEqual([
-      { source: "luma", error: "upstream timeout", count: 2, history: { days: 5 } },
+      { kind: "date", source: "luma", error: "upstream timeout", count: 2, history: { days: 5 } },
     ]);
   });
 
@@ -795,6 +795,68 @@ describe("a date_format_rules read that failed reaches the digest", () => {
 
     const [second] = sendDigestMock.mock.calls[1] as [Digest];
     expect(second.health.ruleReadFailures).toEqual([]);
+  });
+});
+
+// #243: the price_patterns read had the same shape as #134's. A failed read was
+// cached as "no learned price rules" for the run, so every visitsg / mandai
+// price a rule would have read went to DeepSeek, and the digest said nothing.
+describe("a price_patterns read that failed reaches the digest", () => {
+  type Digest = {
+    health: {
+      ruleReadFailures?: Array<{ kind: string; source: string; error: string; count: number }>;
+    };
+  };
+
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: async () => ({ data: null, error: { message: "upstream timeout" } }),
+    };
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  });
+  afterEach(() => {
+    errorSpy.mockRestore();
+    vi.mocked(supabase.from).mockReset();
+  });
+
+  it("names the source, marked as a price read, and counts every event that ran without its rules", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      // What stb.ts does per card before it falls back to DeepSeek.
+      expect(await tryPricePatterns("visitsg", "Tickets from $25")).toBeNull();
+      expect(await tryPricePatterns("visitsg", "Tickets from $40")).toBeNull();
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleReadFailures).toEqual([
+      {
+        kind: "price",
+        source: "visitsg",
+        error: "upstream timeout",
+        count: 2,
+        history: { days: 5 },
+      },
+    ]);
+  });
+
+  it("keeps a source's failed date read and failed price read apart", async () => {
+    runScraperMock.mockImplementationOnce(async () => {
+      await extractDateTime("some unparseable text", "visitsg");
+      await tryPricePatterns("visitsg", "Tickets from $25");
+    });
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [Digest];
+    expect(digest.health.ruleReadFailures?.map((r) => [r.kind, r.source, r.count])).toEqual([
+      ["date", "visitsg", 1],
+      ["price", "visitsg", 1],
+    ]);
   });
 });
 
@@ -914,7 +976,7 @@ describe("each run in one process reads the rule tables afresh", () => {
     const [first, second] = sendDigestMock.mock.calls.map(([d]) => d as Digest);
     expect(first.health.ruleReadFailures?.map((r) => r.count)).toEqual([MAX_RULE_READS]);
     expect(second.health.ruleReadFailures).toEqual([
-      { source: "meetup", error: "upstream timeout", count: 1, history: { days: 5 } },
+      { kind: "date", source: "meetup", error: "upstream timeout", count: 1, history: { days: 5 } },
     ]);
   });
 

@@ -524,7 +524,7 @@ describe("trackHealthHistory", () => {
   // #134: a failed date_format_rules read needs a duration too: a blip and a
   // read that fails every day (a broken grant, say) must not read the same.
   it("tracks a source whose learned rules could not be read: saved, then days running", async () => {
-    const unread = { source: "luma", error: "upstream timeout", count: 3 };
+    const unread = { kind: "date" as const, source: "luma", error: "upstream timeout", count: 3 };
     const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
     const first = await trackHealthHistory(
       {
@@ -552,6 +552,39 @@ describe("trackHealthHistory", () => {
       { load: async () => ({ snapshots: [snap(NOW, saved)] }), save },
     );
     expect(next.ruleReadFailures[0].history).toMatchObject({ days: 2, isNew: false });
+  });
+
+  // #243: price_patterns is a separate table, so a source's failed price read
+  // must not extend, or be cleared by, its date read's streak.
+  it("tracks a failed price read apart from the same source's date read", async () => {
+    const save = vi.fn(async (_signals: HealthSignal[], _now: string) => null);
+    const dateRead = { kind: "date" as const, source: "visitsg", error: "timeout", count: 1 };
+    const priceRead = { kind: "price" as const, source: "visitsg", error: "timeout", count: 1 };
+    await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleReadFailures: [dateRead],
+        failedSources: [],
+        now: NOW,
+      },
+      { load: async () => ({ snapshots: [] }), save },
+    );
+    const yesterday = save.mock.calls[0][0];
+
+    const tomorrow = new Date(Date.parse(NOW) + 86_400_000).toISOString();
+    const next = await trackHealthHistory(
+      {
+        fetchFailures: [],
+        structureWarnings: [],
+        ruleReadFailures: [priceRead],
+        failedSources: [],
+        now: tomorrow,
+      },
+      { load: async () => ({ snapshots: [snap(NOW, yesterday)] }), save },
+    );
+    expect(next.ruleReadFailures[0].history).toMatchObject({ days: 1, isNew: true });
+    expect(next.warningHistory.cleared).toEqual(["visitsg: learned date rules could not be read"]);
   });
 
   // #238: a scraper_runs read that fails every day (a statement timeout as the
