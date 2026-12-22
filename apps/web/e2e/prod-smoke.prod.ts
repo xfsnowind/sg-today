@@ -10,7 +10,8 @@ import { test, expect, type Page } from "@playwright/test";
  * prerendered page), while the dev server, which renders per request, never
  * did. And the dev server honours `?mockDate=` by design.
  *
- * Runs only in the `prod` project, against `build:cf` served by wrangler:
+ * Runs only in the `prod` project, against `build:cf` served by wrangler. Not
+ * in CI: run it by hand from apps/web, the second command in its own terminal:
  *   pnpm build:cf
  *   pnpm exec wrangler pages dev .vercel/output/static --port 8799 \
  *     --compatibility-flag nodejs_compat --compatibility-date 2024-09-23
