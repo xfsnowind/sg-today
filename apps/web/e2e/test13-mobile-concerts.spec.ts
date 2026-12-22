@@ -189,9 +189,8 @@ test.describe("Test 13 mobile — /concerts filter pill", () => {
     // 🚨 The scroller carries `scroll-smooth`, so assigning `scrollLeft`
     // ANIMATES. Reading it back on the next line returns the pre-animation
     // value (0) and the assertion fails even though scrolling works. Poll
-    // instead. (The exhibitions spec's equivalent step never caught this —
-    // its `section[aria-label*="Last chance"]` rail no longer exists, so the
-    // step has been early-returning at count 0.)
+    // instead, as the /exhibitions Last chance rail step in
+    // test4-mobile-exhibitions does.
     await test.step("home concert rail is horizontally scrollable", async () => {
       await page.goto("/");
       await page.waitForLoadState("networkidle");
