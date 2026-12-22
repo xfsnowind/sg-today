@@ -244,3 +244,18 @@ When `/concerts` shows its no-concerts state, the chip, search and show-dates te
 ## prewarm.setup.ts
 
 `prewarm routes` opens every route a spec visits first, so Turbopack's first compile is paid outside any test's timeout. It asserts nothing, by design.
+
+---
+
+## Refactor cases, tier 1 (#141)
+
+Specs added for step T6 of the refactor plan. Each case is specified under its ID in `docs/test-plans/e2e-completion-plan.md` §5. The home and `/concerts` cases answer the browser's Supabase reads from `apps/web/e2e/fixtures/events.ts`.
+
+| Spec | Project | Cases |
+|------|---------|-------|
+| `test16-home-states` | desktop | E2E-02 empty state and recovery chips, E2E-03 fetch error and Retry, E2E-04 loading overlay, E2E-05 search, E2E-11 headline count, E2E-12 Load More |
+| `test16-mobile-home-states` | mobile | E2E-02, E2E-03, E2E-11 with the `<select>` filters |
+| `test17-home-sections` | desktop | E2E-08 time sections and card anatomy, E2E-09 multi-day grouping, E2E-10 card labels under `?mockDate=` (`test.fail()` until SWC-03 step 2) |
+| `test17-mobile-home-sections` | mobile | E2E-08 |
+| `test18-event-card` | desktop | E2E-13 report modal (backdrop close is `test.fail()`, a defect), E2E-15 calendar and share, E2E-16 save, E2E-17 card links |
+| `test18-mobile-event-card` | mobile | E2E-14 "More actions" sheet, E2E-15 and E2E-16 from the sheet |

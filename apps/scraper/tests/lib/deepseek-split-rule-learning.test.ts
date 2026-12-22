@@ -133,4 +133,58 @@ describe("date prompt: rule learning is opt-in", () => {
       expect(promptOf(mockFetch, i)).not.toMatch(/extract_function/);
     }
   });
+
+  // Phase 1 of `processAutoFix` is a call without `learnRule`; its answer's
+  // `rule_feasible` decides whether phase 2 is bought (auto-fix.test.ts).
+  describe("phase-1 prompt asks the feasibility question", () => {
+    async function phase1Prompt(): Promise<string> {
+      const mockFetch = vi.fn(async () => okResponse(ANSWER));
+      vi.stubGlobal("fetch", mockFetch);
+      const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+      await callDeepSeek("nparks", "Sat, 05 Sep 2026 10:00AM - 12:00PM", { title: "Walk" });
+      return promptOf(mockFetch);
+    }
+
+    /** The top-level keys of the JSON the prompt asks for, in order. */
+    function schemaKeys(prompt: string): string[] {
+      const schema = prompt.slice(prompt.indexOf("Return JSON:\n{"));
+      return [...schema.slice(0, schema.indexOf("\n}")).matchAll(/^ {2}"(\w+)":/gm)].map(
+        (m) => m[1],
+      );
+    }
+
+    it("names rule_feasible in the non-learning prompt and its JSON schema", async () => {
+      // The gate is worthless if the model is never asked. Phase 1 is the CHEAP
+      // prompt, so the field must be in the prompt phase 1 actually sends.
+      expect(await phase1Prompt()).toContain('\n  "rule_feasible": true/false,\n');
+    });
+
+    it("does not ask phase 1 to write any code — that is what made calls time out", async () => {
+      // Merely MENTIONING rule generation triggers the model's reasoning mode and
+      // costs ~40% more tokens (CLAUDE.md, category two-lane batching). The
+      // feasibility question must stay a yes/no judgement, so the phase-1 prompt
+      // must not name any code artifact — hence "mechanical text parser" rather
+      // than "regex plus a JavaScript function", which reads as a generation cue.
+      const prompt = await phase1Prompt();
+      expect(prompt).not.toMatch(/extract_function/);
+      expect(prompt).not.toMatch(/JavaScript function/i);
+      expect(prompt).not.toMatch(/\bregex\b/i);
+    });
+
+    it("asks for no field the code does not read", async () => {
+      // An earlier draft of this prompt also requested `rule_blocker` (why the
+      // format was infeasible). Nothing consumed it, so it was output tokens bought
+      // and thrown away on every phase-1 call — the same defect as an unreachable
+      // learned rule, just cheaper. Dropped rather than wired into the digest,
+      // because the existing LearnOutcome channel deliberately reports only
+      // attempts that SPENT a phase-2 call, and a feasibility skip spends none.
+      expect(schemaKeys(await phase1Prompt())).toEqual([
+        "extracted",
+        "is_reusable",
+        "rule_feasible",
+        "confidence",
+        "rule",
+      ]);
+    });
+  });
 });

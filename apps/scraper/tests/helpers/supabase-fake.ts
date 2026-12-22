@@ -201,6 +201,10 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         if (operator === "eq") return builder.neq(column, value);
         throw new Error(`fakeSupabase: not("${column}", "${operator}") is not implemented`);
       },
+      or: (conditions: string) => {
+        const branches = conditions.split(",").map(orBranch);
+        return where((r) => branches.some((matches) => matches(r)));
+      },
       gt: compared((c) => c > 0),
       gte: compared((c) => c >= 0),
       lt: compared((c) => c < 0),
@@ -453,6 +457,43 @@ function fetchFailure(thrown: unknown): FakeResponse {
     code: "",
   };
   return { data: null, error, count: null, status: 0, statusText: "" };
+}
+
+/**
+ * One `column.operator.value` branch of an `or()` filter, which PostgREST reads
+ * as text and casts to the column's type. A NULL column matches only `is.null`.
+ * Nested `and(...)`, `not.` and `in.(...)` branches are not implemented.
+ */
+function orBranch(condition: string): Filter {
+  const match = /^([A-Za-z_][A-Za-z0-9_]*)\.(eq|neq|gt|gte|lt|lte|is)\.([^(),]*)$/.exec(
+    condition.trim(),
+  );
+  if (!match) throw new Error(`fakeSupabase: or() branch "${condition}" is not implemented`);
+  const [, column, operator, text] = match;
+  if (operator === "is") {
+    const value = ({ null: null, true: true, false: false } as Record<string, unknown>)[text];
+    if (value === undefined) throw new Error(`fakeSupabase: or() branch "${condition}" is invalid`);
+    return (r) => (r[column] ?? null) === value;
+  }
+  const test: Record<string, (c: number) => boolean> = {
+    eq: (c) => c === 0,
+    neq: (c) => c !== 0,
+    gt: (c) => c > 0,
+    gte: (c) => c >= 0,
+    lt: (c) => c < 0,
+    lte: (c) => c <= 0,
+  };
+  return (r) => {
+    const stored = r[column];
+    if (stored == null) return false;
+    const value =
+      typeof stored === "number"
+        ? Number(text)
+        : typeof stored === "boolean"
+          ? text === "true"
+          : text;
+    return test[operator](compare(stored, value));
+  };
 }
 
 /** A timestamp string as an instant; one without a zone is UTC, like Supabase's session. */

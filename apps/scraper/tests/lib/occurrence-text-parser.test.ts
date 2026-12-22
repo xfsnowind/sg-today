@@ -254,9 +254,7 @@ describe("parseOccurrenceText", () => {
         "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
       const result = parseOccurrenceText(notes, "Thu, 04 Dec - Sat, 30 May 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(4); // Thu
-      expect(result!.weekdays).toContain(5); // Fri
-      expect(result!.weekdays).toContain(6); // Sat
+      expect(result!.weekdays).toEqual([4, 5, 6]);
     });
 
     // Variant: abbreviated day range "Tue - Fri"
@@ -265,12 +263,7 @@ describe("parseOccurrenceText", () => {
       const notes = "<p>Tue - Fri: 7.30pm<br>Sat : 2.30pm &amp; 7.30pm<br>Sun : 1.30pm</p>";
       const result = parseOccurrenceText(notes, "Thu, 09 Apr 2026 - Sat, 2 May 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(2); // Tue
-      expect(result!.weekdays).toContain(3); // Wed
-      expect(result!.weekdays).toContain(4); // Thu
-      expect(result!.weekdays).toContain(5); // Fri
-      expect(result!.weekdays).toContain(6); // Sat
-      expect(result!.weekdays).toContain(0); // Sun
+      expect(result!.weekdays).toEqual([0, 2, 3, 4, 5, 6]);
     });
 
     // Variant: full day range "Thursdays to Saturdays"
@@ -312,10 +305,7 @@ describe("parseOccurrenceText", () => {
         "<p>Monday - Thursday : 10AM - 9.30PM</p><p>Friday : 10AM - 7PM</p><p>Saturday : 9AM - 7PM, 10AM - 7PM</p><p>Sunday : 12PM - 7PM</p>";
       const result = parseOccurrenceText(notes, "Sat, 20 Dec - Thu, 30 Apr 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(1); // Mon
-      expect(result!.weekdays).toContain(5); // Fri
-      expect(result!.weekdays).toContain(6); // Sat
-      expect(result!.weekdays).toContain(0); // Sun
+      expect(result!.weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
     });
 
     // Variant: "Tuesdays, Thursdays & Saturdays" with "or" between time slots
@@ -324,9 +314,7 @@ describe("parseOccurrenceText", () => {
       const notes = "<p>Tuesdays, Thursdays &amp; Saturdays : 10AM - 12.30PM or 2PM - 4.30PM</p>";
       const result = parseOccurrenceText(notes, "Tue, 23 Sep - Thu, 28 May 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(2); // Tue
-      expect(result!.weekdays).toContain(4); // Thu
-      expect(result!.weekdays).toContain(6); // Sat
+      expect(result!.weekdays).toEqual([2, 4, 6]);
     });
 
     // Variant: "Saturdays and Sundays" with multiple start times "1PM, 3PM, 5PM & 7PM"
@@ -345,11 +333,7 @@ describe("parseOccurrenceText", () => {
       const notes = "<p>Every Monday, Thursday, Friday, Saturday &amp; Sunday: 11AM &amp; 3PM</p>";
       const result = parseOccurrenceText(notes, "Mon, 01 Sep - Sun, 31 May 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(1); // Mon
-      expect(result!.weekdays).toContain(4); // Thu
-      expect(result!.weekdays).toContain(5); // Fri
-      expect(result!.weekdays).toContain(6); // Sat
-      expect(result!.weekdays).toContain(0); // Sun
+      expect(result!.weekdays).toEqual([0, 1, 4, 5, 6]);
     });
 
     // Variant: "Tuesday - Sunday" full range
@@ -370,9 +354,7 @@ describe("parseOccurrenceText", () => {
         "<p>Every Tuesday &amp; Thursday : 4PM - 6PM</p><p>Every Saturday : 10AM - 12PM</p>";
       const result = parseOccurrenceText(notes, "Tue, 02 Sep - Tue, 30 Jun 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(2); // Tue
-      expect(result!.weekdays).toContain(4); // Thu
-      expect(result!.weekdays).toContain(6); // Sat
+      expect(result!.weekdays).toEqual([2, 4, 6]);
     });
 
     // Variant: multi-section with different schedule per period
@@ -382,8 +364,7 @@ describe("parseOccurrenceText", () => {
         "<p>Every Monday - Saturday : 10.45AM - 12.30PM &amp; 2PM - 4.30PM<br><br><strong><u>April to June 2026 Sessions</u></strong><br>Every Monday - Saturday : 10.30AM - 12.45PM &amp; 2PM - 4.30PM</p>";
       const result = parseOccurrenceText(notes, "Mon, 05 Jan - Tue, 30 Jun 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(1); // Mon
-      expect(result!.weekdays).toContain(6); // Sat
+      expect(result!.weekdays).toEqual([1, 2, 3, 4, 5, 6]);
     });
 
     // Variant: separate June schedule section
@@ -393,20 +374,26 @@ describe("parseOccurrenceText", () => {
         "<p>Every Saturday &amp; Sunday : 11AM - 1PM<br><br><strong>June Schedule</strong><br>Every Wednesday &amp; Friday : 2PM - 4PM<br>Every Saturday &amp; Sunday : 11AM - 1PM</p>";
       const result = parseOccurrenceText(notes, "Sat, 07 Mar - Sun, 28 Jun 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(6); // Sat
-      expect(result!.weekdays).toContain(0); // Sun
+      expect(result!.weekdays).toEqual([0, 3, 5, 6]);
     });
 
     // Variant: specific dates (not weekdays) in recurring section
     // Source: north0426
-    it("parses specific date list '8 Apr, 22 Apr & 28 Apr: 7.30pm'", () => {
+    it("parses specific date list '8 Apr, 22 Apr & 28 Apr: 7.30pm' as grouped sessions, without 8 Apr today", () => {
       const notes = "<p>8 Apr, 22 Apr &amp; 28 Apr: 7.30pm<br>26 Apr: 5pm</p>";
       const result = parseOccurrenceText(
         notes,
         "Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm",
       );
-      // This may be parsed as GROUPED or RECURRING; either is acceptable
-      expect(result).not.toBeNull();
+      // Pinned as the parser returns it today: the first date of the list,
+      // 8 Apr, is not among the sessions.
+      expect(result).toEqual({
+        occurrences: [
+          { date: "2026-04-22", start_time: "19:30", end_time: null },
+          { date: "2026-04-28", start_time: "19:30", end_time: null },
+          { date: "2026-04-26", start_time: "17:00", end_time: null },
+        ],
+      });
     });
 
     // Variant: "Daily" event_date with day-split hours
@@ -415,8 +402,18 @@ describe("parseOccurrenceText", () => {
       const notes =
         "<p>Sun - Thu: 10am - 7pm<br>(Last Admission: 5pm)<br><br>Fri &amp; Sat: 10am - 9pm<br>(Last Admission: 7pm)</p>";
       const result = parseOccurrenceText(notes, "Daily");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toBeDefined();
+      // Every day, with the first band's hours (Sun - Thu).
+      expect(result).toEqual({
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        startTime: "10:00",
+        endTime: "19:00",
+        schedulePattern: {
+          repeatFrequency: "P1D",
+          scheduleTimezone: "Asia/Singapore",
+          startTime: "10:00",
+          endTime: "19:00",
+        },
+      });
     });
 
     // Variant: "Every Sat & Sun" with separate time per day
@@ -426,8 +423,7 @@ describe("parseOccurrenceText", () => {
         "<p>Every Saturday : 2.30PM - 4.30PM &amp; 4.30PM - 6.30PM</p><p>Every Sunday : 11AM - 1PM</p>";
       const result = parseOccurrenceText(notes, "Sat, 21 Mar - Sun, 27 Dec 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(6); // Sat
-      expect(result!.weekdays).toContain(0); // Sun
+      expect(result!.weekdays).toEqual([0, 6]);
     });
 
     // Variant: "Every Friday and Saturday" (and instead of &)
@@ -468,8 +464,7 @@ describe("parseOccurrenceText", () => {
       const notes = "<p>Every Wed to Sun, 2PM</p>";
       const result = parseOccurrenceText(notes, "Wed, 04 Feb - Wed, 30 Dec 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(3); // Wed
-      expect(result!.weekdays).toContain(0); // Sun
+      expect(result!.weekdays).toEqual([0, 3, 4, 5, 6]);
       expect(result!.startTime).toBe("14:00");
     });
 
@@ -479,10 +474,7 @@ describe("parseOccurrenceText", () => {
       const notes = "<p>Tuesday: 7PM - 10PM</p><p>Friday - Sunday : 10AM - 1PM &amp; 1PM - 4PM</p>";
       const result = parseOccurrenceText(notes, "Sat, 06 Sep - Tue, 28 Apr 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(2); // Tue
-      expect(result!.weekdays).toContain(5); // Fri
-      expect(result!.weekdays).toContain(6); // Sat
-      expect(result!.weekdays).toContain(0); // Sun
+      expect(result!.weekdays).toEqual([0, 2, 5, 6]);
     });
 
     // Variant: "Thursdays: 10AM - 1PM, 2PM - 5PM" + "Saturdays: 2PM - 5PM"
@@ -491,8 +483,7 @@ describe("parseOccurrenceText", () => {
       const notes = "<p>Thursdays: 10AM - 1PM, 2PM - 5PM<br>Saturdays: 2PM - 5PM<br>&nbsp;</p>";
       const result = parseOccurrenceText(notes, "Thu, 22 Jan - Sat, 26 Sep 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(4); // Thu
-      expect(result!.weekdays).toContain(6); // Sat
+      expect(result!.weekdays).toEqual([4, 6]);
     });
 
     // Variant: "Saturday & Sunday : 3PM - 5PM" (no "Every")
@@ -512,9 +503,7 @@ describe("parseOccurrenceText", () => {
       const notes = "<p>Friday, 2PM to 5PM<br />Saturday and Sunday 1PM to 4PM</p>";
       const result = parseOccurrenceText(notes, "Sat, 06 Sep - Sun, 26 Apr 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(5); // Fri
-      expect(result!.weekdays).toContain(6); // Sat
-      expect(result!.weekdays).toContain(0); // Sun
+      expect(result!.weekdays).toEqual([0, 5, 6]);
     });
   });
 
@@ -657,7 +646,7 @@ describe("parseOccurrenceText", () => {
         "Every Second and Fourth Saturday of the Month (1 January 2026 to 30 June 2026), 7:30 AM - 8:30 AM";
       const result = parseOccurrenceText(text, "1 January 2026 - 30 June 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(6); // Saturday
+      expect(result!.weekdays).toEqual([6]);
       expect(result!.startTime).toBe("07:30");
       expect(result!.endTime).toBe("08:30");
     });
@@ -667,7 +656,7 @@ describe("parseOccurrenceText", () => {
       const text = "Last Friday of the month, 10:00 AM - 12:00 PM";
       const result = parseOccurrenceText(text, "27 Mar 2026 - 24 Apr 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(5); // Friday
+      expect(result!.weekdays).toEqual([5]);
     });
 
     // Source: onepa/Dance Fitness — "Wednesdays"
@@ -675,7 +664,7 @@ describe("parseOccurrenceText", () => {
       const text = "Wednesdays, 10:00 AM - 11:00 AM";
       const result = parseOccurrenceText(text, "15 Apr 2026 - 03 Jun 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(3); // Wednesday
+      expect(result!.weekdays).toEqual([3]);
       expect(result!.startTime).toBe("10:00");
     });
 
@@ -684,7 +673,7 @@ describe("parseOccurrenceText", () => {
       const text = "7pm - 8pm, Excluding 1 May 2026 (Labour Day)";
       const result = parseOccurrenceText(text, "10 Apr 2026 - 08 May 2026");
       // Parser should extract time; exclusions handled at generator level
-      expect(result).not.toBeNull();
+      expect(result).toEqual({ startTime: "19:00", endTime: "20:00" });
     });
 
     // Source: onepa/Dover Fitness Gym — "Mon-Fri 6:30pm-9:30pm, Sat 10am-1pm, closed Sun/PH"
@@ -692,9 +681,7 @@ describe("parseOccurrenceText", () => {
       const text = "Mon-Fri 6:30pm-9:30pm, Sat 10am-1pm, closed Sun/PH";
       const result = parseOccurrenceText(text, "01 Jan 2026 - 31 Dec 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(1); // Mon
-      expect(result!.weekdays).toContain(5); // Fri
-      expect(result!.weekdays).toContain(6); // Sat
+      expect(result!.weekdays).toEqual([1, 2, 3, 4, 5, 6]);
     });
   });
 
@@ -758,7 +745,7 @@ describe("parseOccurrenceText", () => {
       const text = "Every 2nd Friday of the month, 7:00 PM - 9:45 PM";
       const result = parseOccurrenceText(text, "Friday, May 8, 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(5); // Friday
+      expect(result!.weekdays).toEqual([5]);
       expect(result!.startTime).toBe("19:00");
       expect(result!.endTime).toBe("21:45");
     });
@@ -802,8 +789,7 @@ describe("parseOccurrenceText", () => {
       const text = "Every Tuesday and Friday, 12:30 - 1pm";
       const result = parseOccurrenceText(text, "Tue 5 May - Fri 22 May 2026");
       expect(result).not.toBeNull();
-      expect(result!.weekdays).toContain(2); // Tuesday
-      expect(result!.weekdays).toContain(5); // Friday
+      expect(result!.weekdays).toEqual([2, 5]);
       expect(result!.startTime).toBe("12:30");
     });
   });
@@ -887,10 +873,10 @@ describe("parseOccurrenceText", () => {
 
     it("emits daily P1D when text says Daily and no weekdays", () => {
       const result = parseOccurrenceText("<p>Open daily</p>", "Daily");
-      expect(result).not.toBeNull();
-      expect(result!.schedulePattern).not.toBeNull();
-      expect(result!.schedulePattern!.repeatFrequency).toBe("P1D");
-      expect(result!.schedulePattern!.byDay).toBeUndefined();
+      // No time in the text, so the pattern carries none either.
+      expect(result).toEqual({
+        schedulePattern: { repeatFrequency: "P1D", scheduleTimezone: "Asia/Singapore" },
+      });
     });
 
     it("emits monthly P1M for 'Last Friday of the month'", () => {
@@ -919,20 +905,21 @@ describe("parseOccurrenceText", () => {
       const notes =
         "<p>Wed, 15 Apr 2026 4PM - 5.30PM</p><p>Sun, 19 Apr 2026, 4PM - 5.30PM</p><p>Fri, 01 May 2026, 1PM - 2.30PM</p>";
       const result = parseOccurrenceText(notes, "Wed, 15 Apr - Fri, 01 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toBeDefined();
-      expect(result!.schedulePattern).toBeUndefined();
+      expect(result).toEqual({
+        occurrences: [
+          { date: "2026-04-15", start_time: "16:00", end_time: "17:30" },
+          { date: "2026-04-19", start_time: "16:00", end_time: "17:30" },
+          { date: "2026-05-01", start_time: "13:00", end_time: "14:30" },
+        ],
+      });
     });
 
-    it("omits startTime/endTime when not provided", () => {
-      // RECURRING with no specific time
+    it("returns null for a cadence that names no time ('Every Friday of the month')", () => {
+      // RECURRING with no specific time. "emits daily P1D when text says Daily
+      // and no weekdays" pins a pattern that omits startTime/endTime.
       const text = "Every Friday of the month";
       const result = parseOccurrenceText(text, "01 Jan 2026 - 31 Dec 2026");
-      if (result?.schedulePattern) {
-        if (result.schedulePattern.startTime === undefined) {
-          expect(result.schedulePattern.endTime).toBeUndefined();
-        }
-      }
+      expect(result).toBeNull();
     });
 
     it("emits scheduleTimezone defaulting to Asia/Singapore", () => {
