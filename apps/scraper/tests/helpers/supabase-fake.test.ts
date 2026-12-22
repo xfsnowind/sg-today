@@ -159,6 +159,18 @@ describe("fakeSupabase writes", () => {
 });
 
 describe("fakeSupabase reads", () => {
+  it("excludes the listed values under not('in'), quoted or not, and never matches NULL", async () => {
+    const db = eventsDb();
+    db.rows("events").push({ id: "d", source: "sistic", source_id: null, status: "active" });
+    const { data } = await db.client
+      .from("events")
+      .select("id")
+      .not("source_id", "in", '("2","x,y")');
+    expect(data).toEqual([{ id: "a" }, { id: "c" }]);
+    const unquoted = await db.client.from("events").select("id").not("source_id", "in", "(1)");
+    expect(unquoted.data).toEqual([{ id: "b" }]);
+  });
+
   it("matches no NULL in a comparison, as SQL does; is() and not('is') test for it", async () => {
     const db = eventsDb();
     const ids = async (q: PromiseLike<{ data: unknown }>) =>

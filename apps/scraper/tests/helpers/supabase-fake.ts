@@ -199,6 +199,11 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
       not: (column: string, operator: string, value: unknown) => {
         if (operator === "is") return where((r) => (r[column] ?? null) !== value);
         if (operator === "eq") return builder.neq(column, value);
+        if (operator === "in") {
+          // PostgREST's list literal: `("a","b")`, values optionally quoted.
+          const listed = inList(String(value));
+          return where((r) => r[column] != null && !listed.includes(String(r[column])));
+        }
         throw new Error(`fakeSupabase: not("${column}", "${operator}") is not implemented`);
       },
       gt: compared((c) => c > 0),
@@ -363,6 +368,17 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
     }
 
     return builder;
+  }
+
+  /** The values of a PostgREST list literal such as `("a","b\\"c")` or `(1,2)`. */
+  function inList(literal: string): string[] {
+    const body = literal.trim().replace(/^\(/, "").replace(/\)$/, "");
+    const values: string[] = [];
+    for (const m of body.matchAll(/\s*(?:"((?:[^"\\]|\\.)*)"|([^,]*))\s*(?:,|$)/g)) {
+      if (m.index === body.length) break;
+      values.push(m[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : m[2].trim());
+    }
+    return values;
   }
 
   function uniqueKeys(table: string): string[][] {
