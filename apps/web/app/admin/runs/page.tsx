@@ -40,6 +40,7 @@ interface ExtractionReport {
   ai_resolved?: number;
   ai_failed?: number;
   ai_unavailable?: number;
+  ai_write_failed?: number;
   ai_audited_at?: string;
 }
 
@@ -49,8 +50,9 @@ interface AuditRow {
   source_url: string | null;
   raw_date_text: string | null;
   issue: string;
-  ai_result: "resolved" | "failed" | "unavailable";
+  ai_result: "resolved" | "failed" | "unavailable" | "write_failed";
   unavailable_reason?: string;
+  write_error?: string;
   extracted_start: string | null;
   confidence: number | null;
 }
@@ -65,6 +67,7 @@ interface SessionAuditResult {
   ai_failed: number;
   still_failed: number;
   ai_unavailable: number;
+  ai_write_failed: number;
   skipped: number;
   by_source: {
     source: string;
@@ -76,6 +79,7 @@ interface SessionAuditResult {
     ai_failed: number;
   }[];
   audit_rows: AuditRow[];
+  report_write_errors?: { source: string; error: string }[];
 }
 
 interface ScraperRun {
@@ -353,7 +357,8 @@ function RunCard({ run }: { run: MergedRun }) {
         processed: number;
         resolved: number;
         unavailable?: number;
-        results?: { status: string; reason?: string }[];
+        write_failed?: number;
+        results?: { status: string; reason?: string; error?: string }[];
         message?: string;
         error?: string;
       };
@@ -368,8 +373,16 @@ function RunCard({ run }: { run: MergedRun }) {
       const unanswered = data.unavailable
         ? `, ${data.unavailable} unavailable (${reasons.join(", ")})`
         : "";
+      // A row whose event write failed was not changed, so it is not resolved either (#287).
+      const writeErrors = [
+        ...new Set((data.results ?? []).flatMap((r) => (r.error ? [r.error] : []))),
+      ];
+      const unwritten = data.write_failed
+        ? `, ${data.write_failed} write failed (${writeErrors.join(", ")})`
+        : "";
       setFixResult(
-        data.message ?? `Processed ${data.processed} — ${data.resolved} resolved${unanswered}`,
+        data.message ??
+          `Processed ${data.processed} — ${data.resolved} resolved${unanswered}${unwritten}`,
       );
     } catch {
       setFixResult("Request failed");
@@ -612,6 +625,10 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
     (s, r) => s + (r.extraction_report?.ai_unavailable ?? 0),
     0,
   );
+  const storedAiWriteFailed = session.runs.reduce(
+    (s, r) => s + (r.extraction_report?.ai_write_failed ?? 0),
+    0,
+  );
   const displayAudit =
     auditResult ??
     (alreadyAudited
@@ -623,6 +640,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           ai_resolved: storedAiResolved,
           ai_failed: storedAiFailed,
           ai_unavailable: storedAiUnavailable,
+          ai_write_failed: storedAiWriteFailed,
           by_source: undefined as SessionAuditResult["by_source"] | undefined,
           audit_rows: undefined as SessionAuditResult["audit_rows"] | undefined,
         }
@@ -738,6 +756,15 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
               </span>
             )}
           </div>
+          {auditResult?.report_write_errors?.map(({ source, error }) => (
+            <p
+              key={source}
+              role="alert"
+              className="px-4 py-2 text-xs text-red-600 border-b border-[var(--color-border)]"
+            >
+              {`Audit not stored for ${source}: ${error}`}
+            </p>
+          ))}
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
@@ -780,6 +807,15 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                         label: "AI unavailable (no answer, not counted)",
                         value: displayAudit.ai_unavailable,
                         color: "text-gray-600",
+                      },
+                    ]
+                  : []),
+                ...(displayAudit.ai_write_failed
+                  ? [
+                      {
+                        label: "Write failed (event not updated)",
+                        value: displayAudit.ai_write_failed,
+                        color: "text-red-600",
                       },
                     ]
                   : []),
@@ -872,7 +908,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                           className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
                             row.ai_result === "resolved"
                               ? "bg-blue-100 text-blue-700"
-                              : row.ai_result === "failed"
+                              : row.ai_result === "failed" || row.ai_result === "write_failed"
                                 ? "bg-red-100 text-red-700"
                                 : "bg-gray-100 text-gray-600"
                           }`}
@@ -881,7 +917,9 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                             ? `✓ ${row.extracted_start ?? ""}`
                             : row.ai_result === "failed"
                               ? "failed"
-                              : `unavailable (${row.unavailable_reason})`}
+                              : row.ai_result === "write_failed"
+                                ? `write failed (${row.write_error})`
+                                : `unavailable (${row.unavailable_reason})`}
                         </span>
                       </td>
                       <td className="px-4 py-1.5 text-right text-[var(--color-text-muted)]">
