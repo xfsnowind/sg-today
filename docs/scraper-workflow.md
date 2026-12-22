@@ -1400,7 +1400,8 @@ Resend HTTPS POST.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
   empties, and (since 2026-12-20) learned date and price rules that threw (#91,
-  #130), learned date rules that could not be read (#134), and the
+  #130), learned date rules that could not be read (#134), a failed
+  read of the dry-day counts (#238), and the
   Eventbrite cleanup's counts and failed database calls (#116). Since 2026-12-08 every warning line also carries its
   history (`lib/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days

@@ -140,20 +140,20 @@ describe("getZeroStreaks over a server that clamps each response", () => {
   it("counts all 80 dry days, not only the days inside the first 1000 rows", async () => {
     server.rows = dailyRuns(80, (s) => (s === "sportshub" ? 0 : 10));
 
-    expect(await getZeroStreaks()).toEqual({ sportshub: 80 });
+    expect(await getZeroStreaks()).toEqual({ streaks: { sportshub: 80 } });
   });
 
   it("counts every day when the server clamps below the page size it was asked for", async () => {
     server.maxRows = 400;
     server.rows = dailyRuns(80, (s) => (s === "sportshub" ? 0 : 10));
 
-    expect(await getZeroStreaks()).toEqual({ sportshub: 80 });
+    expect(await getZeroStreaks()).toEqual({ streaks: { sportshub: 80 } });
   });
 
   it("keeps every source's run when a page boundary splits runs with the same started_at", async () => {
     server.rows = dailyRuns(80, () => 0);
 
-    const streaks = await getZeroStreaks();
+    const { streaks } = await getZeroStreaks();
 
     expect(streaks).toEqual(Object.fromEntries(SOURCES.map((s) => [s, 80])));
   });

@@ -82,13 +82,23 @@ export function computeStreaksFromRows(rows: RunRow[], todayIso: string): Record
 }
 
 /**
+ * `readError` set: the `scraper_runs` read failed and `streaks` is empty. A
+ * bare `{}` was also the answer when no source is dry, so the digest called a
+ * long outage a quiet day and never said the read failed (#238).
+ */
+export interface ZeroStreaksRead {
+  streaks: Record<string, number>;
+  readError?: string;
+}
+
+/**
  * Fetch recent `scraper_runs` and compute per-source zero-day streaks.
  *
  * Best-effort: telemetry must never fail a scrape whose events are already
- * committed. On error the digest simply renders without streaks — degrading to
- * the old, less useful line rather than losing the email.
+ * committed. On error it returns no streaks and the error, which the digest
+ * reports, rather than losing the email.
  */
-export async function getZeroStreaks(todayIso?: string): Promise<Record<string, number>> {
+export async function getZeroStreaks(todayIso?: string): Promise<ZeroStreaksRead> {
   const since = new Date(Date.now() - STREAK_SCAN_DAYS * 86_400_000).toISOString();
   try {
     // Imported lazily: `supabase.js` throws at module load when the service-role
@@ -112,17 +122,18 @@ export async function getZeroStreaks(todayIso?: string): Promise<Record<string, 
         .range(rows.length, rows.length + PAGE_SIZE - 1);
       // A partial read would under-report streaks, so a failed page reports none.
       if (error || !data) {
-        console.warn(`[zero-streaks] could not read scraper_runs: ${error?.message ?? "no data"}`);
-        return {};
+        const readError = error?.message ?? "no data";
+        console.warn(`[zero-streaks] could not read scraper_runs: ${readError}`);
+        return { streaks: {}, readError };
       }
       if (data.length === 0) break;
       rows.push(...data);
       if (rows.length >= (count ?? 0)) break;
     }
     const today = todayIso ?? new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-    return computeStreaksFromRows(rows, today);
+    return { streaks: computeStreaksFromRows(rows, today) };
   } catch (err) {
     console.warn(`[zero-streaks] unexpected error: ${err}`);
-    return {};
+    return { streaks: {}, readError: String(err) };
   }
 }

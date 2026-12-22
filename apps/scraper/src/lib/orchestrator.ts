@@ -150,7 +150,7 @@ async function buildHealth(
     .map((s) => s.source);
   const zeroFoundSources = zeroAll.filter((s) => !KNOWN_EMPTY_SOURCES.has(s));
   const expectedEmptySources = zeroAll.filter((s) => KNOWN_EMPTY_SOURCES.has(s));
-  const allStreaks = await getZeroStreaks();
+  const { streaks: allStreaks, readError: zeroStreaksReadError } = await getZeroStreaks();
   // Only carry streaks for sources actually reported this run, so the section
   // never names a source the operator did not just scrape.
   const zeroStreaks: Record<string, number> = {};
@@ -181,6 +181,7 @@ async function buildHealth(
     zeroFoundSources,
     expectedEmptySources,
     zeroStreaks,
+    zeroStreaksReadError,
     fetchFailures,
     structureWarnings,
     warningHistory,
