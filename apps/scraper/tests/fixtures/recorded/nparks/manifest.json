@@ -1,0 +1,110 @@
+{
+  "exchanges": [
+    {
+      "body": "searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=1",
+      "contentType": "application/json; charset=utf-8",
+      "file": "001-www-nparks-gov-sg-visit-events-EventList.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/EventList/"
+    },
+    {
+      "body": "searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=2",
+      "contentType": "application/json; charset=utf-8",
+      "file": "002-www-nparks-gov-sg-visit-events-EventList.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/EventList/"
+    },
+    {
+      "body": "searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=3",
+      "contentType": "application/json; charset=utf-8",
+      "file": "003-www-nparks-gov-sg-visit-events-EventList.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/EventList/"
+    },
+    {
+      "body": "searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=4",
+      "contentType": "application/json; charset=utf-8",
+      "file": "004-www-nparks-gov-sg-visit-events-EventList.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/EventList/"
+    },
+    {
+      "body": "searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=5",
+      "contentType": "application/json; charset=utf-8",
+      "file": "005-www-nparks-gov-sg-visit-events-EventList.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/EventList/"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "006-www-nparks-gov-sg-visit-events-event-detail-SBGBR-01-1735-Pressed-in-Pixels-Digi.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/SBGBR_01/1735_Pressed-in-Pixels-Digitalising-the-Singapore-Herbarium"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "007-www-nparks-gov-sg-visit-events-event-detail-EEGT2606-1916-Guided-Exhibition-Tour.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/EEGT2606/1916_Guided-Exhibition-Tours-June-December-2026"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "008-www-nparks-gov-sg-visit-events-event-detail-FCPjp-4316-Jubilee-Park-and-The-Foot.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/FCPjp/4316_Jubilee-Park-and-The-Foothills-Exhibition"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "009-www-nparks-gov-sg-visit-events-event-detail-EEGAG26-4308-Gardens-A-Glow-2026.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/EEGAG26/4308_Gardens-A-Glow-2026"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "010-www-nparks-gov-sg-visit-events-event-detail-Sketch27-2079-Nature-Sketching-in-th.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/Sketch27/2079_Nature-Sketching-in-the-Gardens"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "011-www-nparks-gov-sg-visit-events-event-detail-CIP2Jan-4314-Ecolife-Guided-Walk-Con.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/CIP2Jan/4314_Ecolife-Guided-Walk-Coney-Island-Park"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "012-www-nparks-gov-sg-visit-events-event-detail-EDSS0127-4295-Speaker-Series-15-Janu.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/EDSS0127/4295_Speaker-Series-15-January-2027-Light-Forms-Exhibition-at-the-Botanical-Art-Gallery"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "013-www-nparks-gov-sg-visit-events-event-detail-EEST1-4214-Strike-a-Pose-Sculpture-T.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/EEST1/4214_Strike-a-Pose-Sculpture-Trail-Challenge-Singapore-Art-Week-2027"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "014-www-nparks-gov-sg-visit-events-event-detail-PAT20-4318-Donation-of-300-per-tree-.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.nparks.gov.sg/visit/events/event-detail/PAT20/4318_Donation-of-300-per-tree-Plant-A-Tree-Programme-at-Ang-Mo-Kio-Town-Garden-East-on-22-January-2027"
+    }
+  ],
+  "note": "Each EventList page (the walk reads pages 1-5, as it does live) cut to at most 2 cards whose type/cost pill no earlier page kept; pagers as served. Detail pages less the site header and footer, style/svg/comments/link and every script.",
+  "recordedAt": "2026-12-22T14:33:00.000Z",
+  "source": "nparks"
+}
