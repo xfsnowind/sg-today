@@ -207,3 +207,33 @@ describe("#332 review: a day range that wraps the whole week", () => {
     expect(r).toEqual({ start: "10:00", end: "18:00", date: "2026-12-23", endDate: null });
   });
 });
+
+describe("#332 review: a day range joined by to, - or – before the time", () => {
+  beforeEach(() => {
+    // Wed 23 Dec 2026, noon SGT.
+    vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // dtP joined day names with "and" or "&" only, so it matched "Sun 10:30AM -
+  // 6PM" alone and dated the line next Sunday, 27 Dec. The dot form always
+  // went there; before #332 the colon form split inside "10:30" and kept the
+  // right days with a start of 30:00.
+  it.each([
+    "Tue to Sun 10:30AM - 6PM",
+    "Tue to Sun 10.30AM - 6PM",
+    "Tuesdays to Sundays 10:30AM - 6PM",
+    "Tue - Sun 10:30AM - 6PM",
+    "Tue – Sun 10.30AM - 6PM",
+  ])("'%s' is open today, not only next Sunday", (line) => {
+    const r = parseRecurringSchedule(`<p>${line}</p>`);
+    expect(r).toEqual({ start: "10:30", end: "18:00", date: "2026-12-23", endDate: null });
+  });
+
+  it("'Mon - Fri 9:30AM - 6PM' is today, not Friday", () => {
+    const r = parseRecurringSchedule("<p>Mon - Fri 9:30AM - 6PM</p>");
+    expect(r).toEqual({ start: "09:30", end: "18:00", date: "2026-12-23", endDate: null });
+  });
+});
