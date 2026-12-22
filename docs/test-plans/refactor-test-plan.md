@@ -2,7 +2,7 @@
 
 The refactor ([issue #69](https://github.com/xfsnowind/sg-today/issues/69)) reshapes methods, components, utilities and module boundaries without changing behavior. Merging duplicated logic is one part of it, and dead code is removed only in its last phase. The test suite is the only thing that can prove "without changing behavior". This document records what the suite can and cannot prove today, and the work that makes it a safety net. The work has two aims: every test asserts behavior, not implementation, and the E2E suite covers every user-visible flow.
 
-The audit ran on 2026-12-20 at commit `72e81256`. Every one of the 428 test files was opened and given a verdict. It was brought up to date on 2026-12-21 at commit `52680dfa`, after main's defect fixes were merged in: the 26 test files those fixes added were judged the same way, and the 56 files they changed were rechecked. The TSV holds 454 test files.
+The audit ran on 2026-12-20 at commit `72e81256`. Every one of the 428 test files was opened and given a verdict. It was brought up to date on 2026-12-21 at commit `52680dfa`, after main's defect fixes were merged in: the 26 test files those fixes added were judged the same way, and the 56 files they changed were rechecked. It was brought up to date again on 2026-12-22 at commit `8318bc97`, after the fixes for #236 to #244, #253 and #256: the 6 test files and the test helper they added were judged the same way, and the 15 test files they changed were rechecked. The TSV holds 460 test files, plus five rows for two fixtures, two test helpers and the E2E prewarm setup.
 
 ## Where the detail is
 
@@ -33,31 +33,31 @@ A test that catches the first edit and survives the second stays. One project ru
 
 | Verdict | Files | Tests |
 | --- | --- | --- |
-| KEEP | 220 | 2,564 |
-| KEEP-TIDY | 111 | 2,076 |
-| MERGE | 54 | 506 |
-| REWRITE | 56 | 1,209 |
+| KEEP | 226 | 2,622 |
+| KEEP-TIDY | 111 | 2,089 |
+| MERGE | 54 | 507 |
+| REWRITE | 56 | 1,212 |
 | DELETE | 13 | 183 |
-| Total | 454 | 6,538 |
+| Total | 460 | 6,613 |
 
 The test counts are static counts per file. A REWRITE verdict does not condemn the whole file. The `action` column names the tests in it that need a change.
 
 | Area | Files | Tests | KEEP | KEEP-TIDY | MERGE | REWRITE | DELETE |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Scraper `lib` | 144 | 1,964 | 49 | 34 | 33 | 26 | 2 |
+| Scraper `lib` | 146 | 2,007 | 51 | 34 | 33 | 26 | 2 |
 | Scraper `lib/handlers` | 30 | 772 | 16 | 5 | 2 | 2 | 5 |
-| Scraper sources | 36 | 842 | 15 | 9 | 2 | 10 | 0 |
+| Scraper sources | 36 | 855 | 15 | 9 | 2 | 10 | 0 |
 | Scraper run, dedup, scripts, CI wiring | 19 | 206 | 14 | 3 | 1 | 1 | 0 |
 | Social | 64 | 1,011 | 28 | 19 | 10 | 1 | 6 |
 | Workers | 18 | 245 | 17 | 1 | 0 | 0 | 0 |
-| Web unit | 119 | 1,332 | 70 | 32 | 6 | 11 | 0 |
-| Web e2e | 20 | 63 | 8 | 7 | 0 | 5 | 0 |
+| Web unit | 123 | 1,349 | 74 | 32 | 6 | 11 | 0 |
+| Web e2e | 20 | 65 | 8 | 7 | 0 | 5 | 0 |
 | Packages | 1 | 80 | 0 | 1 | 0 | 0 | 0 |
 | Root scripts | 3 | 23 | 3 | 0 | 0 | 0 | 0 |
 
-The e2e figures are static counts. test5 and test14 loop, so Playwright lists 74 tests in 21 files, prewarm included.
+The e2e figures are static counts. test5 and test14 loop, so Playwright lists 82 tests in 21 files, prewarm included.
 
-Seven out of ten files (331 of 454) are KEEP or KEEP-TIDY. The suite is mostly sound. Its weak points are concentrated, and the sections below name them.
+Seven out of ten files (337 of 460) are KEEP or KEEP-TIDY. The suite is mostly sound. Its weak points are concentrated, and the sections below name them.
 
 ## What can be removed
 
@@ -109,7 +109,7 @@ The steps run in this order. Steps T1 to T6 finish for a module before its produ
 | T1 | Remove dead test code | 1 fixture, and the single tests the TSV marks as copies or as unable to fail |
 | T2 | Repair tests that cannot fail or will expire | the rest of the about 120 single tests, 3 files that need a pinned clock |
 | T3 | Build the shared test kit | 4 helpers |
-| T4 | Rewrite tests tied to the implementation as behavior tests | 56 REWRITE files, 1,209 tests |
+| T4 | Rewrite tests tied to the implementation as behavior tests | 56 REWRITE files, 1,212 tests |
 | T5 | Add characterization tests before a reshape | 12 sources and 6 other subjects |
 | T6 | Complete the E2E suite | see [e2e-completion-plan.md](e2e-completion-plan.md) |
 | T7 | Cover code that deletes data, spends money, or publishes | 6 groups |
@@ -124,7 +124,7 @@ Dead test code does not wait for the dead production code. A test is dead when n
 - [ ] Delete `tests/fixtures/mandai-keeper-talks-2026-05-01.html`.
 - [ ] Delete the single tests that the TSV `action` column marks as an exact copy of a test in another file.
 - [ ] Delete the single tests that run no production code (for example `tests/sources/sistic-fixture.test.ts:54` and `:83`).
-- [ ] Delete the zero-on-failure source tests that a fetch-failure test in the same file repeats: `gbtb.test.ts:241` `:253`, `nlb.test.ts:201` `:213`, `nparks.test.ts:136` `:149`, `stb.test.ts:176` `:188`, `sentosa.test.ts:608` `:624`, `mandai.test.ts:245`.
+- [ ] Delete the zero-on-failure source tests that a fetch-failure test in the same file repeats: `gbtb.test.ts:241` `:253`, `nlb.test.ts:201` `:213`, `nparks.test.ts:136` `:149`, `stb.test.ts:176` `:188`, `sentosa.test.ts:612` `:628`, `mandai.test.ts:245`.
 - [ ] Do not delete the test files listed in frozen-dead-code.md. See T10.
 - [ ] Done when the test count drops by exactly the number of tests removed and coverage of live code does not fall.
 
@@ -136,11 +136,13 @@ Dead test code does not wait for the dead production code. A test is dead when n
 
 ### T3. Build the shared test kit
 
-- [ ] An in-memory PostgREST fake for the scraper that stores rows and answers `select`, `eq`, `in`, `range`, `upsert`, `update`, and `delete`. Build it from the local fakes the defect fixes wrote: `eventsTable` in `tests/dedup.test.ts:42` (filters, paging, failed reads and writes, an `updated_at` trigger), the `price_patterns` table in `tests/lib/price-runner-save-dedup.test.ts` (unique-key errors 23505 and 42P10), and the clamping fakes in `tests/lib/zero-streaks-pagination.test.ts` (tie order that changes per request) and `tests/audit-validation-paging.test.ts`. `apps/web/tests/sitemap-lastmod-paging.test.ts` holds the same shape for web.
+- [ ] An in-memory PostgREST fake for the scraper that stores rows and answers `select`, `eq`, `in`, `range`, `upsert`, `update`, and `delete`. Build it from the local fakes the defect fixes wrote: `eventsTable` in `tests/dedup.test.ts:42` (filters, paging, failed reads and writes, an `updated_at` trigger), the `price_patterns` table in `tests/lib/price-runner-save-dedup.test.ts` (unique-key errors 23505 and 42P10), and the clamping fakes in `tests/lib/zero-streaks-pagination.test.ts` (tie order that changes per request) and `tests/audit-validation-paging.test.ts`. `apps/web/tests/sitemap-lastmod-paging.test.ts` holds the same shape for web. The fake also needs a read that rejects instead of returning `{ error }`, which the read queues in `tests/lib/category-keyword-cache-read-failure.test.ts` and `tests/lib/price-runner-read-failure.test.ts` serve.
 - [ ] `Event` and `ScraperEvent` builders, one per app, replacing the pasted literals.
 - [ ] A translation helper for web tests that reads the real `messages/en.json`. `apps/web/tests/exhibition-card-zh.test.tsx` already serves the real `zh.json` through its `next-intl` mock, which is the shape to share.
 - [ ] A way to read DeepSeek accounting through `getStats()`. `deepseek-price-ceiling.test.ts`, `onsale-extract-skip-deepseek.test.ts` and `category-fix-output-ceiling.test.ts` read it directly after `resetStats()`.
 - [ ] Done when one existing test file per helper runs on it and stays green.
+
+The digest helper exists: `renderHealthDigest` in `tests/lib/render-digest.ts` sends a health-only digest through the real Resend path and returns the email. `ended-rows.test.ts`, `fetch-failure-stats.test.ts` and `sources/sentosa.test.ts` use it. `email-health-summary.test.ts` and `email-warning-history.test.ts` still carry their own copy, which the TSV `action` column replaces.
 
 ### T4. Rewrite tests tied to the implementation as behavior tests
 
@@ -149,7 +151,7 @@ This is the main test work. The 56 REWRITE files test behavior that matters, in 
 | Pattern today | Where | Rewrite to |
 | --- | --- | --- |
 | A hand-built mock of the `from().select().eq()` chain | about 30 scraper `lib` test files, `tests/dedup.test.ts` (20 of 50 tests), the web admin page tests | Run against the T3 fake and assert on the rows it holds afterwards |
-| `vi.mock` of many modules by path | `tests/lib/orchestrator.test.ts` (26 modules, KEEP in the TSV) | Not rewritten in T4: most of its tests assert the digest, and the call-order tests pin lifecycle invariants that change the email. SRUN-10's move script rewrites its mock paths with the import paths, and the TSV action only adds a `lib/zero-streaks.js` mock and digest assertions |
+| `vi.mock` of many modules by path | `tests/lib/orchestrator.test.ts` (26 modules, KEEP in the TSV) | Not rewritten in T4: most of its tests assert the digest, and the call-order tests pin lifecycle invariants that change the email. SRUN-10's move script rewrites its mock paths with the import paths. The TSV action adds an `occurrenceFallbackHits` assertion and moves the four hand-built `supabase.from` chains to the T3 fake |
 | A spy on `deepseek-stats` record functions | 14 files | Read `getStats()` after the call |
 | A production file read as text and matched with a regex | 4 scraper `lib` test files, 6 web test files | A test that calls the code. `check-prerender` and `self-hosted-fonts` guard a real constraint and stay |
 | A mock that re-implements the subject (`parseDate`, `parseSentosaDate`, `extractDateTime` stubbed in source tests) | source tests | Let the real date path run on a recorded page (joins T5) |
@@ -164,7 +166,7 @@ This is the main test work. The 56 REWRITE files test behavior that matters, in 
 These tests record what the code does today. They are the proof that a reshape changed nothing.
 
 - [ ] One recorded-page test per source: a saved listing and detail response in, `ScraperEvent[]` out, with the real date and price path. Today sports-hub and gbtb have one (gbtb's uses hand-trimmed JSON). Missing: eventbrite, sistic, onepa, luma, visitsg, natgallery, sentosa, nparks, esplanade, nlb, meetup, and mandai on its current template. The per-source table is in [refactor-test-audit/scraper-sources.md](refactor-test-audit/scraper-sources.md).
-- [ ] Golden files for the digest email: three runs (healthy, zero streak, fetch failures) through `lib/email.ts`, text and HTML. The file is 2,746 lines and is tested only with substring checks.
+- [ ] Golden files for the digest email: three runs (healthy, zero streak, fetch failures) through `lib/email.ts`, text and HTML, sent with `renderHealthDigest`. The file is 2,868 lines and is tested only with substring checks.
 - [ ] A golden table for `categorizeEvent`: full output per title, not `toContain`.
 - [ ] `date-handler.ts`: one test per pair of layers that can both parse a text, asserting which wins, and one test that every key in the source-handler table loads.
 - [ ] `getEvents()`: category filter on both query paths, and the thrown error when Supabase fails.
@@ -178,7 +180,7 @@ These tests record what the code does today. They are the proof that a reshape c
 The flow map, the gaps, and the numbered cases to add are in [e2e-completion-plan.md](e2e-completion-plan.md).
 
 - [ ] Make the suite fail, not skip, when the database returns no events (the gate, E2E-01; T9 adds the skip-count check).
-- [ ] Fix or remove the E2E tests that pass without asserting anything: 25 rows, X-01 to X-27 in [e2e-completion-plan.md](e2e-completion-plan.md) except X-23 and X-25.
+- [ ] Fix or remove the E2E tests that pass without asserting anything: 25 rows, X-01 to X-28 in [e2e-completion-plan.md](e2e-completion-plan.md) except X-23, X-25 and X-28.
 - [ ] Add the Tier 1 cases before the web code they protect is reshaped.
 - [ ] Add the Tier 2 cases so every user-visible flow has one E2E test.
 - [ ] Bring `docs/e2e-test-spec.md` and the specs back in step.
@@ -187,7 +189,7 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 
 - [ ] `purgePastEventbriteEvents` (hard `DELETE` on `events`): the filter it deletes by (`source = eventbrite`, `end_time < now`). Its count and its failed delete are tested (`tests/lib/cleanup-eventbrite.test.ts:314`). `sumReasoning`: a direct test of undefined plus undefined and number plus undefined, the cases that keep "not reported" apart from 0. `savePricePattern` and `getZeroStreaks` have tests (`price-runner-save-dedup.test.ts`, `zero-streaks-pagination.test.ts`).
 - [ ] The sistic detail-budget structure warning reaching the digest.
-- [ ] Admin routes `ai-fix`, `session-audit`, and `trigger`: the 401 path. What each sends is tested (`admin-ai-fix-unavailable`, `admin-session-audit-unavailable`, `admin-deepseek-ceiling`, `api-admin-trigger`).
+- [ ] Admin routes `ai-fix`, `session-audit`, and `trigger`: the 401 path. What each sends is tested (`admin-ai-fix-unavailable`, `admin-session-audit-unavailable`, `admin-deepseek-ceiling`, `api-admin-trigger`), and so is the answer of `ai-fix` and `session-audit` to a failed run read (`admin-run-read-error`).
 - [ ] `requireAdmin` unmocked in one test per admin route.
 - [ ] `workers/ig-publisher/src/index.ts`: a publish that succeeds, pending to published through the Graph API. The interrupted and stuck paths are tested (`apps/scraper/tests/ig-publisher/stuck-publishing.test.ts`). Also `packages/analytics` `sanitizeParams` and `apps/web/middleware.ts`.
 - [ ] `scripts/social-fb-publish.ts`: the publish step that writes `_published.json`. Arming is tested through `armSchedule` (`fb-history.test.ts`) and the due decisions through `stateOf` and `dueTarget` (`fb-schedule.test.ts`). Also `scripts/social-render-html.ts` measurement, and the selection that `social-phase-a.ts` and `social-select.ts` share.
@@ -212,4 +214,4 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 
 ## What this plan does not do
 
-It does not raise coverage for its own sake. A file with no test and no planned change stays as it is. It does not rewrite the 331 KEEP and KEEP-TIDY files beyond removing copied setup when T3 lands.
+It does not raise coverage for its own sake. A file with no test and no planned change stays as it is. It does not rewrite the 337 KEEP and KEEP-TIDY files beyond removing copied setup when T3 lands.

@@ -58,7 +58,7 @@ Runs used: 2 of 10. schedule-parser and occurrence-text-parser pass (155 tests).
 ## Shared helpers worth extracting
 
 **A PostgREST fake.** One in-memory fake that records ops and honours eq/in/is/not/or/order/range. It replaces about 14 hand-built chains:
-- upsert.test.ts:16-39 and upsert-keyword-usage.test.ts:21-28.
+- upsert.test.ts:16-39 and upsert-keyword-usage.test.ts:22-32.
 - rule-engine.test.ts:119-129, :162-170, :193-201, :209-217, :226-248.
 - price-runner.test.ts:36-48 and :81-93 (jscpd clone).
 - onsale-extract.test.ts:64-98.
@@ -87,12 +87,12 @@ Each gap was checked with `rg` over apps/scraper/tests and scripts.
    - Add a characterization test first (payload, conflict key, throw on error). Changing the key is a MODIFY that needs the four-step audit.
 2. `src/lib/zero-streaks.ts` `getZeroStreaks`. `zero-streaks-pagination.test.ts` (#85) covers the paged read past the 1000-row clamp, tied `started_at` values and a failed page.
    - It drives the subject-line escalation, CLAUDE.md rule 3.
-   - It computes "today" with a manual `Date.now() + 8 * 3600 * 1000` (zero-streaks.ts:38 and :122), which CLAUDE.md forbids.
+   - It computes "today" with a manual `Date.now() + 8 * 3600 * 1000` (zero-streaks.ts:38 and :135), which CLAUDE.md forbids.
    - Still untested: the 90-day window and the SGT day boundary.
-3. Orchestrator digest health inputs. orchestrator.test.ts does not mock `zero-streaks.js`, so `getZeroStreaks` runs against the `supabase: { from: vi.fn() }` stub (:142) and the digest's `zeroStreaks` is never asserted.
-   - Without credentials it throws and returns `{}`, so `digest.health.zeroStreaks` is never exercised. With the service-role env exported it would query the live `scraper_runs` table (inferred, not run).
-   - `occurrenceFallbackHits` is never asserted either. email-health-summary.test.ts covers only the rendering.
-   - Add contract assertions on `digest.health` in orchestrator.test.ts.
+3. Orchestrator digest health inputs. orchestrator.test.ts does not mock `zero-streaks.js`, so `getZeroStreaks` runs against the `supabase: { from: vi.fn() }` stub (:147).
+   - The #238 describe feeds it a failing `scraper_runs` chain and asserts `digest.health.zeroStreaks` (`{}`) and `zeroStreaksReadFailure`. No test asserts the streaks of a successful read through the orchestrator.
+   - `occurrenceFallbackHits` is never asserted. email-health-summary.test.ts covers only the rendering.
+   - Add an `occurrenceFallbackHits` assertion and a successful-read case to orchestrator.test.ts.
 4. `src/lib/occurrence-fallback-stats.ts`. No test.
    - upsert.test.ts:1696 runs the non-atomic fallback but does not assert that `recordOccurrenceFallback` fires. That counter is what puts the "Occurrence RPC fallback hits" line in the digest (email.ts:907).
    - Add an assertion to the existing fallback test.
@@ -107,7 +107,7 @@ Out of slice but relevant: run-daily and scraper-schedule tests live at tests/ru
 ## Refactor safety
 These tests break on a pure internal reshape (moved files, renamed exports, merged helpers) while observable behavior stays the same. Rewrite them first, or move them in the same commit as the code.
 
-- **orchestrator.test.ts:93-167.** The audit keeps this file (verdict KEEP in the TSV): most of its tests assert the digest payload. What breaks on a reshape is its mock list, so it is moved in the same commit as the code, not rewritten. It has 26 `vi.mock` calls on module paths and named exports, one per source (`scrapeEventbrite` and so on) plus scrape-session-dedup, category-fix-buffer, runner, cleanup-eventbrite, email, deepseek-stats, active-rules, health-history and supabase.
+- **orchestrator.test.ts:98-172.** The audit keeps this file (verdict KEEP in the TSV): most of its tests assert the digest payload. What breaks on a reshape is its mock list, so it is moved in the same commit as the code, not rewritten. It has 26 `vi.mock` calls on module paths and named exports, one per source (`scrapeEventbrite` and so on) plus scrape-session-dedup, category-fix-buffer, runner, cleanup-eventbrite, email, deepseek-stats, active-rules, health-history and supabase.
   - Moving or renaming any source file or export breaks the suite.
   - The call-order tests (:193, :205, :353, :367) record calls on `clearScrapeSessionDedup`, `flushAll`, `purgePastEventbriteEvents` and `resetStats`. Folding any of these into another module breaks them even if the digest is unchanged.
   - Keep the invariants, but assert them through the digest where possible. For example, flushed fixes should appear in `digest.category.fixed`.
