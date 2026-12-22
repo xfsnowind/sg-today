@@ -74,20 +74,26 @@ test.describe("Test 4 mobile — /exhibitions bottom sheet", () => {
     // No-op when no exhibition closes within 7 days, or the rail's cards fit.
     // The scroller snaps, so a `scrollLeft` read right after the assignment
     // can still see the old value: poll it, as test13-mobile does.
+    // The scroller is the rail's first descendant whose computed overflow-x
+    // scrolls, not a class name.
     await test.step("Last chance rail is horizontally scrollable", async () => {
       const rail = page.locator('section[aria-label*="Last chance"]');
       if ((await rail.count()) === 0) return;
       await expect(rail).toBeVisible();
-      const scroller = rail.locator(".overflow-x-auto").first();
-      await expect(scroller).toHaveCount(1);
-      const overflows = await scroller.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-      if (!overflows) return;
-      await scroller.evaluate((el) => {
-        el.scrollLeft = 200;
-      });
-      await expect
-        .poll(() => scroller.evaluate((el) => el.scrollLeft), { timeout: 3000 })
-        .toBeGreaterThan(0);
+      const scroller = (scrollTo?: number) =>
+        rail.evaluate((section, left) => {
+          const el = [...section.querySelectorAll("*")].find((n) =>
+            ["auto", "scroll"].includes(getComputedStyle(n).overflowX),
+          );
+          if (!el) return null;
+          if (left !== undefined) el.scrollLeft = left;
+          return { overflows: el.scrollWidth > el.clientWidth + 1, left: el.scrollLeft };
+        }, scrollTo);
+      const before = await scroller();
+      expect(before, "the Last chance rail has no horizontal scroller").not.toBeNull();
+      if (!before!.overflows) return;
+      await scroller(200);
+      await expect.poll(async () => (await scroller())?.left, { timeout: 3000 }).toBeGreaterThan(0);
     });
   });
 
