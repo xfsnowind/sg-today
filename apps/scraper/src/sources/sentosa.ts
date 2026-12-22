@@ -72,7 +72,15 @@ async function sweepStaleSentosaRows(seenSourceIds: Set<string>): Promise<void> 
     .not("source_id", "in", `(${csv})`)
     .lt("end_time", nowIso);
   if (error) {
-    console.warn(`[sentosa] Stale-row sweep failed: ${error.message ?? String(error)}`);
+    // Not thrown: the events are already written, so the run still succeeded.
+    const message = error.message ?? String(error);
+    console.error(`[sentosa] Stale-row sweep failed: ${message}`);
+    recordStructureWarning({
+      source: "sentosa",
+      selector: "stale-row sweep",
+      detail: "stale-row sweep UPDATE failed — ended rows this listing no longer names stay active",
+      sample: message,
+    });
   } else {
     console.log(
       `[sentosa] Stale-row sweep complete (seen=${seenSourceIds.size}, threshold past=${nowIso}).`,
