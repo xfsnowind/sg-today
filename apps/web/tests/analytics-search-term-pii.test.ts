@@ -72,6 +72,51 @@ describe("search terms sent to GA4", () => {
     expect(sentTerm(`yoga ${phone}`)).toBe(expected);
   });
 
+  // A paste often doubles a space, and people write dots, spaced dashes or an
+  // en dash between the halves, or group a +65 number 3-5.
+  it.each([
+    ["9123  4567", "yoga [redacted]"],
+    ["9123.4567", "yoga [redacted]"],
+    ["9123 - 4567", "yoga [redacted]"],
+    ["9123–4567", "yoga [redacted]"],
+    ["9123—4567", "yoga [redacted]"],
+    ["+65 912 34567", "yoga [redacted]"],
+  ])("redacts the phone number with the separator in %s", (phone, expected) => {
+    expect(sentTerm(`yoga ${phone}`)).toBe(expected);
+  });
+
+  it.each([
+    ["9123 4567hp", "yoga [redacted]hp"],
+    ["+65 9123 4567ext", "yoga +65 [redacted]ext"],
+  ])("redacts a phone number with letters glued after it: %s", (phone, expected) => {
+    expect(sentTerm(`yoga ${phone}`)).toBe(expected);
+  });
+
+  it.each(["S 1234567 D", "S-1234567-D", "s 1234567 d", "S 1234567"])(
+    "redacts the NRIC written with separators %s",
+    (id) => {
+      expect(sentTerm(`yoga ${id}`)).toBe("yoga [redacted]");
+    },
+  );
+
+  // A Chinese IME in full-width mode types these; the site has a /zh locale.
+  it.each(["Ｓ１２３４５６７Ｄ", "９１２３ ４５６７", "９１２３　４５６７", "９１２３４５６７"])(
+    "redacts the full-width %s",
+    (term) => {
+      expect(sentTerm(`yoga ${term}`)).toBe("yoga [redacted]");
+    },
+  );
+
+  // The GA4 copy is folded to ASCII even when nothing in it is redacted.
+  it("sends a full-width ordinary search folded to ASCII", () => {
+    expect(sentTerm("Ｆ１ 新加坡")).toBe("F1 新加坡");
+  });
+
+  // A word after a separated NRIC is not its check letter.
+  it("keeps the word after an NRIC", () => {
+    expect(sentTerm("S1234567 at Esplanade")).toBe("[redacted] at Esplanade");
+  });
+
   // A letter followed by exactly seven digits never occurs inside an ordinary
   // word, so the NRIC shape is redacted wherever it sits: losing part of a code
   // from the GA4 copy of a search costs nothing, leaking an NRIC does. More
@@ -98,6 +143,14 @@ describe("search terms sent to GA4", () => {
     "F1 Singapore Grand Prix",
     "Singapore 018956",
     "Star Vista S138617",
+    "S1000 trail run",
+    "T1 terminal",
+    "jazz $1234 5678",
+    "2019-2020 season",
+    "talk 9:30-11:30",
+    "ABC1234567",
+    "TS12345678",
+    "events 1234567",
   ])("keeps the ordinary search %s as it is", (term) => {
     expect(sentTerm(term)).toBe(term);
   });
