@@ -3,7 +3,8 @@
  * contact details into the search box, so emails, 8+ digit numbers, NRIC/FIN
  * numbers and split phone numbers in search terms are redacted before they
  * reach analytics (the NRIC and phone shapes: analytics-search-term-pii.test.ts),
- * and titles and search terms are cut to 100 characters.
+ * and titles and search terms are cut to 100 characters. A `page_location`
+ * gets its `?search=` redacted the same way (analytics-page-location.test.tsx).
  * Every other parameter passes through untouched.
  *
  * The package has no test runner of its own; the web app is its consumer.
