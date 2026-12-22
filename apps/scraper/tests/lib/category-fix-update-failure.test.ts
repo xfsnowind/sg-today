@@ -190,6 +190,34 @@ describe("a failed events UPDATE in processBatch (#282)", () => {
     expect(deepseek.calls("category")).toHaveLength(1);
   });
 
+  it("lets the next run apply the cached answer when the keyword rule failed too", async () => {
+    db.fault = (req) =>
+      (req.table === "events" && req.op === "update") || req.table === "category_keywords"
+        ? { error: { message: TIMEOUT } }
+        : undefined;
+    await processBatch([suspicious("row-1", "PA-1")]);
+    expect(db.rows("category_keywords")).toEqual([]);
+    db.fault = undefined;
+    clearCategoryKeywordCache();
+
+    // No rule to recompute from: only the cache hit can give the next run "food".
+    await upsertEvents([
+      {
+        source: "onepa",
+        source_id: "PA-1",
+        title: TITLE,
+        description: null,
+        start_time: "2026-07-06T11:00:00.000Z",
+        category: [],
+        is_free: false,
+      },
+    ]);
+    await flushAll();
+
+    expect(db.rows("events").map((r) => [r.source_id, r.category])).toEqual([["PA-1", ["food"]]]);
+    expect(deepseek.calls("category")).toHaveLength(1);
+  });
+
   it("puts one database line per source in the digest, counting the events", async () => {
     db.reset({ events: [storedRow("row-1", "PA-1"), storedRow("row-2", "PA-2")] });
     failEventUpdates({ error: { message: TIMEOUT } });
@@ -216,6 +244,33 @@ describe("a failed events UPDATE in processBatch (#282)", () => {
     // With no fix item to ride on, the rule's failure gets its own database line.
     const { text } = await renderHealthDigest({ structureWarnings: drainStructureWarnings() });
     expect(text).toMatch(/onepa: a database step failed \([^)]*keyword[^)]*\)\./);
+  });
+
+  it("reports a keyword rule that failed with an empty body alongside the update", async () => {
+    db.fault = (req) => {
+      if (req.table === "events" && req.op === "update") return { error: { message: TIMEOUT } };
+      if (req.table === "category_keywords") return { error: { message: "" }, status: 503 };
+      return undefined;
+    };
+
+    await processBatch([suspicious("row-1", "PA-1")]);
+
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ selector: "category fix events update", sample: TIMEOUT }),
+      expect.objectContaining({ selector: "category fix keyword rules", sample: "HTTP 503" }),
+    ]);
+  });
+
+  it("carries an empty-body keyword failure of a written fix to the digest", async () => {
+    db.fault = (req) =>
+      req.table === "category_keywords" ? { error: { message: "" }, status: 503 } : undefined;
+
+    const out = await processBatch([suspicious("row-1", "PA-1")]);
+
+    expect(out.fixed).toBe(1);
+    expect(getAutoFixSnapshot().category.fixed).toEqual([
+      expect.objectContaining({ title: TITLE, ruleSaved: false, ruleSaveError: "HTTP 503" }),
+    ]);
   });
 
   it("control: a successful update records a fix and no database warning", async () => {
