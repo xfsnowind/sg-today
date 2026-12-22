@@ -19,7 +19,7 @@ Every `where` below was opened. "Measured" means I ran it with `pnpm exec tsx` o
 - target shape: one spec object per call type, and one function that runs a spec. The ceiling and the thinking choice are required fields, so a new call type does not compile without them.
 
   ```ts
-  // apps/scraper/src/lib/deepseek-call.ts (placement follows the target layout in #144)
+  // apps/scraper/src/lib/deepseek/deepseek-call.ts (the target layout in #144, which lands first)
   export interface DeepSeekCallSpec<I, A> {
     readonly kind: DeepSeekCallKind
     readonly tag: string
@@ -91,11 +91,11 @@ Every `where` below was opened. "Measured" means I ran it with `pnpm exec tsx` o
   ```
 
   `askDate` is the only reader and writer of `deepseek_date_cache` on the date path, and builds ISO through `formatSgtIso` (DATE-05). `processAutoFix` becomes about 30 lines: `askDate`, then `learnDateRule` when the answer is `dated`, fresh, and at 80 or more. `AutoFixResult` becomes `{ answer: DateAnswer, learn: LearnOutcome | null }`, and `resolved` becomes a helper `isApplicable(answer, 70)`. `applyOccurrenceAutoFix` keeps its two Supabase lookups and its apply step and calls `askDate`. The sistic and eventbrite blocks call `askDate` with their policy rows (done by PIPE-09 in #170).
-- steps: (1) Add `askDate` with the policy table and pin it with its own tests built from `deepseek-negative-answer-cache.test.ts` cases. (2) Move `processAutoFix` lines 97-157 and 307-347 onto it, keep `AutoFixResult` as an adapter so `inline-autofix.ts` and `audit.ts` are untouched. (3) Extract `learnDateRule` from lines 159-305 as a pure move. (4) Switch `applyOccurrenceAutoFix` to `askDate`. (5) Replace `AutoFixResult` with the union and update `applyDateAutoFix` and `audit.ts`. (6) Moving the sistic and eventbrite blocks onto `askDate` is PIPE-09 in #170 (optional). This finding leaves them alone.
+- steps: (1) Add `askDate` with the policy table and pin it with its own tests built from `deepseek-negative-answer-cache.test.ts` cases. (2) Move `processAutoFix` lines 97-157 and 307-347 onto it, keep `AutoFixResult` as an adapter so `inline-autofix.ts` and `audit.ts` are untouched. (3) Extract `learnDateRule` from lines 159-305 as a pure move. (4) Switch `applyOccurrenceAutoFix` to `askDate`. (5) Replace `AutoFixResult` with the union and update `applyDateAutoFix` and `audit.ts`, which still writes needs-review for a skipped call. (6) Moving the sistic and eventbrite blocks onto `askDate` is PIPE-09 in #170 (optional). This finding leaves them alone.
 - pinned by: tests/lib/auto-fix.test.ts, auto-fix-two-phase.test.ts, auto-fix-covered-skip.test.ts, auto-fix-learn-outcome.test.ts, auto-fix-rule-feasible-gate.test.ts, inline-autofix.test.ts, inline-autofix-cached-negative.test.ts, occurrence-backstop-truncation.test.ts, deepseek-negative-answer-cache.test.ts, deepseek-answer-policy.test.ts. Add first: a table test that runs each of the four policy rows through `askDate` with a mocked cache and asserts what is written.
 - depends on: SEXT-01 (the date specs), DATE-04 (`inline-rule-learning.ts` is frozen until P8. It has its own gates and does not call `learnDateRule`, so it needs no edit), DATE-05 (`formatSgtIso` in `packages/types/src/time.ts`)
 - size: about 220 lines removed from lib and about 150 from two sources, about 140 added / 5 files
-- risk: medium. No rule, regex, or handler changes. Thresholds and floors move into a table with the same values. The `audit.ts` needs-review write for a skipped call is a behavior change and gets its own commit and test. This step changes existing output. It waits for decision D10 in #69 and is not done by default.
+- risk: medium. No rule, regex, or handler changes. Thresholds and floors move into a table with the same values. `audit.ts` writes needs-review for a skipped call today and keeps doing so on the union. Not writing it for a skipped call would change existing output and is not done (D10 in #69).
 - verdict: do. It is the longest function in the slice and the copy count is four.
 
 ### SEXT-03 Category is computed twice and the source's answer, with its hint, is overwritten
@@ -138,7 +138,7 @@ Every `where` below was opened. "Measured" means I ran it with `pnpm exec tsx` o
 - target shape: share the two things that are identical, keep the rest apart.
 
   ```ts
-  // apps/scraper/src/lib/learned-rules.ts
+  // apps/scraper/src/lib/rules/learned-rules.ts
   export interface SandboxedRule { source: string, pattern_name: string, regex_pattern: string, extract_logic: string }
   export function runSandboxedRules<Out>(
     rules: readonly SandboxedRule[],

@@ -106,14 +106,14 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
 - kind: implicit-contract
 - where: apps/web/app/[locale]/home-client.tsx:220-224, apps/web/components/date-pills.tsx:30, apps/web/components/date-pills.tsx:55, apps/web/components/mobile-filters.tsx:22, apps/web/components/mobile-filters.tsx:138, apps/web/components/date-range-picker.tsx:158, apps/web/components/date-range-picker.tsx:332-335, apps/web/components/concert-rail.tsx:38-44, apps/web/components/exhibition-rail.tsx:69, apps/web/components/time-section.tsx:265, apps/web/components/time-section.tsx:289, apps/web/lib/render-clock.tsx:31-62
 - now: `?mockDate=` is parsed in `HomeClientInner` and passed as `mockNow` to `MobileFilters`, `DatePills`, `DateRangePicker`, `ConcertRail`, `ExhibitionRail` and `TimeSections` (42 `mockNow` references across 7 files). Each does `mockNow ?? clock`. Components that read `useNow()` directly never see it: `EventCard` (ended, "New", release badge, the today date cue in `formatTime`), `CollapsibleSection`'s sort, `HeroSummary`'s "updated ago" and `Footer`. So under `?mockDate=` the sections bucket by the mock clock while every card labels against the real one (inferred from reading). A new clock-reading component must remember to accept and forward the prop, and nothing tells it to.
-- target shape: in `lib/render-clock.tsx`, add `RenderClockOverride({ now, children })`, which provides `{ now, live: true, read: () => now }`, and add `read(): Date` to `RenderClock` (the real provider's `read` is `() => new Date()`). `HomeClientInner` wraps its tree in `RenderClockOverride` when `validMockNow` is set. The six components drop the `mockNow` prop and call `useNow()`. `DateRangePicker`'s open handler calls `useRenderClock().read()` instead of `mockNow ?? new Date()`. `getEvents` keeps its `mockDate` string from the URL.
+- target shape: in `lib/render-clock.tsx`, add `RenderClockOverride({ now, children })`, which provides `{ now, live: true, read: () => now }`, and add `read(): Date` to `RenderClock` (the real provider's `read` is `() => new Date()`). `HomeClientInner` wraps its tree in `RenderClockOverride` when `validMockNow` is set. The five components `MobileFilters`, `DatePills`, `DateRangePicker`, `ExhibitionRail` and `TimeSections` drop the `mockNow` prop and call `useNow()`. `ConcertRail` keeps its own clock and its `mockNow` prop: moving it onto `useRenderClock()` would change the first client render and is not done (D10 in #69, see WEB-15). `DateRangePicker`'s open handler calls `useRenderClock().read()` instead of `mockNow ?? new Date()`. `getEvents` keeps its `mockDate` string from the URL.
 - steps:
   1. Add `RenderClockOverride` and `read()` with a test in `tests/lib/render-clock.test.tsx`.
   2. Wrap the home tree. `EventCard`, `CollapsibleSection` and `HeroSummary` now follow the mock, which is the fix.
   3. Remove `mockNow` from one component at a time, rewriting its unit tests to wrap in `RenderClockOverride`.
 - pinned by: E2E-08, E2E-10, E2E-26, to add (the existing test2, test3 and test12-mobile only open pages with `?mockDate=` and never assert that card labels follow the mock clock), apps/web/tests/components/date-range-picker.test.tsx ("preset (from mockNow)"), apps/web/tests/components/mobile-filters.test.tsx, apps/web/tests/components/time-section.test.ts, apps/web/tests/concert-rail.test.tsx
-- depends on: WEB-15 (the concert rail's own clock should move to `useRenderClock()` first, then it inherits the override for free). WEB-15 changes existing output and waits for decision D10 in #69, not done by default. Without it, `ConcertRail` keeps its own clock and its `mockNow` prop, and this finding removes `mockNow` from the other five components only.
-- size: ~40 lines removed / 9 files plus their tests
+- depends on: none
+- size: ~35 lines removed / 8 files plus their tests
 - risk: medium. Under `?mockDate=` card labels change, which is intended. Production never sets the override, since `mockDate` is ignored when `NODE_ENV` is production.
 - verdict: do
 
@@ -247,32 +247,32 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
 - where: apps/web/components/event-card.tsx:352-448, apps/web/components/event-card.tsx:453-504, apps/web/components/event-card.tsx:544-585, apps/web/components/event-card.tsx:590-720
 - now: 592 lines, 63 branches. The image badge is four `&&` blocks (482-503) whose exclusivity relies on repeating `!ended`, `!dimmed` and `!saleBadge` in each. The venue line is an IIFE inside JSX (544-562). Mobile and desktop actions are two hand-written button rows with five inline SVGs. The desktop calendar button's `aria-label="Add to Calendar"` (658) is the one untranslated label in the card. Testing the badge priority needs a full render with translations.
 - target shape:
-  - `apps/web/lib/event-card-view.ts`, pure: `cardBadge(event, now: Date, markEnded: boolean): { kind: "ended" } | { kind: "soldOut" } | { kind: "sale", badge: "opening-soon" | "just-on-sale" | "on-sale" } | { kind: "new" } | null`, `venueLine(event): { kind: "venue", name: string } | { kind: "source", name: string }`, `categoryChips(event): { id: string, icon?: string, label: string }[]`. Price stays with WEB-18.
+  - `apps/web/lib/event-card-view.ts`, pure: `cardBadge(event, now: Date, markEnded: boolean): { kind: "ended" } | { kind: "soldOut" } | { kind: "sale", badge: "opening-soon" | "just-on-sale" | "on-sale" } | { kind: "new" } | null`, `venueLine(event): { kind: "venue", name: string } | { kind: "source", name: string }`, `categoryChips(event): { id: string, icon?: string, label: string }[]`. No price: the card's `priceText` stays in the component unchanged. Unifying the price decision would change the text on some cards and is not done (D10 in #69, see WEB-18).
   - `apps/web/components/event-card/` with `index.tsx` (`EventCard`), `event-card-image.tsx` `EventCardImage({ event, badge, dimmed, priority, imageLoader })`, `event-card-actions.tsx` `EventCardActions({ saved, panel, onSave, onShare, onReport, onToggleCalendar, onCalendar, onOpenSheet })` with the mobile row, the desktop row and `CalendarMenu`, `overflow-sheet.tsx`, and `icons.tsx` (bookmark, flag, calendar, share, more).
-  - Translate the calendar `aria-label` through `eventCard` messages. This step changes existing output (on /zh a screen reader hears the button's name in Chinese instead of English). It waits for decision D10 in #69 and is not done by default. Without it, `EventCardActions` carries the hard-coded `aria-label` at line 658 over unchanged.
+  - `EventCardActions` carries the hard-coded calendar `aria-label` at line 658 over unchanged. Translating it through `eventCard` messages would make a screen reader on /zh hear the button's name in Chinese instead of English, which would change existing output and is not done (D10 in #69).
 - steps:
   1. Add `event-card-view.ts` with tests for each badge tier and each venue branch. Render from it.
   2. Turn the file into `components/event-card/index.tsx`, then extract `icons.tsx` and `overflow-sheet.tsx`.
   3. Extract `EventCardImage` and `EventCardActions`.
 - pinned by: apps/web/tests/event-card.test.tsx, apps/web/tests/components/event-card.test.ts (exercises `formatTime` and `isNew` in `lib/event-utils.ts`), E2E-08 (card anatomy), E2E-15, E2E-16, to add. No card snapshot exists (`tests/components/__snapshots__` holds only `json-ld.test.ts.snap`).
-- depends on: SWC-10, WEB-18. WEB-18 changes the text on some cards and waits for decision D10 in #69, not done by default. Without it, `event-card-view.ts` carries no price, and the card's `priceText` stays in the component unchanged.
+- depends on: SWC-10
 - size: ~420 lines moved, ~40 removed / 7 files
-- risk: low. No behavior change apart from the calendar `aria-label` (see target shape). The badge order is pinned by "prefers Ended over Sold out" and "lets a confirmed sold-out win over a release badge".
+- risk: low. No behavior change. The badge order is pinned by "prefers Ended over Sold out" and "lets a confirmed sold-out win over a release badge".
 - verdict: do
 
 ### SWC-12 Card links and images skip the boundary check `EventCard` applies
 - kind: missing-boundary-parse
 - where: apps/web/components/event-card.tsx:391-396, apps/web/components/event-card.tsx:454, apps/web/components/concert-card.tsx:61, apps/web/components/concert-card.tsx:67, apps/web/components/exhibition-card.tsx:77, apps/web/components/exhibition-card.tsx:84, apps/web/components/exhibition-card.tsx:132, apps/web/components/exhibition-card.tsx:139
 - now: `EventCard` treats scraped `source_url` and `ticket_url` as untrusted and gates them with `httpUrlOrNull` (M7). `ConcertCard` and both `ExhibitionCard` variants render `href={event.source_url || event.ticket_url || "#"}` raw, with no http(s) check. React 19 replaces a `javascript:` href with a throwing stub and browsers block top-level `data:` navigation, so nothing executes today (verified in B29b, not a defect), but the three cards apply different boundary rules. The `"#"` fallback with `target="_blank"` opens a copy of the current page in a new tab. The three cards also disagree on the fallback operator (`??` in `EventCard`, so an empty-string `source_url` never falls through to `ticket_url`, `||` in the others) and on images (`startsWith("http")` in two cards, any truthy string in `ExhibitionCard`).
-- target shape: in `apps/web/lib/url-utils.ts`, `eventLinkUrl(event): string | null` returns `httpUrlOrNull(event.source_url || event.ticket_url || null)`, and `eventImageUrl(event): string | null` returns `image_url` only when it is http(s). All three cards call both. A null link renders the card as a non-link `div`, as `EventCard` already does. `EventCard` keeps wrapping the result in `buildOutboundUrl`.
+- target shape: in `apps/web/lib/url-utils.ts`, `eventLinkUrl(event): string | null` returns `httpUrlOrNull(event.source_url || event.ticket_url || null)`, and `eventImageUrl(event): string | null` returns `image_url` only when it is http(s). `ConcertCard` and both `ExhibitionCard` variants call `eventLinkUrl`, and all three cards call `eventImageUrl`. A null link renders the card as a non-link `div`, as `EventCard` already does. `EventCard`'s link keeps today's `??` and its `buildOutboundUrl` wrap and does not move onto `eventLinkUrl`: switching it to `||` would turn a card with an empty-string `source_url` and a valid `ticket_url` into a link, which would change existing output and is not done (D10 in #69).
 - steps:
   1. Add a failing test per card: a `javascript:` `source_url` must not render as an href (copy the M7 tests in `tests/event-card.test.tsx`).
   2. Add `eventLinkUrl` and `eventImageUrl` with unit tests, including the empty-string fallback.
-  3. Use them in the three cards.
+  3. Use `eventLinkUrl` in `ConcertCard` and both `ExhibitionCard` variants, and `eventImageUrl` in all three cards.
 - pinned by: apps/web/tests/event-card.test.tsx (M7), apps/web/tests/concert-card.test.tsx, apps/web/tests/exhibition-card.test.tsx
 - depends on: none
 - size: ~10 lines removed, ~20 added / 5 files
-- risk: low. `EventCard` moving from `??` to `||` changes behavior only for an empty-string `source_url` with a valid `ticket_url`, which then becomes a link. This step changes existing output. It waits for decision D10 in #69 and is not done by default.
+- risk: low. `EventCard`'s link does not change, and neither does the fallback order of the other two cards.
 - verdict: do
 
 ### SWC-13 Both list pages copy URL params into state
@@ -465,13 +465,13 @@ Import paths `@/components/date-range-picker` and `@/components/event-card` keep
 - `components/time-section.tsx` `CollapsibleSection` (139 lines, 8 hooks): one job, the post-collapse scroll effect is a real layout concern. Only its `dateFilter` type changes (SWC-18).
 - `components/time-section.tsx` `TimeSections` (147 lines): two memos, two clear branches. Changes only through SWC-18 and SWC-19.
 - `components/date-pills.tsx` `DatePills` (178 lines, 10 hooks) and `components/category-tabs.tsx` `CategoryTabs`: the measurement loop is WEB-17's `useFitCount`. The active-pill swap could ride along as a pure `splitForOverflow(options, activeIndex, visibleCount)` inside that hook. No separate finding.
-- `components/concert-rail.tsx` `ConcertRail`: its null-then-interval clock is WEB-15. The selection moves in SWC-05.
+- `components/concert-rail.tsx` `ConcertRail`: its null-then-interval clock stays as it is: moving it onto `useRenderClock()` would change the first client render and is not done (D10 in #69, see WEB-15). The selection moves in SWC-05.
 - `components/exhibition-rail.tsx` `rankForRail`: pure ranking inside a component file, but one caller and covered by `tests/exhibition-rail.test.tsx`. Moving it to `lib/` would be tidy, not simpler.
 - `components/analytics-init.tsx` `AnalyticsInit` (86 lines, one mount effect): linear setup with five independent steps and no shared state. The `__sgTodayAnalyticsInitTimer` window stash does nothing. It is dead code, stays in place, and P8 decides it.
 - `components/nav.tsx` `Nav` (83 lines) and `components/footer.tsx` `Footer` (91 lines): linear markup. `Nav`'s two dead props belong to SWC-17, and P8 decides them.
 - `components/hero-summary.tsx` `HeroSummaryInner` (94 lines): a three-way heading and a stat row, already split from the wrapper for tests.
 - `app/[locale]/contact/contact-form.tsx` `ContactForm` (153 lines, 9 hooks): one field per state slot, the mount-time `?category=` read is documented and required by the prerender rule. The dead fallback stays in place (dead code, frozen, P8 decides).
-- `app/[locale]/concerts/concerts-client.tsx` `ConcertsClient` (283 lines, 14 hooks): the memo chain (`upcoming`, `scoped`, `counts`, `filtered`, `split`) is linear and each step is a `lib/` call. Changes only through SWC-13 and WEB-15.
+- `app/[locale]/concerts/concerts-client.tsx` `ConcertsClient` (283 lines, 14 hooks): the memo chain (`upcoming`, `scoped`, `counts`, `filtered`, `split`) is linear and each step is a `lib/` call. Changes only through SWC-13.
 - `components/mobile-filters.tsx` `SelectPill`: a generic, single-purpose control. The duplicated home picker config goes with SWC-09.
 - `components/cookie-notice.tsx`, `components/locale-switcher.tsx`: small and single-purpose. Their storage-key constants are WEB-24.
 - The `· {count}` suffix formatting in `date-pills.tsx:134-135`, `mobile-filters.tsx:76-77` and `date-range-picker.tsx:410-411`: three two-line copies. A helper would save four lines.
