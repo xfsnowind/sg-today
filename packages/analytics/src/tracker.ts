@@ -34,13 +34,21 @@ const TITLE_MAX = 100;
 // (inside a word too, like the full one), and a phone number's first 5 to 7
 // digits, unbroken, split after the fourth, or after +65. A postal code such as
 // `S138617` or `618956` ending a search looks the same and goes too.
-// The partial email starts only where a run of email characters starts, which
-// keeps it linear on a long term.
 const SEP = String.raw`[\s.\u2010-\u2015-]`;
 const END = String.raw`(?=\s*$)`;
+// An email's local part is a whole run of email characters, since `@` ends it.
+// So each email pattern matches the run with the `@` part optional, and
+// redactEmail keeps a run with no `@` part: the scan then moves past a run in
+// one step, which keeps a long term linear (retrying from every position in the
+// run cost 15.6 s on 100,000 characters). The partial email starts where a run
+// starts, as before. No lookbehind: Safari/iOS 16.0-16.3, in browserslist,
+// throw a SyntaxError on it.
+const EMAIL_PATTERNS = [
+  /[\w.+-]+(?:@[\w-]+\.[\w.-]+)?/g,
+  new RegExp(String.raw`[\w.+-]+(?:@[\w.-]*${END})?`, "g"),
+];
+const redactEmail = (run: string) => (run.includes("@") ? "[redacted]" : run);
 const PII_PATTERNS = [
-  /[\w.+-]+@[\w-]+\.[\w.-]+/g,
-  new RegExp(String.raw`(?<![\w.+-])[\w.+-]+@[\w.-]*${END}`, "g"),
   /\b\d{8,}\b/g,
   new RegExp(String.raw`(?:[STFGM]|\b[STFGM]${SEP})\d{7}(?!\d)(?:[A-Z]|${SEP}[A-Z]\b)?`, "gi"),
   new RegExp(String.raw`\b[3689]\d{3}${SEP}+\d{4}(?!\d)`, "g"),
@@ -52,6 +60,7 @@ const PII_PATTERNS = [
 
 function redactPii(term: string): string {
   let s = term.normalize("NFKC");
+  for (const p of EMAIL_PATTERNS) s = s.replace(p, redactEmail);
   for (const p of PII_PATTERNS) s = s.replace(p, "[redacted]");
   return s;
 }
