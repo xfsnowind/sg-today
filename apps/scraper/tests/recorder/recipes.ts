@@ -577,4 +577,34 @@ export const RECIPES: Record<string, Recipe> = {
             : jsonLdOnly(text),
     };
   })(),
+  mandai: (() => {
+    // Ranges across a year, a multi-range and a date list, a time with no
+    // date, "Daily" with two venues' hours, a free-admission tag, and cards
+    // with no date at all.
+    const KEEP = [
+      "BTS THE CITY ARIRANG at the Mandai Wildlife Reserve",
+      "Zoolympix: Stars of Mandai Festive Challenge",
+      "Curiosity Cove Birthday",
+      "Dog Playground",
+      "Kickstart Your 2027 with the Cutest New Year",
+      "Night Photography E-Guide",
+      "Ranger Buddies Quest",
+      "Say Hi to Our New Resident",
+      "Selfie Stations",
+    ];
+    return {
+      hosts: ["www.mandai.com"],
+      note:
+        'The events listing cut to 9 of its 16 <li class="card-item"> cards (by data-sort-title), ' +
+        "less style/svg/comments/link, code scripts, header, nav and footer.",
+      trim: (_req, text) => {
+        const cards = keepElements(text, "li", /<li class="card-item\b/, (card) =>
+          KEEP.some((t) => card.includes(`data-sort-title="${t}`)),
+        );
+        return process.env.RECORD_FULL_PAGES
+          ? cards
+          : dropSiteChrome(dropCodeScripts(shrinkHtml(cards)));
+      },
+    };
+  })(),
 };
