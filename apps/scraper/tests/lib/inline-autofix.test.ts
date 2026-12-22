@@ -47,13 +47,26 @@ function askOf(body: { messages: { content: string }[] }): Ask {
 }
 
 /**
- * Answer every DeepSeek request of a kind with that kind's answer. A request
- * of a kind with no answer fails: the call is billed as `failed`, which the
- * case's billed-calls assertion reports.
+ * What each DeepSeek request carried as event text: the `<untrusted_data>`
+ * block of its user message, in request order. Reset before every case.
+ */
+let sent: { ask: Ask; text: string | undefined }[] = [];
+
+function sentText(body: { messages: { role: string; content: string }[] }): string | undefined {
+  const user = body.messages.find((m) => m.role === "user")?.content ?? "";
+  return /<untrusted_data>([\s\S]*?)<\/untrusted_data>/.exec(user)?.[1];
+}
+
+/**
+ * Answer every DeepSeek request of a kind with that kind's answer, and record
+ * the text it sent in `sent`. A request of a kind with no answer fails: the
+ * call is billed as `failed`, which the case's billed-calls assertion reports.
  */
 function stubDeepSeek(answers: Partial<Record<Ask, unknown>>): void {
   const fetchMock = vi.fn(async (_url: string, init: { body: string }) => {
-    const ask = askOf(JSON.parse(init.body));
+    const body = JSON.parse(init.body);
+    const ask = askOf(body);
+    sent.push({ ask, text: sentText(body) });
     if (!(ask in answers)) throw new Error(`no DeepSeek ${ask} answer set for this case`);
     return {
       ok: true,
@@ -173,6 +186,7 @@ beforeEach(async () => {
   clearScrapeSessionDedup();
   clearRuleCache();
   resetAutoFixBuffer();
+  sent = [];
   // No answers: a case that must not reach DeepSeek fails loudly if it does.
   stubDeepSeek({});
 });
@@ -204,6 +218,7 @@ describe("applyDateAutoFix", () => {
     // Title is forwarded so the email digest's per-event DeepSeek call log can
     // label the call with the event rather than a raw-text excerpt.
     expect(deepseek.calls()).toEqual([billed("nparks", "date", "Test Event", "resolved")]);
+    expect(sent).toEqual([{ ask: "date", text: "Sun, 5 Apr 2026, 2pm" }]);
     expect(event.start_time).toBe("2026-04-05T14:00:00+08:00");
     expect(event.review_status).toBe("auto_resolved");
   });
@@ -293,6 +308,7 @@ describe("applyPriceAutoFix", () => {
 
     // Title forwarded for the digest's per-event call log.
     expect(deepseek.calls()).toEqual([billed("visitsg", "price", "Test Event", "resolved")]);
+    expect(sent).toEqual([{ ask: "price", text: "Adults: $25, Premium: $50" }]);
     expect(event).toEqual({
       ...before,
       price_min: 25,
@@ -426,6 +442,7 @@ describe("applyOccurrenceAutoFix", () => {
     // Title forwarded for the digest's per-event call log, under the
     // occurrence kind.
     expect(deepseek.calls()).toEqual([billed("esplanade", "occurrence", "Test Event", "resolved")]);
+    expect(sent).toEqual([{ ask: "date", text: "Every Saturday until June" }]);
     expect(event._pendingOccurrences).toEqual([
       { date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
     ]);
@@ -607,6 +624,7 @@ describe("applyOccurrenceAutoFix", () => {
     await applyOccurrenceAutoFix(event, "esplanade");
 
     expect(deepseek.calls()).toEqual([billed("esplanade", "occurrence", "Test Event", "resolved")]);
+    expect(sent).toEqual([{ ask: "date", text: "Every Saturday" }]);
     expect(event._pendingOccurrences).toEqual([
       { date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
     ]);
@@ -636,6 +654,10 @@ describe("autofix-buffer integration — applyDateAutoFix", () => {
     expect(deepseek.calls()).toEqual([
       billed("nparks", "date", "Spring Workshop", "resolved"),
       billed("nparks", "learn", "Spring Workshop", "resolved"),
+    ]);
+    expect(sent).toEqual([
+      { ask: "date", text: "Sun, 5 Apr 2026, 2pm" },
+      { ask: "learn", text: "Sun, 5 Apr 2026, 2pm" },
     ]);
     expect(
       db.rows("date_format_rules").map(({ source, pattern_name, is_active }) => ({
