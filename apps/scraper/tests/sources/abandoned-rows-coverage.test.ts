@@ -499,9 +499,9 @@ describe("visitsg", () => {
     const rows = drainStructureWarnings().filter(
       (w) => w.source === "visitsg" && w.selector === "abandonedRows",
     );
-    expect(rows.filter((w) => !w.kind).map((w) => w.sample)).toEqual([
-      expect.stringContaining(STALE_ID),
-    ]);
+    const abandoned = rows.filter((w) => !w.kind).map((w) => w.sample);
+    expect(abandoned).toEqual([expect.stringContaining(STALE_ID)]);
+    expect(abandoned[0]).not.toContain("festivals-events-light");
     expect(rows.filter((w) => w.kind === "unwritten").map((w) => w.sample)).toEqual([
       "festivals-events-light (stored 2027-01-10)",
     ]);
@@ -807,8 +807,8 @@ describe("sportshub", () => {
     });
     expect(text).toContain(
       "⚠️ Watch (1):\n" +
-        "  - sportshub: 1 future active rows are still listed but have no dates now, so this " +
-        "run did not update them and the site keeps showing their stored date: " +
+        "  - sportshub: 1 active rows are still listed, but this run read no start date for " +
+        "them, so it did not update them and the site keeps their stored start: " +
         `${BTS} (stored 2027-02-02).\n`,
     );
     expect(text).not.toContain("Needs action");
