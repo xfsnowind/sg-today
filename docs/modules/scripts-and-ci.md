@@ -1,6 +1,6 @@
 # Scripts, CI, and tooling
 
-This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, three dependency-free Node scripts under `scripts/`, and 56 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
+This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 56 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
 Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56, of which 53 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (18,944 lines).
 
@@ -16,9 +16,9 @@ Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56,
 | launchd every 10 minutes | `pnpm social:fb-publish -- --due` | `apps/scraper/scripts/launchd/sg.sgtoday.fb-publish.plist`, installed by `install-fb-publish.sh` |
 | A skill or a human | `pnpm --filter @sg-today/scraper <script>` or `pnpm tsx scripts/<file>.ts` | `scripts` in `apps/scraper/package.json`, skills under `.agents/skills/sg-today/` |
 
-Root `package.json` scripts are thin aliases: `dev`, `build`, `lint`, and `test` call `turbo`. `test:e2e` and `ig:queue` filter into `@sg-today/web` and `@sg-today/ig-publisher`. `format` runs `oxfmt`. `prepare` installs husky.
+Root `package.json` scripts are thin aliases: `dev`, `build`, `lint`, `typecheck`, and `test` call `turbo`. `test:e2e` and `ig:queue` filter into `@sg-today/web` and `@sg-today/ig-publisher`. `format` runs `oxfmt`. `prepare` installs husky.
 
-`turbo.json` defines four tasks: `build` (outputs `.next/**`, `dist/**`), `dev` (not cached, persistent), `lint`, and `test`. It has no `typecheck` task.
+`turbo.json` defines five tasks: `build` (outputs `.next/**`, `dist/**`), `dev` (not cached, persistent), `lint`, `typecheck`, and `test`. `typecheck` depends on `^typecheck`, so a change in `packages/types` re-runs the type check of every package that imports it instead of replaying a cached pass. Every package's `typecheck` script is `tsc --noEmit`. The scraper's also runs `tsc -p tsconfig.scripts.json`, which covers the tracked files under `apps/scraper/scripts/`.
 
 ## How it works
 
@@ -36,8 +36,8 @@ flowchart LR
 ### CI and deploy
 
 1. `ci.yml` runs in the `mcr.microsoft.com/playwright:v1.59.1-noble` container. It installs with `pnpm install --frozen-lockfile`.
-2. It runs the root script tests with `node --test` on the three `scripts/*.test.mjs` files, then `node scripts/audit-gate.mjs`.
-3. It type-checks `@sg-today/web` and `@sg-today/scraper` with `tsc --noEmit`. Then it runs `pnpm lint`, `pnpm test`, `next build`, and the Playwright suite.
+2. It runs the root script tests with `node --test` on the four `scripts/*.test.mjs` files, then `node scripts/audit-gate.mjs`.
+3. It runs `pnpm typecheck` (both apps, the four packages, the three workers, and `apps/scraper/scripts/`). Then it runs `pnpm lint`, `pnpm test`, `next build`, and the Playwright suite, and `node scripts/e2e-skip-report.mjs` prints the skip count from the suite's JSON report.
 4. `deploy.yml` runs `scripts/deploy-scope.mjs <last deployed sha> HEAD`. `needsDeploy` returns false when every changed file matches `NOT_DEPLOYED` (`apps/scraper/`). A `workflow_dispatch` always deploys.
 5. When `deploy=true`, it runs `pnpm --filter @sg-today/web build:cf` and `wrangler pages deploy`.
 
@@ -137,12 +137,14 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `scripts/audit-gate.mjs` | Production dependency audit gate | `isToolchainPath`, `classifyAdvisory`, `evaluateAudit` | 133 |
 | `scripts/deploy-scope.mjs` | Decide whether a main commit needs a site deploy | `needsDeploy`, `NOT_DEPLOYED` | 52 |
 | `scripts/scraper-run-guard.mjs` | Skip a backup scrape when the slot already ran | `slotStart`, `shouldSkip`, `runGuard` | 120 |
-| `.github/workflows/ci.yml` | Audit gate, tsc, lint, unit, `next build`, E2E | `paths-ignore: apps/scraper/output/social/**` | 120 |
+| `scripts/e2e-skip-report.mjs` | E2E skip count, list and reasons into the job summary. Fails only on a missing report | `summarizeSkips` | 90 |
+| `.github/workflows/ci.yml` | Audit gate, `pnpm typecheck`, lint, unit, `next build`, E2E, E2E skip count | `paths-ignore: apps/scraper/output/social/**` | 126 |
 | `.github/workflows/deploy.yml` | Scope check, `build:cf`, `wrangler pages deploy` | five steps gated on `steps.scope.outputs.deploy` | 81 |
 | `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 147 |
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
-| `turbo.json` | `build`, `dev`, `lint`, `test` tasks | n/a | 9 |
+| `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 10 |
+| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 27 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 111 |
@@ -165,7 +167,7 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Invariants and traps
 
-- `apps/scraper/tsconfig.json` has `include: ["src"]`. `tsc --noEmit` in CI never checks `apps/scraper/scripts/` or `audit-sistic-verify.ts`. Only oxlint and the six `tests/scripts/` files touch them. See OPS-06.
+- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` is checked by `tsconfig.scripts.json` instead. Its `exclude` holds three frozen files that do not compile (`audit-prices-html-b.ts`, `generate-ig-final.ts`, `generate-rednote-carousel.ts`), and they leave the list when P8 decides their fate. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation. `audit-sistic-verify.ts` and `apps/scraper/tests/` are still not type-checked.
 - A `_`-prefixed file under `apps/scraper/scripts/` is gitignored scratch. A new committed helper must not start with `_`. Run `ls apps/scraper/scripts/_* | wc -l` to see the local scratch count.
 - `apps/scraper/scripts/agent-*.ts` is gitignored except six names listed in `.gitignore`. A new tracked agent needs a new negation line.
 - `social-phase-a.ts` runs its jobs serially. Each job's placeholder `post.json` must exist before the next job's `queryEvents` runs, or cross-post dedup misses it.
@@ -184,6 +186,5 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
 - `social-select.ts` repeats the per-post selection in `social-phase-a.ts`, and the copies have already drifted once. See OPS-04.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
-- Type checking is spelled three ways and skips `scripts/` and the workers. See OPS-06.
 - The Supabase paging loop is written again in five scripts. See OPS-07.
 - `PRICE_NOISE_PHRASES_RE` exists in `audit-prices.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.

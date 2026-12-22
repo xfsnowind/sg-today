@@ -81,16 +81,16 @@ jobs:
       # `--audit-level=high` each one reddened main AND stopped deploy.yml
       # (which runs only on a green CI) until a GHSA was hand-ignored — 5 of
       # 12 CI failures between 2026-09-06 and 10-02. Policy: owner's call, 2026-10-03.
-      - name: Test CI scripts (audit gate, deploy scope, scraper backup guard)
-        run: node --test scripts/audit-gate.test.mjs scripts/deploy-scope.test.mjs scripts/scraper-run-guard.test.mjs
+      - name: Test CI scripts (audit gate, deploy scope, scraper backup guard, E2E skip report)
+        run: node --test scripts/audit-gate.test.mjs scripts/deploy-scope.test.mjs scripts/scraper-run-guard.test.mjs scripts/e2e-skip-report.test.mjs
 
       - name: Security audit (prod deps; runtime high/critical blocks, toolchain warns)
         run: node scripts/audit-gate.mjs
 
+      # Every package's `typecheck` script, through turbo. The scraper's also
+      # checks apps/scraper/scripts/ (tsconfig.scripts.json).
       - name: Type check
-        run: |
-          pnpm --filter @sg-today/web exec tsc --noEmit
-          pnpm --filter @sg-today/scraper exec tsc --noEmit
+        run: pnpm typecheck
 
       - name: Lint
         run: pnpm lint
@@ -114,7 +114,16 @@ jobs:
       # No `playwright install` step — the container already has the matching
       # chromium build and its system libraries.
       - name: E2E tests
+        id: e2e
         run: pnpm --filter @sg-today/web test:e2e
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+
+      # A skip passes green. This lists the skipped tests and their reasons in
+      # the job summary and warns when any skipped. It fails only when the
+      # report is missing: which tests skip depends on the live data. It runs
+      # when the E2E step fails too, since a red suite is when the list matters.
+      - name: E2E skip count
+        if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
+        run: node scripts/e2e-skip-report.mjs apps/web/test-results/e2e-report.json
