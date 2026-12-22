@@ -24,12 +24,12 @@ const run = {
   },
 };
 
-// The route's two queries: select the run `.eq()` id `.single()`, update an event `.eq()` id.
+// The route's two queries: select the run `.eq()` id `.maybeSingle()`, update an event `.eq()` id.
 const updates: { table: string; patch: Record<string, unknown> }[] = [];
 function chain(table: string) {
   return {
     select: () => ({
-      eq: () => ({ single: () => Promise.resolve({ data: run, error: null }) }),
+      eq: () => ({ maybeSingle: () => Promise.resolve({ data: run, error: null }) }),
     }),
     update: (patch: Record<string, unknown>) => {
       updates.push({ table, patch });

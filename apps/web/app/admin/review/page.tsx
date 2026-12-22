@@ -8,6 +8,7 @@ import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
 import { normalizeExtractLogic } from "@/lib/extract-logic";
 import { runRuleInSandbox } from "@/lib/rule-sandbox";
+import { readErrorMessage, type SingleRowRead } from "@/lib/read-error";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
 import {
   summarizeOccurrences,
@@ -68,9 +69,11 @@ function formatClock(t: string): string {
 function OccurrenceDates({
   event,
   summary,
+  occurrencesFailed,
 }: {
   event: ReviewEvent;
   summary: OccurrenceSummary | undefined;
+  occurrencesFailed: boolean;
 }) {
   // Non-recurring, or occurrences not loaded / genuinely absent: the parent
   // row's own span is all there is. An is_recurring row with no occurrences is
@@ -81,7 +84,12 @@ function OccurrenceDates({
       <>
         <p>{formatSgtSmart(event.start_time)}</p>
         {event.end_time && <p>to {formatSgtSmart(event.end_time)}</p>}
-        {event.is_recurring && <p className="text-amber-600">recurring, no occurrences yet</p>}
+        {event.is_recurring &&
+          (occurrencesFailed ? (
+            <p className="text-red-700">occurrence dates not loaded</p>
+          ) : (
+            <p className="text-amber-600">recurring, no occurrences yet</p>
+          ))}
       </>
     );
   }
@@ -122,6 +130,7 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
   const [ruleFunc, setRuleFunc] = useState("");
   const [testOutput, setTestOutput] = useState("");
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     getSupabase()
@@ -129,7 +138,11 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
       .select("*")
       .eq("id", eventId)
       .single()
-      .then(({ data }: { data: Record<string, unknown> | null }) => {
+      .then(({ data, error, status }: SingleRowRead) => {
+        if (error) {
+          setLoadError(readErrorMessage(error, status));
+          return;
+        }
         if (!data) return;
         setEvent(data);
         const ds = data.deepseek_response as Record<string, unknown> | null;
@@ -207,7 +220,13 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
   }
 
   if (!event)
-    return <p className="text-[var(--color-text-muted)] py-6 text-center text-sm">Loading...</p>;
+    return loadError !== null ? (
+      <p role="alert" className="text-sm text-red-700 bg-red-50 px-4 py-3">
+        Couldn&apos;t load this event: {loadError}
+      </p>
+    ) : (
+      <p className="text-[var(--color-text-muted)] py-6 text-center text-sm">Loading...</p>
+    );
 
   const ds = event.deepseek_response as Record<string, unknown> | null;
 
@@ -399,6 +418,10 @@ function AdminReviewPageInner() {
   // date-only placeholders, so without these a 9-afternoon series and an
   // 11-week continuous run render identically.
   const [occurrences, setOccurrences] = useState<Record<string, OccurrenceSummary>>({});
+  // A failed read is not an empty queue, and a failed occurrences chunk is not
+  // the end of a series (#256).
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [occurrencesError, setOccurrencesError] = useState<string | null>(null);
 
   function setFilter(newFilter: FilterValue) {
     setFilterState(newFilter);
@@ -441,7 +464,15 @@ function AdminReviewPageInner() {
 
     // Replaces a hard `.limit(100)`: rows past the ceiling were not merely
     // un-rendered, they were never fetched, and nothing on the page said so.
-    const { data, count } = await query.range(from, from + pageSize - 1);
+    const { data, count, error, status } = await query.range(from, from + pageSize - 1);
+    if (error) {
+      setEvents([]);
+      setOccurrences({});
+      setLoadError(readErrorMessage(error, status));
+      setLoading(false);
+      return;
+    }
+    setLoadError(null);
     const rows = (data ?? []) as ReviewEvent[];
     setEvents(rows);
     setTotal(count ?? 0);
@@ -452,6 +483,7 @@ function AdminReviewPageInner() {
     const recurringIds = rows.filter((e) => e.is_recurring).map((e) => e.id);
     if (recurringIds.length === 0) {
       setOccurrences({});
+      setOccurrencesError(null);
       return;
     }
     // PostgREST clamps every response at db-max-rows (1000). A page of 100
@@ -462,12 +494,23 @@ function AdminReviewPageInner() {
     const collected: Array<OccurrenceRow & { event_id: string }> = [];
     const CHUNK = 1000;
     for (let offset = 0; ; offset += CHUNK) {
-      const { data: occ } = await getSupabase()
+      const {
+        data: occ,
+        error: occError,
+        status: occStatus,
+      } = await getSupabase()
         .from("event_occurrences")
         .select("event_id, date, start_time, end_time")
         .in("event_id", recurringIds)
         .order("date", { ascending: true })
         .range(offset, offset + CHUNK - 1);
+      // A failed chunk comes back with data null. Read as an empty batch, it
+      // ended the loop and the dates read so far showed as the whole series.
+      if (occError) {
+        setOccurrences({});
+        setOccurrencesError(readErrorMessage(occError, occStatus));
+        return;
+      }
       const batch = (occ ?? []) as Array<OccurrenceRow & { event_id: string }>;
       collected.push(...batch);
       if (batch.length < CHUNK) break;
@@ -482,6 +525,7 @@ function AdminReviewPageInner() {
     const summaries: Record<string, OccurrenceSummary> = {};
     for (const [eventId, list] of byEvent) summaries[eventId] = summarizeOccurrences(list);
     setOccurrences(summaries);
+    setOccurrencesError(null);
   }, [filter, page, pageSize]);
 
   useEffect(() => {
@@ -514,7 +558,9 @@ function AdminReviewPageInner() {
         <div className="flex items-center gap-2 flex-wrap">
           {/* The exact backlog size for the active filter. Previously unknowable
               from this page at all. */}
-          <span className="text-xs text-[var(--color-text-muted)]">{total} total</span>
+          {loadError === null && (
+            <span className="text-xs text-[var(--color-text-muted)]">{total} total</span>
+          )}
           {(["needs_review", "auto_resolved", "confirmed", "all"] as const).map((f) => (
             <button
               key={f}
@@ -535,10 +581,28 @@ function AdminReviewPageInner() {
         </div>
       </div>
 
+      {loadError !== null && (
+        <p
+          role="alert"
+          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
+        >
+          Couldn&apos;t load events: {loadError}
+        </p>
+      )}
+      {occurrencesError !== null && (
+        <p
+          role="alert"
+          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
+        >
+          Couldn&apos;t load occurrence dates: {occurrencesError}
+        </p>
+      )}
       {loading ? (
         <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>
       ) : events.length === 0 ? (
-        <p className="text-[var(--color-text-muted)] py-12 text-center">No events to review</p>
+        loadError === null && (
+          <p className="text-[var(--color-text-muted)] py-12 text-center">No events to review</p>
+        )
       ) : (
         <div>
           <Pager {...pagerProps} className="mb-4" />
@@ -577,7 +641,11 @@ function AdminReviewPageInner() {
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="text-right text-xs text-[var(--color-text-muted)]">
-                        <OccurrenceDates event={ev} summary={occurrences[ev.id]} />
+                        <OccurrenceDates
+                          event={ev}
+                          summary={occurrences[ev.id]}
+                          occurrencesFailed={occurrencesError !== null}
+                        />
                       </div>
                       <span className="text-[var(--color-text-muted)] text-sm">
                         {expandedId === ev.id ? "▲" : "▼"}
