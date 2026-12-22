@@ -23,21 +23,26 @@
  * needs measured data on how much the listing fluctuates, which is exactly
  * what this reporting produces.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 type Row = { source_id: string; title: string; start_time: string; updated_at: string };
 let dbRows: Row[] = [];
 let dbError: { message: string } | null = null;
 let fromThrows = false;
+// The query's gt() filter, applied to dbRows the way PostgREST would.
+let gtFilter: [keyof Row, string] | null = null;
 
 vi.mock("../../src/lib/supabase.js", () => {
   const builder: Record<string, unknown> = {};
   for (const op of ["select", "eq", "gt", "order", "limit", "range"]) {
-    builder[op] = (..._args: unknown[]) => {
+    builder[op] = (...args: unknown[]) => {
+      if (op === "gt") gtFilter = [args[0] as keyof Row, args[1] as string];
       if (op === "range") {
+        const f = gtFilter;
+        const rows = f ? dbRows.filter((r) => r[f[0]] > f[1]) : dbRows;
         return Promise.resolve({
-          data: dbError ? null : dbRows,
-          count: dbError ? null : dbRows.length,
+          data: dbError ? null : rows,
+          count: dbError ? null : rows.length,
           error: dbError,
         });
       }
@@ -60,13 +65,22 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
 
+// The query keeps only rows that start after now, so the clock is held at
+// 12:00 SGT on 3 Sep 2026, the day this check was built.
+const NOW = new Date("2026-09-03T04:00:00.000Z");
 const future = "2026-12-17T12:00:00.000Z";
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   resetStructureWarnings();
   dbRows = [];
   dbError = null;
   fromThrows = false;
+  gtFilter = null;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("reportAbandonedRows", () => {
@@ -85,7 +99,7 @@ describe("reportAbandonedRows", () => {
     const w = drainStructureWarnings();
     expect(w).toHaveLength(1);
     expect(w[0]).toMatchObject({ source: "sportshub", selector: "abandonedRows" });
-    expect(w[0].detail).toContain("1");
+    expect(w[0].detail).toMatch(/^1 future active rows are no longer in the upstream listing/);
     // The operator needs to know WHICH rows, and how long they have been stale.
     expect(w[0].sample).toContain("bts-world-tour-arirang-singapore");
   });
@@ -117,9 +131,16 @@ describe("reportAbandonedRows", () => {
   // A past event legitimately disappears from an upcoming-events listing —
   // reporting those would bury the real signal under every show that ever ran.
   it("ignores rows whose event is already over", async () => {
-    // The query filters on start_time > now, so an over row never arrives here;
-    // this pins that the caller-side contract is a FUTURE-only query.
-    dbRows = [];
+    // A row that started two days ago and is gone from the listing. The query's
+    // start_time > now filter keeps it from ever arriving here.
+    dbRows = [
+      {
+        source_id: "last-week",
+        title: "Over",
+        start_time: "2026-09-01T12:00:00.000Z",
+        updated_at: "2026-08-01T00:00:00.000Z",
+      },
+    ];
 
     await reportAbandonedRows("sportshub", new Set(["something-else"]));
 

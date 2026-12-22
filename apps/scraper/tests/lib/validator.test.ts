@@ -1,7 +1,19 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { validateExtraction } from "../../src/lib/validator.js";
 
+// "expired" compares end_time with the clock. Held at the 03:00 SGT scrape of
+// 22 Dec 2026, so the 2025 rows stay past and the 2027/2028 rows stay future.
+const SCRAPE_0300_SGT_22_DEC_2026 = new Date("2026-12-21T19:00:00Z");
+
 describe("validateExtraction", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: SCRAPE_0300_SGT_22_DEC_2026, toFake: ["Date"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("passes valid event with specific time", () => {
     const r = validateExtraction({
       start_time: "2028-06-15T03:00:00+00:00",

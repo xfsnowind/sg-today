@@ -63,9 +63,15 @@ describe("buildCategoryPrompt asks for an anchor", () => {
   });
 
   it("still asks the model to exclude dates and venues from the anchor", () => {
-    const prompt = buildCategoryPrompt(events, true);
-    expect(prompt).toMatch(/date/i);
-    expect(prompt).toMatch(/venue/i);
+    // Read only the anchor task, the text after the plain prompt's last line:
+    // the classification rules already say "venue types".
+    const off = buildCategoryPrompt(events, false);
+    const on = buildCategoryPrompt(events, true);
+    const lastLine = off.slice(off.lastIndexOf("\n") + 1);
+    const anchorTask = on.slice(on.indexOf(lastLine) + lastLine.length);
+    expect(anchorTask).toMatch(/anchor/i);
+    expect(anchorTask).toMatch(/date/i);
+    expect(anchorTask).toMatch(/venue/i);
   });
 
   // The anchor task costs ~+40% total tokens, ~95% of it reasoning, so it must be
@@ -87,9 +93,10 @@ describe("buildCategoryPrompt asks for an anchor", () => {
     // which lane an event happened to land in.
     const off = buildCategoryPrompt(events, false);
     const on = buildCategoryPrompt(events, true);
-    for (const marker of ["Valid categories", "world knowledge", events[0].title]) {
-      if (off.includes(marker)) expect(on).toContain(marker);
-    }
+    const rules = off.slice(off.indexOf("Rules:"));
+    expect(rules.startsWith("Rules:")).toBe(true);
+    expect(on).toContain(rules);
+    expect(on).toContain(events[0].title);
     expect(on.startsWith(off.slice(0, 200))).toBe(true);
   });
 });

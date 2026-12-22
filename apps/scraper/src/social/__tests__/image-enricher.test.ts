@@ -58,6 +58,7 @@ describe("enrichImageFromDetailPage", () => {
     expect(
       await enrichImageFromDetailPage("sportshub", "https://www.thekallang.com.sg/events/x"),
     ).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("extracts og:image from sistic detail page", async () => {
@@ -94,6 +95,7 @@ describe("enrichImageFromDetailPage", () => {
     expect(
       await enrichImageFromDetailPage("eventbrite", "https://www.eventbrite.sg/e/foo-1234"),
     ).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("returns null for unknown sources without fetching", async () => {
@@ -101,6 +103,7 @@ describe("enrichImageFromDetailPage", () => {
       throw new Error("should not be called");
     });
     expect(await enrichImageFromDetailPage("nlb", "https://example.com/x")).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });
 
@@ -173,6 +176,7 @@ describe("enrichImageFromDetailPage — meetup", () => {
     ).toBe(
       "https://secure-content.meetupstatic.com/images/classic-events/533181223/highres_533181223.jpeg",
     );
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("leaves an image URL it does not recognise alone", async () => {

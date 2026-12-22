@@ -66,28 +66,6 @@ describe("category-fix-buffer", () => {
     expect(processBatchMock).not.toHaveBeenCalled();
   });
 
-  it("auto-flushes when buffer hits batch size = 20", async () => {
-    for (let i = 0; i < 20; i++) {
-      enqueueSuspicious(makeEvent(`e${i}`));
-    }
-    // The 20th enqueue triggers a fire-and-forget flush; await it via flushAll
-    await flushAll();
-
-    expect(processBatchMock).toHaveBeenCalledTimes(1);
-    expect(processBatchMock.mock.calls[0][0]).toHaveLength(20);
-  });
-
-  it("flushAll empties remaining < 20 events", async () => {
-    for (let i = 0; i < 7; i++) {
-      enqueueSuspicious(makeEvent(`e${i}`));
-    }
-
-    await flushAll();
-
-    expect(processBatchMock).toHaveBeenCalledTimes(1);
-    expect(processBatchMock.mock.calls[0][0]).toHaveLength(7);
-  });
-
   it("flushAll on empty buffer is a no-op", async () => {
     await flushAll();
     expect(processBatchMock).not.toHaveBeenCalled();

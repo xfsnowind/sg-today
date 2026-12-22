@@ -198,27 +198,6 @@ describe("scrapeNLB", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("handles HTTP error gracefully", async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      status: 500,
-    });
-
-    const result = await scrapeNLB();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles network failure gracefully", async () => {
-    mockFetch.mockRejectedValue(new Error("Network error"));
-
-    const result = await scrapeNLB();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
   it("skips events without eventId or title", async () => {
     const noId = makeNLBResult({ eventId: undefined });
     const noTitle = makeNLBResult({ eventId: "EVT-NOTITLE", title: undefined });
@@ -433,6 +412,7 @@ describe("getMonthRange", () => {
 describe("scrapeNLB — listing fetch failures must reach the digest", () => {
   beforeEach(() => {
     mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
     resetFetchFailures();
   });
 
@@ -440,7 +420,8 @@ describe("scrapeNLB — listing fetch failures must reach the digest", () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
 
     const result = await scrapeNLB();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f, ...rest] = drainFetchFailures();
     expect(rest).toHaveLength(0);
@@ -452,7 +433,8 @@ describe("scrapeNLB — listing fetch failures must reach the digest", () => {
     mockFetch.mockRejectedValue(new Error("socket hang up"));
 
     const result = await scrapeNLB();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f] = drainFetchFailures();
     expect(f).toMatchObject({ source: "nlb", error: expect.stringContaining("socket hang up") });

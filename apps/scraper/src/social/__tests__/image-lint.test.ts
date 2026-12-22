@@ -108,16 +108,6 @@ describe("maxFlatBand", () => {
     expect(band.length).toBe(100);
   });
 
-  it("still merges the two dead panels the 325px regression is about", () => {
-    // Pinned again here so a future change cannot fix one side by losing the
-    // other: both of these must hold at the same time.
-    const panelA = Array.from({ length: 67 }, () => ({ mean: 238, sd: 0.2 }));
-    const panelB = Array.from({ length: 258 }, () => ({ mean: 227, sd: 5 }));
-    expect(maxFlatBand([...textured(100), ...panelA, ...panelB, ...textured(100)]).length).toBe(
-      325,
-    );
-  });
-
   // The mean travels with the result so a caller can tell chrome-blank
   // (near-paper) from photo-smooth (anything else) without re-reading pixels.
   it("reports the band's mean luminance", () => {
