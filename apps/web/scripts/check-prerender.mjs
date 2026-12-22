@@ -2,7 +2,7 @@
 // Cloudflare Pages deploy. Runs at the end of `build:cf`, so it gates the
 // Deploy workflow (production) and the Cloudflare Git builds alike.
 //
-// Three failures it stops, each of which would otherwise deploy silently:
+// The failures it stops, each of which would otherwise deploy silently:
 //
 // 1. A page that should be prerendered fell back to per-request SSR. Every SSR
 //    hit renders inside the Pages Function, and on the Workers Free plan
@@ -30,6 +30,10 @@
 //    error. Prerendering moved that render from the edge (which had the
 //    Cloudflare Pages secret) into deploy.yml, which did not pass it: from
 //    2026-12-02 to 12-14 GA4 saw ~2 sessions a week, Cloudflare ~1.4k visits.
+// 6. A /zh page that links to an English page. A link a server component
+//    renders gets no locale from a request either: the related and browse-all
+//    <a>s (#352) and the server-rendered next-intl <Link>s on /zh/faq, about,
+//    privacy and contact (#353) all dropped the /zh prefix.
 //
 // Usage: node scripts/check-prerender.mjs [staticDir]   (default .vercel/output/static)
 //        node scripts/check-prerender.mjs --list        (print the expected routes)
@@ -92,6 +96,13 @@ function expectedCanonical(locale, p) {
   return `${BASE_URL}${locale === "en" ? "" : `/${locale}`}${p}`;
 }
 
+// Internal hrefs of the <a> tags, not of the RSC payload: that carries a client
+// <Link>'s href before the locale is added.
+function englishLinks(html) {
+  const hrefs = [...html.matchAll(/<a\s[^>]*?\bhref="(\/[^"]*)"/g)].map((m) => m[1]);
+  return [...new Set(hrefs.filter((href) => !/^\/zh(?:[/?#]|$)/.test(href)))];
+}
+
 function maxItemCount(html) {
   const counts = [...html.matchAll(/"numberOfItems":(\d+)/g)].map((m) => Number(m[1]));
   return counts.length ? Math.max(...counts) : 0;
@@ -145,6 +156,10 @@ export function checkPrerender(staticDir) {
       const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
       if (!CJK.test(title)) {
         problems.push(`${route}: <title> is not Chinese — "${title}"`);
+      }
+      const english = englishLinks(html);
+      if (english.length > 0) {
+        problems.push(`${route}: links to English pages without /zh: ${english.join(", ")}`);
       }
     }
   }
