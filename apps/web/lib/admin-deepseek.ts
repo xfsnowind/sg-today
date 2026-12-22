@@ -1,4 +1,4 @@
-import { LLM_API_URL, LLM_MODEL } from "@sg-today/types";
+import { isWellFormedDateAnswer, LLM_API_URL, LLM_MODEL } from "@sg-today/types";
 import { sanitizeUntrusted } from "@/lib/sanitize-untrusted";
 
 /**
@@ -79,6 +79,8 @@ Extract the next upcoming event session. Return JSON only:
     if (typeof confidence !== "number" || !Number.isFinite(confidence)) {
       return { unavailable: "parse" };
     }
+    // The routes join these fields into an ISO string and write it (#285).
+    if (!isWellFormedDateAnswer(extracted)) return { unavailable: "parse" };
     return { ...(extracted as Omit<DateAnswer, "confidence">), confidence };
   } catch {
     return { unavailable: "parse" };
