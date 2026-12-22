@@ -44,10 +44,10 @@ async function dims(path: string): Promise<{ width?: number; height?: number }> 
   return { width: m.width, height: m.height };
 }
 
-function ffprobe(path: string, entries: string): string {
+function ffprobe(path: string, entries: string, streams = "v:0"): string {
   const r = spawnSync(
     "ffprobe",
-    ["-v", "error", "-select_streams", "v:0", "-show_entries", entries, "-of", "csv=p=0", path],
+    ["-v", "error", "-select_streams", streams, "-show_entries", entries, "-of", "csv=p=0", path],
     { encoding: "utf8" },
   );
   return r.stdout.trim();
@@ -177,7 +177,7 @@ describe("reel generator", () => {
       expect(out.endsWith("/reel-2026-08-17.mp4")).toBe(true);
       expect(existsSync(out)).toBe(true);
       expect(ffprobe(out, "stream=width,height")).toBe("1080,1920");
-      expect(ffprobe(out, "stream=codec_type=audio")).toBe(""); // no audio stream
+      expect(ffprobe(out, "stream=codec_type", "a")).toBe(""); // no audio stream
       // No theme passed, so silence is CORRECT here — not a missing-audio defect.
       expect(audio.attached).toBe(false);
       expect(audio.expected).toBe(true);

@@ -41,7 +41,10 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 40, not 20: the refactor's E2E completion (#141) roughly doubled the
+    # suite, and a full run now takes longer than 20 minutes on the shared
+    # runner (run 51096077748 hit the limit inside "E2E tests").
+    timeout-minutes: 40
 
     # Run inside Playwright's official image: it ships the browsers AND their
     # system libraries pre-installed, matched to @playwright/test. This avoids

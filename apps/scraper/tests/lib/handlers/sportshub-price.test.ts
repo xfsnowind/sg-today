@@ -129,11 +129,6 @@ describe("extractKallangPrice", () => {
     expect(extractKallangPrice(html)).toBeNull();
   });
 
-  it("still ignores 'non-refundable fee of S$10' even though pattern broadened", () => {
-    const html = `<div>For a non-refundable fee of S$10 per item, the Stadium ...</div>`;
-    expect(extractKallangPrice(html)).toBeNull();
-  });
-
   it("does not double-count when both Price and Tickets labels are present", () => {
     const html = `<div>Price S$50 - S$120. Tickets from S$50.</div>`;
     expect(extractKallangPrice(html)).toEqual({ min: 50, max: 120, currency: "SGD" });

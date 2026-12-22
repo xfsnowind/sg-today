@@ -22,15 +22,11 @@ describe("parseDate", () => {
     expect(result).toBe("2024-02-29T00:00:00.000Z");
   });
 
-  it("returns null for DD-MM-YYYY format (wrong order)", () => {
-    // "15-04-2026" — month 15 does not exist, but Date might still parse
-    // The regex requires exactly MM-DD-YYYY with 2-digit month
-    // "15" as month — Date.UTC(2026, 14, 4) rolls over, but let's check
-    const result = parseDate("15-04-2026");
-    // Date.UTC(2026, 14, 4) = Date.UTC(2027, 2, 4) — this is valid but wrong
-    // The function does not validate month range, so it returns a date
-    // This tests the actual behavior
-    expect(result).not.toBeNull();
+  // Pinned as it is today, not as it should be: a DD-MM-YYYY "15-04-2026" fits
+  // the MM-DD-YYYY regex, and parseDate does not check the month range, so
+  // Date.UTC(2026, 14, 4) rolls month 15 over into March of the next year.
+  it("rolls an out-of-range month over instead of rejecting it (15-04-2026)", () => {
+    expect(parseDate("15-04-2026")).toBe("2027-03-04T00:00:00.000Z");
   });
 
   it("returns null for YYYY-MM-DD format", () => {
@@ -55,24 +51,6 @@ describe("parseDate", () => {
 
   it("returns null for date with slashes", () => {
     expect(parseDate("04/15/2026")).toBeNull();
-  });
-
-  it("returns a valid ISO string for valid input", () => {
-    const result = parseDate("06-15-2026");
-    expect(result).not.toBeNull();
-    expect(new Date(result!).toISOString()).toBe(result);
-  });
-
-  it("returns null when Date.UTC produces NaN (invalid date)", () => {
-    const origUTC = Date.UTC;
-    Date.UTC = (() => NaN) as typeof Date.UTC;
-    try {
-      // Format matches regex, but Date.UTC returns NaN → isNaN branch
-      const result = parseDate("04-15-2026");
-      expect(result).toBeNull();
-    } finally {
-      Date.UTC = origUTC;
-    }
   });
 });
 

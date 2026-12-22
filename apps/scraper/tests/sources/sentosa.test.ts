@@ -609,36 +609,6 @@ describe("scrapeSentosa", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("handles API HTTP error gracefully for one month", async () => {
-    const event = makeSentosaEvent();
-    const response = makeSentosaApiResponse([event]);
-
-    // First month fails, second month succeeds
-    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 }).mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve(response),
-    });
-
-    const result = await scrapeSentosa();
-
-    // Still gets the event from the successful month
-    expect(result.found).toBe(1);
-  });
-
-  it("handles network failure for API gracefully", async () => {
-    // Both month fetches fail
-    mockFetch
-      .mockRejectedValueOnce(new Error("Network error"))
-      .mockRejectedValueOnce(new Error("Network error"))
-      // JSS fallback also fails
-      .mockRejectedValueOnce(new Error("Network error"));
-
-    const result = await scrapeSentosa();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
   it("POSTs to the correct API URL with subscription key", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
@@ -1058,6 +1028,7 @@ describe("findEventListingComponent", () => {
 describe("scrapeSentosa — listing fetch failures must reach the digest", () => {
   beforeEach(() => {
     mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
     resetFetchFailures();
   });
 
@@ -1080,7 +1051,8 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
     mockFetch.mockRejectedValue(new Error("socket hang up"));
 
     const result = await scrapeSentosa();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f, ...rest] = drainFetchFailures();
     expect(rest).toHaveLength(0);

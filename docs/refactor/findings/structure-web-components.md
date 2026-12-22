@@ -326,7 +326,7 @@ Effects: 294-303 closes the calendar on outside mousedown (external, legitimate)
   1. Delete `open`, the reset effect and the guards.
   2. Extract `useBodyScrollLock` and `buildReportPayload`, with a payload test.
   3. Move the keyframes.
-- pinned by: apps/web/tests/report-modal-trap.test.ts, apps/web/tests/api-report-event.test.ts (payload shape on the server side), E2E-13, to add (the test3 report step never submits or checks that the modal closed). Add a render test for submit success and error before step 1.
+- pinned by: apps/web/tests/report-modal-trap.test.tsx (the rendered focus trap, and a successful submit's request body), apps/web/tests/api-report-event.test.ts (payload shape on the server side), E2E-13, to add (the test3 report step never submits or checks that the modal closed). Add a render test for a failed submit before step 1.
 - depends on: WEB-17, SWC-10
 - size: ~35 lines removed / 4 files
 - risk: low
