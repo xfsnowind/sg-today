@@ -102,7 +102,7 @@ Test `mobile layout, dropdowns, sticky, section toggle, scroll-to-top`.
 | --- | --- | --- |
 | `sticky strip + chip touch targets + Last chance scroll` | `sticky strip clamps under nav after scroll` | After an 800px scroll the filter pill sits under the nav, trigger visible |
 | | `mobile filter pill + visit-date trigger ≥ 32×32` | Both controls meet the 32px touch floor |
-| | `Last chance rail is horizontally scrollable` | When the rail exists and overflows, setting `scrollLeft` scrolls it |
+| | `Last chance rail is horizontally scrollable` | When the rail exists, it holds an element whose computed `overflow-x` scrolls. When that overflows, setting `scrollLeft` scrolls it |
 | `popover layout, z-index` | `fixed-bottom sheet metrics` | Sheet is bottom-anchored, full width, at most 85vh |
 | | `z-index: dialog covers bottom of viewport` | The point 20px above the bottom edge hits the dialog |
 | `backdrop dismiss, preset Apply commits, draft stays local` | `backdrop tap dismisses (URL clean)` | Tapping the backdrop closes the sheet, URL unchanged |
@@ -138,7 +138,7 @@ One test per route, `<path> loads with correct filters`: `/events/today/music`, 
 | `toggle, zero-hide, applies to last chance, type sections stay` | `single-select toggle (All ↔ other)`, `zero-count chips are hidden`, `filter applies to Last chance + type sections`, `type sections survive an active filter` | `aria-pressed` moves and `?filter=` follows, re-click clears. No chip at count 0. Under Free, "N matching" equals the chip count and every Last chance title is in the filtered sections. Type sections stay under a filter |
 | `empty filter state shows 'No exhibitions match this filter.'` | — | A 1900 visit window shows the copy |
 | `pure-future visit hides Last chance and Recently ended` | — | A 2099 visit window renders neither rail |
-| `close-by future visit keeps Last chance visible when fixture has urgent events` | — | Skips unless urgent exhibitions exist inside `?to=2026-05-29` |
+| `close-by future visit keeps Last chance visible when fixture has urgent events` | — | Skips only when the unfiltered page has no Last chance rail. Otherwise `?to=` today + 7 (SGT) still shows it |
 | `nav search filters in place instead of bouncing home` | `search stays on /exhibitions`, `clearing restores the unfiltered page` | `?search=` lands on `/exhibitions` with the no-match copy. Clear search removes the param and the copy |
 
 ## test9-exhibitions-popover (desktop, `/exhibitions` visit-date popover)
