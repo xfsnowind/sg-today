@@ -1,25 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+// The real STB date parser, tag stripping and categorisation run; only the
+// database (the in-memory fake, empty) and the write are stood in for.
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
-vi.mock("../../src/lib/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("attractions"),
-}));
-vi.mock("../../src/lib/html-utils.js", () => ({
-  stripHtmlTags: vi.fn((s: string) => s.replace(/<[^>]+>/g, " ").trim()),
-}));
-vi.mock("../../src/lib/handlers/stb.js", () => ({
-  parseDate: vi.fn((raw: string) => {
-    const match = raw.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-    if (!match) return null;
-    const [, mm, dd, yyyy] = match;
-    const date = new Date(Date.UTC(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10)));
-    return isNaN(date.getTime()) ? null : date.toISOString();
-  }),
-}));
-
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
@@ -63,6 +53,26 @@ function makePageHtml(cards: Record<string, unknown>[]) {
   return html;
 }
 
+const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/";
+
+/**
+ * Answer the all-happenings page with `listing`, and any other URL (a venue
+ * page) with `venue`: its HTML, or an Error to throw. With no `venue`, a venue
+ * request answers 404.
+ */
+function serve(listing: string, venue?: string | Error) {
+  mockFetch.mockImplementation(async (url: string) => {
+    if (url === PAGE_URL) return { ok: true, text: () => Promise.resolve(listing) };
+    if (venue instanceof Error) throw venue;
+    if (venue === undefined) return { ok: false, status: 404, text: () => Promise.resolve("") };
+    return { ok: true, text: () => Promise.resolve(venue) };
+  });
+}
+
+/** The venue pages requested, in no particular order. */
+const venueUrls = () =>
+  mockFetch.mock.calls.map(([url]) => String(url)).filter((url) => url !== PAGE_URL);
+
 describe("scrapeVisitSG", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -81,10 +91,7 @@ describe("scrapeVisitSG", () => {
 
     const html = makePageHtml([card1, card2]);
 
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      text: () => Promise.resolve(html),
-    });
+    serve(html);
 
     const result = await scrapeVisitSG();
 
@@ -102,7 +109,12 @@ describe("scrapeVisitSG", () => {
     expect(evt1.image_url).toBe("https://www.visitsingapore.com/content/dam/img/food-fest.jpg");
     expect(evt1.source_url).toBe("/festivals-events/singapore-food-festival");
     // source_id derived from ctaUrl
-    expect(evt1.source_id).toContain("festivals-events");
+    expect(evt1.source_id).toBe("festivals-events-singapore-food-festival");
+    expect(evt1.description).toBe("A celebration of local cuisine");
+    // The STB card's dates are date-only and land on UTC midnight, 08:00 SGT
+    // (#261, open; pinned as it is).
+    expect(evt1.start_time).toBe("2026-04-15T00:00:00.000Z");
+    expect(evt1.end_time).toBe("2026-04-30T00:00:00.000Z");
 
     // Verify second event
     const evt2 = insertedEvents[1];
@@ -114,7 +126,7 @@ describe("scrapeVisitSG", () => {
     const html = makePageHtml([
       makeVisitSGCard({ cardPillCategory: ["Arts & Culture", "Family"] }),
     ]);
-    mockFetch.mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(html) });
+    serve(html);
 
     await scrapeVisitSG();
 
@@ -128,10 +140,7 @@ describe("scrapeVisitSG", () => {
     });
     const html = makePageHtml([card]);
 
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      text: () => Promise.resolve(html),
-    });
+    serve(html);
 
     await scrapeVisitSG();
 
@@ -147,10 +156,7 @@ describe("scrapeVisitSG", () => {
     });
     const html = makePageHtml([card]);
 
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      text: () => Promise.resolve(html),
-    });
+    serve(html);
 
     await scrapeVisitSG();
 
@@ -164,10 +170,7 @@ describe("scrapeVisitSG", () => {
   it("throws when the page holds no event card", async () => {
     const html = "<html><body><p>No events right now</p></body></html>";
 
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      text: () => Promise.resolve(html),
-    });
+    serve(html);
 
     await expect(scrapeVisitSG()).rejects.toThrow('"cardTitle_t":');
     expect(upsertEvents).not.toHaveBeenCalled();
@@ -185,10 +188,7 @@ describe("scrapeVisitSG", () => {
     // But also include the raw version (after decodeEntities runs, &#34; -> ", &amp; -> &)
     const html = `<html><body>${cardJson}</body></html>`;
 
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      text: () => Promise.resolve(html),
-    });
+    serve(html);
 
     const result = await scrapeVisitSG();
 
@@ -204,10 +204,7 @@ describe("scrapeVisitSG", () => {
     });
     const html = makePageHtml([card]);
 
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      text: () => Promise.resolve(html),
-    });
+    serve(html);
 
     await scrapeVisitSG();
 
@@ -217,16 +214,13 @@ describe("scrapeVisitSG", () => {
   });
 
   it("fetches from the correct URL", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      text: () => Promise.resolve(makePageHtml([makeVisitSGCard()])),
-    });
+    serve(makePageHtml([makeVisitSGCard()]));
 
     await scrapeVisitSG();
 
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [url] = mockFetch.mock.calls[0];
-    expect(url).toBe("https://www.visitsingapore.com/whats-happening/all-happenings/");
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://www.visitsingapore.com/whats-happening/all-happenings/",
+    ]);
   });
 
   it("enriches Esplanade events with JSON-LD start/end dates", async () => {
@@ -245,15 +239,12 @@ describe("scrapeVisitSG", () => {
       {"@context":"https://schema.org","@type":"Event","name":"Roald Dahl's The BFG","startDate":"4/22/2026 12:00:00 AM +08:00","endDate":"5/9/2026 12:00:00 AM +08:00"}
     </script></body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(esplanadeHtml) });
+    serve(visitSgHtml, esplanadeHtml);
 
     await scrapeVisitSG();
 
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    // Second fetch should be the Esplanade page WITHOUT utm query string
-    expect(mockFetch.mock.calls[1][0]).toBe("https://www.esplanade.com/TheBFG");
+    // The Esplanade page is read WITHOUT the utm query string
+    expect(venueUrls()).toEqual(["https://www.esplanade.com/TheBFG"]);
 
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(insertedEvents).toHaveLength(1);
@@ -267,12 +258,12 @@ describe("scrapeVisitSG", () => {
     });
     const html = makePageHtml([card]);
 
-    mockFetch.mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(html) });
+    serve(html);
 
     await scrapeVisitSG();
 
     // Only the visitsg page fetch — no enrichment
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(venueUrls()).toEqual([]);
   });
 
   it("enriches Gardens by the Bay events with ISO JSON-LD dates", async () => {
@@ -290,16 +281,11 @@ describe("scrapeVisitSG", () => {
        "offers":{"@type":"Offer","price":"12","priceCurrency":"SGD"}}
     </script></body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(gbtbHtml) });
+    serve(visitSgHtml, gbtbHtml);
 
     await scrapeVisitSG();
 
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(mockFetch.mock.calls[1][0]).toBe(
-      "https://www.gardensbythebay.com.sg/whats-on/lilytopia",
-    );
+    expect(venueUrls()).toEqual(["https://www.gardensbythebay.com.sg/whats-on/lilytopia"]);
 
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(insertedEvents).toHaveLength(1);
@@ -326,9 +312,7 @@ describe("scrapeVisitSG", () => {
         "startDate":"2026-06-15T10:00:00+08:00","endDate":"2026-08-30T19:00:00+08:00"}]
     </script></body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(ngHtml) });
+    serve(visitSgHtml, ngHtml);
 
     await scrapeVisitSG();
 
@@ -351,9 +335,7 @@ describe("scrapeVisitSG", () => {
        "startDate":"5/3/2026 7:30:00 PM +08:00","endDate":"5/9/2026 10:00:00 PM +08:00"}
     </script></body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(esplanadeHtml) });
+    serve(visitSgHtml, esplanadeHtml);
 
     await scrapeVisitSG();
 
@@ -373,9 +355,7 @@ describe("scrapeVisitSG", () => {
        "offers":{"@type":"AggregateOffer","lowPrice":"45","highPrice":"120","priceCurrency":"SGD"}}
     </script></body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(venueHtml) });
+    serve(visitSgHtml, venueHtml);
 
     await scrapeVisitSG();
 
@@ -404,9 +384,7 @@ describe("scrapeVisitSG", () => {
        "startDate":"2026-05-09T11:00:00+08:00","endDate":"2026-05-09T18:00:00+08:00"}
     </script></body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(ebHtml) });
+    serve(visitSgHtml, ebHtml);
 
     await scrapeVisitSG();
 
@@ -433,9 +411,7 @@ describe("scrapeVisitSG", () => {
        "startDate":"2026-06-20T14:00:00+08:00","endDate":"2026-06-20T16:30:00+08:00"}
     </script></body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(sisticHtml) });
+    serve(visitSgHtml, sisticHtml);
 
     await scrapeVisitSG();
 
@@ -465,9 +441,7 @@ describe("scrapeVisitSG", () => {
       exhibitions.</p>
     </body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(acmHtml) });
+    serve(visitSgHtml, acmHtml);
 
     await scrapeVisitSG();
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -494,9 +468,7 @@ describe("scrapeVisitSG", () => {
       <p>Tickets from $999. Special VIP packages available.</p>
     </body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(venueHtml) });
+    serve(visitSgHtml, venueHtml);
 
     await scrapeVisitSG();
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -517,9 +489,7 @@ describe("scrapeVisitSG", () => {
       <p>Free admission to most programmes during the festival.</p>
     </body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(venueHtml) });
+    serve(visitSgHtml, venueHtml);
 
     await scrapeVisitSG();
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -551,9 +521,7 @@ describe("scrapeVisitSG", () => {
       <p>Plan Your Visit. Singapore Citizens &amp; PRs: $15 | Tourists and Foreign Residents: $20.</p>
     </body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(samHtml) });
+    serve(visitSgHtml, samHtml);
 
     await scrapeVisitSG();
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -593,9 +561,7 @@ describe("scrapeVisitSG", () => {
        ]}
     </script></body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(bigLiveHtml) });
+    serve(visitSgHtml, bigLiveHtml);
 
     await scrapeVisitSG();
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -622,9 +588,7 @@ describe("scrapeVisitSG", () => {
       Meet &amp; Greet Add-On: S$150.</p>
     </body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(lamcHtml) });
+    serve(visitSgHtml, lamcHtml);
 
     await scrapeVisitSG();
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -648,9 +612,7 @@ describe("scrapeVisitSG", () => {
       <p>Price: From $46 for adult and $40 for child.</p>
     </body></html>`;
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(minecraftHtml) });
+    serve(visitSgHtml, minecraftHtml);
 
     await scrapeVisitSG();
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -669,16 +631,14 @@ describe("scrapeVisitSG", () => {
     });
     const visitSgHtml = makePageHtml([card]);
 
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(visitSgHtml) })
-      .mockRejectedValueOnce(new Error("network down"));
+    serve(visitSgHtml, new Error("network down"));
 
     await scrapeVisitSG();
 
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(insertedEvents).toHaveLength(1);
     // Falls back to VisitSG's (incorrect but available) end date
-    expect(insertedEvents[0].end_time).toContain("2026-05-02");
+    expect(insertedEvents[0].end_time).toBe("2026-05-02T00:00:00.000Z");
   });
 });
 
@@ -897,9 +857,11 @@ describe("scrapeVisitSG — venue page fetch budget", () => {
         ctaUrl: `https://www.esplanade.com/whats-on/2027/show-${i}`,
       }),
     );
-    mockFetch
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(makePageHtml(cards)) })
-      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
+    mockFetch.mockImplementation(async (url: string) =>
+      url === PAGE_URL
+        ? { ok: true, text: () => Promise.resolve(makePageHtml(cards)) }
+        : { ok: false, status: 500, text: () => Promise.resolve("") },
+    );
   }
 
   const venueRequests = () =>

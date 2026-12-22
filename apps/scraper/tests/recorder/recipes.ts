@@ -1,0 +1,306 @@
+/**
+ * Per-source recipes for `record.rec.ts`: which hosts the source may reach, and
+ * how each response is cut down before the source reads it. A trim keeps the
+ * response's own shape (same fields, same markup) and drops events, so the
+ * source asks for fewer detail pages; it never edits an event it keeps.
+ */
+
+interface RecordedRequest {
+  method: string;
+  url: string;
+  body?: string;
+}
+
+interface Recipe {
+  /** Hostnames the source may request. Anything else is refused. */
+  hosts: string[];
+  /** Says how the responses were trimmed; saved in the manifest. */
+  note: string;
+  trim: (req: RecordedRequest, text: string, contentType: string | undefined) => string;
+  /**
+   * What is saved in place of the trimmed text, when it must differ from what
+   * the source read: a credential the source needs live but the recording
+   * must not keep. Only for values the replay never matches on (a token sent
+   * in a header, say).
+   */
+  saveAs?: (req: RecordedRequest, trimmed: string) => string;
+}
+
+/**
+ * Email addresses, Singapore phone numbers and Google API keys, which a page
+ * may carry beside an event (Eventbrite serves its Maps browser key).
+ */
+export function redact(text: string): string {
+  return (
+    text
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "redacted@example.com")
+      .replace(/AIza[0-9A-Za-z_-]{35}/g, "redacted-google-api-key")
+      .replace(/\+65[\s-]?\d{4}[\s-]?\d{4}/g, "+65 XXXX XXXX")
+      // A bare local number, "6123 4567" or "6123-4567"; not a run of digits
+      // inside an id or a UUID ("…-8123-4567-…"), which the replay must keep
+      // as served.
+      .replace(/(?<![\w-])[689]\d{3}[ -]\d{4}(?![\w-])/g, "XXXX XXXX")
+      // "61234567" is also the shape of an id, so only after a phone label.
+      .replace(
+        /(\b(?:tel|telephone|phone|call|contact|hotline|whatsapp|mobile)\b[:.]?\s{0,3})[689]\d{7}(?!\w)/gi,
+        "$1XXXXXXXX",
+      )
+  );
+}
+
+/**
+ * Markup no source reads: style sheets, inline SVG, comments, `<link>` tags and
+ * external scripts. Inline scripts stay, since JSON-LD and `__NEXT_DATA__` live
+ * in them.
+ */
+function shrinkHtml(html: string): string {
+  return html
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<link\b[^>]*>/gi, "")
+    .replace(/<script\b[^>]*\bsrc=[^>]*>\s*<\/script>/gi, "");
+}
+
+/**
+ * Up to `n` items, the first of each distinct `kind` before any repeat, in
+ * listing order: a few events that differ beat the first few, which on most
+ * listings are one series.
+ */
+function pickVaried<T>(items: T[], kind: (item: T) => unknown, n: number): T[] {
+  const seen = new Set<unknown>();
+  const first = items.filter((it) => !seen.has(kind(it)) && seen.add(kind(it)));
+  const picked = new Set([...new Set([...first, ...items])].slice(0, n));
+  return items.filter((it) => picked.has(it));
+}
+
+/**
+ * The whole element that starts at `start` (an index of its opening tag),
+ * through the close tag that balances it.
+ */
+function elementEnd(html: string, start: number, tag: string): number {
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
+  re.lastIndex = start;
+  let depth = 0;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return m.index + m[0].length;
+  }
+  return html.length;
+}
+
+/**
+ * The page with only the `keep` elements of a list of siblings, each an element
+ * whose opening tag matches `open` (whose tag name is `tag`). The markup before
+ * the first and after the last stays as it was.
+ */
+function keepElements(
+  html: string,
+  tag: string,
+  open: RegExp,
+  keep: (element: string, i: number, all: string[]) => boolean,
+): string {
+  const starts = [...html.matchAll(new RegExp(open.source, "gi"))].map((m) => m.index!);
+  if (starts.length === 0) return html;
+  const elements = starts.map((s) => html.slice(s, elementEnd(html, s, tag)));
+  const end = starts[starts.length - 1] + elements[elements.length - 1].length;
+  const kept = elements.filter((e, i) => keep(e, i, elements));
+  return html.slice(0, starts[0]) + kept.join("\n") + html.slice(end);
+}
+
+/** The page without each element whose opening tag matches `open`. */
+function dropElements(html: string, tag: string, open: RegExp): string {
+  const starts = [...html.matchAll(new RegExp(open.source, "gi"))].map((m) => m.index!);
+  let out = html;
+  for (const start of starts.reverse())
+    out = out.slice(0, start) + out.slice(elementEnd(out, start, tag));
+  return out;
+}
+
+/** Inline scripts that hold no data a source reads (not JSON-LD, not a JSON data island). */
+function dropCodeScripts(html: string): string {
+  return html.replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, (whole, attrs: string) =>
+    /application\/(ld\+)?json|__NEXT_DATA__/i.test(attrs) ? whole : "",
+  );
+}
+
+/** The page without its `<header>`, `<nav>` and `<footer>` elements. */
+function dropSiteChrome(html: string): string {
+  let out = html;
+  for (const tag of ["header", "nav", "footer"])
+    out = dropElements(out, tag, new RegExp(`<${tag}\\b`));
+  return out;
+}
+
+/**
+ * The text with only the `keep` objects of the JSON array that opens right
+ * after `marker`, each kept as its original text. Works inside an
+ * entity-encoded attribute too: braces and brackets are never encoded.
+ */
+function keepJsonArrayItems(text: string, marker: string, keep: (item: string) => boolean): string {
+  const open = text.indexOf(marker);
+  if (open < 0) throw new Error(`keepJsonArrayItems: no ${marker}`);
+  const items: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let i = open + marker.length;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (c === "}") {
+      depth--;
+      if (depth === 0) items.push(text.slice(start, i + 1));
+    } else if (c === "]" && depth === 0) break;
+  }
+  return text.slice(0, open + marker.length) + items.filter(keep).join(",") + text.slice(i);
+}
+
+/** Delete every `keys` property, at any depth. */
+function dropKeys(value: unknown, keys: string[]): void {
+  if (Array.isArray(value)) {
+    for (const v of value) dropKeys(v, keys);
+  } else if (value && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    for (const k of keys) delete obj[k];
+    for (const v of Object.values(obj)) dropKeys(v, keys);
+  }
+}
+
+function json<T>(text: string, edit: (data: T) => void): string {
+  const data = JSON.parse(text) as T;
+  edit(data);
+  return JSON.stringify(data, null, 2);
+}
+
+export const RECIPES: Record<string, Recipe> = {
+  nlb: {
+    hosts: ["www.nlb.gov.sg"],
+    note: "Each month's first EventFilter page cut to 4 results of different event types, hasNextPage set false.",
+    trim: (_req, text) =>
+      json<{ Results?: { nlbEventType?: { name?: string } }[]; hasNextPage?: boolean }>(
+        text,
+        (d) => {
+          d.Results = pickVaried(d.Results ?? [], (r) => r.nlbEventType?.name, 4);
+          d.hasNextPage = false;
+        },
+      ),
+  },
+  nparks: (() => {
+    const pill = (card: string) =>
+      /event-card-type-cost">([\s\S]*?)<\/div>/.exec(card)?.[1].replace(/\s+/g, " ").trim();
+    const kept = new Set<unknown>();
+    return {
+      hosts: ["www.nparks.gov.sg"],
+      note:
+        "Each EventList page (the walk reads pages 1-5, as it does live) cut to at most 2 cards whose " +
+        "type/cost pill no earlier page kept; pagers as served. Detail pages less the site header and " +
+        "footer, style/svg/comments/link and every script.",
+      trim: (req, text) => {
+        if (req.method !== "POST") {
+          const page = dropCodeScripts(shrinkHtml(text));
+          return dropElements(page, "div", /<div class="sf_colsIn (?:top-header|footer)"/);
+        }
+        const html = JSON.parse(text) as string;
+        let n = 0;
+        const cards = keepElements(html, "div", /<div class="card-wrapper\b/, (card) => {
+          const kind = pill(card);
+          if (n >= 2 || kept.has(kind)) return false;
+          kept.add(kind);
+          n++;
+          return true;
+        });
+        return JSON.stringify(cards);
+      },
+    };
+  })(),
+  visitsg: (() => {
+    // Venue pages, a festival day, a year-end run, and the two cards whose
+    // ctaUrl is a bare home page (both get source_id "", #263).
+    const KEEP = [
+      "ONE Ocean: Every Action Ripples",
+      "Lai Foong Moi: Crossings at National Gallery Singapore",
+      "Christmas Wonderland",
+      "D23 Asia: The Ultimate Disney Fan Event",
+      "Christmas",
+      "Marina Bay Countdown 2027",
+      "AGAINST THE CURRENT: Till Death & Back Tour",
+      "Bach Collegium Japan: Handel’s Messiah",
+      "NYE at Canopy Changi Village",
+      " HSBC SVNS Singapore 2027",
+    ];
+    return {
+      hosts: [
+        "www.visitsingapore.com",
+        "www.science.edu.sg",
+        "www.nationalgallery.sg",
+        "lamcpresents.com",
+        "www.sistic.com.sg",
+        "www.eventbrite.com",
+      ],
+      note:
+        "The all-happenings page's cardmultifield cut to 10 of its 43 cards (kept byte for byte, by title). " +
+        "Every page less style/svg/comments/link and code scripts (JSON-LD and JSON islands stay; the " +
+        "SISTIC page keeps its scripts, where the price reader finds the RSC references it reads as " +
+        "a price); venue pages also less their header, nav and footer elements.",
+      trim: (req, text) =>
+        req.url.startsWith("https://www.visitsingapore.com/")
+          ? keepJsonArrayItems(
+              dropCodeScripts(shrinkHtml(text)),
+              "&#34;cardmultifield&#34;:[",
+              (card) =>
+                KEEP.some((t) =>
+                  card.includes(`&#34;cardTitle_t&#34;:&#34;${t.replace(/&/g, "\\u0026")}&#34;`),
+                ),
+            )
+          : // The SISTIC page shows no price, but its inline scripts hold RSC
+            // references ("$1", "$17") that the price reader takes for one: keep
+            // them, so the replay reads what the live scrape reads (a defect).
+            req.url.startsWith("https://www.sistic.com.sg/")
+            ? dropSiteChrome(shrinkHtml(text))
+            : dropSiteChrome(dropCodeScripts(shrinkHtml(text))),
+    };
+  })(),
+  onepa: (() => {
+    interface Item {
+      xp?: {
+        CategoriesLevel1?: string[];
+        MinPrice?: number;
+        Cancelled?: number;
+      };
+    }
+    const kept = new Set<unknown>();
+    const kind = (it: Item) =>
+      `${it.xp?.CategoriesLevel1?.[0]} ${it.xp?.MinPrice === 0 ? "free" : "paid"} ${it.xp?.Cancelled}`;
+    return {
+      hosts: ["www.onepa.gov.sg"],
+      note:
+        "The anonymous token's value replaced. Each listing page (the walk reads pages 1-6, as it does " +
+        "live) cut to at most 2 items of a category/free/cancelled kind no earlier page kept; every " +
+        "Phone and Email field dropped (the source reads neither).",
+      // The source sends the token only as a Bearer header, which the replay
+      // does not match on.
+      saveAs: (req, trimmed) =>
+        req.url.includes("/anonymous-token")
+          ? json<{ access_token?: string }>(trimmed, (d) => {
+              d.access_token = "recorded-anonymous-token";
+            })
+          : trimmed,
+      trim: (req, text) => {
+        if (req.url.includes("/anonymous-token")) return text;
+        return json<{ Items?: Item[] }>(text, (d) => {
+          let n = 0;
+          d.Items = (d.Items ?? []).filter((it) => {
+            const k = kind(it);
+            if (n >= 2 || kept.has(k)) return false;
+            kept.add(k);
+            n++;
+            return true;
+          });
+          dropKeys(d.Items, ["Phone", "Email"]);
+        });
+      },
+    };
+  })(),
+};
