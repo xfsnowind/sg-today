@@ -101,7 +101,10 @@ function ruleContext(): vm.Context {
  * or `typeof value.then` runs a Proxy's traps, and a property read runs a
  * getter, on the main thread with no timeout. A string is the one thing that
  * comes back. A FRESH context runs the script: the body may have replaced
- * `String` or `JSON`, or planted a setter, on its own global.
+ * `String` or `JSON`, or planted a setter, on its own global. Every script
+ * starts with "use strict": a trap or getter the script calls would otherwise
+ * get it as `arguments.callee.caller`, and through its prototype chain the
+ * fresh context's `Object.prototype`.
  */
 function stringFrom(value: unknown, script: string): string | null {
   const context = ruleContext();
@@ -121,7 +124,7 @@ const UNDESCRIBABLE_THROW =
 
 /** `String(thrown)` for a value the body threw (#276), or a fixed text. */
 function describeThrown(thrown: unknown): string {
-  return stringFrom(thrown, "String(value)") ?? UNDESCRIBABLE_THROW;
+  return stringFrom(thrown, '"use strict"; String(value)') ?? UNDESCRIBABLE_THROW;
 }
 
 /** The recorded text of a returned value that could not be copied out safely. */
@@ -130,10 +133,13 @@ const UNREADABLE_RESULT =
 
 /**
  * Checks the value a body returned and writes it as JSON, `{"value":…}`, or
- * `{"rejected":"<why>"}`. Run by `stringFrom`, so every getter, Proxy trap or
- * `toJSON` it reaches runs under the timeout, and the host parses the text into
- * data of its own (#330). Only own enumerable properties are copied, so a
- * getter on the prototype never runs, and the copy has none.
+ * `{"rejected":"<why>"}`. Run by `stringFrom`, so every getter or Proxy trap it
+ * reaches runs under the timeout, and the host parses the text into data of its
+ * own (#330). An object is copied field by field from the descriptors the
+ * checks read: own enumerable string-keyed fields only, each a primitive, into
+ * an object with no prototype. So no getter on the prototype, no `toJSON` and
+ * no second Proxy `get` runs, and the copy is exactly what was checked. A
+ * returned function has no value.
  *
  * Round-4 M1: a real extractor never returns a promise, so a thenable is
  * rejected. Round-5/6 SEC-2: a real extractor returns plain data whose fields
@@ -142,26 +148,28 @@ const UNREADABLE_RESULT =
  * getter, and own-ness avoids matching the inherited toString/valueOf every
  * plain object has. Symbol keys count, for a Symbol.toPrimitive accessor.
  */
-const TO_PLAIN_DATA = `(function (r) {
+const TO_PLAIN_DATA = `"use strict"; (function (r) {
   function reject(why) { return JSON.stringify({ rejected: why }); }
   if (r != null && typeof r.then === "function") {
     return reject("extract_logic returned a thenable; async bodies are not allowed");
   }
-  if (r !== null && typeof r === "object") {
-    var keys = Object.getOwnPropertyNames(r).concat(Object.getOwnPropertySymbols(r));
-    for (var i = 0; i < keys.length; i++) {
-      var d = Object.getOwnPropertyDescriptor(r, keys[i]);
-      if (!d) continue;
-      if (d.get || d.set) {
-        return reject('extract_logic result has an accessor property "' + String(keys[i]) + '"; only plain data is allowed');
-      }
-      var v = d.value;
-      if (v !== null && (typeof v === "object" || typeof v === "function")) {
-        return reject('extract_logic result field "' + String(keys[i]) + '" is not a primitive; only plain data is allowed');
-      }
+  if (typeof r === "function") return "{}";
+  if (r === null || typeof r !== "object") return JSON.stringify({ value: r });
+  var copy = Object.create(null);
+  var keys = Object.getOwnPropertyNames(r).concat(Object.getOwnPropertySymbols(r));
+  for (var i = 0; i < keys.length; i++) {
+    var d = Object.getOwnPropertyDescriptor(r, keys[i]);
+    if (!d) continue;
+    if (d.get || d.set) {
+      return reject('extract_logic result has an accessor property "' + String(keys[i]) + '"; only plain data is allowed');
     }
+    var v = d.value;
+    if (v !== null && (typeof v === "object" || typeof v === "function")) {
+      return reject('extract_logic result field "' + String(keys[i]) + '" is not a primitive; only plain data is allowed');
+    }
+    if (d.enumerable && typeof keys[i] === "string") copy[keys[i]] = v;
   }
-  return JSON.stringify({ value: r });
+  return JSON.stringify({ value: copy });
 })(value)`;
 
 /**
