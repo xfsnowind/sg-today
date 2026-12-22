@@ -218,8 +218,9 @@ async function buildScrapeDigest(
       autoResolved: drained.date.autoResolved,
       needsReview: drained.date.needsReview,
       rulesSaved: drained.date.rulesSaved,
-      activeRuleCount: ruleCount.total,
-      activeSourceCount: ruleCount.sources,
+      ...("readError" in ruleCount
+        ? { activeRuleReadError: ruleCount.readError }
+        : { activeRuleCount: ruleCount.total, activeSourceCount: ruleCount.sources }),
     },
     category: {
       fixed: drained.category.fixed,

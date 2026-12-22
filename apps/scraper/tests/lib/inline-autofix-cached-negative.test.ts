@@ -23,36 +23,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
 
-const { processAutoFix, recordDateAutoResolved, recordDateNeedsReview } = vi.hoisted(() => ({
-  processAutoFix: vi.fn(),
-  recordDateAutoResolved: vi.fn(),
-  recordDateNeedsReview: vi.fn(),
-}));
+// processAutoFix is the seam: its result is the cache hit (or miss) under test.
+// The buffer the digest reads and the session dedup are the real modules.
+const { processAutoFix } = vi.hoisted(() => ({ processAutoFix: vi.fn() }));
 
 vi.mock("../../src/lib/auto-fix.js", () => ({ processAutoFix }));
-vi.mock("../../src/lib/autofix-buffer.js", () => ({
-  recordDateAutoResolved,
-  recordDateNeedsReview,
-  recordPriceFix: vi.fn(),
-}));
-vi.mock("../../src/lib/price-auto-fix.js", () => ({
-  processPriceAutoFix: vi.fn(),
-  PRICE_ASK_TTL_DAYS: 30,
-}));
-vi.mock("../../src/lib/deepseek.js", () => ({
-  callDeepSeek: vi.fn(),
-  callDeepSeekWithFailure: vi.fn(),
-}));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
-  getCachedDeepSeekDate: vi.fn(),
-  putCachedDeepSeekDate: vi.fn(),
-}));
+// Nothing here queries it; modules in the graph import a client.
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/scrape-session-dedup.js", () => ({
-  dedupedDeepSeekCall: (_k: string, _t: string, fn: () => unknown) => fn(),
-}));
 
 import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
+import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix-buffer.js";
+import { clearScrapeSessionDedup } from "../../src/lib/scrape-session-dedup.js";
 
 function rallyOnTour(): ScraperEvent {
   return {
@@ -63,7 +44,13 @@ function rallyOnTour(): ScraperEvent {
   } as unknown as ScraperEvent;
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetAutoFixBuffer();
+  // Every case sends the same (source, raw text); the dedup map would replay
+  // the first case's answer to the next.
+  clearScrapeSessionDedup();
+});
 
 describe("applyDateAutoFix with a cached negative answer", () => {
   it("queues the event for review off a CACHED answer (no response object)", async () => {
@@ -85,11 +72,17 @@ describe("applyDateAutoFix with a cached negative answer", () => {
     await applyDateAutoFix(event, "sportshub");
 
     expect(event.review_status).toBe("needs_review");
-    expect(recordDateNeedsReview).toHaveBeenCalledWith({
-      title: "The Rally On Tour",
-      source: "sportshub",
-      rawText: "Multiple dates",
-      confidence: 95,
+    expect(getAutoFixSnapshot().date).toEqual({
+      autoResolved: [],
+      needsReview: [
+        {
+          title: "The Rally On Tour",
+          source: "sportshub",
+          rawText: "Multiple dates",
+          confidence: 95,
+        },
+      ],
+      rulesSaved: 0,
     });
   });
 
@@ -110,7 +103,14 @@ describe("applyDateAutoFix with a cached negative answer", () => {
     await applyDateAutoFix(event, "sportshub");
 
     expect(event.review_status).toBe("needs_review");
-    expect(recordDateNeedsReview).toHaveBeenCalledOnce();
+    expect(getAutoFixSnapshot().date.needsReview).toEqual([
+      {
+        title: "The Rally On Tour",
+        source: "sportshub",
+        rawText: "Multiple dates",
+        confidence: 95,
+      },
+    ]);
   });
 
   it("leaves the event untouched when NO answer exists (no key / truncated)", async () => {
@@ -132,6 +132,6 @@ describe("applyDateAutoFix with a cached negative answer", () => {
     // SKIP_DEEPSEEK / missing key / a doubly-truncated prompt: no work happened,
     // so claiming "a human must look at this" would be inventing a verdict.
     expect(event.review_status).toBeUndefined();
-    expect(recordDateNeedsReview).not.toHaveBeenCalled();
+    expect(getAutoFixSnapshot().date).toEqual({ autoResolved: [], needsReview: [], rulesSaved: 0 });
   });
 });
