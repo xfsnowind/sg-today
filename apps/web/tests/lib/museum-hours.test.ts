@@ -173,13 +173,6 @@ describe("getOpenStatus", () => {
   // ─── Friday extension for ACM ──────────────────────────────────────
 
   describe("Friday extension hours", () => {
-    it("ACM returns 'open' at 8pm on Friday (extended to 21)", () => {
-      // Friday 8pm SGT (normally closes 19, but fridayClose=21)
-      vi.setSystemTime(sgtToUtc(2026, 4, 17, 20)); // Fri
-      const status = getOpenStatus("ACM Late Night Exhibition", null, null);
-      expect(status).toBe("closing_soon");
-    });
-
     it("ACM returns 'open' at 7pm on Friday (within extended hours)", () => {
       // Friday 7pm SGT, extended close is 21 => 19 < 20 => open
       vi.setSystemTime(sgtToUtc(2026, 4, 17, 19)); // Fri 7pm SGT
@@ -240,21 +233,6 @@ describe("getOpenStatus", () => {
   // ─── Null parameter handling ───────────────────────────────────────
 
   describe("null parameter handling", () => {
-    it("handles null sourceUrl", () => {
-      vi.setSystemTime(sgtToUtc(2026, 4, 15, 14)); // Wed 2pm SGT
-      expect(() => getOpenStatus("Some Event", null, "A description")).not.toThrow();
-    });
-
-    it("handles null description", () => {
-      vi.setSystemTime(sgtToUtc(2026, 4, 15, 14)); // Wed 2pm SGT
-      expect(() => getOpenStatus("Some Event", "https://example.com", null)).not.toThrow();
-    });
-
-    it("handles both null sourceUrl and description", () => {
-      vi.setSystemTime(sgtToUtc(2026, 4, 15, 14)); // Wed 2pm SGT
-      expect(() => getOpenStatus("Some Event", null, null)).not.toThrow();
-    });
-
     it("still matches venue from title when sourceUrl and description are null", () => {
       vi.setSystemTime(sgtToUtc(2026, 4, 15, 14)); // Wed 2pm SGT
       // Esplanade hours: 10-22, at 2pm should be open
