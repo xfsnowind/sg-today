@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
+import { openPage, refetched } from "./gate";
 
 // /exhibitions home rail + page core (desktop). Pairs with test9 (popover)
 // and test4-mobile-exhibitions (bottom sheet). Tests skip when fixture lacks
@@ -14,8 +15,7 @@ test.describe("Home — Exhibitions rail", () => {
   // Single test — all sub-assertions share the same /?mockDate= setup.
   // Sub-sections use test.step + early-return when fixture lacks data.
   test("rail renders, links, equal heights, lifecycle ranking", async ({ page }) => {
-    await page.goto(`/?mockDate=${MOCK}`);
-    await page.waitForLoadState("networkidle");
+    await refetched(page, () => page.goto(`/?mockDate=${MOCK}`));
 
     const section = page.getByRole("region", { name: "Exhibitions and Attractions" });
     if ((await section.count()) === 0) {
@@ -103,30 +103,22 @@ test.describe("Home — Exhibitions rail", () => {
 // Group 2: /exhibitions page core.
 // - Standalone <Nav> + <Footer>.
 // - Hero mirrors home <HeroSummary>.
-// - Three paths back to "/": logo, search, hero "Back to all events" link.
+// - Two paths back to "/": logo and the hero "Back to all events" link. Nav
+//   search stays on the page (Group 5, "nav search filters in place").
 test.describe("/exhibitions page — hero + structure", () => {
   // All sub-checks share the same "/exhibitions loaded" precondition.
   // Navigation steps reload between to reset URL state.
   test("hero, structure, last-chance style, paths back to home", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    // The no-data gate has already failed the run if this page is empty.
+    await openPage(page, "/exhibitions");
 
-    const isEmpty = (await page.getByText(/No exhibitions running right now/).count()) > 0;
-
-    // Hero shape parity with home: orange "Singapore" + green inline {N} venues.
+    // Hero shape parity with home: "Singapore" in its own span + green inline {N} venues.
     await test.step("hero matches home pattern", async () => {
       const h1 = page.getByRole("heading", { level: 1 });
       await expect(h1).toBeVisible();
       await expect(h1).toContainText("Exhibitions & Attractions in Singapore");
+      await expect(h1.locator("span", { hasText: /^Singapore$/ }).first()).toBeVisible();
 
-      // Any non-empty computed color proves the orange slot is wired.
-      const orangeSpan = h1.locator("span", { hasText: /^Singapore$/ }).first();
-      if ((await orangeSpan.count()) === 0) return;
-      const color = await orangeSpan.evaluate((el) => getComputedStyle(el).color);
-      expect(color).toBeTruthy();
-      expect(color).not.toBe("");
-
-      if (isEmpty) return; // empty state has no inline ongoing count
       const ongoingCount = h1.locator("span.tabular-nums, span[class*='tabular-nums']").first();
       await expect(ongoingCount).toBeVisible();
       expect(((await ongoingCount.textContent()) ?? "").trim()).toMatch(/^\d+$/);
@@ -144,7 +136,6 @@ test.describe("/exhibitions page — hero + structure", () => {
     // The page opts in to Cloudflare Images: every ExhibitionCard image
     // (type sections, Last chance, Recently ended) carries `r=cf-image`.
     await test.step("card images ask the proxy for Cloudflare Images (r=cf-image)", async () => {
-      if (isEmpty) return;
       const urls = await page
         .locator("main img[srcset]")
         .evaluateAll((els) =>
@@ -166,44 +157,24 @@ test.describe("/exhibitions page — hero + structure", () => {
 
     // Path-back-home #1: nav logo.
     await test.step("nav logo → /", async () => {
-      await page.goto("/exhibitions");
-      await page.waitForLoadState("networkidle");
+      await openPage(page, "/exhibitions");
       const logo = page
         .getByRole("navigation", { name: "Main navigation" })
         .locator('a[href="/"]')
         .first();
       await expect(logo).toBeVisible();
       await logo.click();
-      await page.waitForLoadState("networkidle");
       await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/);
     });
 
     // Path-back-home #2: hero "← Back to all events".
     await test.step("hero back link → /", async () => {
-      await page.goto("/exhibitions");
-      await page.waitForLoadState("networkidle");
+      await openPage(page, "/exhibitions");
       const backLink = page.getByRole("link", { name: /Back to all events/ });
       await expect(backLink).toBeVisible();
       await expect(backLink).toHaveAttribute("href", "/");
       await backLink.click();
-      await page.waitForLoadState("networkidle");
       await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/);
-    });
-
-    // Search no longer bounces home — /exhibitions filters in place (see the
-    // dedicated "nav search filters in place" test below). This step used to
-    // assert the old /?search= redirect; it now pins the opposite.
-    await test.step("search stays on /exhibitions (no home redirect)", async () => {
-      await page.goto("/exhibitions");
-      await page.waitForLoadState("networkidle");
-      const searchInput = page
-        .getByRole("navigation", { name: "Main navigation" })
-        .locator('input[type="search"]')
-        .first();
-      if (!(await searchInput.isVisible().catch(() => false))) return; // mobile collapses
-      await searchInput.fill("orchid");
-      // SearchBar debounces 300ms; waitForURL is debounce-safe.
-      await page.waitForURL(/\/exhibitions\?(?:.*&)?search=orchid/, { timeout: 3000 });
     });
   });
 });
@@ -213,33 +184,43 @@ test.describe("/exhibitions page — hero + structure", () => {
 // must portal to body (test9 covers anchoring).
 test.describe("/exhibitions page — sticky filter", () => {
   test("sticks below nav on scroll + has glassmorphism backdrop", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions");
 
-    const filterRow = page.locator(".sticky.top-14").first();
-    if (!(await filterRow.isVisible().catch(() => false))) {
+    // The strip is found from the chip it holds: the chip's nearest
+    // `position: sticky` ancestor, read from computed style, not class names.
+    const allChip = page.getByRole("button", { name: /^All · \d+$/ });
+    if ((await allChip.count()) === 0) {
       test.skip(true, "Sticky filter row not present (empty state).");
       return;
     }
+    const strip = () =>
+      allChip.evaluate((el) => {
+        let node: Element | null = el;
+        while (node && getComputedStyle(node).position !== "sticky") node = node.parentElement;
+        if (!node) return null;
+        const cs = getComputedStyle(node) as CSSStyleDeclaration & {
+          webkitBackdropFilter?: string;
+        };
+        return {
+          top: node.getBoundingClientRect().top,
+          backdrop: cs.backdropFilter || cs.webkitBackdropFilter || "",
+        };
+      });
 
     // Sticks under the nav after scrolling past the hero.
     await test.step("sticks at top-14 after scroll", async () => {
       // 600px = past hero; waitForFunction guards smooth-scroll completion.
       await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
       await page.waitForFunction(() => window.scrollY >= 500, undefined, { timeout: 3000 });
-      const stuckBox = await filterRow.boundingBox();
-      expect(stuckBox).not.toBeNull();
+      const stuck = await strip();
+      expect(stuck, "the All chip has no sticky ancestor").not.toBeNull();
       // Nav h-14 = 56px; strip clamps right under it.
-      expect(Math.abs((stuckBox?.y ?? 0) - 56)).toBeLessThanOrEqual(2);
+      expect(Math.abs(stuck!.top - 56)).toBeLessThanOrEqual(2);
     });
 
     // Glass effect (backdrop-blur) keeps chip text readable over scrolling content.
     await test.step("backdrop-filter contains blur", async () => {
-      const backdrop = await filterRow.evaluate((el) => {
-        const cs = getComputedStyle(el) as CSSStyleDeclaration & { webkitBackdropFilter?: string };
-        return cs.backdropFilter || cs.webkitBackdropFilter || "";
-      });
-      expect(backdrop).toContain("blur");
+      expect((await strip())?.backdrop).toContain("blur");
     });
   });
 });
@@ -252,8 +233,7 @@ test.describe("/exhibitions page — chip filters", () => {
   // 4 sub-checks share /exhibitions baseline. Each click resets via re-toggle
   // back to All before the next step (no goto reload needed).
   test("toggle, zero-hide, applies to last chance, type sections stay", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions");
 
     const allChip = page.getByRole("button", { name: /^All · \d+$/ });
     if ((await allChip.count()) === 0) {
@@ -362,8 +342,7 @@ test.describe("/exhibitions page — chip filters", () => {
   // copy, not blank silence. Use 1900 dates: events with null end_time still
   // need start_time ≤ visit.to, which no real event satisfies.
   test("empty filter state shows 'No exhibitions match this filter.'", async ({ page }) => {
-    await page.goto("/exhibitions?from=1900-01-01&to=1900-01-02");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions?from=1900-01-01&to=1900-01-02");
 
     await expect(page.getByText("No exhibitions match this filter.")).toBeVisible();
   });
@@ -379,8 +358,7 @@ test.describe("/exhibitions page — Last chance & Recently ended visibility", (
   // Year 2099 has no overlap with either window — both rails fully omitted
   // (verifies the visibility predicate, not just empty rendering).
   test("pure-future visit hides Last chance and Recently ended", async ({ page }) => {
-    await page.goto("/exhibitions?from=2099-09-01&to=2099-09-30");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions?from=2099-09-01&to=2099-09-30");
 
     const lastChance = page.locator("section[aria-label*='Last chance']");
     expect(await lastChance.count()).toBe(0);
@@ -405,16 +383,14 @@ test.describe("/exhibitions page — Last chance & Recently ended visibility", (
   test("close-by future visit keeps Last chance visible when fixture has urgent events", async ({
     page,
   }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions");
     const baselineLC = page.locator("section[aria-label*='Last chance']");
     if ((await baselineLC.count()) === 0) {
       test.skip(true, "Fixture has no urgent events at baseline; nothing to verify.");
       return;
     }
 
-    await page.goto("/exhibitions?to=2026-05-29");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions?to=2026-05-29");
     const lc = page.locator("section[aria-label*='Last chance']");
     if ((await lc.count()) === 0) {
       test.skip(
@@ -431,8 +407,7 @@ test.describe("/exhibitions page — Last chance & Recently ended visibility", (
   // put + the empty state renders; clearing restores the full page. (What a
   // match looks like is covered by unit tests against controlled fixtures.)
   test("nav search filters in place instead of bouncing home", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions");
     const input = page.getByRole("searchbox", { name: /search events/i });
     test.skip((await input.count()) === 0, "No search input rendered.");
 
@@ -452,6 +427,3 @@ test.describe("/exhibitions page — Last chance & Recently ended visibility", (
     });
   });
 });
-
-// Type-only export to help silence unused-import warnings if any
-export type _PageType = Page;
