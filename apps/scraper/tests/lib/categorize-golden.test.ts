@@ -120,9 +120,23 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
     { categories: ["sports"], fired: [] },
   ],
   [
-    "storytime is stripped before the family table reads it",
+    "storytime is stripped, but family still reads it (#348)",
     { title: "Storytime at the Library", isFree: false },
-    { categories: ["others"], fired: [] },
+    { categories: ["family"], fired: [] },
+  ],
+  [
+    "storytime's family keeps its place in the category order",
+    { title: "Storytime Concert", isFree: false },
+    { categories: ["music", "family"], fired: [] },
+  ],
+  [
+    "a learned keyword still skips storytime's family",
+    {
+      title: "Book Club Storytime",
+      isFree: false,
+      dbKeywords: [rule({ keyword: "book club", category: "arts" })],
+    },
+    { categories: ["arts"], fired: ["book club"] },
   ],
 
   // Punctuation fold and the extra patterns.
