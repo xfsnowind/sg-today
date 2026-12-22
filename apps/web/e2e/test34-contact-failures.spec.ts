@@ -62,12 +62,10 @@ test.describe("contact form failures", () => {
     });
   });
 
-  // contact-form.tsx:58 reads t("errorBody") from `contact.form`, and neither
-  // messages/en.json nor messages/zh.json has that key. next-intl returns the
-  // key path, so the `??` fallback never runs and the visitor reads
-  // "contact.form.errorBody". Remove the annotation when the message exists.
+  // #354: contact.form.errorBody was missing from both catalogues, and
+  // next-intl answers a missing key with its key path, so the visitor read
+  // "contact.form.errorBody" instead of the sentence.
   test("the error line is a sentence, not a message key", async ({ page }) => {
-    test.fail(true, "contact.form.errorBody is missing from messages/*.json");
     await page.route("**/api/contact", (route) =>
       route.fulfill({ status: 500, json: { error: "boom" } }),
     );
