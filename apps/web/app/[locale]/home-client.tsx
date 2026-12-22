@@ -7,6 +7,7 @@ import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import { sgtDayOf } from "@sg-today/types";
 import type { Event, DateFilter } from "@sg-today/types";
+import { Link } from "@/i18n/navigation";
 import { HeroSummary } from "@/components/hero-summary";
 import { DatePills } from "@/components/date-pills";
 import { DateRangePicker, parseRangeParams, type DateRange } from "@/components/date-range-picker";
@@ -662,12 +663,12 @@ function HomeClientInner({
                   surface as user feedback instead of just bouncing. */}
               <p className="text-[var(--color-text-muted)] text-lg">
                 {t("errorPre")}{" "}
-                <a
+                <Link
                   href="/contact"
                   className="underline decoration-[var(--color-orange)] underline-offset-2 hover:text-[var(--color-orange)] transition-colors"
                 >
                   {t("errorLink")}
-                </a>
+                </Link>
                 {t("errorPost")}
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
