@@ -59,9 +59,10 @@ export interface StructureWarning {
    * The health-history key leaves it out, so day counts that began under the
    * parser-break heading continue.
    *
-   * "unwritten": listed entries that yielded no event this run: stored future
+   * "unwritten": listed entries that yielded no event this run: stored active
    * rows the listing still names (see `reportAbandonedRows`), so the site keeps
-   * their old date, or visitsg cards with no readable start date (#264). Filed
+   * their old date, or a few visitsg cards with no readable start date (#264;
+   * more than half is a parse break and has no kind). Filed
    * under Watch and never escalates: a show postponed to "To be announced" can
    * stay so for weeks (PR #327 review).
    */
