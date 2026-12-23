@@ -82,11 +82,26 @@ export type ConcertScope = {
   to?: string | null;
 };
 
+/**
+ * The concert at its first performance on a day in the range, null when none is.
+ * A run's row is dated at its next night, so its later nights are read too
+ * (#417), and the row takes the times of the one that matched: the card, the
+ * sort and the calendar export all read `start_time`.
+ */
+function atPerformanceInRange(e: Event, { from, to }: ConcertScope): Event | null {
+  for (const p of e._upcoming_performances ?? [e]) {
+    const day = sgtDayOf(new Date(p.start_time));
+    if ((from && day < from) || (to && day > to)) continue;
+    if (p.start_time === e.start_time) return e;
+    return { ...e, start_time: p.start_time, end_time: p.end_time, _occurrence_date: day };
+  }
+  return null;
+}
+
 /** Apply every axis EXCEPT the chips. Shared so counts and the grid agree. */
 export function applyConcertScope(events: Event[], scope: ConcertScope): Event[] {
   let out = events;
-  if (scope.from) out = out.filter((e) => sgtDayOf(new Date(e.start_time)) >= scope.from!);
-  if (scope.to) out = out.filter((e) => sgtDayOf(new Date(e.start_time)) <= scope.to!);
+  if (scope.from || scope.to) out = out.flatMap((e) => atPerformanceInRange(e, scope) ?? []);
   const q = scope.search?.trim().toLowerCase();
   if (q) {
     out = out.filter(
