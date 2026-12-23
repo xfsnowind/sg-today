@@ -595,7 +595,10 @@ export async function scrapeSportsHub(): Promise<{
   const matchSplits = new Map<ScraperEvent, ScraperEvent[]>();
   // The days of each run whose panel gives no clock, and their clocks from its Event
   // Time card. Settled after the last step that can read an hour.
-  const clocklessRuns = new Map<ScraperEvent, { days: string[]; clocks: (string[] | null)[] }>();
+  const clocklessRuns = new Map<
+    ScraperEvent,
+    { days: string[]; clocks: ReturnType<typeof kallangRunClocks> }
+  >();
 
   if (toEnrich.length > 0) {
     console.log(`[sportshub] Fetching detail pages for ${toEnrich.length} events...`);
@@ -816,6 +819,15 @@ export async function scrapeSportsHub(): Promise<{
             // time belonging to a NEIGHBOURING panel (Doors Open, Language, …)
             // on the AEM template. The prose strategies are left untouched as
             // the fallback for any page shape this reader declines.
+            //
+            // It takes the first clock of the card, which can belong to another night of
+            // a run. A card that is read by night has the clock of the first night, if any.
+            const run = clocklessRuns.get(event);
+            if (run?.clocks?.size) {
+              const clock = run.clocks.get(run.days[0])?.[0] ?? "00:00";
+              event.start_time = `${run.days[0]}T${clock}:00+08:00`;
+              return;
+            }
             const panelTime = extractKallangTextCardTime(html);
             if (panelTime) {
               const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
@@ -1004,8 +1016,13 @@ export async function scrapeSportsHub(): Promise<{
     if (!noEndHour || sgtDate(event.start_time) !== days[0]) continue;
 
     const own = extractTimeFromISO(event.start_time) ?? "00:00";
+    // A card that contradicts the event's own clock is not trusted for the other nights.
+    if (clocks?.get(days[0])?.includes(own) === false) clocks.clear();
     const shows = days.flatMap((date, i) =>
-      (clocks[i] ?? [own]).map((start_time) => ({ date, start_time })),
+      (clocks?.get(date) ?? [clocks && i > 0 ? "00:00" : own]).map((start_time) => ({
+        date,
+        start_time,
+      })),
     );
     event.start_time = `${days[0]}T${shows[0].start_time}:00+08:00`;
     if (shows.every((show) => show.start_time === "00:00")) {
