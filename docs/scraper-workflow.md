@@ -582,8 +582,10 @@ per-process buffer during `upsertEvents`. At end of group,
 2. Calls `callDeepSeekCategory()` (one HTTP call per batch).
 3. Updates `events.category[]`.
 4. `buildKeywordRules()` picks the anchor via `chooseAnchor()` and
-   upserts into `category_keywords` so the next scrape's Step 0
-   reproduces the correction without re-calling DeepSeek.
+   inserts into `category_keywords` so the next scrape's Step 0
+   reproduces the correction without re-calling DeepSeek. An answer that
+   also says `others` saves no rule, and a stored rule is never
+   overwritten, so one switched off in the admin panel stays off (#467).
    **The anchor comes from DeepSeek itself** (2026-08-11): the batch
    prompt asks for an `"anchor"` per event — the shortest title phrase
    justifying the category, excluding dates/venues/names, or `null` for

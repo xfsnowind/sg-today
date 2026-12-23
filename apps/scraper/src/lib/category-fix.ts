@@ -46,8 +46,6 @@ export interface BuiltKeywordRule {
   source_event_count: number;
 }
 
-const SKIP_CATEGORIES = new Set(["others", "free"]);
-
 const MONTH_OR_DAY =
   /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/;
 
@@ -195,7 +193,11 @@ export function buildKeywordRules(
   // Withhold the reusable rule when the anchor carries no category signal. The
   // DeepSeek correction to events.category still stands — only the rule drops.
   if (!isUsableCategoryKeyword(keyword)) return [];
-  const useful = categories.filter((c) => !SKIP_CATEGORIES.has(c));
+  // An answer that also says "others" is not sure of the rest (#467): "Board
+  // Games for Seniors" came back as family + others once and as others 11 times.
+  // The event keeps its answer; a rule would put it on every later title.
+  if (categories.includes("others")) return [];
+  const useful = categories.filter((c) => c !== "free");
   return useful.map((category) => ({
     keyword,
     category,
@@ -740,9 +742,21 @@ export async function processBatch(
     let ruleSaved = false;
     let ruleSaveError: string | undefined;
     if (rules.length > 0) {
-      const { error: kwError, status: kwStatus } = await supabase
+      const {
+        data: savedRules,
+        error: kwError,
+        status: kwStatus,
+      } = await supabase
         .from("category_keywords")
-        .upsert(rules, { onConflict: "keyword,category,source,match_scope" });
+        // A rule that is already stored stays as it is: an update would switch a
+        // rule back on that the operator switched off in the admin panel (#467).
+        .upsert(rules, {
+          onConflict: "keyword,category,source,match_scope",
+          ignoreDuplicates: true,
+        })
+        // Only the rows that were written come back, so the digest does not count
+        // a rule that was left alone.
+        .select("id");
       if (kwError) {
         // An empty body (a 5xx from the gateway) leaves `message` as "", which
         // reads as "no error" below and drops the lost rule from the digest.
@@ -751,8 +765,8 @@ export async function processBatch(
           `[category-fix] failed to persist keyword rules for ${original.id}: ${ruleSaveError}`,
         );
       } else {
-        ruleSaved = true;
-        keywordsLearned += rules.length;
+        ruleSaved = savedRules.length > 0;
+        keywordsLearned += savedRules.length;
       }
     }
 
