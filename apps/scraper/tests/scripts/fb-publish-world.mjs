@@ -83,7 +83,7 @@ guard(fsp, WRITES);
 // ---- commands: notifications are recorded, nothing else runs -------------
 
 const isCheckDeps = (file, args) =>
-  file === process.execPath && /\/check-deps\.mjs$/.test(String(args?.[0]));
+  file === process.execPath && String(args?.[0]).endsWith("/check-deps.mjs");
 
 for (const name of ["execFileSync", "execSync", "spawnSync", "execFile", "exec", "spawn", "fork"]) {
   cp[name] = (file, args) => {
