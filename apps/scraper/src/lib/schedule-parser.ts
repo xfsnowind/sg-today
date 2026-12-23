@@ -71,26 +71,15 @@ export function extractDaysFromText(text: string): number[] {
  * its own first digit: cut at the colon it read "15PM" as 27:00 (#332). Null
  * for a line with no colon.
  */
-function splitAtTime(line: string): { before: string; time: string; insideTime: boolean } | null {
+function splitAtTime(line: string): { before: string; time: string } | null {
   const colon = line.indexOf(":");
   if (colon === -1) return null;
   const hour = /^:\d{2}(?!\d)/.test(line.slice(colon))
     ? /(?<!\d)\d{1,2}$/.exec(line.slice(0, colon))
     : null;
   return hour
-    ? { before: line.slice(0, hour.index), time: line.slice(hour.index), insideTime: true }
-    : { before: line.slice(0, colon), time: line.slice(colon + 1), insideTime: false };
-}
-
-/**
- * A weekday with its own date ("Sat, 24 Jan 2026") is that day, not every
- * Saturday. "Saturdays, 5 Dec - 30 Jan" and "31 Dec 2026, Mon-Fri" are weekly.
- */
-function datesItsWeekday(before: string): boolean {
-  const m = /\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*(?<!days),?\s+\d{1,2}\s+([a-z]{3})/i.exec(
-    before,
-  );
-  return !!m && MONTH_MAP[m[1].toLowerCase()] !== undefined && !/\bevery\b/i.test(before);
+    ? { before: line.slice(0, hour.index), time: line.slice(hour.index) }
+    : { before: line.slice(0, colon), time: line.slice(colon + 1) };
 }
 
 export function parseRecurringSchedule(text: string): ScheduleResult | null {
@@ -116,7 +105,7 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
 
   for (const line of lines) {
     const split = splitAtTime(line);
-    if (split && !(split.insideTime && datesItsWeekday(split.before))) {
+    if (split) {
       const timePart = split.time.trim();
       const days = extractDaysFromText(split.before);
       if (days.length > 0) {
@@ -257,6 +246,23 @@ function parseDatedSessionLines(
   return sessions.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
 }
 
+const DATED_TIME_LINE =
+  /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+\d{1,2}\s+[a-z]{3,9}\s+\d{4}[\s,]+\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)\b/i;
+
+/** Every line with a time is one weekday with its date: "Sat, 24 Jan 2026 4:15PM". */
+function isDatedLineByLine(html: string): boolean {
+  const timed = html
+    .split(/\n|<br\s*\/?>|<\/?(?:p|li|div)\b[^>]*>/i)
+    .map((raw) =>
+      raw
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .trim(),
+    )
+    .filter((line) => /\d\s*(?:am|pm)\b/i.test(line));
+  return timed.length > 0 && timed.every((line) => DATED_TIME_LINE.test(line));
+}
+
 export function parseMultiSessionNotes(html: string, eventDate?: string): ScheduleResult | null {
   const stripped = html
     .replace(/<[^>]+>/g, " ")
@@ -282,7 +288,9 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
       stripped,
     );
   const hasClosedPattern = /closed\s+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(stripped);
-  if (hasDayNames || hasClosedPattern) {
+  // Session by session, not weekly: the weekly reading would take the "Sat,"
+  // of "Sat, 24 Jan 2026 4:15PM" for every Saturday (#332).
+  if ((hasDayNames || hasClosedPattern) && !isDatedLineByLine(html)) {
     const recurring = parseRecurringSchedule(html);
     if (recurring) return recurring;
   }

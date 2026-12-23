@@ -1665,10 +1665,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   GROUPED cut a line into days or dates and time at its first colon. When
   that colon is inside the time (`Saturdays, 4:15PM`, `3 Jan 7:00pm`) the
   time starts at its own first digit, so `4:15PM` is no longer read as
-  `15PM`, 27:00 (#332). A weekday with its own date
-  (`Sat, 24 Jan 2026 4:15PM - 6:45PM`) stays a dated session, not every
-  Saturday. A time with AM/PM whose hour is past 12, or with minutes past
-  59, is no time. Order:
+  `15PM`, 27:00 (#332). Notes in which every line with a time is a weekday
+  with its date and year (`Sat, 24 Jan 2026 4:15PM - 6:45PM`) skip
+  RECURRING and go to EXPLICIT; without a year they stay weekly. `13.30PM`
+  is 13:30; an hour past 12 without minutes, or minutes past 59, is no
+  time. Order:
   1. `parseMultiSessionNotes` (shared parser)
   2. **`parseEventDateExplicit`** on `event_date` — covers preview-day
      vs first-show-day mismatches: SISTIC's listing API often sets

@@ -235,6 +235,25 @@ describe("#332 review: a colon that comes after a time", () => {
   });
 });
 
+describe("#332 review: a 24-hour time with AM/PM", () => {
+  // "13.30PM" was 25:30. As no time at all it took its session out of the notes.
+  it.each([
+    ["13.30PM", "13:30"],
+    ["19:30pm", "19:30"],
+    ["12.30PM", "12:30"],
+  ])("parseTimeToHHMM reads '%s' as %s", (text, hhmm) => {
+    expect(parseTimeToHHMM(text)).toBe(hhmm);
+  });
+
+  it("the 13.30PM session keeps its day", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+    expect(
+      parseMultiSessionNotes("<p>Sat, 26 Dec 2026: 13.30PM</p><p>Sat, 02 Jan 2027: 2PM</p>"),
+    ).toMatchObject({ date: "2026-12-26", start: "13:30" });
+    vi.useRealTimers();
+  });
+});
+
 describe("#332 review: minutes past 59", () => {
   // Like an hour past 12 with AM/PM, minutes past 59 are no time: "9:75pm"
   // read as 21:75.
@@ -297,25 +316,38 @@ describe("#332: a grouped-date line whose first colon is inside its time", () =>
   });
 });
 
-// The fix moves only the start of the time. Days and dates come from the same
-// text as before, and a line whose first colon is not inside a time (or that
-// has none) is read exactly as before. Each line here was read right, or not
-// at all, before #332, and an earlier version of the fix changed it.
-describe("#332: what the fix leaves alone", () => {
+// The weekly and the grouped reading take days and dates from the same text as
+// before #332; only the time of a line whose first colon is inside it changes.
+// Earlier versions of the fix moved the dates of the lines below. Each date is
+// the one the parser gave before the fix.
+describe("#332: dates the fix leaves alone", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
-  const recurring = (now: string, line: string) => {
-    vi.useFakeTimers({ now: sgt(now), toFake: ["Date"] });
-    return parseRecurringSchedule(`<p>${line}</p>`);
-  };
+  const at = (now: string) => vi.useFakeTimers({ now: sgt(now), toFake: ["Date"] });
 
+  // Read right before, date and time. "12:00PM" cut at its colon is "00PM",
+  // which happens to be noon.
   it.each([
-    // [clock, line, date, start]
-    ["2026-12-25T12:00:00", "Tue - Thu & Sat 7pm", "2026-12-26", "19:00"],
-    ["2026-12-22T12:00:00", "Mon - Sun: 10am - 10pm (closed on Tuesdays)", "2026-12-23", "10:00"],
-  ])("at %s '%s' is %s %s", (now, line, date, start) => {
-    expect(recurring(now, line)).toMatchObject({ date, start });
+    ["2026-12-25T12:00:00", "Tue - Thu & Sat 7pm", "2026-12-26", "19:00", null],
+    ["2026-12-26T12:00:00", "Mon to Fri and Sun 10am - 5pm", "2026-12-27", "10:00", "17:00"],
+    [
+      "2026-12-22T12:00:00",
+      "Mon - Sun: 10am - 10pm (closed on Tuesdays)",
+      "2026-12-23",
+      "10:00",
+      "22:00",
+    ],
+    [
+      "2026-12-23T12:00:00",
+      "Thu - Sun, 3 Dec 2026 - 31 Jan 2027, 12:00PM - 8:00PM",
+      "2026-12-24",
+      "12:00",
+      "20:00",
+    ],
+  ])("at %s '%s' is still %s %s - %s", (now, line, date, start, end) => {
+    at(now);
+    expect(parseMultiSessionNotes(`<p>${line}</p>`)).toEqual({ start, end, date, endDate: null });
   });
 
   // The date was right, the time was 30:00 or 42:00.
@@ -330,27 +362,76 @@ describe("#332: what the fix leaves alone", () => {
       "2026-12-21",
       "18:30",
     ],
+    [
+      "2026-12-23T12:00:00",
+      "Mon - Fri, 1 Dec 2026 - 30 Jan 2027, 9:30AM - 5PM",
+      "2026-12-23",
+      "09:30",
+    ],
+    ["2026-12-23T12:00:00", "Sat & Sun, 5 Dec - 31 Jan, 10:30AM - 6PM", "2026-12-26", "10:30"],
     ["2026-12-22T12:00:00", "Saturdays, 5 Dec - 30 Jan, 10:30am", "2026-12-26", "10:30"],
     ["2026-12-22T12:00:00", "Every Sat, 9 Jan onwards 10:30am", "2026-12-26", "10:30"],
   ])("at %s '%s' keeps its date %s and starts at %s", (now, line, date, start) => {
-    expect(recurring(now, line)).toMatchObject({ date, start });
+    at(now);
+    expect(parseRecurringSchedule(`<p>${line}</p>`)).toMatchObject({ date, start });
   });
 
   it.each([
     "7:30pm every Friday (Doors: 7pm)",
     "Workshop runs 10:30am - 12:30pm, bring your friends! Registration: 10am",
   ])("'%s' is still no weekly schedule", (line) => {
-    expect(recurring("2026-12-22T12:00:00", line)).toBeNull();
+    at("2026-12-22T12:00:00");
+    expect(parseRecurringSchedule(`<p>${line}</p>`)).toBeNull();
   });
 
   it.each(["Booking closes 20 Jan, 5pm", "Tickets on sale from 30 Dec 10am"])(
     "a grouped block still skips '%s'",
     (line) => {
-      vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+      at("2026-12-23T12:00:00");
       expect(parseMultiSessionNotes(`<p>27 Jan & 28 Jan: 7.30pm</p><p>${line}</p>`)).toMatchObject({
         date: "2027-01-27",
         start: "19:30",
       });
     },
   );
+});
+
+describe("#332: notes that are dated line by line", () => {
+  beforeEach(() => {
+    // Wed 20 Jan 2027, noon SGT.
+    vi.useFakeTimers({ now: sgt("2027-01-20T12:00:00"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("'closed on Mondays' beside a dated session does not make it a daily schedule from today", () => {
+    expect(
+      parseMultiSessionNotes(
+        "<p>Sat, 23 Jan 2027 7:30PM - 9:30PM</p><p>The museum is closed on Mondays</p>",
+      ),
+    ).toMatchObject({ date: "2027-01-23", start: "19:30", end: "21:30" });
+  });
+
+  // With any other line that has a time, the weekly reading stays: its next
+  // Saturday is this session, at the written time.
+  it.each(["Sun, 31 Jan 2027: 3PM", "Every Sunday 3:30PM"])(
+    "'Sat, 23 Jan 2027 4:15PM' next to '%s' stays on 23 Jan",
+    (other) => {
+      expect(parseMultiSessionNotes(`<p>Sat, 23 Jan 2027 4:15PM</p><p>${other}</p>`)).toMatchObject(
+        { date: "2027-01-23", start: "16:15" },
+      );
+    },
+  );
+
+  // eventbrite asks the weekly reading first and holds the date to the API's:
+  // a description left over from an earlier run must not bring its date along.
+  it("the weekly reading of a dated line in the past gives no past date", () => {
+    expect(parseRecurringSchedule("<p>Sat, 28 Nov 2026 7:00PM - 9:00PM</p>")).toEqual({
+      start: "19:00",
+      end: "21:00",
+      date: "2027-01-23",
+      endDate: null,
+    });
+  });
 });
