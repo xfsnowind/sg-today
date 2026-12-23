@@ -1,14 +1,13 @@
 import type { DeepSeekResponse } from "@sg-today/types";
-import { isWellFormedDateAnswer, LLM_API_URL, LLM_MODEL } from "@sg-today/types";
+import { isWellFormedDateAnswer, LLM_API_URL } from "@sg-today/types";
 import {
-  recordCallDetail,
   recordDateCall,
   recordPriceCall,
-  type DeepSeekCallKind,
   type DeepSeekCallOutcome,
   type DeepSeekTokenUsage,
 } from "./deepseek-stats.js";
-import { needsThinkingForCall } from "./date-thinking-policy.js";
+import { askDeepSeek, type DeepSeekCallSpec } from "./deepseek-call.js";
+import { dateTextNeedsThinking } from "./date-thinking-policy.js";
 import { addUsage } from "./reasoning-usage.js";
 
 // URL + model are imported from @sg-today/types/llm-config so a future
@@ -578,26 +577,6 @@ function hasExtracted(x: unknown): boolean {
 }
 
 /**
- * `hasExtracted`, plus the four date fields in the prompt's format
- * (`isWellFormedDateAnswer`, #285). An answer that fails is no answer, so no
- * caller writes or caches it and the call log says `failed`.
- *
- * A rule-learning call is not format-checked: only its `rule` is read, and a
- * null learn response is reported nowhere (scraper-workflow.md, "the null
- * return is overloaded").
- */
-function isDateAnswer(source: string, x: unknown, learnRule: boolean): boolean {
-  if (!hasExtracted(x)) return false;
-  if (learnRule) return true;
-  const { extracted } = x as { extracted: Record<string, unknown> };
-  if (isWellFormedDateAnswer(extracted)) return true;
-  console.warn(
-    `[deepseek] ${source}: date answer not in the prompt's format, treated as no answer: ${JSON.stringify(extracted)}`,
-  );
-  return false;
-}
-
-/**
  * Extra context the digest's per-event call log needs. Optional at every call
  * site so a caller with no event in hand (e.g. `scripts/audit-rules.ts`) can
  * keep passing two args; the log then falls back to a raw-text excerpt.
@@ -606,18 +585,17 @@ export interface DeepSeekCallContext {
   /** Event title, used verbatim as the call-log label. */
   title?: string;
   /**
-   * Override the logged call kind. `callDeepSeek` defaults to `"date"`, but
-   * `applyOccurrenceAutoFix` reuses the same date endpoint to backstop a
-   * recurring event's occurrences — logging it as `"date"` would misattribute
-   * the cost in the digest's per-source token breakdown.
+   * `"occurrence"` asks `OCCURRENCE_SPEC` instead of `DATE_SPEC`: the same
+   * question, for `applyOccurrenceAutoFix`, which backstops a recurring event's
+   * occurrences with it.
    */
-  kind?: DeepSeekCallKind;
+  kind?: "date" | "occurrence";
   /**
-   * Ask the model to also generate a reusable `rule` (regex + JS extract
-   * function). Defaults to FALSE — the expensive code-generation half of the
-   * prompt is opt-in, and only `auto-fix.ts` (which persists to
-   * `date_format_rules`) needs it. Turning this on costs roughly an order of
-   * magnitude more output tokens and is what pushes calls past the 30s
+   * Ask `LEARN_SPEC`, whatever `kind` says: the model also generates a reusable
+   * `rule` (regex + JS extract function). Defaults to FALSE — the expensive
+   * code-generation half of the prompt is opt-in, and only `auto-fix.ts` (which
+   * persists to `date_format_rules`) needs it. Turning this on costs roughly an
+   * order of magnitude more output tokens and is what pushes calls past the 30s
    * deadline; see `buildUserPrompt`.
    */
   learnRule?: boolean;
@@ -634,10 +612,16 @@ export interface DeepSeekCallContext {
  * Keeps one email line readable. */
 const CALL_LABEL_MAX = 60;
 
-function callLabel(ctx: DeepSeekCallContext | undefined, rawText: string): string {
-  if (ctx?.title) return ctx.title;
-  const excerpt = rawText.replace(/\s+/g, " ").trim().slice(0, CALL_LABEL_MAX);
-  return excerpt || "(no text)";
+/** A raw text of `source`, and the title of the event it belongs to when known. */
+interface TextQuestion {
+  source: string;
+  rawText: string;
+  title?: string;
+}
+
+function textRecord({ source, rawText, title }: TextQuestion): { source: string; title: string } {
+  const excerpt = () => rawText.replace(/\s+/g, " ").trim().slice(0, CALL_LABEL_MAX);
+  return { source, title: title || excerpt() || "(no text)" };
 }
 
 /**
@@ -695,31 +679,86 @@ function learnOutcomeFor(
   return response.rule ? "resolved" : "failed";
 }
 
-/** Log one call into the digest's per-event list. Kept as a helper so the date
- * and price paths can't drift in what they record. */
-function logCall(
-  source: string,
-  kind: DeepSeekCallKind,
-  label: string,
-  outcome: DeepSeekCallOutcome,
-  meta: {
-    usage?: DeepSeekTokenUsage;
-    attempts: number;
-    timedOut: boolean;
-    escalated?: boolean;
-  },
-): void {
-  recordCallDetail({
-    source,
-    kind,
-    title: label,
-    outcome,
-    ...(meta.usage ? { usage: meta.usage } : {}),
-    attempts: meta.attempts,
-    ...(meta.timedOut ? { timed_out: true } : {}),
-    ...(meta.escalated ? { escalated: true } : {}),
-  });
+interface DateQuestion extends TextQuestion {
+  applyFloor?: number;
+  /** The second question, at DATE_MAX_TOKENS_ESCALATED. */
+  escalated?: boolean;
 }
+
+const DATE_SPEC: DeepSeekCallSpec<DateQuestion, DeepSeekResponse> = {
+  kind: "date",
+  tag: "deepseek",
+  system: SYSTEM_PROMPT,
+  prompt: ({ source, rawText }) => buildUserPrompt(source, rawText, false),
+  maxTokens: ({ escalated }) => (escalated ? DATE_MAX_TOKENS_ESCALATED : DATE_MAX_TOKENS),
+  // By text shape — see `date-thinking-policy.ts` for the measurements. A single
+  // date or a plain range answered 12/12 with reasoning off; a multi-date list
+  // got 8/12 and a list-of-ranges 0/6, at confidence 90-95, which is above the
+  // apply threshold and would have written the wrong day.
+  thinking: ({ rawText }) => (dateTextNeedsThinking(rawText) ? "on" : "off"),
+  count: ({ source }) => recordDateCall(source, "date"),
+  // ONE second question at a raised ceiling — see DATE_MAX_TOKENS_ESCALATED.
+  onTruncated: (question) => ({
+    question: { ...question, escalated: true },
+    warning: `truncated at ${DATE_MAX_TOKENS} tokens, re-asking at ${DATE_MAX_TOKENS_ESCALATED}: ${question.source}`,
+    record: { escalated: true },
+  }),
+  // `hasExtracted`, plus the four date fields in the prompt's format (#285). An
+  // answer that fails is no answer, so no caller writes or caches it and the
+  // call log says `failed`.
+  parse: ({ parsed }, { source }) => {
+    if (!hasExtracted(parsed)) return null;
+    const answer = parsed as DeepSeekResponse;
+    if (isWellFormedDateAnswer(answer.extracted)) return answer;
+    console.warn(
+      `[deepseek] ${source}: date answer not in the prompt's format, treated as no answer: ${JSON.stringify(answer.extracted)}`,
+    );
+    return null;
+  },
+  outcome: (answer, failure, { applyFloor }) => outcomeFor(answer, failure, applyFloor),
+  record: textRecord,
+};
+
+/**
+ * The date question asked for a recurring event's occurrences. Its own kind, or
+ * the digest would file the cost under date extraction, as it did for gbtb on
+ * 2026-09-05. It always thinks: it is only asked when a source flagged an event
+ * as recurring AND its own `parseOccurrenceText` produced no sessions at all
+ * (`upsert.ts`), so by construction these are the hard multi-session cases, the
+ * group that needs deliberation most, however simple the raw text looks.
+ */
+const OCCURRENCE_SPEC: DeepSeekCallSpec<DateQuestion, DeepSeekResponse> = {
+  ...DATE_SPEC,
+  kind: "occurrence",
+  thinking: "on",
+  count: ({ source }) => recordDateCall(source, "occurrence"),
+};
+
+/**
+ * Phase-2 rule learning: its own kind of work with its own success condition.
+ * Filed as `date` it made "Date (N calls)" double-count and put the (much
+ * larger) learning bill on extraction. It writes a regex and a JS function body,
+ * which is code generation rather than extraction, so it always thinks. Its
+ * ceiling is a deliberate one-shot bet, so a cut-off answer is not asked again.
+ */
+const LEARN_SPEC: DeepSeekCallSpec<TextQuestion, DeepSeekResponse> = {
+  kind: "learn",
+  tag: "deepseek",
+  system: SYSTEM_PROMPT,
+  prompt: ({ source, rawText }) => buildUserPrompt(source, rawText, true),
+  maxTokens: LEARN_MAX_TOKENS,
+  thinking: "on",
+  // Long deadline, but a timeout ends it — the caller's date is already safe,
+  // and a second full window is not worth the spend.
+  request: { tag: "deepseek-learn", timeoutMs: getLearnTimeoutMs, timeoutRetries: 0 },
+  count: ({ source }) => recordDateCall(source, "learn"),
+  // The date fields are not format-checked: only `rule` is read, and a null
+  // learn response is reported nowhere (scraper-workflow.md, "the null return is
+  // overloaded").
+  parse: ({ parsed }) => (hasExtracted(parsed) ? (parsed as DeepSeekResponse) : null),
+  outcome: learnOutcomeFor,
+  record: textRecord,
+};
 
 /**
  * `callDeepSeek` plus the reason there is no answer.
@@ -739,98 +778,13 @@ export async function callDeepSeekWithFailure(
   rawText: string,
   ctx?: DeepSeekCallContext,
 ): Promise<{ response: DeepSeekResponse | null; failure?: DeepSeekFailureKind }> {
-  // Audit mode short-circuit. The audit pipeline runs against a frozen
-  // snapshot of code + rules — letting DeepSeek learn new rules mid-run
-  // would change the answer between scraper invocation and audit, making
-  // the accuracy reading unreliable. Set SKIP_DEEPSEEK=1 in .env.audit.
-  if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
-    return { response: null };
-  }
-
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) {
-    console.warn("[deepseek] DEEPSEEK_API_KEY not set, skipping");
-    return { response: null };
-  }
-
-  const learnRule = ctx?.learnRule === true;
-
-  // Audit-mode counter (no-op when not running under audit). Counted before
-  // fetch so HTTP errors / timeouts still appear in the API quota tally.
-  //
-  // The KIND matters: this function serves date extraction, the occurrence
-  // backstop and phase-2 rule learning, and counting all three as `date` is
-  // what made the digest attribute gbtb's occurrence call to date extraction
-  // on 2026-09-05 (and sistic's learn calls to it on 2026-08-14).
-  recordDateCall(source, learnRule ? "learn" : (ctx?.kind ?? "date"));
-  // Thinking is granted per SHAPE, not per path — see `date-thinking-policy.ts`
-  // for the measurements. A single date or a plain range answered 12/12 with
-  // reasoning off; a multi-date list got 8/12 and a list-of-ranges 0/6, at
-  // confidence 90-95, which is above the apply threshold and would have written
-  // the wrong day. Occurrence and rule-learning calls always think.
-  const thinking = needsThinkingForCall({ rawText, kind: ctx?.kind, learnRule });
-  const ask = (maxTokens: number) =>
-    fetchDeepSeekJsonWithUsage(
-      {
-        model: LLM_MODEL,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildUserPrompt(source, rawText, learnRule) },
-        ],
-        // DeepSeek ignores `temperature` while thinking is on, so this is inert
-        // on the thinking branch and live on the other one. Kept unconditionally
-        // because 0.1 is the value we want in both cases, and dropping it would
-        // silently default to 1.0 for the shapes that now skip reasoning.
-        temperature: 0.1,
-        response_format: { type: "json_object" },
-        max_tokens: maxTokens,
-        ...(thinking ? {} : { thinking: { type: "disabled" as const } }),
-      },
-      apiKey,
-      learnRule ? "deepseek-learn" : "deepseek",
-      // Rule learning: long deadline, but a timeout ends it — the caller's date
-      // is already safe, and a second full window is not worth the spend.
-      learnRule ? { timeoutMs: getLearnTimeoutMs(), timeoutRetries: 0 } : undefined,
-    );
-
-  let first = await ask(learnRule ? LEARN_MAX_TOKENS : DATE_MAX_TOKENS);
-  let escalated = false;
-
-  // ONE re-ask at a raised ceiling — see DATE_MAX_TOKENS_ESCALATED. Only for a
-  // TRUNCATION: a transport failure says nothing about the budget, and a learn
-  // call's ceiling is already a deliberate bet.
-  if (first.failure === "truncated" && !learnRule) {
-    console.warn(
-      `[deepseek] truncated at ${DATE_MAX_TOKENS} tokens, re-asking at ${DATE_MAX_TOKENS_ESCALATED}: ${source}`,
-    );
-    const second = await ask(DATE_MAX_TOKENS_ESCALATED);
-    escalated = true;
-    // Both generations were billed, so the logged call must carry both — the
-    // same reason `fetchDeepSeekJsonWithUsage` sums usage across retries.
-    first = {
-      ...second,
-      usage: addUsage(first.usage, second.usage),
-      attempts: first.attempts + second.attempts,
-    };
-  }
-
-  const { parsed, usage, attempts, timedOut, failure } = first;
-  const response = isDateAnswer(source, parsed, learnRule) ? (parsed as DeepSeekResponse) : null;
-  // HTTP 200 + JSON that isn't our schema. `parsed` non-null with `response`
-  // null is exactly prompt/schema drift, and it had no reason of its own.
-  const reason: DeepSeekFailureKind | undefined =
-    failure ?? (response === null && parsed !== null ? "unparseable" : undefined);
-  // Phase 2 is its own kind of work with its own success condition. Filing it as
-  // `date` made "Date (N calls)" double-count and attributed the (much larger)
-  // learning bill to extraction in `token_usage_by_source`.
-  logCall(
+  if (ctx?.learnRule) return askDeepSeek(LEARN_SPEC, { source, rawText, title: ctx.title });
+  return askDeepSeek(ctx?.kind === "occurrence" ? OCCURRENCE_SPEC : DATE_SPEC, {
     source,
-    learnRule ? "learn" : (ctx?.kind ?? "date"),
-    callLabel(ctx, rawText),
-    learnRule ? learnOutcomeFor(response, reason) : outcomeFor(response, reason, ctx?.applyFloor),
-    { usage, attempts, timedOut, escalated },
-  );
-  return { response, ...(reason ? { failure: reason } : {}) };
+    rawText,
+    title: ctx?.title,
+    applyFloor: ctx?.applyFloor,
+  });
 }
 
 /**
@@ -922,6 +876,19 @@ Return JSON:
 }`;
 }
 
+const PRICE_SPEC: DeepSeekCallSpec<TextQuestion, DeepSeekPriceResponse> = {
+  kind: "price",
+  tag: "deepseek-price",
+  system: PRICE_SYSTEM_PROMPT,
+  prompt: ({ source, rawText }) => buildPricePrompt(source, rawText),
+  maxTokens: PRICE_MAX_TOKENS,
+  thinking: "on",
+  count: ({ source }) => recordPriceCall(source),
+  parse: ({ parsed }) => (hasExtracted(parsed) ? (parsed as DeepSeekPriceResponse) : null),
+  outcome: (answer, failure) => outcomeFor(answer, failure),
+  record: textRecord,
+};
+
 /**
  * The answer, or null with the reason. `failure` is what lets the caller tell
  * a truncation (deterministic, worth recording as asked) from a 403 or a
@@ -933,38 +900,5 @@ export async function callDeepSeekPrice(
   rawText: string,
   ctx?: DeepSeekCallContext,
 ): Promise<{ response: DeepSeekPriceResponse | null; failure?: DeepSeekFailureKind }> {
-  if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
-    return { response: null };
-  }
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) {
-    console.warn("[deepseek-price] DEEPSEEK_API_KEY not set, skipping");
-    return { response: null };
-  }
-
-  // Issue #6 — independent price counter so the audit "DeepSeek Calls"
-  // section can break out date / category / price separately.
-  recordPriceCall(source);
-
-  const { parsed, usage, attempts, timedOut, failure } = await fetchDeepSeekJsonWithUsage(
-    {
-      model: LLM_MODEL,
-      messages: [
-        { role: "system", content: PRICE_SYSTEM_PROMPT },
-        { role: "user", content: buildPricePrompt(source, rawText) },
-      ],
-      temperature: 0.1,
-      response_format: { type: "json_object" },
-      max_tokens: PRICE_MAX_TOKENS,
-    },
-    apiKey,
-    "deepseek-price",
-  );
-  const response = hasExtracted(parsed) ? (parsed as DeepSeekPriceResponse) : null;
-  logCall(source, "price", callLabel(ctx, rawText), outcomeFor(response, failure), {
-    usage,
-    attempts,
-    timedOut,
-  });
-  return { response, ...(failure ? { failure } : {}) };
+  return askDeepSeek(PRICE_SPEC, { source, rawText, title: ctx?.title });
 }
