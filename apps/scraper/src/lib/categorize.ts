@@ -311,6 +311,13 @@ const FALSE_POSITIVE_PHRASES = [
   /\bcardio dance\b/gi, // "Cardio Dance Fitness" → sports, not arts (strip "dance")
   /\bdance health\b/gi, // "Dance Health & Fitness" → sports, not arts
   /\bperfume making\b/gi, // "Perfume Making Workshop" → workshops, not sports
+  // #260: praise, not a class. `\bclass\b` matches inside "world-class", which
+  // filed rugby and concerts under workshops. The separator also takes the
+  // no-break space, U+2010-U+2015 dashes and runs of whitespace scraped text
+  // carries. "first class" and "top class" stay unstripped when spaced, because
+  // "your first class is free" and "join our top class" are real classes.
+  /\b(?:world|high)[\s\u00a0\u2010-\u2015-]+class\b/gi,
+  /\b(?:first|top)[\u2010-\u2015-]class\b/gi,
 ];
 
 // Extra regex patterns per category (for patterns too complex for simple keywords)

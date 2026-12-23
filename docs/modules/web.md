@@ -162,7 +162,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 610 |
-| `occurrence-summary.ts` | Summarise occurrences for admin review | `summarizeOccurrences`, `isDateOnlyPlaceholder` | 107 |
+| `occurrence-summary.ts` | Summarise occurrences for admin review | `summarizeOccurrences`, `isDateOnlyPlaceholder` | 106 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
 | `schedule-pattern.ts` | Cadence text from `schedule_pattern` | `formatSchedulePattern` | 104 |
 | `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 61 |

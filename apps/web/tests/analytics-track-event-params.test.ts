@@ -1,8 +1,10 @@
 /**
  * What `trackEvent` (packages/analytics) hands the GA4 provider. Users paste
- * contact details into the search box, so emails and 8+ digit numbers
- * (phones, NRIC-shaped numerics) in search terms are redacted before they
- * reach analytics, and titles and search terms are cut to 100 characters.
+ * contact details into the search box, so emails, 8+ digit numbers, NRIC/FIN
+ * numbers and split phone numbers in search terms are redacted before they
+ * reach analytics (the NRIC and phone shapes: analytics-search-term-pii.test.ts),
+ * and titles and search terms are cut to 100 characters. A `page_location`
+ * gets its `?search=` redacted the same way (analytics-page-location.test.tsx).
  * Every other parameter passes through untouched.
  *
  * The package has no test runner of its own; the web app is its consumer.
@@ -27,11 +29,11 @@ const paramsOf = (params: Record<string, unknown>) => {
 };
 
 describe("trackEvent parameters", () => {
-  it("redacts emails and 8+ digit numbers in a search term", () => {
+  it("redacts emails, 8+ digit numbers and NRIC numbers in a search term", () => {
     expect(
       paramsOf({ search_term: "yoga jane.doe+sg@mail.example.com 91234567 S1234567" }),
     ).toEqual({
-      search_term: "yoga [redacted] [redacted] S1234567",
+      search_term: "yoga [redacted] [redacted] [redacted]",
     });
   });
 

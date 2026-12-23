@@ -171,7 +171,7 @@ test.describe("event cells — server HTML for crawlers", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Group 3: the Chinese cells (E2E-29).
 // - Chinese hero, the Food tab selected, the Related links name the same cells.
-// - The links should keep /zh. They do not today: see the test.fail below.
+// - The links keep /zh (#352).
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe("/zh event cells", () => {
   test("/zh/events/weekend/food: Chinese hero, Food tab, Related links", async ({ page }) => {
@@ -193,13 +193,12 @@ test.describe("/zh event cells", () => {
   });
 
   // The i18n design (2026-05-06 spec §5.4) says every internal link keeps the
-  // locale. RelatedLinks and BrowseAllNav render plain <a href="/events/…">
-  // (components/related-links.tsx:44, :63, components/browse-all-nav.tsx:42,
-  // :54), so a click on a /zh cell lands on the English cell. Remove the
-  // annotation when they keep the prefix.
+  // locale. Until #352 RelatedLinks and BrowseAllNav dropped it, so a click on
+  // a /zh cell landed on the English cell.
   test("/zh/events/weekend/food: cell links keep /zh", async ({ page }) => {
-    test.fail(true, "related-links.tsx and browse-all-nav.tsx drop the /zh prefix");
     await page.goto("/zh/events/weekend/food");
+    // evaluateAll does not wait: let the page render first, as the test above does.
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("美食与饮品");
     for (const name of ["相关活动", "浏览全部"]) {
       const hrefs = await page
         .getByRole("navigation", { name })
