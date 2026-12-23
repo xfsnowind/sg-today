@@ -485,7 +485,8 @@ DeepSeek；调用方决定要不要升级。
    源感知默认值（gbtb/natgallery → arts；sistic/sportshub tour/live
    → music）→
    描述价格检测（`$XX` / `SGD XX` 阻止假 "free"）。
-3. 文本规范化剥掉词内标点（`K!DZ` → `KDZ`）。
+3. 文本规范化剥掉词内标点（`K!DZ` → `KDZ`）。`@` 和 HTML 实体隔开的是两个词，所以换成空格，
+   `&rsquo;` 换成撇号（`Yoga@Bishan`、`Children&rsquo;s`）。邮箱地址里的 `@` 仍然剥掉（#468）。
 4. 没匹中任何关键词的事件 → `["others"]`。
 
 每次 upsert 都用完整的价格上下文 **和** `dbKeywords` 重新分类，所以
