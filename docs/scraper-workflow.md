@@ -1831,7 +1831,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   2. Venue JSON-LD via `ctaUrl` allow-list (Esplanade, GBTB,
      NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage,
      NHB — Asian Civilisations Museum / Peranakan Museum,
-     Eventbrite, SISTIC)
+     Eventbrite, SISTIC). Its one node of a schema.org subtype counts
+     as the event too, such as Eventbrite's `SocialEvent` (#448).
+     Several subtype nodes are a run or a tour, so none is read. An
+     `EventSeries` gives its Singapore `subEvent`.
   3. Labelled "Date:" prose only as last resort
 - **`ENRICH_FETCH_LIMIT = 50`** venue pages read per run, failed
   pages included, with 10s timeout; failures silently skipped. Pages
@@ -1870,13 +1873,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   site in front. Which one is first depends on that day's listing. A
   card with no `ctaUrl` uses its title.
 - **Body-text price fallback** — when the venue page's JSON-LD has
-  no `offers`, `extractBodyPrice()` mirrors the audit's
+  no `offers`, `extractBodyPrice()` follows the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
   tag → tier-anchored ("$12 for Singaporeans / $25 for Foreign
   Residents") → "Tickets from $48" → free-admission marker →
-  solo `$X` (with a noise-phrase guard for "minimum spending of $50"
-  / "$5 off"). Never overrides JSON-LD-supplied price. Code
-  `<script>` blocks are dropped first: a SISTIC event page shows no
+  solo `$X` (with a noise-phrase guard for "minimum spending of $50").
+  Never overrides JSON-LD-supplied price. "$5 off" and
+  "$5 off your ticket" are discounts, not prices, but "$20 off peak" and
+  "$15 off Broadway" are prices. That reading is the scraper's own, so the
+  audit can differ on a page (#449). "Free admission" anywhere on the page is
+  0, also when only children or members enter free or only the parking is
+  free (#449, open). Do not add a rule that reads who a free sentence is
+  about: each one tried turned free events into paid ones on the next
+  wording. Code `<script>` blocks are dropped first: a SISTIC event page shows no
   price, and the RSC references `"$1"` and `"$17"` in its inline
   scripts were stored as SGD 1-17 (#345). JSON data scripts are still
   read: Sentosa's recorded page has no text outside `__JSS_STATE__`.

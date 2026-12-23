@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -573,6 +574,54 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].currency).toBe("SGD");
   });
 
+  // #448 review: a venue page the extractor only started reading with #448.
+  describe("a venue page whose event is an Event subtype", () => {
+    const venueCard = (overrides: Record<string, unknown> = {}) =>
+      makeVisitSGCard({ ctaUrl: "https://www.nhb.gov.sg/acm/whats-on/x", ...overrides });
+    const written = async (card: Record<string, unknown>, ld: object) => {
+      serve(
+        makePageHtml([card]),
+        `<html><body><script type="application/ld+json">${JSON.stringify(ld)}</script></body></html>`,
+      );
+      await scrapeVisitSG();
+      const [row] = vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[];
+      return row;
+    };
+
+    // The card's end is UTC midnight of its date (08:00 SGT, #261), so keeping
+    // it next to a 21:00 start ends the event before it begins.
+    it("has no end time when the page gives a start and no end", async () => {
+      const row = await written(
+        venueCard({ eventStartDate: "12-31-2026", eventEndDate: "12-31-2026" }),
+        { "@type": "SocialEvent", startDate: "2026-12-31T21:00:00+08:00" },
+      );
+      expect(row.start_time).toBe("2026-12-31T21:00:00+08:00");
+      expect(row.end_time).toBeNull();
+    });
+
+    // Not ISO 8601, but it names one instant, and it was read before #448.
+    it("reads a date the page writes in another format", async () => {
+      const row = await written(
+        venueCard({ eventStartDate: "03-05-2027", eventEndDate: "03-05-2027" }),
+        { "@type": "Event", startDate: "Fri, 05 Mar 2027 20:00:00 +0800" },
+      );
+      expect(row.start_time).toBe("Fri, 05 Mar 2027 20:00:00 +0800");
+    });
+
+    it("keeps the card's end time when the page's end is a placeholder", async () => {
+      const row = await written(
+        venueCard({ eventStartDate: "03-05-2027", eventEndDate: "03-10-2027" }),
+        {
+          "@type": "DanceEvent",
+          startDate: "2027-03-05T20:00:00+08:00",
+          endDate: "2099-12-31T00:00:00+08:00",
+        },
+      );
+      expect(row.start_time).toBe("2027-03-05T20:00:00+08:00");
+      expect(row.end_time).toBe("2027-03-10T00:00:00.000Z");
+    });
+  });
+
   it("extracts 'Standard: S$X' tier price from lamcpresents.com body prose", async () => {
     // Regression: Ash 1977 30th Anniversary Tour at LAMC presents. Page has
     // no JSON-LD offers; body prose is "Standard: S$158 (Free Standing)
@@ -685,6 +734,104 @@ describe("scrapeVisitSG", () => {
       expect(writtenPrice()).toEqual([30, 30]);
     });
   }
+
+  // #449: a page that says "free" and also sells a ticket.
+  describe("free admission wording on a venue page", () => {
+    const GALLERY_URL =
+      "https://www.nationalgallery.sg/sg/en/exhibitions/Lai-Foong-Moi-Crossings.html";
+
+    async function priceOn(html: string, ctaUrl = "https://www.nhb.gov.sg/acm/whats-on/x") {
+      serve(makePageHtml([makeVisitSGCard({ ctaUrl })]), html);
+      await scrapeVisitSG();
+      return writtenPrice();
+    }
+
+    const gallery = readFileSync(
+      new URL(
+        "../fixtures/recorded/visitsg/003-www-nationalgallery-sg-sg-en-exhibitions-Lai-Foong-Moi-Crossings-html.html",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    // The booking-widget config of the live page, which the recording dropped.
+    const widget =
+      "<script>window.cfg = { selectionFamilyDescription: ' We charge $436 per group of 8 people (including GST). ' };</script>";
+
+    // The page sells a General Admission ticket and names no amount, so there
+    // is no price to read instead of the 0. #449 stays open for it.
+    it("is still 0 on the recorded National Gallery page", async () => {
+      expect(await priceOn(gallery, GALLERY_URL)).toEqual([0, 0]);
+    });
+
+    it("is still 0 on that page with its booking-widget script", async () => {
+      expect(await priceOn(gallery + widget, GALLERY_URL)).toEqual([0, 0]);
+    });
+
+    it.each([
+      "Free admission to most programmes during the festival.",
+      "Free admission for all visitors.",
+      // Free for everybody, though the sentence starts like the ones below.
+      "Free admission for children and their guardians.",
+      "Free entry for Kids Carnival 2027. Ride tickets $5 each.",
+      // These sell a ticket and are wrong at 0. #449 stays open for them.
+      "Tickets $25. Free entry for children under 3.",
+      "Entry $15. Complimentary parking after 5pm.",
+    ])("is 0 on a page that says: %s", async (html) => {
+      expect(await priceOn(`<div>${html}</div>`)).toEqual([0, 0]);
+    });
+  });
+
+  // #449 review: `FROM_PRICE_RE` kept its `lastIndex` between pages, so the
+  // second page of a run was read from where the first one matched.
+  it("reads the 'from' price of every venue page of one run", async () => {
+    const pages: Record<string, string> = {
+      "https://www.nhb.gov.sg/acm/whats-on/a": "<p>Cost: From $10</p>",
+      "https://www.nhb.gov.sg/acm/whats-on/b": "<p>Tickets from $30</p>",
+    };
+    const listing = makePageHtml(
+      Object.keys(pages).map((ctaUrl) => makeVisitSGCard({ ctaUrl, cardTitle_t: ctaUrl })),
+    );
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      text: async () => (url === PAGE_URL ? listing : pages[url]),
+    }));
+
+    await scrapeVisitSG();
+
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[];
+    expect(rows.map((row) => row.price_min)).toEqual([10, 30]);
+  });
+
+  it.each([
+    ["<p>Adults $20. Concession rate of $5 off for seniors.</p>", 20],
+    ["<p>Concession rates of $5 off apply to all pass types. Pass $20.</p>", 20],
+    ["<p>Tickets $20. Get $5 off your second ticket.</p>", 20],
+    ["<p>Early bird $40 ($10 off), door $50.</p>", 40, 50],
+    ["<p>Adults $20.</p><p>Members: $5 off</p>", 20],
+    // "off" with a place, a time or a menu after it is not a discount.
+    ["<p>Entry $20 off-peak, $25 peak.</p>", 20, 25],
+    ["<p>Entry $20 off peak, $25 peak.</p>", 20, 25],
+    ["<p>Weekday $18 off peak hours.</p>", 18],
+    ["<p>$20 off season, $30 in season.</p>", 20, 30],
+    ["<p>Tickets $15 Off-Broadway show.</p>", 15],
+    ["<p>Tickets $15 off Broadway style show.</p>", 15],
+    ["<p>Lunch set $30 off the menu.</p>", 30],
+    ["<p>Entry $20 off-site, $25 at the door.</p>", 20, 25],
+    ["<p>Tickets $20.</p><p>Minimum spending of $50++ per person at the bar.</p>", null],
+    // A `++` price is a restaurant's, so it is not the event's ticket tier.
+    ["<p>Set menu S$88++ per person. Corkage S$30.</p>", 30, 88],
+    ["<p>Free entry to the light-up. Festive buffet at S$88++ per person.</p>", 0],
+    ["<p>Show ticket $45. Dinner and show S$88++ per person.</p>", 45, 88],
+  ])("reads the ticket price in %s", async (html, min, max = min) => {
+    serve(
+      makePageHtml([makeVisitSGCard({ ctaUrl: "https://www.nhb.gov.sg/acm/whats-on/x" })]),
+      html,
+    );
+
+    await scrapeVisitSG();
+
+    expect(writtenPrice()).toEqual([min, max]);
+  });
 
   it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
     const card = makeVisitSGCard({
