@@ -168,6 +168,52 @@ describe("recordSweepFailures", () => {
     expect(f).toMatchObject({ count: 3, scattered: { checked: 80 } });
   });
 
+  // #442: single deleted pages are daily life, a site that moved its pages is not.
+  it.each([
+    [12, 12, { checked: 12 }],
+    [16, 30, { checked: 30 }],
+    [15, 30, undefined], // half is not most
+    [4, 4, undefined], // too few pages to tell
+  ])("marks %i of %i pages answering 404 as moved: %o", (n, checked, moved) => {
+    const gone = Array.from({ length: n }, (_, i) => ({
+      source: "luma",
+      url: `https://l/g${i}`,
+      status: 404,
+    }));
+    recordSweepFailures(gone, checked);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f.moved).toEqual(moved);
+  });
+
+  it("counts both sweeps' pages when two sweeps' pages have moved", async () => {
+    const gone = (kind: string, n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        source: "eventbrite",
+        url: `https://e/${kind}-${i}`,
+        status: 404,
+      }));
+    recordSweepFailures(gone("image", 6), 8);
+    recordSweepFailures(gone("price", 9), 10);
+    const { text } = await renderHealthDigest({ fetchFailures: drainFetchFailures() });
+    expect(text).toContain("eventbrite: 15 of 18 pages checked answered 404");
+  });
+
+  // PR #470 review: the digest names distinct pages ("1 of 12 pages"), so the
+  // judgement counts them too, not the requests.
+  it.each([
+    ["answering 404 is one dead link", { status: 404 }, undefined],
+    ["timing out is one failed page", { error: "timeout" }, { checked: 12 }],
+  ])("one page requested 8 times and %s", (_what, cause, scattered) => {
+    const page = { source: "eventbrite", url: "https://e/image", ...cause };
+    recordSweepFailures(Array(8).fill(page), 12);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f).toMatchObject({ count: 8, urlCount: 1 });
+    expect(f.moved).toBeUndefined();
+    expect(f.scattered).toEqual(scattered);
+  });
+
   it("records nothing for a sweep with no failures", () => {
     recordSweepFailures([], 30);
     expect(drainFetchFailures()).toEqual([]);
