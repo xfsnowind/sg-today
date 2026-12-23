@@ -14,7 +14,7 @@
 
 | File | Responsibility |
 |------|---------------|
-| `apps/scraper/src/lib/audit-db.ts` | SQLite CRUD: init, clear, import events, query by source, read/write verification results |
+| `apps/scraper/src/lib/audit/audit-db.ts` | SQLite CRUD: init, clear, import events, query by source, read/write verification results |
 | `apps/scraper/src/audit.ts` | Phase 1 entry: run all scrapers, dedup, validate, export Supabase → SQLite |
 | `.agents/skills/sg-today/sg-today-audit/SKILL.md` | Claude Code skill: orchestrate Phase 1 → Phase 2 (3 subagents) → Phase 3 (report) |
 | `apps/scraper/tests/lib/audit-db.test.ts` | Unit tests for audit-db.ts |
@@ -71,7 +71,7 @@ git commit -m "chore: add better-sqlite3 dependency and audit script"
 ### Task 2: Implement audit-db.ts — SQLite operations
 
 **Files:**
-- Create: `apps/scraper/src/lib/audit-db.ts`
+- Create: `apps/scraper/src/lib/audit/audit-db.ts`
 - Test: `apps/scraper/tests/lib/audit-db.test.ts`
 
 - [ ] **Step 1: Write the failing tests**
@@ -91,7 +91,7 @@ import {
   getVerificationResults,
   type AuditEvent,
   type VerificationResult,
-} from "../../src/lib/audit-db.js";
+} from "../../src/lib/audit/audit-db.js";
 
 describe("audit-db", () => {
   let db: Database.Database;
@@ -387,11 +387,11 @@ describe("audit-db", () => {
 cd /Users/huili/Projects/sg-today && pnpm --filter @sg-today/scraper test -- tests/lib/audit-db.test.ts
 ```
 
-Expected: FAIL — module `../../src/lib/audit-db.js` not found.
+Expected: FAIL — module `../../src/lib/audit/audit-db.js` not found.
 
 - [ ] **Step 3: Implement audit-db.ts**
 
-Create `apps/scraper/src/lib/audit-db.ts`:
+Create `apps/scraper/src/lib/audit/audit-db.ts`:
 
 ```typescript
 import Database from "better-sqlite3";
@@ -580,7 +580,7 @@ Expected: All 7 tests PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/scraper/src/lib/audit-db.ts apps/scraper/tests/lib/audit-db.test.ts
+git add apps/scraper/src/lib/audit/audit-db.ts apps/scraper/tests/lib/audit-db.test.ts
 git commit -m "feat: add audit-db SQLite operations for audit system"
 ```
 
@@ -691,11 +691,11 @@ import { scrapeNLB } from "./sources/nlb.js";
 import { scrapeMandai } from "./sources/mandai.js";
 import { scrapeActiveSG } from "./sources/activesg.js";
 import { dedup } from "./dedup.js";
-import { supabase } from "./lib/supabase.js";
-import { validateExtraction } from "./lib/validator.js";
-import { processAutoFix } from "./lib/auto-fix.js";
-import { clearRuleCache } from "./lib/rule-engine.js";
-import { initAuditDb, clearAuditDb, importEvents, getAllSources, type AuditEvent } from "./lib/audit-db.js";
+import { supabase } from "./lib/store/supabase.js";
+import { validateExtraction } from "./lib/audit/validator.js";
+import { processAutoFix } from "./lib/autofix/auto-fix.js";
+import { clearRuleCache } from "./lib/rules/rule-engine.js";
+import { initAuditDb, clearAuditDb, importEvents, getAllSources, type AuditEvent } from "./lib/audit/audit-db.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -936,7 +936,7 @@ The `audit.ts` entry point (like `index.ts`) has side effects and should be excl
 In `apps/scraper/vitest.config.ts`, add `"src/audit.ts"` to the `exclude` array:
 
 ```typescript
-exclude: ["src/scripts/**", "src/index.ts", "src/lib/supabase.ts", "src/audit.ts"],
+exclude: ["src/scripts/**", "src/index.ts", "src/lib/store/supabase.ts", "src/audit.ts"],
 ```
 
 - [ ] **Step 2: Verify all tests still pass**
@@ -1186,7 +1186,7 @@ Expected: Prints 2 groups with the sources distributed.
 
 ```bash
 cd /Users/huili/Projects/sg-today/apps/scraper && pnpm tsx -e "
-import { initAuditDb, importEvents, getAllSources } from './src/lib/audit-db.js';
+import { initAuditDb, importEvents, getAllSources } from './src/lib/audit/audit-db.js';
 const db = initAuditDb('/tmp/test-audit.db');
 const count = importEvents(db, [{id:'t1',title:'Test',source:'test',source_id:'t1',source_url:null,start_time:'2026-01-01T00:00:00Z',end_time:null,raw_date_text:null,review_status:null,category:['arts'],is_free:false,is_sold_out:false,image_url:null,description:null}]);
 console.log('imported:', count);

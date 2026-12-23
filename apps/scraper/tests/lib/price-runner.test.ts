@@ -4,15 +4,15 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import {
   loadPricePatterns,
   clearPricePatternCache,
   tryPricePatterns,
   type PricePattern,
-} from "../../src/lib/price-runner.js";
-import { drainRuleFailures } from "../../src/lib/rule-engine.js";
+} from "../../src/lib/price/price-runner.js";
+import { drainRuleFailures } from "../../src/lib/rules/rule-engine.js";
 
 function makePattern(overrides: Partial<PricePattern> = {}): PricePattern {
   return {

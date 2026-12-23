@@ -5,7 +5,7 @@ import {
   lastSessionDate,
   sessionEndIso,
   type OccurrenceInput,
-} from "../../src/lib/occurrence-generator.js";
+} from "../../src/lib/occurrences/occurrence-generator.js";
 
 describe("generateOccurrences", () => {
   afterEach(() => vi.useRealTimers());

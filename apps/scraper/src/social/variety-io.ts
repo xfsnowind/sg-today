@@ -11,7 +11,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { dayDiff } from "../lib/sgt-time.js";
+import { dayDiff } from "../lib/dates/sgt-time.js";
 import { captionSection, captionTags } from "./caption-lint.js";
 import type { Platform } from "./types.js";
 import { THEMES, type ThemeKey } from "./types.js";

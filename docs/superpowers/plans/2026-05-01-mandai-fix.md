@@ -1492,8 +1492,8 @@ git commit -m "test(scraper): mandai parser stable across TZ environments"
 In `apps/scraper/src/sources/mandai.ts`:
 - Remove `import { parseMandaiDate } from "../lib/handlers/mandai.js";`
 - Add `import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";`
-- Add `import { upsertOccurrences } from "../lib/upsert.js";`
-- Add `import { supabase } from "../lib/supabase.js";`
+- Add `import { upsertOccurrences } from "../lib/store/upsert.js";`
+- Add `import { supabase } from "../lib/store/supabase.js";`
 - Add `import type { ScraperEvent } from "@sg-today/types";`
 
 Replace `EventInsert` array type with `ScraperEvent[]`:
@@ -1579,7 +1579,7 @@ const supabaseMock = {
     select: vi.fn(() => ({ eq: vi.fn(() => ({ eq: vi.fn(() => ({ single: vi.fn().mockResolvedValue({ data: { id: "fake-id" } }) })) })) })),
   })),
 };
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: supabaseMock }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: supabaseMock }));
 ```
 
 Update fixture cards in `makeMandaiCard()` so `dateLabels` returns a structured value the new parser can consume (e.g. `dateLabels: ["3 May 2026"]`).
@@ -1621,18 +1621,18 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const upsertEventsMock = vi.fn().mockResolvedValue({ created: 9, updated: 0 });
 const upsertOccurrencesMock = vi.fn().mockResolvedValue({ created: 0 });
 
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: upsertEventsMock,
   upsertOccurrences: upsertOccurrencesMock,
 }));
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({ eq: () => ({ eq: () => ({ single: async () => ({ data: { id: "x" } }) }) }) }),
     }),
   },
 }));
-vi.mock("../../src/lib/categorize.js", () => ({ categorizeEvent: vi.fn(() => ["family"]) }));
+vi.mock("../../src/lib/category/categorize.js", () => ({ categorizeEvent: vi.fn(() => ["family"]) }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);

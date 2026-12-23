@@ -19,14 +19,14 @@ const HANDLERS = join(SRC, "lib/handlers");
 
 /** Modules outside `lib/handlers/` that a handler may reach, as paths under `src/`. */
 const PURE_MODULES = new Set([
-  "lib/date-utils.ts",
-  "lib/jsonld-event-safe.ts",
-  "lib/occurrence-generator.ts",
-  "lib/occurrence-text-parser.ts",
-  "lib/schedule-parser.ts",
-  "lib/sgt-time.ts",
+  "lib/dates/date-utils.ts",
+  "lib/jsonld/jsonld-event-safe.ts",
+  "lib/occurrences/occurrence-generator.ts",
+  "lib/occurrences/occurrence-text-parser.ts",
+  "lib/dates/schedule-parser.ts",
+  "lib/dates/sgt-time.ts",
   // An in-memory list that the digest reads after the run.
-  "lib/structure-warnings.ts",
+  "lib/health/structure-warnings.ts",
 ]);
 const PURE_PACKAGES = new Set(["luxon", "@sg-today/types"]);
 
@@ -115,8 +115,8 @@ describe("lib/handlers/ does no I/O", () => {
   });
 
   it("the walk reports I/O when a module does reach it", () => {
-    const reach = impureReach([join(SRC, "lib/upsert.ts")]);
-    expect(reach).toContain("lib/supabase.ts (imported by lib/upsert.ts)");
-    expect(reach).toContain("@supabase/supabase-js (imported by lib/supabase.ts)");
+    const reach = impureReach([join(SRC, "lib/store/upsert.ts")]);
+    expect(reach).toContain("lib/store/supabase.ts (imported by lib/store/upsert.ts)");
+    expect(reach).toContain("@supabase/supabase-js (imported by lib/store/supabase.ts)");
   });
 });

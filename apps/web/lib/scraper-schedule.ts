@@ -1,7 +1,7 @@
 // Re-export from the central source of truth in apps/scraper/src/lib/.
 //
 // Editing the cron strings or adding/removing sources here is a no-op —
-// change `apps/scraper/src/lib/scraper-schedule.ts`, the trigger worker's
+// change `apps/scraper/src/lib/run/scraper-schedule.ts`, the trigger worker's
 // `workers/scraper-trigger/wrangler.toml` and the backup cron in
 // `.github/workflows/scraper.yml` together. The parity tests in
 // apps/scraper/tests/scraper-schedule.test.ts and
@@ -12,4 +12,4 @@ export {
   type ScraperSchedule,
   type ScraperGroup,
   type ScheduleGroupSpec,
-} from "../../scraper/src/lib/scraper-schedule";
+} from "../../scraper/src/lib/run/scraper-schedule";

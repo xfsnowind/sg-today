@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -13,14 +13,14 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
 // PR 4: mock applyDateAutoFix at the source-test boundary so the
 // sportshub scraper test verifies call shape, not the inline-autofix
 // behaviour (covered by tests/lib/inline-autofix.test.ts).
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -28,14 +28,15 @@ const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
 const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
 
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-classifier.js", () => ({
   shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
 }));
-vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-text-parser.js", () => ({
   parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
 }));
-vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
+vi.mock("../../src/lib/occurrences/occurrence-generator.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/lib/occurrences/occurrence-generator.js")>();
   return {
     ...actual,
     generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
@@ -44,7 +45,7 @@ vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
 
 const mockExtractDateTime = vi.fn();
 const mockScheduleToISO = vi.fn();
-vi.mock("../../src/lib/date-handler.js", () => ({
+vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: (...args: unknown[]) => mockExtractDateTime(...args),
   scheduleToISO: (...args: unknown[]) => mockScheduleToISO(...args),
 }));
@@ -52,8 +53,8 @@ vi.mock("../../src/lib/date-handler.js", () => ({
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
 import {
   scrapeSportsHub,
   resolveUrl,
@@ -1387,8 +1388,8 @@ describe("scrapeSportsHub occurrence integration", () => {
     mockExtractDateTime.mockResolvedValue({ start: "2027-01-09" });
     mockScheduleToISO.mockReturnValue(["2027-01-08T16:00:00.000Z", "2027-02-27T16:00:00.000Z"]);
     const { generateOccurrences } = await vi.importActual<
-      typeof import("../../src/lib/occurrence-generator.js")
-    >("../../src/lib/occurrence-generator.js");
+      typeof import("../../src/lib/occurrences/occurrence-generator.js")
+    >("../../src/lib/occurrences/occurrence-generator.js");
     mockShouldGenerate.mockReturnValue(true);
     mockParseOccurrenceText.mockReturnValue({ weekdays: [0, 1, 2, 3, 4, 5, 6] });
     mockGenerateOccurrences.mockImplementationOnce(generateOccurrences);

@@ -168,7 +168,7 @@ Sequencing: SSOC-01's remaining shared types come before SSOC-08 and SSOC-12. SS
   - `select.ts`: `SPORTSHUB_QUOTA`, `PRIORITY_SOURCE`, `selectEvents`.
   - `live-music.ts` (existing): gains `JUST_ON_SALE_DAYS`, `justOnSaleBonus`, `isTicketNews`, and `liveMusicPool` renamed `liveMusicWindowPool` (SOC-13).
   - `event-facts.ts` (existing): gains the six display functions, as SOC-18 proposes. Drops its import from query.ts.
-  - `theme-window.ts`: `computeDateWindow`, `dateRangeOf`, `assertEventsAreFuture`, `toSgtIso`. SOC-07 (P3 3b) first swaps their internals for `lib/sgt-time.ts` inside `query.ts`, and this finding moves them unchanged.
+  - `theme-window.ts`: `computeDateWindow`, `dateRangeOf`, `assertEventsAreFuture`, `toSgtIso`. SOC-07 (P3 3b) first swaps their internals for `lib/dates/sgt-time.ts` inside `query.ts`, and this finding moves them unchanged.
   - `post-history.ts`: the two loaders. SOC-11 later folds them into `loadPostRecords`.
   - `query.ts` keeps only the query, ~110 lines:
     ```ts
@@ -206,7 +206,7 @@ Sequencing: SSOC-01's remaining shared types come before SSOC-08 and SSOC-12. SS
 ### SSOC-06 `audit-prices.ts` is a CLI and a helper library in one file
 - kind: misplaced-logic
 - where: apps/scraper/scripts/audit-prices.ts:19 (top-level supabase import), :27-31 (`TODAY`, `OUT_PATH` at module load), :253-516 (five `extractX(event)` that fetch then parse), :517-618 (`extractGenericFromHtml`), :622-678 (`classify`, 57 lines, 48 branches), :709-727 (`switch (source)`), :761-933 (`summarise`, `takeaways`, `buildReport`), :962-972 (entry-point guard), tests/scripts/audit-prices-eventbrite.test.ts:1-23, tests/scripts/audit-prices-generic.test.ts:25-31, .agents/skills/sg-today/sg-today-event-audit/SKILL.md:374, :376, :642, :679, :1549
-- now: 972 lines, 24 functions. The skill tells each per-audit `agent-N.ts` to import the extractors from this script (SKILL.md:374). Importing it loads `src/lib/supabase.js`, so both test files `vi.mock` supabase before the import, and the Eventbrite test stubs global `fetch` because `extractEventbrite` fetches inside. Five of the six extractors fetch the page and then parse it, so the parse is reachable only through a mocked fetch. `classify` decides every verdict and has no test (the tests import only `extractEventbrite` and `extractGenericFromHtml`). The file lives in `scripts/`, which tsc never checks (OPS-06), so the library the agents import is not type-checked.
+- now: 972 lines, 24 functions. The skill tells each per-audit `agent-N.ts` to import the extractors from this script (SKILL.md:374). Importing it loads `src/lib/store/supabase.js`, so both test files `vi.mock` supabase before the import, and the Eventbrite test stubs global `fetch` because `extractEventbrite` fetches inside. Five of the six extractors fetch the page and then parse it, so the parse is reachable only through a mocked fetch. `classify` decides every verdict and has no test (the tests import only `extractEventbrite` and `extractGenericFromHtml`). The file lives in `scripts/`, which tsc never checks (OPS-06), so the library the agents import is not type-checked.
 - target shape: The same `*-io.ts` split the module uses for `availability.ts`.
   - `apps/scraper/src/lib/audit/price-verify.ts` (pure): `Observed`, `PriceVerdict`, `findJsonLdOffers`, `observeEventbriteApi(data: EventbriteEventJson): Observed | null`, `observeMeetupHtml(html)`, `observeSisticHtml(html)`, `observeNatGalleryHtml(html)`, `observeNparksHtml(html)`, `observeGenericHtml(html)` (today's `extractGenericFromHtml`), `classifyPrice(db: DbPrice, o: Observed | null): PriceVerdict`, `summarise`, `buildPriceReport(perSource, today: string): { md: string, text: string }`, and `HTML_OBSERVERS: Partial<Record<Source, (html: string) => Observed | null>>`, which replaces the switch.
   - `apps/scraper/src/lib/audit/price-verify-io.ts`: `fetchTextCached(url)`, `observeEvent(e: EventRow): Promise<Observed | null>` (the Eventbrite API call, then the HTML observer for the source).
@@ -296,7 +296,7 @@ Sequencing: SSOC-01's remaining shared types come before SSOC-08 and SSOC-12. SS
   | `generate-brand-images.ts` | 595 | nothing, linear canvas drawing, on demand, untouched since 2026-04-28 | | leave |
   | `triage-unverified.ts` | 214 | nothing, `classify` matches free-text agent reasons | | leave |
   | `diff-audit-reports.ts` | 195 | nothing, it parses committed reports whose format is the contract | | leave |
-  | `retire-abandoned-rows.ts` | 161 | nothing, the logic is `src/lib/abandoned-rows.ts` | | leave |
+  | `retire-abandoned-rows.ts` | 161 | nothing, the logic is `src/lib/store/abandoned-rows.ts` | | leave |
 - target shape: as in the table. For `social-run-stats.ts`: `export function statsFromTranscript(lines: Iterable<string>): Omit<AgentStats, "description">`, `export function phaseOf(description: string): string`, `export function sumStats(rows: AgentStats[]): Omit<AgentStats, "description">` in `src/social/run-stats.ts`, with `RENDER_RUN_RE` moved in.
 - steps: per linked finding. run-stats: 1) Move `RENDER_RUN_RE` into `run-stats.ts` and repoint its test. 2) Move the fold and add a test on a three-line transcript.
 - pinned by: per linked finding. run-stats: `src/social/__tests__/run-stats-render-re.test.ts` only.

@@ -23,7 +23,7 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 const net = vi.hoisted(() => ({ urls: [] as string[], answer: (): Response => new Response() }));
 vi.stubGlobal("fetch", async (input: unknown) => {
@@ -31,10 +31,10 @@ vi.stubGlobal("fetch", async (input: unknown) => {
   return net.answer();
 });
 
-const { ALL_SOURCES } = await import("../../src/lib/orchestrator.js");
-const { KNOWN_EMPTY_SOURCES } = await import("../../src/lib/zero-streaks.js");
+const { ALL_SOURCES } = await import("../../src/lib/run/orchestrator.js");
+const { KNOWN_EMPTY_SOURCES } = await import("../../src/lib/health/zero-streaks.js");
 const { drainFetchFailures, resetFetchFailures } =
-  await import("../../src/lib/fetch-failure-stats.js");
+  await import("../../src/lib/health/fetch-failure-stats.js");
 
 type Outcome = "throws" | "records" | "throws and records";
 

@@ -17,7 +17,7 @@
  *   pnpm --filter @sg-today/scraper retire:non-sg-eventbrite
  *   pnpm --filter @sg-today/scraper retire:non-sg-eventbrite -- --apply
  */
-import { supabase } from "../src/lib/supabase.js";
+import { supabase } from "../src/lib/store/supabase.js";
 import { isSingaporeEventDetail } from "../src/sources/eventbrite.js";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;

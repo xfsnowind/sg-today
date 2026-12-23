@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { parseMultiSessionNotes, parseRecurringSchedule } from "../../src/lib/schedule-parser.js";
+import {
+  parseMultiSessionNotes,
+  parseRecurringSchedule,
+} from "../../src/lib/dates/schedule-parser.js";
 
 // #265, #420, #426: the weekly reading takes the weekday of a date for "every
 // Sunday", and the session reading takes the last day of a range for the only

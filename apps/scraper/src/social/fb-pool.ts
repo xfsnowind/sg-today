@@ -11,7 +11,7 @@
  * organiser page contradicted.
  */
 import type { Event } from "@sg-today/types";
-import { fromISO, fromSGTWallClock, SGT } from "../lib/sgt-time.js";
+import { fromISO, fromSGTWallClock, SGT } from "../lib/dates/sgt-time.js";
 import { currencyPrefix, extractVenueFromDescription } from "./event-facts.js";
 import { areaOf, type FbArea } from "./fb-groups.js";
 

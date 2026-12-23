@@ -46,7 +46,7 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 
 ## Shared helpers worth extracting
 
-- **Digest send-and-capture**, roughly `sendDigest(digest) → {subject, text, html}` plus `baseDigest(overrides)`. The health-only half exists: `renderHealthDigest(health)` in `tests/lib/render-digest.ts`, used by `ended-rows.test.ts`, `fetch-failure-stats.test.ts` and `sources/sentosa.test.ts`. The rest is inlined or privately copied in `email.test.ts` (about 55 sites), `email-highlights.test.ts:37-90`, `email-health-summary.test.ts:32-54` and `email-warning-history.test.ts:29-49` (both clones of `renderHealthDigest`), `email-escalation-markers.test.ts:52-80`, `email-category-batch-detail.test.ts:43-83`, `email-learn-section.test.ts:34-79` (clone), `email-call-count-table.test.ts:12-55` and `email-call-reconciliation.test.ts:32-47,178-202`. With the helper, a move of `email.ts` edits one import, not about 170 dynamic `import("../../src/lib/email.js")` calls.
+- **Digest send-and-capture**, roughly `sendDigest(digest) → {subject, text, html}` plus `baseDigest(overrides)`. The health-only half exists: `renderHealthDigest(health)` in `tests/lib/render-digest.ts`, used by `ended-rows.test.ts`, `fetch-failure-stats.test.ts` and `sources/sentosa.test.ts`. The rest is inlined or privately copied in `email.test.ts` (about 55 sites), `email-highlights.test.ts:37-90`, `email-health-summary.test.ts:32-54` and `email-warning-history.test.ts:29-49` (both clones of `renderHealthDigest`), `email-escalation-markers.test.ts:52-80`, `email-category-batch-detail.test.ts:43-83`, `email-learn-section.test.ts:34-79` (clone), `email-call-count-table.test.ts:12-55` and `email-call-reconciliation.test.ts:32-47,178-202`. With the helper, a move of `email.ts` edits one import, not about 170 dynamic `import("../../src/lib/digest/email.js")` calls.
 - **DeepSeekStats builder**: `statsWith` in email-category-batch-detail:43 and email-learn-section:34, `stats()` in email-call-count-table:24, and inline in email-call-reconciliation:186.
 - **Supabase chain mock**: `resetSupabaseMockToDefault` in `inline-autofix.test.ts:69`, the builder in `ended-rows.test.ts:29-64`, `mockChain` in `extraction-report.test.ts:3-15`, and `mockFrom` in `health-history.test.ts:3-8,442-501`.
 - **Fixed SGT clock** (fake timers plus a `TODAY_UTC_MIDNIGHT` constant): gbtb.test.ts (its own `freezeClockAt` at :7 and two inline blocks), nparks.test.ts (3), source-parsers.test.ts:262 (inline fake timers), sentosa.test.ts:47 (`todaySgtMidnight`).
@@ -56,22 +56,22 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 
 ## Coverage gaps
 
-- **`src/lib/email.ts` (2,868 lines).**
+- **`src/lib/digest/email.ts` (2,868 lines).**
   - Untested: the whole document. The 10 files only check substrings and regexes, about 190 of them.
   - Why it matters: a reshape that reorders sections, changes spacing or drops a line nobody grepped for still passes. This module is the likeliest refactor target in the slice.
   - Add: golden-file characterization of `text` and `html` for 3 digests: a quiet run, the 2026-12-15 health shape (`email-health-summary.test.ts:74` `TODAY`), and a heavy DeepSeek run (`email-highlights.test.ts:48`).
-- **`src/lib/inline-autofix.ts` ↔ `src/lib/auto-fix.ts` contract.**
+- **`src/lib/autofix/inline-autofix.ts` ↔ `src/lib/autofix/auto-fix.ts` contract.**
   - Untested: every `applyDateAutoFix` test in my slice mocks `auto-fix.js` and hand-writes its result shape (`resolved` / `answered` / `deepseekResponse`). If `processAutoFix` changes that shape, these tests stay green. I did not check whether files outside the slice drive the real chain.
   - Why it matters: `inline-autofix-cached-negative.test.ts` exists because that exact shape boundary nearly shrank the review queue.
   - Add: a contract test with only `callDeepSeek` (or fetch) stubbed, running date → review_status → buffer end to end.
-- **`src/lib/date-handler.ts` `sourceHandlers` dispatch.**
+- **`src/lib/dates/date-handler.ts` `sourceHandlers` dispatch.**
   - Untested: the mapping from source key to handler module ("national-gallery" → natgallery.ts, "stb", "esplanade", "sentosa", "onepa", "mandai"). `rg` for those keys in `tests/lib/date-handler.test.ts` finds nothing, and the stub tests call `handle` directly.
   - Why it matters: a file move or rename breaks the lazy `import()` paths at runtime, not at compile time.
   - Add: a contract test that runs `extractDateTime(text, key)` per key and asserts no throw plus the expected layer result.
 - **`src/lib/handlers/natgallery-when.ts` `extractWhenBlock`.**
   - Untested: no direct test (`rg extractWhenBlock tests` finds nothing). `tests/sources/national-gallery.test.ts:292-364` covers only "Ongoing" and one parsable line. `<br>` → `" | "` session splitting, en/em-dash normalisation and entity decoding are unpinned.
   - Add: unit tests from real NatGallery When-block markup.
-- **`src/lib/kallang-detail.ts` `dropEscapedDataLayer`.**
+- **`src/lib/handlers/kallang-detail.ts` `dropEscapedDataLayer`.**
   - Untested directly: only through the `body()` pipeline in `kallang-onsale-signature.test.ts:47` plus one doubling check at :109.
   - Add: one unit test per input shape: an escaped blob, no blob, and an attribute-only form.
 - **`src/lib/handlers/stb.ts` `parseDate`.**
@@ -92,7 +92,7 @@ These would fail on a pure internal reshape (moves, renames, helper merges) with
   - `image-proxy-hosts.test.ts:27` regexes `const ALLOWED_HOSTS = new Set([` in the worker source.
   - The last two are deliberate guards. Keep them, but expect to update them in any rename.
 - `email-highlights.test.ts` style-string regexes (`<h2 style="font:700 20px[^"]*color:#8250df`, `background:#f5f1fe;border-radius`, about 30 tests) survive only a byte-identical renderer. A template or renderer rewrite with the same visible result breaks them. A golden file plus a few semantic checks (headings, escaping, scope="col") would be sturdier.
-- Path-coupled imports: about 170 dynamic `import("../../src/lib/email.js")` calls in the email files (see the helper above).
+- Path-coupled imports: about 170 dynamic `import("../../src/lib/digest/email.js")` calls in the email files (see the helper above).
 
 ## Not opened
 

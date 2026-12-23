@@ -1,6 +1,6 @@
 import { inChunks } from "@sg-today/supabase-client";
-import { supabase } from "./lib/supabase.js";
-import { areDuplicates, canonicalUrl } from "./lib/dedup-utils.js";
+import { supabase } from "./lib/store/supabase.js";
+import { areDuplicates, canonicalUrl } from "./lib/dedup/dedup-utils.js";
 
 // Source priority — higher index = higher priority (keep this one when duplicating).
 //

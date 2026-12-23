@@ -97,7 +97,7 @@ GitHub Actions workflow（`.github/workflows/scraper.yml`）每天跑**一次**�
 2026-12-08 起由 Cloudflare worker `workers/scraper-trigger` 触发，而不是它自己的
 cron（见表格下方的说明）。
 它调用 scraper 时带 `--mode all`；`apps/scraper/src/index.ts` 路由到
-`lib/run-daily.ts` 里的 `runScrapeThenDedup` 时序器，两步在同一进程内跑完。
+`lib/run/run-daily.ts` 里的 `runScrapeThenDedup` 时序器，两步在同一进程内跑完。
 
 | SGT (Asia/Singapore) | UTC | `--mode` | 跑什么 | 源 |
 |----------------------|-----|----------|--------|-----|
@@ -129,7 +129,7 @@ cron（见表格下方的说明）。
 > 分**（02:26 UTC 启动 = 10:26 SGT），然后**丢弃了 20:00 UTC 的 dedup 触发**
 > —— 积压的 schedule 事件会被丢掉 —— 于是 dedup 完全没跑，digest 里也没有任何
 > 提示。改成进程内顺序执行后，顺序变成结构性保证，也消除了反向竞态。
-> `lib/run-daily.ts` 在 scrape 抛异常时仍会跑 dedup，并以退出码 1 让 job 变红
+> `lib/run/run-daily.ts` 在 scrape 抛异常时仍会跑 dedup，并以退出码 1 让 job 变红
 > （`tests/run-daily.test.ts`）。顺带省掉一个 job 的 checkout + `pnpm install`。
 >
 > 所有这些合并都**没有**改变一件事：**meetup 保持一天一次**，理由见
@@ -152,7 +152,7 @@ cron（见表格下方的说明）。
 > `node-cron` —— 这条路径让长驻进程自带内部调度。生产不用这个；
 > 调度发生在 Cloudflare trigger worker，由它 dispatch GitHub Actions workflow。`--cron` 仅适用于本地长驻进程。
 > 它启动时跑一次，之后每天 03:00 SGT 再跑。上一轮还没跑完时到点的那一次会被跳过，
-> 并以 error 级别记录（`lib/run-daily.ts` 的 `startDailyCron`，#90）。
+> 并以 error 级别记录（`lib/run/run-daily.ts` 的 `startDailyCron`，#90）。
 > 若到第二天的 tick 上一轮仍未结束，就视为卡死：以 error 级别记录后进程 exit 1，
 > 重启后从一次全新的运行开始。
 
@@ -181,12 +181,12 @@ cron（见表格下方的说明）。
   `--source <name>`（单源，跳过后置步骤）、`--mode scrape|dedup`
   （单 orchestrator 步骤，GitHub Actions 用；`fast`/`slow` 仍作为
   `scrape` 的废弃别名被接受）。`--mode` 的解析放在
-  `lib/parse-step-mode.ts` 里，是个纯函数 —— index.ts 本身没法被测试
+  `lib/run/parse-step-mode.ts` 里，是个纯函数 —— index.ts 本身没法被测试
   导入（它顶层会初始化 Supabase 并注册 `cron.schedule`），否则别名
   行为将完全没有覆盖。此外还有 `--cron`（自带 `node-cron` 的长驻
   模式）、默认 `once`（scrape → dedup，`start:local` 和 workflow 的
   `all` 选项用）。
-- `apps/scraper/src/lib/orchestrator.ts` —— `runScrapers()`，以及它
+- `apps/scraper/src/lib/run/orchestrator.ts` —— `runScrapers()`，以及它
   遍历的 `ALL_SOURCES` 清单。顺序：
   1. `clearScrapeSessionDedup()` —— 重置本 session 的 DeepSeek 调用
      dedup map（收尾 R7）。
@@ -205,7 +205,7 @@ cron（见表格下方的说明）。
      一封邮件，且其 DeepSeek 统计现在覆盖整轮，而不是被
      `resetStats()` 切成两个半视图。
 
-  `ALL_SOURCES` 被导出，好让 `lib/scraper-schedule.ts`（/admin/scrapers
+  `ALL_SOURCES` 被导出，好让 `lib/run/scraper-schedule.ts`（/admin/scrapers
   背后的清单）和 `src/audit.ts` 都从它读，而不是各自重列一遍源。三者
   此前已经飘了：schedule 清单缺 luma / heritage-museum / heritage-fest，
   所以 admin 页面把 17 个源报成 14 个；而 `audit.ts` 把 meetup 放在它的
@@ -265,7 +265,7 @@ DeepSeek 看到的输入。
 **职责。** 把 `raw_date_text`（或结构化 API 字段）转换成 `start_time`
 / `end_time` 的 ISO 时间戳对。
 
-**入口。** `lib/date-handler.ts:extractDateTime(rawText, source)`
+**入口。** `lib/dates/date-handler.ts:extractDateTime(rawText, source)`
 返回第一个成功的 `ScheduleResult`，或者 `null`。这里**不**调
 DeepSeek；调用方决定要不要升级。
 
@@ -336,10 +336,10 @@ DeepSeek；调用方决定要不要升级。
 > `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql`。
 
 **关键文件。**
-- `lib/date-handler.ts` —— 调用链分发器 + `scheduleToISO()`。
-- `lib/rule-engine.ts` —— `loadRules`（只缓存读取成功的结果）、`tryRules`、
+- `lib/dates/date-handler.ts` —— 调用链分发器 + `scheduleToISO()`。
+- `lib/rules/rule-engine.ts` —— `loadRules`（只缓存读取成功的结果）、`tryRules`、
   `saveRule`（Supabase 错时抛异常）。
-- `lib/schedule-parser.ts`、`lib/date-utils.ts` —— 共享解析器。
+- `lib/dates/schedule-parser.ts`、`lib/dates/date-utils.ts` —— 共享解析器。
 - `lib/handlers/{source}.ts` —— 单源解析器（gbtb、nparks、sistic、
   sportshub、gbtb、onepa、mandai、sentosa、esplanade、natgallery、
   stb）。
@@ -357,15 +357,15 @@ DeepSeek；调用方决定要不要升级。
 | Sticky-learning | visitsg, mandai | 先用 `price-runner.ts` 的 `tryPricePatterns(source, prose)` 试已学习的 regex；漏掉则把片段保存到 `events.raw_price_text` 让 `applyPriceAutoFix` 处理（§2.7 LLM 兜底 → §2.8 规则学习） |
 
 **关键文件。**
-- `lib/price-runner.ts` —— `loadPricePatterns`（带缓存）+
+- `lib/price/price-runner.ts` —— `loadPricePatterns`（带缓存）+
   `tryPricePatterns` + `savePricePattern`，sticky-learning 闭环。
   已学价格规则的 `extract_logic` 抛错时，走日期规则同一个
   `recordRuleFailure`，记为 `kind: "price"`（#130），进入 digest 的
   `⛔ Needs action` 档，写出规则名和 `/admin/price-patterns`。以前是裸
   `catch { return null }`，和「没有规则匹配」无法区分。
-- `lib/price-prose.ts` —— `extractPriceProse` 从事件描述里抽 $/SGD/free
+- `lib/price/price-prose.ts` —— `extractPriceProse` 从事件描述里抽 $/SGD/free
   片段。
-- `lib/price-auto-fix.ts` —— `processPriceAutoFix` 通过
+- `lib/price/price-auto-fix.ts` —— `processPriceAutoFix` 通过
   `callDeepSeekPrice` 调 DeepSeek；分级置信度阈值（RESOLVE=70 /
   ACTIVATE=80）决定是否持久化 `price_patterns` 行。
 
@@ -411,7 +411,7 @@ DeepSeek；调用方决定要不要升级。
   重问，无法解析的戳则被忽略而不是永久抑制。DeepSeek 被短路时
   （`SKIP_DEEPSEEK` / 无 API key）不写戳：什么都没学到，就不该抑制任何东西。
 
-  **scraper 路径必须先从库里 HYDRATE 这个戳**（`lib/price-ask-state.ts`）
+  **scraper 路径必须先从库里 HYDRATE 这个戳**（`lib/price/price-ask-state.ts`）
   —— 没有这一步整个修复是**空转**的，生产已经证明了。
   `enrichPriceFromPatterns` / `enrichMandaiPriceFromPatterns` 跑在
   **scraper 里、`upsertEvents` 之前**，处理的是刚从源网页构造出来的
@@ -458,16 +458,16 @@ DeepSeek；调用方决定要不要升级。
   meetup-price.ts）。
 
 **Upsert 阶段的价格优先矫正。** DB 中非零 `price_min` 永远战胜
-乐观的 `is_free=true` 标记 —— 见 `lib/upsert.ts`。
+乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert.ts`。
 
 ### 2.5 分类标注
 
 **职责。** 给每个事件分配一个或多个分类标签。
 
-**`categorizeEvent()`，位于 `lib/categorize.ts`。** 多层匹配：
+**`categorizeEvent()`，位于 `lib/category/categorize.ts`。** 多层匹配：
 
 1. **Step 0（DB 规则）** —— 如果传入了 `dbKeywords`（来自
-   `lib/category-keyword-cache.ts` 加载的 `category_keywords`）且至少
+   `lib/category/category-keyword-cache.ts` 加载的 `category_keywords`）且至少
    匹中一条规则,那这些分类就赢。后面的匹配块**整个跳过** —— 这就是
    让 DeepSeek 修正能在重算后存活下来的机制。读这张表失败不等于「没有
    规则」(#253):这一批事件不带这些规则分类,下一批重新读表,digest
@@ -530,7 +530,7 @@ upsert，upsert 对 `${hint} ${title}` 分类。#86 之前重算只读裸标题�
 可疑分类（只剩 `"others"`、或者 sistic/sportshub 只剩 `["arts"]`）
 会在 `upsertEvents` 期间被推到 `category-fix-buffer.ts` 的进程级
 buffer。group 末尾，`flushAll()` 把它排到
-`lib/category-fix.ts:processBatch()`：
+`lib/category/category-fix.ts:processBatch()`：
 
 1. 按 20 一批分组,并**拆成两条 lane** —— 见下面的 anchor 成本说明。
    `partitionAnchorBatches()` 与 `category-fix-buffer.ts` 共用,所以两条
@@ -599,7 +599,7 @@ buffer。group 末尾，`flushAll()` 把它排到
    所有层都解析失败的那些——关闭推理在单日期上 12/12、普通区间上 12/12,但在
    逗号列表(`3, 9, 23 May`)上只有 8/12,列表+区间混合是 0/6。错误答案带着
    90-95 置信度,**高于 80 的应用门槛**,会被直接写库并把活动排到错误的日期。
-   因此 `lib/date-thinking-policy.ts` 按形态**逐个授予**便宜模式,任何无法识别
+   因此 `lib/deepseek/date-thinking-policy.ts` 按形态**逐个授予**便宜模式,任何无法识别
    的文本一律**保守回退**到开启;`occurrence` 和 `learn` 永远开启。当前语料
    95 次调用中分流为 52 便宜 / 43 开启。`reasoning_effort: "low"` 不是中间档
    —— DeepSeek 把 `low → low`,且不能与关闭 thinking 同时使用。
@@ -695,10 +695,10 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   会算一场。
 
 **关键文件。**
-- `lib/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一
+- `lib/occurrences/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一
   解析器）。
-- `lib/occurrence-classifier.ts` —— `shouldGenerateOccurrences`。
-- `lib/occurrence-generator.ts` —— `generateOccurrences`（把
+- `lib/occurrences/occurrence-classifier.ts` —— `shouldGenerateOccurrences`。
+- `lib/occurrences/occurrence-generator.ts` —— `generateOccurrences`（把
   schedule 描述符展开成有日期的行）。最多展开 366 天：更长的演期取从今天起的
   日子，而不是最前面的 366 天；否则去年 12 月开始的演期今后一个场次都没有，
   网站上完全看不到它（#267）。
@@ -730,7 +730,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ INLINE —— 通用 wrappers（lib/inline-autofix.ts）。             │
+│ INLINE —— 通用 wrappers（lib/autofix/inline-autofix.ts）。             │
 │ 按"主路径漏掉"的逐行信号触发。                                  │
 │                                                              │
 │  applyDateAutoFix(event, source)                             │
@@ -752,7 +752,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │   → 把高置信度规则持久化到 price_patterns                     │
 │                                                              │
 │  applyOccurrenceAutoFix(event, source)                       │
-│   被调用方：upsertEvents (lib/upsert.ts)                      │
+│   被调用方：upsertEvents (lib/store/upsert.ts)                      │
 │   触发：    is_recurring=true AND _pendingOccurrences         │
 │             数组为空                                          │
 │   → callDeepSeek 单次，不存规则                               │
@@ -762,9 +762,9 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │ END-OF-GROUP —— 分类修复。                                    │
 │ 在该组所有 scraper 跑完后、摘要邮件之前执行。                   │
 │                                                              │
-│  lib/category-fix-buffer.ts:flushAll()                       │
+│  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category-fix.ts:processBatch()                       │
+│   → lib/category/category-fix.ts:processBatch()                       │
 │   → 20 一批 → 每批 1 次 callDeepSeekCategory()                │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -798,7 +798,7 @@ Eventbrite 是唯一一个完全自己拥有内联 DeepSeek 调用点的源
 #### `fetchDeepSeekJson` —— 单一汇聚点
 
 四个入口（`callDeepSeek` / `callDeepSeekPrice` /
-`callDeepSeekCategory`）最终都会调 `lib/deepseek.ts` 里的
+`callDeepSeekCategory`）最终都会调 `lib/deepseek/deepseek.ts` 里的
 `fetchDeepSeekJson`。这个函数是横切关注点的居所：
 
 ```
@@ -822,12 +822,12 @@ DeepSeek 调用必须等第 N 个返回才开始。在 300s 截止时间 + 超�
 一个含 9 次完全超时的分组会烧掉 **45 分钟**墙钟时间，且期间**没有任何日志输出**
 （2026-08-09 的运行记录）。这些调用按事件彼此独立，串行没有换来任何东西。
 
-`lib/map-with-concurrency.ts` 的 `mapWithConcurrency(items, DEEPSEEK_CONCURRENCY, worker)`
+`lib/fetch/map-with-concurrency.ts` 的 `mapWithConcurrency(items, DEEPSEEK_CONCURRENCY, worker)`
 现在驱动全部 7 个调用点：
 
 | 调用点 | helper |
 |--------|--------|
-| `lib/upsert.ts` | `applyOccurrenceAutoFix`（扇出最大 —— 批次里每个 recurring 事件）|
+| `lib/store/upsert.ts` | `applyOccurrenceAutoFix`（扇出最大 —— 批次里每个 recurring 事件）|
 | `sources/sistic.ts`、`sports-hub.ts`、`nparks.ts`、`gardens-by-the-bay.ts` | `applyDateAutoFix` |
 | `sources/stb.ts`、`mandai.ts` | `applyPriceAutoFix` |
 
@@ -855,7 +855,7 @@ AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-
 
 #### Scrape-session DeepSeek dedup
 
-`lib/scrape-session-dedup.ts` 在一个 scraper-group 内对正在飞的
+`lib/run/scrape-session-dedup.ts` 在一个 scraper-group 内对正在飞的
 DeepSeek 调用做 dedup。Sistic 的 `Promise.all(batch=5)` 和连续跑的
 源都会让共享 `raw_date_text` 的事件烧掉重复 DeepSeek HTTP 请求。
 dedup map 的键是 `(source ‖ rawText)`；第一个调用方的 promise 会
@@ -888,7 +888,7 @@ throttle 的指数退避已经处理过瞬时错误）。
 
 #### 计数 + 报告
 
-`lib/deepseek-stats.ts` 维护四个进程内计数器
+`lib/deepseek/deepseek-stats.ts` 维护四个进程内计数器
 （`recordDateCall`、`recordPriceCall`、`recordCategoryCall`、
 `recordDateCacheHit`）。两个消费方读它：
 
@@ -1056,7 +1056,7 @@ throttle 的指数退避已经处理过瞬时错误）。
 
 #### 跨 cron 答案缓存（日期）
 
-`lib/deepseek-cache.ts` + `deepseek_date_cache` 表 —— 跨 cron
+`lib/deepseek/deepseek-cache.ts` + `deepseek_date_cache` 表 —— 跨 cron
 存活的 memoization 层。没有它的话，bypass 调用点
 （eventbrite、sistic，以及 2026-05-20 删掉之前的 onepa）每次 scrape
 都会向 DeepSeek 问同样的问题——它们的 prompt 含相关上下文（title + description），
@@ -1128,7 +1128,7 @@ caller (2 个 bypass 点 + processAutoFix)
 
 #### 跨 cron 答案缓存（分类）
 
-`lib/deepseek-category-cache.ts` + `deepseek_category_cache` 表 ——
+`lib/deepseek/deepseek-category-cache.ts` + `deepseek_category_cache` 表 ——
 按事件粒度的 memoization 层，与 §2.5 分类标注 / §2.8 规则学习中
 描述的 keyword sticky learning 互补。Keyword 学习能命中**标题**
 与历史修正有 token 重叠的事件；缓存覆盖长尾：(a) 标题与已学
@@ -1232,10 +1232,10 @@ upsertEvents recompute → suspicious 行？
     │     ├─ 流水线成功 → review_status = null，跳过 ②
     │     └─ 流水线漏掉 → ② applyDateAutoFix
     │
-    ▼  ② applyDateAutoFix (lib/inline-autofix.ts)
+    ▼  ② applyDateAutoFix (lib/autofix/inline-autofix.ts)
     │     raw_date_text 为空时短路；否则：
     │
-    ▼  ③ processAutoFix (lib/auto-fix.ts)
+    ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
     │     callDeepSeek(source, raw_date_text)
     │     ├─ confidence < 70                    → review_status = "needs_review"
     │     ├─ confidence ≥ 70 + reusable + ≥ 80  → 解析事件 AND saveRule({ is_active: true })
@@ -1245,7 +1245,7 @@ upsertEvents recompute → suspicious 行？
     │     └─ deepseekResponse === null（SKIP_DEEPSEEK 或没 key）
     │                                           → no-op，review_status 维持 null
     │
-    ▼  ④ saveRule (lib/rule-engine.ts) —— DB 错时抛，由 ③ 捕获，
+    ▼  ④ saveRule (lib/rules/rule-engine.ts) —— DB 错时抛，由 ③ 捕获，
     │     再通过摘要邮件的 "⚠️ Rule Save Failures" 区段暴露
     │
     ▼  ⑤ admin 审阅 /admin/rules
@@ -1276,7 +1276,7 @@ upsertEvents recompute → suspicious 行？
 
 #### 进程级 autofix buffer
 
-`lib/autofix-buffer.ts` —— 进程级的 inline-autofix 输出 buffer，每个
+`lib/autofix/autofix-buffer.ts` —— 进程级的 inline-autofix 输出 buffer，每个
 scraper-group 由 `buildPerGroupDigest()` 排干，让摘要邮件反映该组
 真正发生了什么。每个 helper 在成功时记一笔（`recordDateAutoResolved`、
 `recordDateNeedsReview`、`recordCategoryFix`、`recordPriceFix`、
@@ -1314,7 +1314,7 @@ dedup cron 的工作。
 date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 规则保存失败。
 
-**文件。** `lib/email.ts` —— `sendScrapeDigest(digest, label)`，
+**文件。** `lib/digest/email.ts` —— `sendScrapeDigest(digest, label)`，
 通过 Resend HTTPS POST。
 
 **章节。**
@@ -1332,7 +1332,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
   起）执行抛错的已学日期规则和价格规则（#91、#130），读取失败的已学日期规则、价格规则和分类关键词（#134、#243、#253），读不到的连续无数据天数（#238），以及 Eventbrite 清理的计数和失败的数据库调用（#116）。自 2026-12-08
-  起，每条告警还带上它的历史（`lib/health-history.ts`，存在
+  起，每条告警还带上它的历史（`lib/health/health-history.ts`，存在
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
   `N days running`（自 2026-12-16 起，中间隔过正常运行又回来的信号写
   `RECURRING: reported on N of the last M days`，不再写 NEW，间歇性的
@@ -1421,7 +1421,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **heritage-fest** *(disabled)* | HTML + 分页 | `heritage.sg/sgheritagefest/programmes?page=N`（`MAX_FEST_PAGES=20`） | 无 —— 列表卡片携带文本 | 可见文本经 `lib/handlers/heritage-fest-date.ts`（`parseHeritageFestDate`）：年份推断 + 逗号列表 occurrences + 1 年上限 + **区间放弃**。JSON-LD `startDate` 是 `0001-01-01` 占位 —— 忽略。 | `is_free=false` 默认；DeepSeek/价格文本 backstop | 区间/不可解析文本走 `applyDateAutoFix` inline（保留 raw_date_text）。 |
 
 > **Reddit（已禁用）。** `apps/scraper/src/sources/reddit.ts` 文件
-> 还在，但在 `lib/orchestrator.ts:182` 被注释掉。ToS 上下文见
+> 还在，但在 `lib/run/orchestrator.ts:182` 被注释掉。ToS 上下文见
 > `docs/legal-compliance-audit.md`。
 
 ### 单源文件地图
@@ -1445,7 +1445,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   活动页），所以出口 IP 被封会出现在 digest 里，而不是被当成"还在"。
   巡检最多 HEAD 500 个页面，零星几个失败只是网络抖动：记为 `scattered`，
   列在 Watch 里，不升级标题。只要有一个 403，或失败超过已检查页面的 10%，
-  就当作被封，标题变成 ACTION REQUIRED（`lib/fetch-failure-stats.ts` 的
+  就当作被封，标题变成 ACTION REQUIRED（`lib/health/fetch-failure-stats.ts` 的
   `recordSweepFailures`，luma、meetup、visitsg 的详情页校正也用它）。
   巡检每轮最多 HEAD 500 行（`PRUNE_LIMIT`）。它先数 active 的未来行
   （`count: "exact"`）；超过 500 时按 id 排序、每 500 行一个窗口，每个
@@ -1506,7 +1506,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   持续失败的行保留原 midnight-UTC `start_time` 且没有 flag ——
   这条没有结构性验证兜底。
 - **描述里跨午夜的场次结束在第二天（#344）。** 解析器路径改写这一行时，
-  `sessionEndIso`（`lib/occurrence-generator.ts`）把 "Every Friday, 10pm -
+  `sessionEndIso`（`lib/occurrences/occurrence-generator.ts`）把 "Every Friday, 10pm -
   2am" 的结束放在周六，规则和 `lastSessionDate` 读回它时用的一样：结束早于
   08:00 且早于开始，就是过了午夜。以前结束落在开始那天，比开始早 20 小时，
   抓取之后紧接着的 ToS 清理（`end_time < now`）在活动当天 03:00 那一轮把这一行删掉。
@@ -1779,7 +1779,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 - **Sitemap + JSON-LD 流水线**（无列表 API）。把 sitemap.xml 过滤到
   `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html`，
-  然后单 detail 页过 `lib/jsonld-extractor.ts` 取 Event JSON-LD。
+  然后单 detail 页过 `lib/jsonld/jsonld-extractor.ts` 取 Event JSON-LD。
 - **JSON-LD 无 `offers`/价格。** `lib/handlers/natgallery-ticket.ts`
   从 "Ticket Information:" 块抽价格（单一金额或范围、单一 OR
   free admission/foc/no fee）。块缺失时，**tier-anchored 回退**
@@ -1990,12 +1990,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    活动类型，不要只用场馆名），同时设 `_categoryHint`：`upsertEvents`
    会重算分类，只看标题、描述和这个提示。
 4. 日期解析非平凡时，在 `lib/handlers/<source>.ts` 写 handler，
-   通过 `registerHandler`（或 `lib/date-handler.ts:sourceHandlers`
+   通过 `registerHandler`（或 `lib/dates/date-handler.ts:sourceHandlers`
    静态 map）让 date-handler 链选到。
 5. 每条 insert 都设 `raw_date_text`，让流水线漏掉时 DeepSeek 能看
    到原始格式。
-6. 在 `lib/orchestrator.ts` 的 `ALL_SOURCES` 加一项，同时在
-   `lib/scraper-schedule.ts` 的 `SCHEDULES` 加一行 —— 有测试把这两个
+6. 在 `lib/run/orchestrator.ts` 的 `ALL_SOURCES` 加一项，同时在
+   `lib/run/scraper-schedule.ts` 的 `SCHEDULES` 加一行 —— 有测试把这两个
    清单钉在一起，漏掉第二个会让 CI 红，而不是静默地在
    /admin/scrapers 上少报一个源。
 7. **必备测试：**
@@ -2005,7 +2005,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    - 空 / 错误响应
    - **inline-autofix 覆盖：** 如果你的 scraper 引了
      `applyDateAutoFix` / `applyPriceAutoFix`，mock
-     `lib/inline-autofix.js` 并断言：date / price 流水线漏掉时
+     `lib/autofix/inline-autofix.js` 并断言：date / price 流水线漏掉时
      helper **被** 调用、happy path 上 **不** 被调用（参考
      `tests/sources/onepa.test.ts` 和 `tests/sources/sistic.test.ts`）。
 8. 如有新约定就更新 CLAUDE.md → "Code Conventions" 节。
@@ -2025,7 +2025,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 4. 手动跑 autofix：
    ```bash
    cd apps/scraper
-   pnpm tsx -e 'import { processAutoFix } from "./src/lib/auto-fix.js";
+   pnpm tsx -e 'import { processAutoFix } from "./src/lib/autofix/auto-fix.js";
                 console.log(await processAutoFix("sistic", "Sun, 5 Apr 2026, 2pm"))'
    ```
 5. 如果 `confidence < 70`，格式真的有歧义。考虑加单源 handler。

@@ -27,13 +27,13 @@ const { callDeepSeek } = vi.hoisted(() => ({ callDeepSeek: vi.fn() }));
 const saveRule = vi.fn();
 const validateRuleBeforePersist = vi.fn();
 
-vi.mock("../../src/lib/deepseek.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeek,
   // Phase 1 goes through the failure-aware entry point; delegate to the same
   // spy so call indices (phase 1 = call 0, phase 2 = call 1) still hold.
   callDeepSeekWithFailure: async (...a: unknown[]) => ({ response: await callDeepSeek(...a) }),
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn(async () => null),
   putCachedDeepSeekDate: vi.fn(async () => {}),
 }));
@@ -42,16 +42,16 @@ vi.mock("../../src/lib/deepseek-cache.js", () => ({
 // catch swallows it into a console.warn, and these tests stay GREEN while never
 // exercising the phase-2 verdict reporting they run through. Same stale-mock trap
 // CLAUDE.md records for `recordCallDetail` and `touchCategoryKeywords`.
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordDateCacheHit: vi.fn(),
   recordLearnOutcome: vi.fn(),
 }));
-vi.mock("../../src/lib/rule-engine.js", () => ({
+vi.mock("../../src/lib/rules/rule-engine.js", () => ({
   saveRule,
   // Not covered: these cases exercise the learning path itself.
   isCoveredByActiveRule: async () => false,
 }));
-vi.mock("../../src/lib/rule-validator.js", () => ({ validateRuleBeforePersist }));
+vi.mock("../../src/lib/rules/rule-validator.js", () => ({ validateRuleBeforePersist }));
 
 const EXTRACTED = {
   start_date: "2026-09-05",
@@ -81,7 +81,7 @@ describe("processAutoFix: two-phase", () => {
   it("phase 1 asks for extraction only — no rule generation", async () => {
     callDeepSeek.mockResolvedValueOnce(phase1({ is_reusable: false }));
 
-    const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+    const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
     await processAutoFix("nparks", "Sat, 05 Sep 2026 10:00AM - 12:00PM");
 
     const firstCtx = callDeepSeek.mock.calls[0][2] ?? {};
@@ -91,7 +91,7 @@ describe("processAutoFix: two-phase", () => {
   it("resolves the date from phase 1 alone", async () => {
     callDeepSeek.mockResolvedValueOnce(phase1({ is_reusable: false }));
 
-    const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+    const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
     const r = await processAutoFix("nparks", "raw");
 
     expect(r.resolved).toBe(true);
@@ -105,7 +105,7 @@ describe("processAutoFix: two-phase", () => {
       .mockResolvedValueOnce(phase1({ is_reusable: true }))
       .mockResolvedValueOnce(phase1({ is_reusable: true, rule: RULE }));
 
-    const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+    const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
     const r = await processAutoFix("nparks", "raw");
 
     expect(callDeepSeek).toHaveBeenCalledTimes(2);
@@ -120,7 +120,7 @@ describe("processAutoFix: two-phase", () => {
       // Phase 2 returns null: 30s abort, all retries exhausted.
       .mockResolvedValueOnce(null);
 
-    const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+    const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
     const r = await processAutoFix("nparks", "raw");
 
     // Date survives.
@@ -136,7 +136,7 @@ describe("processAutoFix: two-phase", () => {
     // call learning a rule from it.
     callDeepSeek.mockResolvedValueOnce(phase1({ is_reusable: true, confidence: 75 }));
 
-    const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+    const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
     const r = await processAutoFix("nparks", "raw");
 
     expect(r.resolved).toBe(true);
@@ -148,7 +148,7 @@ describe("processAutoFix: two-phase", () => {
       phase1({ extracted: { ...EXTRACTED, start_date: null }, confidence: 40 }),
     );
 
-    const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+    const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
     const r = await processAutoFix("nparks", "raw");
 
     expect(r.resolved).toBe(false);
@@ -159,7 +159,7 @@ describe("processAutoFix: two-phase", () => {
   it("does not call DeepSeek at all when phase 1 returns nothing", async () => {
     callDeepSeek.mockResolvedValueOnce(null);
 
-    const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+    const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
     const r = await processAutoFix("nparks", "raw");
 
     expect(r.resolved).toBe(false);

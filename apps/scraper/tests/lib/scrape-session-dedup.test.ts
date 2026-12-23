@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   dedupedDeepSeekCall,
   clearScrapeSessionDedup,
-} from "../../src/lib/scrape-session-dedup.js";
+} from "../../src/lib/run/scrape-session-dedup.js";
 
 // Sistic's enrichWithDetailTimes runs Promise.all over batches of 5; if all
 // 5 events have identical raw_date_text (e.g. "Sun, 5 Apr 2026, 2pm" repeated

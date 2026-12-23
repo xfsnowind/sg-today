@@ -12,7 +12,7 @@ type Row = { source_id: string; title: string; start_time: string; updated_at: s
 let dbRows: Row[] = [];
 let updates: { patch: Record<string, unknown>; ids: string[] }[] = [];
 
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const readBuilder: Record<string, unknown> = {};
   for (const op of ["select", "eq", "or", "order", "limit", "range"]) {
     readBuilder[op] = () => {
@@ -44,7 +44,7 @@ import {
   findAbandonedRows,
   pairAbandonedRows,
   retireAbandonedRows,
-} from "../../src/lib/abandoned-rows.js";
+} from "../../src/lib/store/abandoned-rows.js";
 import { EVENTS_URL, readSportsHubLiveListing } from "../../src/sources/sports-hub.js";
 
 const future = "2026-12-17T12:00:00.000Z";

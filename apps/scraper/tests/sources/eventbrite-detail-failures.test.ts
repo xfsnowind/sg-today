@@ -19,12 +19,12 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 // The real parser, with a way to make one call throw.
 const parseRecurringSchedule = vi.hoisted(() => vi.fn());
-vi.mock("../../src/lib/schedule-parser.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/schedule-parser.js")>();
+vi.mock("../../src/lib/dates/schedule-parser.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/dates/schedule-parser.js")>();
   parseRecurringSchedule.mockImplementation(actual.parseRecurringSchedule);
   return { ...actual, parseRecurringSchedule };
 });
@@ -32,11 +32,14 @@ vi.mock("../../src/lib/schedule-parser.js", async (importOriginal) => {
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import { takeUpserted } from "../helpers/upsert-capture.js";
 import { renderHealthDigest } from "../lib/render-digest.js";

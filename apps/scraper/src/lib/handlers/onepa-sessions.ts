@@ -13,8 +13,8 @@
  */
 
 import type { OccurrenceInsert } from "@sg-today/types";
-import { MONTH_MAP, parseTimeRange } from "../date-utils.js";
-import { DAY_MAP } from "../schedule-parser.js";
+import { MONTH_MAP, parseTimeRange } from "../dates/date-utils.js";
+import { DAY_MAP } from "../dates/schedule-parser.js";
 
 export interface OnepaSession {
   dateText: string;

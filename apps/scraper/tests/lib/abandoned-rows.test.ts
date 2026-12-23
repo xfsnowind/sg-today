@@ -34,20 +34,20 @@ const db = await vi.hoisted(async () => {
   return fakeSupabase();
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { reportAbandonedRows } from "../../src/lib/abandoned-rows.js";
+import { reportAbandonedRows } from "../../src/lib/store/abandoned-rows.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
   type StructureWarning,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import {
   structureWarningSignal,
   trackHealthHistory,
   type HealthSignal,
   type HealthSnapshot,
-} from "../../src/lib/health-history.js";
+} from "../../src/lib/health/health-history.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 // Only rows that are not over count, so the clock is held at 12:00 SGT on

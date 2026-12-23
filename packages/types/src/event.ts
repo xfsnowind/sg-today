@@ -327,7 +327,7 @@ export interface ScraperEvent extends EventInsert {
  * One ticket-release window (#61).
  *
  * Times are UTC instants; the source states SGT wall clock and the scraper
- * converts via `lib/sgt-time.ts`. Never store the wall-clock string — verified
+ * converts via `lib/dates/sgt-time.ts`. Never store the wall-clock string — verified
  * by execution that reading an offset-bearing ISO as SGT silently shifts it 8
  * hours while reporting itself valid.
  */

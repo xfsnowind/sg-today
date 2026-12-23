@@ -7,7 +7,7 @@
  * table: 80% of that day's tokens were in the rows it did not print.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { DeepSeekStats } from "../../src/lib/deepseek-stats.js";
+import type { DeepSeekStats } from "../../src/lib/deepseek/deepseek-stats.js";
 
 const { mockFetch } = vi.hoisted(() => ({ mockFetch: vi.fn() }));
 vi.stubGlobal("fetch", mockFetch);
@@ -38,7 +38,7 @@ function stats(): DeepSeekStats {
 
 describe("calls-by-source table", () => {
   it("prints every kind, including the category batches", async () => {
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/email.js");
     await sendScrapeDigest({
       totalProcessed: 1752,
       date: {

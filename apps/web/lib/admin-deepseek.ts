@@ -9,7 +9,7 @@ import { sanitizeUntrusted } from "@/lib/sanitize-untrusted";
  * ask the same model the same date question about the same rows (the ones every
  * extraction layer failed), with thinking on. The worst legitimate answer
  * recorded with thinking on needed 2,172 completion tokens (2026-09-06, see
- * `DATE_MAX_TOKENS` in `apps/scraper/src/lib/deepseek.ts`). The scraper asks at
+ * `DATE_MAX_TOKENS` in `apps/scraper/src/lib/deepseek/deepseek.ts`). The scraper asks at
  * 2,400 and re-asks a truncation once at 3,600. These routes never re-ask, so
  * their one generation gets the 3,600: 1.66x the worst recorded answer, above
  * the 1.55x margin a one-shot thinking call keeps, and far below the 10,750

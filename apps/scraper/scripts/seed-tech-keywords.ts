@@ -23,9 +23,9 @@
  * Requires migration 20260817000000_add_tech_category.sql (the CHECK constraint
  * rejects category='tech' until then, and a violation fails the whole request).
  */
-import { supabase } from "../src/lib/supabase.js";
-import { categorizeEvent } from "../src/lib/categorize.js";
-import { loadCategoryKeywords } from "../src/lib/category-keyword-cache.js";
+import { supabase } from "../src/lib/store/supabase.js";
+import { categorizeEvent } from "../src/lib/category/categorize.js";
+import { loadCategoryKeywords } from "../src/lib/category/category-keyword-cache.js";
 import {
   buildTechSeedRules,
   buildRepairRules,

@@ -21,8 +21,8 @@
  * its column alignment.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { ScrapeDigest } from "../../src/lib/email.js";
-import type { DeepSeekStats } from "../../src/lib/deepseek-stats.js";
+import type { ScrapeDigest } from "../../src/lib/digest/email.js";
+import type { DeepSeekStats } from "../../src/lib/deepseek/deepseek-stats.js";
 
 describe("digest category-batch event detail", () => {
   const originalFetch = globalThis.fetch;
@@ -74,7 +74,7 @@ describe("digest category-batch event detail", () => {
       deepseek,
     };
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/email.js");
     await sendScrapeDigest(digest);
 
     expect(mockFetch).toHaveBeenCalled();

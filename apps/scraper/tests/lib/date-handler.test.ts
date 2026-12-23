@@ -7,14 +7,18 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { extractDateTime, registerHandler, scheduleToISO } from "../../src/lib/date-handler.js";
-import { clearRuleCache, drainRuleReadFailures } from "../../src/lib/rule-engine.js";
+import {
+  extractDateTime,
+  registerHandler,
+  scheduleToISO,
+} from "../../src/lib/dates/date-handler.js";
+import { clearRuleCache, drainRuleReadFailures } from "../../src/lib/rules/rule-engine.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 
 // The shared parser dates a weekday and picks the next session from the current
 // day, so the clock is held at noon SGT on Sunday 12 Apr 2026.

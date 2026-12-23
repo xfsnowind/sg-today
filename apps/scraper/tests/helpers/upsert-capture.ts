@@ -1,13 +1,13 @@
 import type { ScraperEvent } from "@sg-today/types";
 
 /**
- * Stands in for `src/lib/upsert.js` in a recorded-page test: it keeps the
+ * Stands in for `src/lib/store/upsert.js` in a recorded-page test: it keeps the
  * `ScraperEvent[]` a source hands over, which is the source's output, and runs
  * the source's `afterWrite` as the real one does. Everything after the hand-over
  * (venue lookup, the no-clobber merge, the write) belongs to `upsert.ts`'s own
  * tests.
  *
- *   vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+ *   vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
  */
 const batches: ScraperEvent[][] = [];
 

@@ -37,7 +37,7 @@ const event = (
   status: "active",
 });
 
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const chain: Record<string, unknown> = {};
   for (const m of ["from", "select", "eq", "lt", "or", "order"]) chain[m] = () => chain;
   chain.range = async () => ({

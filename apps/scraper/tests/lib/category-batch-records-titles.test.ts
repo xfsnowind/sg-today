@@ -13,7 +13,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const recordCallDetail = vi.fn();
 
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordCallDetail,
   recordCategoryCall: vi.fn(),
   recordDateCall: vi.fn(),
@@ -27,8 +27,8 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
 // Spread the real module rather than listing exports: category-fix.ts also pulls
 // UNTRUSTED_NOTE / sanitizeUntrusted from here, and an enumerated mock silently
 // rots as exports are added (the trap CLAUDE.md documents for deepseek-stats).
-vi.mock("../../src/lib/deepseek.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/lib/deepseek.js")>()),
+vi.mock("../../src/lib/deepseek/deepseek.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/deepseek/deepseek.js")>()),
   fetchDeepSeekJsonWithUsage: vi.fn().mockResolvedValue({
     parsed: { results: [] },
     usage: { prompt: 575, completion: 322, total: 897 },
@@ -40,7 +40,7 @@ vi.mock("../../src/lib/deepseek.js", async (importOriginal) => ({
 // category-fix.ts builds a service-role client at module load; the batch path
 // under test never issues a query (processBatch only writes when DeepSeek returns
 // corrections, and the mock returns none).
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }),
@@ -58,7 +58,7 @@ beforeEach(() => {
 
 describe("category batch call log", () => {
   it("records every event title and source in the batch", async () => {
-    const { processBatch } = await import("../../src/lib/category-fix.js");
+    const { processBatch } = await import("../../src/lib/category/category-fix.js");
 
     await processBatch(
       [

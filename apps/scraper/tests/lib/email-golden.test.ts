@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ScrapeDigest } from "../../src/lib/email.js";
+import type { ScrapeDigest } from "../../src/lib/digest/email.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 /**
  * Golden files for the digest email: the subject, the whole text part and the
- * whole HTML part of three runs, as `lib/email.ts` renders them today. They are
+ * whole HTML part of three runs, as `lib/digest/email.ts` renders them today. They are
  * the proof that a reshape of `email.ts` (SRUN-01, SRUN-02 in #69) changed no
  * output: any difference in a golden is a change in the email.
  *

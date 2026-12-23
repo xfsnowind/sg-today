@@ -1,6 +1,6 @@
 // `date_format_rules.extract_logic` is the BODY of a function, not a function
 // expression. The scraper executes it inside a `node:vm` sandbox
-// (runExtractSandboxed in apps/scraper/src/lib/rule-safety.ts — no host globals,
+// (runExtractSandboxed in apps/scraper/src/lib/rules/rule-safety.ts — no host globals,
 // wall-clock timeout), which wraps the body in its own `function (text) { ... }`
 // shell. `new Function` only runs in the admin pages' Worker sandbox
 // (lib/rule-sandbox.ts), because the Cloudflare edge runtime forbids

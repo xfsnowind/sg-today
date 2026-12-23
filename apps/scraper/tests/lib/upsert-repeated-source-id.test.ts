@@ -26,14 +26,14 @@ const db = await vi.hoisted(async () => {
   });
   return fake;
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { persistPendingOccurrences } from "../../src/lib/persist-occurrences.js";
+import { persistPendingOccurrences } from "../../src/lib/occurrences/persist-occurrences.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { scrapeMandai } from "../../src/sources/mandai.js";
 import { renderHealthDigest } from "./render-digest.js";
 

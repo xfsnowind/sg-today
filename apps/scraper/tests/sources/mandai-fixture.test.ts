@@ -27,12 +27,12 @@ import { loadFixture, loadJsonFixture } from "../fixtures/_helpers/load.js";
 
 // mandai.ts imports supabase + upsert (for the runner-level scrapeMandai
 // flow). Mock both so the fixture test runs without live env vars.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn(),
   upsertOccurrences: vi.fn(),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyPriceAutoFix: vi.fn(),
 }));
 

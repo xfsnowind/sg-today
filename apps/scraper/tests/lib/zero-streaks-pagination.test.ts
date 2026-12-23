@@ -28,9 +28,9 @@ const db = await vi.hoisted(async () => {
   return fakeSupabase({ unstableTies: true });
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { getZeroStreaks } from "../../src/lib/zero-streaks.js";
+import { getZeroStreaks } from "../../src/lib/health/zero-streaks.js";
 
 const SOURCES = [
   "eventbrite",

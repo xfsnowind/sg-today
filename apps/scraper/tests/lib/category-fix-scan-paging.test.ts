@@ -9,9 +9,9 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase({ unstableTies: true });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { runCategoryFix } from "../../src/lib/category-fix.js";
+import { runCategoryFix } from "../../src/lib/category/category-fix.js";
 
 /** `n` stored events; an `["others"]` category is suspicious. */
 function store(n: number, over: (i: number) => object = () => ({})) {
