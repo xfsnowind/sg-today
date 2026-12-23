@@ -1,6 +1,6 @@
 import type { Event } from "@sg-today/types";
 import { isAdultOnly, isFamilyOfficeEvent } from "./family.js";
-import type { SelectedEvent, ThemeConfig, ThemeKey } from "./types.js";
+import type { Platform, SelectedEvent, ThemeConfig, ThemeKey } from "./types.js";
 import { THEMES } from "./types.js";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -659,7 +659,7 @@ function toSgtIso(d: Date): string {
  */
 export function loadRecentSelectedUrls(
   releaseDate: string,
-  platform: "rednote" | "instagram",
+  platform: Platform,
   outputBase?: string,
 ): Set<string> {
   const urls = new Set<string>();
@@ -716,7 +716,7 @@ export function loadRecentSelectedUrls(
  */
 export function loadPreviousThemeUrls(
   releaseDate: string,
-  platform: "rednote" | "instagram",
+  platform: Platform,
   theme: string,
   outputBase?: string,
 ): Set<string> {
@@ -881,7 +881,7 @@ export async function queryEvents(
   options: {
     enrichImages?: boolean;
     releaseDate?: string;
-    platform?: "rednote" | "instagram";
+    platform?: Platform;
     dedupUrls?: Set<string> | null;
   } = {},
 ): Promise<{ events: Event[]; dateRange: string }> {
