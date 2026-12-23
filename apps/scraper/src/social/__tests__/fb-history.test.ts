@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FB_GROUPS, postDate } from "../fb-groups.js";
-import { armSchedule, disarm, pastWeeks } from "../fb-history.js";
+import { armSchedule, disarm, pastWeeks, readOutcomes } from "../fb-history.js";
 import { lastPostedDate, publishAt } from "../fb-schedule.js";
 
 // `social:fb-pool` and `social:fb-publish -- --arm` both read the repost gap
@@ -51,8 +51,8 @@ describe("pastWeeks", () => {
             postOn: "2026-12-12",
           },
         ],
-        armed,
-        results,
+        schedule: { kind: "armed", armed },
+        outcomes: results,
       },
     ]);
   });
@@ -66,8 +66,8 @@ describe("pastWeeks", () => {
       post(1, "events", "https://www.facebook.com/groups/ExpatSingaporeEvents/", "Sat 31 Oct"),
     );
     const [week] = pastWeeks(root);
-    expect(week.armed).toBeNull();
-    expect(week.results).toEqual({});
+    expect(week.schedule).toEqual({ kind: "none" });
+    expect(week.outcomes).toEqual({});
     expect(week.posts[0].postOn).toBe("2026-10-31");
   });
 
@@ -94,7 +94,9 @@ describe("pastWeeks", () => {
 
     it("does not count a post disarmed before its slot as posted", () => {
       expect(disarm(armWeek())).toBe(true);
-      const last = lastPostedDate(pastWeeks(root), events, "2026-12-21");
+      const weeks = pastWeeks(root);
+      expect(weeks[0].schedule).toEqual({ kind: "armed", armed: [] });
+      const last = lastPostedDate(weeks, events, "2026-12-21");
       expect(last).toBeUndefined();
       // So the next week's list goes up on its usual Wednesday.
       expect(postDate(events, "2026-12-25", last)).toBe("2026-12-23");
@@ -119,9 +121,27 @@ describe("pastWeeks", () => {
       expect(disarm(w)).toBe(false);
       expect(existsSync(join(w, "_schedule.json"))).toBe(false);
       const weeks = pastWeeks(root);
-      expect(weeks[0].armed).toBeNull();
+      expect(weeks[0].schedule).toEqual({ kind: "none" });
       expect(lastPostedDate(weeks, events, "2026-12-21")).toBe("2026-12-16");
     });
+  });
+});
+
+// --due sends a due post that has no entry, so an entry someone added or
+// changed by hand must come back, whatever is in it.
+describe("readOutcomes", () => {
+  it("reads every entry as it is, and none when nothing is recorded", () => {
+    const w = mkdtempSync(join(tmpdir(), "fb-outcomes-"));
+    const f = join(w, "_published.json");
+    expect(readOutcomes(f)).toEqual({});
+    const byHand = {
+      "1-a.md": { status: "published", at: "2026-12-16T02:07:00Z", note: "posted by hand" },
+      "2-b.md": { status: "missed", at: "2026-12-19T04:00:00Z" },
+      "3-c.md": { status: "declined", at: "2026-12-19T04:00:00Z" },
+    };
+    writeFileSync(f, JSON.stringify(byHand));
+    expect(readOutcomes(f)).toEqual(byHand);
+    rmSync(w, { recursive: true, force: true });
   });
 });
 

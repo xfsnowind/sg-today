@@ -39,7 +39,7 @@ import {
   type ReadyPost,
 } from "../src/social/fb-lint.js";
 import { fridayOfWeek, postByError } from "../src/social/fb-groups.js";
-import { armSchedule, disarm, pastWeeks } from "../src/social/fb-history.js";
+import { armSchedule, disarm, pastWeeks, readOutcomes } from "../src/social/fb-history.js";
 import type { FbPhoto } from "../src/social/fb-photos.js";
 import {
   MIN_GAP_MINUTES,
@@ -53,7 +53,8 @@ import {
   stateOf,
   tooSoon,
   type Armed,
-  type Result,
+  type Outcome,
+  type PostState,
 } from "../src/social/fb-schedule.js";
 import {
   GROUP_PAGE_SNAPSHOT_JS,
@@ -226,11 +227,16 @@ async function poll<T>(
   return v;
 }
 
+/** What a dry run found. Nothing was posted, so it is no Outcome. */
+type DryRun = { chars: number; images: number; screenshot: string } | { error: string };
+
 /**
  * Fill the group's composer with the post and its images and, unless
- * dryRun, click Post. Returns the result to record.
+ * dryRun, click Post. Returns the outcome to record.
  */
-async function publish(dir: string, post: ReadyPost, dryRun: boolean): Promise<Result> {
+async function publish(dir: string, post: ReadyPost, dryRun: false): Promise<Outcome>;
+async function publish(dir: string, post: ReadyPost, dryRun: true): Promise<DryRun>;
+async function publish(dir: string, post: ReadyPost, dryRun: boolean): Promise<Outcome | DryRun> {
   const now = () => new Date().toISOString();
   const { group: g, body } = post;
   const files = [post.image, ...post.photos].map((f) => join(dir, f));
@@ -334,8 +340,7 @@ async function publish(dir: string, post: ReadyPost, dryRun: boolean): Promise<R
     if (dryRun) {
       const shot = join(dir, `_dryrun-${g.n}.png`);
       await proxy(`/screenshot?target=${tab}&file=${encodeURIComponent(shot)}`);
-      log(`dry run ${post.file}: ${len} chars, ${imgs} images, Post enabled; screenshot ${shot}`);
-      return { status: "published", at: now(), error: "dry run — nothing posted" };
+      return { chars: len, images: imgs, screenshot: shot };
     }
 
     await ev(
@@ -384,7 +389,7 @@ async function publish(dir: string, post: ReadyPost, dryRun: boolean): Promise<R
     const msg =
       (e as Error).message +
       (clickedPost ? " (Post was clicked: it MAY be up — check the group)" : "");
-    return { status: "failed", at: now(), error: msg };
+    return dryRun ? { error: msg } : { status: "failed", at: now(), error: msg };
   } finally {
     if (dryRun || !clickedPost) {
       // Leave no draft behind: close the composer and discard.
@@ -462,20 +467,32 @@ function arm(dir: string) {
   console.log(`\n[fb-publish] armed ${armed.length} post(s) in ${join(dir, "_schedule.json")}`);
 }
 
+/** An outcome's error text, if it has one. */
+const errorOf = (o: Outcome | undefined) => (o && "error" in o ? o.error : "");
+
+/** A state as `--status` names it: a post that may be up is `done`, a miss is `missed` before it is recorded too. */
+function stateLabel(s: PostState): string {
+  if (s.kind === "expired") return "missed";
+  if (s.kind !== "settled") return s.kind;
+  const { status } = s.outcome;
+  return status === "failed" || status === "missed" || status === "skipped" ? status : "done";
+}
+
 function status(dirs: string[]) {
   const now = new Date();
   for (const dir of dirs) {
     const armed = readJson<Armed[]>(join(dir, "_schedule.json"), []);
-    const done = readJson<Record<string, Result>>(join(dir, "_published.json"), {});
+    const done = readOutcomes(join(dir, "_published.json"));
     console.log(`${basename(dir)}${armed.length ? "" : " — not armed"}`);
     for (const a of armed) {
       const s = stateOf(a, done[a.file], now);
+      const why = errorOf(done[a.file]);
       const changed =
         existsSync(join(dir, a.file)) && sha(join(dir, a.file)) !== a.sha
           ? "  ⚠ edited since arming"
           : "";
       console.log(
-        `  ${s.padEnd(8)} ${sgt(a.at).padEnd(22)} ${a.file}${done[a.file]?.error ? `  — ${done[a.file].error}` : ""}${s === "due" ? `  (late: goes up until ${sgt(catchUpUntil(a.at))})` : ""}${changed}`,
+        `  ${stateLabel(s).padEnd(8)} ${sgt(a.at).padEnd(22)} ${a.file}${why ? `  — ${why}` : ""}${s.kind === "due" ? `  (late: goes up until ${sgt(s.until)})` : ""}${changed}`,
       );
     }
   }
@@ -492,15 +509,15 @@ async function due() {
     const now = new Date();
     const scheds = globSync(`${ROOT}/*/_schedule.json`).sort();
     const recent = scheds.flatMap((f) =>
-      Object.values(readJson<Record<string, Result>>(join(dirname(f), "_published.json"), {})),
+      Object.values(readOutcomes(join(dirname(f), "_published.json"))),
     );
     for (const sched of scheds) {
       const dir = dirname(sched);
       const pubFile = join(dir, "_published.json");
-      const done = readJson<Record<string, Result>>(pubFile, {});
+      const done = readOutcomes(pubFile);
       for (const a of readJson<Armed[]>(sched, [])) {
         const s = stateOf(a, done[a.file], now);
-        if (s === "missed" && !done[a.file]) {
+        if (s.kind === "expired") {
           done[a.file] = {
             status: "missed",
             at: now.toISOString(),
@@ -511,7 +528,7 @@ async function due() {
           notify("FB post missed", `${a.file} (${sgt(a.at)}) was not posted`);
           continue;
         }
-        if (s !== "due") continue;
+        if (s.kind !== "due") continue;
         const f = join(dir, a.file);
         if (!existsSync(f) || sha(f) !== a.sha) {
           log(`skip ${a.file}: edited since arming — re-run --arm`);
@@ -541,7 +558,7 @@ async function due() {
         const post = readyPost(a.file, md);
         if (!post) throw new Error(`${a.file} has no group, text or card`);
         log(`publishing ${a.file} to ${post.group.name}`);
-        let r: Result;
+        let r: Outcome;
         try {
           r = await publish(dir, post, false);
         } catch (e) {
@@ -551,10 +568,11 @@ async function due() {
         }
         done[a.file] = r;
         writeJson(pubFile, done);
-        log(`${r.status} ${a.file}${r.error ? ` — ${r.error}` : ""}`);
+        const why = errorOf(r) ? ` — ${errorOf(r)}` : "";
+        log(`${r.status} ${a.file}${why}`);
         notify(
           r.status === "failed" ? "FB post FAILED" : "FB post sent",
-          `${post.group.name}: ${r.status}${r.error ? ` — ${r.error}` : ""}`,
+          `${post.group.name}: ${r.status}${why}`,
         );
         return; // at most one post per run
       }
@@ -591,8 +609,15 @@ else if (mode === "--dry-run") {
     process.exit(1);
   }
   const r = await publish(dir, post, true);
-  console.log(r.status === "failed" ? `  ✗ ${r.error}` : `  ✓ ${r.error}`);
-  process.exit(r.status === "failed" ? 1 : 0);
+  if ("error" in r) {
+    console.log(`  ✗ ${r.error}`);
+    process.exit(1);
+  }
+  log(
+    `dry run ${post.file}: ${r.chars} chars, ${r.images} images, Post enabled; screenshot ${r.screenshot}`,
+  );
+  console.log("  ✓ dry run — nothing posted");
+  process.exit(0);
 } else if (mode === "--due") {
   try {
     await due();
