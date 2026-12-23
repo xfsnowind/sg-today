@@ -198,6 +198,14 @@ describe("sportshub handler", () => {
       expect(extractKallangDate(html)).toEqual({ start: "2026-05-23", end: null });
     });
 
+    it("goes on to the next Event when the first has a placeholder date", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify([
+        { "@type": "Event", startDate: "0001-01-01T00:00:00", endDate: "2026-05-24" },
+        { "@type": "MusicEvent", startDate: "2026-05-23" },
+      ])}</script>`;
+      expect(extractKallangDate(html)).toEqual({ start: "2026-05-23", end: null });
+    });
+
     it("ignores invalid JSON-LD and falls back to prose", () => {
       const html = `
         <script type="application/ld+json">{not valid json</script>
@@ -300,6 +308,17 @@ describe("sportshub handler", () => {
       })}</script>`;
       expect(extractKallangJsonLdInstant(html)).toEqual({
         start: "2026-06-13T19:30:00+08:00",
+        end: null,
+      });
+    });
+
+    it("goes on to the next Event when the first has a date without a time", () => {
+      const html = `<script type="application/ld+json">${JSON.stringify([
+        { "@type": "Event", startDate: "2026-05-22", endDate: "2026-05-24T22:00:00+08:00" },
+        { "@type": ["Thing", "Festival"], startDate: "2026-05-23T20:00:00+08:00" },
+      ])}</script>`;
+      expect(extractKallangJsonLdInstant(html)).toEqual({
+        start: "2026-05-23T20:00:00+08:00",
         end: null,
       });
     });

@@ -105,7 +105,7 @@ export interface Event {
   _parent_start_time?: string;
   _parent_end_time?: string | null;
   /**
-   * Set by query layer under `concertsOnly` on a recurring concert, or a run
+   * Set by `getConcerts` on a recurring concert, or a run
    * stored as one row without clock times (#461), with more than one
    * performance still ahead: all of them, soonest first. The row's own
    * `start_time`/`end_time` are the first. A date filter must match any of
@@ -202,37 +202,11 @@ export interface EventFilters {
    */
   fetchAll?: boolean;
   /**
-   * Future concerts regardless of the `date` window (#60): category contains
-   * music AND still ahead (`isShowAhead`: not started, or on today at an
-   * unknown time). Deliberately bypasses every `date` branch —
-   * the point of the concert section is that it is NOT bound to "today".
-   * A recurring concert (a multi-night run) comes back as ONE row, at its
-   * next performance still ahead, with the others in
-   * `_upcoming_performances`. It takes one slot of `limit` and counts once
-   * (#417). So does a run of up to a week that SISTIC or Sports Hub publish
-   * without clock times: every day of it counts as a performance (#461).
-   *
-   * NOTE: the server's `now` is the last Cloudflare build time (there is no
-   * ISR — see docs/deployment-and-ops.md), so consumers MUST re-filter
-   * client-side against a live clock. This flag bounds the payload; it is not
-   * authoritative.
+   * Restrict to these scraper sources. /exhibitions reads only the sources
+   * that can list an exhibition (#79).
    */
-  concertsOnly?: boolean;
-  /** Sort column. Default `start_time`. */
-  orderBy?: "start_time" | "on_sale_at";
-  /**
-   * Restrict to one scraper source. Added for the /concerts SSR payload:
-   * a bounded read ordered by `on_sale_at` contained ZERO thekallang rows
-   * (every headliner has a null release time, so they sort to the tail of
-   * ~250), and ordering by `start_time` instead still cut 19 of 22 because
-   * 100 chronological rows only reach a month out. Fetching the headliners
-   * explicitly is the only way a bounded payload can guarantee them.
-   *
-   * A list restricts to any of those sources: /exhibitions reads only the
-   * sources that can list an exhibition (#79).
-   */
-  source?: string | readonly string[];
-  /** Dev-only: override current date for testing (YYYY-MM-DD format, SGT noon) */
+  source?: readonly string[];
+  /** Dev-only: the time to read at instead of now (YYYY-MM-DDTHH:mm:ss, SGT). */
   mockDate?: string;
 }
 

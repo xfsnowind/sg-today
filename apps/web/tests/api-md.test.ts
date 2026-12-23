@@ -13,9 +13,11 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const mockedGetEvents = vi.fn();
+const mockedGetConcerts = vi.fn();
 
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => mockedGetEvents(...args),
+  getConcerts: (...args: unknown[]) => mockedGetConcerts(...args),
 }));
 
 vi.mock("@/lib/supabase-server", () => ({
@@ -80,6 +82,8 @@ async function callGet(path: string, pathParam: string[] | undefined): Promise<R
 beforeEach(() => {
   mockedGetEvents.mockReset();
   mockedGetEvents.mockResolvedValue({ data: [makeEvent()], count: 1 });
+  mockedGetConcerts.mockReset();
+  mockedGetConcerts.mockResolvedValue({ data: [makeEvent()], count: 1 });
 });
 
 afterEach(() => {
@@ -108,7 +112,7 @@ describe("GET /api/md", () => {
     // "Every upcoming concert" is what the page says. `limit` counts the
     // recurring runs too, and 200 cut the 276 of 2026-12-23.
     await callGet("/api/md/concerts", ["concerts"]);
-    expect(mockedGetEvents.mock.calls[0][1]).toMatchObject({ concertsOnly: true, limit: 400 });
+    expect(mockedGetConcerts.mock.calls[0][1]).toMatchObject({ limit: 400 });
   });
 
   it("passes validated ?from=&to= through to getEvents on the homepage (review F12)", async () => {
