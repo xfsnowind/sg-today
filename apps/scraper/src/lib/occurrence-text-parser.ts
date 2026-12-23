@@ -39,8 +39,6 @@ const DAY_MAP: Record<string, number> = {
 export interface OccurrenceTextResult {
   occurrences?: OccurrenceInsert[];
   weekdays?: number[];
-  /** The days the text calls closed, for a caller that takes a run as open daily. */
-  closedDays?: number[];
   /** The first session the text names. The whole week when `slots` is unset. */
   startTime?: string;
   endTime?: string;
@@ -159,14 +157,8 @@ function parseTimeToHHMM(t: string): string | null {
 
 const MONTH_RE = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b`;
 
-/** A month, short or in full. */
-const MONTH_NAME = String.raw`\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b`;
-
 /** Time token pattern used in regexes — matches "4PM", "7.30pm", "4:15PM", "10:00 AM" */
 const TIME_TOKEN = String.raw`\d{1,2}(?:[.:]\d{2})?\s*[AaPp][Mm]`;
-
-/** Hours: "10am - 6pm", "7pm to 8pm". */
-const TIME_SPAN = String.raw`(${TIME_TOKEN})\s*(?:to|[-–])\s*(${TIME_TOKEN})`;
 
 /** Looser time token that also matches "12:30" without AM/PM suffix */
 const TIME_TOKEN_LOOSE = String.raw`\d{1,2}(?:[.:]\d{2})?\s*(?:[AaPp][Mm])?`;
@@ -228,44 +220,60 @@ const JOIN = String.raw`(?:\s*(?:,|&|/|\band\b|\bor\b))+\s*`;
 /** One session: "4PM", "10AM - 1PM", "2PM to 3.30PM". */
 const TIME_RANGE = String.raw`${TIME_TOKEN}(?:\s*(?:to|[-–—])\s*${TIME_TOKEN})?`;
 
-/** A space on the same line. */
-const GAP = String.raw`[^\S\n]`;
+/** What a time can be when it is no session: "6.30pm doors", "Last admission: Mon - Sun 5pm". */
+const SIDE_TIME = String.raw`(?:doors?|gates?|last\s+(?:entry|admission)|registration|check[\s-]?in|reporting|lunch|break)`;
 
 /**
- * What a time says it is, when it is no session: "7pm, 6.30pm doors", "10am - 7pm,
- * 6pm last admission". A venue can follow: "6pm last entry Flower Dome". In "2pm
- * Doors open 30 minutes before" and "2pm Last admission: 5pm" the word starts the
- * next sentence.
+ * Such a word right after a time: "7pm, 6.30pm doors", "10am - 7pm, 6pm last
+ * admission Flower Dome". In "2pm Doors open 30 minutes before" and "2pm Last
+ * admission: 5pm" it starts the next sentence.
  */
 const TIME_LABEL =
-  String.raw`(?:(?:doors?|gates?|last\s+(?:entry|admission))\b` +
-  String.raw`(?!${GAP}*(?:opens?\b${GAP}*)?(?::|[–—-]?${GAP}*\d|(?:at|is|are|will|an?|one|half|close[sd]?)\b))` +
-  String.raw`|(?:registration|check-?in)\s*(?:$|[),;.|\n]|(?:${DAY_NAME_RE})\b))`;
+  String.raw`${SIDE_TIME}\b(?!\s*(?:(?:opens?|times?|break)\b\s*)?(?::|[–—-]?\s*\d[\d.:]*\s*(?:[ap]m|min|hour)` +
+  String.raw`|(?:at|from|is|are|will|an?|one|half|close[sd]?|required)\b))`;
 
 /** The sessions of one day: "10AM - 1PM & 2.30PM - 5.30PM", "1PM, 3PM & 5PM". */
 const TIME_LIST =
   String.raw`${TIME_RANGE}(?:${JOIN}${TIME_RANGE}(?![a-z])(?!\s*(?:to|[-–—])\s*\d)` +
-  String.raw`(?!${GAP}*\(?${TIME_LABEL}))*`;
+  String.raw`(?!\s*\(?${TIME_LABEL}))*`;
 
 const DATE_WEEKDAY = String.raw`\b(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?,?\s+`;
 
 /**
  * The dates that come before the last one of a list, up to its joiner:
  * "8 Apr, 22 Apr & " of "8 Apr, 22 Apr & 28 Apr", "8, 22 & " of "8, 22 & 28 Apr".
- * A bare number opens a list only at the start of a line, so that
+ * A bare number opens a list only at the start or after a time, so that
  * "Level 5, 22 Apr" is one date.
  */
 const EARLIER_DATES =
-  String.raw`(?:(?<![\d.:])(?:(?:${DATE_WEEKDAY})?\d{1,2}\s+${MONTH_RE}|${DATE_WEEKDAY}\d{1,2}|(?<=^|[:;|•] |[ap]m |\bon )\d{1,2})${JOIN}` +
+  String.raw`(?:(?<![\d.:])(?:(?:${DATE_WEEKDAY})?\d{1,2}\s+${MONTH_RE}|${DATE_WEEKDAY}\d{1,2}|(?<=^|[ap]m\W+)\d{1,2})${JOIN}` +
   String.raw`(?:(?:${DATE_WEEKDAY})?\d{1,2}(?:\s+${MONTH_RE})?${JOIN})*)?`;
 
-/** Every session of a TIME_LIST. */
-function readTimes(list: string): { start_time: string; end_time: string | null }[] {
-  const times: { start_time: string; end_time: string | null }[] = [];
+interface Session {
+  start_time: string;
+  end_time: string | null;
+}
+
+/**
+ * Whether two times of a day are one session: "10am - 7pm" and "6pm last entry",
+ * or the hours of the building and those of its cafe. "1PM - 4PM & 4PM - 7PM" are two.
+ */
+function overlap(a: Session, b: Session): boolean {
+  const [first, second] = a.start_time <= b.start_time ? [a, b] : [b, a];
+  const end = first.end_time ?? first.start_time;
+  if (end < first.start_time) return true; // past midnight
+  return second.start_time < end || (second.start_time === end && !(a.end_time && b.end_time));
+}
+
+/** Every session of a TIME_LIST. One without an end after one that has it is none: "7pm - 9pm, 10pm curfew". */
+function readTimes(list: string): Session[] {
+  const times: Session[] = [];
   for (const range of list.match(new RegExp(TIME_RANGE, "gi")) ?? []) {
     const [start, end] = range.match(new RegExp(TIME_TOKEN, "gi")) ?? [];
     const start_time = start ? parseTimeToHHMM(start) : null;
-    if (start_time) times.push({ start_time, end_time: end ? parseTimeToHHMM(end) : null });
+    if (!start_time || (times[0]?.end_time && !end)) continue;
+    const time = { start_time, end_time: end ? parseTimeToHHMM(end) : null };
+    if (!times.some((t) => overlap(t, time))) times.push(time);
   }
   return times;
 }
@@ -322,24 +330,25 @@ function tryParseExplicit(text: string, source?: string): OccurrenceInsert[] | n
 }
 
 /**
- * The only dated line of a text, when it names several sessions: "Wed, 1 Jul
- * 2026 2pm - 2.45pm & 4pm - 4.45pm", "6 & 7 Jun 2026, 7.30pm". One line is weak
- * evidence ("PH: 1 & 2 Jan 2027 10am" beside the weekly hours), so it is read
- * after the other formats.
+ * The dated line a text starts with, when it names several sessions: "Wed, 1 Jul
+ * 2026 2pm - 2.45pm & 4pm - 4.45pm", "6 & 7 Jun 2026, 7.30pm". It is the whole
+ * schedule only when nothing else in the text is one: in "Daily 10am - 6pm. Guided
+ * tours: 9 & 10 Jan 2027, 2pm" the run is open every day.
  */
 function tryParseOneDatedLine(text: string): OccurrenceInsert[] | null {
   // No source: tryParseExplicit read the same line and reported its days.
-  const [line, ...others] = datedLines(text, String.raw`,?\s*`);
-  if (!line || others.length > 0 || line.partial || line.named < 2) return null;
-  return line.sessions.length > 0 ? line.sessions : null;
+  const [line] = datedLines(text, String.raw`,?\s*`);
+  if (!line?.first || line.named < 2 || line.sessions.length === 0) return null;
+  return parseOccurrenceText(text.slice(line.to), "") ? null : line.sessions;
 }
 
 interface DatedLine {
   sessions: OccurrenceInsert[];
   /** How many sessions the line names, those on days that do not exist included. */
   named: number;
-  /** More dates stand right before this one, in a form that is not read: a run or an odd list. */
-  partial: boolean;
+  /** Nothing but weekdays stands before it: "Fri & Sat, 28 & 29 Aug 2026, 7pm". */
+  first: boolean;
+  to: number;
 }
 
 /**
@@ -371,7 +380,10 @@ function datedLines(
   for (const m of text.matchAll(re)) {
     const [line, earlier, day, month, year, timesPart] = m;
     if (MONTHS[month.toLowerCase()] === undefined) continue;
-    const partial = unread.test(text.slice(0, m.index));
+    const before = text.slice(0, m.index);
+    // More dates stand right before it, in a form that is not read (a run, an odd list), or
+    // the list starts with the date of something else ("Tickets on sale 1 Dec, 5 Jan 2027").
+    const partial = unread.test(before) || SIDE_HOURS.test(before);
     const days = readDates(partial ? `${day} ${month}` : `${earlier}${day} ${month}`);
     const times = readTimes(timesPart);
     const sessions: OccurrenceInsert[] = [];
@@ -383,7 +395,12 @@ function datedLines(
       const date = parseDateStr(d.day, d.month, String(next.year), place);
       if (date) sessions.unshift(...times.map((t) => ({ date, ...t })));
     }
-    lines.push({ sessions, named: days.length * times.length, partial });
+    lines.push({
+      sessions,
+      named: days.length * times.length,
+      first: new RegExp(String.raw`^(?:${DAY_NAME_RE}|and|to|\W)*$`, "i").test(before),
+      to: m.index + line.length,
+    });
   }
   return lines;
 }
@@ -438,18 +455,14 @@ function extractWeekdaysFromDaysPart(daysPart: string): number[] {
  *   "Wednesdays, 10:00 AM - 11:00 AM",
  *   "7pm - 8pm, Excluding 1 May 2026 (Labour Day)"
  */
-function tryParseRecurring(lines: string): {
+function tryParseRecurring(text: string): {
   weekdays: number[];
   startTime: string | null;
   endTime: string | null;
   slots?: WeeklySlot[];
-  closed: Set<number>;
-  /** The hours stand by no day and no date: they are those of every day that is not closed. */
-  ofEveryDay?: boolean;
 } | null {
-  const { text, closed } = readClosures(lines);
   // Patterns 1-3: days followed by their times, with or without a separator.
-  const bands = readWeeklyBands(text, closed);
+  const bands = readWeeklyBands(text);
   const allWeekdays = [...new Set(bands.flatMap((b) => b.weekdays))];
   let firstStart: string | null = bands[0]?.times[0].start_time ?? null;
   let firstEnd: string | null = bands[0]?.times[0].end_time ?? null;
@@ -458,11 +471,8 @@ function tryParseRecurring(lines: string): {
 
   // Pattern 4: Standalone time "7pm - 8pm" (no day names — may be a schedule with day context elsewhere)
   if (!found) {
-    // No day is named, or only the days that are left: "Tue - Sun<br>Closed Mon<br>10am - 6pm".
-    let ofEveryDay = [0, 7 - closed.size].includes(weekdaysNamed(text, closed).length);
-    const timeOnly = new RegExp(TIME_SPAN, "gi");
+    const timeOnly = new RegExp(String.raw`(${TIME_TOKEN})\s*(?:to|[-–])\s*(${TIME_TOKEN})`, "gi");
     while ((m = timeOnly.exec(text)) !== null) {
-      if (!found && DATED_CLAUSE.test(text.slice(0, m.index))) ofEveryDay = false;
       found = true;
       const startTime = parseTimeToHHMM(m[1]);
       const endTime = parseTimeToHHMM(m[2]);
@@ -473,13 +483,7 @@ function tryParseRecurring(lines: string): {
     }
     // If we only found times without days, return a minimal result
     if (found && allWeekdays.length === 0) {
-      return {
-        weekdays: [],
-        startTime: firstStart,
-        endTime: firstEnd,
-        closed,
-        ofEveryDay,
-      };
+      return { weekdays: [], startTime: firstStart, endTime: firstEnd };
     }
   }
 
@@ -530,7 +534,7 @@ function tryParseRecurring(lines: string): {
     while ((m = looseTime.exec(text)) !== null) {
       const daysPart = m[1];
       if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(daysPart)) continue;
-      const weekdays = openWeekdays(daysPart, closed);
+      const weekdays = extractWeekdaysFromDaysPart(daysPart);
       if (weekdays.length === 0) continue;
 
       found = true;
@@ -546,14 +550,13 @@ function tryParseRecurring(lines: string): {
     }
   }
 
-  if (!found || allWeekdays.length === 0) return null;
+  if (!found) return null;
   allWeekdays.sort((a, b) => a - b);
   return {
     weekdays: allWeekdays,
     startTime: firstStart,
     endTime: firstEnd,
-    slots: weeklySlots(text, bands),
-    closed,
+    slots: weeklySlots(bands),
   };
 }
 
@@ -566,129 +569,31 @@ const ORDINAL_NUMBER: Record<string, number> = {
   last: -1,
 };
 
-/** Behind closed doors a show is open. */
-const CLOSED = String.raw`\bclosed\b(?!-|\s+doors?\b)`;
-const CLOSABLE = String.raw`\b(?:${DAY_NAME_RE}|PH|public\s+holidays?)\b`;
-/** Plain weekdays, with or without the holidays: "Mondays", "Sat, Sun & PH", "Mon to Wed". */
-const CLOSABLE_DAYS = String.raw`${CLOSABLE}(?:(?:\s*(?:,|&|/|[-–—]|\b(?:and|to)\b))+\s*${CLOSABLE})*`;
-const CLOSED_ON = String.raw`closed\s*:?\s*(?:\bon\s+)?(?:\bevery\s+)?(${CLOSABLE_DAYS})`;
-
-/** The only clauses that close a day: "Monday: Closed", "Mondays are closed", "Closed on Mondays". */
-const CLOSURE = new RegExp(
-  String.raw`^\(?\s*(?:(${CLOSABLE_DAYS})\s*(?:[:–—-]|\b(?:is|are)\b)?\s*closed|${CLOSED_ON})\s*\)?$`,
+/** "Closed" about what comes after it. In "Monday: Closed Tue - Sun 10am - 6pm" it is about the day before. */
+const CLOSED = String.raw`(?<!(?:\b(?:${DAY_NAME_RE}|PH|holidays?)|:)\W*)\bclosed`;
+/** The end of a text that calls the next days closed. */
+const CLOSED_DAYS = new RegExp(String.raw`(?:${CLOSED}|\bclosed\s+(on))\s+$`, "i");
+/** The end of a text whose last words say that the next hours are no session: "Box office:", "Last admission on". */
+const SIDE_HOURS = new RegExp(
+  String.raw`(?:${CLOSED}|\b(?:closed\s+on|office|counter|ticket(?:s|ing)?|enquir(?:y|ies)|${SIDE_TIME}))\b` +
+    String.raw`(?:(?!\.\s|${TIME_TOKEN}|\b(?:${DAY_NAME_RE})\b)[^;|)])*$`,
   "i",
 );
-/** "Closed on Mondays 10am - 6pm". */
-const CLOSURE_THEN_HOURS = new RegExp(String.raw`^${CLOSED_ON}\s*[:,]?\s*(?=${TIME_TOKEN})`, "i");
-/**
- * Where a clause ends: at a mark, at a bracket about a closed day, and between
- * the two halves of "10am - 6pm closed on Mondays", "Tue - Sun closed on PH" and
- * "Mon: Closed Tue - Sun: 10am - 6pm". Never inside brackets.
- */
-const CLAUSE_END = new RegExp(
-  String.raw`((?:\n|[;|•]|\.(?!\S|(?<=${CLOSED}[^.]*\.)\s*\d{1,2}\s+${MONTH_NAME})|,(?=\s*${CLOSED})` +
-    String.raw`|(?=\([^()]*${CLOSED})|(?<=\([^()]*${CLOSED}[^()]*\))` +
-    String.raw`|(?<=[ap]m)\s+(?=${CLOSED})|(?<!:)\s+(?=${CLOSED}\s+(?:on|for)\b)` +
-    String.raw`|(?<=${CLOSABLE}\s*:\s*closed)[,\s]+(?=(?:(?:on|every)\s+)?${CLOSABLE}))(?![^()]*\)))`,
-  "i",
-);
-/** The words of opening hours. */
-const SCHEDULE_WORD = new RegExp(
-  String.raw`^(?:${DAY_NAME_RE}|${MONTH_NAME}|[ap]m|daily|every|day|opens?|opening|hours?|closed` +
-    String.raw`|last|admission|entry|on|is|are|to|and|from|till|until|PH|public|holidays?|st|nd|rd|th)$`,
-  "i",
-);
-
-/**
- * Take the clauses about closed days out of a text. Only a CLOSURE closes its
- * days, and not after a clause about something else ("Box office<br>Closed on
- * Sundays"). Any other one ("Closed on the last Monday of the month", "Good
- * Friday: Closed") says nothing: its weekdays are neither open nor closed. One
- * that has hours stays, and is read as if it did not say "closed".
- */
-function readClosures(lines: string): { closed: Set<number>; text: string } {
-  const closed = new Set<number>();
-  const close = (days: string) => extractWeekdaysFromDaysPart(days).forEach((d) => closed.add(d));
-  let before = "";
-  const readClause = (part: string): string => {
-    const clause = part.trim();
-    const ofTheEvent = (before.match(/[a-z]+/gi) ?? []).every((word) => SCHEDULE_WORD.test(word));
-    if (/\w/.test(clause)) before = clause;
-    if (!new RegExp(CLOSED, "i").test(clause)) return part;
-
-    const closure = ofTheEvent && clause.match(CLOSURE);
-    if (closure) {
-      close(closure[1] ?? closure[2]);
-      return clause.startsWith("(") ? " " : "|";
-    }
-    const [closing, days] = clause.match(CLOSURE_THEN_HOURS) ?? [];
-    // "Closed on Mon, Tue 10am - 6pm" can mean two things.
-    if (closing && !/[,/]/.test(days)) {
-      // The hours of the other days. In a text with more hours, those the day is closed.
-      const spans = lines.match(new RegExp(TIME_SPAN, "gi")) ?? [];
-      if (ofTheEvent && spans.length === 1) close(days);
-      return `|${clause.slice(closing.length)}`;
-    }
-    if (new RegExp(TIME_TOKEN).test(clause)) return part;
-    return clause.startsWith("(") ? "( )" : "|";
-  };
-  const text = lines.split(CLAUSE_END).map(readClause).join("");
-  return { closed, text };
-}
-
-/**
- * The days of a list or range that are not closed. A day the list names by
- * itself is open whatever is closed on it: "Every Sat & Sun".
- */
-function openWeekdays(daysPart: string, closed: Set<number>): number[] {
-  const weekdays = extractWeekdaysFromDaysPart(daysPart);
-  const byName = extractWeekdaysFromDaysPart(daysPart.replace(new RegExp(DAY_RANGE, "gi"), " "));
-  const open = weekdays.filter((d) => !closed.has(d) || byName.includes(d));
-  return open.length > 0 ? open : weekdays;
-}
-
-/**
- * The open weekdays a text names anywhere. Names that merely PREFIX a concrete
- * date ("Mon, 8 Jun") name that date, not a weekly cadence: a plain range like
- * "Mon, 8 Jun 2026 - Sun, 14 Mar 2027" is not "Every Sun & Mon"
- * (gbtb/Disney Garden of Wonder).
- */
-function weekdaysNamed(text: string, closed: Set<number>): number[] {
-  const cadence = text.replace(
-    new RegExp(String.raw`\b(?:${DAY_NAME_RE})\b,?\s*(?=\d{1,2}\s+[A-Za-z]{3})`, "gi"),
-    "",
-  );
-  return openWeekdays(cadence, closed).sort((a, b) => a - b);
-}
-
-/** The end of a text that has a day or a date in its last clause. */
-const DATED_CLAUSE = new RegExp(
-  String.raw`(?:\b(?:${DAY_NAME_RE})\b|${MONTH_NAME})[^\n|;•]*$`,
-  "i",
-);
-
-const ALL_WEEK = [0, 1, 2, 3, 4, 5, 6];
-
-/** The end of a text whose last clause is about what is closed or about the box office, with no hours since. */
-const NO_SESSION = new RegExp(
-  String.raw`(?:${CLOSED}|\b(?:office|counter|registration|doors?|gates?)\b(?:\s+(?:opening\s+)?hours)?)` +
-    String.raw`:?(?:(?!\.\s|${TIME_TOKEN})[^:\n|;)])*$`,
-  "i",
-);
-const RANGE_AFTER_COMMA = new RegExp(String.raw`^.*,\s*(${DAY_RANGE})$`, "is");
+const RANGE_AFTER_COMMA = new RegExp(String.raw`^.*,\s*(${DAY_RANGE})$`, "i");
 
 /** Days that share their times: "Fri & Sat: 2pm & 8pm". */
 interface WeeklyBand {
   weekdays: number[];
-  times: { start_time: string; end_time: string | null }[];
+  times: Session[];
   /** The ordinals before the days: [1, 3] for "Every 1st and 3rd Thu". */
   nth: number[];
-  /** An ordinal inside the list of days ("1st Fri and 3rd Sat") belongs to one of them. */
-  mixedNth: boolean;
-  /** It follows a NO_SESSION. */
-  doubtful: boolean;
-  from: number;
-  to: number;
+  /**
+   * What a slot cannot hold: a line for a time of the year ("June Schedule"), or
+   * an ordinal of one day in a list ("1st Fri and 3rd Sat").
+   */
+  vague: boolean;
+  /** How little it proves: 0 with a colon or comma before the times, 1 without, 2 after a label, 3 on a closed day. */
+  rank: number;
 }
 
 /**
@@ -701,71 +606,77 @@ interface WeeklyBand {
  *   opening hours; without the en-dash the trailing day alone matched and
  *   "Botero" showed as "Every Thu".
  *
- * After "closed" or "Box office" they prove less: "Box office: Sat 10am - 6pm" and
- * "Gift shop closed Fri 1pm - 2pm" are no sessions of a day that has hours
- * elsewhere, and in "Gallery closed Mon, Tue - Sun 10am - 6pm" only the range is
- * open.
+ * The one that proves most comes first. No day is closed here (#334), but
+ * "Closed on Mondays 10am - 6pm" opens none, and "Closed Mon, Tue - Sun 10am - 6pm"
+ * only the range.
  */
-function readWeeklyBands(text: string, closed: Set<number>): WeeklyBand[] {
+function readWeeklyBands(text: string): WeeklyBand[] {
   const re = new RegExp(
     String.raw`(?:every\s+)?((?:${ORDINAL}(?:\s*(?:,|&|and))?\s+)*)` +
       String.raw`((?:${DAY_NAME_RE})(?:\s*(?:,|&|and|to|[-–—])\s*(?:${ORDINAL}\s+(?:and\s+)?)*(?:${DAY_NAME_RE}))*)` +
       String.raw`(?:(?:\s+of\s+the\s+month)?` +
       String.raw`(?:\s*\([^)]*\))?` + // skip parenthesized clauses like "(1 January 2026 to 30 June 2026)"
       String.raw`(?:\s*&\s*PH)?` + // "Fri–Sun & PH" — public holidays ride along with the day range
-      String.raw`\s*[,:]\s*|\s+)(${TIME_LIST})`,
+      String.raw`\s*([,:])\s*|\s+)(${TIME_LIST})`,
     "gi",
   );
-  const bands: WeeklyBand[] = [...text.matchAll(re)].map((m) => {
-    const [whole, ordinals, days, timesPart] = m;
-    const doubtful = NO_SESSION.test(text.slice(0, m.index));
-    const daysPart = doubtful ? days.replace(RANGE_AFTER_COMMA, "$1") : days;
-    return {
-      weekdays: openWeekdays(daysPart, closed),
+  const bands: WeeklyBand[] = [];
+  let end = 0;
+  for (const m of text.matchAll(re)) {
+    const [whole, ordinals, days, mark, timesPart] = m;
+    const before = text.slice(0, m.index);
+    const between = before.slice(end);
+    const closed = before.match(CLOSED_DAYS);
+    const open = (closed && days.match(RANGE_AFTER_COMMA)?.[1]) ?? (closed?.[1] ? "" : days);
+    const weekdays = extractWeekdaysFromDaysPart(open);
+    // A label holds for the days right after it, until one comes back: "Box office:
+    // Mon - Fri 9am - 5pm, Sat 9am - 1pm. Mon - Sat: 8pm".
+    const last = bands.at(-1);
+    const labelled =
+      SIDE_HOURS.test(before) ||
+      (last?.rank === 2 &&
+        /^\W*$/.test(between) &&
+        !weekdays.some((d) => last.weekdays.includes(d)));
+    bands.push({
+      weekdays,
       times: readTimes(timesPart),
       nth: (ordinals.toLowerCase().match(new RegExp(ORDINAL, "g")) ?? []).map(
         (o) => ORDINAL_NUMBER[o] ?? parseInt(o, 10),
       ),
-      mixedNth: new RegExp(String.raw`\b${ORDINAL}\b`, "i").test(daysPart),
-      doubtful,
-      from: m.index,
-      to: m.index + whole.length,
-    };
-  });
-  const openAnyway = new Set(bands.flatMap((b) => (b.doubtful ? [] : b.weekdays)));
-  return bands.filter((b) => !b.doubtful || b.weekdays.some((d) => !openAnyway.has(d)));
+      vague:
+        new RegExp(String.raw`\b${ORDINAL}\b`, "i").test(open) ||
+        (bands.length > 0 && PERIOD_RE.test(between) && !/\bclosed\b/i.test(between)),
+      rank: !open ? 3 : labelled ? 2 : mark ? 0 : 1,
+    });
+    end = m.index + whole.length;
+  }
+  return bands.sort((a, b) => a.rank - b.rank);
 }
 
-/** A month or a school holiday between two bands: the second is for that time of the year only. */
-const PERIOD_RE = new RegExp(String.raw`${MONTH_NAME}|\bschool\s+holidays?\b`, "i");
+/** Between two bands, a time of the year that the second is for. Not in "Closed on 25 Dec". */
+const PERIOD_RE =
+  /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b|\bschool\s+holidays?\b/i;
 
 /**
- * The week as single sessions, when one start and end cannot describe it.
- * Undefined when one can, and when the text ties a band to something a slot
- * does not hold: a time of the year ("June Schedule") or an ordinal of one day
- * in a list. Those keep the first time for every day, as before #336.
+ * The week as single sessions, when one start and end cannot describe it. The
+ * bands that prove most go first, and a later one adds a session only where the
+ * day has none at that time ("Cafe: Mon - Sun 8am - 9pm" beside the opening
+ * hours), a labelled one only where the day has none at all.
  */
-function weeklySlots(text: string, bands: WeeklyBand[]): WeeklySlot[] | undefined {
-  const times = new Set(bands.flatMap((b) => b.times.map((t) => `${t.start_time}-${t.end_time}`)));
-  if (times.size < 2) return undefined;
-  if (bands.some((b) => b.mixedNth)) return undefined;
-  if (bands.some((b, i) => i > 0 && PERIOD_RE.test(text.slice(bands[i - 1].to, b.from)))) {
-    return undefined;
-  }
-  const slots = new Map<string, WeeklySlot>();
-  for (const { weekdays, times: ofBand, nth } of bands) {
+function weeklySlots(bands: WeeklyBand[]): WeeklySlot[] | undefined {
+  if (bands.some((b) => b.vague)) return undefined;
+  const slots: WeeklySlot[] = [];
+  for (const { weekdays, times, nth, rank } of bands) {
     for (const weekday of weekdays) {
-      for (const t of ofBand) {
-        const key = `${weekday} ${t.start_time} ${nth.join()}`;
-        // "Every Sat 2pm ... Sat 2pm - 4pm" is one session: keep the end.
-        if (slots.get(key)?.end_time) continue;
-        slots.set(key, { weekday, ...(nth.length > 0 ? { nth } : {}), ...t });
+      const taken = slots.filter((s) => s.weekday === weekday && !(s.nth && nth.length > 0));
+      for (const t of times) {
+        if (rank === 2 ? taken.length > 0 : taken.some((s) => overlap(s, t))) continue;
+        slots.push({ weekday, ...(nth.length > 0 ? { nth } : {}), ...t });
       }
     }
   }
-  return [...slots.values()].sort(
-    (a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time),
-  );
+  if (new Set(slots.map((s) => `${s.start_time}-${s.end_time}`)).size < 2) return undefined;
+  return slots.sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time));
 }
 
 /**
@@ -804,7 +715,11 @@ function tryParseGrouped(
     String.raw`(${EARLIER_DATES}(?:${DATE_WEEKDAY})?\d{1,2}\s+\w{3})\s*:\s*(${TIME_LIST})`,
     "gi",
   );
-  for (const m of text.matchAll(p1)) add(m[1], m[2], m[0]);
+  for (const m of text.matchAll(p1)) {
+    // "Tickets on sale 1 Dec, 5 Jan: 7pm": the first date is not of the list.
+    const own = SIDE_HOURS.test(text.slice(0, m.index)) ? m[1].replace(/^.*,/, "") : m[1];
+    add(own, m[2], m[0]);
+  }
 
   // Pattern 2: "DayName (DD Mon, DD Mon, ...) : TIME [- TIME]"
   // Also handles no-space: "Wednesday (22Apr)"
@@ -869,18 +784,6 @@ function parseDateRangeFromEventDate(
   return {};
 }
 
-/** Strip tags, decode entities and collapse whitespace. What was more than one line stays so. */
-function toLines(html: string): string {
-  return html
-    .replace(/<br\s*\/?>|<\/?(?:p|div|li|ul|ol|tr|h\d)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ") // strip remaining HTML tags
-    .replace(/&amp;amp;/g, "&") // double-encoded &
-    .replace(/&amp;/g, "&") // single-encoded &
-    .replace(/&nbsp;/g, " ") // non-breaking space
-    .replace(/\s+/g, (space) => (space.includes("\n") ? "\n" : " "))
-    .trim();
-}
-
 /**
  * `source` names the scraper whose digest line a day not on the calendar goes on.
  * `listed` is the first day of the run `eventDate` writes, for `yearBesideDay`.
@@ -893,8 +796,15 @@ export function parseOccurrenceText(
 ): OccurrenceTextResult | null {
   if (!notes || notes.trim().length === 0) return null;
 
-  const lines = toLines(notes);
-  const plain = lines.replace(/\n/g, " ");
+  // Normalize HTML: strip tags, decode entities, collapse whitespace
+  const plain = notes
+    .replace(/<br\s*\/?>/gi, " ") // <br>, <br/>, <br /> → space
+    .replace(/<[^>]+>/g, " ") // strip remaining HTML tags
+    .replace(/&amp;amp;/g, "&") // double-encoded &
+    .replace(/&amp;/g, "&") // single-encoded &
+    .replace(/&nbsp;/g, " ") // non-breaking space
+    .replace(/\s+/g, " ") // collapse whitespace
+    .trim();
 
   if (plain.length === 0) return null;
 
@@ -905,7 +815,7 @@ export function parseOccurrenceText(
   if (explicitTimeList) return { occurrences: explicitTimeList };
 
   // Try EXPLICIT (individual date+time per session)
-  const explicit = tryParseExplicit(plain, source);
+  const explicit = tryParseExplicit(plain, source) ?? tryParseOneDatedLine(plain);
   if (explicit) return { occurrences: explicit };
 
   // Try GROUPED (specific dates grouped with shared times)
@@ -920,32 +830,27 @@ export function parseOccurrenceText(
   // Try RECURRING (weekday patterns) on what is left. A line whose only day does
   // not exist gave no session, and its weekday is no weekly rule either:
   // "Saturday (31 Apr) : 11AM" is not every Saturday. A rule beside it stands.
-  const left = dropped.reduce((t, line) => {
-    const at = t.replace(/\n/g, " ").indexOf(line);
-    return at < 0 ? t : `${t.slice(0, at)} ${t.slice(at + line.length)}`;
-  }, lines);
-  const recurring = tryParseRecurring(left);
-  if (!recurring?.weekdays.length) {
-    const oneLine = tryParseOneDatedLine(plain);
-    if (oneLine) return { occurrences: oneLine };
-  }
+  const recurring = tryParseRecurring(dropped.reduce((t, line) => t.replace(line, " "), plain));
   if (recurring) {
     const { startDate, endDate } = parseDateRangeFromEventDate(eventDate, source, listed);
     let weekdays = recurring.weekdays;
 
     // If no weekdays found in notes, try extracting from eventDate
     // e.g., "Opens on all Tuesdays to Sundays" or "Daily".
-    const { closed, slots, startTime, endTime } = recurring;
+    // Weekday names that merely PREFIX a concrete date ("Mon, 8 Jun") name
+    // that date, not a weekly cadence — strip them first so a plain range
+    // like "Mon, 8 Jun 2026 - Sun, 14 Mar 2027" doesn't fabricate an
+    // "Every Sun & Mon" pattern (gbtb/Disney Garden of Wonder).
     if (weekdays.length === 0 && eventDate) {
-      const listing = readClosures(toLines(eventDate));
-      listing.closed.forEach((d) => closed.add(d));
-      weekdays = weekdaysNamed(listing.text, closed);
-    }
-    // "10am - 6pm, closed on Mondays" is every other day.
-    if (weekdays.length === 0 && closed.size > 0 && recurring.ofEveryDay) {
-      weekdays = ALL_WEEK.filter((d) => !closed.has(d));
+      const cadenceText = eventDate.replace(
+        new RegExp(String.raw`\b(?:${DAY_NAME_RE})\b,?\s*(?=\d{1,2}\s+[A-Za-z]{3})`, "gi"),
+        "",
+      );
+      weekdays = extractWeekdaysFromDaysPart(cadenceText);
+      weekdays.sort((a, b) => a - b);
     }
 
+    const { slots, startTime, endTime } = recurring;
     const schedulePattern =
       slots && weekdays.length === 7
         ? undefined
@@ -958,7 +863,6 @@ export function parseOccurrenceText(
 
     return {
       weekdays: weekdays.length > 0 ? weekdays : undefined,
-      ...(closed.size > 0 ? { closedDays: [...closed] } : {}),
       startTime: startTime ?? undefined,
       endTime: endTime ?? undefined,
       ...(slots ? { slots } : {}),
