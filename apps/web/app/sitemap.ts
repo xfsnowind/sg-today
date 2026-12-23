@@ -2,7 +2,13 @@ import type { MetadataRoute } from "next";
 import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
 import { sgtParts, startOfSgtDay } from "@sg-today/types";
 import { getServerSupabase } from "@/lib/supabase-server";
-import { CATEGORIES, DATES, type CategoryParam, type DateParam } from "@/lib/ssg-constants";
+import {
+  CATEGORIES,
+  DATES,
+  isCategoryParam,
+  type CategoryParam,
+  type DateParam,
+} from "@/lib/ssg-constants";
 import { SITE_URL } from "@/lib/page-metadata";
 
 export const runtime = "edge";
@@ -52,7 +58,7 @@ function dateKeyForStart(start: Date, now: Date): DateKey | null {
 function categoryKey(categories: string[] | null): CategoryKey {
   if (!categories || categories.length === 0) return "others";
   for (const c of categories) {
-    if ((CATEGORIES as readonly string[]).includes(c)) return c as CategoryKey;
+    if (isCategoryParam(c)) return c;
   }
   return "others";
 }

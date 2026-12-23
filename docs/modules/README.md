@@ -85,7 +85,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | --- | --- | --- |
 | One function does several jobs in sequence with shared mutable locals | `scrapeSportsHub` (718 lines, 128 branches), `scrapeEventbrite` (493), `upsertEvents` (382), `getEvents` (373), `processAutoFix` (288), `dedup` (217) | SSRC-03 to SSRC-08, SWL-01, SEXT-02, SRUN-04, SRUN-05 |
 | One component holds URL state, derived values, effects, and markup | `HomeClientInner` (696 lines, 27 hooks), `DateRangePicker` (629, 26), `EventCard` (592, 21) | SWC-01 to SWC-11 |
-| A rule every caller must remember and nothing enforces | The end of a scrape (upsert, occurrences, abandoned rows, failure record), a `max_tokens` on every DeepSeek call, a fetch cap that reports nothing | SSRC-01, SSRC-02, SEXT-01, SEXT-14 |
+| A rule every caller must remember and nothing enforces | The end of a scrape (upsert, occurrences, abandoned rows, failure record), a `max_tokens` on every DeepSeek call (until SEXT-01 made it a required field), a fetch cap that reports nothing | SSRC-01, SSRC-02, SEXT-01, SEXT-14 |
 | State kept in module-level variables or in several booleans | Seven per-run stores with different reset points, four copies of the home URL filters, three booleans for one open panel | SRUN-03, SWC-01, SWC-10 |
 | Output built by re-reading other output | The HTML digest re-parses the text digest | SRUN-01, SRUN-02 |
 | Branch chains that are a table or a state machine | the Facebook publish flow kept in two JSON files, the date handler chain | SSOC-02, SEXT-06 |

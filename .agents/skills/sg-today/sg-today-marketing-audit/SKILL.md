@@ -78,7 +78,7 @@ The mapping from agent to report section is:
 #### Agent A — SEO + Schema + AI/LLM SEO (produces sections 1 and 2)
 
 - **Methodology**: `.agents/skills/marketing/seo/seo-audit/SKILL.md`, `seo/schema-markup/SKILL.md`, `seo/site-architecture/SKILL.md`, `seo/ai-seo/SKILL.md`
-- **Files**: `app/layout.tsx`, `page.tsx`, `home-client.tsx`, `sitemap.ts`, `robots.ts`, `manifest.ts`, `app/events/[date]/page.tsx`, `[date]/[category]/page.tsx`, `app/about/page.tsx`, `app/faq/faq-data.tsx`, `app/contact/page.tsx`, `app/privacy/page.tsx`, `components/json-ld.tsx`, `event-card.tsx`, `related-links.tsx`, `opengraph-image.tsx`, `next.config.ts`
+- **Files**: `app/layout.tsx`, `page.tsx`, `home-client.tsx`, `sitemap.ts`, `robots.ts`, `manifest.ts`, `app/events/[date]/page.tsx`, `[date]/[category]/page.tsx`, `app/about/page.tsx`, `app/faq/faq-data.tsx`, `app/contact/page.tsx`, `app/privacy/page.tsx`, `components/json-ld.tsx`, `event-card/`, `related-links.tsx`, `opengraph-image.tsx`, `next.config.ts`
 - **Output — split into TWO clearly-labelled sub-reports** so synthesis can drop them straight into report sections 1 and 2:
   - **Sub-report 1 (Technical SEO + Schema)**: critical issues; top 5 opportunities w/ file:line; Schema.org coverage table (WebSite SearchAction / BreadcrumbList / Event / FAQ / ItemList / Organization); SSG quality (revalidate, canonicals, internal linking).
   - **Sub-report 2 (AI / LLM SEO)**: LLM crawler access in `robots.ts` (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, etc.); citability gaps (does the homepage emit static answer-shaped text?); E-E-A-T entity signals (Organization JSON-LD, sameAs, author/publisher); top 3 file-specific opportunities; `/llms.txt` recommendation; FAQ structure-as-schema assessment.
@@ -86,20 +86,20 @@ The mapping from agent to report section is:
 #### Agent B — Page CRO (produces section 3)
 
 - **Methodology**: `.agents/skills/marketing/conversion/page-cro/SKILL.md`, `conversion/form-cro/SKILL.md`
-- **Files**: `app/home-client.tsx`, `components/event-card.tsx`, `nav.tsx`, `search-bar.tsx`, `mobile-filters.tsx`, `date-pills.tsx`, `category-tabs.tsx`, `time-section.tsx`, `open-today.tsx`, `load-more.tsx`, `footer.tsx`, `report-modal.tsx`, `scroll-to-top.tsx`, `app/contact/contact-form.tsx`, `app/feedback/page.tsx`
+- **Files**: `app/home-client.tsx`, `components/event-card/`, `nav.tsx`, `search-bar.tsx`, `mobile-filters.tsx`, `date-pills.tsx`, `category-tabs.tsx`, `time-section.tsx`, `open-today.tsx`, `load-more.tsx`, `footer.tsx`, `report-modal.tsx`, `scroll-to-top.tsx`, `app/contact/contact-form.tsx`, `app/feedback/page.tsx`
 - **Note for the agent**: SG Today has NO signup, NO paywall — conversion = event clickthrough, return visit, share, save, calendar export. Don't suggest signup flows.
 - **Reports**: hero/ATF; event card gaps; filter UX; empty states; engagement loops (email digest, save, share, ICS, push, RSS); top 5 changes w/ file:line
 
 #### Agent C — Copywriting (produces section 4)
 
 - **Methodology**: `.agents/skills/marketing/content/copy-editing/SKILL.md`, `content/copywriting/SKILL.md`, `content/content-strategy/SKILL.md`
-- **Files**: `app/home-client.tsx`, `app/page.tsx`, `app/layout.tsx` (metadata), `components/nav.tsx`, `footer.tsx`, `app/about/page.tsx`, `app/faq/faq-data.tsx`, `app/contact/page.tsx`, `app/contact/issue-categories.ts`, `components/event-card.tsx`, `report-modal.tsx`
+- **Files**: `app/home-client.tsx`, `app/page.tsx`, `app/layout.tsx` (metadata), `components/nav.tsx`, `footer.tsx`, `app/about/page.tsx`, `app/faq/faq-data.tsx`, `app/contact/page.tsx`, `app/contact/issue-categories.ts`, `components/event-card/`, `report-modal.tsx`
 - **Reports**: voice/tone consistency; hero rating + 2-3 alternatives that preserve "things to do in Singapore today" SEO; meta title/description rewrites; microcopy gaps (empty/error/loading states); trust signals; top 8 specific edits as a `file:line | current | suggested` table
 
 #### Agent D — Analytics tracking (produces section 5)
 
 - **Methodology**: `.agents/skills/marketing/analytics/analytics-tracking/SKILL.md`
-- **Files**: `apps/web/components/ga4-script.tsx`, `analytics-init.tsx`, `packages/analytics/`, every `trackEvent(` call site, `home-client.tsx`, `event-card.tsx`, `search-bar.tsx`, `report-modal.tsx`, `load-more.tsx`, `app/contact/contact-form.tsx`, `app/feedback/page.tsx`, `lib/url-utils.ts`
+- **Files**: `apps/web/components/ga4-script.tsx`, `analytics-init.tsx`, `packages/analytics/`, every `trackEvent(` call site, `home-client.tsx`, `event-card/`, `search-bar.tsx`, `report-modal.tsx`, `load-more.tsx`, `app/contact/contact-form.tsx`, `app/feedback/page.tsx`, `lib/url-utils.ts`
 - **Reports**: tracked events list (event name + file:line + params); critical gaps (esp event-card outbound, search submit, share, save, scroll-depth, contact_submit, faq_expand, SPA page_view); GA4 quality (consent, PII, env-gated load); UTM/attribution; top 5 events to add w/ file:line + exact `trackEvent(...)` call; PDPA/GDPR/cookie banner status
 
 #### Agent E — Strategy & Growth (produces section 6)
