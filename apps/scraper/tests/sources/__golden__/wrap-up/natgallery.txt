@@ -1,0 +1,18 @@
+=== a good day
+upsertEvents: show-1, show-2
+persistPendingOccurrences of natgallery: show-1 (4 sessions)
+reportAbandonedRows of natgallery: listed show-1, show-2, show-3; read 3 of 3 event pages; not written show-3
+returns {"found":2,"created":2,"updated":0}
+
+=== no event in the listing
+returns {"found":0,"created":0,"updated":0}
+
+=== the listing read in part
+upsertEvents: show-1
+reportAbandonedRows of natgallery: listed show-1; read 1 of 2 event pages; not written none
+returns {"found":1,"created":1,"updated":0}
+
+=== the upsert fails
+upsertEvents: show-1, show-2
+persistPendingOccurrences of natgallery: show-1 (4 sessions)
+throws UpsertEventsError: upsertEvents failed: no
