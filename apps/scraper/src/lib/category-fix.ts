@@ -5,6 +5,7 @@ import { putCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { fetchDeepSeekJsonWithUsage, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
 import { recordCategoryFix } from "./autofix-buffer.js";
+import { anchorText } from "./categorize.js";
 import { sumReasoning } from "./reasoning-usage.js";
 import { recordStructureWarning } from "./structure-warnings.js";
 
@@ -16,7 +17,7 @@ import { recordStructureWarning } from "./structure-warnings.js";
  * same series at any other venue without a per-event correction.
  */
 export function extractCategoryKeyword(title: string): string {
-  return (
+  return anchorText(
     title
       // "@ Venue" / " - Venue". Whitespace is REQUIRED around the separator,
       // otherwise a joint hyphenated word is cut mid-word: `\s*` truncated 573 of
@@ -25,10 +26,7 @@ export function extractCategoryKeyword(title: string): string {
       // and "Building Multi-Agent AI Systems" -> "building multi". `@` keeps
       // optional whitespace — it is never part of a word.
       .replace(/(?:\s*@\s*|\s+[—–-]\s+)[^()]*$/u, "")
-      .replace(/\s*\([^)]*\)\s*$/u, "") // "(May 2026)" / "(Beginner)"
-      .replace(/\s+/g, " ")
-      .trim()
-      .toLowerCase()
+      .replace(/\s*\([^)]*\)\s*$/u, ""), // "(May 2026)" / "(Beginner)"
   );
 }
 
@@ -174,19 +172,17 @@ export function chunkCategoryBatches<T extends { title: string }>(
  * were trained on the DeepSeek prompt rather than the trigger text and matched 0
  * of 6. Verifying is cheap and makes model hallucination a non-issue.
  *
- * Whitespace is collapsed on both sides for the same reason `categorizeEvent`
- * does it: 13 production events had a double space in the title and so carried an
- * anchor that could not match their own title.
+ * Both sides go through `anchorText`, which is also what `categorizeEvent` matches
+ * the anchor against.
  */
 export function chooseAnchor(title: string, modelAnchor?: string | null): string {
   const fallback = extractCategoryKeyword(title);
   if (!modelAnchor) return fallback;
 
-  const anchor = modelAnchor.replace(/\s+/g, " ").trim().toLowerCase();
+  const anchor = anchorText(modelAnchor);
   if (!anchor) return fallback;
 
-  const haystack = title.replace(/\s+/g, " ").trim().toLowerCase();
-  return haystack.includes(anchor) ? anchor : fallback;
+  return anchorText(title).includes(anchor) ? anchor : fallback;
 }
 
 export function buildKeywordRules(
