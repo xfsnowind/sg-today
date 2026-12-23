@@ -23,7 +23,9 @@ import {
   groupSessions,
   mergeRunsBySource,
   pct,
+  storedAuditSummary,
   timeLabel,
+  toAuditSummary,
   type MergedRun,
   type Session,
 } from "@/lib/admin/run-sessions";
@@ -357,7 +359,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
 
   const failCount = session.totalMidnight + session.totalNeeds;
   const hasReport = session.runs.some((r) => r.extraction_report);
-  const alreadyAudited = session.runs.some((r) => r.extraction_report?.ai_audited_at);
+  const storedAudit = storedAuditSummary(session);
   const dur = durationLabel(session.startTime, session.endTime);
 
   async function runAudit() {
@@ -385,41 +387,8 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
     }
   }
 
-  // Use live audit result if available, else compute from stored ai stats
-  const storedAiResolved = session.runs.reduce(
-    (s, r) => s + (r.extraction_report?.ai_resolved ?? 0),
-    0,
-  );
-  const storedAiFailed = session.runs.reduce(
-    (s, r) => s + (r.extraction_report?.ai_failed ?? 0),
-    0,
-  );
-  const storedAiUnavailable = session.runs.reduce(
-    (s, r) => s + (r.extraction_report?.ai_unavailable ?? 0),
-    0,
-  );
-  const storedAiWriteFailed = session.runs.reduce(
-    (s, r) => s + (r.extraction_report?.ai_write_failed ?? 0),
-    0,
-  );
-  const storedAiGone = session.runs.reduce((s, r) => s + (r.extraction_report?.ai_gone ?? 0), 0);
-  const displayAudit =
-    auditResult ??
-    (alreadyAudited
-      ? {
-          total: session.totalEvents,
-          by_rules: session.totalOk,
-          midnight_utc: session.totalMidnight,
-          needs_review: session.totalNeeds,
-          ai_resolved: storedAiResolved,
-          ai_failed: storedAiFailed,
-          ai_unavailable: storedAiUnavailable,
-          ai_write_failed: storedAiWriteFailed,
-          ai_gone: storedAiGone,
-          by_source: undefined as SessionAuditResponse["by_source"] | undefined,
-          audit_rows: undefined as SessionAuditResponse["audit_rows"] | undefined,
-        }
-      : null);
+  const summary = auditResult ? toAuditSummary(auditResult) : storedAudit;
+  const skipped = auditResult?.skipped ?? 0;
 
   return (
     <div>
@@ -459,12 +428,12 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                 ? "Running AI Audit…"
                 : auditState === "done"
                   ? "✓ Audit complete"
-                  : alreadyAudited
+                  : storedAudit
                     ? "Re-run AI Audit"
                     : "Run AI Audit"}
             </button>
             {auditError && <span className="text-xs text-red-600">{auditError}</span>}
-            {alreadyAudited && auditState === "idle" && (
+            {storedAudit && auditState === "idle" && (
               <span className="text-xs text-[var(--color-text-muted)]">Previously audited</span>
             )}
           </div>
@@ -513,17 +482,17 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
       )}
 
       {/* AI Audit statistics table (matches audit report format) */}
-      {displayAudit && (
+      {summary && (
         <div className="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
           <div className="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
             <span className="text-sm font-semibold">AI Audit Report</span>
-            {auditResult?.audited_at && (
+            {summary.auditedAt && (
               <span className="ml-2 text-xs text-[var(--color-text-muted)]">
-                {dayTimeLabel(auditResult.audited_at)}
+                {dayTimeLabel(summary.auditedAt)}
               </span>
             )}
           </div>
-          {auditResult?.report_write_errors?.map(({ source, error }) => (
+          {summary.reportWriteErrors?.map(({ source, error }) => (
             <p
               key={source}
               role="alert"
@@ -542,55 +511,55 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
             </thead>
             <tbody>
               {[
-                { label: "Total events audited", value: displayAudit.total, color: "" },
+                { label: "Total events audited", value: summary.total, color: "" },
                 {
                   label: "Extracted by rule chain",
-                  value: displayAudit.by_rules,
+                  value: summary.byRules,
                   color: "text-green-600",
                 },
                 {
                   label: "Date-only (00:00 SGT)",
-                  value: displayAudit.midnight_utc,
+                  value: summary.midnight,
                   color: "text-yellow-600",
                 },
                 {
                   label: "Needs review (pre-audit)",
-                  value: displayAudit.needs_review,
+                  value: summary.needsReview,
                   color: "text-orange-600",
                 },
                 {
                   label: "AI extraction (this audit)",
-                  value: displayAudit.ai_resolved,
+                  value: summary.aiResolved,
                   color: "text-blue-600",
                 },
                 {
                   label: "Extraction failed",
-                  value: displayAudit.ai_failed,
+                  value: summary.aiFailed,
                   color: "text-red-600",
                 },
-                ...(displayAudit.ai_unavailable
+                ...(summary.aiUnavailable
                   ? [
                       {
                         label: "AI unavailable (no answer, not counted)",
-                        value: displayAudit.ai_unavailable,
+                        value: summary.aiUnavailable,
                         color: "text-gray-600",
                       },
                     ]
                   : []),
-                ...(displayAudit.ai_write_failed
+                ...(summary.aiWriteFailed
                   ? [
                       {
                         label: "Write failed (event not updated)",
-                        value: displayAudit.ai_write_failed,
+                        value: summary.aiWriteFailed,
                         color: "text-red-600",
                       },
                     ]
                   : []),
-                ...(displayAudit.ai_gone
+                ...(summary.aiGone
                   ? [
                       {
                         label: "Skipped (event no longer exists)",
-                        value: displayAudit.ai_gone,
+                        value: summary.aiGone,
                         color: "text-gray-600",
                       },
                     ]
@@ -600,7 +569,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                   <td className="px-4 py-2 text-[var(--color-text-secondary)]">{label}</td>
                   <td className={`px-4 py-2 text-right font-medium ${color}`}>{value}</td>
                   <td className="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">
-                    {pct(value, displayAudit.total)}
+                    {pct(value, summary.total)}
                   </td>
                 </tr>
               ))}
@@ -608,7 +577,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           </table>
 
           {/* Per-source breakdown */}
-          {displayAudit.by_source && (
+          {summary.bySource && (
             <div className="border-t border-[var(--color-border)]">
               <div className="px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] bg-gray-50">
                 By source
@@ -624,7 +593,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                   </tr>
                 </thead>
                 <tbody>
-                  {displayAudit.by_source.map((s) => (
+                  {summary.bySource.map((s) => (
                     <tr
                       key={s.source}
                       className="border-b border-[var(--color-border)] last:border-0"
@@ -642,11 +611,11 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           )}
 
           {/* Event-level audit rows (from live result only) */}
-          {auditResult?.audit_rows && auditResult.audit_rows.length > 0 && (
+          {summary.rows && summary.rows.length > 0 && (
             <div className="border-t border-[var(--color-border)]">
               <div className="px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] bg-gray-50">
-                Event detail — {auditResult.audit_rows.length} processed
-                {auditResult.skipped > 0 && ` (${auditResult.skipped} skipped, cap reached)`}
+                Event detail — {summary.rows.length} processed
+                {skipped > 0 && ` (${skipped} skipped, cap reached)`}
               </div>
               <table className="w-full text-xs">
                 <thead>
@@ -659,7 +628,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                   </tr>
                 </thead>
                 <tbody>
-                  {auditResult.audit_rows.map((row, i) => (
+                  {summary.rows.map((row, i) => (
                     <tr key={i} className="border-b border-[var(--color-border)] last:border-0">
                       <td className="px-4 py-1.5 font-mono shrink-0">{row.source}</td>
                       <td className="px-4 py-1.5 max-w-[180px]">

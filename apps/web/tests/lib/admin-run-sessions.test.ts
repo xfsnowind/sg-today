@@ -8,8 +8,11 @@ import {
   groupSessions,
   mergeRunsBySource,
   pct,
+  storedAuditSummary,
   timeLabel,
+  toAuditSummary,
 } from "@/lib/admin/run-sessions";
+import type { AuditRow } from "@/lib/admin/contracts";
 
 const run = (
   source: string,
@@ -173,6 +176,115 @@ describe("mergeRunsBySource", () => {
       ["nlb", 1],
       ["visitsg", 1],
     ]);
+  });
+});
+
+describe("storedAuditSummary", () => {
+  const stored = (...reports: (Partial<ExtractionReport> | undefined)[]) => {
+    const [session] = groupSessions(
+      reports.map((report, i) => run(`s${i}`, `2026-08-13T03:0${i}:00Z`, { report })),
+    );
+    return storedAuditSummary(session);
+  };
+  const counts = { total: 10, ok: 6, midnight_utc: 3, needs_review: 1 };
+
+  it("is null when no run was audited", () => {
+    expect(stored(counts, undefined)).toBeNull();
+  });
+
+  it("totals the audited runs with the counts of the whole session", () => {
+    const audit = {
+      ai_resolved: 1,
+      ai_failed: 2,
+      ai_unavailable: 3,
+      ai_write_failed: 4,
+      ai_gone: 5,
+      ai_audited_at: "2026-08-13T04:00:00Z",
+    };
+    expect(stored({ ...counts, ...audit }, { ...counts, ...audit }, counts, undefined)).toEqual({
+      total: 30,
+      byRules: 18,
+      midnight: 9,
+      needsReview: 3,
+      aiResolved: 2,
+      aiFailed: 4,
+      aiUnavailable: 6,
+      aiWriteFailed: 8,
+      aiGone: 10,
+      auditedAt: null,
+      bySource: null,
+      rows: null,
+      reportWriteErrors: null,
+    });
+  });
+
+  it("counts zero for what an older audit did not store", () => {
+    expect(stored({ ai_audited_at: "2026-08-13T04:00:00Z", ai_resolved: 1 })).toMatchObject({
+      total: 0,
+      aiResolved: 1,
+      aiFailed: 0,
+      aiUnavailable: 0,
+      aiWriteFailed: 0,
+      aiGone: 0,
+    });
+  });
+});
+
+describe("toAuditSummary", () => {
+  it("takes each count, the lists and the time from the route's answer", () => {
+    const bySource = {
+      source: "nlb",
+      total: 1,
+      by_rules: 1,
+      midnight_utc: 0,
+      needs_review: 0,
+      ai_resolved: 0,
+      ai_failed: 0,
+    };
+    const row: AuditRow = {
+      source: "nlb",
+      title: "Talk",
+      source_url: null,
+      raw_date_text: null,
+      issue: "needs_review",
+      extracted_start: null,
+      confidence: null,
+      ai_result: "gone",
+    };
+    const error = { source: "nlb", error: "timeout" };
+    expect(
+      toAuditSummary({
+        audited_at: "2026-08-13T04:00:00Z",
+        total: 1,
+        by_rules: 2,
+        midnight_utc: 3,
+        needs_review: 4,
+        ai_resolved: 5,
+        ai_failed: 6,
+        still_failed: 7,
+        ai_unavailable: 8,
+        ai_write_failed: 9,
+        ai_gone: 10,
+        skipped: 11,
+        by_source: [bySource],
+        audit_rows: [row],
+        report_write_errors: [error],
+      }),
+    ).toEqual({
+      total: 1,
+      byRules: 2,
+      midnight: 3,
+      needsReview: 4,
+      aiResolved: 5,
+      aiFailed: 6,
+      aiUnavailable: 8,
+      aiWriteFailed: 9,
+      aiGone: 10,
+      auditedAt: "2026-08-13T04:00:00Z",
+      bySource: [bySource],
+      rows: [row],
+      reportWriteErrors: [error],
+    });
   });
 });
 
