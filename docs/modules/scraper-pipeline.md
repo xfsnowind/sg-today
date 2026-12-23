@@ -63,7 +63,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
 | `src/lib/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
 | `src/lib/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |
-| `src/lib/cleanup-eventbrite.ts` | ToS purge of past rows, 404 soft-cancel, per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 168 |
+| `src/lib/cleanup-eventbrite.ts` | ToS purge of past rows, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 241 |
 | `src/lib/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 173 |
 
 ### Health reporting
@@ -71,12 +71,12 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `src/lib/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `drainFetchFailures` | 148 |
-| `src/lib/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings` | 107 |
+| `src/lib/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 119 |
 | `src/lib/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 141 |
 | `src/lib/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 511 |
 | `src/lib/abandoned-rows.ts` | Future active rows the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 313 |
 | `src/lib/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts | `buildExtractionReport` | 100 |
-| `src/lib/email.ts` | Digest model, health classification (Needs action, Watch, skipped checks, rule and cleanup failures, failed database steps, failed rule-table and `scraper_runs` reads), text and HTML render, Resend send | `sendScrapeDigest`, `ScrapeDigest`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 2868 |
+| `src/lib/email.ts` | Digest model, health classification (Needs action, Watch, skipped checks, rule and cleanup failures, failed database steps, failed rule-table and `scraper_runs` reads), text and HTML render, Resend send | `sendScrapeDigest`, `ScrapeDigest`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 2948 |
 
 ### Fetch and text helpers
 
@@ -92,9 +92,9 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 320 |
 | `src/lib/dedup-utils.ts` | Title normalise, Jaccard, canonical URL | `areDuplicates`, `canonicalUrl`, `stripVenueSuffix` | 124 |
-| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 331 |
+| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 333 |
 | `src/lib/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
-| `src/lib/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted and expired checks (audit only) | `validateExtraction` | 81 |
+| `src/lib/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
 | `src/lib/partition.ts` | Greedy bin-packing of sources (no production caller) | `partitionSources` | 28 |
 
 ### Sources

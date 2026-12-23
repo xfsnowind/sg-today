@@ -69,6 +69,13 @@ export interface StructureWarning {
   kind?: "database" | "unwritten";
 }
 
+/**
+ * The selector of the Eventbrite 404 sweep's budget line (`cleanup-eventbrite.ts`).
+ * Past 500 active rows that line is on every run, so the digest headline ranks
+ * it below the failures that come and go instead of with the listing caps.
+ */
+export const EVENTBRITE_SWEEP_BUDGET_SELECTOR = "404 sweep rows (PRUNE_LIMIT)";
+
 /** Keyed `source|selector|detail` so repeats aggregate into a count. */
 const warnings = new Map<string, StructureWarning>();
 
