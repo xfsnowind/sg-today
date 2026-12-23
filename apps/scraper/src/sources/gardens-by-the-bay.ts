@@ -342,9 +342,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
             : sgtDate(event.end_time);
         }
         const endDate = parsed.endDate ?? lastDay;
-        // Any other run is open daily, but for the days its text calls closed.
-        const openDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => !parsed.closedDays?.includes(d));
-        const weekdays = hasEveryKeyword ? (parsed.weekdays ?? openDays) : openDays;
+        const weekdays = hasEveryKeyword
+          ? (parsed.weekdays ?? [0, 1, 2, 3, 4, 5, 6])
+          : [0, 1, 2, 3, 4, 5, 6];
         const startTime = parsed.startTime;
         const endTime = parsed.endTime;
 
