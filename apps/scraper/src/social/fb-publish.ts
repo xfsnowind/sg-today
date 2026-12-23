@@ -21,7 +21,7 @@ import {
 } from "./fb-schedule.js";
 
 /** A post in a group the publisher cannot post in (`FbGroup.manual`), and why. */
-export interface ByHand {
+interface ByHand {
   file: string;
   why: string;
 }
