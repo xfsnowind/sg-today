@@ -169,7 +169,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibition-types.ts` | Exhibition type classifier and metadata | `classify`, `EXHIBITION_TYPE_META` | 125 |
 | `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 118 |
 | `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 163 |
-| `concert-filters.ts` | Concert chip keys, scope, counts | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts` | 125 |
+| `concert-filters.ts` | Concert chip keys, scope, counts | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts` | 140 |
 | `concert-rail-rank.ts` | Concert ranking, quota, dedup | `rankConcertList`, `fillRailQuota`, `dedupConcerts` | 214 |
 | `fetch-home-concerts.ts` | Rail reads: main and headliners | `fetchHomeConcerts` | 40 |
 | `fetch-all-rows.ts` | Count-driven page walk for admin and `sitemap.ts` | `fetchAllRows` | 55 |
