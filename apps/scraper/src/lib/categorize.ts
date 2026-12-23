@@ -587,3 +587,13 @@ export function categorizeEvent(
 
   return categories;
 }
+
+/**
+ * A category answer with the event's own `free` tag. The tag says whether the
+ * event is free now. A stored answer has what it was when the answer was
+ * bought, or, through the title key, what another event was.
+ */
+export function withOwnFree(answer: string[], current: string[]): string[] {
+  const categories = answer.filter((c) => c !== "free");
+  return current.includes("free") ? [...categories, "free"] : categories;
+}

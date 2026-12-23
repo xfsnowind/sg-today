@@ -966,7 +966,7 @@ describe("upsertEvents", () => {
     }
 
     it("on cache hit: applies cached categories via UPDATE and skips enqueueSuspicious", async () => {
-      mockGetCachedCategory.mockResolvedValueOnce({ categories: ["music", "free"] });
+      mockGetCachedCategory.mockResolvedValueOnce({ categories: ["music"] });
       mockUpdateEq.mockResolvedValueOnce({ error: null });
 
       setupSuspiciousUpsert(null);
@@ -986,7 +986,7 @@ describe("upsertEvents", () => {
         "ev-others",
         "Random Mystery Gathering",
       );
-      expect(mockUpdate).toHaveBeenCalledWith({ category: ["music", "free"] });
+      expect(mockUpdate).toHaveBeenCalledWith({ category: ["music"] });
       expect(mockUpdateEq).toHaveBeenCalledWith("id", "db-1");
       expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
       expect(mockRecordCategoryCacheHit).toHaveBeenCalledWith("meetup", undefined);
@@ -1037,6 +1037,28 @@ describe("upsertEvents", () => {
         error: null,
       }));
     }
+
+    // `free` says what the event is now. The stored row has what it was when the
+    // answer was bought, or what another event with the same title was.
+    it.each([
+      ["a paid event", { price_min: 15, price_max: 15 }, ["music", "free"], ["music"]],
+      ["a free event", { is_free: true }, ["music"], ["music", "free"]],
+    ])("keeps the free tag of %s on a cache hit", async (_, over, cached, written) => {
+      echoUpsertedRows();
+      mockGetCachedCategory.mockResolvedValueOnce({ categories: cached, viaTitleKey: true });
+
+      await upsertEvents([
+        makeEvent({
+          source: "meetup",
+          source_id: "ev-others",
+          title: "Random Mystery Gathering",
+          is_free: false,
+          ...over,
+        }),
+      ]);
+
+      expect(mockUpdate).toHaveBeenCalledWith({ category: written });
+    });
 
     /**
      * The cache is read for suspicious rows only, and a hint can lift a row out

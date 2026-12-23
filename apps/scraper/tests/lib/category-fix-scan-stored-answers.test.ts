@@ -85,6 +85,34 @@ describe("runCategoryFix with stored answers", () => {
     expect(asked).toEqual([]);
   });
 
+  // `free` says what the event is now, the stored row what it was when asked.
+  it.each([
+    ["a paid event", ["others"], ["others", "free"], ["others"], 0],
+    ["a free event", ["others", "free"], ["others"], ["others", "free"], 0],
+    ["a free event with another answer", ["others", "free"], ["arts"], ["arts", "free"], 1],
+  ])("keeps the free tag of %s", async (_, category, stored, expected, fixed) => {
+    db.reset({
+      events: [event("a", { category })],
+      deepseek_category_cache: [answer("a", stored)],
+    });
+    expect(await runCategoryFix()).toEqual({ fixed, total: 1 });
+    expect(categoryOf("a")).toEqual(expected);
+    expect(asked).toEqual([]);
+  });
+
+  it("leaves an event whose category an admin confirmed alone", async () => {
+    db.reset({
+      events: [
+        event("a", { review_status: "confirmed" }),
+        event("b", { review_status: "confirmed" }),
+      ],
+      deepseek_category_cache: [answer("a", ["workshops"])],
+    });
+    expect(await runCategoryFix()).toEqual({ fixed: 0, total: 0 });
+    expect(categoryOf("a")).toEqual(["others"]);
+    expect(asked).toEqual([]);
+  });
+
   it("asks again once the answer is older than the cache keeps it", async () => {
     db.reset({
       events: [event("a")],

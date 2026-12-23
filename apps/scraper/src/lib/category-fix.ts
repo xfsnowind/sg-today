@@ -8,7 +8,7 @@ import {
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { fetchDeepSeekJsonWithUsage, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
 import { recordCategoryFix } from "./autofix-buffer.js";
-import { anchorText } from "./categorize.js";
+import { anchorText, withOwnFree } from "./categorize.js";
 import { sumReasoning } from "./reasoning-usage.js";
 import { recordStructureWarning } from "./structure-warnings.js";
 
@@ -550,11 +550,10 @@ async function applyStoredAnswers(
         unanswered.push(ev);
         continue;
       }
-      if ([...answer].sort().join() === [...(ev.category ?? [])].sort().join()) continue;
-      const { error, status } = await supabase
-        .from("events")
-        .update({ category: answer })
-        .eq("id", ev.id);
+      const current = ev.category ?? [];
+      const category = withOwnFree(answer, current);
+      if ([...category].sort().join() === [...current].sort().join()) continue;
+      const { error, status } = await supabase.from("events").update({ category }).eq("id", ev.id);
       if (error) {
         console.error(
           `[category-fix] stored answer not written for ${ev.id}: ${error.message || `HTTP ${status}`}`,
@@ -577,11 +576,13 @@ export async function runCategoryFix(
   // PostgREST answers at most 1000 rows per request, so read page by page
   // (#283). Ordered by id, or pages could repeat rows and miss others.
   const PAGE_SIZE = 1000;
-  const events: SuspiciousCategoryEvent[] = [];
+  const events: Array<SuspiciousCategoryEvent & { review_status?: string | null }> = [];
   for (;;) {
     let query = supabase
       .from("events")
-      .select("id, source_id, title, description, source, category, is_free", { count: "exact" })
+      .select("id, source_id, title, description, source, category, is_free, review_status", {
+        count: "exact",
+      })
       .eq("status", "active");
     if (sources?.size) query = query.in("source", [...sources]);
     const { data, error, count, status } = await query
@@ -591,11 +592,14 @@ export async function runCategoryFix(
       console.error("[category-fix] Failed to query events:", error?.message || `HTTP ${status}`);
       return { fixed: 0, total: 0 };
     }
-    events.push(...(data as SuspiciousCategoryEvent[]));
+    events.push(...(data as typeof events));
     if (data.length === 0 || events.length >= (count ?? 0)) break;
   }
 
-  const suspicious = events.filter((ev) => isSuspiciousCategory(ev.category ?? [], ev.source));
+  // A category an admin confirmed is final, as in the scrape (upsert.ts).
+  const suspicious = events.filter(
+    (ev) => ev.review_status !== "confirmed" && isSuspiciousCategory(ev.category ?? [], ev.source),
+  );
 
   if (suspicious.length === 0) {
     return { fixed: 0, total: 0 };
@@ -744,9 +748,7 @@ export async function processBatch(
     const origNonFree = original.category.filter((c) => c !== "free");
     const newNonFree = result.category;
 
-    // Preserve "free" status from original.
-    const hasFree = original.category.includes("free");
-    const finalCategory = hasFree ? [...newNonFree, "free"] : newNonFree;
+    const finalCategory = withOwnFree(newNonFree, original.category);
 
     const confirmsExisting =
       origNonFree.length === newNonFree.length && origNonFree.every((c) => newNonFree.includes(c));
