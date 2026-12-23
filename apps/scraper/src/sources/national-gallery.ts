@@ -164,20 +164,28 @@ async function processBatch(
  *   - SGT 00:00 (used for guided tours and some exhibitions)
  *   - SGT 08:00 with start === end (the 08:00 SGT === museum opening hour
  *     placeholder used for long-running exhibitions, e.g. Tchang Ju Chi)
- * This helper recognises both shapes so applyWhenProse + the P1 fallback can
+ *   - SGT 08:00 on both ends of a run of days (#435)
+ * This helper recognises these shapes so applyWhenProse + the P1 fallback can
  * fire on them equally.
  */
 export function looksLikePlaceholderStart(start: string, end: string | null | undefined): boolean {
   if (isSGTMidnight(start)) return true;
-  if (!end) return false;
-  const s = new Date(start);
-  const e = new Date(end);
-  if (s.getTime() !== e.getTime()) return false;
-  // start === end is never a real event. Likely an "opens at 08:00 SGT" stamp.
-  // Restrict to the exact 08:00 hour to avoid false positives on real
-  // zero-duration events (which shouldn't exist anyway, but be conservative).
-  const sgtH = (s.getUTCHours() + 8) % 24;
-  return sgtH === 8 && s.getUTCMinutes() === 0;
+  if (!end || !isOpeningStamp(start)) return false;
+  // start === end is never a real event. Restrict to the exact 08:00 hour to
+  // avoid false positives on real zero-duration events (which shouldn't exist
+  // anyway, but be conservative).
+  return new Date(start).getTime() === new Date(end).getTime() || endsOnStamp(start, end);
+}
+
+/** SGT 08:00, the hour the CMS stamps when nobody entered one. */
+function isOpeningStamp(iso: string): boolean {
+  const d = new Date(iso);
+  return (d.getUTCHours() + 8) % 24 === 8 && d.getUTCMinutes() === 0;
+}
+
+/** Whether a run of more than a day ends at the stamped 08:00. */
+function endsOnStamp(start: string, end: string): boolean {
+  return isOpeningStamp(end) && Date.parse(end) - Date.parse(start) > 86_400_000;
 }
 
 /**
@@ -204,7 +212,10 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
   event.raw_date_text = prose;
 
   const today = DateTime.now().setZone(SGT);
-  const fallbackStartDate = today.toFormat("yyyy-MM-dd");
+  const todayDate = today.toFormat("yyyy-MM-dd");
+  // A tour that is open goes on from today, one that is not starts on its own day (#508).
+  const opens = sgtDate(event.start_time);
+  const fallbackStartDate = opens > todayDate ? opens : todayDate;
   // If the JSON-LD end is itself a placeholder (year 3000, 5-year span on a
   // midnight start, etc.), cap occurrence generation at 1 year out so we
   // don't materialise thousands of speculative weekly sessions.
@@ -217,13 +228,18 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
       : fallbackStartDate;
 
   if (parsed.weekdays && parsed.weekdays.length > 0) {
-    const occs = generateOccurrences({
-      startDate: parsed.startDate ?? fallbackStartDate,
+    const run = {
       endDate: parsed.endDate ?? fallbackEndDate,
       weekdays: parsed.weekdays,
       startTime: parsed.startTime ?? undefined,
       endTime: parsed.endTime ?? undefined,
-    });
+    };
+    let occs = generateOccurrences({ ...run, startDate: parsed.startDate ?? fallbackStartDate });
+    // A run whose last days hold no session keeps its last one, which is past: without
+    // any it is a plain row, listed as on until the run ends (#435).
+    if (occs.length === 0 && run.endDate >= todayDate) {
+      occs = generateOccurrences({ ...run, startDate: opens }).slice(-1);
+    }
     if (occs.length > 0) {
       const first = occs[0];
       event.start_time = `${first.date}T${first.start_time ?? "00:00:00"}+08:00`;
@@ -271,14 +287,7 @@ export function looksLikePlaceholderEnd(
   if (e - s <= 60_000) return true;
   if (when && whenLineEndsOn(when, end)) return false;
   if (isSGTMidnight(start) && (e - s) / 86_400_000 > 365) return true;
-  // 08:00 SGT placeholder (matches looksLikePlaceholderStart): if the end is
-  // also stamped at 08:00 SGT and span is multi-day, it's a placeholder.
-  if (looksLikePlaceholderStart(start, start)) {
-    const endDate = new Date(end);
-    const endSgtH = (endDate.getUTCHours() + 8) % 24;
-    if (endSgtH === 8 && endDate.getUTCMinutes() === 0 && (e - s) / 86_400_000 > 1) return true;
-  }
-  return false;
+  return looksLikePlaceholderStart(start, start) && endsOnStamp(start, end);
 }
 
 /** The event a loaded page holds, or null when it holds none we can use. */
