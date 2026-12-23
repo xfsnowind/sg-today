@@ -9,6 +9,9 @@
  * `isSGTMidnight` evaluates the timestamp in Asia/Singapore.
  */
 
+/** A real calendar day as YYYY-MM-DD, as `isValidIsoDay` checked it. */
+export type IsoDay = string & { readonly __brand: "IsoDay" };
+
 /**
  * Strict YYYY-MM-DD day-string check — shape AND semantics. A shape-only
  * regex lets "2026-13-01" / "2026-02-30" through, and downstream
@@ -16,10 +19,29 @@
  * Invalid Date (issue #45 range params). The round-trip compare also
  * rejects lenient-parser rollover ("2026-02-30" → Mar 2).
  */
-export function isValidIsoDay(s: string | null | undefined): s is string {
-  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+export function isValidIsoDay(s: unknown): s is IsoDay {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+/** SGT days, both ends included. Null leaves that side open. */
+export interface DayRange {
+  from: IsoDay | null;
+  to: IsoDay | null;
+}
+
+/**
+ * The `from`/`to` pair every range filter accepts (#45). A bound that is not a
+ * real day is dropped. An inverted pair is dropped WHOLE rather than swapped:
+ * `from > to` describes a window that cannot contain anything, and silently
+ * swapping it would answer a question nobody asked.
+ */
+export function parseDayRange(from: unknown, to: unknown): DayRange {
+  const f = isValidIsoDay(from) ? from : null;
+  const t = isValidIsoDay(to) ? to : null;
+  if (f && t && f > t) return { from: null, to: null };
+  return { from: f, to: t };
 }
 
 /**
@@ -40,7 +62,7 @@ export function isValidIsoDay(s: string | null | undefined): s is string {
  */
 export function isWellFormedDateAnswer(extracted: Record<string, unknown>): boolean {
   const absent = (v: unknown) => v == null || v === "";
-  const day = (v: unknown) => absent(v) || (typeof v === "string" && isValidIsoDay(v));
+  const day = (v: unknown) => absent(v) || isValidIsoDay(v);
   const clock = (v: unknown) => absent(v) || (typeof v === "string" && /^\d{2}:[0-5]\d$/.test(v));
   return (
     day(extracted.start_date) &&
@@ -69,8 +91,8 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
  * getCustomRange and the home rangeStartKey both via
  * toLocaleDateString("en-CA")).
  */
-export function sgtDayOf(instant: Date): string {
-  return sgtClock(instant.getTime()).toISOString().slice(0, 10);
+export function sgtDayOf(instant: Date): IsoDay {
+  return sgtClock(instant.getTime()).toISOString().slice(0, 10) as IsoDay;
 }
 
 /** The SGT weekday (0 = Sunday) and time of day of an instant. */

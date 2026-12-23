@@ -15,8 +15,8 @@ import { renderExhibitionsMarkdown } from "@/lib/markdown/exhibitions";
 import { renderConcertsMarkdown } from "@/lib/markdown/concerts";
 import { DATES, CATEGORIES, DATE_LABELS, CATEGORY_LABELS } from "@/lib/ssg-constants";
 import type { DateParam, CategoryParam } from "@/lib/ssg-constants";
-import { isValidIsoDay } from "@sg-today/types";
-import type { Event } from "@sg-today/types";
+import { parseDayRange } from "@sg-today/types";
+import type { DayRange, Event } from "@sg-today/types";
 
 export const runtime = "edge";
 
@@ -63,7 +63,7 @@ async function fetchEventsForDate(
   date: DateParam,
   category?: CategoryParam,
   search?: string,
-  range?: { from?: string; to?: string },
+  range?: DayRange,
 ): Promise<{ events: Event[]; truncated: boolean }> {
   try {
     const supabase = getServerSupabase();
@@ -71,8 +71,8 @@ async function fetchEventsForDate(
       date,
       category,
       search,
-      from: range?.from,
-      to: range?.to,
+      from: range?.from ?? undefined,
+      to: range?.to ?? undefined,
       limit: 200,
     });
     return { events: data, truncated: hasMore };
@@ -116,14 +116,8 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
   const date = dateParam && isDate(dateParam) ? dateParam : "today";
   const category = categoryParam && isCategory(categoryParam) ? categoryParam : undefined;
   // Review F12: the markdown twin honours ?from=/?to= like the HTML page
-  // (the middleware rewrite preserves the query). Same rules as the client:
-  // real calendar days only, an inverted pair is dropped whole.
-  let from = isValidIsoDay(searchParams.get("from")) ? searchParams.get("from")! : undefined;
-  let to = isValidIsoDay(searchParams.get("to")) ? searchParams.get("to")! : undefined;
-  if (from && to && from > to) {
-    from = undefined;
-    to = undefined;
-  }
+  // (the middleware rewrite preserves the query).
+  const { from, to } = parseDayRange(searchParams.get("from"), searchParams.get("to"));
   const hasRange = !!(from || to);
   const { events, truncated } = await fetchEventsForDate(date, category, search, { from, to });
 

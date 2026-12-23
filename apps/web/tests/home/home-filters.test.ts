@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseDayRange } from "@sg-today/types";
 import {
   dateViewOf,
   homeQueryString,
@@ -15,7 +16,7 @@ const preset = (date: "today" | "tomorrow" | "week", category = "all"): HomeFilt
   category,
 });
 const range = (from: string | null, to: string | null, category = "all"): HomeFilters => ({
-  when: { kind: "range", range: { from, to } },
+  when: { kind: "range", range: parseDayRange(from, to) },
   category,
 });
 
@@ -77,7 +78,7 @@ describe("homeQueryString", () => {
 });
 
 describe("selectRange", () => {
-  const picked = { from: "2026-04-20", to: null };
+  const picked = parseDayRange("2026-04-20", null);
 
   it("replaces a preset", () => {
     expect(selectRange({ kind: "preset", date: "week" }, picked)).toEqual({
