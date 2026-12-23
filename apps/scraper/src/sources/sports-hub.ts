@@ -1,10 +1,10 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { extractKallangDatesPanel } from "../lib/handlers/sportshub-dates-panel.js";
-import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/html-utils.js";
-import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
+import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/fetch/html-utils.js";
+import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import {
   parseDateString,
   extractKallangDate,
@@ -15,32 +15,32 @@ import {
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
 import { kallangRunClocks, splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
-import type { LiveListing, UpstreamListing } from "../lib/abandoned-rows.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import type { LiveListing, UpstreamListing } from "../lib/store/abandoned-rows.js";
+import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
   generateOccurrences,
   extractTimeFromISO,
   lastSessionDate,
-} from "../lib/occurrence-generator.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { applyDateAutoFix } from "../lib/inline-autofix.js";
-import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
+} from "../lib/occurrences/occurrence-generator.js";
+import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { DateTime } from "luxon";
-import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/sgt-time.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
-import { reportAbandonedRows } from "../lib/abandoned-rows.js";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
-import { recordListingFailure } from "../lib/listing-failure.js";
+import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/dates/sgt-time.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
+import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
+import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
 import {
   assertSignatureConsistent,
   detailToText,
   dropEscapedDataLayer,
   dropPromoCarousels,
   onsaleSignature,
-} from "../lib/kallang-detail.js";
-import { extractOnSale } from "../lib/onsale-extract.js";
-import { onSaleTiersColumnEnabled } from "../lib/on-sale-tiers-column.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
+} from "../lib/handlers/kallang-detail.js";
+import { extractOnSale } from "../lib/onsale/onsale-extract.js";
+import { onSaleTiersColumnEnabled } from "../lib/onsale/on-sale-tiers-column.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -505,7 +505,7 @@ export async function scrapeSportsHub(): Promise<{
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
   // PR 4 of inline-autofix-removal: when the pipeline returns null we hand
   // the event over to applyDateAutoFix directly. applyDateAutoFix runs
-  // inline before upsertEvents (in lib/inline-autofix.ts) — DeepSeek runs
+  // inline before upsertEvents (in lib/autofix/inline-autofix.ts) — DeepSeek runs
   // during the scrape, subject to throttle + scrape-session dedup, so the
   // row lands in DB with its corrected start_time/end_time on the same
   // scrape tick.

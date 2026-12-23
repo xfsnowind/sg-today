@@ -23,12 +23,12 @@
  */
 import { describe, it, expect, vi } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
 
-import { extractCategoryKeyword } from "../../src/lib/category-fix.js";
+import { extractCategoryKeyword } from "../../src/lib/category/category-fix.js";
 
 describe("extractCategoryKeyword keeps joint hyphenated words", () => {
   it("keeps a leading compound word instead of collapsing to one letter", () => {

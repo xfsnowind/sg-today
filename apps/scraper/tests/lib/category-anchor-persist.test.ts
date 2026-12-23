@@ -21,7 +21,7 @@ const { mockFetch, mockUpsert, mockUpdateEq, capturedUpserts } = vi.hoisted(() =
   };
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn((table: string) => ({
       update: () => ({ eq: mockUpdateEq }),
@@ -35,20 +35,20 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
-vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-category-cache.js", () => ({
   putCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   CATEGORY_BATCH_SOURCE: "category-batch",
   recordCallDetail: vi.fn(),
   recordCategoryCall: vi.fn(),
 }));
-vi.mock("../../src/lib/autofix-buffer.js", () => ({ recordCategoryFix: vi.fn() }));
+vi.mock("../../src/lib/autofix/autofix-buffer.js", () => ({ recordCategoryFix: vi.fn() }));
 
-import { processBatch, extractCategoryKeyword } from "../../src/lib/category-fix.js";
+import { processBatch, extractCategoryKeyword } from "../../src/lib/category/category-fix.js";
 
 const TITLE = "20260811 Morning Exercise at Rainbow Ville";
 

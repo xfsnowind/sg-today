@@ -22,7 +22,7 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 /**
  * Each handler module behind the table, wrapped: the real module loads, and
@@ -55,8 +55,8 @@ vi.mock("../../src/lib/handlers/esplanade.js", (orig) => wrap("esplanade", orig)
 vi.mock("../../src/lib/handlers/natgallery.js", (orig) => wrap("natgallery", orig));
 vi.mock("../../src/lib/handlers/stb.js", (orig) => wrap("stb", orig));
 
-const { extractDateTime, registerHandler } = await import("../../src/lib/date-handler.js");
-const { clearRuleCache } = await import("../../src/lib/rule-engine.js");
+const { extractDateTime, registerHandler } = await import("../../src/lib/dates/date-handler.js");
+const { clearRuleCache } = await import("../../src/lib/rules/rule-engine.js");
 
 const SOURCE = "layer-probe";
 

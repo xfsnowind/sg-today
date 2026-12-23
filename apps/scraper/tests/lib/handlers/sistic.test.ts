@@ -1,14 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
 
 // Mock modules that require Supabase connection
-vi.mock("../../../src/lib/upsert.js", () => ({ upsertEvents: vi.fn() }));
-vi.mock("../../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../../src/lib/store/upsert.js", () => ({ upsertEvents: vi.fn() }));
+vi.mock("../../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
-import { parseTimeToHHMM, parseTimeRange } from "../../../src/lib/date-utils.js";
+import { parseTimeToHHMM, parseTimeRange } from "../../../src/lib/dates/date-utils.js";
 import {
   parseRecurringSchedule,
   parseMultiSessionNotes,
-} from "../../../src/lib/schedule-parser.js";
+} from "../../../src/lib/dates/schedule-parser.js";
 import { parseSisticDate, parseDateField, handle } from "../../../src/lib/handlers/sistic.js";
 
 describe("parseSisticDate", () => {

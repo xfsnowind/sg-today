@@ -18,7 +18,7 @@ import {
   recordStructureWarning,
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 
 describe("structure-warnings", () => {
   beforeEach(() => resetStructureWarnings());

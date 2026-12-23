@@ -5,17 +5,17 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
   applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
   putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
   hashRawText: (s: string, t: string) => `${s}:${t}`,
@@ -29,8 +29,8 @@ import type { ScraperEvent } from "@sg-today/types";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   enrichWithDetailTimes,
   generateSisticOccurrences,

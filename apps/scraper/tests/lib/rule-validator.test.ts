@@ -29,13 +29,13 @@ const { supabaseFromMock } = vi.hoisted(() => ({
   supabaseFromMock: vi.fn(),
 }));
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: supabaseFromMock,
   },
 }));
 
-import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
+import { validateRuleBeforePersist } from "../../src/lib/rules/rule-validator.js";
 
 interface HistoricalSample {
   raw_date_text: string;

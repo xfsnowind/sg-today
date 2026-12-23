@@ -1,4 +1,4 @@
-import { addDays, fromSGTWallClock, sgtMidnightMs, weekdayOf } from "../lib/sgt-time.js";
+import { addDays, fromSGTWallClock, sgtMidnightMs, weekdayOf } from "../lib/dates/sgt-time.js";
 import type { ThemeConfig } from "./types.js";
 
 /**

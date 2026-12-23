@@ -27,7 +27,7 @@ const { mockIn, captured } = vi.hoisted(() => ({
   captured: [] as Array<{ method: string; args: unknown[] }>,
 }));
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: (table: string) => {
       captured.push({ method: "from", args: [table] });
@@ -46,7 +46,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
-import { hydratePriceAskState } from "../../src/lib/price-ask-state.js";
+import { hydratePriceAskState } from "../../src/lib/price/price-ask-state.js";
 
 function ev(over: Partial<ScraperEvent> = {}): ScraperEvent {
   return {

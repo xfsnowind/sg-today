@@ -9,9 +9,9 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("./helpers/supabase-fake.js");
   return fakeSupabase({ unstableTies: true });
 });
-vi.mock("../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../src/lib/audit-db.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/lib/audit-db.js")>();
+vi.mock("../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../src/lib/audit/audit-db.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/audit/audit-db.js")>();
   return { ...actual, initAuditDb: () => actual.initAuditDb(":memory:") };
 });
 

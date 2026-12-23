@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { onSaleColumnEnabled } from "../../src/lib/on-sale-column.js";
+import { onSaleColumnEnabled } from "../../src/lib/onsale/on-sale-column.js";
 
 afterEach(() => {
   delete process.env.ON_SALE_COLUMN;

@@ -21,7 +21,7 @@
  * real. Stripping script bodies is the cheap structural defence.
  */
 import { describe, it, expect } from "vitest";
-import { detailToText } from "../../src/lib/kallang-detail.js";
+import { detailToText } from "../../src/lib/handlers/kallang-detail.js";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
 const BTS = loadFixture("kallang", "bts-detail.html");

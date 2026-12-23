@@ -15,8 +15,8 @@ const db = await vi.hoisted(async () => {
     schema: { deepseek_date_cache: { unique: [["source", "raw_text_hash"]] } },
   });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -25,10 +25,10 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { LLM_API_URL } from "@sg-today/types";
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainAutoFix, resetAutoFixBuffer } from "../../src/lib/autofix-buffer.js";
-import { _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
-import { drainStructureWarnings } from "../../src/lib/structure-warnings.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { drainAutoFix, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
+import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
+import { drainStructureWarnings } from "../../src/lib/health/structure-warnings.js";
 import {
   scrapeEventbrite,
   toISOTimestamp,
@@ -398,7 +398,7 @@ describe("scrapeEventbrite", () => {
   });
 
   // PR 6c — review_status no longer flagged on the EB enrichment fallback.
-  // applyOccurrenceAutoFix in lib/upsert.ts handles retry inline.
+  // applyOccurrenceAutoFix in lib/store/upsert.ts handles retry inline.
   it("leaves review_status null when DeepSeek not configured for a multi-day recurring event", async () => {
     delete process.env.DEEPSEEK_API_KEY;
 
@@ -1808,7 +1808,7 @@ describe("a description only DeepSeek can read", () => {
    * 2026-09-05: subject line "6 auto-fixed", table listing six sportshub rows —
    * and, further down the same email, two eventbrite date calls marked
    * `resolved`. Those two events appear in no section of the digest at all,
-   * because `recordDateAutoResolved` had a single caller in `lib/inline-autofix.ts`
+   * because `recordDateAutoResolved` had a single caller in `lib/autofix/inline-autofix.ts`
    * and eventbrite reaches DeepSeek by its own path. The live table holds 29
    * eventbrite rows at `review_status = auto_resolved`, none of which was ever
    * reported.

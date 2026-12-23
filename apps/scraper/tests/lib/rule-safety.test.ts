@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { isRuleBodySafe, runExtractSandboxed, safeRegexTest } from "../../src/lib/rule-safety.js";
+import {
+  isRuleBodySafe,
+  runExtractSandboxed,
+  safeRegexTest,
+} from "../../src/lib/rules/rule-safety.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
 
 describe("isRuleBodySafe", () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { runScrapeThenDedup, startDailyCron } from "../src/lib/run-daily.js";
+import { runScrapeThenDedup, startDailyCron } from "../src/lib/run/run-daily.js";
 
 // dedup's separate 04:00 cron slot merged into the scrape job on 2026-08-28.
 // The slot had given dedup an independent failure domain, so these tests pin

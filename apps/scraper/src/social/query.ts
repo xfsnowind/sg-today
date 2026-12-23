@@ -25,7 +25,7 @@ export async function queryEvents(
   { releaseDate, platform }: { releaseDate: string; platform: Platform },
 ): Promise<{ events: Event[]; dateRange: string }> {
   // Imported here because the module needs its env vars as soon as it loads.
-  const { supabase } = await import("../lib/supabase.js");
+  const { supabase } = await import("../lib/store/supabase.js");
   const window = computeDateWindow(theme, releaseDate);
   const policy = policyOf(theme.key);
 

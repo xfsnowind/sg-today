@@ -27,9 +27,9 @@ import { describe, expect, it, vi } from "vitest";
 
 // These modules construct a Supabase client at import time; only their constants
 // are under test here.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
-import { CACHE_TTL_DAYS } from "../../src/lib/deepseek-cache.js";
+import { CACHE_TTL_DAYS } from "../../src/lib/deepseek/deepseek-cache.js";
 
 describe("deepseek_date_cache TTL", () => {
   it("is 60 days", () => {
@@ -37,7 +37,8 @@ describe("deepseek_date_cache TTL", () => {
   });
 
   it("is shorter than the category cache, because dates change and genres do not", async () => {
-    const { CATEGORY_CACHE_TTL_DAYS } = await import("../../src/lib/deepseek-category-cache.js");
+    const { CATEGORY_CACHE_TTL_DAYS } =
+      await import("../../src/lib/deepseek/deepseek-category-cache.js");
     expect(CACHE_TTL_DAYS).toBeLessThan(CATEGORY_CACHE_TTL_DAYS);
   });
 });

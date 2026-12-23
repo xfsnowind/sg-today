@@ -62,9 +62,9 @@ Supporting changes:
 ### Existing shared files (created in Phase 1-2):
 
 ```
-apps/scraper/src/lib/date-handler.ts          # Orchestrator (done)
-apps/scraper/src/lib/date-utils.ts             # Shared constants + basic parsers (done)
-apps/scraper/src/lib/schedule-parser.ts        # Recurring, multi-session, grouped dates (done)
+apps/scraper/src/lib/dates/date-handler.ts          # Orchestrator (done)
+apps/scraper/src/lib/dates/date-utils.ts             # Shared constants + basic parsers (done)
+apps/scraper/src/lib/dates/schedule-parser.ts        # Recurring, multi-session, grouped dates (done)
 apps/scraper/src/lib/handlers/sistic.ts        # parseSisticDate, parseDateField (done)
 apps/scraper/src/lib/handlers/sportshub.ts     # parseDateString, handle() (done)
 apps/scraper/src/lib/handlers/gbtb.ts          # parseDateRange, handle() (done)
@@ -82,7 +82,7 @@ apps/scraper/src/sources/stb.ts               # Remove parseDate (~8 lines)
 apps/scraper/src/sources/mandai.ts            # Remove parseMandaiDate (~25 lines)
 apps/scraper/src/sources/zouk.ts              # REMOVED — zouk moved to phase 2
 apps/scraper/src/sources/sentosa.ts           # Remove parseSentosaDate (~10 lines)
-apps/scraper/src/lib/date-utils.ts            # Add parseDateRangeString()
+apps/scraper/src/lib/dates/date-utils.ts            # Add parseDateRangeString()
 apps/scraper/src/lib/handlers/zouk.ts         # REMOVED — zouk moved to phase 2
 apps/scraper/src/lib/handlers/mandai.ts       # New: parseMandaiDate
 apps/scraper/src/lib/handlers/sentosa.ts      # New: parseSentosaDate
@@ -128,7 +128,7 @@ sistic.ts imports shared functions with `_` prefix (`_parseMultiSessionNotes`, `
 
 **Files:**
 - Modify: `apps/scraper/src/sources/sistic.ts`
-- Modify: `apps/scraper/src/lib/schedule-parser.ts` (may need minor adjustment)
+- Modify: `apps/scraper/src/lib/dates/schedule-parser.ts` (may need minor adjustment)
 
 **Critical difference to reconcile:** sistic.ts's `DetailTimeResult.start` is `string` (always non-null), while `ScheduleResult.start` is `string | null`. In practice, the shared `parseMultiSessionNotes` and `parseRecurringSchedule` only return non-null `start` when they return non-null results, so this is compatible. The only change needed is to update sistic.ts callers to handle the nullable type.
 
@@ -158,14 +158,14 @@ Remove from sistic.ts:
 Replace imports at top of sistic.ts with direct imports:
 
 ```typescript
-import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../lib/date-utils.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../lib/dates/date-utils.js";
 import {
   parseRecurringSchedule,
   parseMultiSessionNotes,
   type ScheduleResult,
-} from "../lib/schedule-parser.js";
+} from "../lib/dates/schedule-parser.js";
 import { parseSisticDate, parseDateField } from "../lib/handlers/sistic.js";
 import type { EventInsert } from "@sg-today/types";
 ```
@@ -209,13 +209,13 @@ git commit -m "refactor: remove ~250 lines of duplicate parsing from sistic.ts, 
 ### Task 6: Add Shared parseDateRangeString + Extract 6 Scrapers' Inline Parsing
 
 **Files:**
-- Modify: `apps/scraper/src/lib/date-utils.ts` — add `parseDateRangeString()`
+- Modify: `apps/scraper/src/lib/dates/date-utils.ts` — add `parseDateRangeString()`
 - Create: `apps/scraper/src/lib/handlers/mandai.ts`
 - Create: `apps/scraper/src/lib/handlers/sentosa.ts`
 - Create: `apps/scraper/src/lib/handlers/esplanade.ts`
 - Create: `apps/scraper/src/lib/handlers/natgallery.ts`
 - Create: `apps/scraper/src/lib/handlers/stb.ts`
-- Modify: `apps/scraper/src/lib/date-handler.ts` — register new handlers
+- Modify: `apps/scraper/src/lib/dates/date-handler.ts` — register new handlers
 - Modify: `apps/scraper/src/sources/esplanade.ts` — remove parseDateString, import handler
 - Modify: `apps/scraper/src/sources/national-gallery.ts` — remove parseDateString, import handler
 - Modify: `apps/scraper/src/sources/stb.ts` — remove parseDate, import handler
@@ -227,7 +227,7 @@ git commit -m "refactor: remove ~250 lines of duplicate parsing from sistic.ts, 
 This consolidates the common "DD Mon YYYY - DD Mon YYYY" range pattern that esplanade, national-gallery, gbtb, and nparks all implement independently. Also handles "DD - DD Mon YYYY" same-month ranges.
 
 ```typescript
-// In apps/scraper/src/lib/date-utils.ts
+// In apps/scraper/src/lib/dates/date-utils.ts
 
 /**
  * Parse a date range string into [startISO, endISO | null].
@@ -460,7 +460,7 @@ For each scraper, remove the inline function and import from the handler:
 ```typescript
 // Remove: function parseDateString() { ... } (~60 lines)
 // Add:
-import { parseDateRangeString } from "../lib/date-utils.js";
+import { parseDateRangeString } from "../lib/dates/date-utils.js";
 // Replace calls: parseDateString(date) → parseDateRangeString(date)
 ```
 
@@ -506,7 +506,7 @@ Expected: Some tests fail due to imports from sistic.ts — fixed in Task 7.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add apps/scraper/src/lib/date-utils.ts apps/scraper/src/lib/handlers/ apps/scraper/src/lib/date-handler.ts apps/scraper/src/sources/
+git add apps/scraper/src/lib/dates/date-utils.ts apps/scraper/src/lib/handlers/ apps/scraper/src/lib/dates/date-handler.ts apps/scraper/src/sources/
 git commit -m "refactor: extract inline parsing from 6 scrapers into handlers + shared parseDateRangeString"
 ```
 
@@ -534,8 +534,8 @@ import {
 } from "../src/sources/sistic.js";
 
 // New:
-import { parseTimeToHHMM, parseTimeRange } from "../src/lib/date-utils.js";
-import { parseRecurringSchedule, parseMultiSessionNotes } from "../src/lib/schedule-parser.js";
+import { parseTimeToHHMM, parseTimeRange } from "../src/lib/dates/date-utils.js";
+import { parseRecurringSchedule, parseMultiSessionNotes } from "../src/lib/dates/schedule-parser.js";
 import { parseSisticDate, parseDateField } from "../src/lib/handlers/sistic.js";
 ```
 

@@ -29,7 +29,7 @@ export default defineConfig({
         "src/social/legacy/scripts/**",
         "src/index.ts",
         "src/audit.ts",
-        "src/lib/supabase.ts",
+        "src/lib/store/supabase.ts",
       ],
     },
   },

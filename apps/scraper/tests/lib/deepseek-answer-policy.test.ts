@@ -19,7 +19,7 @@ import {
   answerToCache,
   classifyCachedDate,
   TRUNCATED_CONFIDENCE,
-} from "../../src/lib/deepseek-answer-policy.js";
+} from "../../src/lib/deepseek/deepseek-answer-policy.js";
 
 const dated = (confidence: number) => ({
   extracted: { start_date: "2026-10-22", start_time: "19:30", end_date: null, end_time: null },

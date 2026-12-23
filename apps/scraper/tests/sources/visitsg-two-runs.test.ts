@@ -16,7 +16,7 @@ const db = await vi.hoisted(async () => {
     },
   });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import { scrapeVisitSG, type VisitSGCard } from "../../src/sources/stb.js";
 
@@ -43,7 +43,9 @@ async function dailyRun(cards: VisitSGCard[]) {
 
 /** The event each row holds, by its database id, with its link before our utm tags. */
 const stored = () =>
-  Object.fromEntries(db.rows("events").map((r) => [r.id, `${r.title} | ${String(r.source_url).split("?")[0]}`]));
+  Object.fromEntries(
+    db.rows("events").map((r) => [r.id, `${r.title} | ${String(r.source_url).split("?")[0]}`]),
+  );
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T03:00:00+08:00") });

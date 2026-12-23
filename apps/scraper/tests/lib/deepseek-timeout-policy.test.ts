@@ -24,7 +24,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordCallDetail: vi.fn(),
   recordDateCall: vi.fn(),
   recordPriceCall: vi.fn(),
@@ -58,7 +58,7 @@ describe("timeout retry policy", () => {
     // Full budget available — the point is that TIMEOUTS ignore it.
     process.env.DEEPSEEK_MAX_RETRIES = "2";
     delete process.env.SKIP_DEEPSEEK;
-    const mod = await import("../../src/lib/deepseek.js");
+    const mod = await import("../../src/lib/deepseek/deepseek.js");
     mod._resetDeepSeekThrottle();
   });
 
@@ -68,7 +68,7 @@ describe("timeout retry policy", () => {
     });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "raw");
 
     // BEHAVIOUR CHANGE (2026-08-10): was 2 (one initial + one timeout retry),
@@ -93,7 +93,7 @@ describe("timeout retry policy", () => {
     });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "raw");
 
     // 5xx is genuinely transient — keep retrying up to the budget.
@@ -109,7 +109,7 @@ describe("timeout retry policy", () => {
     });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "raw");
 
     expect(mockFetch).toHaveBeenCalledTimes(3);
@@ -130,7 +130,7 @@ describe("timeout retry policy", () => {
     });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeek("sistic", "raw");
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -156,7 +156,7 @@ describe("timeout retry policy", () => {
     process.env.DEEPSEEK_TIMEOUT_MS = "40";
     process.env.DEEPSEEK_LEARN_TIMEOUT_MS = "160";
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("nparks", "raw", { learnRule: true });
 
     // Rule learning: ONE attempt, no timeout retry — a 5-minute window is
@@ -170,7 +170,7 @@ describe("timeout retry policy", () => {
   });
 
   it("defaults the rule-learning deadline to 5 minutes", async () => {
-    const { getLearnTimeoutMs } = await import("../../src/lib/deepseek.js");
+    const { getLearnTimeoutMs } = await import("../../src/lib/deepseek/deepseek.js");
     expect(getLearnTimeoutMs()).toBe(300_000);
   });
 });

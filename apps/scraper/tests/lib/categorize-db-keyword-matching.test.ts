@@ -7,7 +7,7 @@
  * apply only at ASCII-alphanumeric keyword edges (see the CJK / non-alnum cases).
  */
 import { describe, it, expect } from "vitest";
-import { categorizeEvent } from "../../src/lib/categorize.js";
+import { categorizeEvent } from "../../src/lib/category/categorize.js";
 
 const rule = (
   over: Partial<

@@ -8,7 +8,7 @@ const mockUpdateChain = {
   eq: vi.fn().mockResolvedValue({ data: null, error: null }),
 };
 
-vi.mock("../src/lib/supabase.js", () => ({
+vi.mock("../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn().mockImplementation(() => ({
       insert: vi.fn().mockReturnValue(mockInsertChain),
@@ -17,7 +17,7 @@ vi.mock("../src/lib/supabase.js", () => ({
   },
 }));
 
-vi.mock("../src/lib/extraction-report.js", () => ({
+vi.mock("../src/lib/health/extraction-report.js", () => ({
   buildExtractionReport: vi.fn().mockResolvedValue({
     generated_at: "2026-04-13T00:00:00Z",
     source: "test-source",
@@ -30,9 +30,9 @@ vi.mock("../src/lib/extraction-report.js", () => ({
 }));
 
 import { runScraper } from "../src/runner.js";
-import { UpsertEventsError } from "../src/lib/upsert-error.js";
-import { supabase } from "../src/lib/supabase.js";
-import { buildExtractionReport } from "../src/lib/extraction-report.js";
+import { UpsertEventsError } from "../src/lib/store/upsert-error.js";
+import { supabase } from "../src/lib/store/supabase.js";
+import { buildExtractionReport } from "../src/lib/health/extraction-report.js";
 
 describe("runScraper", () => {
   beforeEach(() => {
@@ -241,7 +241,8 @@ describe("runScraper", () => {
   });
 
   it("accumulates result.found into the autofix-buffer's totalProcessed counter", async () => {
-    const { resetAutoFixBuffer, getAutoFixSnapshot } = await import("../src/lib/autofix-buffer.js");
+    const { resetAutoFixBuffer, getAutoFixSnapshot } =
+      await import("../src/lib/autofix/autofix-buffer.js");
     resetAutoFixBuffer();
 
     await runScraper(
@@ -254,7 +255,8 @@ describe("runScraper", () => {
   });
 
   it("does NOT increment totalProcessed when the scraper throws", async () => {
-    const { resetAutoFixBuffer, getAutoFixSnapshot } = await import("../src/lib/autofix-buffer.js");
+    const { resetAutoFixBuffer, getAutoFixSnapshot } =
+      await import("../src/lib/autofix/autofix-buffer.js");
     resetAutoFixBuffer();
 
     await runScraper("gbtb", vi.fn().mockRejectedValue(new Error("scraper crash")));

@@ -9,11 +9,11 @@ The scraper pipeline is how one daily run turns upstream listings into rows in `
 | Production, daily 03:00 SGT | Cloudflare worker `workers/scraper-trigger` dispatches `.github/workflows/scraper.yml`, which runs `pnpm --filter @sg-today/scraper start -- --mode <mode>` | `apps/scraper/src/index.ts` |
 | Backup Actions schedule | `scraper.yml` cron `41 19 * * *` UTC, skipped by `scripts/scraper-run-guard.mjs` when the worker's run exists | same |
 | One source, local | `pnpm --filter @sg-today/scraper start:local -- --source <name>[,<name>]` | `index.ts` single-source branch, no digest, no dedup |
-| Long-running scheduler | `start:local -- --cron` | `index.ts` cron branch, `startDailyCron` (`lib/run-daily.ts`) with `node-cron` on `SCHEDULE_GROUPS.daily`. A tick skips while the previous run is going and exits 1 once that run passes 23 hours |
+| Long-running scheduler | `start:local -- --cron` | `index.ts` cron branch, `startDailyCron` (`lib/run/run-daily.ts`) with `node-cron` on `SCHEDULE_GROUPS.daily`. A tick skips while the previous run is going and exits 1 once that run passes 23 hours |
 | Local shadow audit | `pnpm --filter @sg-today/scraper audit:local [-- --source a,b]` | `apps/scraper/src/audit.ts` |
 | Reset the DB | the `sg-today-reset-db` skill runs `tsx src/scripts/delete-all-events.ts` | `src/scripts/delete-all-events.ts` |
 
-`--mode` accepts `all`, `scrape` and `dedup` (`lib/parse-step-mode.ts`, `fast` and `slow` are deprecated aliases). The cadence, worker and backup cron are described in `docs/deployment-and-ops.md` §1 and `docs/scraper-workflow.md` §1.4.
+`--mode` accepts `all`, `scrape` and `dedup` (`lib/run/parse-step-mode.ts`, `fast` and `slow` are deprecated aliases). The cadence, worker and backup cron are described in `docs/deployment-and-ops.md` §1 and `docs/scraper-workflow.md` §1.4.
 
 ## How it works
 
@@ -28,15 +28,15 @@ flowchart TD
   B --> H[dedup]
 ```
 
-1. `index.ts` parses `--mode` and calls `runScrapeThenDedup({ scrape: runScrapers, dedup })` from `lib/run-daily.ts`. It exits 1 when either step threw or any source failed.
-2. `runScrapers` (`lib/orchestrator.ts`) clears the session DeepSeek dedup map (`lib/scrape-session-dedup.ts`), the occurrence-fallback counter, and the caches of the three learned-rule tables (`clearRuleCache`, `clearPricePatternCache`, `clearCategoryKeywordCache`), so each run of a `--cron` process reads `date_format_rules`, `price_patterns` and `category_keywords` afresh. It then runs `runScraper(source, fn)` for each entry in `ALL_SOURCES`.
-3. `runScraper` (`runner.ts`) inserts a `scraper_runs` row with `status: "running"`, calls the source, builds an `ExtractionReport` (`lib/extraction-report.ts`), and updates the row to `success` or `failed`. An `UpsertEventsError` keeps the fetched count, and the created and updated counts of the batches that landed, on a failed row. It never throws.
-4. A source (`sources/<name>.ts`) fetches with `politeFetch` (`lib/fetch.ts`: identifying User-Agent, 15 s default timeout), maps items to `ScraperEvent`, calls date, price and category helpers from other modules, then calls `upsertEvents`. Sources with recurring events pass `persistPendingOccurrences` as the `afterWrite` callback. Seven sources call `reportAbandonedRows` after the upsert (gbtb, mandai, natgallery, nparks, sistic, sportshub, visitsg). All but mandai pass a `ListingCoverage`. When the run read only part of the listing, or (sportshub) a fallback parser whose ids never match the stored rows fed the run, the check is skipped with a structure warning that names what was read.
-5. `upsertEvents` (`lib/upsert.ts`) dedups by `source_id`, reads stored rows for no-clobber fallbacks (`image_url`, `on_sale_at`, sold-out state, a `confirmed` review status the row would clear with null, and the stored fee, or the stored "free", of a row marked `_feeUnread`) in chunks of 50 ids and throws on a read error, strips `_`-prefixed fields, makes strings well-formed UTF-16 (`lib/well-formed-text.ts`), recomputes `is_free` and `category` (categorizing `${_categoryHint} ${title}` when the source passes a label, and writing explicit null prices on free rows), tags URLs (`lib/affiliate.ts`), runs the occurrence backstop for recurring rows, upserts on `(source, source_id)` in one request per key set, and queues suspicious categories for DeepSeek. An optional `afterWrite` callback gets the rows that landed. When a batch fails, the others are still written and it throws an `UpsertEventsError` that carries the written counts.
-6. Sources report trouble into process-wide buffers. `recordFetchFailure` (`lib/fetch-failure-stats.ts`) is for a refused fetch. A listing request goes through `recordListingFailure` (`lib/listing-failure.ts`), which files a 404 as a missing listing: as a fetch failure it would read as a withdrawn event page. A detail-page or URL sweep reports through `recordSweepFailures`, which escalates the run when any request got a 403 or more than 10% were refused, and otherwise files the failures as `scattered` (a Watch line, listed in the digest details under its own heading, apart from the block heading). `recordStructureWarning` (`lib/structure-warnings.ts`) is for missing markup, a truncated listing (meetup's online-timezone pages past `ONLINE_TZ_FETCH_LIMIT` are a `budget` truncation), a check the run skipped (`skippedCheck`), or a Supabase step that failed after the page parsed (`kind: "database"`: sentosa's stale-row sweep, the `ended-rows.ts` and `on-sale-state.ts` reads), which the digest files under its own heading with a check-Supabase fix.
-7. After every source settles, `runScrapers` calls `purgePastEventbriteEvents` and `pruneCancelledEventbriteEvents` (`lib/cleanup-eventbrite.ts`) and flushes the category buffer. The two cleanup steps return an `EventbriteCleanup`: counts, with `null` for a step whose DB call failed, and one failure per failed step (`purge`, `sweep-read`, `cancel`). The 404 sweep's refused HEADs go through `recordSweepFailures`.
-8. `buildScrapeDigest` drains the autofix buffer and DeepSeek stats. `buildHealth` splits zero-found sources against `KNOWN_EMPTY_SOURCES`, adds dry-day streaks from `getZeroStreaks` (`lib/zero-streaks.ts`, which returns `{ streaks, readError }`; a failed `scraper_runs` read becomes `zeroStreaksReadFailure`, and no dry source is then called a quiet day), and passes fetch failures, structure warnings, learned rules that threw (`drainRuleFailures`), failed reads of the three learned-rule tables (`drainRuleReadFailures`, by `kind` date, price or category), the failed `scraper_runs` read and Eventbrite cleanup failures through `trackHealthHistory` (`lib/health-history.ts`), which reads and writes `scrape_health_snapshots`. A signal from a check or cleanup step this run skipped is carried forward from the last snapshot, so it neither clears nor restarts at day 1. `sendScrapeDigest` (`lib/email.ts`) renders text and HTML and posts to Resend.
-9. `dedup()` (`dedup.ts`) pages through every `active` and `duplicate` event and throws on a read error. It picks cross-source duplicates by canonical URL and by same-day title match (`lib/dedup-utils.ts`), and same-source venue variants, keeping the row with the newer `updated_at`, else the one that is already `active`. It then writes the difference: newly hidden rows become `duplicate`, and only when every hide succeeded do rows no longer picked return to `active`. Each write is guarded by the status it expects. A failed batch does not stop the others, and the run throws one combined error.
+1. `index.ts` parses `--mode` and calls `runScrapeThenDedup({ scrape: runScrapers, dedup })` from `lib/run/run-daily.ts`. It exits 1 when either step threw or any source failed.
+2. `runScrapers` (`lib/run/orchestrator.ts`) clears the session DeepSeek dedup map (`lib/run/scrape-session-dedup.ts`), the occurrence-fallback counter, and the caches of the three learned-rule tables (`clearRuleCache`, `clearPricePatternCache`, `clearCategoryKeywordCache`), so each run of a `--cron` process reads `date_format_rules`, `price_patterns` and `category_keywords` afresh. It then runs `runScraper(source, fn)` for each entry in `ALL_SOURCES`.
+3. `runScraper` (`runner.ts`) inserts a `scraper_runs` row with `status: "running"`, calls the source, builds an `ExtractionReport` (`lib/health/extraction-report.ts`), and updates the row to `success` or `failed`. An `UpsertEventsError` keeps the fetched count, and the created and updated counts of the batches that landed, on a failed row. It never throws.
+4. A source (`sources/<name>.ts`) fetches with `politeFetch` (`lib/fetch/fetch.ts`: identifying User-Agent, 15 s default timeout), maps items to `ScraperEvent`, calls date, price and category helpers from other modules, then calls `upsertEvents`. Sources with recurring events pass `persistPendingOccurrences` as the `afterWrite` callback. Seven sources call `reportAbandonedRows` after the upsert (gbtb, mandai, natgallery, nparks, sistic, sportshub, visitsg). All but mandai pass a `ListingCoverage`. When the run read only part of the listing, or (sportshub) a fallback parser whose ids never match the stored rows fed the run, the check is skipped with a structure warning that names what was read.
+5. `upsertEvents` (`lib/store/upsert.ts`) dedups by `source_id`, reads stored rows for no-clobber fallbacks (`image_url`, `on_sale_at`, sold-out state, a `confirmed` review status the row would clear with null, and the stored fee, or the stored "free", of a row marked `_feeUnread`) in chunks of 50 ids and throws on a read error, strips `_`-prefixed fields, makes strings well-formed UTF-16 (`lib/store/well-formed-text.ts`), recomputes `is_free` and `category` (categorizing `${_categoryHint} ${title}` when the source passes a label, and writing explicit null prices on free rows), tags URLs (`lib/store/affiliate.ts`), runs the occurrence backstop for recurring rows, upserts on `(source, source_id)` in one request per key set, and queues suspicious categories for DeepSeek. An optional `afterWrite` callback gets the rows that landed. When a batch fails, the others are still written and it throws an `UpsertEventsError` that carries the written counts.
+6. Sources report trouble into process-wide buffers. `recordFetchFailure` (`lib/health/fetch-failure-stats.ts`) is for a refused fetch. A listing request goes through `recordListingFailure` (`lib/health/listing-failure.ts`), which files a 404 as a missing listing: as a fetch failure it would read as a withdrawn event page. A detail-page or URL sweep reports through `recordSweepFailures`, which escalates the run when any request got a 403 or more than 10% were refused, and otherwise files the failures as `scattered` (a Watch line, listed in the digest details under its own heading, apart from the block heading). `recordStructureWarning` (`lib/health/structure-warnings.ts`) is for missing markup, a truncated listing (meetup's online-timezone pages past `ONLINE_TZ_FETCH_LIMIT` are a `budget` truncation), a check the run skipped (`skippedCheck`), or a Supabase step that failed after the page parsed (`kind: "database"`: sentosa's stale-row sweep, the `ended-rows.ts` and `on-sale-state.ts` reads), which the digest files under its own heading with a check-Supabase fix.
+7. After every source settles, `runScrapers` calls `purgePastEventbriteEvents` and `pruneCancelledEventbriteEvents` (`lib/store/cleanup-eventbrite.ts`) and flushes the category buffer. The two cleanup steps return an `EventbriteCleanup`: counts, with `null` for a step whose DB call failed, and one failure per failed step (`purge`, `sweep-read`, `cancel`). The 404 sweep's refused HEADs go through `recordSweepFailures`.
+8. `buildScrapeDigest` drains the autofix buffer and DeepSeek stats. `buildHealth` splits zero-found sources against `KNOWN_EMPTY_SOURCES`, adds dry-day streaks from `getZeroStreaks` (`lib/health/zero-streaks.ts`, which returns `{ streaks, readError }`; a failed `scraper_runs` read becomes `zeroStreaksReadFailure`, and no dry source is then called a quiet day), and passes fetch failures, structure warnings, learned rules that threw (`drainRuleFailures`), failed reads of the three learned-rule tables (`drainRuleReadFailures`, by `kind` date, price or category), the failed `scraper_runs` read and Eventbrite cleanup failures through `trackHealthHistory` (`lib/health/health-history.ts`), which reads and writes `scrape_health_snapshots`. A signal from a check or cleanup step this run skipped is carried forward from the last snapshot, so it neither clears nor restarts at day 1. `sendScrapeDigest` (`lib/digest/email.ts`) renders text and HTML and posts to Resend.
+9. `dedup()` (`dedup.ts`) pages through every `active` and `duplicate` event and throws on a read error. It picks cross-source duplicates by canonical URL and by same-day title match (`lib/dedup/dedup-utils.ts`), and same-source venue variants, keeping the row with the newer `updated_at`, else the one that is already `active`. It then writes the difference: newly hidden rows become `duplicate`, and only when every hide succeeded do rows no longer picked return to `active`. Each write is guarded by the status it expects. A failed batch does not stop the others, and the run throws one combined error.
 
 ## File map
 
@@ -48,54 +48,54 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/index.ts` | CLI entry, `--mode`, `--source`, `--cron` branches | none (top-level script) | 149 |
 | `src/runner.ts` | One source run with its `scraper_runs` row | `runScraper`, `ScraperFn`, `ScraperRunSummary` | 93 |
-| `src/lib/run-daily.ts` | Scrape then dedup, dedup survives a scrape failure. Overlap and hang guard for `--cron` | `runScrapeThenDedup`, `startDailyCron` | 115 |
-| `src/lib/orchestrator.ts` | Source inventory, run loop, digest assembly | `ALL_SOURCES`, `runScrapers` | 343 |
-| `src/lib/scraper-schedule.ts` | Cron strings and the `/admin/scrapers` inventory | `SCHEDULE_GROUPS`, `getScraperSchedules` | 158 |
-| `src/lib/scrape-session-dedup.ts` | Share in-flight DeepSeek promises within one run | `dedupedDeepSeekCall`, `clearScrapeSessionDedup` | 60 |
-| `src/lib/map-with-concurrency.ts` | Bounded-parallel map that returns errors | `mapWithConcurrency`, `DEEPSEEK_CONCURRENCY` | 67 |
+| `src/lib/run/run-daily.ts` | Scrape then dedup, dedup survives a scrape failure. Overlap and hang guard for `--cron` | `runScrapeThenDedup`, `startDailyCron` | 115 |
+| `src/lib/run/orchestrator.ts` | Source inventory, run loop, digest assembly | `ALL_SOURCES`, `runScrapers` | 343 |
+| `src/lib/run/scraper-schedule.ts` | Cron strings and the `/admin/scrapers` inventory | `SCHEDULE_GROUPS`, `getScraperSchedules` | 158 |
+| `src/lib/run/scrape-session-dedup.ts` | Share in-flight DeepSeek promises within one run | `dedupedDeepSeekCall`, `clearScrapeSessionDedup` | 60 |
+| `src/lib/fetch/map-with-concurrency.ts` | Bounded-parallel map that returns errors | `mapWithConcurrency`, `DEEPSEEK_CONCURRENCY` | 67 |
 
 ### Storage
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/supabase.ts` | Service-role client, throws at import without env | `supabase` | 12 |
-| `src/lib/upsert.ts` | Batch upsert of events and occurrences, one request per key set | `upsertEvents`, `upsertOccurrences` | 620 |
-| `src/lib/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
-| `src/lib/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
-| `src/lib/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |
-| `src/lib/cleanup-eventbrite.ts` | ToS purge of past rows, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 256 |
-| `src/lib/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 174 |
+| `src/lib/store/supabase.ts` | Service-role client, throws at import without env | `supabase` | 12 |
+| `src/lib/store/upsert.ts` | Batch upsert of events and occurrences, one request per key set | `upsertEvents`, `upsertOccurrences` | 620 |
+| `src/lib/store/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
+| `src/lib/store/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
+| `src/lib/store/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |
+| `src/lib/store/cleanup-eventbrite.ts` | ToS purge of past rows, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 263 |
+| `src/lib/store/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 174 |
 
 ### Health reporting
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `drainFetchFailures` | 195 |
-| `src/lib/listing-failure.ts` | A rejected listing request: its 404 is a missing listing, anything else a fetch failure | `recordListingFailure` | 22 |
-| `src/lib/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 129 |
-| `src/lib/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 143 |
-| `src/lib/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 544 |
-| `src/lib/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 397 |
-| `src/lib/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts | `buildExtractionReport` | 80 |
-| `src/lib/email.ts` | Digest model, health classification (Needs action, Watch, skipped checks, rule and cleanup failures, failed database steps, failed rule-table and `scraper_runs` reads), text and HTML render, Resend send | `sendScrapeDigest`, `ScrapeDigest`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 3004 |
+| `src/lib/health/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `drainFetchFailures` | 195 |
+| `src/lib/health/listing-failure.ts` | A rejected listing request: its 404 is a missing listing, anything else a fetch failure | `recordListingFailure` | 22 |
+| `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 129 |
+| `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 143 |
+| `src/lib/health/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 544 |
+| `src/lib/store/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 397 |
+| `src/lib/health/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts | `buildExtractionReport` | 80 |
+| `src/lib/digest/email.ts` | Digest model, health classification (Needs action, Watch, skipped checks, rule and cleanup failures, failed database steps, failed rule-table and `scraper_runs` reads), text and HTML render, Resend send | `sendScrapeDigest`, `ScrapeDigest`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 3004 |
 
 ### Fetch and text helpers
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout | `politeFetch`, `SGTODAY_UA` | 68 |
-| `src/lib/html-utils.ts` | Tag strip, URL resolve, slug | `stripHtmlTags`, `resolveUrl`, `slugFromUrl` | 31 |
-| `src/lib/sitemap-parser.ts` | `<loc>` extraction, NatGallery URL filter | `parseSitemapXml`, `filterNatGalleryEventUrls` | 38 |
+| `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout | `politeFetch`, `SGTODAY_UA` | 68 |
+| `src/lib/fetch/html-utils.ts` | Tag strip, URL resolve, slug | `stripHtmlTags`, `resolveUrl`, `slugFromUrl` | 31 |
+| `src/lib/fetch/sitemap-parser.ts` | `<loc>` extraction, NatGallery URL filter | `parseSitemapXml`, `filterNatGalleryEventUrls` | 38 |
 
 ### Dedup and audit
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 323 |
-| `src/lib/dedup-utils.ts` | Title normalise, Jaccard, canonical URL | `areDuplicates`, `canonicalUrl`, `stripVenueSuffix` | 124 |
+| `src/lib/dedup/dedup-utils.ts` | Title normalise, Jaccard, canonical URL | `areDuplicates`, `canonicalUrl`, `stripVenueSuffix` | 124 |
 | `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 339 |
-| `src/lib/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
-| `src/lib/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
+| `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
+| `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
 | `src/lib/partition.ts` | Greedy bin-packing of sources (no production caller) | `partitionSources` | 28 |
 
 ### Sources
@@ -105,13 +105,13 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 | File | Source key | Listing | Listing failure | Parsing in file | Lines |
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 19 |
-| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 945 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1555 |
+| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 948 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1565 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 300 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 519 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1052 |
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 402 |
-| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | records, throws on sitemap | free detection, placeholder start and end, "When:" prose | 431 |
+| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | records, throws on sitemap | free detection, placeholder start and end, "When:" prose | 434 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 653 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | card HTML parser with 12-hour time math | 552 |
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1222 |
@@ -135,27 +135,27 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 
 ## Data shapes
 
-- `ScraperEvent` and `EventInsert` (`packages/types/src/event.ts:236`, `:187`). A source builds `ScraperEvent`. Any key starting with `_` is transient and never reaches the DB (`toEventInsert` in `lib/upsert.ts`). `_pendingOccurrences` is the main one. `_categoryHint` carries the source's own label into categorization.
+- `ScraperEvent` and `EventInsert` (`packages/types/src/event.ts:236`, `:187`). A source builds `ScraperEvent`. Any key starting with `_` is transient and never reaches the DB (`toEventInsert` in `lib/store/upsert.ts`). `_pendingOccurrences` is the main one. `_categoryHint` carries the source's own label into categorization.
 - `OccurrenceInsert` (`packages/types/src/event.ts:224`). Written by `upsertOccurrences` through the `replace_event_occurrences` RPC, with a non-atomic fallback that the digest counts.
 - `events`. Read and written by `upsertEvents`, `dedup`, `cleanup-eventbrite.ts`, `abandoned-rows.ts`, `ended-rows.ts`, `extraction-report.ts`, and sentosa's stale-row sweep. Unique on `(source, source_id)`. `updated_at` is set by the `events_updated_at` trigger, not by scraper code.
 - `event_occurrences`. Written per event by `persistPendingOccurrences` (other module) and `upsertOccurrences`.
 - `scraper_runs`. One row per source per run: `started_at`, `finished_at`, `status`, `events_found`, `events_created`, `events_updated`, `error_message`, `extraction_report`. Read by `zero-streaks.ts` and `/admin/runs`.
 - `scrape_health_snapshots`. One row per run: `created_at` and a `signals` JSON array of `HealthSignal`. Read and written by `health-history.ts`.
-- In-process buffers, drained once per run: `FetchFailure[]`, `StructureWarning[]`, and from other modules the autofix buffer, DeepSeek stats, and the learned-rule failures and rule-read failures of `lib/rule-engine.ts`. They feed `ScrapeDigest` (`lib/email.ts`).
-- `ExtractionReport` (`packages/types/src/event.ts`), built by `lib/extraction-report.ts`. Stored as JSON on the `scraper_runs` row.
-- `AuditEvent` (`lib/audit-db.ts`). The SQLite row the local audit exports.
+- In-process buffers, drained once per run: `FetchFailure[]`, `StructureWarning[]`, and from other modules the autofix buffer, DeepSeek stats, and the learned-rule failures and rule-read failures of `lib/rules/rule-engine.ts`. They feed `ScrapeDigest` (`lib/digest/email.ts`).
+- `ExtractionReport` (`packages/types/src/event.ts`), built by `lib/health/extraction-report.ts`. Stored as JSON on the `scraper_runs` row.
+- `AuditEvent` (`lib/audit/audit-db.ts`). The SQLite row the local audit exports.
 
 ## Invariants and traps
 
 - A zero from a real page body is a defect, a fetch failure must be recorded, a warning carries its duration, and a row can go stale while the source looks healthy. The four rules and their history are in `CLAUDE.md` ("Scraper failures must never be silent") and `docs/data-pipeline.md` §5. Every enabled source records or throws on a refused listing fetch. Only the disabled reddit stub swallows one.
-- `KNOWN_EMPTY_SOURCES` holds `activesg` only, and a guard test keeps broken sources out. A source that cannot be fetched at all leaves `ALL_SOURCES` and gets `group: "disabled"` in `SCHEDULES`. See `lib/scraper-schedule.ts:110-123`.
+- `KNOWN_EMPTY_SOURCES` holds `activesg` only, and a guard test keeps broken sources out. A source that cannot be fetched at all leaves `ALL_SOURCES` and gets `group: "disabled"` in `SCHEDULES`. See `lib/run/scraper-schedule.ts:110-123`.
 - `ALL_SOURCES` and `SCHEDULES` must name the same enabled sources, and `SCHEDULE_GROUPS` must match the worker's `wrangler.toml` and `scraper.yml`. `apps/scraper/tests/scraper-schedule.test.ts` and `apps/scraper/tests/scraper-trigger/config-parity.test.ts` pin both.
-- `upsertEvents` must strip by `_` prefix, not by name. An unknown column fails the whole batch. A request writes the union of its rows' keys and NULL where a row lacks one, so rows go out one request per key set. See the comments in `lib/upsert.ts:37-58` and `:344-357`.
+- `upsertEvents` must strip by `_` prefix, not by name. An unknown column fails the whole batch. A request writes the union of its rows' keys and NULL where a row lacks one, so rows go out one request per key set. See the comments in `lib/store/upsert.ts:37-58` and `:344-357`.
 - `source_id` is a permanent identity. Changing how a source derives it (any `slugFromUrl`, `toSourceId`, `slugify`) creates new rows and orphans the old ones. See `docs/data-pipeline.md` §5.
 - Every Supabase read that can exceed 1000 rows must go through `fetchAllPages` from `@sg-today/supabase-client`, which pages by rows received and stops on the exact count. A read that names its ids goes through `inChunks`. See the comments in `packages/supabase-client/src/paging.ts` and `docs/web-architecture.md` (admin pagination).
-- dedup must run after every source and must run when the scrape throws. Do not move it into `runScrapers`. See the header of `lib/orchestrator.ts` and `docs/scraper-workflow.md` §2.9.
+- dedup must run after every source and must run when the scrape throws. Do not move it into `runScrapers`. See the header of `lib/run/orchestrator.ts` and `docs/scraper-workflow.md` §2.9.
 - Cadence stays once a day because of meetup's ToS posture. See `docs/scraper-workflow.md` §1.4.
-- Timestamps go through `lib/sgt-time.ts`. Several sources still build `+08:00` strings by hand, and some sentinels depend on that exact shape (`sources/sports-hub.ts:521-562`). Read `docs/data-pipeline.md` §2 before changing a date path.
+- Timestamps go through `lib/dates/sgt-time.ts`. Several sources still build `+08:00` strings by hand, and some sentinels depend on that exact shape (`sources/sports-hub.ts:521-562`). Read `docs/data-pipeline.md` §2 before changing a date path.
 - Changing scraper rules, regexes, allow-lists or handlers needs the four-step audit in `CLAUDE.md` ("ADD-only by default").
 - Never run a scraper with `DEEPSEEK_API_KEY` set without asking first. eventbrite and sistic call DeepSeek from inside the source.
 
@@ -169,9 +169,9 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - visitsg and mandai carry the same price-pattern fallback. PIPE-06.
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. PIPE-07.
 - Fourteen sources re-send headers `politeFetch` already sets. PIPE-08.
-- eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/inline-autofix.ts` also implements. PIPE-09.
+- eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/inline-autofix.ts` also implements. PIPE-09.
 - About fifteen HTML strip and entity decode variants. PIPE-10.
-- Hand-built SGT strings and zone math beside `lib/sgt-time.ts`. PIPE-11.
+- Hand-built SGT strings and zone math beside `lib/dates/sgt-time.ts`. PIPE-11.
 - Six copies of 12-hour clock conversion in sources. PIPE-12.
 - Five unreferenced scripts and an uncalled `partitionSources`. PIPE-13.
 - sports-hub, sistic, eventbrite and `email.ts` hold most of the parsing and rendering. PIPE-14.

@@ -16,18 +16,18 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 const upsertOccurrences = vi.fn();
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertOccurrences: (...args: unknown[]) => upsertOccurrences(...args),
 }));
 
-import { persistPendingOccurrences } from "../../src/lib/persist-occurrences.js";
+import { persistPendingOccurrences } from "../../src/lib/occurrences/persist-occurrences.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 const TIMEOUT = "canceling statement due to statement timeout";

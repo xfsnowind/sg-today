@@ -4,7 +4,7 @@
  * (CLAUDE.md), so the field is absent only when neither side reported one.
  */
 import { describe, expect, it } from "vitest";
-import { sumReasoning } from "../../src/lib/reasoning-usage.js";
+import { sumReasoning } from "../../src/lib/deepseek/reasoning-usage.js";
 
 describe("sumReasoning", () => {
   it("leaves the field absent when neither side reported reasoning", () => {

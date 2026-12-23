@@ -16,8 +16,8 @@
  */
 
 import type { OccurrenceInsert } from "@sg-today/types";
-import { extractTimeFromISO } from "../occurrence-generator.js";
-import { sgtDate, sgtInstant, toUtcIso } from "../sgt-time.js";
+import { extractTimeFromISO } from "../occurrences/occurrence-generator.js";
+import { sgtDate, sgtInstant, toUtcIso } from "../dates/sgt-time.js";
 
 const URL_RE =
   /^https:\/\/www\.esplanade\.com\/whats-on\/(?:festivals-and-series\/[^/]+\/)?\d{4}\/[a-z0-9-]+\/?$/i;
