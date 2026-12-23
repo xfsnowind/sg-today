@@ -1918,9 +1918,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   second card (#263; D23 Asia on 2026-12-22): a link whose path has no
   ASCII letter or digit, such as a home page (id `""`), now gets the
   site as its id (`d23asia-com`), and when two sites' cards have the
-  same path, the first keeps the bare slug and the later one gets its
-  site in front. Which one is first depends on that day's listing. A
-  card with no `ctaUrl` uses its title.
+  same path, one keeps the bare slug and the other gets its site in
+  front. The bare slug stays with the event whose row is stored under
+  it, whatever the order of the day's listing (#453): the run reads the
+  stored `source_url` and `title` of its ids first, and fails when it
+  cannot. A card of the site the row links to comes first. When no such
+  card is listed, one with the row's title is the same event at a new
+  address and keeps the row. With no row yet, the first card takes the
+  bare slug. An event stored under its site's name (`b-com-events`)
+  keeps that id while its site stays the same. On a new site it gets a
+  new row, and the old one is reported as abandoned. A card with no
+  `ctaUrl` uses its title.
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` follows the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
