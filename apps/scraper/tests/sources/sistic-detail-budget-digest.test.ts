@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
-  return fakeSupabase();
+  return fakeSupabase({ schema: { events: { unique: [["source", "source_id"]] } } });
 });
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => ({
@@ -195,12 +195,12 @@ describe("SISTIC detail budget over a whole scrape", () => {
     vi.unstubAllEnvs();
   });
 
-  // The session-date step asked again, one by one, for every event the budget
-  // had skipped, so the cap capped nothing for a listing of recurring runs (#447).
-  it("fetches no detail page past the cap for session dates either", async () => {
-    // 32 rows a page: the 40 pages the walk may read then hold more than the cap.
-    const PER_PAGE = 32;
-    const listed = 40 * PER_PAGE;
+  // 32 rows a page: the 40 pages the walk may read then hold more than the cap.
+  const PER_PAGE = 32;
+  const LISTED = 40 * PER_PAGE;
+
+  /** A listing of Saturday shows, `e0` to `e1279`. Returns the detail urls requested. */
+  function stubSaturdayShows(): string[] {
     const detailUrls: string[] = [];
     vi.stubGlobal(
       "fetch",
@@ -231,20 +231,86 @@ describe("SISTIC detail budget over a whole scrape", () => {
         };
       }),
     );
+    return detailUrls;
+  }
+
+  // The session-date step asked again, one by one, for every event the budget
+  // had skipped, so the cap capped nothing for a listing of recurring runs (#447).
+  it("fetches no detail page past the cap for session dates either", async () => {
+    const detailUrls = stubSaturdayShows();
 
     await scrapeSistic();
 
     expect(detailUrls).toHaveLength(MAX_DETAIL_FETCHES);
     // Every event is still written. The ones past the cap get no session dates.
     const written = vi.mocked(upsertEvents).mock.calls.flatMap(([rows]) => rows);
-    expect(written).toHaveLength(listed);
+    expect(written).toHaveLength(LISTED);
     expect(written.filter((e) => e.is_recurring)).toHaveLength(MAX_DETAIL_FETCHES);
     const { subject, text } = await renderRecorded();
     expect(text).toContain("⛔ Needs action (1):");
     expect(text).toContain(
       `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
-        `${listed - MAX_DETAIL_FETCHES} events skipped this run`,
+        `${LISTED - MAX_DETAIL_FETCHES} events skipped this run`,
     );
     expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+
+  describe("written to the database", () => {
+    const stored = (source_id: string, is_recurring: boolean) => ({
+      id: `id-${source_id}`,
+      source: "sistic",
+      source_id,
+      is_recurring,
+    });
+    const saturdays = ["2026-09-05", "2026-09-12"].map((day) => ({
+      id: day,
+      event_id: "id-e1279",
+      start_time: `${day}T14:00:00+08:00`,
+    }));
+    const flagOf = (id: string) => db.rows("events").find((r) => r.source_id === id)?.is_recurring;
+
+    beforeEach(async () => {
+      const real =
+        await vi.importActual<typeof import("../../src/lib/upsert.js")>("../../src/lib/upsert.js");
+      vi.mocked(upsertEvents).mockImplementation(real.upsertEvents);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      db.reset({
+        events: [stored("e1278", false), stored("e1279", true)],
+        event_occurrences: saturdays,
+      });
+    });
+
+    // Written as not recurring, a Saturday show is listed on every day of its run.
+    it("keeps a stored recurring event past the cap recurring, with its sessions", async () => {
+      const detailUrls = stubSaturdayShows();
+
+      await scrapeSistic();
+
+      expect(detailUrls).toHaveLength(MAX_DETAIL_FETCHES);
+      expect(db.rows("events")).toHaveLength(LISTED);
+      expect(flagOf("e1279")).toBe(true);
+      expect(db.rows("event_occurrences")).toEqual(saturdays);
+      // Neither a row stored as a plain run nor a new one becomes recurring.
+      expect(flagOf("e1278")).toBe(false);
+      expect(flagOf("e1277")).toBe(false);
+      const { text } = await renderRecorded();
+      expect(text).toContain("⛔ Needs action (1):");
+    });
+
+    it("reports a failed read of the stored flags", async () => {
+      stubSaturdayShows();
+      // Reads of `events` before the upsert: stored release times, then the flags.
+      let reads = 0;
+      db.fault = (req) =>
+        req.table === "events" && req.op === "select" && ++reads === 2
+          ? { error: { message: "statement timeout" } }
+          : undefined;
+
+      await scrapeSistic();
+
+      expect(db.rows("events")).toHaveLength(LISTED);
+      const { text } = await renderRecorded();
+      expect(text).toMatch(/sistic: a database step failed \(.*recurring.*statement timeout/);
+    });
   });
 });
