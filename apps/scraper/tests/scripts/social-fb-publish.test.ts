@@ -348,6 +348,100 @@ describe("social:fb-publish --due when a week is edited, broken or cut off", () 
     expect(notices(r)).toEqual([expect.stringContaining('with title "FB post not sent"')]);
   });
 
+  // The composer takes a minute or two to fill, and the Mac can sleep in the middle of it.
+  const other = md(1).replace("Jazz", "Blues");
+  const schedule = (text: string, at: string) => [{ file: fileOf(1), at, sha: sha(text) }];
+  const MONDAY = "2026-12-21T02:00:00.000Z";
+  it.each([
+    {
+      what: "the week is disarmed",
+      during: { week: WEEK, file: "_schedule.json", content: [] },
+      next: later(20),
+      sent: [],
+      result: null,
+    },
+    {
+      what: "it is armed again with another text",
+      during: { week: WEEK, file: "_schedule.json", content: schedule(other, DUE) },
+      files: { [fileOf(1)]: other },
+      next: later(20),
+      sent: [BODY(1).replace("Jazz", "Blues")],
+      result: { status: "published", at: later(20) },
+    },
+    {
+      what: "it is moved to a later slot",
+      during: { week: WEEK, file: "_schedule.json", content: schedule(md(1), LATER) },
+      next: LATER,
+      sent: [BODY(1)],
+      result: { status: "published", at: LATER },
+    },
+    {
+      what: "its text is edited",
+      during: { week: WEEK, file: fileOf(1), content: other },
+      next: later(20),
+      sent: [],
+      result: null,
+    },
+    {
+      what: "the Mac sleeps until its catch-up is over",
+      during: { now: MONDAY },
+      next: MONDAY,
+      sent: [],
+      result: expect.objectContaining({ status: "missed" }),
+    },
+  ])(
+    "does not click Post when $what before the click, and the next run takes the post as it stands",
+    ({ during, files = {}, next, sent, result }) => {
+      const week = armedWeek([[fileOf(1), md(1), DUE]]);
+      const first = due({ [WEEK]: week }, { during: { route: "/setFiles", ...during } });
+      expect(first.status).toBe(0);
+      expectContained(first);
+      expect(pasted(first)).toEqual([BODY(1)]);
+      expect(proxyCalls(first, "/clickAt")).toEqual([]);
+      expect(existsSync(first.path("", CLICKS))).toBe(false);
+      expect(published(first)).toBeNull();
+      expect(first.lines.at(-2)).toMatch(/skip 1-group-1\.md: .*during this run/);
+      expect(notices(first)).toEqual([expect.stringContaining('with title "FB post not sent"')]);
+
+      const second = due({ [WEEK]: files }, { now: next, after: first });
+      expect(second.status).toBe(0);
+      expect(pasted(second)).toEqual(sent);
+      expect(published(second)).toEqual(result && { [fileOf(1)]: result });
+    },
+  );
+
+  // 10:55 in Singapore, written down as 10:55Z. Until 2026-12-23 it held every post for 8 hours.
+  it("goes on posting when a result added by hand lies in the future, and says so once", () => {
+    const week = {
+      ...two,
+      "_published.json": { [fileOf(5)]: { ...byHand, at: "2026-12-16T10:55:00Z" } },
+    };
+    const first = due({ [WEEK]: week, [NEXT_WEEK]: armedWeek([[fileOf(7), md(7), DUE]]) });
+    expect(first.status).toBe(0);
+    expectContained(first);
+    expect(pasted(first)).toEqual([BODY(1)]);
+    expect(notices(first)).toEqual([
+      expect.stringMatching(/2026-12-14\/5-group-5\.md.*UTC.*with title "FB result in the future"/),
+      expect.stringContaining('with title "FB post sent"'),
+    ]);
+
+    const second = due({}, { now: later(80), after: first });
+    expect(pasted(second)).toEqual([BODY(7)]);
+    expect(notices(second)).toEqual([expect.stringContaining('with title "FB post sent"')]);
+  });
+
+  it("says once an hour that a post changed after arming, not on every run", () => {
+    const week = { ...armedWeek([[fileOf(1), md(1), DUE]]), [fileOf(1)]: other };
+    const first = due({ [WEEK]: week });
+    const notSent = [expect.stringMatching(/Re-arm the week.*with title "FB post not sent"/)];
+    expect(notices(first)).toEqual(notSent);
+    const again = (minutes: number) => due({}, { now: later(minutes), after: first });
+    const second = again(50);
+    expect(notices(second)).toEqual([]);
+    expect(second.lines[0]).toContain(`skip ${fileOf(1)}: `);
+    expect(notices(again(60))).toEqual(notSent);
+  });
+
   it("holds the post, unclicked, when its results file breaks before the click", () => {
     const r = due({ [WEEK]: two }, saved("{ half", "/setFiles"));
 
@@ -550,13 +644,19 @@ describe("social:fb-publish --due when a week is edited, broken or cut off", () 
   });
 
   // Read as empty, it would send every clicked post without a result again.
-  it("sends nothing, and says so, when the record of clicks cannot be read", () => {
+  it("sends nothing, and says so once an hour, when the record of clicks cannot be read", () => {
     const before = due({});
     mkdirSync(before.path("", CLICKS));
-    const r = due({ [WEEK]: two }, { after: before });
+    const r = due({ [EARLIER]: two, [WEEK]: two, [NEXT_WEEK]: two }, { after: before });
     expect(r.status).toBe(0);
     expect(proxyCalls(r, "/new")).toEqual([]);
-    expect(notices(r)).toEqual([expect.stringContaining('with title "FB week broken"')]);
+    const stopped = [
+      expect.stringMatching(/\.fb-publish-clicks\.txt.*with title "FB publisher stopped"/),
+    ];
+    expect(notices(r)).toEqual(stopped);
+    const again = (minutes: number) => due({}, { now: later(minutes), after: before });
+    expect(notices(again(50))).toEqual([]);
+    expect(notices(again(60))).toEqual(stopped);
   });
 
   // Until 2026-12-23 every run crashed on it once a post of that week was overdue.
