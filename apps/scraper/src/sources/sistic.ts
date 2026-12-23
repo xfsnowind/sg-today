@@ -12,6 +12,7 @@ import { parseTimeToHHMM, parseTimeRange } from "../lib/date-utils.js";
 import {
   parseMultiSessionNotes,
   parseEventDateExplicit,
+  endDayFor,
   type ScheduleResult,
 } from "../lib/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
@@ -21,13 +22,14 @@ import {
   generateOccurrences,
   extractTimeFromISO,
   lastSessionDate,
+  runEndDay,
 } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
-import { fromISO, fromSGTWallClock, SGT, sgtDate, toUtcIso } from "../lib/sgt-time.js";
+import { fromISO, fromSGTWallClock, SGT, sgtDate, sgtInstant, toUtcIso } from "../lib/sgt-time.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
@@ -467,7 +469,7 @@ export async function fetchDetailTime(
           const md = `${multiSession.date}T00:00:00.000Z`;
           const outOfBounds = (lo && md < lo) || (hi && md > hi);
           if (outOfBounds) {
-            return { ...multiSession, date: null, endDate: null };
+            return { ...multiSession, date: null, endDate: null, endDay: undefined };
           }
         }
         return multiSession;
@@ -560,7 +562,7 @@ export async function fetchDetailTime(
         // a year on for real (`lite_coolcats12`, 2026-12-04).
         const unlessBackfilled = (r: ScheduleResult): ScheduleResult =>
           contradictsStructuredStartYear(r.date, bounds?.startDate)
-            ? { ...r, date: null, endDate: null }
+            ? { ...r, date: null, endDate: null, endDay: undefined }
             : r;
 
         // Cross-cron answer cache. Cache stores ISO timestamps so we
@@ -615,6 +617,7 @@ export async function fetchDetailTime(
               end: endParts?.time ?? null,
               date: startParts.date,
               endDate: endParts?.date ?? null,
+              endDay: endDayFor(endParts?.time ?? null, endParts?.date ?? null),
             });
           }
         }
@@ -711,6 +714,7 @@ export async function fetchDetailTime(
             end: dsResult.extracted.end_time ?? null,
             date: dsResult.extracted.start_date,
             endDate: dsResult.extracted.end_date ?? null,
+            endDay: endDayFor(dsResult.extracted.end_time, dsResult.extracted.end_date),
           });
         }
         await remember();
@@ -761,6 +765,15 @@ export function needsTimeEnrichment(startTime: string): boolean {
   // Convert to SGT (UTC+8)
   const sgtHour = (d.getUTCHours() + 8) % 24;
   return sgtHour >= 0 && sgtHour < 7;
+}
+
+/**
+ * The last day a listing row names. An end with a time of day can be the morning
+ * after the last night; SGT midnight is how a bare date is stored.
+ */
+function lastListedDay(startIso: string, endIso: string): string {
+  const dateOnly = sgtInstant(endIso).toFormat("HH:mm") === "00:00";
+  return dateOnly ? sgtDate(endIso) : lastSessionDate(startIso, endIso);
 }
 
 /**
@@ -884,15 +897,11 @@ export async function enrichWithDetailTimes(
 
         // Set end_time: use the last session date (or series end) + daily end time
         if (result.end) {
-          const endDateSource =
-            result.endDate ??
-            (inserts[idx].end_time
-              ? new Date(inserts[idx].end_time!).toLocaleDateString("en-CA", {
-                  timeZone: "Asia/Singapore",
-                })
-              : normStartDate);
+          const listedEnd = inserts[idx].end_time;
+          const lastDay =
+            result.endDate ?? (listedEnd ? lastListedDay(existing, listedEnd) : normStartDate);
           const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
-            endDateSource,
+            result.endDay ?? runEndDay(existingDateStr, lastDay, result.start, result.end),
             result.end,
           );
           inserts[idx].end_time = `${normEndDate}T${normEndTime}:00+08:00`;

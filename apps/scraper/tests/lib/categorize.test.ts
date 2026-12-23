@@ -559,6 +559,65 @@ describe("categorizeEvent", () => {
       expect(cats).not.toContain("arts");
     });
 
+    // #468 — these joined the keyword to its neighbour, so no keyword matched.
+    it.each([
+      ["an @ without spaces", "Yoga@Bishan", null, "sports"],
+      [
+        "a no-break space entity",
+        "Saturday Session",
+        "Join our yoga&nbsp;class in the park",
+        "sports",
+      ],
+      ["an apostrophe entity", "Story Hour", "The children&rsquo;s corner opens at ten", "family"],
+      ["a dash entity", "Open House", "yoga&ndash;all levels", "sports"],
+      ["an entity encoded twice", "Story Hour", "The children&amp;rsquo;s corner", "family"],
+    ])("reads the word before %s", (_case, title, description, category) => {
+      expect(categorizeEvent(title, description)).toContain(category);
+    });
+
+    it("reads the words on both sides of an &amp; without spaces", () => {
+      expect(categorizeEvent("Open House", "art&amp;yoga for all")).toEqual(
+        expect.arrayContaining(["arts", "sports"]),
+      );
+    });
+
+    it("reads no category from an email address", () => {
+      expect(categorizeEvent("Open House", "Write to yoga@example.com", false)).toEqual(["others"]);
+    });
+
+    it("reads no concert tour from a guided tour of a site in Singapore's history", () => {
+      const text =
+        "Join a guided tour of the factory, a key site in Singapore&rsquo;s WWII history.";
+      expect(categorizeEvent("Former Ford Factory", text)).not.toContain("music");
+      expect(categorizeEvent("Ado World Tour", "Ado's first tour, live in Singapore")).toContain(
+        "music",
+      );
+    });
+
+    it.each([
+      "Meet the otters that live in Singapore&rsquo;s rivers",
+      "Meet the otters that live in Singapore's rivers",
+      "A guided tour in Singapore&rsquo;s oldest temple",
+    ])("reads no music from: %s", (text) => {
+      expect(categorizeEvent("Open House", text)).not.toContain("music");
+    });
+
+    it.each([
+      "The tour stops in Singapore's National Stadium",
+      "Catch them live in Singapore&rsquo;s Capitol Theatre",
+      "The band plays live in Singapore",
+    ])("still reads music from: %s", (text) => {
+      expect(categorizeEvent("Ado", text)).toContain("music");
+    });
+
+    // #405 — a yoga class held in a dance studio is not a dance event.
+    it("reads no category from a description that only names the venue", () => {
+      expect(categorizeEvent("Yoga for Seniors", "📍 Dance Studio (Tampines CC)", false)).toEqual(
+        categorizeEvent("Yoga for Seniors", null, false),
+      );
+      expect(categorizeEvent("Open House", "📍 Library — Dance showcase", false)).toContain("arts");
+    });
+
     it("categorizes K!DZ Pop Con as family", () => {
       expect(categorizeEvent("K!DZ Pop Con Asia 2026")).toContain("family");
     });

@@ -191,6 +191,18 @@ async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[]
   }
 }
 
+/**
+ * Where an event is held. `Outlet` is the community club that runs it, and the
+ * event can be elsewhere: a light-up bus tour of Tampines West CC starts in
+ * Orchard Rd. `Venue` is often only a room ("Studio A"), so both are named.
+ */
+function placeOf(xp: NonNullable<OnepaItem["xp"]>): string {
+  const club = xp.Outlet?.Name?.trim() ?? "";
+  const venue = xp.Venue?.trim() ?? "";
+  if (!venue || !club) return venue || club;
+  return venue.toLowerCase().includes(club.toLowerCase()) ? venue : `${venue} (${club})`;
+}
+
 function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   const xp = item.xp;
   if (!item.ID || !item.Name || !xp) return null;
@@ -207,8 +219,14 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
 
   const cancelled = flagSet(xp.Cancelled);
   const venueLabel = xp.Outlet?.Name ?? xp.Venue ?? null;
-  const summaryText = stripOnepaHtml(xp.SummaryBox);
-  const composed = venueLabel ? `${summaryText} (${venueLabel})`.trim() : summaryText;
+  // The marker is for a venue: the card reads what follows it as the place.
+  const summaryText = stripOnepaHtml(xp.SummaryBox).replace(/^📍\s*/u, "");
+  // #405 — most items carry no summary. "(Tampines CC)" alone is no description,
+  // so the venue takes the 📍 form that the event card reads (as nlb writes it).
+  const place = placeOf(xp);
+  const venueOnly = place ? `📍 ${place}` : "";
+  const composed =
+    summaryText && venueLabel ? `${summaryText} (${venueLabel})` : summaryText || venueOnly;
   const description = composed.length > 0 ? composed.slice(0, 500) : null;
 
   const sourceUrl = buildSourceUrl(item);

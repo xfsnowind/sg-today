@@ -10,6 +10,7 @@
  * network or DB.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { upsertReply } from "../helpers/upsert-reply.js";
 
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
@@ -17,7 +18,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
       update: vi.fn().mockImplementation(() => ({
         eq: vi.fn().mockResolvedValue({ error: null }),
       })),
-      upsert: vi.fn().mockResolvedValue({ error: null }),
+      upsert: () => upsertReply(),
     })),
   },
 }));
