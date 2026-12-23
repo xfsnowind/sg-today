@@ -36,7 +36,7 @@
 
 import { supabase } from "./supabase.js";
 import { tryRules, type RuleResult } from "./rule-engine.js";
-import type { DateFormatRule } from "@sg-today/types";
+import { formatSgtIso, type DateFormatRule } from "@sg-today/types";
 
 /**
  * Widened from 3: now that a non-matching sample is N/A rather than a failure,
@@ -93,7 +93,7 @@ function buildIsoFromParts(date: string, hhmm: string): string | null {
   if (!/^\d{1,2}:\d{2}$/.test(hhmm)) return null;
   const [hStr, mStr] = hhmm.split(":");
   const h = String(parseInt(hStr, 10)).padStart(2, "0");
-  return `${date}T${h}:${mStr}:00+08:00`;
+  return formatSgtIso(date, `${h}:${mStr}`);
 }
 
 /**

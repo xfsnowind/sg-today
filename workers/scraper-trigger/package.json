@@ -9,6 +9,9 @@
     "tail:cf": "wrangler tail",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@sg-today/types": "workspace:*"
+  },
   "devDependencies": {
     "@cloudflare/workers-types": "^4",
     "typescript": "^5",

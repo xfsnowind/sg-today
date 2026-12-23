@@ -25,6 +25,16 @@ describe("renderMissedAlert", () => {
     expect(a.body).toMatch(/digest/i);
   });
 
+  it("names the SGT day, which starts at 16:00 UTC", () => {
+    const at = (iso: string) => {
+      const slot = Date.parse(iso);
+      return renderMissedAlert({ repo: REPO, slot, now: slot, dispatchError: null });
+    };
+    expect(at("2026-12-31T15:59:59Z").subject).toContain("for Thu 31 Dec ");
+    expect(at("2026-12-31T16:00:00Z").subject).toContain("for Fri 1 Jan ");
+    expect(at("2026-12-31T16:00:00Z").body).toContain("for Fri 1 Jan 00:00 SGT");
+  });
+
   it("says the re-dispatch FAILED, quotes the error and how to fix a dead token", () => {
     const a = renderMissedAlert({
       repo: REPO,

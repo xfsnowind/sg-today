@@ -1,0 +1,227 @@
+## rednote, published Mon 2026-03-02: 17 of 17, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 kpop@07 free-landmark@07 cjk@07 x-sales-pitch@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 cjk@08 sistic-sales-end@08 tech-usd@08 free-plain@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07 x-networking@07 nlb-unread@07 nparks-open@07 meetup-deleted@07 luma-deleted@07 genre-baby@07 music-routine@07 x-online-title@07
+dropped:
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07 meetup-deleted@07 luma-deleted@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  availability unreadable, kept, HTTP 503: nlb-unread@07
+  without a word: x-sales-pitch@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-sales-end@07 sistic-age-12@07 cjk@08 sistic-sales-end@08 tech-usd@08 free-plain@07 x-family-office@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07 x-networking@07 nparks-open@07 music-routine@07 x-online-title@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 genre-baby@07 kpop@07 free-landmark@07 cjk@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07
+
+## rednote, published Tue 2026-03-03: 17 of 17, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 kpop@07 free-landmark@07 cjk@07 x-sales-pitch@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 cjk@08 sistic-sales-end@08 tech-usd@08 free-plain@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07 x-networking@07 nlb-unread@07 nparks-open@07 meetup-deleted@07 luma-deleted@07 genre-baby@07 music-routine@07 x-online-title@07
+dropped:
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07 meetup-deleted@07 luma-deleted@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  availability unreadable, kept, HTTP 503: nlb-unread@07
+  without a word: x-sales-pitch@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-sales-end@07 sistic-age-12@07 cjk@08 sistic-sales-end@08 tech-usd@08 free-plain@07 x-family-office@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07 x-networking@07 nparks-open@07 music-routine@07 x-online-title@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 genre-baby@07 kpop@07 free-landmark@07 cjk@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07
+
+## rednote, published Wed 2026-03-04: 17 of 17, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 kpop@07 free-landmark@07 cjk@07 x-sales-pitch@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 cjk@08 sistic-sales-end@08 tech-usd@08 free-plain@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07 x-networking@07 nlb-unread@07 nparks-open@07 meetup-deleted@07 luma-deleted@07 genre-baby@07 music-routine@07 x-online-title@07
+dropped:
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@07 sistic-sales-end@08
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07 meetup-deleted@07 luma-deleted@07
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  availability unreadable, kept, HTTP 503: nlb-unread@07
+  without a word: x-sales-pitch@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-age-12@07 cjk@08 tech-usd@08 free-plain@07 x-family-office@07 eb-sales-ended@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07 x-networking@07 nparks-open@07 music-routine@07 x-online-title@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 genre-baby@07 kpop@07 free-landmark@07 cjk@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07
+
+## rednote, published Thu 2026-03-05: 17 of 17, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 kpop@07 free-landmark@07 cjk@07 x-sales-pitch@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 cjk@08 sistic-sales-end@08 tech-usd@08 free-plain@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07 x-networking@07 nlb-unread@07 nparks-open@07 meetup-deleted@07 luma-deleted@07 genre-baby@07 music-routine@07 x-online-title@07
+dropped:
+  full: registration closes 3 days before the event, before the post: nparks-days-before@07
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@07 sistic-sales-end@08
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07 meetup-deleted@07 luma-deleted@07
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@07
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  availability unreadable, kept, HTTP 503: nlb-unread@07
+  without a word: x-sales-pitch@07 x-learn-language@07 nparks-form-date@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-age-12@07 cjk@08 tech-usd@08 free-plain@07 x-family-office@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07 x-networking@07 nparks-open@07 music-routine@07 x-online-title@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 genre-baby@07 kpop@07 free-landmark@07 cjk@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07
+
+## rednote, published Fri 2026-03-06: 17 of 17, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 kpop@07 free-landmark@07 cjk@07 x-sales-pitch@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 cjk@08 sistic-sales-end@08 tech-usd@08 free-plain@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07 x-networking@07 nlb-unread@07 nparks-open@07 meetup-deleted@07 luma-deleted@07 genre-baby@07 music-routine@07 x-online-title@07
+dropped:
+  full: registration closes 2026-03-05T23:59:59+08:00, before the post: nparks-form-date@07
+  full: registration closes 3 days before the event, before the post: nparks-days-before@07
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@07 sistic-sales-end@08
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07 meetup-deleted@07 luma-deleted@07
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@07
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  availability unreadable, kept, HTTP 503: nlb-unread@07
+  without a word: x-sales-pitch@07 x-learn-language@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-age-12@07 cjk@08 tech-usd@08 free-plain@07 x-family-office@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07 x-networking@07 nparks-open@07 music-routine@07 x-online-title@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 genre-baby@07 kpop@07 free-landmark@07 cjk@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07
+
+## rednote, published Sat 2026-03-07: 17 of 17, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 kpop@07 free-landmark@07 cjk@07 x-sales-pitch@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 cjk@08 sistic-sales-end@08 tech-usd@08 free-plain@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07 x-networking@07 nlb-unread@07 nparks-open@07 meetup-deleted@07 luma-deleted@07 genre-baby@07 music-routine@07 x-online-title@07
+dropped:
+  full: registration closes 2026-03-05T23:59:59+08:00, before the post: nparks-form-date@07
+  full: registration closes 3 days before the event, before the post: nparks-days-before@07
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@07 sistic-sales-end@08
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07 meetup-deleted@07 luma-deleted@07
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@07
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  availability unreadable, kept, HTTP 503: nlb-unread@07
+  without a word: x-sales-pitch@07 x-learn-language@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-age-12@07 cjk@08 tech-usd@08 free-plain@07 x-family-office@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07 x-networking@07 nparks-open@07 music-routine@07 x-online-title@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 genre-baby@07 kpop@07 free-landmark@07 cjk@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07
+
+## rednote, published Sun 2026-03-08: 3 of 17, exit 1
+pool: x-overseas@08 cjk@08 sistic-sales-end@08 tech-usd@08 nparks-form-date@08 nlb-full@08 luma-deadline@08 x-cancelled-text@08 genre-baby@08 eb-online@08
+dropped:
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@08
+  full: registration closes 2026-03-05T23:59:59+08:00, before the post: nparks-form-date@08
+  full: no seats available: nlb-full@08
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@08
+  online: online attendance mode: eb-online@08
+  without a word: x-overseas@08 x-cancelled-text@08
+picked: cjk@08 tech-usd@08 genre-baby@08
+
+## instagram, published Mon 2026-03-02: 14 of 14, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 sistic-sales-end@08 cjk@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 x-sales-pitch@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07
+dropped:
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  without a word: entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-sales-end@07 sistic-age-12@07 sistic-sales-end@08 cjk@07 x-family-office@07 x-sales-pitch@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07
+
+## instagram, published Tue 2026-03-03: 14 of 14, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 sistic-sales-end@08 cjk@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 x-sales-pitch@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07
+dropped:
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  without a word: entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-sales-end@07 sistic-age-12@07 sistic-sales-end@08 cjk@07 x-family-office@07 x-sales-pitch@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07
+
+## instagram, published Wed 2026-03-04: 14 of 14, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 sistic-sales-end@08 cjk@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 x-sales-pitch@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07
+dropped:
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@07 sistic-sales-end@08
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  without a word: entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-age-12@07 cjk@07 x-family-office@07 x-sales-pitch@07 eb-sales-ended@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07
+
+## instagram, published Thu 2026-03-05: 14 of 14, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 sistic-sales-end@08 cjk@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 x-sales-pitch@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07
+dropped:
+  full: registration closes 3 days before the event, before the post: nparks-days-before@07
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@07 sistic-sales-end@08
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@07
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  without a word: entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-age-12@07 cjk@07 x-family-office@07 x-sales-pitch@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07
+
+## instagram, published Fri 2026-03-06: 14 of 14, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 sistic-sales-end@08 cjk@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 x-sales-pitch@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07
+dropped:
+  full: registration closes 2026-03-05T23:59:59+08:00, before the post: nparks-form-date@07
+  full: registration closes 3 days before the event, before the post: nparks-days-before@07
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@07 sistic-sales-end@08
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@07
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  without a word: entity@07 tech-usd@08 free-plain@07 x-learn-language@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-age-12@07 cjk@07 x-family-office@07 x-sales-pitch@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07
+
+## instagram, published Sat 2026-03-07: 14 of 14, exit 0
+pool: paid-95-landmark@07 sistic-concert@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07 entity@07 tech-usd@08 free-plain@07 x-learn-language@07 nparks-form-date@07 nparks-days-before@07 x-overseas@07 x-overseas@08 genre-theatre@07 genre-comedy-title@07 sistic-sales-end@07 music-gig@07 sistic-sold-out@07 sistic-gone@07 sistic-age-12@07 sistic-sales-end@08 cjk@07 x-family-office@07 cluster-b@07 nlb-cancelled@07 eb-age-18@07 ng-abroad@07 x-sales-pitch@07 cluster-c@07 nlb-deleted@07 eb-sales-ended@07 luma-deadline@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 eb-unread@07 meetup-open@07 luma-members@07
+dropped:
+  full: registration closes 2026-03-05T23:59:59+08:00, before the post: nparks-form-date@07
+  full: registration closes 3 days before the event, before the post: nparks-days-before@07
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@07 sistic-sales-end@08
+  full: soldout_status 1: sistic-sold-out@07
+  gone: detail API has no such event: sistic-gone@07
+  gone: programme cancelled: nlb-cancelled@07
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@07
+  gone: event not found: nlb-deleted@07
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@07
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: closed event (participants only): luma-members@07
+  availability unreadable, kept, no salesStatus on page: eb-unread@07
+  without a word: entity@07 tech-usd@08 free-plain@07 x-learn-language@07 x-overseas@07 x-overseas@08 genre-theatre@07 sistic-age-12@07 cjk@07 x-family-office@07 x-sales-pitch@07 x-cancelled-text@07 nlb-open-kids@07 meetup-open@07
+picked: paid-95-landmark@07 sistic-concert@07 genre-comedy-title@07 music-gig@07 cluster-b@07 eb-age-18@07 cluster-c@07 free-landmark@07 kpop@07 night-out@07 paid-35@07 tech-usd@07 paid-10@07 kids-play@07
+
+## instagram, published Sun 2026-03-08: 3 of 14, exit 1
+pool: x-overseas@08 sistic-sales-end@08 tech-usd@08 cjk@08 nparks-form-date@08 nlb-full@08 luma-deadline@08 x-cancelled-text@08 genre-baby@08 eb-online@08
+dropped:
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@08
+  full: registration closes 2026-03-05T23:59:59+08:00, before the post: nparks-form-date@08
+  full: no seats available: nlb-full@08
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@08
+  online: online attendance mode: eb-online@08
+  without a word: x-overseas@08 x-cancelled-text@08
+picked: tech-usd@08 cjk@08 genre-baby@08

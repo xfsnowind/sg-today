@@ -46,7 +46,7 @@ interface RecordedQuery {
 let recorded: RecordedQuery[] = [];
 /** Rows the fake DB returns for the row query, set per test. */
 let rows: Array<Record<string, unknown>> = [];
-/** Distinct `started_at` days the fake DB holds, newest first. */
+/** Distinct `started_at` days the fake DB holds, newest first. A full timestamp stands as it is. */
 let days: string[] = [];
 /**
  * Days the fake DB holds that are OLDER than the probe's row budget can reach
@@ -81,7 +81,7 @@ function makeBuilder(table: string) {
     );
     return {
       data: within.slice(0, q.limit ?? within.length).map((d) => ({
-        started_at: `${d}T02:00:00+00:00`,
+        started_at: d.includes("T") ? d : `${d}T02:00:00+00:00`,
       })),
       error: null,
       count: within.length,
@@ -190,6 +190,17 @@ describe("GET /admin/api/runs — day-window paging", () => {
     expect(rowRead.gte).toContain("2026-08-08");
     expect(rowRead.lte).toContain("2026-08-10");
     expect(rowRead.range).toBeUndefined();
+  });
+
+  it("files a run under its SGT day, which starts at 16:00 UTC", async () => {
+    days = ["2026-08-12T16:00:00+00:00", "2026-08-12T15:59:59.999+00:00"];
+
+    const body = (await (await get()).json()) as { totalDays: number };
+
+    expect(body.totalDays).toBe(2);
+    const rowRead = recorded.find((q) => q.columns.includes("extraction_report"))!;
+    expect(rowRead.gte).toBe("2026-08-12T00:00:00+08:00");
+    expect(rowRead.lte).toBe("2026-08-13T23:59:59.999+08:00");
   });
 
   it("returns every row in the window — a day is a variable number of rows", async () => {
@@ -378,7 +389,9 @@ describe("GET /admin/api/runs — date filter", () => {
     // before June. The last day in the list is then NOT the oldest day that
     // matches — the client has to be able to say so instead of implying it
     // reached the end.
-    days = Array.from({ length: 900 }, (_, i) => `day-${i}`);
+    days = Array.from({ length: 900 }, (_, i) =>
+      new Date(Date.UTC(2026, 7, 13 - i)).toISOString().slice(0, 10),
+    );
     rows = [];
 
     const body = (await (await get()).json()) as { scanTruncated: boolean };

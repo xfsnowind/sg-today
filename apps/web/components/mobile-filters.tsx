@@ -6,7 +6,8 @@ import { CATEGORIES } from "@sg-today/types";
 import type { DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { getDateLabels } from "./date-pills";
-import { DateRangePicker, type DateRange } from "./date-range-picker";
+import { DateRangePicker } from "./date-range-picker";
+import { isRangeActive, type DateRange } from "@/lib/date-range";
 import { useNow } from "@/lib/render-clock";
 
 // Issue #45: a native <select> can't render "no selection", so while a
@@ -128,7 +129,7 @@ export function MobileFilters({
   onRangeChange,
 }: MobileFiltersProps) {
   const t = useTranslations("filters");
-  const rangeActive = !!(range?.from || range?.to);
+  const rangeActive = !!range && isRangeActive(range);
   // Render clock — same reason as DatePills (lib/render-clock.tsx).
   const now = useNow();
   const dateOptions = useMemo<{ value: DateOption; label: string }[]>(

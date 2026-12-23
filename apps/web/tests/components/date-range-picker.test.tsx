@@ -148,7 +148,7 @@ describe("<DateRangePicker>", () => {
   });
 
   it("Apply is disabled while the draft equals the committed value", () => {
-    renderPicker({ value: { from: "2026-04-18", to: "2026-04-19" } });
+    renderPicker({ value: parseRangeParams("2026-04-18", "2026-04-19") });
     openDialog();
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
   });
@@ -164,7 +164,7 @@ describe("<DateRangePicker>", () => {
   });
 
   it("Clear immediately commits {null, null}", () => {
-    const { onChange } = renderPicker({ value: { from: "2026-04-18", to: "2026-04-19" } });
+    const { onChange } = renderPicker({ value: parseRangeParams("2026-04-18", "2026-04-19") });
     openDialog();
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 
@@ -173,7 +173,7 @@ describe("<DateRangePicker>", () => {
   });
 
   it("shows the live count suffix on an active trigger (audit #121 pattern)", () => {
-    renderPicker({ value: { from: "2026-04-18", to: "2026-04-19" }, count: 42 });
+    renderPicker({ value: parseRangeParams("2026-04-18", "2026-04-19"), count: 42 });
     const trigger = screen.getByRole("button", { name: "home:aria" });
     expect(trigger).toHaveTextContent("42");
   });
@@ -198,7 +198,7 @@ describe("<DateRangePicker>", () => {
     it("pill variant adopts the active-pill gradient when a range is applied", () => {
       renderPicker({
         triggerVariant: "pill",
-        value: { from: "2026-04-18", to: "2026-04-19" },
+        value: parseRangeParams("2026-04-18", "2026-04-19"),
       });
       const trigger = screen.getByRole("button", { name: "home:aria" });
       expect(trigger.className).toContain("bg-gradient");
@@ -281,7 +281,10 @@ describe("<DateRangePicker>", () => {
     it("first tap on a to-only draft fills `from` and keeps the committed `to` (review F13)", () => {
       // ?to= URLs are a supported state — a user opening a shared "until X"
       // link to add a start date must not silently lose the upper bound.
-      const { onChange } = renderPicker({ ...calendar, value: { from: null, to: "2026-04-20" } });
+      const { onChange } = renderPicker({
+        ...calendar,
+        value: parseRangeParams(null, "2026-04-20"),
+      });
       openDialog();
       fireEvent.click(screen.getByRole("button", { name: "17 April 2026" }));
       fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -289,7 +292,10 @@ describe("<DateRangePicker>", () => {
     });
 
     it("a tap past a to-only draft's upper bound restarts the range", () => {
-      const { onChange } = renderPicker({ ...calendar, value: { from: null, to: "2026-04-20" } });
+      const { onChange } = renderPicker({
+        ...calendar,
+        value: parseRangeParams(null, "2026-04-20"),
+      });
       openDialog();
       fireEvent.click(screen.getByRole("button", { name: "25 April 2026" }));
       fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -447,7 +453,8 @@ describe("<DateRangePicker>", () => {
         // 2026-04-18 is announced as the 18th, not NY's 17th.
         expect(screen.getByRole("button", { name: "18 April 2026" })).toBeInTheDocument();
       } finally {
-        process.env.TZ = origTZ;
+        if (origTZ === undefined) delete process.env.TZ;
+        else process.env.TZ = origTZ;
       }
     });
 
@@ -503,14 +510,14 @@ describe("<DateRangePicker> bounded mode (disablePast + maxAheadDays)", () => {
     // The calendar can't PRODUCE an out-of-bounds draft (those days are
     // disabled), but URL params are not clamped — a stale shared link loads
     // and opening the picker must show the error with Apply disabled.
-    renderPicker({ ...bounded, value: { from: "2026-04-10", to: "2026-04-16" } });
+    renderPicker({ ...bounded, value: parseRangeParams("2026-04-10", "2026-04-16") });
     openDialog();
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
   });
 
   it("surfaces the bounds error for an end date beyond today+30d", () => {
-    renderPicker({ ...bounded, value: { from: "2026-04-16", to: "2026-05-16" } });
+    renderPicker({ ...bounded, value: parseRangeParams("2026-04-16", "2026-05-16") });
     openDialog();
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
@@ -521,7 +528,7 @@ describe("<DateRangePicker> bounded mode (disablePast + maxAheadDays)", () => {
     // disablePast was off, silently accepting a stale URL value older than
     // any day the calendar can even display. Day cells and validation now
     // share one predicate, so such a value surfaces the bounds error.
-    renderPicker({ value: { from: "2026-01-01", to: "2026-04-16" } }); // floor: 2026-03-16
+    renderPicker({ value: parseRangeParams("2026-01-01", "2026-04-16") }); // floor: 2026-03-16
     openDialog();
     expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
   });

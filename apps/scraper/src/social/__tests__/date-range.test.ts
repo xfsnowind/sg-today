@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dateRangeOf } from "../query.js";
+import { dateRangeOf } from "../theme-window.js";
 
 const ev = (start_time: string) => ({ start_time });
 

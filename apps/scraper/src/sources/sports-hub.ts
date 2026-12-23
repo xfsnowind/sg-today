@@ -14,7 +14,7 @@ import {
 } from "../lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
-import { splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
+import { kallangRunClocks, splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
 import type { LiveListing, UpstreamListing } from "../lib/abandoned-rows.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import {
@@ -594,6 +594,12 @@ export async function scrapeSportsHub(): Promise<{
   // Series pages split into one row per match (see step 2b). Collected here
   // and applied after the loop, so `inserts` is not reshaped mid-iteration.
   const matchSplits = new Map<ScraperEvent, ScraperEvent[]>();
+  // The days of each run whose panel gives no clock, and their clocks from its Event
+  // Time card. Settled after the last step that can read an hour.
+  const clocklessRuns = new Map<
+    ScraperEvent,
+    { days: string[]; clocks: ReturnType<typeof kallangRunClocks> }
+  >();
 
   if (toEnrich.length > 0) {
     console.log(`[sportshub] Fetching detail pages for ${toEnrich.length} events...`);
@@ -737,6 +743,10 @@ export async function scrapeSportsHub(): Promise<{
                 // occurrence list so the two cannot disagree.
                 event.is_recurring = false;
                 delete event._pendingOccurrences;
+                clocklessRuns.set(event, {
+                  days: panel.dates,
+                  clocks: kallangRunClocks(html, panel.dates),
+                });
               }
             }
 
@@ -810,6 +820,15 @@ export async function scrapeSportsHub(): Promise<{
             // time belonging to a NEIGHBOURING panel (Doors Open, Language, …)
             // on the AEM template. The prose strategies are left untouched as
             // the fallback for any page shape this reader declines.
+            //
+            // It takes the first clock of the card, which can belong to another night of
+            // a run. A card that is read by night has the clock of the first night, if any.
+            const run = clocklessRuns.get(event);
+            if (run?.clocks?.size) {
+              const clock = run.clocks.get(run.days[0])?.[0] ?? "00:00";
+              event.start_time = `${run.days[0]}T${clock}:00+08:00`;
+              return;
+            }
             const panelTime = extractKallangTextCardTime(html);
             if (panelTime) {
               const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
@@ -985,6 +1004,36 @@ export async function scrapeSportsHub(): Promise<{
   await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
     applyDateAutoFix(event, "sportshub"),
   );
+
+  // Without an end the site lists a run on its first day only. With an hour from
+  // another card or DeepSeek, each day is its own show, as `timedRun` above has it
+  // for the panel's own hour (#516). Without one it is a single run that ends on
+  // its last day, at SGT midnight, how a bare date is stored (#499).
+  for (const [event, { days, clocks }] of clocklessRuns) {
+    const lastDay = days[days.length - 1];
+    const end = event.end_time;
+    // DeepSeek ends a run on its last day at midnight. That is a bare date, not an hour.
+    const noEndHour = !end || (extractTimeFromISO(end) === null && sgtDate(end) === lastDay);
+    if (!noEndHour || sgtDate(event.start_time) !== days[0]) continue;
+
+    const own = extractTimeFromISO(event.start_time) ?? "00:00";
+    // A card that contradicts the event's own clock is not trusted for the other nights.
+    if (clocks?.get(days[0])?.includes(own) === false) clocks.clear();
+    const shows = days.flatMap((date, i) =>
+      (clocks?.get(date) ?? [clocks && i > 0 ? "00:00" : own]).map((start_time) => ({
+        date,
+        start_time,
+      })),
+    );
+    event.start_time = `${days[0]}T${shows[0].start_time}:00+08:00`;
+    if (shows.every((show) => show.start_time === "00:00")) {
+      event.end_time = `${lastDay}T00:00:00+08:00`;
+    } else {
+      event.end_time = null;
+      event.is_recurring = true;
+      event._pendingOccurrences = shows;
+    }
+  }
 
   // #61 — ticket-release extraction.
   //

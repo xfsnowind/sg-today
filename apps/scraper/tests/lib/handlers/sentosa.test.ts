@@ -62,6 +62,16 @@ describe("parseSentosaDate", () => {
     expect(parseSentosaDate("not-a-date")).toBe(todaySgtMidnight());
   });
 
+  it("reads a year that is not four digits in SGT (1, 10000) as no date", () => {
+    expect(parseSentosaDate("0001-01-01T00:00:00Z")).toBe(todaySgtMidnight());
+    expect(parseSentosaDate("9999-12-31T23:59:59Z")).toBe(todaySgtMidnight());
+  });
+
+  it("floors 16:00 UTC to the SGT day that starts there", () => {
+    expect(parseSentosaDate("2026-06-20T15:59:59Z")).toBe("2026-06-19T16:00:00.000Z");
+    expect(parseSentosaDate("2026-06-20T16:00:00Z")).toBe("2026-06-20T16:00:00.000Z");
+  });
+
   it("always returns a valid ISO string", () => {
     const inputs = ["2026-04-01T00:00:00", "2026-12-31T23:59:59", "", "garbage"];
     for (const input of inputs) {

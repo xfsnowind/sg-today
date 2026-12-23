@@ -367,6 +367,12 @@ describe("extractTimeFromISO", () => {
     expect(extractTimeFromISO("2026-04-20T16:00:00Z")).toBeNull();
   });
 
+  it("reads the hours before 08:00 SGT from the UTC day before", () => {
+    expect(extractTimeFromISO("2026-04-20T16:01:00Z")).toBe("00:01");
+    expect(extractTimeFromISO("2026-04-20T23:59:59.999Z")).toBe("07:59");
+    expect(extractTimeFromISO("2026-04-21T00:00:00Z")).toBe("08:00");
+  });
+
   it("returns null for null/undefined input", () => {
     expect(extractTimeFromISO(null)).toBeNull();
     expect(extractTimeFromISO(undefined)).toBeNull();

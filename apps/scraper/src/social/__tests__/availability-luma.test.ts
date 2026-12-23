@@ -1,13 +1,63 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { readAvailability, dropUnavailable } from "../availability.js";
+import { fixture, page } from "./_availability-page.js";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const fixture = (name: string): string =>
-  readFileSync(join(HERE, "fixtures", "availability", name), "utf8");
-const page = (url: string, html: string, status = 200) => ({ url, status, html });
+describe("readAvailability — Luma", () => {
+  // 2026-12-05 batch: "Singapore AI & Robotics Demo Night (Dec 2026)" was kept
+  // as "unreadable — HTTP 404" in next-week and tech; luma.com answers a
+  // deleted event with 404 + its "Page Not Found · Luma" page and
+  // pageProps.status 404 — a taken-down listing, not a transient error.
+  it("Luma: a 404 rendered as its Page Not Found page is gone; a bare 404 stays unknown", () => {
+    expect(
+      readAvailability(
+        "luma",
+        page(
+          "https://luma.com/iue679ne",
+          '<title data-next-head="">Page Not Found · Luma</title><h1>404 · Page Not Found</h1><script>{"pageProps":{"status":404},"page":"/[...url]"}</script>',
+          404,
+        ),
+      ).state,
+    ).toBe("gone");
+    expect(readAvailability("luma", page("https://luma.com/x", "", 404)).state).toBe("unknown");
+  });
+
+  // The 2026-10-17 batch put luma.com/dwjl9h16 (Quandora masterclass) on both
+  // next-week posts while its page said "Registration Closed". The structured
+  // field is per event: the four other Luma picks that day read "open".
+  it("Luma: registration_availability sold-out is full, open is open", () => {
+    expect(
+      readAvailability(
+        "luma",
+        page(
+          "https://luma.com/dwjl9h16",
+          '"waitlist_status":"disabled","registration_availability":"sold-out","sold_out":false',
+        ),
+      ),
+    ).toEqual({ state: "full", reason: "registration_availability sold-out" });
+    expect(
+      readAvailability(
+        "luma",
+        page("https://luma.com/fe25l2au", '"registration_availability":"open"'),
+      ).state,
+    ).toBe("open");
+  });
+
+  // 2026-11-01 next-week: "WALK IT OUT" (luma dot5y9je) read
+  // registration_availability "waitlist" — sold out, only a waitlist left.
+  it("Luma: registration_availability waitlist is full", () => {
+    const v = readAvailability(
+      "luma",
+      page("https://luma.com/dot5y9je", '"registration_availability":"waitlist","sold_out":true'),
+    );
+    expect(v).toEqual({ state: "full", reason: "registration_availability waitlist" });
+  });
+
+  it("Luma: a page without the structured field is unknown", () => {
+    expect(readAvailability("luma", page("https://luma.com/x", "<html></html>")).state).toBe(
+      "unknown",
+    );
+  });
+});
 
 // 2026-12-13..19 batch: "Physical AI Hackathon by Hebbian Robotics & OpenAI"
 // (Sun 20 Dec) reached the Tue 15 Dec tech post with
@@ -85,33 +135,5 @@ describe("Luma — '[Closed event …]' in the copy", () => {
       ),
     );
     expect(v.state).toBe("open");
-  });
-});
-
-// Same batch: "Bridges to Flourishing (Youth)" (Brahm Centre, paid) reached the
-// family post — "This course is suitable for youths aged 15 to 19 years old."
-// A teen course parents do not attend; the family min-age rule never saw an
-// age band phrased as "suitable for … aged N to M". Fetched 2026-12-12.
-describe("Eventbrite — 'suitable for youths aged N to M'", () => {
-  it("reads the lower bound of the band as the youngest age admitted", () => {
-    const v = readAvailability(
-      "eventbrite",
-      page(
-        "https://www.eventbrite.sg/e/2004699430963",
-        fixture("eventbrite-bridges-youth-15-19-2026-12-12.html"),
-      ),
-    );
-    expect(v.minAge).toBe(15);
-  });
-
-  it("'suitable for children aged 4 to 8' reads 4", () => {
-    const v = readAvailability(
-      "eventbrite",
-      page(
-        "https://www.eventbrite.sg/e/1",
-        '"salesStatus":{"salesStatus":"on_sale"} <p>Suitable for children aged 4 to 8.</p>',
-      ),
-    );
-    expect(v.minAge).toBe(4);
   });
 });

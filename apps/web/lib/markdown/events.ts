@@ -1,4 +1,4 @@
-import type { Event } from "@sg-today/types";
+import { sgtDayOf, type Event } from "@sg-today/types";
 import { formatEventCard } from "./format";
 import { SITE_URL } from "@/lib/page-metadata";
 
@@ -32,7 +32,7 @@ interface RenderOptions {
 
 function eventDateKey(event: Event & { occurrence_date?: string }): string {
   if (event.occurrence_date) return event.occurrence_date;
-  return new Date(event.start_time).toLocaleDateString("en-CA", { timeZone: SGT });
+  return sgtDayOf(new Date(event.start_time));
 }
 
 function dayHeading(dateKey: string): string {

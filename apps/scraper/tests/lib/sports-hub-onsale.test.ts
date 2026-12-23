@@ -21,60 +21,40 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
-  upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
-  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
-}));
-vi.mock("../../src/lib/persist-occurrences.js", () => ({
-  persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock("../../src/lib/date-handler.js", () => ({
-  extractDateTime: vi.fn().mockResolvedValue(null),
-  scheduleToISO: vi.fn().mockReturnValue(null),
-}));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
-  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock("../../src/lib/abandoned-rows.js", () => ({
-  reportAbandonedRows: vi.fn().mockResolvedValue(undefined),
-}));
-
-// The cache is exercised in its own suite; here it must not reach the network.
-const { getCachedOnSale, putCachedOnSale } = vi.hoisted(() => ({
-  getCachedOnSale: vi.fn().mockResolvedValue(null),
-  putCachedOnSale: vi.fn().mockResolvedValue({ cached: true }),
-}));
-vi.mock("../../src/lib/deepseek-onsale-cache.js", async (orig) => {
-  const actual = (await orig()) as Record<string, unknown>;
-  return { ...actual, getCachedOnSale, putCachedOnSale };
+// The real date pipeline, release-ladder parser and answer cache run over the
+// in-memory database; only the write of the scraped rows is stood in for.
+const db = await vi.hoisted(async () => {
+  vi.stubEnv("DEEPSEEK_API_KEY", "");
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase({
+    schema: { deepseek_onsale_cache: { unique: [["source", "raw_text_hash"]] } },
+  });
 });
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
 
-import { EVENTS_URL } from "../../src/sources/sports-hub.js";
+import { takeUpserted } from "../helpers/upsert-capture.js";
+import { EVENTS_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 
-const LISTING = "listing-aem-cardlisting-2026-08-24.html";
+const LISTING = loadFixture("sportshub", "listing-aem-cardlisting-2026-08-24.html");
+// The three of the listing's six events that categorise as music.
+const MUSIC = [
+  "kwm-fan-swap-zone",
+  "power-station-life-goes-on-world-tour-singapore",
+  "my-chemical-romance-live-in-singapore-2026",
+];
 
-/** Serve the listing, then `detail` for every detail page. */
-function stubFetch(detail: string) {
+/** Scrape `listing` with `detail` served for every detail page; the rows handed to the write. */
+async function scrape(detail: string, listing = LISTING) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) =>
-      url === EVENTS_URL
-        ? { ok: true, status: 200, text: async () => loadFixture("sportshub", LISTING) }
-        : { ok: true, status: 200, text: async () => detail },
-    ),
+    vi.fn(async (url: string) => new Response(url === EVENTS_URL ? listing : detail)),
   );
+  await scrapeSportsHub();
+  return takeUpserted();
 }
 
-/** Stub fetch with `detailFixture`, run the scrape, return what was upserted. */
-async function runScrape(detailFixture: string) {
-  stubFetch(loadFixture("kallang", detailFixture));
-  const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-  const { upsertEvents } = await import("../../src/lib/upsert.js");
-  vi.mocked(upsertEvents).mockClear();
-  await scrapeSportsHub();
-  return vi.mocked(upsertEvents).mock.calls.at(-1)![0];
-}
+const kallang = (fixture: string) => loadFixture("kallang", fixture);
 
 // The listing fixture is the 2026-08-24 page. The scraper drops events whose
 // start has passed, so on the real clock every fixture row aged out and this
@@ -83,38 +63,40 @@ async function runScrape(detailFixture: string) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-08-24T12:00:00+08:00"));
-  getCachedOnSale.mockReset().mockResolvedValue(null);
-  putCachedOnSale.mockReset().mockResolvedValue({ cached: true });
-  delete process.env.ON_SALE_COLUMN;
+  db.reset();
+  takeUpserted();
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("sportshub on-sale wiring", () => {
-  it("persists on_sale_at and the full ladder from the detail page", async () => {
-    const inserted = await runScrape("weeknd-detail.html");
-    const withTiers = inserted.filter((e) => (e.on_sale_tiers?.length ?? 0) > 0);
+  it("persists on_sale_at and the full ladder of every music event", async () => {
+    const rows = await scrape(kallang("weeknd-detail.html"));
 
-    expect(withTiers.length).toBeGreaterThan(0);
-    // The Weeknd's page carries five tiers; every music row served this
-    // fixture must get all five.
-    expect(withTiers[0].on_sale_tiers).toHaveLength(5);
-    expect(withTiers[0].on_sale_tiers![0].startsAt).toBe("2026-05-18T02:00:00.000Z");
+    expect(rows.filter((e) => e.on_sale_tiers).map((e) => e.source_id)).toEqual(MUSIC);
+    for (const e of rows.filter((r) => MUSIC.includes(r.source_id))) {
+      expect(e.on_sale_at).toBe("2026-05-21T04:00:00.000Z");
+      expect(e.on_sale_tiers!.map((t) => [t.label, t.startsAt])).toEqual([
+        ["Ticket release", "2026-05-18T02:00:00.000Z"],
+        ["VISA Presale", "2026-05-19T04:00:00.000Z"],
+        ["Trip.com Presale", "2026-05-20T04:00:00.000Z"],
+        ["Live Nation Presale", "2026-05-20T06:00:00.000Z"],
+        ["General Sale", "2026-05-21T04:00:00.000Z"],
+      ]);
+    }
   });
 
   it("issues no extra upstream request — the html is already fetched", async () => {
-    stubFetch(loadFixture("kallang", "weeknd-detail.html"));
-    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    await scrapeSportsHub();
+    const rows = await scrape(kallang("weeknd-detail.html"));
 
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
-    const upserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    // The listing once, then one detail page per event, exactly as before this
+    // feature.
     const requested = vi.mocked(globalThis.fetch).mock.calls.map(([u]) => String(u));
-    // The listing once, then one detail page per event enriched (all 6 rows of
-    // the listing fixture reach the upsert), exactly as before this feature.
-    expect(upserted).toHaveLength(6);
+    expect(rows).toHaveLength(6);
     expect(requested).toEqual([
       EVENTS_URL,
       ...[
@@ -132,36 +114,23 @@ describe("sportshub on-sale wiring", () => {
     // 🚨 A fun run genuinely publishes no ladder. It must not be given an
     // empty-but-present value that looks like a failed extraction, nor a
     // borrowed one from the promo carousel.
-    const inserted = await runScrape("pokemon-detail.html");
-    for (const e of inserted) {
-      expect(e.on_sale_at ?? null).toBeNull();
-      expect(e.on_sale_tiers ?? null).toBeNull();
-    }
+    const rows = await scrape(kallang("pokemon-detail.html"));
+
+    expect(rows).toHaveLength(6);
+    expect(rows.filter((e) => e.on_sale_at != null || e.on_sale_tiers != null)).toEqual([]);
   });
 
-  it("writes nothing when the column is not deployed yet", async () => {
-    // Mirrors `onSaleColumnEnabled` (#60): an upsert carrying an unknown
-    // column does NOT degrade — PostgREST rejects the WHOLE request and the
-    // entire batch is lost. Verified in production 2026-08-11.
-    process.env.ON_SALE_TIERS_COLUMN = "0";
-    try {
-      const inserted = await runScrape("weeknd-detail.html");
-      for (const e of inserted) expect(e.on_sale_tiers).toBeUndefined();
-    } finally {
-      delete process.env.ON_SALE_TIERS_COLUMN;
-    }
-  });
+  // Mirrors `onSaleColumnEnabled` (#60): an upsert carrying an unknown column
+  // does NOT degrade — PostgREST rejects the WHOLE request and the entire batch
+  // is lost. Verified in production 2026-08-11. The two columns ship in
+  // different migrations, so the flags are separate and on_sale_at still goes.
+  it("sends no on_sale_tiers, and still on_sale_at, while that column is not deployed", async () => {
+    vi.stubEnv("ON_SALE_TIERS_COLUMN", "0");
+    // Bruno Mars' artist presale is in the future, so on_sale_at is set.
+    const rows = await scrape(kallang("brunomars-detail.html"));
 
-  it("still records on_sale_at when only the tiers column is disabled", async () => {
-    // The two columns ship in different migrations, so the flags are separate.
-    process.env.ON_SALE_TIERS_COLUMN = "0";
-    try {
-      const inserted = await runScrape("brunomars-detail.html");
-      // Bruno Mars' artist presale is in the future, so on_sale_at is set.
-      expect(inserted.some((e) => e.on_sale_at != null)).toBe(true);
-    } finally {
-      delete process.env.ON_SALE_TIERS_COLUMN;
-    }
+    expect(rows.filter((e) => "on_sale_tiers" in e)).toEqual([]);
+    expect(rows.filter((e) => e.on_sale_at != null).map((e) => e.source_id)).toEqual(MUSIC);
   });
 
   // 🚨 THE N4 CONCERN: the gate must not read `start_time` while the detail
@@ -187,48 +156,50 @@ describe("sportshub on-sale wiring", () => {
   // has not settled, which is a correctness hazard whether or not today's
   // fixtures expose it.
   it("extracts an event whose card date is past but corrected date is future", async () => {
-    const futureYear = new Date().getUTCFullYear() + 2;
-    const listing = loadFixture("sportshub", LISTING)
+    const listing = LISTING
       // My Chemical Romance is a music row; push its card date well past.
       .replaceAll("2026-11-10", "2020-01-01")
       .replaceAll("2026-11-11", "2020-01-02");
+    expect(listing).not.toBe(LISTING);
 
-    const detail = `<html><body>
+    const rows = await scrape(
+      `<html><body>
       <div class="tkg-detail-card__group-info">
         <p class="group-label">Date</p>
-        <ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>17 Oct ${futureYear}, 8pm</p></span></li></ul>
+        <ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>17 Oct 2028, 8pm</p></span></li></ul>
       </div>
       <div class="cmp-text__wrapper">
         <h3>General Sale</h3>
-        <p><b>Start:</b> 13 Aug ${futureYear} : 10AM</p>
+        <p><b>Start:</b> 13 Aug 2028 : 10AM</p>
       </div>
-      </body></html>`;
-
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) =>
-        url === EVENTS_URL
-          ? { ok: true, status: 200, text: async () => listing }
-          : { ok: true, status: 200, text: async () => detail },
-      ),
+      </body></html>`,
+      listing,
     );
 
-    const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
-    vi.mocked(upsertEvents).mockClear();
-    await scrapeSportsHub();
-    const inserted = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
-
-    const mcr = inserted.find((e) => e.title?.startsWith("My Chemical Romance"))!;
-    expect(mcr.start_time).toContain(String(futureYear));
-    expect(mcr.on_sale_tiers?.length ?? 0).toBeGreaterThan(0);
+    const mcr = rows.find((e) => e.source_id === "my-chemical-romance-live-in-singapore-2026")!;
+    expect(mcr.start_time).toBe("2028-10-17T20:00:00+08:00");
+    expect(mcr.on_sale_tiers).toEqual([
+      { label: "General Sale", startsAt: "2028-08-13T02:00:00.000Z", endsAt: null, showDate: null },
+    ]);
   });
 
   it("does not let one event's extraction failure abort the scrape", async () => {
-    // A release time we cannot read is a missing badge; an exception here
-    // would lose the whole batch.
-    getCachedOnSale.mockRejectedValue(new Error("cache down"));
-    const inserted = await runScrape("weeknd-detail.html");
-    expect(inserted.length).toBeGreaterThan(0);
+    // A release time we cannot read is a missing badge, named in the log; an
+    // exception here would lose the whole batch.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    let broken = false;
+    db.fault = (r) => {
+      if (broken || r.table !== "deepseek_onsale_cache") return undefined;
+      broken = true;
+      return { reject: new Error("cache down") };
+    };
+
+    const rows = await scrape(kallang("weeknd-detail.html"));
+
+    expect(logged).toHaveBeenCalledWith(
+      expect.stringContaining('"Fan Swap Zone at Kallang Wave Mall": '),
+    );
+    expect(rows).toHaveLength(6);
+    expect(rows.filter((e) => e.on_sale_tiers)).toHaveLength(MUSIC.length - 1);
   });
 });

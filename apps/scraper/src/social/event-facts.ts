@@ -5,7 +5,8 @@
 // Every function here exists because the same defect class reached the rendered
 // pixels and then cost one fix agent per renderer to undo.
 
-import { extractVenueFromDescription } from "./query.js";
+import type { Event } from "@sg-today/types";
+import type { SelectedEvent } from "./types.js";
 
 /** What a slide may print for price, and whether the free claim is licensed. */
 export type PriceFact = {
@@ -338,4 +339,137 @@ export function localizeVenueZh(venue: string): string {
   // Token substitution leaves the spaces that separated English words; a
   // Chinese string does not want them.
   return out.replace(/(?<=[一-鿿])\s+(?=[一-鿿])/g, "");
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The strings a slide prints for a stored event
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function formatEventTime(isoTime: string): string {
+  const d = new Date(isoTime);
+  const day = d.toLocaleDateString("en-SG", { weekday: "short", timeZone: "Asia/Singapore" });
+  const time = d.toLocaleTimeString("en-SG", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Singapore",
+  });
+  return `${day}, ${time}`;
+}
+
+/**
+ * Prefix for a non-SGD amount. A bare "$" reads as SGD to a Singapore
+ * audience: the 2026-10-06 tech posts printed "$9–$53" for an Eventbrite
+ * event priced in USD. SGD and a missing currency keep the bare "$".
+ */
+const CURRENCY_PREFIX: Record<string, string> = { USD: "US$", AUD: "A$" };
+export function currencyPrefix(currency: string | null | undefined): string {
+  const code = (currency ?? "").trim().toUpperCase();
+  if (code === "" || code === "SGD") return "$";
+  return CURRENCY_PREFIX[code] ?? `${code} `;
+}
+
+export function formatEventPrice(
+  isFree: boolean,
+  priceMin: number | null,
+  priceMax: number | null,
+  currency?: string | null,
+): string {
+  const $ = currencyPrefix(currency);
+  // "$52.2" read as a typo on the 2026-10-07 family posts; cents get two digits.
+  const amt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+  if (isFree || (priceMin == null && priceMax == null)) return "Free";
+  if (priceMin != null && priceMax != null && priceMin !== priceMax) {
+    return `${$}${amt(priceMin)}–${$}${amt(priceMax)}`;
+  }
+  if (priceMin != null) return `${$}${amt(priceMin)}`;
+  return "Free";
+}
+
+// Source-aware venue extraction from event.description.
+// Many scrapers don't populate venues table (events.venue_id is NULL) but
+// some encode the venue inside `description` in a recognisable shape. This
+// is social-only — we don't propagate back to the DB.
+//
+// Rules (all conservative — return null on doubt, falls back to "Singapore"):
+//   - sistic: description is a short address-like line (≤ 100 chars), used as-is
+//   - sportshub: description ends with " (Venue Name)" — capture the parens
+//   - onepa: description ends with " (Venue CC)" — same shape as sportshub —
+//     or is only "📍 Room (Venue CC)" when the event has no summary
+//   - nlb: description starts with "📍 Venue Name —"
+//   - eventbrite / esplanade / natgallery / gbtb: description is prose; skip
+export function extractVenueFromDescription(
+  source: string | null | undefined,
+  description: string | null | undefined,
+): string | null {
+  if (!description) return null;
+  const desc = description.trim();
+  if (!desc) return null;
+
+  if (source === "sistic") {
+    // Heuristic: a single short line (no period-ending sentence) → it's a place.
+    const firstLine = desc.split(/\r?\n/)[0]!.trim();
+    if (firstLine.length > 0 && firstLine.length <= 120 && !/[.!?]\s/.test(firstLine)) {
+      return firstLine;
+    }
+    return null;
+  }
+
+  if (source === "onepa") {
+    const m = desc.match(/^📍\s*(\S.*)$/u);
+    if (m) return m[1]!;
+  }
+
+  if (source === "sportshub" || source === "onepa") {
+    // Last "(...)" near the end of the description.
+    const m = desc.match(/\(([^()]{3,80})\)\s*$/);
+    if (m) return m[1]!.trim();
+    return null;
+  }
+
+  if (source === "nlb") {
+    // "📍 Venue Name — rest of description"
+    const m = desc.match(/^📍\s*([^—\-\n]{3,120})\s*[—\-]/u);
+    if (m) return m[1]!.trim();
+    return null;
+  }
+
+  return null;
+}
+
+// Placeholder strings the scrapers occasionally write into events.venue
+// when the upstream source had no real value. Treat them the same as a
+// missing venue so layouts render the slide cleanly instead of stamping
+// "@ N/A" / "@ TBD" onto the page.
+const VENUE_PLACEHOLDERS = new Set(["n/a", "tbd", "tba", "tbc", "unknown", "none", "-", "—"]);
+
+function cleanVenue(v: string | null | undefined): string {
+  if (!v) return "";
+  const trimmed = v.trim();
+  if (!trimmed) return "";
+  if (VENUE_PLACEHOLDERS.has(trimmed.toLowerCase())) return "";
+  return trimmed;
+}
+
+export function toSelectedEvent(event: Event): SelectedEvent {
+  const venueFromTable = event.venue?.name ?? null;
+  const venueFromDescription = venueFromTable
+    ? null
+    : extractVenueFromDescription(event.source, event.description);
+  return {
+    title: event.title,
+    // Empty string when no venue can be extracted (or the scraped value is
+    // a placeholder like "N/A" / "TBD"). Was "Singapore", which every
+    // layout rendered as a generic "@ Singapore" stamp underneath events
+    // that already had Singapore everywhere on the slide. Layouts skip
+    // the venue render when this is empty.
+    venue: cleanVenue(venueFromTable) || cleanVenue(venueFromDescription) || "",
+    time: formatEventTime(event.start_time),
+    start_time: event.start_time,
+    price: formatEventPrice(event.is_free, event.price_min, event.price_max, event.currency),
+    category: event.category,
+    source_url: event.source_url ?? "",
+    image_url: event.image_url,
+    is_free: event.is_free,
+  };
 }

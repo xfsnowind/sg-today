@@ -357,6 +357,8 @@ describe("a text that is not only schedule keeps the reading it had", () => {
     ["2027-01-27T03:00", "7 Jan 2027 8pm<br>22 Dec 8pm", "2027-01-07", "2027-01-07"],
     ["2026-07-15T12:00", "12 Aug 2027 8pm, 19 Aug 8pm", "2027-08-12", "2027-08-12"],
     ["2027-01-01T03:00", "Thu, 24 Dec 2026 & 31 Dec: 8pm<br>Fri, 1 Jan: 8pm", "2027-01-01", null],
+    // November is eight months off, before or after.
+    ["2027-03-01T03:00", "10 Mar 2027 8pm<br>5 Nov 8pm", "2027-03-10", "2027-03-10"],
     // No year at all. 31 Dec was three weeks ago, or is eleven months ahead.
     ["2027-01-21T03:00", "14 Jan & 21 Jan: 10am & 31 Dec: 10am", "2027-01-21", "2027-01-21"],
     ["2027-01-01T03:00", "31 Dec: 10pm<br>Fri, 1 Jan: 8pm", "2027-01-01", null],

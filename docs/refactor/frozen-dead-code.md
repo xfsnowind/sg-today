@@ -158,7 +158,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **PIPE-18** (`docs/refactor/findings/scraper-pipeline.md`)
   - the loop in `scrapeMeetup` (`apps/scraper/src/sources/meetup.ts`) that deletes `_meetupOnline`, with its comment
 - **SWC-16** (`docs/refactor/findings/structure-web-components.md`)
-  - in `ReportModal` (`apps/web/components/report-modal.tsx`): the `open` prop (type and destructure), the reset effect keyed on `open`, the four `if (!open) return;` guards and `open` in those effects' dependency arrays, and `if (!open) return null`
+  - in `ReportModal` (`apps/web/components/report-modal.tsx`): the `open` prop (type and destructure), the reset effect keyed on `open`, the `if (!open) return;` guards and `open` in those effects' dependency arrays, the `open` argument of `useFocusTrap` (it was the fourth guard), and `if (!open) return null`
 - **SWC-17** (`docs/refactor/findings/structure-web-components.md`)
   - in `Nav` (`apps/web/components/nav.tsx`): the `onSearch` and `initialSearch` props, their comment, and their pass-through to `SearchBar`
   - in `SearchBar` (`apps/web/components/search-bar.tsx`): the `onSearch` and `initialValue` props, the two `initialValue ??` fallbacks, the `if (onSearch) return;` guard and `onSearch` dependency of the URL-sync effect, and the `onSearch ??` choice in `emit`
@@ -176,7 +176,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SOC-08** (`docs/refactor/findings/scraper-social.md`)
   - `pickCoverTemplate` and `assignCoverTemplates` in `apps/scraper/src/social/ps/covers.ts`. Only tests call them. `CoverSignals` and `rankCoverTemplates` are live, in `cover-signals.ts`.
 - **SOC-14** (`docs/refactor/findings/scraper-social.md`)
-  - the `export` keyword on the `ValueBias` copy in `apps/scraper/src/social/query.ts`. Nothing imports it from there. The type is used inside the file.
+  - the `export` keyword on the `ValueBias` copy in `apps/scraper/src/social/query.ts`. Nothing imports it from there. Since SSOC-04 moved the scoring to `score.ts`, nothing in the file uses the type either.
 - **PCD-05** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
   - in `getCachedDeepSeekCategory` (`apps/scraper/src/lib/deepseek-category-cache.ts`): the second TTL check (`createdAt`, `ageMs`, `if (ageMs > ttlMs) return null`). The check above it already returned for an expired row.
 - **SWC-15** (`docs/refactor/findings/structure-web-components.md`)
@@ -197,7 +197,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | SOC-01 | the `zod@4` override in `pnpm-workspace.yaml`, the lockfile, the docs | Edited when the SDK goes |
 | SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates`, now in `cover-signals.ts` | Live: Phase A and `social:select` call the ranker |
 | SOC-06 | `resolveBestImage` in `image-enricher.ts` | Live |
-| SOC-14 | the use of the `ValueBias` copy inside `query.ts` | Live inside the file |
+| SOC-01 | the `toSelectedEvent` re-export in `query.ts` | Goes with `generate.ts`, its only importer |
 | SWL-13 | the rest of `formatTime` and `isAllDayEvent` | Live |
 | DATE-01 | the `sistic`, `sportshub`, `gbtb`, `nparks` keys and the rest of `date-handler.ts` | Live: `extractDateTime` |
 | DATE-01 | the OnePA section of both `docs/scraper-workflow*.md` | Edited when the handlers go |

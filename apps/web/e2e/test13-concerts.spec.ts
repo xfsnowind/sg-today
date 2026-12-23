@@ -25,9 +25,15 @@
 import { test, expect, type Page } from "@playwright/test";
 import { CONCERT_FILTER_KEYS } from "../lib/concert-filters";
 
-/** True when the fixture has no future concerts — Layer-1 empty state. */
-async function isEmptyState(page: Page): Promise<boolean> {
-  return (await page.getByText(/No upcoming concerts right now/).count()) > 0;
+/**
+ * Open a `/concerts` URL whose filters match some concert, and fail when the
+ * page lists none. The no-data gate reads `/` and `/exhibitions` only, and an
+ * empty /concerts used to pass this file: its steps returned early.
+ */
+async function openConcerts(page: Page, query = ""): Promise<void> {
+  await page.goto(`/concerts${query}`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("main a[target='_blank']").first()).toBeVisible();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -40,10 +46,7 @@ async function isEmptyState(page: Page): Promise<boolean> {
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe("/concerts — structure, chrome, crawler surfaces", () => {
   test("hero, chrome, self-hiding nav link, card grid, JSON-LD", async ({ page }) => {
-    await page.goto("/concerts");
-    await page.waitForLoadState("networkidle");
-
-    const empty = await isEmptyState(page);
+    await openConcerts(page);
 
     // Hero shape parity with /exhibitions: h1 with an orange city span.
     await test.step("hero + orange city span", async () => {
@@ -78,9 +81,8 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
       ).toHaveCount(0);
     });
 
-    // Intro copy + the grid itself. Skipped whole when the fixture is dry.
+    // Intro copy + the grid itself.
     await test.step("intro copy + card grid", async () => {
-      if (empty) return;
       await expect(page.getByText(/with the moment tickets went on sale/)).toBeVisible();
       // EventCards link out to the source with target=_blank, same as the rails.
       const cards = page.locator("main a[target='_blank']");
@@ -93,9 +95,9 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
     // wrapped to three words. The home page caps at 2 columns for this reason
     // and /concerts now matches. jsdom has no layout engine — only e2e sees it.
     await test.step("grid cards stay inside their cell", async () => {
-      if (empty) return;
       const cards = page.locator("main a[target='_blank']");
       const n = Math.min(await cards.count(), 6);
+      expect(n).toBeGreaterThan(0);
       for (let i = 0; i < n; i++) {
         const m = await cards.nth(i).evaluate((el) => ({
           cell: (el.parentElement ?? el).getBoundingClientRect().width,
@@ -112,7 +114,6 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
     // community karaoke to Google. Assert on the raw HTML, not the hydrated
     // DOM, or the client refetch masks the regression entirely.
     await test.step("server HTML already carries the headliners", async () => {
-      if (empty) return;
       const res = await page.request.get("/concerts");
       const html = await res.text();
       expect(html).toContain("thekallang.com.sg");
@@ -125,7 +126,6 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
     // rendered attributes: a unit test on the config cannot see a card that
     // bypasses the shared constants.
     await test.step("card srcsets offer only 256w/512w at one quality", async () => {
-      if (empty) return;
       const srcsets = await page
         .locator("main img[srcset]")
         .evaluateAll((els) => els.map((el) => el.getAttribute("srcset") ?? ""));
@@ -144,7 +144,6 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
     // Cloudflare Images. The Worker cannot tell pages apart, so the choice
     // rides on every image URL as `r=cf-image` (cfImageLoader → EventCard).
     await test.step("card images ask the proxy for Cloudflare Images (r=cf-image)", async () => {
-      if (empty) return;
       const urls = await page
         .locator("main img[srcset]")
         .evaluateAll((els) =>
@@ -159,52 +158,44 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
     // The Sports Hub block is its own labelled section above everything else,
     // so the boundary is visible rather than the cards sitting in one grid.
     await test.step("Sports Hub section leads, with its own heading", async () => {
-      if (empty) return;
-      const stadium = page.getByRole("heading", { name: /At the Singapore Sports Hub/ });
-      if ((await stadium.count()) === 0) return; // no sportshub rows in fixture
-      await expect(stadium).toBeVisible();
+      const stadium = page.getByRole("region", { name: "National Stadium" });
+      const rest = page.getByRole("region", { name: "Everywhere else" });
+      const hostsIn = (section: typeof stadium) =>
+        section
+          .locator("a[target='_blank']")
+          .evaluateAll((els) => els.map((el) => new URL((el as HTMLAnchorElement).href).hostname));
+      const isSportsHub = (h: string) => /thekallang|sportshub/i.test(h);
 
-      // Every card inside the section must be a Sports Hub show.
-      const section = page.locator("section[aria-labelledby='stadium-heading']");
-      const hosts = await section
-        .locator("a[target='_blank']")
-        .evaluateAll((els) => els.map((el) => new URL((el as HTMLAnchorElement).href).hostname));
-      expect(hosts.length).toBeGreaterThan(0);
-      expect(hosts.every((h) => /thekallang|sportshub/i.test(h))).toBe(true);
+      // The first section lists Sports Hub shows only, the second none. That no
+      // show is lost between them is concert-rail-rank.test.ts's to assert.
+      await expect(stadium.getByRole("heading", { level: 2 })).toBeVisible();
+      const stadiumHosts = await hostsIn(stadium);
+      expect(stadiumHosts.length).toBeGreaterThan(0);
+      expect(stadiumHosts.filter((h) => !isSportsHub(h))).toEqual([]);
+      await expect(rest.getByRole("heading", { level: 2 })).toBeVisible();
+      const restHosts = await hostsIn(rest);
+      expect(restHosts.length).toBeGreaterThan(0);
+      expect(restHosts.filter(isSportsHub)).toEqual([]);
 
-      // And it sits ABOVE the other section.
-      const rest = page.getByRole("heading", { name: /Everywhere else/ });
-      if ((await rest.count()) === 0) return;
       const a = await stadium.boundingBox();
       const b = await rest.boundingBox();
-      expect(a!.y).toBeLessThan(b!.y);
-
-      // The "everywhere else" block must contain NO Sports Hub show.
-      const restHosts = await page
-        .locator("section[aria-labelledby='rest-heading'] a[target='_blank']")
-        .evaluateAll((els) => els.map((el) => new URL((el as HTMLAnchorElement).href).hostname));
-      expect(restHosts.some((h) => /thekallang|sportshub/i.test(h))).toBe(false);
+      expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y);
     });
 
     // thekallang/sportshub shows are the stadium headliners and ALL of them
     // have on_sale_at = null, so a pure release-time sort buried every one of
     // them behind ~250 SISTIC rows and the page opened on classical recitals.
     await test.step("headliners lead the list, not buried by a null release", async () => {
-      if (empty) return;
       const sources = await page
         .locator("main a[target='_blank']")
         .evaluateAll((els) => els.map((el) => (el as HTMLAnchorElement).href));
-      if (sources.length === 0) return;
-      const firstKallang = sources.findIndex((h) => /sportshub|kallang/i.test(h));
-      if (firstKallang === -1) return; // fixture has none
-      // If any headliner is present it must be at the very front of the list.
-      expect(firstKallang).toBe(0);
+      // The step above found headliners in the server HTML, so -1 is a failure.
+      expect(sources.findIndex((h) => /sportshub|kallang/i.test(h))).toBe(0);
     });
 
     // Crawler surfaces. StaticEventsForCrawlers is sr-only, so assert on the
     // DOM heading rather than visibility.
     await test.step("StaticEventsForCrawlers heading in DOM", async () => {
-      if (empty) return;
       await expect(page.getByText(/Upcoming concerts and live music in Singapore/)).toHaveCount(1);
     });
 
@@ -234,7 +225,6 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
     // plain URL string — scanning every block for the key picks those up and
     // yields `undefined` entries.
     await test.step("events emit MusicEvent when a performer is known", async () => {
-      if (empty) return;
       const entries = await page
         .locator('script[type="application/ld+json"]')
         .evaluateAll((nodes) =>
@@ -252,7 +242,6 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
             }
           }),
         );
-      if (entries.length === 0) return; // no ItemList in this fixture
       expect(entries.map((e) => e.type)).toEqual(
         entries.map((e) => (e.hasPerformer ? "MusicEvent" : "Event")),
       );
@@ -271,13 +260,7 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe("/concerts — chip filters", () => {
   test("All chip, single-select, URL sync, deep link, matching count", async ({ page }) => {
-    await page.goto("/concerts");
-    await page.waitForLoadState("networkidle");
-
-    if (await isEmptyState(page)) {
-      test.skip(true, "No future concerts in fixture; Layer-1 empty state has no filter bar.");
-      return;
-    }
+    await openConcerts(page);
 
     // Scope to the DESKTOP chip strip: the innermost element around the All
     // chip. The mobile `<select>` pill shares the sticky bar but is hidden at
@@ -363,8 +346,7 @@ test.describe("/concerts — chip filters", () => {
     // An unknown filter value must fall back to "all", not crash or render an
     // empty grid — parseConcertFilter returns null for anything off the enum.
     await test.step("unknown ?filter= value degrades to All", async () => {
-      await page.goto("/concerts?filter=not-a-real-filter");
-      await page.waitForLoadState("networkidle");
+      await openConcerts(page, "?filter=not-a-real-filter");
       await expect(allChip).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByText(/No concerts match these filters/)).toHaveCount(0);
     });
@@ -381,13 +363,7 @@ test.describe("/concerts — chip counts follow the search", () => {
   test("counts narrow with the term, and a no-match search keeps the filter bar", async ({
     page,
   }) => {
-    await page.goto("/concerts");
-    await page.waitForLoadState("networkidle");
-
-    if (await isEmptyState(page)) {
-      test.skip(true, "No future concerts in fixture.");
-      return;
-    }
+    await openConcerts(page);
 
     const strip = page
       .locator("div", { has: page.getByRole("button", { name: /^All · \d+$/ }) })
@@ -491,15 +467,9 @@ async function advanceToMonth(
 
 test.describe("/concerts — show-dates picker", () => {
   test("no presets, 180-day reach, two-tap range commits to URL", async ({ page }) => {
-    await page.goto("/concerts");
-    await page.waitForLoadState("networkidle");
+    await openConcerts(page);
 
     const trigger = page.getByRole("button", { name: /Filter by show dates/ });
-    if ((await trigger.count()) === 0) {
-      test.skip(true, "No show-dates trigger (empty fixture — Layer 1 has no filter bar).");
-      return;
-    }
-
     await trigger.click();
     const dialog = page.locator("[data-date-range-popover]");
     await dialog.waitFor({ state: "visible", timeout: 3000 });
@@ -533,8 +503,7 @@ test.describe("/concerts — show-dates picker", () => {
     // Two taps make a range; Apply commits it. Reload first — the step above
     // paged the calendar to the far end of the bound.
     await test.step("two-tap range + Apply commits ?from=&to=", async () => {
-      await page.goto("/concerts");
-      await page.waitForLoadState("networkidle");
+      await openConcerts(page);
       await trigger.click();
       await dialog.waitFor({ state: "visible", timeout: 3000 });
 
@@ -548,9 +517,10 @@ test.describe("/concerts — show-dates picker", () => {
       // and the click timed out — a red test every month-end that said nothing
       // about the range. Page forward to `from` first; mid-month it is already
       // on screen and this is a no-op.
-      const from = aheadIso(3);
-      const to = aheadIso(5);
-      if (from.slice(0, 7) !== to.slice(0, 7)) return; // straddles a month edge
+      // Of three starts in a row, at least one leaves both days in one month.
+      const start = [3, 4, 5].find((n) => aheadIso(n).slice(0, 7) === aheadIso(n + 2).slice(0, 7))!;
+      const from = aheadIso(start);
+      const to = aheadIso(start + 2);
       expect(await advanceToMonth(dialog, from, 2)).toBe(true);
       await dialog.getByRole("button", { name: dayLabel(from), exact: true }).click();
       await dialog.getByRole("button", { name: dayLabel(to), exact: true }).click();
@@ -570,15 +540,11 @@ test.describe("/concerts — show-dates picker", () => {
   test("malformed ?from=/?to= are ignored, not fatal", async ({ page }) => {
     for (const query of ["from=abc", "to=abc", "from=2026-13-01"]) {
       await test.step(`?${query}`, async () => {
-        await page.goto(`/concerts?${query}`);
-        await page.waitForLoadState("networkidle");
-        // Checked before the empty-state skip: the error page shows neither
-        // the empty state nor the picker, so a crash must not read as "empty".
+        await openConcerts(page, `?${query}`);
         await expect(page.getByText("Something went wrong")).toHaveCount(0);
         await expect(page.getByRole("heading", { level: 1 })).toContainText(
           "Concerts in Singapore",
         );
-        if (await isEmptyState(page)) return; // no picker without concerts
         const trigger = page.getByRole("button", { name: /Filter by show dates/ });
         await expect(trigger).toBeVisible();
         await expect(trigger).toContainText("Any date");
@@ -601,10 +567,6 @@ test.describe("Home — concert rail", () => {
     await page.waitForLoadState("networkidle");
 
     const rail = page.getByRole("region", { name: "Upcoming concerts" });
-    if ((await rail.count()) === 0) {
-      test.skip(true, "No future concerts in fixture; rail returns null.");
-      return;
-    }
     await expect(rail).toBeVisible();
 
     // The rail must be in the SERVER HTML, not painted in later. It used to
@@ -648,20 +610,11 @@ test.describe("Home — concert rail", () => {
       const hosts = await rail
         .locator("[role='listitem'] a")
         .evaluateAll((els) => els.map((el) => new URL((el as HTMLAnchorElement).href).hostname));
-      if (hosts.length === 0) return;
       const isHeadliner = (h: string) => /thekallang|sportshub/i.test(h);
       const headliners = hosts.filter(isHeadliner);
 
-      // 🚨 Do NOT early-return on zero headliners. Zero IS the bug — that is
-      // precisely what the truncated fetch produced, so skipping the assertion
-      // there makes this test pass against the very regression it guards.
-      // Cross-check against the DB-backed /concerts page: if headliners exist
-      // at all, the rail must have some.
-      const pageHosts = await page.request.get("/concerts").then(async (r) => {
-        const html = await r.text();
-        return isHeadliner(html) ? "present" : "absent";
-      });
-      if (pageHosts === "absent") return; // no headliners in the data at all
+      // 🚨 Zero headliners IS the bug: it is what the truncated fetch produced.
+      // The first test of this file holds that the data has some.
       expect(headliners.length, "rail fetched zero headliners").toBeGreaterThan(0);
 
       // Every headliner must sit ahead of every non-headliner: the first
@@ -716,7 +669,7 @@ test.describe("Home — concert rail", () => {
     await test.step("adjacent cards do not overlap", async () => {
       const items = rail.locator("[role='listitem']");
       const n = await items.count();
-      if (n < 2) return;
+      expect(n).toBeGreaterThan(1);
       const boxes: { left: number; right: number }[] = [];
       for (let i = 0; i < n; i++) {
         const b = await items.nth(i).boundingBox();
@@ -734,7 +687,7 @@ test.describe("Home — concert rail", () => {
     await test.step("equal card heights", async () => {
       const cards = rail.locator("[role='listitem']");
       const n = await cards.count();
-      if (n < 2) return;
+      expect(n).toBeGreaterThan(1);
       const heights: number[] = [];
       for (let i = 0; i < n; i++) {
         const box = await cards.nth(i).boundingBox();

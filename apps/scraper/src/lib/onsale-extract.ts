@@ -35,8 +35,13 @@ import { DateTime } from "luxon";
 import { fetchDeepSeekJsonWithUsage, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
 import { getCachedOnSale, putCachedOnSale, type OnSaleTier } from "./deepseek-onsale-cache.js";
 import { recordCallDetail, recordOnSaleCacheHit, recordOnSaleCall } from "./deepseek-stats.js";
-import { minimalOnSaleText, parseOnSaleTiers } from "./onsale-parse.js";
-import { SGT, toUtcIso } from "./sgt-time.js";
+import {
+  minimalOnSaleText,
+  onSaleInstantFromParts,
+  parseOnSaleTiers,
+  type OnSaleParts,
+} from "./onsale-parse.js";
+import { SGT } from "./sgt-time.js";
 
 /**
  * Bounded output — an uncapped call here is an uncapped bill, and one event
@@ -63,51 +68,10 @@ import { SGT, toUtcIso } from "./sgt-time.js";
  */
 const ONSALE_MAX_TOKENS = 4000;
 
-/** Sanity window for a release year — rejects a hallucinated 0001 or 9999. */
-const MIN_YEAR = 2020;
-const MAX_YEAR = 2100;
-
 const SYSTEM_PROMPT =
   "You extract concert ticket-release schedules from Singapore venue listings. " +
   "Return JSON only, no markdown fences." +
   UNTRUSTED_NOTE;
-
-/** Integer SGT wall-clock components — the ONLY accepted time shape. */
-export interface OnSaleParts {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-}
-
-/**
- * Build the UTC instant for an SGT wall-clock release time.
- *
- * 🚨 COMPONENTS, NEVER A STRING. Verified by execution, not by reading:
- *
- *   DateTime.fromISO("2026-09-11T12:00:00Z", { zone: "Asia/Singapore" })
- *     -> isValid: true, .hour === 20     <- 8h silent shift, no error signal
- *
- * `fromSGTWallClock` (sgt-time.ts) IS that call, so handing it an
- * offset-bearing model output ("...Z", "...+08:00") would reinterpret the
- * instant 8 hours late while reporting itself valid — BTS's release time wrong
- * with everything green. `fromObject` cannot carry an embedded offset, so the
- * bug is impossible by construction rather than guarded against.
- *
- * Range-checked before construction, and `isValid` checked after: the `!` inside
- * `toUtcIso` is only safe on a checked DateTime, and this also rejects
- * 31 February rather than rolling it into March.
- */
-export function onSaleInstantFromParts(t: OnSaleParts): string | null {
-  if (!Number.isInteger(t.year) || t.year < MIN_YEAR || t.year > MAX_YEAR) return null;
-  if (!Number.isInteger(t.month) || t.month < 1 || t.month > 12) return null;
-  if (!Number.isInteger(t.day) || t.day < 1 || t.day > 31) return null;
-  if (!Number.isInteger(t.hour) || t.hour < 0 || t.hour > 23) return null;
-  if (!Number.isInteger(t.minute) || t.minute < 0 || t.minute > 59) return null;
-  const dt = DateTime.fromObject(t, { zone: SGT });
-  return dt.isValid ? toUtcIso(dt) : null;
-}
 
 /** Narrow unknown model output to `OnSaleParts` without trusting it. */
 function asParts(v: unknown): OnSaleParts | null {

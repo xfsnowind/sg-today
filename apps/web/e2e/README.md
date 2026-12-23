@@ -138,7 +138,9 @@ Each spec file starts with a JSDoc block that names:
 The `gate` project (`gate.setup.ts`, E2E-01) runs before `desktop` and
 `mobile`. It fails the run when `/` or `/exhibitions` renders its empty state,
 which is also what a dev server without `NEXT_PUBLIC_SUPABASE_*` renders. So
-a spec may assume the database returns events and exhibitions:
+a spec may assume the database returns events and exhibitions. The gate does not
+read `/concerts`, so test13 opens it through its own `openConcerts`, which fails
+when the page lists no concert:
 
 - A step that finds no cards, no sections or no "View all" where the live
   data always has them FAILS. Assert it (`await expect(cards.first()).toBeVisible()`),
@@ -299,7 +301,7 @@ await expect(scrollTopButton).toHaveCSS("opacity", "1");
 About 25 `networkidle` calls remain, in files not otherwise touched since
 (test5, test9, test10-mobile-i18n) and in three places that keep it on
 purpose: `/concerts` (test13, test13-mobile) refetches with no loading state to
-wait for, and test14's last group counts requests, so network quiet is what it
+wait for, and test14's third group counts requests, so network quiet is what it
 measures. Convert the others when a file is next touched.
 
 ---
