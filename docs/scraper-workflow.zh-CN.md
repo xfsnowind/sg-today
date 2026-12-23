@@ -1500,7 +1500,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   （= 330 个事件），而上游报 `total_records: 346`，于是每轮静默
   丢掉 16 个事件、持续时长未知；而 `first=330&limit=30` 证明它们
   一直可达 —— 打头的是 "Moulin Rouge! The Musical"（实测
-  2026-09-03，#60）。
+  2026-09-03，#60）。两条都归为 **budget** 截断：digest 的建议是
+  调高上限，而不是去修选择器（#340）。detail 那一条只数需要抓
+  detail 却没抓到的行；一行都没有时不告警（#341）。
 - **`on_sale_at` / `is_sold_out_known`（#60）。** detail payload
   带 `on_sale_date`（SGT 墙上时间，**无 offset**）与
   `soldout_status` —— 它是唯一真正上报售罄状态、而非硬编码
