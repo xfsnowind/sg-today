@@ -532,6 +532,91 @@ describe("formatTime / isNew — computed against the caller's clock", () => {
   it("isNew is measured from the caller's clock", () => {
     const created = "2026-12-03T00:00:00Z";
     expect(isNew(created, new Date("2026-12-03T11:59:00Z").getTime())).toBe(true);
-    expect(isNew(created, new Date("2026-12-03T12:01:00Z").getTime())).toBe(false);
+    expect(isNew(created, new Date("2026-12-03T12:00:00Z").getTime())).toBe(false);
+  });
+});
+
+/** What a card prints for a row in English at 14:00 SGT on Wednesday 15 April 2026. */
+describe("formatTime — the line a card prints", () => {
+  const cardTime = (
+    row: { start_time: string; end_time?: string | null; source?: string; is_recurring?: boolean },
+    { dateFilter, locale = "en" }: { dateFilter?: string; locale?: "en" | "zh" } = {},
+  ) =>
+    formatTime(
+      row.start_time,
+      row.end_time ?? null,
+      row.source ?? "eventbrite",
+      dateFilter,
+      row.is_recurring ?? false,
+      locale,
+      new Date("2026-04-15T14:00:00+08:00"),
+    );
+  const at = (clock: string, day = "15") => `2026-04-${day}T${clock}:00+08:00`;
+
+  it.each(["esplanade", "natgallery", "visitsg", "sistic"])(
+    "nothing for an SGT-midnight row of %s, which runs all day",
+    (source) => expect(cardTime({ start_time: at("00:00"), source })).toBeNull(),
+  );
+
+  // Midnight here means "time unknown", never 12 am and never "runs all day":
+  // Jay Chou and Maroon 5 printed no date and no time on the live site until
+  // sportshub left the group above (2026-09-04).
+  it.each(["sportshub", "onepa"])("the date alone for an SGT-midnight row of %s", (source) =>
+    expect(cardTime({ start_time: at("00:00"), source })).toBe("Wed, 15 Apr"),
+  );
+
+  it.each([
+    ["no end", null],
+    ["an SGT-midnight end, which is only a date", at("00:00", "16")],
+    ["an end equal to the start", at("14:00")],
+  ])("the start alone with %s", (_, end) =>
+    expect(cardTime({ start_time: at("14:00"), end_time: end })).toBe("2:00 pm"),
+  );
+
+  it("the start and the end when both are known", () => {
+    expect(cardTime({ start_time: at("14:00"), end_time: at("17:00") })).toBe("2:00 pm – 5:00 pm");
+  });
+
+  // UTC midnight is a real clock time.
+  it("8:00 am for a UTC-midnight start", () => {
+    expect(cardTime({ start_time: "2026-04-15T00:00:00Z" })).toBe("8:00 am");
+  });
+
+  it("the date too on another day, but not for a row that started days ago", () => {
+    expect(cardTime({ start_time: at("14:00", "16") })).toBe("Thu, 16 Apr · 2:00 pm");
+    expect(cardTime({ start_time: at("14:00", "10") })).toBe("2:00 pm");
+  });
+
+  // "range": a long-running event under the first day of a custom range needs
+  // the same cue as under This Weekend (review F5).
+  it.each([
+    ["today", "2:00 pm"],
+    ["weekend", "Wed, 15 Apr · 2:00 pm"],
+    ["week", "Wed, 15 Apr · 2:00 pm"],
+    ["range", "Wed, 15 Apr · 2:00 pm"],
+  ])("under the %s filter, for a row of today: %s", (filter, line) =>
+    expect(cardTime({ start_time: at("14:00") }, { dateFilter: filter })).toBe(line),
+  );
+
+  it("in Chinese: a 24-hour clock and Chinese day names", () => {
+    expect(
+      cardTime({ start_time: at("14:00", "16"), end_time: at("17:00", "16") }, { locale: "zh" }),
+    ).toBe("4月16日周四 · 14:00 – 17:00");
+  });
+
+  // The card asks without the row's schedule or series window, so it prints the
+  // hours of a row the sections put with the exhibitions.
+  it("the opening hours of a daily gbtb attraction, which isAllDayEvent calls all-day", () => {
+    const row = {
+      source: "gbtb",
+      start_time: at("09:00"),
+      end_time: at("21:00"),
+      is_recurring: true,
+      schedule_pattern: { repeatFrequency: "P1D" },
+      _parent_start_time: "2026-04-01T09:00:00+08:00",
+      _parent_end_time: "2026-06-30T21:00:00+08:00",
+    };
+    expect(isAllDayEvent(row)).toBe(true);
+    expect(cardTime(row)).toBe("9:00 am – 9:00 pm");
   });
 });
