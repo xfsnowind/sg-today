@@ -447,9 +447,14 @@ DeepSeek；调用方决定要不要升级。
    规则」(#253):这一批事件不带这些规则分类,下一批重新读表,digest
    会写明这次读取失败。
 
-   匹配要求关键词**每个 ASCII 字母数字边缘都有词边界**,并且两侧都做
-   空白归一化以对齐 `extractCategoryKeyword`。两者都在 2026-08-10 修
-   复:裸 `includes()` 让 `"chit"`(学自 "Zone 7 Chit Chat")命中 29
+   匹配要求关键词**每个 ASCII 字母数字边缘都有词边界**,读的是抓取到的
+   标题和描述原文,只经过 `anchorText()`(折叠空白、转小写)——
+   `extractCategoryKeyword` 和 `chooseAnchor` 截取 anchor 用的也是这个
+   函数。第 2、3 步的误报短语删减和标点归一不作用于这里:#406 之前标题
+   是两者处理完再读的,3,837 条规则里有 52 条(`"board games b.f.f."`、
+   `"resistance band"`、`"spark!lab"`)匹配不上自己的标题。词边界和空白
+   两处在 2026-08-10 修复:裸 `includes()` 让 `"chit"`(学自
+   "Zone 7 Chit Chat")命中 29
    个事件、其中 24 个库里分类不同,`"wec"` 命中 193 / 165 —— 而由于
    Step 0 会短路,这些是**顶替**了本来正确的硬编码答案,不是附加标签。
    另外 anchor 做了空白归一化但 haystack 没做,导致 13 个标题含双空格
@@ -474,7 +479,7 @@ DeepSeek；调用方决定要不要升级。
    并吞掉,绝不让一次分类已提交的 scrape 失败。
 2. **回退：** 词边界关键词 regex →
    `EXTRA_PATTERNS`（每个分类的复杂 regex）→
-   `TITLE_ONLY_KEYWORDS`（`walk` / `run` 这类通用词只匹配标题）→
+   `TITLE_ONLY_KEYWORDS`（`walk` / `run` / `sports` 这类通用词只匹配标题）→
    `FALSE_POSITIVE_PHRASES`（如 "storytime"、"cardio dance"；
    family 仍从未删减的文本里读 "storytime"，#348）→
    源感知默认值（gbtb/natgallery → arts；sistic/sportshub tour/live
