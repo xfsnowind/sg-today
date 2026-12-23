@@ -107,10 +107,13 @@ describe("ConfirmDialog", () => {
     expect(pressTab()).toBe(true);
     expect(cancel).toHaveFocus();
 
-    // With focus outside, Tab is the browser's.
+    // Focus is on the page after a press on the backdrop let go in the panel (#556).
     cancel.blur();
-    expect(pressTab()).toBe(false);
-    expect(document.body).toHaveFocus();
+    expect(pressTab()).toBe(true);
+    expect(cancel).toHaveFocus();
+    cancel.blur();
+    expect(pressTab(true)).toBe(true);
+    expect(confirm).toHaveFocus();
   });
 
   it("cancels on a backdrop click", () => {
