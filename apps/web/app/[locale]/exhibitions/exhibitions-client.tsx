@@ -8,8 +8,17 @@ import type { Event } from "@sg-today/types";
 import { ChipFilters, ChipFiltersMobile } from "@/components/chip-filters";
 import { Footer } from "@/components/footer";
 import { isAllDayEvent } from "@/lib/event-utils";
-import { classify, groupByExhibitionType } from "@/lib/exhibition-types";
-import { getOpenStatus } from "@/lib/museum-hours";
+import {
+  EXHIBITION_FILTER_KEYS,
+  exhibitionFilterCounts,
+  matchesExhibitionFilter,
+  matchesExhibitionSearch,
+  overlapsVisit,
+  parseExhibitionFilter,
+  visitWindowMs,
+  type ExhibitionFilterKey,
+} from "@/lib/exhibition-filters";
+import { groupByExhibitionType } from "@/lib/exhibition-types";
 import { isRangeActive, parseRangeParams } from "@/lib/date-range";
 import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
@@ -17,15 +26,6 @@ import { TypeSection } from "./type-section";
 import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
 import { useRenderClock } from "@/lib/render-clock";
 import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
-
-const ALL_FILTER_KEYS = ["open", "free", "family", "indoor", "outdoor"] as const;
-type FilterKey = (typeof ALL_FILTER_KEYS)[number];
-
-function parseFilterParam(s: string | null): FilterKey | null {
-  if (!s) return null;
-  const k = s.trim();
-  return (ALL_FILTER_KEYS as readonly string[]).includes(k) ? (k as FilterKey) : null;
-}
 
 export function ExhibitionsClient({
   events,
@@ -48,8 +48,8 @@ export function ExhibitionsClient({
   // then switches to the real time and ticks every 10 minutes.
   const { now, live } = useRenderClock();
 
-  const [active, setActiveState] = useUrlState<FilterKey | null>((params) =>
-    parseFilterParam(params.get("filter")),
+  const [active, setActiveState] = useUrlState<ExhibitionFilterKey | null>((params) =>
+    parseExhibitionFilter(params.get("filter")),
   );
 
   // Review F1/F9: raw params crash the picker's Intl formatters on Invalid
@@ -74,20 +74,9 @@ export function ExhibitionsClient({
   const exhibitions = useMemo(() => events.filter((e) => isAllDayEvent(e)), [events]);
   const totalCount = exhibitions.length;
 
-  const counts = useMemo(
-    () => ({
-      open: exhibitions.filter(
-        (e) => getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name) === "open",
-      ).length,
-      free: exhibitions.filter((e) => e.is_free).length,
-      family: exhibitions.filter((e) => e.category?.includes("family")).length,
-      indoor: exhibitions.filter((e) => classify(e).indoorOutdoor !== "outdoor").length,
-      outdoor: exhibitions.filter((e) => classify(e).indoorOutdoor !== "indoor").length,
-    }),
-    [exhibitions, now],
-  );
+  const counts = useMemo(() => exhibitionFilterCounts(exhibitions, now), [exhibitions, now]);
 
-  const setActive = (next: FilterKey | null) => {
+  const setActive = (next: ExhibitionFilterKey | null) => {
     trackEvent("exhibition_filter_change", {
       old_value: active ?? "all",
       new_value: next ?? "all",
@@ -123,43 +112,17 @@ export function ExhibitionsClient({
     return () => clearTimeout(timer);
   }, [closedToast]);
 
-  const filtered = useMemo(() => {
-    let list = exhibitions;
-
-    // Visit-date range filter (overlap test)
-    if (isRangeActive(visit)) {
-      const fromMs = visit.from ? new Date(`${visit.from}T00:00:00+08:00`).getTime() : -Infinity;
-      const toMs = visit.to ? new Date(`${visit.to}T23:59:59+08:00`).getTime() : Infinity;
-      list = list.filter((e) => {
-        const start = new Date(e.start_time).getTime();
-        const end = e.end_time ? new Date(e.end_time).getTime() : Infinity;
-        return start <= toMs && end >= fromMs;
-      });
-    }
-
-    // In-page search — narrows the current view (stacks with chip + visit
-    // filters) across title, venue name, and description.
-    if (search) {
-      list = list.filter(
+  const visitWindow = useMemo(() => visitWindowMs(visit), [visit]);
+  const filtered = useMemo(
+    () =>
+      exhibitions.filter(
         (e) =>
-          e.title.toLowerCase().includes(search) ||
-          (e.venue?.name ?? "").toLowerCase().includes(search) ||
-          (e.description ?? "").toLowerCase().includes(search),
-      );
-    }
-
-    if (active === null) return list;
-    return list.filter((e) => {
-      if (active === "free") return e.is_free;
-      if (active === "family") return e.category?.includes("family") ?? false;
-      if (active === "indoor") return classify(e).indoorOutdoor !== "outdoor";
-      if (active === "outdoor") return classify(e).indoorOutdoor !== "indoor";
-      if (active === "open") {
-        return getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name) === "open";
-      }
-      return true;
-    });
-  }, [exhibitions, active, visit, search, now]);
+          overlapsVisit(e, visitWindow) &&
+          matchesExhibitionSearch(e, search) &&
+          matchesExhibitionFilter(e, active, now),
+      ),
+    [exhibitions, active, visitWindow, search, now],
+  );
 
   const sections = useMemo(() => groupByExhibitionType(filtered), [filtered]);
 
@@ -168,14 +131,8 @@ export function ExhibitionsClient({
   // pure-future visits like "from=2026-09-01" where last-chance-from-today is
   // irrelevant. Recently ended uses the analogous "before today" check.
   const todayMs = now.getTime();
-  const visitFromMs = visit.from
-    ? new Date(`${visit.from}T00:00:00+08:00`).getTime()
-    : Number.NEGATIVE_INFINITY;
-  const visitToMs = visit.to
-    ? new Date(`${visit.to}T23:59:59+08:00`).getTime()
-    : Number.POSITIVE_INFINITY;
-  const showLastChance = visitToMs >= todayMs && visitFromMs <= todayMs + 7 * 86_400_000;
-  const showRecentlyEnded = visitFromMs <= todayMs;
+  const showLastChance = visitWindow.to >= todayMs && visitWindow.from <= todayMs + 7 * 86_400_000;
+  const showRecentlyEnded = visitWindow.from <= todayMs;
 
   const backLink = (
     <Link
@@ -207,7 +164,7 @@ export function ExhibitionsClient({
   }
 
   const filters = {
-    keys: ALL_FILTER_KEYS,
+    keys: EXHIBITION_FILTER_KEYS,
     labels: {
       all: tFilters("all", { count: totalCount }),
       open: tFilters("openNow"),
