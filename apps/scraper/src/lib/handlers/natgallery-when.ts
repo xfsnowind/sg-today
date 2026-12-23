@@ -50,6 +50,7 @@ export function whenLineEndsOn(when: string, end: string): boolean {
   const day = fromISO(end).setZone(SGT);
   if (!day.isValid) return false;
   const closingDate = String.raw`0?${day.day}\s+${day.toFormat("MMM")}[a-z]*\s+${day.year}\b`;
-  const dash = String.raw`(?<!\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*)-`;
+  // The weekday must open its line: "9 Jan 2027, Sat - 14 Mar 2027" is a range.
+  const dash = String.raw`(?<!(?:^|\|)\s*(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*)-`;
   return new RegExp(String.raw`(?:${dash}|\b(?:to|till|until)\b)\s*${closingDate}`, "i").test(when);
 }

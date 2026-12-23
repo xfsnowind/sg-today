@@ -2004,7 +2004,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   becomes a series. Its sessions run from today, or from the opening
   day while that is ahead (#508), to the end of the run. When none is
   left before the run ends, the series keeps its last, past session,
-  so the tour does not read as on until then (#435).
+  so the tour does not read as on until then (#435). An 08:00 start with
+  sessions over four hours is an exhibition with its opening hours, and
+  stays one row.
 
 #### sentosa / esplanade / nlb / activesg
 
