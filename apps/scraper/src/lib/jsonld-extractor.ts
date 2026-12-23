@@ -70,8 +70,8 @@ function* nodesIn(value: unknown): Generator<JsonLdEvent> {
  * The page's first `Event` node, or else its one node of an Event subtype
  * (#448). Several subtype nodes are the shows of a run or the cities of a tour,
  * and one of them would give the row that show's dates, so they are not read.
- * Neither is a page that holds a run: an `EventSeries`, or any node with a
- * `subEvent[]`, whose own dates and currency are the whole tour's. visitsg
+ * Neither is a page that holds a run: an `EventSeries`, or any node with shows
+ * in its `subEvent[]`, whose own dates and currency are the whole tour's. visitsg
  * picks the Singapore leg of those itself.
  */
 export function extractEventJsonLd(html: string): JsonLdEvent | null {
@@ -80,7 +80,8 @@ export function extractEventJsonLd(html: string): JsonLdEvent | null {
   const event = nodes.find((node) => typesOf(node).includes("Event"));
   if (event) return event;
   const run = (node: JsonLdEvent) =>
-    typesOf(node).includes("EventSeries") || Array.isArray(node.subEvent);
+    typesOf(node).includes("EventSeries") ||
+    (Array.isArray(node.subEvent) && node.subEvent.length > 0);
   if (nodes.some(run)) return null;
   const shows = nodes.filter((node) => typesOf(node).some((type) => EVENT_SUBTYPE_RE.test(type)));
   return shows.length === 1 ? shows[0] : null;
