@@ -1,8 +1,9 @@
 import type { RefObject } from "react";
 import { CategoryTabs } from "@/components/category-tabs";
 import { DatePills } from "@/components/date-pills";
-import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
+import { DateRangePicker } from "@/components/date-range-picker";
 import { MobileFilters } from "@/components/mobile-filters";
+import type { DateRange } from "@/lib/date-range";
 import { dateViewOf, presetOf, rangeOf, type FilterPatch, type HomeFilters } from "./home-filters";
 
 /**
