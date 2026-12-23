@@ -163,7 +163,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `concert-card.tsx` | Concert rail card with badge | `ConcertCard` | 103 |
 | `concert-end-card.tsx` | "+N more" concert card | `ConcertEndCard` | 66 |
 | `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 122 |
-| `exhibition-card.tsx` | Exhibition card, compact and row | `ExhibitionCard` | 181 |
+| `exhibition-card.tsx` | Exhibition card, compact and row | `ExhibitionCard` | 159 |
 | `exhibition-end-card.tsx` | "+N more" exhibition card | `ExhibitionEndCard` | 51 |
 | `exhibition-time-line.tsx` | Renders a `TimeDisplay` | `ExhibitionTimeLine` | 84 |
 | `rail-header.tsx` | Rail title and "See all N" | `RailHeader` | 50 |
