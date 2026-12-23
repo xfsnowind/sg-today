@@ -96,6 +96,8 @@ async function readEndedRowIds(source: string): Promise<Set<string>> {
       .eq("source", source)
       .or(`end_time.lt.${endedBefore},and(end_time.is.null,start_time.lt.${endedBefore})`)
       .gte("updated_at", checkedSince)
+      // A stable order, or a row can come back on two pages (#466).
+      .order("id")
       .range(offset, offset + PAGE_SIZE - 1);
 
     if (error) throw new Error(error.message);

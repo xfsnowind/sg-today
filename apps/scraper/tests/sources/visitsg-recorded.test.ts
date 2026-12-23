@@ -9,6 +9,9 @@ import { expect, it, vi } from "vitest";
  * reaches `applyPriceAutoFix` and stays priceless. `__golden__/visitsg.json` is
  * the whole output.
  *
+ * NYE at Canopy Changi Village has the start, end and ticket price of its
+ * Eventbrite page, whose JSON-LD event is a `SocialEvent` (#448).
+ *
  * Open defect this output shows, pinned as it is:
  * - #261: a date-only card starts at UTC midnight (08:00 SGT).
  *
@@ -17,6 +20,10 @@ import { expect, it, vi } from "vitest";
  *
  * Bach Collegium Japan has no price: the SISTIC page shows none, only the RSC
  * references "$1" and "$17" in its inline scripts (#345).
+ *
+ * Open defect this output also shows: Lai Foong Moi: Crossings is 0 although
+ * the National Gallery page sells a ticket. The page names no amount to read
+ * instead, so #449 stays open for it.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");

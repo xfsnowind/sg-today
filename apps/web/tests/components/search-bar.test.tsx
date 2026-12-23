@@ -124,6 +124,22 @@ describe("<SearchBar> self-routing", () => {
     expect(historySpy).not.toHaveBeenCalled();
   });
 
+  // Such a path is the 404 page, which filters nothing: the address changed and
+  // the page stayed (#472).
+  it.each([
+    ["/events/concerts", "/?search=jazz"],
+    ["/zh/events/today/concerts", "/zh?search=jazz"],
+  ])(
+    "routes %s, which only ends like a page that filters, to the home page",
+    async (path, home) => {
+      mockPathname = path;
+      render(<SearchBar />);
+      await typeAndSettle("jazz");
+      expect(replace).toHaveBeenCalledWith(home, { scroll: false });
+      expect(historySpy).not.toHaveBeenCalled();
+    },
+  );
+
   it("home page updates in place (shallow)", async () => {
     mockPathname = "/";
     render(<SearchBar />);

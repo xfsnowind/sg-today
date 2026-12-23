@@ -2,19 +2,21 @@
  * Paths that do not exist (desktop): the 404 page, and the 308 redirects for
  * legacy links our own posts used. Tier-2 cases E2E-31 and E2E-32.
  *
- * Two kinds of missing path render differently today:
- *   - an unknown page (`/no-such-page`) matches no route, so Next serves its
- *     built-in 404 page with status 404.
+ * Two kinds of missing path reach the site's 404 page by different routes:
+ *   - an unknown page (`/no-such-page`) matches no route, so Next serves
+ *     `app/not-found.tsx` with status 404. Production serves that one
+ *     prerendered artifact for every unknown path in both locales, so it reads
+ *     its locale from the path in the client (#355, #356).
  *   - an unknown cell (`/events/bogus`) matches `[locale]/events/[date]`, whose
  *     `notFound()` renders `[locale]/not-found.tsx` inside the site chrome. The
  *     dev server streams that page behind `[locale]/loading.tsx`, so the status
  *     line has already gone out as 200 and only a `noindex` meta marks it.
- * The test.fail cases below assert what the test plan asks for and the code
+ * The test.fail case below asserts what the test plan asks for and the code
  * does not do yet.
  */
 import { test, expect, type Page } from "@playwright/test";
 
-const UNKNOWN_PAGES = ["/no-such-page", "/zh/no-such-page"];
+const UNKNOWN_PAGES = ["/no-such-page", "/zh/no-such-page", "/admin/no-such-page"];
 const UNKNOWN_CELLS = ["/events/bogus", "/events/today/bogus"];
 
 function notFoundHeading(page: Page) {
@@ -55,9 +57,8 @@ test.describe("404 pages", () => {
     }
   });
 
-  // The home link is a next-intl <Link> in a server component, like the
-  // content pages' links (#353). Its copy is a separate cause, the test.fail
-  // for /zh unknown cells below.
+  // The home link is the client next-intl <Link> in <NotFoundBody>, which takes
+  // its locale from the [locale] layout's provider, as the copy does (#353).
   test("/zh unknown cells link home to /zh", async ({ page }) => {
     await page.goto("/zh/events/bogus");
     await expect(
@@ -65,25 +66,25 @@ test.describe("404 pages", () => {
     ).toHaveAttribute("href", "/zh");
   });
 
-  // Each test.fail below names ONE cause, so fixing it turns exactly that test
-  // red: remove its annotation in the commit that fixes the cause.
-
-  // Unknown pages get Next's bare built-in page (no app/not-found.tsx and no
-  // catch-all under app/[locale]), which has no way back to the site.
-  test("unknown pages offer a link home", async ({ page }) => {
-    test.fail(true, "unknown pages get Next's built-in page, with no link home");
+  // app/not-found.tsx: the site's own 404 page, with the nav and a link home.
+  test("unknown pages show the nav and offer a link home", async ({ page }) => {
     for (const path of UNKNOWN_PAGES) {
       await page.goto(path);
       await expect(
         page.getByRole("link", { name: /Back to SG Today|返回 SG Today/ }),
         path,
       ).toBeVisible();
+      await expect(page.getByRole("navigation"), path).toBeVisible();
     }
   });
 
-  // Unknown cells answer 200, because `notFound()` in
-  // app/[locale]/events/[date]/[category]/page.tsx:90 (and [date]/page.tsx)
-  // runs after the loading.tsx shell has flushed.
+  // The one cause still open here: unknown cells answer 200, because
+  // `notFound()` in app/[locale]/events/[date]/[category]/page.tsx:90 (and
+  // [date]/page.tsx) runs after the loading.tsx shell has flushed. Remove the
+  // annotation in the commit that fixes it.
+  // Dev-server only: in the production build an unmatched cell is no asset, so
+  // the worker's catch-all answers 404 and this test.fail reports "expected to
+  // fail, but passed" (docs/deployment-and-ops.md → "Prerendered pages").
   test("unknown cells answer 404", async ({ page }) => {
     test.fail(true, "unknown cells answer 200");
     for (const path of UNKNOWN_CELLS) {
@@ -92,26 +93,21 @@ test.describe("404 pages", () => {
     }
   });
 
-  // On `/zh/events/bogus` the chrome is Chinese but [locale]/not-found.tsx:5
-  // calls getTranslations("common") with no locale, which falls back to
-  // English.
+  // The copy comes from the [locale] layout's client provider, which names the
+  // locale, instead of a server getTranslations("common") that cannot (#356).
   test("/zh unknown cells show the Chinese not-found copy and a /zh home link", async ({
     page,
   }) => {
-    test.fail(true, "[locale]/not-found.tsx renders in English on /zh");
     await page.goto("/zh/events/bogus");
     await expect(page.getByText("页面未找到")).toBeVisible();
     await expect(page.getByRole("link", { name: "返回 SG Today" })).toHaveAttribute("href", "/zh");
   });
 
-  // `/zh/no-such-page` gets the same bare English page as `/no-such-page`.
-  // It turns Chinese only once BOTH causes above are fixed (a route that
-  // reaches [locale]/not-found.tsx, and that page reading its locale), so it
-  // stays failing until the second of those two lands.
+  // One prerendered page serves every unknown path, so this copy is English in
+  // the HTML and turns Chinese on the render after the one that hydrates it.
   test("/zh unknown pages show the Chinese not-found copy and a /zh home link", async ({
     page,
   }) => {
-    test.fail(true, "unknown pages get Next's built-in page, which is English");
     await page.goto("/zh/no-such-page");
     await expect(page.getByText("页面未找到")).toBeVisible();
     await expect(page.getByRole("link", { name: "返回 SG Today" })).toHaveAttribute("href", "/zh");

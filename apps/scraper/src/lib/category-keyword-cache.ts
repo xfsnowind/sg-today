@@ -50,6 +50,9 @@ const keywordReads = ruleTableReads<CategoryKeyword>("category", "category_keywo
       .select("keyword, category, source, match_scope, priority", { count: "exact" })
       .eq("is_active", true)
       .order("priority", { ascending: false })
+      // Nearly every rule has the same priority, and rows that tie have no
+      // stable order between pages (#466).
+      .order("id")
       .range(offset, offset + PAGE_SIZE - 1);
     if (error) return { data: null, error };
 

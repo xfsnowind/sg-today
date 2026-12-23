@@ -27,9 +27,7 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "asia tour",
     "unplugged",
     "tribute",
-    "live in singapore",
     "live in sg",
-    "tour in singapore",
     "sing-along",
     "sing along",
     "melodies",
@@ -340,9 +338,16 @@ const STRIPPED_KEYWORD_PATTERNS: Record<string, RegExp[]> = {
 
 // Extra regex patterns per category (for patterns too complex for simple keywords)
 const EXTRA_PATTERNS: Record<string, RegExp[]> = {
-  music: [
-    /\btour\b.*\bin singapore\b/i, // "XXX Tour [anything] in Singapore" → music
-  ],
+  // "XXX Tour [anything] in Singapore" and "live in Singapore" → music. "In
+  // Singapore's WWII history" names a subject, not the stop of a tour (#468),
+  // unless a venue follows: "in Singapore's National Stadium".
+  music: ["\\btour\\b.*", "\\blive "].map(
+    (lead) =>
+      new RegExp(
+        `${lead}\\bin singapore\\b(?!['’]s\\b(?!(?: [\\w-]+){0,4} (?:stadium|arena|theatre|theater|hall|esplanade)\\b))`,
+        "i",
+      ),
+  ),
   family: [
     /k.?dz/i, // "K!DZ", "KIDZ" etc. — stylized "kids"
   ],
@@ -421,6 +426,23 @@ const ALNUM = "A-Za-z0-9";
 const boundaryCache = new Map<string, RegExp>();
 
 /**
+ * Drop the punctuation inside a word, so "K!DZ" reads as "KDZ". An "@" or an
+ * HTML entity stands between two words, so it must not join them (#468):
+ * "Yoga@Bishan" became "YogaBishan", and "Children&rsquo;s" became
+ * "Childrenrsquo;s". An entity may come encoded twice, as "&amp;rsquo;". The
+ * "@" of an email address still joins: its parts are names, and
+ * "music@example.com" says nothing about the event.
+ */
+function foldInWordPunctuation(text: string): string {
+  return text
+    .replace(/&amp;(?=#?\w+;)/gi, "&")
+    .replace(/&(?:rsquo|apos|#39|#x27);/gi, "'")
+    .replace(/&#?\w+;/g, " ")
+    .replace(/(?<=\w)@(?=\w)(?![\w-]+\.\w)/g, " ")
+    .replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
+}
+
+/**
  * Match a learned keyword against a haystack, requiring a word boundary at each
  * ASCII-alphanumeric edge of the keyword.
  *
@@ -449,6 +471,9 @@ function matchesKeyword(haystack: string, keyword: string): boolean {
   return re.test(haystack);
 }
 
+/** "📍 Dance Studio (Tampines CC)": where the event is, not what it is (#405). */
+const VENUE_ONLY = /^📍[^—]*$/u;
+
 export function categorizeEvent(
   title: string,
   description?: string | null,
@@ -464,9 +489,8 @@ export function categorizeEvent(
    */
   firedKeywords?: Set<string>,
 ): string[] {
-  let text = `${title} ${description ?? ""}`;
-  // Normalize punctuation inside words so "K!DZ" → "KDZ" for matching
-  text = text.replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
+  if (description && VENUE_ONLY.test(description)) description = null;
+  let text = foldInWordPunctuation(`${title} ${description ?? ""}`);
   const unstrippedText = text;
   // Strip known false-positive phrases before matching
   for (const re of FALSE_POSITIVE_PHRASES) {
@@ -474,8 +498,7 @@ export function categorizeEvent(
   }
 
   // Also prepare title-only text with same preprocessing
-  let titleText = title;
-  titleText = titleText.replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
+  let titleText = foldInWordPunctuation(title);
   for (const re of FALSE_POSITIVE_PHRASES) {
     titleText = titleText.replace(re, "");
   }

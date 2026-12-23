@@ -9,17 +9,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockRange = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
-  supabase: {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          order: () => ({ range: (from: number, to: number) => mockRange(from, to) }),
-        }),
-      }),
-    }),
-  },
-}));
+vi.mock("../../src/lib/supabase.js", () => {
+  const query = {
+    select: () => query,
+    eq: () => query,
+    order: () => query,
+    range: (from: number, to: number) => mockRange(from, to),
+  };
+  return { supabase: { from: () => query } };
+});
 
 import {
   loadCategoryKeywords,
