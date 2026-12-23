@@ -20,6 +20,9 @@ import { expect, it, vi } from "vitest";
  *
  * Bach Collegium Japan has no price: the SISTIC page shows none, only the RSC
  * references "$1" and "$17" in its inline scripts (#345).
+ *
+ * Lai Foong Moi: Crossings has no price: the National Gallery page sells a
+ * ticket without its amount, and its "Free admission" is for some visitors (#449).
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");

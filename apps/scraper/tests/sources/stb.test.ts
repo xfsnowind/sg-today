@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -685,6 +686,115 @@ describe("scrapeVisitSG", () => {
       expect(writtenPrice()).toEqual([30, 30]);
     });
   }
+
+  // #449: free for some visitors, or a free extra, is not a free event.
+  describe("free admission wording on a venue page", () => {
+    const GALLERY_URL =
+      "https://www.nationalgallery.sg/sg/en/exhibitions/Lai-Foong-Moi-Crossings.html";
+    const recorded = (file: string) =>
+      readFileSync(new URL(`../fixtures/recorded/visitsg/${file}`, import.meta.url), "utf8");
+
+    async function priceOn(html: string, ctaUrl = "https://www.nhb.gov.sg/acm/whats-on/x") {
+      serve(makePageHtml([makeVisitSGCard({ ctaUrl })]), html);
+      await scrapeVisitSG();
+      return writtenPrice();
+    }
+
+    // The page sells a General Admission ticket and shows no amount but "$5 off".
+    const gallery = recorded(
+      "003-www-nationalgallery-sg-sg-en-exhibitions-Lai-Foong-Moi-Crossings-html.html",
+    );
+    // The booking-widget config of the live page, which the recording dropped.
+    const widget =
+      "<script>window.cfg = { selectionFamilyDescription: ' We charge $436 per group of 8 people (including GST). ' };</script>";
+
+    it("is no price on the recorded National Gallery page, which names who enters free", async () => {
+      expect(await priceOn(gallery, GALLERY_URL)).toEqual([null, null]);
+    });
+
+    it("is no price on that page with its booking-widget script", async () => {
+      expect(await priceOn(gallery + widget, GALLERY_URL)).toEqual([null, null]);
+    });
+
+    it("leaves the adult price of the recorded Eventbrite page's text", async () => {
+      const text = recorded(
+        "005-www-eventbrite-com-e-countdown-to-2027-at-canopy-changi-village-tickets-20036471.html",
+      ).replace(/<script[^>]*ld\+json[\s\S]*?<\/script>/g, "");
+      expect(text).toContain("S$35++ per person");
+      expect(await priceOn(text)).toEqual([35, 35]);
+    });
+
+    it.each([
+      "Free admission for children.",
+      "Free entry for kids below 3 years old.",
+      "Free Admission for Children 3 years old and below",
+      "Complimentary entry for 2 years old and below.",
+      "Free entry for visitors aged 6 and below.",
+      "Free entry for those under 12.",
+      "<b>Free entry</b> for museum members",
+      "FREE entry for ladies (RSVP required)",
+      "Free admission to the museum for students and seniors.",
+      "There is no admission fee for senior citizens.",
+      "Complimentary tickets for members.",
+      "Admission is complimentary for the cardholder and one accompanying caregiver.",
+      "Children aged 12 and below enjoy complimentary entry.",
+      "Children (12 and below) get free entry.",
+      "Gallery members enjoy free admission.",
+      "Complimentary parking for the first 100 guests.",
+      "A complimentary 4-hour parking coupon will be provided.",
+      "Complimentary two-way shuttle bus from the MRT.",
+      "Complimentary Two-Way Bus Transport Provided",
+      "Includes one complimentary welcome drink.",
+      "Complimentary light refreshments will be served.",
+    ])("leaves the ticket price of a page that says: %s", async (sentence) => {
+      expect(await priceOn(`<p>Entry $20.</p><p>${sentence}</p>`)).toEqual([20, 20]);
+    });
+
+    it.each([
+      "Free admission to most programmes during the festival.",
+      "Free admission. Children must be accompanied by an adult.",
+      "Free admission for all visitors.",
+      "Free entry for all including children.",
+      "Free entry for all members of public.",
+      "Members of the public enjoy free admission.",
+      "Free entry for adults and children.",
+      "Free admission for children and adults.",
+      "Families with children enjoy free admission.",
+      "Bring your kids and enjoy free entry!",
+      "Free admission for members and non-members.",
+      "This is a free event for children aged 4 to 12.",
+      "Free admission to talks for students.",
+      "Free admission for children's shows.",
+      "Complimentary yoga session for seniors.",
+      "Complimentary concert and refreshments.",
+      "Free entry for all. Complimentary parking.",
+      "<ul><li>Free admission</li><li>For children aged 4 to 8</li></ul>",
+      "<dl><dt>Admission</dt><dd>Complimentary</dd><dt>Parking</dt><dd>$3 per entry</dd></dl>",
+      // Who counts as a resident is a product question (#449), so this reads as before.
+      "Free admission for Singaporeans and PRs.",
+      "Free admission for Singapore citizens and children.",
+      "Free admission for Singapore Citizens, Permanent Residents and visitors aged 6 and below.",
+    ])("is still 0 on a page that says: %s", async (sentence) => {
+      expect(await priceOn(`<div>${sentence}</div>`)).toEqual([0, 0]);
+    });
+  });
+
+  it.each([
+    ["<p>Adults $20. Concession rate of $5 off for seniors.</p>", 20],
+    ["<p>Adults $20.</p><p>Members: $5 off</p>", 20],
+    ["<p>Entry $20 off-peak, $25 peak.</p>", 20, 25],
+    ["<p>Set menu S$88++ per person. Corkage S$30.</p>", 88],
+    ["<p>Tickets $20.</p><p>Minimum spending of $50++ per person at the bar.</p>", null],
+  ])("reads the ticket price in %s", async (html, min, max = min) => {
+    serve(
+      makePageHtml([makeVisitSGCard({ ctaUrl: "https://www.nhb.gov.sg/acm/whats-on/x" })]),
+      html,
+    );
+
+    await scrapeVisitSG();
+
+    expect(writtenPrice()).toEqual([min, max]);
+  });
 
   it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
     const card = makeVisitSGCard({
