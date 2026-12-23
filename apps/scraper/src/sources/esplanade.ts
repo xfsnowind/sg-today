@@ -45,6 +45,7 @@ import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { loadEndedRowIds } from "../lib/ended-rows.js";
 
@@ -81,7 +82,10 @@ export function slugFromUrl(url: string): string {
   }
 }
 
-async function fetchText(url: string): Promise<{ text: string; finalUrl: string } | null> {
+async function fetchText(
+  url: string,
+  recordRejection = recordFetchFailure,
+): Promise<{ text: string; finalUrl: string } | null> {
   try {
     const res = await politeFetch(url, {
       headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
@@ -91,7 +95,7 @@ async function fetchText(url: string): Promise<{ text: string; finalUrl: string 
     if (!res.ok) {
       // Recorded, not swallowed: an upstream rejection and an empty listing
       // both yield 0 events, and they need opposite fixes.
-      recordFetchFailure({ source: "esplanade", url, status: res.status });
+      recordRejection({ source: "esplanade", url, status: res.status });
       return null;
     }
     return { text: await res.text(), finalUrl: res.url || url };
@@ -335,7 +339,7 @@ export async function scrapeEsplanade(): Promise<{
   created: number;
   updated: number;
 }> {
-  const sitemap = await fetchText(SITEMAP_URL);
+  const sitemap = await fetchText(SITEMAP_URL, recordListingFailure);
   if (!sitemap) {
     console.warn("[esplanade] Could not fetch sitemap");
     return { found: 0, created: 0, updated: 0 };

@@ -5,6 +5,7 @@ import {
   recordFetchFailure,
   recordSweepFailures,
 } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
@@ -199,7 +200,7 @@ export async function scrapeVisitSG(): Promise<{
     const res = await politeFetch(PAGE_URL, { headers: BROWSER_HEADERS });
     if (!res.ok) {
       console.error(`[visitsg] HTTP ${res.status} fetching ${PAGE_URL}`);
-      recordFetchFailure({ source: "visitsg", url: PAGE_URL, status: res.status });
+      recordListingFailure({ source: "visitsg", url: PAGE_URL, status: res.status });
       return { found: 0, created: 0, updated: 0 };
     }
     html = await res.text();
