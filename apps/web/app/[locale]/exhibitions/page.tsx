@@ -5,6 +5,7 @@ import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
 import type { Event } from "@sg-today/types";
 import type { Locale } from "@/i18n/routing";
 import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
+import { stopDeployOnFailedRead } from "@/lib/prerender-read";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import {
   CollectionPageJsonLd,
@@ -46,7 +47,8 @@ export default async function ExhibitionsPage({ params }: { params: Promise<{ lo
 
   try {
     initialEvents = await fetchExhibitionWeek(getServerSupabase());
-  } catch {
+  } catch (error) {
+    stopDeployOnFailedRead(error);
     // Client renders empty-state if SSG prefetch fails
   }
 

@@ -818,6 +818,40 @@ describe("scrapeGBTB — a 200 with a non-JSON body is a structure break, not a 
   });
 });
 
+/** #574: a failed event page was skipped without a word. */
+describe("scrapeGBTB, an event page that fails to load", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
+    resetFetchFailures();
+  });
+
+  const items = Array.from({ length: 12 }, (_, i) => ({
+    title: `Flower Show ${i}`,
+    info: '<span class="gbb-event">Fri, 5 Mar 2027</span>',
+    url: `/en/things-to-do/calendar-of-events/flower-show-${i}.html`,
+  }));
+
+  it("is watched when it is one of many, and leaves the other prices and its own stored one alone", async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("_jcr_content")) return Response.json(makeGBTBResponse(items));
+      if (url.endsWith("flower-show-3.html")) return new Response("", { status: 500 });
+      return new Response("<p>Admission From $12</p>");
+    });
+    await scrapeGBTB();
+
+    expect(drainFetchFailures()).toMatchObject([
+      { source: "gbtb", status: 500, count: 1, scattered: { checked: 12 } },
+    ]);
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(rows.map((row) => row.price_min ?? "none")).toEqual(
+      items.map((_, i) => (i === 3 ? "none" : 12)),
+    );
+    // A row without the key keeps the price in the database.
+    expect(rows[3]).not.toHaveProperty("price_min");
+  });
+});
+
 /**
  * #88: an `info` with hours and a location but no day ("Ongoing", "Daily")
  * was written as today's UTC date. The daily scrape runs at 03:00 SGT, when the

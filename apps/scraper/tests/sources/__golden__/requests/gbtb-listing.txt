@@ -34,7 +34,15 @@ returns: {"found":0,"created":0,"updated":0}
 
 === 200, null
 GET https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20
-throws: TypeError: Cannot read properties of null (reading 'totalPages')
+error: [gbtb] Page 1: listing answered 200 with neither items nor searchResults
+digest, structure warning: {"count":1,"detail":"listing answered 200 with neither items nor searchResults","selector":"items","source":"gbtb","url":"https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, {}
+GET https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20
+error: [gbtb] Page 1: listing answered 200 with neither items nor searchResults
+digest, structure warning: {"count":1,"detail":"listing answered 200 with neither items nor searchResults","selector":"items","source":"gbtb","url":"https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20"}
+returns: {"found":0,"created":0,"updated":0}
 
 === HTTP 403
 GET https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20
@@ -76,5 +84,21 @@ returns: {"found":0,"created":0,"updated":0}
 GET https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20
 error: [gbtb] Fetch error on page 1: The operation was aborted due to timeout
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"gbtb","urls":["https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, no pages
+GET https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20
+log: [gbtb] Page 1: 0 items (source: searchResults)
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, no results
+GET https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20
+log: [gbtb] Page 1: 0 items (source: searchResults)
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, items of another type
+GET https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20
+error: [gbtb] Page 1: listing answered 200 with neither items nor searchResults
+digest, structure warning: {"count":1,"detail":"listing answered 200 with neither items nor searchResults","selector":"items","source":"gbtb","url":"https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p1.op.and.json?limit=20"}
 returns: {"found":0,"created":0,"updated":0}
 
