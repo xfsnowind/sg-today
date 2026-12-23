@@ -1,3 +1,5 @@
+import type { Platform } from "./types.js";
+
 /**
  * `output/social/{YYYY-MM-DD}/{platform}/{theme}` — the layout every social
  * script and the publish skill walk. The date segment is the PUBLISH date, and
@@ -5,7 +7,7 @@
  */
 export interface PostDir {
   date: string;
-  platform: "rednote" | "instagram";
+  platform: Platform;
   theme: string;
 }
 

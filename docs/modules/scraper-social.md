@@ -76,7 +76,7 @@ Lines are `wc -l` at `d5e0f666`.
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 127 |
 | `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 188 |
 | `image-enricher.ts` | Larger hero image from the detail page, and the photo download | `resolveBestImage`, `fetchPhoto`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 184 |
-| `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}` | `parsePostDir` | 25 |
+| `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}` | `parsePostDir` | 27 |
 
 ### Live: gates, reel and stats
 

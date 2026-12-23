@@ -107,12 +107,12 @@ Line counts from `wc -l` on 2026-12-20.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 557 |
+| `categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 619 |
 | `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 857 |
 | `category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
 | `category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 93 |
 | `category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
-| `backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 106 |
+| `backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 97 |
 | `seed-tech-keywords.ts` | Rows for the one-off `tech` seed and its repair rules | `buildTechSeedRules`, `buildRepairRules` | 136 |
 
 ### Price
@@ -154,7 +154,7 @@ Types:
 - `DeepSeekTokenUsage`, `DeepSeekCallRecord`, `DeepSeekStats`, `DeepSeekCallKind`, `DeepSeekCallOutcome` in `deepseek-stats.ts`. `DeepSeekFailureKind` in `deepseek.ts`.
 - `OnSaleTier` (`packages/types`): `label`, `startsAt`, `endsAt`, `showDate`.
 - `SuspiciousCategoryEvent` in `category-fix.ts` is one queued event.
-- The `category_keywords` row is declared five times (PCD-11).
+- `CategoryKeywordRule` in `categorize.ts` is a `category_keywords` row. `BuiltKeywordRule` in `category-fix.ts` extends it. The frozen `seed-tech-keywords.ts` keeps its own copy.
 - `PricePattern` and `PriceResult` in `price-runner.ts`.
 
 Tables read and written:
@@ -195,8 +195,6 @@ Tables read and written:
 - Five readers of four migration escape-hatch flags, all for migrations from 2026-08 and 2026-09. (PCD-08)
 - `stripTags`, `toNumber`, `asNumber` and the 5000 ceiling are copied across price handlers. (PCD-09)
 - Three JSON-LD offer readers with different semantics. (PCD-10)
-- The `category_keywords` row type is declared five times. (PCD-11)
-- The category list is repeated in `category-fix.ts` while `packages/types` already exports it. (PCD-12)
 - The SGT instant builder is written twice for release times. (PCD-13)
 - Price and date learned-rule runners are parallel. Their table reads already share `ruleTableReads`. (PCD-14)
 - Two ledgers count the same calls in `deepseek-stats.ts`. (PCD-15)

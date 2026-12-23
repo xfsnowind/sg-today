@@ -160,5 +160,4 @@ Full entries are in the findings file for this round.
 - Three JSON-LD walkers, two of them in `handlers/sportshub.ts`. DATE-10.
 - `NO_TIME_SOURCES` in `occurrence-classifier.ts` has no effect. DATE-11.
 - Six copies of one tag-strip chain inside `schedule-parser.ts`. DATE-12.
-- `RuleResult` repeats `ScheduleResult`, and three headers describe callers that do not exist. DATE-13.
 - The gbtb tuple wrapper `parseDateRange` has no production caller. DATE-14.
