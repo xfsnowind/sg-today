@@ -302,6 +302,8 @@ interface Place {
   also?: Record<string, Answer>;
   /** Why the digest hears nothing of a bad answer here. */
   silent?: string;
+  /** The odd answers that are normal here, so that the digest must hear nothing of them. */
+  fine?: string[];
 }
 
 const PLACES: Place[] = [
@@ -380,6 +382,8 @@ const PLACES: Place[] = [
     rest: {
       [`${ONEPA}/auth/user/anonymous-token`]: { access_token: "t" },
       [`${onepaList}2`]: { Items: [] },
+      also: { "200, past the last page": (url) => page({ Meta: { TotalPages: 0 } }, url) },
+      fine: ["200, past the last page"],
     },
   },
   {
@@ -405,6 +409,7 @@ const PLACES: Place[] = [
     asks: `${SISTIC}/event-detail`,
     good: sisticDetail,
     rest: { [`${SISTIC}/events`]: { total_records: 1, data: [sisticEvent(1)] } },
+    fine: ["200, {}"], // An event can have no detail yet.
   },
   {
     name: "sportshub listing",
@@ -448,6 +453,8 @@ const PLACES: Place[] = [
     run: scrapeNLB,
     asks: NLB_API,
     good: nlbList,
+    also: { "200, no events": (url) => page({ Total: 0 }, url) },
+    fine: ["200, no events"],
   },
   {
     name: "gbtb listing",
@@ -455,6 +462,8 @@ const PLACES: Place[] = [
     asks: `${GBTB}/_jcr_content`,
     good: { items: [gbtbItem(1)], totalPages: 1 },
     rest: { [`${GBTB}/flower-show-1.html`]: "<p>Admission From $12</p>" },
+    also: { "200, no events": (url) => page({ totalPages: 0 }, url) },
+    fine: ["200, no events"],
   },
   {
     name: "gbtb event page",
@@ -462,7 +471,6 @@ const PLACES: Place[] = [
     asks: `${GBTB}/flower-show-1.html`,
     good: "<p>Admission From $12</p>",
     rest: { [`${GBTB}/_jcr_content`]: { items: [gbtbItem(1)], totalPages: 1 } },
-    silent: "known gap: the price is left empty and nothing says why",
   },
   {
     name: "sentosa listing",
@@ -525,6 +533,9 @@ const PLACES: Place[] = [
   },
 ];
 
+/** A 200 that holds no list and no page of ours. */
+const WRONG_BODIES = ["200, not JSON", "200, null", "200, {}"];
+
 /** The site of a place, which gives `answer` to the request the row is about. */
 function siteOf(place: Place, answer: Answer): Answer {
   const rest = Object.entries(place.rest ?? {}).map(
@@ -578,6 +589,7 @@ describe("each request of a source, against each answer of its site", () => {
       ...(typeof place.good === "object" && {
         "200, not JSON": (url: string) => page("<html>Just a moment...</html>", url),
         "200, null": (url: string) => page("null", url),
+        "200, {}": (url: string) => page("{}", url),
       }),
       ...BAD_ANSWERS,
       ...place.also,
@@ -592,9 +604,11 @@ describe("each request of a source, against each answer of its site", () => {
       // The first answer is the page. After it, the addresses are only shown when they differ.
       if (usual.length === 0) usual = run.asked;
       expect(run.asked.some((asked) => asked.includes(place.asks))).toBe(true);
-      if (name in BAD_ANSWERS || name === "200, not JSON") {
-        expect(told(run).length > 0, `${name} reaches the digest`).toBe(!place.silent);
+      if (name in BAD_ANSWERS || WRONG_BODIES.includes(name)) {
+        const silent = place.silent !== undefined || place.fine?.includes(name);
+        expect(told(run).length > 0, `${name} reaches the digest`).toBe(!silent);
       }
+      if (place.fine?.includes(name)) expect(told(run), name).toEqual([]);
     }
     const text = [`=== sends`, ...requests, ...reports, ""].join("\n\n");
     expect(text).not.toContain("the test has no page for");
