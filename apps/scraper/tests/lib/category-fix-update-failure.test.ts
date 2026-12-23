@@ -284,3 +284,52 @@ describe("a failed events UPDATE in processBatch (#282)", () => {
     expect(drainStructureWarnings()).toEqual([]);
   });
 });
+
+/** Fail every write of the answer cache; the row itself is written. */
+function failCacheWrites(fault: ReturnType<NonNullable<typeof db.fault>>): void {
+  db.fault = (req) =>
+    req.table === "deepseek_category_cache" && req.op === "upsert" ? fault : undefined;
+}
+
+describe("a failed cache write of a paid answer (#408)", () => {
+  // DeepSeek answers "food": a correction of ["others"], a confirmation of ["food"].
+  it.each([
+    ["a correction", ["others"]],
+    ["a confirmation", ["food"]],
+  ])("puts a database line in the digest for %s", async (_, category) => {
+    db.reset({ events: [{ ...storedRow("row-1", "PA-1"), category }] });
+    failCacheWrites({ error: { message: TIMEOUT } });
+
+    await processBatch([{ ...suspicious("row-1", "PA-1"), category }]);
+
+    expect(db.rows("events")[0].category).toEqual(["food"]);
+    const { subject, text } = await renderHealthDigest({
+      structureWarnings: drainStructureWarnings(),
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toMatch(/onepa: a database step failed \([^)]*cache[^)]*\)\./);
+    expect(text).toContain(TIMEOUT);
+  });
+
+  it("counts the lost answers of one source on one line", async () => {
+    db.reset({ events: [storedRow("row-1", "PA-1"), storedRow("row-2", "PA-2")] });
+    failCacheWrites({ error: { message: TIMEOUT } });
+
+    const out = await processBatch([suspicious("row-1", "PA-1"), suspicious("row-2", "PA-2")]);
+
+    expect(out.fixed).toBe(2);
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ source: "onepa", kind: "database", count: 2 }),
+    ]);
+  });
+
+  it("names the HTTP status when the failure has an empty body", async () => {
+    failCacheWrites({ error: { message: "" }, status: 503 });
+
+    await processBatch([suspicious("row-1", "PA-1")]);
+
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ kind: "database", sample: expect.stringContaining("HTTP 503") }),
+    ]);
+  });
+});
