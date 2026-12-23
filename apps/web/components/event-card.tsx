@@ -1,6 +1,14 @@
 "use client";
 
-import { memo, useState, useCallback, useRef, useEffect, useSyncExternalStore } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import Image, { type ImageLoader } from "next/image";
 import { useLocale, useTranslations } from "next-intl";
@@ -22,9 +30,23 @@ import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { ReportModal } from "./report-modal";
 
-function handleShare(e: React.MouseEvent, event: Event) {
-  e.preventDefault();
-  e.stopPropagation();
+/** The one panel of the card that is open. */
+type CardPanel = "calendar" | "overflow" | "report" | null;
+
+/**
+ * The click handler of a control on the card. The whole card is a link, so a
+ * click on a control must not follow it, nor reach its `onClick` and count as a
+ * click on the card.
+ */
+function cardAction(run: () => void) {
+  return (e: ReactMouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    run();
+  };
+}
+
+function shareEvent(event: Event) {
   trackEvent("share_event", {
     event_title: event.title,
     event_source: event.source,
@@ -81,10 +103,10 @@ const OverflowSheet = ({
   ref: React.RefObject<HTMLDivElement | null>;
   t: ReturnType<typeof useTranslations<"eventCard">>;
   onClose: () => void;
-  onCalendarGoogle: (e: React.MouseEvent) => void;
-  onCalendarICS: (e: React.MouseEvent) => void;
-  onReport: (e: React.MouseEvent) => void;
-  onShare: (e: React.MouseEvent) => void;
+  onCalendarGoogle: () => void;
+  onCalendarICS: () => void;
+  onReport: () => void;
+  onShare: () => void;
 }) => {
   return createPortal(
     <div
@@ -92,11 +114,7 @@ const OverflowSheet = ({
       aria-modal="true"
       aria-label={t("eventActionsAriaLabel")}
       className="fixed inset-0 z-50 sm:hidden"
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }}
+      onClick={cardAction(onClose)}
     >
       <div className="absolute inset-0 bg-black/40" />
       <div
@@ -109,36 +127,32 @@ const OverflowSheet = ({
         </div>
         <div className="px-2 py-1">
           <button
-            onClick={onShare}
+            onClick={cardAction(onShare)}
             className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
           >
             {t("shareEvent")}
           </button>
           <button
-            onClick={onCalendarGoogle}
+            onClick={cardAction(onCalendarGoogle)}
             className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
           >
             {t("addToGoogleCalendar")}
           </button>
           <button
-            onClick={onCalendarICS}
+            onClick={cardAction(onCalendarICS)}
             className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
           >
             {t("downloadIcs")}
           </button>
           <button
-            onClick={onReport}
+            onClick={cardAction(onReport)}
             className="w-full text-left px-4 py-3 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] rounded-lg transition-colors"
           >
             {t("reportIssue")}
           </button>
         </div>
         <button
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onClose();
-          }}
+          onClick={cardAction(onClose)}
           className="w-full px-4 py-3 text-sm font-medium text-[var(--color-text-muted)] border-t border-[var(--color-border)]"
         >
           {t("cancel")}
@@ -207,9 +221,9 @@ export const EventCard = memo(function EventCard({
   const t = useTranslations("eventCard");
   const tSchedule = useTranslations();
   const locale = useLocale() as Locale;
-  const [reportOpen, setReportOpen] = useState(false);
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [panel, setPanel] = useState<CardPanel>(null);
+  // Stable: the open panel's listeners depend on it.
+  const closePanel = useCallback(() => setPanel(null), []);
   const calendarRef = useRef<HTMLDivElement>(null);
   const overflowRef = useRef<HTMLDivElement>(null);
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
@@ -224,94 +238,51 @@ export const EventCard = memo(function EventCard({
     () => false,
   );
 
-  const handleSaveToggle = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const result = toggleSaved(event.id);
-      trackEvent(result.saved ? "event_save" : "event_unsave", {
-        event_id: event.id,
-        event_title: event.title,
-        event_source: event.source,
-        event_category: event.category[0] ?? "unknown",
-        saved_count: result.ids.length,
-      });
-    },
-    [event.id, event.title, event.source, event.category],
-  );
-  const openReport = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      trackEvent("open_report", {
-        event_title: event.title,
-        event_source: event.source,
-      });
-      setReportOpen(true);
-    },
-    [event.title, event.source],
-  );
-  const closeReport = useCallback(() => setReportOpen(false), []);
-
-  const toggleCalendar = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setCalendarOpen((prev) => {
-        if (!prev) {
-          trackEvent("calendar_open", {
-            event_title: event.title,
-            event_source: event.source,
-          });
-        }
-        return !prev;
-      });
-    },
-    [event.title, event.source],
-  );
-
-  const handleGoogleCalendar = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      trackEvent("calendar_add", {
-        event_title: event.title,
-        calendar_type: "google",
-      });
-      window.open(buildGoogleCalendarUrl(event), "_blank", "noopener");
-      setCalendarOpen(false);
-    },
-    [event],
-  );
-
-  const handleDownloadICS = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      trackEvent("calendar_add", {
-        event_title: event.title,
-        calendar_type: "ics",
-      });
-      downloadICS(event);
-      setCalendarOpen(false);
-    },
-    [event],
-  );
+  const save = () => {
+    const result = toggleSaved(event.id);
+    trackEvent(result.saved ? "event_save" : "event_unsave", {
+      event_id: event.id,
+      event_title: event.title,
+      event_source: event.source,
+      event_category: event.category[0] ?? "unknown",
+      saved_count: result.ids.length,
+    });
+  };
+  const openReport = () => {
+    trackEvent("open_report", { event_title: event.title, event_source: event.source });
+    setPanel("report");
+  };
+  const toggleCalendar = () => {
+    if (panel === "calendar") return closePanel();
+    trackEvent("calendar_open", { event_title: event.title, event_source: event.source });
+    setPanel("calendar");
+  };
+  const addToGoogleCalendar = () => {
+    trackEvent("calendar_add", { event_title: event.title, calendar_type: "google" });
+    window.open(buildGoogleCalendarUrl(event), "_blank", "noopener");
+    closePanel();
+  };
+  const addToIcsFile = () => {
+    trackEvent("calendar_add", { event_title: event.title, calendar_type: "ics" });
+    downloadICS(event);
+    closePanel();
+  };
 
   // Close calendar dropdown on outside click
   useEffect(() => {
-    if (!calendarOpen) return;
+    if (panel !== "calendar") return;
     function handleClickOutside(e: MouseEvent) {
       if (calendarRef.current && !calendarRef.current.contains(e.target as Node)) {
-        setCalendarOpen(false);
+        closePanel();
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [calendarOpen]);
+  }, [panel, closePanel]);
 
   // The sheet of the mobile ••• button is modal: focus goes in when it opens
   // and back to the button when it closes (L3).
+  const overflowOpen = panel === "overflow";
   useEffect(() => {
     if (!overflowOpen) return;
     const trigger = overflowTriggerRef.current;
@@ -319,8 +290,7 @@ export const EventCard = memo(function EventCard({
     return () => trigger?.focus();
   }, [overflowOpen]);
 
-  const closeOverflow = useCallback(() => setOverflowOpen(false), []);
-  useFocusTrap(overflowRef, overflowOpen, closeOverflow);
+  useFocusTrap(overflowRef, overflowOpen, closePanel);
 
   // The sheet covers the screen, so the list behind it must not scroll (#410).
   // The sheet is hidden from Tailwind's `sm` up (`sm:hidden`): a phone turned to
@@ -330,15 +300,9 @@ export const EventCard = memo(function EventCard({
   useEffect(() => {
     if (!overflowOpen || typeof window.matchMedia !== "function") return;
     const wide = window.matchMedia("(min-width: 40rem)");
-    wide.addEventListener("change", closeOverflow);
-    return () => wide.removeEventListener("change", closeOverflow);
-  }, [overflowOpen, closeOverflow]);
-
-  const openOverflow = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setOverflowOpen(true);
-  }, []);
+    wide.addEventListener("change", closePanel);
+    return () => wide.removeEventListener("change", closePanel);
+  }, [overflowOpen, closePanel]);
 
   const sold = event.is_sold_out;
   // Every clock-derived label on this card ("ended", "New", the release badge,
@@ -586,7 +550,7 @@ export const EventCard = memo(function EventCard({
               #117. Desktop layout below is unchanged + Save added. */}
           <div className="flex items-center gap-1 shrink-0 sm:hidden">
             <button
-              onClick={handleSaveToggle}
+              onClick={cardAction(save)}
               aria-label={saved ? t("savedAria") : t("saveAria")}
               aria-pressed={saved}
               className={`opacity-80 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] ${
@@ -597,7 +561,7 @@ export const EventCard = memo(function EventCard({
             </button>
             <button
               ref={overflowTriggerRef}
-              onClick={openOverflow}
+              onClick={cardAction(() => setPanel("overflow"))}
               aria-label={t("moreActionsAria")}
               aria-haspopup="dialog"
               aria-expanded={overflowOpen}
@@ -620,7 +584,7 @@ export const EventCard = memo(function EventCard({
           {/* Desktop (≥640px): individual icon buttons. */}
           <div className="hidden sm:flex items-center gap-1 shrink-0">
             <button
-              onClick={handleSaveToggle}
+              onClick={cardAction(save)}
               aria-label={saved ? t("savedAria") : t("saveAria")}
               aria-pressed={saved}
               className={`opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] ${
@@ -630,7 +594,7 @@ export const EventCard = memo(function EventCard({
               <BookmarkIcon filled={saved} />
             </button>
             <button
-              onClick={openReport}
+              onClick={cardAction(openReport)}
               aria-label={t("reportIssue")}
               className="opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
@@ -651,7 +615,7 @@ export const EventCard = memo(function EventCard({
             </button>
             <div className="relative" ref={calendarRef}>
               <button
-                onClick={toggleCalendar}
+                onClick={cardAction(toggleCalendar)}
                 aria-label="Add to Calendar"
                 className="opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
               >
@@ -674,16 +638,16 @@ export const EventCard = memo(function EventCard({
                   <line x1="10" y1="16" x2="14" y2="16" />
                 </svg>
               </button>
-              {calendarOpen && (
+              {panel === "calendar" && (
                 <div className="absolute right-0 bottom-full mb-1 z-50 bg-white rounded-lg shadow-lg border border-gray-100 py-1 min-w-[160px]">
                   <button
-                    onClick={handleGoogleCalendar}
+                    onClick={cardAction(addToGoogleCalendar)}
                     className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition-colors"
                   >
                     {t("addToGoogleCalendar")}
                   </button>
                   <button
-                    onClick={handleDownloadICS}
+                    onClick={cardAction(addToIcsFile)}
                     className="w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition-colors"
                   >
                     {t("downloadIcs")}
@@ -692,7 +656,7 @@ export const EventCard = memo(function EventCard({
               )}
             </div>
             <button
-              onClick={(e) => handleShare(e, event)}
+              onClick={cardAction(() => shareEvent(event))}
               aria-label={t("shareEvent")}
               className="opacity-30 group-hover:opacity-70 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >
@@ -717,27 +681,18 @@ export const EventCard = memo(function EventCard({
           </div>
         </div>
       </div>
-      {reportOpen && <ReportModal event={event} open={reportOpen} onClose={closeReport} />}
+      {panel === "report" && <ReportModal event={event} open onClose={closePanel} />}
       {overflowOpen && (
         <OverflowSheet
           ref={overflowRef}
           t={t}
-          onClose={closeOverflow}
-          onCalendarGoogle={(e) => {
-            handleGoogleCalendar(e);
-            closeOverflow();
-          }}
-          onCalendarICS={(e) => {
-            handleDownloadICS(e);
-            closeOverflow();
-          }}
-          onReport={(e) => {
-            openReport(e);
-            closeOverflow();
-          }}
-          onShare={(e) => {
-            handleShare(e, event);
-            closeOverflow();
+          onClose={closePanel}
+          onCalendarGoogle={addToGoogleCalendar}
+          onCalendarICS={addToIcsFile}
+          onReport={openReport}
+          onShare={() => {
+            shareEvent(event);
+            closePanel();
           }}
         />
       )}
