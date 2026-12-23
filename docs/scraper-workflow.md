@@ -1854,7 +1854,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   unrelated `$5 off` coupons don't poison the price.
 - **Placeholder ranges.** Many events have JSON-LD with year-long
   ranges ("ongoing"). Audit detects `endDate − startDate ≥ 365d`
-  and marks `unverifiable` rather than `wrong_date`.
+  and marks `unverifiable` rather than `wrong_date`. The scraper
+  clears such an `end_time` (`looksLikePlaceholderEnd`), unless the
+  page's own "When:" line closes its range on the same SGT day
+  ("9 Jan – 14 Mar 2027"): then the run is real and the end is
+  kept (#429). A cleared end takes the row off the site from its
+  second day. A year ≥ 2099 is cleared even when stated.
 
 #### sentosa / esplanade / nlb / activesg
 

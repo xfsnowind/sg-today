@@ -581,6 +581,85 @@ describe("placeholder end fallback (P1)", () => {
   });
 });
 
+describe('a placeholder-shaped end that the "When:" line states (#429)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function scrapeOne(startDate: string, endDate: string, when: string) {
+    const url = "https://www.nationalgallery.sg/sg/en/exhibitions/long-run.html";
+    const html = detailHtml({ name: "Long run", startDate, endDate }, when);
+    mockFetch.mockImplementation(async (u: string) => ({
+      ok: true,
+      status: 200,
+      url: u,
+      text: async () => (u === SITEMAP_URL ? sitemapXml([url]) : html),
+    }));
+    await scrapeNatGallery();
+    return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+  }
+
+  // The first three are the pages of 2026-12-23, wording and spacing as served.
+  it.each([
+    ["SINGAPORAMA", "2026-01-09T00:00", "2027-03-14T23:59", "9 Jan –  14 Mar 2027"],
+    ["Lai Foong Moi", "2026-08-14T00:00", "2027-10-03T23:59", "14 Aug 2026 – 3 Oct 2027 "],
+    [
+      "Tchang Ju Chi, 08:00 to 08:00",
+      "2025-07-18T08:00",
+      "2026-06-21T08:00",
+      "18 Jul- 21 Jun 2026<br />18 Jul 2025 – 21 Jun 2026",
+    ],
+    ["an end at SGT midnight", "2026-08-14T00:00", "2027-10-03T00:00", "14 Aug 2026 – 3 Oct 2027"],
+    ["a worded range", "2026-08-14T00:00", "2027-10-03T23:59", "Now till 3 October 2027"],
+  ])("keeps the end: %s", async (_name, start, end, when) => {
+    const startDate = `${start}:00.000+08:00`;
+    const endDate = `${end}:00.000+08:00`;
+
+    const e = await scrapeOne(startDate, endDate, when);
+
+    expect(e.end_time).toBe(endDate);
+    expect(e.start_time).toBe(startDate);
+    expect(e.raw_date_text).toBe(startDate);
+  });
+
+  it.each([
+    ["Ongoing", "2025-06-01T00:00", "2028-06-01T00:00", "Ongoing"],
+    ["another end date", "2025-01-25T00:00", "2030-12-30T16:30", "1 Apr – 23 Aug 2026, 10am – 7pm"],
+    [
+      "a year-3000 end, even stated",
+      "2025-05-26T00:00",
+      "3000-05-26T00:00",
+      "26 May 2025 – 26 May 3000",
+    ],
+    [
+      "an end that is the start, even stated",
+      "2026-07-11T20:00",
+      "2026-07-11T20:00",
+      "10 – 11 Jul 2026",
+    ],
+    ["a range with no year", "2026-08-14T00:00", "2027-10-03T23:59", "14 Aug – 3 Oct"],
+    ["a lone date, which closes no range", "2025-01-01T00:00", "2026-12-11T23:59", "11 Dec 2026"],
+  ])("still clears the end: %s", async (_name, start, end, when) => {
+    const e = await scrapeOne(`${start}:00.000+08:00`, `${end}:00.000+08:00`, when);
+    expect(e.end_time).toBeNull();
+  });
+
+  it("stops a tour's sessions at the stated end instead of one year out", async () => {
+    // 03:00 SGT Sat 21 Feb 2026.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-02-20T19:00:00.000Z"));
+
+    const e = await scrapeOne(
+      "2025-01-10T00:00:00.000+08:00",
+      "2026-03-01T23:59:00.000+08:00",
+      "10 Jan 2025 – 1 Mar 2026<br />Fri-Sun 3.30pm",
+    );
+
+    const dates = (e._pendingOccurrences as { date: string }[]).map((o) => o.date);
+    expect(dates).toEqual(["2026-02-21", "2026-02-22", "2026-02-27", "2026-02-28", "2026-03-01"]);
+  });
+});
+
 describe("Ticket Information block (price extraction)", () => {
   const galleryToddlers = {
     name: "GalleryToddlers!",
