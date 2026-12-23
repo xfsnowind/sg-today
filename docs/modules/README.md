@@ -99,7 +99,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 
 | Job | Copies | Findings |
 | --- | --- | --- |
-| Page through a Supabase table until the count is reached | One walk, `fetchAllPages` in `packages/supabase-client`, for the admin lists, the sitemap and the scraper's caches and row checks (#147). `dedup.ts`, `audit.ts`, `category-fix.ts`, `zero-streaks.ts` and a few scripts keep a loop of their own | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
+| Page through a Supabase table until the count is reached | One walk, `fetchAllPages` in `packages/supabase-client`, for the admin lists, the sitemap, the social event pool and the scraper's caches and row checks (#147). `dedup.ts`, `audit.ts`, `category-fix.ts`, `zero-streaks.ts` and a few scripts keep a loop of their own | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
 | Convert between SGT and UTC, or get the SGT day | Scraper, social, web, and two workers (`ig-publisher`, `scraper-trigger`) each have hand-written copies | DATE-05, PIPE-11, PCD-13, SOC-07, WEB-13, PWD-04 |
 | Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and a fifth in `apps/web/lib/admin-deepseek.ts` for the two admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
 | Fetch a page and record the failure | Thirteen source files each carry a copy, and detail-page sweeps add `recordSweepFailures`. eventbrite and meetup throw instead | PIPE-01, PIPE-07, PIPE-08 |

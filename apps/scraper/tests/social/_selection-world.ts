@@ -359,12 +359,19 @@ export function fakeSupabase() {
         contains: (_: string, v: string[]) => (
           (rows = rows.filter((e) => v.every((c) => e.category.includes(c)))), q
         ),
-        order: (col: string) => ((rows = [...rows].sort((a, b) => at(a, col) - at(b, col))), q),
-        limit: (n: number) => ((max = n), q),
-        then: (ok: (r: { data: Event[]; error: null }) => unknown) =>
-          ok({ data: rows.slice(0, max).map((e) => ({ ...e })), error: null }),
+        // An id here names a rule, so CORPUS stands in id order and needs no sort by it.
+        order: (col: string) => (
+          col === "id" || (rows = [...rows].sort((a, b) => at(a, col) - at(b, col))), q
+        ),
+        range: (from: number, to: number) => ((page = [from, to + 1]), q),
+        then: (ok: (r: { data: Event[]; count: number; error: null }) => unknown) =>
+          ok({
+            data: rows.slice(...page).map((e) => ({ ...e })),
+            count: rows.length,
+            error: null,
+          }),
       };
-      let max = Infinity;
+      let page: [number, number] = [0, Infinity];
       return q;
     },
   };
