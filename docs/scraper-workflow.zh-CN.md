@@ -1554,7 +1554,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   2. 通过 `ctaUrl` allow-list 取 venue JSON-LD（Esplanade、GBTB、
      NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage、
      NHB —— Asian Civilisations Museum / Peranakan Museum、
-     Eventbrite、SISTIC）
+     Eventbrite、SISTIC）。页面上唯一的 schema.org 子类型节点也算活动，
+     例如 Eventbrite 的 `SocialEvent`（#448）。有多个子类型节点时，是连演
+     或巡演的各场，一个都不读。`EventSeries` 取其中新加坡的 `subEvent`。
   3. 标 "Date:" 散文仅作最后兜底
 - **`ENRICH_FETCH_LIMIT = 50`** 每次运行最多读 50 个场馆页（失败的也算），
   10s 超时；失败静默跳过。超出上限的页以 `budget` truncation 进 digest（#96）。

@@ -1762,7 +1762,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   2. Venue JSON-LD via `ctaUrl` allow-list (Esplanade, GBTB,
      NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage,
      NHB — Asian Civilisations Museum / Peranakan Museum,
-     Eventbrite, SISTIC)
+     Eventbrite, SISTIC). Its one node of a schema.org subtype counts
+     as the event too, such as Eventbrite's `SocialEvent` (#448).
+     Several subtype nodes are a run or a tour, so none is read. An
+     `EventSeries` gives its Singapore `subEvent`.
   3. Labelled "Date:" prose only as last resort
 - **`ENRICH_FETCH_LIMIT = 50`** venue pages read per run, failed
   pages included, with 10s timeout; failures silently skipped. Pages
