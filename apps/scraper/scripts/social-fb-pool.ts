@@ -16,7 +16,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Event } from "@sg-today/types";
-import { supabase } from "../src/lib/supabase.js";
+import { supabase } from "../src/lib/store/supabase.js";
 import { closedBeforePost, PROBED_SOURCES, signupClosesAt } from "../src/social/availability.js";
 import { probeAvailability } from "../src/social/availability-io.js";
 import {

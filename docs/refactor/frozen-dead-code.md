@@ -119,19 +119,19 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - No live code imports `ps/covers.ts`: SOC-08 moved the selector to `cover-signals.ts`. The files above are reached only through `legacy/` or through other frozen files.
 - **DATE-01** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - `apps/scraper/src/lib/handlers/onepa-sessions.ts`, `onepa.ts`, `esplanade.ts`, `natgallery.ts` (whole files)
-  - `parseDayMonthYear` and `parseDateRangeString` in `apps/scraper/src/lib/date-utils.ts`
+  - `parseDayMonthYear` and `parseDateRangeString` in `apps/scraper/src/lib/dates/date-utils.ts`
   - the stub `handle` export in `apps/scraper/src/lib/handlers/stb.ts`, `sentosa.ts` and `mandai.ts`
-  - the six dead entries of `sourceHandlers` in `apps/scraper/src/lib/date-handler.ts`: `onepa`, `mandai`, `sentosa`, `esplanade`, `national-gallery`, `stb`. `extractDateTime` is called only with the four live keys.
+  - the six dead entries of `sourceHandlers` in `apps/scraper/src/lib/dates/date-handler.ts`: `onepa`, `mandai`, `sentosa`, `esplanade`, `national-gallery`, `stb`. `extractDateTime` is called only with the four live keys.
 - **DATE-03** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - in `apps/scraper/src/lib/jsonld-event-safe.ts`: `SupportedEventType`, `AnyEvent`, `PlaceholderFlags`, `ParsedOffers`, `ParsedEvent`, `SUPPORTED_TYPES`, `pickSupportedType`, `parseOffers`, `parseNode`, `safeParseEvent`, and the `schema-dts` type import
+  - in `apps/scraper/src/lib/jsonld/jsonld-event-safe.ts`: `SupportedEventType`, `AnyEvent`, `PlaceholderFlags`, `ParsedOffers`, `ParsedEvent`, `SUPPORTED_TYPES`, `pickSupportedType`, `parseOffers`, `parseNode`, `safeParseEvent`, and the `schema-dts` type import
   - the `schema-dts` dependency in `apps/scraper/package.json`
 - **DATE-04** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - `learnRuleFromInlineCall` in `apps/scraper/src/lib/inline-rule-learning.ts` (whole file)
 - **PCD-07** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
   - `apps/scraper/src/lib/handlers/onepa-price.ts` (whole file)
-  - `fetchDeepSeekJson` in `apps/scraper/src/lib/deepseek.ts`
-  - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek-category-cache.ts`
-  - the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/upcoming-releases.ts`. The constant is live inside its file.
+  - `fetchDeepSeekJson` in `apps/scraper/src/lib/deepseek/deepseek.ts`
+  - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`
+  - the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/digest/upcoming-releases.ts`. The constant is live inside its file.
 - **WEB-01** (`docs/refactor/findings/web.md`)
   - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), like the live editor in `admin/review/page.tsx`.
 - **WEB-09** (`docs/refactor/findings/web.md`)
@@ -152,7 +152,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `GLM_API_URL`, `GLM_MODEL` and their comment in `packages/types/src/llm-config.ts`. Only the frozen `smoke-glm.ts` imports them.
   - the database table `categories` and its seed rows. No code reads it.
 - **DATE-11** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - in `apps/scraper/src/lib/occurrence-classifier.ts`: `NO_TIME_SOURCES`, the branch of `shouldGenerateOccurrences` that reads it, and the `isSGTMidnight` import that only that branch uses
+  - in `apps/scraper/src/lib/occurrences/occurrence-classifier.ts`: `NO_TIME_SOURCES`, the branch of `shouldGenerateOccurrences` that reads it, and the `isSGTMidnight` import that only that branch uses
 - **DATE-14** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - `parseDateRange` in `apps/scraper/src/lib/handlers/gbtb.ts` (the tuple wrapper around `parseDateRangeDetailed`). The `parseDateRange` in `apps/scraper/src/sources/nparks.ts` is a different function and is live.
 - **PIPE-18** (`docs/refactor/findings/scraper-pipeline.md`)
@@ -170,7 +170,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SSRC-04** (`docs/refactor/findings/structure-scraper-sources.md`)
   - `formatErrorReason` in `apps/scraper/src/sources/sistic.ts`. Only `tests/sources/sistic.test.ts` calls it.
 - **SRUN-09** (`docs/refactor/findings/structure-scraper-run.md`)
-  - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/affiliate.ts`. No source has the id `klook`.
+  - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/store/affiliate.ts`. No source has the id `klook`.
 - **SOC-06** (`docs/refactor/findings/scraper-social.md`)
   - `resolveBestImagesForEvents` in `apps/scraper/src/social/image-enricher.ts`. `query.ts` writes the same `Promise.all` inline. `resolveBestImage` is live.
 - **SOC-08** (`docs/refactor/findings/scraper-social.md`)
@@ -178,7 +178,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SOC-14** (`docs/refactor/findings/scraper-social.md`)
   - the `export` keyword on the `ValueBias` copy in `apps/scraper/src/social/query.ts`. Nothing imports it from there. Since SSOC-04 moved the scoring to `score.ts`, nothing in the file uses the type either.
 - **PCD-05** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
-  - in `getCachedDeepSeekCategory` (`apps/scraper/src/lib/deepseek-category-cache.ts`): the second TTL check (`createdAt`, `ageMs`, `if (ageMs > ttlMs) return null`). The check above it already returned for an expired row.
+  - in `getCachedDeepSeekCategory` (`apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`): the second TTL check (`createdAt`, `ageMs`, `if (ageMs > ttlMs) return null`). The check above it already returned for an expired row.
 - **SWC-15** (`docs/refactor/findings/structure-web-components.md`)
   - the `?? "Something didn't go through. ..."` fallback after `t("errorBody")` in `ContactForm` (`apps/web/app/[locale]/contact/contact-form.tsx`). `t` always returns a string.
 - **SWC, "Leave as is"** (`docs/refactor/findings/structure-web-components.md`)
@@ -203,7 +203,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | DATE-01 | the OnePA section of both `docs/scraper-workflow*.md` | Edited when the handlers go |
 | DATE-03 | `looksLikePlaceholderInstant`; the header comments of `jsonld-event-safe.ts` and `handlers/sportshub.ts` | Live code and live comments |
 | DATE-04 | the gate chain in `processAutoFix` and its threshold in `auto-fix.ts`; the two `80` literals in `inline-autofix.ts` | Live: every date backstop runs `processAutoFix` |
-| PIPE-13 | the comment that names `audit-rules.ts` in `lib/deepseek.ts` | Edited when the script goes |
+| PIPE-13 | the comment that names `audit-rules.ts` in `lib/deepseek/deepseek.ts` | Edited when the script goes |
 | PIPE-18 | `toEventInsert` in `upsert.ts` | Live: it is why the meetup loop does nothing |
 | PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |
 | PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
@@ -268,8 +268,8 @@ These files have no production caller because a source is switched off on purpos
 
 | Path | Reason | Tests |
 | --- | --- | --- |
-| `apps/scraper/src/sources/heritage.ts`, `apps/scraper/src/lib/handlers/heritage-fest-date.ts` | heritage.sg CloudFront 403s datacenter IPs. `heritage-museum` and `heritage-fest` are `group: "disabled"` in `lib/scraper-schedule.ts`, which says to keep the source and its tests until an SG egress path exists. | `tests/sources/heritage.test.ts`, `tests/sources/heritage-fest-fixture.test.ts`, `tests/lib/handlers/heritage-fest-date.test.ts`, `tests/handlers/heritage-fest-date.test.ts` (45 tests) |
-| `apps/scraper/src/sources/reddit.ts` | `reddit` is `group: "disabled"` in `lib/scraper-schedule.ts` ("Temporarily disabled, low content quality"), and its line in `lib/orchestrator.ts` is commented out. | `tests/sources/reddit.test.ts` (8 tests) |
+| `apps/scraper/src/sources/heritage.ts`, `apps/scraper/src/lib/handlers/heritage-fest-date.ts` | heritage.sg CloudFront 403s datacenter IPs. `heritage-museum` and `heritage-fest` are `group: "disabled"` in `lib/run/scraper-schedule.ts`, which says to keep the source and its tests until an SG egress path exists. | `tests/sources/heritage.test.ts`, `tests/sources/heritage-fest-fixture.test.ts`, `tests/lib/handlers/heritage-fest-date.test.ts`, `tests/handlers/heritage-fest-date.test.ts` (45 tests) |
+| `apps/scraper/src/sources/reddit.ts` | `reddit` is `group: "disabled"` in `lib/run/scraper-schedule.ts` ("Temporarily disabled, low content quality"), and its line in `lib/run/orchestrator.ts` is commented out. | `tests/sources/reddit.test.ts` (8 tests) |
 
 ## Kept on purpose
 

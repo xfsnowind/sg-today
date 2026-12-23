@@ -27,13 +27,13 @@ import { describe, it, expect } from "vitest";
 import { isRegexPatternSafe, isRuleBodySafe } from "@sg-today/rule-safety";
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
-const RULE_ENGINE = new URL("../../src/lib/rule-engine.ts", import.meta.url).href;
-const EMAIL = new URL("../../src/lib/email.ts", import.meta.url).href;
+const RULE_ENGINE = new URL("../../src/lib/rules/rule-engine.ts", import.meta.url).href;
+const EMAIL = new URL("../../src/lib/digest/email.ts", import.meta.url).href;
 
 /** A bound for the child, below the 20 s test timeout. No case loops; this only caps a runaway. */
 const CHILD_TIMEOUT_MS = 15000;
 
-/** `lib/supabase.js` for the child: every query answers `{ data: [], error: null }`. */
+/** `lib/store/supabase.js` for the child: every query answers `{ data: [], error: null }`. */
 const SUPABASE_STUB = `export const supabase = { from() {
   const res = { data: [], error: null };
   const chain = new Proxy(function () {}, { get(t, p) {

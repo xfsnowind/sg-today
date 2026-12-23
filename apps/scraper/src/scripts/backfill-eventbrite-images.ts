@@ -7,7 +7,7 @@
  * Re-run anytime — idempotent: a row already pointing at a w=1024 URL is
  * skipped; failures leave the row unchanged.
  */
-import { supabase } from "../lib/supabase.js";
+import { supabase } from "../lib/store/supabase.js";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 if (!API_KEY) {

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // audit-prices.ts indirectly imports supabase (via lib/audit-db etc); mock
 // the supabase module to bypass the env-var requirement at import time.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
 // audit-prices.ts uses fetch + EVENTBRITE_API_KEY env. Mock both.
 const originalFetch = globalThis.fetch;

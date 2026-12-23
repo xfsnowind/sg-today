@@ -5,8 +5,8 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
 import { takeUpserted } from "../helpers/upsert-capture.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";

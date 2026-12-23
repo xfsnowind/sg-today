@@ -32,7 +32,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordCallDetail: vi.fn(),
   recordDateCall: vi.fn(),
   recordPriceCall: vi.fn(),
@@ -65,7 +65,7 @@ const ANSWER = {
 async function maxTokensForFirstAsk(kind?: "date" | "occurrence"): Promise<number> {
   const fetchMock = vi.fn(async () => okResponse(ANSWER));
   vi.stubGlobal("fetch", fetchMock);
-  const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+  const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
   await callDeepSeek("gbtb", "Thu, 22 Oct - Sun, 29 Nov 2026 / Various Timings", {
     ...(kind ? { kind } : {}),
   });

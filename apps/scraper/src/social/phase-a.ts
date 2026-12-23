@@ -15,7 +15,7 @@
  */
 
 import type { Event } from "@sg-today/types";
-import { addDays, fromSGTWallClock, weekdayOf } from "../lib/sgt-time.js";
+import { addDays, fromSGTWallClock, weekdayOf } from "../lib/dates/sgt-time.js";
 import type { AvailabilityOpts } from "./availability.js";
 import type { Audience } from "./score.js";
 import { policyOf } from "./theme-policy.js";

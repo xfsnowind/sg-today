@@ -50,8 +50,8 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
 const SOURCE = process.env.RECORD_SOURCE ?? "";
 const CACHE = process.env.RECORD_CACHE ?? "";
@@ -110,7 +110,7 @@ it(`records ${SOURCE || "(set RECORD_SOURCE)"}`, async () => {
   expect(recipe, `no recipe for "${SOURCE}" in recipes.ts`).toBeDefined();
   expect(CACHE, "set RECORD_CACHE to a scratch directory").not.toBe("");
 
-  const { ALL_SOURCES } = await import("../../src/lib/orchestrator.js");
+  const { ALL_SOURCES } = await import("../../src/lib/run/orchestrator.js");
   const entry = ALL_SOURCES.find((s) => s.source === SOURCE);
   expect(entry, `"${SOURCE}" is not in ALL_SOURCES`).toBeDefined();
 

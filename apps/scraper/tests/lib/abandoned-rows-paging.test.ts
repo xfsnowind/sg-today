@@ -7,9 +7,9 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase({ unstableTies: true });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { findAbandonedRows } from "../../src/lib/abandoned-rows.js";
+import { findAbandonedRows } from "../../src/lib/store/abandoned-rows.js";
 
 it("findAbandonedRows reads every row once, over several pages", async () => {
   db.reset({

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { politeFetch, SGTODAY_UA } from "../../src/lib/fetch.js";
+import { politeFetch, SGTODAY_UA } from "../../src/lib/fetch/fetch.js";
 
 const originalFetch = global.fetch;
 let lastInit: RequestInit | undefined;

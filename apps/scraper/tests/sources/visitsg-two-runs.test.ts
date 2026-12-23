@@ -16,7 +16,7 @@ const db = await vi.hoisted(async () => {
     },
   });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import { scrapeVisitSG, type VisitSGCard } from "../../src/sources/stb.js";
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { SCHEDULE_GROUPS, getScraperSchedules } from "../src/lib/scraper-schedule.js";
+import { SCHEDULE_GROUPS, getScraperSchedules } from "../src/lib/run/scraper-schedule.js";
 
 // `.github/workflows/scraper.yml` is the GitHub Actions cron contract;
 // SCHEDULE_GROUPS is what /admin/scrapers and the long-running scheduler
@@ -24,7 +24,7 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
   // dedup's separate slot merged in 2026-08-28: Actions delayed that morning's
   // scrape trigger 7h26m and then dropped the dedup trigger, so a cron gap
   // never really ordered them. Ordering + failure isolation now live in
-  // lib/run-daily.ts (see run-daily.test.ts).
+  // lib/run/run-daily.ts (see run-daily.test.ts).
   it("yaml exposes exactly one cron entry (scrape → dedup in a single job)", () => {
     expect(yamlCrons).toHaveLength(1);
   });

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: (...args: unknown[]) => mockFrom(...args),
   },
@@ -13,7 +13,7 @@ import {
   clearRuleCache,
   saveRule,
   isCoveredByActiveRule,
-} from "../../src/lib/rule-engine.js";
+} from "../../src/lib/rules/rule-engine.js";
 import type { DateFormatRule } from "@sg-today/types";
 
 function makeRule(overrides: Partial<DateFormatRule> = {}): DateFormatRule {

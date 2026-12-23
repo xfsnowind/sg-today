@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { mockUpsert } = vi.hoisted(() => ({ mockUpsert: vi.fn() }));
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn().mockImplementation(() => ({
       select: vi.fn().mockReturnValue({
@@ -26,25 +26,25 @@ vi.mock("../../src/lib/supabase.js", () => ({
     })),
   },
 }));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   loadCategoryKeywords: vi.fn().mockResolvedValue([]),
   touchCategoryKeywords: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/category-fix-buffer.js", () => ({
+vi.mock("../../src/lib/category/category-fix-buffer.js", () => ({
   enqueueSuspicious: vi.fn(),
   flushAll: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-category-cache.js", () => ({
   getCachedDeepSeekCategory: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
   applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { parseCardListingJson, parseEventCards } from "../../src/sources/sports-hub.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 
 function aemListing(cards: Record<string, unknown>[]): string {
   const escaped = JSON.stringify({ cardList: cards })

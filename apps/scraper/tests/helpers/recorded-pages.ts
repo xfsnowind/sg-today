@@ -23,19 +23,22 @@
  *     const { fakeSupabase } = await import("../helpers/supabase-fake.js");
  *     return fakeSupabase();
  *   });
- *   vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
- *   vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+ *   vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+ *   vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { takeUpserted } from "./upsert-capture.js";
 
 export const RECORDINGS_DIR = join(

@@ -12,7 +12,7 @@
  *
  * Each case runs in a child process with a hard timeout that SIGKILLs only that
  * child, so a hang fails the test instead of the runner. A resolve hook swaps
- * `lib/supabase.js` for a stub that answers from `globalThis.__rows`: no
+ * `lib/store/supabase.js` for a stub that answers from `globalThis.__rows`: no
  * client, no network. The child prints one line when the call ends, with the
  * rule failures recorded for the digest; a pinned child prints nothing.
  */
@@ -20,11 +20,11 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rule-safety.js";
+import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rules/rule-safety.js";
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
-const RULE_ENGINE = new URL("../../src/lib/rule-engine.ts", import.meta.url).href;
-const PRICE_RUNNER = new URL("../../src/lib/price-runner.ts", import.meta.url).href;
+const RULE_ENGINE = new URL("../../src/lib/rules/rule-engine.ts", import.meta.url).href;
+const PRICE_RUNNER = new URL("../../src/lib/price/price-runner.ts", import.meta.url).href;
 
 /** Far above the sandbox timeout and a child's start-up, far below the 20 s test timeout. */
 const CHILD_TIMEOUT_MS = 8000;
@@ -83,7 +83,7 @@ interface ChildRun {
   stderr: string;
 }
 
-/** Run `script` in a child whose `say` prints one JSON line and whose `lib/supabase.js` is the stub. */
+/** Run `script` in a child whose `say` prints one JSON line and whose `lib/store/supabase.js` is the stub. */
 function runInChild(script: string): ChildRun {
   const prelude = `
 import { register } from "node:module";

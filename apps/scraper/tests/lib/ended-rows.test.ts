@@ -26,7 +26,7 @@ let total: number | null = 0;
 let dbError: { message: string } | null = null;
 let fromThrows = false;
 
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const builder: Record<string, unknown> = {};
   for (const op of ["select", "eq", "or", "gte", "order", "range"]) {
     builder[op] = (...args: unknown[]) => {
@@ -69,11 +69,11 @@ import {
   hasEndedPastGrace,
   ENDED_GRACE_DAYS,
   RECHECK_DAYS,
-} from "../../src/lib/ended-rows.js";
+} from "../../src/lib/store/ended-rows.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 const NOW = new Date("2026-12-06T03:00:00.000Z");

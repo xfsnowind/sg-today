@@ -19,20 +19,20 @@ const isCoveredByActiveRule = vi.fn();
 const validateRuleBeforePersist = vi.fn();
 const recordLearnOutcome = vi.fn();
 
-vi.mock("../../src/lib/deepseek.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeek,
   callDeepSeekWithFailure: async (...a: unknown[]) => ({ response: await callDeepSeek(...a) }),
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn(async () => null),
   putCachedDeepSeekDate: vi.fn(async () => {}),
 }));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordDateCacheHit: vi.fn(),
   recordLearnOutcome,
 }));
-vi.mock("../../src/lib/rule-engine.js", () => ({ saveRule, isCoveredByActiveRule }));
-vi.mock("../../src/lib/rule-validator.js", () => ({ validateRuleBeforePersist }));
+vi.mock("../../src/lib/rules/rule-engine.js", () => ({ saveRule, isCoveredByActiveRule }));
+vi.mock("../../src/lib/rules/rule-validator.js", () => ({ validateRuleBeforePersist }));
 
 const RULE = {
   pattern_name: "day_month_name_year",
@@ -54,7 +54,7 @@ function phase1(over: Record<string, unknown> = {}) {
 
 async function run() {
   callDeepSeek.mockResolvedValueOnce(phase1()).mockResolvedValueOnce(phase1({ rule: RULE }));
-  const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+  const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
   return processAutoFix("sportshub", "13 Oct 2026", { title: "Avenged Sevenfold Asia Tour 2026" });
 }
 
@@ -108,7 +108,7 @@ describe("processAutoFix: phase 2 skipped when an active rule already covers the
   it("does not consult coverage when phase 2 was never wanted", async () => {
     isCoveredByActiveRule.mockResolvedValue(false);
     callDeepSeek.mockResolvedValueOnce(phase1({ rule_feasible: false }));
-    const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+    const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
 
     await processAutoFix("sportshub", "13 Oct 2026");
 

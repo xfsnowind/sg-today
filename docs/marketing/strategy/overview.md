@@ -537,7 +537,7 @@ Working estimate: **~1.1-1.5K real visitors per month**, roughly 1/8 of the AdSe
 
 ### 6.2 Affiliate status — audited 2026-10-05
 
-`tagAffiliateUrl()` (`apps/scraper/src/lib/affiliate.ts`, since `f4cc008f`) runs at upsert, but **it earns no commission today**. Audit of all 16,200 active rows:
+`tagAffiliateUrl()` (`apps/scraper/src/lib/store/affiliate.ts`, since `f4cc008f`) runs at upsert, but **it earns no commission today**. Audit of all 16,200 active rows:
 
 | Outbound host | Rows | Params written | Commission? |
 |---------------|------|----------------|-------------|

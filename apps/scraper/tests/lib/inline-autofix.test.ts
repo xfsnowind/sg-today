@@ -17,22 +17,22 @@ const db = await vi.hoisted(async () => {
   });
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import {
   applyDateAutoFix,
   applyPriceAutoFix,
   applyOccurrenceAutoFix,
-} from "../../src/lib/inline-autofix.js";
-import { clearScrapeSessionDedup } from "../../src/lib/scrape-session-dedup.js";
-import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix-buffer.js";
-import { hashRawText } from "../../src/lib/deepseek-cache.js";
-import { _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
-import { clearRuleCache } from "../../src/lib/rule-engine.js";
+} from "../../src/lib/autofix/inline-autofix.js";
+import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
+import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
+import { hashRawText } from "../../src/lib/deepseek/deepseek-cache.js";
+import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
+import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 const NOW = "2026-04-01T00:00:00.000Z";

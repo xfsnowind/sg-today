@@ -35,8 +35,8 @@
 import { DateTime } from "luxon";
 import { formatSgtIso, type ScraperEvent } from "@sg-today/types";
 import { parseDateLine, type KallangDatesPanel } from "./sportshub-dates-panel.js";
-import { SGT } from "../sgt-time.js";
-import { recordStructureWarning } from "../structure-warnings.js";
+import { SGT } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 
 const SOURCE = "sportshub";
 

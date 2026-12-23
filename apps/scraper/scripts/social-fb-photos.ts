@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { supabase } from "../src/lib/supabase.js";
+import { supabase } from "../src/lib/store/supabase.js";
 import { resolveBestImage } from "../src/social/image-enricher.js";
 import { downloadImage } from "../src/social/image.js";
 import { findingLine, parseFbPost, postFiles } from "../src/social/fb-lint.js";

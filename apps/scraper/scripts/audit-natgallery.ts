@@ -16,7 +16,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFile } from "node:fs/promises";
 import { isSGTMidnight } from "@sg-today/types";
-import { supabase } from "../src/lib/supabase.js";
+import { supabase } from "../src/lib/store/supabase.js";
 
 const PHASE = (process.argv[2] ?? "ad-hoc").toLowerCase();
 const TODAY = new Date().toISOString().slice(0, 10);

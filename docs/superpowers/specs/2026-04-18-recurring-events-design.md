@@ -83,7 +83,7 @@ Each scraper feeds the extracted text + `event_date` (date range context) into `
 The parser recognizes three formats (discovered from SISTIC's 50 wrong events, but the same patterns appear in OnePA, GBTB, Meetup, SportHub, and Eventbrite):
 
 ```typescript
-// apps/scraper/src/lib/occurrence-text-parser.ts
+// apps/scraper/src/lib/occurrences/occurrence-text-parser.ts
 export function parseOccurrenceText(text: string, eventDate: string): OccurrenceTextResult | null
 ```
 
@@ -143,7 +143,7 @@ Parsing: Extract date groups (day + `&`-separated dates) + time → expand each 
 When the text parser returns RECURRING (weekdays + time), the occurrence generator expands it into concrete dates within the event's date range:
 
 ```typescript
-// apps/scraper/src/lib/occurrence-generator.ts
+// apps/scraper/src/lib/occurrences/occurrence-generator.ts
 
 interface OccurrenceInput {
   startDate: string;       // "2026-04-10"
@@ -360,7 +360,7 @@ interface ScraperEvent extends EventInsert {
 ### upsertOccurrences()
 
 ```typescript
-// apps/scraper/src/lib/upsert.ts
+// apps/scraper/src/lib/store/upsert.ts
 
 async function upsertOccurrences(
   eventId: string,

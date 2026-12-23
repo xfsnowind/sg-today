@@ -38,10 +38,10 @@ const update = vi.fn();
 const eqUpdate = vi.fn();
 const from = vi.fn();
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...a: unknown[]) => from(...a) },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -62,7 +62,8 @@ beforeEach(() => {
 
 describe("persistPendingOccurrences — orphan recurring guard", () => {
   it("demotes a recurring event that materialised no occurrences", async () => {
-    const { persistPendingOccurrences } = await import("../../src/lib/persist-occurrences.js");
+    const { persistPendingOccurrences } =
+      await import("../../src/lib/occurrences/persist-occurrences.js");
     await persistPendingOccurrences("sportshub", [
       {
         source_id: "national-stadium-experience",
@@ -79,7 +80,8 @@ describe("persistPendingOccurrences — orphan recurring guard", () => {
   });
 
   it("leaves a recurring event with real occurrences alone", async () => {
-    const { persistPendingOccurrences } = await import("../../src/lib/persist-occurrences.js");
+    const { persistPendingOccurrences } =
+      await import("../../src/lib/occurrences/persist-occurrences.js");
     await persistPendingOccurrences("sportshub", [
       {
         source_id: "pickleball",
@@ -94,7 +96,8 @@ describe("persistPendingOccurrences — orphan recurring guard", () => {
   });
 
   it("does not touch non-recurring events", async () => {
-    const { persistPendingOccurrences } = await import("../../src/lib/persist-occurrences.js");
+    const { persistPendingOccurrences } =
+      await import("../../src/lib/occurrences/persist-occurrences.js");
     await persistPendingOccurrences("sportshub", [
       { source_id: "one-off", title: "Concert", is_recurring: false } as never,
     ]);
@@ -104,7 +107,8 @@ describe("persistPendingOccurrences — orphan recurring guard", () => {
   it("does not demote when the event has no usable start_time", async () => {
     // Demoting here would surface a row with no date to sort or render by;
     // leaving it flagged keeps it in the admin review path instead.
-    const { persistPendingOccurrences } = await import("../../src/lib/persist-occurrences.js");
+    const { persistPendingOccurrences } =
+      await import("../../src/lib/occurrences/persist-occurrences.js");
     await persistPendingOccurrences("sportshub", [
       {
         source_id: "no-date",
@@ -120,7 +124,8 @@ describe("persistPendingOccurrences — orphan recurring guard", () => {
   it("keeps going when the demotion UPDATE fails", async () => {
     // Telemetry/repair must never abort the rest of the batch.
     eqUpdate.mockResolvedValueOnce({ error: { message: "boom" } });
-    const { persistPendingOccurrences } = await import("../../src/lib/persist-occurrences.js");
+    const { persistPendingOccurrences } =
+      await import("../../src/lib/occurrences/persist-occurrences.js");
     await expect(
       persistPendingOccurrences("sportshub", [
         {

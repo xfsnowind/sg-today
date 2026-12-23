@@ -10,18 +10,18 @@ Nothing here runs on its own. Callers start it.
 
 | Trigger | Path | What it reaches |
 | --- | --- | --- |
-| Daily scrape, `lib/run-daily.ts` then `lib/orchestrator.ts` | `upsertEvents` in `lib/upsert.ts` | `categorizeEvent`, `loadCategoryKeywords`, `getCachedDeepSeekCategory`, `enqueueSuspicious` |
-| End of scrape session | `lib/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
-| Digest build | `lib/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
+| Daily scrape, `lib/run/run-daily.ts` then `lib/run/orchestrator.ts` | `upsertEvents` in `lib/store/upsert.ts` | `categorizeEvent`, `loadCategoryKeywords`, `getCachedDeepSeekCategory`, `enqueueSuspicious` |
+| End of scrape session | `lib/run/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
+| Digest build | `lib/run/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
 | Per-source scrapers in `src/sources/` | e.g. `sources/esplanade.ts`, `sources/sistic.ts`, `sources/meetup.ts` | the `handlers/*-price.ts` extractors |
-| `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/inline-autofix.ts` |
+| `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/autofix/inline-autofix.ts` |
 | `sources/sports-hub.ts` | release ladders | `extractOnSale`, `onSaleTiersColumnEnabled` |
 | `sources/sistic.ts`, `sources/eventbrite.ts` | release time columns | `loadKnownOnSaleIds`, `onSaleColumnEnabled`, `callDeepSeekWithFailure` |
 | Audit pipeline, `src/audit.ts` | after the audit scrape | `runCategoryFix`, `runPriceFix`, `dumpStats` |
 | `cd apps/scraper && pnpm backfill:category` | `scripts/backfill-category.ts` | `computeCategoryDelta`, `filterDeltasByCategory` |
 | `cd apps/scraper && pnpm seed:tech-keywords` | `scripts/seed-tech-keywords.ts` | `buildTechSeedRules`, `buildRepairRules` |
 
-The date path (`lib/auto-fix.ts`, `lib/inline-autofix.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `callDeepSeek` and `callDeepSeekWithFailure` here.
+The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/inline-autofix.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `callDeepSeek` and `callDeepSeekWithFailure` here.
 
 ## How it works
 
@@ -46,7 +46,7 @@ Every call type records two things in `deepseek-stats.ts`. A counter (`recordDat
 | Cache | File | Key | TTL | Read by |
 | --- | --- | --- | --- | --- |
 | `deepseek_date_cache` | `deepseek-cache.ts` | `(source, hashRawText(source, raw_text))` | `CACHE_TTL_DAYS` = 60 | date slice and `sources/eventbrite.ts`, `sources/sistic.ts` |
-| `deepseek_category_cache` | `deepseek-category-cache.ts` | `(source, source_id)`, fallback `(source, title_key)` | `CATEGORY_CACHE_TTL_DAYS` = 365 | `lib/upsert.ts` |
+| `deepseek_category_cache` | `deepseek-category-cache.ts` | `(source, source_id)`, fallback `(source, title_key)` | `CATEGORY_CACHE_TTL_DAYS` = 365 | `lib/store/upsert.ts` |
 | `deepseek_onsale_cache` | `deepseek-onsale-cache.ts` | `(source, hashRawText(source, signature))` | `ONSALE_CACHE_TTL_DAYS` = 365 | `onsale-extract.ts` |
 
 `deepseek-answer-policy.ts` decides what the date cache may store (`answerToCache`) and what a stored row means (`classifyCachedDate`). The category cache's title fallback key comes from `categoryTitleKey` in `category-title-key.ts`.

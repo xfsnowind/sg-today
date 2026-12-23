@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: (...args: unknown[]) => mockFrom(...args),
   },
@@ -21,14 +21,14 @@ import {
   trackHealthHistory,
   type HealthSignal,
   type HealthSnapshot,
-} from "../../src/lib/health-history.js";
+} from "../../src/lib/health/health-history.js";
 import {
   drainFetchFailures,
   MAX_LISTED_URLS,
   recordSweepFailures,
   resetFetchFailures,
-} from "../../src/lib/fetch-failure-stats.js";
-import type { StructureWarning } from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/fetch-failure-stats.js";
+import type { StructureWarning } from "../../src/lib/health/structure-warnings.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 /** 03:05 SGT on 2026-12-08 — the daily run's wall clock. */
