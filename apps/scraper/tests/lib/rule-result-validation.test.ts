@@ -165,6 +165,38 @@ describe("tryRules takes only a date the rule contract allows", () => {
     expect(drainRuleFailures().map((f) => f.patternName)).toEqual(["bad_start", "bad_end"]);
   });
 
+  it("takes an end of exactly 24:00 as the end of the day, as before #400", () => {
+    // A learned rule for "10pm - 12am" can return end "24:00". Until #400 it
+    // reached scheduleToISO as is and clampHHMM wrote the end as 23:00; it
+    // still reaches it unchanged, so the row written is the same.
+    const result = tryRules(
+      [returning("midnight_end", 'date: "2026-12-26", start: "22:00", end: "24:00"')],
+      TEXT,
+    );
+    expect(result).toEqual({ date: "2026-12-26", start: "22:00", end: "24:00", endDate: null });
+    expect(scheduleToISO(result!)).toEqual([
+      "2026-12-26T22:00:00+08:00",
+      "2026-12-26T23:00:00+08:00",
+    ]);
+    expect(drainRuleFailures()).toEqual([]);
+  });
+
+  it.each([
+    ["start", '"24:00"'],
+    ["end", '"24:30"'],
+    ["end", '"30:00"'],
+  ])("still records %s %s as a rule failure", (field, time) => {
+    expect(
+      tryRules([returning("past_midnight", `date: "2026-12-26", ${field}: ${time}`)], TEXT),
+    ).toBeNull();
+    expect(drainRuleFailures()).toEqual([
+      expect.objectContaining({
+        patternName: "past_midnight",
+        error: expect.stringMatching(field),
+      }),
+    ]);
+  });
+
   it("takes a date-only result, with absent or empty times as null", () => {
     expect(tryRules([returning("date_only", 'date: "2026-12-26", start: ""')], TEXT)).toEqual({
       date: "2026-12-26",
@@ -174,6 +206,25 @@ describe("tryRules takes only a date the rule contract allows", () => {
     });
     expect(drainRuleFailures()).toEqual([]);
   });
+
+  it("treats date: null as a skip even when the rule gave times", () => {
+    expect(
+      tryRules([returning("null_date_times", 'date: null, start: "19:30", end: "21:00"')], TEXT),
+    ).toBeNull();
+    expect(drainRuleFailures()).toEqual([]);
+  });
+
+  it.each([["false"], ["0"]])(
+    "records date: %s as a rule failure, not a skip (deliberate since #400)",
+    (date) => {
+      // Until #400 any falsy date was a skip. The learn prompt's contract is
+      // YYYY-MM-DD or null, so false or 0 is a rule breaking it, reported.
+      expect(tryRules([returning("falsy_date", `date: ${date}`)], TEXT)).toBeNull();
+      expect(drainRuleFailures()).toEqual([
+        expect.objectContaining({ patternName: "falsy_date", count: 1 }),
+      ]);
+    },
+  );
 
   it("still treats a result with no date as a skip, not a failure", () => {
     const rules = [
