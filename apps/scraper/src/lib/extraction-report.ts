@@ -3,28 +3,8 @@
  * Queries events updated since the run started and classifies them.
  */
 
-import { isSGTMidnight } from "@sg-today/types";
+import { isSGTMidnight, type ExtractionReport, type FailedEvent } from "@sg-today/types";
 import { supabase } from "./supabase.js";
-
-export interface FailedEvent {
-  id: string;
-  title: string;
-  source_url: string | null;
-  raw_date_text: string | null;
-  start_time: string | null;
-  review_status: string | null;
-  issue: "midnight_utc" | "needs_review" | "no_time_in_source";
-}
-
-export interface ExtractionReport {
-  generated_at: string;
-  source: string;
-  total: number;
-  ok: number;
-  midnight_utc: number;
-  needs_review: number;
-  failed_events: FailedEvent[];
-}
 
 /**
  * Query events updated during this run and classify extraction quality.
