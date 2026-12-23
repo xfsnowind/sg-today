@@ -1632,7 +1632,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   their own `recordSweepFailures` sweep, so one endpoint refused on every
   request cannot hide behind the other two: a few failures are
   `scattered` and listed under Watch; any 403, or failures on more than
-  10% of that kind's requests, escalates the subject. A 404 goes to the
+  10% of that kind's pages, escalates the subject. An image that several
+  events share is one page, however often it is requested. A 404 goes to the
   dead-links section, unless more than half of a sweep's pages, and at
   least 5, answer 404: then their address has changed, and the subject
   escalates too (#442; every source that calls `recordSweepFailures`).
@@ -1647,7 +1648,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   dropped connection while that body downloads did not get through, so it
   is a fetch failure like one before the headers. Scattered rows of the
   same error from several sweeps (the kinds, the 404 sweep) merge, and
-  the merged row counts every one's requests as pages checked.
+  the merged row adds up their pages checked.
 
 #### sistic
 
