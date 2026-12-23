@@ -23,23 +23,27 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect } from "vitest";
 
 const SCRAPER = join(import.meta.dirname, "..", "..");
 const WORLD = join(import.meta.dirname, "fb-publish-world.mjs");
+const LOCK = ".fb-publish.lock";
 const TSX = join(SCRAPER, "node_modules", "tsx", "dist", "loader.mjs");
 
-export type Scenario = "post" | "pending" | "stuck" | "no-tab" | "no-browser";
+export type Scenario = "post" | "pending" | "stuck" | "no-tab" | "no-browser" | "killed";
 /** A week folder's files: a string is written as it is, anything else as JSON. */
 export type WeekFiles = Record<string, unknown>;
 
 export interface Run {
   root: string;
+  /** Where its clock stood. */
+  now: string;
   status: number | null;
   /** What the script printed, line by line, with ICU's narrow spaces made plain. */
   lines: string[];
@@ -60,34 +64,56 @@ export function removeRuns() {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
 }
 
+export interface RunOptions {
+  now: string;
+  scenario?: Scenario;
+  /**
+   * When the run first calls `route`, a proxy route or a file function, someone
+   * else saves this file, or the clock moves to `now`.
+   */
+  during?: { route: string } & ({ week: string; file: string; content: unknown } | { now: string });
+  /** The run cannot write this file, or anything in this week folder. */
+  readOnly?: { week: string; file?: string };
+  /** Go on in this earlier run's folder. A lock it left is as old as that run. */
+  after?: Run;
+}
+
 /**
- * Write `weeks` (folder name → files) into a fresh temp copy and run
- * `script args` there once, the clock standing at `now`. An argument that names
- * one of the weeks becomes that folder's path.
+ * Write `weeks` (folder name → files) into a fresh temp copy, or into the
+ * folder of an earlier run, and run `script args` there once, the clock
+ * standing at `now`. An argument that names one of the weeks becomes that
+ * folder's path.
  */
 export function runWeeks(
   script: "social-fb-publish.ts" | "social-fb-lint.ts",
   args: string[],
   weeks: Record<string, WeekFiles>,
-  { now, scenario = "post" }: { now: string; scenario?: Scenario },
+  { now, scenario = "post", during, readOnly, after }: RunOptions,
 ): Run {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "fb-publish-")));
-  roots.push(root);
-  mkdirSync(join(root, "scripts"));
-  copyFileSync(join(SCRAPER, "scripts", script), join(root, "scripts", script));
-  symlinkSync(join(SCRAPER, "src"), join(root, "src"));
-  writeFileSync(join(root, "package.json"), '{ "type": "module" }\n');
-  mkdirSync(join(root, "tmp"));
+  const root = after?.root ?? realpathSync(mkdtempSync(join(tmpdir(), "fb-publish-")));
   const groups = join(root, "output", "social", "fb-groups");
+  const lock = join(groups, LOCK);
+  const log = join(root, "world.jsonl");
   const path = (week: string, file = "") => join(groups, week, file);
-  mkdirSync(groups, { recursive: true });
+  const text = (content: unknown) =>
+    typeof content === "string" ? content : JSON.stringify(content, null, 2);
+  if (after) {
+    rmSync(log, { force: true });
+    const then = new Date(after.now);
+    if (existsSync(lock)) utimesSync(lock, then, then);
+  } else {
+    roots.push(root);
+    mkdirSync(join(root, "scripts"));
+    copyFileSync(join(SCRAPER, "scripts", script), join(root, "scripts", script));
+    symlinkSync(join(SCRAPER, "src"), join(root, "src"));
+    writeFileSync(join(root, "package.json"), '{ "type": "module" }\n');
+    mkdirSync(join(root, "tmp"));
+    mkdirSync(groups, { recursive: true });
+  }
   for (const [week, files] of Object.entries(weeks)) {
-    mkdirSync(path(week));
+    mkdirSync(path(week), { recursive: true });
     for (const [name, content] of Object.entries(files))
-      writeFileSync(
-        path(week, name),
-        typeof content === "string" ? content : JSON.stringify(content, null, 2),
-      );
+      writeFileSync(path(week, name), text(content));
   }
 
   const node = [
@@ -113,14 +139,27 @@ export function runWeeks(
       HOME: root,
       TMPDIR: join(root, "tmp"),
       TSX_DISABLE_CACHE: "1",
-      FB_WORLD: JSON.stringify({ root, now, scenario }),
+      FB_WORLD: JSON.stringify({
+        root,
+        now,
+        scenario,
+        during:
+          during && "file" in during
+            ? {
+                route: during.route,
+                path: path(during.week, during.file),
+                text: text(during.content),
+              }
+            : during,
+        readOnly: readOnly && resolve(path(readOnly.week, readOnly.file)),
+      }),
     },
   });
   const read = <T>(f: string): T | null =>
     existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as T) : null;
-  const log = join(root, "world.jsonl");
   return {
     root,
+    now,
     status: out.status,
     lines: out.stdout.replace(/[\u202f\u00a0]/g, " ").split("\n"),
     stderr: out.stderr,
@@ -148,5 +187,5 @@ export function expectContained(r: Run) {
   for (const kind of ["refused-fetch", "refused-write", "refused-command", "unknown-eval"]) {
     expect(of(r, kind), kind).toEqual([]);
   }
-  expect(existsSync(join(r.root, "output", "social", "fb-groups", ".fb-publish.lock"))).toBe(false);
+  expect(existsSync(join(r.root, "output", "social", "fb-groups", LOCK))).toBe(false);
 }

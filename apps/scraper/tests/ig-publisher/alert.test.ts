@@ -8,7 +8,6 @@
  */
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
-  formatSgt,
   renderFailureAlert,
   renderStuckAlert,
   sendAlert,
@@ -28,18 +27,6 @@ function post(over: Partial<AlertPost> = {}): AlertPost {
     ...over,
   };
 }
-
-describe("formatSgt", () => {
-  it("renders the slot in SGT, not UTC", () => {
-    // Workers have no tz database, so the offset is applied by hand — a bug here
-    // would put the wrong time in every alert.
-    expect(formatSgt(SLOT)).toBe("Mon 31 Aug 08:00");
-  });
-
-  it("handles a 17:30 slot and a month boundary", () => {
-    expect(formatSgt(1_788_514_200_000)).toBe("Fri 4 Sep 17:30");
-  });
-});
 
 describe("renderFailureAlert", () => {
   it("names the post, the slot in SGT, and how late it is", () => {

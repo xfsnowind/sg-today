@@ -18,23 +18,13 @@
  * call; `scripts/ig-queue.ts` does the fetching.
  */
 
-import { publishingTooLong } from "./alert.js";
+import { formatSgtShort } from "@sg-today/types";
+import { publishingTooLong, type AlertPost } from "./alert.js";
 import type { ScheduledPost } from "./schedule.js";
 
-export interface QueuePost {
-  id: string;
-  theme: string;
-  publishAt: number;
-  /** Parsed from /status JSON, so it may hold a state this view does not know. */
-  state: string;
-  attempts: number;
-  publishingSince?: number;
-  error?: string;
-  caption?: string;
-  videoUrl?: string;
-  containerId?: string;
-  mediaId?: string;
-}
+/** A post in the /status JSON: what the alerts read, and what the slot will publish. */
+export interface QueuePost
+  extends AlertPost, Partial<Pick<ScheduledPost, "caption" | "videoUrl">> {}
 
 export interface StatusPayload {
   publishEnabled: boolean;
@@ -42,18 +32,6 @@ export interface StatusPayload {
   tokenRotated: boolean;
   nextAlarmAt: number | null;
   posts: QueuePost[];
-}
-
-const SGT_OFFSET_HOURS = 8;
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** `Mon 31 Aug 08:00` in SGT. Slots are authored in SGT, so UTC would read wrong. */
-export function formatSgt(epochMs: number): string {
-  const d = new Date(epochMs + SGT_OFFSET_HOURS * 3600_000);
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${hh}:${mm}`;
 }
 
 /** Days until expiry below this warns. Tokens last 60d and never self-renew. */
@@ -94,7 +72,7 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
   const unknown = [...new Set(posts.map((p) => p.state).filter((s) => !isKnownState(s)))];
 
   out.push("IG publish queue");
-  out.push(`  as of ${formatSgt(now)} SGT`);
+  out.push(`  as of ${formatSgtShort(now)} SGT`);
   out.push("");
 
   // Warnings first: the point of running this is to notice trouble, and trouble
@@ -157,7 +135,7 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
         .filter(Boolean)
         .join(" — ");
       out.push(
-        `  ${mark ?? "!"} ${formatSgt(p.publishAt).padEnd(17)} ` +
+        `  ${mark ?? "!"} ${formatSgtShort(p.publishAt).padEnd(17)} ` +
           `${p.id.padEnd(idW)}  ${String(p.attempts).padStart(3)}  ${note}`.trimEnd(),
       );
     }
@@ -174,7 +152,7 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
   out.push(`  ${posts.length} post(s)${tally ? `: ${tally}` : ""}`);
   out.push(
     `  next alarm: ${
-      status.nextAlarmAt === null ? "none armed" : `${formatSgt(status.nextAlarmAt)} SGT`
+      status.nextAlarmAt === null ? "none armed" : `${formatSgtShort(status.nextAlarmAt)} SGT`
     }`,
   );
   out.push(
@@ -219,7 +197,7 @@ function renderDetail(posts: QueuePost[], only?: string): string[] {
   }
 
   for (const p of shown) {
-    out.push("", `▸ ${formatSgt(p.publishAt)} SGT — ${p.id}  [${p.state}]`);
+    out.push("", `▸ ${formatSgtShort(p.publishAt)} SGT — ${p.id}  [${p.state}]`);
     out.push(`  reel: ${p.videoUrl ?? "⚠ none stored"}`);
     out.push("");
     if (p.caption) {

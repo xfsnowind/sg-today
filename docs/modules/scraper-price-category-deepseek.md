@@ -138,8 +138,8 @@ Line counts from `wc -l` on 2026-12-20.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText` | 352 |
-| `onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale`, `onSaleInstantFromParts` | 395 |
+| `onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText`, `onSaleInstantFromParts` | 369 |
+| `onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 359 |
 | `on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
 | `on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
 | `on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
@@ -195,7 +195,6 @@ Tables read and written:
 - Five readers of four migration escape-hatch flags, all for migrations from 2026-08 and 2026-09. (PCD-08)
 - `stripTags`, `toNumber`, `asNumber` and the 5000 ceiling are copied across price handlers. (PCD-09)
 - Three JSON-LD offer readers with different semantics. (PCD-10)
-- The SGT instant builder is written twice for release times. (PCD-13)
 - Price and date learned-rule runners are parallel. Their table reads already share `ruleTableReads`. (PCD-14)
 - Two ledgers count the same calls in `deepseek-stats.ts`. (PCD-15)
 - Fee and free vocabularies outside `_price-base.ts`. (PCD-16)

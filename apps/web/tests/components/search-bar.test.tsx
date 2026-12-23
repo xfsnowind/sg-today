@@ -27,6 +27,7 @@ vi.mock("next-intl", () => ({
 
 vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 
+import { trackEvent } from "@sg-today/analytics";
 import { SearchBar } from "@/components/search-bar";
 
 // The self-routing path (no onSearch prop — SearchBar lives in the root
@@ -42,6 +43,25 @@ async function typeAndSettle(term: string) {
     await vi.advanceTimersByTimeAsync(350); // past the 300ms debounce
   });
 }
+
+describe("the / shortcut", () => {
+  it.each([
+    [639, "mobile"],
+    [640, "desktop"],
+  ])("at %ipx reports %s", (width, device) => {
+    const original = window.innerWidth;
+    window.innerWidth = width;
+    try {
+      render(<SearchBar />);
+      fireEvent.keyDown(document.body, { key: "/" });
+    } finally {
+      window.innerWidth = original;
+    }
+    expect(trackEvent).toHaveBeenLastCalledWith("search_shortcut", { device });
+    // On a phone the shortcut opens the full-width box too.
+    expect(screen.getAllByRole("searchbox")).toHaveLength(device === "mobile" ? 2 : 1);
+  });
+});
 
 describe("<SearchBar> self-routing", () => {
   // Same-path querystring updates go through the NATIVE history API (shallow,

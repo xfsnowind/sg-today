@@ -1,0 +1,284 @@
+## rednote, published Mon 2026-03-02: 17 of 17, exit 0
+pool: x-sales-pitch@13 cjk@15 kpop@09 free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 night-out@10 paid-35@12 paid-10@13 free-plain@09 eb-age-18@09 luma-members@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14 nparks-full@14 luma-open@14 sistic-concert@14 x-short-title@14 genre-coding-jam@14 genre-baby@15 nlb-full@15 eb-online@15
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  full: this event is full: nparks-full@14
+  full: no seats available: nlb-full@15
+  online: online attendance mode: eb-online@15
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-sales-pitch@13 x-networking@09 x-learn-language@12 free-plain@09 x-online-title@10 eb-sales-ended@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 nlb-open-kids@13 nlb-open-adults@14 luma-open@14 sistic-concert@14 x-short-title
+picked: cjk@15 kpop@09 eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 genre-coding-jam@14 genre-baby@15 free-landmark@10 x-same-activity nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 night-out@10 paid-35@12 paid-10@13
+
+## rednote, published Tue 2026-03-03: 17 of 17, exit 0
+pool: x-sales-pitch@13 cjk@15 kpop@09 free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 night-out@10 paid-35@12 paid-10@13 free-plain@09 eb-age-18@09 luma-members@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14 nparks-full@14 luma-open@14 sistic-concert@14 x-short-title@14 genre-coding-jam@14 genre-baby@15 nlb-full@15 eb-online@15
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  full: this event is full: nparks-full@14
+  full: no seats available: nlb-full@15
+  online: online attendance mode: eb-online@15
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-sales-pitch@13 x-networking@09 x-learn-language@12 free-plain@09 x-online-title@10 eb-sales-ended@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 nlb-open-kids@13 nlb-open-adults@14 luma-open@14 sistic-concert@14 x-short-title
+picked: cjk@15 kpop@09 eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 genre-coding-jam@14 genre-baby@15 free-landmark@10 x-same-activity nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 night-out@10 paid-35@12 paid-10@13
+
+## rednote, published Wed 2026-03-04: 17 of 17, exit 0
+pool: x-sales-pitch@13 cjk@15 kpop@09 free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 night-out@10 paid-35@12 paid-10@13 free-plain@09 eb-age-18@09 luma-members@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14 nparks-full@14 luma-open@14 sistic-concert@14 x-short-title@14 genre-coding-jam@14 genre-baby@15 nlb-full@15 eb-online@15
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  full: this event is full: nparks-full@14
+  full: no seats available: nlb-full@15
+  online: online attendance mode: eb-online@15
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-sales-pitch@13 x-networking@09 x-learn-language@12 free-plain@09 x-online-title@10 eb-sales-ended@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 nlb-open-kids@13 nlb-open-adults@14 luma-open@14 sistic-concert@14 x-short-title
+picked: cjk@15 kpop@09 eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 genre-coding-jam@14 genre-baby@15 free-landmark@10 x-same-activity nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 night-out@10 paid-35@12 paid-10@13
+
+## rednote, published Thu 2026-03-05: 17 of 17, exit 0
+pool: x-sales-pitch@13 cjk@15 kpop@09 free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 night-out@10 paid-35@12 paid-10@13 free-plain@09 eb-age-18@09 luma-members@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14 nparks-full@14 luma-open@14 sistic-concert@14 x-short-title@14 genre-coding-jam@14 genre-baby@15 nlb-full@15 eb-online@15
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  full: this event is full: nparks-full@14
+  full: no seats available: nlb-full@15
+  online: online attendance mode: eb-online@15
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-sales-pitch@13 x-networking@09 x-learn-language@12 free-plain@09 x-online-title@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 nlb-open-kids@13 nlb-open-adults@14 luma-open@14 sistic-concert@14 x-short-title
+picked: cjk@15 kpop@09 eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 genre-coding-jam@14 genre-baby@15 free-landmark@10 x-same-activity nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 night-out@10 paid-35@12 paid-10@13
+
+## rednote, published Fri 2026-03-06: 17 of 17, exit 0
+pool: x-sales-pitch@13 cjk@15 kpop@09 free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 night-out@10 paid-35@12 paid-10@13 free-plain@09 eb-age-18@09 luma-members@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14 nparks-full@14 luma-open@14 sistic-concert@14 x-short-title@14 genre-coding-jam@14 genre-baby@15 nlb-full@15 eb-online@15
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  full: this event is full: nparks-full@14
+  full: no seats available: nlb-full@15
+  online: online attendance mode: eb-online@15
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-sales-pitch@13 x-networking@09 x-learn-language@12 free-plain@09 x-online-title@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 nlb-open-kids@13 nlb-open-adults@14 luma-open@14 sistic-concert@14 x-short-title
+picked: cjk@15 kpop@09 eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 genre-coding-jam@14 genre-baby@15 free-landmark@10 x-same-activity nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 night-out@10 paid-35@12 paid-10@13
+
+## rednote, published Sat 2026-03-07: 17 of 17, exit 0
+pool: x-sales-pitch@13 cjk@15 kpop@09 free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 night-out@10 paid-35@12 paid-10@13 free-plain@09 eb-age-18@09 luma-members@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14 nparks-full@14 luma-open@14 sistic-concert@14 x-short-title@14 genre-coding-jam@14 genre-baby@15 nlb-full@15 eb-online@15
+dropped:
+  full: registration closed: nlb-closed@09
+  full: registration closes 3 days before the event, before the post: nparks-days-before@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  full: this event is full: nparks-full@14
+  full: no seats available: nlb-full@15
+  online: online attendance mode: eb-online@15
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-sales-pitch@13 x-networking@09 x-learn-language@12 x-online-title@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 nlb-open-kids@13 nlb-open-adults@14 luma-open@14 sistic-concert@14 x-short-title
+picked: cjk@15 kpop@09 eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 genre-coding-jam@14 genre-baby@15 free-landmark@10 x-same-activity paid-95-landmark@11 nparks-open@12 music-routine@12 night-out@10 paid-35@12 paid-10@13 free-plain@09
+
+## rednote, published Sun 2026-03-08: 17 of 17, exit 0
+pool: x-sales-pitch@13 cjk@15 kpop@09 free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 night-out@10 paid-35@12 paid-10@13 free-plain@09 eb-age-18@09 luma-members@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14 nparks-full@14 luma-open@14 sistic-concert@14 x-short-title@14 genre-coding-jam@14 genre-baby@15 nlb-full@15 eb-online@15
+dropped:
+  full: registration closed: nlb-closed@09
+  full: registration closes 3 days before the event, before the post: nparks-days-before@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  full: this event is full: nparks-full@14
+  full: no seats available: nlb-full@15
+  online: online attendance mode: eb-online@15
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-sales-pitch@13 x-networking@09 x-learn-language@12 x-online-title@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 nlb-open-kids@13 nlb-open-adults@14 luma-open@14 sistic-concert@14 x-short-title
+picked: cjk@15 kpop@09 eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 genre-coding-jam@14 genre-baby@15 free-landmark@10 x-same-activity paid-95-landmark@11 nparks-open@12 music-routine@12 night-out@10 paid-35@12 paid-10@13 free-plain@09
+
+## instagram, published Mon 2026-03-02: 14 of 14, exit 0
+pool: free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 free-plain@09 nparks-days-before@09 luma-members@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 sistic-concert@14 night-out@10 paid-35@12 paid-10@13 eb-age-18@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-networking@09 x-learn-language@12 paid-10@13 x-online-title@10 eb-sales-ended@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14
+picked: free-landmark@10 x-same-activity eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 free-plain@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 sistic-concert@14 night-out@10 paid-35@12
+
+## instagram, published Tue 2026-03-03: 14 of 14, exit 0
+pool: free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 free-plain@09 nparks-days-before@09 luma-members@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 sistic-concert@14 night-out@10 paid-35@12 paid-10@13 eb-age-18@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-networking@09 x-learn-language@12 paid-10@13 x-online-title@10 eb-sales-ended@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14
+picked: free-landmark@10 x-same-activity eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 free-plain@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 sistic-concert@14 night-out@10 paid-35@12
+
+## instagram, published Wed 2026-03-04: 14 of 14, exit 0
+pool: free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 free-plain@09 nparks-days-before@09 luma-members@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 sistic-concert@14 night-out@10 paid-35@12 paid-10@13 eb-age-18@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-networking@09 x-learn-language@12 paid-10@13 x-online-title@10 eb-sales-ended@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14
+picked: free-landmark@10 x-same-activity eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 free-plain@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 sistic-concert@14 night-out@10 paid-35@12
+
+## instagram, published Thu 2026-03-05: 14 of 14, exit 0
+pool: free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 free-plain@09 nparks-days-before@09 luma-members@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 sistic-concert@14 night-out@10 paid-35@12 paid-10@13 eb-age-18@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-networking@09 x-learn-language@12 paid-10@13 x-online-title@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14
+picked: free-landmark@10 x-same-activity eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 free-plain@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 sistic-concert@14 night-out@10 paid-35@12
+
+## instagram, published Fri 2026-03-06: 14 of 14, exit 0
+pool: free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 free-plain@09 nparks-days-before@09 luma-members@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 sistic-concert@14 night-out@10 paid-35@12 paid-10@13 eb-age-18@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14
+dropped:
+  full: registration closed: nlb-closed@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-networking@09 x-learn-language@12 paid-10@13 x-online-title@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14
+picked: free-landmark@10 x-same-activity eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 free-plain@09 nparks-days-before@09 paid-95-landmark@11 nparks-open@12 music-routine@12 sistic-concert@14 night-out@10 paid-35@12
+
+## instagram, published Sat 2026-03-07: 14 of 14, exit 0
+pool: free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 free-plain@09 nparks-days-before@09 luma-members@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 sistic-concert@14 night-out@10 paid-35@12 paid-10@13 eb-age-18@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14
+dropped:
+  full: registration closed: nlb-closed@09
+  full: registration closes 3 days before the event, before the post: nparks-days-before@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-networking@09 x-learn-language@12 x-online-title@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14
+picked: free-landmark@10 x-same-activity eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 free-plain@09 paid-95-landmark@11 nparks-open@12 music-routine@12 sistic-concert@14 night-out@10 paid-35@12 paid-10@13
+
+## instagram, published Sun 2026-03-08: 14 of 14, exit 0
+pool: free-landmark@10 x-networking@09 x-same-activity@09 nlb-closed@09 free-plain@09 nparks-days-before@09 luma-members@09 paid-95-landmark@11 nparks-open@12 music-routine@12 x-learn-language@12 sistic-concert@14 night-out@10 paid-35@12 paid-10@13 eb-age-18@09 luma-deleted@10 x-online-title@10 cluster-a@10 nlb-cancelled@10 eb-sales-ended@10 meetup-open@10 meetup-deleted@11 ng-families@11 x-online-text@11 cluster-b@11 nlb-deleted@11 eb-unread@11 meetup-overseas@12 x-family-adult@12 ng-adults@12 cluster-c@12 nlb-whoops@12 nlb-unread@13 nparks-moved@13 meetup-waitlist@13 x-family-office@13 ng-abroad@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14 eb-sold-out@14
+dropped:
+  full: registration closed: nlb-closed@09
+  full: registration closes 3 days before the event, before the post: nparks-days-before@09
+  full: closed event (participants only): luma-members@09
+  gone: event not found: luma-deleted@10 meetup-deleted@11 nlb-deleted@11
+  gone: programme cancelled: nlb-cancelled@10
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@10
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@12
+  gone: libcal 404 page: nlb-whoops@12
+  gone: redirected to page-not-found: nparks-moved@13
+  full: 3 on the waitlist: meetup-waitlist@13
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@13
+  full: salesStatus sold_out: eb-sold-out@14
+  availability unreadable, kept, no salesStatus on page: eb-unread@11
+  availability unreadable, kept, HTTP 503: nlb-unread@13
+  without a word: x-networking@09 x-learn-language@12 x-online-title@10 meetup-open@10 ng-families@11 x-online-text@11 ng-adults@12 cluster-c@12 x-family-office@13 x-sales-pitch@13 nlb-open-kids@13 nlb-open-adults@14
+picked: free-landmark@10 x-same-activity eb-age-18@09 cluster-a@10 cluster-b@11 x-family-adult@12 free-plain@09 paid-95-landmark@11 nparks-open@12 music-routine@12 sistic-concert@14 night-out@10 paid-35@12 paid-10@13

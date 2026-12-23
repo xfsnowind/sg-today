@@ -1,0 +1,191 @@
+## rednote, published Mon 2026-03-02: 15 of 17, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 tickets-open-soon sistic-age-12@11 sistic-sales-end@15 music-routine@12
+
+## rednote, published Tue 2026-03-03: 15 of 17, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 tickets-open-soon sistic-age-12@11 sistic-sales-end@15 music-routine@12
+
+## rednote, published Wed 2026-03-04: 14 of 17, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 tickets-open-soon sistic-age-12@11 music-routine@12
+
+## rednote, published Thu 2026-03-05: 14 of 17, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 tickets-open-soon sistic-age-12@11 music-routine@12
+
+## rednote, published Fri 2026-03-06: 14 of 17, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 tickets-open-soon sistic-age-12@11 music-routine@12
+
+## rednote, published Sat 2026-03-07: 14 of 17, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 tickets-open-soon sistic-age-12@11 music-routine@12
+
+## rednote, published Sun 2026-03-08: 14 of 17, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 kpop@09 sistic-concert@14 tickets-open-soon sistic-age-12@11 music-routine@12
+
+## instagram, published Mon 2026-03-02: 14 of 14, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  without a word: x-overseas@15 music-routine@12
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 tickets-open-soon sistic-age-12@11 sistic-sales-end@15
+
+## instagram, published Tue 2026-03-03: 14 of 14, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  without a word: x-overseas@15 music-routine@12
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 tickets-open-soon sistic-age-12@11 sistic-sales-end@15
+
+## instagram, published Wed 2026-03-04: 14 of 14, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 tickets-open-soon sistic-age-12@11 music-routine@12
+
+## instagram, published Thu 2026-03-05: 14 of 14, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 tickets-open-soon sistic-age-12@11 music-routine@12
+
+## instagram, published Fri 2026-03-06: 14 of 14, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 tickets-open-soon sistic-age-12@11 music-routine@12
+
+## instagram, published Sat 2026-03-07: 14 of 14, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 tickets-open-soon sistic-age-12@11 music-routine@12
+
+## instagram, published Sun 2026-03-08: 14 of 14, exit 0
+pool: arena-9 arena-6 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 music-gig@11 x-overseas@15 tickets-open-soon sistic-sold-out@09 sistic-gone@10 sistic-age-12@11 genre-theatre@12 genre-comedy-title@13 sistic-sales-end@15 music-routine@12 genre-coding-jam@14 genre-baby@15
+dropped:
+  genre "Theatre": genre-theatre@12
+  genre "comedy (title)": genre-comedy-title@13
+  genre "not a performance (title)": genre-coding-jam@14
+  genre "baby programme": genre-baby@15
+  genre unreadable, kept, SISTIC detail carries no primary_genre: sistic-gone@10
+  full: soldout_status 1: sistic-sold-out@09
+  gone: detail API has no such event: sistic-gone@10
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@15
+  without a word: x-overseas@15
+picked: arena-9 arena-6 music-gig@11 arena-10 arena-7 arena-8 arena-3 arena-1 arena-4 sistic-concert@14 kpop@09 tickets-open-soon sistic-age-12@11 music-routine@12

@@ -297,9 +297,13 @@ describe("weekTag / weekDir", () => {
     expect(fridayOfWeek("2026-12-28")).toBe("2027-01-01");
   });
 
-  it("refuses a folder name that is not a date", () => {
-    expect(() => fridayOfWeek("notes")).toThrow();
-  });
+  // #529: a post whose folder has another name comes from a copy.
+  it.each(["notes", "2026-12-14 copy", "2026-12", "2026-12-15", "2026-13-01"])(
+    "refuses a folder named %j: that is not the date of a Monday",
+    (name) => {
+      expect(() => fridayOfWeek(name)).toThrow(name);
+    },
+  );
 
   it("refuses a date that is not a Friday", () => {
     expect(() => weekTag("2026-10-31")).toThrow(/Friday/);

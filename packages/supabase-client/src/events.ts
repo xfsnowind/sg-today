@@ -1,7 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Event, EventFilters } from "@sg-today/types";
+import type { DayRange, Event, EventFilters } from "@sg-today/types";
 import { fetchAllPages } from "./paging";
-import { isEventOver, isSGTMidnight, isShowAhead, isValidIsoDay, sgtDayOf } from "@sg-today/types";
+import {
+  isEventOver,
+  isSGTMidnight,
+  isShowAhead,
+  parseDayRange,
+  sgtDayOf,
+  sgtParts,
+} from "@sg-today/types";
 
 // Issue #31: do NOT reintroduce `client.rpc("now")` to read the database clock.
 // PostgREST exposes only user-defined `public` functions, not Postgres built-ins,
@@ -49,16 +56,9 @@ export function sanitizeSearch(raw: string): string {
  */
 function extractSGTTime(isoTimestamp: string | null): string | null {
   if (!isoTimestamp) return null;
-  const d = new Date(isoTimestamp);
-  if (isNaN(d.getTime())) return null;
-  // Shift to SGT (UTC+8) so the getUTC* reads below yield SGT wall-clock parts.
-  const sgtMs = d.getTime() + 8 * 60 * 60 * 1000;
-  const sgt = new Date(sgtMs);
-  const h = sgt.getUTCHours();
-  const m = sgt.getUTCMinutes();
-  const s = sgt.getUTCSeconds();
-  if (h === 0 && m === 0 && s === 0) return null;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  const { hour, minute, second } = sgtParts(new Date(isoTimestamp).getTime());
+  if (Number.isNaN(hour) || isSGTMidnight(isoTimestamp)) return null;
+  return [hour, minute, second].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
 function toSGTDate(isoStr: string): string {
@@ -146,11 +146,7 @@ const NONRECURRING_MAX_PAGES = 10;
  * 23h/25h on the browser zone's transition days — that shifted the bound an hour
  * and dropped the last selected day's occurrences (review F4).
  */
-function getCustomRange(
-  from: string | undefined,
-  to: string | undefined,
-  serverNow: Date,
-): { start: string; end: string } {
+function getCustomRange({ from, to }: DayRange, serverNow: Date): { start: string; end: string } {
   const sgtToday = sgtDayOf(serverNow);
   const start = new Date(`${from ?? sgtToday}T00:00:00+08:00`);
   const end = to
@@ -321,13 +317,11 @@ export async function getEvents(
   // discrete `date` preset. Malformed bounds are dropped rather than parsed —
   // including shape-valid non-dates ("2026-13-01") and inverted windows
   // (from > to), which would otherwise build a self-contradictory query.
-  const rangeFrom = isValidIsoDay(from) ? from : undefined;
-  const rangeTo = isValidIsoDay(to) ? to : undefined;
-  const rangeInverted = !!rangeFrom && !!rangeTo && rangeFrom > rangeTo;
-  const hasRange = !rangeInverted && !!(rangeFrom || rangeTo);
+  const range = parseDayRange(from, to);
+  const hasRange = !!(range.from || range.to);
 
   const { start, end } = hasRange
-    ? getCustomRange(rangeFrom, rangeTo, serverNow)
+    ? getCustomRange(range, serverNow)
     : getDateRange(date, serverNow);
   // concertsOnly is future-only, so `date: "past"` is contradictory. Left as is
   // it yields `start_time > now AND start_time < today-00:00`, an empty set.

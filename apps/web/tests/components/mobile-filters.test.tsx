@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { parseDayRange } from "@sg-today/types";
 import { MobileFilters } from "@/components/mobile-filters";
 import { RenderClockOverride } from "@/lib/render-clock";
 
@@ -87,7 +88,7 @@ describe("<MobileFilters>", () => {
   // render "no selection") and picking any real preset hands control back to
   // onDateChange, whose caller clears the range.
   describe("date range (issue #45)", () => {
-    const range = { from: "2026-04-18", to: "2026-04-19" };
+    const range = parseDayRange("2026-04-18", "2026-04-19");
     const noRange = { from: null, to: null };
 
     it("renders the range-picker trigger when onRangeChange is provided", () => {

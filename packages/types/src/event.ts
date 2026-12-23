@@ -1,3 +1,5 @@
+import type { IsoDay } from "./time";
+
 /**
  * Structured schema.org `Schedule` for recurring events (I4).
  *
@@ -19,7 +21,11 @@ export interface SchedulePattern {
   repeatFrequency: "P1D" | "P1W" | "P2W" | "P1M";
   /** Weekdays the event runs on (only meaningful for P1W / P2W / P1M). */
   byDay?: SchedulePatternByDay[];
-  /** Local clock-time start, HH:MM (no timezone — see scheduleTimezone). */
+  /**
+   * Local clock-time start, HH:MM (no timezone — see scheduleTimezone). A pattern
+   * with `byDay` and no start has sessions at several times: each occurrence row
+   * holds its own.
+   */
   startTime?: string;
   /** Local clock-time end, HH:MM. */
   endTime?: string;
@@ -179,9 +185,9 @@ export interface EventFilters {
    * `from` or `to` is set, the range takes precedence over `date`.
    * Missing `from` defaults to today (SGT).
    */
-  from?: string;
+  from?: IsoDay;
   /** Arbitrary date-range upper bound (YYYY-MM-DD, SGT day, inclusive). Missing `to` = open-ended. */
-  to?: string;
+  to?: IsoDay;
   search?: string;
   offset?: number;
   limit?: number;

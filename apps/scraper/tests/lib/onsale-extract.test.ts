@@ -42,7 +42,8 @@ vi.mock("../../src/lib/deepseek.js", async (orig) => {
   return { ...actual, fetchDeepSeekJsonWithUsage };
 });
 
-import { extractOnSale, onSaleInstantFromParts } from "../../src/lib/onsale-extract.js";
+import { extractOnSale } from "../../src/lib/onsale-extract.js";
+import { onSaleInstantFromParts } from "../../src/lib/onsale-parse.js";
 import { getStats, resetStats } from "../../src/lib/deepseek-stats.js";
 
 // A labelled ladder — the regex path handles this with no API call.
@@ -131,6 +132,9 @@ describe("onSaleInstantFromParts", () => {
   it("rejects out-of-range components", () => {
     expect(
       onSaleInstantFromParts({ year: 2026, month: 9, day: 11, hour: 25, minute: 0 }),
+    ).toBeNull();
+    expect(
+      onSaleInstantFromParts({ year: 2026, month: 9, day: 11, hour: 24, minute: 0 }),
     ).toBeNull();
     expect(
       onSaleInstantFromParts({ year: 2026, month: 13, day: 1, hour: 9, minute: 0 }),

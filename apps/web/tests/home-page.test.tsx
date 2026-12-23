@@ -1313,6 +1313,18 @@ describe("TimeSections", () => {
       expect(screen.getByRole("heading", { name: /Friday, 17 Apr/ })).toBeInTheDocument();
     });
 
+    it("starts a day section at SGT midnight, 16:00 UTC", () => {
+      const events = [
+        makeEvent({ id: "fri", title: "Last Minute", start_time: "2026-04-17T15:59:59Z" }),
+        makeEvent({ id: "sat", title: "First Minute", start_time: "2026-04-17T16:00:00Z" }),
+      ];
+      render(<TimeSections events={events} dateFilter="range" />);
+
+      const day = (name: RegExp) => within(screen.getByRole("region", { name }));
+      expect(day(/Friday, 17 Apr/).getByText("Last Minute")).toBeInTheDocument();
+      expect(day(/Saturday, 18 Apr/).getByText("First Minute")).toBeInTheDocument();
+    });
+
     it("clamps events starting before rangeStartKey into the first visible day", () => {
       const events = [
         makeEvent({
@@ -2213,6 +2225,23 @@ describe("EventCard", () => {
       );
       expect(screen.getByText(/Every Wed/i)).toBeInTheDocument();
     });
+
+    // A pattern with days and no time: the sessions differ in time (#336).
+    it("prints the row's own time when schedule_pattern has none", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            source: "gbtb",
+            is_recurring: true,
+            start_time: "2030-01-05T20:45:00+08:00",
+            end_time: "2030-01-05T21:00:00+08:00",
+            schedule_pattern: { repeatFrequency: "P1W", byDay: ["SU", "MO", "SA"] },
+          })}
+        />,
+      );
+      expect(screen.getByText("Sat, 5 Jan · 8:45 pm – 9:00 pm")).toBeInTheDocument();
+      expect(screen.queryByText(/Every/)).toBeNull();
+    });
   });
 
   describe("image rendering", () => {
@@ -2735,6 +2764,24 @@ describe("EventGrid", () => {
     expect(screen.getByText("Event A")).toBeInTheDocument();
     expect(screen.getByText("Event B")).toBeInTheDocument();
     expect(screen.getByText("Event C")).toBeInTheDocument();
+  });
+
+  // An event has one row per session, so two sessions on a day are two rows
+  // with one id. As the key, the id made React keep a stale card when the list
+  // changed (#336: more events now have a second session).
+  it("keeps one card per session when the list changes", () => {
+    const session = (start_time: string) =>
+      makeEvent({ id: "1", title: "Pottery", start_time, end_time: null });
+    const morning = session("2026-04-01T02:00:00Z");
+    const afternoon = session("2026-04-01T06:00:00Z");
+    const other = makeEvent({ id: "2", title: "Event B" });
+    const { rerender } = render(<EventGrid events={[morning, afternoon, other]} />);
+    expect(screen.getAllByText("Pottery")).toHaveLength(2);
+
+    rerender(<EventGrid events={[other, morning]} />);
+
+    expect(screen.getAllByText("Pottery")).toHaveLength(1);
+    expect(screen.getAllByText("Event B")).toHaveLength(1);
   });
 
   it("renders empty grid when no events", () => {

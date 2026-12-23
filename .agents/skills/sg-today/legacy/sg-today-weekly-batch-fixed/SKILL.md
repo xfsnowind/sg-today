@@ -73,7 +73,7 @@ Verify   (main thread)            Check all 28 caption files + 14 image sets exi
 
 **Why this split — the design rationale (DO NOT change without re-reading this).**
 
-- *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the theme's publish date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 14 sub-agents started selection in parallel, all 14 would see an empty dedup set → all 14 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
+- *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/post-history.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the theme's publish date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 14 sub-agents started selection in parallel, all 14 would see an empty dedup set → all 14 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
 - *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write the `_slides.json` plan, render it through `social:render-ps`, write caption.md, read back the flagged slides). 14 in parallel finishes in ~the same wall-clock as 1.
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. 14 caption files of ~250 words each is light writing, faster in the main thread than dispatched.
 - *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim (a renderer has motive to declare done). A fresh independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
@@ -152,7 +152,7 @@ publish_dates = {
 
 ## Cross-theme event dedup — automatic via `loadRecentSelectedUrls`
 
-`loadRecentSelectedUrls(publish_date, platform)` in `apps/scraper/src/social/query.ts` scans `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*/post.json` for `publish_date` AND the 6 prior calendar days, collects every `events[].source_url`, returns them as `Set<string>`. `queryEvents` passes the set to `scoreEvent` which applies `-5` for each match.
+`loadRecentSelectedUrls(publish_date, platform)` in `apps/scraper/src/social/post-history.ts` scans `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*/post.json` for `publish_date` AND the 6 prior calendar days, collects every `events[].source_url`, returns them as `Set<string>`. `queryEvents` passes the set to `scoreEvent` which applies `-5` for each match.
 
 For weekly-batch the dedup chain works out as:
 
@@ -288,7 +288,7 @@ output/social/2026-10-02/{rednote,instagram}/friday-night/post.json        (plac
 output/social/2026-10-02/{rednote,instagram}/weekend-essentials/post.json  (placeholder)
 ```
 
-**Local cluster cap walk + filters that Phase A applies on top of the query.ts scoring:**
+**Local cluster cap walk + filters that Phase A applies on top of the score.ts scoring:**
 
 `narrowCandidates()` drops these BEFORE the cluster cap walk:
 - `isCancelled(e)` — `^\[CANCELLED\]|cancelled` in title
@@ -832,7 +832,7 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 
 - Theme set + cadence: `docs/marketing/strategy/overview.md` §2 Social Media Strategy "Content schedule" table.
 - Persona + tag rules per platform: `docs/marketing/strategy/overview.md` §2.
-- Cross-post dedup mechanism: `apps/scraper/src/social/query.ts` — `loadRecentSelectedUrls` + the `-5` branch in `scoreEvent`. Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
+- Cross-post dedup mechanism: `apps/scraper/src/social/post-history.ts` — `loadRecentSelectedUrls`, and the `-5` branch of `scoreEvent` in `score.ts`. Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
 - Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
 - Shared measurement for renderers: `apps/scraper/src/social/text-metrics.ts` (exact width, per-stack calibration) + `render-kit.ts` (type floors; its `visualLen`/`textWidth` are the superseded estimators) + `contrast.ts` (colour) + `glyph-raster.ts` (the librsvg ground-truth instrument). Tests: `__tests__/text-metrics.test.ts`, `__tests__/render-kit.test.ts`, `__tests__/contrast.test.ts`.
 - Derived event facts: `apps/scraper/src/social/event-facts.ts` (`priceFact`, `isNonSingapore`, `localizeVenueZh` / `VENUE_ZH`). Tests: `__tests__/event-facts.test.ts`.

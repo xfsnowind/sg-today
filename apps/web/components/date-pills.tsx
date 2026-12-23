@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { DateFilter } from "@sg-today/types";
+import { splitForOverflow, useFitCount } from "@/lib/hooks/use-fit-count";
 import { useNow } from "@/lib/render-clock";
 
 type TFunc = (key: string) => string;
@@ -55,75 +56,19 @@ export function DatePills({ active, onChange, count, trailing }: DatePillsProps)
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const trailingRef = useRef<HTMLDivElement>(null);
-  const [visibleCount, setVisibleCount] = useState(options.length);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const overflowListId = useId();
 
-  useEffect(() => {
-    const container = containerRef.current;
-    const measure = measureRef.current;
-    if (!container || !measure) return;
-    const compute = () => {
-      const containerWidth = container.clientWidth;
-      // Skip when not laid out yet (e.g. jsdom in tests, or display:none).
-      // Falling through here would collapse every pill into "More".
-      if (containerWidth === 0) return;
-      const buttons = Array.from(measure.children) as HTMLElement[];
-      const moreButton = buttons[buttons.length - 1];
-      const pills = buttons.slice(0, options.length);
-      const moreWidth = moreButton.offsetWidth;
-      const gap = 8;
+  // The page renders a new `trailing` whenever its label or `count` changes, and
+  // both change a width. It can also mount after the first render (review F14).
+  const visibleCount = useFitCount(containerRef, measureRef, options.length, trailingRef, [
+    options,
+    trailing,
+  ]);
 
-      // The trailing slot (date-range trigger) shares the row — reserve its
-      // live width so pills overflow into "More" before crowding it.
-      const trailingWidth = trailingRef.current ? trailingRef.current.offsetWidth + gap : 0;
-      const available = containerWidth - trailingWidth;
-
-      let total = 0;
-      for (let i = 0; i < pills.length; i++) {
-        total += pills[i].offsetWidth + (i > 0 ? gap : 0);
-      }
-      if (total <= available) {
-        setVisibleCount(pills.length);
-        return;
-      }
-      const budget = available - moreWidth - gap;
-      let used = 0;
-      let count = 0;
-      for (let i = 0; i < pills.length; i++) {
-        const next = used + pills[i].offsetWidth + (count > 0 ? gap : 0);
-        if (next > budget) break;
-        used = next;
-        count = i + 1;
-      }
-      setVisibleCount(count);
-    };
-    compute();
-    const ro = new ResizeObserver(compute);
-    ro.observe(container);
-    // The trigger's label grows when a range is applied ("11 Jul → 12 Jul · N")
-    // — re-measure so the pills give way. `trailing` sits in the deps so a
-    // slot that mounts on a later render still gets observed (review F14).
-    if (trailingRef.current) ro.observe(trailingRef.current);
-    return () => ro.disconnect();
-  }, [options, trailing]);
-
-  // Always make sure the active pill is visible. If it's been pushed into the
-  // overflow group, swap it with the last visible pill so users see their
-  // current selection.
-  const { visible, overflow } = useMemo(() => {
-    const activeIndex = options.findIndex((o) => o.value === active);
-    if (activeIndex >= visibleCount && visibleCount > 0) {
-      const swapped = [...options];
-      [swapped[visibleCount - 1], swapped[activeIndex]] = [
-        swapped[activeIndex],
-        swapped[visibleCount - 1],
-      ];
-      return { visible: swapped.slice(0, visibleCount), overflow: swapped.slice(visibleCount) };
-    }
-    return { visible: options.slice(0, visibleCount), overflow: options.slice(visibleCount) };
-  }, [options, active, visibleCount]);
+  const activeIndex = options.findIndex((o) => o.value === active);
+  const { visible, overflow } = splitForOverflow(options, activeIndex, visibleCount);
 
   // More opens a list of filter buttons, so it is a disclosure, not an ARIA
   // menu (#357): no aria-haspopup, aria-controls names the list, Tab walks

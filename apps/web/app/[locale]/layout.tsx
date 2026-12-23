@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
@@ -123,12 +123,17 @@ export default async function LocaleLayout({
           issue #30. Admin pages are outside [locale] and get no Nav.
           The Suspense wrapper is required because <SearchBar> reads
           useSearchParams(); without it Next.js fails to prerender
-          static pages like /_not-found. */}
+          static pages like /_not-found.
+          `children` is a lazy node until error.tsx's script has run, and the
+          React in Next 15.5 claims the <div> twice when a lazy DIRECT child
+          resolves while React waits: #418, and the page is rebuilt (#296,
+          facebook/react#35494). So a Fragment holds it, with a key, because
+          a Fragment without one is dropped from the page's payload. */}
         <div lang={lang} className="contents">
           <Suspense fallback={null}>
             <Nav />
           </Suspense>
-          {children}
+          <Fragment key="page">{children}</Fragment>
         </div>
         {ga4Id && <GA4Script measurementId={ga4Id} />}
         {ga4Id && <AnalyticsInit />}

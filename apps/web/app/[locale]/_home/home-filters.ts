@@ -1,5 +1,5 @@
 import type { DateFilter } from "@sg-today/types";
-import { parseRangeParams, type DateRange } from "@/components/date-range-picker";
+import { isRangeActive, parseRangeParams, type DateRange } from "@/lib/date-range";
 
 /**
  * When the page lists events: one preset, or a custom from/to window (issue
@@ -33,7 +33,7 @@ const isPreset = (value: string | null): value is DateFilter =>
 
 /** The selection after the picker commits `range`. An empty one clears a range. */
 export function selectRange(current: DateSelection, range: DateRange): DateSelection {
-  if (range.from || range.to) return { kind: "range", range };
+  if (isRangeActive(range)) return { kind: "range", range };
   return current.kind === "range" ? { kind: "preset", date: "today" } : current;
 }
 

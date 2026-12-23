@@ -1,112 +1,62 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { EventInsert, OccurrenceInsert } from "@sg-today/types";
+import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 
-const mockUpsert = vi.fn();
-const mockUpsertSelect = vi.fn();
-const mockIn = vi.fn();
-const mockEq = vi.fn();
-const mockSelect = vi.fn();
-const mockInsert = vi.fn();
-const mockDeleteEq = vi.fn();
-const mockDelete = vi.fn();
-const mockUpdateEq = vi.fn();
-const mockUpdate = vi.fn();
-const mockRpc = vi.fn();
-
-vi.mock("../../src/lib/supabase.js", () => ({
-  supabase: {
-    from: vi.fn().mockImplementation(() => ({
-      select: mockSelect.mockReturnValue({
-        eq: mockEq.mockReturnValue({
-          in: mockIn,
-        }),
-      }),
-      // PR 5: upsert now chains .select() to retrieve IDs back from the DB
-      // so the inline category-fix buffer can enqueue rows for DeepSeek.
-      upsert: mockUpsert.mockImplementation(() => ({ select: mockUpsertSelect })),
-      // Cache-hit application path: update().eq() — caller awaits the
-      // chain and checks `.error`. mockUpdateEq's resolved value drives
-      // both success and failure branches.
-      update: mockUpdate.mockImplementation(() => ({ eq: mockUpdateEq })),
-      insert: mockInsert,
-      delete: mockDelete.mockReturnValue({ eq: mockDeleteEq }),
-    })),
-    // F6: occurrence replacement is now an atomic RPC (delete+insert in one tx).
-    // Lazy wrapper — the factory is hoisted above the const, so reference
-    // mockRpc at call-time (same pattern as `from` above), not eagerly.
-    rpc: (...args: unknown[]) => mockRpc(...args),
-  },
-}));
-
-// Issue #5 — upsert now also calls loadCategoryKeywords. The beforeEach of
-// upsertEvents makes it return no rules so the tests stay hardcoded-only
-// behaviour; the keyword-usage describes override it. touchCategoryKeywords
-// stamps last_used_at for the anchors Step 0 fired, so with no rules it is
-// never called with a non-empty set.
-const { mockLoadKeywords, mockTouchKeywords } = vi.hoisted(() => ({
-  mockLoadKeywords: vi.fn().mockResolvedValue([]),
-  mockTouchKeywords: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
-  loadCategoryKeywords: mockLoadKeywords,
-  touchCategoryKeywords: mockTouchKeywords,
-}));
-
-// PR 5: upsert wires the category-fix buffer. Mock enqueueSuspicious so
-// these unit tests can assert call shape without exercising buffer flush.
-// vi.hoisted is required: vi.mock factories run before plain top-level
-// const declarations.
-const { mockEnqueueSuspicious, mockApplyOccurrenceAutoFix } = vi.hoisted(() => ({
-  mockEnqueueSuspicious: vi.fn(),
-  mockApplyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock("../../src/lib/category-fix-buffer.js", () => ({
-  enqueueSuspicious: mockEnqueueSuspicious,
-  flushAll: vi.fn().mockResolvedValue(undefined),
-  _resetBuffer: vi.fn(),
-}));
-
-// Cross-cron answer cache for category corrections. Default mock = miss
-// + put resolves; cache-hit tests override per-case via mockResolvedValueOnce.
-const { mockGetCachedCategory, mockPutCachedCategory } = vi.hoisted(() => ({
-  mockGetCachedCategory: vi.fn().mockResolvedValue(null),
-  mockPutCachedCategory: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
-  getCachedDeepSeekCategory: mockGetCachedCategory,
-  putCachedDeepSeekCategory: mockPutCachedCategory,
-  invalidateCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
-  CATEGORY_CACHE_TTL_DAYS: 30,
-}));
-
-const { mockRecordCategoryCacheHit } = vi.hoisted(() => ({
-  mockRecordCategoryCacheHit: vi.fn(),
-}));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
-  recordCategoryCacheHit: mockRecordCategoryCacheHit,
-  recordDateCall: vi.fn(),
-  recordCategoryCall: vi.fn(),
-  recordPriceCall: vi.fn(),
-  recordCallDetail: vi.fn(),
-  CATEGORY_BATCH_SOURCE: "category-batch",
-  getStats: vi.fn(),
-  resetStats: vi.fn(),
-}));
-
-// PR 6b: upsert wires applyOccurrenceAutoFix as the inline single-
-// occurrence backstop for is_recurring=true events whose scrapers'
-// parseOccurrenceText failed. Mock at the boundary so these tests
-// verify call shape without exercising callDeepSeek.
-vi.mock("../../src/lib/inline-autofix.js", () => ({
-  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyOccurrenceAutoFix: mockApplyOccurrenceAutoFix,
-}));
+// upsertEvents and upsertOccurrences run on the real categoriser, keyword and
+// answer caches, category buffer, occurrence backstop and stats. The database
+// is the shared PostgREST fake and DeepSeek is stubbed at `fetch`, so a case
+// asserts the rows left in the tables and what DeepSeek was asked.
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  const fake = fakeSupabase({
+    schema: {
+      events: {
+        unique: [["source", "source_id"]],
+        defaults: (n) => ({ id: `row-${n}`, currency: "SGD", review_status: null }),
+      },
+      event_occurrences: { unique: [["event_id", "date", "start_time"]] },
+      deepseek_category_cache: { unique: [["source", "source_id"]] },
+      deepseek_date_cache: { unique: [["source", "raw_text_hash"]] },
+      category_keywords: { unique: [["keyword", "category", "source", "match_scope"]] },
+    },
+  });
+  type Row = Record<string, unknown>;
+  // The replace_event_occurrences migration: one transaction that deletes the
+  // event's rows and inserts the new ones. `deployed = false` is a database the
+  // migration has not reached.
+  const rpc = {
+    deployed: true,
+    call: async (name: string, args: { p_event_id: string; p_rows: Row[] }) => {
+      if (name !== "replace_event_occurrences" || !rpc.deployed) {
+        return { error: { message: `Could not find the function public.${name}` } };
+      }
+      const keys = args.p_rows
+        .filter((r) => r.start_time != null)
+        .map((r) => `${r.date} ${r.start_time}`);
+      if (new Set(keys).size < keys.length) {
+        return { error: { message: "duplicate key value violates unique constraint" } };
+      }
+      const table = fake.rows("event_occurrences");
+      const others = table.filter((r) => r.event_id !== args.p_event_id);
+      table.splice(0, table.length, ...others, ...args.p_rows);
+      return { error: null };
+    },
+  };
+  return Object.assign(fake, { rpc, client: Object.assign(fake.client, { rpc: rpc.call }) });
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 
 import { upsertEvents, upsertOccurrences } from "../../src/lib/upsert.js";
 import { UpsertEventsError } from "../../src/lib/upsert-error.js";
+import { _resetBuffer, flushAll } from "../../src/lib/category-fix-buffer.js";
+import { clearCategoryKeywordCache } from "../../src/lib/category-keyword-cache.js";
+import { _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
+import { getStats, resetStats } from "../../src/lib/deepseek-stats.js";
+import { clearScrapeSessionDedup } from "../../src/lib/scrape-session-dedup.js";
 
-function makeEvent(overrides: Partial<EventInsert> = {}): EventInsert {
+type Row = Record<string, unknown>;
+
+/** A scraped event. Its title matches no category keyword, so it is stored as `others`. */
+function makeEvent(overrides: Partial<ScraperEvent> = {}): ScraperEvent {
   return {
     title: "Test Event",
     start_time: "2026-04-13T12:00:00.000Z",
@@ -119,24 +69,106 @@ function makeEvent(overrides: Partial<EventInsert> = {}): EventInsert {
   };
 }
 
-describe("upsertEvents", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    // Default: no existing events, upsert succeeds (with empty rows)
-    mockIn.mockResolvedValue({ data: [], error: null });
-    // Default: no learned category keywords.
-    mockLoadKeywords.mockResolvedValue([]);
-    mockTouchKeywords.mockResolvedValue(undefined);
-    mockUpsert.mockImplementation(() => ({ select: mockUpsertSelect }));
-    mockUpsertSelect.mockResolvedValue({ data: [], error: null });
-    mockUpdate.mockImplementation(() => ({ eq: mockUpdateEq }));
-    mockUpdateEq.mockResolvedValue({ error: null });
-    // Default: cache miss + put resolves. Per-case overrides for hit
-    // scenarios use mockResolvedValueOnce.
-    mockGetCachedCategory.mockResolvedValue(null);
-    mockPutCachedCategory.mockResolvedValue(undefined);
+/** Seed the events table with rows an earlier run stored. */
+function store(...rows: Row[]): void {
+  db.reset({
+    events: rows.map((r, i) => ({
+      id: `stored-${i + 1}`,
+      currency: "SGD",
+      review_status: null,
+      is_sold_out: false,
+      is_sold_out_known: false,
+      ...makeEvent(),
+      ...r,
+    })),
   });
+}
 
+/** The stored row with this `source_id`. */
+function stored(sourceId: string): Row | undefined {
+  return db.rows("events").find((r) => r.source_id === sourceId);
+}
+
+/** Every event DeepSeek was asked to classify, by title, once the run's buffer is drained. */
+async function askedToClassify(): Promise<string[]> {
+  await flushAll();
+  return asked.category;
+}
+
+/** What DeepSeek was asked, in request order: event titles, and date texts for the backstop. */
+let asked: { category: string[]; occurrence: string[] };
+
+/** The categories DeepSeek gives an event whose title or description holds the key. */
+let genres: Record<string, string[]>;
+
+/**
+ * Answer the category batch from `genres`, under the ids it was asked with, and
+ * the occurrence backstop with one 10:00-12:00 day.
+ */
+function stubDeepSeek(): void {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init: { body: string }) => {
+      const { messages } = JSON.parse(init.body) as {
+        messages: { role: string; content: string }[];
+      };
+      const prompt = messages.find((m) => m.role === "user")!.content;
+      const isCategory = prompt.includes('"results"');
+      const texts = [...prompt.matchAll(/<untrusted_data>([\s\S]*?)<\/untrusted_data>/g)];
+      const ids = [...prompt.matchAll(/^- id="([^"]*)"/gm)].map((m) => m[1]);
+      const results = texts.flatMap((m, i) =>
+        Object.entries(genres)
+          .filter(([key]) => m[1].includes(key))
+          .map(([, category]) => ({ id: ids[i], category })),
+      );
+      if (isCategory) asked.category.push(...texts.map((m) => /^"([^"]*)"/.exec(m[1])![1]));
+      else asked.occurrence.push(texts[0][1]);
+      const answer = isCategory
+        ? { results }
+        : {
+            extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
+            confidence: 95,
+          };
+      return Response.json({
+        choices: [{ finish_reason: "stop", message: { content: JSON.stringify(answer) } }],
+      });
+    }),
+  );
+}
+
+const DB_ERROR = (message: string) => ({ error: { message } });
+
+beforeEach(() => {
+  // Before makeEvent's start, so its events are upcoming. Date only: the
+  // concurrency helper and the DeepSeek throttle await real timers.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-04-10T00:00:00.000Z"));
+  vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
+  vi.stubEnv("DEEPSEEK_MIN_INTERVAL_MS", "0");
+  vi.stubEnv("SKIP_DEEPSEEK", "");
+  for (const level of ["log", "warn", "error"] as const) {
+    vi.spyOn(console, level).mockImplementation(() => {});
+  }
+  db.reset();
+  db.rpc.deployed = true;
+  asked = { category: [], occurrence: [] };
+  genres = {};
+  stubDeepSeek();
+  _resetBuffer();
+  _resetDeepSeekThrottle();
+  clearCategoryKeywordCache();
+  clearScrapeSessionDedup();
+  resetStats();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("upsertEvents", () => {
   /**
    * 🚨 EVERY transient `_`-prefixed field must be stripped, not just the one
    * the helper happens to name.
@@ -155,14 +187,10 @@ describe("upsertEvents", () => {
         ...makeEvent({ source_id: "ev-strip" }),
         _pendingOccurrences: [],
         _pendingOnSaleText: "General Sale Start: 5 Jun 2026 : 12PM",
-      } as EventInsert,
+      } as ScraperEvent,
     ]);
 
-    const payload = mockUpsert.mock.calls[0][0] as Record<string, unknown>[];
-    for (const row of payload) {
-      const leaked = Object.keys(row).filter((k) => k.startsWith("_"));
-      expect(leaked).toEqual([]);
-    }
+    expect(Object.keys(stored("ev-strip")!).filter((k) => k.startsWith("_"))).toEqual([]);
   });
 
   /**
@@ -181,107 +209,83 @@ describe("upsertEvents", () => {
       }),
     ]);
 
-    const payload = mockUpsert.mock.calls[0][0] as EventInsert[];
-    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-    expect(lone.test(payload[0].title)).toBe(false);
-    expect(lone.test(payload[0].description ?? "")).toBe(false);
-    // Valid JSON round-trip is what Postgres actually checks.
-    expect(payload[0].description).toBe("90 Minutes\n\uFFFD");
+    expect(stored("ev-surrogate")).toMatchObject({
+      title: "Masterclass \uFFFD",
+      description: "90 Minutes\n\uFFFD",
+    });
   });
 
-  it("returns zeros for empty array", async () => {
-    const result = await upsertEvents([]);
-
-    expect(result).toEqual({ created: 0, updated: 0 });
-    // Should not call supabase at all
-    expect(mockUpsert).not.toHaveBeenCalled();
+  it("returns zeros for an empty array, without a request", async () => {
+    expect(await upsertEvents([])).toEqual({ created: 0, updated: 0 });
+    expect(db.requests).toEqual([]);
   });
 
   it("deduplicates events by source_id", async () => {
-    const events = [
+    const result = await upsertEvents([
       makeEvent({ source_id: "ev-001", title: "First" }),
       makeEvent({ source_id: "ev-001", title: "Duplicate" }),
       makeEvent({ source_id: "ev-002", title: "Second" }),
-    ];
+    ]);
 
-    const result = await upsertEvents(events);
-
-    // Should only upsert 2 unique events
-    const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
-    expect(upsertedData).toHaveLength(2);
-    expect(upsertedData[0].title).toBe("First");
-    expect(upsertedData[1].title).toBe("Second");
-
-    // Both are new
+    expect(db.rows("events").map((r) => [r.source_id, r.title])).toEqual([
+      ["ev-001", "First"],
+      ["ev-002", "Second"],
+    ]);
     expect(result).toEqual({ created: 2, updated: 0 });
   });
 
-  it("preserves image_url from existing DB record when incoming is null", async () => {
-    const events = [makeEvent({ source_id: "ev-001", image_url: null })];
+  it.each([
+    [
+      "keeps the stored image_url when the event carries none",
+      null,
+      "https://cdn.example.com/old.jpg",
+    ],
+    [
+      "writes the event's image_url over a stored one",
+      "https://new.example.com/pic.jpg",
+      "https://new.example.com/pic.jpg",
+    ],
+  ])("%s", async (_, scraped, written) => {
+    store({ source_id: "ev-001", image_url: "https://cdn.example.com/old.jpg" });
 
-    mockIn.mockResolvedValue({
-      data: [{ id: "db-1", source_id: "ev-001", image_url: "https://cdn.example.com/image.jpg" }],
-      error: null,
-    });
+    await upsertEvents([makeEvent({ source_id: "ev-001", image_url: scraped })]);
 
-    await upsertEvents(events);
-
-    const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
-    expect(upsertedData[0].image_url).toBe("https://cdn.example.com/image.jpg");
+    expect(stored("ev-001")?.image_url).toBe(written);
   });
 
-  it("uses incoming image_url when provided even if DB has one", async () => {
-    const events = [
-      makeEvent({ source_id: "ev-001", image_url: "https://new.example.com/pic.jpg" }),
-    ];
+  it("updates the row a source already has and creates the others", async () => {
+    store({ source_id: "ev-001", title: "Old title" });
 
-    mockIn.mockResolvedValue({
-      data: [{ id: "db-1", source_id: "ev-001", image_url: "https://old.example.com/pic.jpg" }],
-      error: null,
-    });
-
-    await upsertEvents(events);
-
-    const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
-    expect(upsertedData[0].image_url).toBe("https://new.example.com/pic.jpg");
-  });
-
-  it("counts created and updated correctly", async () => {
-    const events = [
-      makeEvent({ source_id: "ev-001" }),
+    const result = await upsertEvents([
+      makeEvent({ source_id: "ev-001", title: "New title" }),
       makeEvent({ source_id: "ev-002" }),
       makeEvent({ source_id: "ev-003" }),
-    ];
-
-    // ev-001 exists in DB, ev-002 and ev-003 are new
-    mockIn.mockResolvedValue({
-      data: [{ id: "db-1", source_id: "ev-001", image_url: null }],
-      error: null,
-    });
-
-    const result = await upsertEvents(events);
+    ]);
 
     expect(result).toEqual({ created: 2, updated: 1 });
+    expect(db.rows("events").map((r) => [r.id, r.source_id, r.title])).toEqual([
+      ["stored-1", "ev-001", "New title"],
+      ["row-1", "ev-002", "Test Event"],
+      ["row-2", "ev-003", "Test Event"],
+    ]);
   });
 
-  it("throws on supabase upsert error", async () => {
-    const events = [makeEvent()];
+  // The key is (source, source_id): two sources may use one id.
+  it("takes nothing from another source's row with the same source_id", async () => {
+    store({ source: "luma", source_id: "eb-1", image_url: "https://luma.example.com/a.jpg" });
 
-    mockUpsertSelect.mockResolvedValue({
-      data: null,
-      error: { message: "unique constraint violated" },
-    });
+    const result = await upsertEvents([makeEvent({ source: "eventbrite", source_id: "eb-1" })]);
 
-    await expect(upsertEvents(events)).rejects.toThrow(
-      "upsertEvents failed: unique constraint violated",
-    );
+    expect(result).toEqual({ created: 1, updated: 0 });
+    expect(db.rows("events").map((r) => [r.source, r.image_url])).toEqual([
+      ["luma", "https://luma.example.com/a.jpg"],
+      ["eventbrite", null],
+    ]);
   });
 
   it("throws an UpsertEventsError carrying how many events the batch held", async () => {
-    mockUpsertSelect.mockResolvedValue({
-      data: null,
-      error: { message: "invalid input syntax for type json" },
-    });
+    db.fault = (r) =>
+      r.op === "upsert" ? DB_ERROR("invalid input syntax for type json") : undefined;
 
     const err = await upsertEvents([
       makeEvent({ source_id: "a" }),
@@ -299,340 +303,257 @@ describe("upsertEvents", () => {
   // scrape's nulls and defaults would overwrite them. The batch must fail
   // instead, loudly, and write nothing.
   it("writes nothing and throws an UpsertEventsError when the stored-row read fails", async () => {
-    mockIn.mockResolvedValue({ data: null, error: { message: "upstream request timeout" } });
+    store({ source_id: "a", image_url: "https://cdn.example.com/a.jpg" });
+    db.fault = (r) =>
+      r.table === "events" && r.op === "select" ? DB_ERROR("upstream request timeout") : undefined;
 
     const err = await upsertEvents([
       makeEvent({ source_id: "a", image_url: null }),
       makeEvent({ source_id: "b", image_url: null }),
     ]).catch((e: unknown) => e);
 
-    expect(mockUpsert.mock.calls.flatMap((c) => c[0])).toEqual([]);
+    expect(db.rows("events").map((r) => [r.source_id, r.image_url])).toEqual([
+      ["a", "https://cdn.example.com/a.jpg"],
+    ]);
     expect(err).toBeInstanceOf(UpsertEventsError);
     expect((err as UpsertEventsError).eventsFound).toBe(2);
     expect((err as Error).message).toContain("upstream request timeout");
   });
 
-  // A stand-in for PostgREST behind its proxy: the ids travel in the GET URL,
-  // which the proxy refuses past 8 KB, and a response stops at max_rows (1000)
-  // without an error. Stored rows are keyed by source_id.
-  function fakeStoredRowRead(stored: Map<string, { id: string; image_url: string }>) {
-    return async (_column: string, ids: string[]) => {
-      if (ids.join(",").length > 8_000) {
-        return { data: null, error: { message: "414 Request-URI Too Large" } };
-      }
-      const rows = ids.flatMap((id) => {
-        const row = stored.get(id);
-        return row ? [{ ...row, source_id: id }] : [];
-      });
-      return { data: rows.slice(0, 1000), error: null };
-    };
-  }
-
   // #89 review — esplanade's 2026-12-07 backfill was 964 rows, and one read
-  // naming every id is a ~35 KB URL. That read must not fail or lose rows.
+  // naming every id is a ~35 KB URL. That read must not fail or lose rows: the
+  // proxy in front of PostgREST refuses a GET URL past 8 KB, and a response
+  // stops at 1000 rows without an error (the fake does the second by itself).
   it("merges every stored row when the batch is larger than one read can carry", async () => {
+    // A title with a category, so 1200 rows are not also sent to DeepSeek.
+    const show = { source: "esplanade", title: "Jazz Concert" };
     const ids = Array.from({ length: 1200 }, (_, i) => `esplanade-backfill-show-slug-${i}`);
-    const stored = new Map(
-      ids.map((id, i) => [id, { id: `db-${i}`, image_url: `https://cdn.example.com/${id}.jpg` }]),
+    store(
+      ...ids.map((id) => ({
+        ...show,
+        source_id: id,
+        image_url: `https://cdn.example.com/${id}.jpg`,
+      })),
     );
-    mockIn.mockImplementation(fakeStoredRowRead(stored));
+    let urlTooLong = false;
+    const from = db.client.from;
+    vi.spyOn(db.client, "from").mockImplementation((table) => {
+      const requests = from(table);
+      return {
+        ...requests,
+        select: (...args) => {
+          const query = requests.select(...args);
+          const filterIn = query.in;
+          query.in = (column, values) => {
+            urlTooLong ||= values.join(",").length > 8_000;
+            return filterIn(column, values);
+          };
+          return query;
+        },
+      };
+    });
+    db.fault = (r) =>
+      urlTooLong && r.op === "select" ? DB_ERROR("414 Request-URI Too Large") : undefined;
 
     const result = await upsertEvents(
-      ids.map((id) => makeEvent({ source: "esplanade", source_id: id, image_url: null })),
+      ids.map((id) => makeEvent({ ...show, source_id: id, image_url: null })),
     );
 
-    const written = mockUpsert.mock.calls.flatMap((c) => c[0] as EventInsert[]);
     expect(result).toEqual({ created: 0, updated: 1200 });
-    expect(written).toHaveLength(1200);
-    for (const row of written) {
-      expect(row.image_url).toBe(`https://cdn.example.com/${row.source_id}.jpg`);
-    }
+    expect(db.rows("events").map((r) => r.image_url)).toEqual(
+      ids.map((id) => `https://cdn.example.com/${id}.jpg`),
+    );
   });
 
   it("writes nothing when any one of a large batch's stored-row reads fails", async () => {
-    const ids = Array.from({ length: 300 }, (_, i) => `show-${i}`);
-    const read = fakeStoredRowRead(new Map());
-    let calls = 0;
-    mockIn.mockImplementation(async (column: string, chunk: string[]) =>
-      ++calls === 2 ? { data: null, error: { message: "connection reset" } } : read(column, chunk),
-    );
+    let reads = 0;
+    db.fault = (r) =>
+      r.table === "events" && r.op === "select" && ++reads === 2
+        ? DB_ERROR("connection reset")
+        : undefined;
 
-    const err = await upsertEvents(ids.map((id) => makeEvent({ source_id: id }))).catch(
-      (e: unknown) => e,
-    );
+    const err = await upsertEvents(
+      Array.from({ length: 300 }, (_, i) => makeEvent({ source_id: `show-${i}` })),
+    ).catch((e: unknown) => e);
 
-    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(db.rows("events")).toEqual([]);
     expect(err).toBeInstanceOf(UpsertEventsError);
     expect((err as UpsertEventsError).eventsFound).toBe(300);
     expect((err as Error).message).toContain("connection reset");
   });
 
-  it("calls upsert with onConflict source,source_id", async () => {
-    const events = [makeEvent()];
+  // supabase-js types `data` as nullable, so a null without an error reads as
+  // "nothing stored".
+  it("treats null data from the stored-row read as no stored rows", async () => {
+    db.fault = (r) =>
+      r.table === "events" && r.op === "select" ? { error: null as never } : undefined;
 
-    await upsertEvents(events);
-
-    expect(mockUpsert).toHaveBeenCalledWith(expect.any(Array), { onConflict: "source,source_id" });
+    expect(await upsertEvents([makeEvent()])).toEqual({ created: 1, updated: 0 });
   });
 
-  it("queries existing events with correct source and source_ids", async () => {
-    const events = [
-      makeEvent({ source: "eventbrite", source_id: "eb-1" }),
-      makeEvent({ source: "eventbrite", source_id: "eb-2" }),
-    ];
+  // ---- Ticket state (#60) ----
+  describe("release time and sold-out state", () => {
+    const RELEASED = {
+      on_sale_at: "2026-07-20T07:00:00.000Z",
+      is_sold_out: true,
+      is_sold_out_known: true,
+    };
 
-    await upsertEvents(events);
+    // A detail fetch can fail (403 / timeout / MAX_DETAIL_FETCHES cutoff) and
+    // the scraper then sends on_sale_at: null; writing that through would
+    // oscillate a real release time to null and back every other run.
+    it("keeps the stored state when this run carries none", async () => {
+      store({ source_id: "s-1", ...RELEASED });
 
-    expect(mockSelect).toHaveBeenCalledWith(
-      "id, source_id, image_url, review_status, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
-    );
-    expect(mockEq).toHaveBeenCalledWith("source", "eventbrite");
-    expect(mockIn).toHaveBeenCalledWith("source_id", ["eb-1", "eb-2"]);
-  });
+      await upsertEvents([makeEvent({ source_id: "s-1", on_sale_at: null, is_sold_out: false })]);
 
-  // #60 Step 6 — the no-clobber fallback for on_sale_at / is_sold_out reads
-  // the STORED row out of this same batch query. Without the extra columns
-  // `prior` is always undefined and a run that observes no detail silently
-  // rewrites a real release time to null — and nothing fails, because the
-  // `?? null` defaults make the wrong answer look like a working one. This is
-  // an existing batched read, so widening it costs no extra round trip.
-  it("reads the ticket-state columns so the no-clobber fallback has data", async () => {
-    const events = [makeEvent({ source: "sistic", source_id: "s-1" })];
-
-    await upsertEvents(events);
-
-    const cols = mockSelect.mock.calls.at(-1)?.[0] as string;
-    expect(cols).toContain("on_sale_at");
-    expect(cols).toContain("is_sold_out_known");
-  });
-
-  // Reading the columns is only half of it — the values have to reach the
-  // payload. A detail fetch can fail (403 / timeout / MAX_DETAIL_FETCHES
-  // cutoff) and the scraper then sends on_sale_at: null; writing that through
-  // would oscillate a real release time to null and back every other run.
-  it("keeps a stored on_sale_at when this run carries none", async () => {
-    mockIn.mockResolvedValue({
-      data: [
-        {
-          id: "row-1",
-          source_id: "s-1",
-          image_url: null,
-          on_sale_at: "2026-07-20T07:00:00.000Z",
-          is_sold_out: true,
-          is_sold_out_known: true,
-        },
-      ],
-      error: null,
+      expect(stored("s-1")).toMatchObject(RELEASED);
     });
 
-    await upsertEvents([
-      makeEvent({ source: "sistic", source_id: "s-1", on_sale_at: null, is_sold_out: false }),
-    ]);
-
-    const row = mockUpsert.mock.calls.at(-1)?.[0][0];
-    expect(row.on_sale_at).toBe("2026-07-20T07:00:00.000Z");
-    expect(row.is_sold_out).toBe(true);
-    expect(row.is_sold_out_known).toBe(true);
-  });
-
-  // A fresh observation MUST win — the fallback is for absence, not for
-  // disagreement. Otherwise a concert could never come back on sale.
-  it("lets a fresh observation overwrite the stored state", async () => {
-    mockIn.mockResolvedValue({
-      data: [
-        {
-          id: "row-1",
-          source_id: "s-1",
-          image_url: null,
-          on_sale_at: "2026-07-20T07:00:00.000Z",
-          is_sold_out: true,
-          is_sold_out_known: true,
-        },
-      ],
-      error: null,
-    });
-
-    await upsertEvents([
-      makeEvent({
-        source: "sistic",
-        source_id: "s-1",
+    // A fresh observation MUST win — the fallback is for absence, not for
+    // disagreement. Otherwise a concert could never come back on sale.
+    it("lets a fresh observation overwrite the stored state", async () => {
+      store({ source_id: "s-1", ...RELEASED });
+      const fresh = {
         on_sale_at: "2026-08-01T02:00:00.000Z",
         is_sold_out: false,
         is_sold_out_known: true,
-      }),
-    ]);
+      };
 
-    const row = mockUpsert.mock.calls.at(-1)?.[0][0];
-    expect(row.on_sale_at).toBe("2026-08-01T02:00:00.000Z");
-    expect(row.is_sold_out).toBe(false);
-  });
+      await upsertEvents([makeEvent({ source_id: "s-1", ...fresh })]);
 
-  /**
-   * 🚨 A batch upsert takes its column list from the UNION of every row's
-   * keys (postgrest-js sets `columns=` from them, and `defaultToNull` is on),
-   * so a row missing a key that another row carries is written as NULL — not
-   * the column default. The no-clobber fallback above adds `is_sold_out` /
-   * `is_sold_out_known` only to rows whose stored state is known, so one such
-   * row beside a new one nulled a NOT NULL column and Postgres rejected the
-   * WHOLE batch: the 2026-12-02 eventbrite run lost ~300 events to
-   * `null value in column "is_sold_out_known" ... violates not-null
-   * constraint`. Same failure class as the `currency ?? "SGD"` fallback.
-   */
-  it("writes the ticket-state columns on every row, so a mixed batch cannot null them", async () => {
-    mockIn.mockResolvedValue({
-      data: [
-        {
-          id: "row-1",
-          source_id: "eb-old",
-          image_url: null,
-          on_sale_at: null,
-          is_sold_out: false,
-          is_sold_out_known: true,
-        },
-      ],
-      error: null,
+      expect(stored("s-1")).toMatchObject(fresh);
     });
 
-    // Neither row carries is_sold_out_known: the first is a stored row whose
-    // known state the fallback restores, the second is new.
-    await upsertEvents([
-      makeEvent({ source: "eventbrite", source_id: "eb-old", is_sold_out: false }),
-      makeEvent({ source: "eventbrite", source_id: "eb-new", is_sold_out: false }),
-    ]);
+    /**
+     * 🚨 A batch upsert takes its column list from the UNION of every row's
+     * keys (postgrest-js sets `columns=` from them, and `defaultToNull` is on),
+     * so a row missing a key that another row carries is written as NULL — not
+     * the column default. The no-clobber fallback above adds `is_sold_out` /
+     * `is_sold_out_known` only to rows whose stored state is known, so one such
+     * row beside a new one nulled a NOT NULL column and Postgres rejected the
+     * WHOLE batch: the 2026-12-02 eventbrite run lost ~300 events to
+     * `null value in column "is_sold_out_known" ... violates not-null
+     * constraint`. Same failure class as the `currency ?? "SGD"` fallback.
+     */
+    it("writes both sold-out columns on every row, so a mixed batch cannot null them", async () => {
+      store({ source: "eventbrite", source_id: "eb-old", is_sold_out_known: true });
 
-    const rows = mockUpsert.mock.calls.at(-1)?.[0] as Record<string, unknown>[];
-    const [stored, fresh] = rows;
-    expect(stored.is_sold_out_known).toBe(true);
-    expect(fresh.is_sold_out_known).toBe(false);
-    expect(fresh.is_sold_out).toBe(false);
-    // The invariant PostgREST actually depends on: one key set for the batch.
-    expect(Object.keys(fresh).sort()).toEqual(Object.keys(stored).sort());
-  });
+      // Neither row carries is_sold_out_known: the first is a stored row whose
+      // known state the fallback restores, the second is new.
+      await upsertEvents([
+        makeEvent({ source: "eventbrite", source_id: "eb-old", is_sold_out: false }),
+        makeEvent({ source: "eventbrite", source_id: "eb-new", is_sold_out: false }),
+      ]);
 
-  // #404 — the fallback is for a row that did not look. A row that read the
-  // source's sold-out signal this run and found nothing (`_soldOutObserved`)
-  // clears a stored known state: an onepa event cancelled on one run and
-  // reinstated on the next would otherwise read "Sold out" forever.
-  it("lets a row that observed no sold-out state clear a stored one (#404)", async () => {
-    mockIn.mockResolvedValue({
-      data: [
-        {
-          id: "row-1",
+      expect(stored("eb-old")).toMatchObject({ is_sold_out: false, is_sold_out_known: true });
+      expect(stored("eb-new")).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
+    });
+
+    // is_sold_out is NOT NULL as well, and the fallback writes it beside
+    // is_sold_out_known — a scraper that never sets it (reddit, activesg) must
+    // not be nulled by a neighbouring restored row either.
+    it("defaults a missing is_sold_out so the restored neighbour cannot null it", async () => {
+      store({ source: "reddit", source_id: "r-old", is_sold_out: true, is_sold_out_known: true });
+
+      await upsertEvents([
+        makeEvent({ source: "reddit", source_id: "r-old" }),
+        makeEvent({ source: "reddit", source_id: "r-new" }),
+      ]);
+
+      expect(stored("r-old")).toMatchObject({ is_sold_out: true, is_sold_out_known: true });
+      expect(stored("r-new")).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
+    });
+
+    // #404 — the fallback is for a row that did not look. A row that read the
+    // source's sold-out signal this run and found nothing (`_soldOutObserved`)
+    // clears a stored known state: an onepa event cancelled on one run and
+    // reinstated on the next would otherwise read "Sold out" forever.
+    it("lets a row that observed no sold-out state clear a stored one (#404)", async () => {
+      store({ source: "onepa", source_id: "pa-1", is_sold_out: true, is_sold_out_known: true });
+
+      await upsertEvents([
+        makeEvent({
+          source: "onepa",
           source_id: "pa-1",
-          image_url: null,
-          on_sale_at: null,
-          is_sold_out: true,
-          is_sold_out_known: true,
-        },
-      ],
-      error: null,
+          is_sold_out: false,
+          _soldOutObserved: true,
+        }),
+      ]);
+
+      expect(stored("pa-1")).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
+      expect(stored("pa-1")).not.toHaveProperty("_soldOutObserved");
     });
 
-    await upsertEvents([
-      makeEvent({ source: "onepa", source_id: "pa-1", is_sold_out: false, _soldOutObserved: true }),
-    ]);
+    // The OLD behaviour, deliberately preserved behind the flag: naming a column
+    // the deployed schema lacks fails the WHOLE request (verified in production
+    // 2026-08-11), so a pre-migration deploy must neither read nor write one.
+    // This database answers like that one. review_status (#272) and the price
+    // columns (#346) predate the migration, so the other fallbacks still work.
+    it("reads and writes none of the new columns when ON_SALE_COLUMN is off", async () => {
+      vi.stubEnv("ON_SALE_COLUMN", "0");
+      const NEW_COLUMNS = ["on_sale_at", "is_sold_out_known"];
+      db.reset({
+        events: [
+          {
+            id: "stored-1",
+            ...makeEvent({ source_id: "s-1" }),
+            image_url: "https://cdn.example.com/a.jpg",
+            review_status: "confirmed",
+          },
+        ],
+      });
+      let missing: string | undefined;
+      const from = db.client.from;
+      vi.spyOn(db.client, "from").mockImplementation((table) => {
+        const requests = from(table);
+        const name = (columns: string[]) => {
+          missing ??= NEW_COLUMNS.find((c) => table === "events" && columns.includes(c));
+        };
+        return {
+          ...requests,
+          select: (columns, opts) => {
+            name((columns ?? "").split(",").map((c) => c.trim()));
+            return requests.select(columns, opts);
+          },
+          upsert: (values, opts) => {
+            name([values].flat().flatMap((v) => Object.keys(v)));
+            return requests.upsert(values, opts);
+          },
+        };
+      });
+      db.fault = () => (missing ? DB_ERROR(`column events.${missing} does not exist`) : undefined);
 
-    const row = mockUpsert.mock.calls.at(-1)?.[0][0];
-    expect(row.is_sold_out).toBe(false);
-    expect(row.is_sold_out_known).toBe(false);
-    expect(row).not.toHaveProperty("_soldOutObserved");
-  });
+      await upsertEvents([
+        makeEvent({ source_id: "s-1", image_url: null, review_status: null }),
+        makeEvent({ source_id: "s-2" }),
+      ]);
 
-  // is_sold_out is NOT NULL as well, and the fallback writes it beside
-  // is_sold_out_known — a scraper that never sets it (reddit, activesg) must
-  // not be nulled by a neighbouring restored row either.
-  it("defaults a missing is_sold_out so the restored neighbour cannot null it", async () => {
-    mockIn.mockResolvedValue({
-      data: [
-        {
-          id: "row-1",
-          source_id: "r-old",
-          image_url: null,
-          on_sale_at: null,
-          is_sold_out: true,
-          is_sold_out_known: true,
-        },
-      ],
-      error: null,
+      expect(stored("s-1")).toMatchObject({
+        image_url: "https://cdn.example.com/a.jpg",
+        review_status: "confirmed",
+      });
+      expect(stored("s-2")).toBeDefined();
     });
-
-    await upsertEvents([
-      makeEvent({ source: "reddit", source_id: "r-old" }),
-      makeEvent({ source: "reddit", source_id: "r-new" }),
-    ]);
-
-    const rows = mockUpsert.mock.calls.at(-1)?.[0] as Record<string, unknown>[];
-    expect(rows[0].is_sold_out).toBe(true);
-    expect(rows[1].is_sold_out).toBe(false);
-    expect(rows[1].is_sold_out_known).toBe(false);
-  });
-
-  // The OLD behaviour, deliberately preserved behind the flag: naming a column
-  // the deployed schema lacks fails the WHOLE request (verified in production
-  // 2026-08-11), so a pre-migration deploy must not write is_sold_out_known.
-  it("does not write is_sold_out_known when ON_SALE_COLUMN is off", async () => {
-    process.env.ON_SALE_COLUMN = "0";
-    try {
-      await upsertEvents([makeEvent({ source: "eventbrite", source_id: "eb-1" })]);
-
-      const row = mockUpsert.mock.calls.at(-1)?.[0][0] as Record<string, unknown>;
-      expect(row).not.toHaveProperty("is_sold_out_known");
-    } finally {
-      delete process.env.ON_SALE_COLUMN;
-    }
-  });
-
-  // The OLD behaviour, deliberately preserved behind the flag: naming a column
-  // the deployed schema lacks fails the WHOLE request (verified in production
-  // 2026-08-11), so a pre-migration deploy must still read none of them.
-  // review_status (#272) and the price columns (#346) predate them.
-  it("omits the new columns entirely when ON_SALE_COLUMN is off", async () => {
-    process.env.ON_SALE_COLUMN = "0";
-    try {
-      const events = [makeEvent({ source: "sistic", source_id: "s-1" })];
-
-      await upsertEvents(events);
-
-      expect(mockSelect).toHaveBeenCalledWith(
-        "id, source_id, image_url, review_status, is_free, price_min, price_max, currency",
-      );
-    } finally {
-      delete process.env.ON_SALE_COLUMN;
-    }
-  });
-
-  it("handles null data from existing events query gracefully", async () => {
-    const events = [makeEvent({ source_id: "ev-001" })];
-
-    mockIn.mockResolvedValue({ data: null, error: null });
-
-    const result = await upsertEvents(events);
-
-    // With null existing data, all events are treated as new
-    expect(result).toEqual({ created: 1, updated: 0 });
   });
 
   // ---- Category recalculation ----
   it("recalculates category using latest categorizeEvent logic on upsert", async () => {
     // Event has stale category ["others", "free"] but title clearly says "Jazz Concert"
-    const events = [
+    await upsertEvents([
       makeEvent({
         source_id: "ev-stale",
         title: "Jazz Concert at Esplanade",
         category: ["others", "free"],
         is_free: true,
       }),
-    ];
+    ]);
 
-    await upsertEvents(events);
-
-    const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
-    expect(upsertedData[0].category).toContain("music");
-    expect(upsertedData[0].category).toContain("free");
+    expect(stored("ev-stale")?.category).toEqual(["music", "free"]);
   });
 
   it("recalculates is_free=false for paid events that were wrongly marked free", async () => {
-    const events = [
+    await upsertEvents([
       makeEvent({
         source_id: "ev-paid",
         title: "Some Concert",
@@ -641,13 +562,9 @@ describe("upsertEvents", () => {
         price_max: 100,
         category: ["music", "free"],
       }),
-    ];
+    ]);
 
-    await upsertEvents(events);
-
-    const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
-    expect(upsertedData[0].is_free).toBe(false);
-    expect(upsertedData[0].category).not.toContain("free");
+    expect(stored("ev-paid")).toMatchObject({ is_free: false, category: ["music"] });
   });
 
   /**
@@ -660,383 +577,228 @@ describe("upsertEvents", () => {
    */
   it("recomputes with the source's _categoryHint, not the bare title alone", async () => {
     await upsertEvents([
-      {
-        ...makeEvent({
-          source: "sportshub",
-          source_id: "hsbc-svns-singapore-2027",
-          title: "HSBC SVNS Singapore 2027",
-          description:
-            "Get ready for two days of world-class rugby action as HSBC SVNS Singapore returns to the National Stadium. (National Stadium)",
-          category: ["others"],
-        }),
+      makeEvent({
+        source: "sportshub",
+        source_id: "hsbc-svns-singapore-2027",
+        title: "HSBC SVNS Singapore 2027",
+        description:
+          "Get ready for two days of world-class rugby action as HSBC SVNS Singapore returns to the National Stadium. (National Stadium)",
+        category: ["others"],
         _categoryHint: "Sport",
-      },
+      }),
     ]);
 
-    const [row] = mockUpsert.mock.calls[0][0] as EventInsert[];
-    expect(row.category).toContain("sports");
+    expect(stored("hsbc-svns-singapore-2027")?.category).toContain("sports");
   });
 
   // ---- Affiliate URL tagging ----
   describe("affiliate URL tagging", () => {
+    const params = (url: unknown) => Object.fromEntries(new URL(String(url)).searchParams);
+
     it("tags source_url with UTM params before upsert", async () => {
-      const events = [
+      await upsertEvents([
         makeEvent({
           source: "eventbrite",
           source_id: "eb-1",
           source_url: "https://www.eventbrite.sg/e/12345",
         }),
-      ];
+      ]);
 
-      await upsertEvents(events);
-
-      const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
-      const url = new URL(upsertedData[0].source_url!);
-      expect(url.searchParams.get("aff")).toBe("sgtoday");
-      expect(url.searchParams.get("utm_source")).toBe("sgtoday");
-      expect(url.searchParams.get("utm_campaign")).toBe("eventbrite");
+      expect(params(stored("eb-1")?.source_url)).toMatchObject({
+        aff: "sgtoday",
+        utm_source: "sgtoday",
+        utm_campaign: "eventbrite",
+      });
     });
 
     it("tags ticket_url with UTM params before upsert", async () => {
-      const events = [
-        makeEvent({
-          source: "sistic",
-          source_id: "ss-1",
-          ticket_url: "https://www.sistic.com.sg/event/abc",
-        }),
-      ];
+      await upsertEvents([
+        makeEvent({ source_id: "ss-1", ticket_url: "https://www.sistic.com.sg/event/abc" }),
+      ]);
 
-      await upsertEvents(events);
-
-      const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
-      const url = new URL(upsertedData[0].ticket_url!);
-      expect(url.searchParams.get("utm_source")).toBe("sgtoday");
-      expect(url.searchParams.get("utm_medium")).toBe("event_card");
+      expect(params(stored("ss-1")?.ticket_url)).toMatchObject({
+        utm_source: "sgtoday",
+        utm_medium: "event_card",
+      });
     });
 
-    it("preserves null source_url and ticket_url", async () => {
-      const events = [
+    it("stores null for an absent source_url and ticket_url", async () => {
+      await upsertEvents([
         makeEvent({ source_id: "ev-null", source_url: undefined, ticket_url: undefined }),
-      ];
+      ]);
 
-      await upsertEvents(events);
-
-      const upsertedData = mockUpsert.mock.calls[0][0] as EventInsert[];
-      expect(upsertedData[0].source_url).toBeNull();
-      expect(upsertedData[0].ticket_url).toBeNull();
+      expect(stored("ev-null")).toMatchObject({ source_url: null, ticket_url: null });
     });
   });
 
-  // ---- PR 5: category-fix-buffer wiring ----
-  describe("category-fix-buffer wiring (PR 5)", () => {
-    it("calls enqueueSuspicious for events whose computed category is ['others']", async () => {
-      const events = [
-        makeEvent({
-          source_id: "ev-others",
-          title: "Random Mystery Gathering",
-          description: null,
-          category: ["others"],
-          source: "meetup",
-        }),
-      ];
+  // ---- PR 5: suspicious categories go to DeepSeek at the end of the scrape ----
+  describe("which events DeepSeek is asked to classify (PR 5)", () => {
+    // 'arts' alone is the legitimate categorization for esplanade /
+    // natgallery / nlb events. Only sistic/sportshub get flagged for it.
+    it.each([
+      ["meetup", "Random Mystery Gathering", ["others"], true],
+      ["sistic", "Theatre Show", ["arts"], true],
+      ["sportshub", "Theatre Show", ["arts"], true],
+      ["esplanade", "Theatre Show", ["arts"], false],
+      ["sistic", "Jazz Concert at Esplanade", ["music"], false],
+    ])("%s %j, stored as %j: asked %s", async (source, title, category, sent) => {
+      await upsertEvents([makeEvent({ source, title })]);
 
-      mockUpsertSelect.mockResolvedValue({
-        data: [
-          {
-            id: "db-1",
-            source: "meetup",
-            source_id: "ev-others",
-            title: "Random Mystery Gathering",
-            description: null,
-            category: ["others"],
-            is_free: false,
-          },
-        ],
-        error: null,
-      });
-
-      await upsertEvents(events);
-
-      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(1);
-      expect(mockEnqueueSuspicious).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: "db-1",
-          source: "meetup",
-          category: ["others"],
-        }),
-      );
+      expect(db.rows("events").map((r) => r.category)).toEqual([category]);
+      expect(await askedToClassify()).toEqual(sent ? [title] : []);
     });
 
-    it("calls enqueueSuspicious for sistic/sportshub events with only ['arts']", async () => {
-      const events = [
-        makeEvent({
-          source: "sistic",
-          source_id: "ev-arts",
-          title: "Mystery Concert",
-          description: null,
-          category: ["arts"],
-        }),
-      ];
+    it("asks for each suspicious row of a batch, and only those", async () => {
+      await upsertEvents([
+        makeEvent({ source: "sportshub", source_id: "a", title: "Random Mystery Gathering" }),
+        makeEvent({ source: "sportshub", source_id: "b", title: "Jazz Concert" }),
+        makeEvent({ source: "sportshub", source_id: "c", title: "Theatre Show" }),
+      ]);
 
-      mockUpsertSelect.mockResolvedValue({
-        data: [
-          {
-            id: "db-arts-1",
-            source: "sistic",
-            source_id: "ev-arts",
-            title: "Mystery Concert",
-            description: null,
-            category: ["arts"],
-            is_free: false,
-          },
-        ],
-        error: null,
-      });
-
-      await upsertEvents(events);
-
-      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(1);
-      expect(mockEnqueueSuspicious).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "db-arts-1", source: "sistic" }),
-      );
+      expect(await askedToClassify()).toEqual(["Random Mystery Gathering", "Theatre Show"]);
     });
 
-    it("does NOT call enqueueSuspicious for healthy multi-category events", async () => {
-      const events = [
+    it("stores each answer on the row it is about, and keeps that row's free tag", async () => {
+      genres = { "string quartet": ["music"], "sourdough loaf": ["food"] };
+      const evening = { source: "meetup", title: "Random Mystery Gathering" };
+
+      await upsertEvents([
+        makeEvent({ ...evening, source_id: "a", description: "Bring a string quartet" }),
         makeEvent({
-          source: "sistic",
-          source_id: "ev-healthy",
-          title: "Jazz Concert at Esplanade",
-          category: ["music", "arts"],
+          ...evening,
+          source_id: "b",
+          description: "Bring a sourdough loaf",
+          is_free: true,
         }),
-      ];
+      ]);
+      await flushAll();
 
-      mockUpsertSelect.mockResolvedValue({
-        data: [
-          {
-            id: "db-healthy-1",
-            source: "sistic",
-            source_id: "ev-healthy",
-            title: "Jazz Concert at Esplanade",
-            description: null,
-            category: ["music", "arts"],
-            is_free: false,
-          },
-        ],
-        error: null,
-      });
-
-      await upsertEvents(events);
-
-      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
+      expect(stored("a")?.category).toEqual(["music"]);
+      expect(stored("b")?.category).toEqual(["food", "free"]);
     });
 
-    it("does NOT call enqueueSuspicious for non-sistic/sportshub sources with ['arts']", async () => {
-      // 'arts' alone is the legitimate categorization for esplanade /
-      // natgallery / nlb events. Only sistic/sportshub get flagged here.
-      const events = [
+    /**
+     * 🔒 Deliberately NOT gated on "ended", unlike the occurrence backstop. The
+     * Past archive (`date=past`) lists ended non-recurring events and filters
+     * them by category, so an ended row left at ['others'] drops out of
+     * "Past · music". And the spend does not recur: the answer cache lives 365
+     * days and is consulted before this enqueue. The 2026-12-07 backfill paid
+     * ~74k tokens once to categorise ~585 closed esplanade shows; a re-read
+     * a month later is a cache hit.
+     */
+    it("still asks about an ended event: the Past archive filters by category", async () => {
+      await upsertEvents([
         makeEvent({
           source: "esplanade",
-          source_id: "ev-arts-esp",
-          title: "Theatre Show",
-          category: ["arts"],
+          source_id: "2026-burp",
+          title: "BURP",
+          start_time: "2026-01-30T01:30:00.000Z",
+          end_time: "2026-02-15T10:00:00.000Z",
         }),
-      ];
+      ]);
 
-      mockUpsertSelect.mockResolvedValue({
-        data: [
-          {
-            id: "db-esp-1",
-            source: "esplanade",
-            source_id: "ev-arts-esp",
-            title: "Theatre Show",
-            description: null,
-            category: ["arts"],
-            is_free: false,
-          },
-        ],
-        error: null,
-      });
-
-      await upsertEvents(events);
-
-      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
-    });
-
-    it("enqueues each suspicious row in a multi-row upsert", async () => {
-      const events = [
-        makeEvent({ source_id: "ev-a", source: "meetup", category: ["others"] }),
-        makeEvent({ source_id: "ev-b", source: "sistic", category: ["music"] }),
-        makeEvent({ source_id: "ev-c", source: "sportshub", category: ["arts"] }),
-      ];
-
-      mockUpsertSelect.mockResolvedValue({
-        data: [
-          {
-            id: "db-a",
-            source: "meetup",
-            source_id: "ev-a",
-            title: "Test Event",
-            description: null,
-            category: ["others"],
-            is_free: false,
-          },
-          {
-            id: "db-b",
-            source: "sistic",
-            source_id: "ev-b",
-            title: "Test Event",
-            description: null,
-            category: ["music"],
-            is_free: false,
-          },
-          {
-            id: "db-c",
-            source: "sportshub",
-            source_id: "ev-c",
-            title: "Test Event",
-            description: null,
-            category: ["arts"],
-            is_free: false,
-          },
-        ],
-        error: null,
-      });
-
-      await upsertEvents(events);
-
-      // Only ev-a (others-only) and ev-c (sportshub+arts-only) are
-      // suspicious; ev-b (music) is healthy.
-      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(2);
-      const enqueueCalls = mockEnqueueSuspicious.mock.calls.map((c) => (c[0] as { id: string }).id);
-      expect(enqueueCalls).toEqual(expect.arrayContaining(["db-a", "db-c"]));
-      expect(enqueueCalls).not.toContain("db-b");
+      expect(await askedToClassify()).toEqual(["BURP"]);
     });
   });
 
-  // ---- deepseek_category_cache wiring ----
-  /**
-   * 🔒 Deliberately NOT gated on "ended", unlike the occurrence backstop. The
-   * Past archive (`date=past`) lists ended non-recurring events and filters
-   * them by category, so an ended row left at ['others'] drops out of
-   * "Past · music". And the spend does not recur: the answer cache lives 365
-   * days and is consulted before this enqueue. The 2026-12-07 backfill paid
-   * ~74k tokens once to categorise ~585 closed esplanade shows; a re-read
-   * a month later is a cache hit.
-   */
-  it("still enqueues an ended event for category: the Past archive filters by it", async () => {
-    const ended = {
-      source: "esplanade",
-      source_id: "2026-burp",
-      title: "BURP",
-      description: null,
-      category: ["others"],
-      start_time: "2026-01-30T01:30:00.000Z",
-      end_time: "2026-02-15T10:00:00.000Z",
-    };
-    mockUpsertSelect.mockResolvedValue({
-      data: [{ id: "db-ended", is_free: false, ...ended }],
-      error: null,
-    });
-
-    await upsertEvents([makeEvent(ended)]);
-
-    expect(mockEnqueueSuspicious).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "db-ended", source_id: "2026-burp" }),
-    );
-  });
-
+  // ---- deepseek_category_cache ----
   describe("deepseek_category_cache integration", () => {
-    function setupSuspiciousUpsert(reviewStatus: string | null = null): void {
-      mockUpsertSelect.mockResolvedValue({
-        data: [
-          {
-            id: "db-1",
-            source: "meetup",
-            source_id: "ev-others",
-            title: "Random Mystery Gathering",
-            description: null,
-            category: ["others"],
-            is_free: false,
-            review_status: reviewStatus,
-          },
-        ],
-        error: null,
+    const MYSTERY = {
+      source: "meetup",
+      source_id: "ev-others",
+      title: "Random Mystery Gathering",
+    };
+    // A live NLB row (2026-12-20) whose bare title is suspicious and whose hint
+    // is not.
+    const READ_CHINESE = {
+      source: "nlb",
+      source_id: "EVT-1",
+      title: "原来我也很厉害！/ Read Chinese",
+      _categoryHint: "Storytelling Jurong West Library",
+    };
+
+    /** An answer DeepSeek gave for this event on an earlier run. */
+    function cacheAnswer(event: { source: string; source_id: string }, categories: string[]): void {
+      db.rows("deepseek_category_cache").push({
+        source: event.source,
+        source_id: event.source_id,
+        categories,
+        title_key: null,
+        created_at: "2026-04-01T00:00:00.000Z",
+        hit_count: 0,
       });
     }
 
-    it("on cache hit: applies cached categories via UPDATE and skips enqueueSuspicious", async () => {
-      mockGetCachedCategory.mockResolvedValueOnce({ categories: ["music"] });
-      mockUpdateEq.mockResolvedValueOnce({ error: null });
+    const cacheHits = () => getStats().category_cache_hits_by_source;
 
-      setupSuspiciousUpsert(null);
+    it("on a hit, stores the cached categories, counts the hit and asks nothing", async () => {
+      cacheAnswer(MYSTERY, ["music"]);
 
-      await upsertEvents([
-        makeEvent({
-          source_id: "ev-others",
-          source: "meetup",
-          title: "Random Mystery Gathering",
-          category: ["others"],
-        }),
-      ]);
+      await upsertEvents([makeEvent(MYSTERY)]);
 
-      // Title is now passed so the normalised-title fallback is reachable.
-      expect(mockGetCachedCategory).toHaveBeenCalledWith(
-        "meetup",
-        "ev-others",
-        "Random Mystery Gathering",
-      );
-      expect(mockUpdate).toHaveBeenCalledWith({ category: ["music"] });
-      expect(mockUpdateEq).toHaveBeenCalledWith("id", "db-1");
-      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
-      expect(mockRecordCategoryCacheHit).toHaveBeenCalledWith("meetup", undefined);
+      expect(stored("ev-others")?.category).toEqual(["music"]);
+      expect(await askedToClassify()).toEqual([]);
+      expect(cacheHits()).toEqual({ meetup: 1 });
     });
 
-    it("on cache miss: falls through to enqueueSuspicious (no stat hit)", async () => {
-      mockGetCachedCategory.mockResolvedValueOnce(null);
-      setupSuspiciousUpsert(null);
+    it("on a miss, asks DeepSeek and counts no hit", async () => {
+      await upsertEvents([makeEvent(MYSTERY)]);
 
-      await upsertEvents([
-        makeEvent({
-          source_id: "ev-others",
-          source: "meetup",
-          title: "Random Mystery Gathering",
-          category: ["others"],
-        }),
-      ]);
-
-      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(1);
-      expect(mockRecordCategoryCacheHit).not.toHaveBeenCalled();
+      expect(await askedToClassify()).toEqual([MYSTERY.title]);
+      expect(cacheHits()).toEqual({});
     });
 
-    it("skips cache lookup when review_status='confirmed' — admin edits win", async () => {
-      setupSuspiciousUpsert("confirmed");
+    // An answer that also says "others" teaches no keyword (#467), so a later
+    // run has only the cache to read it from. eventbrite lists an event again
+    // under a new id, onepa with the date in its title.
+    it("reads a bought answer on the next run, by id and by title, and asks nothing", async () => {
+      genres = { [MYSTERY.title]: ["family", "others"] };
+      await upsertEvents([makeEvent(MYSTERY)]);
+      expect(await askedToClassify()).toEqual([MYSTERY.title]);
 
       await upsertEvents([
-        makeEvent({
-          source_id: "ev-others",
-          source: "meetup",
-          title: "Random Mystery Gathering",
-          category: ["others"],
-        }),
+        makeEvent(MYSTERY),
+        makeEvent({ ...MYSTERY, source_id: "ev-again", title: `${MYSTERY.title} (3 May 2026)` }),
       ]);
 
-      expect(mockGetCachedCategory).not.toHaveBeenCalled();
-      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
-      expect(mockRecordCategoryCacheHit).not.toHaveBeenCalled();
+      expect(await askedToClassify()).toEqual([MYSTERY.title]);
+      expect(stored("ev-others")?.category).toEqual(["family", "others"]);
+      expect(stored("ev-again")?.category).toEqual(["family", "others"]);
+      // The digest names the hits by title apart: they are another event's answer.
+      expect(getStats()).toMatchObject({
+        category_cache_hits_by_source: { meetup: 2 },
+        category_cache_title_hits_by_source: { meetup: 1 },
+      });
     });
 
-    /** The DB returns the rows upsert wrote, so the cache pass sees the recompute. */
-    function echoUpsertedRows(): void {
-      mockUpsertSelect.mockImplementation(async () => ({
-        data: (mockUpsert.mock.calls.at(-1)![0] as EventInsert[]).map((r) => ({
-          id: "db-1",
-          review_status: null,
-          ...r,
-        })),
-        error: null,
-      }));
-    }
+    it("asks DeepSeek when the cache read fails", async () => {
+      cacheAnswer(MYSTERY, ["music"]);
+      db.fault = (r) =>
+        r.table === "deepseek_category_cache" && r.op === "select"
+          ? DB_ERROR("supabase down")
+          : undefined;
+
+      await upsertEvents([makeEvent(MYSTERY)]);
+
+      expect(await askedToClassify()).toEqual([MYSTERY.title]);
+      expect(cacheHits()).toEqual({});
+    });
+
+    // Admin edits win. sistic and onepa send `review_status: null` on every
+    // row, and the write keeps the stored confirmation (#272).
+    it.each([
+      ["no review_status", {}],
+      ["a null review_status", { review_status: null }],
+    ])("leaves a confirmed row sent with %s alone: no cached answer, no ask", async (_, sent) => {
+      store({ ...MYSTERY, review_status: "confirmed" });
+      cacheAnswer(MYSTERY, ["music"]);
+
+      await upsertEvents([makeEvent({ ...MYSTERY, ...sent })]);
+
+      expect(stored("ev-others")?.category).toEqual(["others"]);
+      expect(await askedToClassify()).toEqual([]);
+      expect(cacheHits()).toEqual({});
+    });
 
     // `free` says what the event is now. The stored row has what it was when the
     // answer was bought, or what another event with the same title was.
@@ -1044,20 +806,11 @@ describe("upsertEvents", () => {
       ["a paid event", { price_min: 15, price_max: 15 }, ["music", "free"], ["music"]],
       ["a free event", { is_free: true }, ["music"], ["music", "free"]],
     ])("keeps the free tag of %s on a cache hit", async (_, over, cached, written) => {
-      echoUpsertedRows();
-      mockGetCachedCategory.mockResolvedValueOnce({ categories: cached, viaTitleKey: true });
+      cacheAnswer(MYSTERY, cached);
 
-      await upsertEvents([
-        makeEvent({
-          source: "meetup",
-          source_id: "ev-others",
-          title: "Random Mystery Gathering",
-          is_free: false,
-          ...over,
-        }),
-      ]);
+      await upsertEvents([makeEvent({ ...MYSTERY, ...over })]);
 
-      expect(mockUpdate).toHaveBeenCalledWith({ category: written });
+      expect(stored("ev-others")?.category).toEqual(written);
     });
 
     /**
@@ -1069,109 +822,90 @@ describe("upsertEvents", () => {
      */
     it.each([
       {
-        title: "原来我也很厉害！/ Read Chinese",
-        hint: "Storytelling Jurong West Library",
+        event: READ_CHINESE,
         cached: ["workshops", "free"],
-        stored: ["workshops", "family", "free"],
+        written: ["workshops", "family", "free"],
       },
       {
-        title: "The Founders' Clinic by J. Low / Launch",
-        hint: "Workshop National Library Building",
+        event: {
+          source: "nlb",
+          source_id: "EVT-1",
+          title: "The Founders' Clinic by J. Low / Launch",
+          _categoryHint: "Workshop National Library Building",
+        },
         cached: ["others", "free"],
-        stored: ["workshops", "free"],
+        written: ["workshops", "free"],
       },
     ])(
-      "keeps the cached answer for $title when the hint lifts it out of suspicious",
-      async ({ title, hint, cached, stored }) => {
-        echoUpsertedRows();
-        mockGetCachedCategory.mockResolvedValueOnce({ categories: cached, viaTitleKey: false });
+      "keeps the cached answer for $event.title when the hint lifts it out of suspicious",
+      async ({ event, cached, written }) => {
+        cacheAnswer(event, cached);
 
-        await upsertEvents([
-          {
-            ...makeEvent({ source: "nlb", source_id: "EVT-1", title, is_free: true }),
-            _categoryHint: hint,
-          },
-        ]);
+        await upsertEvents([makeEvent({ ...event, is_free: true })]);
 
-        expect(mockUpdate).toHaveBeenCalledWith({ category: stored });
-        expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
+        expect(stored("EVT-1")?.category).toEqual(written);
+        expect(await askedToClassify()).toEqual([]);
       },
     );
 
     it("keeps a paid event out of free when the hint lifts it out of suspicious (#496)", async () => {
-      echoUpsertedRows();
-      mockGetCachedCategory.mockResolvedValueOnce({
-        categories: ["workshops", "free"],
-        viaTitleKey: false,
-      });
+      cacheAnswer(READ_CHINESE, ["workshops", "free"]);
 
-      await upsertEvents([
-        {
-          ...makeEvent({
-            source: "nlb",
-            source_id: "EVT-1",
-            title: "原来我也很厉害！/ Read Chinese",
-            is_free: false,
-            price_min: 15,
-            price_max: 15,
-          }),
-          _categoryHint: "Storytelling Jurong West Library",
-        },
-      ]);
+      await upsertEvents([makeEvent({ ...READ_CHINESE, price_min: 15, price_max: 15 })]);
 
-      expect(mockUpdate).toHaveBeenCalledWith({ category: ["workshops", "family"] });
+      expect(stored("EVT-1")?.category).toEqual(["workshops", "family"]);
     });
 
     it("does not send a row the hint lifted out of suspicious to DeepSeek on a cache miss", async () => {
-      echoUpsertedRows();
+      await upsertEvents([makeEvent({ ...READ_CHINESE, is_free: true })]);
 
-      await upsertEvents([
-        {
-          ...makeEvent({
-            source: "nlb",
-            source_id: "EVT-1",
-            title: "原来我也很厉害！/ Read Chinese",
-            is_free: true,
-          }),
-          _categoryHint: "Storytelling Jurong West Library",
-        },
-      ]);
-
-      expect(mockGetCachedCategory).toHaveBeenCalledTimes(1);
-      expect(mockUpdate).not.toHaveBeenCalled();
-      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
-    });
-
-    it("falls through to enqueue when cache read throws", async () => {
-      mockGetCachedCategory.mockRejectedValueOnce(new Error("supabase down"));
-      setupSuspiciousUpsert(null);
-
-      await upsertEvents([
-        makeEvent({
-          source_id: "ev-others",
-          source: "meetup",
-          title: "Random Mystery Gathering",
-          category: ["others"],
-        }),
-      ]);
-
-      expect(mockEnqueueSuspicious).toHaveBeenCalledTimes(1);
-      expect(mockRecordCategoryCacheHit).not.toHaveBeenCalled();
+      expect(stored("EVT-1")?.category).toEqual(["family", "free"]);
+      expect(await askedToClassify()).toEqual([]);
     });
   });
 
-  // ---- PR 6b: applyOccurrenceAutoFix wiring ----
-  describe("applyOccurrenceAutoFix wiring (PR 6b)", () => {
-    // makeEvent's 2026-04-13 start must read as UPCOMING here: an event that
-    // ended past the grace window skips the backstop (tests below), so on the
-    // real clock every case in this block would silently test the skip.
-    // Only Date is faked — the backstop's concurrency helper awaits real promises.
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(new Date("2026-04-10T00:00:00.000Z"));
+  // ---- PR 6b: the occurrence backstop ----
+  describe("occurrence backstop for a recurring event without occurrences (PR 6b)", () => {
+    const EVERY_SATURDAY = {
+      source: "esplanade",
+      is_recurring: true,
+      raw_date_text: "Every Saturday",
+    };
+    const DAY = { date: "2026-04-13", start_time: "10:00", end_time: "12:00" };
+
+    // The scraper's post-loop iterates the array it handed over, so the answer
+    // has to land on the input event.
+    it("asks DeepSeek and puts its day on the event the scraper holds", async () => {
+      const event = makeEvent({ ...EVERY_SATURDAY, source_id: "ev-recurring" });
+
+      await upsertEvents([event]);
+
+      expect(asked.occurrence).toEqual(["Every Saturday"]);
+      expect(event._pendingOccurrences).toEqual([DAY]);
+      expect(getStats().occurrence_calls_by_source).toEqual({ esplanade: 1 });
     });
-    afterEach(() => {
-      vi.useRealTimers();
+
+    // The scraper's post-loop replaces the stored sessions with what the event
+    // carries, so an answer here would shrink a schedule to one day.
+    it("asks nothing for an event that has sessions stored", async () => {
+      store({ ...EVERY_SATURDAY, source_id: "ev-recurring" });
+      db.rows("event_occurrences").push({ event_id: "stored-1", ...DAY });
+      const event = makeEvent({ ...EVERY_SATURDAY, source_id: "ev-recurring" });
+
+      await upsertEvents([event]);
+
+      expect(asked.occurrence).toEqual([]);
+      expect(event._pendingOccurrences).toBeUndefined();
+    });
+
+    it.each<[string, Partial<ScraperEvent>]>([
+      ["is not recurring", { is_recurring: false }],
+      ["already has its occurrences", { _pendingOccurrences: [DAY] }],
+      ["has no date text", { raw_date_text: null }],
+    ])("asks nothing for an event that %s", async (_, over) => {
+      await upsertEvents([makeEvent({ ...EVERY_SATURDAY, ...over })]);
+
+      expect(asked.occurrence).toEqual([]);
     });
 
     /**
@@ -1184,194 +918,102 @@ describe("upsertEvents", () => {
      * those occurrence rows: the Past archive (`date=past` in getEvents) runs
      * Query 1 only, `is_recurring = false`, and skips event_occurrences.
      */
-    it("skips the backstop for a recurring event that ended more than ENDED_GRACE_DAYS ago", async () => {
-      const log = vi.spyOn(console, "log").mockImplementation(() => {});
-      const events = [
+    it("asks nothing for a recurring event that ended more than ENDED_GRACE_DAYS ago", async () => {
+      await upsertEvents([
         makeEvent({
+          ...EVERY_SATURDAY,
           source_id: "2026-burp",
-          source: "esplanade",
-          is_recurring: true,
           raw_date_text: "30 Jan – 15 Feb 2026",
           start_time: "2026-01-30T01:30:00.000Z",
           end_time: "2026-02-15T10:00:00.000Z",
         }),
-      ];
+      ]);
 
-      await upsertEvents(events);
-
-      expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
-      expect(mockUpsert).toHaveBeenCalled(); // the row itself is still written
+      expect(asked.occurrence).toEqual([]);
+      expect(stored("2026-burp")).toBeDefined(); // the row itself is still written
       // Not silent: the skip is counted in the scrape log.
-      expect(log.mock.calls.some((c) => /esplanade.*1 ended/.test(String(c[0])))).toBe(true);
+      const logged = vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
+      expect(logged.filter((l) => /esplanade.*1 ended/.test(l))).toHaveLength(1);
     });
 
-    it("still backstops a recurring event that ended inside the grace window", async () => {
-      const events = [
+    it("still asks about a recurring event that ended inside the grace window", async () => {
+      await upsertEvents([
         makeEvent({
-          source_id: "2026-just-closed",
-          source: "esplanade",
-          is_recurring: true,
+          ...EVERY_SATURDAY,
           raw_date_text: "1 – 5 Apr 2026",
           start_time: "2026-04-01T11:00:00.000Z",
           end_time: "2026-04-05T13:00:00.000Z",
         }),
-      ];
+      ]);
 
-      await upsertEvents(events);
-
-      expect(mockApplyOccurrenceAutoFix).toHaveBeenCalledTimes(1);
+      expect(asked.occurrence).toEqual(["1 – 5 Apr 2026"]);
     });
 
-    it("in a mixed batch, backstops only the events that have not ended", async () => {
-      vi.spyOn(console, "log").mockImplementation(() => {});
-      const recurring = { source: "esplanade", is_recurring: true, raw_date_text: "Various dates" };
-      const events = [
+    it("in a mixed batch, asks only about the events that have not ended", async () => {
+      await upsertEvents([
         makeEvent({
-          ...recurring,
+          ...EVERY_SATURDAY,
           source_id: "ended",
+          raw_date_text: "Various dates, ended",
           start_time: "2026-01-01T02:00:00.000Z",
           end_time: "2026-03-01T02:00:00.000Z",
         }),
         makeEvent({
-          ...recurring,
+          ...EVERY_SATURDAY,
           source_id: "long-run",
+          raw_date_text: "Various dates, long run",
           start_time: "2025-11-01T02:00:00.000Z",
           end_time: "2027-01-03T10:00:00.000Z",
         }),
-        makeEvent({ ...recurring, source_id: "upcoming", start_time: "2026-05-01T11:00:00.000Z" }),
-      ];
-
-      await upsertEvents(events);
-
-      const ids = mockApplyOccurrenceAutoFix.mock.calls.map(
-        (c) => (c[0] as { source_id: string }).source_id,
-      );
-      expect(ids.sort()).toEqual(["long-run", "upcoming"]);
-    });
-
-    it("calls applyOccurrenceAutoFix for is_recurring=true events without _pendingOccurrences", async () => {
-      const events = [
         makeEvent({
-          source_id: "ev-recurring",
-          source: "esplanade",
-          is_recurring: true,
-          raw_date_text: "Every Saturday",
-          // No _pendingOccurrences — scraper's parseOccurrenceText failed.
+          ...EVERY_SATURDAY,
+          source_id: "upcoming",
+          raw_date_text: "Various dates, upcoming",
+          start_time: "2026-05-01T11:00:00.000Z",
         }),
-      ];
+      ]);
 
-      await upsertEvents(events);
-
-      expect(mockApplyOccurrenceAutoFix).toHaveBeenCalledTimes(1);
-      const [eventArg, sourceArg] = mockApplyOccurrenceAutoFix.mock.calls[0];
-      expect((eventArg as { source_id: string }).source_id).toBe("ev-recurring");
-      expect(sourceArg).toBe("esplanade");
-    });
-
-    it("does NOT call applyOccurrenceAutoFix for non-recurring events", async () => {
-      const events = [makeEvent({ source_id: "ev-1", is_recurring: false })];
-
-      await upsertEvents(events);
-
-      expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
-    });
-
-    it("still performs the main upsert when applyOccurrenceAutoFix throws (STAB-2)", async () => {
-      // A transport-level failure in the occurrence backstop must NOT abort the
-      // whole batch — the main upsert (non-recurring + recurring events alike)
-      // still has to land.
-      mockApplyOccurrenceAutoFix.mockRejectedValueOnce(new Error("connection reset"));
-      const events = [
-        makeEvent({
-          source_id: "ev-recurring",
-          source: "esplanade",
-          is_recurring: true,
-          raw_date_text: "Every Saturday",
-        }),
-      ];
-
-      await expect(upsertEvents(events)).resolves.toBeDefined();
-      expect(mockUpsert).toHaveBeenCalled(); // main upsert not skipped
-    });
-
-    it("does NOT call applyOccurrenceAutoFix when event already has _pendingOccurrences", async () => {
-      const events = [
-        Object.assign(
-          makeEvent({
-            source_id: "ev-with-pending",
-            is_recurring: true,
-            raw_date_text: "Every Saturday",
-          }),
-          {
-            _pendingOccurrences: [{ date: "2026-04-13", start_time: "10:00", end_time: "12:00" }],
-          },
-        ),
-      ];
-
-      await upsertEvents(events);
-
-      expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
-    });
-
-    it("propagates _pendingOccurrences mutation set by applyOccurrenceAutoFix to the input array (so the scraper post-loop sees it)", async () => {
-      // Simulate a confident DeepSeek response: applyOccurrenceAutoFix
-      // mutates the in-memory event before upsertEvents returns.
-      mockApplyOccurrenceAutoFix.mockImplementationOnce(
-        async (ev: { _pendingOccurrences?: unknown[] }) => {
-          ev._pendingOccurrences = [{ date: "2026-04-13", start_time: "10:00", end_time: "12:00" }];
-        },
-      );
-
-      const ev = makeEvent({
-        source_id: "ev-recurring",
-        is_recurring: true,
-        raw_date_text: "Every Saturday",
-      });
-      await upsertEvents([ev]);
-
-      // The mutation must be visible on the input event reference
-      // because the scraper's post-loop iterates the same array.
-      expect((ev as { _pendingOccurrences?: unknown[] })._pendingOccurrences).toEqual([
-        { date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
+      expect(asked.occurrence.sort()).toEqual([
+        "Various dates, long run",
+        "Various dates, upcoming",
       ]);
     });
 
-    it("skips applyOccurrenceAutoFix when raw_date_text is null (nothing to feed DeepSeek)", async () => {
-      const events = [
-        makeEvent({
-          source_id: "ev-no-text",
-          is_recurring: true,
-          raw_date_text: null,
-        }),
-      ];
+    // STAB-2: a transport-level failure in the backstop must NOT abort the
+    // whole batch — the main upsert (non-recurring + recurring events alike)
+    // still has to land. The backstop's guard read is the second events read.
+    it("still writes the batch when the backstop throws (STAB-2)", async () => {
+      let reads = 0;
+      db.fault = (r) =>
+        r.table === "events" && r.op === "select" && ++reads === 2
+          ? { reject: new Error("connection reset") }
+          : undefined;
 
-      await upsertEvents(events);
+      const result = await upsertEvents([
+        makeEvent({ ...EVERY_SATURDAY, source_id: "ev-recurring" }),
+        makeEvent({ ...EVERY_SATURDAY, source_id: "ev-once", is_recurring: false }),
+      ]);
 
-      // The helper itself early-returns on null raw_date_text, but
-      // upsertEvents is conservative: it doesn't even call the helper
-      // when raw_date_text is null. Either way, no call.
-      expect(mockApplyOccurrenceAutoFix).not.toHaveBeenCalled();
+      expect(reads).toBe(2);
+      expect(asked.occurrence).toEqual([]);
+      expect(result).toEqual({ created: 2, updated: 0 });
+      expect(db.rows("events").map((r) => r.source_id)).toEqual(["ev-recurring", "ev-once"]);
     });
   });
 
-  // ---- I4: schedule_pattern producer wiring ----
+  // ---- I4: schedule_pattern ----
   describe("schedule_pattern wiring (I4)", () => {
+    const WEDNESDAYS = {
+      is_recurring: true,
+      recurrence_pattern: "Every Wednesdays: 7PM to 9PM",
+      raw_date_text: "Wed, 07 Jan - Wed, 27 May 2026",
+      _pendingOccurrences: [{ date: "2026-04-15", start_time: "19:00", end_time: "21:00" }],
+    };
+
     it("derives schedule_pattern from recurrence_pattern for is_recurring events", async () => {
-      const events = [
-        makeEvent({
-          source_id: "ev-recurring",
-          is_recurring: true,
-          recurrence_pattern: "Every Wednesdays: 7PM to 9PM",
-          raw_date_text: "Wed, 07 Jan - Wed, 27 May 2026",
-        }),
-      ];
+      await upsertEvents([makeEvent(WEDNESDAYS)]);
 
-      await upsertEvents(events);
-
-      const upsertedData = mockUpsert.mock.calls[0][0] as Array<
-        EventInsert & { schedule_pattern: unknown }
-      >;
-      expect(upsertedData[0].schedule_pattern).toEqual({
+      expect(stored("ev-001")?.schedule_pattern).toEqual({
         repeatFrequency: "P1W",
         byDay: ["WE"],
         startTime: "19:00",
@@ -1380,67 +1022,32 @@ describe("upsertEvents", () => {
       });
     });
 
-    it("leaves schedule_pattern null for non-recurring events", async () => {
-      const events = [
-        makeEvent({
-          source_id: "ev-once",
-          is_recurring: false,
-          recurrence_pattern: null,
-        }),
-      ];
+    it.each([
+      ["a non-recurring event", { is_recurring: false, recurrence_pattern: null }],
+      // The parser can't infer a clean Schedule from this one.
+      [
+        "a cadence it does not recognise",
+        { recurrence_pattern: "Sessions to be confirmed", raw_date_text: "TBC" },
+      ],
+    ])("leaves schedule_pattern null for %s", async (_, over) => {
+      await upsertEvents([makeEvent({ ...WEDNESDAYS, ...over })]);
 
-      await upsertEvents(events);
-
-      const upsertedData = mockUpsert.mock.calls[0][0] as Array<
-        EventInsert & { schedule_pattern: unknown }
-      >;
-      expect(upsertedData[0].schedule_pattern).toBeNull();
-    });
-
-    it("leaves schedule_pattern null when cadence is not recognisable", async () => {
-      // A non-cadence "every other random Tuesday in March" style — parser
-      // can't infer a clean Schedule, should fall back to null.
-      const events = [
-        makeEvent({
-          source_id: "ev-unrecognised",
-          is_recurring: true,
-          recurrence_pattern: "Sessions to be confirmed",
-          raw_date_text: "TBC",
-        }),
-      ];
-
-      await upsertEvents(events);
-
-      const upsertedData = mockUpsert.mock.calls[0][0] as Array<
-        EventInsert & { schedule_pattern: unknown }
-      >;
-      expect(upsertedData[0].schedule_pattern).toBeNull();
+      expect(stored("ev-001")?.schedule_pattern).toBeNull();
     });
 
     it("preserves an explicit schedule_pattern when the scraper already set it", async () => {
       // Scrapers may pre-compute the pattern themselves; upsert should not
       // clobber it with a re-parse.
-      const explicit = {
-        repeatFrequency: "P1W" as const,
-        byDay: ["MO"] as const,
+      const explicit: NonNullable<EventInsert["schedule_pattern"]> = {
+        repeatFrequency: "P1W",
+        byDay: ["MO"],
         startTime: "10:00",
         scheduleTimezone: "Asia/Singapore",
       };
-      const events: EventInsert[] = [
-        makeEvent({
-          source_id: "ev-precomputed",
-          is_recurring: true,
-          recurrence_pattern: "Every Wednesdays: 7PM to 9PM",
-          schedule_pattern: explicit,
-        }),
-      ];
 
-      await upsertEvents(events);
+      await upsertEvents([makeEvent({ ...WEDNESDAYS, schedule_pattern: explicit })]);
 
-      const upsertedData = mockUpsert.mock.calls[0][0] as Array<
-        EventInsert & { schedule_pattern: unknown }
-      >;
-      expect(upsertedData[0].schedule_pattern).toEqual(explicit);
+      expect(stored("ev-001")?.schedule_pattern).toEqual(explicit);
     });
   });
 
@@ -1449,53 +1056,20 @@ describe("upsertEvents", () => {
    * builds `columns=` from every row, and PostgREST answers a conflict with
    * `DO UPDATE SET col = EXCLUDED.col` for each of those columns, NULL where a
    * row lacks the key. So one row carrying `review_status` wrote NULL over the
-   * admin's `confirmed` on every other stored row of the batch. This fake
-   * applies those semantics to an in-memory table, so each assertion reads
-   * what the database would hold.
+   * admin's `confirmed` on every other stored row of the batch. The fake
+   * applies those semantics, so each assertion reads what the database holds.
    */
   describe("rows that carry different columns (#186)", () => {
-    type Row = Record<string, unknown>;
-    let table: Map<string, Row>;
-    const store = (row: Row) => table.set(String(row.source_id), { ...row });
-
-    beforeEach(() => {
-      table = new Map();
-      mockIn.mockImplementation(async (_column: string, ids: string[]) => ({
-        data: ids.flatMap((id) => table.get(id) ?? []),
-        error: null,
-      }));
-      // The mocked `from()` reinstalls mockUpsert's implementation on every
-      // call, so the request is applied when its `.select()` is chained, which
-      // happens synchronously right after `.upsert(rows)`.
-      mockUpsertSelect.mockImplementation(() => applyRequest());
-    });
-    const applyRequest = () => {
-      const rows = mockUpsert.mock.calls.at(-1)![0] as Row[];
-      const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
-      const written = rows.map((r) => {
-        const id = String(r.source_id);
-        const next: Row = { ...(table.get(id) ?? { id: `db-${id}` }) };
-        for (const c of columns) next[c] = c in r ? r[c] : null;
-        table.set(id, next);
-        return next;
-      });
-      return Promise.resolve({ data: written, error: null });
-    };
-
     it("keeps an admin's review_status when a batch-mate's date was backstopped", async () => {
-      store({
-        ...makeEvent({ source: "eventbrite", source_id: "eb-confirmed" }),
-        review_status: "confirmed",
-      });
-      store({ ...makeEvent({ source: "eventbrite", source_id: "eb-fixed" }), review_status: null });
+      store({ source_id: "confirmed", review_status: "confirmed" }, { source_id: "fixed" });
 
       await upsertEvents([
-        makeEvent({ source: "eventbrite", source_id: "eb-confirmed" }),
-        makeEvent({ source: "eventbrite", source_id: "eb-fixed", review_status: "auto_resolved" }),
+        makeEvent({ source_id: "confirmed" }),
+        makeEvent({ source_id: "fixed", review_status: "auto_resolved" }),
       ]);
 
-      expect(table.get("eb-confirmed")?.review_status).toBe("confirmed");
-      expect(table.get("eb-fixed")?.review_status).toBe("auto_resolved");
+      expect(stored("confirmed")?.review_status).toBe("confirmed");
+      expect(stored("fixed")?.review_status).toBe("auto_resolved");
     });
 
     // Each column some scraper sets on only part of its batch: eventbrite's
@@ -1513,39 +1087,46 @@ describe("upsertEvents", () => {
       ],
       ["price_asked_at", "2026-12-01T00:00:00.000Z", "2026-12-20T00:00:00.000Z"],
       ["price_min", 12, 20],
-    ])("keeps a stored %s on a row that does not carry it", async (column, stored, fresh) => {
-      store({ ...makeEvent({ source_id: "kept" }), [column]: stored });
+    ])("keeps a stored %s on a row that does not carry it", async (column, before, fresh) => {
+      store({ source_id: "kept", [column]: before });
 
       await upsertEvents([
         makeEvent({ source_id: "kept" }),
-        { ...makeEvent({ source_id: "carried" }), [column]: fresh } as EventInsert,
+        makeEvent({ source_id: "carried", [column]: fresh }),
       ]);
 
-      expect(table.get("kept")?.[column]).toEqual(stored);
-      expect(table.get("carried")?.[column]).toEqual(fresh);
+      expect(stored("kept")?.[column]).toEqual(before);
+      expect(stored("carried")?.[column]).toEqual(fresh);
     });
 
     // A price and its currency are one observation. eventbrite leaves the price
     // keys off a row whose price request failed (#289), and the SGD default
     // then turned a stored US$50 into S$50 until a later request succeeded.
     it("keeps a stored currency on a row that carries no price", async () => {
-      store({ ...makeEvent({ source_id: "usd" }), price_min: 50, price_max: 50, currency: "USD" });
+      store({ source_id: "usd", price_min: 50, price_max: 50, currency: "USD" });
 
       await upsertEvents([
         makeEvent({ source_id: "usd" }),
         makeEvent({ source_id: "priced", price_min: 20, price_max: 20 }),
       ]);
 
-      expect(table.get("usd")).toMatchObject({ price_min: 50, price_max: 50, currency: "USD" });
-      // A price without a currency still gets the default: an explicit null
-      // fails the column's NOT NULL.
-      expect(table.get("priced")).toMatchObject({ price_min: 20, currency: "SGD" });
+      expect(stored("usd")).toMatchObject({ price_min: 50, price_max: 50, currency: "USD" });
+    });
+
+    // An explicit null fails the column's NOT NULL.
+    it("writes SGD for a price that names no currency", async () => {
+      await upsertEvents([
+        makeEvent({ source_id: "absent", price_min: 20, price_max: 20 }),
+        makeEvent({ source_id: "null", price_min: 20, price_max: 20, currency: null as never }),
+      ]);
+
+      expect(db.rows("events").map((r) => r.currency)).toEqual(["SGD", "SGD"]);
     });
 
     // Absent and null are different requests: sistic and onepa send
     // `review_status: null` on purpose, and that must still clear.
     it("still writes a null the row carries", async () => {
-      store({ ...makeEvent({ source_id: "cleared" }), review_status: "needs_review" });
+      store({ source_id: "cleared", review_status: "needs_review" });
 
       await upsertEvents([
         makeEvent({ source_id: "cleared", review_status: null }),
@@ -1553,36 +1134,26 @@ describe("upsertEvents", () => {
         makeEvent({ source_id: "plain" }),
       ]);
 
-      expect(table.get("cleared")?.review_status).toBeNull();
-      expect(table.get("flagged")?.review_status).toBe("needs_review");
+      expect(stored("cleared")?.review_status).toBeNull();
+      expect(stored("flagged")?.review_status).toBe("needs_review");
     });
 
     // #272 — that null is on every sistic and onepa row, and it wrote NULL over
     // the operator's `confirmed` each day. It clears a flag an earlier run's
     // autofix left, never a confirmation; a verdict this run still replaces one.
     it("keeps a stored confirmed on a row that carries a null review_status", async () => {
-      store({ ...makeEvent({ source_id: "confirmed" }), review_status: "confirmed" });
-      store({ ...makeEvent({ source_id: "re-dated" }), review_status: "confirmed" });
+      store(
+        { source_id: "confirmed", review_status: "confirmed" },
+        { source_id: "re-dated", review_status: "confirmed" },
+      );
 
       await upsertEvents([
         makeEvent({ source_id: "confirmed", review_status: null }),
         makeEvent({ source_id: "re-dated", review_status: "auto_resolved" }),
       ]);
 
-      expect(table.get("confirmed")?.review_status).toBe("confirmed");
-      expect(table.get("re-dated")?.review_status).toBe("auto_resolved");
-    });
-
-    // The category cache pass reads the status the write returns, so it
-    // skipped the confirmed row only while the write kept it.
-    it("skips the category cache for a confirmed row sent with a null review_status", async () => {
-      const suspicious = { source_id: "confirmed", title: "Random Mystery Gathering" };
-      store({ ...makeEvent(suspicious), review_status: "confirmed" });
-
-      await upsertEvents([makeEvent({ ...suspicious, review_status: null })]);
-
-      expect(mockGetCachedCategory).not.toHaveBeenCalled();
-      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
+      expect(stored("confirmed")?.review_status).toBe("confirmed");
+      expect(stored("re-dated")?.review_status).toBe("auto_resolved");
     });
 
     // A row judged free this run carries no price keys (nparks: the card says
@@ -1593,45 +1164,29 @@ describe("upsertEvents", () => {
       ["alone", []],
       ["beside a priced row", [makeEvent({ source_id: "priced", price_min: 20, price_max: 20 })]],
     ])("clears a stored fee on a row sent as free (%s)", async (_label, batchMates) => {
-      store({ ...makeEvent({ source_id: "now-free" }), price_min: 12, price_max: 12 });
+      store({ source_id: "now-free", price_min: 12, price_max: 12 });
 
       await upsertEvents([makeEvent({ source_id: "now-free", is_free: true }), ...batchMates]);
 
-      expect(table.get("now-free")).toMatchObject({
-        is_free: true,
-        price_min: null,
-        price_max: null,
-      });
+      expect(stored("now-free")).toMatchObject({ is_free: true, price_min: null, price_max: null });
     });
 
     describe("when one key set's request fails", () => {
-      const failOn = (sourceId: string) =>
-        mockUpsertSelect.mockImplementation(() => {
-          const rows = mockUpsert.mock.calls.at(-1)![0] as Row[];
-          if (rows.some((r) => r.source_id === sourceId)) {
-            return Promise.resolve({
-              data: null,
-              error: { message: "invalid input syntax for type json" },
-            });
-          }
-          return applyRequest();
-        });
-
       // The failing group goes out first, so the other one is written only if
       // every group is still sent after a failure.
       const batch = () => [
-        makeEvent({ source_id: "bad", review_status: "auto_resolved" }),
-        makeEvent({
-          source: "meetup",
-          source_id: "kept",
-          title: "Random Mystery Gathering",
-          description: null,
-        }),
+        makeEvent({ source: "meetup", source_id: "bad", review_status: "auto_resolved" }),
+        makeEvent({ source: "meetup", source_id: "kept", title: "Random Mystery Gathering" }),
       ];
+      beforeEach(() => {
+        let upserts = 0;
+        db.fault = (r) =>
+          r.op === "upsert" && r.table === "events" && ++upserts === 1
+            ? DB_ERROR("invalid input syntax for type json")
+            : undefined;
+      });
 
       it("writes the other groups and throws an error that counts them", async () => {
-        failOn("bad");
-
         const err = await upsertEvents(batch()).catch((e: unknown) => e);
 
         expect(err).toBeInstanceOf(UpsertEventsError);
@@ -1640,273 +1195,219 @@ describe("upsertEvents", () => {
         expect((err as Error).message).toBe(
           "upsertEvents failed: invalid input syntax for type json (1 of 2 rows written)",
         );
-        expect(table.has("kept")).toBe(true);
-        expect(table.has("bad")).toBe(false);
+        expect(db.rows("events").map((r) => r.source_id)).toEqual(["kept"]);
       });
 
       it("runs the post-write steps for the rows that were written", async () => {
-        failOn("bad");
-        const afterWrite = vi.fn().mockResolvedValue(undefined);
+        const handed: ScraperEvent[] = [];
         const events = batch();
 
-        await upsertEvents(events, { afterWrite }).catch(() => {});
+        await upsertEvents(events, {
+          afterWrite: async (written) => void handed.push(...written),
+        }).catch(() => {});
 
-        expect(afterWrite).toHaveBeenCalledWith([events[1]]);
-        expect(mockEnqueueSuspicious).toHaveBeenCalledWith(
-          expect.objectContaining({ source_id: "kept" }),
-        );
-        expect(mockEnqueueSuspicious).not.toHaveBeenCalledWith(
-          expect.objectContaining({ source_id: "bad" }),
-        );
+        expect(handed).toEqual([events[1]]);
+        // Both titles are suspicious; the one never written has no row to fix.
+        expect(await askedToClassify()).toEqual(["Random Mystery Gathering"]);
       });
     });
 
     it("hands every event to afterWrite when all groups are written", async () => {
-      const afterWrite = vi.fn().mockResolvedValue(undefined);
+      const handed: ScraperEvent[] = [];
       const events = [
         makeEvent({ source_id: "a" }),
         makeEvent({ source_id: "b", review_status: "auto_resolved" }),
       ];
 
-      await upsertEvents(events, { afterWrite });
+      await upsertEvents(events, { afterWrite: async (written) => void handed.push(...written) });
 
-      expect(afterWrite).toHaveBeenCalledWith(events);
+      expect(handed).toEqual(events);
     });
   });
 
   /**
-   * `upsertEvents` stamps `last_used_at` for the Step 0 anchors that fired.
-   *
-   * `categorizeEvent` reports fired anchors via a collector rather than writing
-   * them, because it is pure by design (its rule shape is re-declared inline
-   * specifically to avoid a supabase dependency). `upsertEvents` is the only call
-   * site that passes `dbKeywords`, so it is also the only place the write-back can
-   * live — the other 19 call sites never reach Step 0.
+   * `upsertEvents` stamps `last_used_at` for the learned keywords that fired.
+   * "Never fired across N scrapes" is the only sound basis for retiring one.
    *
    * Batched deliberately: one request per upsert batch, collecting across every
    * event, not one request per event.
    */
-  function keywordEvent(over: Record<string, unknown> = {}) {
-    return {
+  describe("learned category keywords", () => {
+    const NOW = "2026-04-10T00:00:00.000Z";
+    const exercise = makeEvent({
       source: "onepa",
-      source_id: `id-${Math.random()}`,
+      source_id: "exercise",
       title: "20260811 Morning Exercise at Rainbow Ville",
-      description: null,
-      start_time: "2026-08-11T01:00:00Z",
-      end_time: "2026-08-11T02:00:00Z",
-      venue_name: "Rainbow Ville",
-      source_url: "https://example.com/a",
       is_free: true,
-      ...over,
-    } as never;
-  }
+    });
+    const durian = makeEvent({
+      source: "onepa",
+      source_id: "durian",
+      title: "20260812 Durian Party at Tampines",
+      is_free: true,
+    });
 
-  describe("keyword-usage write-back", () => {
+    /** Three onepa keywords, in categories the built-in table does not give these titles. */
     beforeEach(() => {
-      mockLoadKeywords.mockResolvedValue([
-        {
-          keyword: "morning exercise",
-          category: "sports",
+      db.reset({
+        category_keywords: [
+          ["morning exercise", "tech"],
+          ["durian party", "music"],
+          ["nothing matches this", "family"],
+        ].map(([keyword, category], i) => ({
+          id: `k${i}`,
+          keyword,
+          category,
           source: "onepa",
           match_scope: "both",
           priority: 5,
-        },
-      ]);
+          is_active: true,
+          last_used_at: null,
+        })),
+      });
     });
 
-    it("stamps last_used_at for the anchor that fired", async () => {
-      await upsertEvents([keywordEvent()]);
+    const lastUsed = () =>
+      Object.fromEntries(db.rows("category_keywords").map((r) => [r.keyword, r.last_used_at]));
+    const keywordWrites = () =>
+      db.requests.filter((r) => r.table === "category_keywords" && r.op !== "select");
 
-      expect(mockTouchKeywords).toHaveBeenCalledTimes(1);
-      expect([...(mockTouchKeywords.mock.calls[0][0] as Set<string>)]).toEqual([
-        "morning exercise",
-      ]);
+    it("categorises by the keyword that fires, and stamps only that one", async () => {
+      await upsertEvents([exercise]);
+
+      expect(stored("exercise")?.category).toEqual(["tech", "free"]);
+      expect(lastUsed()).toEqual({
+        "morning exercise": NOW,
+        "durian party": null,
+        "nothing matches this": null,
+      });
     });
 
-    it("collects across the whole batch in ONE call, not per event", async () => {
-      mockLoadKeywords.mockResolvedValue([
-        {
-          keyword: "morning exercise",
-          category: "sports",
-          source: "onepa",
-          match_scope: "both",
-          priority: 5,
-        },
-        {
-          keyword: "durian party",
-          category: "food",
-          source: "onepa",
-          match_scope: "both",
-          priority: 5,
-        },
-      ]);
+    it("stamps every keyword a batch fired in ONE request, not per event", async () => {
+      await upsertEvents([exercise, durian]);
 
-      await upsertEvents([
-        keywordEvent({ title: "20260811 Morning Exercise at Rainbow Ville" }),
-        keywordEvent({ title: "20260812 Durian Party at Tampines" }),
-      ]);
-
-      expect(mockTouchKeywords).toHaveBeenCalledTimes(1);
-      expect([...(mockTouchKeywords.mock.calls[0][0] as Set<string>)].sort()).toEqual([
-        "durian party",
-        "morning exercise",
-      ]);
+      expect(lastUsed()).toEqual({
+        "morning exercise": NOW,
+        "durian party": NOW,
+        "nothing matches this": null,
+      });
+      expect(keywordWrites()).toHaveLength(1);
     });
 
-    it("does not call the write-back when no anchor fired", async () => {
-      mockLoadKeywords.mockResolvedValue([
-        {
-          keyword: "nothing matches this",
-          category: "sports",
-          source: "onepa",
-          match_scope: "both",
-          priority: 5,
-        },
-      ]);
+    it("sends no write when no keyword fired", async () => {
+      await upsertEvents([makeEvent({ source: "onepa" })]);
 
-      await upsertEvents([keywordEvent()]);
-
-      // A no-op call would be harmless, but asserting it keeps the guard against
-      // an empty IN() request at the layer that knows the batch is empty.
-      const calls = mockTouchKeywords.mock.calls.filter((c) => (c[0] as Set<string>).size > 0);
-      expect(calls).toHaveLength(0);
+      expect(keywordWrites()).toEqual([]);
     });
-  });
 
-  // #253: a failed category_keywords read rejects instead of answering "no
-  // keywords". It must not cost the batch: the events are categorised by the
-  // built-in keywords alone, as on a day no anchor matches, and the digest names
-  // the failed read.
-  describe("when the category_keywords read fails (#253)", () => {
-    it("still writes the batch, with no learned keyword fired", async () => {
-      mockLoadKeywords.mockRejectedValue(
-        new Error("category_keywords read failed: upstream timeout"),
-      );
-      const ev = keywordEvent();
+    // #253: a failed category_keywords read rejects instead of answering "no
+    // keywords". It must not cost the batch: the events are categorised by the
+    // built-in keywords alone, as on a day no keyword matches, and the digest
+    // names the failed read (category-keyword-cache-read-failure.test.ts).
+    it("still writes the batch, by built-in keywords alone, when their read fails (#253)", async () => {
+      db.fault = (r) =>
+        r.table === "category_keywords" && r.op === "select"
+          ? DB_ERROR("upstream timeout")
+          : undefined;
 
-      await expect(upsertEvents([ev])).resolves.toEqual({ created: 1, updated: 0 });
+      expect(await upsertEvents([exercise])).toEqual({ created: 1, updated: 0 });
 
-      const written = mockUpsert.mock.calls.flatMap(([rows]) => rows as { source_id: string }[]);
-      expect(written.map((r) => r.source_id)).toEqual([(ev as { source_id: string }).source_id]);
-      const fired = mockTouchKeywords.mock.calls.filter((c) => (c[0] as Set<string>).size > 0);
-      expect(fired).toHaveLength(0);
+      expect(stored("exercise")?.category).toEqual(["others", "free"]);
+      expect(keywordWrites()).toEqual([]);
     });
   });
 });
 
 describe("upsertOccurrences", () => {
+  /** The event's stored occurrences as [date, start, end], in table order. */
+  const occurrences = (eventId = "event-1") =>
+    db
+      .rows("event_occurrences")
+      .filter((r) => r.event_id === eventId)
+      .map((r) => [r.date, r.start_time, r.end_time]);
+
   beforeEach(() => {
-    vi.clearAllMocks();
-    // Primary path: the atomic replace RPC succeeds.
-    mockRpc.mockResolvedValue({ error: null });
-    mockDeleteEq.mockResolvedValue({ error: null });
-    mockInsert.mockResolvedValue({ error: null });
+    db.reset({
+      event_occurrences: [
+        { id: "o1", event_id: "event-1", date: "2026-05-01", start_time: "10:00", end_time: null },
+        { id: "o2", event_id: "event-2", date: "2026-05-01", start_time: "10:00", end_time: null },
+      ],
+    });
   });
 
-  // Helper: the deduped rows the primary path hands to the RPC as p_rows.
-  const rpcRows = () =>
-    (mockRpc.mock.calls[0][1] as { p_rows: Array<Record<string, unknown>> }).p_rows;
-
-  it("replaces via the atomic RPC — no separate delete+insert on the happy path", async () => {
-    await upsertOccurrences("event-1", [
+  it("replaces the event's rows, and no other event's, in the one RPC", async () => {
+    const result = await upsertOccurrences("event-1", [
       { date: "2026-05-09", start_time: "10:00", end_time: null },
     ]);
 
-    expect(mockRpc).toHaveBeenCalledWith("replace_event_occurrences", {
-      p_event_id: "event-1",
-      p_rows: expect.any(Array),
-    });
-    // The old non-atomic path must not run when the RPC succeeds.
-    expect(mockDelete).not.toHaveBeenCalled();
-    expect(mockInsert).not.toHaveBeenCalled();
+    expect(result).toEqual({ created: 1 });
+    expect(occurrences()).toEqual([["2026-05-09", "10:00", null]]);
+    expect(occurrences("event-2")).toEqual([["2026-05-01", "10:00", null]]);
+    // Nothing but the RPC: a separate delete and insert can fail in between and
+    // leave the event with no occurrence at all.
+    expect(db.requests).toEqual([]);
   });
 
-  it("returns 0 when occurrences array is empty (RPC clears with an empty set)", async () => {
-    const result = await upsertOccurrences("event-1", []);
-
-    expect(result).toEqual({ created: 0 });
-    expect(rpcRows()).toEqual([]);
+  it("clears the event's rows when the occurrences array is empty", async () => {
+    expect(await upsertOccurrences("event-1", [])).toEqual({ created: 0 });
+    expect(occurrences()).toEqual([]);
   });
 
-  it("passes unique (date, start_time) pairs once to the RPC", async () => {
-    const occurrences: OccurrenceInsert[] = [
-      { date: "2026-05-09", start_time: "09:30", end_time: "12:00" },
+  // Mirrors SISTIC's lite_chinesepenjing01: Sat with both 09:30 and 15:00. Two
+  // parser branches that emit the same session twice must not 23505 the insert.
+  it("keeps two shows on one day and writes a repeated (date, start_time) once", async () => {
+    const rows: OccurrenceInsert[] = [
       { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
-      { date: "2026-05-24", start_time: "15:00", end_time: "17:30" },
-    ];
-
-    const result = await upsertOccurrences("event-1", occurrences);
-
-    expect(result).toEqual({ created: 3 });
-    const rows = rpcRows();
-    expect(rows).toHaveLength(3);
-    expect(rows.every((r) => r.event_id === "event-1")).toBe(true);
-  });
-
-  it("deduplicates exact (date, start_time) duplicates before the RPC", async () => {
-    // Two parser branches that emit the same occurrence twice should not
-    // 23505 inside the RPC insert.
-    const occurrences: OccurrenceInsert[] = [
-      { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
-      { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
-      { date: "2026-05-24", start_time: "15:00", end_time: "17:30" },
-    ];
-
-    const result = await upsertOccurrences("event-1", occurrences);
-
-    expect(result).toEqual({ created: 2 });
-    const rows = rpcRows();
-    expect(rows).toHaveLength(2);
-    expect(rows[0].start_time).toBe("09:30");
-    expect(rows[1].start_time).toBe("15:00");
-  });
-
-  it("preserves multi-show same-day rows when start_time differs", async () => {
-    // Mirrors SISTIC's lite_chinesepenjing01: Sat with both 09:30 and 15:00.
-    const occurrences: OccurrenceInsert[] = [
       { date: "2026-05-24", start_time: "09:30", end_time: "12:00" },
       { date: "2026-05-24", start_time: "15:00", end_time: "17:30" },
       { date: "2026-05-30", start_time: "09:30", end_time: "12:00" },
       { date: "2026-05-30", start_time: "15:00", end_time: "17:30" },
     ];
 
-    const result = await upsertOccurrences("event-1", occurrences);
-
-    expect(result).toEqual({ created: 4 });
-    expect(rpcRows()).toHaveLength(4);
+    expect(await upsertOccurrences("event-1", rows)).toEqual({ created: 4 });
+    expect(occurrences()).toEqual([
+      ["2026-05-24", "09:30", "12:00"],
+      ["2026-05-24", "15:00", "17:30"],
+      ["2026-05-30", "09:30", "12:00"],
+      ["2026-05-30", "15:00", "17:30"],
+    ]);
   });
 
   it("treats a null start_time as its own dedup key", async () => {
-    const occurrences: OccurrenceInsert[] = [
-      { date: "2026-05-09", start_time: null, end_time: null },
-      { date: "2026-05-09", start_time: null, end_time: null },
-      { date: "2026-05-09", start_time: "10:00", end_time: null },
-    ];
-
-    const result = await upsertOccurrences("event-1", occurrences);
-
-    expect(result).toEqual({ created: 2 });
-  });
-
-  it("falls back to non-atomic delete+insert when the RPC is unavailable", async () => {
-    // Migration not applied yet: rpc returns an error → legacy path runs.
-    mockRpc.mockResolvedValue({ error: { message: "function does not exist" } });
-
     const result = await upsertOccurrences("event-1", [
+      { date: "2026-05-09", start_time: null, end_time: null },
+      { date: "2026-05-09", start_time: null, end_time: null },
       { date: "2026-05-09", start_time: "10:00", end_time: null },
     ]);
 
-    expect(result).toEqual({ created: 1 });
-    expect(mockDelete).toHaveBeenCalled();
-    expect(mockInsert).toHaveBeenCalled();
+    expect(result).toEqual({ created: 2 });
+    expect(occurrences()).toEqual([
+      ["2026-05-09", null, null],
+      ["2026-05-09", "10:00", null],
+    ]);
   });
 
-  it("throws when both the RPC and the fallback insert fail", async () => {
-    mockRpc.mockResolvedValue({ error: { message: "function does not exist" } });
-    mockInsert.mockResolvedValue({ error: { message: "constraint violation" } });
+  describe("when the RPC is not deployed", () => {
+    beforeEach(() => {
+      db.rpc.deployed = false;
+    });
 
-    await expect(
-      upsertOccurrences("event-1", [{ date: "2026-05-09", start_time: "10:00", end_time: null }]),
-    ).rejects.toEqual({ message: "constraint violation" });
+    it("replaces the rows with a delete and an insert", async () => {
+      const result = await upsertOccurrences("event-1", [
+        { date: "2026-05-09", start_time: "10:00", end_time: null },
+      ]);
+
+      expect(result).toEqual({ created: 1 });
+      expect(occurrences()).toEqual([["2026-05-09", "10:00", null]]);
+      expect(occurrences("event-2")).toEqual([["2026-05-01", "10:00", null]]);
+    });
+
+    it("throws when that insert fails too", async () => {
+      db.fault = (r) => (r.op === "insert" ? DB_ERROR("constraint violation") : undefined);
+
+      await expect(
+        upsertOccurrences("event-1", [{ date: "2026-05-09", start_time: "10:00", end_time: null }]),
+      ).rejects.toMatchObject({ message: "constraint violation" });
+    });
   });
 });

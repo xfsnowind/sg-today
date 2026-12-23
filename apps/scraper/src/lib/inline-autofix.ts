@@ -12,7 +12,7 @@
  */
 
 import { readErrorMessage } from "@sg-today/supabase-client";
-import type { ScraperEvent } from "@sg-today/types";
+import { formatSgtIso, type ScraperEvent } from "@sg-today/types";
 import { processAutoFix } from "./auto-fix.js";
 import { PRICE_ASK_TTL_DAYS, processPriceAutoFix } from "./price-auto-fix.js";
 import { callDeepSeekWithFailure } from "./deepseek.js";
@@ -254,17 +254,7 @@ export async function applyPriceAutoFix(
  * `applyDateAutoFix` goes through `processAutoFix` (saves date_format_rules)
  * while this calls `callDeepSeekWithFailure` directly (no rule save).
  */
-/**
- * `(SGT date, HH:MM)` → an ISO instant for the `timestamptz` cache column.
- * Null unless both halves are present: a time with no date cannot be an
- * instant, and inventing one is how "10:00" became "today at 10:00".
- */
-function sgtInstant(date?: string | null, time?: string | null): string | null {
-  if (!date || !time) return null;
-  return `${date}T${time}:00+08:00`;
-}
-
-/** The inverse: an ISO instant → its SGT clock time, or null. */
+/** An ISO instant → its SGT clock time, or null. */
 function sgtClockTime(iso: string | null): string | null {
   if (!iso) return null;
   const dt = fromISO(iso);
@@ -389,6 +379,8 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
   // this path applies at 80, so that band is spend that buys nothing and would
   // otherwise recur daily.
   if (!cached) {
+    const answer = fresh?.response?.extracted;
+    const day = answer?.start_date;
     const row = answerToCache({
       response: fresh?.response ?? null,
       failure: fresh?.failure,
@@ -396,15 +388,10 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
       // Stored as INSTANTS, because the column is `timestamptz`. Storing the
       // bare "10:00" the model returns is accepted by Postgres (it means today
       // at 10:00) and is silently the wrong row — the defect had simply never
-      // fired, since no `occurrence:*` row had ever been written.
-      startTime: sgtInstant(
-        fresh?.response?.extracted.start_date,
-        fresh?.response?.extracted.start_time,
-      ),
-      endTime: sgtInstant(
-        fresh?.response?.extracted.start_date,
-        fresh?.response?.extracted.end_time,
-      ),
+      // fired, since no `occurrence:*` row had ever been written. A time
+      // without a day is no instant.
+      startTime: day && answer?.start_time ? formatSgtIso(day, answer.start_time) : null,
+      endTime: day && answer?.end_time ? formatSgtIso(day, answer.end_time) : null,
       ...(fresh?.response
         ? {
             occurrenceDates: fresh.response.extracted.start_date
