@@ -48,6 +48,7 @@ test.describe("home filters across the language switch", () => {
 // - Each page has its Chinese h1 and moves <html lang> to zh after hydration.
 // - The FAQ takedown answer links to the contact form with the takedown
 //   option preselected.
+// - Every internal link on them keeps /zh.
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe("Chinese content pages", () => {
   test("/zh about, faq, contact, feedback, privacy: Chinese h1 and lang", async ({ page }) => {
@@ -76,12 +77,9 @@ test.describe("Chinese content pages", () => {
     await expect(page.locator("#contact-category")).toHaveValue("data-source");
   });
 
-  // FAQ answers are server components, and the next-intl <Link> they render
-  // (app/[locale]/faq/faq-data.zh.tsx:29-36) resolves no locale on the
-  // prerendered page, so its href has no /zh and the click lands on the
-  // English contact page. Remove the annotation when it keeps the prefix.
+  // FAQ answers are server components; the next-intl <Link> they render
+  // (app/[locale]/faq/faq-data.zh.tsx) must keep /zh (#353).
   test("/zh/faq takedown link lands on /zh/contact", async ({ page }) => {
-    test.fail(true, "faq-data.zh.tsx ContactLink renders /contact without /zh");
     await page.goto("/zh/faq");
     const takedown = page.locator("details#takedown");
     await takedown.locator("summary").click();
@@ -89,5 +87,23 @@ test.describe("Chinese content pages", () => {
 
     await expect(page).toHaveURL(/\/zh\/contact\?category=data-source$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("联系我们");
+  });
+
+  // The back, about, contact and FAQ links on these pages are rendered by
+  // server components. On the prerendered /zh pages they pointed at the
+  // English pages, while the client nav and footer kept /zh (#353).
+  test("/zh about, faq, contact, feedback, privacy: every internal link keeps /zh", async ({
+    page,
+  }) => {
+    for (const path of ["/zh/about", "/zh/faq", "/zh/contact", "/zh/feedback", "/zh/privacy"]) {
+      await test.step(path, async () => {
+        await page.goto(path);
+        const hrefs = await page
+          .locator('a[href^="/"]')
+          .evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));
+        expect(hrefs.length).toBeGreaterThan(0);
+        expect(hrefs.filter((href) => !/^\/zh(?:[/?#]|$)/.test(href))).toEqual([]);
+      });
+    }
   });
 });
