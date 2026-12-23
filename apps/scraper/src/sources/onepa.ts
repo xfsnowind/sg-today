@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
+import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -31,7 +32,7 @@ interface OnepaOutlet {
  */
 type OnepaFlag = boolean | 0 | 1;
 
-function flagSet(flag: OnepaFlag | undefined): boolean {
+function flagSet(flag: OnepaFlag | null | undefined): boolean {
   return flag === true || flag === 1;
 }
 
@@ -45,7 +46,7 @@ interface OnepaXp {
   CategoriesLevel1?: string[];
   MinPrice?: number;
   MaxPrice?: number;
-  Cancelled?: OnepaFlag;
+  Cancelled?: OnepaFlag | null;
   Published?: OnepaFlag;
   Active?: boolean;
   SummaryBox?: string;
@@ -227,9 +228,11 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
     // card said "Sold out" while JSON-LD, the static list and the markdown
     // listed the event as bookable. Not cancelled says nothing about places
     // left, so it stays unknown (no InStock claim), but it is still a reading
-    // of the flag and clears a stored cancellation in upsertEvents.
-    ...(cancelled && { is_sold_out_known: true }),
-    ...(xp.Cancelled !== undefined && { _soldOutObserved: true }),
+    // of the flag and clears a stored cancellation in upsertEvents. A missing
+    // or null flag is no reading. The column is behind the #60 flag, as in
+    // eventbrite, luma and sistic: a pre-migration schema rejects the batch.
+    ...(cancelled && onSaleColumnEnabled() && { is_sold_out_known: true }),
+    ...(xp.Cancelled != null && { _soldOutObserved: true }),
     price_min: minPrice,
     price_max: maxPrice,
     currency: "SGD",
