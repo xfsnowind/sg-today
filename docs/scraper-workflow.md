@@ -1635,7 +1635,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `isEventOver` in `packages/types`: `DEFAULT_EVENT_DURATION_MS` after its
   start, and never when it starts at SGT midnight, which means no known time.
   All its `event_occurrences` must be over too, because `start_time` can be the
-  first session of many. A recurring row with no stored session is kept.
+  first session of many. A row still marked recurring with no stored session is
+  kept; there are few, because the run clears that mark before the purge
+  (`demoteOrphanRecurring`) and the row then goes by its start.
 - **404 sweep.** `pruneCancelledEventbriteEvents()`
   soft-cancels rows whose public URL now 404s. Only a 404 cancels; any
   other non-2xx or a network error on that HEAD check is recorded as an
@@ -1663,7 +1665,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   When more than half of the pages, and at least 5, answer 404, the site has
   changed rather than that many events been deleted: the sweep cancels nothing
   and the digest escalates, by the same rule as a sweep of detail pages (#490).
-  A database call either step could not make (the purge's delete, the
+  A database call either step could not make (the purge's read or a delete, the
   sweep's read, a cancel write) is not a fetch failure: it is returned as
   an `EventbriteCleanupFailure`, listed under Needs action with its days
   running, and escalates the subject (#116). Before that it only reached

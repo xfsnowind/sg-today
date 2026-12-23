@@ -1446,7 +1446,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   自己的规则判断，即 `packages/types` 的 `isEventOver`：开始后过了
   `DEFAULT_EVENT_DURATION_MS` 算结束；从新加坡时间零点开始的行表示不知道几点，
   永远不算结束。它的 `event_occurrences` 也必须全部结束，因为 `start_time` 可能
-  只是很多场里的第一场。标了 recurring 却没有存任何场次的行保留。
+  只是很多场里的第一场。仍标着 recurring 却没有存任何场次的行保留；这种行很少，
+  因为同一轮在 purge 之前就清掉这个标记（`demoteOrphanRecurring`），之后按它的开始
+  时间判断。
 - **404 巡检。** `pruneCancelledEventbriteEvents()`
   软取消公开 URL 已 404 的行。只有 404 才取消；这次 HEAD 检查遇到其他
   非 2xx 或网络错误时，记为 `eventbrite` 的 fetch failure（url 是 `/e/…`
@@ -1467,7 +1469,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   同一批，其余的行一句不提。
   超过一半、并且至少 5 个页面答 404 时，是网站变了，不是真有这么多活动被删：
   这一轮一条都不下架，digest 标题升级，门槛和详情页的巡检相同（#490）。
-  两步里数据库调用失败（purge 的删除、巡检的读取、取消写入）不算 fetch
+  两步里数据库调用失败（purge 的读取和删除、巡检的读取、取消写入）不算 fetch
   failure：作为 `EventbriteCleanupFailure` 返回，带持续天数列在 Needs action
   里，标题升级（#116）。以前只进运行日志，purge 被数据库拒绝和"没东西可删"
   看起来一样。purge 把有结束时间的行和没有结束时间的行分开删：一边失败，另一边

@@ -21,8 +21,7 @@ import {
   pagesMoved,
   recordSweepFailures,
 } from "../health/fetch-failure-stats.js";
-import { sgtDate, sgtInstant } from "../dates/sgt-time.js";
-import { sessionEndIso } from "../occurrences/occurrence-generator.js";
+import { fromSGTWallClock, sgtDate, sgtInstant } from "../dates/sgt-time.js";
 import {
   EVENTBRITE_SWEEP_BUDGET_SELECTOR,
   recordStructureWarning,
@@ -293,6 +292,7 @@ interface RowWithoutEnd {
  * the conditions on the row, which the admin page may have edited since the read.
  */
 async function deleteOverRowsWithoutEnd(nowIso: string): Promise<Purged> {
+  const startedBefore = new Date(Date.parse(nowIso) - DEFAULT_EVENT_DURATION_MS).toISOString();
   let over: string[];
   try {
     const { rows } = await fetchAllPages<RowWithoutEnd>(async (offset, pageSize) => {
@@ -303,7 +303,7 @@ async function deleteOverRowsWithoutEnd(nowIso: string): Promise<Purged> {
         })
         .eq("source", "eventbrite")
         .is("end_time", null)
-        .lt("start_time", nowIso)
+        .lt("start_time", startedBefore)
         .order("id")
         .range(offset, offset + pageSize - 1);
       if (error) throw new Error(error.message);
@@ -321,7 +321,7 @@ async function deleteOverRowsWithoutEnd(nowIso: string): Promise<Purged> {
       .delete()
       .in("id", ids)
       .is("end_time", null)
-      .lt("start_time", nowIso)
+      .lt("start_time", startedBefore)
       .select("id");
     if (error) purged.errors.push(`deleting the rows without an end: ${error.message}`);
     else purged.deleted += data.length;
@@ -334,8 +334,10 @@ async function deleteOverRowsWithoutEnd(nowIso: string): Promise<Purged> {
  * every session over too: `start_time` can be the first of many, and nothing
  * moves it on once the search stops returning the event. The stored sessions
  * decide, not `is_recurring`, which `demoteOrphanRecurring` clears on rows that
- * have some. A recurring row that has none is kept: nothing says when its last
- * session is.
+ * have some. A row that still has the flag and no session is kept, since
+ * nothing says when its last session is. There are few: the same run clears the
+ * flag of such a row before the purge, unless that write or the sessions'
+ * failed, and it then goes by its start.
  */
 function isOverWithoutEnd(row: RowWithoutEnd, nowMs: number): boolean {
   const sessions = row.event_occurrences;
@@ -345,7 +347,11 @@ function isOverWithoutEnd(row: RowWithoutEnd, nowMs: number): boolean {
   const firstOpenDay = sgtDate(new Date(nowMs - DEFAULT_EVENT_DURATION_MS).toISOString());
   return sessions.every(({ date, start_time, end_time }) => {
     if (date >= firstOpenDay) return false;
+    if (!end_time) return true;
     const start = start_time ?? sgtInstant(row.start_time).toFormat("HH:mm");
-    return !end_time || Date.parse(sessionEndIso(date, start, end_time)) < nowMs;
+    // Any end before the start is the next day's, a camp's 10:00 too, which
+    // `sessionEndIso` puts on the day itself: a wrong guess here deletes the row.
+    const days = end_time < start ? 1 : 0;
+    return fromSGTWallClock(`${date}T${end_time}`).plus({ days }).toMillis() < nowMs;
   });
 }
