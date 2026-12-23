@@ -791,17 +791,18 @@ function lastListedDay(startIso: string, endIso: string): string {
  * no time is written at SGT midnight, over the time already read (#443).
  */
 function keepPageTimes(event: ScraperEvent, read: ScheduleResult | undefined): void {
-  if (!read?.start || read.start === "00:00" || !isSGTMidnight(event.start_time)) return;
-  const day = sgtDate(event.start_time);
-  const lastDay = event.end_time ? sgtDate(event.end_time) : day;
-  const start = normalizeOverflowTime(day, read.start);
-  event.start_time = `${start.date}T${start.time}:00+08:00`;
-  if (read.end) {
-    const end = normalizeOverflowTime(runEndDay(day, lastDay, read.start, read.end), read.end);
-    event.end_time = `${end.date}T${end.time}:00+08:00`;
+  if (read?.start && read.start !== "00:00" && isSGTMidnight(event.start_time)) {
+    const day = sgtDate(event.start_time);
+    const lastDay = event.end_time ? sgtDate(event.end_time) : day;
+    const start = normalizeOverflowTime(day, read.start);
+    event.start_time = `${start.date}T${start.time}:00+08:00`;
+    if (read.end) {
+      const end = normalizeOverflowTime(runEndDay(day, lastDay, read.start, read.end), read.end);
+      event.end_time = `${end.date}T${end.time}:00+08:00`;
+    }
   }
-  // The answer's end can be the midnight its start was on.
-  if (event.end_time && new Date(event.end_time) <= new Date(event.start_time)) {
+  // The answer's end can be the midnight its start day began with.
+  if (event.end_time && new Date(event.end_time) < new Date(event.start_time)) {
     event.end_time = null;
   }
 }
@@ -1426,7 +1427,8 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // DeepSeek overwriting the recovered time with a less-accurate guess.
   //
   // A page that gives only a time leaves the row on its placeholder day, so the
-  // date is still to be asked (#443). The end it gave is on that day too, and
+  // date is still to be asked (#443). `fetchDetailTime` reads a date from a list
+  // or "From …", not from one lone day. The end it gave is on that day too, and
   // the expired filter below would drop the row for it. A row without a date
   // text has nothing to ask and is left as it was.
   for (const event of [...needsAutoFix]) {
@@ -1494,15 +1496,39 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // Bounded parallelism: each event's DeepSeek call is independent, and a
   // `for await` here let one 5-minute timeout stall every remaining event.
   const autoFixTargets = [...needsAutoFix].filter((event) => validInsertsSet.has(event));
+  const undated: ScraperEvent[] = [];
   await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, async (event) => {
+    const placeholder = event.start_time;
+    const read = readings.get(event.source_id);
     await applyDateAutoFix(event, "sistic");
-    keepPageTimes(event, readings.get(event.source_id));
+    if (event.raw_date_text && !read?.date && event.start_time === placeholder) undated.push(event);
+    keepPageTimes(event, read);
   });
+  // The placeholder day may start a new row, for review. Over a row the site
+  // still lists it would take the show off the site (#443).
+  const dated =
+    undated.length > 0
+      ? await loadUnendedRowIds(
+          "sistic",
+          undated.map((e) => e.source_id),
+        )
+      : new Set<string>();
+  for (const e of undated) {
+    if (!dated.has(e.source_id)) continue;
+    recordStructureWarning({
+      source: "sistic",
+      selector: "listing event_date",
+      detail:
+        `${e.source_id}: no date could be read from "${e.raw_date_text}" — stored row left ` +
+        "as it was; check the date parse",
+      url: e.source_url ?? undefined,
+    });
+  }
 
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
   const writable = [...validInserts, ...corrections].filter(
-    (ev) => !storedRecurring.unread.has(ev.source_id),
+    (ev) => !storedRecurring.unread.has(ev.source_id) && !dated.has(ev.source_id),
   );
   const { created, updated } = await upsertEvents(writable, {
     // It clears `is_recurring` on an event with no pending sessions; those of a

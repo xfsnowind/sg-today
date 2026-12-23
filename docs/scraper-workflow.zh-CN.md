@@ -1548,7 +1548,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   详情页给出的内容，只有详情页给了日期，这一行才移出名单。以前占位日期加上 19:30
   看起来像真的开始时间，这一行就写在占位日期上，也不问 DeepSeek。读到的时间不会被
   回答冲掉：DeepSeek 只答日期时，`keepPageTimes` 把时间放到那一天上。在那之前这一行
-  没有 `end_time`，因为占位日期上的结束时间会被当成已过期。
+  没有 `end_time`，因为占位日期上的结束时间会被当成已过期。详情页只写一个单独的日期
+  （"Sun, 10 Jan 2027"）不算给了日期，日期列表或 "From …" 才算。DeepSeek 也读不出
+  日期时，新的行写在占位日期上等人审核；库里已有、网站还列着的行保持原样，并记一条
+  结构警告。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
   occurrence 写失败不会拖死整批。这个写失败，或读该事件行 id 失败，
   记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#273）。

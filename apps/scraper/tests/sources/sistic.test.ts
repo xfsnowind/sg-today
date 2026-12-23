@@ -967,10 +967,45 @@ describe("scrapeSistic", () => {
       const ev = await scrapeUndated(
         "Flag-off at 6.30am",
         { start_time: "2027-01-10T00:00:00+08:00" },
-        { detailDate: "Sun, 10 Jan 2027" },
+        { detailDate: "From Sun, 10 Jan 2027" },
       );
       expect(ev).toMatchObject({ start_time: "2027-01-10T06:30:00+08:00", end_time: null });
     });
+
+    it("is not asked about when the page gives the date and the time", async () => {
+      const ev = await scrapeUndated("7.30pm - 9.30pm", undefined, {
+        detailDate: "From Sun, 10 Jan 2027",
+      });
+      expect(applyDateAutoFix).not.toHaveBeenCalled();
+      expect(ev).toMatchObject({ start_time: "2027-01-10T19:30:00+08:00" });
+    });
+
+    it("drops an end that comes before the start of DeepSeek's answer", async () => {
+      const ev = await scrapeUndated("Doors open at 7.30pm", {
+        start_time: "2027-01-10T20:00:00+08:00",
+        end_time: "2027-01-10T00:00:00+08:00",
+      });
+      expect(ev).toMatchObject({ start_time: "2027-01-10T20:00:00+08:00", end_time: null });
+    });
+
+    // A day or two earlier DeepSeek gave the date, and this run it did not.
+    it.each(["7.30pm - 9.30pm", "Show starts at 7.30pm"])(
+      "leaves the row the site still lists alone when DeepSeek reads no date: %s",
+      async (notes) => {
+        mockLoadUnendedRowIds.mockImplementation(async (_source: string, ids: string[]) => {
+          return new Set(ids);
+        });
+
+        expect(await scrapeUndated(notes)).toBeUndefined();
+
+        expect(drainStructureWarnings()).toMatchObject([
+          {
+            source: "sistic",
+            detail: expect.stringContaining(`no date could be read from "${LISTED}"`),
+          },
+        ]);
+      },
+    );
 
     it("is written on the placeholder day, without an end, when DeepSeek reads no date", async () => {
       const ev = await scrapeUndated("7.30pm - 9.30pm");
