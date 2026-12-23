@@ -11,12 +11,15 @@ import { expect, it, vi } from "vitest";
  * notes path needs a key, and `applyDateAutoFix` returns without a call.
  * `__golden__/sistic.json` is the whole output.
  *
- * Open defects this output shows, pinned as they are:
+ * Open defect this output shows, pinned as it is:
  * - #272: every row carries `review_status: null`.
- * - #267: the weekly runs that cross a year (Heritage in a Cup, from
- *   06 Sep 2025; Learn & Taste, from 05 Jan 2026) get occurrences from the
- *   start day in the END year (2026-09-06, 2027-01-05), so the sessions
- *   before it are missing.
+ *
+ * #267 is fixed here. `event_date` has the year of the END only, and the
+ * start's weekday gives its own; each is the listing's `start_date`:
+ * - Live at Cool Cats, from Thu 04 Dec 2025, and The Capitol Jazz Club, from
+ *   Fri 06 Feb 2026, had no session: read in 2027 they began after they ended.
+ * - Learn & Taste, from Mon 05 Jan 2026, had its first session on 5 Jan 2027.
+ * - Heritage in a Cup, from Sat 06 Sep 2025, keeps the sessions it had ahead.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
