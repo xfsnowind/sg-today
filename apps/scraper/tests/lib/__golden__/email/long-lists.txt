@@ -177,7 +177,7 @@ Calls by event (60):
 - onepa  "Session 60 of the long course of the long c…"  date  → resolved  5,959 tok
 
 ⚠️  Paid calls with no reported outcome: 60
-    (excludes category + occurrence calls, which have no per-event row)
+    (excludes category + occurrence + onsale calls, which have no per-event row)
 - onepa  Session 1   date → resolved
 - onepa  Session 2 of the long course   date → resolved
 - onepa  Session 3 of the long course of the long course   date → resolved
