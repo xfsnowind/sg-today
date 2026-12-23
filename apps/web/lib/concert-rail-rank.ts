@@ -23,8 +23,11 @@ import type { Event } from "@sg-today/types";
  */
 export const HEADLINER_QUOTA = 5;
 
-/** Soonest show first. */
-function byStartAsc(a: Event, b: Event): number {
+/**
+ * Soonest show first. Compares instants: `start_time` ends in `+08:00` on a
+ * run's row and in `+00:00` on a one-night one, so as strings they misorder.
+ */
+export function byStartAsc(a: Event, b: Event): number {
   return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
 }
 

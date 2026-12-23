@@ -175,6 +175,7 @@ export const EventCard = memo(function EventCard({
   priority = false,
   markEnded = false,
   imageLoader,
+  singlePerformance = false,
 }: {
   event: Event;
   dateFilter?: string;
@@ -195,6 +196,13 @@ export const EventCard = memo(function EventCard({
    * opacity and read as a rendering fault.
    */
   markEnded?: boolean;
+  /**
+   * The card stands for one performance, not for a series. A recurring Sports
+   * Hub row at SGT midnight is read as an all-day attraction and prints no
+   * date; on /concerts it is a show with no published start time, so the date
+   * must stay, as it does for a one-night show.
+   */
+  singlePerformance?: boolean;
 }) {
   const t = useTranslations("eventCard");
   const tSchedule = useTranslations();
@@ -410,7 +418,7 @@ export const EventCard = memo(function EventCard({
       event.end_time,
       event.source,
       dateFilter,
-      event.is_recurring,
+      singlePerformance ? false : event.is_recurring,
       locale,
       now,
     );

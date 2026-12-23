@@ -6,6 +6,7 @@ import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { RailHeader } from "./rail-header";
 import { concertBadge } from "@/lib/concert-badge";
+import { upcomingConcerts } from "@/lib/concert-filters";
 import { dedupConcerts, fillRailQuota, HEADLINER_SOURCE } from "@/lib/concert-rail-rank";
 import { ConcertCard } from "./concert-card";
 import { ConcertEndCard } from "./concert-end-card";
@@ -46,10 +47,7 @@ export function ConcertRail({
   const railEvents = useMemo(() => {
     // Before the clock arrives, trust the query's own `start_time > now` bound
     // rather than filtering on a value we do not have yet.
-    const fresh = clock
-      ? events.filter((e) => new Date(e.start_time).getTime() > clock.getTime())
-      : events;
-    const unique = dedupConcerts(fresh);
+    const unique = dedupConcerts(clock ? upcomingConcerts(events, clock) : events);
     return fillRailQuota(
       unique.filter((e) => e.source === HEADLINER_SOURCE),
       unique.filter((e) => e.source !== HEADLINER_SOURCE),
