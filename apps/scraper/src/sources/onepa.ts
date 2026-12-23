@@ -3,6 +3,7 @@ import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.onepa.gov.sg";
@@ -136,6 +137,12 @@ export function buildSourceUrl(item: OnepaItem): string | null {
   return `${BASE_URL}/events/${base}`;
 }
 
+/** A 200 that is JSON and not the answer we know: the API changed, and an empty page would hide it. */
+function reportWrongShape(selector: string, detail: string, url: string): void {
+  console.error(`[onepa] ${detail}`);
+  recordStructureWarning({ source: "onepa", selector, detail, url });
+}
+
 // Both requests record a body that is not JSON as a fetch failure, not as the
 // structure warning of `fetchJsonRecorded`.
 async function fetchAnonymousToken(): Promise<string | null> {
@@ -148,7 +155,11 @@ async function fetchAnonymousToken(): Promise<string | null> {
     },
     async (res) => ((await res.json()) as OnepaTokenResponse).access_token ?? null,
   );
-  if (token.ok) return token.body;
+  if (token.ok) {
+    if (!token.body)
+      reportWrongShape("access_token", "the token request answered 200 without a token", TOKEN_URL);
+    return token.body;
+  }
   const why = token.status ? `request failed: HTTP ${token.status}` : `fetch error: ${token.error}`;
   console.error(`[onepa] anonymous token ${why}`);
   return null;
@@ -158,10 +169,11 @@ async function fetchAnonymousToken(): Promise<string | null> {
  * Fetch one listing page.
  *
  * Returns `null` when the upstream REJECTED the request (non-OK status or a
- * network/timeout error) and `[]` only when the page genuinely carried no
- * items. The caller must not treat the two alike: an empty page means
- * end-of-listing, whereas a rejection means our remaining pages are unknown —
- * reporting that as a quiet day is what let heritage sit dead for 41 days.
+ * network/timeout error) or answered with something else than a list, and `[]`
+ * only when the page genuinely carried no items. The caller must not treat the
+ * two alike: an empty page means end-of-listing, whereas a rejection means our
+ * remaining pages are unknown — reporting that as a quiet day is what let
+ * heritage sit dead for 41 days.
  */
 async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[] | null> {
   const url = EVENTS_URL.replace("{PAGE}", String(page));
@@ -175,7 +187,14 @@ async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[]
       },
       record: recordListingFailure,
     },
-    async (res) => ((await res.json()) as OnepaListResponse).Items ?? [],
+    async (res) => {
+      const list = (await res.json()) as OnepaListResponse;
+      if (Array.isArray(list.Items)) return list.Items;
+      // The page after the last one may leave the list out.
+      if (page > (list.Meta?.TotalPages ?? page)) return [];
+      reportWrongShape("Items", "listing answered 200 without Items", url);
+      return null;
+    },
   );
   if (items.ok) return items.body;
   const why = items.status

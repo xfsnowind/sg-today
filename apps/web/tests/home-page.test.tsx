@@ -365,8 +365,11 @@ vi.mock("@supabase/supabase-js", () => ({
 // Mock getEvents — controlled via mockGetEvents. hasMore drives the Load More
 // gate (M4); default false so tests that don't set it hide the button.
 const mockGetEvents = vi.fn().mockResolvedValue({ data: [], count: 0, hasMore: false });
+// The concert rail's two reads. Empty unless a test is about the rail.
+const mockGetConcerts = vi.fn().mockResolvedValue({ data: [], count: 0, hasMore: false });
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => mockGetEvents(...args),
+  getConcerts: (...args: unknown[]) => mockGetConcerts(...args),
 }));
 
 // Analytics — assert the date_filter label the sibling events report while
@@ -430,6 +433,8 @@ beforeEach(() => {
   mockGetEvents.mockClear();
   mockTrackEvent.mockClear();
   mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
+  mockGetConcerts.mockClear();
+  mockGetConcerts.mockResolvedValue({ data: [], count: 0, hasMore: false });
   mockGetOpenStatus.mockReturnValue("open");
   // Reset URL params between tests so one test's ?search=foo doesn't leak.
   // Snapshot the keys via Array.from before deleting — iterating
@@ -3046,19 +3051,16 @@ describe("HomeClient — the concert rail follows the search", () => {
 
   /** Distinct payloads per query, so the rail and the sections can disagree. */
   function splitMock({ main, concert }: { main: Event[]; concert: Event[] }) {
-    mockGetEvents.mockImplementation((_client: unknown, f: Record<string, unknown>) => {
-      if (f.concertsOnly) {
-        // The headliner read is the one carrying `source`; keep it empty so the
-        // quota backfill can't duplicate the release-time rows.
-        const data = f.source ? [] : concert;
-        return Promise.resolve({ data, count: data.length, hasMore: false });
-      }
-      return Promise.resolve({ data: main, count: main.length, hasMore: false });
+    mockGetEvents.mockResolvedValue({ data: main, count: main.length, hasMore: false });
+    mockGetConcerts.mockImplementation((_client: unknown, q: Record<string, unknown>) => {
+      // The headliner read is the one carrying `source`; keep it empty so the
+      // quota backfill can't duplicate the release-time rows.
+      const data = q.source ? [] : concert;
+      return Promise.resolve({ data, count: data.length, hasMore: false });
     });
   }
 
-  const concertCalls = () =>
-    mockGetEvents.mock.calls.filter((c) => (c[1] as Record<string, unknown>).concertsOnly);
+  const concertCalls = () => mockGetConcerts.mock.calls;
 
   it("passes the search term to BOTH concert reads", async () => {
     // Both, not just the release-time one: the headliner read exists precisely
@@ -3187,10 +3189,7 @@ describe("HomeClient — empty-state recovery chips write the view they show", (
 
   /** The filters of the main read after the click: what the screen shows. */
   const shownFilters = () =>
-    mockGetEvents.mock.calls
-      .map((c) => c[1] as Record<string, unknown>)
-      .filter((f) => !f.concertsOnly)
-      .at(-1);
+    mockGetEvents.mock.calls.map((c) => c[1] as Record<string, unknown>).at(-1);
 
   const filterViews = () => mockTrackEvent.mock.calls.filter((c) => c[0] === "filter_view");
 
