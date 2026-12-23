@@ -396,9 +396,13 @@ export interface CategoryKeywordRule {
   priority: number;
 }
 
-/** Collapse whitespace runs, mirroring `extractCategoryKeyword`'s `\s+` -> " ". */
-function collapseWs(s: string): string {
-  return s.replace(/\s+/g, " ").trim();
+/**
+ * The text a learned anchor is cut from (`category-fix.ts`) and matched against
+ * (Step 0 below). One function for both, so an anchor always finds the title it
+ * was learned from (#406).
+ */
+export function anchorText(s: string): string {
+  return s.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 const ALNUM = "A-Za-z0-9";
@@ -472,11 +476,10 @@ export function categorizeEvent(
   // DeepSeek's correction instead of clobbering it.
   let dbMatched = false;
   if (dbKeywords?.length) {
-    // Collapse whitespace on this side too, mirroring `extractCategoryKeyword`.
-    // Otherwise a title containing a double space produces an anchor that cannot
-    // match its OWN title (13 such events in production).
-    const titleLower = collapseWs(titleText.toLowerCase());
-    const descLower = collapseWs((description ?? "").toLowerCase());
+    // The scraped text, not `titleText`: the phrase strip and the punctuation
+    // fold serve the hardcoded tables, and an anchor was cut before either.
+    const titleLower = anchorText(title);
+    const descLower = anchorText(description ?? "");
     const bothLower = `${titleLower} ${descLower}`;
     for (const rule of dbKeywords) {
       if (rule.source != null && rule.source !== source) continue;
