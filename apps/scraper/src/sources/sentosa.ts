@@ -4,7 +4,6 @@ import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { supabase } from "../lib/store/supabase.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -95,9 +94,7 @@ const BASE_URL = "https://www.sentosa.com.sg";
 const EVENTS_PAGE = "https://www.sentosa.com.sg/en/things-to-do/events/";
 
 const BROWSER_HEADERS = {
-  "User-Agent": SGTODAY_UA,
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-  "Accept-Language": "en-US,en;q=0.9",
 };
 
 interface SentosaLocation {

@@ -3,7 +3,6 @@ import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { stripHtmlTags } from "../lib/fetch/html-utils.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_URL = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
@@ -67,7 +66,6 @@ async function fetchPage(
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
-      "User-Agent": SGTODAY_UA,
     },
     body: JSON.stringify({
       offset,

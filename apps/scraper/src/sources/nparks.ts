@@ -11,7 +11,6 @@ import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
@@ -102,7 +101,6 @@ async function fetchPage(page: number): Promise<string | null> {
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
       "X-SF-ANTIFORGERY-REQUEST": "1",
-      "User-Agent": SGTODAY_UA,
       Accept: "text/html, */*",
       Referer: `${BASE_URL}/visit/events`,
     },
@@ -498,8 +496,7 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
           let html: string;
           try {
             const res = await politeFetch(event.source_url, {
-              headers: { "User-Agent": SGTODAY_UA },
-              signal: AbortSignal.timeout(10_000),
+              timeoutMs: 10_000,
             });
             if (!res.ok) {
               notRead(event, { status: res.status });

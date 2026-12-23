@@ -21,7 +21,6 @@ import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { supabase } from "../lib/store/supabase.js";
 import { SGT, sgtDate, toUtcIso } from "../lib/dates/sgt-time.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
@@ -83,10 +82,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   for (let page = 1; page <= MAX_PAGES; page++) {
     const url = API_URL.replace("{PAGE}", String(page));
     const listing = await fetchJsonRecorded<GBTBResponse>("gbtb", url, {
-      headers: {
-        "User-Agent": SGTODAY_UA,
-        Accept: "application/json, */*",
-      },
+      acceptJson: true,
       record: recordListingFailure,
       notJson: {
         selector: "calendar-of-events JSON",
@@ -283,9 +279,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         batch.map(async (event) => {
           if (!event.source_url) return;
           try {
-            const res = await politeFetch(event.source_url, {
-              headers: { "User-Agent": SGTODAY_UA },
-            });
+            const res = await politeFetch(event.source_url);
             if (!res.ok) return;
             const html = await res.text();
             const price = extractGbtbPrice(html);

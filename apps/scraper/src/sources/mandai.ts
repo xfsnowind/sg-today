@@ -13,7 +13,6 @@ import { applyPriceAutoFix } from "../lib/autofix/inline-autofix.js";
 import { hydratePriceAskState } from "../lib/price/price-ask-state.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { resolveMandaiSourceUrl } from "../lib/handlers/mandai-source-url.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const EVENTS_URL = "https://www.mandai.com/en/discover-mandai/events.html";
@@ -61,9 +60,7 @@ export async function enrichMandaiPriceFromPatterns(inserts: ScraperEvent[]): Pr
 }
 
 const BROWSER_HEADERS = {
-  "User-Agent": SGTODAY_UA,
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-  "Accept-Language": "en-US,en;q=0.9",
 };
 
 export interface MandaiCard {

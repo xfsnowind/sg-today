@@ -18,7 +18,6 @@ import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-record
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/fetch/sitemap-parser.js";
@@ -95,9 +94,9 @@ export function slugFromUrl(url: string): string {
 
 const fetchText = (url: string, record?: RecordFailure) =>
   fetchTextRecorded("natgallery", url, {
-    headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
+    headers: { Accept: "text/html,application/xml;q=0.9" },
     redirect: "follow",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    timeoutMs: REQUEST_TIMEOUT_MS,
     record,
   });
 

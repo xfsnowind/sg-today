@@ -42,7 +42,6 @@ import {
 } from "../lib/occurrences/occurrence-generator.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -83,9 +82,9 @@ export function slugFromUrl(url: string): string {
 
 const fetchText = (url: string, record?: RecordFailure) =>
   fetchTextRecorded("esplanade", url, {
-    headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
+    headers: { Accept: "text/html,application/xml;q=0.9" },
     redirect: "follow",
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    timeoutMs: FETCH_TIMEOUT_MS,
     record,
   });
 
