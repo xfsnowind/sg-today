@@ -28,6 +28,7 @@ if (
   !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
   (platform !== "rednote" && platform !== "instagram") ||
   !theme ||
+  process.argv.some((a) => a.startsWith("--max=")) ||
   (maxArg !== undefined && !/^[1-9]\d*$/.test(maxArg))
 ) {
   console.error(
