@@ -6,7 +6,7 @@
         "others"
       ],
       "currency": "SGD",
-      "description": "📍 Yuhua Zone 4 RN",
+      "description": "📍 Yuhua Zone 4 RN Centre",
       "end_time": "2026-12-28T16:00:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -28,7 +28,7 @@
         "music"
       ],
       "currency": "SGD",
-      "description": "📍 Kampong Ubi CC",
+      "description": "📍 KG UBI CC LVL 2 (Kampong Ubi CC)",
       "end_time": "2026-12-26T21:30:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -50,7 +50,7 @@
         "others"
       ],
       "currency": "SGD",
-      "description": "📍 The Serangoon CC",
+      "description": "📍 The Serangoon CC, MPH",
       "end_time": "2026-12-26T13:00:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -73,7 +73,7 @@
         "free"
       ],
       "currency": "SGD",
-      "description": "📍 Geylang Serai RN",
+      "description": "📍 Geylang Serai RN Centre",
       "end_time": "2026-12-28T13:00:00+08:00",
       "image_url": null,
       "is_free": true,
@@ -118,7 +118,7 @@
         "free"
       ],
       "currency": "SGD",
-      "description": "📍 Criterion-Signature RN",
+      "description": "📍 The Criterion (Criterion-Signature RN)",
       "end_time": "2026-12-26T13:00:00+08:00",
       "image_url": null,
       "is_free": true,
@@ -140,7 +140,7 @@
         "others"
       ],
       "currency": "SGD",
-      "description": "📍 Tampines West CC",
+      "description": "📍 Orchard Rd (Tampines West CC)",
       "end_time": "2026-12-26T21:00:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -185,7 +185,7 @@
         "workshops"
       ],
       "currency": "SGD",
-      "description": "📍 Jade Dew RN",
+      "description": "📍 Jade Dew Residents' Network (Jade Dew RN)",
       "end_time": "2026-12-25T17:00:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -207,7 +207,7 @@
         "others"
       ],
       "currency": "SGD",
-      "description": "📍 Kebun Baru Spring RN",
+      "description": "📍 Kebun Baru Spring RN centre",
       "end_time": "2026-12-22T23:30:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -230,7 +230,7 @@
         "free"
       ],
       "currency": "SGD",
-      "description": "📍 Marsiling Zone 6 RN",
+      "description": "📍 Block 109 Badminton Court, Woodlands St 13 Singapore 730109 (Marsiling Zone 6 RN)",
       "end_time": "2026-12-25T09:30:00+08:00",
       "image_url": null,
       "is_free": true,
