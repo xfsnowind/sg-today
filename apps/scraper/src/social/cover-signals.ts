@@ -1,4 +1,5 @@
-// The cover selector's SIGNALS, from what Phase A has in hand.
+// The cover selector: its SIGNALS, from what Phase A has in hand, and the
+// ranking of the cover templates those signals allow.
 //
 // The catalog's selector wants `nDistinct` / `nSimilar` (how many of the
 // carousel's photos look alike), a marquee hero, low photo appeal and a count
@@ -9,8 +10,55 @@
 // ticketing or venue source does not. The agent may override the assignment
 // with a reason; it may not skip it.
 import type { Event } from "@sg-today/types";
-import type { CoverSignals } from "./ps/covers.js";
 import { clusterOf } from "./phase-a.js";
+import type { CoverKey } from "./variety.js";
+
+/** The catalog's signal-driven selector, in the order it is written. */
+export interface CoverSignals {
+  /** Visually distinct hero photos among the carousel's events. */
+  nDistinct: number;
+  /** Photos that look alike (same poster template, same source). */
+  nSimilar: number;
+  hasMarqueeHero: boolean;
+  lowPhotoAppeal: boolean;
+  /** The post leads with a count (`9 picks`, `12 free events`). */
+  countHeadline: boolean;
+}
+
+/**
+ * Every template the signals allow, best first: the catalog's rules in their
+ * written order, then the rest in the catalog's own fallback order. Phase A
+ * de-collides consecutive themes by walking down this list, so a theme whose
+ * first choice is taken gets its NEXT-best, not an arbitrary one.
+ */
+export function rankCoverTemplates(s: CoverSignals): CoverKey[] {
+  const out: CoverKey[] = [];
+  const add = (t: CoverKey): void => {
+    if (!out.includes(t)) out.push(t);
+  };
+  if (s.nDistinct <= 1) add("C03-duotone-type");
+  if (s.hasMarqueeHero && s.nDistinct <= 3) add("C04-editorial-masthead");
+  if (s.lowPhotoAppeal) add("C05-programme-listing");
+  if (s.nDistinct >= 4 && s.nSimilar >= 3) add("C06-photo-grid-stacked");
+  if (s.countHeadline) add("C07-swiss-color-block");
+  if (s.nDistinct >= 6) add("C02-grid-overlay");
+  add("C06-photo-grid-stacked");
+  // Fallbacks a photo-poor post can still carry, then the photo-led ones.
+  if (s.nDistinct <= 3) add("C05-programme-listing");
+  if (s.nDistinct <= 3) add("C03-duotone-type");
+  for (const t of [
+    "C07-swiss-color-block",
+    "C04-editorial-masthead",
+    "C02-grid-overlay",
+    "C05-programme-listing",
+    "C03-duotone-type",
+  ] as const) {
+    if (t === "C04-editorial-masthead" && s.nDistinct === 0) continue;
+    if (t === "C02-grid-overlay" && s.nDistinct < 4) continue;
+    add(t);
+  }
+  return out;
+}
 
 /** Sources whose images are programme posters / cards on one house template. */
 export const POSTER_SOURCES: ReadonlySet<string> = new Set([
