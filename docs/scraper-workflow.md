@@ -213,8 +213,9 @@ scrapers in this order, then send the digest."
      for the session (closes R7).
   2. `Promise.allSettled(...)` over every `runScraper(name, fn)` in
      `ALL_SOURCES`.
-  3. `purgePastEventbriteEvents()` +
-     `pruneCancelledEventbriteEvents()` — Eventbrite ToS §3.1 + soft
+  3. `runPostScrape()` (`lib/run/post-scrape.ts`) —
+     `purgePastEventbriteEvents()`, then
+     `pruneCancelledEventbriteEvents()`: Eventbrite ToS §3.1 + soft
      cancel for 404'd URLs. Runs once per scrape, before the digest so
      its counts reach the email (`No action needed`) and a failed
      delete, read or cancel write reaches `Needs action` (#116).
