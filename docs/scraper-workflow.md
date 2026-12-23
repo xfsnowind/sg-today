@@ -1772,7 +1772,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   the row was stored on that day, and DeepSeek was not asked. The times
   survive the answer: when DeepSeek names only a day, `keepPageTimes` puts
   them on it. Until then the row has no `end_time`, because an end on the
-  placeholder day reads as expired.
+  placeholder day reads as expired. A lone day on the page ("Sun, 10 Jan
+  2027") does not count as its date: only a list or "From …" does. When
+  DeepSeek reads no date either, a new row is written on the placeholder day,
+  for review. A stored row the site still lists is left as it was, with a
+  structure warning.
 - **Per-event `upsertOccurrences` is wrapped in try/catch** so one
   event's occurrence-write failure doesn't kill the batch. That failure,
   or a failed read of the event's row id, is a structure warning of
