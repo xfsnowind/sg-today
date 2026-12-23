@@ -762,6 +762,7 @@ describe("the sessions of a weekly tour (#435, #508)", () => {
     "10 Jan – 1 Mar 2027<br />10am – 7pm (Fri: 10am – 9pm)",
     "10 Jan – 1 Mar 2027<br />Daily 10am – 7pm, Fri 10am – 9pm",
     "10 Jan – 1 Mar 2027<br />Mon–Thu: 10am – 7pm<br />Fri–Sun: 10am – 9pm",
+    "10 Jan – 1 Mar 2027<br />Fri: 10am – 12am",
   ])("are not made from the opening hours of an exhibition: %s", async (when) => {
     scrapeOn("2027-01-20");
     const [start, end] = [at("2027-01-10", "08:00"), at("2027-03-01", "08:00")];
@@ -770,6 +771,20 @@ describe("the sessions of a weekly tour (#435, #508)", () => {
     expect(sessions(e)).toBeUndefined();
     expect(e.start_time).toBe(start);
     expect(e.end_time).toBe(end);
+  });
+});
+
+describe("a start and an end on the same 08:00 stamp", () => {
+  // There is no run to keep, so the schedule is all the page gives.
+  it("takes a weekend of long days from the When line", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-20T03:00:00+08:00"));
+    const stamp = "2027-01-10T08:00:00.000+08:00";
+    const e = await scrapeOne(stamp, stamp, "Sat–Sun: 10am – 5pm");
+    vi.useRealTimers();
+
+    expect(e.is_recurring).toBe(true);
+    expect(e.start_time).toBe("2027-01-23T10:00+08:00");
   });
 });
 
