@@ -574,6 +574,7 @@ function structureItems(w: TrackedStructureWarning): HealthItem[] {
       "Open the url in the details and check whether the listing has moved.",
     );
   }
+  w.kind satisfies undefined; // a new kind needs its own line above, not the parser's
   return act(
     `${w.source}: the page loaded, but the parser could not read it (${w.detail})${times(w.count)}.` +
       `${sawClause(w.sample)}${clause}`,

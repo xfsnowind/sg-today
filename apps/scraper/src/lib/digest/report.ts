@@ -2,7 +2,7 @@
  * The daily digest as data: what a run hands over (`ScrapeDigest`), and the
  * report both parts of the email are rendered from (`DigestReport`).
  *
- * Every sum, sort and decision of the email is made here or in
+ * Every list of the email, its order and what is urgent are decided here or in
  * `health-summary.ts`, once. Two renderers that each derive "how many events"
  * is how a summary starts disagreeing with the body it summarises, and the
  * summary is the half that gets believed.
@@ -181,6 +181,7 @@ export interface CacheHitRow extends SourceCount {
 }
 
 export interface CallCountRow extends SourceCount {
+  /** `onsale` calls are in the total and not in these rows: #569. */
   kind: Exclude<DeepSeekCallKind, "onsale">;
 }
 
