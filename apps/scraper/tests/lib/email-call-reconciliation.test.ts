@@ -26,8 +26,8 @@
  *     per-event row of its own.
  */
 import { describe, it, expect, vi } from "vitest";
-import { unaccountedPaidCalls } from "../../src/lib/digest/email.js";
-import type { ScrapeDigest } from "../../src/lib/digest/email.js";
+import { unaccountedPaidCalls } from "../../src/lib/digest/report.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 
 function digest(overrides: Partial<ScrapeDigest> = {}): ScrapeDigest {
   return {
@@ -180,7 +180,7 @@ describe("the reconciliation line in the rendered digest", () => {
     process.env.RESEND_API_KEY = "test";
     process.env.ADMIN_EMAIL = "admin@example.com";
 
-    const { sendScrapeDigest } = await import("../../src/lib/digest/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       digest({
         deepseek: {

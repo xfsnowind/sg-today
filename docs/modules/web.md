@@ -46,7 +46,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 143 |
-| `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 87 |
+| `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 90 |
 | `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 232 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 89 |
 | `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 119 |
@@ -59,11 +59,11 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `_home/home-empty-state.tsx` | Failed read, no match, nothing here, and their ways out | `emptyStateOf`, `HomeEmptyState` | 187 |
 | `_home/loading-overlay.tsx` | Loading status over the old cards | `LoadingOverlay` | 33 |
 | `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries, copy from the layout's client provider | default | 17, 29, 10 |
-| `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 84 |
-| `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 128 |
-| `concerts/page.tsx` | Concerts prefetch (main + headliners), JSON-LD | `generateMetadata`, default | 124 |
+| `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 86 |
+| `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 130 |
+| `concerts/page.tsx` | Concerts prefetch (main + headliners), JSON-LD | `generateMetadata`, default | 126 |
 | `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 330 |
-| `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 86 |
+| `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 88 |
 | `exhibitions/exhibitions-client.tsx` | Type sections, chips, visit window, toasts | `ExhibitionsClient` | 238 |
 | `exhibitions/last-chance-rail.tsx` | Closing-soon rail | `LastChanceRail` | 39 |
 | `exhibitions/recently-ended.tsx` | Archive `<details>` | `RecentlyEnded` | 32 |
@@ -116,7 +116,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rules/page.tsx` | `date_format_rules` list | default | 366 |
 | `price-patterns/page.tsx` | `price_patterns` list, unpaged render | default | 329 |
 | `category-keywords/page.tsx` | `category_keywords` list | default | 381 |
-| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1223 |
+| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1222 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
 | `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
 | `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 139 |
@@ -193,15 +193,15 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `range-calendar.ts` | Rules of the date range picker: month grid, presets, bounds, draft after a tap, day cell | `nextDraft`, `draftStatus`, `draftPreview`, `dayCell`, `rangePresets`, `rangeBounds`, `buildMonthGrid`, `addDaysIso` | 162 |
 | `schedule-pattern.ts` | Cadence text from `schedule_pattern` | `formatSchedulePattern` | 112 |
 | `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 56 |
-| `exhibition-types.ts` | Exhibition type classifier and metadata, and the sections of the page and its markdown twin | `classify`, `groupByExhibitionType`, `EXHIBITION_TYPE_META` | 151 |
+| `exhibition-types.ts` | Exhibition type classifier and metadata, and the sections of the page and its markdown twin | `classify`, `groupByExhibitionType`, `EXHIBITION_TYPE_META` | 152 |
 | `exhibition-filters.ts` | Exhibition filters as one table of key and rule, chip counts, visit dates, search | `EXHIBITION_FILTER_KEYS`, `matchesExhibitionFilter`, `exhibitionFilterCounts`, `visitWindowMs`, `overlapsVisit` | 66 |
 | `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 118 |
 | `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 165 |
 | `concert-filters.ts` | Concert chip keys, scope, counts, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `upcomingConcerts` | 167 |
 | `concert-rail-rank.ts` | Concert ranking, quota, dedup, and the home rail's pick | `rankConcertList`, `selectConcertRail`, `fillRailQuota`, `dedupConcerts`, `byStartAsc`, `CONCERT_RAIL_MAX` | 237 |
 | `fetch-all-rows.ts` | A frozen constant nothing reads (WEB-22) | `ADMIN_PAGE_SIZE` | 4 |
-| `prefetch-home.ts` | First list and concert rail of `/`, `/events/{date}` and `/events/{date}/{category}` | `prefetchHome`, `EMPTY_PREFETCH` | 49 |
-| `prerender-read.ts` | Stops the build of a deploy on a failed read, for the `catch` of a prerendered page | `stopDeployOnFailedRead` | 22 |
+| `prefetch-home.ts` | First list and concert rail of `/`, `/events/{date}` and `/events/{date}/{category}` | `prefetchHome`, `EMPTY_PREFETCH` | 48 |
+| `prerender-read.ts` | Stops the build of a deploy on a failed read, for the `catch` of a prerendered page | `stopDeployOnFailedRead` | 21 |
 | `fetch-home-concerts.ts` | Rail reads: main and headliners | `fetchHomeConcerts` | 40 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
 | `ssg-constants.ts` | Prerendered dates, categories, labels, and the guards of a date or category param | `DATES`, `CATEGORIES`, `DATE_LABELS`, `isDateParam`, `isCategoryParam` | 55 |
@@ -212,7 +212,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
 | `hooks/use-focus-trap.ts` | Tab stays in an open dialog, Escape calls back | `useFocusTrap` | 54 |
 | `hooks/use-fit-count.ts` | How many pills fit in a row, and which go behind "More" | `useFitCount`, `splitForOverflow` | 73 |
-| `hooks/use-latest.ts` | Newest value for a listener that subscribes once | `useLatest` | 14 |
+| `hooks/use-latest.ts` | Newest value for a listener that subscribes once | `useLatest` | 17 |
 | `hooks/use-media-query.ts` | Media query as state, false while hydrating | `useMediaQuery` | 24 |
 | `hooks/use-anchored-position.ts` | Fixed popover position under its trigger | `useAnchoredPosition` | 40 |
 | `breakpoints.ts` | The 640 px breakpoint, for handlers and media queries | `SM_MIN_PX`, `isSmViewport` | 7 |
@@ -257,7 +257,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `i18n/navigation.ts` | Locale-aware `Link`, `usePathname`, `useRouter` | re-exports | 15 |
 | `i18n/request.ts` | next-intl request config | default | 13 |
 | `middleware.ts` | Admin redirect, markdown rewrite, intl, headers, consent cookie | `middleware`, `config` | 133 |
-| `next.config.ts` | Root env, production guard, image loader, redirects, next-intl plugin | default | 84 |
+| `next.config.ts` | Root env, production guard, image loader, redirects, next-intl plugin | default | 88 |
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
 | `playwright.config.ts` | E2E projects (the `gate` no-data check and `prewarm` run first), base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 113 |
 | `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 198 |

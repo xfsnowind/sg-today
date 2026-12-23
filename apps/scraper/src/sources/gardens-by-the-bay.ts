@@ -1,7 +1,7 @@
 import { DateTime } from "luxon";
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
@@ -21,7 +21,6 @@ import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { supabase } from "../lib/store/supabase.js";
 import { SGT, sgtDate, toUtcIso } from "../lib/dates/sgt-time.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
@@ -30,7 +29,7 @@ const MAX_PAGES = 5;
 // Detail-page enrichment for price extraction. The list API doesn't expose
 // price; the prose ("Admission From $12", "Activity Fee $15") only lives on
 // the detail page. Cap covers GBTB's typical upcoming window with headroom.
-const DETAIL_FETCH_BATCH = 5;
+const DETAIL_CONCURRENCY = 5;
 const MAX_DETAIL_FETCHES = 100;
 
 interface GBTBItem {
@@ -82,40 +81,26 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const url = API_URL.replace("{PAGE}", String(page));
-    let data: GBTBResponse;
-
-    try {
-      const res = await politeFetch(url, {
-        headers: {
-          "User-Agent": SGTODAY_UA,
-          Accept: "application/json, */*",
-        },
-      });
-      if (!res.ok) {
-        console.warn(`[gbtb] HTTP ${res.status} on page ${page}`);
-        recordListingFailure({ source: "gbtb", url, status: res.status });
-        break;
+    const listing = await fetchJsonRecorded<GBTBResponse>("gbtb", url, {
+      acceptJson: true,
+      record: recordListingFailure,
+      notJson: {
+        selector: "calendar-of-events JSON",
+        detail: "listing answered 200 with a body that is not JSON",
+      },
+    });
+    if (!listing.ok) {
+      const { status, error } = listing;
+      if (status) {
+        console.warn(`[gbtb] HTTP ${status} on page ${page}`);
+      } else if (listing.notJson) {
+        console.error(`[gbtb] Page ${page} answered 200 with a body that is not JSON: ${error}`);
+      } else {
+        console.error(`[gbtb] Fetch error on page ${page}: ${error}`);
       }
-      data = (await res.json()) as GBTBResponse;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      // Body.json() throws SyntaxError only when the body arrived but is not
-      // JSON (a WAF or maintenance page): a parse break, not an access failure.
-      if (err instanceof SyntaxError) {
-        console.error(`[gbtb] Page ${page} answered 200 with a body that is not JSON: ${message}`);
-        recordStructureWarning({
-          source: "gbtb",
-          selector: "calendar-of-events JSON",
-          detail: "listing answered 200 with a body that is not JSON",
-          url,
-          sample: message,
-        });
-        break;
-      }
-      console.error(`[gbtb] Fetch error on page ${page}: ${message}`);
-      recordFetchFailure({ source: "gbtb", url, error: message });
       break;
     }
+    const data = listing.body;
 
     pagesRead = page;
     if (data.totalPages !== undefined) totalPages = data.totalPages;
@@ -288,29 +273,22 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   const toEnrich = inserts.filter((e) => !e.is_free && e.source_url).slice(0, MAX_DETAIL_FETCHES);
   if (toEnrich.length > 0) {
     console.log(`[gbtb] Fetching detail pages for ${toEnrich.length} events for price...`);
-    for (let i = 0; i < toEnrich.length; i += DETAIL_FETCH_BATCH) {
-      const batch = toEnrich.slice(i, i + DETAIL_FETCH_BATCH);
-      await Promise.allSettled(
-        batch.map(async (event) => {
-          if (!event.source_url) return;
-          try {
-            const res = await politeFetch(event.source_url, {
-              headers: { "User-Agent": SGTODAY_UA },
-            });
-            if (!res.ok) return;
-            const html = await res.text();
-            const price = extractGbtbPrice(html);
-            if (price) {
-              event.price_min = price.min;
-              event.price_max = price.max;
-              event.currency = price.currency;
-            }
-          } catch {
-            // ignore individual fetch failures
-          }
-        }),
-      );
-    }
+    await mapWithConcurrency(toEnrich, DETAIL_CONCURRENCY, async (event) => {
+      if (!event.source_url) return;
+      try {
+        const res = await politeFetch(event.source_url);
+        if (!res.ok) return;
+        const html = await res.text();
+        const price = extractGbtbPrice(html);
+        if (price) {
+          event.price_min = price.min;
+          event.price_max = price.max;
+          event.currency = price.currency;
+        }
+      } catch {
+        // ignore individual fetch failures
+      }
+    });
   }
 
   // Generate occurrences for recurring events
