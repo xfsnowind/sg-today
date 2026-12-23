@@ -124,7 +124,8 @@ describe("getRangeStartDateKey", () => {
           "2027-03-15",
         );
     } finally {
-      process.env.TZ = origTZ;
+      if (origTZ === undefined) delete process.env.TZ;
+      else process.env.TZ = origTZ;
     }
   });
 
