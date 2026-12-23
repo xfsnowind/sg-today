@@ -5,8 +5,8 @@
  * `scripts/agent-retry-comprehensive.ts` works through it, with the browser,
  * the two ticket APIs and the files.
  */
-import { MONTH_MAP } from "../dates/date-utils.js";
-import { dayDiff, sgtDate } from "../dates/sgt-time.js";
+import { MONTH_MAP, ymdIfReal } from "../dates/date-utils.js";
+import { dayDiff, fromDate } from "../dates/sgt-time.js";
 
 // ---------------------------------------------------------------------------
 // Data shapes
@@ -136,56 +136,57 @@ export function skipReason(url: string | null): string | null {
 
 const DAILY_WINDOW_DAYS = 90;
 
-/** The SGT day of whatever date text a page or an API gives. Throws when `Date` cannot read it. */
-export function sgtDayOf(text: string): string {
-  return sgtDate(new Date(text).toISOString());
+/** The SGT day of whatever date text a page or an API gives, or null when `Date` cannot read it. */
+export function sgtDayOf(text: string): string | null {
+  const at = fromDate(new Date(text));
+  return at.isValid ? at.toFormat("yyyy-MM-dd") : null;
 }
 
 const MONTH_NAME =
-  /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i;
+  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const WHOLE_MONTH_NAME = new RegExp(`^${MONTH_NAME}$`, "i");
 
 /** 0-11 for a whole month name, long or short, so that "10 Marina Boulevard" is no day in March. */
 function monthOf(word: string): number | undefined {
-  return MONTH_NAME.test(word) ? MONTH_MAP[word.slice(0, 3).toLowerCase()] : undefined;
+  return WHOLE_MONTH_NAME.test(word) ? MONTH_MAP[word.slice(0, 3).toLowerCase()] : undefined;
 }
 
-const isoDay = (year: string | number, month: number, day: string) =>
+/** One end of a run. A day its month does not have, "31 Jun", counts on into the next. */
+const isoDay = (year: string, month: number, day: string) =>
   new Date(Date.UTC(Number(year), month, Number(day))).toISOString().slice(0, 10);
 
-/** "DD Mon YYYY" / "DD Month YYYY", or "DD Mon" in `fallbackYear`. */
+/** "DD Mon YYYY" / "DD Month YYYY", or "DD Mon" in `fallbackYear`. Null for a day not on the calendar. */
 export function parseDayMonYear(s: string, fallbackYear?: number): string | null {
   const explicit = s.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
   if (explicit) {
     const month = monthOf(explicit[2]);
-    return month === undefined ? null : isoDay(explicit[3], month, explicit[1]);
+    return month === undefined ? null : ymdIfReal(Number(explicit[3]), month, Number(explicit[1]));
   }
   const bare = fallbackYear !== undefined && s.match(/(\d{1,2})\s+([A-Za-z]+)(?!\s*\d)/);
   if (!bare) return null;
   const month = monthOf(bare[2]);
-  return month === undefined ? null : isoDay(fallbackYear, month, bare[1]);
+  return month === undefined ? null : ymdIfReal(fallbackYear, month, Number(bare[1]));
 }
 
 /** Why the page confirms an event on `day` (SGT, `YYYY-MM-DD`), or null. */
 type DateCheck = (page: PageSignals, day: string, today: string) => string | null;
 
 /** Per event: its start, a run that covers both the stored day and today, one of its sessions. */
-function jsonLdEvent(page: PageSignals, day: string | null, today: string): string | null {
+const jsonLdEvent: DateCheck = (page, day, today) => {
   for (const ev of page.jsonldEvents) {
-    if (!ev.startDate) continue;
-    const start = sgtDayOf(ev.startDate);
+    const start = ev.startDate && sgtDayOf(ev.startDate);
+    if (!start) continue;
     if (start === day) return "JSON-LD Event.startDate matches DB SGT";
-    if (ev.endDate && day) {
-      const end = sgtDayOf(ev.endDate);
-      if (start <= day && day <= end && start <= today && today <= end)
-        return `JSON-LD range ${start}..${end} covers DB and today`;
-    }
+    const end = ev.endDate && sgtDayOf(ev.endDate);
+    if (end && start <= day && day <= end && start <= today && today <= end)
+      return `JSON-LD range ${start}..${end} covers DB and today`;
     for (const session of ev.subEvent ?? []) {
       if (session.startDate && sgtDayOf(session.startDate) === day)
         return "JSON-LD subEvent[] session matches DB";
     }
   }
   return null;
-}
+};
 
 /** "30 Apr – 3 May 2026", "21 Aug 2026 - 27 Sep 2026". */
 const festivalRange: DateCheck = (page, day) => {
@@ -221,15 +222,31 @@ const inlineDate: DateCheck = (page, day) => {
   return found === undefined ? null : `body inline date "${found}" matches DB SGT`;
 };
 
-/** "Mon DD, YYYY" / "Mon DD YYYY" / "Mon DD", which `inlineDate` does not read. */
+/**
+ * "30 May", or "May 30" with the parts of the date in groups. The first keeps
+ * the number after a day-first date, a year or an hour, from being its day:
+ * "30 May 2027", "30 May 7-9pm".
+ */
+const DAY_FIRST_OR_MONTH_FIRST = new RegExp(
+  String.raw`\b(?:\d{1,2}(?:st|nd|rd|th)? ${MONTH_NAME}|(${MONTH_NAME}) (\d{1,2})(?:st|nd|rd|th)?(?:[, ]+(20\d{2}))?)\b`,
+  "gi",
+);
+
+/**
+ * "Mon DD, YYYY" / "Month DD YYYY" / "Mon DD", which `inlineDate` does not read.
+ * "May 27" does not confirm 27 May 2027: onepa writes the month and year so.
+ */
 const monthFirstDate: DateCheck = (page, day) => {
   const [year, month, date] = day.split("-").map(Number);
-  const short = Object.keys(MONTH_MAP)[month - 1];
-  const monthDay = `${short[0].toUpperCase()}${short.slice(1)} ${date}`;
-  const found = [`${monthDay}, ${year}`, `${monthDay} ${year}`, monthDay].find((text) =>
-    page.bodyText.includes(text),
-  );
-  return found === undefined ? null : `body text contains "${found}" matching DB SGT`;
+  for (const [text, word, dayOfMonth, itsYear] of page.bodyText.matchAll(DAY_FIRST_OR_MONTH_FIRST))
+    if (
+      word &&
+      monthOf(word) === month - 1 &&
+      Number(dayOfMonth) === date &&
+      (itsYear ? Number(itsYear) === year : date !== year % 100)
+    )
+      return `body text contains "${text}" matching DB SGT`;
+  return null;
 };
 
 /** As some CMSes render a `<time datetime=…>`. */
@@ -238,20 +255,16 @@ const isoDate: DateCheck = (page, day) =>
 
 /** "DD/MM/YYYY" or "DD-MM-YYYY", with or without the leading zeros. */
 const numericDate: DateCheck = (page, day) => {
-  const [year, month, date] = day.split("-");
-  const forms = [
-    `${date}/${month}/${year}`,
-    `${date}-${month}-${year}`,
-    `${Number(date)}/${Number(month)}/${year}`,
-    `${Number(date)}-${Number(month)}-${year}`,
-  ];
-  return forms.some((text) => page.bodyText.includes(text))
-    ? "DB SGT date appears as numeric DD/MM/YYYY in body"
-    : null;
+  const [year, month, date] = day.split("-").map(Number);
+  const written = new RegExp(
+    String.raw`(?<!\d)0?${date}(?<sep>[/-])0?${month}\k<sep>${year}(?!\d)`,
+  );
+  return written.test(page.bodyText) ? "DB SGT date appears as numeric DD/MM/YYYY in body" : null;
 };
 
-/** After the JSON-LD, the first of these that confirms the day gives the note. */
-const TEXT_CHECKS: readonly DateCheck[] = [
+/** The first of these that confirms the day gives the note. */
+const DATE_CHECKS: readonly DateCheck[] = [
+  jsonLdEvent,
   festivalRange,
   dailyMarker,
   inlineDate,
@@ -265,9 +278,8 @@ const TEXT_CHECKS: readonly DateCheck[] = [
  * never says that the day is wrong.
  */
 export function dateEvidence(page: PageSignals, day: string | null, today: string): string | null {
-  const structured = jsonLdEvent(page, day, today);
-  if (structured || !day) return structured;
-  for (const check of TEXT_CHECKS) {
+  if (!day) return null;
+  for (const check of DATE_CHECKS) {
     const evidence = check(page, day, today);
     if (evidence) return evidence;
   }
