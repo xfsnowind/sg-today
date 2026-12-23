@@ -1440,7 +1440,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 #### eventbrite
 
 - **ToS §3.1（清理过期事件）。** 每次 fast scrape 后跑
-  `purgePastEventbriteEvents()`；`pruneCancelledEventbriteEvents()`
+  `purgePastEventbriteEvents()`，删除活动已结束的行，不看 `status` 和
+  `review_status`：§3.1 对 owner 确认过的行没有例外。有结束时间的行，
+  `end_time < now` 就算结束。没有结束时间的行在 #580 之前永远不删，现在按网站
+  自己的规则判断，即 `packages/types` 的 `isEventOver`：开始后过了
+  `DEFAULT_EVENT_DURATION_MS` 算结束；从新加坡时间零点开始的行表示不知道几点，
+  永远不算结束。它的 `event_occurrences` 也必须全部结束，因为 `start_time` 可能
+  只是很多场里的第一场。标了 recurring 却没有存任何场次的行保留。
+- **404 巡检。** `pruneCancelledEventbriteEvents()`
   软取消公开 URL 已 404 的行。只有 404 才取消；这次 HEAD 检查遇到其他
   非 2xx 或网络错误时，记为 `eventbrite` 的 fetch failure（url 是 `/e/…`
   活动页），所以出口 IP 被封会出现在 digest 里，而不是被当成"还在"。
@@ -1463,7 +1470,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   两步里数据库调用失败（purge 的删除、巡检的读取、取消写入）不算 fetch
   failure：作为 `EventbriteCleanupFailure` 返回，带持续天数列在 Needs action
   里，标题升级（#116）。以前只进运行日志，purge 被数据库拒绝和"没东西可删"
-  看起来一样。
+  看起来一样。purge 把有结束时间的行和没有结束时间的行分开删：一边失败，另一边
+  照样执行，digest 里既有已删除的行数，也有这次失败。
 - **描述里写的日期。** 每周读法或按日期的读法读到东西时，`parseListedSessions`
   用描述里**逐个列出**的日期取代它，每个日期是一场（#266）。列表必须在描述开头，首尾
   正好是 API 的 `start_date` 和 `end_date`，标题、摘要和列表后面的文字都不能说活动是
