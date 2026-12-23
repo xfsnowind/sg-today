@@ -742,14 +742,21 @@ export async function processBatch(
     let ruleSaved = false;
     let ruleSaveError: string | undefined;
     if (rules.length > 0) {
-      const { error: kwError, status: kwStatus } = await supabase
+      const {
+        data: savedRules,
+        error: kwError,
+        status: kwStatus,
+      } = await supabase
         .from("category_keywords")
         // A rule that is already stored stays as it is: an update would switch a
         // rule back on that the operator switched off in the admin panel (#467).
         .upsert(rules, {
           onConflict: "keyword,category,source,match_scope",
           ignoreDuplicates: true,
-        });
+        })
+        // Only the rows that were written come back, so the digest does not count
+        // a rule that was left alone.
+        .select("id");
       if (kwError) {
         // An empty body (a 5xx from the gateway) leaves `message` as "", which
         // reads as "no error" below and drops the lost rule from the digest.
@@ -758,8 +765,8 @@ export async function processBatch(
           `[category-fix] failed to persist keyword rules for ${original.id}: ${ruleSaveError}`,
         );
       } else {
-        ruleSaved = true;
-        keywordsLearned += rules.length;
+        ruleSaved = savedRules.length > 0;
+        keywordsLearned += savedRules.length;
       }
     }
 
