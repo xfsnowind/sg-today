@@ -752,9 +752,7 @@ parseOccurrenceText(raw_date_text)  ← unified parser, all sources
 
 **What the parser returns.**
 - *Dated text* ("8 Apr, 22 Apr & 28 Apr: 7.30pm", "Sun, 24 Jan 2027 10AM -
-  1PM & 2.30PM - 5.30PM") → `occurrences`, one per date and time. Of a list it can
-  read only in part it keeps the last date or dates, or gives `null`. One line without
-  a colon counts only at the start of a text with no other schedule in it.
+  1PM & 2.30PM - 5.30PM") → `occurrences`, one per date and time.
 - *One time for the week* ("Tue - Fri: 7.30pm") → `weekdays` + `startTime` /
   `endTime` + `schedulePattern`.
 - *More than one time in the week* → also `slots`, one `{weekday, nth?,
@@ -763,15 +761,20 @@ parseOccurrenceText(raw_date_text)  ← unified parser, all sources
   `schedulePattern` then has the days and **no time**, and the event card prints
   the session's own. A week open all seven days has no pattern: `isAllDayEvent`
   tells a gbtb show on fixed days from an exhibition by it.
-- *No session*: a time that overlaps one the day already has; hours with a label
-  (doors, registration, check in, reporting time, box office, tickets, enquiries,
-  last admission, a break) on a day that has others; a line for part of the year
-  ("June Schedule").
-- *A closed day* closes nothing here (#334): the words "Closed on Mondays" open
-  no session, and the other days are read as if they were not there.
-- **Known limits.** A line about something else without such a label adds a
-  session when it does not overlap: "Cafe: Mon - Sun 8am - 9pm" beside a show at
-  10pm, "Early bird sale ends Fri, 6pm" beside one at 8pm.
+
+**What it reads.** The patterns take the first time of the week and the last date
+of a list, from any text. The rest (other times, earlier dates, a day range right
+before its time) comes only from **lines that are schedule and nothing else**: days,
+dates, times, what joins them, `every`, `1st`-`4th`, `of the month`, `PH`, and four
+phrases of our sources (`Ongoing`, `(Last Admission: 5pm)`, `January 2027
+Sessions`, `English:` and the other tour languages). The first line with any other
+word ends it, as it can be the heading of the lines below. There is no list of
+exceptions: to read more, add what a real text needs to that grammar.
+- *A closed day* closes nothing here (#334). A line with "closed" is not schedule
+  alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
+  Monday too.
+- **Known limit.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
+  then "doors open") is a session.
 
 **Key files.**
 - `lib/occurrence-text-parser.ts` — `parseOccurrenceText` (the

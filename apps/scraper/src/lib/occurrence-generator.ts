@@ -82,7 +82,7 @@ export interface ExplicitDate {
 export interface WeeklySlot {
   /** 0 = Sunday. */
   weekday: number;
-  /** [1, 3] is the 1st and the 3rd of the month, -1 the last. */
+  /** [1, 3] is the 1st and the 3rd of the month. */
   nth?: number[];
   start_time: string;
   end_time: string | null;
@@ -130,16 +130,6 @@ function getNthWeekdayOfMonth(
     }
   }
   return null;
-}
-
-/** Whether a day is one of the `nth` of its weekday in its month (-1 is the last). */
-function isNthOfMonth(day: Date, nth: number[] | undefined): boolean {
-  if (!nth) return true;
-  const inAWeek = new Date(day.getTime() + 7 * 24 * 60 * 60 * 1000);
-  return (
-    nth.includes(Math.ceil(day.getUTCDate() / 7)) ||
-    (nth.includes(-1) && inAWeek.getUTCMonth() !== day.getUTCMonth())
-  );
 }
 
 export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] {
@@ -213,7 +203,8 @@ export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] 
       const date = toDateStr(day);
       if (excludeSet.has(date)) continue;
       for (const slot of input.slots) {
-        if (slot.weekday !== day.getUTCDay() || !isNthOfMonth(day, slot.nth)) continue;
+        if (slot.weekday !== day.getUTCDay()) continue;
+        if (slot.nth && !slot.nth.includes(Math.ceil(day.getUTCDate() / 7))) continue;
         results.push({ date, start_time: slot.start_time, end_time: slot.end_time });
       }
     }
