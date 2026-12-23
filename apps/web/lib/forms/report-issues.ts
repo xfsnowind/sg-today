@@ -39,9 +39,10 @@ export interface ReportPayload {
 }
 
 /**
- * Checks that the needed fields are there and that no field is too long. It
- * does not check types: a number in place of a text passes, and the route
- * throws on it while it writes the mail.
+ * Checks that the id, the title and an issue are there and that no field is too
+ * long. The payload is otherwise as sent: another field can be missing, and a
+ * number in place of a text passes. The route throws on some of those while it
+ * writes the mail.
  */
 export function parseReportPayload(
   raw: unknown,
