@@ -137,8 +137,7 @@ const nparksPager = (last: number) =>
   `<li class="page-item next-last " data-pagerindex="${last}"></li>`;
 const NO_DATE = { cardTitle_t: "Food Festival", eventStartDate: "", ctaUrl: "/food" };
 const visitsgCards = (...cards: string[]) => cards.join("\n");
-/** Three weeks, which every source takes for a series. */
-const RUN = { startDate: "2027-03-01T10:00:00+08:00", endDate: "2027-03-28T19:00:00+08:00" };
+// The `Run` events are weeks long, which a source takes for a series.
 const eventbriteRun = { ...eventbriteEvent(1), end_date: "2027-03-28", is_free: true };
 const search = (...results: object[]) => ({ events: { results, pagination: {} } });
 const lumaListing = (...events: object[]) => nextData({ initialData: { data: { events } } });
