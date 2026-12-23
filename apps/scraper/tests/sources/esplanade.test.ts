@@ -36,6 +36,8 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
+import { hasEscalatedHealth } from "../../src/lib/digest/health-summary.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 
 const SITEMAP_URL = "https://www.esplanade.com/sitemap.xml";
 const FAKE_NOW = new Date("2026-04-29T00:00:00Z");
@@ -570,6 +572,85 @@ describe("scrapeEsplanade — a page that lists several shows", () => {
     const e = await scrapeSchedule(schedule);
     expect(e.is_recurring).toBeFalsy();
     expect(e._pendingOccurrences).toBeUndefined();
+  });
+});
+
+/** #598: a page can name a day the calendar does not have. */
+describe("scrapeEsplanade, a day that is not on the calendar", () => {
+  const url = "https://www.esplanade.com/whats-on/2027/solo";
+  beforeEach(() => resetStructureWarnings());
+
+  async function scrape(page: string) {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    route({ [url]: page });
+    await scrapeEsplanade();
+    const structureWarnings = drainStructureWarnings();
+    const health = { failedSources: [], structureWarnings } as unknown as ScrapeDigest["health"];
+    return {
+      rows: vi.mocked(upsertEvents).mock.calls.flatMap(([rows]) => rows),
+      named: structureWarnings.map((w) => `${w.detail} | ${w.sample}`),
+      escalated: hasEscalatedHealth(health),
+    };
+  }
+  const nextData = (...sessions: Array<Record<string, unknown>>) =>
+    nextDataPage({
+      EventTitle: "SOLO",
+      DateAndTimeItems: [],
+      DateScheduleByDays: Object.fromEntries(sessions.map((s, i) => [`day-${i}`, [s]])),
+    });
+  const show = (day: string) => ({
+    startDateTime: `${day}T12:00:00Z`,
+    endDateTime: `${day}T14:00:00Z`,
+  });
+
+  it("costs a run only the show on it", async () => {
+    const { rows, named, escalated } = await scrape(
+      nextData(show("2027-02-27"), show("2027-02-28"), show("2027-02-30")),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      start_time: "2027-02-27T12:00:00.000Z",
+      end_time: "2027-02-28T14:00:00.000Z",
+      is_recurring: true,
+    });
+    expect(rows[0]._pendingOccurrences!.map((o) => o.date)).toEqual(["2027-02-27", "2027-02-28"]);
+    expect(named).toEqual([
+      '"30 Feb 2027" is not on the calendar, so no date was read from it | SOLO: 2027-02-30T12:00:00Z',
+    ]);
+    expect(escalated).toBe(false);
+  });
+
+  it("ends an exhibition on the last day of a month that lacks its last day", async () => {
+    const { rows, named } = await scrape(
+      nextData({
+        startDateTime: "2027-02-01T02:00:00Z",
+        endDateTime: "2027-02-30T12:00:00Z",
+        isAllDay: true,
+      }),
+    );
+    expect(rows[0]).toMatchObject({
+      start_time: "2027-02-01T02:00:00.000Z",
+      end_time: "2027-02-28T12:00:00.000Z",
+    });
+    expect(named).toEqual([
+      '"30 Feb 2027" is not on the calendar, so the event ends on 2027-02-28 | SOLO: 2027-02-30T12:00:00Z',
+    ]);
+  });
+
+  // It used to escalate as a changed page, or to be written in March.
+  it.each([
+    ["the page's sessions", nextData(show("2027-02-30"))],
+    [
+      "the page's Event block",
+      '<script type="application/ld+json">{"@type":"Event","name":"SOLO",' +
+        '"startDate":"2/30/2027 7:30:00 PM +08:00"}</script>',
+    ],
+  ])("leaves out a page with no other day in %s, and watches it", async (_name, page) => {
+    const { rows, named, escalated } = await scrape(page);
+    expect(rows).toEqual([]);
+    expect(named).toHaveLength(1);
+    expect(named[0]).toMatch(/yielded no event.*2(027-02-|\/)30/);
+    expect(escalated).toBe(false);
   });
 });
 
