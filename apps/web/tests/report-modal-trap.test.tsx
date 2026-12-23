@@ -113,6 +113,35 @@ describe("ReportModal focus trap (M2)", () => {
   });
 });
 
+describe("ReportModal Escape", () => {
+  const closeEvents = () => trackEvent.mock.calls.filter(([name]) => name === "report_event_close");
+  const reported = (submitted: boolean) => [
+    "report_event_close",
+    { event_title: "Jazz by the Bay", event_source: "esplanade", submitted },
+  ];
+
+  it("closes and reports a report that was not sent", () => {
+    const onClose = vi.fn();
+    render(<ReportModal event={EVENT} open onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: /Wrong date/ }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(closeEvents()).toEqual([reported(false)]);
+  });
+
+  it("reports a sent one as submitted", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
+    const onClose = vi.fn();
+    render(<ReportModal event={EVENT} open onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: /Wrong date/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await screen.findByText("Thanks — we got it.");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(closeEvents()).toEqual([reported(true)]);
+  });
+});
+
 describe("ReportModal submit", () => {
   it("posts the picked issues and details to /api/report-event and thanks the reader", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true });
