@@ -62,10 +62,13 @@ describe("<Nav> current-page links on a prerendered page", () => {
     expect(navLink("/exhibitions")).not.toBeNull();
   });
 
-  it("still renders nothing on /admin", () => {
-    rawPathname = "/admin/review";
-    localePathname = "/admin/review";
-    const { container } = render(<Nav />);
-    expect(container).toBeEmptyDOMElement();
+  // It rendered nothing there while it sat in the root layout, above the admin
+  // pages (#30). Now only the 404 page can put it on an /admin path, and that
+  // page's HTML is built once for every unknown path (not-found-page.test.tsx).
+  it("renders on an unknown /admin path too", () => {
+    rawPathname = "/admin/typo";
+    localePathname = "/admin/typo";
+    render(<Nav />);
+    expect(screen.getByRole("navigation")).toBeInTheDocument();
   });
 });
