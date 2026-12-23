@@ -67,7 +67,7 @@ export function removeRuns() {
 export interface RunOptions {
   now: string;
   scenario?: Scenario;
-  /** The owner saves this week file when the run first calls the proxy `route`. */
+  /** Someone else saves this file when the run first calls `route`: a proxy route or a file function. */
   during?: { route: string; week: string; file: string; content: unknown };
   /** Go on in this earlier run's folder. A lock it left is as old as that run. */
   after?: Run;

@@ -9,8 +9,9 @@
 //   command. In the "no-browser" scenario the proxy is down, and the check-deps
 //   script that would start it is recorded and fails without running.
 // - every file write outside `root` throws.
-// - `during` writes a file at the first request to a proxy route, as the owner
-//   would by saving it while the run is busy.
+// - `during` writes a file at the first request to a proxy route, or just before
+//   the first call of a file function, as the owner or a second run would while
+//   this run is busy.
 // - the clock stands at `now`, and sleeps return at once.
 //
 // Each request, notification and refusal is appended to {root}/world.jsonl.
@@ -28,6 +29,12 @@ const real = { ...fs };
 const ROOT = real.realpathSync(cfg.root);
 const LOG = `${ROOT}/world.jsonl`;
 const record = (entry) => real.appendFileSync(LOG, JSON.stringify(entry) + "\n");
+
+function meanwhile(moment) {
+  if (cfg.during?.route !== moment) return;
+  real.writeFileSync(cfg.during.path, cfg.during.text);
+  cfg.during = undefined;
+}
 
 // ---- files: nothing is written outside the run's temp dir ----------------
 
@@ -60,6 +67,7 @@ function guard(target, names) {
           throw new Error(`fb-publish world: refused ${name} ${p}`);
         }
       }
+      meanwhile(name);
       return orig.apply(this, args);
     };
   }
@@ -161,10 +169,7 @@ function evaluate(js) {
 function proxy(path, body) {
   const route = path.split("?")[0];
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
-  if (cfg.during?.route === route) {
-    real.writeFileSync(cfg.during.path, cfg.during.text);
-    cfg.during = undefined;
-  }
+  meanwhile(route);
   switch (route) {
     case "/health":
       if (cfg.scenario === "no-browser") throw new TypeError("fetch failed");
