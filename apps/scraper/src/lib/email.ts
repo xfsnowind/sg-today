@@ -154,6 +154,8 @@ export interface ScrapeDigest {
       allUrls?: string[];
       /** See `FetchFailure.scattered`: set = too few to be a block, so it watches. */
       scattered?: { checked: number };
+      /** See `FetchFailure.moved`: set = most pages of the sweep answered 404. */
+      moved?: { checked: number };
       /** Days running, new since the last run, url changes (`health-history.ts`). */
       history?: SignalHistory;
     }>;
@@ -799,19 +801,32 @@ function historyNote(h: SignalHistory | undefined): string {
 }
 
 /**
- * A fetch failure someone has to act on. A 404 is upstream data rot needing no
- * action from us, and a row its caller marked `scattered` is too few failures
- * among many requests to be a block; anything else is a refusal or a network
- * failure that warrants an ACTION REQUIRED subject.
+ * A 404 no one has to act on: a page the listing names that is not live. Most
+ * of a sweep's pages answering 404 is another matter (`moved`, #442).
  */
-function needsAction(f: { status?: number; scattered?: { checked: number } }): boolean {
-  return f.status !== 404 && !f.scattered;
+function isDeadLink(f: { status?: number; moved?: { checked: number } }): boolean {
+  return f.status === 404 && !f.moved;
 }
 
 /**
- * Why a `needsAction` fetch failure happened: three stories with three fixes.
+ * A fetch failure someone has to act on. A dead link is upstream data rot
+ * needing no action from us, and a row its caller marked `scattered` is too few
+ * failures among many requests to be a block; anything else warrants an ACTION
+ * REQUIRED subject.
+ */
+function needsAction(f: {
+  status?: number;
+  scattered?: { checked: number };
+  moved?: { checked: number };
+}): boolean {
+  return !isDeadLink(f) && !f.scattered;
+}
+
+/**
+ * Why a `needsAction` fetch failure happened: four stories with four fixes.
  * A 403/429 means we are being turned away, a 5xx means the site itself broke,
- * and no status at all means we never got an answer. Every digest line that
+ * no status at all means we never got an answer, and 404 on most pages means
+ * their address changed. Every digest line that
  * names the cause reads this table: the summary line and the details heading
  * (#295), AT A GLANCE and a dry source's reason (#349).
  */
@@ -838,11 +853,19 @@ const FETCH_CAUSES = {
     glance: "unreachable",
     why: "Its site could not be reached",
   },
+  moved: {
+    line: "most pages answered 404",
+    fix: "Open one of the urls in the details; the site has probably changed its page addresses.",
+    heading: "Fetch failures (most pages answered 404: their address has probably changed):",
+    glance: "pages moved",
+    why: "Most of its pages answer 404",
+  },
 } as const;
 
 type FetchCause = keyof typeof FETCH_CAUSES;
 
-function fetchCause(f: { status?: number }): FetchCause {
+function fetchCause(f: { status?: number; moved?: { checked: number } }): FetchCause {
+  if (f.moved) return "moved";
   if (f.status == null) return "unreachable";
   return f.status >= 500 ? "server" : "refused";
 }
@@ -852,7 +875,9 @@ function fetchCause(f: { status?: number }): FetchCause {
  * source failing two ways is in both groups; read the first group that holds
  * it, and a refusal wins.
  */
-function sourcesByCause(failures: Array<{ source: string; status?: number }>) {
+function sourcesByCause(
+  failures: Array<{ source: string; status?: number; moved?: { checked: number } }>,
+) {
   return (Object.keys(FETCH_CAUSES) as FetchCause[])
     .map((cause) => {
       const rows = failures.filter((f) => fetchCause(f) === cause);
@@ -1155,10 +1180,11 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   for (const f of blocked) {
     const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
     const { line, fix } = FETCH_CAUSES[fetchCause(f)];
+    const cause = f.moved
+      ? `${f.urlCount ?? f.count ?? 1} of ${f.moved.checked} pages checked answered 404`
+      : `${line} (${what}${times(f.count)})`;
     act.push({
-      line:
-        `${f.source}: ${line} (${what}${times(f.count)}), so those pages were not read.` +
-        durationClause(f.history),
+      line: `${f.source}: ${cause}, so those pages were not read.` + durationClause(f.history),
       fix,
       days: streakOf(f.history),
     });
@@ -1302,7 +1328,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       days,
     });
   }
-  for (const f of fetchFailures.filter((x) => x.status === 404)) {
+  for (const f of fetchFailures.filter(isDeadLink)) {
     const n = f.urlCount ?? f.urls?.length ?? f.count ?? 1;
     const h = f.history;
     let dur = durationClause(h);
@@ -1501,7 +1527,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
     // names (#295).
     const blocked = fetchFailures.filter(needsAction);
     const scattered = fetchFailures.filter((f) => f.scattered);
-    const notFound = fetchFailures.filter((f) => f.status === 404);
+    const notFound = fetchFailures.filter(isDeadLink);
     const render = (f: (typeof fetchFailures)[number]) => {
       const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
       const times = f.count != null && f.count > 1 ? ` ×${f.count}` : "";
@@ -1625,7 +1651,7 @@ function computeHighlights(
   if (health) {
     const sourcesOf = (xs: Array<{ source: string }>) => [...new Set(xs.map((x) => x.source))];
     const blocked = (health.fetchFailures ?? []).filter(needsAction);
-    const notFound = (health.fetchFailures ?? []).filter((f) => f.status === 404);
+    const notFound = (health.fetchFailures ?? []).filter(isDeadLink);
     const scattered = sourcesOf((health.fetchFailures ?? []).filter((f) => f.scattered));
     // Name only the sources whose streak reached the threshold: 2026-10-13 the
     // subject escalated on structure warnings and this line read "dry 3+ days:
