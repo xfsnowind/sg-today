@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
 import type { DateRange } from "@/components/date-range-picker";
-import { useRenderSearchParams, useUrlState } from "@/lib/url-state";
+import { useHydrated, useRenderSearchParams, useUrlState } from "@/lib/url-state";
 import { dateViewOf, homeQueryString, readHomeFilters, selectRange } from "./home-filters";
 import type { FilterPatch, HomeFilters } from "./home-filters";
 
@@ -39,6 +39,8 @@ export function useHomeFilters({ initial, mockDate, onFilterUsed }: HomeFiltersO
   // it must win for its own axis and leave the other one to the URL.
   const [opened] = useUrlState((params) => readHomeFilters(params, initial));
   const [picked, setPicked] = useState<Partial<HomeFilters>>({});
+  // `picked` with the clicks that no render has shown yet.
+  const clicked = useRef(picked);
   const filters = useMemo<HomeFilters>(() => ({ ...opened, ...picked }), [opened, picked]);
 
   // The view the last action left, for the next one to build on. Render's
@@ -47,6 +49,18 @@ export function useHomeFilters({ initial, mockDate, onFilterUsed }: HomeFiltersO
   useLayoutEffect(() => {
     latest.current = filters;
   }, [filters]);
+
+  /**
+   * What the next action builds on. While the page hydrates, `filters` holds the
+   * build's defaults and only the address bar has the view that was opened (#524).
+   * It leaves a default out, so an earlier click counts over what it says.
+   */
+  const live = useHydrated();
+  function current(): HomeFilters {
+    if (live) return latest.current;
+    const params = new URLSearchParams(window.location.search);
+    return { ...readHomeFilters(params, initial), ...clicked.current };
+  }
 
   /**
    * Native `replaceState`, not `router.replace`: a filter change is
@@ -68,8 +82,9 @@ export function useHomeFilters({ initial, mockDate, onFilterUsed }: HomeFiltersO
   }
 
   function pick(patch: Partial<HomeFilters>) {
-    latest.current = { ...latest.current, ...patch };
-    setPicked((before) => ({ ...before, ...patch }));
+    latest.current = { ...current(), ...patch };
+    clicked.current = { ...clicked.current, ...patch };
+    setPicked(clicked.current);
     onFilterUsed();
     // The search from the address bar, not from this render: the nav may have
     // written a new one that React has not rendered yet.
@@ -83,21 +98,21 @@ export function useHomeFilters({ initial, mockDate, onFilterUsed }: HomeFiltersO
     apply({ date, category }: FilterPatch) {
       const patch: Partial<HomeFilters> = {};
       if (date !== undefined) {
-        reportChange("date", dateViewOf(latest.current.when), date);
+        reportChange("date", dateViewOf(current().when), date);
         patch.when = { kind: "preset", date };
       }
       if (category !== undefined) {
-        reportChange("category", latest.current.category, category);
+        reportChange("category", current().category, category);
         patch.category = category;
       }
       pick(patch);
     },
     /** The picker reports its own open, apply, clear and cancel. */
     applyRange(range: DateRange) {
-      pick({ when: selectRange(latest.current.when, range) });
+      pick({ when: selectRange(current().when, range) });
     },
     clearSearch() {
-      writeUrl(latest.current, "");
+      writeUrl(current(), "");
     },
   };
 }
