@@ -200,8 +200,7 @@ export function dedupConcerts(events: Event[]): Event[] {
  * per concert, headliners up to their quota.
  *
  * A null `clock` keeps every row and trusts the query's own `isShowAhead`
- * bound. The rail passes null on its first render, before it has a clock. The
- * home page always does, to keep the same concerts out of the exhibition rail.
+ * bound. The page passes null on its first render, before it has a clock.
  */
 export function selectConcertRail(events: Event[], clock: Date | null): Event[] {
   const unique = dedupConcerts(clock ? upcomingConcerts(events, clock) : events);

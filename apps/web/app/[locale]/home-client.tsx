@@ -11,7 +11,7 @@ import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { ExhibitionRail } from "@/components/exhibition-rail";
 import { ConcertRail } from "@/components/concert-rail";
-import { excludeFromExhibitionRail, selectConcertRail } from "@/lib/concert-rail-rank";
+import { excludeFromExhibitionRail } from "@/lib/concert-rail-rank";
 import { countRenderedEvents } from "@/lib/event-utils";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { RenderClockOverride, useNow } from "@/lib/render-clock";
@@ -19,6 +19,7 @@ import { emptyStateOf, HomeEmptyState } from "./_home/home-empty-state";
 import { HomeFilterBar } from "./_home/home-filter-bar";
 import { dateViewOf } from "./_home/home-filters";
 import { LoadingOverlay } from "./_home/loading-overlay";
+import { useConcertRail } from "./_home/use-concert-rail";
 import { useHomeEvents } from "./_home/use-home-events";
 import { useHomeFilters } from "./_home/use-home-filters";
 import { useMockDate } from "./_home/use-mock-date";
@@ -109,9 +110,10 @@ function HomeClientInner({
   // among them), because both sources are in NO_TIME_SOURCES and their listing
   // pages carry no clock time. Without this they render in two rails on one
   // screen.
+  const concertRail = useConcertRail(concerts, mockNow);
   const exhibitionRailEvents = useMemo(
-    () => excludeFromExhibitionRail(events, selectConcertRail(concerts, null)),
-    [events, concerts],
+    () => excludeFromExhibitionRail(events, concertRail.shown),
+    [events, concertRail.shown],
   );
 
   const empty = emptyStateOf({
@@ -159,7 +161,11 @@ function HomeClientInner({
               rail has its own query, so a day with no events in the current
               filter should still show what is coming up rather than an empty
               page. */}
-          <ConcertRail events={concerts} totalCount={concertCount} mockNow={mockNow} />
+          <ConcertRail
+            events={concertRail.shown}
+            totalCount={concertCount}
+            now={concertRail.clock}
+          />
           {events.length > 0 && (
             <>
               <ExhibitionRail events={exhibitionRailEvents} dateFilter={dateView} />

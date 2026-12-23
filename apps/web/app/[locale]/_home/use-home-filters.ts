@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
 import type { DateRange } from "@/components/date-range-picker";
-import { useRenderSearchParams, useUrlState } from "@/lib/url-state";
+import { useHydrated, useRenderSearchParams, useUrlState } from "@/lib/url-state";
 import { dateViewOf, homeQueryString, readHomeFilters, selectRange } from "./home-filters";
 import type { FilterPatch, HomeFilters } from "./home-filters";
 
@@ -49,6 +49,16 @@ export function useHomeFilters({ initial, mockDate, onFilterUsed }: HomeFiltersO
   }, [filters]);
 
   /**
+   * What the next action builds on. While the page hydrates, `filters` holds the
+   * build's defaults and only the address bar has the view that was opened (#524).
+   */
+  const live = useHydrated();
+  function current(): HomeFilters {
+    if (live) return latest.current;
+    return readHomeFilters(new URLSearchParams(window.location.search), initial);
+  }
+
+  /**
    * Native `replaceState`, not `router.replace`: a filter change is
    * querystring-only, and two overlapping router transitions (the nav's
    * debounced search and a category click) commit in either order on next
@@ -68,7 +78,7 @@ export function useHomeFilters({ initial, mockDate, onFilterUsed }: HomeFiltersO
   }
 
   function pick(patch: Partial<HomeFilters>) {
-    latest.current = { ...latest.current, ...patch };
+    latest.current = { ...current(), ...patch };
     setPicked((before) => ({ ...before, ...patch }));
     onFilterUsed();
     // The search from the address bar, not from this render: the nav may have
@@ -83,21 +93,21 @@ export function useHomeFilters({ initial, mockDate, onFilterUsed }: HomeFiltersO
     apply({ date, category }: FilterPatch) {
       const patch: Partial<HomeFilters> = {};
       if (date !== undefined) {
-        reportChange("date", dateViewOf(latest.current.when), date);
+        reportChange("date", dateViewOf(current().when), date);
         patch.when = { kind: "preset", date };
       }
       if (category !== undefined) {
-        reportChange("category", latest.current.category, category);
+        reportChange("category", current().category, category);
         patch.category = category;
       }
       pick(patch);
     },
     /** The picker reports its own open, apply, clear and cancel. */
     applyRange(range: DateRange) {
-      pick({ when: selectRange(latest.current.when, range) });
+      pick({ when: selectRange(current().when, range) });
     },
     clearSearch() {
-      writeUrl(latest.current, "");
+      writeUrl(current(), "");
     },
   };
 }
