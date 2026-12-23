@@ -8,6 +8,7 @@ export const runtime = "edge";
 
 import { NextResponse } from "next/server";
 import { adminRoute } from "@/lib/admin/admin-route";
+import type { TriggerResponse } from "@/lib/admin/contracts";
 
 const GITHUB_REPO = "xfsnowind/sg-today";
 const WORKFLOW_FILE = "scraper.yml";
@@ -21,7 +22,7 @@ const headers = (token: string) => ({
   "Content-Type": "application/json",
 });
 
-export const POST = adminRoute(async () => {
+export const POST = adminRoute<TriggerResponse>(async () => {
   const token = process.env.GITHUB_TOKEN;
   console.log("[trigger] GITHUB_TOKEN present:", !!token);
   if (!token) {
