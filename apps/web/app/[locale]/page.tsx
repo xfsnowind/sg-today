@@ -53,16 +53,16 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
     const supabase = getServerSupabase();
     prefetched = await prefetchHome(supabase, { date: "today" });
     // Most recent successful scraper run's finished_at — wired through to
-    // <HeroSummary> for the inline "Updated NNm ago" tail (#108-MIN). When
-    // it cannot be read, lastRefreshedISO stays null and the tail hides.
-    const { data: runRow, error } = await supabase
+    // <HeroSummary> for the inline "Updated NNm ago" tail (#108-MIN). Best
+    // effort: any error keeps lastRefreshedISO null and the tail hides. It does
+    // not stop a deploy either, because the page still has its events.
+    const { data: runRow } = await supabase
       .from("scraper_runs")
       .select("finished_at")
       .eq("status", "success")
       .order("finished_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (error) throw error;
     lastRefreshedISO = runRow?.finished_at ?? null;
   } catch (error) {
     stopDeployOnFailedRead(error);

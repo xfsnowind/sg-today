@@ -67,8 +67,9 @@ const config: NextConfig = {
     inlineCss: true,
     // A failed database read stops the build that is deployed
     // (lib/prerender-read.ts), and one build makes about 370. So Next first
-    // renders the page again, 0.5 s, 1 s and 2 s later (#567).
-    staticGenerationRetryCount: 4,
+    // renders the page again, 0.5 s, 1 s and then every 2 s later (#567): 8
+    // times in all is 12 s or more, enough for a database that restarts.
+    staticGenerationRetryCount: 8,
   },
   // Hide the Next.js dev build-activity indicator in E2E tests — it renders
   // as a fixed bottom-left element that intercepts pointer events on the
