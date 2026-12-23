@@ -549,6 +549,36 @@ describe("#332: a range whose start has no colon", () => {
   });
 });
 
+// Reading a range from its start gave these lines a weekly time they did not
+// have before, and with it the wrong date or the wrong start.
+describe("#332 review: a second time that does not end a range with its own am or pm", () => {
+  beforeEach(() => {
+    // Wed 23 Dec 2026, noon SGT.
+    vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["Sat, 16 Jan 2027, 10am - 12:00 noon", "2027-01-16", "10:00"],
+    ["Sat, 16 Jan 2027 7pm - 9:30", "2027-01-16", "19:00"],
+    ["Fri, 15 Jan 2027, 10pm - 12:00 midnight", "2027-01-15", "22:00"],
+    ["Sat, 16 Jan 2027 10am - 12:30 p.m.", "2027-01-16", "10:00"],
+  ])("'%s' keeps its date %s", (line, date, start) => {
+    expect(parseMultiSessionNotes(`<p>${line}</p>`)).toMatchObject({ date, start });
+  });
+
+  it.each([
+    ["Saturdays 10am - 5pm, 12:00 noon lunch break", "10:00"],
+    ["Saturdays 10am, 2pm & 4:30", "10:00"],
+    ["Saturdays, registration 11am, 12:00pm start", "12:00"],
+    ["Saturdays, doors open 11am, 12:00pm", "12:00"],
+  ])("'%s' starts at %s", (line, start) => {
+    expect(parseRecurringSchedule(`<p>${line}</p>`)).toMatchObject({ date: "2026-12-26", start });
+  });
+});
+
 describe("#332: a time with no separator", () => {
   it.each([
     ["730pm", "19:30"],
