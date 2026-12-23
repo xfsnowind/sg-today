@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from "react";
-import { useSearchParams, usePathname } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
@@ -10,7 +10,7 @@ import type { Event, DateFilter } from "@sg-today/types";
 import { Link } from "@/i18n/navigation";
 import { HeroSummary } from "@/components/hero-summary";
 import { DatePills } from "@/components/date-pills";
-import { DateRangePicker, parseRangeParams, type DateRange } from "@/components/date-range-picker";
+import { DateRangePicker } from "@/components/date-range-picker";
 import { CategoryTabs } from "@/components/category-tabs";
 import { TimeSections } from "@/components/time-section";
 import { LoadMore } from "@/components/load-more";
@@ -26,7 +26,9 @@ import { countRenderedEvents } from "@/lib/event-utils";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
 import { useNow } from "@/lib/render-clock";
-import { useHydrated, useRenderSearchParams, useUrlState } from "@/lib/url-state";
+import { useHydrated } from "@/lib/url-state";
+import { dateViewOf, presetOf, rangeOf } from "./_home/home-filters";
+import { useHomeFilters } from "./_home/use-home-filters";
 
 // supabase-js (incl. auth-js / SIWE) is ~35 KB gzipped that we don't need
 // before the user changes a filter. Defer the import so it doesn't sit on
@@ -71,15 +73,6 @@ const CONCERT_QUERY_LIMIT = 16;
  * /concerts SSR payload, same fix. Small because the set is small (22 live).
  */
 const HEADLINER_QUERY_LIMIT = 12;
-const VALID_DATES: DateFilter[] = ["today", "tomorrow", "weekend", "week", "next-week", "past"];
-
-const EMPTY_RANGE: DateRange = { from: null, to: null };
-
-function deviceBreakpoint(): "mobile" | "desktop" {
-  if (typeof window === "undefined") return "desktop";
-  return window.innerWidth < 640 ? "mobile" : "desktop";
-}
-
 interface HomeClientProps {
   initialEvents: Event[];
   initialCount: number;
@@ -136,8 +129,6 @@ function HomeClientInner({
   // crawlers and Google's first pass see the same content. The
   // <BrowseAllNav> hub grid stays outside in the page files.
   const t = useTranslations("home");
-  const pathname = usePathname();
-  const searchParams = useRenderSearchParams();
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
   // The number shown by the hero stat, the active date pill, the range trigger
@@ -175,42 +166,8 @@ function HomeClientInner({
   // legacy formula only when a page didn't pass it (kept for back-compat).
   const [hasMore, setHasMore] = useState(initialHasMore ?? initialEvents.length < initialCount);
   const [fetchError, setFetchError] = useState(false);
-  const [date, setDateState] = useUrlState<DateFilter>((params) => {
-    // Mutual exclusion also applies on load (review F6): when a valid range
-    // rides in the URL it wins, so the preset must reset to the default —
-    // otherwise a hidden ?date= survives in state and Clear re-activates it.
-    const preloaded = parseRangeParams(params.get("from"), params.get("to"));
-    if (preloaded.from || preloaded.to) return "today";
-    if (initialDate) return initialDate;
-    const d = params.get("date") as DateFilter;
-    return VALID_DATES.includes(d) ? d : "today";
-  });
-  const [category, setCategoryState] = useUrlState(
-    (params) => initialCategory ?? params.get("category") ?? "all",
-  );
-  // Issue #45: arbitrary from/to window. When either bound is set the range
-  // wins over the discrete `date` preset (pills deselect; getEvents gives
-  // the range precedence) — and picking a pill clears the range again.
-  const [range, setRangeState] = useUrlState<DateRange>((params) =>
-    parseRangeParams(params.get("from"), params.get("to")),
-  );
-  const rangeActive = !!(range.from || range.to);
-  // What sibling analytics events report as date_filter (review F8): while a
-  // range is active the discrete `date` state is a meaningless "today" —
-  // scroll_depth / fetch_error / load_more_click must attribute to "range"
-  // like filter_view does, or range engagement pollutes the Today funnel.
-  const dateFilterLabel = rangeActive ? "range" : date;
-  const [search, setSearchState] = useUrlState((params) => params.get("search") ?? "");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
-
-  // Nav now lives in the root layout (issue #30) and routes search via
-  // `?search=…` instead of a callback prop. Mirror the URL into local state
-  // so the existing fetch / overlay copy still reads `search` directly.
-  useEffect(() => {
-    const next = searchParams.get("search") ?? "";
-    setSearchState((prev) => (prev === next ? prev : next));
-  }, [searchParams]);
 
   // Dev-only: mock current datetime via ?mockDate=YYYY-MM-DDTHH:mm:ss (treated as SGT).
   // Raw params on purpose: the dev server renders per request WITH the query,
@@ -258,104 +215,15 @@ function HomeClientInner({
     trackEvent("sticky_filter_engaged", {});
   }
 
-  function updateURL(
-    newDate: DateFilter,
-    newCategory: string,
-    newSearch: string,
-    newRange: DateRange,
-  ) {
-    const params = new URLSearchParams();
-    if (newDate !== "today") params.set("date", newDate);
-    if (newCategory !== "all") params.set("category", newCategory);
-    if (newSearch) params.set("search", newSearch);
-    if (newRange.from) params.set("from", newRange.from);
-    if (newRange.to) params.set("to", newRange.to);
-    if (mockDateParam) params.set("mockDate", mockDateParam);
-    const qs = params.toString();
-    // Shallow native replaceState instead of router.replace: filter changes
-    // are querystring-only (all data fetching is client-side), and two
-    // overlapping router transitions (e.g. the nav SearchBar's debounced
-    // search emit + a category click) commit in nondeterministic order on
-    // next >=15.5.21 — the later commit silently erased the earlier params.
-    // useSearchParams tracks native history calls, so the mirror effects
-    // and analytics below keep working.
-    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
-    if (typeof window !== "undefined") {
-      // Filter changes update the querystring on the same path; AnalyticsInit
-      // keys its SPA page_view on pathname only (see #7), so a querystring-only
-      // filter change fires no page_view. Record the filter context distinctly
-      // here instead.
-      trackEvent("filter_view", {
-        page_location: window.location.origin + (qs ? `${pathname}?${qs}` : pathname),
-        filter_date: newRange.from || newRange.to ? "range" : newDate,
-        filter_category: newCategory,
-      });
-    }
-  }
-
-  // The `search` mirror state can lag the URL by a render (the nav SearchBar
-  // writes ?search= shallowly and the searchParams effect syncs afterwards).
-  // Writers that do NOT own search read the LIVE value so a just-committed
-  // search isn't resurrected or dropped by their URL rebuild.
-  function liveSearch(): string {
-    if (typeof window === "undefined") return search;
-    return new URLSearchParams(window.location.search).get("search") ?? "";
-  }
-
-  // Date and category commit together and write the URL once (#98). The
-  // empty-state chips change both in one click; as two setters, the second
-  // rebuilt the URL from this render's stale date and range and put the old
-  // view back in the address bar.
-  function applyFilters(patch: { date?: DateFilter; category?: string }) {
-    if (patch.date !== undefined) {
-      trackEvent("filter_change", {
-        filter_type: "date",
-        old_value: rangeActive ? "range" : date,
-        new_value: patch.date,
-        device: deviceBreakpoint(),
-      });
-      setDateState(patch.date);
-      // Mutual exclusion (issue #45): a discrete preset replaces any range.
-      if (rangeActive) setRangeState(EMPTY_RANGE);
-    }
-    if (patch.category !== undefined) {
-      trackEvent("filter_change", {
-        filter_type: "category",
-        old_value: category,
-        new_value: patch.category,
-        device: deviceBreakpoint(),
-      });
-      setCategoryState(patch.category);
-    }
-    maybeFireStickyEngaged();
-    updateURL(
-      patch.date ?? date,
-      patch.category ?? category,
-      liveSearch(),
-      patch.date !== undefined ? EMPTY_RANGE : range,
-    );
-  }
-
-  const setDate = (newDate: DateFilter) => applyFilters({ date: newDate });
-
-  function setRange(r: DateRange) {
-    // The picker itself fires date_range_open/apply/clear/cancel — here we
-    // only sync state + URL.
-    maybeFireStickyEngaged();
-    setRangeState(r);
-    const active = !!(r.from || r.to);
-    // A range replaces the discrete preset; reset it so clearing the range
-    // later lands back on the default "Today" view.
-    if (active && date !== "today") setDateState("today");
-    updateURL(active ? "today" : date, category, liveSearch(), r);
-  }
-
-  const setCategory = (newCategory: string) => applyFilters({ category: newCategory });
-
-  function setSearch(newSearch: string) {
-    setSearchState(newSearch);
-    updateURL(date, category, newSearch, range);
-  }
+  const { filters, search, apply, applyRange, clearSearch } = useHomeFilters({
+    initial: { date: initialDate, category: initialCategory },
+    mockDate: mockDateParam,
+    onFilterUsed: maybeFireStickyEngaged,
+  });
+  const { category } = filters;
+  const date = presetOf(filters.when);
+  const range = rangeOf(filters.when);
+  const dateView = dateViewOf(filters.when);
 
   const fetchEvents = useCallback(
     async (reset: boolean) => {
@@ -465,7 +333,7 @@ function HomeClientInner({
         trackEvent("fetch_error", {
           source: "events",
           message: err instanceof Error ? err.message : String(err),
-          date_filter: range.from || range.to ? "range" : date,
+          date_filter: dateView,
           category,
           has_search: !!search,
         });
@@ -473,7 +341,7 @@ function HomeClientInner({
         if (!isStale()) setLoading(false);
       }
     },
-    [date, range, category, search, offset, mockDateParam],
+    [date, range, dateView, category, search, offset, mockDateParam],
   );
 
   // Always fetch fresh data on mount and when filters change.
@@ -503,13 +371,13 @@ function HomeClientInner({
       for (const m of [25, 50, 75, 100]) {
         if (pct >= m && !fired.has(m)) {
           fired.add(m);
-          trackEvent("scroll_depth", { percent: m, date_filter: dateFilterLabel, category });
+          trackEvent("scroll_depth", { percent: m, date_filter: dateView, category });
         }
       }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [date, category, range.from, range.to, dateFilterLabel]);
+  }, [date, category, range.from, range.to, dateView]);
 
   return (
     <div className="min-h-screen bg-white">
@@ -540,12 +408,12 @@ function HomeClientInner({
             <MobileFilters
               date={date}
               category={category}
-              onDateChange={setDate}
-              onCategoryChange={setCategory}
+              onDateChange={(next) => apply({ date: next })}
+              onCategoryChange={(next) => apply({ category: next })}
               mockNow={validMockNow}
               count={totalCount}
               range={range}
-              onRangeChange={setRange}
+              onRangeChange={applyRange}
             />
           </div>
           <div className="hidden sm:block space-y-3">
@@ -555,14 +423,14 @@ function HomeClientInner({
                 far edge of the strip. DatePills reserves its width in the
                 overflow measurement, so pills collapse into "More" first. */}
             <DatePills
-              active={rangeActive ? null : date}
-              onChange={setDate}
+              active={dateView === "range" ? null : dateView}
+              onChange={(next) => apply({ date: next })}
               mockNow={validMockNow}
               count={totalCount}
               trailing={
                 <DateRangePicker
                   value={range}
-                  onChange={setRange}
+                  onChange={applyRange}
                   i18nNamespace="dateRange"
                   analyticsPrefix="date_range"
                   mockNow={validMockNow}
@@ -574,7 +442,7 @@ function HomeClientInner({
                 />
               }
             />
-            <CategoryTabs active={category} onChange={setCategory} />
+            <CategoryTabs active={category} onChange={(next) => apply({ category: next })} />
           </div>
         </div>
       </div>
@@ -629,11 +497,11 @@ function HomeClientInner({
               <ExhibitionRail
                 events={exhibitionRailEvents}
                 mockNow={validMockNow}
-                dateFilter={rangeActive ? "range" : date}
+                dateFilter={dateView}
               />
               <TimeSections
                 events={events}
-                dateFilter={rangeActive ? "range" : date}
+                dateFilter={dateView}
                 mockNow={validMockNow}
                 // A search keeps already-ended matches in the result set
                 // (getEvents' search carve-out) — hiding a named thing the user
@@ -642,7 +510,7 @@ function HomeClientInner({
                 // ones are over.
                 markEnded={!!search}
                 rangeStartKey={
-                  rangeActive
+                  dateView === "range"
                     ? // to-only range starts "today" (matches getEvents default)
                       (range.from ?? sgtDayOf(validMockNow ?? renderNow))
                     : undefined
@@ -709,7 +577,7 @@ function HomeClientInner({
                           from_search: search,
                           from_date: date,
                         });
-                        setDate("week");
+                        apply({ date: "week" });
                       }}
                       className="text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 transition-opacity"
                     >
@@ -722,7 +590,7 @@ function HomeClientInner({
                         action: "clear_search",
                         from_search: search,
                       });
-                      setSearch("");
+                      clearSearch();
                     }}
                     className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                   >
@@ -743,7 +611,7 @@ function HomeClientInner({
                       from_date: date,
                       from_category: category,
                     });
-                    applyFilters({ date: "weekend", category: "all" });
+                    apply({ date: "weekend", category: "all" });
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
@@ -756,7 +624,7 @@ function HomeClientInner({
                       from_date: date,
                       from_category: category,
                     });
-                    applyFilters({ date: "today", category: "all" });
+                    apply({ date: "today", category: "all" });
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
@@ -769,7 +637,7 @@ function HomeClientInner({
                       from_date: date,
                       from_category: category,
                     });
-                    applyFilters({ date: "week", category: "all" });
+                    apply({ date: "week", category: "all" });
                   }}
                   className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors"
                 >
@@ -788,7 +656,7 @@ function HomeClientInner({
               trackEvent("load_more_click", {
                 current_offset: offset,
                 total_count: totalCount,
-                date_filter: dateFilterLabel,
+                date_filter: dateView,
                 category,
               });
               void fetchEvents(false);
