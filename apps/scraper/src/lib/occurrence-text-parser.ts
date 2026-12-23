@@ -630,6 +630,41 @@ const WEEKLY_REMARK = new RegExp(
 /** A heading of SISTIC's: "January 2027 Sessions". */
 const DATED_REMARK = new RegExp(String.raw`\b${MONTH}[a-z]*\s+\d{4}\s+sessions\b`, "gi");
 
+const LONG_MONTH =
+  /\b(?:january|february|march|april|june|july|august|sept(?:ember)?|october|november|december)\b/gi;
+/** "8 Jan - 9 Jan 2027, 8pm" as the whole text: beside other lines it can be their run. */
+const TWO_DAYS = new RegExp(
+  String.raw`^(\s*(?:${DAYS},?\s+)?(\d{1,2})(?:\s+(${MONTH})\b)?(?:\s+(\d{4}))?)${DASH}` +
+    String.raw`(?=(?:${DAYS},?\s+)?(\d{1,2})\s+(${MONTH})\s+(\d{4})` +
+    String.raw`\s*[,:]?\s*(${TIME_TOKEN})(?:${DASH}(${TIME_TOKEN}))?\s*$)`,
+  "i",
+);
+
+/**
+ * Writes the dates as `DATED` has them: "02 April" as "02 Apr", and a run of two days as
+ * the list it is, "8 Jan & 9 Jan 2027, 8pm". A longer run names only its ends, and not
+ * whether the days between them have a show. An end after midnight, a start from 9pm on
+ * and New Year's Eve (the days are not in one year) can all be one night, as in `runEndDay`.
+ */
+function spellDates(text: string): string {
+  return text
+    .replace(LONG_MONTH, (name) => name.slice(0, 3))
+    .replace(TWO_DAYS, (run, first, day1, month1, year1, day2, month2, year2, start, end) => {
+      const at = (day: string, month: string) =>
+        Date.UTC(+year2, MONTHS[month.toLowerCase()], +day);
+      const firstDay = at(day1, month1 ?? month2);
+      // "Thu, 8 Jan - Sat, 9 Jan 2027" began in 2026, when 8 Jan is a Thursday.
+      const weekday = weekdayBefore(first, first.search(/\d/));
+      const inARow =
+        at(day2, month2) - firstDay === 86_400_000 &&
+        (year1 ?? year2) === year2 &&
+        (weekday === null || weekday === new Date(firstDay).getUTCDay());
+      const from = parseTimeToHHMM(start)!;
+      const overByMidnight = end ? parseTimeToHHMM(end)! > from : from < "21:00";
+      return inARow && overByMidnight ? `${first} & ` : run;
+    });
+}
+
 /** The matches of `grammar` in the lines before the first that says anything else. */
 function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
   const found: RegExpMatchArray[] = [];
@@ -657,7 +692,9 @@ function readPureDates(
   yearOf: (month: number, day: number) => number,
   source?: string,
 ): { sessions: OccurrenceInsert[]; isSchedule: boolean } {
-  const { found, whole } = readPureLines(text, DATED, DATED_REMARK);
+  // Another spelling counts only when the whole text is schedule.
+  const spelled = readPureLines(spellDates(text), DATED, DATED_REMARK);
+  const { found, whole } = spelled.whole ? spelled : readPureLines(text, DATED, DATED_REMARK);
   const written = new RegExp(String.raw`(\d{1,2})(?:\s+(${MONTH})\b)?(?:\s+(\d{4}))?`, "gi");
   const sessions: OccurrenceInsert[] = [];
   let named = 0;
@@ -768,6 +805,33 @@ function parseDateRangeFromEventDate(
   return {};
 }
 
+/** The text without its HTML, a line for each of its own. */
+function plainLines(notes: string): string {
+  const isHtml = /<[a-z]/i.test(notes);
+  return (isHtml ? notes.replace(/\s+/g, " ") : notes) // in HTML a line ends at a tag
+    .replace(/<br\s*\/?>|<\/(?:p|li|div)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ") // strip remaining HTML tags
+    .replace(/&amp;amp;/g, "&") // double-encoded &
+    .replace(/&amp;/g, "&") // single-encoded &
+    .replace(/&nbsp;/g, " ") // non-breaking space
+    .replace(/[^\S\n]+/g, " ");
+}
+
+/**
+ * The sessions of a text that is dated sessions and nothing else, for a field that can
+ * also hold a run. `parseOccurrenceText` reads other texts too, and takes the two ends
+ * of "Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm" for the only two shows.
+ */
+export function parseDatedSchedule(
+  text: string,
+  eventDate: string,
+  source?: string,
+): OccurrenceTextResult | null {
+  const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
+  const { sessions, isSchedule } = readPureDates(plainLines(text), yearOf, source);
+  return isSchedule ? { occurrences: sessions } : null;
+}
+
 /**
  * `source` names the scraper whose digest line a day not on the calendar goes on.
  * `listed` is the first day of the run `eventDate` writes, for `yearBesideDay`.
@@ -780,15 +844,7 @@ export function parseOccurrenceText(
 ): OccurrenceTextResult | null {
   if (!notes || notes.trim().length === 0) return null;
 
-  // Normalize HTML: strip tags, decode entities, collapse whitespace
-  const isHtml = /<[a-z]/i.test(notes);
-  const lines = (isHtml ? notes.replace(/\s+/g, " ") : notes) // in HTML a line ends at a tag
-    .replace(/<br\s*\/?>|<\/(?:p|li|div)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ") // strip remaining HTML tags
-    .replace(/&amp;amp;/g, "&") // double-encoded &
-    .replace(/&amp;/g, "&") // single-encoded &
-    .replace(/&nbsp;/g, " ") // non-breaking space
-    .replace(/[^\S\n]+/g, " ");
+  const lines = plainLines(notes);
   const plain = lines.replace(/\s+/g, " ").trim();
 
   if (plain.length === 0) return null;
