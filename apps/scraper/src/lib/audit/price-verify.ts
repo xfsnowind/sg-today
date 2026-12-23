@@ -306,7 +306,7 @@ export function observeNatGalleryHtml(html: string): Observed | null {
         priceMin: parsed.min,
         priceMax: parsed.max,
         currency: parsed.currency,
-        isFree: parsed.min === 0,
+        isFree: parsed.max === 0,
         notes: `Ticket block: ${block.slice(0, 90)}`,
       };
     }
@@ -492,18 +492,14 @@ export function classifyPrice(event: DbPrice, observed: Observed | null): PriceV
   // is_free comparison takes priority for the obvious free/paid divide.
   const dbIsFree = event.is_free === true;
   const obsIsFree = observed.isFree === true;
-  if (dbIsFree !== obsIsFree && observed.isFree != null) {
-    // Only flag mismatch if there's a clear signal — observed.isFree == null is "unknown".
-    if (dbIsFree && obsHasPrice && (observed.priceMin ?? 0) > 0) return "IS_FREE_MISMATCH";
-    if (obsIsFree && dbHasPrice && ((event.price_min ?? 0) > 0 || (event.price_max ?? 0) > 0))
-      return "IS_FREE_MISMATCH";
-  }
+  if (obsIsFree && !dbIsFree) return "IS_FREE_MISMATCH";
+  // Only flag mismatch if there's a clear signal — observed.isFree == null is "unknown".
+  if (dbIsFree && observed.isFree === false && (observed.priceMin ?? 0) > 0)
+    return "IS_FREE_MISMATCH";
 
   // Both sides agree the event is free (e.g. NParks pill says "Free", DB has
   // is_free=true with null prices). Count as MATCH.
-  if (obsIsFree && dbIsFree && observed.priceMin === 0 && observed.priceMax === 0 && !dbHasPrice) {
-    return "MATCH";
-  }
+  if (obsIsFree && !dbHasPrice) return "MATCH";
 
   if (!dbHasPrice && obsHasPrice && !(observed.priceMin === 0 && observed.priceMax === 0)) {
     return "DB_MISSING";
@@ -518,13 +514,6 @@ export function classifyPrice(event: DbPrice, observed: Observed | null): PriceV
     const maxDiff = Math.abs(dbMax - obsMax);
     if (minDiff <= PRICE_TOLERANCE && maxDiff <= PRICE_TOLERANCE) return "MATCH";
     return "DB_WRONG";
-  }
-
-  if (!dbHasPrice && !obsHasPrice) {
-    // Both have no numeric price; rely on is_free agreement.
-    if (observed.isFree === true && event.is_free === true) return "MATCH";
-    if (observed.isFree === true && event.is_free !== true) return "IS_FREE_MISMATCH";
-    return "UNKNOWN";
   }
 
   return "UNKNOWN";

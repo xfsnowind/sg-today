@@ -1353,7 +1353,8 @@ tolerance: ±30 min. Date tolerance: 1 day for recurring events, exact otherwise
 (One row per source, sorted by accuracy ascending — worst first. Last row is
 **TOTAL** with bolded values across all numeric columns. Accuracy denominator
 excludes `Unverifiable / Fetch Failed / Permanently Unverifiable` from the
-denominator.)
+denominator. A date, occurrence or price verdict that is not in the Phase 2 list
+counts as unverifiable.)
 
 ### Date/Time Issues by Source
 
@@ -1365,9 +1366,11 @@ table:
 
 Title is a markdown link to `source_url` with affiliate / utm params preserved
 (reuse the value from `tmp/audit-merged.json`). Issue is one of `wrong_date`,
-`wrong_time`. List ALL events individually — never summarise with "N more"
-(except for the very long sistic batch where the report uses `_(32 more)_`
-as the LAST row of a long table). Every title MUST be a clickable link.
+`wrong_year_off_by_one` (both counted under `Wrong Date`), `wrong_time`,
+`wrong_end_time` (both under `Wrong Time`). List ALL events individually —
+never summarise with "N more" (except for the very long sistic batch where the
+report uses `_(32 more)_` as the LAST row of a long table). Every title MUST be
+a clickable link.
 
 ### Confirmed Unverifiable Events (N total)
 
