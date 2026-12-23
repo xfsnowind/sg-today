@@ -1,6 +1,6 @@
 import { inChunks } from "@sg-today/supabase-client";
 import { supabase } from "./lib/store/supabase.js";
-import { areDuplicates, canonicalUrl } from "./lib/dedup/dedup-utils.js";
+import { areDuplicates, canonicalUrl, stripVenueSuffix } from "./lib/dedup/dedup-utils.js";
 
 // Source priority — higher index = higher priority (keep this one when duplicating).
 //
@@ -202,14 +202,8 @@ export async function dedup(): Promise<void> {
         // "Painting w. Watercolour"). Same start_time rules out genuine
         // multi-session series, which is what the venue-suffix path covers.
         if (a.source === b.source) {
-          const stripVenue = (t: string) =>
-            t
-              .replace(/\s*[@]\s*.+$/, "")
-              .replace(/\s+at\s+\w.+$/i, "")
-              .trim()
-              .toLowerCase();
-          const sa = stripVenue(a.title);
-          const sb = stripVenue(b.title);
+          const sa = stripVenueSuffix(a.title).toLowerCase();
+          const sb = stripVenueSuffix(b.title).toLowerCase();
           const venueVariant = sa.length >= 15 && sa === sb;
           const sameTimeFuzzy = a.start_time === b.start_time && areDuplicates(a.title, b.title);
           if (!venueVariant && !sameTimeFuzzy) continue;
