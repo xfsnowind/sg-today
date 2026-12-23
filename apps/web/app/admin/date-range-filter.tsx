@@ -16,7 +16,7 @@ export function hasRange(r: AdminDateRange): boolean {
 }
 
 /** from > to describes a window nothing can fall in. */
-export function isInvertedRange(r: AdminDateRange): boolean {
+function isInvertedRange(r: AdminDateRange): boolean {
   return r.from !== null && r.to !== null && r.from > r.to;
 }
 
