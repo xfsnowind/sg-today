@@ -161,7 +161,7 @@ describe("dropUnavailable — 2026-11-08 batch", () => {
       { title: "Gallery StoryMakers!", source: "natgallery", source_url: "sm" },
     ];
     const probe = async (e: { source_url: string }) => read("natgallery", pages[e.source_url]);
-    const fam = await dropUnavailable(events, probe, { childAudience: true });
+    const fam = await dropUnavailable(events, probe, { readers: "families" });
     expect(fam.kept.map((e) => e.title)).toEqual(["Gallery StoryMakers!"]);
     expect(fam.dropped.map((d) => [d.title, d.state])).toEqual([
       ["Singapore Writers Festival 2026", "adult"],

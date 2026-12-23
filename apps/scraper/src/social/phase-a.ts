@@ -16,6 +16,7 @@
 
 import type { Event } from "@sg-today/types";
 import { addDays, fromSGTWallClock, weekdayOf } from "../lib/sgt-time.js";
+import type { AvailabilityOpts } from "./availability.js";
 import type { Audience } from "./query.js";
 import { BATCH_THEMES, eventTarget, type Platform, type ThemeKey } from "./types.js";
 import { isNonSingapore } from "./event-facts.js";
@@ -121,20 +122,15 @@ export function computePublishDates(
 
 /**
  * The availability options a theme selects with — Phase A and social:select
- * both call this, so a backfill drops what Phase A drops. Family reads NLB child
- * tiers; friday-night drops children's sessions; every theme drops a
- * registration that closes before its publish day (2026-12-13..19 batch: the
- * select script passed childAudience only).
+ * both call this, so a backfill drops what Phase A drops. Family reads the
+ * child tiers and age limits; friday-night drops children's sessions; every
+ * theme drops a registration that closes before its publish day
+ * (2026-12-13..19 batch: the select script passed the family rule only).
  */
-export function availabilityOpts(
-  theme: string,
-  publishDate: string,
-): { childAudience: boolean; adultAudience: boolean; publishDate: string } {
-  return {
-    childAudience: theme === "family",
-    adultAudience: theme === "friday-night",
-    publishDate,
-  };
+export function availabilityOpts(theme: string, publishDate: string): AvailabilityOpts {
+  if (theme === "family") return { readers: "families", publishDate };
+  if (theme === "friday-night") return { readers: "adults", publishDate };
+  return { publishDate };
 }
 
 /**

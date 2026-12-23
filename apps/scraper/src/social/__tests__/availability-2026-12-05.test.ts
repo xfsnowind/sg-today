@@ -93,7 +93,7 @@ describe("Eventbrite — youngest age admitted", () => {
     const v = await dropUnavailable(
       events,
       async (e) => readAvailability("eventbrite", page(e.source_url, pages[e.source_url])),
-      { childAudience: true },
+      { readers: "families" },
     );
     expect(v.kept).toEqual([]);
     expect(v.dropped.map((d) => d.state)).toEqual(["adult", "adult"]);

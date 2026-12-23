@@ -417,7 +417,7 @@ describe("dropUnavailable", () => {
       ev("Open Stage", "nlb", "https://n/3"),
       ev("No audience listed", "nlb", "https://n/4"),
     ];
-    const family = await dropUnavailable(events, probe, { childAudience: true });
+    const family = await dropUnavailable(events, probe, { readers: "families" });
     expect(family.kept.map((e) => e.title)).toEqual(["Storytime", "No audience listed"]);
     expect(family.dropped.map((d) => [d.title, d.state])).toEqual([
       ["Film Screening", "adult"],
@@ -447,7 +447,7 @@ describe("dropUnavailable", () => {
       ev("Family Concert", "nlb", "https://n/3"),
       ev("No audience listed", "nlb", "https://n/4"),
     ];
-    const night = await dropUnavailable(events, probe, { adultAudience: true });
+    const night = await dropUnavailable(events, probe, { readers: "adults" });
     expect(night.kept.map((e) => e.title)).toEqual([
       "Film Screening",
       "Family Concert",
