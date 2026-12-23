@@ -490,9 +490,14 @@ describe("formatTime — a midnight placeholder shows the date, not 12:00 am", (
   // Last of the four symptoms tracing back to the fabricated 23:59 ends:
   // clearing them routed these rows out of the all-day branch, which
   // correctly restored the DATE and incorrectly exposed the placeholder.
+  const show = (start_time: string) =>
+    formatTime(
+      { start_time, end_time: null, source: "sportshub", is_recurring: false },
+      { dateFilter: "all", locale: "en", now: new Date("2026-09-04T10:00:00+08:00") },
+    );
+
   it("shows the date and omits the midnight time", () => {
-    // Far future so the date cue always renders regardless of "today".
-    const out = formatTime("2027-02-11T16:00:00+00:00", null, "sportshub", "all", false, "en");
+    const out = show("2027-02-11T16:00:00+00:00");
     expect(out).toBeTruthy();
     expect(out).toMatch(/12 Feb/);
     expect(out).not.toMatch(/12:00\s*am/i);
@@ -500,7 +505,7 @@ describe("formatTime — a midnight placeholder shows the date, not 12:00 am", (
   });
 
   it("still shows a real clock time", () => {
-    const out = formatTime("2026-11-25T12:00:00+00:00", null, "sportshub", "all", false, "en");
+    const out = show("2026-11-25T12:00:00+00:00");
     expect(out).toMatch(/8:00\s*pm/i);
   });
 });
@@ -512,21 +517,22 @@ describe("formatTime — a midnight placeholder shows the date, not 12:00 am", (
 // in the browser and React discards the server tree.
 describe("formatTime / isNew — computed against the caller's clock", () => {
   // 20:00–22:00 SGT on Thu 3 Dec 2026.
-  const START = "2026-12-03T12:00:00+00:00";
-  const END = "2026-12-03T14:00:00+00:00";
+  const EVENT = {
+    start_time: "2026-12-03T12:00:00+00:00",
+    end_time: "2026-12-03T14:00:00+00:00",
+    source: "eventbrite",
+    is_recurring: false,
+  };
+  const todayView = (now: Date) => formatTime(EVENT, { dateFilter: "today", locale: "en", now });
 
   it("drops the date cue for an event on the caller's day", () => {
     const sameDay = new Date("2026-12-03T02:00:00Z"); // 10:00 SGT, Thu
-    expect(formatTime(START, END, "eventbrite", "today", false, "en", sameDay)).toBe(
-      "8:00 pm – 10:00 pm",
-    );
+    expect(todayView(sameDay)).toBe("8:00 pm – 10:00 pm");
   });
 
   it("adds the date cue when the caller's day is another day", () => {
     const dayBefore = new Date("2026-12-02T02:00:00Z"); // 10:00 SGT, Wed
-    expect(formatTime(START, END, "eventbrite", "today", false, "en", dayBefore)).toBe(
-      "Thu, 3 Dec · 8:00 pm – 10:00 pm",
-    );
+    expect(todayView(dayBefore)).toBe("Thu, 3 Dec · 8:00 pm – 10:00 pm");
   });
 
   it("isNew is measured from the caller's clock", () => {
@@ -543,13 +549,8 @@ describe("formatTime — the line a card prints", () => {
     { dateFilter, locale = "en" }: { dateFilter?: string; locale?: "en" | "zh" } = {},
   ) =>
     formatTime(
-      row.start_time,
-      row.end_time ?? null,
-      row.source ?? "eventbrite",
-      dateFilter,
-      row.is_recurring ?? false,
-      locale,
-      new Date("2026-04-15T14:00:00+08:00"),
+      { end_time: null, source: "eventbrite", is_recurring: false, ...row },
+      { dateFilter, locale, now: new Date("2026-04-15T14:00:00+08:00") },
     );
   const at = (clock: string, day = "15") => `2026-04-${day}T${clock}:00+08:00`;
 
