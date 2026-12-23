@@ -488,7 +488,7 @@ export async function scrapeLuma(): Promise<{
       const scheduleText = event.raw_date_text ?? "";
       event.is_recurring = true;
       event.recurrence_pattern = scheduleText;
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
+      const parsed = parseOccurrenceText(scheduleText, scheduleText, "luma");
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {

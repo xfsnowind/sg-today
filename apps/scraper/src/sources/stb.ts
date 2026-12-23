@@ -236,6 +236,12 @@ export async function scrapeVisitSG(): Promise<{
     undated.map(({ card }) => card),
     cards.length,
   );
+  reportUnreadableEnds(
+    built.flatMap(({ card, event }) =>
+      event?.start_time && hasUnreadableEnd(card) && event.end_time === cardEnd(card) ? [card] : [],
+    ),
+    cards.length,
+  );
 
   await enrichPriceFromPatterns(inserts);
 
@@ -272,7 +278,7 @@ function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent | null {
     imageUrl = `https://www.visitsingapore.com${imageUrl}`;
   }
 
-  const endIso = card.eventEndDate ? parseDate(card.eventEndDate) : null;
+  const endIso = cardEnd(card);
 
   // Strip HTML from description
   const rawDescription = card.cardDescription_t ?? "";
@@ -302,6 +308,23 @@ function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent | null {
   };
 }
 
+const hasUnreadableEnd = (card: VisitSGCard): boolean =>
+  !!card.eventEndDate && parseDate(card.eventEndDate) === null;
+
+/**
+ * The end a card gives. A day its month does not have ("04-31-2027") is that
+ * month's last day: with no end, a show that runs for months is listed on its
+ * first day only. Null for one that names no month.
+ */
+function cardEnd({ eventEndDate }: VisitSGCard): string | null {
+  if (!eventEndDate) return null;
+  const pastMonthEnd = /^(\d{2})-(?:29|30|31)-(\d{4})$/.exec(eventEndDate);
+  const days = pastMonthEnd
+    ? ["30", "29", "28"].map((dd) => `${pastMonthEnd[1]}-${dd}-${pastMonthEnd[2]}`)
+    : [];
+  return [eventEndDate, ...days].map(parseDate).find((iso) => iso !== null) ?? null;
+}
+
 /**
  * Each card's id, in order: from its ctaUrl, or its title when it has none.
  * Two sites' pages at the same path have the same `toSourceId`, and upsert's
@@ -320,6 +343,17 @@ function cardSourceIds(cards: VisitSGCard[]): string[] {
   });
 }
 
+/** Up to four cards, each with its title and the date it gives in `field`. */
+function sampleCards(cards: VisitSGCard[], field: "eventStartDate" | "eventEndDate"): string {
+  return cards
+    .slice(0, 4)
+    .map((c) => {
+      const raw = c[field] === undefined ? "none" : JSON.stringify(c[field]);
+      return `${c.cardTitle_t!.trim()} (${field}: ${raw})`;
+    })
+    .join("; ");
+}
+
 /**
  * Name the cards left out for an unreadable start date. Up to half is a Watch
  * line. More than half is a date format change at STB that left a few cards
@@ -329,13 +363,7 @@ function cardSourceIds(cards: VisitSGCard[]): string[] {
 function reportUndatedCards(undated: VisitSGCard[], total: number): void {
   if (undated.length === 0) return;
   const expected = "eventStartDate (expected MM-DD-YYYY)";
-  const sample = undated
-    .slice(0, 4)
-    .map((c) => {
-      const raw = c.eventStartDate === undefined ? "none" : JSON.stringify(c.eventStartDate);
-      return `${c.cardTitle_t!.trim()} (eventStartDate: ${raw})`;
-    })
-    .join("; ");
+  const sample = sampleCards(undated, "eventStartDate");
   if (undated.length === total) {
     throw new Error(`[visitsg] 0 of ${total} cards have a readable ${expected}: ${sample}`);
   }
@@ -344,10 +372,30 @@ function reportUndatedCards(undated: VisitSGCard[], total: number): void {
   const detail = formatChanged
     ? `${counted}, more than half, so the date format likely changed at STB and this run did not write them`
     : `${counted}, so this run did not write them`;
+  recordUnreadableDates("eventStartDate", detail, sample, formatChanged);
+}
+
+/** Name the cards written with an end that is not the one STB gave (#269), by the same rule. */
+function reportUnreadableEnds(cards: VisitSGCard[], total: number): void {
+  if (cards.length === 0) return;
+  const counted = `${cards.length} of ${total} cards have no readable eventEndDate (expected MM-DD-YYYY)`;
+  const formatChanged = cards.length * 2 > total;
+  const detail =
+    `${counted}, ${formatChanged ? "more than half, so the date format likely changed at STB and" : "so"} ` +
+    "they end on the last day of that month, or have no end";
+  recordUnreadableDates("eventEndDate", detail, sampleCards(cards, "eventEndDate"), formatChanged);
+}
+
+function recordUnreadableDates(
+  selector: "eventStartDate" | "eventEndDate",
+  detail: string,
+  sample: string,
+  formatChanged: boolean,
+): void {
   console.error(`[visitsg] ${detail}: ${sample}`);
   recordStructureWarning({
     source: "visitsg",
-    selector: "eventStartDate",
+    selector,
     detail,
     url: PAGE_URL,
     sample,
