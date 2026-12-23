@@ -425,7 +425,7 @@ const CATEGORY_SPEC: DeepSeekCallSpec<CategoryQuestion, CategoryFixResult[]> = {
   // ceiling, or at BATCH_SIZE), the other says the provider or the schema let
   // us down. They were the same word until 2026-09-05.
   outcome: (answer, failure) =>
-    answer ? "resolved" : failure === "truncated" ? "truncated" : "failed",
+    answer !== null ? "resolved" : failure === "truncated" ? "truncated" : "failed",
   // The API charge is per BATCH (events span several sources), so one row under
   // the synthetic `category-batch` source rather than one row per event. The
   // batch_* arrays carry the members so the digest can name them below the
@@ -446,7 +446,7 @@ const CATEGORY_SPEC: DeepSeekCallSpec<CategoryQuestion, CategoryFixResult[]> = {
 async function callDeepSeekCategory(question: CategoryQuestion): Promise<CategoryFixResult[]> {
   try {
     const { response: results } = await askDeepSeek(CATEGORY_SPEC, question);
-    if (!results) return [];
+    if (results === null) return [];
 
     const valid = results.filter(
       (r) =>
