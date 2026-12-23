@@ -39,8 +39,14 @@ function ruleDate(field: string, value: unknown): string | null {
   return ymd;
 }
 
-function ruleTime(field: string, value: unknown): string | null {
+/**
+ * An end of exactly "24:00" is the end of the day ("10pm - 12am"). It is passed
+ * on unchanged: `scheduleToISO`'s `clampHHMM` writes it as 23:00, as it did
+ * before #400. Any other hour over 23 is a rule failure.
+ */
+function ruleTime(field: "start" | "end", value: unknown): string | null {
   if (isBlank(value)) return null;
+  if (field === "end" && value === "24:00") return value;
   const m = typeof value === "string" ? RULE_TIME.exec(value) : null;
   if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) {
     throw badField(field, value, "a time of day as HH:MM");
