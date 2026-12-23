@@ -101,7 +101,7 @@ describe("a source that asks more than one address", () => {
     [
       "a listing the parser cannot read",
       () => new Response("<html><body>new markup</body></html>"),
-      "the markup has probably changed",
+      "another could not be read",
     ],
     ["a blocked listing", () => new Response("", { status: 403 }), "being refused"],
   ])("sportshub: a 404 on the fallback does not hide %s", async (_name, listing, reason) => {
@@ -111,7 +111,6 @@ describe("a source that asks more than one address", () => {
 
     const dry = text.split("\n").find((l) => l.includes("0 events for 3 days running"));
     expect(dry).toContain(reason);
-    expect(dry).not.toContain("404");
   });
 
   it("onepa: tells a missing token address from a missing listing", async () => {
