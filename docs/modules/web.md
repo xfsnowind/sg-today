@@ -177,7 +177,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `ssg-constants.ts` | Prerendered dates, categories, labels | `DATES`, `CATEGORIES`, `DATE_LABELS` | 53 |
 | `ssg-utils.ts` | Related-cell links | `generateRelatedLinks` | 51 |
 | `page-metadata.ts` | Canonical, hreflang, openGraph | `pageMetadata`, `absoluteUrl`, `SITE_URL` | 50 |
-| `render-clock.tsx` | Build-time clock, then live | `RenderClockProvider`, `useNow`, `useRenderClock` | 62 |
+| `render-clock.tsx` | Build-time clock, then live | `RenderClockProvider`, `useNow`, `useRenderClock` | 99 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer | `useRenderSearchParams`, `useUrlState`, `useHydrated`, `replaceSearchParams` | 94 |
 | `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 73 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
