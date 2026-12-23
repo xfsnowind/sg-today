@@ -8,6 +8,7 @@ import { StaticEventsForCrawlers } from "@/components/static-events";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import type { Locale } from "@/i18n/routing";
 import { pageMetadata } from "@/lib/page-metadata";
+import { stopDeployOnFailedRead } from "@/lib/prerender-read";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
 // Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
@@ -53,7 +54,8 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
     prefetched = await prefetchHome(supabase, { date: "today" });
     // Most recent successful scraper run's finished_at — wired through to
     // <HeroSummary> for the inline "Updated NNm ago" tail (#108-MIN). Best
-    // effort: any error keeps lastRefreshedISO null and the tail hides.
+    // effort: any error keeps lastRefreshedISO null and the tail hides. It does
+    // not stop a deploy either, because the page still has its events.
     const { data: runRow } = await supabase
       .from("scraper_runs")
       .select("finished_at")
@@ -62,7 +64,8 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
       .limit(1)
       .maybeSingle();
     lastRefreshedISO = runRow?.finished_at ?? null;
-  } catch {
+  } catch (error) {
+    stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
   }
 

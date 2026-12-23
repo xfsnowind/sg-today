@@ -197,8 +197,9 @@ test.describe("Test 14: prerendered pages hydrate when opened with a query strin
 // - The home page refreshes its events on mount. Hydrating with the build's
 //   empty query must not fire that refresh with the default filters, and the
 //   URL's filters must all land in the same round, `search` included.
-// - A round is three getEvents calls, and the main one pages, so each round is
-//   counted by its concert-rail read: `order=on_sale_at`, no `source=` filter.
+// - A round is one getEvents and two getConcerts calls, and getEvents pages, so
+//   each round is counted by its concert-rail read: `order=on_sale_at`, no
+//   `source=` filter.
 // ─────────────────────────────────────────────────────────────────────────────
 const isConcertRailRead = (url: URL) =>
   url.pathname.endsWith("/rest/v1/events") &&
