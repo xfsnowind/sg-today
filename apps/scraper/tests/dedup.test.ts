@@ -108,6 +108,12 @@ beforeEach(() => {
   mockFrom.mockReset();
 });
 
+/** `order` for the hand-built mocks below: any number of calls, then `tail`. */
+const ordered = <T extends object>(tail: T) => {
+  const query: T & { order: () => typeof query } = { ...tail, order: () => query };
+  return query.order;
+};
+
 /**
  * `update()` for the hand-built mocks below: records the ids each status
  * write targets and resolves with `error`.
@@ -129,7 +135,7 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             in: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
+              order: ordered({
                 range: vi.fn().mockResolvedValue({
                   data: [
                     makeEvent({
@@ -177,7 +183,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -224,7 +230,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -267,7 +273,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -316,7 +322,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -355,7 +361,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -397,7 +403,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -433,7 +439,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -471,7 +477,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -507,7 +513,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -547,7 +553,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -587,7 +593,7 @@ describe("dedup", () => {
       return {
         select: vi.fn().mockReturnValue({
           in: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
+            order: ordered({
               range: vi.fn().mockResolvedValue({
                 data: [
                   makeEvent({
@@ -654,7 +660,7 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             in: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
+              order: ordered({
                 range: vi.fn().mockResolvedValue({
                   data: [
                     makeEvent({
@@ -694,7 +700,7 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             in: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
+              order: ordered({
                 range: vi.fn().mockResolvedValue({
                   data: [
                     makeEvent({
@@ -733,7 +739,7 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             in: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
+              order: ordered({
                 range: vi.fn().mockResolvedValue({
                   data: [
                     makeEvent({
@@ -774,7 +780,7 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             in: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
+              order: ordered({
                 range: vi.fn().mockResolvedValue({
                   data: [
                     makeEvent({
@@ -835,7 +841,7 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             in: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
+              order: ordered({
                 range: vi
                   .fn()
                   .mockResolvedValue({ data: [makeEvent(a), makeEvent(b)], error: null }),
@@ -1016,7 +1022,7 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             in: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
+              order: ordered({
                 range: vi.fn().mockResolvedValue({
                   data: [
                     makeEvent({
@@ -1051,9 +1057,7 @@ describe("dedup", () => {
     mockFrom.mockReturnValue({
       select: vi.fn().mockReturnValue({
         in: vi.fn().mockReturnValue({
-          order: vi
-            .fn()
-            .mockReturnValue({ range: vi.fn().mockResolvedValue({ data: null, error: null }) }),
+          order: ordered({ range: vi.fn().mockResolvedValue({ data: null, error: null }) }),
         }),
       }),
       update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
@@ -1070,7 +1074,7 @@ describe("dedup", () => {
         return {
           select: vi.fn().mockReturnValue({
             in: vi.fn().mockReturnValue({
-              order: vi.fn().mockReturnValue({
+              order: ordered({
                 range: vi.fn().mockResolvedValue({
                   data: [
                     makeEvent({
