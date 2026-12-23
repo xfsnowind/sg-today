@@ -282,9 +282,10 @@ DeepSeek；调用方决定要不要升级。
 
 返回 `null` 是解锁 DeepSeek 的闸门（见 §2.7）。
 
-**日历上不存在的日子不是日期（#269）。** `parseEventDateExplicit`、
-`parseMultiSessionNotes`、`parseOccurrenceText` 和 visitsg 的卡片日期，对平年的
-29 Feb、31 Apr、大于 12 的月份一律返回 `null`（`date-utils.ts:ymdIfReal`）。
+**日历上不存在的日子不是日期（#269、#594）。** `parseEventDateExplicit`、
+`parseMultiSessionNotes`、`parseOccurrenceText`、mandai 的日期标签和 visitsg 的
+卡片日期，对平年的 29 Feb、31 Apr、大于 12 的月份一律返回 `null`
+（`date-utils.ts:ymdIfReal`）。
 原来两种构造方式各错各的：手拼字符串会留下 `2027-02-29`，而
 `event_occurrences.date` 是 DATE 列、根本不接受它 —— 一个这样的场次会让整个活动的
 场次集合全部写不进去；`Date.UTC` 则一声不吭地顺延，把它变成 1 Mar，把 visitsg 的
@@ -1404,16 +1405,16 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
 | **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50，按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
-| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
-| **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，6 页 × 48） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
+| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`）。详情里 `alias` 和 `event_date` 都没有时记结构警告（#575）；`{"data":[],"header":[]}` 是 SISTIC 对已撤下的活动的回答，和无需处理的 404 算在一起 | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
+| **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，6 页 × 48）。token 回答里没有 `access_token`，或某页没有 `Items` 列表时记结构警告；超过 `Meta.TotalPages` 的页除外（#575） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
-| **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文 | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
+| **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`。某页既没有 `items` 列表也没有 `searchResults` 列表时记结构警告并停止翻页；第 1 页写明总数是 0 时除外（#575） | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文；加载失败 → `recordSweepFailures`，这一行保留库里的票价（#574） | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
 | **sentosa** | API + JSS 兜底 | `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断）。至少从 2026-09-27 起，API 对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`（网站现在给请求签名），所以每次运行都退到 `/en/things-to-do/events/` 的 `__JSS_STATE__`，它只内嵌 `eventsResults.resultCount` 的前 9 条（2026-12-20 为 53 条）：每次运行一条 **budget** 截断（#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、或 `resultCount` 缺失/非数字（API 或 JSS）都记为 structure warning | 无 | API / JSS 的 `startDate`、`endDate`（`parseSentosaDate`） | 只认免费入场短语（`SENTOSA_FREE_ADMISSION_REGEX`） | 过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
 | **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form） | 只补价格：卡片写 "Free"、没有金额，或标题是捐款的活动都读 detail 页，每次 run 最多 `MAX_DETAIL_FETCHES` = 100 个；加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#346） | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"），再看 detail 页的票价栏（`extractNparksDetailPrice`） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail 页拿 "Price S$NN - S$MM" 面板 + Event JSON-LD 拿演出时间 | 卡片文本 → `parseDateString` → midnight 时回 JSON-LD | `extractKallangPrice`（锚定"Price"标签） | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + `__NEXT_DATA__`（JSON-LD 兜底） | `esplanade.com` sitemap → `selectDetailUrls`：跳过结束超过 7 天（且 30 天内写过）的行，年份新的优先，`MAX_DETAIL_FETCHES` = 1200；可读页数超过上限 = **budget** 截断（会升级标题）。2026-12-06 之前上限是 200、按 sitemap 顺序截取，`/whats-on/2027/` 和 festival 页全部被静默丢掉（12 月只剩 6 个未结束的行） | 单 detail 页 | `__NEXT_DATA__` 的 `DateScheduleByDays` / `DateAndTimeItems`（ISO 瞬间）；旧版 JSON-LD `Event.startDate` | 单页（blob 分档价格 → HTML 表格） | 无。页面加载成功但没解析出活动 → structure warning（`explainEsplanadeMiss`），`[CANCELLED]`/`[POSTPONED]` 且没有场次的页面除外（只写日志） |
-| **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST） | 无 —— API 给出权威字段 | API `eventStartDate` | `eventCharges` 数字 | 无 |
+| **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST）。回答里没有 `Results` 列表时记结构警告，`Total` 是 0 时除外；没有活动而 `Message` 不是 `API call success` 时也记（#575） | 无 —— API 给出权威字段 | API `eventStartDate` | `eventCharges` 数字 | 无 |
 | **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 memoize 到 `deepseek_category_cache`。 |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | 单页 | 单页 | 单页 | 无 |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql-ext 带主办方真实时区；gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
@@ -1447,7 +1448,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   巡检最多 HEAD 500 个页面，零星几个失败只是网络抖动：记为 `scattered`，
   列在 Watch 里，不升级标题。只要有一个 403，或失败超过已检查页面的 10%，
   就当作被封，标题变成 ACTION REQUIRED（`lib/health/fetch-failure-stats.ts` 的
-  `recordSweepFailures`，luma、meetup、visitsg 的详情页校正也用它）。
+  `recordSweepFailures`，luma、meetup、visitsg、nparks、gbtb 的详情页也用它）。
   巡检每轮最多 HEAD 500 行（`PRUNE_LIMIT`）。它先数 active 的未来行
   （`count: "exact"`）；超过 500 时按 id 排序、每 500 行一个窗口，每个
   新加坡日历日查下一个窗口，最后一个窗口不满时从排序开头补满，所以每轮都查
@@ -1966,7 +1967,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   - `mandai-filter.ts` —— 在插入前丢弃非事件卡片（PDF、venue
     出租、外部品牌页）
   - `mandai.ts:parseMandaiDateLabels` —— 单日期 / 范围 / 离散 `&`
-    / Daily 格式（SGT 时区），存 `raw_date_text` 给重处理用
+    / Daily 格式（SGT 时区），存 `raw_date_text` 给重处理用。日历上不存在的
+    日子在 Watch 里列出，只丢掉它自己（#594）：`28, 29 & 30 Feb 2027` 是
+    28 Feb 一场，`1 Mar – 31 Apr 2027` 到 30 Apr 结束，和 visitsg 卡片一样。
+    一个真实的日子都没有、范围的第一天不存在，或最后一天哪个月都没有
+    （`32 Jun`、`0 Jun`）时，标签算读不出。读不出标签的卡片不入库，在 Watch
+    里带标题列出；超过一半的卡片读不出时标题升级。它已存的 active 行单独有
+    一条 Watch（#419）
   - `mandai-price.ts` —— 从描述抽 $ 金额和 free-admission 关键词，
     跳过 fee-context 短语
 - **`is_recurring`** 用于 Mandai 每日/每周景点；occurrence 生成

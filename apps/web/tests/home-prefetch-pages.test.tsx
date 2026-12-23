@@ -1,5 +1,6 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { ConcertQuery } from "@sg-today/supabase-client";
 import type { EventFilters } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeEvent } from "./helpers/event";
@@ -7,18 +8,19 @@ import { makeEvent } from "./helpers/event";
 /**
  * The three pages that hand `<HomeClient>` a list read at build time: `/`,
  * `/events/{date}` and `/events/{date}/{category}`. What each one reads, what
- * it hands on, and the empty list a failed read leaves. Of these pages,
- * `scripts/check-prerender.mjs` looks for that list on `/`, `/events/today` and
- * `/events/week` only. WEB-10 in #69 moves the read.
+ * it hands on, and the empty list a failed read leaves, except in the build of
+ * a deploy (prerender-read-failure.test.tsx). WEB-10 in #69 moves the read.
  */
 
 const db = vi.hoisted(() => ({
   read: vi.fn(),
+  readConcerts: vi.fn(),
   lastRun: vi.fn(),
   connect: vi.fn(),
 }));
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (_client: unknown, filters: EventFilters) => db.read(filters),
+  getConcerts: (_client: unknown, query: ConcertQuery) => db.readConcerts(query),
 }));
 vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => db.connect() }));
 vi.mock("next-intl/server", () => import("./helpers/intl").then((m) => m.nextIntlServer()));
@@ -59,10 +61,12 @@ beforeEach(() => {
   client.props = {};
   db.connect.mockReset().mockImplementation(lastRunClient);
   db.lastRun.mockReset().mockResolvedValue({ data: { finished_at: "2026-04-01T19:00:00Z" } });
-  db.read.mockReset().mockImplementation((f: EventFilters) => {
-    if (!f.concertsOnly) return Promise.resolve({ data: [jazz], count: 41, hasMore: true });
-    return Promise.resolve({ data: f.source ? [arena] : [], count: 7, hasMore: false });
-  });
+  db.read.mockReset().mockResolvedValue({ data: [jazz], count: 41, hasMore: true });
+  db.readConcerts
+    .mockReset()
+    .mockImplementation((q: ConcertQuery) =>
+      Promise.resolve({ data: q.source ? [arena] : [], count: 7, hasMore: false }),
+    );
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -104,12 +108,12 @@ describe.each(PAGES)("$path", (page) => {
 
   it("reads its list and the concert rail, each once", async () => {
     await show(page);
-    expect(db.read.mock.calls.map(([f]) => f)).toEqual([
-      { ...page.reads, limit: 200 },
-      expect.objectContaining({ concertsOnly: true, orderBy: "on_sale_at" }),
-      expect.objectContaining({ concertsOnly: true, source: "sportshub" }),
+    expect(db.read.mock.calls.map(([f]) => f)).toEqual([{ ...page.reads, limit: 200 }]);
+    expect(db.readConcerts.mock.calls.map(([q]) => q)).toEqual([
+      expect.objectContaining({ orderBy: "on_sale_at" }),
+      expect.objectContaining({ source: "sportshub" }),
     ]);
-    expect(db.read.mock.calls.slice(1).map(([f]) => f.category)).toEqual([category, category]);
+    expect(db.readConcerts.mock.calls.map(([q]) => q.category)).toEqual([category, category]);
   });
 
   it("hands the rows to the client, with its own hero", async () => {
@@ -133,13 +137,10 @@ describe.each(PAGES)("$path", (page) => {
     "lastRefreshedISO" in page.own ? { ...page.own, lastRefreshedISO: null } : page.own;
 
   it.each([
-    ["the list", (f: EventFilters) => !f.concertsOnly],
-    ["the concerts", (f: EventFilters) => !!f.concertsOnly],
-  ])("is empty when the read of %s fails", async (_what, fails) => {
-    const answer = db.read.getMockImplementation()!;
-    db.read.mockImplementation((f: EventFilters) =>
-      fails(f) ? Promise.reject(new Error("down")) : answer(f),
-    );
+    ["the list", db.read],
+    ["the concerts", db.readConcerts],
+  ])("is empty when the read of %s fails", async (_what, read) => {
+    read.mockRejectedValue(new Error("down"));
     const html = await show(page);
     expect(client.props).toEqual({ ...EMPTY, ...failed });
     expect(html).not.toContain("<h3>");

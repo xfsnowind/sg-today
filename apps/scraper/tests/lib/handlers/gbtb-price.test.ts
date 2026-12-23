@@ -106,4 +106,9 @@ describe("extractGbtbPrice", () => {
       currency: "SGD",
     });
   });
+
+  it("takes $5,000 as a price and nothing above it", () => {
+    expect(extractGbtbPrice("<p>Adult: $5000</p>")).toMatchObject({ min: 5000, max: 5000 });
+    expect(extractGbtbPrice("<p>Adult: $5001</p>")).toBeNull();
+  });
 });

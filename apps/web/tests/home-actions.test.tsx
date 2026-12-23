@@ -2,6 +2,7 @@ import React, { useLayoutEffect } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
+import type { ConcertQuery } from "@sg-today/supabase-client";
 import type { DateFilter, Event, EventFilters } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeEvent } from "./helpers/event";
@@ -27,10 +28,16 @@ vi.mock("@/i18n/navigation", () => ({
 vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => <img alt={alt} /> }));
 vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({}) }));
 
-const spies = vi.hoisted(() => ({ track: vi.fn(), read: vi.fn(), onCommit: () => {} }));
+const spies = vi.hoisted(() => ({
+  track: vi.fn(),
+  read: vi.fn(),
+  readConcerts: vi.fn(),
+  onCommit: () => {},
+}));
 vi.mock("@sg-today/analytics", () => ({ trackEvent: spies.track }));
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (_client: unknown, filters: EventFilters) => spies.read(filters),
+  getConcerts: (_client: unknown, query: ConcertQuery) => spies.readConcerts(query),
 }));
 // Commits with the filters, so a test can act at the moment they hydrate.
 vi.mock("@/components/footer", () => ({
@@ -59,14 +66,11 @@ const named = (name: string) =>
   events()
     .filter((c) => c[0] === name)
     .map((c) => c[1]);
-const reads = () => spies.read.mock.calls.map((c) => c[0] as EventFilters);
-const mainReads = () => reads().filter((f) => !f.concertsOnly);
+const mainReads = () => spies.read.mock.calls.map((c) => c[0] as EventFilters);
+const concertReads = () => spies.readConcerts.mock.calls.map((c) => c[0] as ConcertQuery);
 
 /** Answer the read that fills the list; the concert rail stays empty. */
-const answerList = (answer: (f: EventFilters) => unknown) =>
-  spies.read.mockImplementation((f: EventFilters) =>
-    f.concertsOnly ? Promise.resolve(NONE) : answer(f),
-  );
+const answerList = (answer: (f: EventFilters) => unknown) => spies.read.mockImplementation(answer);
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const categoryButton = (name: RegExp) =>
@@ -82,6 +86,7 @@ async function settle() {
 function forget() {
   spies.track.mockClear();
   spies.read.mockClear();
+  spies.readConcerts.mockClear();
   replaceState.mockClear();
   pushState.mockClear();
 }
@@ -137,6 +142,8 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   spies.read.mockReset();
   spies.read.mockResolvedValue(NONE);
+  spies.readConcerts.mockReset();
+  spies.readConcerts.mockResolvedValue(NONE);
   forget();
 });
 afterEach(() => {
@@ -401,7 +408,7 @@ describe("home reads", () => {
     window.history.replaceState(null, "", "/?category=tech&search=ai&from=2026-04-20");
     render(<HomeClient initialEvents={[]} initialCount={0} />);
     await settle();
-    expect(reads()).toEqual([
+    expect([...mainReads(), ...concertReads()]).toEqual([
       {
         date: "today",
         from: "2026-04-20",
@@ -414,7 +421,6 @@ describe("home reads", () => {
         mockDate: undefined,
       },
       {
-        concertsOnly: true,
         orderBy: "on_sale_at",
         category: "tech",
         search: "ai",
@@ -422,7 +428,6 @@ describe("home reads", () => {
         mockDate: undefined,
       },
       {
-        concertsOnly: true,
         source: "sportshub",
         category: "tech",
         search: "ai",
@@ -436,7 +441,9 @@ describe("home reads", () => {
     window.history.replaceState(null, "", "/?mockDate=2026-04-20T08:00:00");
     render(<HomeClient initialEvents={[]} initialCount={0} />);
     await settle();
-    expect(reads().map((f) => f.mockDate)).toEqual(Array(3).fill("2026-04-20T08:00:00"));
+    expect([...mainReads(), ...concertReads()].map((f) => f.mockDate)).toEqual(
+      Array(3).fill("2026-04-20T08:00:00"),
+    );
   });
 
   it("a slow older read does not replace a newer one, nor report", async () => {
@@ -558,13 +565,8 @@ describe("home rails", () => {
       start_time: "2026-04-29T16:00:00Z",
       end_time: "2026-04-29T16:00:00Z",
     });
-    spies.read.mockImplementation((f: EventFilters) =>
-      Promise.resolve({
-        data: f.concertsOnly ? [...concerts, bts] : [bts],
-        count: 9,
-        hasMore: false,
-      }),
-    );
+    answerList(() => Promise.resolve({ data: [bts], count: 9, hasMore: false }));
+    spies.readConcerts.mockResolvedValue({ data: [...concerts, bts], count: 9, hasMore: false });
     await openAt("");
     const railOf = (name: string) => screen.getByText(name).closest("section");
     const railBefore = railOf("BTS");
