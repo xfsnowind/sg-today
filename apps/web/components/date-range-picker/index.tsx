@@ -146,12 +146,12 @@ export function DateRangePicker({
   useFocusTrap(dialogRef, open, close);
 
   // Enter applies the draft (#131). It is heard on the document, not on the
-  // dialog, because focus can be outside: a month button that disables itself
-  // drops it to the body, and "/" moves it to the search box. A focused button
-  // keeps its own Enter, except a day, where Space is the tap.
+  // dialog, because a month button that disables itself drops focus to the
+  // body. A focused button keeps its own Enter, and so does the search box,
+  // where "/" moves focus (#557). A day does not: Space is its tap.
   const onEnter = useLatest((e: KeyboardEvent) => {
-    const button = (e.target as Element).closest?.("button");
-    if (button && !button.hasAttribute("data-day-cell")) return;
+    const control = (e.target as Element).closest?.("button, input");
+    if (control && !control.hasAttribute("data-day-cell")) return;
     if (!canApply) return;
     e.preventDefault();
     apply();
