@@ -1,18 +1,31 @@
 // Email digest service using Resend API
 // Install: pnpm --filter @sg-today/scraper add resend
 
-import type { EventbriteCleanup, EventbriteCleanupFailure } from "../store/cleanup-eventbrite.js";
 import type { DeepSeekCallRecord, DeepSeekStats } from "../deepseek/deepseek-stats.js";
 import { MAX_LISTED_URLS } from "../health/fetch-failure-stats.js";
-import { EVENTBRITE_SWEEP_BUDGET_SELECTOR } from "../health/structure-warnings.js";
-import type { SignalHistory, WarningHistory } from "../health/health-history.js";
-import type { RuleFailure, RuleReadFailure } from "../rules/rule-engine.js";
+import type { SignalHistory } from "../health/health-history.js";
 import { fromISO, SGT } from "../dates/sgt-time.js";
 import {
   renderUpcomingReleases,
   renderUpcomingReleasesText,
   type UpcomingRelease,
 } from "./upcoming-releases.js";
+import {
+  classifyHealth,
+  durationOf,
+  FETCH_CAUSES,
+  fetchError,
+  RULE_KINDS,
+  times,
+  type HealthItem,
+  type HealthReport,
+  type HealthSignals,
+  type ScrapeHealth,
+  type TrackedFetchFailure,
+  type TrackedStructureWarning,
+} from "./health-summary.js";
+
+export { hasEscalatedHealth, ZERO_STREAK_ALERT_DAYS } from "./health-summary.js";
 
 // Read at send time (not module load) with NO hardcoded fallback (round-8
 // R8-1): a personal-address default silently shipped digests — event data +
@@ -101,123 +114,8 @@ export interface ScrapeDigest {
    * absent or when total_api_calls is 0 (typical SKIP_DEEPSEEK runs).
    */
   deepseek?: DeepSeekStats;
-  /**
-   * Scraper health (M7/L7). `failedSources` threw during the run;
-   * `zeroFoundSources` completed but returned 0 events (a likely silent
-   * selector break — the hardest failure to notice, since 0-found looks like
-   * "success"); `occurrenceFallbackHits` counts non-atomic occurrence writes
-   * (prod DB missing the replace_event_occurrences RPC). Any non-empty value
-   * forces the digest to send and renders a "Scraper Health" section.
-   *
-   * `zeroStreaks` maps source -> consecutive days it has reported 0 events,
-   * and it is the field that makes this section actionable rather than
-   * decorative. Without it, day 1 and day 60 of an outage render as the exact
-   * same line, so the warning reads as steady-state background noise and gets
-   * ignored — which is precisely how sportshub (60d), esplanade (56d),
-   * heritage-museum/-fest (41d) and mandai (39d) all bled out unnoticed while
-   * every run reported `status: "success"`. Streaks come from `scraper_runs`
-   * history (the digest itself is stateless per-run).
-   *
-   * `expectedEmptySources` are sources KNOWN to legitimately return 0 (see
-   * `KNOWN_EMPTY_SOURCES`) — reported separately so they stop diluting real
-   * breaks, but never dropped: a warning that is silently filtered is a
-   * warning that cannot be acted on.
-   *
-   * `fetchFailures` surfaces non-OK HTTP responses per source. A 403 and a
-   * genuine "no events today" both produce 0 events, so without this they are
-   * indistinguishable in the digest — the exact ambiguity that hid
-   * heritage.sg's CloudFront geo-block behind a `catch { return null }`.
-   */
-  health?: {
-    failedSources: string[];
-    zeroFoundSources: string[];
-    occurrenceFallbackHits: number;
-    zeroStreaks?: Record<string, number>;
-    /**
-     * Set when the `scraper_runs` read behind `zeroStreaks` failed (#238):
-     * `zeroStreaks` is then empty, so no dry source has a day count or can
-     * escalate on its own. It used to read as "no source is dry". An object,
-     * so an empty error message still reads as a failure.
-     */
-    zeroStreaksReadFailure?: { error: string; history?: SignalHistory };
-    expectedEmptySources?: string[];
-    fetchFailures?: Array<{
-      source: string;
-      url?: string;
-      status?: number;
-      error?: string;
-      count?: number;
-      /** Distinct urls, first few (see `FetchFailure.urls`); `urlCount` = all. */
-      urls?: string[];
-      urlCount?: number;
-      /** Every url, for the run-to-run diff only (see `FetchFailure.allUrls`). */
-      allUrls?: string[];
-      /** See `FetchFailure.scattered`: set = too few to be a block, so it watches. */
-      scattered?: { checked: number };
-      /** See `FetchFailure.moved`: set = most pages of the sweep answered 404. */
-      moved?: { checked: number };
-      /** Days running, new since the last run, url changes (`health-history.ts`). */
-      history?: SignalHistory;
-    }>;
-    /**
-     * Parsers whose expected HTML STRUCTURE was missing. A third category: the
-     * fetch succeeded and the source still produced events, so this is neither
-     * a fetch failure nor a dry day — one extractor just stopped contributing.
-     * Without this line a site redesign silently degrades data quality, which is
-     * how the June 2026 AEM rebuild hid for 60 days.
-     */
-    structureWarnings?: Array<{
-      source: string;
-      selector: string;
-      detail: string;
-      url?: string;
-      sample?: string;
-      count?: number;
-      /** See `StructureWarning.truncation`: set = a truncated listing, not a break. */
-      truncation?: "upstream" | "budget";
-      /** See `StructureWarning.skippedCheck`: set = a check that did not run, not a break. */
-      skippedCheck?: string;
-      /**
-       * See `StructureWarning.kind`: "database" = a Supabase step failed, not the
-       * parser; "unwritten" = still listed entries this run did not write;
-       * "listing-404" = a page of the listing itself answered 404.
-       */
-      kind?: "database" | "unwritten" | "listing-404";
-      /** Days running and new since the last run (`health-history.ts`). */
-      history?: SignalHistory;
-    }>;
-    /**
-     * Whether the per-line history above could be read and saved, and which
-     * warnings cleared since the last run. Absent = not tracked (old callers).
-     */
-    warningHistory?: WarningHistory;
-    /**
-     * Learned rules whose `extract_logic` threw this run, one per rule: date
-     * rules (`date_format_rules`) and, since #130, price rules
-     * (`price_patterns`). A rule that throws parses nothing, so its texts fall
-     * back to the other parsers, or to a paid DeepSeek call. Date throws were
-     * counted since 2026-08-10 but read by nothing until #91.
-     * `history`: days running and new since the last run (`health-history.ts`).
-     */
-    ruleFailures?: Array<RuleFailure & { history?: SignalHistory }>;
-    /**
-     * Sources whose learned-rule table read failed this run: `date_format_rules`
-     * (#134) or `price_patterns` (#243), by `kind`. Those dates or prices ran
-     * with none of the source's learned rules. `category_keywords` (#253) is
-     * read whole, so its record names "all sources". Used to read as "no
-     * rules" and be cached for the run, with no line anywhere.
-     */
-    ruleReadFailures?: Array<RuleReadFailure & { history?: SignalHistory }>;
-    /**
-     * The Eventbrite ToS purge and 404 sweep (#116). A failed step is a line
-     * under Needs action; the counts are one line under No action needed. The
-     * counts alone do not make the section render: they are context on a run
-     * the operator is reading, not a reason to send one.
-     */
-    eventbriteCleanup?: Omit<EventbriteCleanup, "failures"> & {
-      failures: Array<EventbriteCleanupFailure & { history?: SignalHistory }>;
-    };
-  };
+  /** Any signal in it forces the digest to send and renders a "Scraper Health" section. */
+  health?: ScrapeHealth;
 }
 
 function renderAll<T>(items: T[], render: (x: T) => string): string {
@@ -740,47 +638,6 @@ function renderFailuresSection(failures: ScrapeDigest["ruleSaveFailures"]): stri
 }
 
 /**
- * Consecutive zero-event days past which a source is treated as a confirmed
- * outage rather than a possible blip: the subject line escalates and the
- * section says so explicitly.
- *
- * 3 days, because a single run can legitimately return 0 (a listing genuinely
- * empty that morning, a transient upstream 5xx), but three in a row is a
- * pattern. Kept low deliberately — the failure this guards against is an
- * outage running for WEEKS, so erring toward alerting early costs an operator
- * one glance and erring late cost us 60 days of sportshub.
- */
-export const ZERO_STREAK_ALERT_DAYS = 3;
-
-/**
- * How long a signal has run, as a bare phrase — `NEW since the last run`,
- * `also in today's earlier run`, `6 days running` — or "" when the history is
- * unknown. Shared by the detail lines and the summary, so the two cannot
- * disagree about a streak.
- */
-function durationOf(h: SignalHistory | undefined): string {
-  if (!h) return "";
-  const r = h.recurrence;
-  // A warning back after a clear run is NOT new: onepa's token 403 read "NEW
-  // since the last run" on 2026-12-13 and again on 12-16 (SGT), the 18th zero
-  // since August, because "new" only looks back to the last clear day.
-  if (r) {
-    const total = h.days + r.earlierDays;
-    const recurring =
-      `RECURRING: reported on ${total} of the last ${r.windowDays} days, ` +
-      `last before ${h.isNew ? "today" : "this streak"} on ${r.lastDay}`;
-    return h.isNew ? recurring : `${runningPhrase(h)}; ${recurring}`;
-  }
-  if (h.isNew) return "NEW since the last run";
-  return runningPhrase(h);
-}
-
-function runningPhrase(h: SignalHistory): string {
-  if (h.days === 1) return "also in today's earlier run";
-  return `${h.days}${h.atLeast ? "+" : ""} days running`;
-}
-
-/**
  * What a warning line says about its own history: NEW, or how many days it has
  * run and whether its urls changed. Without it an unchanged line and a fresh
  * break render alike, and on 2026-12-08 the owner asked why the same warnings
@@ -800,583 +657,8 @@ function historyNote(h: SignalHistory | undefined): string {
   return note;
 }
 
-/**
- * A 404 no one has to act on: a page the listing names that is not live. Most
- * of a sweep's pages answering 404 is another matter (`moved`, #442).
- */
-function isDeadLink(f: { status?: number; moved?: { checked: number } }): boolean {
-  return f.status === 404 && !f.moved;
-}
-
-/**
- * A fetch failure someone has to act on. A dead link is upstream data rot
- * needing no action from us, and a row its caller marked `scattered` is too few
- * failures among many requests to be a block; anything else warrants an ACTION
- * REQUIRED subject.
- */
-function needsAction(f: {
-  status?: number;
-  scattered?: { checked: number };
-  moved?: { checked: number };
-}): boolean {
-  return !isDeadLink(f) && !f.scattered;
-}
-
-/**
- * Why a `needsAction` fetch failure happened: four stories with four fixes.
- * A 403/429 means we are being turned away, a 5xx means the site itself broke,
- * no status at all means we never got an answer, and 404 on most pages means
- * their address changed. Every digest line that
- * names the cause reads this table: the summary line and the details heading
- * (#295), AT A GLANCE and a dry source's reason (#349).
- */
-const FETCH_CAUSES = {
-  refused: {
-    line: "the site refused our requests",
-    fix: "Check whether we are blocked or rate-limited; the urls are in the details.",
-    heading: "Fetch failures (upstream rejected the request, NOT an empty listing):",
-    glance: "blocked",
-    why: "Its requests are being refused",
-  },
-  server: {
-    line: "the site failed with a server error",
-    fix: "Usually transient; check the site if it persists.",
-    heading: "Fetch failures (the site failed with a server error, NOT an empty listing):",
-    glance: "server errors",
-    why: "Its site is failing with a server error",
-  },
-  unreachable: {
-    line: "could not reach the site",
-    fix: "Check whether the site is down or timing out.",
-    heading:
-      "Fetch failures (could not reach the site: a network error or timeout, NOT an empty listing):",
-    glance: "unreachable",
-    why: "Its site could not be reached",
-  },
-  moved: {
-    line: "most pages answered 404",
-    fix: "Open one of the urls in the details; the site has probably changed its page addresses.",
-    heading: "Fetch failures (most pages answered 404: their address has probably changed):",
-    glance: "pages moved",
-    why: "Most of its pages answer 404",
-  },
-} as const;
-
-type FetchCause = keyof typeof FETCH_CAUSES;
-
-function fetchCause(f: { status?: number; moved?: { checked: number } }): FetchCause {
-  if (f.moved) return "moved";
-  if (f.status == null) return "unreachable";
-  return f.status >= 500 ? "server" : "refused";
-}
-
-/**
- * The sources of `needsAction` failures, grouped by cause in table order. A
- * source failing two ways is in both groups; read the first group that holds
- * it, and a refusal wins.
- */
-function sourcesByCause(
-  failures: Array<{ source: string; status?: number; moved?: { checked: number } }>,
-) {
-  return (Object.keys(FETCH_CAUSES) as FetchCause[])
-    .map((cause) => {
-      const rows = failures.filter((f) => fetchCause(f) === cause);
-      return [cause, [...new Set(rows.map((f) => f.source))]] as const;
-    })
-    .filter(([, sources]) => sources.length > 0);
-}
-
-/** A structure warning that means an extractor stopped matching the page. */
-function isParserBreak(w: { truncation?: string; skippedCheck?: string; kind?: string }): boolean {
-  return !w.truncation && !w.skippedCheck && !w.kind;
-}
-
-/**
- * True when any zero-found source has been dry for at least
- * `ZERO_STREAK_ALERT_DAYS`. Drives the subject-line escalation — a warning the
- * operator cannot see without opening the mail is a warning that gets ignored.
- */
-export function hasEscalatedHealth(health: ScrapeDigest["health"]): boolean {
-  if (!health) return false;
-  if (health.failedSources.length > 0) return true;
-  if (health.fetchFailures?.some(needsAction)) return true;
-  // A structural break degrades data quality silently while everything else
-  // still looks green — the failure mode most in need of a visible subject.
-  // An UPSTREAM truncation is the exception: a ceiling the source imposes and
-  // we deliberately do not go past (luma's ToS) applies every run, so letting
-  // it escalate made every subject ACTION REQUIRED — the 404 lesson again. A
-  // BUDGET truncation (our own cap) still escalates: that one we can fix.
-  // A skipped check is not escalated either: what made the run skip it (a
-  // failed or empty page, a page cap) is on a line of its own. Nor is a
-  // listed row this run did not update: it watches until upstream gives dates.
-  if (
-    health.structureWarnings?.some(
-      (w) => w.truncation !== "upstream" && !w.skippedCheck && w.kind !== "unwritten",
-    )
-  ) {
-    return true;
-  }
-  // A learned rule that throws stays broken until someone fixes or deactivates
-  // it, and every text it matches can cost a DeepSeek call meanwhile.
-  if ((health.ruleFailures ?? []).length > 0) return true;
-  // Every learned rule of the source was off for those dates or prices, not just one.
-  if ((health.ruleReadFailures ?? []).length > 0) return true;
-  // Without the day counts a 60-day outage cannot escalate below.
-  if (health.zeroStreaksReadFailure) return true;
-  // A database write the cleanup could not make: ended rows kept against the
-  // ToS, or dead links left on the site.
-  if ((health.eventbriteCleanup?.failures ?? []).length > 0) return true;
-  const streaks = health.zeroStreaks ?? {};
-  return health.zeroFoundSources.some((s) => (streaks[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS);
-}
-
-/** Longest sample the summary quotes; the details keep the whole one. */
-const SUMMARY_SAMPLE_MAX = 80;
-
-/**
- * ` Saw "10 April 2027, 8pm".` for a text sample. Markup gets nothing: in a
- * one-line reason `<p class="detail-label">` is noise, and the details print it.
- */
-function sawClause(sample: string | undefined): string {
-  if (!sample || /[<>]/.test(sample)) return "";
-  const flat = sample.replace(/\s+/g, " ").trim();
-  if (!flat) return "";
-  const clipped =
-    flat.length > SUMMARY_SAMPLE_MAX ? `${flat.slice(0, SUMMARY_SAMPLE_MAX - 1)}…` : flat;
-  return ` Saw "${clipped}".`;
-}
-
-/** ` 6 days running.` — or "" when the history is unknown. */
-function durationClause(h: SignalHistory | undefined): string {
-  const d = durationOf(h);
-  return d ? ` ${d}.` : "";
-}
-
-/** One summary line: the problem in plain words, and the fix when there is one. */
-interface HealthItem {
-  line: string;
-  fix?: string;
-  /** Streak length, for ordering: the longest outage leads. 0 when unknown. */
-  days: number;
-}
-
-const streakOf = (h: SignalHistory | undefined): number => (h ? (h.isNew ? 1 : h.days) : 0);
-
 /** Rules listed per source in the details; the rest are counted, as urls are. */
 const MAX_LISTED_RULES = 5;
-
-function groupBySource<T extends { source: string }>(items: T[]): Map<string, T[]> {
-  const bySource = new Map<string, T[]>();
-  for (const f of items) bySource.set(f.source, [...(bySource.get(f.source) ?? []), f]);
-  return bySource;
-}
-
-/** How a failed read of a learned-rule table reads in the digest. */
-interface RuleRead {
-  /** What could not be read, after "source: ". */
-  rules: string;
-  /** What the run did on later reads: the fix line's tail. */
-  retry: string;
-  /** What one failed read cost: the details heading's tail. */
-  each: string;
-}
-
-/** A table read per source: one source's `item`s went without its rules. */
-const perSourceRead = (item: string): RuleRead => ({
-  rules: `its learned ${item} rules`,
-  retry:
-    `The run read the table again on later ${item}s, up to a cap, ` +
-    `then parsed the rest of the source's ${item}s without the rules.`,
-  each: `a ${item} parsed without them`,
-});
-
-interface RuleTable {
-  table: string;
-  /** What the values the rules would have read fell back to. */
-  fallback: string;
-  read: RuleRead;
-}
-
-/**
- * Per kind of learned rule: its table, what the run fell back to, and how a
- * failed read reads. Date and price rules also run, so they say where a rule
- * that threw is fixed and what a throw costs; category keywords only match.
- */
-const RULE_KINDS: Record<RuleReadFailure["kind"], RuleTable> &
-  Record<RuleFailure["kind"], RuleTable & { admin: string; lost: string }> = {
-  date: {
-    table: "date_format_rules",
-    admin: "/admin/rules",
-    fallback: "those dates fell back to the other parsers, or to DeepSeek where those fail",
-    lost: "each throw parsed nothing",
-    read: perSourceRead("date"),
-  },
-  price: {
-    table: "price_patterns",
-    admin: "/admin/price-patterns",
-    fallback: "those prices fell back to DeepSeek, or stayed empty",
-    lost: "each throw extracted no price",
-    read: perSourceRead("price"),
-  },
-  // One table for every source, read whole: `source` is "all sources".
-  category: {
-    table: "category_keywords",
-    fallback:
-      "those events were categorised by the built-in keywords alone, or by DeepSeek where " +
-      "those look wrong, over any category a learned rule gave them",
-    read: {
-      rules: "the learned category rules",
-      retry:
-        "The run read the table again for later batches, up to a cap, " +
-        "then categorised the rest of its events without the rules.",
-      each: "a batch of events categorised without them",
-    },
-  },
-};
-
-/** `4 ended rows`, `1 row`. */
-const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-
-/** Per Eventbrite cleanup step: what failed, given the failed writes, what it cost, and the fix. */
-const CLEANUP_STEPS: Record<
-  EventbriteCleanupFailure["step"],
-  { failed: (count: number) => string; so: (count: number) => string; fix: string }
-> = {
-  purge: {
-    failed: () => "the ToS purge could not delete ended events",
-    so: () =>
-      "ended Eventbrite rows stay in the database, which Eventbrite's API terms (§3.1) forbid",
-    fix: "Check Supabase for the failed delete; the next run tries it again.",
-  },
-  "sweep-read": {
-    failed: () => "the 404 sweep could not read its rows",
-    so: () => "no Eventbrite page was checked for deletion this run",
-    fix: "Check Supabase for the failed read.",
-  },
-  cancel: {
-    failed: (n) =>
-      `${plural(n, "row")} whose Eventbrite page now 404s could not be marked cancelled`,
-    so: (n) => `${n === 1 ? "it stays" : "they stay"} on the site with a dead link`,
-    fix: "Check Supabase for the failed update; the next sweep finds them again.",
-  },
-};
-
-/** Each kind present, with its failures grouped by source: one digest line per source and kind. */
-function ruleFailuresByKind<T extends Pick<RuleReadFailure, "kind" | "source">>(
-  items: T[],
-): Array<[T["kind"], Map<string, T[]>]> {
-  const out: Array<[T["kind"], Map<string, T[]>]> = [];
-  for (const kind of Object.keys(RULE_KINDS) as T["kind"][]) {
-    const bySource = groupBySource(items.filter((r) => r.kind === kind));
-    if (bySource.size > 0) out.push([kind, bySource]);
-  }
-  return out;
-}
-
-/**
- * The duration of one line standing for several signals: the oldest one's age,
- * plus how many are new. With only new ones, a fresh one's own history, so one
- * back after a clear run still says so.
- */
-function groupDuration(histories: Array<SignalHistory | undefined>): {
-  clause: string;
-  days: number;
-} {
-  const fresh = histories.filter((h) => h?.isNew);
-  const longest = histories
-    .filter((h): h is SignalHistory => !!h && !h.isNew)
-    .sort((a, b) => b.days - a.days)[0];
-  if (longest) {
-    const more = fresh.length > 0 ? `; ${fresh.length} new since the last run` : "";
-    return { clause: ` ${durationOf(longest)}${more}.`, days: streakOf(longest) };
-  }
-  return { clause: fresh.length > 0 ? ` ${durationOf(fresh[0])}.` : "", days: 0 };
-}
-
-/**
- * Sort every signal into the tier that says what to do about it.
- *
- * `act` is exactly the set that escalates the subject (`hasEscalatedHealth`),
- * so "Needs action" in the body and ACTION REQUIRED in the inbox always agree
- * — a test pins it. `watch` is what may become a problem or undermines the
- * report itself; `fine` is reported every run and needs nobody.
- */
-function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
-  act: HealthItem[];
-  watch: HealthItem[];
-  fine: HealthItem[];
-} {
-  const {
-    failedSources,
-    zeroFoundSources,
-    occurrenceFallbackHits,
-    zeroStreaks = {},
-    zeroStreaksReadFailure,
-    expectedEmptySources = [],
-    fetchFailures = [],
-    structureWarnings = [],
-    warningHistory,
-    ruleFailures = [],
-    ruleReadFailures = [],
-    eventbriteCleanup,
-  } = health;
-  const act: HealthItem[] = [];
-  const watch: HealthItem[] = [];
-  const fine: HealthItem[] = [];
-  const times = (n: number | undefined) => (n != null && n > 1 ? ` ×${n}` : "");
-  const blocked = fetchFailures.filter(needsAction);
-  const blockedBy = sourcesByCause(blocked);
-  const missingListing = new Set(
-    structureWarnings.filter((w) => w.kind === "listing-404").map((w) => w.source),
-  );
-  const unreadable = new Set(structureWarnings.filter(isParserBreak).map((w) => w.source));
-
-  for (const s of failedSources) {
-    act.push({
-      line: `${s}: the scraper threw an error, so this run added no events from it.`,
-      fix: "Read the run log for the error.",
-      days: 0,
-    });
-  }
-  if (zeroStreaksReadFailure) {
-    const { error, history } = zeroStreaksReadFailure;
-    act.push({
-      line:
-        `scraper_runs: the run history could not be read${error ? ` (${error})` : ""}, so a ` +
-        "0-event line cannot say how many days running, and cannot escalate however long " +
-        `the source has been dry.${durationClause(history)}`,
-      fix: "Check Supabase for the failed read; the next run reads it again.",
-      days: streakOf(history),
-    });
-  }
-  for (const s of zeroFoundSources) {
-    const d = zeroStreaks[s] ?? 0;
-    // A source whose fetches failed is dry BECAUSE they failed; its fetch line
-    // names the cause and carries the fix, so this line must not send the
-    // reader to a parser. The same goes for a listing that answered 404 (#504).
-    const cause = blockedBy.find(([, sources]) => sources.includes(s))?.[0];
-    const why = cause
-      ? ` ${FETCH_CAUSES[cause].why} (see its fetch line).`
-      : missingListing.has(s)
-        ? // sportshub and sentosa ask a second address, and either can be the broken one.
-          unreadable.has(s)
-          ? " One of its listing addresses answered 404 and another could not be read (see those lines)."
-          : " Its listing answered 404 (see its listing line)."
-        : undefined;
-    if (d >= ZERO_STREAK_ALERT_DAYS) {
-      act.push({
-        line:
-          `${s}: 0 events for ${d} days running.` +
-          (why ?? " The scraper finds nothing on its listing — the markup has probably changed."),
-        fix: why ? undefined : "Re-read the live listing and update the scraper.",
-        days: d,
-      });
-    } else if (zeroStreaksReadFailure) {
-      watch.push({
-        line:
-          `${s}: 0 events this run; how many days running is unknown ` +
-          "(the run history could not be read).",
-        days: 0,
-      });
-    } else {
-      const sofar = d > 0 ? ` (${d} day${d === 1 ? "" : "s"} so far)` : "";
-      watch.push({
-        line:
-          `${s}: 0 events this run${sofar}` +
-          (why
-            ? `.${why}`
-            : ` — may be a quiet day; needs action at ${ZERO_STREAK_ALERT_DAYS} days.`),
-        days: d,
-      });
-    }
-  }
-  for (const f of blocked) {
-    const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
-    const { line, fix } = FETCH_CAUSES[fetchCause(f)];
-    const cause = f.moved
-      ? `${f.urlCount ?? f.count ?? 1} of ${f.moved.checked} pages checked answered 404`
-      : `${line} (${what}${times(f.count)})`;
-    act.push({
-      line: `${f.source}: ${cause}, so those pages were not read.` + durationClause(f.history),
-      fix,
-      days: streakOf(f.history),
-    });
-  }
-  for (const f of fetchFailures) {
-    if (!f.scattered) continue;
-    const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
-    const pages = f.urlCount ?? f.count ?? 1;
-    watch.push({
-      line:
-        `${f.source}: ${what}${times(f.count)} on ${pages} of ${f.scattered.checked} pages ` +
-        `checked, too few to be a block; those pages are checked again next run.` +
-        durationClause(f.history),
-      days: streakOf(f.history),
-    });
-  }
-  for (const w of structureWarnings) {
-    if (w.truncation === "upstream") continue;
-    if (w.skippedCheck) {
-      watch.push({
-        line:
-          `${w.source}: ${w.detail}, so rows the listing no longer names go unreported this run.` +
-          durationClause(w.history),
-        days: streakOf(w.history),
-      });
-      continue;
-    }
-    if (w.kind === "unwritten") {
-      watch.push({
-        line: `${w.source}: ${w.detail}${w.sample ? `: ${w.sample}` : ""}.${durationClause(w.history)}`,
-        days: streakOf(w.history),
-      });
-      continue;
-    }
-    if (w.truncation === "budget") {
-      act.push({
-        line: `${w.source}: our own fetch cap stopped the read early (${w.detail}).${durationClause(w.history)}`,
-        fix: "Raise the cap or narrow the candidates.",
-        days: streakOf(w.history),
-      });
-      continue;
-    }
-    if (w.kind === "database") {
-      act.push({
-        line:
-          `${w.source}: a database step failed (${w.detail})${times(w.count)}.` +
-          `${sawClause(w.sample)}${durationClause(w.history)}`,
-        fix: "Check Supabase for the failed query; the next run tries it again.",
-        days: streakOf(w.history),
-      });
-      continue;
-    }
-    if (w.kind === "listing-404") {
-      act.push({
-        line: `${w.source}: a page of the listing is missing (${w.detail}).${durationClause(w.history)}`,
-        fix: "Open the url in the details and check whether the listing has moved.",
-        days: streakOf(w.history),
-      });
-      continue;
-    }
-    act.push({
-      line:
-        `${w.source}: the page loaded, but the parser could not read it (${w.detail})${times(w.count)}.` +
-        `${sawClause(w.sample)}${durationClause(w.history)}`,
-      fix: "Re-read a live page and update the parser; do not loosen it.",
-      days: streakOf(w.history),
-    });
-  }
-  // One line per source: on 2026-08-10 all 244 rules threw, and a line per
-  // rule would bury the tier. The rules and their errors are in the details.
-  for (const [kind, bySource] of ruleFailuresByKind(ruleFailures)) {
-    const { admin, fallback } = RULE_KINDS[kind];
-    for (const [source, rules] of bySource) {
-      const what =
-        rules.length === 1
-          ? `the learned ${kind} rule "${rules[0].patternName}" threw an error instead of parsing ` +
-            `(${rules[0].error})${times(rules[0].count)}`
-          : `${rules.length} learned ${kind} rules threw an error instead of parsing ` +
-            `(×${rules.reduce((n, r) => n + r.count, 0)} in all)`;
-      const { clause, days } =
-        rules.length === 1
-          ? { clause: durationClause(rules[0].history), days: streakOf(rules[0].history) }
-          : groupDuration(rules.map((r) => r.history));
-      act.push({
-        line: `${source}: ${what}, so ${fallback}.${clause}`,
-        fix: `Fix or deactivate ${rules.length === 1 ? "it" : "them"} in ${admin}.`,
-        days,
-      });
-    }
-  }
-
-  for (const r of ruleReadFailures) {
-    const { table, fallback, read } = RULE_KINDS[r.kind];
-    act.push({
-      line:
-        `${r.source}: ${read.rules} could not be read from ${table} ` +
-        `(${r.error})${times(r.count)}, so ${fallback}.${durationClause(r.history)}`,
-      fix: `Check Supabase for the failed read. ${read.retry}`,
-      days: streakOf(r.history),
-    });
-  }
-
-  for (const f of eventbriteCleanup?.failures ?? []) {
-    const step = CLEANUP_STEPS[f.step];
-    act.push({
-      line:
-        `eventbrite: ${step.failed(f.count)} (${f.error}), so ${step.so(f.count)}.` +
-        durationClause(f.history),
-      fix: step.fix,
-      days: streakOf(f.history),
-    });
-  }
-
-  if (occurrenceFallbackHits > 0) {
-    watch.push({
-      line:
-        `database: Occurrence RPC fallback hits: ${occurrenceFallbackHits} — prod DB may be ` +
-        "missing the replace_event_occurrences migration (non-atomic writes).",
-      days: 0,
-    });
-  }
-  if (warningHistory?.saveError) {
-    watch.push({
-      line:
-        `warning history: this run's warnings were not saved (${warningHistory.saveError}) — ` +
-        "the next digest compares with the run before this one.",
-      days: 0,
-    });
-  }
-
-  // A ceiling is one fact about its source however many pages hit it: luma's
-  // three category pages are "luma is capped", not three findings.
-  const ceilings = groupBySource(structureWarnings.filter((w) => w.truncation === "upstream"));
-  for (const [source, ws] of ceilings) {
-    const { clause, days } = groupDuration(ws.map((w) => w.history));
-    const n = ws.length;
-    fine.push({
-      line:
-        `${source}: ${n === 1 ? "a listing is" : `${n} listings are`} capped by the source ` +
-        `itself; we deliberately read no further.${clause}`,
-      days,
-    });
-  }
-  for (const f of fetchFailures.filter(isDeadLink)) {
-    const n = f.urlCount ?? f.urls?.length ?? f.count ?? 1;
-    const h = f.history;
-    let dur = durationClause(h);
-    if (h && !h.isNew && (h.newUrlCount ?? 0) > 0) {
-      dur = ` ${durationOf(h)}; ${h.newUrlCount} new since the last run.`;
-    }
-    fine.push({
-      line:
-        `${f.source}: the listing names ${n} page${n === 1 ? " that is" : "s that are"} not live ` +
-        `(HTTP 404: withdrawn, or not published yet); re-requested every run.${dur}`,
-      days: streakOf(h),
-    });
-  }
-  if (eventbriteCleanup) {
-    const { deleted, checked, cancelled } = eventbriteCleanup;
-    const done = [
-      ...(deleted != null ? [`the ToS purge deleted ${plural(deleted, "ended row")}`] : []),
-      ...(checked != null
-        ? [`the 404 sweep checked ${plural(checked, "row")} and cancelled ${cancelled}`]
-        : []),
-    ];
-    if (done.length > 0) fine.push({ line: `eventbrite: ${done.join("; ")}.`, days: 0 });
-  }
-  if (expectedEmptySources.length > 0) {
-    // Reported, never hidden — see the `expectedEmptySources` doc comment.
-    fine.push({
-      line: `Expected empty (known, not a break): ${expectedEmptySources.join(", ")}`,
-      days: 0,
-    });
-  }
-
-  // Stable: equal streaks keep the order above (crash, dry, refused, break).
-  act.sort((a, b) => b.days - a.days);
-  return { act, watch, fine };
-}
 
 /**
  * The Scraper Health section: a SUMMARY first, then the evidence.
@@ -1391,233 +673,181 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
  * source, an expected-empty stub, a cleared warning) has no evidence beyond its
  * line, so it is stated once, in the summary. Nothing is dropped.
  */
-function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): string | null {
-  const {
-    failedSources,
-    zeroFoundSources,
-    occurrenceFallbackHits,
-    expectedEmptySources = [],
-    fetchFailures = [],
-    structureWarnings = [],
-    warningHistory,
-    ruleFailures = [],
-    ruleReadFailures = [],
-    eventbriteCleanup,
-  } = health;
-  const cleared = warningHistory?.cleared ?? [];
-  if (
-    failedSources.length === 0 &&
-    zeroFoundSources.length === 0 &&
-    occurrenceFallbackHits === 0 &&
-    expectedEmptySources.length === 0 &&
-    fetchFailures.length === 0 &&
-    structureWarnings.length === 0 &&
-    ruleFailures.length === 0 &&
-    ruleReadFailures.length === 0 &&
-    !health.zeroStreaksReadFailure &&
-    (eventbriteCleanup?.failures ?? []).length === 0 &&
-    // A clean run still says what cleared, and a broken history is itself a
-    // failure to report: tomorrow's marks depend on it.
-    cleared.length === 0 &&
-    !warningHistory?.readError &&
-    !warningHistory?.saveError
-  ) {
-    return null;
-  }
-  const lines = ["⚠️  Scraper Health ⚠️", "════════════════════"];
-  // Said up front because it changes how every line below reads: without it,
-  // lines with no marks would look like warnings that were all new.
-  if (warningHistory?.readError) {
-    lines.push(
-      `Warning history could not be read (${warningHistory.readError}) — ` +
-        "the lines below carry no days or NEW marks.",
-    );
-  } else if (warningHistory?.firstRun) {
-    lines.push(
-      "Warning history starts with this run — days and NEW marks begin with the next digest.",
-    );
-  }
-
-  const { act, watch, fine } = classifyHealth(health);
-  const tier = (heading: string, items: HealthItem[]) => {
-    if (items.length === 0) return;
-    lines.push(`${heading} (${items.length}):`);
-    for (const it of items) {
-      lines.push(`  - ${it.line}`);
-      if (it.fix) lines.push(`    → ${it.fix}`);
-    }
-    lines.push("");
-  };
-  tier("⛔ Needs action", act);
-  tier("⚠️ Watch", watch);
-  tier("✅ No action needed", fine);
-  if (cleared.length > 0) {
+function renderHealthSection({ preface, act, watch, fine, cleared, signals }: HealthReport) {
+  const tier = (heading: string, items: HealthItem[]) =>
+    items.length === 0
+      ? []
+      : [
+          `${heading} (${items.length}):`,
+          ...items.flatMap((it) => [`  - ${it.line}`, ...(it.fix ? [`    → ${it.fix}`] : [])]),
+          "",
+        ];
+  const details = healthDetails(signals);
+  return [
+    "⚠️  Scraper Health ⚠️",
+    "════════════════════",
+    ...(preface ? [preface] : []),
+    ...tier("⛔ Needs action", act),
+    ...tier("⚠️ Watch", watch),
+    ...tier("✅ No action needed", fine),
     // The other half of NEW: a warning that stopped. Shown once, on the run
     // after it cleared — e.g. an esplanade page that went live.
-    lines.push("✅ Cleared since the last run (reported then, not now):");
-    for (const c of cleared) lines.push(`  - ${c}`);
-    lines.push("");
-  }
+    ...(cleared.length > 0
+      ? [
+          "✅ Cleared since the last run (reported then, not now):",
+          ...cleared.map((c) => `  - ${c}`),
+          "",
+        ]
+      : []),
+    ...(details.length > 0
+      ? ["Details (the evidence behind the lines above):", details.join("\n\n")]
+      : []),
+  ]
+    .join("\n")
+    .trimEnd();
+}
 
-  // ── Details: the evidence behind the summary lines that have any. ──
-  const details: string[] = [];
-  // A blank line between blocks: run together, four headings and their
-  // indented evidence read as one wall.
-  const openBlock = (heading: string) => {
-    if (details.length > 0) details.push("");
-    details.push(heading);
-  };
-  const breaks = structureWarnings.filter((w) => isParserBreak(w));
-  const databaseFailures = structureWarnings.filter((w) => w.kind === "database");
-  const missingPages = structureWarnings.filter((w) => w.kind === "listing-404");
-  const truncations = structureWarnings.filter((w) => w.truncation);
-  const renderWarning = (w: (typeof structureWarnings)[number]) => {
-    const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
-    details.push(`  - ${w.source}: ${w.detail}${times}${historyNote(w.history)}`);
-    details.push(`      expected: ${w.selector}`);
-    // The sample is what makes the fix possible without re-fetching the page.
-    if (w.sample) details.push(`      saw: ${w.sample}`);
-    if (w.url) details.push(`      at: ${w.url}`);
-  };
-  if (breaks.length > 0) {
+/**
+ * The evidence behind the summary lines that have any, one block per kind of
+ * signal. A blank line goes between blocks: run together, four headings and
+ * their indented evidence read as one wall.
+ */
+function healthDetails(s: HealthSignals): string[] {
+  const block = (heading: string, rows: string[], advice: string[] = []) =>
+    rows.length > 0 ? [[heading, ...rows, ...advice].join("\n")] : [];
+  const truncatedBy = (who: "upstream" | "budget") =>
+    s.truncations.some((w) => w.truncation === who);
+
+  return [
     // First among the details, as it was first in the section before the
     // summary existed: "data arrived and is quietly worse than it was" is the
     // failure an operator is least likely to catch — the page is 200, the
     // source still reports events, every CI run is green.
-    openBlock("Parser structure changed (page loaded fine, but an extractor stopped matching):");
-    for (const w of breaks) renderWarning(w);
-    details.push(
-      "  → Re-read a live page and UPDATE the selectors; do not loosen them. " +
-        "A selector that matches the wrong panel is worse than one that reports honestly.",
-    );
-  }
-  if (databaseFailures.length > 0) {
+    ...block(
+      "Parser structure changed (page loaded fine, but an extractor stopped matching):",
+      s.breaks.flatMap(warningLines),
+      [
+        "  → Re-read a live page and UPDATE the selectors; do not loosen them. " +
+          "A selector that matches the wrong panel is worse than one that reports honestly.",
+      ],
+    ),
     // Its own heading for the same reason: the parser is fine, so the advice
     // above would send the operator to the wrong system (#248 review).
-    openBlock("Database step failed (the page parsed fine; a Supabase read or write did not):");
-    for (const w of databaseFailures) {
-      const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
-      details.push(`  - ${w.source}: ${w.detail}${times}${historyNote(w.history)}`);
-      details.push(`      step: ${w.selector}`);
-      if (w.sample) details.push(`      error: ${w.sample}`);
-    }
-    details.push(
-      "  → Check Supabase (query logs, statement timeouts, RLS) for the failed query; " +
-        "the parser is fine. The next run tries the step again.",
-    );
-  }
-  if (missingPages.length > 0) {
-    openBlock("Listing page missing (HTTP 404, so nothing after it was read):");
-    for (const w of missingPages) renderWarning(w);
-  }
-  if (truncations.length > 0) {
+    ...block(
+      "Database step failed (the page parsed fine; a Supabase read or write did not):",
+      s.database.flatMap((w) => [
+        `  - ${w.source}: ${w.detail}${times(w.count)}${historyNote(w.history)}`,
+        `      step: ${w.selector}`,
+        ...(w.sample ? [`      error: ${w.sample}`] : []),
+      ]),
+      [
+        "  → Check Supabase (query logs, statement timeouts, RLS) for the failed query; " +
+          "the parser is fine. The next run tries the step again.",
+      ],
+    ),
+    ...block(
+      "Listing page missing (HTTP 404, so nothing after it was read):",
+      s.missingPages.flatMap(warningLines),
+    ),
     // Its own heading because the advice above is wrong for it: the selector
     // matched, the listing just holds more than we read. 2026-12-06 filed four
     // luma ceilings under "an extractor stopped matching" — see
     // `StructureWarning.truncation` for why the two kinds differ.
-    openBlock("Listing truncated (extractor matched; the listing holds more than we read):");
-    for (const w of truncations) renderWarning(w);
-    if (truncations.some((w) => w.truncation === "budget")) {
-      details.push(
-        "  → Our own fetch budget cut the list: raise the cap or narrow the candidates.",
-      );
-    }
-    if (truncations.some((w) => w.truncation === "upstream")) {
-      details.push(
-        "  → Upstream ceiling: the source shows only this many and we do not go past it. " +
-          "Reported every run; no action.",
-      );
-    }
-  }
-  if (fetchFailures.length > 0) {
-    // A 404 is upstream data rot (a listing/sitemap naming a page that is not
-    // live) and needs no action from us; a 403/429/5xx or a network error means
-    // we were refused or could not connect, which does. Splitting them keeps
-    // the actionable line short — esplanade's stale sitemap entries would
-    // otherwise sit next to heritage's geo-block and read the same. A scattered
-    // row watches in the summary, so it gets its own block too (#240). An
-    // actionable row goes under the heading of the cause its summary line
-    // names (#295).
-    const blocked = fetchFailures.filter(needsAction);
-    const scattered = fetchFailures.filter((f) => f.scattered);
-    const notFound = fetchFailures.filter(isDeadLink);
-    const render = (f: (typeof fetchFailures)[number]) => {
-      const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
-      const times = f.count != null && f.count > 1 ? ` ×${f.count}` : "";
-      const head = `  - ${f.source}: ${what}${times}${historyNote(f.history)}`;
-      // One url inline, as before. Several get a line each: the row is keyed
-      // without the url, and showing only the first hid two of esplanade's
-      // three withdrawn pages on 2026-12-06.
-      const urls = f.urls ?? (f.url ? [f.url] : []);
-      // New urls first, tagged: what changed since the last run is the part
-      // worth reading. The list stays bounded and the "+N more" stays true.
-      const fresh = f.history?.newUrls ?? [];
-      const isFresh = new Set(fresh);
-      const shown = [...fresh, ...urls.filter((u) => !isFresh.has(u))].slice(0, MAX_LISTED_URLS);
-      const tag = (u: string) => `${u}${isFresh.has(u) ? " [new]" : ""}`;
-      if (shown.length <= 1) return `${head}${shown[0] ? ` (${tag(shown[0])})` : ""}`;
-      const more = (f.urlCount ?? urls.length) - shown.length;
-      return [
-        head,
-        ...shown.map((u) => `      ${tag(u)}`),
-        ...(more > 0 ? [`      … +${more} more`] : []),
-      ].join("\n");
-    };
-    for (const [cause, { heading }] of Object.entries(FETCH_CAUSES)) {
-      const rows = blocked.filter((f) => fetchCause(f) === cause);
-      if (rows.length === 0) continue;
-      openBlock(heading);
-      for (const f of rows) details.push(render(f));
-    }
-    if (scattered.length > 0) {
-      openBlock(
-        "Fetch failures, scattered (too few to be a block among the pages checked; " +
-          "those pages are checked again next run):",
-      );
-      for (const f of scattered) details.push(render(f));
-    }
-    if (notFound.length > 0) {
-      // "Not live", not "withdrawn": on 2026-12-08 the 12 esplanade 404s were
-      // sitemap entries a week old that 404ed to a browser too, announced but
-      // not yet published (three were already on sale through SISTIC). The
-      // scraper requests them again every run, so a page that goes live is
-      // picked up the same day.
-      openBlock(
-        "Dead upstream links (404 — the listing or sitemap names a page that is not live: " +
-          "withdrawn, or not published yet; re-requested every run, no action needed):",
-      );
-      for (const f of notFound) details.push(render(f));
-    }
-  }
-  for (const [kind, bySource] of ruleFailuresByKind(ruleFailures)) {
-    const { table, lost } = RULE_KINDS[kind];
-    openBlock(`Learned ${kind} rules that threw (${table}; ${lost}):`);
-    for (const [source, rules] of bySource) {
-      for (const r of rules.slice(0, MAX_LISTED_RULES)) {
-        const times = r.count > 1 ? ` ×${r.count}` : "";
-        details.push(
-          `  - ${source} / ${r.patternName}${times}: ${r.error}${historyNote(r.history)}`,
-        );
-      }
-      const more = rules.length - MAX_LISTED_RULES;
-      if (more > 0) details.push(`      … +${more} more ${source} rules`);
-    }
-  }
-  for (const [kind, bySource] of ruleFailuresByKind(ruleReadFailures)) {
-    const { table, read } = RULE_KINDS[kind];
-    openBlock(
-      `Learned ${kind} rules that could not be read (${table}; each failed read ` +
-        `was ${read.each}):`,
-    );
-    for (const r of [...bySource.values()].flat()) {
-      const times = r.count > 1 ? ` ×${r.count}` : "";
-      details.push(`  - ${r.source}${times}: ${r.error}${historyNote(r.history)}`);
-    }
-  }
-  if (details.length > 0) {
-    lines.push("Details (the evidence behind the lines above):", ...details);
-  }
-  return lines.join("\n").trimEnd();
+    ...block(
+      "Listing truncated (extractor matched; the listing holds more than we read):",
+      s.truncations.flatMap(warningLines),
+      [
+        ...(truncatedBy("budget")
+          ? ["  → Our own fetch budget cut the list: raise the cap or narrow the candidates."]
+          : []),
+        ...(truncatedBy("upstream")
+          ? [
+              "  → Upstream ceiling: the source shows only this many and we do not go past it. " +
+                "Reported every run; no action.",
+            ]
+          : []),
+      ],
+    ),
+    // An actionable row goes under the heading of the cause its summary line
+    // names (#295). Dead links and scattered failures need nobody, so each has
+    // its own block (#240): esplanade's stale sitemap entries would otherwise
+    // sit next to heritage's geo-block and read the same.
+    ...s.blockedByCause.flatMap(([cause, failures]) =>
+      block(FETCH_CAUSES[cause].heading, failures.map(fetchFailureLines)),
+    ),
+    ...block(
+      "Fetch failures, scattered (too few to be a block among the pages checked; " +
+        "those pages are checked again next run):",
+      s.scattered.map(fetchFailureLines),
+    ),
+    // "Not live", not "withdrawn": on 2026-12-08 the 12 esplanade 404s were
+    // sitemap entries a week old that 404ed to a browser too, announced but
+    // not yet published (three were already on sale through SISTIC). The
+    // scraper requests them again every run, so a page that goes live is
+    // picked up the same day.
+    ...block(
+      "Dead upstream links (404 — the listing or sitemap names a page that is not live: " +
+        "withdrawn, or not published yet; re-requested every run, no action needed):",
+      s.deadLinks.map(fetchFailureLines),
+    ),
+    ...s.rulesThrew.flatMap(([kind, bySource]) =>
+      block(
+        `Learned ${kind} rules that threw (${RULE_KINDS[kind].table}; ${RULE_KINDS[kind].lost}):`,
+        [...bySource].flatMap(([source, rules]) => {
+          const more = rules.length - MAX_LISTED_RULES;
+          return [
+            ...rules
+              .slice(0, MAX_LISTED_RULES)
+              .map(
+                (r) =>
+                  `  - ${source} / ${r.patternName}${times(r.count)}: ${r.error}${historyNote(r.history)}`,
+              ),
+            ...(more > 0 ? [`      … +${more} more ${source} rules`] : []),
+          ];
+        }),
+      ),
+    ),
+    ...s.rulesUnread.flatMap(([kind, bySource]) =>
+      block(
+        `Learned ${kind} rules that could not be read (${RULE_KINDS[kind].table}; each failed read ` +
+          `was ${RULE_KINDS[kind].read.each}):`,
+        [...bySource.values()]
+          .flat()
+          .map((r) => `  - ${r.source}${times(r.count)}: ${r.error}${historyNote(r.history)}`),
+      ),
+    ),
+  ];
+}
+
+function warningLines(w: TrackedStructureWarning): string[] {
+  return [
+    `  - ${w.source}: ${w.detail}${times(w.count)}${historyNote(w.history)}`,
+    `      expected: ${w.selector}`,
+    // The sample is what makes the fix possible without re-fetching the page.
+    ...(w.sample ? [`      saw: ${w.sample}`] : []),
+    ...(w.url ? [`      at: ${w.url}`] : []),
+  ];
+}
+
+function fetchFailureLines(f: TrackedFetchFailure): string {
+  const head = `  - ${f.source}: ${fetchError(f)}${times(f.count)}${historyNote(f.history)}`;
+  // One url inline, as before. Several get a line each: the row is keyed
+  // without the url, and showing only the first hid two of esplanade's
+  // three withdrawn pages on 2026-12-06.
+  const urls = f.urls ?? (f.url ? [f.url] : []);
+  // New urls first, tagged: what changed since the last run is the part
+  // worth reading. The list stays bounded and the "+N more" stays true.
+  const fresh = f.history?.newUrls ?? [];
+  const isFresh = new Set(fresh);
+  const shown = [...fresh, ...urls.filter((u) => !isFresh.has(u))].slice(0, MAX_LISTED_URLS);
+  const tag = (u: string) => `${u}${isFresh.has(u) ? " [new]" : ""}`;
+  if (shown.length <= 1) return `${head}${shown[0] ? ` (${tag(shown[0])})` : ""}`;
+  const more = (f.urlCount ?? urls.length) - shown.length;
+  return [
+    head,
+    ...shown.map((u) => `      ${tag(u)}`),
+    ...(more > 0 ? [`      … +${more} more`] : []),
+  ].join("\n");
 }
 
 /**
@@ -1650,89 +880,13 @@ interface DigestHighlights {
 
 function computeHighlights(
   digest: ScrapeDigest,
+  health: HealthReport | null,
   opts: { dateCacheTotal: number; categoryCacheTotal: number },
 ): DigestHighlights {
-  const { totalProcessed, date, category, price, deepseek, health } = digest;
+  const { totalProcessed, date, category, price, deepseek } = digest;
   const calls = deepseek?.total_api_calls ?? 0;
   const tokens = deepseek?.total_tokens?.total ?? 0;
   const cacheHitsSaved = opts.dateCacheTotal + opts.categoryCacheTotal;
-
-  // Summarise health as the single most urgent fact rather than re-rendering the
-  // section: an escalated zero-streak outranks a fetch failure, which outranks a
-  // 404 (upstream data rot, explicitly no action — see renderHealthSection).
-  let healthHeadline: string | null = null;
-  if (health) {
-    const sourcesOf = (xs: Array<{ source: string }>) => [...new Set(xs.map((x) => x.source))];
-    const blocked = (health.fetchFailures ?? []).filter(needsAction);
-    const notFound = (health.fetchFailures ?? []).filter(isDeadLink);
-    const scattered = sourcesOf((health.fetchFailures ?? []).filter((f) => f.scattered));
-    // Name only the sources whose streak reached the threshold: 2026-10-13 the
-    // subject escalated on structure warnings and this line read "dry 3+ days:
-    // natgallery" for a 1-day zero. The escalating causes come first, so the
-    // headline names the reason the subject says ACTION REQUIRED; the one
-    // exception is the Eventbrite 404 sweep's budget line, below.
-    const dry = health.zeroFoundSources.filter(
-      (s) => (health.zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS,
-    );
-    const warnings = health.structureWarnings ?? [];
-    const structure = sourcesOf(warnings.filter((w) => isParserBreak(w)));
-    const database = sourcesOf(warnings.filter((w) => w.kind === "database"));
-    const missingPages = sourcesOf(warnings.filter((w) => w.kind === "listing-404"));
-    const isSweepCap = (w: { selector: string }) => w.selector === EVENTBRITE_SWEEP_BUDGET_SELECTOR;
-    const sweepCap = warnings.find((w) => w.truncation === "budget" && isSweepCap(w));
-    const overBudget = sourcesOf(
-      warnings.filter((w) => w.truncation === "budget" && !isSweepCap(w)),
-    );
-    const ceilinged = sourcesOf(warnings.filter((w) => w.truncation === "upstream"));
-    if (health.failedSources.length > 0) {
-      healthHeadline = `FAILED: ${health.failedSources.join(", ")}`;
-    } else if (dry.length > 0) {
-      healthHeadline = `dry ${ZERO_STREAK_ALERT_DAYS}+ days: ${dry.join(", ")}`;
-    } else if (blocked.length > 0) {
-      healthHeadline = sourcesByCause(blocked)
-        .map(([cause, sources]) => `${FETCH_CAUSES[cause].glance}: ${sources.join(", ")}`)
-        .join("; ");
-    } else if (missingPages.length > 0) {
-      healthHeadline = `listing page missing: ${missingPages.join(", ")}`;
-    } else if (structure.length > 0) {
-      healthHeadline = `parser structure changed: ${structure.join(", ")}`;
-    } else if (database.length > 0) {
-      healthHeadline = `database step failed: ${database.join(", ")}`;
-    } else if (overBudget.length > 0) {
-      healthHeadline = `listing truncated by our fetch budget: ${overBudget.join(", ")}`;
-    } else if ((health.ruleReadFailures ?? []).length > 0) {
-      const byKind = ruleFailuresByKind(health.ruleReadFailures ?? []);
-      const sources = new Set(byKind.flatMap(([, bySource]) => [...bySource.keys()]));
-      const which = byKind.length === 1 ? `${byKind[0][0]} ` : "";
-      healthHeadline = `learned ${which}rules could not be read: ${[...sources].join(", ")}`;
-    } else if (health.zeroStreaksReadFailure) {
-      healthHeadline = "dry-day counts could not be read from scraper_runs";
-    } else if ((health.eventbriteCleanup?.failures ?? []).length > 0) {
-      const steps = (health.eventbriteCleanup?.failures ?? []).map((f) => f.step);
-      healthHeadline = `Eventbrite cleanup failed: ${steps.join(", ")}`;
-    } else if ((health.ruleFailures ?? []).length > 0) {
-      const byKind = ruleFailuresByKind(health.ruleFailures ?? []);
-      const sources = new Set(byKind.flatMap(([, bySource]) => [...bySource.keys()]));
-      const which = byKind.length === 1 ? `${byKind[0][0]} ` : "";
-      healthHeadline = `learned ${which}rules threw: ${[...sources].join(", ")}`;
-    } else if (health.zeroFoundSources.length > 0) {
-      healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
-    } else if (sweepCap) {
-      // It escalates, yet ranks below zero events: past 500 active rows it is
-      // on every run, and above them it hid each new failure behind the same
-      // headline (#393 review). Needs action still lists it.
-      healthHeadline = `${sweepCap.source} ${sweepCap.detail}`;
-    } else if (scattered.length > 0) {
-      healthHeadline = `a few failed fetches: ${scattered.join(", ")} (too few to be a block)`;
-    } else if (ceilinged.length > 0) {
-      // Below zero-events: a ceiling we chose not to pass is the least urgent
-      // fact that still deserves the line, and it never escalates.
-      healthHeadline = `listing truncated: ${ceilinged.join(", ")} (upstream ceiling, no action)`;
-    } else if (notFound.length > 0) {
-      const n = notFound.reduce((sum, f) => sum + (f.count ?? 1), 0);
-      healthHeadline = `${n} dead upstream link${n === 1 ? "" : "s"} (no action)`;
-    }
-  }
 
   return {
     totalProcessed,
@@ -1742,8 +896,8 @@ function computeHighlights(
     categoryRules: category.rulesSaved,
     priceFixed: price.fixed.length,
     deepseek: calls > 0 || cacheHitsSaved > 0 ? { calls, tokens, cacheHitsSaved } : null,
-    healthHeadline,
-    escalated: health ? hasEscalatedHealth(health) : false,
+    healthHeadline: health?.headline ?? null,
+    escalated: health?.escalated ?? false,
   };
 }
 
@@ -2865,7 +2019,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     return;
   }
 
-  const { totalProcessed, date, category, price, ruleSaveFailures, deepseek, health } = digest;
+  const { totalProcessed, date, category, price, ruleSaveFailures, deepseek } = digest;
 
   const deepseekTotal = deepseek?.total_api_calls ?? 0;
   const dateCacheTotal = deepseek
@@ -2880,7 +2034,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // DeepSeek usage (real calls OR cache hits that saved real calls) also
   // counts as content so the operator can verify the cache is paying off
   // and spot a runaway loop that spent calls without producing fixes.
-  const healthSection = health ? renderHealthSection(health) : null;
+  const health = digest.health ? classifyHealth(digest.health) : null;
 
   const hasContent =
     date.autoResolved.length > 0 ||
@@ -2892,7 +2046,7 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
     deepseekTotal > 0 ||
     dateCacheTotal > 0 ||
     categoryCacheTotal > 0 ||
-    healthSection !== null;
+    health !== null;
   if (!hasContent) return;
 
   const deepseekSubject = deepseekTotal > 0 ? `, ${deepseekTotal} DeepSeek calls` : "";
@@ -2905,13 +2059,13 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   // failed/rejected). The health section has been in the body all along and
   // was still ignored for weeks, because an inbox line that never changes
   // stops being read — the alert has to be visible without opening the mail.
-  const alertPrefix = hasEscalatedHealth(health) ? "⛔ ACTION REQUIRED — " : "";
+  const alertPrefix = health?.escalated ? "⛔ ACTION REQUIRED — " : "";
   const subject = `[SG Today] ${alertPrefix}${subjectLabel}: ${totalProcessed} events, ${date.autoResolved.length} auto-fixed, ${date.needsReview.length} need review${deepseekSubject}`;
 
   // One clock for both parts, so "in 2 days" cannot differ between them.
   const now = new Date();
   // Computed once, formatted twice (text + HTML) so the two parts cannot drift.
-  const highlights = computeHighlights(digest, { dateCacheTotal, categoryCacheTotal });
+  const highlights = computeHighlights(digest, health, { dateCacheTotal, categoryCacheTotal });
 
   const sections: string[] = [
     "SG Today Scraper Report",
@@ -2923,8 +2077,8 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
 
   // Health first — a failed / silently-empty source is the most urgent thing
   // for an operator to see, above the autofix accounting.
-  if (healthSection) {
-    sections.push("", healthSection);
+  if (health) {
+    sections.push("", renderHealthSection(health));
   }
 
   // Releases next — a deadline the operator can still act on outranks the
