@@ -1,9 +1,9 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
@@ -294,42 +294,34 @@ export function parseMandaiCards(html: string): MandaiParseResult {
   return { cards: [], source: "none", parseFailed: true };
 }
 
-/** Sentinel for the 403/429 bot-protection skip — see its throw site. */
-class CloudflareSkip extends Error {}
+/** The refusals of bot protection. */
+const isBotBlock = (status: number | undefined) => status === 403 || status === 429;
 
 export async function scrapeMandai(): Promise<{ found: number; created: number; updated: number }> {
-  let html: string;
-
-  try {
-    const res = await politeFetch(EVENTS_URL, { headers: BROWSER_HEADERS });
-
-    if (res.status === 403 || res.status === 429) {
-      // Bot protection: no throw, so the run is not marked failed. But it is
-      // recorded, because a persistent block (heritage's CloudFront 403 to CI,
-      // 41 days) otherwise reads as "0 events". Like every non-404 listing
-      // refusal it escalates the digest subject the day it happens;
-      // health-history marks it NEW or N days running so a one-off can be told
-      // from a block. The sentinel lets it past the surrounding catch, which
-      // rethrows everything else.
-      recordFetchFailure({ source: "mandai", url: EVENTS_URL, status: res.status });
-      throw new CloudflareSkip(`HTTP ${res.status} (likely Cloudflare protected)`);
-    }
-
-    if (!res.ok) {
-      // A 4xx/5xx that is NOT the 403/429 Cloudflare case above is a real
-      // failure, not a quiet skip — surface it so the digest reports it.
-      throw new Error(`[mandai] HTTP ${res.status} fetching the events listing`);
-    }
-
-    html = await res.text();
-  } catch (err) {
-    if (err instanceof CloudflareSkip) {
-      console.warn(`[mandai] ${err.message} — skipping`);
+  const page = await fetchTextRecorded("mandai", EVENTS_URL, {
+    headers: BROWSER_HEADERS,
+    // Bot protection: no throw, so the run is not marked failed. But it is
+    // recorded, because a persistent block (heritage's CloudFront 403 to CI,
+    // 41 days) otherwise reads as "0 events". Like every non-404 listing
+    // refusal it escalates the digest subject the day it happens;
+    // health-history marks it NEW or N days running so a one-off can be told
+    // from a block. Every other failure throws below, which fails the run.
+    record: (failure) => {
+      if (isBotBlock(failure.status)) recordListingFailure(failure);
+    },
+  });
+  if (!page.ok) {
+    if (isBotBlock(page.status)) {
+      console.warn(`[mandai] HTTP ${page.status} (likely Cloudflare protected) — skipping`);
       return { found: 0, created: 0, updated: 0 };
     }
-    // Rethrow: a swallowed network error is indistinguishable from "no events".
-    throw err instanceof Error ? err : new Error(`[mandai] Fetch error: ${err}`);
+    if (page.status) throw new Error(`[mandai] HTTP ${page.status} fetching the events listing`);
+    // A swallowed network error is indistinguishable from "no events".
+    throw page.cause instanceof Error
+      ? page.cause
+      : new Error(`[mandai] Fetch error: ${page.error}`);
   }
+  const html = page.body;
 
   if (!html || html.length < 500) {
     throw new Error(`[mandai] Empty or too-short listing response (${html?.length ?? 0} bytes)`);

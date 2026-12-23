@@ -6,7 +6,7 @@ import {
   regularFloorOverDealTier,
   regularFloorOverPromotion,
 } from "../lib/handlers/sistic-price.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
+import { fetchJsonRecorded, fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/dates/date-utils.js";
@@ -30,7 +30,7 @@ import {
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import {
@@ -387,46 +387,25 @@ export function hasCalendarDate(text: string): boolean {
  * `soldout_status` need: `fetchDetailTime` discards it and returns a
  * `ScheduleResult`.
  *
- * Returns null when the request fails, and records the failure here: both
- * callers swallow what they catch, so a thrown error reached no digest (#94).
+ * Returns null when the request fails, which is recorded: both callers swallow
+ * what they catch, so a thrown error reached no digest (#94). They read the null as
+ * "no observation this run", and mapDetailToTicketFields then deliberately KEEPS the
+ * previous `on_sale_at`. So an outage on the one endpoint #60 depends on cannot move
+ * any number the digest reports.
  */
 export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
   const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-  try {
-    const res = await politeFetch(url, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": SGTODAY_UA,
-      },
-    });
-    if (!res.ok) {
-      // A null here is read as "no observation this run" by
-      // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
-      // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
-      // move any number the digest reports — it has to be recorded explicitly.
-      recordFetchFailure({ source: "sistic", url, status: res.status });
-      return null;
-    }
-    // Inside the try: politeFetch's abort timer still runs while the body
-    // streams, so a timeout can throw here too.
-    return (await res.json()) as SisticDetailResponse;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // Body.json() throws SyntaxError only when the body arrived but is not
-    // JSON (a WAF or maintenance page): a parse break, not an access failure.
-    if (err instanceof SyntaxError) {
-      recordStructureWarning({
-        source: "sistic",
-        selector: "detail API JSON",
-        detail: "detail answered 200 with a body that is not JSON",
-        url,
-        sample: message,
-      });
-      return null;
-    }
-    recordFetchFailure({ source: "sistic", url, error: message });
-    return null;
-  }
+  const detail = await fetchJsonRecorded<SisticDetailResponse>("sistic", url, {
+    headers: {
+      Accept: "application/json",
+      "User-Agent": SGTODAY_UA,
+    },
+    notJson: {
+      selector: "detail API JSON",
+      detail: "detail answered 200 with a body that is not JSON",
+    },
+  });
+  return detail.ok ? detail.body : null;
 }
 
 /**
@@ -1129,23 +1108,18 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     const offset = page * PAGE_SIZE;
     const url = `${API_URL}?client=1&first=${offset}&limit=${PAGE_SIZE}`;
 
-    let data: SisticResponse;
-    try {
-      const res = await politeFetch(url, {
+    const listing = await fetchRecorded(
+      "sistic",
+      url,
+      {
         headers: {
           Accept: "application/json",
           "User-Agent": SGTODAY_UA,
         },
-      });
-      if (!res.ok) {
-        // `break` truncates the page walk, so a broken page 3 loses every
-        // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
-        // events per round, Moulin Rouge! never ingested). A console line
-        // reaches nobody; the digest has to carry it.
-        console.warn(`[sistic] HTTP ${res.status} on page ${page + 1}`);
-        if (res.status === 404) {
-          // Recorded as a fetch failure, a 404 reads as an event upstream
-          // withdrew and asks for no action. Here it is the listing itself.
+        record: (failure) => {
+          if (failure.status !== 404) return recordListingFailure(failure);
+          // A line of its own, not that of `recordListingFailure`: it says how
+          // much of the listing was read before the page that is missing.
           recordStructureWarning({
             source: "sistic",
             selector: "events API page",
@@ -1155,21 +1129,22 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
             url,
             kind: "listing-404",
           });
-        } else {
-          recordFetchFailure({ source: "sistic", url, status: res.status });
-        }
-        break;
-      }
-      data = (await res.json()) as SisticResponse;
-    } catch (err) {
-      console.error(`[sistic] Fetch error on page ${page + 1}: ${err}`);
-      recordFetchFailure({
-        source: "sistic",
-        url,
-        error: err instanceof Error ? err.message : String(err),
-      });
+        },
+      },
+      // A body that is not JSON is recorded as a fetch failure here, not as the
+      // structure warning of `fetchJsonRecorded`.
+      (res) => res.json() as Promise<SisticResponse>,
+    );
+    if (!listing.ok) {
+      // `break` truncates the page walk, so a broken page 3 loses every
+      // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
+      // events per round, Moulin Rouge! never ingested). A console line
+      // reaches nobody; the digest has to carry it.
+      if (listing.status) console.warn(`[sistic] HTTP ${listing.status} on page ${page + 1}`);
+      else console.error(`[sistic] Fetch error on page ${page + 1}: ${listing.cause}`);
       break;
     }
+    const data = listing.body;
 
     const events: SisticEvent[] = data.data ?? [];
     if (page === 0) {

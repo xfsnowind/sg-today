@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
+import { fetchRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { extractKallangDatesPanel } from "../lib/handlers/sportshub-dates-panel.js";
@@ -29,7 +30,6 @@ import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/dates/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import {
   assertSignatureConsistent,
@@ -390,26 +390,18 @@ export async function scrapeSportsHub(): Promise<{
   const seen = new Set<string>();
 
   const fetchListing = async (url: string, label: string): Promise<string | null> => {
-    try {
-      const res = await politeFetch(url, {
-        headers: {
-          "User-Agent": SGTODAY_UA,
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9",
-        },
-      });
-      if (!res.ok) {
-        console.warn(`[sportshub] HTTP ${res.status} on ${label}`);
-        recordListingFailure({ source: "sportshub", url, status: res.status });
-        return null;
-      }
-      return await res.text();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(`[sportshub] Fetch error on ${label}: ${message}`);
-      recordFetchFailure({ source: "sportshub", url, error: message });
-      return null;
-    }
+    const page = await fetchTextRecorded("sportshub", url, {
+      headers: {
+        "User-Agent": SGTODAY_UA,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+      record: recordListingFailure,
+    });
+    if (page.ok) return page.body;
+    if (page.status) console.warn(`[sportshub] HTTP ${page.status} on ${label}`);
+    else console.error(`[sportshub] Fetch error on ${label}: ${page.error}`);
+    return null;
   };
 
   const collect = (cards: ScraperEvent[]): number => {
@@ -608,22 +600,10 @@ export async function scrapeSportsHub(): Promise<{
       await Promise.allSettled(
         batch.map(async (event) => {
           if (!event.source_url) return;
-          try {
-            const res = await politeFetch(event.source_url, {
-              headers: { "User-Agent": SGTODAY_UA },
-            });
-            if (!res.ok) {
-              // A 403 and a page that genuinely carries no panel are otherwise
-              // byte-identical outcomes, and they need opposite fixes — a new
-              // egress IP vs new selectors. heritage.sg cost 41 days to that
-              // exact ambiguity (CLAUDE.md: never swallow a fetch failure).
-              recordFetchFailure({
-                source: "sportshub",
-                url: event.source_url,
-                status: res.status,
-              });
-              return;
-            }
+          const opts = { headers: { "User-Agent": SGTODAY_UA } };
+          // The whole reading of the page is inside, so what a parser throws is
+          // recorded too instead of being lost in the batch.
+          await fetchRecorded("sportshub", event.source_url, opts, async (res) => {
             const html = await res.text();
 
             // 1. Date enrichment (always). The card date sometimes drifts
@@ -958,15 +938,7 @@ export async function scrapeSportsHub(): Promise<{
                 `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
               );
             }
-          } catch (err) {
-            // Network/timeout failures were dropped here too, so a dead detail
-            // endpoint looked exactly like a healthy quiet one.
-            recordFetchFailure({
-              source: "sportshub",
-              url: event.source_url ?? undefined,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          }
+          });
         }),
       );
     }

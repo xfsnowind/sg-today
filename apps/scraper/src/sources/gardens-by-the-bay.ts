@@ -1,7 +1,7 @@
 import { DateTime } from "luxon";
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
@@ -82,40 +82,29 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const url = API_URL.replace("{PAGE}", String(page));
-    let data: GBTBResponse;
-
-    try {
-      const res = await politeFetch(url, {
-        headers: {
-          "User-Agent": SGTODAY_UA,
-          Accept: "application/json, */*",
-        },
-      });
-      if (!res.ok) {
-        console.warn(`[gbtb] HTTP ${res.status} on page ${page}`);
-        recordListingFailure({ source: "gbtb", url, status: res.status });
-        break;
+    const listing = await fetchJsonRecorded<GBTBResponse>("gbtb", url, {
+      headers: {
+        "User-Agent": SGTODAY_UA,
+        Accept: "application/json, */*",
+      },
+      record: recordListingFailure,
+      notJson: {
+        selector: "calendar-of-events JSON",
+        detail: "listing answered 200 with a body that is not JSON",
+      },
+    });
+    if (!listing.ok) {
+      const { status, error } = listing;
+      if (status) {
+        console.warn(`[gbtb] HTTP ${status} on page ${page}`);
+      } else if (listing.notJson) {
+        console.error(`[gbtb] Page ${page} answered 200 with a body that is not JSON: ${error}`);
+      } else {
+        console.error(`[gbtb] Fetch error on page ${page}: ${error}`);
       }
-      data = (await res.json()) as GBTBResponse;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      // Body.json() throws SyntaxError only when the body arrived but is not
-      // JSON (a WAF or maintenance page): a parse break, not an access failure.
-      if (err instanceof SyntaxError) {
-        console.error(`[gbtb] Page ${page} answered 200 with a body that is not JSON: ${message}`);
-        recordStructureWarning({
-          source: "gbtb",
-          selector: "calendar-of-events JSON",
-          detail: "listing answered 200 with a body that is not JSON",
-          url,
-          sample: message,
-        });
-        break;
-      }
-      console.error(`[gbtb] Fetch error on page ${page}: ${message}`);
-      recordFetchFailure({ source: "gbtb", url, error: message });
       break;
     }
+    const data = listing.body;
 
     pagesRead = page;
     if (data.totalPages !== undefined) totalPages = data.totalPages;

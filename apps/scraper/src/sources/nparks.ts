@@ -1,10 +1,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
-import {
-  type FetchFailure,
-  recordFetchFailure,
-  recordSweepFailures,
-} from "../lib/health/fetch-failure-stats.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
 import { upsertEvents } from "../lib/store/upsert.js";
@@ -100,31 +97,26 @@ async function fetchPage(page: number): Promise<string | null> {
     currentPage: String(page),
   });
 
-  let raw: string;
-  try {
-    const res = await politeFetch(API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "X-SF-ANTIFORGERY-REQUEST": "1",
-        "User-Agent": SGTODAY_UA,
-        Accept: "text/html, */*",
-        Referer: `${BASE_URL}/visit/events`,
-      },
-      body: body.toString(),
-    });
-    if (!res.ok) {
-      console.error(`[nparks] HTTP ${res.status} on page ${page}`);
-      recordListingFailure({ source: "nparks", url: API_URL, status: res.status });
-      return null;
-    }
-    raw = await res.text();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[nparks] Fetch error on page ${page}: ${message}`);
-    recordFetchFailure({ source: "nparks", url: API_URL, error: message });
+  const listing = await fetchTextRecorded("nparks", API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-SF-ANTIFORGERY-REQUEST": "1",
+      "User-Agent": SGTODAY_UA,
+      Accept: "text/html, */*",
+      Referer: `${BASE_URL}/visit/events`,
+    },
+    body: body.toString(),
+    record: recordListingFailure,
+  });
+  if (!listing.ok) {
+    const why = listing.status
+      ? `HTTP ${listing.status} on page ${page}`
+      : `Fetch error on page ${page}: ${listing.error}`;
+    console.error(`[nparks] ${why}`);
     return null;
   }
+  const raw = listing.body;
   // Response may be JSON-encoded HTML string — unescape it
   try {
     const parsed = JSON.parse(raw);
