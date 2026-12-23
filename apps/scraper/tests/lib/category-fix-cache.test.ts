@@ -8,16 +8,16 @@
  * network or DB.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { upsertReply } from "../helpers/upsert-reply.js";
 
 const mockUpdate = vi.fn();
 const mockUpdateEq = vi.fn();
-const mockUpsert = vi.fn();
 
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
     from: vi.fn().mockImplementation(() => ({
       update: mockUpdate.mockImplementation(() => ({ eq: mockUpdateEq })),
-      upsert: mockUpsert,
+      upsert: () => upsertReply(),
     })),
   },
 }));
@@ -60,7 +60,6 @@ beforeEach(() => {
   delete process.env.SKIP_DEEPSEEK;
   mockUpdate.mockImplementation(() => ({ eq: mockUpdateEq }));
   mockUpdateEq.mockResolvedValue({ error: null });
-  mockUpsert.mockResolvedValue({ error: null });
 });
 
 describe("processBatch → deepseek_category_cache integration", () => {

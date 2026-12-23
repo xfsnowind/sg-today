@@ -510,9 +510,10 @@ buffer。group 末尾，`flushAll()` 把它排到
    批处理路径都不会漂移成发混合批次。
 2. 调 `callDeepSeekCategory()`（每批一次 HTTP）。
 3. UPDATE `events.category[]`。
-4. `buildKeywordRules()` 通过 `chooseAnchor()` 选定 anchor,upsert 到
+4. `buildKeywordRules()` 通过 `chooseAnchor()` 选定 anchor,写入
    `category_keywords`,让下次 scrape 的 Step 0 重现这次修正而不必再调
-   DeepSeek。**anchor 由 DeepSeek 自己给出**(2026-08-11):批量 prompt
+   DeepSeek。回答里带 `others` 时不存规则;已有的规则不会被覆盖,所以
+   在后台关掉的规则保持关闭(#467)。**anchor 由 DeepSeek 自己给出**(2026-08-11):批量 prompt
    要求每个事件返回一个 `"anchor"` —— 标题中足以支撑该分类的最短短语,
    排除日期/场馆/人名,一次性事件返回 `null`。机械式
    `extractCategoryKeyword()`(剥 `@ Venue` / ` - Venue` / `(May 2026)`、
