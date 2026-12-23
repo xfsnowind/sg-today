@@ -1638,7 +1638,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   end time is the last session's. RECURRING splits a line into days and
   time at its first colon outside a time, so
   `Sat, 24 Jan 2026 4:15PM - 6:45PM` stays a dated session; splitting
-  inside `4:15PM` read the start as `15PM`, 27:00 (#332). The colon's
+  inside `4:15PM` read the start as `15PM`, 27:00 (#332). GROUPED splits
+  at the same colon; a line with none (`3 Jan 7:00pm`) is the dates ahead
+  of its first time, at that time, not 12:00. The colon's
   time goes only to the days after the last time before it: in
   `Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM` the weekdays keep 09:30. A day
   range joined by `to`, `-` or `–` before a time (`Tue to Sun 10:30AM`)
