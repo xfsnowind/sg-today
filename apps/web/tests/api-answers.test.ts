@@ -1236,6 +1236,11 @@ const REPORT_EVENT: Row[] = [
     body: { ...REPORT, event_end_time: "late" },
     answer: WRONG_TYPE,
   },
+  {
+    name: "a start that only a lenient parser reads as a date",
+    body: { ...REPORT, event_start_time: "room 12" },
+    answer: WRONG_TYPE,
+  },
   { name: "a number as the end", body: { ...REPORT, event_end_time: 5 }, answer: WRONG_TYPE },
   {
     name: "fields at their longest",
@@ -1272,6 +1277,7 @@ const REPORT_EVENT: Row[] = [
   { name: "a long venue", body: { ...REPORT, event_venue: "x".repeat(501) }, answer: TOO_LONG },
   { name: "long details", body: { ...REPORT, details: "x".repeat(5001) }, answer: TOO_LONG },
   { name: "21 issues", body: { ...REPORT, issues: Array(21).fill("other") }, answer: TOO_LONG },
+  { name: "a long issue", body: { ...REPORT, issues: ["x".repeat(201)] }, answer: TOO_LONG },
   {
     name: "issues as a long string",
     body: { ...REPORT, issues: "x".repeat(21) },

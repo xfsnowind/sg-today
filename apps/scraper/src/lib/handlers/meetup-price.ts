@@ -21,6 +21,8 @@
  * `feeSettings`-based logic prevail.
  */
 
+import { toNumber } from "./_price-base.js";
+
 const NUM = String.raw`\d+(?:\.\d+)?`;
 
 // Labels that introduce a ticket price. Sorted longest-first so multi-word
@@ -96,10 +98,6 @@ interface RawMatch {
   index: number;
   isRange?: boolean;
   rangeMax?: number;
-}
-
-function toNumber(raw: string): number {
-  return Number.parseFloat(raw.replace(/,/g, ""));
 }
 
 function hasForeignCurrencyNear(text: string, index: number, length: number): boolean {

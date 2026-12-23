@@ -390,18 +390,41 @@ export function hasCalendarDate(text: string): boolean {
  * what they catch, so a thrown error reached no digest (#94). They read the null as
  * "no observation this run", and mapDetailToTicketFields then deliberately KEEPS the
  * previous `on_sale_at`. So an outage on the one endpoint #60 depends on cannot move
- * any number the digest reports.
+ * any number the digest reports. An answer that is not an event is recorded as well,
+ * and returned for whatever it still holds.
  */
 export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
   const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-  const detail = await fetchJsonRecorded<SisticDetailResponse>("sistic", url, {
+  const detail = await fetchJsonRecorded<SisticDetailResponse | null>("sistic", url, {
     headers: { Accept: "application/json" },
     notJson: {
       selector: "detail API JSON",
       detail: "detail answered 200 with a body that is not JSON",
     },
+    isGone: isNoSuchEvent,
   });
-  return detail.ok ? detail.body : null;
+  if (!detail.ok) return null;
+  const { body } = detail;
+  // Every recorded detail has both. The notes and the prices can be missing.
+  if (!("alias" in Object(body) || "event_date" in Object(body))) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "detail API JSON",
+      detail: "detail answered 200 without alias or event_date",
+      url,
+      sample: JSON.stringify(body),
+    });
+  }
+  return body;
+}
+
+/**
+ * SISTIC answers `{"data":[],"header":[]}` for an event it no longer has
+ * (gravity1226 on 2026-11-28; social/availability.ts reads it too).
+ */
+function isNoSuchEvent(body: unknown): boolean {
+  const { data } = Object(body);
+  return Array.isArray(data) && data.length === 0;
 }
 
 /**

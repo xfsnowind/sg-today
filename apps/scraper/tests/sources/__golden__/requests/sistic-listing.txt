@@ -39,6 +39,12 @@ returns: {"found":0,"created":0,"updated":0}
 GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
 throws: TypeError: Cannot read properties of null (reading 'data')
 
+=== 200, {}
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+log: [sistic] Total records reported: none usable
+digest, structure warning: {"count":1,"detail":"page 1 has no usable total_records, so the run cannot tell whether it read the whole listing","sample":"total_records undefined over 0 rows; fields: ","selector":"events API total_records","source":"sistic","url":"https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30"}
+returns: {"found":0,"created":0,"updated":0}
+
 === HTTP 403
 GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
 warn: [sistic] HTTP 403 on page 1

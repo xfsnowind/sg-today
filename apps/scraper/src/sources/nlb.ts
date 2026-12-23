@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { stripHtmlTags } from "../lib/fetch/html-utils.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -44,6 +45,8 @@ interface NLBResponse {
   Offset?: number;
   hasNextPage?: boolean;
   Results?: NLBResult[];
+  /** How the call went. */
+  Message?: string | null;
 }
 
 const stripHtml = stripHtmlTags;
@@ -84,7 +87,20 @@ async function fetchPage(
       detail: "listing answered 200 with a body that is not JSON",
     },
   });
-  if (page.ok) return page.body;
+  if (page.ok) {
+    const { Results, Total, Message } = page.body ?? {};
+    const isList = Array.isArray(Results);
+    if (isList && Results.length > 0) return page.body;
+    // Both recorded answers carry this message. A failed call may leave its total
+    // at zero as well, so without events any other message counts as a failure.
+    const succeeded = Message == null || Message === "API call success";
+    if ((isList || Total === 0) && succeeded) return page.body;
+    const detail = "listing answered 200 without Results";
+    const sample = `offset=${offset} (${fromDate}–${toDate})${Message ? `: ${Message}` : ""}`;
+    console.error(`[nlb] ${detail}: ${sample}`);
+    recordStructureWarning({ source: "nlb", selector: "Results", detail, url: API_URL, sample });
+    return null;
+  }
   if (page.status) {
     console.warn(`[nlb] HTTP ${page.status} for offset=${offset} (${fromDate}–${toDate})`);
   } else if (page.notJson) {

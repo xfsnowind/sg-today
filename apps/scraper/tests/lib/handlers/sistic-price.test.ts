@@ -29,6 +29,15 @@ describe("publicPriceFloor", () => {
     expect(publicPriceFloor(DINO, 38, 168)).toBe(52);
   });
 
+  // Counted as the page writes it, "&amp;" included, this label is over the 60
+  // characters that a tier line's label may have. Decoded first, it would be a tier.
+  it("counts a label's length before it decodes &amp;", () => {
+    const html =
+      "<p>Wheelchair: S$38</p>" +
+      "<p>Standard Seating at the Upper Circle, Rows A to F &amp; Boxes: S$52</p><p>VIP: S$90</p>";
+    expect(publicPriceFloor(html, 38, 90)).toBe(90);
+  });
+
   it("leaves the API floor alone when the cheapest tier is public", () => {
     const html = "<p>Cat 1: S$188<br>Cat 2: S$128<br>Wheelchair: S$128</p>";
     expect(publicPriceFloor(html, 128, 188)).toBeNull();

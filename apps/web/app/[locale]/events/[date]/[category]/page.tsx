@@ -21,6 +21,7 @@ import {
 } from "@/lib/ssg-constants";
 import { routing, type Locale } from "@/i18n/routing";
 import { pageMetadata } from "@/lib/page-metadata";
+import { stopDeployOnFailedRead } from "@/lib/prerender-read";
 
 // Cloudflare Pages / next-on-pages: use force-static so Vercel emits pre-rendered HTML
 // (no serverless ISR function) that next-on-pages can serve as static assets.
@@ -84,7 +85,8 @@ export default async function DateCategoryPage({
   let prefetched = EMPTY_PREFETCH;
   try {
     prefetched = await prefetchHome(getServerSupabase(), { date, category });
-  } catch {
+  } catch (error) {
+    stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
   }
 

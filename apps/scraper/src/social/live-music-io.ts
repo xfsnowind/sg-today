@@ -17,10 +17,10 @@ export async function liveMusicPool<
 >(candidates: E[], log: (line: string) => void = console.log): Promise<E[]> {
   const verdict = await dropNonMusicShows(candidates, async (alias) => {
     const detail = await fetchDetail(alias);
-    // A non-OK status is already recorded by fetchDetail; surfacing it here
-    // keeps the event (fail-open) but never silently.
+    // A non-OK status, or the answer for an alias SISTIC does not know, is already
+    // recorded by fetchDetail; surfacing it here keeps the event (fail-open) but
+    // never silently.
     if (!detail) throw new Error("SISTIC detail API returned no payload");
-    // SISTIC answers 200 with an empty body for an unknown alias.
     if (!detail.primary_genre) throw new Error("SISTIC detail carries no primary_genre");
     return detail.primary_genre;
   });
