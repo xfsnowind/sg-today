@@ -264,6 +264,15 @@ export interface ScraperEvent extends EventInsert {
    * reaches the stored row: it categorizes `${hint} ${title}`. Never stored.
    */
   _categoryHint?: string | null;
+  /**
+   * The row read the source's sold-out signal this run (#404). `upsertEvents`
+   * normally keeps a stored known sold-out state when a row is not known,
+   * because "not known" usually means "did not look". A row with this set did
+   * look and found nothing, so the stored state is stale: onepa reports only
+   * cancellation, and a reinstated event would otherwise stay "Sold out".
+   * Never stored.
+   */
+  _soldOutObserved?: boolean;
 }
 
 /**

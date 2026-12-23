@@ -293,8 +293,9 @@ export async function upsertEvents(
       }
       // is_sold_out is `not null`, so "no observation" cannot be expressed as
       // null — `is_sold_out_known` is what distinguishes it, which is exactly
-      // why that column exists.
-      if (!row.is_sold_out_known && stored.is_sold_out_known) {
+      // why that column exists. A row that read the signal and found nothing
+      // (`_soldOutObserved`, #404) is an observation, not an absence.
+      if (!row.is_sold_out_known && stored.is_sold_out_known && !ev._soldOutObserved) {
         patch.is_sold_out = stored.is_sold_out;
         patch.is_sold_out_known = true;
       }
