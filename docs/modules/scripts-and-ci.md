@@ -147,7 +147,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 27 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
-| `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 111 |
+| `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 103 |
 
 Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `audit-prices.ts`, `migrate-residual-flags.ts`).
 
