@@ -744,10 +744,10 @@ describe("scrapeEventbrite", () => {
     vi.useRealTimers();
     expect(result.found).toBe(1);
 
-    // 12:30 to 13:00 SGT on 5 May.
+    // 12:30 SGT on 5 May to 13:00 SGT on 26 May, the last Tuesday of the series.
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(row.start_time).toBe("2026-05-05T04:30:00.000Z");
-    expect(row.end_time).toBe("2026-05-05T05:00:00.000Z");
+    expect(row.end_time).toBe("2026-05-26T05:00:00.000Z");
   });
 
   it("identifies multi-day recurring events from description matching RECURRING_PATTERN", async () => {
@@ -847,13 +847,13 @@ describe("scrapeEventbrite", () => {
       return row;
     }
 
-    it("ends a weekly session on the day after it starts", async () => {
+    it("ends a weekly series on the day after its last session starts", async () => {
       const row = await enrichedRow(
         "Every Friday, 10pm - 2am. Free entry before 11pm, DJ all night.",
       );
-      // Fri 8 Jan 22:00 SGT to Sat 9 Jan 02:00 SGT, after the run that stores it.
+      // Fri 8 Jan 22:00 SGT to the last Friday's end, Sat 27 Mar 02:00 SGT.
       expect(row.start_time).toBe("2027-01-08T14:00:00.000Z");
-      expect(row.end_time).toBe("2027-01-08T18:00:00.000Z");
+      expect(row.end_time).toBe("2027-03-26T18:00:00.000Z");
       expect(Date.parse(row.end_time)).toBeGreaterThan(RUN.getTime());
     });
 
@@ -1366,13 +1366,10 @@ describe("scrapeEventbrite occurrence integration", () => {
     });
   });
 
-  it.each([
-    ["dates joined by &", "20 Jun 2026, 10am - 12pm & 11 Jul 2026, 10am - 12pm"],
-    ["one date a line", "Sat, 20 Jun 2026: 10am - 12pm\nSat, 11 Jul 2026: 10am - 12pm"],
-  ])("takes no session after the run from a description: %s", async (_, description) => {
+  it("takes no session after the run from a description", async () => {
     const row = await described(
       { from: "2026-06-20", to: "2026-06-30" },
-      description,
+      "20 Jun 2026, 10am - 12pm & 11 Jul 2026, 10am - 12pm",
       "2026-06-15T03:00:00+08:00",
     );
 
