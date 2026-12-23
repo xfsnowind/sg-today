@@ -29,26 +29,12 @@
  */
 import { DateTime } from "luxon";
 import type { OnSaleTier } from "../deepseek/deepseek-onsale-cache.js";
+import { MONTH_MAP } from "../dates/date-utils.js";
 import { SGT, toUtcIso } from "../dates/sgt-time.js";
 
 /** Sanity window for a release year — rejects a hallucinated 0001 or 9999. */
 const MIN_YEAR = 2020;
 const MAX_YEAR = 2100;
-
-const MONTHS: Record<string, number> = {
-  jan: 1,
-  feb: 2,
-  mar: 3,
-  apr: 4,
-  may: 5,
-  jun: 6,
-  jul: 7,
-  aug: 8,
-  sep: 9,
-  oct: 10,
-  nov: 11,
-  dec: 12,
-};
 
 const MONTH_ALT =
   "Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t)?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?";
@@ -148,7 +134,7 @@ interface ShowHeading {
 function readShowHeadings(text: string): ShowHeading[] {
   const out: ShowHeading[] = [];
   for (const m of text.matchAll(SHOW_HEADING)) {
-    const month = MONTHS[m[2].slice(0, 3).toLowerCase()];
+    const month = MONTH_MAP[m[2].slice(0, 3).toLowerCase()] + 1;
     if (!month) continue;
     out.push({ index: m.index ?? 0, day: Number(m[1]), month });
   }
@@ -197,7 +183,7 @@ interface Marker {
 function readMarkers(text: string): Marker[] {
   const out: Marker[] = [];
   for (const m of text.matchAll(LABELLED)) {
-    const month = MONTHS[m[3].slice(0, 3).toLowerCase()];
+    const month = MONTH_MAP[m[3].slice(0, 3).toLowerCase()] + 1;
     if (!month) continue;
     const hour = to24h(Number(m[5]), m[7]);
     if (hour === null) continue;

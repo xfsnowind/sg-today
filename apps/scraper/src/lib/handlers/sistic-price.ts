@@ -24,21 +24,39 @@ const NON_TICKET_LABEL_RE = /\b(fee|voucher|deposit)\b/i;
 const TIER_LINE_RE = /^\s*([^:：]{1,60}?)\s*[:：]\s*(.*\$.*)$/;
 const AMOUNT_RE = /(?:S\$|\$)\s?([\d,]+(?:\.\d+)?)/g;
 
-function tierLines(html: string): Array<{ label: string; amounts: number[] }> {
+interface Tier {
+  label: string;
+  amounts: number[];
+}
+
+/** `TIER_LINE_RE` measures a label as the page writes it, so its lines keep `&amp;`. */
+function htmlLines(html: string, { decodeAmp }: { decodeAmp: boolean }): string[] {
   const text = html
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/p>/gi, "\n")
     .replace(/<sup>[^<]*<\/sup>/gi, "")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ");
-  const out: Array<{ label: string; amounts: number[] }> = [];
-  for (const line of text.split("\n")) {
-    const m = TIER_LINE_RE.exec(line);
+    .replace(/<[^>]+>/g, "");
+  return (decodeAmp ? text.replace(/&amp;/g, "&") : text).replace(/&nbsp;/g, " ").split("\n");
+}
+
+function amountsIn(text: string): number[] {
+  return [...text.matchAll(AMOUNT_RE)].map((a) => Number(a[1].replace(/,/g, "")));
+}
+
+/** The lines that `lineRe` splits into a tier's label and the text of its amounts. */
+function tiersIn(lines: string[], lineRe: RegExp): Tier[] {
+  const out: Tier[] = [];
+  for (const line of lines) {
+    const m = lineRe.exec(line);
     if (!m || m[1].includes("$")) continue;
-    const amounts = [...m[2].matchAll(AMOUNT_RE)].map((a) => Number(a[1].replace(/,/g, "")));
+    const amounts = amountsIn(m[2]);
     if (amounts.length > 0) out.push({ label: m[1].trim(), amounts });
   }
   return out;
+}
+
+function tierLines(html: string): Tier[] {
+  return tiersIn(htmlLines(html, { decodeAmp: false }), TIER_LINE_RE);
 }
 
 /**
@@ -152,9 +170,7 @@ export function floorWhenListingOmitsMin(
     const floor = Math.min(...amounts);
     return floor > 0 && floor <= apiMax ? floor : null;
   }
-  const all = [...plainText(ticketPricingHtml).matchAll(AMOUNT_RE)].map((a) =>
-    Number(a[1].replace(/,/g, "")),
-  );
+  const all = amountsIn(plainText(ticketPricingHtml));
   return all.length > 0 && all.every((n) => n === apiMax) ? apiMax : null;
 }
 
@@ -168,24 +184,10 @@ const SUBSET_TIER_LABEL_RE =
 /** `General Admission - $30`: the dash-separated tier lines lite_* events use. */
 const DASH_TIER_LINE_RE = /^\s*([^$:：]*[^\s$:：-][^$:：]*?)\s+[-–]\s+(.*\$.*)$/;
 
-function tierLinesWithDashes(html: string): Array<{ label: string; amounts: number[] }> {
+function tierLinesWithDashes(html: string): Tier[] {
   const colon = tierLines(html);
   if (colon.length > 0) return colon;
-  const text = html
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<sup>[^<]*<\/sup>/gi, "")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&amp;/g, "&")
-    .replace(/&nbsp;/g, " ");
-  const out: Array<{ label: string; amounts: number[] }> = [];
-  for (const line of text.split("\n")) {
-    const m = DASH_TIER_LINE_RE.exec(line);
-    if (!m) continue;
-    const amounts = [...m[2].matchAll(AMOUNT_RE)].map((a) => Number(a[1].replace(/,/g, "")));
-    if (amounts.length > 0) out.push({ label: m[1].trim(), amounts });
-  }
-  return out;
+  return tiersIn(htmlLines(html, { decodeAmp: true }), DASH_TIER_LINE_RE);
 }
 
 /**

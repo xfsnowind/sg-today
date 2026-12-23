@@ -104,7 +104,7 @@ export function renderHtml(r: DigestReport, subject: string, now: Date): string 
     r.health ? pre(proseOf([{ lines: [healthText(r.health)] }])) : "",
     releases ? titleBar(UPCOMING_RELEASES_HEADING, HUES.other) + releases : "",
     section(dateSection(r.date), HUES.date, dateTables(r.date)),
-    categoryHtml(r.category),
+    section(categorySection(r.category), HUES.category, categoryTable(r.category.fixed)),
     section(priceSection(r.price), HUES.price),
     r.deepseek
       ? section(deepSeekSection(r.deepseek), HUES.deepseek, deepSeekTables(r.deepseek))
@@ -217,16 +217,6 @@ type Hue = (typeof HUES)[keyof typeof HUES];
 const section = ({ heading, blocks }: TextSection, hue: Hue, tables = "") =>
   titleBar(heading, hue) + pre(proseOf(blocks)) + tables;
 
-/** The reclassified events have no heading in the text, so the prose drops their rows one by one. */
-function categoryHtml(category: DigestReport["category"]): string {
-  const { heading, blocks } = categorySection(category);
-  const prose = proseOf(blocks)
-    .split("\n")
-    .filter((line) => !line.startsWith('- "'))
-    .join("\n");
-  return titleBar(heading, HUES.category) + pre(prose) + categoryTable(category.fixed);
-}
-
 /**
  * A TINTED TITLE BAR, no wrapper. Two heavier treatments were tried and
  * rejected: a 3px coloured left rule on an indented wrapper (read as
@@ -274,38 +264,19 @@ function pre(prose: string): string {
   );
 }
 
-/** Text inside a value that reads like the first line of a tabled block. */
-const LIST_HEADING =
-  /^(Auto-Resolved:|Needs Manual Review:|Calls by event \(|Tokens by source:|Rule learning:|Events in category batches \(|(Date|Category) cache hits \(saved\):| {2}of which via normalised title:|Date \(\d+ calls?.*\) by source:$|Price \(\d+ calls?\) by source:$)/;
-
 /**
  * What a section prints as text next to its tables: its blocks without the
  * tabled ones, since rendering a list twice in one email is worse than either
  * form alone. The counters stay: "Auto-resolved: 3" summarises its table.
  *
- * The rest is for a value that holds a line break (a raw date text, a database
- * error). It ends its list early, so the rest of the value and the rows after
- * it are printed here a second time, and a line of it that reads like a list
- * heading hides what follows. Both are defects of the email as it was, kept
- * because #157 changes no output. A fix is `blocks.filter((b) => !b.tabled)`.
+ * It drops whole blocks and never looks at the lines: a scraped value can hold
+ * a line break, or a line that reads like a heading of ours (#570).
  */
 function proseOf(blocks: TextBlock[]): string {
-  const prose: string[] = [];
-  let inList = false;
-  const read = (line: string, opensList = false) => {
-    if (opensList) inList = true;
-    else if (inList && line.trim() === "") inList = false;
-    else if (!inList || !/^(- | {2})/.test(line)) {
-      inList = false;
-      prose.push(line);
-    }
-  };
-  blocks.forEach(({ lines, tabled }, b) => {
-    if (b > 0) read("");
-    const printed = lines.join("\n").split("\n");
-    printed.forEach((line, i) => read(line, i === 0 ? tabled : LIST_HEADING.test(line)));
-  });
-  return prose.join("\n");
+  return blocks
+    .filter((block) => !block.tabled)
+    .map((block) => block.lines.join("\n"))
+    .join("\n\n");
 }
 
 /**

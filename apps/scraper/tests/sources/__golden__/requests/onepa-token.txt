@@ -48,6 +48,13 @@ warn: [onepa] no token — skipping run
 digest, fetch failure: {"count":1,"error":"Cannot read properties of null (reading 'access_token')","source":"onepa","urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
 returns: {"found":0,"created":0,"updated":0}
 
+=== 200, {}
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] the token request answered 200 without a token
+warn: [onepa] no token — skipping run
+digest, structure warning: {"count":1,"detail":"the token request answered 200 without a token","selector":"access_token","source":"onepa","url":"https://www.onepa.gov.sg/-api/auth/user/anonymous-token"}
+returns: {"found":0,"created":0,"updated":0}
+
 === HTTP 403
 GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
 error: [onepa] anonymous token request failed: HTTP 403

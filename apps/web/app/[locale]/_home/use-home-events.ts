@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getEvents } from "@sg-today/supabase-client";
+import { getConcerts, getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
 import { countRenderedEvents } from "@/lib/event-utils";
@@ -26,8 +26,8 @@ async function readHome(view: HomeView, offset: number) {
   const supabase = await loadSupabase();
   const [list, concerts, headliners] = await Promise.all([
     getEvents(supabase, queries.list),
-    getEvents(supabase, queries.concerts),
-    getEvents(supabase, queries.headliners),
+    getConcerts(supabase, queries.concerts),
+    getConcerts(supabase, queries.headliners),
   ]);
   return {
     list,

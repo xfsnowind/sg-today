@@ -1,5 +1,5 @@
 import type { Event } from "@sg-today/types";
-import { getEvents } from "@sg-today/supabase-client";
+import { getConcerts } from "@sg-today/supabase-client";
 import { HEADLINER_SOURCE, rankConcertList } from "@/lib/concert-rail-rank";
 
 /**
@@ -21,17 +21,12 @@ const MAIN_LIMIT = 16;
 const HEADLINER_LIMIT = 12;
 
 export async function fetchHomeConcerts(
-  supabase: Parameters<typeof getEvents>[0],
+  supabase: Parameters<typeof getConcerts>[0],
   opts: { category?: string; mockDate?: string } = {},
 ): Promise<{ concerts: Event[]; count: number }> {
-  const shared = {
-    concertsOnly: true as const,
-    category: opts.category,
-    mockDate: opts.mockDate,
-  };
   const [main, headliners] = await Promise.all([
-    getEvents(supabase, { ...shared, orderBy: "on_sale_at", limit: MAIN_LIMIT }),
-    getEvents(supabase, { ...shared, source: HEADLINER_SOURCE, limit: HEADLINER_LIMIT }),
+    getConcerts(supabase, { ...opts, orderBy: "on_sale_at", limit: MAIN_LIMIT }),
+    getConcerts(supabase, { ...opts, source: HEADLINER_SOURCE, limit: HEADLINER_LIMIT }),
   ]);
   const seen = new Set(main.data.map((e) => e.id));
   const merged = [...main.data, ...headliners.data.filter((e) => !seen.has(e.id))];

@@ -50,6 +50,7 @@
  * ────────────────────────────────────────────────────────────────────────────
  */
 import { DateTime } from "luxon";
+import { MONTH_MAP, MONTH_RE } from "../dates/date-utils.js";
 import { SGT } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
@@ -64,23 +65,6 @@ export interface KallangDatesPanel {
   /** True when `dates` is an unbroken run — a span rather than a series. */
   contiguous: boolean;
 }
-
-const MONTHS: Record<string, number> = {
-  jan: 1,
-  feb: 2,
-  mar: 3,
-  apr: 4,
-  may: 5,
-  jun: 6,
-  jul: 7,
-  aug: 8,
-  sep: 9,
-  oct: 10,
-  nov: 11,
-  dec: 12,
-};
-
-const MONTH_RE = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
 
 function stripTags(html: string): string {
   return html
@@ -183,8 +167,8 @@ export function parseDateLine(line: string): {
   );
   if (range) {
     const endYear = parseInt(range[6], 10);
-    const endMonth = MONTHS[range[5].slice(0, 3).toLowerCase()];
-    const startMonth = range[2] ? MONTHS[range[2].slice(0, 3).toLowerCase()] : endMonth;
+    const endMonth = MONTH_MAP[range[5].slice(0, 3).toLowerCase()] + 1;
+    const startMonth = range[2] ? MONTH_MAP[range[2].slice(0, 3).toLowerCase()] + 1 : endMonth;
     const startYear = range[3] ? parseInt(range[3], 10) : endYear;
     const from = DateTime.fromObject(
       { year: startYear, month: startMonth, day: parseInt(range[1], 10) },
@@ -210,7 +194,7 @@ export function parseDateLine(line: string): {
   // "28 & 29 Nov 2026", "3 Oct 2026", "18 October 2026".
   const list = body.match(new RegExp(`^([\\d\\s,&]+?)\\s*(${MONTH_RE})[a-z]*\\s+(\\d{4})$`, "i"));
   if (list) {
-    const month = MONTHS[list[2].slice(0, 3).toLowerCase()];
+    const month = MONTH_MAP[list[2].slice(0, 3).toLowerCase()] + 1;
     const year = parseInt(list[3], 10);
     const days = list[1]
       .split(/[,&]/)
@@ -239,7 +223,7 @@ function parseOpenWindowEnd(line: string): string | null {
     ),
   );
   if (!m) return null;
-  return iso(parseInt(m[3], 10), MONTHS[m[2].slice(0, 3).toLowerCase()], parseInt(m[1], 10));
+  return iso(parseInt(m[3], 10), MONTH_MAP[m[2].slice(0, 3).toLowerCase()] + 1, parseInt(m[1], 10));
 }
 
 /**
@@ -273,8 +257,10 @@ export function splitMergedDateLine(line: string): string[] {
   // time rather than on the next day number is what keeps day lists
   // ("21, 22 Aug 2026") and ranges ("29 Aug 2026 - 20 Sep 2026") intact —
   // splitting on a bare day number tore all three of those apart.
-  const AFTER_TIME =
-    /(?<=\d\s?(?:am|pm))\s+(?=\d{1,2}(?:\s*[,&]\s*\d{1,2})*\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/gi;
+  const AFTER_TIME = new RegExp(
+    String.raw`(?<=\d\s?(?:am|pm))\s+(?=\d{1,2}(?:\s*[,&]\s*\d{1,2})*\s+(?:${MONTH_RE}))`,
+    "gi",
+  );
   const parts = line
     .split(AFTER_TIME)
     .map((p) => p.trim())
