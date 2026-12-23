@@ -75,7 +75,6 @@ type DtBucket = {
   unverifiable: number;
   fetch_failed: number;
   permanently_unverifiable: number;
-  no_source_url: number;
 };
 type OccBucket = {
   occurrence_correct: number;
@@ -85,7 +84,6 @@ type OccBucket = {
   occurrence_empty: number;
   occurrence_unverifiable: number;
   permanently_unverifiable: number;
-  not_recurring: number;
   skipped_datetime_wrong: number;
 };
 type CatBucket = {
@@ -111,7 +109,6 @@ function emptyDt(): DtBucket {
     unverifiable: 0,
     fetch_failed: 0,
     permanently_unverifiable: 0,
-    no_source_url: 0,
   };
 }
 function emptyOcc(): OccBucket {
@@ -123,7 +120,6 @@ function emptyOcc(): OccBucket {
     occurrence_empty: 0,
     occurrence_unverifiable: 0,
     permanently_unverifiable: 0,
-    not_recurring: 0,
     skipped_datetime_wrong: 0,
   };
 }
@@ -166,8 +162,10 @@ function tally(events: Row[]) {
   };
   for (const r of events) {
     t.dt[dtColumn(r)]++;
-    const oc = r.occurrence_issue ?? "not_recurring";
-    t.occ[(oc in t.occ ? oc : "occurrence_unverifiable") as keyof OccBucket]++;
+    if (r.is_recurring) {
+      const oc = r.occurrence_issue ?? "occurrence_unverifiable";
+      t.occ[(oc in t.occ ? oc : "occurrence_unverifiable") as keyof OccBucket]++;
+    }
     const ct = r.category_issue ?? "category_correct";
     if (ct in t.cat) t.cat[ct as keyof CatBucket]++;
     const px = r.price_issue ?? "price_unverifiable";
@@ -232,8 +230,7 @@ const dtRows = sourceList
     const b = dtPerSource[src];
     const total = bySource[src].length;
     const wrong = b.wrong_date + b.wrong_time;
-    const verifiable =
-      total - b.unverifiable - b.fetch_failed - b.permanently_unverifiable - b.no_source_url;
+    const verifiable = total - b.unverifiable - b.fetch_failed - b.permanently_unverifiable;
     const acc = verifiable > 0 ? b.correct / verifiable : 0;
     return { src, total, b, wrong, verifiable, acc };
   })
@@ -245,7 +242,7 @@ for (const { src, total, b, verifiable } of dtRows) {
   );
 }
 lines.push(
-  `| **TOTAL** | **${totals.events}** | **${totals.dt.correct}** | **${totals.dt.wrong_date}** | **${totals.dt.wrong_time}** | **${totals.dt.unverifiable}** | **${totals.dt.fetch_failed}** | **${totals.dt.permanently_unverifiable}** | **${pct(totals.dt.correct, totals.events - totals.dt.unverifiable - totals.dt.fetch_failed - totals.dt.permanently_unverifiable - totals.dt.no_source_url)}** |`,
+  `| **TOTAL** | **${totals.events}** | **${totals.dt.correct}** | **${totals.dt.wrong_date}** | **${totals.dt.wrong_time}** | **${totals.dt.unverifiable}** | **${totals.dt.fetch_failed}** | **${totals.dt.permanently_unverifiable}** | **${pct(totals.dt.correct, totals.events - totals.dt.unverifiable - totals.dt.fetch_failed - totals.dt.permanently_unverifiable)}** |`,
 );
 lines.push("");
 
@@ -417,6 +414,17 @@ lines.push(
 );
 lines.push("");
 
+const unknownCategory = rows.filter(
+  (r) => !((r.category_issue ?? "category_correct") in emptyCat()),
+);
+if (unknownCategory.length) {
+  const verdicts = [...new Set(unknownCategory.map((r) => `\`${md(r.category_issue)}\``))];
+  lines.push(
+    `${unknownCategory.length} event(s) have a category verdict that this report does not know (${verdicts.join(", ")}). They are in no column and count as not correct.`,
+  );
+  lines.push("");
+}
+
 // Category issues grouped
 const catGroups: Record<string, Row[]> = {
   category_missing: [],
@@ -535,8 +543,7 @@ for (const src of sourceList) {
   const dt = dtPerSource[src];
   const cat = catPerSource[src];
   const px = pxPerSource[src];
-  const dtVer =
-    total - dt.unverifiable - dt.fetch_failed - dt.permanently_unverifiable - dt.no_source_url;
+  const dtVer = total - dt.unverifiable - dt.fetch_failed - dt.permanently_unverifiable;
   const pxVer = total - px.price_unverifiable - px.permanently_unverifiable;
   const dtPerfect = dtVer === 0 || dt.correct === dtVer;
   const catPerfect = cat.category_correct === total;
@@ -572,8 +579,7 @@ const dtVer =
   totals.events -
   totals.dt.unverifiable -
   totals.dt.fetch_failed -
-  totals.dt.permanently_unverifiable -
-  totals.dt.no_source_url;
+  totals.dt.permanently_unverifiable;
 const pxVerTot = totals.events - totals.px.price_unverifiable - totals.px.permanently_unverifiable;
 lines.push(
   `- Total events: ${totals.events} (${totals.recurring} recurring, ${totals.events - totals.recurring} non-recurring)`,

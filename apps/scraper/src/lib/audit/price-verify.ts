@@ -165,16 +165,24 @@ export function observeEventbriteApi(data: EventbriteEventJson): Observed | null
     };
   }
 
-  // No paid tickets — could be free, donation-only, or all-hidden.
-  // Trust the top-level is_free flag; classifyPrice() will agree
-  // when DB matches.
-  if (apiIsFree || classes.length > 0) {
+  if (apiIsFree) {
     return {
       priceMin: 0,
       priceMax: 0,
       currency: "SGD",
       isFree: true,
       notes: `EB ticket_classes: ${classes.length} class(es), all donation/hidden/zero — free`,
+    };
+  }
+  // Only hidden or donation tickets on an event that is not free: the page
+  // names no price, and the scraper stores none for it.
+  if (classes.length > 0) {
+    return {
+      priceMin: null,
+      priceMax: null,
+      currency: "SGD",
+      isFree: null,
+      notes: `EB ticket_classes: ${classes.length} class(es), no public price, not marked free`,
     };
   }
 

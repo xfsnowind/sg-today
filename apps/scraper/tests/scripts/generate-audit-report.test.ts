@@ -39,6 +39,12 @@ const EVENTS = [
   event("sistic", "wrong_end_time"),
   event("sistic", "fetch_failed"),
   event("sistic", undefined),
+  // No recurring event at this source, so it has no row in the occurrence table.
+  event("nlb", "no_source_url", { occurrence_issue: "n/a", category_issue: "category_unsure" }),
+  // A recurring event that nobody gave an occurrence verdict, and one that has the wrong one.
+  event("onepa", "correct", { is_recurring: true, occurrence_issue: undefined }),
+  event("onepa", "correct", { is_recurring: true }),
+  event("onepa", "correct", { occurrence_issue: "tbc" }),
 ];
 
 let report: string;
@@ -93,13 +99,25 @@ describe("generate-audit-report", () => {
         Accuracy: "50.0%",
       },
       TOTAL: {
-        Correct: "4",
+        Correct: "7",
         "Wrong Date": "2",
         "Wrong Time": "1",
-        Unverifiable: "2",
-        Accuracy: "57.1%",
+        Unverifiable: "3",
+        Accuracy: "70.0%",
       },
     });
+  });
+
+  it("counts the occurrence verdicts of recurring events only", () => {
+    const { nlb, onepa } = table("Occurrence Accuracy");
+    expect(nlb).toBeUndefined();
+    expect(onepa).toMatchObject({ Recurring: "2", Unverifiable: "2" });
+  });
+
+  it("names a category verdict that it has no column for", () => {
+    expect(table("Category Accuracy").nlb).toMatchObject({ Correct: "0", Accuracy: "0.0%" });
+    expect(report).toContain("1 event(s) have a category verdict that this report does not know");
+    expect(report).toContain("(`category_unsure`)");
   });
 
   it.each(["Date/Time Accuracy", "Occurrence Accuracy", "Category Accuracy", "Price Accuracy"])(
@@ -132,8 +150,8 @@ describe("generate-audit-report", () => {
     expect(wrong).toContain("| sistic wrong_year_off_by_one | wrong_year_off_by_one |");
     expect(wrong).toContain("| sistic wrong_end_time | wrong_end_time |");
     expect(section("### Confirmed Unverifiable Events", "## Occurrence")).toMatch(
-      /^ \(3 total\)[^]*\| gbtb not_sure \| gbtb \| not_sure \|/,
+      /^ \(4 total\)[^]*\| gbtb not_sure \| gbtb \| not_sure \|[^]*\| nlb no_source_url \| nlb \| no_source_url \|/,
     );
-    expect(report).toContain("| wrong_date: 2 | wrong_time: 1 | confirmed unverifiable: 3\n");
+    expect(report).toContain("| wrong_date: 2 | wrong_time: 1 | confirmed unverifiable: 4\n");
   });
 });
