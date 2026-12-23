@@ -1,7 +1,10 @@
 import { LLM_MODEL } from "@sg-today/types";
 import { supabase } from "./supabase.js";
 import { CATEGORY_BATCH_SOURCE, recordCallDetail, recordCategoryCall } from "./deepseek-stats.js";
-import { putCachedDeepSeekCategory } from "./deepseek-category-cache.js";
+import {
+  getCachedCategoriesBySourceId,
+  putCachedDeepSeekCategory,
+} from "./deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { fetchDeepSeekJsonWithUsage, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
 import { recordCategoryFix } from "./autofix-buffer.js";
@@ -526,19 +529,62 @@ async function callDeepSeekCategory(
 }
 
 /**
- * Detect events with suspicious categories (see `isSuspiciousCategory`) and fix
- * them via DeepSeek.
+ * Settle the events whose answer is already stored: write it where the category
+ * differs, leave the event alone where it confirms it. Returns how many changed
+ * and the events that still have to be asked about.
  */
-export async function runCategoryFix(): Promise<{ fixed: number; total: number }> {
+async function applyStoredAnswers(
+  events: SuspiciousCategoryEvent[],
+): Promise<{ fixed: number; unanswered: SuspiciousCategoryEvent[] }> {
+  const unanswered: SuspiciousCategoryEvent[] = [];
+  let fixed = 0;
+  for (const source of new Set(events.map((ev) => ev.source))) {
+    const group = events.filter((ev) => ev.source === source);
+    const answers = await getCachedCategoriesBySourceId(
+      source,
+      group.flatMap((ev) => ev.source_id ?? []),
+    );
+    for (const ev of group) {
+      const answer = ev.source_id ? answers.get(ev.source_id) : undefined;
+      if (!answer) {
+        unanswered.push(ev);
+        continue;
+      }
+      if ([...answer].sort().join() === [...(ev.category ?? [])].sort().join()) continue;
+      const { error, status } = await supabase
+        .from("events")
+        .update({ category: answer })
+        .eq("id", ev.id);
+      if (error) {
+        console.error(
+          `[category-fix] stored answer not written for ${ev.id}: ${error.message || `HTTP ${status}`}`,
+        );
+      } else {
+        fixed++;
+      }
+    }
+  }
+  return { fixed, unanswered };
+}
+
+/**
+ * Detect events with suspicious categories (see `isSuspiciousCategory`) and fix
+ * them via DeepSeek. `sources` limits the scan, as `audit --source` does.
+ */
+export async function runCategoryFix(
+  sources?: Set<string>,
+): Promise<{ fixed: number; total: number }> {
   // PostgREST answers at most 1000 rows per request, so read page by page
   // (#283). Ordered by id, or pages could repeat rows and miss others.
   const PAGE_SIZE = 1000;
   const events: SuspiciousCategoryEvent[] = [];
   for (;;) {
-    const { data, error, count, status } = await supabase
+    let query = supabase
       .from("events")
       .select("id, source_id, title, description, source, category, is_free", { count: "exact" })
-      .eq("status", "active")
+      .eq("status", "active");
+    if (sources?.size) query = query.in("source", [...sources]);
+    const { data, error, count, status } = await query
       .order("id", { ascending: true })
       .range(events.length, events.length + PAGE_SIZE - 1);
     if (error || !data) {
@@ -555,19 +601,30 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
     return { fixed: 0, total: 0 };
   }
 
+  let stored: Awaited<ReturnType<typeof applyStoredAnswers>>;
+  try {
+    stored = await applyStoredAnswers(suspicious);
+  } catch (err) {
+    // Without the stored answers the scan would pay for each of them again.
+    console.error("[category-fix] Failed to read stored answers, nothing sent:", err);
+    return { fixed: 0, total: suspicious.length };
+  }
+
   console.log(
-    `[category-fix] Found ${suspicious.length} suspicious events, sending to DeepSeek...`,
+    `[category-fix] Found ${suspicious.length} suspicious events, ` +
+      `${suspicious.length - stored.unanswered.length} answered before, ` +
+      `sending ${stored.unanswered.length} to DeepSeek...`,
   );
 
   // Batch to stay under token limits.
   const BATCH_SIZE = 20;
-  let totalFixed = 0;
+  let totalFixed = stored.fixed;
   let totalKeywords = 0;
 
   // Partitioned so a batch never mixes anchor-needing with already-short events
   // — the anchor cost is per-CALL reasoning, so a mixed batch would pay it for
   // all 20.
-  for (const { batch, learnAnchor } of chunkCategoryBatches(suspicious, BATCH_SIZE)) {
+  for (const { batch, learnAnchor } of chunkCategoryBatches(stored.unanswered, BATCH_SIZE)) {
     const { fixed, keywordsLearned } = await processBatch(batch, { learnAnchor });
     totalFixed += fixed;
     totalKeywords += keywordsLearned;
