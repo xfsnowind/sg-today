@@ -809,31 +809,54 @@ function needsAction(f: { status?: number; scattered?: { checked: number } }): b
 /**
  * Why a `needsAction` fetch failure happened: three stories with three fixes.
  * A 403/429 means we are being turned away, a 5xx means the site itself broke,
- * and no status at all means we never got an answer. The summary line and the
- * details heading both read this table, so they name the same cause (#295).
+ * and no status at all means we never got an answer. Every digest line that
+ * names the cause reads this table: the summary line and the details heading
+ * (#295), AT A GLANCE and a dry source's reason (#349).
  */
 const FETCH_CAUSES = {
   refused: {
     line: "the site refused our requests",
     fix: "Check whether we are blocked or rate-limited; the urls are in the details.",
     heading: "Fetch failures (upstream rejected the request, NOT an empty listing):",
+    glance: "blocked",
+    why: "Its requests are being refused",
   },
   server: {
     line: "the site failed with a server error",
     fix: "Usually transient; check the site if it persists.",
     heading: "Fetch failures (the site failed with a server error, NOT an empty listing):",
+    glance: "server errors",
+    why: "Its site is failing with a server error",
   },
   unreachable: {
     line: "could not reach the site",
     fix: "Check whether the site is down or timing out.",
     heading:
       "Fetch failures (could not reach the site: a network error or timeout, NOT an empty listing):",
+    glance: "unreachable",
+    why: "Its site could not be reached",
   },
 } as const;
 
-function fetchCause(f: { status?: number }): keyof typeof FETCH_CAUSES {
+type FetchCause = keyof typeof FETCH_CAUSES;
+
+function fetchCause(f: { status?: number }): FetchCause {
   if (f.status == null) return "unreachable";
   return f.status >= 500 ? "server" : "refused";
+}
+
+/**
+ * The sources of `needsAction` failures, grouped by cause in table order. A
+ * source failing two ways is in both groups; read the first group that holds
+ * it, and a refusal wins.
+ */
+function sourcesByCause(failures: Array<{ source: string; status?: number }>) {
+  return (Object.keys(FETCH_CAUSES) as FetchCause[])
+    .map((cause) => {
+      const rows = failures.filter((f) => fetchCause(f) === cause);
+      return [cause, [...new Set(rows.map((f) => f.source))]] as const;
+    })
+    .filter(([, sources]) => sources.length > 0);
 }
 
 /** A structure warning that means an extractor stopped matching the page. */
@@ -1075,7 +1098,7 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   const fine: HealthItem[] = [];
   const times = (n: number | undefined) => (n != null && n > 1 ? ` ×${n}` : "");
   const blocked = fetchFailures.filter(needsAction);
-  const blockedSources = new Set(blocked.map((f) => f.source));
+  const blockedBy = sourcesByCause(blocked);
 
   for (const s of failedSources) {
     act.push({
@@ -1097,15 +1120,17 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   }
   for (const s of zeroFoundSources) {
     const d = zeroStreaks[s] ?? 0;
-    // A refused source is dry BECAUSE it is refused; its fetch line says so
-    // and carries the fix, so this line must not send the reader to a parser.
-    const why = blockedSources.has(s)
-      ? " Its requests are being refused (see its fetch line)."
+    // A source whose fetches failed is dry BECAUSE they failed; its fetch line
+    // names the cause and carries the fix, so this line must not send the
+    // reader to a parser.
+    const cause = blockedBy.find(([, sources]) => sources.includes(s))?.[0];
+    const why = cause
+      ? ` ${FETCH_CAUSES[cause].why} (see its fetch line).`
       : " The scraper finds nothing on its listing — the markup has probably changed.";
     if (d >= ZERO_STREAK_ALERT_DAYS) {
       act.push({
         line: `${s}: 0 events for ${d} days running.${why}`,
-        fix: blockedSources.has(s) ? undefined : "Re-read the live listing and update the scraper.",
+        fix: cause ? undefined : "Re-read the live listing and update the scraper.",
         days: d,
       });
     } else if (zeroStreaksReadFailure) {
@@ -1604,7 +1629,9 @@ function computeHighlights(
     } else if (dry.length > 0) {
       healthHeadline = `dry ${ZERO_STREAK_ALERT_DAYS}+ days: ${dry.join(", ")}`;
     } else if (blocked.length > 0) {
-      healthHeadline = `blocked: ${blocked.map((f) => f.source).join(", ")}`;
+      healthHeadline = sourcesByCause(blocked)
+        .map(([cause, sources]) => `${FETCH_CAUSES[cause].glance}: ${sources.join(", ")}`)
+        .join("; ");
     } else if (structure.length > 0) {
       healthHeadline = `parser structure changed: ${structure.join(", ")}`;
     } else if (database.length > 0) {

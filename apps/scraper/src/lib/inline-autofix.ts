@@ -21,6 +21,7 @@ import { fromISO, SGT } from "./sgt-time.js";
 import { dedupedDeepSeekCall } from "./scrape-session-dedup.js";
 import { supabase } from "./supabase.js";
 import { recordDateAutoResolved, recordDateNeedsReview, recordPriceFix } from "./autofix-buffer.js";
+import { recordStructureWarning } from "./structure-warnings.js";
 
 /**
  * Apply DeepSeek autofix to an event whose date pipeline returned null /
@@ -238,6 +239,9 @@ export async function applyPriceAutoFix(
  *
  *   - no `raw_date_text`: no-op
  *   - already has `_pendingOccurrences`: no-op
+ *   - occurrences already stored for the event: no-op
+ *   - the stored-row or occurrence-count read fails: no-op, reported as a
+ *     database step in the digest
  *   - DeepSeek returns null (SKIP_DEEPSEEK / no API key): no-op
  *   - DeepSeek confidence < 80: no-op (occurrence backstop is stricter
  *     than date autofix's RESOLVE=70 — a wrong single occurrence is
@@ -266,6 +270,22 @@ function sgtClockTime(iso: string | null): string | null {
   return dt.isValid ? dt.setZone(SGT).toFormat("HH:mm") : null;
 }
 
+/** A guard read failed: skip the backstop for this event and report the read. */
+function skipOnFailedRead(event: ScraperEvent, source: string, message: string): void {
+  console.warn(
+    `[occurrence-autofix] stored-schedule read failed for ${source}/${event.source_id}, backstop skipped: ${message}`,
+  );
+  recordStructureWarning({
+    source,
+    selector: "occurrence backstop stored-schedule read",
+    detail:
+      "stored-schedule read failed — occurrence backstop skipped, so a recurring event " +
+      "whose dates did not parse gets no fallback date this run",
+    sample: message,
+    kind: "database",
+  });
+}
+
 export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string): Promise<void> {
   if (!event.raw_date_text) return;
   if (event._pendingOccurrences?.length) return;
@@ -275,17 +295,31 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
   // post-loop, so a DeepSeek call here would shrink an 8-row schedule to a 1-row
   // backstop. Look up by (source, source_id) — the event isn't upserted yet at
   // this call site, so `event.id` isn't available.
-  const { data: parent } = await supabase
+  //
+  // A failed read is not "nothing stored" (#274). supabase-js resolves it as
+  // `{ data: null, error }` / `{ count: null, error }`, and reading only `data`
+  // and `count` paid for a call whose one row replaced the stored schedule.
+  // Not knowing leaves the schedule alone, and the digest says so.
+  const {
+    data: parent,
+    error: parentError,
+    status: parentStatus,
+  } = await supabase
     .from("events")
     .select("id")
     .eq("source", source)
     .eq("source_id", event.source_id)
     .maybeSingle();
+  if (parentError) {
+    return skipOnFailedRead(event, source, parentError.message || `HTTP ${parentStatus}`);
+  }
   if (parent) {
-    const { count } = await supabase
+    const { count, error, status } = await supabase
       .from("event_occurrences")
       .select("id", { count: "exact", head: true })
       .eq("event_id", parent.id);
+    // A failed HEAD request has no body, so its `message` is "".
+    if (error) return skipOnFailedRead(event, source, error.message || `HTTP ${status}`);
     if (count && count > 0) return;
   }
 

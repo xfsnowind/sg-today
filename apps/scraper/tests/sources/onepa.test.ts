@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 vi.mock("../../src/lib/supabase.js", () => ({
   supabase: {
@@ -185,7 +188,7 @@ describe("scrapeOnePA", () => {
     expect(ev.price_max).toBe(0);
   });
 
-  it("marks Cancelled events with status=cancelled and is_sold_out=true", async () => {
+  it("marks Cancelled events with is_sold_out=true", async () => {
     mockFetch
       .mockResolvedValueOnce(mockToken())
       .mockResolvedValueOnce(mockPage([makeEvent({ Cancelled: 1 })]))
@@ -371,6 +374,67 @@ describe("scrapeOnePA", () => {
     expect(ev.description).toContain("evening of classical music");
     expect(ev.description).toContain("Tampines CC");
     expect(ev.description.length).toBeLessThanOrEqual(500);
+  });
+});
+
+/**
+ * #339 — the listing mixes two record shapes in one walk: the recording of
+ * 2026-12-22 has `"Cancelled": false, "Published": true` on pages 1-4 and 6,
+ * and `"Cancelled": 0, "Published": 1` on page 5. A cancelled event in the
+ * boolean shape (`true`) was written as an ordinary bookable one.
+ */
+describe("scrapeOnePA — a cancelled event in either record shape", () => {
+  const RECORDED = join(dirname(fileURLToPath(import.meta.url)), "../fixtures/recorded/onepa");
+
+  function recordedItem(file: string, id: string): { xp: Record<string, unknown> } {
+    const body = JSON.parse(readFileSync(join(RECORDED, file), "utf-8"));
+    return body.Items.find((i: { ID: string }) => i.ID === id);
+  }
+  const booleanShape = () =>
+    recordedItem(
+      "002-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "PA-Event-58886172",
+    );
+  const numericShape = () =>
+    recordedItem(
+      "006-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "PA-Event-38307536",
+    );
+
+  async function writtenSoldOut(item: { xp: Record<string, unknown> }, cancelled: unknown) {
+    item.xp.Cancelled = cancelled;
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([item]))
+      .mockResolvedValueOnce(mockEmptyPage());
+    await scrapeOnePA();
+    return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0].is_sold_out;
+  }
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+    (upsertEvents as ReturnType<typeof vi.fn>).mockClear();
+  });
+
+  it("the recorded items are the two shapes", () => {
+    expect(booleanShape().xp).toMatchObject({ Cancelled: false, Published: true });
+    expect(numericShape().xp).toMatchObject({ Cancelled: 0, Published: 1 });
+  });
+
+  it("flags Cancelled: true in the boolean shape", async () => {
+    expect(await writtenSoldOut(booleanShape(), true)).toBe(true);
+  });
+
+  it("keeps Cancelled: false in the boolean shape bookable", async () => {
+    expect(await writtenSoldOut(booleanShape(), false)).toBe(false);
+  });
+
+  it("flags Cancelled: 1 in the numeric shape, as before", async () => {
+    expect(await writtenSoldOut(numericShape(), 1)).toBe(true);
+  });
+
+  it("keeps Cancelled: 0 in the numeric shape bookable, as before", async () => {
+    expect(await writtenSoldOut(numericShape(), 0)).toBe(false);
   });
 });
 

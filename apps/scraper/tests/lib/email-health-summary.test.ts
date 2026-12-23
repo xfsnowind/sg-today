@@ -290,6 +290,63 @@ describe("digest health summary", () => {
     });
   });
 
+  // #349: the summary line and the details heading name the cause (#295), but
+  // AT A GLANCE said "blocked" and a dry source said "Its requests are being
+  // refused" for all three, so a timeout read as a block one line above the
+  // fetch line that says the site could not be reached.
+  describe("a fetch failure's cause, outside its fetch line", () => {
+    const REFUSED = { source: "heritage-museum", status: 403, count: 2 };
+    const SERVER_ERROR = { source: "mandai", status: 503, count: 1 };
+    const NO_ANSWER = { source: "esplanade", error: "fetch failed", count: 3 };
+
+    const glance = (text: string) => text.split("\n").find((l) => l.includes("▸ Health:"));
+    const dry = (source: string) => ({ zeroFoundSources: [source], zeroStreaks: { [source]: 4 } });
+
+    it("AT A GLANCE names the cause of each source", async () => {
+      expect(glance((await send({ fetchFailures: [REFUSED] })).text)).toBe(
+        "  ▸ Health:   ⛔ blocked: heritage-museum",
+      );
+      expect(glance((await send({ fetchFailures: [SERVER_ERROR] })).text)).toBe(
+        "  ▸ Health:   ⛔ server errors: mandai",
+      );
+      expect(glance((await send({ fetchFailures: [NO_ANSWER] })).text)).toBe(
+        "  ▸ Health:   ⛔ unreachable: esplanade",
+      );
+    });
+
+    it("AT A GLANCE groups a run that mixes causes, in the details' order", async () => {
+      const { text } = await send({ fetchFailures: [NO_ANSWER, REFUSED, SERVER_ERROR] });
+      expect(glance(text)).toBe(
+        "  ▸ Health:   ⛔ blocked: heritage-museum; server errors: mandai; unreachable: esplanade",
+      );
+    });
+
+    it("a dry source says why in the words of its fetch line", async () => {
+      const cases = [
+        [REFUSED, "Its requests are being refused (see its fetch line)."],
+        [SERVER_ERROR, "Its site is failing with a server error (see its fetch line)."],
+        [NO_ANSWER, "Its site could not be reached (see its fetch line)."],
+      ] as const;
+      for (const [f, why] of cases) {
+        const { subject, text } = await send({ ...dry(f.source), fetchFailures: [f] });
+        const act = tier(healthOf(text), "⛔ Needs action")!;
+        expect(act).toContain(`  - ${f.source}: 0 events for 4 days running. ${why}\n`);
+        expect(act).not.toContain("Re-read the live listing");
+        expect(subject).toContain("ACTION REQUIRED");
+      }
+    });
+
+    it("a dry source refused on one page and timed out on another still reads as refused", async () => {
+      const { text } = await send({
+        ...dry("heritage-museum"),
+        fetchFailures: [{ ...NO_ANSWER, source: "heritage-museum" }, REFUSED],
+      });
+      expect(healthOf(text)).toContain(
+        "  - heritage-museum: 0 events for 4 days running. Its requests are being refused (see its fetch line).",
+      );
+    });
+  });
+
   it("lists a cleared signal once, in the summary", async () => {
     const { text } = await send({
       fetchFailures: [{ source: "esplanade", status: 404, count: 1, url: "https://e/a" }],

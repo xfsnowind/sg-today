@@ -432,6 +432,52 @@ describe("categorizeEvent", () => {
     });
   });
 
+  // #260: `\bclass\b` matched inside "world-class", so promotional praise in a
+  // description filed rugby and concerts under Workshops.
+  describe("workshops — '<word>-class' praise is not a class (#260)", () => {
+    it("does NOT tag HSBC SVNS (stored as ['workshops'] on 2026-12-19) as workshops", () => {
+      const cats = categorizeEvent(
+        "Sport HSBC SVNS Singapore 2027",
+        "Get ready for two days of world-class rugby action as HSBC SVNS Singapore returns to the National Stadium. (National Stadium)",
+        false,
+        "sportshub",
+      );
+      expect(cats).toContain("sports");
+      expect(cats).not.toContain("workshops");
+    });
+
+    it.each([
+      "A world class string quartet performs Mozart's best-loved works.",
+      "A first-class line-up of string players performs Mozart.",
+      "A top-class string quartet performs Mozart.",
+      "A high-class evening of Mozart by candlelight.",
+      "A high class evening of Mozart by candlelight.",
+      // Separators other than one ASCII hyphen or one space, as scraped CMS text has them.
+      "A world\u00a0class string quartet performs Mozart.", // no-break space
+      "A world\u2011class string quartet performs Mozart.", // non-breaking hyphen
+      "A world\u2013class string quartet performs Mozart.", // en dash
+      "A world  class string quartet performs Mozart.", // two spaces
+      "A world\nclass string quartet performs Mozart.", // line break
+      "A first\u2011class line-up of string players performs Mozart.",
+      "A first\u2013class line-up of string players performs Mozart.",
+      "A top\u2011class string quartet performs Mozart.",
+      "A high\u2013class evening of Mozart by candlelight.",
+    ])("does NOT tag a concert billed %j as workshops", (description) => {
+      const cats = categorizeEvent("Mozart by Candlelight", description, false, "sistic");
+      expect(cats).not.toContain("workshops");
+    });
+
+    it.each([
+      ["Pottery Workshop", "Learn from world-class ceramic artists."],
+      ["Beginner Yoga", "A yoga class taught by world-class instructors."],
+      ["Beginner Salsa", "Your first class is free."],
+      // Spaced "top class" can be a class level, like spaced "first class"; only "top-class" is praise.
+      ["Top Class Swimming", "Join our top class for advanced swimmers."],
+    ])("still tags %j (%j) as workshops", (title, description) => {
+      expect(categorizeEvent(title, description)).toContain("workshops");
+    });
+  });
+
   // --- Issue 5: Events missing "arts" category (11 events) ---
   describe("arts — missing category for exhibitions and art events", () => {
     it("categorizes Botero exhibition as arts (with description)", () => {
