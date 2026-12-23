@@ -321,7 +321,8 @@ rolled it over without a word, to 1 Mar, and visitsg's `15-04-2026`
 other sessions of the text stay, and the digest names the dropped day
 under Watch (`"29 Feb 2027" is not on the calendar`). When it is the
 FIRST day of an `event_date`, that text gives no date and the listing's
-own stands. `parseDayMonthYear`, `parseDateRangeString` and most
+own stands. A line whose only day was dropped is no weekly rule either:
+"Saturday (31 Apr) : 11AM" is not every Saturday. `parseDayMonthYear`, `parseDateRangeString` and most
 per-source handlers still build the day with `Date.UTC` and roll over.
 
 > **Layer 1 was silently DEAD until 2026-08-10.** `runExtractSandboxed` wrapped
@@ -1735,7 +1736,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      of each other, in any order ("Sat, 20 Jun & Sat, 9 May 2026"). With
      no weekday, or none that fits, a range takes the nearest year that
      keeps it in order, and a list the written year unless the one next
-     to it is nearer. Taking the last year in the string for every day
+     to it is nearer. A misspelled weekday leads to another year ("Thu,
+     05 Jun - Sun, 14 Jun 2026" to 2025), so the listing's `start_date`
+     counts as well: the nearest year that either of them names is taken.
+     Taking the last year in the string for every day
      put the start after the end, which moved a running show's
      `start_time` to the last day of its run (#268) and, on
      `parseOccurrenceText`'s RECURRING bounds, left a weekly run with

@@ -291,7 +291,8 @@ DeepSeek；调用方决定要不要升级。
 `15-04-2026`（一张 DD-MM-YYYY 卡片恰好符合 MM-DD-YYYY 正则）变成 2027 年 3 月 4 日。
 同一段文本里的其他场次保留，被丢掉的那天在 digest 的 Watch 里列出
 （`"29 Feb 2027" is not on the calendar`）。如果它是 `event_date` 的**第一天**，
-这段文本就不给出日期，以 listing 自己的日期为准。`parseDayMonthYear`、
+这段文本就不给出日期，以 listing 自己的日期为准。唯一的日子被丢掉的那一行也不是
+每周规律："Saturday (31 Apr) : 11AM" 不是每周六。`parseDayMonthYear`、
 `parseDateRangeString` 和大多数单源 handler 仍用 `Date.UTC` 构造日期，仍会顺延。
 
 > **Layer 1 在 2026-08-10 之前一直是静默失效的。** `runExtractSandboxed` 把每个
@@ -1521,7 +1522,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      Sat, 30 Jan 2027" 从 2025 年开始。2026-12-23 存着的 1,119 个这样的开始日，
      星期全部选对。区间最多往前找六年；列表里的日子彼此相距不超过一年，顺序不限
      （"Sat, 20 Jun & Sat, 9 May 2026"）。没写星期，或没有一年对得上时，区间取能保持
-     先后顺序的最近一年，列表取写出的那一年，除非相邻的那一年更近。以前所有日子都取
+     先后顺序的最近一年，列表取写出的那一年，除非相邻的那一年更近。
+     星期写错会选中另一年（"Thu, 05 Jun - Sun, 14 Jun 2026" 选中 2025 年），所以
+     列表的 `start_date` 也算数：取星期或 `start_date` 指出的最近一年。以前所有日子都取
      字符串里最后一个年份，会把开始排到结束之后，于是进行中的演出 `start_time`
      被挪到演期最后一天（#268），而在 `parseOccurrenceText` 的 RECURRING 边界上，
      跨年的每周活动一个场次都生成不出来（#267）。"16 May 2030hrs" 不含年份，

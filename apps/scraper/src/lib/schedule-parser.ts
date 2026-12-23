@@ -470,12 +470,17 @@ const LONGEST_RUN_YEARS = 6;
  * that keeps a range in order ("30 Dec - 14 Feb 2027" starts in 2026), and in a
  * list the known day's own year unless the other one is nearer. So it is when
  * the known day's weekday contradicts its year: that text got a year wrong.
+ *
+ * A misspelled weekday leads to another year: in "Thu, 5 Jun - Sun, 14 Jun 2026"
+ * to 2025. `listed` is the second witness: the run's first day (YYYY-MM-DD) as
+ * the source's own field has it. The first year that either of them names is taken.
  */
 export function yearBesideDay(
   day: WrittenDay,
   known: WrittenDay & { year: number },
   side: "before" | "after",
   join: string,
+  listed?: string,
 ): number {
   const knownAt = Date.UTC(known.year, known.month, known.day);
   const gap = (year: number) => Date.UTC(year, day.month, day.day) - knownAt;
@@ -500,7 +505,9 @@ export function yearBesideDay(
     ymdIfReal(year, d.month, d.day) !== null &&
     new Date(Date.UTC(year, d.month, d.day)).getUTCDay() === d.weekday;
   const trusted = known.weekday === null || fits(known, known.year);
-  return (trusted ? years.find((year) => fits(day, year)) : undefined) ?? years[0];
+  const named = (year: number) =>
+    (trusted && fits(day, year)) || ymdIfReal(year, day.month, day.day) === listed;
+  return years.find(named) ?? years[0];
 }
 
 /** After four digits: not a longer number, and not a time ("2030hrs"). */
@@ -529,6 +536,7 @@ const COMPACT_RANGE = new RegExp(
 function namedDays(
   text: string,
   inYearWindow: (year: number) => boolean,
+  listed?: string,
 ): { year: number; month: number; days: number[] }[] {
   // Past the window, a number off the quarter hour is still a year and not a
   // time: a run can have begun long ago ("01 Dec 2023 - 31 Dec 2026", #270).
@@ -564,7 +572,8 @@ function namedDays(
     const [d, known] = [found[i], found[from]];
     if (!d || d.year !== null || !known || known.year === null) return;
     const join = i < from ? text.slice(d.end, known.at) : text.slice(known.end, d.at);
-    d.year = yearBesideDay(d, { ...known, year: known.year }, i < from ? "before" : "after", join);
+    const side = i < from ? "before" : "after";
+    d.year = yearBesideDay(d, { ...known, year: known.year }, side, join, listed);
   };
   for (let i = found.length - 1; i >= 0; i--) settle(i, i + 1);
   for (let i = 0; i < found.length; i++) settle(i, i - 1);
@@ -593,11 +602,12 @@ function namedDays(
  *          time: HH:MM | null } when at least one explicit date is present;
  * null otherwise. Time is captured opportunistically if the string ends with
  * "X.YYpm" / "Xpm". `source` names the scraper whose digest line a day the
- * calendar does not have goes on.
+ * calendar does not have goes on. `listed` is for `yearBesideDay`.
  */
 export function parseEventDateExplicit(
   eventDate: string | null | undefined,
   source?: string,
+  listed?: string,
 ): { firstDate: string; lastDate: string | null; time: string | null } | null {
   if (!eventDate) return null;
   const text = eventDate
@@ -615,7 +625,7 @@ export function parseEventDateExplicit(
   // year -2..+4 was the fixed 2024..2030 when this was written (#135).
   const sgtYear = DateTime.now().setZone(SGT).year;
   const inYearWindow = (y: number) => y >= sgtYear - 2 && y <= sgtYear + 4;
-  const named = namedDays(text, inYearWindow);
+  const named = namedDays(text, inYearWindow, listed);
 
   // Each day once, by its date as written. One the calendar does not have maps
   // to null and keeps its place, so that the day after it is not taken for it.
