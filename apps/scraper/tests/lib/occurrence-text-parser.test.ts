@@ -1393,6 +1393,10 @@ describe("parseOccurrenceText", () => {
       ["Public holidays: Closed<br>Mon - Fri: 9am - 6pm", WEEKDAYS],
       ["Christmas Day: Closed<br>Mon - Fri: 9am - 6pm", WEEKDAYS],
       ["Fri, 25 Dec: Closed Mon - Fri: 9am - 6pm", WEEKDAYS],
+      ["Weekends closed Mon - Fri: 9am - 6pm", WEEKDAYS],
+      ["Thurs closed Mon - Fri: 9am - 6pm", WEEKDAYS],
+      ["Mon - Sun: 10am - 6pm<br>Mon: Closed (Last admission: 5pm)", TUE_TO_SUN],
+      ["Mon: Closed<br>Daily 10am - 6pm<br>Box office closed on Sundays", TUE_TO_SUN],
       [
         "Mon - Thu: 10am - 6pm<br>Fri: Closed<br>Sat - Sun: 10am - 9pm",
         ["Sun 10:00-21:00", ...every("Mon Tue Wed Thu", "10:00-18:00"), "Sat 10:00-21:00"],
@@ -1406,6 +1410,8 @@ describe("parseOccurrenceText", () => {
       ["Tue - Sun: 10am - 6pm (closed Mondays)", TUE_TO_SUN],
       ["Tue - Sun (closed Mondays) 10am - 6pm", TUE_TO_SUN],
       ["Tue - Sun, closed Mon, 10am - 6pm", TUE_TO_SUN],
+      ["Tue - Sun closed Mon 10am - 6pm", TUE_TO_SUN],
+      ["Open Mon to Fri closed Sat and Sun 9am - 6pm", WEEKDAYS],
       ["Closed: Mondays<br>10am - 6pm", TUE_TO_SUN],
       ["Closed on Mondays &amp; PH<br>Tue - Sun: 10am - 6pm", TUE_TO_SUN],
       ["Mon - Sun: 10am - 6pm (closed on Mondays)", TUE_TO_SUN],
@@ -1414,6 +1420,11 @@ describe("parseOccurrenceText", () => {
       ["Mon: Closed<br>10am - 6pm", TUE_TO_SUN],
       ["10am - 6pm. Closed on Mondays except public holidays", TUE_TO_SUN],
       ["Mon - Fri 9am - 6pm, closed Sun, Sat 9am - 1pm", [...WEEKDAYS, "Sat 09:00-13:00"]],
+      ["Closed on Sat / Sun. Closed on PH, Mon - Fri: 9am - 6pm", WEEKDAYS],
+      ["Closed on Sat &amp; Sun / Mon to Fri, 9am - 6pm", WEEKDAYS],
+      ["Closed: Sun to Tue/PH, Wed &amp; Thu, 9am - 6pm", every("Wed Thu", "09:00-18:00")],
+      ["9am - 6pm, closed on weekends &amp; public holidays", WEEKDAYS],
+      ["5 Dec 2026 - 31 Jan 2027 Closed Mondays 10am - 6pm", TUE_TO_SUN],
     ])("closes the day after the word: %s", (notes, expected) => {
       expect(sessionsOf(notes)).toEqual(expected);
       expect(sessionsOf(notes, notes)).toEqual(expected);
@@ -1422,15 +1433,31 @@ describe("parseOccurrenceText", () => {
     it.each([
       ["a closed date is no closed weekday", "Mon - Fri 9am - 6pm. Closed on Fri, 25 Dec 2026"],
       ["nor is one of its Fridays", "Mon - Fri 9am - 6pm. 1st Fri: Closed"],
+      ["nor is one weekend", "Mon - Fri 9am - 6pm. Last Thu &amp; Fri: Closed"],
       ["an hour's break", "Mon - Fri (closed for lunch): 9am - 6pm"],
+      ["an hour's break of one day", "Mon - Fri 9am - 6pm. Fri closed (1pm - 2pm)"],
       ["the ticket desk", "Mon - Fri 9am - 6pm. Box office closed on Fridays"],
     ])("leaves the days open: %s", (_why, notes) => {
       expect(sessionsOf(notes)).toEqual(WEEKDAYS);
     });
 
+    it("keeps the hours after a date that is closed", () => {
+      const notes = "Mon - Thu: 10am - 6pm<br>Closed on Fri, 25 Dec 2026<br>Fri: 10am - 9pm";
+      expect(sessionsOf(notes)).toEqual([
+        ...every("Mon Tue Wed Thu", "10:00-18:00"),
+        "Fri 10:00-21:00",
+      ]);
+    });
+
     it("keeps a day the text names with its own hours", () => {
       const notes = "Every Sat &amp; Sun, 3pm - 4pm. The shop is closed on Sundays";
       expect(sessionsOf(notes)).toEqual(every("Sun Sat", "15:00-16:00"));
+    });
+
+    // An onePA description: "Monday to Friday - 4.30 pm" is not read.
+    it("gives hours to no other day when they stand by days it cannot read", () => {
+      const notes = "Monday to Friday - 4.30 pm to 9.30 pm (Closed on Saturday)";
+      expect(parseOccurrenceText(notes, "")!.weekdays).toBeUndefined();
     });
 
     it("does not make a week of the only session", () => {

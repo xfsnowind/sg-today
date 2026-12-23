@@ -760,11 +760,20 @@ parseOccurrenceText(raw_date_text)  ← unified parser, all sources
   sessions on a day) → also `slots`, one `{weekday, nth?, start_time,
   end_time}` per session. **A caller must pass `slots` to
   `generateOccurrences`**: `weekdays` + `startTime` alone put the first
-  time on every day (#336). There is no `schedulePattern`, because it holds
-  one start and one end and the event card prints it on every session.
+  time on every day (#336). `schedulePattern` then has the days and **no
+  time**, because it holds one start and one end; the event card prints the
+  session's own time instead. A week that is open all seven days has no
+  pattern. The site reads the days to tell a Gardens by the Bay show on fixed
+  days from an exhibition (`isAllDayEvent`).
 - *A line that holds for part of the year* ("June Schedule") cannot be a
   slot: the week keeps the first time.
-- *"Closed on Mondays 10am - 6pm"* → the days it does not name (#334).
+- *A closed day* (#334) → never a session, and never the end of the days
+  beside it. `readClosedDays` takes it out of the text before any hours are
+  read. "Closed" stands after its days ("Monday: Closed") or before them
+  ("Closed on Mondays"); open days with hours of their own on its other side
+  stay open. Hours with no days ("10am - 6pm, closed on Mondays") are those of
+  all other days. A closed *date* ("Closed on 25 Dec") is not taken out of the
+  sessions.
 
 **Key files.**
 - `lib/occurrence-text-parser.ts` — `parseOccurrenceText` (the

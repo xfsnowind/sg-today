@@ -331,7 +331,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.startTime || parsed?.weekdays) {
         // Determine date range and weekdays
-        const hasEveryKeyword = /every/i.test(scheduleText);
+        // A text that says "every" or "closed" names its days. Any other run is
+        // open daily.
+        const namesItsDays = /every|\bclosed\b/i.test(scheduleText);
         const startDate = parsed.startDate ?? sgtDate(event.start_time);
         // A session past midnight ends the day after the last night (#399). An
         // end without a clock time is midnight of the last day itself.
@@ -342,7 +344,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
             : sgtDate(event.end_time);
         }
         const endDate = parsed.endDate ?? lastDay;
-        const weekdays = hasEveryKeyword
+        const weekdays = namesItsDays
           ? (parsed.weekdays ?? [0, 1, 2, 3, 4, 5, 6])
           : [0, 1, 2, 3, 4, 5, 6];
         const startTime = parsed.startTime;
