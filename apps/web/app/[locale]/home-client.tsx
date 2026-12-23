@@ -16,12 +16,11 @@ import { TimeSections } from "@/components/time-section";
 import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { ExhibitionRail } from "@/components/exhibition-rail";
-import { ConcertRail, CONCERT_RAIL_MAX } from "@/components/concert-rail";
+import { ConcertRail } from "@/components/concert-rail";
 import {
-  dedupConcerts,
   excludeFromExhibitionRail,
-  fillRailQuota,
   HEADLINER_SOURCE,
+  selectConcertRail,
 } from "@/lib/concert-rail-rank";
 import { countRenderedEvents } from "@/lib/event-utils";
 import { ScrollToTop } from "@/components/scroll-to-top";
@@ -161,17 +160,11 @@ function HomeClientInner({
   // and `isAllDayEvent` (8 sportshub, 16 sistic — BTS, Jay Chou and Maroon 5
   // among them), because both sources are in NO_TIME_SOURCES and their listing
   // pages carry no clock time. Without this they render in two rails on one
-  // screen. Recomputing the quota here rather than plumbing it out of the rail
-  // keeps the rail a leaf component; both call the same pure functions.
-  const exhibitionRailEvents = useMemo(() => {
-    const unique = dedupConcerts(concerts);
-    const shown = fillRailQuota(
-      unique.filter((e) => e.source === "sportshub"),
-      unique.filter((e) => e.source !== "sportshub"),
-      CONCERT_RAIL_MAX,
-    );
-    return excludeFromExhibitionRail(events, shown);
-  }, [events, concerts]);
+  // screen.
+  const exhibitionRailEvents = useMemo(
+    () => excludeFromExhibitionRail(events, selectConcertRail(concerts, null)),
+    [events, concerts],
+  );
   // M4: whether another page exists. Driven by getEvents' `hasMore` (Query 1
   // page-fullness), NEVER by comparing `events.length` to a count. The old
   // formula used the DB total, which sits ABOVE what renders and kept a "Load
