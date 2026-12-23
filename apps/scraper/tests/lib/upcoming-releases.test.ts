@@ -31,7 +31,7 @@ import {
   renderUpcomingReleases,
   renderUpcomingReleasesText,
 } from "../../src/lib/digest/upcoming-releases.js";
-// Separate module because `email.ts` imports the renderer, and `supabase.ts`
+// Separate module because the digest imports the renderer, and `supabase.ts`
 // throws at import time without service-role env vars.
 import { fetchUpcomingReleases } from "../../src/lib/digest/upcoming-releases-query.js";
 

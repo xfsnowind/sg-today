@@ -7,6 +7,15 @@
  *   `labelForCategory` to build email subjects in English).
  */
 
+/** What the contact form posts to /api/contact. */
+export interface ContactRequest {
+  name?: string;
+  email: string;
+  /** One of `ISSUE_CATEGORY_VALUES`. */
+  category: string;
+  message: string;
+}
+
 export interface IssueCategory {
   value: string;
   label: string;

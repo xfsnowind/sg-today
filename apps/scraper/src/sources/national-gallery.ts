@@ -14,12 +14,11 @@
  */
 
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
+import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
+import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/fetch/sitemap-parser.js";
@@ -94,31 +93,13 @@ export function slugFromUrl(url: string): string {
   }
 }
 
-type Fetched = { text: string; finalUrl: string } | { failure: string; status?: number };
-
-/**
- * Recorded, not swallowed: a refusal and an empty listing both yield 0 events
- * and need opposite fixes. 2026-10-13 the sitemap failed in CI and the digest
- * could only say "ZERO events found", with no status to act on.
- */
-async function fetchText(url: string, recordRejection = recordFetchFailure): Promise<Fetched> {
-  try {
-    const res = await politeFetch(url, {
-      headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      recordRejection({ source: "natgallery", url, status: res.status });
-      return { failure: `HTTP ${res.status}`, status: res.status };
-    }
-    return { text: await res.text(), finalUrl: res.url || url };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    recordFetchFailure({ source: "natgallery", url, error: message });
-    return { failure: message };
-  }
-}
+const fetchText = (url: string, record?: RecordFailure) =>
+  fetchTextRecorded("natgallery", url, {
+    headers: { Accept: "text/html,application/xml;q=0.9" },
+    redirect: "follow",
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    record,
+  });
 
 /** A sitemap page that answers 404 or 410 is gone, and its row abandoned for real. */
 const GONE = new Set([404, 410]);
@@ -135,28 +116,26 @@ async function processBatch(
   const results: ScraperEvent[] = [];
   const listed = new Set<string>();
   let unread = 0;
-  for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
-    const batch = urls.slice(i, i + FETCH_CONCURRENCY);
-    const pages = await Promise.all(batch.map((url) => fetchText(url)));
-    for (const page of pages) {
-      if ("failure" in page) {
-        if (page.status === undefined || !GONE.has(page.status)) unread++;
-        continue;
-      }
-      const id = slugFromUrl(page.finalUrl);
-      if (id) listed.add(id);
-      try {
-        const event = extractEvent(page);
-        if (event) results.push(event);
-      } catch (err) {
-        recordStructureWarning({
-          source: "natgallery",
-          selector: "event page",
-          detail: "an event page threw while it was parsed",
-          url: page.finalUrl,
-          sample: err instanceof Error ? err.message : String(err),
-        });
-      }
+  const pages = await mapWithConcurrency(urls, FETCH_CONCURRENCY, (url) => fetchText(url));
+  for (const page of pages) {
+    if (page instanceof Error) throw page;
+    if (!page.ok) {
+      if (page.status === undefined || !GONE.has(page.status)) unread++;
+      continue;
+    }
+    const id = slugFromUrl(page.finalUrl);
+    if (id) listed.add(id);
+    try {
+      const event = extractEvent(page.body, page.finalUrl);
+      if (event) results.push(event);
+    } catch (err) {
+      recordStructureWarning({
+        source: "natgallery",
+        selector: "event page",
+        detail: "an event page threw while it was parsed",
+        url: page.finalUrl,
+        sample: err instanceof Error ? err.message : String(err),
+      });
     }
   }
   return { events: results, listed, unread };
@@ -311,8 +290,8 @@ export function looksLikePlaceholderEnd(
 }
 
 /** The event a loaded page holds, or null when it holds none we can use. */
-function extractEvent(fetched: { text: string; finalUrl: string }): ScraperEvent | null {
-  const ev = extractEventJsonLd(fetched.text);
+function extractEvent(html: string, finalUrl: string): ScraperEvent | null {
+  const ev = extractEventJsonLd(html);
   if (!ev || !ev.name || !ev.startDate || !ev.endDate) return null;
 
   // Roadmap I2 — JSON-LD placeholder sanitisation. NatGallery's existing
@@ -325,7 +304,6 @@ function extractEvent(fetched: { text: string; finalUrl: string }): ScraperEvent
   // knows how to null end_time when prose says "Ongoing".
   if (looksLikePlaceholderInstant(ev.startDate)) return null;
 
-  const finalUrl = fetched.finalUrl;
   const sourceId = slugFromUrl(finalUrl);
   if (!sourceId) return null;
 
@@ -358,7 +336,7 @@ function extractEvent(fetched: { text: string; finalUrl: string }): ScraperEvent
 
   // Schema.org JSON-LD on NatGallery does not include offers/price; lift any
   // numeric amount from the visible "Ticket Information:" block.
-  const ticketProse = extractTicketBlock(fetched.text);
+  const ticketProse = extractTicketBlock(html);
   if (ticketProse) {
     const price = parseTicketPrice(ticketProse);
     if (price) {
@@ -370,7 +348,7 @@ function extractEvent(fetched: { text: string; finalUrl: string }): ScraperEvent
 
   event.is_free = computeIsFree(title, description, event.price_min, ticketProse);
 
-  const when = extractWhenBlock(fetched.text);
+  const when = extractWhenBlock(html);
   applyWhenProse(event, when);
 
   // P1 fallback: if P2 didn't parse a real schedule and the JSON-LD end is a
@@ -389,11 +367,12 @@ export async function scrapeNatGallery(): Promise<{
 }> {
   const sitemap = await fetchText(SITEMAP_URL, recordListingFailure);
   // The sitemap is the only listing, so without it a zero is never real.
-  if ("failure" in sitemap) {
-    throw new Error(`[natgallery] Could not fetch sitemap: ${sitemap.failure}`);
+  if (!sitemap.ok) {
+    const why = sitemap.error ?? `HTTP ${sitemap.status}`;
+    throw new Error(`[natgallery] Could not fetch sitemap: ${why}`);
   }
 
-  const allUrls = parseSitemapXml(sitemap.text);
+  const allUrls = parseSitemapXml(sitemap.body);
   const eventUrls = filterNatGalleryEventUrls(allUrls);
   console.log(
     `[natgallery] Sitemap: ${allUrls.length} total URLs, ${eventUrls.length} event URLs after filter`,

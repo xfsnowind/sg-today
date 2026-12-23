@@ -1,0 +1,37 @@
+SG Today Scraper Report
+========================
+Total processed: 0
+
+  AT A GLANCE
+  ▸ 0 events processed
+  ▸ Date:     0 auto-resolved · 0 need review
+  ▸ Category: 0 reclassified · 0 rules saved
+  ▸ Price:    0 corrected  ➖
+  ▸ Health:   ⛔ dry-day counts could not be read from scraper_runs
+
+⚠️  Scraper Health ⚠️
+════════════════════
+Warning history starts with this run — days and NEW marks begin with the next digest.
+⛔ Needs action (1):
+  - scraper_runs: the run history could not be read, so a 0-event line cannot say how many days running, and cannot escalate however long the source has been dry.
+    → Check Supabase for the failed read; the next run reads it again.
+
+⚠️ Watch (1):
+  - gbtb: 0 events this run; how many days running is unknown (the run history could not be read).
+
+✅ No action needed (1):
+  - eventbrite: the 404 sweep checked 1 row and cancelled 1.
+
+──── Date / Time ────
+Auto-resolved: 0
+Needs review:  0
+Rules saved:   0
+Active rules in DB: 7 across 0 sources
+
+──── Category ────
+Events reclassified: 0
+Rules saved:         0
+
+──── Price ────
+Events corrected: 0
+Rules saved:      0

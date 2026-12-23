@@ -5,10 +5,15 @@
  */
 
 import { NextResponse } from "next/server";
-import { isValidIssueCategory, labelForCategory } from "@/app/[locale]/contact/issue-categories";
+import {
+  isValidIssueCategory,
+  labelForCategory,
+  type ContactRequest,
+} from "@/app/[locale]/contact/issue-categories";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isValidEmail } from "@/lib/email-validation";
 import { escapeHtml } from "@/lib/escape-html";
+import type { ApiError, ApiOk } from "@/lib/api-answers";
 
 export const runtime = "edge";
 
@@ -17,14 +22,7 @@ export const runtime = "edge";
 // request time (below), not module load, so it picks up per-env config.
 const FROM_EMAIL = "SG Today Contact <onboarding@resend.dev>";
 
-interface ContactPayload {
-  name?: string;
-  email?: string;
-  category?: string;
-  message?: string;
-}
-
-export async function POST(request: Request) {
+export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiError>> {
   const apiKey = process.env.RESEND_API_KEY;
   const adminEmail = process.env.ADMIN_EMAIL;
   if (!apiKey || !adminEmail) {
@@ -37,9 +35,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "too many requests" }, { status: 429 });
   }
 
-  let body: ContactPayload;
+  let body: Partial<ContactRequest>;
   try {
-    body = (await request.json()) as ContactPayload;
+    body = (await request.json()) as Partial<ContactRequest>;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }

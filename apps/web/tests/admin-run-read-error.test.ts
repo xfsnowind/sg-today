@@ -31,7 +31,7 @@ vi.mock("@/lib/supabase-admin", () => ({
   }),
 }));
 vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 
 const TIMEOUT = { message: "canceling statement due to statement timeout" };
