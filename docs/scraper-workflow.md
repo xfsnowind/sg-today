@@ -1632,7 +1632,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   their own `recordSweepFailures` sweep, so one endpoint refused on every
   request cannot hide behind the other two: a few failures are
   `scattered` and listed under Watch; any 403, or failures on more than
-  10% of that kind's requests, escalates the subject. A 404 goes to the dead-links section.
+  10% of that kind's requests, escalates the subject. A 404 goes to the
+  dead-links section, unless more than half of a sweep's pages, and at
+  least 5, answer 404: then their address has changed, and the subject
+  escalates too (#442; every source that calls `recordSweepFailures`).
   The recorded url carries no `?token=` (the API key), and the key is
   scrubbed from error text. A failed price request leaves the price keys
   off the row, so `upsertEvents` keeps the stored price, and its
