@@ -43,6 +43,24 @@ describe("#265: grouped dates with a weekday in front", () => {
     ).toMatchObject({ start: "14:00", date: "2026-04-26", endDate: "2026-05-31" });
   });
 
+  it("knows the years of a series of many months from its run", () => {
+    at("2026-05-01T12:00");
+    const notes = lines("Sun, 11 Jan & 8 Mar: 2pm", "Sun, 10 May & 8 Nov: 2pm");
+    expect(parseMultiSessionNotes(notes, "Sun, 11 Jan - Sun, 8 Nov 2026")).toMatchObject({
+      date: "2026-05-10",
+      endDate: "2026-11-08",
+    });
+  });
+
+  it("knows a year that is left out over New Year from the run", () => {
+    at("2026-12-20T12:00");
+    const run = "Sun, 27 Dec 2026 - Sun, 10 Jan 2027";
+    expect(parseMultiSessionNotes("27 Dec 8pm<br>10 Jan 2027 8pm", run)).toMatchObject({
+      date: "2026-12-27",
+      endDate: "2027-01-10",
+    });
+  });
+
   it("reads a month that is written once for the list", () => {
     at("2026-12-07T12:00");
     expect(parseMultiSessionNotes("Sat, 5 & 19 Dec: 8pm")?.date).toBe("2026-12-19");
@@ -138,6 +156,14 @@ describe("#426: dated lines", () => {
     });
   });
 
+  it("reads a year that is left out when all the dates are in the one written, in order", () => {
+    at("2026-12-20T12:00");
+    expect(parseMultiSessionNotes("28 Dec 2026, 8pm, 29 Dec, 8pm")).toMatchObject({
+      date: "2026-12-28",
+      endDate: "2026-12-29",
+    });
+  });
+
   it.each([
     ["3 Jan 7pm", "19:00"],
     ["3 Jan 7.30pm", "19:30"],
@@ -191,6 +217,24 @@ describe("#420: a date range and the hours of each day", () => {
     expect(parseMultiSessionNotes("19 Dec 2026 - 31 Jan 2027, 10am")).toEqual({
       ...WHOLE_RUN,
       end: null,
+    });
+  });
+
+  it("can be longer than a year", () => {
+    at("2026-12-22T12:00");
+    const run = "Sat, 11 Oct 2025 - Thu, 31 Dec 2026 10:00AM - 06:00PM";
+    expect(parseMultiSessionNotes(run)).toMatchObject({
+      date: "2025-10-11",
+      endDate: "2026-12-31",
+    });
+  });
+
+  it("is one night when it ends the next morning", () => {
+    at("2026-12-22T12:00");
+    const night = "Thu, 31 Dec 2026 - Fri, 1 Jan 2027, 10pm - 2am";
+    expect(parseMultiSessionNotes(night)).toMatchObject({
+      date: "2026-12-31",
+      endDay: "2027-01-01",
     });
   });
 
@@ -249,8 +293,13 @@ describe("#426: the days of a week", () => {
 describe("a text that is not only schedule keeps the reading it had", () => {
   it.each([
     // Weekly between two dates.
-    ["2026-12-23T12:00", "Every Sat, 19 Dec 2026 - Sat, 30 Jan 2027 10:00AM", "2026-12-26"],
-    ["2026-12-23T12:00", "Sat, 5 Dec 2026 - 30 Jan 2027, 10:30am", "2026-12-26"],
+    ["2026-12-23T12:00", "Every Sat, 19 Dec 2026 - Sun, 31 Jan 2027 10:00AM", "2026-12-26"],
+    ["2026-12-23T12:00", "Sat, 5 Dec 2026 - 31 Jan 2027, 10:30am", "2026-12-26"],
+    ["2026-12-23T12:00", "5 Dec 2026 - Sun, 31 Jan 2027, 10:30am", "2026-12-27"],
+    // From a Saturday to a Saturday: every Saturday, or every day.
+    ["2026-12-22T12:00", "Sat, 5 Dec 2026 - Sat, 30 Jan 2027: 10am - 11am", "2026-12-26"],
+    ["2026-12-22T12:00", "Sat, 5 Dec 2026 - Sat, 30 Jan 2027 10:00am - 11:00am", "2026-12-26"],
+    ["2026-12-22T12:00", "5 Dec 2026 - 30 Jan 2027, 10am - 11am", "2027-01-30"],
     ["2026-12-23T12:00", "Sat & Sun, 5 Dec 2026 - 31 Jan 2027, 10:30AM - 6PM", "2026-12-26"],
     ["2026-12-23T12:00", "Mon - Fri, 1 Dec 2026 - 30 Jan 2027, 9:30AM - 5PM", "2026-12-23"],
     [
@@ -265,11 +314,12 @@ describe("a text that is not only schedule keeps the reading it had", () => {
     // The weekday is not that of its date: one of the two is a typo.
     ["2026-12-23T12:00", "Sat, 27 Dec & 3 Jan: 8pm", "2026-12-26"],
     ["2026-12-23T12:00", "Sat, 6 Dec & 12 Dec: 8pm", "2026-12-26"],
-    ["2026-12-23T12:00", "Sat, 20 Dec 2026 - Sun, 31 Jan 2027 10:00AM - 6PM", "2026-12-26"],
+    ["2026-12-23T12:00", "Sat, 21 Dec 2026 - Sun, 31 Jan 2027 10:00AM - 6PM", "2026-12-26"],
+    // 5 Jan 2027 is a Tuesday. The last Wednesday of that date was in 2022.
+    ["2027-01-10T12:00", "Wed, 5 Jan - Sun, 31 Jan 2027: 10am", "2027-01-10"],
     // Not from 30 Jan to 5 Jan.
     ["2026-12-23T12:00", "30 - 5 Jan 2027, 8pm", "2027-01-05"],
-    // In December the nearest 5 Apr is the next one, a Monday, and 5 Jul is over.
-    ["2026-12-23T12:00", "Sun, 5 Apr & 5 Jul: 2pm", "2026-12-27"],
+    ["2026-12-23T12:00", "Sat, 5 Nov & 5 Dec 2026: 2pm", "2026-12-26"],
     // The dates name the run, and the weekly lines its days.
     [
       "2026-12-23T12:00",
@@ -294,6 +344,46 @@ describe("a text that is not only schedule keeps the reading it had", () => {
   ])("at %s '%s' is still %s", (now, notes, date) => {
     at(now);
     expect(parseMultiSessionNotes(notes)?.date).toBe(date);
+  });
+
+  // 27 Dec is in 2026 when the list is in order, and in 2027 when its one year is that of
+  // every date.
+  it.each([
+    ["2027-01-05T03:00", "27 Dec 8pm<br>10 Jan 2027 8pm", "2027-01-10", "2027-01-10"],
+    ["2027-01-12T03:00", "27 Dec 8pm<br>10 Jan 2027 8pm", "2027-01-10", "2027-01-10"],
+    ["2026-12-20T03:00", "27 Dec & 10 Jan 2027, 8pm", "2027-01-10", "2027-01-10"],
+    ["2026-12-20T03:00", "27 Dec 8pm<br>10 Jan 2028 8pm", "2028-01-10", "2028-01-10"],
+    ["2027-02-01T03:00", "28 Dec 2026, 8pm, 29 Dec, 8pm", "2026-12-28", "2026-12-28"],
+    ["2027-01-27T03:00", "7 Jan 2027 8pm<br>22 Dec 8pm", "2027-01-07", "2027-01-07"],
+    ["2026-07-15T12:00", "12 Aug 2027 8pm, 19 Aug 8pm", "2027-08-12", "2027-08-12"],
+    ["2027-01-01T03:00", "Thu, 24 Dec 2026 & 31 Dec: 8pm<br>Fri, 1 Jan: 8pm", "2027-01-01", null],
+    // No year at all. 31 Dec was three weeks ago, or is eleven months ahead.
+    ["2027-01-21T03:00", "14 Jan & 21 Jan: 10am & 31 Dec: 10am", "2027-01-21", "2027-01-21"],
+    ["2027-01-01T03:00", "31 Dec: 10pm<br>Fri, 1 Jan: 8pm", "2027-01-01", null],
+  ])("at %s '%s' leaves a year open and is still %s", (now, notes, date, endDate) => {
+    at(now);
+    expect(parseMultiSessionNotes(notes)).toMatchObject({ date, endDate });
+  });
+
+  it.each([
+    // Two years long: 19 Aug is in it twice.
+    [
+      "12 Aug 2027 8pm, 19 Aug 8pm",
+      "Thu, 1 Jan 2026 - Fri, 31 Dec 2027",
+      "2027-08-12",
+      "2027-08-12",
+    ],
+    // The list is not in it.
+    ["31 Dec: 10pm<br>Fri, 1 Jan: 8pm", "Fri, 1 Jan 2027 - Sun, 31 Jan 2027", "2026-07-17", null],
+    [
+      "20 Oct & 10 Mar 2027, 8pm",
+      "Wed, 10 Mar 2027 - Wed, 20 Oct 2027",
+      "2027-03-10",
+      "2027-03-10",
+    ],
+  ])("'%s' is not certain from the run '%s' and is still %s", (notes, run, date, endDate) => {
+    at("2026-07-15T12:00");
+    expect(parseMultiSessionNotes(notes, run)).toMatchObject({ date, endDate });
   });
 
   it.each([
