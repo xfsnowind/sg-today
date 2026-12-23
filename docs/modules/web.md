@@ -6,7 +6,7 @@ Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `message
 
 ## Entry points
 
-- `pnpm dev` from the repo root, or `cd apps/web && pnpm dev`, runs Next dev with Turbopack. `next.config.ts` loads the root `.env` through `lib/root-env.ts`.
+- `pnpm dev` from the repo root, or `cd apps/web && pnpm dev`, runs Next dev with Turbopack. `next.config.ts` loads the root `.env` through `lib/root-env.ts`, then refuses a production Supabase URL outside CI (`lib/production-guard.ts`, during the #69 refactor).
 - `pnpm build:cf` runs `scripts/prime-vercel-project.mjs`, then `vercel build`, then `next-on-pages`, then `scripts/check-prerender.mjs`. `.github/workflows/deploy.yml` runs it once a day after the scrape and on pushes to `main`.
 - `scripts/check-link-imports.sh` fails if user-facing code imports `next/link`. The `lint` script runs it after oxlint, so `pnpm lint` (CI and the precommit skill) fails on such an import.
 - Every request first passes `middleware.ts`. Its matcher excludes `api`, `admin`, static assets and the feed routes.
@@ -196,6 +196,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rule-sandbox.ts` | Runs a learned rule body behind `isRuleBodySafe` in an opaque-origin Worker with a timeout | `runRuleInSandbox`, `SandboxResult` | 80 |
 | `require-env.ts` | Throw on missing env | `requireEnv` | 20 |
 | `root-env.ts` | Load root `.env` for Next | `loadRepoRootEnv` | 119 |
+| `production-guard.ts` | Refuse production Supabase and a remote E2E base URL in a local run (#69) | `refuseProductionSupabase`, `refuseRemoteBaseUrl`, `productionAllowed` | 43 |
 | `rate-limit.ts` | In-memory sliding window | `rateLimit`, `clientIp` | 45 |
 | `escape-html.ts` | Email HTML escaping | `escapeHtml`, `httpUrlOrNull` | 72 |
 | `email-validation.ts` | Email shape check | `isValidEmail` | 11 |
@@ -218,9 +219,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `i18n/navigation.ts` | Locale-aware `Link`, `usePathname`, `useRouter` | re-exports | 7 |
 | `i18n/request.ts` | next-intl request config | default | 13 |
 | `middleware.ts` | Admin redirect, markdown rewrite, intl, headers, consent cookie | `middleware`, `config` | 133 |
-| `next.config.ts` | Root env, image loader, redirects, next-intl plugin | default | 79 |
+| `next.config.ts` | Root env, production guard, image loader, redirects, next-intl plugin | default | 84 |
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
-| `playwright.config.ts` | E2E projects (the `gate` no-data check and `prewarm` run first), base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 76 |
+| `playwright.config.ts` | E2E projects (the `gate` no-data check and `prewarm` run first), base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 113 |
 | `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 168 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
 | `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 10 |
