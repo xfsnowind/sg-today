@@ -172,7 +172,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   − not music (genre "comedy (title)"): genre-comedy-title@13
   − not music (genre "not a performance (title)"): genre-coding-jam@14
   − not music (genre "baby programme"): genre-baby@15
-  ⚠ genre unreadable, kept: sistic-gone@10 — SISTIC detail carries no primary_genre
+  ⚠ genre unreadable, kept: sistic-gone@10 — SISTIC detail API returned no payload
   − unavailable (full: soldout_status 1): sistic-sold-out@09
   − unavailable (gone: detail API has no such event): sistic-gone@10
   − unavailable (full: registration closes 2026-03-03T23:59:00+08:00, before the post): sistic-sales-end@15
@@ -436,7 +436,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   − not music (genre "comedy (title)"): genre-comedy-title@13
   − not music (genre "not a performance (title)"): genre-coding-jam@14
   − not music (genre "baby programme"): genre-baby@15
-  ⚠ genre unreadable, kept: sistic-gone@10 — SISTIC detail carries no primary_genre
+  ⚠ genre unreadable, kept: sistic-gone@10 — SISTIC detail API returned no payload
   − unavailable (full: soldout_status 1): sistic-sold-out@09
   − unavailable (gone: detail API has no such event): sistic-gone@10
   − unavailable (full: registration closes 2026-03-03T23:59:00+08:00, before the post): sistic-sales-end@15

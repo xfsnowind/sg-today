@@ -306,11 +306,13 @@ interface Place {
   /** Where a redirect ends, for a source that reads `Response.url`. */
   endsAt?: string;
   /** The other requests of the run, by the start of their address. */
-  rest?: Record<string, Body>;
-  /** Answers that only this site gives. */
+  rest?: Record<`https://${string}`, Body>;
+  /** Answers that only this site gives. The digest must hear of each one that is not `fine`. */
   also?: Record<string, Answer>;
   /** Why the digest hears nothing of a bad answer here. */
   silent?: string;
+  /** The odd answers that are normal here, so that the digest must hear nothing of them. */
+  fine?: string[];
 }
 
 const PLACES: Place[] = [
@@ -390,6 +392,11 @@ const PLACES: Place[] = [
       [`${ONEPA}/auth/user/anonymous-token`]: { access_token: "t" },
       [`${onepaList}2`]: { Items: [] },
     },
+    also: {
+      "200, past the last page": (url) => page({ Meta: { TotalPages: 0 } }, url),
+      "200, Items of another type": (url) => page({ Items: "x" }, url),
+    },
+    fine: ["200, past the last page"],
   },
   {
     name: "sistic listing",
@@ -414,6 +421,12 @@ const PLACES: Place[] = [
     asks: `${SISTIC}/event-detail`,
     good: sisticDetail,
     rest: { [`${SISTIC}/events`]: { total_records: 1, data: [sisticEvent(1)] } },
+    also: {
+      "200, a list": (url) => page([], url),
+      "200, a text": (url) => page('"down"', url),
+      "200, an error": (url) => page({ error: "down" }, url),
+      "200, an event SISTIC no longer has": (url) => page({ data: [], header: [] }, url),
+    },
   },
   {
     name: "sportshub listing",
@@ -457,6 +470,15 @@ const PLACES: Place[] = [
     run: scrapeNLB,
     asks: NLB_API,
     good: nlbList,
+    also: {
+      "200, no events": (url) => page({ Total: 0 }, url),
+      "200, no events, and says so": (url) =>
+        page({ Total: 0, Results: [], Message: "API call success" }, url),
+      "200, a failed call": (url) => page({ Total: 0, Message: "API call failed" }, url),
+      "200, a failed call with a list": (url) =>
+        page({ Total: 0, Results: [], Message: "API call failed" }, url),
+    },
+    fine: ["200, no events", "200, no events, and says so"],
   },
   {
     name: "gbtb listing",
@@ -464,6 +486,12 @@ const PLACES: Place[] = [
     asks: `${GBTB}/_jcr_content`,
     good: { items: [gbtbItem(1)], totalPages: 1 },
     rest: { [`${GBTB}/flower-show-1.html`]: "<p>Admission From $12</p>" },
+    also: {
+      "200, no pages": (url) => page({ totalPages: 0 }, url),
+      "200, no results": (url) => page({ totalPages: 1, resultTotal: 0 }, url),
+      "200, items of another type": (url) => page({ items: {}, totalPages: 1 }, url),
+    },
+    fine: ["200, no pages", "200, no results"],
   },
   {
     name: "gbtb event page",
@@ -471,7 +499,6 @@ const PLACES: Place[] = [
     asks: `${GBTB}/flower-show-1.html`,
     good: "<p>Admission From $12</p>",
     rest: { [`${GBTB}/_jcr_content`]: { items: [gbtbItem(1)], totalPages: 1 } },
-    silent: "known gap: the price is left empty and nothing says why",
   },
   {
     name: "sentosa listing",
@@ -534,11 +561,16 @@ const PLACES: Place[] = [
   },
 ];
 
+/** A 200 that holds no list and no page of ours. */
+const WRONG_BODIES = ["200, not JSON", "200, null", "200, {}"];
+
 /** The site of a place, which gives `answer` to the request the row is about. */
 function siteOf(place: Place, answer: Answer): Answer {
-  const rest = Object.entries(place.rest ?? {}).map(
-    ([start, body]) => [start, (url: string) => page(body, url)] as const,
-  );
+  const rest = Object.entries(place.rest ?? {}).map(([start, body]) => {
+    // `also` and `fine` stood in here once, and their answers never ran.
+    expect(start, "a key of `rest` is an address").toMatch(/^https:/);
+    return [start, (url: string) => page(body, url)] as const;
+  });
   const pages: Array<readonly [string, Answer]> = [[place.asks, answer], ...rest];
   pages.sort(([a], [b]) => b.length - a.length);
   return (url, limit) => {
@@ -587,6 +619,7 @@ describe("each request of a source, against each answer of its site", () => {
       ...(typeof place.good === "object" && {
         "200, not JSON": (url: string) => page("<html>Just a moment...</html>", url),
         "200, null": (url: string) => page("null", url),
+        "200, {}": (url: string) => page("{}", url),
       }),
       ...BAD_ANSWERS,
       ...place.also,
@@ -601,9 +634,11 @@ describe("each request of a source, against each answer of its site", () => {
       // The first answer is the page. After it, the addresses are only shown when they differ.
       if (usual.length === 0) usual = run.asked;
       expect(run.asked.some((asked) => asked.includes(place.asks))).toBe(true);
-      if (name in BAD_ANSWERS || name === "200, not JSON") {
-        expect(told(run).length > 0, `${name} reaches the digest`).toBe(!place.silent);
+      if (name in { ...BAD_ANSWERS, ...place.also } || WRONG_BODIES.includes(name)) {
+        const silent = place.silent !== undefined || place.fine?.includes(name);
+        expect(told(run).length > 0, `${name} reaches the digest`).toBe(!silent);
       }
+      if (place.fine?.includes(name)) expect(told(run), name).toEqual([]);
     }
     const text = [`=== sends`, ...requests, ...reports, ""].join("\n\n");
     expect(text).not.toContain("the test has no page for");
