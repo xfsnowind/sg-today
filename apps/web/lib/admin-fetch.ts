@@ -1,3 +1,4 @@
+import type { RuleMutationRequest } from "@/lib/admin/contracts";
 import { getSupabase } from "@/lib/supabase";
 
 /**
@@ -17,5 +18,14 @@ export async function adminFetch(input: string, init: RequestInit = {}): Promise
       ...(init.headers as Record<string, string> | undefined),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
+  });
+}
+
+/** Sends one change of a learned rule, for the three rule pages. */
+export function mutateRule(change: RuleMutationRequest): Promise<Response> {
+  return adminFetch("/admin/api/rule-mutation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(change),
   });
 }

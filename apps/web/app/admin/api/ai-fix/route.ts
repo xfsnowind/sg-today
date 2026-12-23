@@ -13,21 +13,17 @@
 import { NextResponse } from "next/server";
 import type { ExtractionReport } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
+import type { AiFixRequest, AiFixResponse, AiFixRow } from "@/lib/admin/contracts";
 import { readErrorMessage } from "@/lib/read-error";
-import { askDateAnswer, type UnavailableReason } from "@/lib/admin-deepseek";
+import { askDateAnswer } from "@/lib/admin-deepseek";
 
 export const runtime = "edge";
 
 const CONFIDENCE_THRESHOLD = 80;
 const BATCH_LIMIT = 20;
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute<AiFixResponse>(async (request) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -36,8 +32,7 @@ export async function POST(request: Request) {
     );
   }
   const supabase = getAdminSupabase();
-  const body = (await request.json()) as { run_id: string };
-  const { run_id } = body;
+  const { run_id } = (await request.json()) as Partial<AiFixRequest>;
 
   if (!run_id) return NextResponse.json({ error: "run_id required" }, { status: 400 });
 
@@ -76,12 +71,7 @@ export async function POST(request: Request) {
   let unavailable = 0;
   let writeFailed = 0;
   let gone = 0;
-  const results: (
-    | { id: string; status: "resolved" | "failed"; confidence: number }
-    | { id: string; status: "skipped" | "gone" }
-    | { id: string; status: "unavailable"; reason: UnavailableReason }
-    | { id: string; status: "write_failed"; error: string }
-  )[] = [];
+  const results: AiFixRow[] = [];
 
   for (const ev of toProcess) {
     if (!ev.raw_date_text) {
@@ -168,4 +158,4 @@ export async function POST(request: Request) {
     gone,
     results,
   });
-}
+});

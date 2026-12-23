@@ -58,7 +58,7 @@ vi.mock("@/lib/supabase-admin", () => ({
   getAdminSupabase: () => ({ from: () => chain() }),
 }));
 vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 
 const bodies: Record<string, unknown>[] = [];

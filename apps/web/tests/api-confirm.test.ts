@@ -7,12 +7,13 @@ const db = await vi.hoisted(async () => {
 vi.mock("@/lib/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
 
 // requireAdmin exercised in its own suite; mock here.
-const requireAdmin = vi.fn<(request: Request) => Promise<{ email: string }>>();
+const requireAdmin = vi.fn<(request: Request) => Promise<AdminCheck>>();
 vi.mock("@/lib/require-admin", () => ({
   requireAdmin: (request: Request) => requireAdmin(request),
 }));
 
 import { POST } from "@/app/admin/api/confirm/route";
+import type { AdminCheck } from "@/lib/require-admin";
 
 const pending = {
   id: "e1",
@@ -25,7 +26,7 @@ const rules = () => db.rows("date_format_rules");
 beforeEach(() => {
   vi.clearAllMocks();
   db.reset({ events: [pending], date_format_rules: [] });
-  requireAdmin.mockResolvedValue({ email: "admin@example.com" });
+  requireAdmin.mockResolvedValue({ ok: true, email: "admin@example.com" });
 });
 
 function makeRequest(body: unknown): Request {
@@ -45,9 +46,10 @@ const safeRule = {
 
 describe("POST /admin/api/confirm", () => {
   it("returns 401 and writes nothing when unauthenticated", async () => {
-    requireAdmin.mockRejectedValueOnce(
-      new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
-    );
+    requireAdmin.mockResolvedValueOnce({
+      ok: false,
+      response: new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
+    });
     const res = await POST(makeRequest({ eventId: "e1", saveRule: true, rule: safeRule }));
     expect(res.status).toBe(401);
     expect(event()).toEqual(pending);
