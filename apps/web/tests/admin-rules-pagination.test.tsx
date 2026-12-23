@@ -16,7 +16,7 @@
  * UI layer.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import AdminRulesPage from "@/app/admin/rules/page";
 
 const TOTAL = 244;
@@ -82,7 +82,9 @@ function renderedRules(): string[] {
 
 /** The pager renders above and below the list, so queries must pick one. */
 function nav(name: RegExp): HTMLButtonElement {
-  return screen.getAllByRole("button", { name })[0] as HTMLButtonElement;
+  return within(screen.getAllByRole("navigation", { name: "Pagination" })[0]).getByRole("button", {
+    name,
+  }) as HTMLButtonElement;
 }
 
 describe("/admin/rules render pagination", () => {

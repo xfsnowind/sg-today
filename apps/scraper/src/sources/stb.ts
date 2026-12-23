@@ -44,8 +44,16 @@ export function decodeEntities(html: string): string {
 
 const stripTags = stripHtmlTags;
 
+// #478 — "free-roaming VR" and "free-flow drinks" say nothing about the ticket.
 const FREE_TEXT_RE =
-  /\bfree\b|\bcomplimentary\b|\bno charge\b|\bfoc\b|\bfree admission\b|\bfree entry\b|\bfree event\b/i;
+  /\bfree\b(?!-)|\bfree-(?:admission|entry|event|of-charge|to-(?:attend|enter|visit|join))\b|\bcomplimentary\b|\bno charge\b|\bfoc\b/i;
+/**
+ * "free and ticketed programmes": some are free, so the event is not. "Admission
+ * is free and ticketed", "a free and ticketed event" and "ticketed and free of
+ * charge" say that all of it is.
+ */
+const PARTLY_FREE_RE =
+  /(?<!\b(?:is|are|be)\s+)(?:\bfree\s*(?:and|&(?:amp;)?)\s*(?:ticketed|paid)\b(?!\s+event\b)|\b(?:ticketed|paid)\s*(?:and|&(?:amp;)?)\s*free\b(?!\s+(?:of charge|to|admission|entry)\b))/gi;
 const FREE_PILL_RE = /^(free programmes?|free events?)$/i;
 const PRICE_TEXT_RE = /\b(?:S\$|SGD|US\$|USD|\$)\s?\d/i;
 
@@ -67,7 +75,7 @@ export function isVisitSgFree(card: {
   const desc = stripHtmlTags(card.cardDescription_t ?? "");
   const combined = `${title} ${desc}`;
   if (PRICE_TEXT_RE.test(combined)) return false;
-  return FREE_TEXT_RE.test(combined);
+  return FREE_TEXT_RE.test(combined.replace(PARTLY_FREE_RE, ""));
 }
 
 function slugify(value: string): string {
@@ -482,6 +490,13 @@ function parseIsoDate(raw: string | null | undefined): string | null {
   return trimmed;
 }
 
+/** The stored end is not after `start`, comparing instants whatever their offset. */
+function endsBefore(end: string | null | undefined, start: string): boolean {
+  if (!end) return false;
+  const [stored, fresh] = [Date.parse(end), Date.parse(start)];
+  return Number.isFinite(stored) && Number.isFinite(fresh) && stored <= fresh;
+}
+
 interface NormalisedOffer {
   price?: number;
   highPrice?: number;
@@ -696,10 +711,16 @@ export async function enrichFromVenueJsonLd(
         continue;
       }
 
-      const newStart =
-        venue === "esplanade" ? parseEsplanadeDate(ld.startDate) : parseIsoDate(ld.startDate);
-      const newEnd =
-        venue === "esplanade" ? parseEsplanadeDate(ld.endDate) : parseIsoDate(ld.endDate);
+      // Roadmap I2 (2026-06-21): a placeholder sentinel (0001-01-01 / 2099+ /
+      // midnight far in the future) is not a date, whether the page states the
+      // event directly or inside an `EventSeries`. `looksLikePlaceholderInstant`
+      // calls every non-ISO date a placeholder, and an Esplanade page writes
+      // its dates in US format, so it is asked about ISO dates only.
+      const real = (value: string | undefined) =>
+        value && /^\d{4}-/.test(value) && looksLikePlaceholderInstant(value) ? undefined : value;
+      const parse = venue === "esplanade" ? parseEsplanadeDate : parseIsoDate;
+      const newStart = parse(real(ld.startDate));
+      const newEnd = parse(real(ld.endDate));
 
       let touched = false;
       if (newStart) {
@@ -708,6 +729,11 @@ export async function enrichFromVenueJsonLd(
       }
       if (newEnd) {
         ev.end_time = newEnd;
+        touched = true;
+      } else if (newStart && endsBefore(ev.end_time, newStart)) {
+        // The card's end is UTC midnight of its date (08:00 SGT, #261): kept
+        // next to the page's 21:00 start it ends the event before it begins.
+        ev.end_time = null;
         touched = true;
       }
 
@@ -743,7 +769,7 @@ export async function enrichFromVenueJsonLd(
       // best-effort enrichment — skip a page that will not parse
     }
   }
-  recordSweepFailures(failed, toRead.length);
+  recordSweepFailures(failed, new Set(toRead.map(({ fetchUrl }) => fetchUrl)).size);
   if (count > 0) {
     console.log(`[visitsg] Enriched ${count} venue events from JSON-LD`);
   }
@@ -753,16 +779,18 @@ export async function enrichFromVenueJsonLd(
 /**
  * Body-text price fallback for venue pages whose JSON-LD omits offers.
  *
- * Mirrors the audit's `audit-prices.ts:extractGenericFromHtml` patterns so a
- * scraper enrichment matches what the verifier reads:
+ * Follows the audit's `audit-prices.ts:extractGenericFromHtml` patterns, so a
+ * scraper enrichment reads a page much as the verifier does:
  *   1. `<meta property|name="product:price:amount" content="X">`
  *   2. Tier-anchored prose: `$12 for Singaporeans` / `$25 for Foreign` /
  *      `$X per participant` / `Tickets from $X`
  *   3. Single anchor: `S$12.00` / `From SGD 50` / "Free admission"
  *
- * Skips fee-noise phrases (`minimum spending of $50`, `$5 off`) the same way
- * `audit-prices.ts:PRICE_NOISE_PHRASES_RE` does. ADD-only — appended after
- * the existing JSON-LD `offers` extraction; never overrides a JSON-LD price.
+ * Skips fee-noise phrases (`minimum spending of $50`) the same way
+ * `audit-prices.ts:PRICE_NOISE_PHRASES_RE` does. "$5 off" as a discount is the
+ * scraper's own reading, so the audit can differ on a page (#449). ADD-only —
+ * appended after the existing JSON-LD `offers` extraction; never overrides a
+ * JSON-LD price.
  */
 interface ExtractedPrice {
   price_min: number;
@@ -772,6 +800,13 @@ interface ExtractedPrice {
 
 const NOISE_PHRASES_RE =
   /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|\bUS\$|usd\s*\$|s\$\d{4,}/i;
+
+/**
+ * What follows the amount in "$5 off", "$5 off your ticket". A closed list:
+ * "$20 off peak", "$15 off Broadway" and "$30 off the menu" are prices.
+ */
+const DISCOUNT_RE =
+  /^[\s-]*off(?=\s*(?:$|[.;!)*]|(?:your|with|when|if|for|on|each|every|all|any|per|tickets?|admission|appl(?:y|ies))\b))/i;
 
 // P1d — concert/event promoter pages frequently advertise "Priority Entry
 // Add-On: S$30", "Meet & Greet Add-On: S$150", "early-bird add-on", etc.
@@ -800,7 +835,8 @@ const TIER_PRICE_RE =
 const LABEL_PRICE_RE =
   /\b(?:Singaporeans?|Permanent\s+Residents?|PRs?|Foreigners?|Tourists?|Locals?|Citizens?|Standard|Adults?|Childrens?|Child|Members?|Concession|Students?|Seniors?)\b[^.\n:|]*:\s*(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/gi;
 
-const FROM_PRICE_RE = /(?:Tickets\s+from|From)\s+(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/gi;
+/** Not global: `.exec()` on a global regex reads the next page from `lastIndex`. */
+const FROM_PRICE_RE = /(?:Tickets\s+from|From)\s+(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/i;
 
 const SOLO_PRICE_RE = /(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/g;
 
@@ -826,6 +862,10 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
+  const isDiscount = (m: RegExpExecArray) => {
+    const end = m.index + m[0].length;
+    return DISCOUNT_RE.test(text.slice(end, end + 30));
+  };
 
   // 1. og:price meta tags
   const meta = META_PRICE_RE.exec(html);
@@ -855,7 +895,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
     // (e.g. "Priority Entry Add-On: S$30"). Widening to ±60 chars would also
     // strike out legitimate "Standard: S$158" when an unrelated add-on
     // sentence sits in the same paragraph.
-    if (ADDON_PHRASES_RE.test(m[0])) continue;
+    if (ADDON_PHRASES_RE.test(m[0]) || isDiscount(m)) continue;
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) tierAmounts.push(n);
   }
@@ -869,14 +909,16 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
 
   // 3. "Tickets from $48"
   const from = FROM_PRICE_RE.exec(text);
-  if (from) {
+  if (from && !isDiscount(from)) {
     const n = Number.parseFloat(from[1]);
     if (Number.isFinite(n) && n > 0) {
       return { price_min: n, price_max: n, currency: "SGD" };
     }
   }
 
-  // 4. Free admission marker
+  // 4. Free admission marker. It does not read who enters free, so a page that
+  //    lets only children in free is 0 too (#449). Every rule that tried to read
+  //    it turned free events into paid ones on the next wording (PR #457).
   if (FREE_ADMISSION_RE.test(text)) {
     return { price_min: 0, price_max: 0, currency: "SGD" };
   }
@@ -889,7 +931,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
     const start = Math.max(0, (m.index ?? 0) - 60);
     const end = Math.min(text.length, (m.index ?? 0) + 60);
     const window = text.slice(start, end);
-    if (NOISE_PHRASES_RE.test(window)) continue;
+    if (NOISE_PHRASES_RE.test(window) || isDiscount(m)) continue;
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) soloAmounts.push(n);
   }

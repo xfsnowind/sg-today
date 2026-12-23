@@ -109,13 +109,21 @@ function fold(text: string): string {
   return text.replace(/\d+/g, "#");
 }
 
+/**
+ * A mass 404 (`moved`) is another warning than a few dead links, with its own
+ * days and urls. The other keys kept their shape, so their history carries.
+ */
 export function fetchFailureSignal(
-  f: Pick<FetchFailure, "source" | "status" | "error" | "url" | "urls" | "allUrls">,
+  f: Pick<FetchFailure, "source" | "status" | "error" | "url" | "urls" | "allUrls" | "moved">,
 ): HealthSignal {
-  const what = f.status != null ? `HTTP ${f.status}` : (f.error ?? "unknown error");
+  const what = f.moved
+    ? "most pages answered 404"
+    : f.status != null
+      ? `HTTP ${f.status}`
+      : (f.error ?? "unknown error");
   const urls = f.allUrls ?? f.urls ?? (f.url ? [f.url] : undefined);
   return {
-    key: `fetch|${f.source}|${f.status ?? ""}|${fold(f.error ?? "")}`,
+    key: `fetch|${f.source}|${f.status ?? ""}|${fold(f.error ?? "")}${f.moved ? "|moved" : ""}`,
     label: `${f.source}: ${what}`,
     source: f.source,
     ...(urls ? { urls } : {}),
@@ -340,21 +348,24 @@ export function carriedSignals(
 }
 
 /**
- * The latest run's failures of each Eventbrite cleanup step this run did not
- * exercise. The `cancel` signal exists only on a run that tried a cancel write:
- * a run whose sweep could not read its rows, or saw no 404, tried none, so a
- * cancel failure it never retried must neither clear nor restart at day 1.
+ * The latest run's signals under `keys`, which this run could not tell about,
+ * so they must neither clear nor restart at day 1:
+ * - Each Eventbrite cleanup step this run did not exercise. The `cancel` signal
+ *   exists only on a run that tried a cancel write: a run whose sweep could not
+ *   read its rows, or saw no 404, tried none.
+ * - The dead links of a source whose pages mostly answered 404: they still
+ *   answer 404, but its `moved` row holds them.
  */
-export function carriedCleanupSignals(
-  skippedSteps: EventbriteCleanupFailure["step"][],
+function carriedByKey(
+  keys: string[],
   runs: HealthSnapshot[],
   current: HealthSignal[],
 ): HealthSignal[] {
-  if (skippedSteps.length === 0 || runs.length === 0) return [];
-  const skipped = new Set(skippedSteps.map((step) => cleanupFailureSignal({ step }).key));
+  if (keys.length === 0 || runs.length === 0) return [];
+  const untold = new Set(keys);
   const latest = runs.reduce((a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a));
   const have = new Set(current.map((s) => s.key));
-  return latest.signals.filter((s) => skipped.has(s.key) && !have.has(s.key));
+  return latest.signals.filter((s) => untold.has(s.key) && !have.has(s.key));
 }
 
 function errorText(err: unknown): string {
@@ -412,7 +423,7 @@ export interface TrackInput<
   ruleFailures?: R[];
   ruleReadFailures?: RuleReadFailure[];
   cleanupFailures?: EventbriteCleanupFailure[];
-  /** Cleanup steps this run did not exercise; see `carriedCleanupSignals`. */
+  /** Cleanup steps this run did not exercise; see `carriedByKey`. */
   skippedCleanupSteps?: EventbriteCleanupFailure["step"][];
   /** Set when `getZeroStreaks` could not read `scraper_runs`. */
   zeroStreaksReadError?: string;
@@ -478,7 +489,16 @@ export async function trackHealthHistory<
       history = computeSignalHistory(signals, runs, now);
       carried = [
         ...carriedSignals(input.structureWarnings, runs, signals),
-        ...carriedCleanupSignals(input.skippedCleanupSteps ?? [], runs, signals),
+        ...carriedByKey(
+          [
+            ...(input.skippedCleanupSteps ?? []).map((step) => cleanupFailureSignal({ step }).key),
+            ...input.fetchFailures
+              .filter((f) => f.moved)
+              .map((f) => fetchFailureSignal({ ...f, moved: undefined }).key),
+          ],
+          runs,
+          signals,
+        ),
       ];
       warningHistory.cleared = clearedSignals([...signals, ...carried], runs, input.failedSources);
     }

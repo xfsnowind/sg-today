@@ -161,7 +161,7 @@ describe("processBatch — autofix-buffer integration", () => {
       }
       if (table === "category_keywords") {
         return {
-          upsert: vi.fn().mockResolvedValue({ error: null }),
+          upsert: (rows: unknown[]) => ({ select: async () => ({ data: rows, error: null }) }),
         };
       }
       throw new Error(`unexpected table ${table}`);
@@ -269,7 +269,9 @@ describe("processBatch — autofix-buffer integration", () => {
       }
       if (table === "category_keywords") {
         return {
-          upsert: vi.fn().mockResolvedValue({ error: { message: "unique constraint" } }),
+          upsert: () => ({
+            select: async () => ({ data: null, error: { message: "unique constraint" } }),
+          }),
         };
       }
       throw new Error(`unexpected table ${table}`);
