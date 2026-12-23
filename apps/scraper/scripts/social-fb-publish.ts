@@ -30,15 +30,17 @@ import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
-  lintFbPost,
+  checkWeek,
+  findingLine,
   parseFbPost,
   postFiles,
   postedOn,
-  type FbPost,
+  readyPost,
+  type ReadyPost,
 } from "../src/social/fb-lint.js";
-import { postByError } from "../src/social/fb-groups.js";
+import { fridayOfWeek, postByError } from "../src/social/fb-groups.js";
 import { armSchedule, disarm, pastWeeks } from "../src/social/fb-history.js";
-import { validatePhotos, type FbPhoto } from "../src/social/fb-photos.js";
+import type { FbPhoto } from "../src/social/fb-photos.js";
 import {
   MIN_GAP_MINUTES,
   catchUpUntil,
@@ -145,40 +147,20 @@ function hold(dir: string, a: Armed, reason: string, now: Date) {
 
 interface WeekPost {
   file: string;
-  post: FbPost;
   md: string;
 }
 
-function readWeek(dir: string): WeekPost[] {
-  return postFiles(dir).map((f) => {
-    const md = readFileSync(f, "utf8");
-    return { file: f, post: parseFbPost(md), md };
+const readPost = (dir: string, file: string) => readFileSync(join(dir, file), "utf8");
+const readWeek = (dir: string): WeekPost[] =>
+  postFiles(dir).map((f) => ({ file: basename(f), md: readPost(dir, basename(f)) }));
+
+const check = (dir: string, posts: WeekPost[]) =>
+  checkWeek({
+    posts,
+    photos: readJson<FbPhoto[] | null>(join(dir, "photos.json"), null),
+    exists: (file) => existsSync(join(dir, file)),
+    friday: fridayOfWeek(basename(dir)),
   });
-}
-
-/** The Friday of a week folder (named by its Monday). */
-const fridayOf = (dir: string) =>
-  new Date(Date.parse(`${basename(dir)}T00:00:00Z`) + 4 * 864e5).toISOString().slice(0, 10);
-
-/** The fb-lint checks that matter at publish time, per post and for the week. */
-function gate(dir: string, posts: WeekPost[]): string[] {
-  const friday = fridayOf(dir);
-  const errs: string[] = [];
-  for (const { file, post } of posts) {
-    for (const e of lintFbPost(post, friday)) errs.push(`${basename(file)}: ${e}`);
-    for (const f of [post.image, ...post.photos])
-      if (f && !existsSync(join(dir, f))) errs.push(`${basename(file)}: ${f} missing`);
-    if (!post.image) errs.push(`${basename(file)}: no '- Image:' card`);
-  }
-  if (existsSync(join(dir, "photos.json")))
-    errs.push(
-      ...validatePhotos(
-        readJson<FbPhoto[]>(join(dir, "photos.json"), []),
-        posts.map((p) => p.post),
-      ),
-    );
-  return errs;
-}
 
 // ---- CDP proxy -----------------------------------------------------------
 
@@ -248,11 +230,10 @@ async function poll<T>(
  * Fill the group's composer with the post and its images and, unless
  * dryRun, click Post. Returns the result to record.
  */
-async function publish(dir: string, w: WeekPost, dryRun: boolean): Promise<Result> {
+async function publish(dir: string, post: ReadyPost, dryRun: boolean): Promise<Result> {
   const now = () => new Date().toISOString();
-  const g = w.post.group!;
-  const body = w.post.body!;
-  const files = [w.post.image!, ...w.post.photos].map((f) => join(dir, f));
+  const { group: g, body } = post;
+  const files = [post.image, ...post.photos].map((f) => join(dir, f));
   let tab: string;
   try {
     await ensureProxy();
@@ -353,9 +334,7 @@ async function publish(dir: string, w: WeekPost, dryRun: boolean): Promise<Resul
     if (dryRun) {
       const shot = join(dir, `_dryrun-${g.n}.png`);
       await proxy(`/screenshot?target=${tab}&file=${encodeURIComponent(shot)}`);
-      log(
-        `dry run ${basename(w.file)}: ${len} chars, ${imgs} images, Post enabled; screenshot ${shot}`,
-      );
+      log(`dry run ${post.file}: ${len} chars, ${imgs} images, Post enabled; screenshot ${shot}`);
       return { status: "published", at: now(), error: "dry run — nothing posted" };
     }
 
@@ -381,7 +360,7 @@ async function publish(dir: string, w: WeekPost, dryRun: boolean): Promise<Resul
         `(()=>{const p=document.querySelector("[data-sgt=post]");return !!p&&p.isConnected&&p.getAttribute("aria-disabled")!=="true"})()`,
       )) === true
     ) {
-      log(`${basename(w.file)}: Post click did not register, clicking it in JS`);
+      log(`${post.file}: Post click did not register, clicking it in JS`);
       await proxy(`/click?target=${tab}`, "[data-sgt=post]");
     }
     if (!gone)
@@ -431,29 +410,27 @@ function weekDirArg(): string {
 }
 
 function arm(dir: string) {
-  const posts = readWeek(dir);
-  const errs = gate(dir, posts);
-  if (errs.length) {
-    for (const e of errs) console.log(`  ✗ ${e}`);
-    console.log(`\n[fb-publish] not armed: ${errs.length} problem(s)`);
+  const { ready: posts, findings } = check(dir, readWeek(dir));
+  if (findings.length) {
+    for (const f of findings) console.log(`  ✗ ${findingLine(f)}`);
+    console.log(`\n[fb-publish] not armed: ${findings.length} problem(s)`);
     process.exit(1);
   }
   const armed: Armed[] = [];
   const weeks = pastWeeks(ROOT);
-  for (const { file, post, md } of posts) {
-    const g = post.group!;
+  for (const { file, group: g, md } of posts) {
     if (g.manual) {
-      console.log(`  − ${basename(file)}: not armed, post by hand — ${g.manual}`);
+      console.log(`  − ${file}: not armed, post by hand — ${g.manual}`);
       continue;
     }
     const day = postedOn(md, basename(dir));
     if (!day) {
-      console.log(`  ✗ ${basename(file)}: no '- Post on:' date`);
+      console.log(`  ✗ ${file}: no '- Post on:' date`);
       process.exit(1);
     }
-    const late = postByError(g, day, fridayOf(dir));
+    const late = postByError(g, day, fridayOfWeek(basename(dir)));
     if (late) {
-      console.log(`  ✗ ${basename(file)}: ${late}`);
+      console.log(`  ✗ ${file}: ${late}`);
       console.log(
         `\n[fb-publish] not armed: move its '- Post on:' date, or take it out of the week`,
       );
@@ -461,11 +438,11 @@ function arm(dir: string) {
     }
     // A post whose repost gap ends after its slot goes up just after the gap, same day.
     const at = publishAtAfterGap(g, day, lastPostAt(weeks, g, basename(dir)));
-    armed.push({ file: basename(file), at, sha: sha(file) });
+    armed.push({ file, at, sha: sha(join(dir, file)) });
   }
   armed.sort((a, b) => a.at.localeCompare(b.at));
   const gapErrs = armed.flatMap((a) => {
-    const g = posts.find((p) => basename(p.file) === a.file)!.post.group!;
+    const g = posts.find((p) => p.file === a.file)!.group;
     const e = repostGapError(g, a.at, lastPostAt(weeks, g, basename(dir)));
     return e ? [`${a.file}: ${e}`] : [];
   });
@@ -541,8 +518,8 @@ async function due() {
           notify("FB post not sent", `${a.file} changed after arming. Re-arm the week.`);
           continue;
         }
-        const w = readWeek(dir).find((x) => basename(x.file) === a.file)!;
-        const to = dueTarget(w.post, fridayOf(dir), now);
+        const md = readPost(dir, a.file);
+        const to = dueTarget(parseFbPost(md), fridayOfWeek(basename(dir)), now);
         if ("skipped" in to) {
           done[a.file] = to.skipped;
           writeJson(pubFile, done);
@@ -550,7 +527,6 @@ async function due() {
           notify("FB post skipped", `${a.file}: ${to.skipped.error}`);
           continue;
         }
-        const g = to.group;
         if (tooSoon(recent, now)) {
           log(`hold ${a.file}: less than ${MIN_GAP_MINUTES} min since the last post`);
           return;
@@ -561,10 +537,13 @@ async function due() {
           hold(dir, a, notReady, now);
           return;
         }
-        log(`publishing ${a.file} to ${g.name}`);
+        // --arm lets only complete posts through, and this one is as it was then.
+        const post = readyPost(a.file, md);
+        if (!post) throw new Error(`${a.file} has no group, text or card`);
+        log(`publishing ${a.file} to ${post.group.name}`);
         let r: Result;
         try {
-          r = await publish(dir, w, false);
+          r = await publish(dir, post, false);
         } catch (e) {
           if (!(e instanceof NotSent)) throw e;
           hold(dir, a, e.message, now);
@@ -575,7 +554,7 @@ async function due() {
         log(`${r.status} ${a.file}${r.error ? ` — ${r.error}` : ""}`);
         notify(
           r.status === "failed" ? "FB post FAILED" : "FB post sent",
-          `${g.name}: ${r.status}${r.error ? ` — ${r.error}` : ""}`,
+          `${post.group.name}: ${r.status}${r.error ? ` — ${r.error}` : ""}`,
         );
         return; // at most one post per run
       }
@@ -597,17 +576,21 @@ else if (mode === "--disarm") {
   status(rest[0] ? [resolve(rest[0])] : globSync(`${ROOT}/*/_schedule.json`).map(dirname).sort());
 else if (mode === "--dry-run") {
   const dir = weekDirArg();
-  const w = readWeek(dir).find((x) => x.post.group?.n === Number(rest[1]));
+  const w = readWeek(dir).find((x) => parseFbPost(x.md).group?.n === Number(rest[1]));
   if (!w) {
     console.error(`no post #${rest[1]} in ${dir}`);
     process.exit(2);
   }
-  const errs = gate(dir, [w]).filter((e) => e.startsWith(basename(w.file)));
-  if (errs.length) {
-    for (const e of errs) console.log(`  ✗ ${e}`);
+  const {
+    ready: [post],
+    findings,
+  } = check(dir, [w]);
+  // Only this post's own: photos.json is about the whole week's posts.
+  if (!post) {
+    for (const f of findings.filter((x) => x.file === w.file)) console.log(`  ✗ ${findingLine(f)}`);
     process.exit(1);
   }
-  const r = await publish(dir, w, true);
+  const r = await publish(dir, post, true);
   console.log(r.status === "failed" ? `  ✗ ${r.error}` : `  ✓ ${r.error}`);
   process.exit(r.status === "failed" ? 1 : 0);
 } else if (mode === "--due") {

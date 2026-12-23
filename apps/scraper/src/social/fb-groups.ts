@@ -412,6 +412,11 @@ export function weekDir(fri: string): string {
   return friday(fri).minus({ days: 4 }).toISODate()!;
 }
 
+/** The Friday of a week folder, which is named by its Monday: the inverse of `weekDir`. */
+export function fridayOfWeek(monday: string): string {
+  return new Date(Date.parse(`${monday}T00:00:00Z`) + 4 * 864e5).toISOString().slice(0, 10);
+}
+
 /** The landing page for the weekend of `fri`: a week list's weekend page before WEEK_LISTS_FROM. */
 function landingOf(g: FbGroup, fri: string): Landing {
   if (g.scope === "week" && fri < WEEK_LISTS_FROM)

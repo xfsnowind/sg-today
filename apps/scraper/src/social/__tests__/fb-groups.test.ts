@@ -9,6 +9,7 @@ import {
   postByError,
   postDate,
   WEEK_LISTS_FROM,
+  fridayOfWeek,
   weekDir,
   weekTag,
 } from "../fb-groups.js";
@@ -288,6 +289,16 @@ describe("weekTag / weekDir", () => {
   it("files the week under its Monday", () => {
     expect(weekDir("2026-10-23")).toBe("2026-10-19");
     expect(weekDir("2026-10-30")).toBe("2026-10-26");
+  });
+
+  it("reads the Friday back from the folder name, across a month and a year end", () => {
+    expect(fridayOfWeek("2026-10-26")).toBe("2026-10-30");
+    expect(fridayOfWeek("2026-11-30")).toBe("2026-12-04");
+    expect(fridayOfWeek("2026-12-28")).toBe("2027-01-01");
+  });
+
+  it("refuses a folder name that is not a date", () => {
+    expect(() => fridayOfWeek("notes")).toThrow();
   });
 
   it("refuses a date that is not a Friday", () => {
