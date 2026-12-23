@@ -1339,7 +1339,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文 | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
 | **sentosa** | API + JSS 兜底 | `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断）。至少从 2026-09-27 起，API 对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`（网站现在给请求签名），所以每次运行都退到 `/en/things-to-do/events/` 的 `__JSS_STATE__`，它只内嵌 `eventsResults.resultCount` 的前 9 条（2026-12-20 为 53 条）：每次运行一条 **budget** 截断（#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、或 `resultCount` 缺失/非数字（API 或 JSS）都记为 structure warning | 无 | API / JSS 的 `startDate`、`endDate`（`parseSentosaDate`） | 只认免费入场短语（`SENTOSA_FREE_ADMISSION_REGEX`） | 过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
-| **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form） | 仅卡片级 —— 无 detail enrichment | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
+| **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form） | 只补价格：卡片写 "Free" 或没有金额的活动都读 detail 页，每次 run 最多 `MAX_DETAIL_FETCHES` = 100 个；加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#346） | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"），再看 detail 页的票价栏（`extractNparksDetailPrice`） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail 页拿 "Price S$NN - S$MM" 面板 + Event JSON-LD 拿演出时间 | 卡片文本 → `parseDateString` → midnight 时回 JSON-LD | `extractKallangPrice`（锚定"Price"标签） | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + `__NEXT_DATA__`（JSON-LD 兜底） | `esplanade.com` sitemap → `selectDetailUrls`：跳过结束超过 7 天（且 30 天内写过）的行，年份新的优先，`MAX_DETAIL_FETCHES` = 1200；可读页数超过上限 = **budget** 截断（会升级标题）。2026-12-06 之前上限是 200、按 sitemap 顺序截取，`/whats-on/2027/` 和 festival 页全部被静默丢掉（12 月只剩 6 个未结束的行） | 单 detail 页 | `__NEXT_DATA__` 的 `DateScheduleByDays` / `DateAndTimeItems`（ISO 瞬间）；旧版 JSON-LD `Event.startDate` | 单页（blob 分档价格 → HTML 表格） | 无。页面加载成功但没解析出活动 → structure warning（`explainEsplanadeMiss`），`[CANCELLED]`/`[POSTPONED]` 且没有场次的页面除外（只写日志） |
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST） | 无 —— API 给出权威字段 | API `eventStartDate` | `eventCharges` 数字 | 无 |
@@ -1635,8 +1635,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 #### nparks
 
 - **表单编码分页 POST。** 需要 `X-SF-ANTIFORGERY-REQUEST: 1` 头。
-- **仅卡片级** —— 无 detail 页 enrichment。日期 + 时间都来自
-  `event-card-particular` 块。
+- **日期 + 时间只看卡片**：都来自 `event-card-particular` 块。
+- **detail 页纠正价格。** 卡片上的 "Free" 有时是错的（"June School
+  Holiday Programmes" 实际 $60-$72），所以卡片写 "Free" 或没有金额的
+  活动都会读 detail 页，由 `extractNparksDetailPrice` 从票价栏取费用。
+  页面没有票价栏时，保留卡片的价格。
+- **detail 页加载失败会被记录（#346）**，经 `recordSweepFailures` 记为
+  `nparks` 的 fetch failure：除非是被封（有 403，或失败超过页面的
+  10%），否则记为 `scattered`。以前详情页全部被拒的一轮，看起来和“没有
+  一页写着费用”一样。这时卡片的 "Free" 也不会清掉之前存下的费用：行带
+  `_freeUnconfirmed` 标记，`upsertEvents` 保留已存的价格、币种和
+  `is_free: false`。没有存过费用的活动，在页面加载成功之前仍然写卡片的
+  "Free"。
 - **`parseTime` clamp。** NParks 列表偶尔会浮出 `30:00PM` 这类
   畸形时间。Postgres 拒收 `T30:00:00`；scraper 把它 clamp 到
   `[0, 23]`。
