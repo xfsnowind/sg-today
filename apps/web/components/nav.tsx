@@ -19,6 +19,9 @@ interface NavProps {
   // from anywhere else.
   onSearch?: (query: string) => void;
   initialSearch?: string;
+  // Set by a page that renders its own nav (<NotFoundPage>): its search box is
+  // unmounted when a search opens the home page.
+  leavesWithPage?: boolean;
 }
 
 // Instagram brand gradient — Instagram's own brand-asset spec (top-right
@@ -117,7 +120,7 @@ function SavedBadge() {
   );
 }
 
-export function Nav({ onSearch, initialSearch }: NavProps) {
+export function Nav({ onSearch, initialSearch, leavesWithPage }: NavProps) {
   const t = useTranslations("nav");
   const page = usePathname();
 
@@ -144,7 +147,11 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
             today
           </span>
         </Link>
-        <SearchBar onSearch={onSearch} initialValue={initialSearch} />
+        <SearchBar
+          onSearch={onSearch}
+          initialValue={initialSearch}
+          leavesWithPage={leavesWithPage}
+        />
         <div className="flex items-center gap-3 shrink-0">
           <SavedBadge />
           <LocaleSwitcher variant="nav" />
