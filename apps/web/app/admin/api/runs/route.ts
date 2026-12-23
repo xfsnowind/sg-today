@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { requireAdmin } from "@/lib/require-admin";
 import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
-import { isValidIsoDay, sgtDayOf } from "@sg-today/types";
+import { parseDayRange, sgtDayOf } from "@sg-today/types";
 
 export const runtime = "edge";
 
@@ -40,7 +40,9 @@ export async function GET(request: Request) {
 
   // Optional date filter. Absent (the default) means ALL data — no bound at all,
   // rather than a silent default window, which would hide history the same way
-  // the old `.limit(200)` did with a friendlier-looking cause.
+  // the old `.limit(200)` did with a friendlier-looking cause. Checked here, not
+  // passed through: a junk value reaching PostgREST as a timestamp fails the whole
+  // request, so the page would show an error where it should show everything.
   const { from, to } = parseDayRange(params.get("from"), params.get("to"));
 
   // Resolve the window from DISTINCT DAYS, not a row offset. The client clusters
@@ -132,23 +134,4 @@ export async function GET(request: Request) {
     to,
     scanTruncated,
   });
-}
-
-/**
- * Validate an optional `?from=`/`?to=` pair of SGT calendar days.
- *
- * Mirrors `parseRangeParams` in `components/date-range-picker.tsx`: each bound
- * must be a real day, and an inverted pair is dropped WHOLE rather than swapped —
- * `from > to` describes a window that cannot contain anything, and silently
- * swapping it would answer a question nobody asked. Both invalid → all data.
- *
- * Validating here rather than passing through matters: a junk value reaching
- * PostgREST as a timestamp fails the whole request, so the page would show an
- * error where it should simply show everything.
- */
-function parseDayRange(rawFrom: string | null, rawTo: string | null) {
-  const from = isValidIsoDay(rawFrom) ? rawFrom : null;
-  const to = isValidIsoDay(rawTo) ? rawTo : null;
-  if (from && to && from > to) return { from: null, to: null };
-  return { from, to };
 }

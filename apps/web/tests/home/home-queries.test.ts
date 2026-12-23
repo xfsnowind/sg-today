@@ -4,6 +4,7 @@ import {
   mergeConcertReads,
   type HomeView,
 } from "@/app/[locale]/_home/home-queries";
+import { parseDayRange } from "@sg-today/types";
 import { makeEvent } from "../helpers/event";
 
 const view = (patch: Partial<HomeView> = {}): HomeView => ({
@@ -45,7 +46,7 @@ describe("buildHomeQueries", () => {
   });
 
   it("reads a range as today with its bounds", () => {
-    const range = view({ dateView: "range", from: "2026-04-20", to: "2026-04-21" });
+    const range = view({ dateView: "range", ...parseDayRange("2026-04-20", "2026-04-21") });
     expect(buildHomeQueries(range, 0).list).toMatchObject({
       date: "today",
       from: "2026-04-20",

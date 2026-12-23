@@ -3,6 +3,8 @@ import {
   formatSgtDayShort,
   formatSgtIso,
   formatSgtShort,
+  isValidIsoDay,
+  parseDayRange,
   sgtParts,
   startOfSgtDay,
 } from "@sg-today/types";
@@ -68,5 +70,44 @@ describe("formatSgtIso", () => {
 
   it("is midnight without a time", () => {
     expect(formatSgtIso("2026-12-26", null)).toBe("2026-12-26T00:00:00+08:00");
+  });
+});
+
+describe("isValidIsoDay", () => {
+  it("takes a real calendar day, and only as YYYY-MM-DD", () => {
+    expect(isValidIsoDay("2026-12-31")).toBe(true);
+    expect(isValidIsoDay("2028-02-29")).toBe(true);
+    for (const bad of ["2026-02-29", "2026-13-01", "2026-1-1", "2026-12-31T00:00", " ", ""]) {
+      expect(isValidIsoDay(bad), bad).toBe(false);
+    }
+  });
+
+  it("refuses what is not a string", () => {
+    for (const bad of [null, undefined, 20261231, ["2026-12-31"], new Date(0)]) {
+      expect(isValidIsoDay(bad)).toBe(false);
+    }
+  });
+});
+
+describe("parseDayRange", () => {
+  it("keeps both days of a range, and a range of one day", () => {
+    expect(parseDayRange("2026-12-24", "2026-12-26")).toEqual({
+      from: "2026-12-24",
+      to: "2026-12-26",
+    });
+    expect(parseDayRange("2026-12-24", "2026-12-24")).toEqual({
+      from: "2026-12-24",
+      to: "2026-12-24",
+    });
+  });
+
+  it("drops only the bound that is not a real day", () => {
+    expect(parseDayRange("2026-13-01", "2026-12-26")).toEqual({ from: null, to: "2026-12-26" });
+    expect(parseDayRange("2026-12-24", "tomorrow")).toEqual({ from: "2026-12-24", to: null });
+    expect(parseDayRange(null, undefined)).toEqual({ from: null, to: null });
+  });
+
+  it("drops an inverted pair whole", () => {
+    expect(parseDayRange("2026-12-26", "2026-12-24")).toEqual({ from: null, to: null });
   });
 });
