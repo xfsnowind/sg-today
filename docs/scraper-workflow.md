@@ -505,8 +505,14 @@ always wins over an optimistic `is_free=true` flag — see
    next batch reads the table again, and the digest names the read.
 
    Matching requires a **word boundary at each ASCII-alphanumeric edge**
-   of the keyword, and both sides are whitespace-collapsed to mirror
-   `extractCategoryKeyword`. Both were fixed on 2026-08-10: a bare
+   of the keyword, and reads the scraped title and description through
+   `anchorText()` (whitespace collapsed, lower-cased), the function
+   `extractCategoryKeyword` and `chooseAnchor` cut the anchor with. The
+   phrase strip and the punctuation fold of steps 2 and 3 do not apply
+   here: until #406 the title was read after both, so 52 of 3,837 rules
+   (`"board games b.f.f."`, `"resistance band"`, `"spark!lab"`) could
+   not match their own title. The boundary and the whitespace were fixed
+   on 2026-08-10: a bare
    `includes()` let `"chit"` (learned from "Zone 7 Chit Chat") fire on 29
    events, 24 with a different stored category, and `"wec"` on 193 / 165 —
    and because Step 0 short-circuits, those **replaced** a correct
@@ -538,8 +544,8 @@ always wins over an optimistic `is_free=true` flag — see
    scrape whose categories are already committed.
 2. **Fallback:** word-boundary keyword regex →
    `EXTRA_PATTERNS` (per-category complex regex) →
-   `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run` match title
-   only) →
+   `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run`/`sports`
+   match title only) →
    `FALSE_POSITIVE_PHRASES` (e.g., "storytime", "cardio dance";
    family still reads "storytime" from the unstripped text, #348) →
    source-aware defaults (gbtb/natgallery → arts;
