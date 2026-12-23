@@ -229,7 +229,7 @@ export async function scrapeVisitSG(): Promise<{
   // A card with no readable start is not written: stored at scrape time, it
   // showed as starting today on every run (#264). One that links to a venue
   // page is read from that page first, and kept if the page dates it.
-  const ids = cardSourceIds(cards, await storedCards(cards.map((c) => toSourceId(linkOf(c)))));
+  const ids = cardSourceIds(cards, await storedCards(cards.map(linkOf)));
   const built = cards.map((card, i) => ({ card, id: ids[i], event: cardToEvent(card, ids[i]) }));
   await enrichFromVenueJsonLd(built.flatMap(({ event }) => (event ? [event] : [])));
   const inserts = built.flatMap(({ event }) => (event?.start_time ? [event] : []));
@@ -329,9 +329,10 @@ interface StoredCard {
   title: string;
 }
 
-/** The rows stored under these ids. Throws when they cannot be read: written blind, a card could take another event's row. */
-async function storedCards(ids: string[]): Promise<Map<string, StoredCard>> {
+/** The rows stored under the ids these links can have. Throws when they cannot be read: written blind, a card could take another event's row. */
+async function storedCards(links: string[]): Promise<Map<string, StoredCard>> {
   const stored = new Map<string, StoredCard>();
+  const ids = [...new Set(links.flatMap((link) => [toSourceId(link), siteSourceId(link)]))];
   for (let i = 0; i < ids.length; i += ID_CHUNK) {
     const { data, error, status } = await supabase
       .from("events")
@@ -368,25 +369,31 @@ function cardEnd({ eventEndDate }: VisitSGCard): string | null {
 /**
  * Each card's id, in order: from its ctaUrl, or its title when it has none.
  * Two sites' pages at the same path have the same `toSourceId`, and an id is one
- * row. The row's own event keeps it, whatever the order of the day's listing
- * (#453); while there is no row yet, the first card takes it (#263). A card of
- * another site gets its site in front. An event that moved to another site under
- * the same title is still the row's own.
+ * row, so one card owns it and the others get their site in front. The owner is
+ * the card of the site the stored row links to, whatever the order of the day's
+ * listing (#453). With no such card it is one with the row's title, an event
+ * that moved to another site; with no row, the first card (#263). A card that
+ * has a row under its site's name keeps that one.
  */
 function cardSourceIds(cards: VisitSGCard[], stored: Map<string, StoredCard>): string[] {
-  const claimedBy = new Map<string, string>();
-  return cards.map((card) => {
+  const named = cards.map((card) => {
     const link = linkOf(card);
-    const id = toSourceId(link);
-    const siteId = siteSourceId(link);
-    const row = stored.get(id);
-    if (row && ofTwoSites(row.source_url ?? "", link) && !sameTitle(row.title, card)) {
-      return siteId;
-    }
-    const owner = claimedBy.get(id) ?? siteId;
-    claimedBy.set(id, owner);
-    return owner === siteId ? id : siteId;
+    return { card, link, id: toSourceId(link), siteId: siteSourceId(link) };
   });
+  const ownerOf = (id: string): string | undefined => {
+    const row = stored.get(id);
+    const rowUrl = row?.source_url ?? "";
+    const claims = named.filter((c) => c.id === id);
+    const newcomers = claims.filter((c) => !stored.has(c.siteId));
+    const owner = row
+      ? (claims.find((c) => siteOf(c.link) === siteOf(rowUrl)) ??
+        claims.find((c) => !ofTwoSites(rowUrl, c.link)) ??
+        newcomers.find((c) => sameTitle(row.title, c.card)))
+      : newcomers[0];
+    return owner?.siteId;
+  };
+  const owners = new Map([...new Set(named.map((c) => c.id))].map((id) => [id, ownerOf(id)]));
+  return named.map(({ id, siteId }) => (owners.get(id) === siteId ? id : siteId));
 }
 
 const sameTitle = (title: string, card: VisitSGCard): boolean =>

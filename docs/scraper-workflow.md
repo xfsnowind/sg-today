@@ -1922,9 +1922,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   front. The bare slug stays with the event whose row is stored under
   it, whatever the order of the day's listing (#453): the run reads the
   stored `source_url` and `title` of its ids first, and fails when it
-  cannot. With no row yet, the first card takes it. The same title on
-  another site is the same event at a new address and keeps its row. A
-  card with no `ctaUrl` uses its title.
+  cannot. A card of the site the row links to comes first. When no such
+  card is listed, one with the row's title is the same event at a new
+  address and keeps the row. With no row yet, the first card takes the
+  bare slug. An event stored under its site's name (`b-com-events`)
+  keeps that id while its site stays the same. On a new site it gets a
+  new row, and the old one is reported as abandoned. A card with no
+  `ctaUrl` uses its title.
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` follows the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
