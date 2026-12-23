@@ -1144,6 +1144,20 @@ describe("parseOccurrenceText", () => {
       ]);
     });
 
+    it("keeps a list in order that starts more than half a year before its last date", () => {
+      const notes = "<p>6 Jun, 4 Jul, 1 Aug, 5 Sep, 3 Oct, 7 Nov, 5 Dec &amp; 2 Jan 2027: 7pm</p>";
+      expect(sessionsOf(notes)).toEqual([
+        "2026-06-06 19:00",
+        "2026-07-04 19:00",
+        "2026-08-01 19:00",
+        "2026-09-05 19:00",
+        "2026-10-03 19:00",
+        "2026-11-07 19:00",
+        "2026-12-05 19:00",
+        "2027-01-02 19:00",
+      ]);
+    });
+
     // National Gallery, "Escaped the Art" and "Art for Young Explorers".
     it("reads a dated line that is the whole text", () => {
       expect(sessionsOf("4, 11, 18, 25 Jan 2025, 10.30am - 12.30pm")).toEqual([
