@@ -168,6 +168,24 @@ describe("recordSweepFailures", () => {
     expect(f).toMatchObject({ count: 3, scattered: { checked: 80 } });
   });
 
+  // #442: single deleted pages are daily life, a site that moved its pages is not.
+  it.each([
+    [12, 12, { checked: 12 }],
+    [16, 30, { checked: 30 }],
+    [15, 30, undefined], // half is not most
+    [4, 4, undefined], // too few pages to tell
+  ])("marks %i of %i pages answering 404 as moved: %o", (n, checked, moved) => {
+    const gone = Array.from({ length: n }, (_, i) => ({
+      source: "luma",
+      url: `https://l/g${i}`,
+      status: 404,
+    }));
+    recordSweepFailures(gone, checked);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f.moved).toEqual(moved);
+  });
+
   it("records nothing for a sweep with no failures", () => {
     recordSweepFailures([], 30);
     expect(drainFetchFailures()).toEqual([]);

@@ -125,6 +125,38 @@ describe("nparks detail pages that fail to load reach the digest (#346)", () => 
     expect(text).toContain("on 1 of 12 pages checked, too few to be a block");
   });
 
+  // #442: the listing still names every page, so the way we build or follow
+  // their addresses no longer fits the site.
+  it("escalates when most pages answer 404, and says to check their address", async () => {
+    serve(
+      slugs(12).map((s) => card(s)),
+      (slug) => (slug === "walk-7" ? detail("Free") : new Response("", { status: 404 })),
+    );
+
+    await scrapeNParks();
+
+    const { subject, text } = await renderHealthDigest({ fetchFailures: drainFetchFailures() });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain("pages moved: nparks");
+    expect(text).toMatch(/nparks: 11 of 12 pages checked answered 404/);
+    expect(text).toContain(urlOf("walk-0"));
+    expect(text).not.toContain("no action needed");
+    expect(text).not.toMatch(/refused|blocked/);
+  });
+
+  it("leaves a few deleted pages in the no-action part", async () => {
+    serve(
+      slugs(12).map((s) => card(s)),
+      (slug) => (slug === "walk-7" ? new Response("", { status: 404 }) : detail("Free")),
+    );
+
+    await scrapeNParks();
+
+    const { subject, text } = await renderHealthDigest({ fetchFailures: drainFetchFailures() });
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(text).toContain("nparks: the listing names 1 page that is not live");
+  });
+
   it("reports a page whose body stops downloading as a failed fetch", async () => {
     serve([card("walk")], () => {
       const res = detail("$60.00 per Child");
