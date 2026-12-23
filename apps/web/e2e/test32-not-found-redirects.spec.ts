@@ -82,6 +82,9 @@ test.describe("404 pages", () => {
   // `notFound()` in app/[locale]/events/[date]/[category]/page.tsx:90 (and
   // [date]/page.tsx) runs after the loading.tsx shell has flushed. Remove the
   // annotation in the commit that fixes it.
+  // Dev-server only: in the production build an unmatched cell is no asset, so
+  // the worker's catch-all answers 404 and this test.fail reports "expected to
+  // fail, but passed" (docs/deployment-and-ops.md → "Prerendered pages").
   test("unknown cells answer 404", async ({ page }) => {
     test.fail(true, "unknown cells answer 200");
     for (const path of UNKNOWN_CELLS) {
