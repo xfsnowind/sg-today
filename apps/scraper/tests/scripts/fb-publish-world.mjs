@@ -1,6 +1,6 @@
 // The whole outside world of one `social:fb-publish -- --due` run in
 // tests/scripts/social-fb-publish.test.ts, loaded with `--import` before the
-// script. Settings come from FB_WORLD: { root, now, scenario }.
+// script. Settings come from FB_WORLD: { root, now, scenario, during }.
 //
 // - fetch answers only the web-access proxy (http://localhost:3456), played
 //   here by a fake Facebook composer, and the facebook.com HEAD check. Any
@@ -9,6 +9,8 @@
 //   command. In the "no-browser" scenario the proxy is down, and the check-deps
 //   script that would start it is recorded and fails without running.
 // - every file write outside `root` throws.
+// - `during` writes a file at the first request to a proxy route, as the owner
+//   would by saving it while the run is busy.
 // - the clock stands at `now`, and sleeps return at once.
 //
 // Each request, notification and refusal is appended to {root}/world.jsonl.
@@ -119,7 +121,8 @@ globalThis.setTimeout = (fn, _ms, ...args) => realSetTimeout(fn, 0, ...args);
 
 const PROXY = "http://localhost:3456";
 const page = { pasted: null, files: [], postClicked: false };
-// "stuck": Post is clicked but the composer never closes.
+// "stuck": Post is clicked but the composer never closes. "killed": the click
+// on Post goes through and the process is gone before the answer.
 const posts = () => page.postClicked && cfg.scenario !== "stuck";
 
 function evaluate(js) {
@@ -158,6 +161,10 @@ function evaluate(js) {
 function proxy(path, body) {
   const route = path.split("?")[0];
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
+  if (cfg.during?.route === route) {
+    real.writeFileSync(cfg.during.path, cfg.during.text);
+    cfg.during = undefined;
+  }
   switch (route) {
     case "/health":
       if (cfg.scenario === "no-browser") throw new TypeError("fetch failed");
@@ -174,6 +181,7 @@ function proxy(path, body) {
     case "/click":
     case "/clickAt":
       if (body === "[data-sgt=post]") page.postClicked = true;
+      if (page.postClicked && cfg.scenario === "killed") process.kill(process.pid, "SIGKILL");
       return json({ ok: true });
     case "/screenshot":
     case "/close":
