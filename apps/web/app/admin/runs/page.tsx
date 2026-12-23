@@ -34,6 +34,7 @@ import {
   ALL_DATES,
   type AdminDateRange,
 } from "@/app/admin/date-range-filter";
+import { ExtractionBar } from "./extraction-bar";
 
 function issueLabel(issue: FailedEvent["issue"]) {
   if (issue === "midnight_utc") return "date only";
@@ -86,29 +87,15 @@ function SessionRow({ session, onClick }: { session: Session; onClick: () => voi
           {session.totalEvents} events
         </div>
 
-        {/* Extraction bar */}
         {successRate !== null && (
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex h-1.5 w-28 rounded-full overflow-hidden bg-gray-100">
-              <div
-                className="bg-green-500 h-full"
-                style={{
-                  width: `${(session.totalOk / session.totalEvents) * 100}%`,
-                }}
-              />
-              <div
-                className="bg-yellow-400 h-full"
-                style={{
-                  width: `${(session.totalMidnight / session.totalEvents) * 100}%`,
-                }}
-              />
-              <div
-                className="bg-red-400 h-full"
-                style={{
-                  width: `${(session.totalNeeds / session.totalEvents) * 100}%`,
-                }}
-              />
-            </div>
+            <ExtractionBar
+              ok={session.totalOk}
+              midnight={session.totalMidnight}
+              needs={session.totalNeeds}
+              total={session.totalEvents}
+              size="md"
+            />
             <span
               className={`text-xs font-medium ${failCount > 0 ? "text-orange-600" : "text-green-600"}`}
             >
@@ -218,20 +205,13 @@ function RunCard({ run }: { run: MergedRun }) {
             <span className="text-[var(--color-text-muted)] shrink-0">{report.total} events</span>
             {report.total > 0 && (
               <>
-                <div className="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
-                  <div
-                    className="bg-green-500 h-full"
-                    style={{ width: `${(report.ok / report.total) * 100}%` }}
-                  />
-                  <div
-                    className="bg-yellow-400 h-full"
-                    style={{ width: `${(report.midnight_utc / report.total) * 100}%` }}
-                  />
-                  <div
-                    className="bg-red-400 h-full"
-                    style={{ width: `${(report.needs_review / report.total) * 100}%` }}
-                  />
-                </div>
+                <ExtractionBar
+                  ok={report.ok}
+                  midnight={report.midnight_utc}
+                  needs={report.needs_review}
+                  total={report.total}
+                  size="sm"
+                />
                 <span
                   className={`font-medium shrink-0 ${failCount === 0 ? "text-green-600" : "text-[var(--color-text-secondary)]"}`}
                 >
@@ -515,23 +495,15 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
         </div>
       )}
 
-      {/* Extraction bar */}
       {hasReport && session.totalEvents > 0 && (
         <div className="flex items-center gap-3 mb-6 px-1">
-          <div className="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
-            <div
-              className="bg-green-500 h-full"
-              style={{ width: `${(session.totalOk / session.totalEvents) * 100}%` }}
-            />
-            <div
-              className="bg-yellow-400 h-full"
-              style={{ width: `${(session.totalMidnight / session.totalEvents) * 100}%` }}
-            />
-            <div
-              className="bg-red-400 h-full"
-              style={{ width: `${(session.totalNeeds / session.totalEvents) * 100}%` }}
-            />
-          </div>
+          <ExtractionBar
+            ok={session.totalOk}
+            midnight={session.totalMidnight}
+            needs={session.totalNeeds}
+            total={session.totalEvents}
+            size="lg"
+          />
           <span
             className={`text-sm font-semibold shrink-0 ${failCount === 0 ? "text-green-600" : "text-orange-600"}`}
           >
