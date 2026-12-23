@@ -442,7 +442,7 @@ apps/web/tests/occurrence-summary.test.ts	12	KEEP	high	Pure summary with exact k
 apps/web/tests/prime-vercel-project.test.ts	2	KEEP	high	Runs the deploy-stub script and reads its output	none
 apps/web/tests/privacy-page.test.tsx	7	KEEP	high	Renders with the real messages, so the disclosure is the shipped copy; the reset cases click the button	none
 apps/web/tests/report-modal-trap.test.tsx	7	KEEP	high	Renders the modal, drives Tab and Shift+Tab, and submits the report	none
-apps/web/tests/require-admin.test.ts	13	KEEP	high	Fail-closed allow-list, opaque body, diagnostic logs; the only real exercise of requireAdmin	none
+apps/web/tests/require-admin.test.ts	15	KEEP	high	Fail-closed allow-list, opaque body, diagnostic logs; the verdict itself; the routes behind it are in admin-api-guard.test.ts and api-answers.test.ts	none
 apps/web/tests/robots-txt.test.ts	7	KEEP	high	Per-bot Content-Signal blocks asserted on body	none
 apps/web/tests/root-env.test.ts	13	KEEP	high	Real temp repo; never-override rule	none
 apps/web/tests/rule-result-preview.test.ts	3	MERGE	high	Same subject as rule-result-preview.test.tsx; nomatch case overlaps its 'reports a regex non-match'	merge into tests/rule-result-preview.test.tsx

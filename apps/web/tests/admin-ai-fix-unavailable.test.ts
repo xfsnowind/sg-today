@@ -46,7 +46,7 @@ vi.mock("@/lib/supabase-admin", () => ({
   getAdminSupabase: () => ({ from: (t: string) => chain(t) }),
 }));
 vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 
 const reply = (content: string, finish_reason = "stop") =>

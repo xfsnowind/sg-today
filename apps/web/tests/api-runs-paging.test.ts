@@ -121,7 +121,7 @@ vi.mock("@/lib/supabase-admin", () => ({
 }));
 
 vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: vi.fn().mockResolvedValue({ email: "admin@example.com" }),
+  requireAdmin: vi.fn().mockResolvedValue({ ok: true, email: "admin@example.com" }),
 }));
 
 import { GET } from "@/app/admin/api/runs/route";
@@ -250,9 +250,10 @@ describe("GET /admin/api/runs — day-window paging", () => {
 
   it("still gates on requireAdmin before touching the DB", async () => {
     const { requireAdmin } = await import("@/lib/require-admin");
-    vi.mocked(requireAdmin).mockRejectedValueOnce(
-      new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
-    );
+    vi.mocked(requireAdmin).mockResolvedValueOnce({
+      ok: false,
+      response: new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
+    });
 
     const res = await get();
 
@@ -423,9 +424,10 @@ describe("GET /admin/api/runs — date filter", () => {
 
   it("gates the filtered read on requireAdmin too", async () => {
     const { requireAdmin } = await import("@/lib/require-admin");
-    vi.mocked(requireAdmin).mockRejectedValueOnce(
-      new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
-    );
+    vi.mocked(requireAdmin).mockResolvedValueOnce({
+      ok: false,
+      response: new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
+    });
 
     const res = await get();
 
