@@ -14,7 +14,7 @@ let updates: { patch: Record<string, unknown>; ids: string[] }[] = [];
 
 vi.mock("../../src/lib/supabase.js", () => {
   const readBuilder: Record<string, unknown> = {};
-  for (const op of ["select", "eq", "gt", "order", "limit", "range"]) {
+  for (const op of ["select", "eq", "or", "order", "limit", "range"]) {
     readBuilder[op] = () => {
       if (op === "range") {
         return Promise.resolve({ data: dbRows, count: dbRows.length, error: null });
@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 describe("findAbandonedRows", () => {
-  it("returns the future active rows the listing no longer mentions", async () => {
+  it("returns the active rows the listing no longer mentions", async () => {
     dbRows = [row("old-slug"), row("still-listed")];
 
     const out = await findAbandonedRows("sportshub", new Set(["still-listed", "brand-new"]));

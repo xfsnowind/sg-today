@@ -24,6 +24,8 @@ BEGIN;
 -- Snapshot only the rows about to change, so a rollback needs no full-table copy.
 CREATE TABLE IF NOT EXISTS deepseek_date_cache_backup_20260810 AS
 SELECT * FROM deepseek_date_cache WHERE false;
+-- A new table in `public` is open to the site's public key until RLS is on.
+ALTER TABLE deepseek_date_cache_backup_20260810 ENABLE ROW LEVEL SECURITY;
 
 INSERT INTO deepseek_date_cache_backup_20260810
 SELECT * FROM deepseek_date_cache
