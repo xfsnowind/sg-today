@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openPage } from "./gate";
 
 /**
  * The nav search box on a page that does not filter by itself (desktop).
@@ -20,7 +21,7 @@ test("E2E-06 a search from /about and /zh/about lands on that locale's home page
   ];
   for (const { from, home, box } of CASES) {
     await test.step(`${from} → ${home}?search=`, async () => {
-      await page.goto(from);
+      await openPage(page, from);
       await page.getByRole("searchbox", { name: box }).fill("jazz");
       await expect(page).toHaveURL(
         (url) => url.pathname === home && url.searchParams.get("search") === "jazz",

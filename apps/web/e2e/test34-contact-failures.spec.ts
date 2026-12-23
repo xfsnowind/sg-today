@@ -10,6 +10,7 @@
  * Sister: test6-about-contact.spec.ts (the happy path).
  */
 import { test, expect, type Page } from "@playwright/test";
+import { openPage } from "./gate";
 
 async function fillForm(page: Page) {
   await page.getByLabel("Name").fill("Ann Tan");
@@ -38,7 +39,7 @@ test.describe("contact form failures", () => {
       return route.fulfill({ status, json: { error: status === 429 ? "Too many" : "boom" } });
     });
 
-    await page.goto("/contact");
+    await openPage(page, "/contact");
     await fillForm(page);
     const form = page.locator("form");
     const errorLine = form.locator("p");
@@ -71,7 +72,7 @@ test.describe("contact form failures", () => {
     await page.route("**/api/contact", (route) =>
       route.fulfill({ status: 500, json: { error: "boom" } }),
     );
-    await page.goto("/contact");
+    await openPage(page, "/contact");
     await fillForm(page);
     await page.getByRole("button", { name: "Send message" }).click();
     // Assert the defect, not the fallback's wording: whatever sentence the

@@ -1,4 +1,5 @@
 import type { Event } from "@sg-today/types";
+import { byStartAsc } from "@/lib/concert-rail-rank";
 import { formatEventCard } from "./format";
 
 const BASE_URL = "https://sgtoday.sg";
@@ -79,7 +80,7 @@ export function renderConcertsMarkdown(opts: RenderOptions): string {
   for (const [, bucket] of [...buckets.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     lines.push(`## ${bucket.label}`);
     lines.push("");
-    for (const e of bucket.events.sort((a, b) => a.start_time.localeCompare(b.start_time))) {
+    for (const e of bucket.events.sort(byStartAsc)) {
       lines.push(formatEventCard(e));
       // Sold-out is NOT repeated here: formatEventCard already emits it (and
       // gates it on is_sold_out_known). Only the release time is added, since
