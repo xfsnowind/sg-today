@@ -264,3 +264,43 @@ describe("applyConcertScope — the date range compares SGT days", () => {
     expect(ids(applyConcertScope([lastMinute24May], { to: "2026-05-24" }))).toEqual(["night"]);
   });
 });
+
+describe("applyConcertScope — a run matches on any night still ahead (#417)", () => {
+  // Bruno Mars plays 13, 14, 17 and 18 April. The row is dated 13 April, so a
+  // filter that read `start_time` alone lost him on 17-18 April.
+  const nights = ["13", "14", "17", "18"].map((d) => ({
+    start_time: `2027-04-${d}T20:00:00+08:00`,
+    end_time: `2027-04-${d}T22:30:00+08:00`,
+  }));
+  const run = ev({ id: "run", is_recurring: true, ...nights[0], _upcoming_performances: nights });
+  const times = (scope: Parameters<typeof applyConcertScope>[1]) =>
+    applyConcertScope([run], scope).map((e) => [e.start_time, e.end_time]);
+
+  it.each([
+    ["2027-04-17", "2027-04-18", 2],
+    ["2027-04-18", null, 3],
+    ["2027-04-14", "2027-04-17", 1],
+    [null, "2027-04-18", 0],
+  ])("from %s to %s lists it at its first night in the range", (from, to, i) => {
+    expect(times({ from, to })).toEqual([[nights[i].start_time, nights[i].end_time]]);
+  });
+
+  it.each([
+    ["2027-04-15", "2027-04-16"],
+    ["2027-04-19", null],
+    [null, "2027-04-12"],
+  ])("from %s to %s leaves it out: no night falls inside", (from, to) => {
+    expect(times({ from, to })).toEqual([]);
+  });
+
+  it("counts it on the chips for a range that holds a later night", () => {
+    const counts = concertFilterCounts([run], NOW, { from: "2027-04-17", to: "2027-04-18" });
+    expect(counts).toMatchObject({ all: 1, "has-tickets": 1 });
+  });
+
+  it("returns the row itself when the range is open or holds its own night", () => {
+    // Same object, so a memoised card does not re-render.
+    expect(applyConcertScope([run], {})[0]).toBe(run);
+    expect(applyConcertScope([run], { from: "2027-04-01" })[0]).toBe(run);
+  });
+});
