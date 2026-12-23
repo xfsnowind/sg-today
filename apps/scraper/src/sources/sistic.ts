@@ -32,7 +32,8 @@ import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
-import { loadUnendedRowIds } from "../lib/ended-rows.js";
+import { ID_CHUNK, loadUnendedRowIds } from "../lib/ended-rows.js";
+import { supabase } from "../lib/supabase.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -171,7 +172,7 @@ const DETAIL_BATCH_SIZE = 5;
 // Must stay above MAX_PAGES * PAGE_SIZE (1200) or this becomes the binding
 // ceiling instead. An event past it is still written, from the listing alone:
 // this run reads no start time, release time, public price floor or session
-// dates for it (#447).
+// dates for it, and a stored recurring event keeps the sessions it has (#447).
 export const MAX_DETAIL_FETCHES = 1250;
 
 interface SisticEvent {
@@ -225,6 +226,12 @@ interface SisticDetailResponse {
   /** Discounts (concessions, bundles); read by regularFloorOverPromotion. */
   promotions?: Array<{ title?: string | null }> | null;
 }
+
+/**
+ * Stands in for the detail of an event MAX_DETAIL_FETCHES skipped, so that no
+ * later step requests it. Compared by identity: the API can answer `{}` too.
+ */
+const SKIPPED_DETAIL: SisticDetailResponse = {};
 
 // `fromSGTWallClock` is contracted for strings KNOWN to carry no offset
 // (sgt-time.ts:22-29). Luxon's `{ zone }` is only a DEFAULT: an input that
@@ -758,8 +765,6 @@ export function needsTimeEnrichment(startTime: string): boolean {
  * @param boundsMap optional alias→bounds map carrying the structured
  *   `start_date`/`end_date` prose so `fetchDetailTime` can mask
  *   recurring-schedule dates that fall outside the structured run.
- * @param overBudget filled with the source_ids that wanted a detail page and
- *   got none, because MAX_DETAIL_FETCHES was spent.
  */
 export async function enrichWithDetailTimes(
   inserts: ScraperEvent[],
@@ -767,18 +772,19 @@ export async function enrichWithDetailTimes(
   boundsMap?: Map<string, { startDate?: string | null; endDate?: string | null }>,
   // #60 — when provided, every detail payload fetched here is also recorded
   // (keyed by source_id, same as aliasMap) so the caller can map ticket state
-  // without paying for a second round of requests.
+  // without paying for a second round of requests. An event past
+  // MAX_DETAIL_FETCHES gets SKIPPED_DETAIL.
   detailSink?: Map<string, SisticDetailResponse>,
   // #60 — source_ids whose release time is already stored, from
   // `loadKnownOnSaleIds`. Omit it and this function behaves exactly as it did
   // before #60 (time enrichment only), which is how the 78 assertions in
   // tests/sources/sistic.test.ts call it.
   knownOnSaleIds?: Set<string>,
-  overBudget: Set<string> = new Set(),
 ): Promise<void> {
   // Collect events that need time enrichment (midnight or suspicious
   // early-morning SGT) or whose release time we have never captured (#60).
   const candidates: { idx: number; alias: string }[] = [];
+  let skippedForBudget = 0;
   // Split so the log distinguishes the two triggers: this count IS the number
   // of detail requests, and it is the only signal that proves the incremental
   // gate works in production (run twice, the on-sale half should collapse).
@@ -795,7 +801,8 @@ export async function enrichWithDetailTimes(
     // Asked only of rows that want a fetch: a row past the cap that needs none
     // lost nothing, so it is not a skipped event (#341).
     if (candidates.length >= MAX_DETAIL_FETCHES) {
-      overBudget.add(alias);
+      skippedForBudget += 1;
+      detailSink?.set(alias, SKIPPED_DETAIL);
       continue;
     }
     candidates.push({ idx, alias });
@@ -809,10 +816,10 @@ export async function enrichWithDetailTimes(
   // must never be silent. The budget now sits above the listing walk's own
   // ceiling, so this should not fire — which is exactly why it must say so
   // loudly if it ever does.
-  if (overBudget.size > 0) {
+  if (skippedForBudget > 0) {
     const detail =
       `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
-      `${overBudget.size} events skipped this run`;
+      `${skippedForBudget} events skipped this run`;
     console.error(`[sistic] ${detail}`);
     // Same reason as the listing cap above: a ceiling that reports success has
     // to reach the digest, not just stdout.
@@ -914,17 +921,13 @@ export async function enrichWithDetailTimes(
  *   event without one is requested here, including one whose earlier request
  *   failed: a missing `event_date_notes` writes a recurring event to the DB as
  *   non-recurring until the next scrape.
- * @param overBudget what `enrichWithDetailTimes` skipped: not requested here
- *   either, and already counted in its detail-budget warning.
  */
 export async function generateSisticOccurrences(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
   details?: ReadonlyMap<string, SisticDetailResponse>,
-  overBudget?: ReadonlySet<string>,
 ): Promise<void> {
   for (const [alias, idx] of aliasMap) {
-    if (overBudget?.has(alias)) continue;
     const ev = inserts[idx];
 
     // Check if this event should have occurrences generated
@@ -980,6 +983,43 @@ export async function generateSisticOccurrences(
   }
 }
 
+/**
+ * Mark the events that MAX_DETAIL_FETCHES skipped as recurring where their
+ * stored row is. This run reads no session dates for them, and upsert.ts writes
+ * a missing `is_recurring` as false, so the site would list a Saturday show on
+ * every day of its run. Only a row that has sessions (`!inner`): the site shows
+ * a recurring event by its sessions alone.
+ *
+ * @returns the source_ids it marked.
+ */
+async function keepStoredRecurring(skipped: ScraperEvent[]): Promise<Set<string>> {
+  const recurring = new Set<string>();
+  for (let i = 0; i < skipped.length; i += ID_CHUNK) {
+    const ids = skipped.slice(i, i + ID_CHUNK).map((ev) => ev.source_id);
+    const { data, error, status } = await supabase
+      .from("events")
+      .select("source_id, event_occurrences!inner(id)")
+      .eq("source", "sistic")
+      .eq("is_recurring", true)
+      .in("source_id", ids);
+    if (error) {
+      recordStructureWarning({
+        source: "sistic",
+        selector: "stored recurring flags read",
+        detail:
+          "stored recurring flags not read, so a recurring event past the detail cap " +
+          "may be listed on every day of its run",
+        sample: error.message || `HTTP ${status}`,
+        kind: "database",
+      });
+      continue;
+    }
+    for (const row of data ?? []) recurring.add(row.source_id as string);
+  }
+  for (const ev of skipped) if (recurring.has(ev.source_id)) ev.is_recurring = true;
+  return recurring;
+}
+
 export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
   const inserts: ScraperEvent[] = [];
   // PR 6c follow-up — events whose extractDateTime pipeline AND
@@ -1027,7 +1067,20 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         // events per round, Moulin Rouge! never ingested). A console line
         // reaches nobody; the digest has to carry it.
         console.warn(`[sistic] HTTP ${res.status} on page ${page + 1}`);
-        recordFetchFailure({ source: "sistic", url, status: res.status });
+        if (res.status === 404) {
+          // Recorded as a fetch failure, a 404 reads as an event upstream
+          // withdrew and asks for no action. Here it is the listing itself.
+          recordStructureWarning({
+            source: "sistic",
+            selector: "events API page",
+            detail:
+              `listing page ${page + 1} answered HTTP 404 and ended the walk: read ` +
+              `${recordsRead} of ${totalRecords ?? "an unknown number of"} records`,
+            url,
+          });
+        } else {
+          recordFetchFailure({ source: "sistic", url, status: res.status });
+        }
         break;
       }
       data = (await res.json()) as SisticResponse;
@@ -1050,8 +1103,8 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
           source: "sistic",
           selector: "events API total_records",
           detail:
-            "page 1 has no usable total_records, so the walk reads on to the first short page " +
-            "and cannot tell whether it read the whole listing",
+            "page 1 has no usable total_records, so the run cannot tell whether it read the " +
+            "whole listing",
           url,
           sample:
             `total_records ${JSON.stringify(data.total_records)} over ${events.length} rows; ` +
@@ -1076,6 +1129,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       break;
     }
     recordsRead += events.length;
+    const seenBefore = seen.size;
 
     for (const ev of events) {
       const title = (ev.title ?? "").trim().replace(/\n/g, " ").replace(/\s+/g, " ");
@@ -1184,7 +1238,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     console.log(
       `[sistic] Page ${page + 1}: fetched ${events.length} events (total so far: ${inserts.length})`,
     );
-    if (totalRecords === null && events.length < PAGE_SIZE) break;
+    // With no count, the listing ends at a page that brings nothing new. A short
+    // page is no end: an upstream can drop a row or cap the page size.
+    if (totalRecords === null && seen.size === seenBefore) break;
     page++;
   }
 
@@ -1209,8 +1265,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       selector: "listingPagination",
       detail:
         totalRecords === null
-          ? `MAX_PAGES stops the listing walk at ${reachable} events with the last page still ` +
-            `full and no total to check against — the rest may never be reached. Raise MAX_PAGES.`
+          ? `MAX_PAGES stops the listing walk at ${recordsRead} events with no total to check ` +
+            `against and no page that showed the end — the rest may never be reached. ` +
+            `Raise MAX_PAGES.`
           : `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
             `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
       url: API_URL,
@@ -1237,8 +1294,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   );
 
   const detailMap = new Map<string, SisticDetailResponse>();
-  const overBudget = new Set<string>();
-  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds, overBudget);
+  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds);
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
@@ -1312,7 +1368,10 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   // Generate occurrences for recurring events
-  await generateSisticOccurrences(inserts, aliasMap, detailMap, overBudget);
+  await generateSisticOccurrences(inserts, aliasMap, detailMap);
+  const keptRecurring = await keepStoredRecurring(
+    inserts.filter((ev) => detailMap.get(ev.source_id) === SKIPPED_DETAIL),
+  );
 
   // Filter out expired events (end_time in the past)
   const nowMs = Date.now();
@@ -1372,7 +1431,13 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
   const { created, updated } = await upsertEvents([...validInserts, ...corrections], {
-    afterWrite: (written) => persistPendingOccurrences("sistic", written),
+    // It clears `is_recurring` on an event with no pending sessions; those of a
+    // kept event are in the database already.
+    afterWrite: (written) =>
+      persistPendingOccurrences(
+        "sistic",
+        written.filter((ev) => !keptRecurring.has(ev.source_id)),
+      ),
   });
 
   // `seen`, not `validInserts`: an event dropped as expired is still listed.
