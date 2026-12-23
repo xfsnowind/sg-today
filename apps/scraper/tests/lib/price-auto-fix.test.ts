@@ -234,6 +234,17 @@ describe("runPriceFix does not re-ask about events already asked", () => {
     ]);
   });
 
+  it("asks only about the sources it is given (#445)", async () => {
+    db.reset({
+      events: [
+        priceless("a", "From $30", null),
+        { ...priceless("b", "From $48", null), source: "visitsg" },
+      ],
+    });
+    await runPriceFix(new Set(["visitsg"]));
+    expect(vi.mocked(callDeepSeekPrice).mock.calls.map((c) => c[0])).toEqual(["visitsg"]);
+  });
+
   it("still selects events that were never asked", async () => {
     // Sanity: the filter must not exclude the rows this function exists to fix.
     db.reset({ events: [priceless("e1", "From $48", null)] });

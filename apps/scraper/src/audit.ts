@@ -289,10 +289,10 @@ async function main(): Promise<void> {
   // the index.ts cron path — but we still call them so the audit pipeline
   // structure matches production verbatim.
   const { runCategoryFix } = await import("./lib/category-fix.js");
-  await runCategoryFix();
+  await runCategoryFix(filter);
 
   const { runPriceFix } = await import("./lib/price-auto-fix.js");
-  const priceFix = await runPriceFix();
+  const priceFix = await runPriceFix(filter);
 
   // PR 6b of inline-autofix-removal: occurrence generation now happens
   // inline during scrape via applyOccurrenceAutoFix (in lib/upsert.ts).
