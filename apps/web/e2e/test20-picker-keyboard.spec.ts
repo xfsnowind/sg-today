@@ -95,6 +95,42 @@ test.describe("E2E-18 picker keyboard and focus", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// The last month's "Next month" button disables itself under the focus, and
+// focus falls out of the dialog to the page body. The keys still work there.
+// ─────────────────────────────────────────────────────────────────────────────
+test("keys reach the picker after a month button disabled itself under the focus", async ({
+  page,
+}) => {
+  await page.goto(`/?mockDate=${MOCK}`);
+  const trigger = page.getByRole("button", { name: "Filter by dates" });
+  const dialog = page.getByRole("dialog", { name: "Choose dates" });
+  const nextMonth = dialog.getByRole("button", { name: "Next month" });
+  // 30 days ahead of 8 July end in August, so one click reaches the last month.
+  const pageToLastMonth = async () => {
+    await nextMonth.click();
+    await expect(nextMonth).toBeDisabled();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");
+  };
+
+  await test.step("Enter commits the draft", async () => {
+    await trigger.click();
+    await dialog.getByRole("button", { name: "11 July 2026" }).click();
+    await pageToLastMonth();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => range(page)).toEqual(["2026-07-11", null]);
+    await expect(trigger).toBeFocused();
+  });
+
+  await test.step("Tab goes back into the dialog", async () => {
+    await trigger.click();
+    await pageToLastMonth();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "Previous month" })).toBeFocused();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // E2E-19: a pill clears the range while the picker is closed. On the next
 // open the draft is that empty value, not the range it last showed.
 // ─────────────────────────────────────────────────────────────────────────────
