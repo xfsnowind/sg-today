@@ -44,8 +44,12 @@ export function decodeEntities(html: string): string {
 
 const stripTags = stripHtmlTags;
 
+// #478 — "free-roaming VR" and "free-flow drinks" say nothing about the ticket.
 const FREE_TEXT_RE =
-  /\bfree\b|\bcomplimentary\b|\bno charge\b|\bfoc\b|\bfree admission\b|\bfree entry\b|\bfree event\b/i;
+  /\bfree\b(?!-)|\bcomplimentary\b|\bno charge\b|\bfoc\b|\bfree admission\b|\bfree entry\b|\bfree event\b/i;
+/** "free and ticketed programmes": some are free, so the event is not. */
+const PARTLY_FREE_RE =
+  /\bfree\s*(?:and|&(?:amp;)?)\s*(?:ticketed|paid)\b|\b(?:ticketed|paid)\s*(?:and|&(?:amp;)?)\s*free\b/gi;
 const FREE_PILL_RE = /^(free programmes?|free events?)$/i;
 const PRICE_TEXT_RE = /\b(?:S\$|SGD|US\$|USD|\$)\s?\d/i;
 
@@ -67,7 +71,7 @@ export function isVisitSgFree(card: {
   const desc = stripHtmlTags(card.cardDescription_t ?? "");
   const combined = `${title} ${desc}`;
   if (PRICE_TEXT_RE.test(combined)) return false;
-  return FREE_TEXT_RE.test(combined);
+  return FREE_TEXT_RE.test(combined.replace(PARTLY_FREE_RE, ""));
 }
 
 function slugify(value: string): string {
