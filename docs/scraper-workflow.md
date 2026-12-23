@@ -552,7 +552,9 @@ always wins over an optimistic `is_free=true` flag — see
    sistic/sportshub tour/live → music) →
    description price detection (`$XX` / `SGD XX` prevents false
    "free").
-3. Text normalization strips in-word punctuation (`K!DZ` → `KDZ`).
+3. Text normalization strips in-word punctuation (`K!DZ` → `KDZ`). An `@` or an HTML
+   entity stands between two words, so it becomes a space, or an apostrophe for `&rsquo;`
+   (`Yoga@Bishan`, `Children&rsquo;s`). The `@` of an email address is stripped (#468).
 4. No-keyword events get `["others"]`.
 
 Recategorization runs on every upsert with full price context **and**
