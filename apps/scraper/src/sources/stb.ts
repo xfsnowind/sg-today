@@ -8,6 +8,8 @@ import {
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { ID_CHUNK } from "../lib/ended-rows.js";
+import { supabase } from "../lib/supabase.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { parseDate } from "../lib/handlers/stb.js";
 import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
@@ -227,7 +229,7 @@ export async function scrapeVisitSG(): Promise<{
   // A card with no readable start is not written: stored at scrape time, it
   // showed as starting today on every run (#264). One that links to a venue
   // page is read from that page first, and kept if the page dates it.
-  const ids = cardSourceIds(cards);
+  const ids = cardSourceIds(cards, await storedCards(cards.map((c) => toSourceId(linkOf(c)))));
   const built = cards.map((card, i) => ({ card, id: ids[i], event: cardToEvent(card, ids[i]) }));
   await enrichFromVenueJsonLd(built.flatMap(({ event }) => (event ? [event] : [])));
   const inserts = built.flatMap(({ event }) => (event?.start_time ? [event] : []));
@@ -302,23 +304,64 @@ function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent | null {
   };
 }
 
+/** What a card's id is made from. */
+const linkOf = (card: VisitSGCard): string => card.ctaUrl || card.cardTitle_t!;
+
+/** The site of a link, the same with and without `www.`; "" for a title or a path. */
+function siteOf(link: string): string {
+  return /^\s*https?:\/\/(?:www\.)?([^/?#]+)/i.exec(link)?.[1].toLowerCase() ?? "";
+}
+
+interface StoredCard {
+  source_url: string | null;
+  title: string;
+}
+
+/** The rows stored under these ids. Throws when they cannot be read: written blind, a card could take another event's row. */
+async function storedCards(ids: string[]): Promise<Map<string, StoredCard>> {
+  const stored = new Map<string, StoredCard>();
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    const { data, error, status } = await supabase
+      .from("events")
+      .select("source_id, source_url, title")
+      .eq("source", "visitsg")
+      .in("source_id", ids.slice(i, i + ID_CHUNK));
+    if (error) {
+      throw new Error(
+        `[visitsg] reading the stored ids failed: ${error.message || `HTTP ${status}`}`,
+      );
+    }
+    for (const row of data) stored.set(row.source_id, row);
+  }
+  return stored;
+}
+
 /**
  * Each card's id, in order: from its ctaUrl, or its title when it has none.
- * Two sites' pages at the same path have the same `toSourceId`, and upsert's
- * batch dedupe keeps only the first card of an id. So the first card keeps it,
- * as before, and a later one from another site gets its site in front (#263).
+ * Two sites' pages at the same path have the same `toSourceId`, and an id is one
+ * row. The row's own event keeps it, whatever the order of the day's listing
+ * (#453); while there is no row yet, the first card takes it (#263). A card of
+ * another site gets its site in front. An event that moved to another site under
+ * the same title is still the row's own.
  */
-function cardSourceIds(cards: VisitSGCard[]): string[] {
+function cardSourceIds(cards: VisitSGCard[], stored: Map<string, StoredCard>): string[] {
   const claimedBy = new Map<string, string>();
   return cards.map((card) => {
-    const link = card.ctaUrl || card.cardTitle_t!;
+    const link = linkOf(card);
     const id = toSourceId(link);
     const siteId = siteSourceId(link);
+    const row = stored.get(id);
+    if (row && siteOf(row.source_url ?? "") !== siteOf(link) && !sameTitle(row.title, card)) {
+      return siteId;
+    }
     const owner = claimedBy.get(id) ?? siteId;
     claimedBy.set(id, owner);
     return owner === siteId ? id : siteId;
   });
 }
+
+const sameTitle = (title: string, card: VisitSGCard): boolean =>
+  title.trim().toLowerCase() === card.cardTitle_t!.trim().toLowerCase();
 
 /**
  * Name the cards left out for an unreadable start date. Up to half is a Watch
