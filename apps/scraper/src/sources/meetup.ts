@@ -299,7 +299,7 @@ export async function enrichOnlineEventTimezones(
       // Best-effort — skip a page whose JSON-LD will not parse.
     }
   }
-  recordSweepFailures(failed, toRead.length);
+  recordSweepFailures(failed, new Set(toRead.map(({ url }) => url)).size);
   if (toRead.length > 0) {
     const unread = failed.length > 0 ? ` (${failed.length} failed to load)` : "";
     console.log(
