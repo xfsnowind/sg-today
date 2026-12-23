@@ -289,7 +289,7 @@ export function dueTarget(
 ): { group: FbGroup } | { skipped: Result } {
   if (post.group) return { group: post.group };
   const [why] = lintFbPost(post, friday);
-  return { skipped: { status: "skipped", at: now.toISOString(), error: why } };
+  return { skipped: { status: "skipped", at: now.toISOString(), error: why.message } };
 }
 
 export type PostState = "waiting" | "due" | "missed" | "skipped" | "done" | "failed";

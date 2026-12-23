@@ -2,10 +2,12 @@ import { describe, it, expect } from "vitest";
 import { globSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { FB_GROUPS, droppedByUrl, groupLink, type FbGroup } from "../fb-groups.js";
+import { FB_GROUPS, droppedByUrl, fridayOfWeek, groupLink, type FbGroup } from "../fb-groups.js";
 import {
   ENGLISH_ONLY_FROM,
   type FbPost,
+  checkWeek,
+  findingLine,
   lintFbPost,
   lintFbWeek,
   parseFbPost,
@@ -21,7 +23,7 @@ function post(slug: string, body: string, image = "card-x.png"): string {
   return `# ${g(slug).name}\n\n- Group: ${g(slug).url}\n- Post on: Fri\n- Image: \`${image}\`\n\n---\n\n${body}\n`;
 }
 const rules = (slug: string, body: string) =>
-  lintFbPost(parseFbPost(post(slug, body)), FRI).map((e) => e.split(":")[0]);
+  lintFbPost(parseFbPost(post(slug, body)), FRI).map((e) => e.rule);
 
 // No registered group bans links, hashtags or Chinese, or wants a CAPS
 // audience line, since #2 was dropped on 2026-12-01; the lint keeps those
@@ -43,7 +45,7 @@ const as = (group: FbGroup, body: string): FbPost => ({
   photos: [],
   body,
 });
-const strictRules = (body: string) => lintFbPost(as(strict, body), FRI).map((e) => e.split(":")[0]);
+const strictRules = (body: string) => lintFbPost(as(strict, body), FRI).map((e) => e.rule);
 
 describe("parseFbPost", () => {
   it("reads the group URL, the image and the body below ---", () => {
@@ -65,8 +67,14 @@ describe("lintFbPost for a dropped group", () => {
     const md =
       "# x\n\n- Group: https://www.facebook.com/groups/1883320831986978/\n- Post on: Fri\n\n---\n\nHi\n";
     const errs = lintFbPost(parseFbPost(md), FRI);
-    expect(errs).toHaveLength(1);
-    expect(errs[0]).toMatch(/^dropped-group: Singapore Kid's Activities \(dropped 2026-12-01/);
+    expect(errs).toEqual([
+      {
+        rule: "dropped-group",
+        message: expect.stringMatching(
+          /^dropped-group: Singapore Kid's Activities \(dropped 2026-12-01/,
+        ),
+      },
+    ]);
   });
 });
 
@@ -110,7 +118,7 @@ describe("lintFbPost", () => {
     const at = (fri: string) =>
       lintFbPost(parseFbPost(post(slug, `本周末 This weekend\n${groupLink(g(slug), fri)}`)), fri);
     expect(ENGLISH_ONLY_FROM).toBe("2026-11-06");
-    expect(at("2026-11-06").map((e) => e.split(":")[0])).toEqual(["non-english"]);
+    expect(at("2026-11-06").map((e) => e.rule)).toEqual(["non-english"]);
     expect(at("2026-10-30")).toEqual([]);
     const en = groupLink(g(slug), "2026-11-06")!;
     expect(lintFbPost(parseFbPost(post(slug, `This weekend\n${en}`)), "2026-11-06")).toEqual([]);
@@ -122,7 +130,56 @@ describe("lintFbPost", () => {
 
   it("fails a post whose group is not in the registry", () => {
     const p = parseFbPost("# x\n\n- Group: https://www.facebook.com/groups/nope/\n\n---\n\nhi");
-    expect(lintFbPost(p, FRI)[0]).toMatch(/^unknown-group/);
+    expect(lintFbPost(p, FRI).map((e) => e.rule)).toEqual(["unknown-group"]);
+  });
+});
+
+// The gate of `--arm` and `--dry-run`. social:fb-lint keeps its own checks.
+describe("checkWeek", () => {
+  const slug = "great-activities-for-kids";
+  const file = "5-kids.md";
+  const clean = post(slug, `Weekend picks\n👉 ${groupLink(g(slug), FRI)}`);
+  const check = (md: string, over: Partial<Parameters<typeof checkWeek>[0]> = {}) =>
+    checkWeek({ posts: [{ file, md }], photos: null, exists: () => true, friday: FRI, ...over });
+  const lines = (r: ReturnType<typeof checkWeek>) => r.findings.map(findingLine);
+
+  // social:fb-lint passes this post: it looks for the card only when the line is there.
+  it("fails a post with no '- Image:' line, and does not call it ready", () => {
+    const r = check(clean.replace(/^- Image:.*\n/m, ""));
+    expect(r.ready).toEqual([]);
+    expect(r.findings).toEqual([{ rule: "no-card", message: "no '- Image:' card", file }]);
+  });
+
+  it("returns a post that passes with all it takes to publish it", () => {
+    const md = clean.replace("---", "- Photos: `photo-5-1.jpg`\n\n---");
+    const r = check(md);
+    expect(r.findings).toEqual([]);
+    expect(r.ready).toEqual([
+      {
+        file,
+        md,
+        group: g(slug),
+        body: `Weekend picks\n👉 ${groupLink(g(slug), FRI)}`,
+        image: "card-x.png",
+        photos: ["photo-5-1.jpg"],
+      },
+    ]);
+  });
+
+  it("names the post in front of its rule breaches, then of each file it lacks", () => {
+    const md = clean.replace(/👉.*/, "no link").replace("---", "- Photos: `photo-5-1.jpg`\n\n---");
+    expect(lines(check(md, { exists: () => false }))).toEqual([
+      `${file}: missing-link: expected ${groupLink(g(slug), FRI)}`,
+      `${file}: card-x.png missing`,
+      `${file}: photo-5-1.jpg missing`,
+    ]);
+  });
+
+  it("checks photos.json against the posts, without failing a post for it", () => {
+    const photos = [{ file: "photo-9-1.jpg", event: "e1", what: "x" }];
+    const r = check(clean, { photos });
+    expect(lines(r)).toEqual(["photo-9-1.jpg: no post for group 9 this week"]);
+    expect(r.ready.map((p) => p.file)).toEqual([file]);
   });
 });
 
@@ -155,17 +212,16 @@ describe("lintFbWeek", () => {
   const body = "Free near Punggol: storytime, crafts, Marvel festival, yoga with dogs";
 
   it("fails two posts for groups that share members when they read alike", () => {
-    expect(lintFbWeek([as(twinA, body), as(twinB, `${body} 周末`)], [])[0]).toMatch(
-      /^near-duplicate/,
-    );
+    const errs = lintFbWeek([as(twinA, body), as(twinB, `${body} 周末`)], []);
+    expect(errs.map((e) => e.rule)).toEqual(["near-duplicate"]);
   });
 
   it("fails a post too close to the same group's previous week (a repost needs a rewrite)", () => {
-    expect(lintFbWeek([p3], [p3])[0]).toMatch(/^repost-not-rewritten/);
+    expect(lintFbWeek([p3], [p3]).map((e) => e.rule)).toEqual(["repost-not-rewritten"]);
   });
 
   it("fails two posts for the same group in one week", () => {
-    expect(lintFbWeek([p3, p3], [])).toContainEqual(expect.stringMatching(/^duplicate-group/));
+    expect(lintFbWeek([p3, p3], []).map((e) => e.rule)).toContain("duplicate-group");
   });
 });
 
@@ -175,11 +231,6 @@ describe("committed FB group weeks", () => {
   const weeks = [...new Set(globSync(`${root}/*/*.md`).map((f) => dirname(f)))]
     .filter((d) => postFiles(d).length > 0)
     .sort();
-  const fridayOf = (dir: string) => {
-    const d = new Date(`${dir.split("/").pop()}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 4);
-    return d.toISOString().slice(0, 10);
-  };
 
   it("has at least the two test weeks", () => {
     expect(weeks.length).toBeGreaterThanOrEqual(2);
@@ -195,7 +246,7 @@ describe("committed FB group weeks", () => {
           .filter((p) => !(p.groupUrl && (droppedByUrl(p.groupUrl)?.dropped ?? "") > week));
       const posts = read(dir);
       const errs = [
-        ...posts.flatMap((p) => lintFbPost(p, fridayOf(dir))),
+        ...posts.flatMap((p) => lintFbPost(p, fridayOfWeek(week))),
         ...lintFbWeek(posts, i > 0 ? read(weeks[i - 1]) : []),
       ];
       expect(errs).toEqual([]);
