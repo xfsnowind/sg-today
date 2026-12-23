@@ -67,7 +67,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | --- | --- | --- | --- | ---: | --- |
 | `social-phase-a.ts` | Weekly batch selection, serial per job, writes `/tmp/{platform}-{theme}.json` and placeholder `post.json` | live, `social:phase-a`, `sg-today-weekly-batch` | none | 347 | 2026-12-12 |
 | `social-select.ts` | Same selection for one post | live, `social:select`, `sg-today-rednote` | none | 149 | 2026-12-12 |
-| `social-prep.ts` | Download Phase A images, write `_persist.json` | live, `social:prep`, `sg-today-weekly-batch`, `sg-today-rednote` | none | 119 | 2026-10-19 |
+| `social-prep.ts` | Download Phase A images, write `_persist.json` | live, `social:prep`, `sg-today-weekly-batch`, `sg-today-rednote` | none | 114 | 2026-12-23 |
 | `social-render-html.ts` | Screenshot `slides/*.html`, run `lintHtmlSlide`, write `_render.json` | live, `social:render-html`, `sg-today-slide-designer` agent | none | 175 | 2026-10-25 |
 | `social-caption-lint.ts` | Gate `caption.md` files with `lintCaption`, passing each file's publish-date folder | live, `social:caption-lint`, `sg-today-slide-auditor` agent | none | 37 | 2026-12-21 |
 | `social-image-lint.ts` | Gate slide geometry | live, `social:image-lint`, `sg-today-slide-auditor` agent | none | 185 | 2026-10-04 |
