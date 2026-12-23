@@ -48,7 +48,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 140 |
 | `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 105 |
 | `home-client.tsx` | Home and `/events/*` client: filters, fetch, sections, rails, hero | `HomeClient` (default) | 819 |
-| `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries | default | 16, 29, 17 |
+| `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries, copy from the layout's client provider | default | 17, 29, 10 |
 | `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 113 |
 | `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 157 |
 | `concerts/page.tsx` | Concerts prefetch (main + headliners), JSON-LD | `generateMetadata`, default | 124 |
@@ -75,6 +75,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Root `<html>`, fonts, GA consent-default inline script | default | 48 |
 | `global-error.tsx` | Root error boundary | default | 30 |
+| `not-found.tsx` | 404 page for a path that matches no route; in every page's payload, so no props | `dynamic`, `metadata`, default | 27 |
 | `globals.css` | Tailwind v4 theme tokens, picker keyframes | n/a | 73 |
 | `fonts.ts` | Self-hosted Outfit and DM Sans | `fontVariables` | 135 |
 | `fonts/*.woff2`, `fonts/OFL-*.txt` | Font files and licences (6 files) | n/a | binary |
@@ -124,7 +125,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `nav.tsx` | Top nav with search and locale switch | `Nav` | 203 |
+| `nav.tsx` | Top nav with search and locale switch | `Nav` | 197 |
 | `footer.tsx` | Footer, year from render clock | `Footer` | 102 |
 | `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES` | `SearchBar` | 360 |
 | `locale-switcher.tsx` | en/zh switch keeping the query | `LocaleSwitcher` | 54 |
@@ -155,6 +156,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `ga4-script.tsx` | Wrapper over `@next/third-parties` GoogleAnalytics | `GA4Script` | 5 |
 | `cookie-notice.tsx` | Consent banner | `CookieNotice` | 73 |
 | `html-lang.tsx` | Keeps `<html lang>` on the locale | `HtmlLang` | 19 |
+| `not-found-body.tsx` | 404 copy and link home, for both not-found pages | `NotFoundBody` | 32 |
+| `not-found-page.tsx` | Root 404 page: nav, copy, locale read from the path after hydration | `NotFoundPage` | 64 |
+| `not-found-page-lazy.tsx` | `lazy()` wrapper that keeps it out of every other page | `LazyNotFoundPage` | 24 |
 | `scroll-to-top.tsx` | Floating scroll button | `ScrollToTop` | 43 |
 
 ### Library (`lib/`)
