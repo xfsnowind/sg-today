@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
-import type { DateRange } from "@/components/date-range-picker";
 import { isSmViewport } from "@/lib/breakpoints";
+import type { DateRange } from "@/lib/date-range";
 import { useRenderSearchParams, useUrlState } from "@/lib/url-state";
 import { dateViewOf, homeQueryString, readHomeFilters, selectRange } from "./home-filters";
 import type { FilterPatch, HomeFilters } from "./home-filters";

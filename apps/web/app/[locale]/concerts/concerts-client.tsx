@@ -10,7 +10,8 @@ import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
 import { cfImageLoader } from "@/lib/image-loader";
 import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
-import { DateRangePicker, parseRangeParams, type DateRange } from "@/components/date-range-picker";
+import { DateRangePicker } from "@/components/date-range-picker";
+import { isRangeActive, parseRangeParams, type DateRange } from "@/lib/date-range";
 import {
   applyConcertScope,
   concertFilterCounts,
@@ -232,7 +233,7 @@ export function ConcertsClient({
     );
   }
 
-  const filtersActive = active !== null || !!range.from || !!range.to || !!search;
+  const filtersActive = active !== null || isRangeActive(range) || !!search;
 
   return (
     <div className="min-h-screen bg-white flex flex-col">

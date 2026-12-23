@@ -4,125 +4,34 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations, useLocale } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
-import { parseDayRange, sgtDayOf, type DayRange, type IsoDay } from "@sg-today/types";
+import { sgtDayOf, type IsoDay } from "@sg-today/types";
 import { formatMonthDay, localeToBCP47 } from "@/lib/format-date";
 import { SM_MIN_PX } from "@/lib/breakpoints";
+import { isRangeActive, type DateRange } from "@/lib/date-range";
 import { useAnchoredPosition } from "@/lib/hooks/use-anchored-position";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import { useLatest } from "@/lib/hooks/use-latest";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
+import {
+  addMonths,
+  buildMonthGrid,
+  dayCell,
+  dayToDate,
+  draftPreview,
+  draftStatus,
+  firstOfMonth,
+  monthOf,
+  nextDraft,
+  rangeBounds,
+  rangePresets,
+} from "@/lib/range-calendar";
 import type { Locale } from "@/i18n/routing";
 import { useRenderClock } from "@/lib/render-clock";
 
-export type DateRange = DayRange;
-
-/**
- * Parse raw `?from=`/`?to=` URL params into a DateRange (issue #45 —
- * "malformed params are ignored on load"). Shape-valid non-dates like
- * "2026-13-01" would throw in the calendar's Intl formatters, and an inverted
- * pair is a window the picker can't even represent.
- */
-export function parseRangeParams(from: string | null, to: string | null): DateRange {
-  return parseDayRange(from, to);
-}
+export { parseRangeParams, type DateRange } from "@/lib/date-range";
 
 /** The dialog's `w-[320px]`. */
 const DIALOG_WIDTH = 320;
-
-function fmtIso(d: Date): IsoDay {
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${day}` as IsoDay;
-}
-
-function addDays(d: Date, n: number): Date {
-  const out = new Date(d.getTime());
-  out.setUTCDate(out.getUTCDate() + n);
-  return out;
-}
-
-function isoToDate(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-}
-
-function nightCount(from: string, to: string): number {
-  const a = new Date(`${from}T00:00:00Z`);
-  const b = new Date(`${to}T00:00:00Z`);
-  return Math.max(0, Math.round((b.getTime() - a.getTime()) / 86_400_000));
-}
-
-// --- Range-calendar helpers -------------------------------------------
-
-/** YYYY-MM of an ISO day. */
-function monthOf(iso: string): string {
-  return iso.slice(0, 7);
-}
-
-function firstOfMonth(ym: string): Date {
-  return new Date(`${ym}-01T00:00:00Z`);
-}
-
-function addMonths(ym: string, n: number): string {
-  const [y, m] = ym.split("-").map(Number);
-  const total = y * 12 + (m - 1) + n;
-  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
-}
-
-/**
- * Month cells as ISO days padded with nulls to full Monday-start weeks
- * (Monday-start matches the site's Mon→Sun "This Week" filter).
- */
-function buildMonthGrid(ym: string): (IsoDay | null)[] {
-  const first = firstOfMonth(ym);
-  const daysInMonth = new Date(
-    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  const lead = (first.getUTCDay() + 6) % 7;
-  const cells: (IsoDay | null)[] = Array(lead).fill(null);
-  for (let d = 1; d <= daysInMonth; d++)
-    cells.push(`${ym}-${String(d).padStart(2, "0")}` as IsoDay);
-  while (cells.length % 7 !== 0) cells.push(null);
-  return cells;
-}
-
-interface Preset {
-  key: string;
-  labelKey: string;
-  build: () => DateRange;
-}
-
-function buildPresets(now: Date): Preset[] {
-  const todayIso = sgtDayOf(now);
-  const today = isoToDate(todayIso);
-  const dow = today.getUTCDay(); // 0 = Sun
-  const daysToSat = (6 - dow + 7) % 7;
-  const sat = addDays(today, daysToSat);
-  const sun = addDays(sat, 1);
-  return [
-    {
-      key: "today",
-      labelKey: "today",
-      build: () => ({ from: todayIso, to: todayIso }),
-    },
-    {
-      key: "weekend",
-      labelKey: "thisWeekend",
-      build: () => ({ from: fmtIso(sat), to: fmtIso(sun) }),
-    },
-    {
-      key: "next7",
-      labelKey: "next7days",
-      build: () => ({ from: todayIso, to: fmtIso(addDays(today, 7)) }),
-    },
-    {
-      key: "next30",
-      labelKey: "next30days",
-      build: () => ({ from: todayIso, to: fmtIso(addDays(today, 30)) }),
-    },
-  ];
-}
 
 /**
  * Shared arbitrary date-range picker (issue #45) — the "draft pattern"
@@ -187,26 +96,24 @@ export function DateRangePicker({
   ) => string;
   const locale = useLocale() as Locale;
 
-  const { now: renderNow, read: readClock } = useRenderClock();
+  const { now, read: readClock } = useRenderClock();
   const [open, setOpen] = useState(false);
-  const [clockNow, setClockNow] = useState(renderNow);
+  const [today, setToday] = useState(() => sgtDayOf(now));
   const [draft, setDraft] = useState(value);
   // The `value` the draft started from.
   const [draftedFrom, setDraftedFrom] = useState(value);
-  // Which month is on screen, and the hovered day for the live range preview
-  // between "start picked" and "end picked".
-  const [viewMonth, setViewMonth] = useState(() => monthOf(value.from ?? sgtDayOf(clockNow)));
-  const [hoverIso, setHoverIso] = useState<string | null>(null);
+  const [viewMonth, setViewMonth] = useState(() => monthOf(value.from ?? today));
+  const [hovered, setHovered] = useState<IsoDay | null>(null);
 
-  const startDraft = (now: Date) => {
+  const startDraft = (openedOn: IsoDay) => {
     setDraft(value);
     setDraftedFrom(value);
-    setViewMonth(monthOf(value.from ?? sgtDayOf(now)));
-    setHoverIso(null);
+    setViewMonth(monthOf(value.from ?? openedOn));
+    setHovered(null);
   };
   // The page can take another range under an open picker: a click that React
   // replays while it hydrates comes before the page has read its URL.
-  if (open && draftedFrom !== value) startDraft(clockNow);
+  if (open && draftedFrom !== value) startDraft(today);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -214,13 +121,10 @@ export function DateRangePicker({
   const isDesktop = useMediaQuery(`(min-width: ${SM_MIN_PX}px)`);
   const anchor = useAnchoredPosition(triggerRef, open && isDesktop, DIALOG_WIDTH);
 
-  const presets = useMemo(() => buildPresets(clockNow), [clockNow]);
-  const todayIso = useMemo(() => sgtDayOf(clockNow), [clockNow]);
-  const minDateIso = disablePast ? todayIso : fmtIso(addDays(isoToDate(todayIso), -30));
-  const maxDateIso =
-    maxAheadDays != null ? fmtIso(addDays(isoToDate(todayIso), maxAheadDays)) : undefined;
+  const bounds = rangeBounds(today, { disablePast, maxAheadDays });
+  const presets = rangePresets(today);
 
-  const fmtDisplay = (iso: string) => formatMonthDay(isoToDate(iso), locale);
+  const fmtDisplay = (day: IsoDay) => formatMonthDay(dayToDate(day), locale);
 
   // Calendar derivations.
   // All three formatters pin timeZone to UTC: the day cells are UTC-midnight
@@ -228,13 +132,13 @@ export function DateRangePicker({
   // west of SGT (June header over a July grid, aria-labels a day early) for
   // overseas visitors. Review F2.
   const localeTag = localeToBCP47(locale);
-  const fmtFullDate = (iso: string) =>
+  const fmtFullDate = (day: IsoDay) =>
     new Intl.DateTimeFormat(localeTag, {
       day: "numeric",
       month: "long",
       year: "numeric",
       timeZone: "UTC",
-    }).format(isoToDate(iso));
+    }).format(dayToDate(day));
   const monthLabel = new Intl.DateTimeFormat(localeTag, {
     month: "long",
     year: "numeric",
@@ -246,26 +150,10 @@ export function DateRangePicker({
     // Mon→Sun "This Week" filter.
     return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2026, 3, 6 + i))));
   }, [localeTag]);
-  const prevMonthDisabled = viewMonth <= monthOf(minDateIso);
-  const nextMonthDisabled = !!maxDateIso && viewMonth >= monthOf(maxDateIso);
+  const prevMonthDisabled = viewMonth <= monthOf(bounds.min);
+  const nextMonthDisabled = !!bounds.max && viewMonth >= monthOf(bounds.max);
 
-  // Tap start → tap end. Tapping earlier than the pending start restarts the
-  // range, so an invalid from > to draft is unrepresentable here.
-  const onDayClick = (iso: IsoDay) => {
-    setDraft((d) => {
-      // A to-only draft (shared "?to=" URL) keeps its committed upper bound:
-      // the first tap fills the missing start when it fits, instead of
-      // silently discarding `to` (review F13). A tap past `to` restarts.
-      if (!d.from && d.to) {
-        return iso <= d.to ? { from: iso, to: d.to } : { from: iso, to: null };
-      }
-      if (!d.from || d.to) return { from: iso, to: null };
-      if (iso < d.from) return { from: iso, to: null };
-      return { from: d.from, to: iso };
-    });
-  };
-
-  const isActive = !!value.from || !!value.to;
+  const isActive = isRangeActive(value);
   const triggerLabel =
     value.from && value.to
       ? value.from === value.to
@@ -280,23 +168,13 @@ export function DateRangePicker({
   const showCount = isActive && count != null && count > 0;
   const fmtCount = showCount ? count.toLocaleString("en-SG") : "";
 
-  const isDirty = draft.from !== value.from || draft.to !== value.to;
-  const orderValid = !draft.from || !draft.to || draft.from <= draft.to;
-  // One bounds predicate for the day cells AND the draft validation (review
-  // F15 — the two had drifted: the draft check skipped the floor when
-  // disablePast was off, silently accepting a stale URL value older than
-  // any day the calendar can display).
-  const selectableDay = (d: string) => d >= minDateIso && (!maxDateIso || d <= maxDateIso);
-  const boundOk = (d: string | null) => !d || selectableDay(d);
-  const inBounds = boundOk(draft.from) && boundOk(draft.to);
-  const draftValid = orderValid && inBounds;
-  const draftNights = draft.from && draft.to ? nightCount(draft.from, draft.to) : 0;
-
-  const matchingPreset = presets.find(
-    (p) => p.build().from === draft.from && p.build().to === draft.to,
+  const activePreset = presets.find(
+    ({ range }) => range.from === draft.from && range.to === draft.to,
   )?.key;
-
-  const canApply = isDirty && draftValid;
+  const status = draftStatus(draft, bounds);
+  const preview = draftPreview(draft);
+  const isDirty = draft.from !== value.from || draft.to !== value.to;
+  const canApply = isDirty && status === "ok";
 
   const close = () => setOpen(false);
   const toggle = () => {
@@ -304,17 +182,17 @@ export function DateRangePicker({
     trackEvent(`${analyticsPrefix}_open`, {});
     // The time of the click, not of the mount: a tab left open past SGT
     // midnight kept yesterday as the first day to pick (review F11).
-    const now = readClock();
-    setClockNow(now);
-    startDraft(now);
+    const openedOn = sgtDayOf(readClock());
+    setToday(openedOn);
+    startDraft(openedOn);
     setOpen(true);
   };
   const apply = () => {
     trackEvent(`${analyticsPrefix}_apply`, {
       from: draft.from ?? "",
       to: draft.to ?? "",
-      nights: draftNights,
-      preset: matchingPreset ?? "custom",
+      nights: preview.kind === "span" ? preview.nights : 0,
+      preset: activePreset ?? "custom",
     });
     onChange(draft);
     close();
@@ -466,18 +344,17 @@ export function DateRangePicker({
                   <div className="px-4 pt-3">
                     <div className="flex flex-wrap gap-1.5">
                       {presets.map((p) => {
-                        const isPresetActive = matchingPreset === p.key;
+                        const isPresetActive = activePreset === p.key;
                         return (
                           <button
                             key={p.key}
                             type="button"
                             onClick={() => {
-                              const built = p.build();
-                              setDraft(built);
+                              setDraft(p.range);
                               // Keep the calendar in view of what was just
                               // selected — at month end "This weekend" can
                               // land in the next month.
-                              if (built.from) setViewMonth(monthOf(built.from));
+                              if (p.range.from) setViewMonth(monthOf(p.range.from));
                             }}
                             className={`text-xs font-semibold px-3 py-1.5 rounded-full transition-all ${
                               isPresetActive
@@ -528,28 +405,16 @@ export function DateRangePicker({
                     ))}
                   </div>
                   <div className="mt-1 grid grid-cols-7 gap-y-1">
-                    {buildMonthGrid(viewMonth).map((iso, i) => {
-                      if (!iso) return <div key={`pad-${i}`} />;
-                      const isEndpoint = iso === draft.from || iso === draft.to;
-                      // Band end: committed `to`, else the hovered day while
-                      // the second tap is pending.
-                      const bandEnd =
-                        draft.to ??
-                        (draft.from && hoverIso && hoverIso > draft.from ? hoverIso : null);
-                      const inBand =
-                        !!draft.from &&
-                        !!bandEnd &&
-                        draft.from !== bandEnd &&
-                        iso >= draft.from &&
-                        iso <= bandEnd;
-                      const disabled = !selectableDay(iso);
+                    {buildMonthGrid(viewMonth).map((day, i) => {
+                      if (!day) return <div key={`pad-${i}`} />;
+                      const cell = dayCell(day, draft, hovered, bounds, today);
                       return (
                         <div
-                          key={iso}
+                          key={day}
                           className={
-                            inBand
-                              ? `bg-[var(--color-orange)]/10 ${iso === draft.from ? "rounded-l-full" : ""} ${
-                                  iso === bandEnd ? "rounded-r-full" : ""
+                            cell.inBand
+                              ? `bg-[var(--color-orange)]/10 ${cell.bandStart ? "rounded-l-full" : ""} ${
+                                  cell.bandEnd ? "rounded-r-full" : ""
                                 }`
                               : ""
                           }
@@ -557,25 +422,25 @@ export function DateRangePicker({
                           <button
                             type="button"
                             data-day-cell=""
-                            aria-label={fmtFullDate(iso)}
-                            aria-pressed={isEndpoint}
-                            disabled={disabled}
-                            onClick={() => onDayClick(iso)}
-                            onMouseEnter={() => setHoverIso(iso)}
-                            onMouseLeave={() => setHoverIso((h) => (h === iso ? null : h))}
+                            aria-label={fmtFullDate(day)}
+                            aria-pressed={cell.endpoint}
+                            disabled={cell.disabled}
+                            onClick={() => setDraft((d) => nextDraft(d, day))}
+                            onMouseEnter={() => setHovered(day)}
+                            onMouseLeave={() => setHovered(null)}
                             className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm transition-colors ${
-                              isEndpoint
+                              cell.endpoint
                                 ? "bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] font-semibold text-white shadow-md shadow-[var(--color-orange)]/25"
-                                : disabled
+                                : cell.disabled
                                   ? "text-[var(--color-text-muted)]/40 cursor-not-allowed"
                                   : `text-[var(--color-text-primary)] hover:bg-[var(--color-orange)]/15 ${
-                                      iso === todayIso
+                                      cell.today
                                         ? "font-semibold ring-1 ring-inset ring-[var(--color-orange)]/40"
                                         : ""
                                     }`
                             }`}
                           >
-                            {Number(iso.slice(8))}
+                            {Number(day.slice(8))}
                           </button>
                         </div>
                       );
@@ -585,43 +450,41 @@ export function DateRangePicker({
 
                 {/* Range preview / validation */}
                 <div className="px-4 pt-2.5 pb-3 min-h-[2rem]">
-                  {!orderValid ? (
+                  {status === "inverted" ? (
                     <p className="text-xs font-semibold text-red-600">{t("errInvalidRange")}</p>
-                  ) : !inBounds ? (
+                  ) : status === "outOfBounds" ? (
                     <p className="text-xs font-semibold text-red-600">
                       {t("errOutOfBounds", {
-                        min: fmtDisplay(minDateIso),
-                        max: maxDateIso ? fmtDisplay(maxDateIso) : "",
+                        min: fmtDisplay(bounds.min),
+                        max: bounds.max ? fmtDisplay(bounds.max) : "",
                       })}
                     </p>
-                  ) : draft.from && draft.to ? (
+                  ) : preview.kind === "sameDay" ? (
                     <p className="text-xs text-[var(--color-text-secondary)]">
-                      {draftNights === 0 ? (
-                        <>
-                          <span className="font-semibold text-[var(--color-text-primary)]">
-                            {fmtDisplay(draft.from)} → {fmtDisplay(draft.to)}
-                          </span>{" "}
-                          <span className="text-[var(--color-text-muted)]">
-                            · {t("previewSameDay")}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="font-semibold text-[var(--color-text-primary)]">
-                          {t("preview", {
-                            from: fmtDisplay(draft.from),
-                            to: fmtDisplay(draft.to),
-                            nights: draftNights,
-                          })}
-                        </span>
-                      )}
+                      <span className="font-semibold text-[var(--color-text-primary)]">
+                        {fmtDisplay(preview.day)} → {fmtDisplay(preview.day)}
+                      </span>{" "}
+                      <span className="text-[var(--color-text-muted)]">
+                        · {t("previewSameDay")}
+                      </span>
                     </p>
-                  ) : draft.from ? (
-                    <p className="text-xs text-[var(--color-text-muted)]">
-                      {t("previewOpenFrom", { date: fmtDisplay(draft.from) })}
+                  ) : preview.kind === "span" ? (
+                    <p className="text-xs text-[var(--color-text-secondary)]">
+                      <span className="font-semibold text-[var(--color-text-primary)]">
+                        {t("preview", {
+                          from: fmtDisplay(preview.from),
+                          to: fmtDisplay(preview.to),
+                          nights: preview.nights,
+                        })}
+                      </span>
                     </p>
-                  ) : draft.to ? (
+                  ) : preview.kind === "from" ? (
                     <p className="text-xs text-[var(--color-text-muted)]">
-                      {t("previewEndBy", { date: fmtDisplay(draft.to) })}
+                      {t("previewOpenFrom", { date: fmtDisplay(preview.from) })}
+                    </p>
+                  ) : preview.kind === "until" ? (
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      {t("previewEndBy", { date: fmtDisplay(preview.to) })}
                     </p>
                   ) : (
                     <p className="text-xs text-[var(--color-text-muted)]">
@@ -644,7 +507,7 @@ export function DateRangePicker({
                     type="button"
                     className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     onClick={clear}
-                    disabled={!isActive && !draft.from && !draft.to}
+                    disabled={!isActive && !isRangeActive(draft)}
                   >
                     {t("clear")}
                   </button>

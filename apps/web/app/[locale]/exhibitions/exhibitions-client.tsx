@@ -15,7 +15,7 @@ import {
   type FilterCounts,
   type FilterKey,
 } from "./exhibition-filters";
-import { parseRangeParams } from "@/components/date-range-picker";
+import { isRangeActive, parseRangeParams } from "@/lib/date-range";
 import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
@@ -162,7 +162,7 @@ export function ExhibitionsClient({
     let list = exhibitions;
 
     // Visit-date range filter (overlap test)
-    if (visit.from || visit.to) {
+    if (isRangeActive(visit)) {
       const fromMs = visit.from ? new Date(`${visit.from}T00:00:00+08:00`).getTime() : -Infinity;
       const toMs = visit.to ? new Date(`${visit.to}T23:59:59+08:00`).getTime() : Infinity;
       list = list.filter((e) => {
@@ -303,7 +303,7 @@ export function ExhibitionsClient({
       <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-6 pb-10 w-full">
         {showLastChance && <LastChanceRail events={filtered} now={now} />}
 
-        {(active !== null || visit.from || visit.to || search) && (
+        {(active !== null || isRangeActive(visit) || search) && (
           <p className="text-sm text-[var(--color-text-muted)] mb-4">
             {t("matchingCount", { count: filtered.length })}
           </p>
