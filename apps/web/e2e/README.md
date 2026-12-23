@@ -299,7 +299,7 @@ await expect(scrollTopButton).toHaveCSS("opacity", "1");
 About 25 `networkidle` calls remain, in files not otherwise touched since
 (test5, test9, test10-mobile-i18n) and in three places that keep it on
 purpose: `/concerts` (test13, test13-mobile) refetches with no loading state to
-wait for, and test14's last group counts requests, so network quiet is what it
+wait for, and test14's third group counts requests, so network quiet is what it
 measures. Convert the others when a file is next touched.
 
 ---
