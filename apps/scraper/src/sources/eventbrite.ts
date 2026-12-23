@@ -1,8 +1,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import {
   parseListedSessions,
   parseMultiSessionNotes,
@@ -414,11 +413,13 @@ function startsAfterRun(event: ScraperEvent, start: string): boolean {
   return sgtDate(startIso) > lastDay;
 }
 
-export async function scrapeEventbrite(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeEventbrite = defineSource({
+  source: "eventbrite",
+  listing: "partial",
+  collect: collectEventbrite,
+});
+
+async function collectEventbrite(): Promise<PartlyCollected> {
   if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
 
   const rawEvents: { eb: any; insert: ScraperEvent }[] = [];
@@ -995,10 +996,5 @@ export async function scrapeEventbrite(): Promise<{
     }
   }
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(allEvents, {
-    afterWrite: (written) => persistPendingOccurrences("eventbrite", written),
-  });
-
-  return { found: allEvents.length, created, updated };
+  return { events: allEvents };
 }

@@ -1,0 +1,18 @@
+=== a good day
+upsertEvents: show-1, show-2
+persistPendingOccurrences of sportshub: show-1 (2 sessions)
+reportAbandonedRows of sportshub: listed show-1, show-2, show-3; read 1 of 1 AEM cardListing blob; not written show-3
+returns {"found":2,"created":2,"updated":0}
+
+=== no event in the listing
+returns {"found":0,"created":0,"updated":0}
+
+=== the listing read in part
+upsertEvents: old-show
+reportAbandonedRows of sportshub: listed old-show; read 0 of 1 AEM cardListing blob; not written none
+returns {"found":1,"created":1,"updated":0}
+
+=== the upsert fails
+upsertEvents: show-1, show-2
+persistPendingOccurrences of sportshub: show-1 (2 sessions)
+throws UpsertEventsError: upsertEvents failed: no
