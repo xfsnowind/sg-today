@@ -77,6 +77,19 @@ describe("getTimeDisplay", () => {
     expect(r.kind).toBe("daily");
   });
 
+  it("counts SGT days, which change at 16:00 UTC", () => {
+    const closing = ev("2026-04-01T02:00:00Z", "2026-05-04T15:59:59Z"); // 4 May 23:59 SGT
+    const daysLeftAt = (now: string) => {
+      const r = getTimeDisplay(closing, new Date(now));
+      return r.kind === "urgent" ? r.daysLeft : r.kind;
+    };
+    expect(daysLeftAt("2026-04-30T15:59:59Z")).toBe(4); // still 30 April in Singapore
+    expect(daysLeftAt("2026-04-30T16:00:00Z")).toBe(3); // 1 May, 00:00
+    // Closing one second later is closing on 5 May.
+    const later = getTimeDisplay(ev("2026-04-01T02:00:00Z", "2026-05-04T16:00:00Z"), NOW);
+    expect(later).toMatchObject({ kind: "urgent", daysLeft: 4 });
+  });
+
   it("urgent priority beats new (just-opened pop-up closing in 5 days)", () => {
     const r = getTimeDisplay(ev("2026-04-30T02:00:00Z", "2026-05-05T11:00:00Z"), NOW);
     expect(r.kind).toBe("urgent");

@@ -4,6 +4,7 @@ import { useRef, useCallback, useState, useEffect, useLayoutEffect } from "react
 import { useTranslations } from "next-intl";
 import { useRouter, usePathname } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
+import { isSmViewport } from "@/lib/breakpoints";
 import { useRenderSearchParams } from "@/lib/url-state";
 
 interface SearchBarProps {
@@ -222,9 +223,10 @@ export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: Se
         !["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)
       ) {
         e.preventDefault();
-        trackEvent("search_shortcut", { device: window.innerWidth < 640 ? "mobile" : "desktop" });
+        const isDesktop = isSmViewport();
+        trackEvent("search_shortcut", { device: isDesktop ? "desktop" : "mobile" });
         // On mobile, expand first
-        if (window.innerWidth < 640) {
+        if (!isDesktop) {
           setIsExpanded(true);
           requestAnimationFrame(() => mobileInputRef.current?.focus());
         } else {

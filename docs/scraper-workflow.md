@@ -335,8 +335,11 @@ can mean two things: a weekday that is not its date's; a run that begins and
 ends on one weekday, or names a weekday at one end only (a weekly course); a
 list with a year left out that neither `event_date` nor its other dates settle
 ("27 Dec 8pm, 10 Jan 2027 8pm"). A text that is only weekdays and times has
-every day it names ("Tue – Sun 10.30AM - 6PM"). Eventbrite descriptions are
-not read this way (§ eventbrite).
+every day it names ("Tue – Sun 10.30AM - 6PM"). A run whose ends are the two
+days of a course ("Tue, 5 Jan 2027 - Thu, 28 Jan 2027: 7pm - 9pm", or Saturday
+to Sunday) is read as every day: nothing in the text tells the two apart, and
+the many-day cards of nparks are written so. Eventbrite descriptions are not
+read this way (§ eventbrite).
 
 > **Layer 1 was silently DEAD until 2026-08-10.** `runExtractSandboxed` wrapped
 > every learned body as `(function(text){BODY})(text)`, which only works for a
@@ -783,6 +786,12 @@ phrases of our sources (`Ongoing`, `(Last Admission: 5pm)`, `January 2027
 Sessions`, `English:` and the other tour languages). The first line with any other
 word ends it, as it can be the heading of the lines below. There is no list of
 exceptions: to read more, add what a real text needs to that grammar.
+- *A text of dated shows alone* may also write the month in full ("Fri, 02 April 2027
+  8PM - 9PM"), and two days in a row with one time are a show on each ("Fri, 8 Jan -
+  Sat 9 Jan 2027, 8pm", #531). A longer run gives no session, like `Daily`: the days
+  between its ends are not named. Two days that can be one night give none either:
+  the end is after midnight, the start is 9pm or later or before 6am, or it is New
+  Year's Eve.
 - *A closed day* closes nothing here (#334). A line with "closed" is not schedule
   alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
   Monday too.
@@ -1797,6 +1806,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`is_recurring` is conservative** — only set when
   `parseOccurrenceText` succeeds, to avoid orphan
   `is_recurring=true` events with no occurrences.
+- **A page without notes has its shows in `event_date` (#531).**
+  `parseDatedSchedule` reads the detail's `event_date` then, and only when it is
+  dated shows and nothing else. The field also holds runs ("Wed, 8 Apr 2026, 7.30pm -
+  Tue, 28 Apr 2026, 7.30pm"), which `parseOccurrenceText` takes for two shows.
 - **A day without a time gives a session no time (#438).** When the notes
   name no start or no end for a weekly session, the session takes the run's
   own. The listing often gives only the run's days, and `parseSisticDate`
@@ -2207,6 +2220,39 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `The Kallang Pass: 31 Dec 2026`); one that reaches an event day might
   be the run itself, so it stays `unrecognised`, and a window that is
   the panel's only line still reports "no date parsed".
+- **A run of days without a clock ends on its last day (#499).** `8 - 10
+  Jan 2027` with no clock row is stored from 8 Jan to 10 Jan, both at SGT
+  midnight, how a bare date is stored. Until 2026-12-23 the last day came
+  from DeepSeek alone, and without its answer the site listed the event on
+  its first day only.
+- **A run whose hour is not in the Dates panel is still one show per day
+  (#516).** `29 & 30 Jan 2027` with `8PM` in the "Event Time" card, or with
+  an hour DeepSeek read, gets one occurrence per listed day, as a run with
+  a clock row in the panel does. A run whose end has an hour keeps it and
+  stays one event: those are opening hours. A midnight end on the last day
+  is a bare date, so it does not count as an end. A run whose first or last
+  day DeepSeek read differently from the panel is left as DeepSeek dated it.
+  Until 2026-12-23 such a concert was stored on night 1 only.
+- **An "Event Time" card that dates its clocks gives each night of such a
+  run its own.** Three live shapes are read (`kallangRunClocks`): the day
+  above the clock (`14 November 2026` / `6:15PM`, Mizuho), the day before a
+  colon (`9 & 10 Jan 2027 : 7:30PM`, Jay Chou), and the day at the bottom of
+  the item before (Mizuho's "Doors Open Time" card). A night the card does
+  not name is stored at `00:00`, a bare date. A card that is one clock and
+  nothing else (`8PM`) holds for every night.
+- **The card is read completely or not at all.** `13th and 14th Nov` is read,
+  a missing year comes from the run, and `TBC` is a night without a clock yet.
+  Any other text means the card is not read: `Day 1`, `Doors open`,
+  `13 Nov & 14 Nov 2027`, `12 13 & 14 Nov` (a comma is missing), a day outside
+  the run (often a typo in the year), a night under two labels, a clock that is
+  not later than the one above it, a second time card. The first night of such
+  a card keeps the clock it had before cards were read by night, which is the
+  first clock of the card, and the other nights are bare dates. The same holds
+  when the page's structured data or DeepSeek gives the first night another
+  hour than a card with a clock per night. When the card has one clock for
+  all nights, that other hour is stored for every night. Do not add a special case for one of these texts: each
+  one that was read in part gave some night a wrong clock or took away a right
+  one.
 
 #### mandai
 

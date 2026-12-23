@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { extractVenueFromDescription } from "../query.js";
+import { extractVenueFromDescription } from "../event-facts.js";
 
 describe("extractVenueFromDescription", () => {
   describe("sistic", () => {

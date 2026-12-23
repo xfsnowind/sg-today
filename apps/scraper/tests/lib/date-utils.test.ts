@@ -134,6 +134,28 @@ describe("parseISODateTime", () => {
     expect(result!.start).toBe("13:00");
   });
 
+  it("reads 16:00 UTC as 00:00 of the next SGT day", () => {
+    expect(parseISODateTime("2026-12-31T15:59:59Z")).toMatchObject({
+      date: "2026-12-31",
+      start: "23:59",
+    });
+    expect(parseISODateTime("2026-12-31T16:00:00Z")).toMatchObject({
+      date: "2027-01-01",
+      start: "00:00",
+    });
+    expect(parseISODateTime("2026-12-31T21:30:00+05:30")).toMatchObject({
+      date: "2027-01-01",
+      start: "00:00",
+    });
+  });
+
+  it("rolls a day that is not on the calendar into the next month", () => {
+    expect(parseISODateTime("2026-02-30T10:00:00Z")).toMatchObject({
+      date: "2026-03-02",
+      start: "18:00",
+    });
+  });
+
   it("handles whitespace", () => {
     const result = parseISODateTime("  2026-04-18T13:00:00  ");
     expect(result).toEqual({ date: "2026-04-18", start: "13:00", endDate: null, end: null });

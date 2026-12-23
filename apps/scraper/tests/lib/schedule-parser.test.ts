@@ -1319,6 +1319,19 @@ describe("parseMultiSessionNotes: text that is not only dated session lines", ()
     });
   });
 
+  it("a weekly slot counts from the SGT day, which changes at 16:00 UTC", () => {
+    vi.useFakeTimers();
+    // 31 Dec 2026 is a Thursday.
+    const next = (now: string) => {
+      vi.setSystemTime(new Date(now));
+      return ["Every Thursday: 8PM", "Every Friday: 8PM", "Every Wednesday: 8PM"].map(
+        (text) => parseRecurringSchedule(text)?.date,
+      );
+    };
+    expect(next("2026-12-31T15:59:59Z")).toEqual(["2026-12-31", "2027-01-01", "2027-01-06"]);
+    expect(next("2026-12-31T16:00:00Z")).toEqual(["2027-01-07", "2027-01-01", "2027-01-06"]);
+  });
+
   it("an impossible date (31 Sep) is never read as a session", () => {
     vi.useFakeTimers({ now: sgt("2026-09-01T10:00") });
     expect(parseMultiSessionNotes("31 Sep 2026: 8PM")).toBeNull();

@@ -28,7 +28,7 @@ const PURE_MODULES = new Set([
   // An in-memory list that the digest reads after the run.
   "lib/structure-warnings.ts",
 ]);
-const PURE_PACKAGES = new Set(["luxon"]);
+const PURE_PACKAGES = new Set(["luxon", "@sg-today/types"]);
 
 function isTypeOnly(node: ts.ImportDeclaration | ts.ExportDeclaration): boolean {
   if (ts.isExportDeclaration(node)) return node.isTypeOnly;

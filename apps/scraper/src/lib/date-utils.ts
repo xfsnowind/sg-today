@@ -1,3 +1,4 @@
+import { fromDate } from "./sgt-time.js";
 import { recordStructureWarning } from "./structure-warnings.js";
 
 /**
@@ -30,20 +31,12 @@ export function parseISODateTime(raw: string): {
     const tzPart = isoFull[3];
     if (tzPart && tzPart !== "+08:00") {
       // Non-SGT timezone — convert to SGT (Asia/Singapore, UTC+8)
-      const d = new Date(s.includes(" ") ? s.replace(" ", "T") : s);
-      if (!isNaN(d.getTime())) {
-        const loc = d.toLocaleString("en-SG", {
-          timeZone: "Asia/Singapore",
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        });
-        const [datePart, timePart] = loc.split(", ");
-        const [dd, mm, yyyy] = datePart.split("/");
-        return { date: `${yyyy}-${mm}-${dd}`, start: timePart, endDate: null, end: null };
+      const sgt = fromDate(new Date(s.replace(" ", "T")));
+      if (sgt.isValid) {
+        // `y`, not `yyyy`: a year that is not four digits (0001 of an unset
+        // date) must stay no date for the readers of this string.
+        const date = sgt.toFormat("y-MM-dd");
+        return { date, start: sgt.toFormat("HH:mm"), endDate: null, end: null };
       }
     }
     return { date: isoFull[1], start: isoFull[2], endDate: null, end: null };

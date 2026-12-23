@@ -1,3 +1,5 @@
+import type { IsoDay } from "./time";
+
 /**
  * Structured schema.org `Schedule` for recurring events (I4).
  *
@@ -183,9 +185,9 @@ export interface EventFilters {
    * `from` or `to` is set, the range takes precedence over `date`.
    * Missing `from` defaults to today (SGT).
    */
-  from?: string;
+  from?: IsoDay;
   /** Arbitrary date-range upper bound (YYYY-MM-DD, SGT day, inclusive). Missing `to` = open-ended. */
-  to?: string;
+  to?: IsoDay;
   search?: string;
   offset?: number;
   limit?: number;

@@ -1,7 +1,8 @@
+import { startOfSgtDay } from "@sg-today/types";
+
 const PERMANENT_THRESHOLD_DAYS = 365 * 5;
 const URGENT_THRESHOLD_DAYS = 7;
 const NEW_THRESHOLD_DAYS = 14;
-const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 export type TimeKind = "urgent" | "new" | "limited" | "daily" | "future";
 
@@ -17,14 +18,8 @@ interface TimeInput {
   end_time: string | null | undefined;
 }
 
-function sgtMidnight(d: Date): number {
-  const sgt = new Date(d.getTime() + SGT_OFFSET_MS);
-  sgt.setUTCHours(0, 0, 0, 0);
-  return sgt.getTime() - SGT_OFFSET_MS;
-}
-
 function daysBetween(a: Date, b: Date): number {
-  return Math.round((sgtMidnight(b) - sgtMidnight(a)) / 86_400_000);
+  return Math.round((startOfSgtDay(b).getTime() - startOfSgtDay(a).getTime()) / 86_400_000);
 }
 
 export function getTimeDisplay(e: TimeInput, now: Date = new Date()): TimeDisplay {

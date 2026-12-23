@@ -46,7 +46,7 @@ describe("social types", () => {
     // music events play between October and next April, so the arena
     // headliners this theme exists to feature were structurally unreachable.
     //
-    // `next-week` gives a stable 7 days, and `liveMusicPool` adds the second
+    // `next-week` gives a stable 7 days, and `liveMusicWindowPool` adds the second
     // door for events whose TICKETS are the news regardless of play date.
     expect(THEMES["live-music"].dateFilter).toBe("next-week");
     // Concerts are the draw; paid marquee shows should outrank generic free gigs.

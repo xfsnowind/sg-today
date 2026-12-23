@@ -69,12 +69,6 @@ export const DAY_MAP: Record<string, number> = {
   saturdays: 6,
 };
 
-function getSGTNow(): { dow: number; date: Date } {
-  const now = new Date();
-  const sgtNow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-  return { dow: sgtNow.getDay(), date: sgtNow };
-}
-
 export function extractDaysFromText(text: string): number[] {
   const lower = text.toLowerCase();
   const days: number[] = [];
@@ -222,7 +216,8 @@ export function parseRecurringSchedule(text: string, source?: string): ScheduleR
     .replace(/&nbsp;/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  const { dow: todayDow, date: sgtNow } = getSGTNow();
+  const today = DateTime.now().setZone(SGT);
+  const todayDow = today.weekday % 7; // Luxon's Sunday is 7
   // Ahead of what the lines below give: the first entry of a day is the one taken.
   const entries = isDescription(source) ? [] : parseWholeWeek(text);
 
@@ -324,13 +319,8 @@ export function parseRecurringSchedule(text: string, source?: string): ScheduleR
   }
   if (!match) match = entries[0];
 
-  const nextDate = new Date(sgtNow);
-  nextDate.setDate(nextDate.getDate() + daysOffset);
-  const yyyy = nextDate.getFullYear();
-  const mm = String(nextDate.getMonth() + 1).padStart(2, "0");
-  const dd = String(nextDate.getDate()).padStart(2, "0");
-
-  return { start: match.start, end: match.end, date: `${yyyy}-${mm}-${dd}`, endDate: null };
+  const date = today.plus({ days: daysOffset }).toFormat("yyyy-MM-dd");
+  return { start: match.start, end: match.end, date, endDate: null };
 }
 
 const DATED_SESSION_LINE =

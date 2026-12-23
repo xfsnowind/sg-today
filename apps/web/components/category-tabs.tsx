@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { CATEGORIES } from "@sg-today/types";
+import { splitForOverflow, useFitCount } from "@/lib/hooks/use-fit-count";
 
 interface CategoryTabsProps {
   active: string;
@@ -13,64 +14,13 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
   const t = useTranslations("filters");
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
-  const [visibleCount, setVisibleCount] = useState<number>(CATEGORIES.length);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const overflowListId = useId();
 
-  useEffect(() => {
-    const container = containerRef.current;
-    const measure = measureRef.current;
-    if (!container || !measure) return;
-    const compute = () => {
-      const containerWidth = container.clientWidth;
-      if (containerWidth === 0) return;
-      const buttons = Array.from(measure.children) as HTMLElement[];
-      const moreButton = buttons[buttons.length - 1];
-      const pills = buttons.slice(0, CATEGORIES.length);
-      const moreWidth = moreButton.offsetWidth;
-      const gap = 8;
-
-      let total = 0;
-      for (let i = 0; i < pills.length; i++) {
-        total += pills[i].offsetWidth + (i > 0 ? gap : 0);
-      }
-      if (total <= containerWidth) {
-        setVisibleCount(pills.length);
-        return;
-      }
-      const budget = containerWidth - moreWidth - gap;
-      let used = 0;
-      let count = 0;
-      for (let i = 0; i < pills.length; i++) {
-        const next = used + pills[i].offsetWidth + (count > 0 ? gap : 0);
-        if (next > budget) break;
-        used = next;
-        count = i + 1;
-      }
-      setVisibleCount(count);
-    };
-    compute();
-    const ro = new ResizeObserver(compute);
-    ro.observe(container);
-    return () => ro.disconnect();
-  }, []);
-
-  const { visible, overflow } = useMemo(() => {
-    const activeIndex = CATEGORIES.findIndex((c) => c.id === active);
-    if (activeIndex >= visibleCount && visibleCount > 0) {
-      const swapped = [...CATEGORIES];
-      [swapped[visibleCount - 1], swapped[activeIndex]] = [
-        swapped[activeIndex],
-        swapped[visibleCount - 1],
-      ];
-      return { visible: swapped.slice(0, visibleCount), overflow: swapped.slice(visibleCount) };
-    }
-    return {
-      visible: CATEGORIES.slice(0, visibleCount),
-      overflow: CATEGORIES.slice(visibleCount),
-    };
-  }, [active, visibleCount]);
+  const visibleCount = useFitCount(containerRef, measureRef, CATEGORIES.length);
+  const activeIndex = CATEGORIES.findIndex((c) => c.id === active);
+  const { visible, overflow } = splitForOverflow(CATEGORIES, activeIndex, visibleCount);
 
   // More opens a list of filter buttons, so it is a disclosure, not an ARIA
   // menu (#357): no aria-haspopup, aria-controls names the list, Tab walks

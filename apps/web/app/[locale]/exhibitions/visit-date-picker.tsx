@@ -1,6 +1,7 @@
 "use client";
 
-import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
+import { DateRangePicker } from "@/components/date-range-picker";
+import type { DateRange } from "@/lib/date-range";
 
 export type VisitRange = DateRange;
 

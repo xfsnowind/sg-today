@@ -79,9 +79,9 @@ Test `evening audit — ended sections, closed exhibitions`.
 
 | Test | Step | Asserts |
 | --- | --- | --- |
-| `filter interactions, search` (Fri 2pm) | `filter interactions and URL sync` | Tomorrow → `date=tomorrow`, `mockDate` kept, Tomorrow active. This Weekend → `date=weekend` and a Saturday or Sunday section. This Week → `date=week` and a "Today" day heading. Past Events → `date=past`, Past active. Arts tab → `category=arts`, tab selected. This Weekend keeps both params. Clicking Today and All clears `date` and `category`, keeps `mockDate` |
+| `filter interactions, search` (Fri 2pm) | `filter interactions and URL sync` | Tomorrow → `date=tomorrow`, `mockDate` kept, Tomorrow active. This Weekend → `date=weekend`, day sections exactly Tomorrow and Sunday, 26 Apr. This Week → `date=week`, day sections exactly Today, Tomorrow and Sunday, 26 Apr. Past Events → `date=past`, Past active. Arts tab → `category=arts`, tab selected. This Weekend keeps both params. Clicking Today and All clears `date` and `category`, keeps `mockDate` |
 | | `search, category AND, empty state` | Typing lands `?search=music`. Typing across the debounce keeps the whole value. Search keeps the Music tab selected. A no-match term shows "No matches for …" and "Clear search" |
-| `weekend (Sat/Sun) — Next Week pill replaces This Week` | `Saturday → Next Week pill + date range` | Next Week present, no This Week. Clicking it sets `date=next-week`, and day headings fall in 27 Apr – 3 May, never 25 or 26 Apr |
+| `weekend (Sat/Sun) — Next Week pill replaces This Week` | `Saturday → Next Week pill + date range` | Next Week present, no This Week. Clicking it sets `date=next-week`, and the day sections are exactly the seven days 27 Apr – 3 May |
 | | `Sunday → Next Week pill (no This Week)` | Next Week present, no This Week |
 
 ## test4-mobile (mobile, Fri 2pm)
@@ -217,7 +217,7 @@ Each test skips when `/exhibitions` renders no visit-date trigger.
 | `malformed ?from=/?to= are ignored, not fatal` | one step per query (`?from=abc`, `?to=abc`, `?from=2026-13-01`): no error page, H1 renders, trigger reads "Any date" |
 | `cap, links, equal heights, headliner quota` (home concert rail) | `rail is server-rendered, not popped in after load`, `header + see-all → /concerts`, `headliners are present and lead the rail`, `at most 8 event cards`, `end card copy + href when overflowing`, `card content stays inside its slot`, `adjacent cards do not overlap`, `equal card heights` |
 
-When `/concerts` shows its no-concerts state, the chip, search and show-dates tests skip, and the data steps of the first test and of the malformed-range test return early. The rail test skips when the home page has no concert rail.
+Every test here except the rail test opens `/concerts` through `openConcerts`, which fails when the page lists no concert: the no-data gate reads `/` and `/exhibitions` only. The rail test fails when the home page has no concert rail. Three steps still return early on a data shape: the two that need a "Just on sale" or "Tickets available" chip, and `end card copy + href when overflowing` when every concert fits the rail.
 
 ## test13-mobile-concerts (mobile)
 
@@ -234,6 +234,7 @@ When `/concerts` shows its no-concerts state, the chip, search and show-dates te
 | `<route> hydrates without a mismatch two days after render`, for `/`, `/events/today`, `/exhibitions`, `/concerts`, `/zh` | With the browser clock 2 days 5 hours ahead, React commits settle and no hydration error is reported |
 | `<route> hydrates without a mismatch, then applies the URL`, for five filtered URLs on `/`, `/concerts`, `/exhibitions` | Served the query-less HTML, the page hydrates cleanly and then shows the URL's filter |
 | `<route> refreshes the events in one round, with the URL's filters`, for `/?category=tech`, `/?search=jazz`, `/?category=tech&search=jazz` | One events round, carrying every filter in the URL |
+| `/concerts hydrates without a mismatch when the script runs while React waits` | With `error.tsx`'s script and React's next task held so that the script runs while React waits at the layout's `<div>`, no hydration error is reported (#296) |
 
 ## test15-admin-rule-sandbox (desktop, Supabase mocked)
 
