@@ -21,7 +21,8 @@ import {
   drainFetchFailures,
   resetFetchFailures,
 } from "../../src/lib/health/fetch-failure-stats.js";
-import { hasEscalatedHealth, type ScrapeDigest } from "../../src/lib/digest/email.js";
+import { hasEscalatedHealth } from "../../src/lib/digest/health-summary.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 import {
   scrapeMandai,
   slugify,
