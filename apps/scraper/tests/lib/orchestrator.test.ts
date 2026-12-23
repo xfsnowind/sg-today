@@ -454,6 +454,29 @@ describe("runScrapers", () => {
     expect(trackHistoryMock.mock.calls[2][0].skippedCleanupSteps).toEqual([]);
   });
 
+  it("purges, then sweeps, then drains the category buffer", async () => {
+    await runScrapers();
+
+    const steps = ["purgePastEventbriteEvents", "pruneCancelledEventbriteEvents", "flushAll"];
+    expect(callOrder.filter((step) => steps.includes(step))).toEqual(steps);
+  });
+
+  it("logs how many rows the sweep cancelled, and nothing when it cancelled none", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const cleanupLines = () =>
+      log.mock.calls.map(([line]) => line).filter((line) => /eventbrite-cleanup/.test(line));
+    try {
+      await runScrapers();
+      expect(cleanupLines()).toEqual([]);
+
+      pruneCancelMock.mockResolvedValueOnce({ checked: 40, cancelled: 3, failures: [] });
+      await runScrapers();
+      expect(cleanupLines()).toEqual(["[eventbrite-cleanup] Cancelled 3/40 stale URLs"]);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("sends ONE scrape digest labelled 'Scrape' and resets DeepSeek stats AFTER flushAll", async () => {
     await runScrapers();
 
