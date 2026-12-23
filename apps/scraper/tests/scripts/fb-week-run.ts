@@ -34,7 +34,7 @@ const SCRAPER = join(import.meta.dirname, "..", "..");
 const WORLD = join(import.meta.dirname, "fb-publish-world.mjs");
 const TSX = join(SCRAPER, "node_modules", "tsx", "dist", "loader.mjs");
 
-export type Scenario = "post" | "pending" | "stuck" | "no-tab";
+export type Scenario = "post" | "pending" | "stuck" | "no-tab" | "no-browser";
 /** A week folder's files: a string is written as it is, anything else as JSON. */
 export type WeekFiles = Record<string, unknown>;
 

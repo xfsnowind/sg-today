@@ -104,6 +104,23 @@ describe("planArm", () => {
     ]);
   });
 
+  it("moves a post behind its group's repost gap when the gap ends later that day", () => {
+    const g = group(1, { repostGapDays: 10 });
+    const history: PastWeek[] = [
+      {
+        week: "2026-11-30",
+        posts: [{ file: "1-group-1.md", slug: g.slug, postOn: null }],
+        schedule: { kind: "armed", armed: [] },
+        // Sun 6 Dec, 3pm SGT: ten days later is 3pm on Wed 16 Dec, after the 12pm slot.
+        outcomes: { "1-group-1.md": { status: "published", at: "2026-12-06T07:00:00Z" } },
+      },
+    ];
+    const plan = planArm([post(g, "Wed 16 Dec")], WEEK, history, shaOf);
+
+    // Five minutes after the gap ends, still the same day.
+    expect(plan.ok && plan.armed.map((a) => a.at)).toEqual(["2026-12-16T07:05:00Z"]);
+  });
+
   it("reports every post inside its group's repost gap, counted from the earlier weeks", () => {
     const gap = { repostGapDays: 10 };
     const groups = [group(1, gap), group(2, gap), group(3, gap)];
