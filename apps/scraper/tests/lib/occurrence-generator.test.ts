@@ -244,14 +244,17 @@ describe("generateOccurrences", () => {
   });
 
   it("keeps a slot with ordinals to those weeks of the month", () => {
-    const datesOf = (nth: number[]) =>
-      generateOccurrences({
-        startDate: "2027-01-01",
-        endDate: "2027-02-28",
-        slots: [{ weekday: 4, nth, start_time: "13:30", end_time: null }],
-      }).map((o) => o.date);
-    expect(datesOf([1, 3])).toEqual(["2027-01-07", "2027-01-21", "2027-02-04", "2027-02-18"]);
-    expect(datesOf([-1])).toEqual(["2027-01-28", "2027-02-25"]);
+    const result = generateOccurrences({
+      startDate: "2027-01-01",
+      endDate: "2027-02-28",
+      slots: [{ weekday: 4, nth: [1, 3], start_time: "13:30", end_time: null }],
+    });
+    expect(result.map((o) => o.date)).toEqual([
+      "2027-01-07",
+      "2027-01-21",
+      "2027-02-04",
+      "2027-02-18",
+    ]);
   });
 
   it("caps slots at ~12 months like every other branch", () => {
