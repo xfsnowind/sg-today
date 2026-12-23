@@ -48,7 +48,9 @@ import {
   pastWeeks,
   readJson,
   readOutcomes,
+  readRecord,
   recordOutcome,
+  writeJson,
 } from "../src/social/fb-history.js";
 import type { FbPhoto } from "../src/social/fb-photos.js";
 import { planArm, planDue, sgt, type ArmedWeek } from "../src/social/fb-publish.js";
@@ -85,7 +87,6 @@ const mode = args.find((a) => a.startsWith("--"));
 const rest = args.filter((a) => !a.startsWith("--"));
 
 const sha = (f: string) => createHash("sha256").update(readFileSync(f)).digest("hex");
-const writeJson = (f: string, v: unknown) => writeFileSync(f, JSON.stringify(v, null, 2) + "\n");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`[fb-publish ${new Date().toISOString()}] ${s}`);
 
@@ -113,13 +114,25 @@ function errText(e: unknown): string {
   return `${String(err?.message ?? e).split("\n")[0]}${cause}`;
 }
 
-/** Notify under `key` unless it already did within HOLD_ALERT_EVERY_MINUTES. */
+/**
+ * Notify under `key` unless it already did within HOLD_ALERT_EVERY_MINUTES.
+ * ALERTS only spaces the notices out, so it never stops a run: one that cannot
+ * be read counts as empty, and the next notice writes it anew.
+ */
 function alert(key: string, title: string, msg: string, now: Date) {
-  const alerts = readJson<Record<string, string>>(ALERTS, {});
+  let alerts: Record<string, string> = {};
+  try {
+    alerts = readRecord<string>(ALERTS);
+  } catch (e) {
+    log(`the notice record cannot be read, starting a new one: ${errText(e)}`);
+  }
   if (!holdAlertDue(alerts[key], now)) return;
-  alerts[key] = now.toISOString();
-  writeJson(ALERTS, alerts);
   notify(title, msg);
+  try {
+    writeJson(ALERTS, { ...alerts, [key]: now.toISOString() });
+  } catch (e) {
+    log(`the notice record cannot be written, so this notice may repeat: ${errText(e)}`);
+  }
 }
 
 /**

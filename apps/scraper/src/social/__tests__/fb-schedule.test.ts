@@ -243,6 +243,11 @@ describe("holdAlertDue", () => {
     expect(holdAlertDue(ago(59), now)).toBe(false);
     expect(holdAlertDue(ago(60), now)).toBe(true);
   });
+
+  // Read as "just now", it would silence that post for good.
+  it("alerts when the last time cannot be read", () => {
+    expect(holdAlertDue("soon", now)).toBe(true);
+  });
 });
 
 // The All About network: "To post about it again … leave 10+ days". postDate

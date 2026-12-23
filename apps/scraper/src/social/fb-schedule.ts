@@ -162,9 +162,10 @@ export function lateness(at: string, now: Date): string {
  */
 export const HOLD_ALERT_EVERY_MINUTES = 60;
 
-/** Whether a held post should notify again, given when it last did. */
+/** Whether a held post should notify again, given when it last did. A time that cannot be read is never. */
 export function holdAlertDue(lastAlertAt: string | undefined, now: Date): boolean {
-  return !lastAlertAt || now.getTime() - Date.parse(lastAlertAt) >= HOLD_ALERT_EVERY_MINUTES * 60e3;
+  const since = now.getTime() - Date.parse(lastAlertAt ?? "");
+  return !(since < HOLD_ALERT_EVERY_MINUTES * 60e3);
 }
 
 /** One earlier week folder, as the repost gap reads it. */

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -210,6 +212,16 @@ describe("recordOutcome", () => {
     for (const file of Object.keys(byHand))
       for (const o of [sending, failed]) expect(recordOutcome(w, file, o)).toBe(false);
     expect(read()).toEqual(byHand);
+  });
+
+  // A run killed halfway would leave half a file, and the week would stop.
+  it("replaces the file in one step: whoever reads it meanwhile gets the whole old text", () => {
+    write({ "1-a.md": published });
+    const open = openSync(join(w, "_published.json"), "r");
+    recordOutcome(w, "2-b.md", failed);
+    expect(JSON.parse(readFileSync(open, "utf8"))).toEqual({ "1-a.md": published });
+    closeSync(open);
+    expect(Object.keys(read())).toEqual(["1-a.md", "2-b.md"]);
   });
 
   it("writes nothing over a file it cannot read", () => {
