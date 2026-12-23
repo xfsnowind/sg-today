@@ -1761,7 +1761,11 @@ describe("a description only DeepSeek can read", () => {
   let deepseek: DeepSeekLedger;
 
   /** One scrape of a listing that holds `event`; `reply` is DeepSeek's answer, or its HTTP status. */
-  async function scrape(reply: ReturnType<typeof answer> | number, event = show) {
+  async function scrape(
+    reply: ReturnType<typeof answer> | number,
+    event = show,
+    description = DESCRIPTION,
+  ) {
     vi.mocked(upsertEvents).mockClear();
     mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
       if (url === LLM_API_URL) {
@@ -1773,7 +1777,7 @@ describe("a description only DeepSeek can read", () => {
       }
       if (opts?.method === "POST") return Response.json(makeSearchResponse([event], null));
       if (url.includes(`/events/${event.id}/`)) {
-        return Response.json({ description: { text: DESCRIPTION } });
+        return Response.json({ description: { text: description } });
       }
       return new Response("", { status: 404 });
     });
@@ -1897,25 +1901,73 @@ describe("a description only DeepSeek can read", () => {
    * The 70-79 band is the hole sistic's `fetchDetailTime` had (470d8199), here
    * too: this path applies at 80, the cache floor was 80, so a 75 was billed,
    * discarded, left no row, and was bought again on every scrape. The cached
-   * copy is gated exactly like a fresh one.
+   * copy is gated exactly like a fresh one, and reaches the digest like one.
    */
   it.each([
-    ["a confident 'no usable time'", answer(95, {}), API_START],
+    [
+      "a confident 'no usable time'",
+      {
+        reply: answer(95, {}),
+        event: {
+          ...show,
+          id: "no-time-1",
+          name: "Professional Business Networking Session with BNI Ambitious Singapore",
+          summary: "A networking session whose description never names a clock time at all",
+          start_date: "2026-09-10",
+          end_date: "2026-09-10",
+          image: { url: "https://img.evbuc.com/bni.jpg" },
+        },
+        description:
+          "Join us for a productive networking session with local business owners. Bring plenty of business cards and an appetite for referrals.",
+        start_time: "2026-09-10T00:00:00.000Z",
+        end_time: "2026-09-10T00:00:00.000Z",
+        review_status: null,
+      },
+    ],
     [
       "a 75, below the bar and not applied",
-      answer(75, { start_date: "2026-05-10", start_time: "19:00" }),
-      API_START,
+      {
+        reply: answer(75, { start_date: "2026-05-10", start_time: "19:00" }),
+        start_time: API_START,
+        end_time: API_START,
+        review_status: null,
+      },
     ],
     [
       "an 85, applied from the cache as well",
-      answer(85, { start_date: "2026-05-10", start_time: "19:00" }),
-      "2026-05-10T11:00:00.000Z",
+      {
+        reply: answer(85, { start_date: "2026-05-10", start_time: "19:00" }),
+        start_time: "2026-05-10T11:00:00.000Z",
+        review_status: "auto_resolved",
+      },
     ],
-  ])("pays once for %s, and reads it the same way next time", async (_, reply, start) => {
-    expect((await scrape(reply)).start_time).toBe(start);
+    [
+      "an 85 that names the end too",
+      {
+        reply: answer(85, {
+          start_date: "2026-05-10",
+          start_time: "19:00",
+          end_date: "2026-05-10",
+          end_time: "22:00",
+        }),
+        start_time: "2026-05-10T11:00:00.000Z",
+        end_time: "2026-05-10T14:00:00.000Z",
+        review_status: "auto_resolved",
+      },
+    ],
+  ])("pays once for %s, and reads it the same way next time", async (_, c) => {
+    const { reply, event, description, ...expected } = c;
+    const read = async () => {
+      const row = await scrape(reply, event, description);
+      const { start_time, end_time, raw_date_text, review_status = null } = row;
+      return { start_time, end_time, raw_date_text, review_status, digest: drainAutoFix().date };
+    };
+
+    const bought = await read();
+    expect(bought).toMatchObject(expected);
     expect(asked).toBe(1);
 
-    expect((await scrape(reply)).start_time).toBe(start);
+    expect(await read()).toEqual(bought);
     expect(asked).toBe(1);
     expect(deepseek.stats().date_cache_hits_by_source).toEqual({ eventbrite: 1 });
   });
