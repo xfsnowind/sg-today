@@ -22,8 +22,14 @@ import {
   type HealthSignal,
   type HealthSnapshot,
 } from "../../src/lib/health-history.js";
-import { MAX_LISTED_URLS } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  MAX_LISTED_URLS,
+  recordSweepFailures,
+  resetFetchFailures,
+} from "../../src/lib/fetch-failure-stats.js";
 import type { StructureWarning } from "../../src/lib/structure-warnings.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 /** 03:05 SGT on 2026-12-08 — the daily run's wall clock. */
 const NOW = "2026-12-07T19:05:00.000Z";
@@ -748,6 +754,143 @@ describe("trackHealthHistory", () => {
       { load: async () => ({ snapshots: [runDaysAgo(1, [])] }), save: async () => null },
     );
     expect(f).not.toHaveProperty("history");
+  });
+});
+
+/**
+ * PR #470 review: most pages of a sweep answering 404 (`moved`, it escalates)
+ * and a few dead links (no action) shared one history, so each took the
+ * other's days and urls. Read from the digest, one stored run a day.
+ */
+describe("a source whose pages mostly answer 404, day by day (#442)", () => {
+  beforeEach(() => resetFetchFailures());
+
+  const pages = (name: string, n: number) =>
+    Array.from({ length: n }, (_, i) => `https://e/${name}-${i}`);
+  /** One sweep of `checked` pages in which `urls` answered 404. */
+  const sweep = (urls: string[], checked: number, source = "nparks") =>
+    recordSweepFailures(
+      urls.map((url) => ({ source, url, status: 404 })),
+      checked,
+    );
+  const deadLink = () => sweep(["https://e/dead"], 12);
+  const massGone = () => sweep(["https://e/dead", ...pages("walk", 10)], 12);
+  const clean = () => {};
+
+  /** The digest of the last of these daily runs, after `stored`. */
+  async function lastDigest(days: Array<() => void>, stored: HealthSnapshot[] = []) {
+    const snapshots = [...stored];
+    let text = "";
+    for (const [i, day] of days.entries()) {
+      day();
+      const now = runDaysAgo(days.length - 1 - i, []).createdAt;
+      const { fetchFailures, warningHistory } = await trackHealthHistory(
+        { fetchFailures: drainFetchFailures(), structureWarnings: [], failedSources: [], now },
+        {
+          load: async () => ({ snapshots }),
+          save: async (signals) => {
+            snapshots.push(snap(now, signals));
+            return null;
+          },
+        },
+      );
+      ({ text } = await renderHealthDigest({ fetchFailures, warningHistory }));
+    }
+    return text;
+  }
+
+  /** The lines under a block's heading, up to the next blank line. */
+  function block(text: string, heading: RegExp): string[] {
+    const lines = text.split("\n");
+    const at = lines.findIndex((l) => heading.test(l));
+    if (at === -1) return [];
+    const end = lines.findIndex((l, i) => i > at && !l.startsWith(" "));
+    return lines.slice(at + 1, end === -1 ? undefined : end).map((l) => l.trim());
+  }
+  const MOVED = /^Fetch failures \(most pages answered 404/;
+  const DEAD = /^Dead upstream links/;
+  const CLEARED = /^✅ Cleared since the last run/;
+
+  it("reads NEW on its first day, however long the source has had a dead link", async () => {
+    const text = await lastDigest([deadLink, deadLink, deadLink, deadLink, deadLink, massGone]);
+
+    expect(text).toContain(
+      "nparks: 11 of 12 pages checked answered 404, so those pages were not read. NEW since the last run.",
+    );
+    expect(text).not.toContain("days running");
+  });
+
+  it("does not call the dead link cleared on a day most pages answer 404", async () => {
+    // The page still answers 404; that day's one row holds every 404.
+    expect(block(await lastDigest([deadLink, massGone]), CLEARED)).toEqual([]);
+  });
+
+  it("is named as cleared once the pages load again, and the dead link keeps its days", async () => {
+    const text = await lastDigest([deadLink, deadLink, massGone, deadLink]);
+
+    expect(block(text, CLEARED)).toEqual(["- nparks: most pages answered 404"]);
+    expect(block(text, DEAD)).toEqual([
+      "- nparks: HTTP 404 — 4+ days running; same urls as the last run (https://e/dead)",
+    ]);
+  });
+
+  it("clears both once no page answers 404", async () => {
+    expect(block(await lastDigest([deadLink, massGone, clean]), CLEARED)).toEqual([
+      "- nparks: most pages answered 404",
+      "- nparks: HTTP 404",
+    ]);
+  });
+
+  it("keeps its own urls when another sweep of the source has dead links", async () => {
+    const images = pages("image", 6);
+    const run = (deadPrices: string[]) => () => {
+      sweep(images, 6, "eventbrite");
+      sweep(deadPrices, 100, "eventbrite");
+    };
+    const text = await lastDigest([run(pages("price", 1)), run(pages("price", 3))]);
+
+    expect(block(text, MOVED)).toEqual([
+      "- eventbrite: HTTP 404 ×6 — 2+ days running; same urls as the last run",
+      ...images.slice(0, MAX_LISTED_URLS),
+      "… +1 more",
+    ]);
+    expect(block(text, DEAD)).toEqual([
+      "- eventbrite: HTTP 404 ×3 — 2+ days running; 2 new, 0 gone since the last run",
+      "https://e/price-1 [new]",
+      "https://e/price-2 [new]",
+      "https://e/price-0",
+    ]);
+  });
+
+  // A run stored before #442 knows one kind of 404. Written out as stored, not
+  // built by `fetchFailureSignal`: this is what the table already holds.
+  describe("on the first run after a run stored without `moved`", () => {
+    const stored = [2, 1].map((d) =>
+      runDaysAgo(d, [
+        {
+          key: "fetch|nparks|404|",
+          label: "nparks: HTTP 404",
+          source: "nparks",
+          urls: ["https://e/dead"],
+        },
+      ]),
+    );
+
+    it("carries on a dead link that is still there: not NEW, nothing cleared", async () => {
+      const text = await lastDigest([deadLink], stored);
+
+      expect(block(text, DEAD)).toEqual([
+        "- nparks: HTTP 404 — 3+ days running; same urls as the last run (https://e/dead)",
+      ]);
+      expect(block(text, CLEARED)).toEqual([]);
+    });
+
+    it("reads NEW when most pages answer 404, and clears nothing", async () => {
+      const text = await lastDigest([massGone], stored);
+
+      expect(text).toContain("so those pages were not read. NEW since the last run.");
+      expect(block(text, CLEARED)).toEqual([]);
+    });
   });
 });
 
