@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
@@ -142,7 +142,11 @@ export function EventCardActions({ event }: { event: Event }) {
   );
 }
 
-/** The desktop calendar button and its menu. A press outside them closes the menu. */
+/**
+ * The desktop calendar button and its menu. A press outside them closes the
+ * menu, and so does Escape, which puts focus back on the button. It opens a
+ * list of buttons, so it is a disclosure, not an ARIA menu (#357).
+ */
 function CalendarMenu({
   open,
   onToggle,
@@ -159,14 +163,27 @@ function CalendarMenu({
 }) {
   const t = useTranslations("eventCard");
   const ref = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
 
   useEffect(() => {
     if (!open) return;
     const onMouseDown = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
+    // On the document: Safari does not focus a button on click, so the key can
+    // go to the page.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      onClose();
+      buttonRef.current?.focus();
+    };
     document.addEventListener("mousedown", onMouseDown);
-    return () => document.removeEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [open, onClose]);
 
   const item =
@@ -175,14 +192,20 @@ function CalendarMenu({
     <div className="relative" ref={ref}>
       {/* The name is English in both languages: #69 D10 keeps it. */}
       <button
+        ref={buttonRef}
         onClick={cardAction(onToggle)}
         aria-label="Add to Calendar"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         className={`${DESKTOP_BUTTON} ${MUTED}`}
       >
         <CalendarIcon />
       </button>
       {open && (
-        <div className="absolute right-0 bottom-full mb-1 z-50 bg-white rounded-lg shadow-lg border border-gray-100 py-1 min-w-[160px]">
+        <div
+          id={menuId}
+          className="absolute right-0 bottom-full mb-1 z-50 bg-white rounded-lg shadow-lg border border-gray-100 py-1 min-w-[160px]"
+        >
           <button onClick={cardAction(onGoogleCalendar)} className={item}>
             {t("addToGoogleCalendar")}
           </button>
