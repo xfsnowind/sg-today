@@ -12,8 +12,7 @@
 // post.json so a later post's cross-post dedup sees these picks.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { coverSignalsFor } from "../src/social/cover-signals.js";
-import { rankCoverTemplates } from "../src/social/ps/covers.js";
+import { coverSignalsFor, rankCoverTemplates } from "../src/social/cover-signals.js";
 import { VARIETY_WINDOW_DAYS, planVariety } from "../src/social/variety.js";
 import { loadPostRecords } from "../src/social/variety-io.js";
 import {
