@@ -1742,6 +1742,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **DeepSeek fallback** for unparseable multi-day events (cap
   10/run).
 - **Caps:** `MAX_DETAIL_FETCHES=500`, `MAX_PAGES_PER_KEYWORD=3`.
+- **`xp.Cancelled` is the only sold-out signal (#404).** A cancelled
+  event is written `is_sold_out: true, is_sold_out_known: true`, so
+  JSON-LD, the static list and the markdown say "Sold out" like the
+  card. Not cancelled stays unknown (no InStock claim: the listing
+  says nothing about places left), but the row carries
+  `_soldOutObserved`, so `upsertEvents` clears a stored cancellation
+  instead of keeping it.
 
 #### visitsg (STB)
 
