@@ -41,16 +41,16 @@ export interface Armed {
 }
 
 /**
- * One result in `_published.json`. `missed` and `skipped` sent nothing:
- * `skipped` is a post `--due` would not send because its group was dropped
- * after arming (#109).
+ * What became of an armed post, as `_published.json` records it. `at` is when
+ * it was recorded (UTC). A `failed` post may be up all the same. `missed` and
+ * `skipped` sent nothing: `skipped` is a post `--due` would not send because
+ * its group was dropped after arming (#109).
  */
-export interface Result {
-  status: "published" | "pending-approval" | "failed" | "missed" | "skipped";
-  /** When the result was recorded (UTC). */
-  at: string;
-  error?: string;
-}
+export type Outcome =
+  | { status: "published" | "pending-approval"; at: string }
+  | { status: "failed"; at: string; error: string }
+  | { status: "missed"; at: string; error: string }
+  | { status: "skipped"; at: string; error: string };
 
 /** `8–9pm` → `20:00`, `11.30am–12pm` → `11:30`; any other text → 09:00. */
 export function slotStart(time: string): string {
@@ -131,12 +131,12 @@ export function catchUpUntil(at: string): string {
   return toUtcIso(deadline > floor ? deadline : floor);
 }
 
-/** Whether a result may have put the post up: all but a miss or a skip. */
-const sent = (r: Result) => r.status !== "missed" && r.status !== "skipped";
+/** Whether an outcome may have put the post up: all but a miss or a skip. */
+const sent = (o: Outcome) => o.status !== "missed" && o.status !== "skipped";
 
 /** Whether the last post attempt (anything that sent) was under MIN_GAP_MINUTES ago. */
-export function tooSoon(results: Result[], now: Date): boolean {
-  return results.some((r) => sent(r) && now.getTime() - Date.parse(r.at) < MIN_GAP_MINUTES * 60e3);
+export function tooSoon(recent: Outcome[], now: Date): boolean {
+  return recent.some((o) => sent(o) && now.getTime() - Date.parse(o.at) < MIN_GAP_MINUTES * 60e3);
 }
 
 /**
@@ -171,12 +171,13 @@ export interface PastWeek {
   /** Its post files, the group each one is for, and its `- Post on:` date. */
   posts: { file: string; slug: string; postOn: string | null }[];
   /**
-   * `_schedule.json`; null when the week has none, as in a week posted by hand
-   * (2026-10-19, 10-26). A disarmed week keeps the file, empty.
+   * `_schedule.json`. A week without one was posted by hand (2026-10-19,
+   * 10-26): kind `none`. A disarmed week keeps the file, so it is `armed` with
+   * no posts.
    */
-  armed: Armed[] | null;
+  schedule: { kind: "armed"; armed: Armed[] } | { kind: "none" };
   /** `_published.json`. */
-  results: Record<string, Result>;
+  outcomes: Record<string, Outcome>;
 }
 
 /**
@@ -194,14 +195,15 @@ export function lastPostAt(weeks: PastWeek[], g: FbGroup, beforeWeek: string): s
   for (const w of earlier) {
     const post = w.posts.find((p) => p.slug === g.slug);
     if (!post) continue;
-    const r = w.results[post.file];
-    if (r) {
-      if (!sent(r)) continue;
-      return r.at;
+    const o = w.outcomes[post.file];
+    if (o) {
+      if (!sent(o)) continue;
+      return o.at;
     }
-    const a = w.armed?.find((x) => x.file === post.file);
-    if (a) return a.at;
-    if (!w.armed && post.postOn) return publishAt(g, post.postOn);
+    if (w.schedule.kind === "armed") {
+      const a = w.schedule.armed.find((x) => x.file === post.file);
+      if (a) return a.at;
+    } else if (post.postOn) return publishAt(g, post.postOn);
   }
   return undefined;
 }
@@ -286,20 +288,25 @@ export function dueTarget(
   post: FbPost,
   friday: string,
   now: Date,
-): { group: FbGroup } | { skipped: Result } {
+): { group: FbGroup } | { skipped: Extract<Outcome, { status: "skipped" }> } {
   if (post.group) return { group: post.group };
   const [why] = lintFbPost(post, friday);
   return { skipped: { status: "skipped", at: now.toISOString(), error: why.message } };
 }
 
-export type PostState = "waiting" | "due" | "missed" | "skipped" | "done" | "failed";
+/** Where an armed post stands. Worked out on every run, never stored. */
+export type PostState =
+  | { kind: "waiting" }
+  /** Goes up on a run before `until`. */
+  | { kind: "due"; until: string }
+  /** Past its catch-up with no outcome yet: `--due` records the miss. */
+  | { kind: "expired" }
+  /** Has an outcome, so it is never sent again. */
+  | { kind: "settled"; outcome: Outcome };
 
-export function stateOf(a: Armed, r: Result | undefined, now: Date): PostState {
-  if (r)
-    return r.status === "failed" || r.status === "missed" || r.status === "skipped"
-      ? r.status
-      : "done";
-  const at = Date.parse(a.at);
-  if (now.getTime() < at) return "waiting";
-  return now.getTime() < Date.parse(catchUpUntil(a.at)) ? "due" : "missed";
+export function stateOf(a: Armed, o: Outcome | undefined, now: Date): PostState {
+  if (o) return { kind: "settled", outcome: o };
+  if (now.getTime() < Date.parse(a.at)) return { kind: "waiting" };
+  const until = catchUpUntil(a.at);
+  return now.getTime() < Date.parse(until) ? { kind: "due", until } : { kind: "expired" };
 }
