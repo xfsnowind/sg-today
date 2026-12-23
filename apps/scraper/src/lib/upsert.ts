@@ -169,9 +169,11 @@ export async function upsertEvents(
     const base = supabase.from("events");
     const query = onSaleColumnEnabled()
       ? base.select(
-          "id, source_id, image_url, review_status, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
+          "id, source_id, image_url, review_status, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
         )
-      : base.select("id, source_id, image_url, review_status, price_min, price_max, currency");
+      : base.select(
+          "id, source_id, image_url, review_status, is_free, price_min, price_max, currency",
+        );
     return query.eq("source", source).in("source_id", ids);
   };
   // #89 — this read is what the no-clobber fallback below falls back TO. Its
@@ -203,6 +205,7 @@ export async function upsertEvents(
         id: string;
         image_url: string | null;
         review_status: string | null;
+        is_free: boolean;
         price_min: number | null;
         price_max: number | null;
         currency: string;
@@ -238,14 +241,19 @@ export async function upsertEvents(
   const toUpsert = dedupedEvents.map((ev) => {
     const insert = toEventInsert(ev);
     const stored = existingMap.get(ev.source_id);
-    // #346 — a listing's "Free" whose detail page failed to load is no
-    // observation of the fee, so it does not clear one an earlier run read:
-    // the same no-clobber shape as image_url and on_sale_at below. The stored
-    // fee then sets is_free and the category like a fee read this run.
-    if (ev._freeUnconfirmed && stored && hasFee(stored)) {
-      insert.price_min = stored.price_min;
-      insert.price_max = stored.price_max;
-      insert.currency = stored.currency;
+    // #346 — a listing card whose detail page was not read is no observation
+    // of the fee, so it does not clear one an earlier run read: the same
+    // no-clobber shape as image_url and on_sale_at below. The stored fee then
+    // sets is_free and the category like a fee read this run. A stored "free"
+    // holds too, for a card that says nothing about the price (#441).
+    if (ev._feeUnread && stored) {
+      if (hasFee(stored)) {
+        insert.price_min = stored.price_min;
+        insert.price_max = stored.price_max;
+        insert.currency = stored.currency;
+      } else {
+        insert.is_free ||= stored.is_free;
+      }
     }
     // Correct is_free: if event has prices > 0, it's not free
     const isFree = hasFee(insert) ? false : insert.is_free;

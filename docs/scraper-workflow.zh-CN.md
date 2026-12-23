@@ -1686,14 +1686,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **detail 页纠正价格。** 卡片上的 "Free" 有时是错的（"June School
   Holiday Programmes" 实际 $60-$72），所以卡片写 "Free" 或没有金额的
   活动都会读 detail 页，由 `extractNparksDetailPrice` 从票价栏取费用。
-  页面没有票价栏时，保留卡片的价格。
 - **detail 页加载失败会被记录（#346）**，经 `recordSweepFailures` 记为
   `nparks` 的 fetch failure：除非是被封（有 403，或失败超过页面的
   10%），否则记为 `scattered`。以前详情页全部被拒的一轮，看起来和“没有
   一页写着费用”一样。这时卡片的 "Free" 也不会清掉之前存下的费用：行带
-  `_freeUnconfirmed` 标记，`upsertEvents` 保留已存的价格、币种和
+  `_feeUnread` 标记，`upsertEvents` 保留已存的价格、币种和
   `is_free: false`。没有存过费用的活动，在页面加载成功之前仍然写卡片的
   "Free"。
+- **页面打开了但没有票价，同样算没读到（#441）。** 每个活动页都有票价栏
+  （2026-12-23 实测 49 页全有）；票价栏里既没有费用也没有 "Free" 的，是
+  用 200 返回的 "Page not found" 或维护页。这一行同样打标记，结构警告在
+  Watch 里列出这些页面；超过一半时升级标题，因为那说明页面改版了。卡片
+  完全没写价格时，之前存下的“免费”也会保留。
 - **`parseTime` clamp。** NParks 列表偶尔会浮出 `30:00PM` 这类
   畸形时间。Postgres 拒收 `T30:00:00`；scraper 把它 clamp 到
   `[0, 23]`。
