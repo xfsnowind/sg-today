@@ -74,7 +74,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `social-variety-lint.ts` | Gate cross-post variety with `checkVariety` | live, `social:variety-lint`, `sg-today-weekly-batch` | none | 54 | 2026-10-19 |
 | `social-repost.ts` | Scaffold a repeat post from its source post | live, `social:repost`, `sg-today-weekly-batch` (Instagram only, paused) | none | 150 | 2026-11-14 |
 | `social-reel.ts` | Compose `reel-{date}.mp4` with `generateReel` | live, `social:reel`, `sg-today-instagram` (paused) | none | 87 | 2026-10-01 |
-| `social-run-stats.ts` | Measure a batch run's token cost from sub-agent transcripts | on demand, `social:run-stats` | none | 208 | 2026-09-21 |
+| `social-run-stats.ts` | Measure a batch run's token cost from sub-agent transcripts | on demand, `social:run-stats` | none | 129 | 2026-12-24 |
 | `social-fb-pool.ts` | Weekend and week candidate pools for Facebook groups, dropping rows whose sign-up closes before the pool's first post date | live, `social:fb-pool`, `sg-today-fb-groups` | none | 164 | 2026-12-20 |
 | `social-fb-cards.ts` | Render and gate `cards.json` | live, `social:fb-cards`, `sg-today-fb-groups` | none | 55 | 2026-11-03 |
 | `social-fb-photos.ts` | Download post photos from `photos.json` | live, `social:fb-photos`, `sg-today-fb-groups` | none | 79 | 2026-12-23 |
@@ -97,13 +97,13 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `dump-audit-sidecars.ts` | Dump `is_recurring` and `event_occurrences` to `tmp/` | live, `audit:dump-sidecars-local`, `audit-local.sh` | none | 78 | 2026-05-01 |
 | `split-sistic.ts` | Split SISTIC ids into two Phase 2 slices | live, `sg-today-event-audit` | none | 20 | 2026-05-01 |
 | `merge-audit-results.ts` | Merge Phase 2 agent results into `PATHS.merged` | live, `sg-today-event-audit` | none | 73 | 2026-05-01 |
-| `list-retry-candidates.ts` | Write Phase 4 retry candidates | live, `sg-today-event-audit` | none | 52 | 2026-05-01 |
-| `agent-retry-comprehensive.ts` | Phase 4 single-round retry (CDP, SISTIC and Eventbrite APIs) | live, `sg-today-event-audit` default | none | 1,012 | 2026-12-20 |
+| `list-retry-candidates.ts` | Write Phase 4 retry candidates | live, `sg-today-event-audit` | none | 54 | 2026-12-24 |
+| `agent-retry-comprehensive.ts` | Phase 4 single-round retry (CDP, SISTIC and Eventbrite APIs). The date checks and the verdict are in `src/lib/audit/audit-retry.ts` | live, `sg-today-event-audit` default | none | 506 | 2026-12-24 |
 | `merge-retry.ts` | Fold `PATHS.retryResult` into `PATHS.merged` | live, `sg-today-event-audit` | none | 56 | 2026-05-01 |
 | `triage-unverified.ts` | Classify unverified rows into `tmp/audit-triage.md` | live, `sg-today-event-audit` | none | 214 | 2026-05-02 |
 | `generate-audit-report.ts` | Write `docs/audits/event/<date>.md`, with a Permanently Unverifiable occurrence column | live, `sg-today-event-audit` | none | 697 | 2026-12-20 |
 | `diff-audit-reports.ts` | Per-source accuracy delta of two reports | live, `audit:diff`, `docs/scraper-workflow.md` | none | 195 | 2026-05-02 |
-| `audit-prices.ts` | Price verifier CLI and helper library for per-audit `agent-N.ts` | live, `sg-today-event-audit`, `tests/scripts/audit-prices-*.test.ts` | `extractEventbrite`, `extractSistic`, `extractNatGallery`, `extractNparks`, `extractMeetup`, `extractGeneric`, `extractGenericFromHtml`, `findJsonLdOffers` | 972 | 2026-06-21 |
+| `audit-prices.ts` | Price audit: samples rows, writes `docs/audits/prices-<date>.md`. The page reading, the verdict and the report are in `src/lib/audit/price-*.ts`, which the per-audit `agent-N.ts` import | run by path, `tests/scripts/audit-prices.test.ts` | none | 155 | 2026-12-24 |
 | `agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`, `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts` | Phase 4 to 4f retry rounds of the 2026-05-04 audit, subsumed by `agent-retry-comprehensive.ts` | one-off, kept as "reference implementations" by `sg-today-event-audit` | none | 1,585, 892, 569, 948, 715 | 2026-05-05 |
 | `audit-prices-api.ts`, `audit-prices-html-a.ts`, `-html-b.ts`, `-html-c.ts`, `-html-d.ts` | Per-slice price audits, superseded by `audit-prices.ts` | one-off 2026-04-29, results in `docs/audits/prices-2026-04-29-*.md` | none | 677, 721, 701, 646, 554 | 2026-04-29 |
 | `probe-sistic-wrong.ts` | Print SISTIC API and CDP dates for `wrong_date` rows | one-off 2026-05-03, commit `fcc1f1e0`, `docs/audits/event/2026-05-03.md` | none | 143 | 2026-05-03 |
@@ -149,7 +149,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 103 |
 
-Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `audit-prices.ts`, `migrate-residual-flags.ts`).
+Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `social-run-stats.ts`, `audit-prices.ts`, `agent-retry-comprehensive.ts`, `migrate-residual-flags.ts`).
 
 ## Data shapes
 
@@ -186,4 +186,4 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
 - The Supabase paging loop is written again in four scripts. See OPS-07.
-- `PRICE_NOISE_PHRASES_RE` exists in `audit-prices.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.
+- `PRICE_NOISE_PHRASES_RE` exists in `src/lib/audit/price-verify.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.

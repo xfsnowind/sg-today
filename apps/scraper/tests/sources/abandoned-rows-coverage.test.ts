@@ -274,6 +274,32 @@ describe("gbtb", () => {
       "page 2 of 3 came back empty, before the listing's last page",
     ]);
   });
+
+  // PR #592 review: page 2 counted as read, so every row on it read as abandoned.
+  it.each<[string, number, unknown]>([
+    ["an error, on the last page", 2, { error: "down" }],
+    ["an error, before the last page", 3, { error: "down" }],
+    ["null", 2, null],
+    ["items of another type", 2, { items: {}, totalPages: 2 }],
+    ["a total of zero and no list", 2, { totalPages: 2, resultTotal: 0 }],
+  ])("reports only the wrong body when page 2 answers %s", async (_name, totalPages, body) => {
+    seed("new-year-lights");
+    stubFetch((url) => ({
+      ok: true,
+      status: 200,
+      json:
+        gbtbPage(url) === 1
+          ? { items: [gbtbItem("new-year-lights")], totalPages, currentPageNum: 1 }
+          : body,
+    }));
+
+    expect((await scrapeGBTB()).found).toBe(1);
+
+    const { other } = expectCheckSkipped("gbtb");
+    expect(other.map((w) => w.detail)).toEqual([
+      "listing answered 200 with neither items nor searchResults",
+    ]);
+  });
 });
 
 describe("nparks", () => {
@@ -405,7 +431,7 @@ describe("sistic", () => {
 
   function sisticListing(total: number, failFrom = Infinity, emptyFrom = Infinity) {
     return (url: string): Reply => {
-      if (url.includes("event-detail")) return { ok: true, status: 200, json: {} };
+      if (url.includes("event-detail")) return { ok: true, status: 200, json: { event_date: "" } };
       const first = Number(new URL(url).searchParams.get("first") ?? 0);
       if (first >= failFrom) return serverError;
       const count = first >= emptyFrom ? 0 : Math.min(30, Math.max(0, total - first));
@@ -473,7 +499,7 @@ describe("sistic", () => {
   ])("reports nothing, and says so, when total_records %s", async (_, count) => {
     seed("e0", "e35");
     stubFetch((url) => {
-      if (url.includes("event-detail")) return { ok: true, status: 200, json: {} };
+      if (url.includes("event-detail")) return { ok: true, status: 200, json: { event_date: "" } };
       const first = Number(new URL(url).searchParams.get("first") ?? 0);
       const onPage = Math.min(30, Math.max(0, 40 - first));
       const data = Array.from({ length: onPage }, (_, k) => row(first + k));

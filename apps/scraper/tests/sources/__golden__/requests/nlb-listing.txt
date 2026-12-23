@@ -47,8 +47,20 @@ returns: {"found":0,"created":0,"updated":0}
 
 === 200, null
 log: [nlb] Fetching 2026-12-01 to 2026-12-31
+error: [nlb] listing answered 200 without Results: offset=0 (2026-12-01–2026-12-31)
 log: [nlb] Fetching 2027-01-01 to 2027-01-31
+error: [nlb] listing answered 200 without Results: offset=0 (2027-01-01–2027-01-31)
 log: [nlb] Total unique events collected: 0
+digest, structure warning: {"count":2,"detail":"listing answered 200 without Results","sample":"offset=0 (2026-12-01–2026-12-31)","selector":"Results","source":"nlb","url":"https://www.nlb.gov.sg/main/api/Event/EventFilter"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, {}
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+error: [nlb] listing answered 200 without Results: offset=0 (2026-12-01–2026-12-31)
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+error: [nlb] listing answered 200 without Results: offset=0 (2027-01-01–2027-01-31)
+log: [nlb] Total unique events collected: 0
+digest, structure warning: {"count":2,"detail":"listing answered 200 without Results","sample":"offset=0 (2026-12-01–2026-12-31)","selector":"Results","source":"nlb","url":"https://www.nlb.gov.sg/main/api/Event/EventFilter"}
 returns: {"found":0,"created":0,"updated":0}
 
 === HTTP 403
@@ -112,5 +124,37 @@ log: [nlb] Fetching 2027-01-01 to 2027-01-31
 error: [nlb] Fetch error at offset=0: The operation was aborted due to timeout
 log: [nlb] Total unique events collected: 0
 digest, fetch failure: {"count":2,"error":"The operation was aborted due to timeout","source":"nlb","urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, no events
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+log: [nlb] Total unique events collected: 0
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, no events, and says so
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+log: [nlb] offset=0: 0 events (total=0)
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+log: [nlb] offset=0: 0 events (total=0)
+log: [nlb] Total unique events collected: 0
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, a failed call
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+error: [nlb] listing answered 200 without Results: offset=0 (2026-12-01–2026-12-31): API call failed
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+error: [nlb] listing answered 200 without Results: offset=0 (2027-01-01–2027-01-31): API call failed
+log: [nlb] Total unique events collected: 0
+digest, structure warning: {"count":2,"detail":"listing answered 200 without Results","sample":"offset=0 (2026-12-01–2026-12-31): API call failed","selector":"Results","source":"nlb","url":"https://www.nlb.gov.sg/main/api/Event/EventFilter"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, a failed call with a list
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+error: [nlb] listing answered 200 without Results: offset=0 (2026-12-01–2026-12-31): API call failed
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+error: [nlb] listing answered 200 without Results: offset=0 (2027-01-01–2027-01-31): API call failed
+log: [nlb] Total unique events collected: 0
+digest, structure warning: {"count":2,"detail":"listing answered 200 without Results","sample":"offset=0 (2026-12-01–2026-12-31): API call failed","selector":"Results","source":"nlb","url":"https://www.nlb.gov.sg/main/api/Event/EventFilter"}
 returns: {"found":0,"created":0,"updated":0}
 

@@ -1,11 +1,14 @@
 import { describe, it, expect } from "vitest";
 import {
   MONTH_MAP,
+  MONTH_RE,
   parseDayMonthYear,
   parseTimeToHHMM,
   parseTimeRange,
   parseISODateTime,
   parseDateRangeString,
+  ymd,
+  ymdIfReal,
 } from "../../src/lib/dates/date-utils.js";
 
 describe("MONTH_MAP", () => {
@@ -16,6 +19,23 @@ describe("MONTH_MAP", () => {
 
   it("has all 12 months", () => {
     expect(Object.keys(MONTH_MAP)).toHaveLength(12);
+  });
+
+  it("gives the names a regex can look for", () => {
+    expect(MONTH_RE).toBe("jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec");
+  });
+});
+
+describe("ymd", () => {
+  it("counts the month from 0 and pads both parts", () => {
+    expect(ymd(2027, 0, 5)).toBe("2027-01-05");
+    expect(ymd(2026, 11, 31)).toBe("2026-12-31");
+  });
+
+  it("writes a day the calendar does not have, where ymdIfReal gives null", () => {
+    expect(ymd(2027, 1, 29)).toBe("2027-02-29");
+    expect(ymdIfReal(2027, 1, 29)).toBeNull();
+    expect(ymdIfReal(2028, 1, 29)).toBe("2028-02-29");
   });
 });
 

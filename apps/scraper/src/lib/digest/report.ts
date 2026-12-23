@@ -181,8 +181,7 @@ export interface CacheHitRow extends SourceCount {
 }
 
 export interface CallCountRow extends SourceCount {
-  /** `onsale` calls are in the total and not in these rows: #569. */
-  kind: Exclude<DeepSeekCallKind, "onsale">;
+  kind: DeepSeekCallKind;
 }
 
 export interface CategoryBatch {
@@ -360,6 +359,7 @@ function callCountsOf(stats: DeepSeekStats): CallCountRow[] {
     ...ofKind("occurrence", stats.occurrence_calls_by_source),
     ...ofKind("learn", stats.learn_calls_by_source),
     ...ofKind("price", stats.price_calls_by_source),
+    ...ofKind("onsale", stats.onsale_calls_by_source),
     // Billed per BATCH across mixed sources, hence the synthetic source name —
     // the same one `token_usage_by_source` uses.
     ...(stats.category_batches
@@ -374,12 +374,13 @@ function callCountsOf(stats: DeepSeekStats): CallCountRow[] {
  * `category` is billed per BATCH and confirming an existing category is a
  * legitimate no-change outcome, so a batch with no corrections is the expected
  * steady state, not a defect. `occurrence` succeeds by writing
- * `_pendingOccurrences`, which the digest has no row for.
+ * `_pendingOccurrences` and `onsale` by writing the release time, and the digest
+ * has no row for either.
  *
  * Named in the rendered line rather than silently skipped — a check that
- * quietly excludes two of five kinds reads as "everything is accounted for".
+ * quietly excludes three of six kinds reads as "everything is accounted for".
  */
-export const UNRECONCILED_KINDS: readonly string[] = ["category", "occurrence"];
+export const UNRECONCILED_KINDS: readonly DeepSeekCallKind[] = ["category", "occurrence", "onsale"];
 
 /**
  * Paid calls that claimed success and produced nothing the digest shows.

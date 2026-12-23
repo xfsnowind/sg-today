@@ -95,7 +95,7 @@ returns: {"found":1,"created":1,"updated":0}
 === 200, and the parser throws
 log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
 log: [natgallery] Parsed 1 events from 2 pages
-digest, structure warning: {"count":1,"detail":"an event page threw while it was parsed","sample":"html.matchAll is not a function or its return value is not iterable","selector":"event page","source":"natgallery","url":"https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"}
+digest, structure warning: {"count":1,"detail":"an event page threw while it was parsed","sample":"the parser cannot take this page","selector":"event page","source":"natgallery","url":"https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"}
 row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T19:00:00+08:00,source_url:https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html}
 returns: {"found":1,"created":1,"updated":0}
 

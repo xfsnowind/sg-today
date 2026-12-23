@@ -90,7 +90,7 @@ export function parseDateString(raw: string): [string | null, string | null] {
 export function extractKallangDate(html: string): { start: string; end: string | null } | null {
   if (!html) return null;
 
-  const jsonLd = extractJsonLdEventDates(html);
+  const jsonLd = firstEventDates(html, readDay);
   if (jsonLd) return jsonLd;
 
   const text = html
@@ -103,57 +103,71 @@ export function extractKallangDate(html: string): { start: string; end: string |
   return extractLabelledDate(text);
 }
 
-function extractJsonLdEventDates(html: string): { start: string; end: string | null } | null {
-  const scriptRe = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = scriptRe.exec(html)) !== null) {
-    const raw = m[1].trim();
+interface JsonLdDates {
+  start: string;
+  end: string | null;
+}
+
+const JSON_LD_RE = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+const EVENT_TYPE_RE = /^(?:[A-Z][a-zA-Z]*)?(?:Event|MusicEvent|SportsEvent|Festival)$/;
+
+/**
+ * The dates of the page's first JSON-LD event whose `startDate` `read` accepts.
+ *
+ * Not `extractEventJsonLd`: that one picks the event before anyone looks at its
+ * dates, so a placeholder on the first event would hide the real date on the next.
+ */
+function firstEventDates(
+  html: string,
+  read: (value: unknown) => string | null,
+): JsonLdDates | null {
+  for (const [, body] of html.matchAll(JSON_LD_RE)) {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(raw);
+      parsed = JSON.parse(body.trim());
     } catch {
       continue;
     }
-    const nodes = Array.isArray(parsed) ? parsed : [parsed];
-    for (const node of nodes) {
-      const found = findEventDates(node);
+    for (const node of Array.isArray(parsed) ? parsed : [parsed]) {
+      const found = findEventDates(node, read);
       if (found) return found;
     }
   }
   return null;
 }
 
-function findEventDates(node: unknown): { start: string; end: string | null } | null {
+function findEventDates(
+  node: unknown,
+  read: (value: unknown) => string | null,
+): JsonLdDates | null {
   if (!node || typeof node !== "object") return null;
   const obj = node as Record<string, unknown>;
 
   if (Array.isArray(obj["@graph"])) {
     for (const child of obj["@graph"]) {
-      const found = findEventDates(child);
+      const found = findEventDates(child, read);
       if (found) return found;
     }
   }
 
-  const type = obj["@type"];
-  const isEventType = (t: unknown): boolean =>
-    typeof t === "string" &&
-    /^(?:[A-Z][a-zA-Z]*)?(?:Event|MusicEvent|SportsEvent|Festival)$/.test(t);
-  const matchesEvent = Array.isArray(type) ? type.some(isEventType) : isEventType(type);
-  if (matchesEvent) {
-    const startRaw = obj["startDate"];
-    const endRaw = obj["endDate"];
-    if (typeof startRaw === "string" && !looksLikePlaceholderInstant(startRaw)) {
-      const start = isoDateOnly(startRaw);
-      if (start) {
-        const end =
-          typeof endRaw === "string" && !looksLikePlaceholderInstant(endRaw)
-            ? isoDateOnly(endRaw)
-            : null;
-        return { start, end };
-      }
-    }
-  }
-  return null;
+  const isEvent = [obj["@type"]].flat().some((t) => typeof t === "string" && EVENT_TYPE_RE.test(t));
+  const start = isEvent ? read(obj["startDate"]) : null;
+  return start ? { start, end: read(obj["endDate"]) } : null;
+}
+
+function readDay(value: unknown): string | null {
+  return typeof value === "string" && !looksLikePlaceholderInstant(value)
+    ? isoDateOnly(value)
+    : null;
+}
+
+function readInstant(value: unknown): string | null {
+  return typeof value === "string" &&
+    hasTimeComponent(value) &&
+    isValidIsoInstant(value) &&
+    !looksLikePlaceholderInstant(value)
+    ? value
+    : null;
 }
 
 function isoDateOnly(value: string): string | null {
@@ -291,62 +305,8 @@ export function extractKallangTextCardTime(html: string): { hour: number; minute
   return null;
 }
 
-export function extractKallangJsonLdInstant(
-  html: string,
-): { start: string; end: string | null } | null {
-  if (!html) return null;
-  const scriptRe = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = scriptRe.exec(html)) !== null) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(m[1].trim());
-    } catch {
-      continue;
-    }
-    const nodes = Array.isArray(parsed) ? parsed : [parsed];
-    for (const node of nodes) {
-      const found = findEventInstant(node);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-function findEventInstant(node: unknown): { start: string; end: string | null } | null {
-  if (!node || typeof node !== "object") return null;
-  const obj = node as Record<string, unknown>;
-  if (Array.isArray(obj["@graph"])) {
-    for (const child of obj["@graph"]) {
-      const found = findEventInstant(child);
-      if (found) return found;
-    }
-  }
-  const type = obj["@type"];
-  const isEventType = (t: unknown): boolean =>
-    typeof t === "string" &&
-    /^(?:[A-Z][a-zA-Z]*)?(?:Event|MusicEvent|SportsEvent|Festival)$/.test(t);
-  const matchesEvent = Array.isArray(type) ? type.some(isEventType) : isEventType(type);
-  if (matchesEvent) {
-    const startRaw = obj["startDate"];
-    if (
-      typeof startRaw === "string" &&
-      hasTimeComponent(startRaw) &&
-      isValidIsoInstant(startRaw) &&
-      !looksLikePlaceholderInstant(startRaw)
-    ) {
-      const endRaw = obj["endDate"];
-      const end =
-        typeof endRaw === "string" &&
-        hasTimeComponent(endRaw) &&
-        isValidIsoInstant(endRaw) &&
-        !looksLikePlaceholderInstant(endRaw)
-          ? endRaw
-          : null;
-      return { start: startRaw, end };
-    }
-  }
-  return null;
+export function extractKallangJsonLdInstant(html: string): JsonLdDates | null {
+  return html ? firstEventDates(html, readInstant) : null;
 }
 
 function hasTimeComponent(iso: string): boolean {

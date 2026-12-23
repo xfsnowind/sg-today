@@ -6,7 +6,7 @@
  *
  * These go through the real AnalyticsInit, HomeClient, `trackEvent`,
  * `trackPageView` and GA4 provider. Only `window.gtag`, the gtag.js queue, is
- * replaced by a recorder; `fetch` fails and `getEvents` never answers, so
+ * replaced by a recorder; `fetch` fails and the event reads never answer, so
  * nothing leaves the process.
  */
 import React, { Suspense, act } from "react";
@@ -31,7 +31,10 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 vi.mock("next-intl", () => import("./helpers/intl").then((m) => m.nextIntl("en")));
-vi.mock("@sg-today/supabase-client", () => ({ getEvents: () => new Promise(() => {}) }));
+vi.mock("@sg-today/supabase-client", () => ({
+  getEvents: () => new Promise(() => {}),
+  getConcerts: () => new Promise(() => {}),
+}));
 vi.mock("@/components/footer", () => ({ Footer: () => null }));
 vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:9");
 vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key-not-real");
