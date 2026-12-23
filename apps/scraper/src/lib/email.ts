@@ -1126,6 +1126,9 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   const times = (n: number | undefined) => (n != null && n > 1 ? ` ×${n}` : "");
   const blocked = fetchFailures.filter(needsAction);
   const blockedBy = sourcesByCause(blocked);
+  const missingListing = new Set(
+    structureWarnings.filter((w) => w.kind === "listing-404").map((w) => w.source),
+  );
 
   for (const s of failedSources) {
     act.push({
@@ -1149,15 +1152,19 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     const d = zeroStreaks[s] ?? 0;
     // A source whose fetches failed is dry BECAUSE they failed; its fetch line
     // names the cause and carries the fix, so this line must not send the
-    // reader to a parser.
+    // reader to a parser. The same goes for a listing that answered 404 (#504).
     const cause = blockedBy.find(([, sources]) => sources.includes(s))?.[0];
-    const why = cause
-      ? ` ${FETCH_CAUSES[cause].why} (see its fetch line).`
-      : " The scraper finds nothing on its listing — the markup has probably changed.";
+    const why = missingListing.has(s)
+      ? " Its listing answered 404 (see its listing line)."
+      : cause
+        ? ` ${FETCH_CAUSES[cause].why} (see its fetch line).`
+        : undefined;
     if (d >= ZERO_STREAK_ALERT_DAYS) {
       act.push({
-        line: `${s}: 0 events for ${d} days running.${why}`,
-        fix: cause ? undefined : "Re-read the live listing and update the scraper.",
+        line:
+          `${s}: 0 events for ${d} days running.` +
+          (why ?? " The scraper finds nothing on its listing — the markup has probably changed."),
+        fix: why ? undefined : "Re-read the live listing and update the scraper.",
         days: d,
       });
     } else if (zeroStreaksReadFailure) {
@@ -1171,8 +1178,10 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       const sofar = d > 0 ? ` (${d} day${d === 1 ? "" : "s"} so far)` : "";
       watch.push({
         line:
-          `${s}: 0 events this run${sofar} — may be a quiet day; ` +
-          `needs action at ${ZERO_STREAK_ALERT_DAYS} days.`,
+          `${s}: 0 events this run${sofar}` +
+          (why
+            ? `.${why}`
+            : ` — may be a quiet day; needs action at ${ZERO_STREAK_ALERT_DAYS} days.`),
         days: d,
       });
     }

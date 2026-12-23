@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
@@ -266,7 +267,7 @@ async function fetchMonthPage(month: number, pageNumber: number): Promise<MonthP
 
     if (!res.ok) {
       console.warn(`[sentosa] HTTP ${res.status} for month ${month} page ${pageNumber}`);
-      recordFetchFailure({ source: "sentosa", url: APIM_URL, status: res.status });
+      recordListingFailure({ source: "sentosa", url: APIM_URL, status: res.status });
       return null;
     }
 
@@ -401,7 +402,7 @@ async function fetchJssPage(): Promise<string | null> {
     const res = await politeFetch(EVENTS_PAGE, { headers: BROWSER_HEADERS });
     if (!res.ok) {
       console.warn(`[sentosa] JSS fallback — HTTP ${res.status}`);
-      recordFetchFailure({ source: "sentosa", url: EVENTS_PAGE, status: res.status });
+      recordListingFailure({ source: "sentosa", url: EVENTS_PAGE, status: res.status });
       return null;
     }
     return await res.text();
