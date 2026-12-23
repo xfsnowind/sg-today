@@ -106,8 +106,10 @@ type PostStep = { dir: string; armed: Armed } & (
   | { kind: "send" }
 );
 
-/** `broken-week`: the week cannot be read, or its folder is not named by a date. Nothing more of it goes up. */
-export type DueStep = PostStep | { kind: "broken-week"; dir: string; error: unknown };
+export type DueStep =
+  | PostStep
+  /** The week cannot be read, or its folder is not named by a date: nothing more of it goes up. */
+  | { kind: "broken-week"; dir: string; error: unknown };
 
 /**
  * The steps of one `--due` run, in order. At most one is `wait-gap` or `send`,
