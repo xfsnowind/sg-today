@@ -172,7 +172,11 @@ describe("#331: the recorded text of a failed learned rule", () => {
     expect(rule, seen).toMatchObject({ step: "tryRules", returned: null, recorded: 1 });
     expect(rule.errorLength as number, seen).toBeLessThanOrEqual(MAX_ERROR_TEXT);
     expect(rule.errorHead, seen).toBe('extract_logic result field "xxxxxxxxxxxx');
-    expect(rule.errorTail, seen).toMatch(/\[cut from 100076 characters\]$/);
+    // #400: the sandbox quotes only the first 100 characters of a field name,
+    // so the message reaches the host already short and the host cut is idle.
+    expect(rule.errorTail, seen).toMatch(
+      /x\.\.\." is not a primitive; only plain data is allowed$/,
+    );
     expect(digest, seen).toMatchObject({ step: "digest", sends: 1 });
     expect(digest.bodyLength as number, seen).toBeLessThan(MAX_DIGEST_BODY);
   });
