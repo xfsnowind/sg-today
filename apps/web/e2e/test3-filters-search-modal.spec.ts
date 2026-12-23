@@ -31,7 +31,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
     const activePill = (name: string) =>
       page.getByRole("button", { name: new RegExp(`^${name} · [\\d,]+$`) });
     const tab = (name: string | RegExp) =>
-      page.getByRole("tablist", { name: "Event categories" }).getByRole("tab", { name });
+      page.getByRole("group", { name: "Event categories" }).getByRole("button", { name });
 
     // -----------------------------------------------------------------------
     // Step 1: filter interactions + URL sync.
@@ -108,7 +108,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
         }
       });
       await expect(page).toHaveURL(/category=arts/);
-      await expect(artsTab).toHaveAttribute("aria-selected", "true");
+      await expect(artsTab).toHaveAttribute("aria-pressed", "true");
 
       // Combined filter
       await refetched(page, () => pillBtn("This Weekend").click());
@@ -124,7 +124,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
       expect(params.has("category")).toBe(false);
       expect(params.has("mockDate")).toBe(true);
       await expect(activePill("Today")).toBeVisible();
-      await expect(tab(/All/)).toHaveAttribute("aria-selected", "true");
+      await expect(tab(/All/)).toHaveAttribute("aria-pressed", "true");
     });
 
     // -----------------------------------------------------------------------
@@ -168,7 +168,7 @@ test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
       await searchInput.fill("workshop");
       await page.waitForTimeout(500);
       // URL still keeps category=music but Music tab stays selected.
-      await expect(musicTab).toHaveAttribute("aria-selected", "true");
+      await expect(musicTab).toHaveAttribute("aria-pressed", "true");
 
       // Empty results: explicit no-match copy + Clear-search CTA.
       // HeroSummary is SSR-static, so the empty-fallback lives in this block.

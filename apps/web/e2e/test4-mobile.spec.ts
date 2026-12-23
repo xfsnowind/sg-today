@@ -40,7 +40,7 @@ test.describe("Test 4: Mobile — Full mobile experience", () => {
     // Switching them updates URL + select value (H1 is SSR, doesn't reflect filter).
     await test.step("mobile <select> dropdowns replace desktop pills", async () => {
       await expect(
-        page.getByRole("tablist", { name: "Event categories", includeHidden: true }),
+        page.getByRole("group", { name: "Event categories", includeHidden: true }),
       ).toBeHidden();
       await expect(dateSelect).toBeVisible();
       await expect(categorySelect).toBeVisible();

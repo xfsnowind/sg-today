@@ -128,7 +128,7 @@ describe("a page URL sent to GA4 while its search holds personal data", () => {
       );
     });
     await act(async () => {
-      fireEvent.click(screen.getAllByRole("tab", { name: /Tech/ })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: /Tech/ })[0]);
     });
     act(() => root.unmount());
     container.remove();

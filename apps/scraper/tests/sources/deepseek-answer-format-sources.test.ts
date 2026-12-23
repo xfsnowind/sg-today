@@ -140,6 +140,57 @@ describe("#285 sistic: fetchDetailTime's DeepSeek step", () => {
   });
 });
 
+describe("#399 sistic: an answer's end date is the day the event ends", () => {
+  const notes =
+    "<p>Check schedule: Mon to Fri, various times between 10am and 8pm depending on availability</p>";
+  const row = () =>
+    ({
+      title: "Countdown",
+      source: "sistic",
+      source_id: "countdown",
+      start_time: "2098-12-29T00:00:00.000Z",
+      end_time: "2098-12-31T00:00:00.000Z",
+    }) as unknown as EventInsert;
+
+  function serve() {
+    mockFetch.mockImplementation(async (url: string) => {
+      const u = String(url);
+      if (u.includes("deepseek.com")) {
+        return deepseekReply({
+          start_date: "2098-12-29",
+          start_time: "21:00",
+          end_date: "2099-01-01",
+          end_time: "02:00",
+        });
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ event_date: "29 Dec 2098", event_date_notes: notes }),
+      };
+    });
+  }
+
+  it("takes a fresh answer's end as it is", async () => {
+    serve();
+    const inserts = [row()];
+    await enrichWithDetailTimes(inserts, new Map([["countdown", 0]]));
+    expect(inserts[0].end_time).toBe("2099-01-01T02:00:00+08:00");
+  });
+
+  it("takes a cached answer's end as it is", async () => {
+    serve();
+    mockGetCachedDate.mockResolvedValue({
+      startTime: "2098-12-29T13:00:00+00:00",
+      endTime: "2098-12-31T18:00:00+00:00",
+      confidence: 95,
+    });
+    const inserts = [row()];
+    await enrichWithDetailTimes(inserts, new Map([["countdown", 0]]));
+    expect(inserts[0].end_time).toBe("2099-01-01T02:00:00+08:00");
+  });
+});
+
 describe("#285 eventbrite: the description enrichment's DeepSeek step", () => {
   const event = {
     id: "b101-1",

@@ -28,7 +28,7 @@ let fromThrows = false;
 
 vi.mock("../../src/lib/supabase.js", () => {
   const builder: Record<string, unknown> = {};
-  for (const op of ["select", "eq", "or", "gte", "range"]) {
+  for (const op of ["select", "eq", "or", "gte", "order", "range"]) {
     builder[op] = (...args: unknown[]) => {
       calls.push({ op, args });
       if (op === "range") {

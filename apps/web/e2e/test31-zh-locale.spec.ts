@@ -4,7 +4,7 @@
  *
  * No particular data is needed. The active date pill is the only pill that
  * carries the `· N` count suffix, and the active category tab is the one with
- * `aria-selected`.
+ * `aria-pressed`.
  *
  * Sister: test31-mobile-zh-locale.spec.ts (the same switch through the mobile
  * `<select>` filters). test10-i18n.spec.ts covers the switcher itself.
@@ -30,9 +30,11 @@ test.describe("home filters across the language switch", () => {
 
     await test.step("same pill and tab active, in Chinese", async () => {
       await expect(page.getByRole("button", { name: /^本周末 · \d/ })).toBeVisible();
-      await expect(page.getByRole("tab", { selected: true })).toContainText("音乐与夜生活");
+      await expect(page.getByRole("group").getByRole("button", { pressed: true })).toContainText(
+        "音乐与夜生活",
+      );
       await expect(page.getByRole("button", { name: "明天", exact: true })).toBeVisible();
-      await expect(page.getByRole("tab", { name: /全部/ })).toBeVisible();
+      await expect(page.getByRole("group").getByRole("button", { name: /全部/ })).toBeVisible();
     });
 
     await test.step("a pill click stays on /zh", async () => {
