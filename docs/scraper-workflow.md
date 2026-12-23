@@ -1876,8 +1876,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   its id still counts as seen, so its stored row is not reported as a
   slug change. Nothing updates that row either, so the site keeps its
   old date: an active one whose event is not over is named under
-  Watch with its stored start (`N active rows are still listed, but this run read no start
-  date for them…`), and the subject does not escalate.
+  Watch with its stored start (`N active rows are still listed, but
+  this run read no start date for them…`), and the subject does not
+  escalate.
   `readSportsHubLiveListing` counts the card as seen but never offers
   it to `pairAbandonedRows`, so `retire:abandoned` cannot cancel a
   stale row in favour of a card that was never written.
