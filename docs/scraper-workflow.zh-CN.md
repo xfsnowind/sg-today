@@ -1665,8 +1665,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   第二张随后被 upsert 的批内去重丢掉（#263；2026-12-22 的 D23
   Asia）：链接路径里没有 ASCII 字母或数字的卡，例如链到网站首页的卡
   （id 为 `""`），现在用网站域名作 id（`d23asia-com`）；两个网站的卡
-  路径相同时，第一张保留原 slug，后面那张在前面加上域名，哪张算第一张
-  取决于当天的列表顺序。没有 `ctaUrl` 的卡用标题。
+  路径相同时，一张保留原 slug，另一张在前面加上域名。原 slug 归库里那一行
+  所属的活动，不随当天的列表顺序变（#453）：每次运行先读这些 id 已存的
+  `source_url` 和 `title`，读不到就让这次运行失败。先看列表里有没有那一行
+  原来那个网站的卡；没有时，标题和那一行相同的卡算同一个活动换了网站，沿用
+  原来的行。库里还没有行时，第一张卡拿走原 slug。以域名开头存的活动
+  （`b-com-events`）只要网站不变就沿用这个 id；换了网站会新建一行，旧行按
+  “被弃用的行”报出。没有 `ctaUrl` 的卡用标题。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 沿用 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
