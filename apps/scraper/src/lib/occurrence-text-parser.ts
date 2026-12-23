@@ -323,7 +323,8 @@ interface DatedLine {
 /**
  * Every "[Day,] DD Mon YYYY<separator>TIME[, TIME & TIME ...]" of a text. In
  * "8 Apr & 22 Apr 2026" the year is written once, after the last date, and
- * `yearBesideDay` gives the earlier ones theirs.
+ * `yearBesideDay` gives each earlier one its year from the date after it: from
+ * the last, a list of "6 Jun, 4 Jul, ... & 2 Jan 2027" would start in 2027.
  */
 function datedLines(
   text: string,
@@ -349,14 +350,17 @@ function datedLines(
     const [line, earlier, day, month, year, timesPart] = m;
     if (MONTHS[month.toLowerCase()] === undefined) continue;
     const partial = unread.test(text.slice(0, m.index));
-    const last = { ...written(day, month), year: Number(year) };
     const days = readDates(partial ? `${day} ${month}` : `${earlier}${day} ${month}`);
     const times = readTimes(timesPart);
-    const sessions = days.flatMap((d) => {
-      const itsYear = yearBesideDay(written(d.day, d.month), last, "before", "&");
-      const date = parseDateStr(d.day, d.month, String(itsYear), { text, source, line, dropped });
-      return date ? times.map((t) => ({ date, ...t })) : [];
-    });
+    const sessions: OccurrenceInsert[] = [];
+    let next = { ...written(day, month), year: Number(year) };
+    for (const d of [...days].reverse()) {
+      const its = written(d.day, d.month);
+      next = { ...its, year: yearBesideDay(its, next, "before", "&") };
+      const place = { text, source, line, dropped };
+      const date = parseDateStr(d.day, d.month, String(next.year), place);
+      if (date) sessions.unshift(...times.map((t) => ({ date, ...t })));
+    }
     lines.push({ sessions, named: days.length * times.length, partial });
   }
   return lines;
