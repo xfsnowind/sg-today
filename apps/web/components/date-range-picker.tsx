@@ -6,7 +6,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import { parseDayRange, sgtDayOf, type DayRange, type IsoDay } from "@sg-today/types";
 import { formatMonthDay, localeToBCP47 } from "@/lib/format-date";
-import { computeTrapTarget } from "./report-modal";
+import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import type { Locale } from "@/i18n/routing";
 import { useRenderClock } from "@/lib/render-clock";
 
@@ -234,6 +234,8 @@ export function DateRangePicker({
     if (open) setDraft(value);
   }, [open, value]);
 
+  useFocusTrap(dialogRef, open, () => setOpen(false));
+
   useEffect(() => {
     if (!open) return;
     function onDocPointerDown(e: PointerEvent) {
@@ -245,36 +247,6 @@ export function DateRangePicker({
       setOpen(false);
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-      // FE-1 (round-7): trap Tab within the dialog. `role="dialog"` +
-      // `aria-modal` promise focus stays inside; without a trap, Tab walks the
-      // page behind the (mobile-backdropped) sheet. Reuses the report-modal
-      // trap decision — pulls focus back to the near edge if it escaped.
-      if (e.key === "Tab") {
-        const panel = dialogRef.current;
-        if (!panel) return;
-        const focusables = panel.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement;
-        const insidePanel = active === panel || (!!active && panel.contains(active));
-        const target = computeTrapTarget({
-          active,
-          first,
-          last,
-          panel,
-          shiftKey: e.shiftKey,
-          insidePanel,
-        });
-        if (target) {
-          e.preventDefault();
-          target.focus();
-        }
-        return;
-      }
       if (e.key === "Enter") {
         // #131 keyboard fast-commit, re-created at dialog level now that the
         // calendar replaced the two native inputs (review F10). Non-day
