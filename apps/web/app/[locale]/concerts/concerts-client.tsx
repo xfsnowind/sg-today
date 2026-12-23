@@ -10,9 +10,9 @@ import { ChipFilters, ChipFiltersMobile } from "@/components/chip-filters";
 import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
 import { cfImageLoader } from "@/lib/image-loader";
-import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
+import { useRenderSearchParams, useUrlParam, useUrlRange } from "@/lib/url-state";
 import { DateRangePicker } from "@/components/date-range-picker";
-import { isRangeActive, parseRangeParams, type DateRange } from "@/lib/date-range";
+import { isRangeActive } from "@/lib/date-range";
 import {
   CONCERT_FILTER_KEYS,
   applyConcertScope,
@@ -87,14 +87,8 @@ export function ConcertsClient({
     return () => clearInterval(i);
   }, []);
 
-  const [active, setActiveState] = useUrlState<ConcertFilterKey | null>((params) =>
-    parseConcertFilter(params.get("filter")),
-  );
-  // A malformed bound ("abc", "2026-13-01") throws in the picker's Intl
-  // formatters, so validate the way the home page and /exhibitions do (#99).
-  const [range, setRangeState] = useUrlState<DateRange>((params) =>
-    parseRangeParams(params.get("from"), params.get("to")),
-  );
+  const [active, setActiveFilter] = useUrlParam("filter", parseConcertFilter);
+  const [range, setRange] = useUrlRange();
   const search = (useRenderSearchParams().get("search") ?? "").trim().toLowerCase();
 
   // The server fetch is capped (its payload ships in the HTML), so pull the
@@ -181,17 +175,7 @@ export function ConcertsClient({
       new_value: next ?? "all",
       total_count: totalCount,
     });
-    setActiveState(next);
-    // URL writes go through the native History API, not the router: this page
-    // is prerendered (see lib/url-state.ts), and the router this file used to
-    // take from next/navigation wrote /concerts?… on /zh/concerts, dropping the
-    // locale.
-    replaceSearchParams({ filter: next });
-  };
-
-  const setRange = (r: DateRange) => {
-    setRangeState(r);
-    replaceSearchParams({ from: r.from, to: r.to });
+    setActiveFilter(next);
   };
 
   const backLink = (
