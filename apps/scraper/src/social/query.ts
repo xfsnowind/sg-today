@@ -1,9 +1,8 @@
 import type { Event } from "@sg-today/types";
-import { isAdultOnly, isFamilyOfficeEvent } from "./family.js";
-import { liveMusicWindowPool } from "./live-music.js";
 import { loadPreviousThemeUrls, loadRecentSelectedUrls } from "./post-history.js";
 import type { Audience } from "./score.js";
 import { selectEvents } from "./select.js";
+import { policyOf } from "./theme-policy.js";
 import { assertEventsAreFuture, computeDateWindow, dateRangeOf } from "./theme-window.js";
 import type { Platform, ThemeConfig } from "./types.js";
 
@@ -27,6 +26,7 @@ export async function queryEvents(
   // Imported here because the module needs its env vars as soon as it loads.
   const { supabase } = await import("../lib/supabase.js");
   const window = computeDateWindow(theme, releaseDate);
+  const policy = policyOf(theme.key);
 
   let q = supabase
     .from("events")
@@ -36,11 +36,7 @@ export async function queryEvents(
     .limit(200)
     .gte("start_time", window.start);
 
-  // `live-music` also takes shows months out whose tickets are this week's news
-  // (Stray Kids 2027-03, YOASOBI 2027-02), so it reads everything from the
-  // window's first day on and liveMusicWindowPool applies the real rule.
-  if (theme.key !== "live-music") q = q.lt("start_time", window.end);
-
+  if (!policy.readsPastWindow) q = q.lt("start_time", window.end);
   if (theme.categoryFilter === "free") {
     q = q.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
   } else if (theme.categoryFilter !== "all") {
@@ -56,22 +52,14 @@ export async function queryEvents(
   assertEventsAreFuture(rows, releaseDate, `queryEvents (window [${window.start}, ${window.end}))`);
 
   const posted = loadRecentSelectedUrls(releaseDate, platform);
-  if (theme.key === "live-music") {
+  if (policy.avoidsLastEdition) {
     for (const url of loadPreviousThemeUrls(releaseDate, platform, theme.key)) posted.add(url);
   }
 
-  // Narrowed before scoring, so the quota and the category cap work on the
-  // events the theme can really take.
-  let pool = rows;
-  if (theme.key === "live-music") pool = liveMusicWindowPool(rows, releaseDate);
-  if (theme.key === "family") {
-    pool = rows.filter((e) => !isAdultOnly(e) && !isFamilyOfficeEvent(e));
-  }
-
   const selected = selectEvents(
-    pool,
+    policy.pool ? policy.pool(rows, releaseDate) : rows,
     maxEvents,
-    theme.valueBias ?? "free",
+    theme.valueBias,
     audience,
     posted,
     theme.key,

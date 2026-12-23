@@ -78,7 +78,7 @@ async function main() {
   try {
     jobs = buildJobs(
       themesArg ? themesArg.split(",").map((t) => t.trim()) : undefined,
-      platformArg as never,
+      platformArg,
     ).filter((j) => !(skipNextWeek && j.theme === "next-week"));
   } catch (err) {
     console.error(`✗ ${err instanceof Error ? err.message : err}`);
