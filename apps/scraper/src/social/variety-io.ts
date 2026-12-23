@@ -11,6 +11,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { captionSection, captionTags } from "./caption-lint.js";
 import type { Platform } from "./types.js";
 import { THEMES, type ThemeKey } from "./types.js";
 import {
@@ -29,14 +30,6 @@ function readJson(path: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
-}
-
-function section(text: string, heading: string): string | null {
-  const m = new RegExp(
-    `^##[ \\t]*${heading}[^\\n]*\\r?\\n([\\s\\S]*?)(?=^##[ \\t]|$(?![\\s\\S]))`,
-    "m",
-  ).exec(text);
-  return m ? m[1].trim() : null;
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
@@ -73,11 +66,11 @@ export function readPostRecord(dir: string): PostRecord | null {
   let body: string | null = null;
   let tags: string[] = [];
   if (cap && platform === "rednote") {
-    title = section(cap, "标题")?.split("\n")[0].trim() ?? null;
-    body = section(cap, "正文");
-    tags = (body?.match(/#[^#\s]+/g) ?? []).map((t) => t.slice(1));
+    title = captionSection(cap, "标题")?.split("\n")[0].trim() ?? null;
+    body = captionSection(cap, "正文");
+    tags = captionTags(body ?? "").map((t) => t.slice(1));
   } else if (cap) {
-    tags = ((section(cap, "Hashtags") ?? cap).match(/#[^#\s]+/g) ?? []).map((t) => t.slice(1));
+    tags = captionTags(captionSection(cap, "Hashtags") ?? cap).map((t) => t.slice(1));
   }
 
   const hint = THEMES[theme as ThemeKey]?.rednoteTitleHint ?? "";
