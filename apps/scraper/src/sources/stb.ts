@@ -78,18 +78,17 @@ function slugify(value: string): string {
     .slice(0, 120);
 }
 
-/** A link to a site's home page, with or without a query or fragment. */
-const HOME_PAGE_RE = /^\s*https?:\/\/[^/?#]+\/?(?:[?#]|\s*$)/i;
-
 /**
  * Build a deterministic source_id slug from the event URL's path, or from the
- * title. A home page has no path to name it, so its id names the site (#263).
- * Every other id is the bare path slug its row is stored under: a changed id
- * writes a second row and leaves the stored one behind.
+ * title. A path with no ASCII letter or digit (a home page, `/活动/`) names
+ * nothing, so its id names the site (#263). Every other id is the bare path
+ * slug its row is stored under: a changed id writes a second row and leaves
+ * the stored one behind.
  */
 export function toSourceId(value: string): string {
-  if (HOME_PAGE_RE.test(value)) return siteSourceId(value);
-  return slugify(value.replace(/https?:\/\/[^/]+/i, ""));
+  const afterSite = value.replace(/https?:\/\/[^/?#]+/i, "");
+  const [path] = afterSite.split(/[?#]/);
+  return slugify(path) ? slugify(afterSite) : siteSourceId(value);
 }
 
 /** The slug of a link's site and path, the same with and without `www.`. */
@@ -816,7 +815,7 @@ const FREE_ADMISSION_RE =
  * `kallang-detail.ts`'s `detailToText`, which drops every script.
  */
 const CODE_SCRIPT_RE =
-  /<script\b(?![^>]*\btype=["']?application\/(?:ld\+)?json\b)[^>]*>[\s\S]*?<\/script>/gi;
+  /<script\b(?![^>]*\btype\s*=\s*["']?application\/(?:[\w.-]+\+)?json\b)[^>]*>[\s\S]*?<\/script>/gi;
 
 function extractBodyPrice(html: string): ExtractedPrice | null {
   if (!html) return null;
