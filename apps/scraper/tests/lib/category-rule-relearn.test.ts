@@ -17,6 +17,7 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 
+import { drainAutoFix, resetAutoFixBuffer } from "../../src/lib/autofix-buffer.js";
 import { processBatch } from "../../src/lib/category-fix.js";
 
 const EVENT = {
@@ -52,7 +53,7 @@ async function answer(category: string[]) {
       }),
     }),
   );
-  await processBatch([EVENT]);
+  return processBatch([EVENT]);
 }
 
 const storedRules = () =>
@@ -62,7 +63,10 @@ const storedRules = () =>
     is_active,
   }));
 
-beforeEach(() => vi.spyOn(console, "log").mockImplementation(() => {}));
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  resetAutoFixBuffer();
+});
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -82,6 +86,16 @@ describe("learning a category rule", () => {
     expect(storedRules()).toEqual([
       { keyword: RULE.keyword, category: "sports", is_active: false },
     ]);
+  });
+
+  it("counts a rule as saved only when it was written", async () => {
+    db.reset({ events: [EVENT], category_keywords: [] });
+    expect((await answer(["sports"])).keywordsLearned).toBe(1);
+    expect(drainAutoFix().category.rulesSaved).toBe(1);
+
+    db.reset({ events: [EVENT], category_keywords: [RULE] });
+    expect((await answer(["sports"])).keywordsLearned).toBe(0);
+    expect(drainAutoFix().category.rulesSaved).toBe(0);
   });
 
   it("stores no rule for an unsure answer, and still corrects the event", async () => {
