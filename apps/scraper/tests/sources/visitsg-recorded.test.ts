@@ -9,10 +9,11 @@ import { expect, it, vi } from "vitest";
  * reaches `applyPriceAutoFix` and stays priceless. `__golden__/visitsg.json` is
  * the whole output.
  *
- * Open defects this output shows, pinned as they are:
+ * Open defect this output shows, pinned as it is:
  * - #261: a date-only card starts at UTC midnight (08:00 SGT).
- * - #263: Christmas Wonderland and D23 Asia link to bare home pages, so both get
- *   source_id "" and upsert's batch dedupe keeps only the first.
+ *
+ * Christmas Wonderland and D23 Asia link to bare home pages, so their ids name
+ * the site (#263).
  *
  * Bach Collegium Japan has no price: the SISTIC page shows none, only the RSC
  * references "$1" and "$17" in its inline scripts (#345).
