@@ -78,6 +78,31 @@ test.describe("404 pages", () => {
     }
   });
 
+  // This page brings its own nav, so the search that leaves it swaps the box for
+  // the home page's. A pause in the typing must not show (#494).
+  test("a search typed in two goes on an unknown page reaches the home page whole", async ({
+    page,
+  }) => {
+    for (const [path, home] of [
+      ["/no-such-page", "/"],
+      ["/zh/no-such-page", "/zh"],
+    ]) {
+      await test.step(path, async () => {
+        await page.goto(path);
+        const box = page.getByRole("searchbox");
+        await box.click();
+        await page.keyboard.type("jazz");
+        await expect(page).toHaveURL(
+          (url) => url.pathname === home && url.searchParams.get("search") === "jazz",
+        );
+        await expect(box).toBeFocused();
+        await page.keyboard.type(" concert");
+        await expect(box).toHaveValue("jazz concert");
+        await expect(page).toHaveURL((url) => url.searchParams.get("search") === "jazz concert");
+      });
+    }
+  });
+
   // The one cause still open here: unknown cells answer 200, because
   // `notFound()` in app/[locale]/events/[date]/[category]/page.tsx:90 (and
   // [date]/page.tsx) runs after the loading.tsx shell has flushed. Remove the

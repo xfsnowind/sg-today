@@ -55,7 +55,7 @@ export function NotFoundPage() {
         {/* Suspense because <SearchBar> reads useSearchParams(); without it
             Next.js cannot prerender this page (app/[locale]/layout.tsx). */}
         <Suspense fallback={null}>
-          <Nav />
+          <Nav leavesWithPage />
         </Suspense>
         <NotFoundBody />
       </div>
