@@ -348,15 +348,16 @@ export function parseEventCards(html: string): EventInsert[] {
  * their ticket panel (#441). Every event page has the panel (49 of 49 on
  * 2026-12-23), so a page without one is a "Page not found" or a maintenance
  * page served with a 200, and the site keeps what an earlier run stored. A few
- * are listed under Watch. More than half means that the page changed.
+ * are listed under Watch. More than half, and at least 5, means that the page
+ * changed.
  */
 function reportPagesWithoutPrice(events: ScraperEvent[], read: number): void {
   if (events.length === 0) return;
   const counted = `${events.length} of ${read} detail pages named no fee and no "Free" in a ticket panel`;
-  const changed = events.length * 2 > read;
+  const changed = events.length >= 5 && events.length * 2 > read;
   const detail = changed
     ? `${counted}, more than half, so the page has probably changed`
-    : `${counted}, so the price an earlier run stored stays`;
+    : `${counted}, so a price stored earlier is not cleared`;
   console.error(`[nparks] ${detail}`);
   recordStructureWarning({
     source: "nparks",
