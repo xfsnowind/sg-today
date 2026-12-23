@@ -2,7 +2,7 @@
  * The database read behind the digest's upcoming-releases section (#61).
  *
  * 🚨 SEPARATE FROM `upcoming-releases.ts` on purpose. That module is imported
- * by `email.ts`, and `lib/store/supabase.ts` throws at IMPORT time when the
+ * by the renderers, and `lib/store/supabase.ts` throws at IMPORT time when the
  * service-role env vars are missing — so co-locating the query broke every
  * existing email test at module load. Renderers stay pure; only the
  * orchestrator imports this.

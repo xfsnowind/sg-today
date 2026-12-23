@@ -21,7 +21,7 @@ import type {
   CategoryFixItem,
   NeedsReviewItem,
   PriceFixItem,
-} from "../digest/email.js";
+} from "../digest/report.js";
 
 export interface AutoFixSnapshot {
   totalProcessed: number;
