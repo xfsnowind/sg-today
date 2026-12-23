@@ -90,7 +90,7 @@ Line counts from `wc -l` on 2026-12-20.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts and their ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 977 |
+| `deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts and their ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 998 |
 | `deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 120 |
 | `deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 483 |
 | `reasoning-usage.ts` | Sum two optional reasoning-token counts | `sumReasoning` | 38 |
@@ -99,7 +99,7 @@ Line counts from `wc -l` on 2026-12-20.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 169 |
+| `deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 168 |
 | `deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 250 |
 | `deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 167 |
 
@@ -108,9 +108,9 @@ Line counts from `wc -l` on 2026-12-20.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 619 |
-| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 857 |
+| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 841 |
 | `category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
-| `category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 93 |
+| `category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
 | `category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
 | `backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 97 |
 | `seed-tech-keywords.ts` | Rows for the one-off `tech` seed and its repair rules | `buildTechSeedRules`, `buildRepairRules` | 136 |

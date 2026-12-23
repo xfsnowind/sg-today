@@ -63,7 +63,7 @@ Lines are `wc -l` at `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput`, `PLATFORM_DIMENSIONS` | 300 |
-| `query.ts` | Supabase query, scoring, date windows, dedup history, display formatting | `queryEvents`, `scoreEvent`, `selectEvents`, `computeDateWindow`, `liveMusicPool`, `toSelectedEvent`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `assertEventsAreFuture`, `dateRangeOf` | 1006 |
+| `query.ts` | Supabase query, scoring, date windows, dedup history, display formatting | `queryEvents`, `scoreEvent`, `selectEvents`, `computeDateWindow`, `liveMusicPool`, `toSelectedEvent`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `assertEventsAreFuture`, `dateRangeOf` | 1012 |
 | `phase-a.ts` | Publish dates, jobs, hard drops, cluster cap | `computePublishDates`, `resolveBatchAnchor`, `buildJobs`, `availabilityOpts`, `slotCutoff`, `dropStartedBeforeSlot`, `narrowCandidates`, `clusterOf`, `decodeTitleEntities` | 542 |
 | `family.ts` | Family-theme adult and family-office drop | `isAdultOnly`, `isFamilyOfficeEvent` | 29 |
 | `live-music.ts` | Non-music drop rules for the live-music theme | `dropNonMusicShows`, `sisticAlias`, `NON_MUSIC_SISTIC_GENRES` | 179 |

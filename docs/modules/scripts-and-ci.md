@@ -143,7 +143,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 147 |
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
-| `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 10 |
+| `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 18 |
 | `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 27 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
