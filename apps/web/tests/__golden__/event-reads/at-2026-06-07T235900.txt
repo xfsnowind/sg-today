@@ -1,0 +1,166 @@
+## /
+GET event_occurrences (count=exact)
+  select=date,start_time,end_time,event:events!inner(*,venue:venues(*))
+  date=gte.2026-06-07
+  date=lt.2026-06-08
+  event.status=eq.active
+  order=date.asc,id.asc
+  offset=0
+  limit=1000
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
+  order=start_time.asc,id.asc
+  or=(and(start_time.gte.2026-06-06T16:00:00.000Z,start_time.lt.2026-06-07T16:00:00.000Z),and(start_time.lt.2026-06-07T15:59:00.000Z,end_time.gt.2026-06-07T15:59:00.000Z))
+  offset=0
+  limit=200
+GET events (count=exact)
+  select=*,venue:venues(*),event_occurrences(date,start_time,end_time)
+  status=eq.active
+  order=on_sale_at.desc.nullslast,id.asc
+  category=cs.{music}
+  or=(and(is_recurring.eq.false,start_time.gt.2026-06-07T15:59:00.000Z),and(is_recurring.eq.false,start_time.eq.2026-06-06T16:00:00.000Z),and(is_recurring.eq.true,event_occurrences.not.is.null),and(is_recurring.eq.false,source.in.(sistic,sportshub),or(and(start_time.eq.2026-05-31T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z)),and(start_time.eq.2026-06-01T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z)),and(start_time.eq.2026-06-02T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z)),and(start_time.eq.2026-06-03T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z)),and(start_time.eq.2026-06-04T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z,2026-06-10T16:00:00.000Z)),and(start_time.eq.2026-06-05T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z,2026-06-10T16:00:00.000Z,2026-06-11T16:00:00.000Z)))))
+  event_occurrences.date=gte.2026-06-07
+  event_occurrences.or=(date.gt.2026-06-07,start_time.is.null,start_time.eq.00:00:00,start_time.gt.23:59:00)
+  offset=0
+  limit=16
+GET events (count=exact)
+  select=*,venue:venues(*),event_occurrences(date,start_time,end_time)
+  status=eq.active
+  source=eq.sportshub
+  order=start_time.asc,id.asc
+  category=cs.{music}
+  or=(and(is_recurring.eq.false,start_time.gt.2026-06-07T15:59:00.000Z),and(is_recurring.eq.false,start_time.eq.2026-06-06T16:00:00.000Z),and(is_recurring.eq.true,event_occurrences.not.is.null),and(is_recurring.eq.false,source.in.(sistic,sportshub),or(and(start_time.eq.2026-05-31T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z)),and(start_time.eq.2026-06-01T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z)),and(start_time.eq.2026-06-02T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z)),and(start_time.eq.2026-06-03T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z)),and(start_time.eq.2026-06-04T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z,2026-06-10T16:00:00.000Z)),and(start_time.eq.2026-06-05T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z,2026-06-10T16:00:00.000Z,2026-06-11T16:00:00.000Z)))))
+  event_occurrences.date=gte.2026-06-07
+  event_occurrences.or=(date.gt.2026-06-07,start_time.is.null,start_time.eq.00:00:00,start_time.gt.23:59:00)
+  offset=0
+  limit=12
+=>
+list, count 10, more false
+  exhibition: 2026-05-01T02:00:00+00:00 to 2026-08-31T11:00:00+00:00
+  exhibition until the 8th: 2026-05-01T02:00:00+00:00 to 2026-06-07T16:00:00+00:00
+  three days without a clock: 2026-06-05T16:00:00+00:00 to 2026-06-07T16:00:00+00:00
+  2026-06-07T00:00: 2026-06-06T16:00:00+00:00 to null
+  2026-06-07T00:01: 2026-06-06T16:01:00+00:00 to 2026-06-06T17:00:00+00:00
+  2026-06-07T23:59: 2026-06-07T15:59:00+00:00 to 2026-06-07T16:30:00+00:00
+  daily show: 2026-06-07T20:00:00+08:00 to 2026-06-07T22:00:00+08:00 | on 2026-06-07 of 2026-06-01T12:00:00+00:00 to 2026-06-30T14:00:00+00:00
+  late show: 2026-06-07T23:59:00+08:00 to 2026-06-08T00:30:00+08:00 | on 2026-06-07 of 2026-06-06T15:59:00+00:00 to 2026-06-07T16:30:00+00:00
+  open days: 2026-06-07T00:00:00+08:00 to null | on 2026-06-07 of 2026-06-04T16:00:00+00:00 to null
+  stadium run: 2026-06-07T19:00:00+08:00 to 2026-06-07T22:00:00+08:00 | on 2026-06-07 of 2026-06-07T11:00:00+00:00 to 2026-06-09T14:00:00+00:00
+concerts, count 11
+  three days without a clock: 2026-06-07T00:00:00+08:00 to null | on 2026-06-07 of 2026-06-05T16:00:00+00:00 to 2026-06-07T16:00:00+00:00 | ahead 2026-06-07T00:00:00+08:00 to null, 2026-06-08T00:00:00+08:00 to null
+  stadium run: 2026-06-08T19:00:00+08:00 to 2026-06-08T22:00:00+08:00 | on 2026-06-08 of 2026-06-07T11:00:00+00:00 to 2026-06-09T14:00:00+00:00 | ahead 2026-06-08T19:00:00+08:00 to 2026-06-08T22:00:00+08:00, 2026-06-09T19:00:00+08:00 to 2026-06-09T22:00:00+08:00
+  stadium: 2026-07-10T11:30:00+00:00 to 2026-07-10T14:30:00+00:00
+  2026-06-08T00:01: 2026-06-07T16:01:00+00:00 to 2026-06-07T17:00:00+00:00
+  2026-06-09T00:01: 2026-06-08T16:01:00+00:00 to 2026-06-08T17:00:00+00:00
+  2026-06-14T00:01: 2026-06-13T16:01:00+00:00 to 2026-06-13T17:00:00+00:00
+  2026-06-15T00:01: 2026-06-14T16:01:00+00:00 to 2026-06-14T17:00:00+00:00
+  2026-06-21T00:01: 2026-06-20T16:01:00+00:00 to 2026-06-20T17:00:00+00:00
+  2026-06-22T00:01: 2026-06-21T16:01:00+00:00 to 2026-06-21T17:00:00+00:00
+  late show: 2026-06-08T23:59:00+08:00 to 2026-06-09T00:30:00+08:00 | on 2026-06-08 of 2026-06-06T15:59:00+00:00 to 2026-06-07T16:30:00+00:00
+  two days without a clock: 2026-06-08T00:00:00+08:00 to null | on 2026-06-08 of 2026-06-07T16:00:00+00:00 to 2026-06-08T16:00:00+00:00 | ahead 2026-06-08T00:00:00+08:00 to null, 2026-06-09T00:00:00+08:00 to null
+
+## /concerts
+GET events (count=exact)
+  select=*,venue:venues(*),event_occurrences(date,start_time,end_time)
+  status=eq.active
+  order=on_sale_at.desc.nullslast,id.asc
+  category=cs.{music}
+  or=(and(is_recurring.eq.false,start_time.gt.2026-06-07T15:59:00.000Z),and(is_recurring.eq.false,start_time.eq.2026-06-06T16:00:00.000Z),and(is_recurring.eq.true,event_occurrences.not.is.null),and(is_recurring.eq.false,source.in.(sistic,sportshub),or(and(start_time.eq.2026-05-31T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z)),and(start_time.eq.2026-06-01T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z)),and(start_time.eq.2026-06-02T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z)),and(start_time.eq.2026-06-03T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z)),and(start_time.eq.2026-06-04T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z,2026-06-10T16:00:00.000Z)),and(start_time.eq.2026-06-05T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z,2026-06-10T16:00:00.000Z,2026-06-11T16:00:00.000Z)))))
+  event_occurrences.date=gte.2026-06-07
+  event_occurrences.or=(date.gt.2026-06-07,start_time.is.null,start_time.eq.00:00:00,start_time.gt.23:59:00)
+  offset=0
+  limit=100
+GET events (count=exact)
+  select=*,venue:venues(*),event_occurrences(date,start_time,end_time)
+  status=eq.active
+  source=eq.sportshub
+  order=start_time.asc,id.asc
+  category=cs.{music}
+  or=(and(is_recurring.eq.false,start_time.gt.2026-06-07T15:59:00.000Z),and(is_recurring.eq.false,start_time.eq.2026-06-06T16:00:00.000Z),and(is_recurring.eq.true,event_occurrences.not.is.null),and(is_recurring.eq.false,source.in.(sistic,sportshub),or(and(start_time.eq.2026-05-31T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z)),and(start_time.eq.2026-06-01T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z)),and(start_time.eq.2026-06-02T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z)),and(start_time.eq.2026-06-03T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z)),and(start_time.eq.2026-06-04T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z,2026-06-10T16:00:00.000Z)),and(start_time.eq.2026-06-05T16:00:00.000Z,end_time.in.(2026-06-06T16:00:00.000Z,2026-06-07T16:00:00.000Z,2026-06-08T16:00:00.000Z,2026-06-09T16:00:00.000Z,2026-06-10T16:00:00.000Z,2026-06-11T16:00:00.000Z)))))
+  event_occurrences.date=gte.2026-06-07
+  event_occurrences.or=(date.gt.2026-06-07,start_time.is.null,start_time.eq.00:00:00,start_time.gt.23:59:00)
+  offset=0
+  limit=40
+=>
+count 11
+  three days without a clock: 2026-06-07T00:00:00+08:00 to null | on 2026-06-07 of 2026-06-05T16:00:00+00:00 to 2026-06-07T16:00:00+00:00 | ahead 2026-06-07T00:00:00+08:00 to null, 2026-06-08T00:00:00+08:00 to null
+  stadium run: 2026-06-08T19:00:00+08:00 to 2026-06-08T22:00:00+08:00 | on 2026-06-08 of 2026-06-07T11:00:00+00:00 to 2026-06-09T14:00:00+00:00 | ahead 2026-06-08T19:00:00+08:00 to 2026-06-08T22:00:00+08:00, 2026-06-09T19:00:00+08:00 to 2026-06-09T22:00:00+08:00
+  stadium: 2026-07-10T11:30:00+00:00 to 2026-07-10T14:30:00+00:00
+  2026-06-08T00:01: 2026-06-07T16:01:00+00:00 to 2026-06-07T17:00:00+00:00
+  2026-06-09T00:01: 2026-06-08T16:01:00+00:00 to 2026-06-08T17:00:00+00:00
+  2026-06-14T00:01: 2026-06-13T16:01:00+00:00 to 2026-06-13T17:00:00+00:00
+  2026-06-15T00:01: 2026-06-14T16:01:00+00:00 to 2026-06-14T17:00:00+00:00
+  2026-06-21T00:01: 2026-06-20T16:01:00+00:00 to 2026-06-20T17:00:00+00:00
+  2026-06-22T00:01: 2026-06-21T16:01:00+00:00 to 2026-06-21T17:00:00+00:00
+  late show: 2026-06-08T23:59:00+08:00 to 2026-06-09T00:30:00+08:00 | on 2026-06-08 of 2026-06-06T15:59:00+00:00 to 2026-06-07T16:30:00+00:00
+  two days without a clock: 2026-06-08T00:00:00+08:00 to null | on 2026-06-08 of 2026-06-07T16:00:00+00:00 to 2026-06-08T16:00:00+00:00 | ahead 2026-06-08T00:00:00+08:00 to null, 2026-06-09T00:00:00+08:00 to null
+
+## /sitemap.xml
+GET events
+  select=updated_at
+  status=eq.active
+  order=updated_at.desc.nullslast
+  limit=1
+GET events (count=exact)
+  select=category,start_time,updated_at
+  status=eq.active
+  start_time=gte.2026-06-06T16:00:00.000Z
+  start_time=lt.2026-06-20T16:00:00.000Z
+  order=id.asc
+  offset=0
+  limit=1000
+=>
+  https://sgtoday.sg 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/exhibitions 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/concerts 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/about 2026-04-28T00:00:00.000Z
+  https://sgtoday.sg/faq 2026-04-28T00:00:00.000Z
+  https://sgtoday.sg/contact 2026-04-28T00:00:00.000Z
+  https://sgtoday.sg/privacy 2026-04-28T00:00:00.000Z
+  https://sgtoday.sg/events/today 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/tomorrow 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/weekend 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/week 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/next-week 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/today/music 2026-06-01T03:00:00.000Z
+  https://sgtoday.sg/events/today/arts 2026-06-01T02:00:00.000Z
+  https://sgtoday.sg/events/today/food 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/today/sports 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/today/family 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/today/tech 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/today/workshops 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/today/others 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/tomorrow/music 2026-06-01T03:00:00.000Z
+  https://sgtoday.sg/events/tomorrow/arts 2026-06-01T02:00:00.000Z
+  https://sgtoday.sg/events/tomorrow/food 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/tomorrow/sports 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/tomorrow/family 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/tomorrow/tech 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/tomorrow/workshops 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/tomorrow/others 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/weekend/music 2026-06-01T03:00:00.000Z
+  https://sgtoday.sg/events/weekend/arts 2026-06-01T02:00:00.000Z
+  https://sgtoday.sg/events/weekend/food 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/weekend/sports 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/weekend/family 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/weekend/tech 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/weekend/workshops 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/weekend/others 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/week/music 2026-06-01T03:00:00.000Z
+  https://sgtoday.sg/events/week/arts 2026-06-01T02:00:00.000Z
+  https://sgtoday.sg/events/week/food 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/week/sports 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/week/family 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/week/tech 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/week/workshops 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/week/others 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/next-week/music 2026-06-01T03:00:00.000Z
+  https://sgtoday.sg/events/next-week/arts 2026-06-01T02:00:00.000Z
+  https://sgtoday.sg/events/next-week/food 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/next-week/sports 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/next-week/family 2026-06-01T04:00:00.000Z
+  https://sgtoday.sg/events/next-week/tech 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/next-week/workshops 2026-06-02T01:00:00.000Z
+  https://sgtoday.sg/events/next-week/others 2026-06-02T01:00:00.000Z
