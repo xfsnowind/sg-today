@@ -39,6 +39,7 @@ const config: NextConfig = {
     "@sg-today/types",
     "@sg-today/supabase-client",
     "@sg-today/analytics",
+    "@sg-today/integrations",
     "@sg-today/rule-safety",
   ],
   images: {

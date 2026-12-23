@@ -70,6 +70,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - `packages/supabase-client` — `getEvents()` dual-path query (see `docs/web-architecture.md`)
 - `packages/analytics` — GA4 tracking abstraction (`trackEvent()`)
 - `packages/rule-safety` — Static safety gates for DeepSeek-learned rule bodies and regexes
+- `packages/integrations` — `sendResendEmail()`, used by the digest, the web mail routes and the worker alerts
 - `supabase/migrations/` — DB migrations
 
 ## Code Conventions

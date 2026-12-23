@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@sg-today/integrations": "workspace:*",
     "@sg-today/types": "workspace:*"
   },
   "devDependencies": {
