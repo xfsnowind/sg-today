@@ -168,11 +168,13 @@ describe("checkWeek", () => {
 
   it("names the post in front of its rule breaches, then of each file it lacks", () => {
     const md = clean.replace(/👉.*/, "no link").replace("---", "- Photos: `photo-5-1.jpg`\n\n---");
-    expect(lines(check(md, { exists: () => false }))).toEqual([
+    const r = check(md, { exists: () => false });
+    expect(lines(r)).toEqual([
       `${file}: missing-link: expected ${groupLink(g(slug), FRI)}`,
       `${file}: card-x.png missing`,
       `${file}: photo-5-1.jpg missing`,
     ]);
+    expect(r.ready).toEqual([]);
   });
 
   it("checks photos.json against the posts, without failing a post for it", () => {

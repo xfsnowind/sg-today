@@ -484,14 +484,16 @@ function* armedWeeks(
 /** Publish a due post and record what became of it, or hold it when nothing can be sent. */
 async function send(dir: string, a: Armed, now: Date, record: (o: Outcome) => void) {
   // Read before the wait for the browser: the text sent is the text whose hash was just checked.
-  const post = readyPost(a.file, readPost(dir, a.file));
-  if (!post) throw new Error(`${a.file} has no group, text or card`);
+  const md = readPost(dir, a.file);
   const notReady = await ready();
   if (notReady) {
     // Nothing was sent and nothing is recorded: the next run tries again.
     hold(dir, a, notReady, now);
     return;
   }
+  // --arm schedules only complete posts, so only a schedule edited by hand gets here.
+  const post = readyPost(a.file, md);
+  if (!post) throw new Error(`${a.file} has no group, text or card`);
   log(`publishing ${a.file} to ${post.group.name}`);
   let r: Outcome;
   try {
