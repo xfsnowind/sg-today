@@ -295,6 +295,14 @@ DeepSeek；调用方决定要不要升级。
 每周规律："Saturday (31 Apr) : 11AM" 不是每周六。`parseDayMonthYear`、
 `parseDateRangeString` 和大多数单源 handler 仍用 `Date.UTC` 构造日期，仍会顺延。
 
+**整段文本只有日程时，用它自己写的日期（#265、#420、#426）。**
+`parseMultiSessionNotes` 会把 "Sun, 05 Apr & 26 Apr: 2PM" 读成每周日，把
+"19 Dec 2026 - 31 Jan 2027, 10am - 6pm" 读成最后一天。当**整段**文本符合 §2.6 的
+语法时，它写的日期取代这个读法：列表取下一场，区间取第一天到最后一天。多一个词
+（`closed`、`from`）就可能改变意思，所以这样的文本保留原来的读法。星期和日期对不上，
+或区间只有一头写了星期（"Sat, 5 Dec 2026 - 30 Jan 2027" 可能只是其中的周六），也保留
+原来的读法。只有星期和时间的文本，写到的每一天都算（"Tue – Sun 10.30AM - 6PM"）。
+
 > **Layer 1 在 2026-08-10 之前一直是静默失效的。** `runExtractSandboxed` 把每个
 > 学到的函数体包装成 `(function(text){BODY})(text)`，这只适用于**语句列表** ——
 > 但 DeepSeek 绝大多数情况下存的是完整的函数表达式，而把它当语句嵌入会变成一个
@@ -1446,6 +1454,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   failure：作为 `EventbriteCleanupFailure` 返回，带持续天数列在 Needs action
   里，标题升级（#116）。以前只进运行日志，purge 被数据库拒绝和"没东西可删"
   看起来一样。
+- **描述里写的日期。** `parseDatesOfRun` 先于每周读法读它们，因为每周读法没有
+  最后一天（#266）。描述从来不会只有日程，所以列表或区间的首尾必须正好是 API 的
+  `start_date` 和 `end_date`，其余文字也不能提到星期或 week。
 - **`eb.timezone` 不一定是 SGT。** `toISOTimestamp(date, time, tz)`
   用 `Intl.DateTimeFormat` 把非 SGT 正确转 UTC。这里出错会以
   60-150 分钟的 wrong_time 形式暴露。
@@ -1522,13 +1533,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `Sat,` 当成"每周六"并丢掉日期（#133）。只有当每一行带时间的文字都是
   这种行、日期真实存在、没有第二个日期、也没有票务字样（`Ticket sales
   open`、`booking closes`）时才这样读；只要有别的行，就仍按 RECURRING /
-  GROUPED / EXPLICIT 读。`<li>` 和 `<div>` 也算换行，结束时间取最后一场的。
+  GROUPED / EXPLICIT 读，除非整段只有日程（§2.3）。`<li>` 和 `<div>` 也算换行，结束时间取最后一场的。
   RECURRING 和 GROUPED 在一行的第一个冒号处把星期（或日期）和时间分开；如果这个冒号
   在时间里面（`Saturdays, 4:15PM`、`3 Jan 7:00pm`），时间从它自己的第一个数字开始读，
   所以 `4:15PM` 不再读成 `15PM`，即 27:00（#332）。`Session 1:10am` 仍读成编号加 `10am`：
   冒号后面是 01 到 12 时，前面的数字只有跟在星期、日期、标点或 `at` 这类词后面才算小时。
   开始时间没有冒号的区间（`10am - 12:30pm`），只要结束时间自己带 am 或 pm，就从开始时间读起。
-  这里只改了时间；`Sat, 24 Jan 2026 4:15PM` 这种带日期的行仍按每周六读（#426）。
   `730pm` 读成 19:30，`13.30PM` 读成 13:30；小时大于 23 或分钟大于 59 的不算时间。
   顺序：
   1. `parseMultiSessionNotes`（共享解析器）
