@@ -161,6 +161,22 @@ describe("social:fb-publish --due", () => {
       expect.stringMatching(/could not open a Chrome tab .*with title "FB post held"/),
     ]);
   });
+
+  it("holds the post when Chrome cannot be reached: nothing recorded, no tab opened, and says so", () => {
+    const r = runDue([[1, DUE]], "no-browser");
+
+    expect(r.status).toBe(0);
+    expectContained(r);
+    // Starting the proxy was tried once, and failed.
+    expect(of(r, "check-deps")).toHaveLength(1);
+    expect(proxyCalls(r, "/new")).toEqual([]);
+    expect(published(r)).toBeNull();
+    expect(r.alerts).toEqual({ [`${WEEK}/${fileOf(1)}`]: NOW });
+    expect(r.lines[0]).toMatch(/hold 1-group-1\.md: browser not reachable \(Command failed: /);
+    expect(notices(r)).toEqual([
+      expect.stringMatching(/browser not reachable .*with title "FB post held"/),
+    ]);
+  });
 });
 
 /** One armed week folder: its posts, each `[file, text, slot]`, and its results. */
@@ -220,6 +236,46 @@ describe("social:fb-publish --due over several weeks", () => {
     expect(published(r, NEXT_WEEK)).toBeNull();
     expect(proxyCalls(r, "/new")).toHaveLength(1);
   });
+
+  // `--arm` refuses both posts, so only a schedule edited by hand holds one.
+  // The post must not stand in the way of the ones after it.
+  it.each([
+    ["no text", md(1).slice(0, md(1).indexOf("---")), "the post has no text"],
+    ["no card", md(1).replace(/^- Image:.*\n/m, ""), "the post has no card"],
+  ])(
+    "records a due post with %s as failed, and sends the next one after the gap",
+    (_, text, error) => {
+      const week = armedWeek([
+        [fileOf(1), text, DUE],
+        [fileOf(5), md(5), DUE],
+      ]);
+      const first = due({ [WEEK]: week });
+
+      const failed = { [fileOf(1)]: { status: "failed", at: NOW, error } };
+      expect(first.status).toBe(0);
+      expectContained(first);
+      expect(published(first)).toEqual(failed);
+      expect(proxyCalls(first, "/new")).toEqual([]);
+      expect(first.lines[0]).toContain(`failed ${fileOf(1)} — ${error}`);
+      expect(notices(first)).toEqual([
+        expect.stringContaining(`"${fileOf(1)}: failed — ${error}" with title "FB post FAILED"`),
+      ]);
+
+      const next = at(-15);
+      const second = runWeeks(
+        "social-fb-publish.ts",
+        ["--due"],
+        { [WEEK]: { ...week, "_published.json": published(first) } },
+        { now: next },
+      );
+      expect(second.status).toBe(0);
+      expect(published(second)).toEqual({
+        ...failed,
+        [fileOf(5)]: { status: "published", at: next },
+      });
+      expect(of(second, "pasted").map((e) => e.text)).toEqual([BODY(5)]);
+    },
+  );
 
   // A week folder is edited by hand now and then. What it breaks must not
   // hold a post of a week that comes before it.
@@ -446,6 +502,29 @@ describe("social:fb-publish --status", () => {
       line("done", DUE, "6-pending.md"),
       line("failed", DUE, "7-failed.md  — the composer did not open"),
       line("skipped", DUE, `8-skipped.md  — ${DROPPED.reason}`),
+      `${NEXT_WEEK} — not armed`,
+      "",
+    ]);
+  });
+
+  it("reads a result written by hand as a bare word, and goes on to the next post and week", () => {
+    const week = armedWeek([
+      [fileOf(1), md(1), DUE],
+      [fileOf(5), md(5), LATER],
+    ]);
+    week["_published.json"] = { [fileOf(1)]: "published" };
+    const r = runWeeks(
+      "social-fb-publish.ts",
+      ["--status"],
+      { [WEEK]: week, [NEXT_WEEK]: armedWeek([]) },
+      { now: NOW },
+    );
+
+    expect(r.status).toBe(0);
+    expect(r.lines).toEqual([
+      WEEK,
+      `  done     ${sgt(DUE).padEnd(22)} ${fileOf(1)}`,
+      `  waiting  ${sgt(LATER).padEnd(22)} ${fileOf(5)}`,
       `${NEXT_WEEK} — not armed`,
       "",
     ]);
