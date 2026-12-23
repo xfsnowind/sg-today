@@ -62,6 +62,7 @@ for (let from = 0; ; from += 1000) {
     .lt("start_time", w.to)
     .or(`start_time.gte.${w.from},end_time.gte.${w.from}`)
     .order("start_time")
+    .order("id")
     .range(from, from + 999);
   if (error) throw error;
   events.push(...(data as Event[]));

@@ -375,6 +375,66 @@ describe("scrapeOnePA", () => {
     expect(ev.description).toContain("Tampines CC");
     expect(ev.description.length).toBeLessThanOrEqual(500);
   });
+
+  // #405 — 228 of 281 upcoming rows had "(Kampong Ubi CC)" as their whole
+  // description. The 📍 form is the one the event card already reads as a venue.
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["markup without text", "<p>&nbsp;</p>"],
+  ])("writes the venue with a 📍 marker when SummaryBox is %s", async (_case, SummaryBox) => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ SummaryBox })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBe("📍 Studio A (Tampines CC)");
+  });
+
+  // Outlet is the community club that runs the event, Venue where it is held: a
+  // light-up bus tour of Tampines West CC starts in Orchard Rd.
+  it.each([
+    ["held elsewhere", "Orchard Rd ", "📍 Orchard Rd (Tampines CC)"],
+    ["names the club itself", "TAMPINES CC, MPH", "📍 TAMPINES CC, MPH"],
+    ["blank", " ", "📍 Tampines CC"],
+  ])("writes where the event is held: venue %s", async (_case, Venue, description) => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ SummaryBox: undefined, Venue })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBe(description);
+  });
+
+  it("keeps the 📍 marker for a venue: a summary that starts with one loses it", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(
+        mockPage([makeEvent({ SummaryBox: "<p>📍 Meet at the lobby. Lunch included.</p>" })]),
+      )
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBe("Meet at the lobby. Lunch included. (Tampines CC)");
+  });
+
+  it("has no description when there is neither a summary nor a venue", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(
+        mockPage([makeEvent({ SummaryBox: undefined, Outlet: undefined, Venue: undefined })]),
+      )
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBeNull();
+  });
 });
 
 /**
