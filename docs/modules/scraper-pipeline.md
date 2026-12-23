@@ -50,7 +50,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/runner.ts` | One source run with its `scraper_runs` row | `runScraper`, `ScraperFn`, `ScraperRunSummary` | 93 |
 | `src/lib/run/run-daily.ts` | Scrape then dedup, dedup survives a scrape failure. Overlap and hang guard for `--cron` | `runScrapeThenDedup`, `startDailyCron` | 115 |
 | `src/lib/run/orchestrator.ts` | Source inventory, run loop, digest assembly | `ALL_SOURCES`, `runScrapers` | 348 |
-| `src/lib/run/source-run.ts` | How the run of every source ends: upsert, sessions, abandoned-row report | `defineSource`, `SourceSpec`, `Collected`, `Source` | 94 |
+| `src/lib/run/source-run.ts` | How the run of every source ends: upsert, sessions, abandoned-row report | `defineSource`, `SourceSpec`, `Collected`, `Source` | 105 |
 | `src/lib/run/scraper-schedule.ts` | Cron strings and the `/admin/scrapers` inventory | `SCHEDULE_GROUPS`, `getScraperSchedules` | 158 |
 | `src/lib/run/scrape-session-dedup.ts` | Share in-flight DeepSeek promises within one run | `dedupedDeepSeekCall`, `clearScrapeSessionDedup` | 60 |
 | `src/lib/fetch/map-with-concurrency.ts` | Bounded-parallel map that returns errors: detail pages, the 404 sweep, inline DeepSeek | `mapWithConcurrency`, `DEEPSEEK_CONCURRENCY` | 68 |
@@ -71,7 +71,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/health/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `drainFetchFailures` | 195 |
+| `src/lib/health/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `drainFetchFailures` | 201 |
 | `src/lib/health/listing-failure.ts` | A rejected listing request: its 404 is a missing listing, anything else a fetch failure | `recordListingFailure` | 22 |
 | `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 129 |
 | `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 143 |
@@ -116,7 +116,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 953 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1553 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1594 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 316 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 510 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1039 |
