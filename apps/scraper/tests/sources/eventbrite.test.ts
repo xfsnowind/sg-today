@@ -386,12 +386,12 @@ describe("scrapeEventbrite", () => {
     const result = await scrapeEventbrite();
     vi.useRealTimers();
     expect(result.found).toBe(1);
-    // The description's time lands on the series start (the next Tuesday,
-    // 31 Mar, is before it), and the excerpt is kept for the audit trail. The
-    // end is cut to that first session (#266, open).
+    // The next Tuesday, 31 Mar, is before the series start, so the first
+    // session is 7 Apr. The last is 30 Jun. The excerpt is kept for the audit
+    // trail.
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(row.start_time).toBe("2026-04-01T01:00:00.000Z");
-    expect(row.end_time).toBe("2026-04-01T02:00:00.000Z");
+    expect(row.start_time).toBe("2026-04-07T01:00:00.000Z");
+    expect(row.end_time).toBe("2026-06-30T02:00:00.000Z");
     expect(row.raw_date_text).toBe(
       "2026-04-01 09:00 | desc: Every Tuesday, 9am to 10am. Bring your own yoga mat.",
     );
@@ -1208,13 +1208,9 @@ describe("scrapeEventbrite occurrence integration", () => {
     vi.useRealTimers();
   });
 
-  // #266, open: the description pass runs parseRecurringSchedule first, and a
-  // schedule with no dates in it sets end_time to the FIRST session, so the
-  // occurrence window below is one day long. The three runs here pin that.
-  // With the end left at the API's, the old mocked-parser versions of these
-  // tests expected 13 Saturdays, 51 days (9 Jan - 28 Feb) and 6 nights (4-9 Jan);
-  // the two cases after them pin those windows on a schedule with no end.
-  it("marks a weekly run recurring but, its end cut to the first session, gives it no sessions (#266, open)", async () => {
+  // A schedule names the next session only. Its end was stored as the end of the
+  // run, so these runs had one session or none (#612).
+  it("gives a weekly run each Saturday, from the first one to the last one of the run", async () => {
     serveWithDescriptions(
       [
         {
@@ -1242,16 +1238,17 @@ describe("scrapeEventbrite occurrence integration", () => {
       "2026-04-01 07:00 | desc: Every Saturday, 7am to 8.30am. Meet at the park entrance.",
     );
     expect(row.recurrence_pattern).toBe(row.raw_date_text);
-    // 07:00-08:30 SGT on 1 Apr, the series start; the 30 Jun end is gone.
-    expect(row.start_time).toBe("2026-03-31T23:00:00.000Z");
-    expect(row.end_time).toBe("2026-04-01T00:30:00.000Z");
-    // No Saturday between 1 Apr and 1 Apr.
-    expect(pendingDates(row)).toEqual([]);
+    // The series starts on Wednesday 1 Apr and ends on Tuesday 30 Jun.
+    expect(row.start_time).toBe("2026-04-03T23:00:00.000Z");
+    expect(row.end_time).toBe("2026-06-27T00:30:00.000Z");
+    const dates = pendingDates(row);
+    expect(dates[0]).toBe("2026-04-04");
+    expect(dates.at(-1)).toBe("2026-06-27");
+    expect(dates).toHaveLength(13);
   });
 
-  it("gives a daily run one session, its end cut to the first (#266, open)", async () => {
-    // 07:00 SGT on 9 Jan is 23:00 UTC on 8 Jan. The occurrence window still
-    // takes the SGT day of start and end, which is now 9 Jan for both.
+  it("gives a daily run each day of it", async () => {
+    // 07:00 SGT on 9 Jan is 23:00 UTC on 8 Jan. The window takes the SGT days.
     serveWithDescriptions(
       [
         {
@@ -1275,14 +1272,15 @@ describe("scrapeEventbrite occurrence integration", () => {
 
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(row.start_time).toBe("2027-01-08T23:00:00.000Z");
-    expect(row.end_time).toBe("2027-01-08T23:30:00.000Z");
-    expect(pendingDates(row)).toEqual(["2027-01-09"]);
+    expect(row.end_time).toBe("2027-02-27T23:30:00.000Z");
+    const dates = pendingDates(row);
+    expect(dates[0]).toBe("2027-01-09");
+    expect(dates.at(-1)).toBe("2027-02-28");
+    expect(dates).toHaveLength(51);
   });
 
-  it("gives a nightly run one night, its end cut to the first (#266, open)", async () => {
-    // Nightly 21:00 to 02:00 SGT, 4-10 Jan. The cut ends it at 02:00 after the
-    // first night. Until #344 that end was 02:00 on the START day, five hours
-    // before the first show, and no night was generated.
+  it("gives a nightly run each night, the last one ending at 2am on the run's last day", async () => {
+    // Nightly 21:00 to 02:00 SGT, 4-10 Jan: the last night starts on 9 Jan.
     serveWithDescriptions(
       [
         {
@@ -1306,9 +1304,83 @@ describe("scrapeEventbrite occurrence integration", () => {
 
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(row.start_time).toBe("2027-01-04T13:00:00.000Z");
-    expect(row.end_time).toBe("2027-01-04T18:00:00.000Z");
+    expect(row.end_time).toBe("2027-01-09T18:00:00.000Z");
     expect(row.is_recurring).toBe(true);
-    expect(pendingDates(row)).toEqual(["2027-01-04"]);
+    expect(pendingDates(row)).toEqual([
+      "2027-01-04",
+      "2027-01-05",
+      "2027-01-06",
+      "2027-01-07",
+      "2027-01-08",
+      "2027-01-09",
+    ]);
+  });
+
+  /** A run of the described event, scraped at `now`: its times, SGT, and its sessions. */
+  async function described(
+    run: { from: string; to: string },
+    description: string,
+    now: string,
+  ): Promise<{ start: string; end: string; dates: string[] }> {
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-described",
+          name: "Every Saturday Pottery",
+          summary: "Weekly pottery",
+          start_date: run.from,
+          start_time: "10:00",
+          end_date: run.to,
+          end_time: "12:00",
+          is_free: true,
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-described": description },
+    );
+    vi.setSystemTime(new Date(now));
+    await scrapeEventbrite();
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    const sgt = (iso: string) =>
+      new Date(Date.parse(iso) + 8 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+    return {
+      start: sgt(row.start_time),
+      end: sgt(row.end_time!),
+      dates: pendingDates(row as never),
+    };
+  }
+
+  // The daily purge deletes an eventbrite row by its end_time. With the next
+  // session there, the row went with the sessions of 19 and 26 Dec.
+  it("ends a series with the last date its description lists, not with the next one", async () => {
+    const row = await described(
+      { from: "2026-12-05", to: "2027-01-30" },
+      "Every Saturday (5 Dec, 12 Dec, 19 Dec, 26 Dec): 10AM - 12PM",
+      "2026-12-07T03:00:00+08:00",
+    );
+
+    expect(row).toEqual({
+      start: "2026-12-12 10:00",
+      end: "2026-12-26 12:00",
+      dates: ["2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26"],
+    });
+  });
+
+  it.each([
+    ["dates joined by &", "20 Jun 2026, 10am - 12pm & 11 Jul 2026, 10am - 12pm"],
+    ["one date a line", "Sat, 20 Jun 2026: 10am - 12pm\nSat, 11 Jul 2026: 10am - 12pm"],
+  ])("takes no session after the run from a description: %s", async (_, description) => {
+    const row = await described(
+      { from: "2026-06-20", to: "2026-06-30" },
+      description,
+      "2026-06-15T03:00:00+08:00",
+    );
+
+    expect(row).toEqual({
+      start: "2026-06-20 10:00",
+      end: "2026-06-20 12:00",
+      dates: ["2026-06-20"],
+    });
   });
 
   // A schedule with a start and no end leaves end_time as the API gave it, so
