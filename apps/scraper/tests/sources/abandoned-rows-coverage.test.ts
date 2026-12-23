@@ -32,7 +32,19 @@ vi.mock("../../src/lib/supabase.js", () => {
   function chain(table: string) {
     const rows = () => (table === "events" ? db.futureActiveRows : []);
     const c: Record<string, unknown> = {};
-    for (const op of ["select", "eq", "neq", "gt", "lt", "not", "in", "is", "order", "update"]) {
+    for (const op of [
+      "select",
+      "eq",
+      "neq",
+      "gt",
+      "lt",
+      "not",
+      "in",
+      "is",
+      "or",
+      "order",
+      "update",
+    ]) {
       c[op] = () => c;
     }
     c.range = () => Promise.resolve({ data: rows(), count: rows().length, error: null });
@@ -76,6 +88,14 @@ import { EVENTS_URL as SPORTSHUB_URL, scrapeSportsHub } from "../../src/sources/
 
 const STALE_ID = "old-slug-show";
 
+/** A stored future active row; spread it and set `source_id`. */
+const STORED = {
+  source_id: "",
+  title: "Stored",
+  start_time: "2027-01-20T11:00:00Z",
+  updated_at: "2026-12-19T19:00:00Z",
+};
+
 /** The listed rows plus one future row the listing no longer mentions. */
 function seed(...listedIds: string[]): void {
   db.futureActiveRows = [
@@ -106,6 +126,17 @@ function warningsOf(source: string) {
     skipped: all.filter((w) => w.skippedCheck === "abandonedRows"),
     other: all.filter((w) => w.selector !== "abandonedRows" && !w.skippedCheck),
   };
+}
+
+/**
+ * The check's Watch lines for `source`: stored rows still listed but not
+ * written this run (`kind: "unwritten"`), as how many rows each line counts and
+ * the rows it names. The sentence around them is not behaviour.
+ */
+function heldLinesOf(source: string) {
+  return drainStructureWarnings()
+    .filter((w) => w.source === source && w.selector === "abandonedRows" && w.kind === "unwritten")
+    .map((w) => ({ rows: Number.parseInt(w.detail, 10), sample: w.sample }));
 }
 
 /** Exactly the stale row, and not the listed one, reaches the digest. */
@@ -622,6 +653,26 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
     expectStaleRowReported("natgallery");
   });
 
+  // #419: the row of a page that loaded but held no event is seen, so it is
+  // not abandoned, but nothing updates it and the site keeps its old date.
+  it("watches a stored future row whose page loaded but held no event this run", async () => {
+    db.futureActiveRows = [
+      { ...STORED, source_id: "art-alive", start_time: "2027-01-16T03:00:00Z" },
+      { ...STORED, source_id: "pop-quiz", start_time: "2027-01-23T03:00:00Z" },
+    ];
+    stubFetch((url) => {
+      if (url === SITEMAP_URL) return { ok: true, status: 200, text: sitemap() };
+      if (url === EVENT_URLS[0]) return { ok: true, status: 200, text: detail("Art Alive") };
+      return { ok: true, status: 200, text: "<html><head></head><body>Pop Quiz</body></html>" };
+    });
+
+    expect((await scrapeNatGallery()).found).toBe(1);
+
+    expect(heldLinesOf("natgallery")).toEqual([
+      { rows: 1, sample: "pop-quiz (stored 2027-01-23)" },
+    ]);
+  });
+
   // light-to-night-2027 on 2026-12-20: the sitemap url redirects to a new
   // slug, so the run sees the new id and the old row is abandoned.
   it("reports the row of a page that now redirects to a new slug", async () => {
@@ -689,6 +740,39 @@ describe("mandai", () => {
     expect((await scrapeMandai()).found).toBe(1);
 
     expectStaleRowReported("mandai");
+  });
+
+  // #419: the dropped card's stored row is seen, so it is not abandoned, but
+  // nothing updates it and the site keeps its old date.
+  it("watches a stored future row whose card is listed with a date label it cannot read", async () => {
+    db.futureActiveRows = [
+      { ...STORED, source_id: "plume-cocktail-masterclass" },
+      { ...STORED, source_id: "night-safari-trail", start_time: "2027-01-24T11:00:00Z" },
+    ];
+    stubListing([
+      PLUME,
+      { ...PLUME, title: "Night Safari Trail", dateLabels: "Dates to be announced" },
+    ]);
+
+    expect((await scrapeMandai()).found).toBe(1);
+
+    expect(heldLinesOf("mandai")).toEqual([
+      { rows: 1, sample: "night-safari-trail (stored 2027-01-24)" },
+    ]);
+  });
+
+  it("watches a stored future row whose card is listed without a date label", async () => {
+    db.futureActiveRows = [
+      { ...STORED, source_id: "plume-cocktail-masterclass" },
+      { ...STORED, source_id: "night-safari-trail", start_time: "2027-01-24T11:00:00Z" },
+    ];
+    stubListing([PLUME, { ...PLUME, title: "Night Safari Trail", dateLabels: [] }]);
+
+    expect((await scrapeMandai()).found).toBe(1);
+
+    expect(heldLinesOf("mandai")).toEqual([
+      { rows: 1, sample: "night-safari-trail (stored 2027-01-24)" },
+    ]);
   });
 });
 
