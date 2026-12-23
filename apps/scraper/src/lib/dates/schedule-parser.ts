@@ -152,17 +152,23 @@ function splitAtTime(line: string): { before: string; time: string } | null {
   return { before: line.slice(0, colon), time: line.slice(colon + 1) };
 }
 
+/**
+ * The text of HTML, trimmed. `parseMultiSessionNotes` has two chains of its own: one
+ * decodes `&nbsp;` before `&amp;`, the other leaves `&amp;` as it is.
+ */
+function toPlainText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .trim();
+}
+
 /** The lines of a text or of HTML, without tags. */
 function toLines(html: string): string[] {
   return html
     .split(/\n|<br\s*\/?>|<\/?(?:p|li|div)\b[^>]*>/i)
-    .map((s) =>
-      s
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&nbsp;/g, " ")
-        .trim(),
-    )
+    .map(toPlainText)
     .filter((s) => s.length > 0);
 }
 
@@ -212,12 +218,7 @@ function parseWholeWeek(html: string): WeeklyEntry[] {
 }
 
 export function parseRecurringSchedule(text: string, source?: string): ScheduleResult | null {
-  const fullText = text
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const fullText = toPlainText(text).replace(/\s+/g, " ");
   const today = DateTime.now().setZone(SGT);
   const todayDow = today.weekday % 7; // Luxon's Sunday is 7
   // Ahead of what the lines below give: the first entry of a day is the one taken.
@@ -225,13 +226,7 @@ export function parseRecurringSchedule(text: string, source?: string): ScheduleR
 
   const lines = text
     .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
-    .map((s) =>
-      s
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&nbsp;/g, " ")
-        .trim(),
-    )
+    .map(toPlainText)
     .filter((s) => s.length > 3);
 
   for (const line of lines) {
@@ -833,14 +828,10 @@ export function parseEventDateExplicit(
   listed?: string,
 ): { firstDate: string; lastDate: string | null; time: string | null } | null {
   if (!eventDate) return null;
-  const text = eventDate
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&nbsp;/g, " ")
+  const text = toPlainText(eventDate)
     // A time with its line break lost: "22 November 202610:30am".
     .replace(/\b20\d{2}(?=\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi, "$& ")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/\s+/g, " ");
   if (!text) return null;
 
   // A four-digit number after a month is a year only inside this window; it
@@ -988,13 +979,7 @@ export function parseGroupedDates(
 ): { dateStr: string; dateMs: number; start: string }[] {
   const lines = html
     .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
-    .map((s) =>
-      s
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&nbsp;/g, " ")
-        .trim(),
-    )
+    .map(toPlainText)
     .filter((s) => s.length > 3);
   const results: { dateStr: string; dateMs: number; start: string }[] = [];
   for (const line of lines) {
