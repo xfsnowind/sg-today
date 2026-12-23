@@ -117,13 +117,14 @@ function warningsOf(source: string) {
 }
 
 /**
- * The check's Watch lines for `source`: stored future rows still listed but
- * not written this run (`kind: "unwritten"`).
+ * The check's Watch lines for `source`: stored rows still listed but not
+ * written this run (`kind: "unwritten"`), as how many rows each line counts and
+ * the rows it names. The sentence around them is not behaviour.
  */
 function heldLinesOf(source: string) {
-  return drainStructureWarnings().filter(
-    (w) => w.source === source && w.selector === "abandonedRows" && w.kind === "unwritten",
-  );
+  return drainStructureWarnings()
+    .filter((w) => w.source === source && w.selector === "abandonedRows" && w.kind === "unwritten")
+    .map((w) => ({ rows: Number.parseInt(w.detail, 10), sample: w.sample }));
 }
 
 /** Exactly the stale row, and not the listed one, reaches the digest. */
@@ -655,10 +656,9 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
 
     expect((await scrapeNatGallery()).found).toBe(1);
 
-    const held = heldLinesOf("natgallery");
-    expect(held).toHaveLength(1);
-    expect(held[0].detail).toMatch(/^1 future active rows are still listed/);
-    expect(held[0].sample).toBe("pop-quiz (stored 2027-01-23)");
+    expect(heldLinesOf("natgallery")).toEqual([
+      { rows: 1, sample: "pop-quiz (stored 2027-01-23)" },
+    ]);
   });
 
   // light-to-night-2027 on 2026-12-20: the sitemap url redirects to a new
@@ -744,10 +744,9 @@ describe("mandai", () => {
 
     expect((await scrapeMandai()).found).toBe(1);
 
-    const held = heldLinesOf("mandai");
-    expect(held).toHaveLength(1);
-    expect(held[0].detail).toMatch(/^1 future active rows are still listed/);
-    expect(held[0].sample).toBe("night-safari-trail (stored 2027-01-24)");
+    expect(heldLinesOf("mandai")).toEqual([
+      { rows: 1, sample: "night-safari-trail (stored 2027-01-24)" },
+    ]);
   });
 
   it("watches a stored future row whose card is listed without a date label", async () => {
@@ -759,9 +758,9 @@ describe("mandai", () => {
 
     expect((await scrapeMandai()).found).toBe(1);
 
-    const held = heldLinesOf("mandai");
-    expect(held).toHaveLength(1);
-    expect(held[0].sample).toBe("night-safari-trail (stored 2027-01-24)");
+    expect(heldLinesOf("mandai")).toEqual([
+      { rows: 1, sample: "night-safari-trail (stored 2027-01-24)" },
+    ]);
   });
 });
 
