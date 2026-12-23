@@ -325,6 +325,22 @@ own stands. A line whose only day was dropped is no weekly rule either:
 "Saturday (31 Apr) : 11AM" is not every Saturday. `parseDayMonthYear`, `parseDateRangeString` and most
 per-source handlers still build the day with `Date.UTC` and roll over.
 
+**A text that is only schedule gives its own dates (#265, #420, #426).**
+`parseMultiSessionNotes` takes "Sun, 05 Apr & 26 Apr: 2PM" for every Sunday
+and "19 Dec 2026 - 31 Jan 2027, 10am - 6pm" for its last day. When the WHOLE
+text fits the grammar of §2.6, its dates replace that reading: the next of a
+list, the first to the last day of a run. One word more ("closed", "from")
+can turn a line round, so such a text keeps the old reading. So does one that
+can mean two things: a weekday that is not its date's; a run that begins and
+ends on one weekday, or names a weekday at one end only (a weekly course); a
+list with a year left out that neither `event_date` nor its other dates settle
+("27 Dec 8pm, 10 Jan 2027 8pm"). A text that is only weekdays and times has
+every day it names ("Tue – Sun 10.30AM - 6PM"). A run whose ends are the two
+days of a course ("Tue, 5 Jan 2027 - Thu, 28 Jan 2027: 7pm - 9pm", or Saturday
+to Sunday) is read as every day: nothing in the text tells the two apart, and
+the many-day cards of nparks are written so. Eventbrite descriptions are not
+read this way (§ eventbrite).
+
 > **Layer 1 was silently DEAD until 2026-08-10.** `runExtractSandboxed` wrapped
 > every learned body as `(function(text){BODY})(text)`, which only works for a
 > STATEMENT LIST — but DeepSeek overwhelmingly stores a complete function
@@ -1643,6 +1659,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   an `EventbriteCleanupFailure`, listed under Needs action with its days
   running, and escalates the subject (#116). Before that it only reached
   the run log, and a refused purge read the same as nothing to delete.
+- **A description's own dates.** Where the weekly or dated reading gives
+  something, `parseListedSessions` puts the dates the description LISTS in its
+  place, each as a session (#266). The list must open the description and begin
+  and end on the API's `start_date` and `end_date`, and neither title, summary
+  nor the lines after it may say that the event is weekly.
+  Limit: a date RANGE keeps the old reading, a Saturday of it or its last day
+  (#420, open), and so does a list under a heading.
 - **`eb.timezone` may not be SGT.** `toISOTimestamp(date, time, tz)`
   uses `Intl.DateTimeFormat` to convert non-SGT to UTC correctly.
   Mistakes here surface as wrong_time off by 60–150 min.
@@ -1740,7 +1763,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   only when every line with a time is such a line, for a real date,
   with no second date and no ticketing words (`Ticket sales open`,
   `booking closes`); notes with any other line keep the RECURRING /
-  GROUPED / EXPLICIT readings. `<li>` and `<div>` break lines, and the
+  GROUPED / EXPLICIT readings, unless all is schedule (§2.3). `<li>` and `<div>` break lines, and the
   end time is the last session's. RECURRING and
   GROUPED cut a line into days or dates and time at its first colon. When
   that colon is inside the time (`Saturdays, 4:15PM`, `3 Jan 7:00pm`) the
@@ -1749,9 +1772,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   01 to 12 the number counts as an hour only after a day, a date, a
   sign or a word like `at`. A range whose start has no colon
   (`10am - 12:30pm`) is read from that start when its end has its own am
-  or pm. Only the time changed; a dated line such as
-  `Sat, 24 Jan 2026 4:15PM` is still read as every Saturday (#426).
-  `730pm` is 19:30 and `13.30PM` is 13:30; an hour past 23 or minutes past
+  or pm. `730pm` is 19:30 and `13.30PM` is 13:30; an hour past 23 or minutes past
   59 is no time. Order:
   1. `parseMultiSessionNotes` (shared parser)
   2. **`parseEventDateExplicit`** on `event_date` — covers preview-day

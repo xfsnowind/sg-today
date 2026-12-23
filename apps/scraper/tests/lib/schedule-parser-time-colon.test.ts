@@ -117,20 +117,20 @@ describe("#332: a weekday line whose first colon is inside the time", () => {
 });
 
 // SISTIC "Seascape" session notes, as tests/lib/occurrence-text-parser.test.ts:75
-// carries them (audit 2026-04, Group B). The time was 27:00. The date is still
-// the weekly reading's next Saturday, 10 Jan, not the first session, 24 Jan:
-// that reading is #426, and #332 leaves every date alone.
+// carries them (audit 2026-04, Group B). The time was 27:00. The date was the
+// weekly reading's next Saturday, 10 Jan, until #426.
 describe("#332: SISTIC Seascape notes", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("on Sat 10 Jan the weekly reading starts at 16:15, not 27:00", () => {
+  it("on Sat 10 Jan the next session is 24 Jan at 16:15, not 27:00", () => {
     vi.useFakeTimers({ now: sgt("2026-01-10T12:00:00"), toFake: ["Date"] });
     const notes =
       "<p>Sat, 24 Jan 2026 4:15PM - 6:45PM</p><p>Wed, 25 Feb 2026 10AM - 12.30PM</p><p>Thu, 26 Feb 2026 7PM - 9.30PM</p>";
     const r = parseMultiSessionNotes(notes, "Sat, 24 Jan - Thu, 26 Feb 2026");
-    expect(r).toMatchObject({ start: "16:15", end: "18:45", date: "2026-01-10" });
+    // The end is that of the last session, on 26 Feb.
+    expect(r).toMatchObject({ start: "16:15", end: "21:30", date: "2026-01-24" });
   });
 });
 
