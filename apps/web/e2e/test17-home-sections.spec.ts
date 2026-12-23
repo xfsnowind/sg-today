@@ -162,7 +162,7 @@ test.describe("E2E-09 multi-day grouping", () => {
   };
   const pill = (page: Page, name: string) =>
     page
-      .locator("div", { has: page.getByRole("tablist", { name: "Event categories" }) })
+      .locator("div", { has: page.getByRole("group", { name: "Event categories" }) })
       .last()
       .getByRole("button", { name: new RegExp(`^${name}( · \\d+)?$`) });
 
