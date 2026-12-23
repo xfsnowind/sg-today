@@ -1366,6 +1366,18 @@ describe("scrapeEventbrite occurrence integration", () => {
     });
   });
 
+  // No sessions are made here: `raw_date_text` has the first 120 characters.
+  it("ends no later than the run when the description lists its dates further on", async () => {
+    const row = await described(
+      { from: "2026-06-20", to: "2026-06-30" },
+      `${"We throw, trim and glaze, and you take your own bowl home with you. ".repeat(2)}
+      20 Jun 2026, 10am - 12pm & 11 Jul 2026, 10am - 12pm`,
+      "2026-06-15T03:00:00+08:00",
+    );
+
+    expect(row).toEqual({ start: "2026-06-20 10:00", end: "2026-06-30 12:00", dates: [] });
+  });
+
   it("takes no session after the run from a description", async () => {
     const row = await described(
       { from: "2026-06-20", to: "2026-06-30" },

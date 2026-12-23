@@ -1729,6 +1729,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   keeps the API's end, unless the start read is on its last day: that day's
   08:00 is a placeholder too. An event whose end has a clock keeps it. An end
   that is no time ("26:00") counts as not read.
+- **A described series ends with its last session (#612).** A schedule such as
+  "Every Saturday, 7am" gives the next session only, and its end was stored as
+  the end of the run: the daily purge deletes a row by `end_time`, so the later
+  sessions went with the next one. The sessions are now made up to the run's
+  last day, and the row starts with the first of them still to come and ends
+  with the last. Without sessions (`raw_date_text` keeps 120 characters of the
+  description) the end is the next session's, and never after the run.
 - **A start read after the listing's run is not used (#581).** A schedule names
   its next session by the clock. In the last days of a run "Every Saturday" was
   a Saturday after it, and an event that was over came back as one still to
