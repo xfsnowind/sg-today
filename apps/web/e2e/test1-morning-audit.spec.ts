@@ -51,7 +51,7 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
 
     // The mobile <select>s are display:none at this width, so role queries
     // reach only the desktop pills and tabs.
-    const tablist = page.getByRole("tablist", { name: "Event categories" });
+    const bar = page.getByRole("group", { name: "Event categories" });
 
     // Weekday set: Today / Tomorrow / Weekend / Week / Past — NO "Next Week"
     // (that one only swaps in on Sat/Sun, covered by test3 weekend group).
@@ -68,13 +68,15 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
     // varies with viewport. Sample category names from both visible row and
     // overflow menu before asserting.
     await test.step("category tabs (All active, includes overflow)", async () => {
-      const tabs = tablist.getByRole("tab");
-      const visibleTabTexts = await tabs.allTextContents();
-      const moreBtn = tablist.getByRole("button", { name: /^More/ });
+      // #412: the pills are plain toggle buttons in a labelled group, so
+      // More has to be filtered out of the row by name.
+      const moreBtn = bar.getByRole("button", { name: /^More/ });
+      const pills = bar.getByRole("button").filter({ hasNotText: /^More/ });
+      const visibleTabTexts = await pills.allTextContents();
       let allTabTexts = visibleTabTexts;
       if (await moreBtn.isVisible()) {
         await moreBtn.click();
-        const overflowItems = await tablist.getByRole("button").allTextContents();
+        const overflowItems = await bar.getByRole("button").allTextContents();
         allTabTexts = [...visibleTabTexts, ...overflowItems];
         await page.keyboard.press("Escape"); // close the menu
       }
@@ -84,8 +86,8 @@ test.describe("Test 1: Desktop — Weekday morning full page audit", () => {
       }
 
       // "All" is always in the first slot → never overflows.
-      await expect(tabs.filter({ hasText: /All/ }).first()).toHaveAttribute(
-        "aria-selected",
+      await expect(pills.filter({ hasText: /All/ }).first()).toHaveAttribute(
+        "aria-pressed",
         "true",
       );
     });
