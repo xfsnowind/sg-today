@@ -610,6 +610,14 @@ describe("categorizeEvent", () => {
       expect(categorizeEvent("Ado", text)).toContain("music");
     });
 
+    // #405 — a yoga class held in a dance studio is not a dance event.
+    it("reads no category from a description that only names the venue", () => {
+      expect(categorizeEvent("Yoga for Seniors", "📍 Dance Studio (Tampines CC)", false)).toEqual(
+        categorizeEvent("Yoga for Seniors", null, false),
+      );
+      expect(categorizeEvent("Open House", "📍 Library — Dance showcase", false)).toContain("arts");
+    });
+
     it("categorizes K!DZ Pop Con as family", () => {
       expect(categorizeEvent("K!DZ Pop Con Asia 2026")).toContain("family");
     });
