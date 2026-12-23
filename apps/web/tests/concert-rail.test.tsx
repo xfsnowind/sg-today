@@ -49,7 +49,22 @@ vi.mock("@/components/concert-card", () => ({
   ),
 }));
 
-import { ConcertRail } from "@/components/concert-rail";
+import { ConcertRail as Rail } from "@/components/concert-rail";
+import { useConcertRail } from "@/app/[locale]/_home/use-concert-rail";
+
+/** The rail as the home page shows it. */
+function ConcertRail({
+  events,
+  totalCount,
+  mockNow,
+}: {
+  events: Event[];
+  totalCount: number;
+  mockNow?: Date;
+}) {
+  const { shown, clock } = useConcertRail(events, mockNow);
+  return <Rail events={shown} totalCount={totalCount} now={clock} />;
+}
 
 const NOW = new Date("2026-09-03T12:00:00Z");
 
