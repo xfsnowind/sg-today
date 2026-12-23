@@ -79,9 +79,9 @@ Test `evening audit — ended sections, closed exhibitions`.
 
 | Test | Step | Asserts |
 | --- | --- | --- |
-| `filter interactions, search` (Fri 2pm) | `filter interactions and URL sync` | Tomorrow → `date=tomorrow`, `mockDate` kept, Tomorrow active. This Weekend → `date=weekend` and a Saturday or Sunday section. This Week → `date=week` and a "Today" day heading. Past Events → `date=past`, Past active. Arts tab → `category=arts`, tab selected. This Weekend keeps both params. Clicking Today and All clears `date` and `category`, keeps `mockDate` |
+| `filter interactions, search` (Fri 2pm) | `filter interactions and URL sync` | Tomorrow → `date=tomorrow`, `mockDate` kept, Tomorrow active. This Weekend → `date=weekend`, day sections exactly Tomorrow and Sunday, 26 Apr. This Week → `date=week`, day sections exactly Today, Tomorrow and Sunday, 26 Apr. Past Events → `date=past`, Past active. Arts tab → `category=arts`, tab selected. This Weekend keeps both params. Clicking Today and All clears `date` and `category`, keeps `mockDate` |
 | | `search, category AND, empty state` | Typing lands `?search=music`. Typing across the debounce keeps the whole value. Search keeps the Music tab selected. A no-match term shows "No matches for …" and "Clear search" |
-| `weekend (Sat/Sun) — Next Week pill replaces This Week` | `Saturday → Next Week pill + date range` | Next Week present, no This Week. Clicking it sets `date=next-week`, and the page has day headings, all in 27 Apr – 3 May |
+| `weekend (Sat/Sun) — Next Week pill replaces This Week` | `Saturday → Next Week pill + date range` | Next Week present, no This Week. Clicking it sets `date=next-week`, and the day sections are exactly the seven days 27 Apr – 3 May |
 | | `Sunday → Next Week pill (no This Week)` | Next Week present, no This Week |
 
 ## test4-mobile (mobile, Fri 2pm)
