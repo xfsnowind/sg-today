@@ -52,6 +52,7 @@ function ConcertGrid({ events, priorityFrom }: { events: Event[]; priorityFrom: 
           event={event}
           priority={priorityFrom + i < 6}
           imageLoader={cfImageLoader}
+          singlePerformance
         />
       ))}
     </div>
