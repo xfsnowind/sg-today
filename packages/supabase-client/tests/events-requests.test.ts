@@ -184,3 +184,24 @@ describe("getEvents when a read fails", () => {
     });
   });
 });
+
+/**
+ * #466: rows that tie on the sort column have no order that holds between two
+ * requests, so a paged read needs a unique last key. `getEvents` reads pages in
+ * every mode below: its own walk under `fetchAll`, the caller's "load more"
+ * (`offset`) otherwise, and always for the occurrences.
+ */
+describe("getEvents page order", () => {
+  it.each<[string, Parameters<typeof getEvents>[1]]>([
+    ["one page", { date: "week" }],
+    ["the whole window", { date: "week", fetchAll: true }],
+    ["the past archive", { date: "past" }],
+    ["concerts", { concertsOnly: true }],
+    ["concerts by release", { concertsOnly: true, orderBy: "on_sale_at" }],
+  ])("ends every sort with the unique id: %s", async (_mode, options) => {
+    await getEvents(client, options);
+    const orders = sent.map((r) => r.params.get("order"));
+    expect(orders.length).toBeGreaterThan(0);
+    for (const order of orders) expect(order).toMatch(/^[a-z_.]+,id\.asc$/);
+  });
+});

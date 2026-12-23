@@ -21,6 +21,9 @@
  *   `onConflict` names no unique key with 42P10, and an upsert whose rows repeat
  *   one key value with 21000. A failed write changes nothing;
  * - a comparison with NULL matches nothing, as in SQL (`is` tests for NULL);
+ * - a table named in the schema's `children` can be embedded in a select. A filter
+ *   on `child.column` picks the child rows, and drops a parent left without any
+ *   only under `child!inner(...)`;
  * - `fault` fails chosen requests. `{ error }` resolves `{ data: null, error }`,
  *   the way PostgREST reports a failed query. `{ fetchFailed }` resolves what
  *   postgrest-js makes of a fetch that throws (no network, DNS, abort):
@@ -82,6 +85,8 @@ interface TableSchema {
    * the rows inserted into the table, failed inserts too, as a sequence does.
    */
   defaults?: (n: number) => Row;
+  /** Tables whose rows point at this one, each with the column that holds this one's `id`. */
+  children?: Record<string, string>;
   /** Runs on every row an update (or an upsert's update) writes, like a BEFORE UPDATE trigger. */
   onUpdate?: (row: Row) => void;
 }
@@ -178,6 +183,7 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
 
   function request(table: string, op: Operation, spec: RequestSpec) {
     const filters: Filter[] = [];
+    const childFilters: Array<{ child: string; filter: Filter }> = [];
     const order: OrderBy[] = [];
     let range: [number, number] | undefined;
     let limit = Infinity;
@@ -185,8 +191,15 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
     let single: "single" | "maybe" | undefined;
 
     const where = (filter: Filter) => (filters.push(filter), builder);
-    const compared = (test: (c: number) => boolean) => (column: string, value: unknown) =>
-      where((r) => r[column] != null && test(compare(r[column], value)));
+    const compared = (test: (c: number) => boolean) => (column: string, value: unknown) => {
+      const [child, field] = column.split(".");
+      if (field === undefined || !schema[table]?.children?.[child]) {
+        return where((r) => r[column] != null && test(compare(r[column], value)));
+      }
+      const filter: Filter = (r) => r[field] != null && test(compare(r[field], value));
+      childFilters.push({ child, filter });
+      return builder;
+    };
 
     const builder = {
       eq: (column: string, value: unknown) =>
@@ -248,9 +261,28 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
       return Promise.resolve(answer(req.n));
     }
 
+    /** The rows with each embedded child table's rows, as PostgREST joins them. */
+    function withChildren(parents: Row[]): Row[] {
+      let joined = parents;
+      for (const [child, key] of Object.entries(schema[table]?.children ?? {})) {
+        const embed = new RegExp(`(?:^|,)\\s*${child}(!inner)?\\(`).exec(columns ?? "");
+        if (!embed) continue;
+        const tests = childFilters.filter((f) => f.child === child);
+        joined = joined.map((parent) => ({
+          ...parent,
+          [child]: rows(child).filter(
+            (r) => r[key] === parent.id && tests.every(({ filter }) => filter(r)),
+          ),
+        }));
+        if (embed[1]) joined = joined.filter((parent) => (parent[child] as Row[]).length > 0);
+      }
+      return joined;
+    }
+
     function answer(n: number): FakeResponse {
       const all = rows(table);
-      const hits = all.filter((r) => filters.every((f) => f(r)));
+      const matched = all.filter((r) => filters.every((f) => f(r)));
+      const hits = op === "select" ? withChildren(matched) : matched;
       if (op === "select") {
         const sorted = sortRows(hits, order, options.unstableTies && n % 2 === 0 ? -1 : 1);
         const from = range?.[0] ?? 0;

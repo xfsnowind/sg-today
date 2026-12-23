@@ -150,7 +150,9 @@ const QUERY_ROUTES: Array<{ route: string; applied?: (page: Page) => Promise<voi
   {
     route: "/?date=week&category=tech",
     applied: (page) =>
-      expect(page.getByRole("tab", { name: /Tech/ })).toHaveAttribute("aria-selected", "true"),
+      expect(
+        page.getByRole("group", { name: "Event categories" }).getByRole("button", { name: /Tech/ }),
+      ).toHaveAttribute("aria-pressed", "true"),
   },
   { route: `/?from=${sgtDay(2)}&to=${sgtDay(4)}` },
   {

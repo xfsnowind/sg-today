@@ -35,7 +35,10 @@ const QUERY_ROUTES: Array<{ route: string; applied: (page: Page) => Promise<void
   {
     route: "/zh?date=weekend&category=tech",
     applied: (page) =>
-      expect(page.getByRole("tab", { name: /科技/ })).toHaveAttribute("aria-selected", "true"),
+      expect(page.getByRole("group").getByRole("button", { name: /科技/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
   },
   {
     route: "/zh/concerts?filter=has-tickets",

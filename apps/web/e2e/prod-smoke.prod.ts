@@ -23,7 +23,7 @@ import { test, expect, type Page } from "@playwright/test";
 const param = (page: Page, name: string) => new URL(page.url()).searchParams.get(name);
 
 const homeFilterBar = (page: Page) =>
-  page.locator("div", { has: page.getByRole("tablist", { name: "Event categories" }) }).last();
+  page.locator("div", { has: page.getByRole("group", { name: "Event categories" }) }).last();
 
 // Clicks the first filter chip that is off and not "All", and expects it on.
 async function clickAChip(page: Page) {

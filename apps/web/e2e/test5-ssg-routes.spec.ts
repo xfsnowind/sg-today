@@ -39,9 +39,9 @@ test.describe("Test 5: SSG routes load correctly", () => {
       // Footer present
       await expect(page.locator("footer")).toBeVisible({ timeout: 5000 });
 
-      // Active category tab matches route
-      const activeTab = page.locator('[role="tab"][aria-selected="true"]');
-      await expect(activeTab).toContainText(route.category, { ignoreCase: true });
+      // The pressed category filter matches the route
+      const activeCategory = page.locator('[role="group"] button[aria-pressed="true"]');
+      await expect(activeCategory).toContainText(route.category, { ignoreCase: true });
     });
   }
 });

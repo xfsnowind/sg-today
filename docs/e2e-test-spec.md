@@ -91,7 +91,7 @@ Test `mobile layout, dropdowns, sticky, section toggle, scroll-to-top`.
 | Step | Asserts |
 | --- | --- |
 | `hero stat sits on H1 last-line baseline` | Stat within 10px of the H1's last line |
-| `mobile <select> dropdowns replace desktop pills` | Category tablist hidden. Date and category selects start at today / all. Changing them sets `date=tomorrow`, `category=music` |
+| `mobile <select> dropdowns replace desktop pills` | Category filter group hidden. Date and category selects start at today / all. Changing them sets `date=tomorrow`, `category=music` |
 | `sticky filter clamps under nav after scroll` | After a 1000px scroll the date select sits under the nav (56–100px) |
 | `section bottom toggle (collapse from end of section)` | "View all N" present. Bottom "Show N more" expands, "Collapse …" collapses, "View all" returns |
 | `scroll-to-top on mobile` | Opacity 0 at the top, 1 at 800px, click returns to the top and it hides |
@@ -111,7 +111,7 @@ Test `mobile layout, dropdowns, sticky, section toggle, scroll-to-top`.
 
 ## test5-ssg-routes (desktop)
 
-One test per route, `<path> loads with correct filters`: `/events/today/music`, `/events/tomorrow/arts`, `/events/weekend/food`, `/events/week/sports`, `/events/next-week/family`, `/events/today/workshops`, `/events/today/others`. Each is 200, the H1 names the date, nav and footer render, and the selected category tab matches the route.
+One test per route, `<path> loads with correct filters`: `/events/today/music`, `/events/tomorrow/arts`, `/events/weekend/food`, `/events/week/sports`, `/events/next-week/family`, `/events/today/workshops`, `/events/today/others`. Each is 200, the H1 names the date, nav and footer render, and the pressed category filter matches the route.
 
 ## test6-about-contact (desktop)
 
@@ -290,7 +290,7 @@ User-visible flows that had no E2E test, from `docs/test-plans/e2e-completion-pl
 | `test30-event-cells` | desktop | E2E-28, E2E-29 | L, R | Related links name every sibling cell and land with the matching tab and pill. Browse all and the home nav links reach their pages. BreadcrumbList, EventList JSON-LD and the crawler list are in the raw server HTML of a cell and a date page. `/zh/events/weekend/food` has a Chinese hero, the Food tab and the same Related cells. `test.fail()`: cell links keep `/zh` |
 | `test31-zh-locale` | desktop | E2E-30, E2E-35 | L | Switching to 中 on `/?date=weekend&category=music` keeps the query, pill and tab, in Chinese, and a pill click stays on `/zh`. Five `/zh` content pages have their Chinese h1 and `<html lang>` zh. The FAQ takedown link preselects the takedown option. `test.fail()`: it lands on `/zh/contact` |
 | `test31-mobile-zh-locale` | mobile | E2E-30 | G | The same switch through the `<select>` filters |
-| `test32-not-found-redirects` | desktop | E2E-31, E2E-32 | R, G | Unknown pages answer 404 with the 404 heading. Unknown cells show the site's not-found page, a link home and `noindex`. Legacy `/events`, `/events/this-weekend/music?utm_source=x`, `/events/this-week` 308 to the real routes with the query kept. `test.fail()`, one per cause: unknown pages offer a link home; unknown cells answer 404; `/zh` unknown cells are Chinese; `/zh` unknown pages are Chinese (needs the first and third causes fixed) |
+| `test32-not-found-redirects` | desktop | E2E-31, E2E-32 | R, G | Unknown pages (an `/admin` one too) answer 404 with the 404 heading, show the nav and offer a link home. Unknown cells show the site's not-found page, a link home and `noindex`. `/zh` unknown pages and cells show the Chinese copy and link home to `/zh`. Legacy `/events`, `/events/this-weekend/music?utm_source=x`, `/events/this-week` 308 to the real routes with the query kept. `test.fail()`: unknown cells answer 404 |
 | `test33-cookie-notice` | desktop | E2E-33, E2E-34 | G | The notice shows on a first visit with a Privacy link and stays dismissed after "Got it" and a reload. The `/privacy` reset confirms in a status line and the notice is back after a reload |
 | `test33-mobile-cookie-notice` | mobile | E2E-34 | G | The notice does not cover the filter selects, and stays dismissed |
 | `test34-contact-failures` | desktop | E2E-36 | S | A 500 and then a 429 from `/api/contact` show an error line, keep every field and re-enable Send. `test.fail()`: the error line is a sentence, not the key `contact.form.errorBody` |
