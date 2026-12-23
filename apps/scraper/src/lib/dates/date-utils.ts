@@ -65,6 +65,14 @@ export const MONTH_MAP: Record<string, number> = {
   dec: 11,
 };
 
+/** The short month names as a regex alternation: "jan|feb|…|dec". */
+export const MONTH_RE = Object.keys(MONTH_MAP).join("|");
+
+/** `YYYY-MM-DD`, month 0-11. For a day that a source wrote, use `ymdIfReal`. */
+export function ymd(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 /**
  * A day as `YYYY-MM-DD`, or null when the calendar has no such day. Month is
  * 0-11, as MONTH_MAP gives it.
@@ -82,7 +90,7 @@ export function ymdIfReal(year: number, month: number, day: number): string | nu
   const d = new Date(Date.UTC(year, month, day));
   if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month || d.getUTCDate() !== day)
     return null;
-  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return ymd(year, month, day);
 }
 
 /**
@@ -98,8 +106,8 @@ export function ymdOrReport(
   text: string,
   source: string | undefined,
 ): string | null {
-  const ymd = ymdIfReal(year, month, day);
-  if (ymd === null && source) {
+  const date = ymdIfReal(year, month, day);
+  if (date === null && source) {
     const monthName = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[month];
     recordStructureWarning({
       source,
@@ -109,7 +117,7 @@ export function ymdOrReport(
       kind: "unwritten",
     });
   }
-  return ymd;
+  return date;
 }
 
 /**

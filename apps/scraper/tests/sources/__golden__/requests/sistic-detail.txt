@@ -55,6 +55,16 @@ log: [sistic] Total records reported: 1
 log: [sistic] Page 1: fetched 1 events (total so far: 1)
 log: [sistic] 0 events already have a release time — skipping their detail fetch
 log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+digest, structure warning: {"count":2,"detail":"detail answered 200 without alias or event_date","sample":"null","selector":"detail API JSON","source":"sistic","url":"https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1"}
+row: {source_id:musical-1,start_time:2027-03-06T00:00:00+08:00,end_time:2027-03-28T00:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, {}
+log: [sistic] Total records reported: 1
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+digest, structure warning: {"count":1,"detail":"detail answered 200 without alias or event_date","sample":"{}","selector":"detail API JSON","source":"sistic","url":"https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1"}
 row: {source_id:musical-1,start_time:2027-03-06T00:00:00+08:00,end_time:2027-03-28T00:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
 returns: {"found":1,"created":1,"updated":0}
 
@@ -139,6 +149,45 @@ log: [sistic] Page 1: fetched 1 events (total so far: 1)
 log: [sistic] 0 events already have a release time — skipping their detail fetch
 log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
 digest, fetch failure: {"count":2,"error":"The operation was aborted due to timeout","source":"sistic","urls":["https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1"]}
+row: {source_id:musical-1,start_time:2027-03-06T00:00:00+08:00,end_time:2027-03-28T00:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, a list
+log: [sistic] Total records reported: 1
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+digest, structure warning: {"count":1,"detail":"detail answered 200 without alias or event_date","sample":"[]","selector":"detail API JSON","source":"sistic","url":"https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1"}
+row: {source_id:musical-1,start_time:2027-03-06T00:00:00+08:00,end_time:2027-03-28T00:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, a text
+log: [sistic] Total records reported: 1
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+digest, structure warning: {"count":1,"detail":"detail answered 200 without alias or event_date","sample":"\"down\"","selector":"detail API JSON","source":"sistic","url":"https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1"}
+row: {source_id:musical-1,start_time:2027-03-06T00:00:00+08:00,end_time:2027-03-28T00:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an error
+log: [sistic] Total records reported: 1
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+digest, structure warning: {"count":1,"detail":"detail answered 200 without alias or event_date","sample":"{\"error\":\"down\"}","selector":"detail API JSON","source":"sistic","url":"https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1"}
+row: {source_id:musical-1,start_time:2027-03-06T00:00:00+08:00,end_time:2027-03-28T00:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an event SISTIC no longer has
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 1
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+digest, fetch failure: {"count":2,"source":"sistic","status":404,"urls":["https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1"]}
 row: {source_id:musical-1,start_time:2027-03-06T00:00:00+08:00,end_time:2027-03-28T00:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
 returns: {"found":1,"created":1,"updated":0}
 

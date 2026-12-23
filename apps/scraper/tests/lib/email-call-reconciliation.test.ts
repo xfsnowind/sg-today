@@ -18,12 +18,13 @@
  * SHOW. So a path that forgets to report is silently invisible, and the way we
  * find out is a token bill weeks later.
  *
- * Two kinds are excluded, and the digest says so in the line itself rather than
+ * Three kinds are excluded, and the digest says so in the line itself rather than
  * quietly narrowing the check (CLAUDE.md: no silent caps):
  *   - `category`, billed per batch, where confirming an existing category is a
  *     legitimate no-change outcome;
  *   - `occurrence`, whose success writes `_pendingOccurrences` and has no
- *     per-event row of its own.
+ *     per-event row of its own;
+ *   - `onsale`, whose success writes the release time and has none either (#569).
  */
 import { describe, it, expect, vi } from "vitest";
 import { unaccountedPaidCalls } from "../../src/lib/digest/report.js";

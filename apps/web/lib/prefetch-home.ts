@@ -13,10 +13,8 @@ export interface HomePrefetch {
 }
 
 /**
- * What such a page renders when its read fails. The client fetches on mount, a
- * crawler sees no events until the next deploy. `scripts/check-prerender.mjs`
- * stops the build when `/`, `/events/today` or `/events/week` has an empty
- * list. The other dates and the category pages are not checked.
+ * What such a page renders when its read fails. The client fetches on mount.
+ * The build of a deploy stops instead (`stopDeployOnFailedRead`).
  */
 export const EMPTY_PREFETCH: HomePrefetch = {
   initialEvents: [],

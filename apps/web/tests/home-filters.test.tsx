@@ -39,6 +39,7 @@ vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 const catalogue = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => catalogue.read(...args),
+  getConcerts: () => Promise.resolve({ data: [], count: 0, hasMore: false }),
 }));
 
 import HomeClient from "@/app/[locale]/home-client";
@@ -82,7 +83,6 @@ const sgtDay = (iso: string) =>
   new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString().slice(0, 10);
 
 function answer(_client: unknown, f: EventFilters) {
-  if (f.concertsOnly) return Promise.resolve({ data: [], count: 0, hasMore: false });
   const data = CATALOGUE.filter(({ event, views }) => {
     const day = sgtDay(event.start_time);
     const inWindow =
@@ -111,9 +111,8 @@ const shown = () =>
 const categoryButton = (name: RegExp) =>
   within(screen.getByRole("group", { name: /categories/i })).getByRole("button", { name });
 
-/** The reads that fill the list (the concert rail's are left out). */
-const listReads = () =>
-  catalogue.read.mock.calls.filter((c) => !(c[1] as EventFilters).concertsOnly);
+/** The reads that fill the list. The concert rail has its own. */
+const listReads = () => catalogue.read.mock.calls;
 
 async function settle() {
   await act(async () => {

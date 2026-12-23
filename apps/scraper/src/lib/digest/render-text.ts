@@ -406,6 +406,7 @@ export function categorySection({ fixed, rulesSaved }: DigestReport["category"])
         (e) =>
           `- "${e.title}" (${e.source}) [${e.oldCategory.join(", ")}] -> [${e.newCategory.join(", ")}]`,
       ),
+      tabled: true,
     });
   }
   return { heading: "Category", blocks };
@@ -451,6 +452,7 @@ export function deepSeekSection(d: DeepSeekReport): TextSection {
       ...callCountBlock(d, "occurrence", "Occurrence", false),
       ...callCountBlock(d, "learn", "Rule learning", false),
       ...callCountBlock(d, "price", "Price", true),
+      ...callCountBlock(d, "onsale", "On-sale", true),
       // Billed per BATCH across mixed sources, so it has no per-source row —
       // but leaving it out of this block entirely is how 80% of the 2026-09-05
       // spend went unlisted here.
