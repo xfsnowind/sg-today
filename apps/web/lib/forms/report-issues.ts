@@ -38,7 +38,9 @@ export interface ReportPayload {
 
 const isText = (v: unknown) => typeof v === "string";
 const isTextOrNone = (v: unknown) => v == null || isText(v);
-const isDate = (v: unknown) => typeof v === "string" && !Number.isNaN(Date.parse(v));
+/** A timestamp as the database and the sessions write it. `Date.parse` alone reads "room 12" too. */
+const isDate = (v: unknown) =>
+  typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) && !Number.isNaN(Date.parse(v));
 
 /** Whether every field has the type `ReportPayload` gives it. Anyone can post to the route. */
 function hasReportShape(body: ReportPayload): boolean {
@@ -79,7 +81,8 @@ export function parseReportPayload(
     (body.event_source?.length ?? 0) > 200 ||
     (body.event_source_url?.length ?? 0) > 2000 ||
     (body.event_id?.length ?? 0) > 200 ||
-    body.issues.length > 20;
+    body.issues.length > 20 ||
+    (Array.isArray(body.issues) && body.issues.some((id) => id?.length > 200));
   if (tooLong) return { ok: false, error: "Field too long" };
   if (!hasReportShape(body)) return { ok: false, error: "Invalid field" };
 
