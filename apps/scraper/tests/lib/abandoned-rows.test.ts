@@ -62,6 +62,13 @@ function eventRow(source_id: string, overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** The Watch lines for listed rows this run did not write: how many, and which. */
+function heldLines() {
+  return drainStructureWarnings()
+    .filter((w) => w.kind === "unwritten")
+    .map((w) => ({ rows: Number.parseInt(w.detail, 10), sample: w.sample }));
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   resetStructureWarnings();
@@ -199,6 +206,93 @@ describe("reportAbandonedRows", () => {
         count: 1,
       },
     ]);
+  });
+
+  // PR #424 review: natgallery's sitemap keeps the pages of ended events, so
+  // without this every such row would be a Watch line on every run. Over means
+  // what it means on the site: end_time passed, or no end_time and started.
+  it("does not name a listed row whose event is over", async () => {
+    db.reset({
+      events: [
+        eventRow("closed-exhibition", {
+          start_time: "2026-06-01T02:00:00.000Z",
+          end_time: "2026-09-02T11:00:00.000Z",
+        }),
+        eventRow("one-night-talk", { start_time: "2026-09-02T11:00:00.000Z", end_time: null }),
+      ],
+    });
+    const unwritten = new Set(["closed-exhibition", "one-night-talk"]);
+
+    await reportAbandonedRows(
+      "sportshub",
+      new Set(["written", ...unwritten]),
+      undefined,
+      unwritten,
+    );
+
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("names a listed exhibition that opened in the past and is still running", async () => {
+    db.reset({
+      events: [
+        eventRow("running-exhibition", {
+          start_time: "2026-06-01T02:00:00.000Z",
+          end_time: "2026-09-03T11:00:00.000Z",
+        }),
+        eventRow("closed-exhibition", {
+          start_time: "2026-06-01T02:00:00.000Z",
+          end_time: "2026-09-02T11:00:00.000Z",
+        }),
+      ],
+    });
+    const unwritten = new Set(["running-exhibition", "closed-exhibition"]);
+
+    await reportAbandonedRows(
+      "sportshub",
+      new Set(["written", ...unwritten]),
+      undefined,
+      unwritten,
+    );
+
+    expect(heldLines()).toEqual([{ rows: 1, sample: "running-exhibition (stored 2026-06-01)" }]);
+  });
+
+  // The site lists a recurring row by its occurrences, not by its own window: a
+  // mandai "Daily" row has no end_time, and its start is the first session.
+  it("names a listed recurring row whose first session has passed", async () => {
+    db.reset({
+      events: [
+        eventRow("daily-quest", {
+          is_recurring: true,
+          start_time: "2026-09-01T16:00:00.000Z",
+          end_time: null,
+        }),
+      ],
+    });
+    const unwritten = new Set(["daily-quest"]);
+
+    await reportAbandonedRows(
+      "sportshub",
+      new Set(["written", ...unwritten]),
+      undefined,
+      unwritten,
+    );
+
+    expect(heldLines()).toEqual([{ rows: 1, sample: "daily-quest (stored 2026-09-02)" }]);
+  });
+
+  // The ids travel in the GET URL. 200 natgallery ids in one read is a 10 KB
+  // URL, which the API gateway refuses with 414, and the whole check with it.
+  it("reads many listed rows in several requests and counts them all", async () => {
+    const ids = Array.from({ length: 120 }, (_, i) => `undated-${i}`);
+    db.reset({ events: ids.map((id) => eventRow(id)) });
+    // One request can answer for 50 ids at most.
+    db.maxRows = 50;
+
+    await reportAbandonedRows("sportshub", new Set(["written", ...ids]), undefined, new Set(ids));
+
+    expect(heldLines().map((l) => l.rows)).toEqual([120]);
   });
 
   it("lists at most a handful of rows but always reports the true count", async () => {
