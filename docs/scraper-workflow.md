@@ -1729,6 +1729,27 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   keeps the API's end, unless the start read is on its last day: that day's
   08:00 is a placeholder too. An event whose end has a clock keeps it. An end
   that is no time ("26:00") counts as not read.
+- **A start read after the listing's run is not used (#581).** A schedule names
+  its next session by the clock. In the last days of a run "Every Saturday" was
+  a Saturday after it, and an event that was over came back as one still to
+  come. When the start read, by a parser, DeepSeek or the cache, is after the
+  run's last day, the event keeps the API's start and end and gets no new
+  sessions; stored ones stay (#612).
+  The last day is the one the last session starts on (`lastSessionDate`): the
+  last evening of a run that ends on Saturday at 02:00 or 00:00 is Friday's. An
+  end before the start sets no limit, since the API sends 00:00 when it has no
+  closing time, and a run listed 00:00 to 00:00 lasts through its last day. A
+  DeepSeek answer at 80 or more that is dropped here is cached, so it is bought
+  once, and the digest lists it under "Needs review" on the run that bought it.
+  A day before the run's first is still taken from DeepSeek: there the API can
+  be the one that is wrong.
+- **A range in the title that ends before the start is not the event's (#582).**
+  When the API gives one day, the last day comes from a title such as "(22-25
+  June 2026)". "(22-25 June 2025 cohort)" on an event of 2026 names something
+  else. It used to end that event a year before it started, and the ToS purge
+  then deleted the row after every scrape. The API's end is kept instead, also
+  when the month has no such day: "Ages 25-35 June 2026" threw, and no event of
+  that scrape was written (#611).
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
 - **A failed detail request is recorded, not read as "none" (#289).**
