@@ -4,14 +4,13 @@ export const runtime = "edge";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { FailedEvent, ScraperRun } from "@sg-today/types";
+import { parseDayRange, type FailedEvent, type ScraperRun } from "@sg-today/types";
 import { adminFetch } from "@/lib/admin-fetch";
 import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
 import { Pager, PageSizeSelect } from "@/app/admin/pager";
 import {
   AdminDateRangeFilter,
   ALL_DATES,
-  isInvertedRange,
   type AdminDateRange,
 } from "@/app/admin/date-range-filter";
 
@@ -982,11 +981,11 @@ function RunsPageContent() {
 
   const loadRuns = useCallback(
     async (quiet = false) => {
-      // An inverted range can't match anything, so don't ask. Firing the request
-      // anyway would render an empty list that reads as "no runs in this range"
-      // rather than "this range is impossible" — the filter itself shows the
-      // error, and the previous result stays on screen.
-      if (isInvertedRange(range)) return;
+      // The route drops a bound it cannot use, so asking with one would answer
+      // another question: an inverted range (the filter shows the error), or a
+      // year still being typed ("0202"). The previous result stays on screen.
+      const usable = parseDayRange(range.from, range.to);
+      if (usable.from !== range.from || usable.to !== range.to) return;
       if (!quiet) setRefreshing(true);
       // Replaces a bare `/admin/api/runs`, which returned whatever the route's
       // `.limit(200)` happened to cover — about four days out of four months of

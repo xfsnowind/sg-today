@@ -320,7 +320,7 @@ export const EventCard = memo(function EventCard({
   }, [overflowOpen]);
 
   const closeOverflow = useCallback(() => setOverflowOpen(false), []);
-  useFocusTrap(overflowRef, overflowOpen, closeOverflow, { recapture: false });
+  useFocusTrap(overflowRef, overflowOpen, closeOverflow);
 
   // The sheet covers the screen, so the list behind it must not scroll (#410).
   // The sheet is hidden from Tailwind's `sm` up (`sm:hidden`): a phone turned to
