@@ -102,14 +102,18 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     }
     const data = listing.body;
 
-    pagesRead = page;
-    if (data.totalPages !== undefined) totalPages = data.totalPages;
-
-    if (!data.items && !data.searchResults && data.totalPages !== 0) {
+    // No empty answer of the site has been recorded, so a first page that states
+    // a total of zero may leave both lists out.
+    const statesNoEvents = page === 1 && (data?.totalPages === 0 || data?.resultTotal === 0);
+    if (!Array.isArray(data?.items) && !Array.isArray(data?.searchResults) && !statesNoEvents) {
       const detail = "listing answered 200 with neither items nor searchResults";
       console.error(`[gbtb] Page ${page}: ${detail}`);
       recordStructureWarning({ source: "gbtb", selector: "items", detail, url });
+      break;
     }
+
+    pagesRead = page;
+    if (data.totalPages !== undefined) totalPages = data.totalPages;
 
     // Prefer items (has detail/date) over searchResults (fallback)
     const results = data.items?.length ? data.items : (data.searchResults ?? []);
