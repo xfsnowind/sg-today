@@ -2,7 +2,7 @@ import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { upsertEvents } from "../lib/store/upsert.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
 import { supabase } from "../lib/store/supabase.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -550,11 +550,13 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
   }
 }
 
-export async function scrapeSentosa(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeSentosa = defineSource({
+  source: "sentosa",
+  listing: "partial",
+  collect: collectSentosa,
+});
+
+async function collectSentosa(): Promise<PartlyCollected | null> {
   const now = new Date();
   const currentMonth = now.getMonth() + 1; // 1-12
   const nextMonth = currentMonth === 12 ? 1 : currentMonth + 1;
@@ -608,12 +610,10 @@ export async function scrapeSentosa(): Promise<{
     });
 
     console.log(`[sentosa] Total events collected (API): ${inserts.length}`);
-    const { created, updated } = await upsertEvents(inserts);
     // Stale-row sweep: P2b (audit 2026-06-21). Runs only after a healthy
     // API scrape — the JSS fallback path (below) is skipped because an API
     // outage means the seen set is unreliable.
-    await sweepStaleSentosaRows(seen);
-    return { found: inserts.length, created, updated };
+    return { events: inserts, afterwards: () => sweepStaleSentosaRows(seen) };
   }
 
   // API returned nothing — try JSS fallback
@@ -622,10 +622,9 @@ export async function scrapeSentosa(): Promise<{
 
   if (jssInserts.length === 0) {
     console.log("[sentosa] No events found via API or JSS fallback");
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
   console.log(`[sentosa] Total events collected (JSS fallback): ${jssInserts.length}`);
-  const { created, updated } = await upsertEvents(jssInserts);
-  return { found: jssInserts.length, created, updated };
+  return { events: jssInserts };
 }

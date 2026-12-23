@@ -1,0 +1,24 @@
+=== a good day
+upsertEvents: musical-1, musical-2, musical-3
+persistPendingOccurrences of sistic: musical-1 (4 sessions), musical-2 (4 sessions)
+reportAbandonedRows of sistic: listed musical-1, musical-2, musical-3; read 3 of 3 records; not written none
+returns {"found":2,"created":3,"updated":0}
+
+=== no event in the listing
+returns {"found":0,"created":0,"updated":0}
+
+=== the listing read in part
+upsertEvents: musical-1
+persistPendingOccurrences of sistic: musical-1 (4 sessions)
+reportAbandonedRows of sistic: listed musical-1; read 1 of 31 records; not written none
+returns {"found":1,"created":1,"updated":0}
+
+=== only a show that is over
+upsertEvents: none
+reportAbandonedRows of sistic: listed musical-4; read 1 of 1 records; not written none
+returns {"found":0,"created":0,"updated":0}
+
+=== the upsert fails
+upsertEvents: musical-1, musical-2, musical-3
+persistPendingOccurrences of sistic: musical-1 (4 sessions)
+throws UpsertEventsError: upsertEvents failed: no

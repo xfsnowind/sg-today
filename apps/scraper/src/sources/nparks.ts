@@ -3,11 +3,10 @@ import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
-import { upsertEvents } from "../lib/store/upsert.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
 import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
-import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
@@ -362,7 +361,13 @@ function reportPagesWithoutPrice(events: ScraperEvent[], read: number): void {
   });
 }
 
-export async function scrapeNParks(): Promise<{ found: number; created: number; updated: number }> {
+export const scrapeNParks = defineSource({
+  source: "nparks",
+  listing: "complete",
+  collect: collectNParks,
+});
+
+async function collectNParks(): Promise<Collected | null> {
   const allInserts: ScraperEvent[] = [];
   const seen = new Set<string>();
   // How far the walk got against the pager's page count: the abandoned-row
@@ -412,7 +417,7 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   console.log(`[nparks] Total events collected: ${allInserts.length}`);
 
   if (allInserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler)
@@ -516,7 +521,5 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
     console.log(`[nparks] Detail-page price enrichment: ${enrichedCount} events updated`);
   }
 
-  const { created, updated } = await upsertEvents(allInserts);
-  await reportAbandonedRows("nparks", seen, { read: pagesRead, total: lastPage, unit: "pages" });
-  return { found: allInserts.length, created, updated };
+  return { events: allInserts, coverage: { read: pagesRead, total: lastPage, unit: "pages" } };
 }

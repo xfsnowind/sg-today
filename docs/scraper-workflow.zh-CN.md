@@ -225,20 +225,25 @@ cron（见表格下方的说明）。
 ### 2.2 抓取流水线 —— fetch / enrich / upsert
 
 **职责。** 对一个源，抓取列表、把每条 item 标准化成 `EventInsert`、
-有需要就用 detail 页 enrich，最后把数组交给 `upsertEvents`。
+有需要就用 detail 页 enrich，最后写库。
 
 **通用结构。** `apps/scraper/src/sources/<source>.ts` 下每个源都
-导出一个 async `scrape<Source>()`，返回 `{ found, created, updated }`。
-内部：
+导出 `scrape<Source>`，由 `defineSource`（`lib/run/source-run.ts`）用源的
+key、`listing`（`"complete"` 或 `"partial"`）和它的 `collect` 函数生成。
+`collect` 负责 A 到 C，返回活动；D 到 F 每个源都一样，由 `defineSource`
+执行，并返回 `{ found, created, updated }`：
 
 ```
 A. 抓取列表                       → 标准化卡片 → EventInsert[]
 B. detail 页 enrichment          → 就地修改 inserts
 C. 单源 inline autofix            → 主路径漏掉的行调用
                                    applyDateAutoFix / applyPriceAutoFix
-D. upsertEvents(inserts)         → DB 写入 + 重新分类 +
+D. upsertEvents(events)          → DB 写入 + 重新分类 +
                                    applyOccurrenceAutoFix +
                                    buffer 可疑分类
+E. persistPendingOccurrences     → 已写入的行的场次
+F. reportAbandonedRows           → 只对 complete 的列表：列表不再提到的
+                                   active 行
 ```
 
 **EventInsert**（`packages/types/src/event.ts`）—— DB 写入契约；
@@ -2010,10 +2015,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 ### 4.1 添加新源
 
-1. 创建 `apps/scraper/src/sources/<source>.ts`。导出 async
-   `scrape<Source>(): Promise<{found, created, updated}>`。
-2. 内部抓列表端点，把每条 item 标准化成 `EventInsert`，最后调
-   `upsertEvents(inserts)`。每个页面都用 `fetchTextRecorded` 或
+1. 创建 `apps/scraper/src/sources/<source>.ts`。导出
+   `scrape<Source> = defineSource({ source, listing, collect })`
+   （`lib/run/source-run.ts`）。列表会列出所有还没结束的活动时用
+   `listing: "complete"`：列表不再提到的已存行会被报成废弃行。搜索、feed、
+   只覆盖几个月的列表用 `"partial"`。在 `docs/data-pipeline.md` §5 的表里
+   加上这个源。
+2. 在 `collect` 里抓列表端点，把每条 item 标准化成 `EventInsert`，返回
+   `{ events }`；没有可写的就返回 `null`。complete 的列表如果不止一页，
+   还要返回 `coverage`；列表提到、但你没写的 id 放进 `unwritten`。不要自己
+   调 `upsertEvents`，否则一个测试会变红。每个页面都用 `fetchTextRecorded` 或
    `fetchJsonRecorded`（`lib/fetch/fetch-recorded.ts`）请求，列表页带上
    `record: recordListingFailure`：被拒、网络错误、超时、body 中断，在你的
    代码看到之前就已经记进 digest，拿到 `ok: false` 时只需决定日志怎么写、
@@ -2042,6 +2053,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      （`tests/sources/source-requests.test.ts`）里加一行，它会用 200、空
      body、403、404、429、500、网络错误、超时、中断的 body 各回答一次，
      记录源发了什么、打了什么日志、报了什么
+   - 运行怎么收尾：在 `SOURCES`（`tests/sources/source-wrap-up.test.ts`）里
+     加一行
    - **inline-autofix 覆盖：** 如果你的 scraper 引了
      `applyDateAutoFix` / `applyPriceAutoFix`，mock
      `lib/autofix/inline-autofix.js` 并断言：date / price 流水线漏掉时
