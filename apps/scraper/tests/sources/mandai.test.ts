@@ -356,13 +356,60 @@ describe("scrapeMandai", () => {
       }),
     ]);
     const structureWarnings = drainStructureWarnings();
-    expect(structureWarnings.map((w) => `${w.detail.split(" is ")[0]} in ${w.sample}`)).toEqual([
-      '"29 Feb 2027" in 28, 29 & 30 Feb 2027',
-      '"30 Feb 2027" in 28, 29 & 30 Feb 2027',
-      '"31 Feb 2027" in 31 Feb 2027',
+    expect(structureWarnings.map((w) => `${w.detail.split(",")[0]} | ${w.sample}`)).toEqual([
+      '"29 Feb 2027" is not on the calendar | 28, 29 & 30 Feb 2027',
+      '"30 Feb 2027" is not on the calendar | 28, 29 & 30 Feb 2027',
+      '1 of 2 cards have no readable date label | Night Walk: "31 Feb 2027"',
     ]);
     const health = { failedSources: [], structureWarnings };
     expect(hasEscalatedHealth(health as unknown as ScrapeDigest["health"])).toBe(false);
+  });
+
+  const undatedLines = async (labels: Array<string | undefined>) => {
+    resetStructureWarnings();
+    const cards = labels.map((dateLabels, i) =>
+      makeMandaiCard({ title: `Show ${i + 1}`, ...(dateLabels ? { dateLabels } : {}) }),
+    );
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve(makeCardsHtml(cards)),
+    });
+    await scrapeMandai();
+    const structureWarnings = drainStructureWarnings();
+    const health = { failedSources: [], structureWarnings } as unknown as ScrapeDigest["health"];
+    return { lines: structureWarnings, escalated: hasEscalatedHealth(health) };
+  };
+
+  // The parser cannot tell the digest which card it was, and two cards with the
+  // same bad day were one line that named the first.
+  it("names every card it does not write because its date label cannot be read", async () => {
+    const good = "1 May 2027";
+    const { lines, escalated } = await undatedLines([
+      good,
+      "31 Apr 2027",
+      good,
+      "3rd May 2027",
+      good,
+    ]);
+    expect(lines).toEqual([
+      expect.objectContaining({
+        source: "mandai",
+        detail: "2 of 5 cards have no readable date label, so this run did not write them",
+        sample: 'Show 2: "31 Apr 2027"; Show 4: "3rd May 2027"',
+      }),
+    ]);
+    expect(escalated).toBe(false);
+  });
+
+  it("escalates when more than half of the cards have no readable date label", async () => {
+    const { lines, escalated } = await undatedLines([
+      "1 May 2027",
+      "May 2nd, 2027",
+      "May 3rd, 2027",
+    ]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].detail).toMatch(/^2 of 3 cards .* more than half, so the date format likely/);
+    expect(escalated).toBe(true);
   });
 
   it("handles cards without ctaLink — falls back to events listing page", async () => {

@@ -1948,8 +1948,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
     / Daily 格式（SGT 时区），存 `raw_date_text` 给重处理用。日历上不存在的
     日子在 Watch 里列出，只丢掉它自己（#594）：`28, 29 & 30 Feb 2027` 是
     28 Feb 一场，`1 Mar – 31 Apr 2027` 到 30 Apr 结束，和 visitsg 卡片一样。
-    一个真实的日子都没有，或范围的第一天不存在时，标签算读不出：卡片不入库，
-    它已存的 active 行单独有一条 Watch（#419）
+    一个真实的日子都没有、范围的第一天不存在，或最后一天哪个月都没有
+    （`32 Jun`、`0 Jun`）时，标签算读不出。读不出标签的卡片不入库，在 Watch
+    里带标题列出；超过一半的卡片读不出时标题升级。它已存的 active 行单独有
+    一条 Watch（#419）
   - `mandai-price.ts` —— 从描述抽 $ 金额和 free-admission 关键词，
     跳过 fee-context 短语
 - **`is_recurring`** 用于 Mandai 每日/每周景点；occurrence 生成
