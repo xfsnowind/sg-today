@@ -99,8 +99,9 @@ export interface Event {
   _parent_start_time?: string;
   _parent_end_time?: string | null;
   /**
-   * Set by query layer under `concertsOnly` on a recurring concert with more
-   * than one performance still ahead: all of them, soonest first. The row's own
+   * Set by query layer under `concertsOnly` on a recurring concert, or a run
+   * stored as one row without clock times (#461), with more than one
+   * performance still ahead: all of them, soonest first. The row's own
    * `start_time`/`end_time` are the first. A date filter must match any of
    * them, not just the next (#417).
    */
@@ -170,7 +171,8 @@ export interface EventFilters {
    * A recurring concert (a multi-night run) comes back as ONE row, at its
    * next performance still ahead, with the others in
    * `_upcoming_performances`. It takes one slot of `limit` and counts once
-   * (#417).
+   * (#417). So does a run of up to a week that SISTIC or Sports Hub publish
+   * without clock times: every day of it counts as a performance (#461).
    *
    * NOTE: the server's `now` is the last Cloudflare build time (there is no
    * ISR — see docs/deployment-and-ops.md), so consumers MUST re-filter

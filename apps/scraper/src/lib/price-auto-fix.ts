@@ -152,8 +152,9 @@ const PAGE_SIZE = 1000;
  *
  * Extracted from index.ts so audit.ts can call it without importing
  * index.ts (which would trigger the cron.schedule top-level block).
+ * `sources` limits the scan, as `audit --source` does.
  */
-export async function runPriceFix(): Promise<PriceFixResult> {
+export async function runPriceFix(sources?: Set<string>): Promise<PriceFixResult> {
   if (isDeepSeekSkipped()) {
     console.log("\n[price-fix] Skipping price fix (SKIP_DEEPSEEK)");
     return { fixed: 0, failedWrites: 0 };
@@ -194,6 +195,7 @@ export async function runPriceFix(): Promise<PriceFixResult> {
       .eq("is_free", false)
       .is("price_min", null)
       .not("raw_price_text", "is", null);
+    if (sources?.size) query = query.in("source", [...sources]);
     if (askedColumnEnabled) {
       query = query.or(`price_asked_at.is.null,price_asked_at.lt.${askCutoff}`);
     }
