@@ -359,6 +359,10 @@ export async function getEvents(
       // than leading with unknowns.
       q1 = q1.order(sortCol, { ascending: false, nullsFirst: false });
     }
+    // Postgres keeps no order between two requests for rows that tie, so without
+    // a unique last key a row at a page edge came back twice and its neighbour
+    // not at all (#466).
+    q1 = q1.order("id");
 
     if (concertsOnly) {
       // Its own branch on purpose: every `date` branch below forces a
@@ -457,8 +461,8 @@ export async function getEvents(
   // without re-emitting rows.
   const isFirstPage = offset === 0;
 
-  // Fresh query per call (PostgREST builders are single-use). Ordered by date so
-  // pagination is deterministic.
+  // Fresh query per call (PostgREST builders are single-use). Ordered by date,
+  // then by the unique id, so pagination is deterministic.
   const occurrenceQuery = (head: boolean) => {
     let q = client
       .from("event_occurrences")
@@ -469,7 +473,8 @@ export async function getEvents(
       .gte("date", startDate)
       .lt("date", endDate)
       .eq("event.status", "active")
-      .order("date", { ascending: true });
+      .order("date", { ascending: true })
+      .order("id");
     if (typeof source === "string") q = q.eq("event.source", source);
     else if (source) q = q.in("event.source", source);
     if (category && category !== "all") {
