@@ -126,7 +126,7 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1174 |
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 410 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 221 |
-| `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 417 |
+| `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 448 |
 | `sources/meetup.ts` | meetup | GraphQL cursor, 5 pages | throws | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 386 |
 | `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 321 |
 | `sources/reddit.ts` | reddit | JSON search (disabled) | swallows | none | 40 |
