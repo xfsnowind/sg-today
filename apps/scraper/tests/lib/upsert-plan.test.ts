@@ -1,0 +1,393 @@
+/**
+ * What `upsertEvents` decides to write, as values: scraped events and stored
+ * rows in, rows to send out. No database, not even a fake one, so each rule has
+ * its whole table of cases here. That the rows reach the tables, and in which
+ * order the requests go, is `upsert.test.ts`.
+ */
+import { describe, expect, it } from "vitest";
+import type { ScraperEvent } from "@sg-today/types";
+import {
+  countWritten,
+  keepFirstPerSourceId,
+  planUpsert,
+  type StoredRow,
+  type UpsertContext,
+} from "../../src/lib/store/upsert-plan.js";
+import { takesCachedAnswer } from "../../src/lib/category/categorize.js";
+
+/** A scraped event that says nothing about price, sale or review. Stored as `others`. */
+function event(over: Partial<ScraperEvent> = {}): ScraperEvent {
+  return {
+    title: "Random Mystery Gathering",
+    start_time: "2026-04-13T12:00:00.000Z",
+    category: [],
+    is_free: false,
+    source: "sistic",
+    source_id: "a",
+    ...over,
+  };
+}
+
+function stored(over: Partial<StoredRow> = {}): StoredRow {
+  return {
+    image_url: null,
+    review_status: null,
+    is_free: false,
+    price_min: null,
+    price_max: null,
+    currency: "SGD",
+    on_sale_at: null,
+    is_sold_out: false,
+    is_sold_out_known: false,
+    ...over,
+  };
+}
+
+function plan(
+  events: ScraperEvent[],
+  rows: Record<string, StoredRow> = {},
+  over: Partial<UpsertContext> = {},
+) {
+  return planUpsert(events, {
+    source: events[0].source,
+    stored: new Map(Object.entries(rows)),
+    keywords: [],
+    onSaleColumns: true,
+    nowMs: Date.parse("2026-04-10T00:00:00.000Z"),
+    ...over,
+  });
+}
+
+/** The row planned for one event, over the row stored under its id, if any. */
+function rowFor(
+  over: Partial<ScraperEvent>,
+  before?: Partial<StoredRow>,
+  context?: Partial<UpsertContext>,
+) {
+  const { requests } = plan([event(over)], before ? { a: stored(before) } : {}, context);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toHaveLength(1);
+  return requests[0][0];
+}
+
+describe("planUpsert: the row of a new event", () => {
+  it("carries what the source sent, and the columns every row states", () => {
+    expect(rowFor({ language: "en", _pendingOnSaleText: "5 Jun 2026" })).toEqual({
+      title: "Random Mystery Gathering",
+      start_time: "2026-04-13T12:00:00.000Z",
+      language: "en",
+      source: "sistic",
+      source_id: "a",
+      category: ["others"],
+      is_free: false,
+      is_recurring: false,
+      schedule_pattern: null,
+      is_sold_out: false,
+      is_sold_out_known: false,
+      source_url: null,
+      ticket_url: null,
+    });
+  });
+
+  it("names no on-sale column of its own while the schema lacks them", () => {
+    const row = rowFor({}, { on_sale_at: "2026-05-01T00:00:00Z" }, { onSaleColumns: false });
+
+    expect(row).not.toHaveProperty("on_sale_at");
+    expect(row).not.toHaveProperty("is_sold_out");
+    expect(row).not.toHaveProperty("is_sold_out_known");
+  });
+
+  it("leaves the scraped events and the stored rows as they were", () => {
+    const events = [
+      event({ _feeUnread: true, image_url: null, review_status: null }),
+      event({ source_id: "b", is_recurring: true, raw_date_text: "Every Saturday" }),
+    ];
+    const rows = {
+      a: stored({ image_url: "https://x.sg/a.jpg", review_status: "confirmed", price_min: 5 }),
+    };
+    const before = structuredClone({ events, rows });
+
+    plan(events, rows);
+
+    expect({ events, rows }).toEqual(before);
+  });
+});
+
+describe("planUpsert: what a row keeps from the stored one", () => {
+  const OLD = "https://cdn.example.com/old.jpg";
+  const NEW = "https://cdn.example.com/new.jpg";
+  const JUNE = "2026-06-01T02:00:00.000Z";
+  const JULY = "2026-07-01T02:00:00.000Z";
+  const SOLD_OUT = { is_sold_out: true, is_sold_out_known: true };
+  const ON_SALE = { is_sold_out: false, is_sold_out_known: true };
+  const UNKNOWN = { is_sold_out: false, is_sold_out_known: false };
+
+  it.each<[string, Partial<ScraperEvent>, Partial<StoredRow>, object]>([
+    ["image: none this run", { image_url: null }, { image_url: OLD }, { image_url: OLD }],
+    ["image: an empty one", { image_url: "" }, { image_url: OLD }, { image_url: OLD }],
+    ["image: not mentioned", {}, { image_url: OLD }, { image_url: OLD }],
+    ["image: a new one", { image_url: NEW }, { image_url: OLD }, { image_url: NEW }],
+    ["image: none ever", { image_url: null }, {}, { image_url: null }],
+    [
+      "review: null over confirmed",
+      { review_status: null },
+      { review_status: "confirmed" },
+      { review_status: "confirmed" },
+    ],
+    [
+      "review: null over a flag",
+      { review_status: null },
+      { review_status: "needs_review" },
+      { review_status: null },
+    ],
+    [
+      "review: a verdict over confirmed",
+      { review_status: "auto_resolved" },
+      { review_status: "confirmed" },
+      { review_status: "auto_resolved" },
+    ],
+    ["release: none this run", { on_sale_at: null }, { on_sale_at: JUNE }, { on_sale_at: JUNE }],
+    ["release: not mentioned", {}, { on_sale_at: JUNE }, { on_sale_at: JUNE }],
+    ["release: moved", { on_sale_at: JULY }, { on_sale_at: JUNE }, { on_sale_at: JULY }],
+    ["sold out: not known this run", { is_sold_out: false }, SOLD_OUT, SOLD_OUT],
+    ["sold out: on sale again", ON_SALE, SOLD_OUT, ON_SALE],
+    [
+      "sold out: looked and found nothing",
+      { is_sold_out: false, _soldOutObserved: true },
+      SOLD_OUT,
+      UNKNOWN,
+    ],
+    ["sold out: never known", {}, { is_sold_out: true, is_sold_out_known: false }, UNKNOWN],
+  ])("%s", (_, sent, before, written) => {
+    expect(rowFor(sent, before)).toMatchObject(written);
+  });
+
+  // Naming the column would put the row in a request of its own.
+  it("does not name review_status on a confirmed row the source is silent about", () => {
+    expect(rowFor({}, { review_status: "confirmed" })).not.toHaveProperty("review_status");
+  });
+
+  it("keeps nothing for an event stored under another id", () => {
+    const { requests } = plan([event({ source_id: "b" })], { a: stored({ image_url: OLD }) });
+
+    expect(requests[0][0]).not.toHaveProperty("image_url");
+  });
+});
+
+describe("planUpsert: fee, currency and free", () => {
+  const NO_PRICE_KEYS = { price_min: undefined, price_max: undefined, currency: undefined };
+  const pick = (row: object) => {
+    const { is_free, price_min, price_max, currency } = row as ScraperEvent;
+    return { is_free, price_min, price_max, currency };
+  };
+
+  it.each<[string, Partial<ScraperEvent>, object]>([
+    ["silent about the price", {}, { is_free: false, ...NO_PRICE_KEYS }],
+    [
+      "free",
+      { is_free: true },
+      { is_free: true, price_min: null, price_max: null, currency: "SGD" },
+    ],
+    [
+      "free, and says 0",
+      { is_free: true, price_min: 0, price_max: 0 },
+      { is_free: true, price_min: 0, price_max: 0, currency: "SGD" },
+    ],
+    [
+      "called free, with a fee",
+      { is_free: true, price_min: 0, price_max: 12 },
+      { is_free: false, price_min: 0, price_max: 12, currency: "SGD" },
+    ],
+    [
+      "priced in another currency",
+      { price_min: 20, currency: "USD" },
+      { is_free: false, price_min: 20, price_max: undefined, currency: "USD" },
+    ],
+    [
+      "priced, with a null currency",
+      { price_max: 20, currency: null as never },
+      { is_free: false, price_min: undefined, price_max: 20, currency: "SGD" },
+    ],
+  ])("an event that is %s", (_, sent, written) => {
+    expect(pick(rowFor(sent))).toEqual(written);
+  });
+
+  // #346, #441: the page that names the fee was not read this run.
+  it.each<[string, Partial<ScraperEvent>, Partial<StoredRow> | undefined, object]>([
+    [
+      "takes the stored fee over the card's free",
+      { is_free: true, price_min: 0, price_max: 0, currency: "SGD" },
+      { price_min: 50, price_max: 80, currency: "USD" },
+      { is_free: false, price_min: 50, price_max: 80, currency: "USD" },
+    ],
+    [
+      "takes a stored fee with only an upper bound",
+      {},
+      { price_max: 12 },
+      { is_free: false, price_min: null, price_max: 12, currency: "SGD" },
+    ],
+    [
+      "takes the stored free",
+      {},
+      { is_free: true },
+      { is_free: true, price_min: null, price_max: null, currency: "SGD" },
+    ],
+    [
+      "is the card's word when nothing is stored",
+      { is_free: true },
+      undefined,
+      { is_free: true, price_min: null, price_max: null, currency: "SGD" },
+    ],
+  ])("a row marked _feeUnread %s", (_, sent, before, written) => {
+    expect(pick(rowFor({ ...sent, _feeUnread: true }, before))).toEqual(written);
+  });
+
+  it("does not read the stored fee for a row whose fee was read", () => {
+    const row = rowFor({ is_free: true }, { price_min: 50, price_max: 80, currency: "USD" });
+
+    expect(pick(row)).toEqual({ is_free: true, price_min: null, price_max: null, currency: "SGD" });
+  });
+
+  it("takes the category's free tag from the corrected flag", () => {
+    expect(rowFor({ title: "Jazz Concert", is_free: true }).category).toEqual(["music", "free"]);
+    expect(rowFor({ title: "Jazz Concert", is_free: true, price_min: 9 }).category).toEqual([
+      "music",
+    ]);
+  });
+});
+
+describe("planUpsert: category", () => {
+  const YOGA = {
+    keyword: "mystery gathering",
+    category: "sports",
+    source: null,
+    match_scope: "both" as const,
+    priority: 5,
+  };
+
+  it.each<[string, Partial<ScraperEvent>, string[], boolean]>([
+    ["no label", {}, ["others"], false],
+    ["a blank label", { _categoryHint: "  " }, ["others"], false],
+    ["a label no rule knows", { _categoryHint: "Something Unnamed" }, ["others"], false],
+    ["a label that names a category", { _categoryHint: "Workshop" }, ["workshops"], true],
+    [
+      "a label beside a title that names one",
+      { title: "Jazz Concert", _categoryHint: "Workshop" },
+      ["music", "workshops"],
+      false,
+    ],
+  ])("with %s", (_, sent, category, lifted) => {
+    const { requests, hintLifted } = plan([event(sent)]);
+
+    expect(requests[0][0].category).toEqual(category);
+    expect([...hintLifted]).toEqual(lifted ? ["a"] : []);
+  });
+
+  it("goes by the learned keywords, and names those that fired once per batch", () => {
+    const { requests, firedKeywords } = plan(
+      [event(), event({ source_id: "b" }), event({ source_id: "c", title: "Jazz Concert" })],
+      {},
+      { keywords: [YOGA, { ...YOGA, keyword: "never seen" }] },
+    );
+
+    expect(requests.flat().map((r) => r.category)).toEqual([["sports"], ["sports"], ["music"]]);
+    expect([...firedKeywords]).toEqual(["mystery gathering"]);
+  });
+
+  it.each<[string, string[] | null, string | null, boolean, boolean]>([
+    ["suspicious", ["others"], null, false, true],
+    ["suspicious and flagged", ["others"], "needs_review", false, true],
+    ["suspicious but confirmed", ["others"], "confirmed", false, false],
+    ["fine", ["music"], null, false, false],
+    ["lifted by its label", ["workshops"], null, true, true],
+    ["lifted by its label but confirmed", ["workshops"], "confirmed", true, false],
+    ["without a category", null, null, false, false],
+  ])("a cached answer about a row that is %s", (_, category, review_status, lifted, taken) => {
+    expect(takesCachedAnswer({ source: "nlb", category, review_status }, lifted)).toBe(taken);
+  });
+});
+
+describe("planUpsert: requests", () => {
+  it("puts rows with the same columns in one request, in batch order", () => {
+    const { title, ...rest } = event({ source_id: "d" });
+    const { requests } = plan(
+      [
+        event({ source_id: "a" }),
+        event({ source_id: "b", price_min: 5 }),
+        event({ source_id: "c", image_url: null }),
+        { ...rest, title },
+        event({ source_id: "e", price_min: 7 }),
+      ],
+      // The image `a` keeps gives it the columns of `c`.
+      { a: stored({ image_url: "https://x.sg/a.jpg" }) },
+    );
+
+    expect(requests.map((rows) => rows.map((r) => r.source_id))).toEqual([
+      ["a", "c"],
+      ["b", "e"],
+      ["d"],
+    ]);
+  });
+});
+
+describe("planUpsert: the occurrence backstop", () => {
+  const WEEKLY = { is_recurring: true, raw_date_text: "Every Saturday" };
+  const ENDED = { start_time: "2026-01-30T01:30:00.000Z", end_time: "2026-02-15T10:00:00.000Z" };
+  const SESSION = [{ date: "2026-04-18" }];
+
+  it.each<[string, Partial<ScraperEvent>, "asked" | "skipped" | "left alone"]>([
+    ["recurring, with no sessions", {}, "asked"],
+    ["with an empty session list", { _pendingOccurrences: [] }, "asked"],
+    ["with sessions", { _pendingOccurrences: SESSION }, "left alone"],
+    ["not recurring", { is_recurring: false }, "left alone"],
+    ["without date text", { raw_date_text: null }, "left alone"],
+    ["over for more than a week", ENDED, "skipped"],
+    ["over, with sessions", { ...ENDED, _pendingOccurrences: SESSION }, "left alone"],
+    ["over since yesterday", { end_time: "2026-04-09T00:00:00.000Z" }, "asked"],
+  ])("an event that is %s", (_, over, outcome) => {
+    const ev = event({ ...WEEKLY, ...over });
+
+    const { backstopTargets, skippedEnded } = plan([ev]);
+
+    // The event itself, not a copy: the backstop writes its answer onto it.
+    expect(backstopTargets[0]).toBe(outcome === "asked" ? ev : undefined);
+    expect(skippedEnded).toBe(outcome === "skipped" ? 1 : 0);
+  });
+});
+
+describe("keepFirstPerSourceId", () => {
+  it("keeps the first of each id in batch order, and tells a repeat from another event", () => {
+    const [first, same, other, moved] = [
+      event(),
+      event({ description: "Listed again" }),
+      event({ source_id: "b", raw_date_text: "13 Apr" }),
+      event({ start_time: "2026-04-14T12:00:00.000Z" }),
+    ];
+
+    const { kept, repeats } = keepFirstPerSourceId([first, same, other, moved]);
+
+    expect(kept).toEqual([first, other]);
+    const named = '"Random Mystery Gathering" 2026-04-13 20:00';
+    expect(repeats).toEqual([
+      { source_id: "a", kept: named, dropped: named, identical: true },
+      {
+        source_id: "a",
+        kept: named,
+        dropped: '"Random Mystery Gathering" 2026-04-14 20:00',
+        identical: false,
+      },
+    ]);
+  });
+});
+
+describe("countWritten", () => {
+  it("counts a written row as created only when none was stored under its id", () => {
+    const before = new Map([
+      ["a", stored()],
+      ["not written", stored()],
+    ]);
+
+    expect(countWritten(new Set(["a", "b", "c"]), before)).toEqual({ created: 2, updated: 1 });
+    expect(countWritten(new Set(), before)).toEqual({ created: 0, updated: 0 });
+  });
+});

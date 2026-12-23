@@ -640,7 +640,7 @@ export function mergeCachedCategory(cached: string[], recomputed: string[]): str
  *   2. `sistic` / `sportshub` with `["arts"]` only — those venues host plenty of
  *      music concerts that miss the music keyword block.
  *
- * Shared by `runCategoryFix` and `lib/store/upsert.ts` so the two stay in sync.
+ * Shared by `runCategoryFix` and the upsert so the two stay in sync.
  */
 export function isSuspiciousCategory(category: string[], source: string): boolean {
   const nonFree = category.filter((c) => c !== "free");
