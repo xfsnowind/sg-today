@@ -1440,6 +1440,149 @@ describe("scrapeEventbrite occurrence integration", () => {
   });
 });
 
+/**
+ * #581: a schedule names its next session by the clock, so in the last days of a run
+ * "Every Saturday" was a Saturday after the run, and an event that was over came back as
+ * one still to come. The listing here is a class from Mon 1 Jun to Tue 30 Jun 2026.
+ */
+describe("a described session after the listing's last day", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const sgt = (iso: string | null | undefined) =>
+    iso && new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 16);
+
+  async function stored(now: string, description: string, listed: Record<string, unknown> = {}) {
+    const painting = {
+      id: "run-1",
+      name: "Weekly Painting Class",
+      summary: "Learn to paint",
+      start_date: "2026-06-01",
+      start_time: "10:00",
+      end_date: "2026-06-30",
+      end_time: "12:00",
+      is_free: true,
+      ticket_availability: { is_sold_out: false },
+      ...listed,
+    };
+    serveWithDescriptions([painting], { "run-1": `${description}. All materials provided.` });
+    vi.useFakeTimers({ now: new Date(`${now}+08:00`), toFake: ["Date"] });
+    await scrapeEventbrite();
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    return {
+      start: sgt(row.start_time),
+      end: sgt(row.end_time),
+      sessions: (row._pendingOccurrences ?? []).map((o) => `${o.date} ${o.start_time}`),
+      read: row.raw_date_text?.includes("desc:"),
+    };
+  }
+
+  const NIGHTS = { start_time: "22:00", end_date: "2026-06-27", end_time: "02:00" };
+  const ONE_DAY = { start_date: "2026-05-10", start_time: "08:00", end_date: "2026-05-10" };
+
+  it.each([
+    ["a Saturday", "2026-06-29T03:00", "Every Saturday, 7pm - 9pm", {}],
+    ["a morning that is still the last day in UTC", "2026-06-30T03:00", "Every Wednesday, 7am", {}],
+    [
+      "the day the run ends at 00:00",
+      "2026-06-29T03:00",
+      "Every Tuesday, 7pm - 9pm",
+      { end_time: "00:00" },
+    ],
+    [
+      "the night of the day the last night ends",
+      "2026-06-27T01:00",
+      "Every Saturday, 10pm - 2am",
+      NIGHTS,
+    ],
+    [
+      "the week after an event of one day",
+      "2026-05-10T03:00",
+      "Every Saturday, 7pm - 9pm",
+      { ...ONE_DAY, end_time: "08:00" },
+    ],
+    [
+      "a date it names for a later run",
+      "2026-06-29T03:00",
+      "20 Jun 2026, 7pm and 11 Jul 2026, 7pm",
+      {},
+    ],
+  ])("is not stored: %s", async (_, now, description, listed) => {
+    const api = { start_date: "2026-06-01", start_time: "10:00", end_date: "2026-06-30" };
+    const { start_date, start_time, end_date, end_time } = { ...api, end_time: "12:00", ...listed };
+
+    expect(await stored(now, description, listed)).toEqual({
+      start: `${start_date}T${start_time}`,
+      end: `${end_date}T${end_time}`,
+      sessions: [],
+      read: false,
+    });
+  });
+
+  it.each([
+    [
+      "the last Saturday",
+      "2026-06-26T03:00",
+      "Every Saturday, 7pm - 9pm",
+      {},
+      ["2026-06-27T19:00", "2026-06-27T21:00"],
+    ],
+    [
+      "one on the last day, on that day",
+      "2026-06-30T03:00",
+      "Every Tuesday, 7pm - 9pm",
+      {},
+      ["2026-06-30T19:00", "2026-06-30T21:00"],
+    ],
+    [
+      "one on the last day that is still the day before in UTC",
+      "2026-06-30T03:00",
+      "Every Tuesday, 7am - 8am",
+      {},
+      ["2026-06-30T07:00", "2026-06-30T08:00"],
+    ],
+    [
+      "the evening before a run ends at 00:00",
+      "2026-06-29T03:00",
+      "Every Monday, 7pm - 9pm",
+      { end_time: "00:00" },
+      ["2026-06-29T19:00", "2026-06-29T21:00"],
+    ],
+    [
+      "the night whose 2am ends the run",
+      "2026-06-26T03:00",
+      "Every Friday, 10pm - 2am",
+      NIGHTS,
+      ["2026-06-26T22:00", "2026-06-27T02:00"],
+    ],
+    [
+      "one on the only day",
+      "2026-05-10T03:00",
+      "Every Sunday, 7pm - 9pm",
+      { ...ONE_DAY, end_time: "08:00" },
+      ["2026-05-10T19:00", "2026-05-10T21:00"],
+    ],
+  ])(
+    "is the next one while the run lasts: %s",
+    async (_, now, description, listed, [start, end]) => {
+      expect(await stored(now, description, listed)).toEqual({
+        start,
+        end,
+        sessions: [start.replace("T", " ")],
+        read: true,
+      });
+    },
+  );
+
+  it("is stored when the listing gives no last day", async () => {
+    const row = await stored("2026-06-29T03:00", "Every Saturday, 7pm - 9pm", {
+      start_time: "08:00",
+      end_date: undefined,
+    });
+
+    expect(row).toMatchObject({ start: "2026-07-04T19:00", end: "2026-07-04T21:00" });
+  });
+});
+
 describe("toISOTimestamp", () => {
   it("converts SGT evening time to UTC", () => {
     // 18:30 SGT = 10:30 UTC
@@ -1957,6 +2100,62 @@ describe("a description only DeepSeek can read", () => {
     expect(asked).toBe(1);
     expect(row.start_time).toBe("2026-05-10T11:00:00.000Z");
     expect(row.end_time).toBeNull();
+  });
+
+  /** #581. The show is on 10 May only, so 11 May is no day of it, however sure the answer is. */
+  it.each([
+    ["the day after", {}, { start_date: "2026-05-11", start_time: "19:00" }],
+    [
+      "the evening of the day the night ends",
+      { end_date: "2026-05-11", end_time: "02:00" },
+      { start_date: "2026-05-11", start_time: "22:00" },
+    ],
+    [
+      "the week after, with an end",
+      { end_time: "22:00" },
+      {
+        start_date: "2026-05-17",
+        start_time: "19:00",
+        end_date: "2026-05-17",
+        end_time: "22:00",
+      },
+    ],
+    [
+      "the day after, with an end of 26:00, which is no time",
+      {},
+      { start_date: "2026-05-11", start_time: "19:00", end_date: "2026-05-11", end_time: "26:00" },
+    ],
+  ])("leaves the row as the API gave it when it reads %s", async (_, listed, read) => {
+    const event = { ...show, ...listed };
+    const asListed = {
+      start_time: API_START,
+      end_time: toISOTimestamp(event.end_date, event.end_time),
+      raw_date_text: "2026-05-10 08:00",
+    };
+
+    const bought = await scrape(answer(95, read), event);
+    expect(bought).toMatchObject(asListed);
+    expect(bought.review_status).toBeUndefined();
+    // The call log calls a 95 "resolved", so the digest says that it was not used.
+    expect(drainAutoFix().date).toMatchObject({
+      autoResolved: [],
+      needsReview: [{ title: show.name, source: "eventbrite", confidence: 95 }],
+    });
+
+    const cached = await scrape(answer(95, read), event);
+    expect(cached).toMatchObject(asListed);
+    expect(cached.review_status).toBeUndefined();
+    expect(drainAutoFix().date).toMatchObject({ autoResolved: [], needsReview: [] });
+    expect(asked).toBe(1);
+    expect(deepseek.stats().date_cache_hits_by_source).toEqual({ eventbrite: 1 });
+  });
+
+  // ActiveSG's Year-End Fiesta was listed on 27 Jan 2027, and its description says 27 Dec.
+  it("still takes a day before the one that the API lists", async () => {
+    const row = await scrape(answer(88, { start_date: "2026-04-10", start_time: "08:00" }));
+
+    expect(row.start_time).toBe("2026-04-10T00:00:00.000Z");
+    expect(row.review_status).toBe("auto_resolved");
   });
 
   it("keeps the API's start_time when it reads a date without a time", async () => {
