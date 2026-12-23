@@ -290,7 +290,7 @@ async function main(): Promise<void> {
   await runCategoryFix();
 
   const { runPriceFix } = await import("./lib/price-auto-fix.js");
-  await runPriceFix();
+  const priceFix = await runPriceFix();
 
   // PR 6b of inline-autofix-removal: occurrence generation now happens
   // inline during scrape via applyOccurrenceAutoFix (in lib/upsert.ts).
@@ -317,6 +317,11 @@ async function main(): Promise<void> {
   console.log(`\n=== Audit Phase 1 Complete ===`);
   console.log(`Total events exported: ${total}`);
   console.log(`Sources: ${sources.length}`);
+  if ("readError" in priceFix) {
+    console.log(`Price fix FAILED: events could not be read (${priceFix.readError})`);
+  } else if (priceFix.failedWrites > 0) {
+    console.log(`Price fix: ${priceFix.failedWrites} price writes FAILED, ${priceFix.fixed} fixed`);
+  }
   console.log(`SQLite path: ${AUDIT_DB_PATH}`);
   console.log(`\nReady for Phase 2: subagent verification`);
 }
