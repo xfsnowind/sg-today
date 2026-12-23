@@ -9,7 +9,6 @@ dist/
 .DS_Store
 .superpowers/
 .vercel/
-.next/
 .wrangler/
 
 # Audit — all scratch artifacts produced by /sg-today-event-audit live under tmp/
@@ -51,12 +50,6 @@ playwright-report/
 
 # Local design experiments — not needed in production
 apps/web/public/brand/samples/
-
-# Local IG carousel design experiments
-apps/scraper/scripts/generate-ig-design-samples.ts
-apps/scraper/scripts/generate-ig-style-samples.ts
-apps/scraper/scripts/generate-ig-style-samples-v2.ts
-apps/scraper/scripts/generate-ig-style-samples-v3.ts
 
 # Scratch scripts and scratch output. The leading `_` IS the convention: any
 # `_`-prefixed file under scripts/ is a one-shot probe or a per-date render, not
@@ -105,7 +98,6 @@ apps/scraper/output/social/**/*
 .dev.vars
 .dev.vars.*
 **/.dev.vars
-.wrangler/
 
 # Playwright MCP session artifacts (snapshots, console logs)
 .playwright-mcp/

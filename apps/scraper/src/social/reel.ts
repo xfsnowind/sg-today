@@ -24,6 +24,7 @@ import { existsSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import sharp from "sharp";
+import { CANVAS } from "./image-lint.js";
 import { repostFrames } from "./repost.js";
 import {
   loadManifest,
@@ -40,8 +41,7 @@ import {
   type AudioOutcome,
 } from "./reel-audio.js";
 
-const W = 1080;
-const H = 1920;
+const { width: W, height: H } = CANVAS.instagram;
 
 export interface ReelOptions {
   /**
@@ -204,7 +204,7 @@ function buildFilter(
   const parts: string[] = [];
   for (let i = 0; i < count; i++) {
     parts.push(
-      `[${i}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,` +
+      `[${i}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},` +
         `setsar=1,fps=${fps},format=yuv420p[c${i}]`,
     );
   }

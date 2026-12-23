@@ -1,4 +1,4 @@
-import type { Event } from "@sg-today/types";
+import { isSGTMidnight, type Event } from "@sg-today/types";
 import { httpUrlOrNull } from "./escape-html";
 
 /**
@@ -22,13 +22,14 @@ function addHours(iso: string, hours: number): string {
 /**
  * Get the effective end time — uses end_time if it is later than start_time,
  * otherwise start_time + 2 hours. RFC 5545 requires DTEND after DTSTART, and a
- * one-day visitsg event is stored with the two equal (#439).
+ * one-day visitsg event is stored with the two equal (#439). An SGT-midnight
+ * start means that no clock time is known, so the entry fills its day.
  */
 function getEndTime(event: Event): string {
   const { start_time, end_time } = event;
   return end_time && Date.parse(end_time) > Date.parse(start_time)
     ? end_time
-    : addHours(start_time, 2);
+    : addHours(start_time, isSGTMidnight(start_time) ? 24 : 2);
 }
 
 /**

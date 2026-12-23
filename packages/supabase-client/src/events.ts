@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
-import { isEventOver, isShowAhead, isValidIsoDay, sgtDayOf } from "@sg-today/types";
+import { isEventOver, isSGTMidnight, isShowAhead, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 
 // Issue #31: do NOT reintroduce `client.rpc("now")` to read the database clock.
 // PostgREST exposes only user-defined `public` functions, not Postgres built-ins,
@@ -258,16 +258,64 @@ function endAfterStart(e: Event): string | null {
 }
 
 /**
+ * The sources that store a run of shows without clock times as ONE row, not
+ * recurring, from the first day's SGT midnight to the last day's (#461). A list,
+ * because the same two midnights mean something else elsewhere: Sentosa ends a
+ * party of one night at the next day's, and dates its attractions with them.
+ */
+const CLOCKLESS_RUN_SOURCES = ["sistic", "sportshub"];
+
+/**
+ * The longest such run, in days. A longer row is a season pass or an attraction,
+ * which must not sit in the concert list every day of its season.
+ */
+const MAX_CLOCKLESS_RUN_DAYS = 7;
+
+/** One timeless performance per day of a clockless run. Null for any other row. */
+function clocklessRunDays(event: Event): OccurrenceTimes[] | null {
+  const { source, start_time, end_time } = event;
+  if (!CLOCKLESS_RUN_SOURCES.includes(source)) return null;
+  if (!end_time || !isSGTMidnight(start_time) || !isSGTMidnight(end_time)) return null;
+  const length = (new Date(end_time).getTime() - startMs(event)) / DAY_MS + 1;
+  if (length < 2 || length > MAX_CLOCKLESS_RUN_DAYS) return null;
+  return Array.from({ length }, (_, i) => ({
+    date: sgtDayOf(new Date(startMs(event) + i * DAY_MS)),
+    start_time: null,
+    end_time: null,
+  }));
+}
+
+/**
+ * PostgREST filter for the clockless runs that began before today and are not
+ * past their last day, the rows `clocklessRunDays` accepts. PostgREST cannot
+ * test a clock time or a length, so it names each possible first day with the
+ * last days that go with it, and `count` and `limit` cover exactly these rows.
+ */
+function clocklessRunsUnderWay(todayMs: number): string {
+  const midnights = (from: number, length: number) =>
+    Array.from({ length }, (_, i) => new Date(todayMs + (from + i) * DAY_MS).toISOString());
+  const byFirstDay = midnights(1 - MAX_CLOCKLESS_RUN_DAYS, MAX_CLOCKLESS_RUN_DAYS - 1).map(
+    (first, i) => `and(start_time.eq.${first},end_time.in.(${midnights(0, i + 1).join(",")}))`,
+  );
+  return (
+    `and(is_recurring.eq.false,source.in.(${CLOCKLESS_RUN_SOURCES.join(",")}),` +
+    `or(${byFirstDay.join(",")}))`
+  );
+}
+
+/**
  * The row /concerts and the concert rail list for one `events` row (#417): a
- * one-night show as stored, a recurring concert at its next performance, with
- * every performance still ahead in `_upcoming_performances` when there is more
- * than one. Null once nothing is ahead. "Ahead" (`isShowAhead`) reads the start
- * alone: an end stored before its start must not drop a show on its show day.
+ * one-night show as stored, a recurring concert or a clockless run at its next
+ * performance, with every performance still ahead in `_upcoming_performances`
+ * when there is more than one. Null once nothing is ahead. "Ahead"
+ * (`isShowAhead`) reads the start alone: an end stored before its start must not
+ * drop a show on its show day.
  */
 function atNextPerformance(row: ConcertRow, nowMs: number): Event | null {
   const { event_occurrences: occurrences = [], ...event } = row;
-  if (!event.is_recurring) return isShowAhead(event.start_time, nowMs) ? event : null;
-  const ahead = occurrences
+  const performances = event.is_recurring ? occurrences : clocklessRunDays(event);
+  if (!performances) return isShowAhead(event.start_time, nowMs) ? event : null;
+  const ahead = performances
     .map((occ) => occurrenceRow(event, occ))
     .filter((e) => isShowAhead(e.start_time, nowMs))
     .sort(byStart)
@@ -376,16 +424,18 @@ export async function getEvents(
       // row again, and `limit` and `count` would not cover the runs.
       //
       // A start at today's SGT midnight is a show tonight whose time is unknown,
-      // so it is still ahead (#430, `isShowAhead`).
+      // so it is still ahead (#430, `isShowAhead`), and so is a run without clock
+      // times until its last day is over (#461).
       const today = sgtDayOf(serverNow);
-      const midnight = new Date(`${today}T00:00:00+08:00`).toISOString();
+      const midnight = new Date(`${today}T00:00:00+08:00`);
       const clock = extractSGTTime(serverNow.toISOString()) ?? "00:00:00";
       q1 = q1
         .contains("category", ["music"])
         .or(
           `and(is_recurring.eq.false,start_time.gt.${serverNow.toISOString()}),` +
-            `and(is_recurring.eq.false,start_time.eq.${midnight}),` +
-            "and(is_recurring.eq.true,event_occurrences.not.is.null)",
+            `and(is_recurring.eq.false,start_time.eq.${midnight.toISOString()}),` +
+            "and(is_recurring.eq.true,event_occurrences.not.is.null)," +
+            clocklessRunsUnderWay(midnight.getTime()),
         )
         .gte("event_occurrences.date", today)
         .or(`date.gt.${today},start_time.is.null,start_time.eq.00:00:00,start_time.gt.${clock}`, {

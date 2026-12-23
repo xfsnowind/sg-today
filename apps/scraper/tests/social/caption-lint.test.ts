@@ -252,6 +252,37 @@ describe("lintCaption — facebook", () => {
     );
     expect(errs.some((e) => /Group/.test(e))).toBe(true);
   });
+
+  it("takes the pre-2026-06 heading for the Group post too", () => {
+    const old = fb("y".repeat(70)).replace("## Group post", "## Group cross-post");
+    expect(lintCaption("facebook", old)).toEqual([]);
+  });
+});
+
+describe("lintCaption: where a section starts and ends", () => {
+  const ig = (body: string, tags: string) => `## Caption\n\n${body}\n\n## Hashtags\n\n${tags}\n`;
+
+  it("ends a section at the next heading and the last one at the end of the file", () => {
+    expect(lintCaption("instagram", ig("x".repeat(500), "#a #b"))).toEqual([]);
+    expect(lintCaption("instagram", ig("x".repeat(501), "#a #b"))).toEqual([
+      "Caption body 501 chars > max 500",
+    ]);
+  });
+
+  it("reads a file with CRLF line ends the same way", () => {
+    const text = ig("x".repeat(501), Array.from({ length: 31 }, (_, i) => `#t${i}`).join(" "));
+    expect(lintCaption("instagram", text.replaceAll("\n", "\r\n"))).toEqual([
+      "Caption body 501 chars > max 500",
+      "31 hashtags > max 30",
+    ]);
+  });
+
+  it("counts the tags in the body when there is no Hashtags section", () => {
+    const tags = Array.from({ length: 31 }, (_, i) => `#t${i}`).join(" ");
+    expect(lintCaption("instagram", `## Caption\n\n${"x".repeat(300)}\n${tags}\n`)).toEqual([
+      "31 hashtags > max 30",
+    ]);
+  });
 });
 
 describe("PLATFORM_LIMITS — deliberate editorial choices", () => {
