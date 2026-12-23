@@ -671,6 +671,12 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
       },
     ]),
     {
+      card: "has a comma between day and clock, as the Dates panel does",
+      days: "13 & 14 Nov 2027",
+      html: datedCard([null, "13 Nov 2027, 8PM"], [null, "14 Nov 2027, 6:15PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
+    {
       card: "has the last night at the bottom of the item before",
       days: "13 & 14 Nov 2027",
       html: datedCard(["13 November 2027", "8PM", "14 November 2027"], [null, "6:15PM"]),
