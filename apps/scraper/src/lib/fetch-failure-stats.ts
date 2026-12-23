@@ -50,7 +50,7 @@ export interface FetchFailure {
   /**
    * Set on a sweep's 404s when most of its pages answered 404: not a few
    * deleted events but a changed address (#442). `checked` is how many pages
-   * were requested. The digest escalates it. Set only by `recordSweepFailures`.
+   * answered. The digest escalates it. Set only by `recordSweepFailures`.
    */
   moved?: { checked: number };
 }
@@ -120,6 +120,14 @@ const BLOCK_SHARE = 0.1;
 const MOVED_SHARE = 0.5;
 const MOVED_MIN_PAGES = 5;
 
+/**
+ * Whether `gone` pages answering 404, of the `answered` ones, mean that their
+ * address changed. A refused or timed-out page says nothing about the others,
+ * so it is not in `answered`.
+ */
+export const pagesMoved = (gone: number, answered: number): boolean =>
+  gone >= MOVED_MIN_PAGES && gone > answered * MOVED_SHARE;
+
 /** How many pages failed: a page requested twice is one page, as in `urlCount`. */
 const pageCount = (failed: Array<Omit<FetchFailure, "count">>): number =>
   new Set(failed.map((f) => f.url ?? f)).size;
@@ -130,8 +138,8 @@ const pageCount = (failed: Array<Omit<FetchFailure, "count">>): number =>
  * them is network weather, not an outage. Any 403, or more than `BLOCK_SHARE`
  * of the pages, is a block and escalates; fewer are recorded `scattered`, which
  * the digest watches without escalating. A 404 is a deleted page with its own
- * no-action section, so it is left out of that judgement, unless most pages
- * answer 404: then they are recorded `moved`, which escalates.
+ * no-action section, so it is left out of that judgement, unless most pages that
+ * answer say 404: then they are recorded `moved`, which escalates.
  */
 export function recordSweepFailures(
   failed: Array<Omit<FetchFailure, "count">>,
@@ -140,8 +148,8 @@ export function recordSweepFailures(
   const refused = failed.filter((f) => f.status !== 404);
   const blocked =
     refused.some((f) => f.status === 403) || pageCount(refused) > requested * BLOCK_SHARE;
-  const gone = pageCount(failed.filter((f) => f.status === 404));
-  const moved = gone >= MOVED_MIN_PAGES && gone > requested * MOVED_SHARE;
+  const answered = requested - pageCount(refused);
+  const moved = pagesMoved(pageCount(failed.filter((f) => f.status === 404)), answered);
   // A marked row an earlier sweep left takes this sweep's pages too, as its
   // count takes this sweep's failures: eventbrite's detail requests and its
   // 404 sweep share rows (#289).
@@ -149,15 +157,13 @@ export function recordSweepFailures(
   for (const f of failed) {
     const row: typeof f =
       f.status === 404
-        ? { ...f, ...(moved && { moved: { checked: requested } }) }
+        ? { ...f, ...(moved && { moved: { checked: answered } }) }
         : { ...f, ...(!blocked && { scattered: { checked: requested } }) };
     const key = keyOf(row);
     const earlier = failures.get(key);
     if (earlier && !joined.has(key)) {
-      for (const mark of ["scattered", "moved"] as const) {
-        const before = earlier[mark];
-        if (before) earlier[mark] = { checked: before.checked + requested };
-      }
+      if (earlier.scattered) earlier.scattered = { checked: earlier.scattered.checked + requested };
+      if (earlier.moved) earlier.moved = { checked: earlier.moved.checked + answered };
     }
     joined.add(key);
     recordFetchFailure(row);
