@@ -568,7 +568,7 @@ async function due() {
         alert(
           week,
           "FB week broken",
-          `${week}: ${why}. Nothing of it goes up until it is repaired. A post with no result in _published.json goes up again.`,
+          `${week}: ${why}. Nothing of it goes up until it is repaired. Keep the result of each post that went up, or it goes up again.`,
           now,
         );
         continue;

@@ -344,7 +344,18 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   silence and went up 21h44m late.
 - A failure is never retried automatically; if Post was clicked, the result
   says the post MAY be up — look before re-posting. `_failed-{n}.png` is the
-  screenshot.
+  screenshot. The run writes `sending` into `_published.json` just before the
+  click. If the Mac goes down before the result is in, the next run records the
+  post as `failed` with the same warning and does not send it again (#530).
+- You can add a result to `_published.json` by hand at any time. A run in
+  progress keeps it, and does not click Post for a post that has one (#527).
+- **Broken week** (#528, #529): when a week's `_schedule.json` or
+  `_published.json` cannot be read, or a folder with a due post is not named by
+  a date (a copy, `2026-12-14 copy`), nothing of it goes up, the other weeks go
+  on, and "FB week broken" notifies at most hourly. Before you repair
+  `_published.json`, check the groups: a post that went up and has no entry goes
+  up again. Never delete the file or empty it. In a copy, delete the
+  `_schedule.json`, and never name a copy by a date.
 - Results go to `_published.json`, macOS notifications and
   `~/Library/Logs/sgtoday-fb-publish.log`.
 
