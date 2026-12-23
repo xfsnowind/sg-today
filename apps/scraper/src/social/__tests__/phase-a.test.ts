@@ -845,20 +845,18 @@ describe("activityKey", () => {
 });
 
 // 2026-12-13..19 batch: backfills ran through social:select, which called
-// availablePool with only { childAudience } — no publishDate and no
-// adultAudience — so a hackathon whose sign-up closed on 13 Dec and a
+// availablePool with only the family rule — no publishDate and no
+// friday-night rule — so a hackathon whose sign-up closed on 13 Dec and a
 // children's Storytime came back as friday-night / weekend-essentials
 // candidates that Phase A itself had dropped. Both scripts now share this.
 describe("availabilityOpts — the same availability options in Phase A and social:select", () => {
   it("family reads child tiers, friday-night drops children's sessions, every theme dates its deadlines", () => {
     expect(availabilityOpts("family", "2026-12-16")).toEqual({
-      childAudience: true,
-      adultAudience: false,
+      readers: "families",
       publishDate: "2026-12-16",
     });
     expect(availabilityOpts("friday-night", "2026-12-18")).toEqual({
-      childAudience: false,
-      adultAudience: true,
+      readers: "adults",
       publishDate: "2026-12-18",
     });
     expect(availabilityOpts("weekend-essentials", "2026-12-19").publishDate).toBe("2026-12-19");

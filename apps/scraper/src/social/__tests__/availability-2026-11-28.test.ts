@@ -68,7 +68,7 @@ describe("SISTIC — the admission age", () => {
       e.title === "singers"
         ? { state: "open" as const, reason: "on sale", minAge: 11 }
         : { state: "open" as const, reason: "on sale", minAge: 3 };
-    const out = await dropUnavailable([ev("singers"), ev("kiki")], probe, { childAudience: true });
+    const out = await dropUnavailable([ev("singers"), ev("kiki")], probe, { readers: "families" });
     expect(out.kept.map((e) => e.title)).toEqual(["kiki"]);
     expect(out.dropped).toEqual([
       { title: "singers", state: "adult", reason: "admits ages 11 and up" },
