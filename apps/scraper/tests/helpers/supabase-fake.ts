@@ -210,7 +210,10 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         where((r) => r[column] != null && values.includes(r[column])),
       is: (column: string, value: null | boolean) => where((r) => (r[column] ?? null) === value),
       contains: (column: string, values: unknown[]) =>
-        where((r) => Array.isArray(r[column]) && values.every((v) => r[column].includes(v))),
+        where((r) => {
+          const stored = r[column];
+          return Array.isArray(stored) && values.every((v) => stored.includes(v));
+        }),
       not: (column: string, operator: string, value: unknown) => {
         if (operator === "is") return where((r) => (r[column] ?? null) !== value);
         if (operator === "eq") return builder.neq(column, value);
