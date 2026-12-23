@@ -1567,6 +1567,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   换了日期格式），本次运行以 `0 of M cards have a readable eventStartDate` 失败。2026-12-22 的线上页面
   （录制页）用的是 `MM-DD-YYYY`；手写 fixture
   `listing-embedded-cards-2026-06-21.html` 里的 ISO 日期在线上从未出现过。
+- **`source_id` 是 `ctaUrl` 路径的 slug，不含网站域名。** 已存的行
+  依赖它，所以保持不变。有两种链接会让不同网站的卡拿到同一个 id，
+  第二张随后被 upsert 的批内去重丢掉（#263；2026-12-22 的 D23
+  Asia）：链到网站首页的卡（id 为 `""`）现在用网站域名作 id
+  （`d23asia-com`）；两个网站的卡路径相同时，第一张保留原 slug，
+  后面那张在前面加上域名。没有 `ctaUrl` 的卡用标题。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 镜像 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag

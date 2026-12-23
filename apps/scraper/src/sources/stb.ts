@@ -70,16 +70,31 @@ export function isVisitSgFree(card: {
   return FREE_TEXT_RE.test(combined);
 }
 
-/**
- * Build a deterministic source_id slug from the event URL or title.
- */
-export function toSourceId(value: string): string {
+function slugify(value: string): string {
   return value
     .toLowerCase()
-    .replace(/https?:\/\/[^/]+/i, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 120);
+}
+
+/** A link to a site's home page, with or without a query or fragment. */
+const HOME_PAGE_RE = /^\s*https?:\/\/[^/?#]+\/?(?:[?#]|\s*$)/i;
+
+/**
+ * Build a deterministic source_id slug from the event URL's path, or from the
+ * title. A home page has no path to name it, so its id names the site (#263).
+ * Every other id is the bare path slug its row is stored under: a changed id
+ * writes a second row and leaves the stored one behind.
+ */
+export function toSourceId(value: string): string {
+  if (HOME_PAGE_RE.test(value)) return siteSourceId(value);
+  return slugify(value.replace(/https?:\/\/[^/]+/i, ""));
+}
+
+/** The slug of a link's site and path, the same with and without `www.`. */
+function siteSourceId(value: string): string {
+  return slugify(value.replace(/^\s*https?:\/\/(?:www\.)?/i, ""));
 }
 
 export interface VisitSGCard {
@@ -205,11 +220,15 @@ export async function scrapeVisitSG(): Promise<{
   // A card with no readable start is not written: stored at scrape time, it
   // showed as starting today on every run (#264). One that links to a venue
   // page is read from that page first, and kept if the page dates it.
-  const built = cards.map((card) => ({ card, event: cardToEvent(card) }));
+  const ids = cardSourceIds(cards);
+  const built = cards.map((card, i) => ({ card, id: ids[i], event: cardToEvent(card, ids[i]) }));
   await enrichFromVenueJsonLd(built.flatMap(({ event }) => (event ? [event] : [])));
   const inserts = built.flatMap(({ event }) => (event?.start_time ? [event] : []));
-  const undated = built.flatMap(({ card, event }) => (event?.start_time ? [] : [card]));
-  reportUndatedCards(undated, cards.length);
+  const undated = built.filter(({ event }) => !event?.start_time);
+  reportUndatedCards(
+    undated.map(({ card }) => card),
+    cards.length,
+  );
 
   await enrichPriceFromPatterns(inserts);
 
@@ -219,7 +238,7 @@ export async function scrapeVisitSG(): Promise<{
   // still listed, so its stored row is not a slug change but an unwritten one,
   // which the digest names with its stored date.
   const written = new Set(inserts.map((e) => e.source_id));
-  const unwritten = new Set(undated.map(cardSourceId).filter((id) => !written.has(id)));
+  const unwritten = new Set(undated.map(({ id }) => id).filter((id) => !written.has(id)));
   await reportAbandonedRows(
     "visitsg",
     new Set([...written, ...unwritten]),
@@ -234,7 +253,7 @@ export async function scrapeVisitSG(): Promise<{
  * venue page to read one from. A card left to its venue page has an empty
  * `start_time` until `enrichFromVenueJsonLd` fills it.
  */
-function cardToEvent(card: VisitSGCard): ScraperEvent | null {
+function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent | null {
   const startTime = card.eventStartDate ? parseDate(card.eventStartDate) : null;
   const ctaUrl = card.ctaUrl ?? null;
   if (!startTime && !(ctaUrl && venueOf(ctaUrl))) return null;
@@ -271,14 +290,27 @@ function cardToEvent(card: VisitSGCard): ScraperEvent | null {
     image_url: imageUrl,
     source: "visitsg",
     raw_date_text: null,
-    source_id: cardSourceId(card),
+    source_id: sourceId,
     source_url: ctaUrl,
   };
 }
 
-/** Prefer the ctaUrl path, fall back to the title. */
-function cardSourceId(card: VisitSGCard): string {
-  return toSourceId(card.ctaUrl ?? card.cardTitle_t!);
+/**
+ * Each card's id, in order: from its ctaUrl, or its title when it has none.
+ * Two sites' pages at the same path have the same `toSourceId`, and upsert's
+ * batch dedupe keeps only the first card of an id. So the first card keeps it,
+ * as before, and a later one from another site gets its site in front (#263).
+ */
+function cardSourceIds(cards: VisitSGCard[]): string[] {
+  const claimedBy = new Map<string, string>();
+  return cards.map((card) => {
+    const link = card.ctaUrl || card.cardTitle_t!;
+    const id = toSourceId(link);
+    const siteId = siteSourceId(link);
+    const owner = claimedBy.get(id) ?? siteId;
+    claimedBy.set(id, owner);
+    return owner === siteId ? id : siteId;
+  });
 }
 
 /**
