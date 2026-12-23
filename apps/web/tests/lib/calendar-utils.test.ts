@@ -149,6 +149,9 @@ describe("the downloaded file's name", () => {
     ["Café del Mar: Live!", "Café-del-Mar-Live.ics"],
     ["Test Concert", "Test-Concert.ics"],
     ["🎉🎉", "event.ics"],
+    // An emoji's invisible variation selector (U+FE0F) counts as a mark.
+    ["❤️", "event.ics"],
+    ["Love ❤️ Songs", "Love-Songs.ics"],
   ])("for %s is %s", (title, name) => {
     expect(savedAs(title)).toBe(name);
   });
