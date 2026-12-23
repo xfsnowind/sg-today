@@ -29,7 +29,7 @@ flowchart LR
   extract --> upsert[lib/store/upsert.ts]
   upsert --> db[(Supabase)]
   run --> dedup[src/dedup.ts] --> db
-  run --> digest[lib/digest/email.ts digest]
+  run --> digest[lib/digest/ digest]
   db --> client[packages/supabase-client<br/>getEvents]
   client --> web[apps/web on Cloudflare Pages]
   db --> social[src/social + scripts/social-*]
@@ -87,7 +87,6 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | One component holds URL state, derived values, effects, and markup | `HomeClientInner` (696 lines, 27 hooks), `DateRangePicker` (629, 26), `EventCard` (592, 21) | SWC-01 to SWC-11 |
 | A rule every caller must remember and nothing enforces | The end of a scrape (upsert, occurrences, abandoned rows, failure record), a `max_tokens` on every DeepSeek call, a fetch cap that reports nothing | SSRC-01, SSRC-02, SEXT-01, SEXT-14 |
 | State kept in module-level variables or in several booleans | Seven per-run stores with different reset points, four copies of the home URL filters, three booleans for one open panel | SRUN-03, SWC-01, SWC-10 |
-| Output built by re-reading other output | The HTML digest re-parses the text digest | SRUN-01, SRUN-02 |
 | Branch chains that are a table or a state machine | the Facebook publish flow kept in two JSON files, the date handler chain | SSOC-02, SEXT-06 |
 | External data used without a parse step | DeepSeek answers, JSON-LD, upstream API JSON, admin request bodies | SEXT-04, SSRC-09, SWL-09 |
 | Logic in the wrong layer | Parsing inside source files, decisions inside `main()` of scripts, session models inside admin page files | SSRC-03 to SSRC-10, SSOC-06, SSOC-09, SWL-04 to SWL-07 |

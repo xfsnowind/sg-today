@@ -1490,7 +1490,7 @@ job.
 processed, date/category/price corrections, DeepSeek call breakdown,
 active-rule baseline, rule-save failures.
 
-**File.** `lib/digest/email.ts` — `sendScrapeDigest(digest, label)` via
+**File.** `lib/digest/send.ts` — `sendScrapeDigest(digest, label)` via
 Resend HTTPS POST.
 
 **Sections.**
