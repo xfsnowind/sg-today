@@ -6,7 +6,7 @@
 // event up, takes its largest image (resolveBestImage: SISTIC og:image,
 // NParks hero, …) or the entry's own `url`, and writes {dir}/{file} as a JPEG
 // at most 1600px wide. Exits 1 when the spec disagrees with the posts'
-// `- Photos:` lines, an image is missing, or one is narrower than
+// `- Photos:` lines, an image is missing or unreadable, or one is narrower than
 // MIN_PHOTO_WIDTH. Open every photo afterwards: a poster with a QR code or a
 // URL breaks a no-link group's rules, and no check here can see that.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -59,7 +59,14 @@ for (const p of photos) {
     .resize({ width: 1600, withoutEnlargement: true })
     .flatten({ background: "#ffffff" })
     .jpeg({ quality: 86 })
-    .toBuffer({ resolveWithObject: true });
+    .toBuffer({ resolveWithObject: true })
+    .catch((err: Error) => err);
+  if (out instanceof Error) {
+    // One unreadable photo must not stop the rest of the week's (#347).
+    failed += 1;
+    console.log(`  ✗ ${p.file}: cannot read the image at ${url}: ${out.message}`);
+    continue;
+  }
   writeFileSync(join(dir, p.file), out.data);
   const small = out.info.width < MIN_PHOTO_WIDTH;
   if (small) failed += 1;
