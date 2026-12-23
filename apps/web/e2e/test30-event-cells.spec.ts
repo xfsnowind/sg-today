@@ -4,7 +4,7 @@
  * `/zh` cells. Tier-2 cases E2E-28 and E2E-29.
  *
  * Live data behind the no-data gate. The landing-page checks read the active
- * category tab (`aria-selected`) and the active date pill, which is the only
+ * category filter (`aria-pressed`) and the active date pill, which is the only
  * pill carrying the `· N` count suffix. The crawler checks read the raw server
  * response, which is what a crawler gets.
  *
@@ -20,8 +20,13 @@ function activePill(page: Page, label: string) {
   return page.getByRole("button", { name: new RegExp(`^${label} · \\d`) });
 }
 
-function activeTab(page: Page) {
-  return page.getByRole("tab", { selected: true });
+/**
+ * The pressed category filter. Scoped to its bar, the only `group` on the
+ * page, because the pills are plain toggle buttons since #412 — and so the
+ * query works on /zh, whose bar carries the Chinese label.
+ */
+function activeCategory(page: Page) {
+  return page.getByRole("group").getByRole("button", { pressed: true });
 }
 
 /** Paths of every link in a named navigation landmark, `/zh` prefix dropped. */
@@ -51,7 +56,7 @@ test.describe("event cells — navigation", () => {
     page,
   }) => {
     await page.goto("/events/today/music");
-    await expect(activeTab(page)).toContainText("Music");
+    await expect(activeCategory(page)).toContainText("Music");
 
     await test.step("Related links point at the sibling cells", async () => {
       const expected = [
@@ -68,7 +73,7 @@ test.describe("event cells — navigation", () => {
         .getByRole("link", { name: "Arts & Culture" })
         .click();
       await expect(page).toHaveURL(/\/events\/today\/arts$/);
-      await expect(activeTab(page)).toContainText("Arts");
+      await expect(activeCategory(page)).toContainText("Arts");
       await expect(activePill(page, "Today")).toBeVisible();
     });
 
@@ -79,7 +84,7 @@ test.describe("event cells — navigation", () => {
         .getByRole("link", { name: "This Weekend" })
         .click();
       await expect(page).toHaveURL(/\/events\/weekend\/arts$/);
-      await expect(activeTab(page)).toContainText("Arts");
+      await expect(activeCategory(page)).toContainText("Arts");
       await expect(activePill(page, "This Weekend")).toBeVisible();
     });
 
@@ -89,7 +94,7 @@ test.describe("event cells — navigation", () => {
         .getByRole("link", { name: "Tomorrow" })
         .click();
       await expect(page).toHaveURL(/\/events\/tomorrow$/);
-      await expect(activeTab(page)).toContainText("All");
+      await expect(activeCategory(page)).toContainText("All");
       await expect(activePill(page, "Tomorrow")).toBeVisible();
     });
 
@@ -180,7 +185,7 @@ test.describe("/zh event cells", () => {
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toContainText("本周末");
     await expect(h1).toContainText("美食与饮品");
-    await expect(activeTab(page)).toContainText("美食与饮品");
+    await expect(activeCategory(page)).toContainText("美食与饮品");
     await expect(activePill(page, "本周末")).toBeVisible();
 
     const expected = [

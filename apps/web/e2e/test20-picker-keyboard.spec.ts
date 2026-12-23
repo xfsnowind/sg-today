@@ -111,7 +111,7 @@ test("E2E-19 the draft follows a value cleared while the picker was closed", asy
   });
 
   await page
-    .locator("div", { has: page.getByRole("tablist", { name: "Event categories" }) })
+    .locator("div", { has: page.getByRole("group", { name: "Event categories" }) })
     .last()
     .getByRole("button", { name: /^Tomorrow/ })
     .click();
