@@ -71,7 +71,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibitions/visit-date-picker.tsx` | Wrapper over `DateRangePicker` | `VisitDatePicker` | 40 |
 | `about/page.tsx` | Mission page | default | 144 |
 | `faq/page.tsx` | FAQ accordion, `FAQPageJsonLd` | default | 123 |
-| `faq/faq-data.en.tsx`, `faq-data.zh.tsx`, `faq-data.tsx` | FAQ content per locale, and an English re-export shim | `FAQ_SECTIONS`, `findFaqItem` | 285, 267, 6 |
+| `faq/faq-data.en.tsx`, `faq-data.zh.tsx`, `faq-data.tsx` | FAQ content per locale, and the types, link components and lookup both use | `FAQ_SECTIONS`, `ContactLink`, `ExtLink`, `findFaqItem` | 242, 232, 49 |
 | `contact/page.tsx`, `contact/contact-form.tsx` | Contact page and form (reads `?category=` after mount) | default, `ContactForm` | 79, 165 |
 | `contact/issue-categories.ts` | Categories and request body shared by form and API | `ISSUE_CATEGORIES`, `isValidIssueCategory`, `ContactRequest` | 44 |
 | `feedback/page.tsx`, `feedback/feedback-form.tsx` | Feedback page and multipart form | default, `FeedbackForm` | 29, 286 |
@@ -309,7 +309,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Admin lists and routes: the three rule pages are one page written three times (WEB-03). `ai-fix` and `session-audit` share `askDateAnswer` but each still builds the SGT ISO pair by hand, as the review page does (WEB-04). Body parsing is inconsistent (WEB-23).
 - Paging: the review occurrence read hand-pages (WEB-06). `/concerts` repeats `fetchHomeConcerts` (WEB-08).
 - Markdown twins: those of home and `/events/*` read their events in the route, apart from the pages' `prefetchHome`. `/exhibitions` and its twin share `fetchExhibitionWeek` and `groupByExhibitionType`, but fold the sparse types into "Other Experiences" in a different order: the page in section order, the twin as they come.
-- Components: rail end cards (WEB-19), FAQ scaffolding (WEB-16).
+- Components: rail end cards (WEB-19).
 - Images: `twitter-image.tsx` copies `opengraph-image.tsx` (WEB-09). The four icons are one drawing (WEB-20).
 - Helpers and config: the site origin (WEB-11), the Resend flow (WEB-12), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
 - Dead weight: inert `revalidate` exports (WEB-21) and unused exports (WEB-22).
