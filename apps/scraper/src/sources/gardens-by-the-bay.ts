@@ -326,7 +326,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       event.is_recurring = true;
       event.recurrence_pattern = scheduleText;
 
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
+      const parsed = parseOccurrenceText(scheduleText, scheduleText, "gbtb");
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.startTime || parsed?.weekdays) {

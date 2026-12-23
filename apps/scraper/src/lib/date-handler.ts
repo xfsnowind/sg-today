@@ -106,7 +106,7 @@ export async function extractDateTime(
     /\d{4}-\d{2}-\d{2}/.test(rawText); // "2026-05-16"
   if (!hasExplicitDate) {
     const eventDate = context?.eventDate as string | undefined;
-    const sharedResult = parseMultiSessionNotes(rawText, eventDate);
+    const sharedResult = parseMultiSessionNotes(rawText, eventDate, source);
     if (sharedResult?.date) return sharedResult;
   }
 
@@ -135,7 +135,7 @@ export async function extractDateTime(
   // Layer 3.5: Shared parsers for explicit-date text that source handler couldn't parse
   if (hasExplicitDate) {
     const eventDate = context?.eventDate as string | undefined;
-    const sharedResult = parseMultiSessionNotes(rawText, eventDate);
+    const sharedResult = parseMultiSessionNotes(rawText, eventDate, source);
     if (sharedResult?.date) return sharedResult;
   }
 

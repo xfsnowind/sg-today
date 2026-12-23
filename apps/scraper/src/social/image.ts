@@ -3,7 +3,7 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { mkdirSync, existsSync } from "node:fs";
 import type { Platform } from "./types.js";
 import { PLATFORM_DIMENSIONS, BRAND_ORANGE, BRAND_ORANGE_LIGHT } from "./types.js";
-import { unescapeHtml } from "./image-enricher.js";
+import { fetchPhoto } from "./image-enricher.js";
 
 // --- Utility functions ---
 
@@ -85,12 +85,7 @@ function isSvg(head: string): boolean {
 export async function downloadImage(url: string): Promise<Buffer | null> {
   if (!url) return null;
   try {
-    // Some sources store the URL HTML-escaped (esplanade: "&amp;hash=…" → 404).
-    const res = await fetch(unescapeHtml(url), {
-      signal: AbortSignal.timeout(10_000),
-      headers: { "User-Agent": "SGToday/1.0" },
-    });
-    if (!res.ok) return null;
+    const res = await fetchPhoto(url, { userAgent: "SGToday/1.0", timeoutMs: 10_000 });
     const buf = Buffer.from(await res.arrayBuffer());
     if (!looksLikeImage(buf)) {
       // A soft 404, a bot-challenge page, a CMS answering with its home page.
