@@ -11,12 +11,14 @@
  * up, and it lets the selection logic carry tests.
  *
  * The date math and the candidate narrowing are pure functions so they can be
- * tested without Supabase; the IO lives in `runPhaseA`.
+ * tested without Supabase; the IO lives in `phase-a-io.ts`.
  */
 
 import type { Event } from "@sg-today/types";
 import { addDays, fromSGTWallClock, weekdayOf } from "../lib/sgt-time.js";
-import type { Audience } from "./query.js";
+import type { AvailabilityOpts } from "./availability.js";
+import type { Audience } from "./score.js";
+import { policyOf } from "./theme-policy.js";
 import { BATCH_THEMES, eventTarget, type Platform, type ThemeKey } from "./types.js";
 import { isNonSingapore } from "./event-facts.js";
 
@@ -72,17 +74,37 @@ export function isSunday(dateIso: string): boolean {
  *   longer be generated, reviewed and armed before 17:30, so it is skipped and
  *   the batch starts at Monday — the previous run already covered today.
  * - Monday–Thursday: refused. The batch is a Friday-to-Sunday job; run on a
- *   weekday it would schedule posts days away from any review window. Pass an
- *   explicit Sunday with --date to override.
+ *   weekday it would schedule posts days away from any review window.
+ *
+ * `explicitDate` is the operator's own Sunday (`--date`), today or later, and it
+ * is taken on any day.
  */
 export function resolveBatchAnchor(
   today: string,
   nowHHMM: string,
+  explicitDate?: string,
 ): { anchor: string; skipNextWeek: boolean } {
+  const batchFrom = (anchor: string) => ({
+    anchor,
+    skipNextWeek: anchor === today && nowHHMM > SUNDAY_NEXT_WEEK_CUTOFF,
+  });
+  if (explicitDate) {
+    if (!isSunday(explicitDate)) {
+      throw new Error(
+        `--date ${explicitDate} is not a Sunday. weekly-batch anchors on the Sunday its\n` +
+          `  next-week post goes out (then Mon–Fri of the week after); pass a Sunday.`,
+      );
+    }
+    if (explicitDate < today) {
+      throw new Error(`--date ${explicitDate} is in the past (today is ${today} SGT).`);
+    }
+    return batchFrom(explicitDate);
+  }
+
   const dow = weekdayOf(today);
-  if (dow === 5) return { anchor: addDays(today, 2), skipNextWeek: false };
-  if (dow === 6) return { anchor: addDays(today, 1), skipNextWeek: false };
-  if (dow === 0) return { anchor: today, skipNextWeek: nowHHMM > SUNDAY_NEXT_WEEK_CUTOFF };
+  if (dow === 5) return batchFrom(addDays(today, 2));
+  if (dow === 6) return batchFrom(addDays(today, 1));
+  if (dow === 0) return batchFrom(today);
   const name = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][dow];
   throw new Error(
     `weekly-batch runs Friday evening to Sunday; today (${today}) is a ${name}. ` +
@@ -121,20 +143,13 @@ export function computePublishDates(
 
 /**
  * The availability options a theme selects with — Phase A and social:select
- * both call this, so a backfill drops what Phase A drops. Family reads NLB child
- * tiers; friday-night drops children's sessions; every theme drops a
- * registration that closes before its publish day (2026-12-13..19 batch: the
- * select script passed childAudience only).
+ * both call this, so a backfill drops what Phase A drops. Family reads the
+ * child tiers and age limits; friday-night drops children's sessions; every
+ * theme drops a registration that closes before its publish day
+ * (2026-12-13..19 batch: the select script passed the family rule only).
  */
-export function availabilityOpts(
-  theme: string,
-  publishDate: string,
-): { childAudience: boolean; adultAudience: boolean; publishDate: string } {
-  return {
-    childAudience: theme === "family",
-    adultAudience: theme === "friday-night",
-    publishDate,
-  };
+export function availabilityOpts(theme: ThemeKey, publishDate: string): AvailabilityOpts {
+  return { readers: policyOf(theme).readers, publishDate };
 }
 
 /**
@@ -143,7 +158,11 @@ export function availabilityOpts(
  * RedNote weekend-essentials on a Saturday (window from 00:00, post at 09:00).
  * Every other theme returns null.
  */
-export function slotCutoff(theme: string, platform: Platform, releaseDate: string): number | null {
+export function slotCutoff(
+  theme: ThemeKey,
+  platform: Platform,
+  releaseDate: string,
+): number | null {
   if (platform !== "rednote" || theme !== "weekend-essentials" || weekdayOf(releaseDate) !== 6)
     return null;
   return fromSGTWallClock(`${releaseDate}T09:00`).toMillis();
@@ -178,6 +197,16 @@ export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
   return { kept, dropped };
 }
 
+/** What one post asks for, on whatever date it goes out. */
+export function jobFor(platform: Platform, theme: ThemeKey): PhaseAJob {
+  return {
+    platform,
+    theme,
+    audience: platform === "rednote" ? "cn" : "general",
+    max: eventTarget(theme, platform),
+  };
+}
+
 /**
  * The 12 selection jobs, in the order Phase A must run them.
  *
@@ -188,10 +217,11 @@ export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
  */
 export function buildJobs(
   themes: readonly string[] = BATCH_THEMES,
-  platform?: Platform,
+  platform?: string,
 ): PhaseAJob[] {
   const PLATFORMS: readonly Platform[] = ["rednote", "instagram"];
-  if (platform !== undefined && !PLATFORMS.includes(platform)) {
+  const platforms = PLATFORMS.filter((p) => platform === undefined || p === platform);
+  if (platforms.length === 0) {
     throw new Error(`Unknown platform: ${platform}. Valid: ${PLATFORMS.join(", ")}.`);
   }
   const unknown = themes.filter((t) => !BATCH_THEMES.includes(t as ThemeKey));
@@ -207,14 +237,9 @@ export function buildJobs(
   // Scoping to one platform is what makes --force safe: re-selection rewrites
   // post.json as a placeholder, so a job for a platform you did not intend to
   // touch silently destroys a finished post's metadata.
-  for (const p of platform ? [platform] : PLATFORMS) {
+  for (const p of platforms) {
     for (const theme of selected) {
-      jobs.push({
-        platform: p,
-        theme,
-        audience: p === "rednote" ? "cn" : "general",
-        max: eventTarget(theme, p),
-      });
+      jobs.push(jobFor(p, theme));
     }
   }
   return jobs;

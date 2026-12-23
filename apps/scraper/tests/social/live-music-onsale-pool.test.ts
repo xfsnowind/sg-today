@@ -28,13 +28,9 @@
  *    which is not a concert. Half the post is the compromise.
  */
 import { describe, it, expect } from "vitest";
-import {
-  computeDateWindow,
-  liveMusicPool,
-  selectEvents,
-  isTicketNews,
-  SPORTSHUB_QUOTA,
-} from "../../src/social/query.js";
+import { isTicketNews, liveMusicWindowPool, SPORTSHUB_QUOTA } from "../../src/social/live-music.js";
+import { selectEvents } from "../../src/social/select.js";
+import { computeDateWindow } from "../../src/social/theme-window.js";
 import { THEMES } from "../../src/social/types.js";
 import type { Event } from "@sg-today/types";
 
@@ -228,7 +224,7 @@ describe("live-music pool composition", () => {
     });
     const nextWeek = ev({ id: "nw", start_time: "2026-09-09T12:00:00Z" });
 
-    const picked = liveMusicPool([outside, nextWeek], RELEASE);
+    const picked = liveMusicWindowPool([outside, nextWeek], RELEASE);
     expect(picked.map((e) => e.id).sort()).toEqual(["nw", "sk"]);
   });
 
@@ -236,7 +232,7 @@ describe("live-music pool composition", () => {
     // 🚨 The boundary that keeps this from becoming "every future concert".
     // Same March date, but nothing happened with its tickets.
     const stale = ev({ id: "stale", start_time: "2027-03-06T11:00:00Z", on_sale_at: null });
-    expect(liveMusicPool([stale], RELEASE)).toEqual([]);
+    expect(liveMusicWindowPool([stale], RELEASE)).toEqual([]);
   });
 
   it("excludes a ticket-news event whose show has already played", () => {
@@ -246,6 +242,6 @@ describe("live-music pool composition", () => {
       start_time: "2026-08-01T12:00:00Z",
       on_sale_at: "2026-08-28T04:00:00Z",
     });
-    expect(liveMusicPool([past], RELEASE)).toEqual([]);
+    expect(liveMusicWindowPool([past], RELEASE)).toEqual([]);
   });
 });
