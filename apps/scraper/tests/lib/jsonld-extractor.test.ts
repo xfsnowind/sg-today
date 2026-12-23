@@ -103,4 +103,48 @@ describe("extractEventJsonLd", () => {
     </script>`;
     expect(extractEventJsonLd(html)!.name).toBe("Array Type");
   });
+
+  // #448: an Eventbrite page types its event `SocialEvent`.
+  describe("schema.org Event subtypes", () => {
+    const ld = (...nodes: object[]) =>
+      nodes.map((n) => `<script type="application/ld+json">${JSON.stringify(n)}</script>`).join("");
+    const node = (type: string | string[], name = "X") => ({
+      "@type": type,
+      name,
+      startDate: "2027-01-01T20:00:00+08:00",
+    });
+
+    it.each([
+      "SocialEvent",
+      "MusicEvent",
+      "TheaterEvent",
+      "ExhibitionEvent",
+      "SportsEvent",
+      "Festival",
+    ])("reads the page's %s", (type) => {
+      expect(extractEventJsonLd(ld({ "@type": "WebPage" }, node(type)))?.startDate).toBe(
+        "2027-01-01T20:00:00+08:00",
+      );
+    });
+
+    it("still reads the plain Event of a page that also has a subtype", () => {
+      const html = ld(node("MusicEvent", "Support act"), node("Event", "The show"));
+      expect(extractEventJsonLd(html)?.name).toBe("The show");
+    });
+
+    // visitsg picks the Singapore leg of a series itself, once this returns null.
+    it.each([
+      ["a series", ld(node("EventSeries"))],
+      ["a series with a second type", ld(node(["EventSeries", "MusicEvent"]))],
+      ["a series beside one of its shows", ld(node("EventSeries"), node("MusicEvent"))],
+    ])("does not read %s", (_, html) => {
+      expect(extractEventJsonLd(html)).toBeNull();
+    });
+
+    // One show's end time would close the whole run after its first night.
+    it("does not pick one show out of several", () => {
+      const html = ld({ "@graph": [node("TheaterEvent", "Fri"), node("TheaterEvent", "Sat")] });
+      expect(extractEventJsonLd(html)).toBeNull();
+    });
+  });
 });
