@@ -14,13 +14,13 @@ import Image, { type ImageLoader } from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "@/i18n/routing";
 import type { Event } from "@sg-today/types";
-import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
+import { CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
-import { formatDay, formatTime, isEventOver, isNew, isSGTMidnight } from "@/lib/event-utils";
-import { BADGE_KEY, BADGE_TONE, concertBadge, type ConcertBadge } from "@/lib/concert-badge";
+import { cardBadge, categoryChips, venueLine, type CardBadge } from "@/lib/event-card-view";
+import { formatDay, formatTime, isSGTMidnight } from "@/lib/event-utils";
+import { BADGE_KEY, BADGE_TONE } from "@/lib/concert-badge";
 import { formatSchedulePattern, timesAreOnRows } from "@/lib/schedule-pattern";
 import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES_RESPONSIVE } from "@/lib/image-variants";
-import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
 import { httpUrlOrNull } from "@/lib/escape-html";
 import { useNow } from "@/lib/render-clock";
@@ -79,12 +79,16 @@ const CATEGORY_ICONS: Record<string, string> = {
   workshops: "🎓",
 };
 
-// Lookup of canonical category metadata (icon + sentence-case label) for
-// chips on the card — keeps homepage tabs and per-card chips visually aligned.
-// Audit item #114.
-const CATEGORY_LOOKUP: Record<string, { icon: string; label: string }> = Object.fromEntries(
-  CATEGORIES.filter((c) => c.id !== "all").map((c) => [c.id, { icon: c.icon, label: c.label }]),
-);
+// A release badge looks and reads as on the concert rail. The card's "sold out"
+// is its own grey, shared with "ended".
+const GREY = "bg-gray-800/70 text-white";
+const BADGE_CLASS: Record<CardBadge, string> = {
+  ...BADGE_TONE,
+  ended: GREY,
+  "sold-out": GREY,
+  new: "bg-violet-500/90 text-white",
+};
+const BADGE_LABEL = { ...BADGE_KEY.eventCard, ended: "ended", new: "newBadge" } as const;
 
 // Mobile-only bottom sheet that exposes share / calendar / report — replaces
 // the cramped trio of icons that used to crowd the right edge on <640px.
@@ -312,37 +316,9 @@ export const EventCard = memo(function EventCard({
   // hydrated that evening) React 19 threw the whole server tree away over one
   // "Tickets soon" → "Just on sale" (#418 on /events/today, 2026-12-02).
   const now = useNow();
-  const ended = markEnded && isEventOver(event, now.getTime());
-  // Ended wins the badge slot over sold out — a finished event can't be bought
-  // either way, and "it already happened" is the more useful fact. `dimmed`
-  // keeps the two states sharing one grey treatment.
-  const dimmed = sold || ended;
-
-  /**
-   * Ticket-release badge for concerts (#61).
-   *
-   * 🚨 WHY IT IS HERE AND NOT ONLY IN `ConcertCard`. `concertBadge` first
-   * shipped rendering in the home-page rail alone, but `/concerts` — the page
-   * the feature was built for — renders THIS component. So every
-   * `opening-soon` / `on-sale` signal was invisible on the one surface a user
-   * browsing concerts actually sees.
-   *
-   * Gated on the event being a concert, not on the column being populated:
-   * this card renders every category, and a release badge on an exhibition or
-   * a fun run would be nonsense.
-   *
-   * Reads the render clock like every other label here (see `now` above).
-   */
-  const releaseBadge: ConcertBadge = event.category.includes("music")
-    ? concertBadge(event, now)
-    : null;
-  // `this-week` is deliberately dropped: this card already shows the date, so
-  // the badge would repeat what is on screen. Only the sales signals are new
-  // information here.
-  const saleBadge =
-    releaseBadge === "opening-soon" || releaseBadge === "just-on-sale" || releaseBadge === "on-sale"
-      ? releaseBadge
-      : null;
+  const badge = cardBadge(event, now, markEnded);
+  const dimmed = badge === "ended" || badge === "sold-out";
+  const venue = venueLine(event);
   // M7 (round-4): scraped source_url / ticket_url are untrusted — gate the
   // scheme to http(s) BEFORE it becomes an href, so a `javascript:` / `data:`
   // URL can't ride into the link (the server email route already distrusts
@@ -427,31 +403,11 @@ export const EventCard = memo(function EventCard({
           </div>
         )}
 
-        {/* Badge on image — priority: Ended > Sold out > ticket release > New.
-            Ended leads because it settles the question the other three answer
-            in the future tense. A release badge outranks "new" because "tickets
-            open Thursday" is actionable while "we added this listing 6 hours
-            ago" is not. */}
-        {ended && (
-          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
-            {t("ended")}
-          </span>
-        )}
-        {!ended && sold && (
-          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-gray-800/70 text-white">
-            {t("soldOut")}
-          </span>
-        )}
-        {!dimmed && saleBadge && (
+        {badge && (
           <span
-            className={`absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full ${BADGE_TONE[saleBadge]}`}
+            className={`absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full ${BADGE_CLASS[badge]}`}
           >
-            {t(BADGE_KEY.eventCard[saleBadge])}
-          </span>
-        )}
-        {!dimmed && !saleBadge && isNew(event.created_at, now.getTime()) && (
-          <span className="absolute top-1.5 left-1.5 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/90 text-white">
-            {t("newBadge")}
+            {t(BADGE_LABEL[badge])}
           </span>
         )}
       </div>
@@ -489,49 +445,23 @@ export const EventCard = memo(function EventCard({
           {event.title}
         </h3>
 
-        {/* Venue — audit #89: drop the bare "Singapore" fallback. If we have
-            no venue + the description doesn't start with a 📍 marker, fall
-            back to the source attribution so the line still says something
-            meaningful (e.g. "via Eventbrite") instead of pointing at the
-            entire country. */}
-        {(() => {
-          const venueLabel =
-            event.venue?.name ||
-            (event.description?.startsWith("📍")
-              ? event.description.split("—")[0].replace("📍", "").trim()
-              : null);
-          if (venueLabel) {
-            return (
-              <p className="text-[13px] text-[var(--color-text-muted)] mt-1.5 truncate">
-                📍 {venueLabel}
-              </p>
-            );
-          }
-          return (
-            <p className="text-[13px] text-[var(--color-text-muted)] mt-1.5 truncate">
-              via {prettySourceName(event.source)}
-            </p>
-          );
-        })()}
+        <p className="text-[13px] text-[var(--color-text-muted)] mt-1.5 truncate">
+          {venue.kind === "venue" ? "📍 " : "via "}
+          {venue.name}
+        </p>
 
         {/* Category tags + actions */}
         <div className="flex items-center justify-between gap-2 mt-1.5 min-w-0">
           {event.category.length > 0 ? (
             <div className="flex gap-1.5 min-w-0 overflow-hidden">
-              {event.category
-                .filter((c) => c !== "free")
-                .slice(0, 3)
-                .map((c) => {
-                  const meta = CATEGORY_LOOKUP[c];
-                  return (
-                    <span
-                      key={c}
-                      className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)] whitespace-nowrap"
-                    >
-                      {meta ? `${meta.icon} ${meta.label}` : c}
-                    </span>
-                  );
-                })}
+              {categoryChips(event).map((chip) => (
+                <span
+                  key={chip.id}
+                  className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--color-surface)] text-[var(--color-text-secondary)] whitespace-nowrap"
+                >
+                  {chip.label}
+                </span>
+              ))}
             </div>
           ) : (
             <span />
