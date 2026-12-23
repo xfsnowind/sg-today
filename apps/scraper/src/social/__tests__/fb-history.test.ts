@@ -21,8 +21,9 @@ import {
   readWeekState,
   recordClick,
   recordOutcome,
+  shaOfFile,
 } from "../fb-history.js";
-import { lastPostedDate, publishAt, type Outcome } from "../fb-schedule.js";
+import { lastPostedDate, publishAt, type Armed, type Outcome } from "../fb-schedule.js";
 
 // `social:fb-pool` and `social:fb-publish -- --arm` both read the repost gap
 // from every earlier week folder, through this loader.
@@ -103,7 +104,11 @@ describe("pastWeeks", () => {
       writeFileSync(join(w, eventsFile), post(1, "events", events.url, "Wed 16 Dec"));
       writeFileSync(join(w, artsFile), post(14, "arts", arts.url, "Wed 16 Dec"));
       const armed = [
-        { file: eventsFile, at: publishAt(events, "2026-12-16"), sha: "x" },
+        {
+          file: eventsFile,
+          at: publishAt(events, "2026-12-16"),
+          sha: shaOfFile(join(w, eventsFile)),
+        },
         { file: artsFile, at: publishAt(arts, "2026-12-16"), sha: "x" },
       ];
       writeFileSync(join(w, "_schedule.json"), JSON.stringify(armed));
@@ -134,7 +139,8 @@ describe("pastWeeks", () => {
     // next run. The post may be up, so its group's gap runs from the click.
     it("counts a post that was clicked and has no result", () => {
       const w = armWeek();
-      recordClick(w, eventsFile, "a".repeat(64), "2026-12-16T02:07:00Z");
+      const [armed] = readWeekState(w).armed!;
+      expect(recordClick(w, armed, new Date("2026-12-16T02:07:00Z"))).toBeNull();
       disarm(w);
       const weeks = pastWeeks(root);
       expect(lastPostedDate(weeks, events, "2026-12-21")).toBe("2026-12-16");
@@ -200,13 +206,26 @@ describe("recordClick", () => {
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   const at = "2026-12-16T02:07:00.000Z";
-  const sha = "a".repeat(64);
+  const now = new Date(at);
   const clicks = () => join(root, ".fb-publish-clicks.txt");
+  /** Arm the week with these posts, due a minute before `now`. */
+  const arm = (...files: string[]): Armed[] => {
+    for (const file of files) writeFileSync(join(w, file), `Text of ${file}`);
+    const armed = files.map((file) => ({
+      file,
+      at: "2026-12-16T02:06:00Z",
+      sha: shaOfFile(join(w, file)),
+    }));
+    armSchedule(w, armed);
+    return armed;
+  };
 
   it("reads a clicked post as `sending` until it has a result, in its own week only", () => {
-    expect(recordClick(w, "1-a post.md", sha, at)).toBe(true);
+    const [post] = arm("1-a post.md");
+    const { sha } = post;
+    expect(recordClick(w, post, now)).toBeNull();
     expect(readWeekState(w)).toEqual({
-      armed: null,
+      armed: [post],
       outcomes: { "1-a post.md": { status: "sending", at } },
       clicks: [{ at, sha, week: "2026-12-14", file: "1-a post.md" }],
     });
@@ -219,19 +238,21 @@ describe("recordClick", () => {
 
   // A second run can start while the Mac sleeps through the first.
   it("refuses a post that was clicked or has a result, and records nothing", () => {
+    const [a, b] = arm("1-a.md", "2-b.md");
     writeFileSync(join(w, "_published.json"), '{ "2-b.md": "published by hand" }');
-    expect(recordClick(w, "1-a.md", sha, at)).toBe(true);
+    expect(recordClick(w, a, now)).toBeNull();
     const before = readFileSync(clicks(), "utf8");
-    expect(recordClick(w, "1-a.md", "b".repeat(64), at)).toBe(false);
-    expect(recordClick(w, "2-b.md", sha, at)).toBe(false);
+    expect(recordClick(w, a, now)).toMatch(/^it was sent/);
+    expect(recordClick(w, b, now)).toMatch(/^it was sent/);
     expect(readFileSync(clicks(), "utf8")).toBe(before);
   });
 
   it("keeps every whole line of a journal with a torn or edited one", () => {
-    recordClick(w, "1-a.md", sha, at);
+    const [a, b, c] = arm("1-a.md", "2-b.md", "3-c.md");
+    recordClick(w, a, now);
     writeFileSync(clicks(), `${readFileSync(clicks(), "utf8")}\r\nsee Tuesday\n2026-12-16T02:3`);
-    recordClick(w, "2-b.md", sha, at);
-    recordClick(w, "3-c.md", sha, at);
+    recordClick(w, b, now);
+    recordClick(w, c, now);
     expect(Object.keys(readWeekState(w).outcomes)).toEqual(["1-a.md", "2-b.md", "3-c.md"]);
   });
 });

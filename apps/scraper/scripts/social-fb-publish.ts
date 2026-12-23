@@ -19,7 +19,9 @@
 // dropped after arming (and moves on; a re-arm clears the skip), and never
 // retries a post that may have gone up: just before each click on Post it adds
 // a line to .fb-publish-clicks.txt, so a run killed after the click, or a
-// result lost from _published.json, counts too. The Mac is not always on
+// result lost from _published.json, counts too. At that moment it reads the
+// week again, and does not click a post that was disarmed, moved, edited or
+// recorded since, or whose catch-up is over. The Mac is not always on
 // (owner, 2026-11-04): a late post catches up when it comes back, until
 // catchUpUntil (Saturday 12pm of its weekend; for a Monday or Tuesday week
 // list, 12pm the next day), and is missed after that. A run with no browser or
@@ -31,7 +33,6 @@
 // here.
 //
 // The browser flow only ever opens its own tab and closes it afterwards.
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -45,14 +46,17 @@ import {
 } from "../src/social/fb-lint.js";
 import { fridayOfWeek } from "../src/social/fb-groups.js";
 import {
+  CLICKS,
   armSchedule,
   disarm,
   pastWeeks,
+  readClicks,
   readJson,
   readRecord,
   readWeekState,
   recordClick,
   recordOutcome,
+  shaOfFile as sha,
   writeJson,
 } from "../src/social/fb-history.js";
 import type { FbPhoto } from "../src/social/fb-photos.js";
@@ -89,8 +93,6 @@ const args = process.argv.slice(2).filter((a) => a !== "--");
 const mode = args.find((a) => a.startsWith("--"));
 const rest = args.filter((a) => !a.startsWith("--"));
 
-const hash = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
-const sha = (f: string) => hash(readFileSync(f));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`[fb-publish ${new Date().toISOString()}] ${s}`);
 
@@ -119,18 +121,19 @@ function errText(e: unknown): string {
 }
 
 /**
- * Notify under `key` unless it already did within HOLD_ALERT_EVERY_MINUTES.
- * ALERTS only spaces the notices out, so it never stops a run: one that cannot
- * be read counts as empty, and the next notice writes it anew.
+ * Notify under `key` unless it already did within HOLD_ALERT_EVERY_MINUTES, or
+ * ever, with `once`. ALERTS only spaces the notices out, so it never stops a
+ * run: one that cannot be read counts as empty, and the next notice writes it
+ * anew.
  */
-function alert(key: string, title: string, msg: string, now: Date) {
+function alert(key: string, title: string, msg: string, now: Date, once = false) {
   let alerts: Record<string, string> = {};
   try {
     alerts = readRecord<string>(ALERTS);
   } catch (e) {
     log(`the notice record cannot be read, starting a new one: ${errText(e)}`);
   }
-  if (!holdAlertDue(alerts[key], now)) return;
+  if (once ? alerts[key] : !holdAlertDue(alerts[key], now)) return;
   notify(title, msg);
   try {
     writeJson(ALERTS, { ...alerts, [key]: now.toISOString() });
@@ -154,6 +157,12 @@ function hold(dir: string, a: Armed, reason: string, now: Date) {
     `${a.file}, ${late}: ${reason}. Retrying every 10 min until ${until}.`,
     now,
   );
+}
+
+/** A due post that does not go up as it stands. Trying again does not help, so it is no `hold`. */
+function notSent(dir: string, file: string, why: string, now: Date) {
+  log(`skip ${file}: ${why}`);
+  alert(`${basename(dir)}/${file} not sent`, "FB post not sent", `${file}: ${why}.`, now);
 }
 
 // ---- week files ----------------------------------------------------------
@@ -242,19 +251,21 @@ async function poll<T>(
 
 /** What a dry run found. Nothing was posted, so it is no Outcome. */
 type DryRun = { chars: number; images: number; screenshot: string } | { error: string };
+/** Why recordClick stopped the click on Post. Nothing was posted, so it is no Outcome. */
+type NotClicked = { notClicked: string };
 
 /**
- * Fill the group's composer with the post and its images and, unless
- * dryRun, click Post. Returns the outcome to record, or null when the post
- * was clicked or got one meanwhile (recordClick): then Post was not clicked.
+ * Fill the group's composer with the post and its images and click Post.
+ * Returns the outcome to record, or why Post was not clicked. A post without
+ * its schedule entry is a dry run, which stops before the click.
  */
-async function publish(dir: string, post: ReadyPost, dryRun: false): Promise<Outcome | null>;
-async function publish(dir: string, post: ReadyPost, dryRun: true): Promise<DryRun>;
+async function publish(dir: string, post: ReadyPost, armed: Armed): Promise<Outcome | NotClicked>;
+async function publish(dir: string, post: ReadyPost, armed: null): Promise<DryRun>;
 async function publish(
   dir: string,
   post: ReadyPost,
-  dryRun: boolean,
-): Promise<Outcome | DryRun | null> {
+  armed: Armed | null,
+): Promise<Outcome | NotClicked | DryRun> {
   const now = () => new Date().toISOString();
   const { group: g, body } = post;
   const files = [post.image, ...post.photos].map((f) => join(dir, f));
@@ -355,7 +366,7 @@ async function publish(
     );
     if (!enabled) throw new Error("the Post button never enabled");
 
-    if (dryRun) {
+    if (!armed) {
       const shot = join(dir, `_dryrun-${g.n}.png`);
       await proxy(`/screenshot?target=${tab}&file=${encodeURIComponent(shot)}`);
       return { chars: len, images: imgs, screenshot: shot };
@@ -365,11 +376,13 @@ async function publish(
       tab,
       `(()=>{document.querySelectorAll("[data-sgt]").forEach(x=>x.removeAttribute("data-sgt"));[...document.querySelectorAll("[aria-label=Post][role=button]")].pop().setAttribute("data-sgt","post");return 1})()`,
     );
+    let notClicked: string | null;
     try {
-      if (!recordClick(dir, post.file, hash(post.md), now())) return null;
+      notClicked = recordClick(dir, armed, new Date());
     } catch (e) {
       throw new NotSent(errText(e));
     }
+    if (notClicked) return { notClicked };
     clickedPost = true;
     await proxy(`/clickAt?target=${tab}`, "[data-sgt=post]");
     let gone = await poll(
@@ -412,9 +425,9 @@ async function publish(
     const msg =
       (e as Error).message +
       (clickedPost ? " (Post was clicked: it MAY be up — check the group)" : "");
-    return dryRun ? { error: msg } : { status: "failed", at: now(), error: msg };
+    return armed ? { status: "failed", at: now(), error: msg } : { error: msg };
   } finally {
-    if (dryRun || !clickedPost) {
+    if (!clickedPost) {
       // Leave no draft behind: close the composer and discard.
       await proxy(`/click?target=${tab}`, '[aria-label="Close composer dialog"]').catch(() => null);
       await sleep(1500);
@@ -508,10 +521,12 @@ const armedWeek = (dir: string): ArmedWeek => ({
   postOf: (file) => parseFbPost(readPost(dir, file)),
 });
 
-/** A week's results for the gap between posts. One that cannot be read is reported by planDue. */
-function resultsOf(dir: string): Outcome[] {
+/** A week's results, each with its `{week}/{file}`. A week that cannot be read is reported by planDue. */
+function resultsOf(dir: string): Array<[string, Outcome]> {
   try {
-    return Object.values(readWeekState(dir).outcomes).filter(Boolean);
+    return Object.entries(readWeekState(dir).outcomes)
+      .filter(([, o]) => o)
+      .map(([file, o]) => [`${basename(dir)}/${file}`, o]);
   } catch {
     return [];
   }
@@ -544,11 +559,11 @@ async function send(dir: string, a: Armed, now: Date) {
     return;
   }
   const post = readyPost(a.file, md);
-  let r: Outcome | null;
+  let r: Outcome | NotClicked;
   if (post) {
     log(`publishing ${a.file} to ${post.group.name}`);
     try {
-      r = await publish(dir, post, false);
+      r = await publish(dir, post, a);
     } catch (e) {
       if (!(e instanceof NotSent)) throw e;
       hold(dir, a, e.message, now);
@@ -560,10 +575,8 @@ async function send(dir: string, a: Armed, now: Date) {
     const lacks = [!group && "group", body === null && "text", !image && "card"].filter(Boolean);
     r = { status: "failed", at: now.toISOString(), error: `the post has no ${lacks.join(", ")}` };
   }
-  if (!r) {
-    const why = "it was sent, or got a result in _published.json, during this run";
-    log(`skip ${a.file}: ${why}`);
-    notify("FB post not sent", `${a.file}: ${why}.`);
+  if ("notClicked" in r) {
+    notSent(dir, a.file, r.notClicked, now);
     return;
   }
   // Whether or not it can be recorded: the post may be up.
@@ -585,8 +598,35 @@ async function due() {
   writeFileSync(LOCK, String(process.pid));
   try {
     const now = new Date();
+    try {
+      readClicks(ROOT);
+    } catch (e) {
+      // No week can be read without it: one notice here, not one for each week.
+      const why = `${CLICKS} cannot be read: ${errText(e)}`;
+      log(`${why}; nothing goes up`);
+      alert(
+        CLICKS,
+        "FB publisher stopped",
+        `${why}. No post goes up until it can. Never delete or empty it: it keeps posts from going up twice.`,
+        now,
+      );
+      return;
+    }
     const dirs = globSync(`${ROOT}/*/_schedule.json`).sort().map(dirname);
-    for (const step of planDue(dirs.map(armedWeek), dirs.flatMap(resultsOf), now)) {
+    const results = dirs.flatMap(resultsOf);
+    for (const [post, { at }] of results.filter(([, o]) => Date.parse(o.at) > now.getTime())) {
+      const what = `${post}: its "at", ${at}, is ${sgt(at)} in Singapore, in the future`;
+      log(what);
+      alert(
+        `${post} at ${at}`,
+        "FB result in the future",
+        `${what}. Write it in UTC: Singapore time minus 8 hours.`,
+        now,
+        true,
+      );
+    }
+    const recent = results.map(([, o]) => o);
+    for (const step of planDue(dirs.map(armedWeek), recent, now)) {
       if (step.kind === "broken-week") {
         const week = basename(step.dir);
         const why = errText(step.error);
@@ -613,8 +653,7 @@ async function due() {
           notify("FB post missed", `${a.file} (${sgt(a.at)}) was not posted`);
           break;
         case "skip-changed":
-          log(`skip ${a.file}: edited since arming — re-run --arm`);
-          notify("FB post not sent", `${a.file} changed after arming. Re-arm the week.`);
+          notSent(dir, a.file, "it changed after arming. Re-arm the week", now);
           break;
         case "record-skipped":
           if (!record(dir, a.file, step.outcome, now)) break;
@@ -659,7 +698,7 @@ else if (mode === "--dry-run") {
     for (const f of findings.filter((x) => x.file === w.file)) console.log(`  ✗ ${findingLine(f)}`);
     process.exit(1);
   }
-  const r = await publish(dir, post, true);
+  const r = await publish(dir, post, null);
   if ("error" in r) {
     console.log(`  ✗ ${r.error}`);
     process.exit(1);
