@@ -177,9 +177,10 @@ export interface ScrapeDigest {
       skippedCheck?: string;
       /**
        * See `StructureWarning.kind`: "database" = a Supabase step failed, not the
-       * parser; "unwritten" = still listed entries this run did not write.
+       * parser; "unwritten" = still listed entries this run did not write;
+       * "listing-404" = a page of the listing itself answered 404.
        */
-      kind?: "database" | "unwritten";
+      kind?: "database" | "unwritten" | "listing-404";
       /** Days running and new since the last run (`health-history.ts`). */
       history?: SignalHistory;
     }>;
@@ -1210,6 +1211,14 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
       });
       continue;
     }
+    if (w.kind === "listing-404") {
+      act.push({
+        line: `${w.source}: a page of the listing is missing (${w.detail}).${durationClause(w.history)}`,
+        fix: "Open the url in the details and check whether the listing has moved.",
+        days: streakOf(w.history),
+      });
+      continue;
+    }
     act.push({
       line:
         `${w.source}: the page loaded, but the parser could not read it (${w.detail})${times(w.count)}.` +
@@ -1421,6 +1430,7 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
   };
   const breaks = structureWarnings.filter((w) => isParserBreak(w));
   const databaseFailures = structureWarnings.filter((w) => w.kind === "database");
+  const missingPages = structureWarnings.filter((w) => w.kind === "listing-404");
   const truncations = structureWarnings.filter((w) => w.truncation);
   const renderWarning = (w: (typeof structureWarnings)[number]) => {
     const times = w.count != null && w.count > 1 ? ` ×${w.count}` : "";
@@ -1456,6 +1466,10 @@ function renderHealthSection(health: NonNullable<ScrapeDigest["health"]>): strin
       "  → Check Supabase (query logs, statement timeouts, RLS) for the failed query; " +
         "the parser is fine. The next run tries the step again.",
     );
+  }
+  if (missingPages.length > 0) {
+    openBlock("Listing page missing (HTTP 404, so nothing after it was read):");
+    for (const w of missingPages) renderWarning(w);
   }
   if (truncations.length > 0) {
     // Its own heading because the advice above is wrong for it: the selector
@@ -1624,6 +1638,7 @@ function computeHighlights(
     const warnings = health.structureWarnings ?? [];
     const structure = sourcesOf(warnings.filter((w) => isParserBreak(w)));
     const database = sourcesOf(warnings.filter((w) => w.kind === "database"));
+    const missingPages = sourcesOf(warnings.filter((w) => w.kind === "listing-404"));
     const isSweepCap = (w: { selector: string }) => w.selector === EVENTBRITE_SWEEP_BUDGET_SELECTOR;
     const sweepCap = warnings.find((w) => w.truncation === "budget" && isSweepCap(w));
     const overBudget = sourcesOf(
@@ -1638,6 +1653,8 @@ function computeHighlights(
       healthHeadline = sourcesByCause(blocked)
         .map(([cause, sources]) => `${FETCH_CAUSES[cause].glance}: ${sources.join(", ")}`)
         .join("; ");
+    } else if (missingPages.length > 0) {
+      healthHeadline = `listing page missing: ${missingPages.join(", ")}`;
     } else if (structure.length > 0) {
       healthHeadline = `parser structure changed: ${structure.join(", ")}`;
     } else if (database.length > 0) {

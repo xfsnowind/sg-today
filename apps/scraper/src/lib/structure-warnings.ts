@@ -67,8 +67,12 @@ export interface StructureWarning {
    * `source_id` an earlier, different event of the run has (#451). Filed
    * under Watch and never escalates: a show postponed to "To be announced" can
    * stay so for weeks (PR #327 review).
+   *
+   * "listing-404": a page of the listing itself answered 404, so nothing was
+   * parsed and nothing after it was read. As a fetch failure it would read as a
+   * withdrawn event that needs no action (#447). It escalates.
    */
-  kind?: "database" | "unwritten";
+  kind?: "database" | "unwritten" | "listing-404";
 }
 
 /**
