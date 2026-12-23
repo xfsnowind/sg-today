@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from "react";
+import { useEffect, useMemo, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import { sgtDayOf } from "@sg-today/types";
 import type { Event, DateFilter } from "@sg-today/types";
@@ -17,62 +16,15 @@ import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { ExhibitionRail } from "@/components/exhibition-rail";
 import { ConcertRail } from "@/components/concert-rail";
-import {
-  excludeFromExhibitionRail,
-  HEADLINER_SOURCE,
-  selectConcertRail,
-} from "@/lib/concert-rail-rank";
+import { excludeFromExhibitionRail, selectConcertRail } from "@/lib/concert-rail-rank";
 import { countRenderedEvents } from "@/lib/event-utils";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
 import { useNow } from "@/lib/render-clock";
-import { useHydrated } from "@/lib/url-state";
 import { dateViewOf, presetOf, rangeOf } from "./_home/home-filters";
+import { useHomeEvents } from "./_home/use-home-events";
 import { useHomeFilters } from "./_home/use-home-filters";
 
-// supabase-js (incl. auth-js / SIWE) is ~35 KB gzipped that we don't need
-// before the user changes a filter. Defer the import so it doesn't sit on
-// the LCP critical path — admin pages still import @/lib/supabase
-// synchronously, but those routes aren't perf-critical.
-async function loadSupabase() {
-  const { getSupabase } = await import("@/lib/supabase");
-  return getSupabase();
-}
-
-// With `fetchAll: true` getEvents walks the whole window internally, so this
-// is NOT the visible-events cap — it only sizes the pages of the "past"
-// archive (where fetchAll is ignored) and the stride fallback for mocked
-// responses that omit nextOffset.
-const PAGE_SIZE = 200;
-
-// Enough to fill an 8-slot rail after the source quota, dedup and the
-// client-side freshness filter have all taken their cut, without pulling the
-// whole 200-row catalogue into the home page's payload.
-/**
- * Rows the concert rail needs to fill its 8 slots.
- *
- * Sized from the requirement, not picked round: `CONCERT_RAIL_MAX` is 8 and
- * `dedupConcerts` collapses a multi-night run into one card, so a little
- * headroom covers the worst realistic case (a few residencies in the window).
- *
- * It was 40, which made the mobile home page fetch 40 image-bearing rows to
- * display 8 and tripled the mobile e2e project's wall-clock (45s → 2.1m) until
- * `waitForLoadState("networkidle")` timed out. The rail is a secondary shelf;
- * it must not cost more than the page it garnishes.
- */
-const CONCERT_QUERY_LIMIT = 16;
-
-/**
- * Headliners are fetched SEPARATELY, never left to a bounded release-time page.
- *
- * `fillRailQuota` reserves 5 of the rail's 8 slots for `HEADLINER_SOURCE`, but
- * a quota cannot reserve slots for rows that were never fetched: every
- * thekallang show has `on_sale_at = null`, so an `orderBy: "on_sale_at"` read
- * sorts all 22 to the tail of ~250 and a 16-row page contained NONE of them —
- * the rail rendered 8 SISTIC recitals and zero headliners. Same defect as the
- * /concerts SSR payload, same fix. Small because the set is small (22 live).
- */
-const HEADLINER_QUERY_LIMIT = 12;
 interface HomeClientProps {
   initialEvents: Event[];
   initialCount: number;
@@ -130,45 +82,6 @@ function HomeClientInner({
   // <BrowseAllNav> hub grid stays outside in the page files.
   const t = useTranslations("home");
 
-  const [events, setEvents] = useState<Event[]>(initialEvents);
-  // The number shown by the hero stat, the active date pill, the range trigger
-  // and MobileFilters. DERIVED from `events`, never reported alongside them:
-  // until 2026-09-12 all four read getEvents' `count`, the pre-filter PostgREST
-  // total, and on prod that evening `?date=week` announced 1,035 above 288
-  // rendered cards while the reported `?date=weekend&category=tech&search=ai`
-  // announced 5 above 2. A count computed from a different set than the one on
-  // screen keeps finding new ways to disagree with it — see countRenderedEvents
-  // for how the timed / all-day buckets are counted.
-  const totalCount = useMemo(() => countRenderedEvents(events), [events]);
-  // #60 — the concert rail's own data. It CANNOT come from `events`: the main
-  // query is date-windowed (`date: "today"` by default) and concerts run
-  // months out, so not one of them is in that result set. The exhibition rail
-  // gets away with filtering `events` because exhibitions are, by definition,
-  // running now.
-  const [concerts, setConcerts] = useState<Event[]>(initialConcerts);
-  const [concertCount, setConcertCount] = useState(initialConcertCount);
-  // Measured 2026-09-03: 24 future music events satisfy BOTH the concert set
-  // and `isAllDayEvent` (8 sportshub, 16 sistic — BTS, Jay Chou and Maroon 5
-  // among them), because both sources are in NO_TIME_SOURCES and their listing
-  // pages carry no clock time. Without this they render in two rails on one
-  // screen.
-  const exhibitionRailEvents = useMemo(
-    () => excludeFromExhibitionRail(events, selectConcertRail(concerts, null)),
-    [events, concerts],
-  );
-  // M4: whether another page exists. Driven by getEvents' `hasMore` (Query 1
-  // page-fullness), NEVER by comparing `events.length` to a count. The old
-  // formula used the DB total, which sits ABOVE what renders and kept a "Load
-  // more" that only fetched empty pages. `totalCount` above cannot be
-  // substituted either — it is now DERIVED from `events`, so the comparison is
-  // circular (and, with all-day rows deduped, reads below events.length).
-  // FE-1: seed from the server's real hasMore when provided, falling back to the
-  // legacy formula only when a page didn't pass it (kept for back-compat).
-  const [hasMore, setHasMore] = useState(initialHasMore ?? initialEvents.length < initialCount);
-  const [fetchError, setFetchError] = useState(false);
-  const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(false);
-
   // Dev-only: mock current datetime via ?mockDate=YYYY-MM-DDTHH:mm:ss (treated as SGT).
   // Raw params on purpose: the dev server renders per request WITH the query,
   // and the mount fetch must already carry the mocked date.
@@ -177,11 +90,6 @@ function HomeClientInner({
     process.env.NODE_ENV !== "production" ? (rawParams.get("mockDate") ?? undefined) : undefined;
   const mockNow = mockDateParam ? new Date(mockDateParam + "+08:00") : undefined;
   const validMockNow = mockNow && !isNaN(mockNow.getTime()) ? mockNow : undefined;
-
-  // Monotonic id per fetch so a slow earlier request can't overwrite a newer
-  // one's results (M5): rapidly switching date→category fires two fetches with
-  // no last-write-wins guard, and whichever resolves last used to win.
-  const fetchSeq = useRef(0);
 
   // Audit #141: the sticky filter strip lives below the nav and only enters
   // its sticky state once the page is scrolled. We measure "engagement" as
@@ -225,137 +133,37 @@ function HomeClientInner({
   const range = rangeOf(filters.when);
   const dateView = dateViewOf(filters.when);
 
-  const fetchEvents = useCallback(
-    async (reset: boolean) => {
-      const seq = ++fetchSeq.current;
-      const isStale = () => seq !== fetchSeq.current;
-      setLoading(true);
-      setFetchError(false);
-      const newOffset = reset ? 0 : offset;
-      try {
-        // ONE `loadSupabase()` for both queries, and both awaited together.
-        // Firing the concert query separately on mount would pull the deferred
-        // supabase-js chunk (~35 KB) back onto the LCP path — the exact cost
-        // `loadSupabase` exists to avoid — and would need its own copy of the
-        // `fetchSeq` staleness guard. Merged here, it inherits it.
-        const supabase = await loadSupabase();
-        const [mainResult, concertResult, headlinerResult] = await Promise.all([
-          getEvents(supabase, {
-            date,
-            from: range.from ?? undefined,
-            to: range.to ?? undefined,
-            // AND, not replace. Until 2026-08-26 an active search dropped the
-            // category ("make search global across all categories", 2026-04-14),
-            // but the chips stayed highlighted and `category=` stayed in the URL
-            // while the query ignored both — so the visible filters and the real
-            // result set disagreed, and a shared link did not return what it says.
-            // `all` still maps to undefined: it means "no category filter", and
-            // passing it literally would match nothing.
-            category: category === "all" ? undefined : category,
-            search: search || undefined,
-            offset: newOffset,
-            limit: PAGE_SIZE,
-            // Whole-window fetch: Query 1 sorts by raw start_time ascending, so
-            // ongoing long-runners fill the head of the window and a fixed page
-            // cut "today" off mid-morning once the day outgrew it — afternoon /
-            // evening events silently vanished behind "Load more" (the
-            // 2026-08-01 Rail Corridor report). Ignored by the "past" archive,
-            // which keeps offset/limit paging.
-            fetchAll: true,
-            mockDate: mockDateParam,
-          }),
-          // Deliberately NOT passing `date` or `from`/`to`: the concert rail is
-          // a fixed shelf of what is coming up, not a view of the date filter —
-          // concerts sit months out, so none of them are in the windowed main
-          // result at all.
-          //
-          // It DOES inherit `category` and `search`. A date window is the page
-          // asking "what is on then"; a search is the user naming what they
-          // want, and the rail is the only place on this page a named concert
-          // can appear. Unfiltered, a search for "ai" rendered three matching
-          // cards beside eight unrelated arena shows.
-          getEvents(supabase, {
-            concertsOnly: true,
-            orderBy: "on_sale_at",
-            category: category === "all" ? undefined : category,
-            search: search || undefined,
-            limit: CONCERT_QUERY_LIMIT,
-            mockDate: mockDateParam,
-          }),
-          // Second, tiny read so the quota always has headliners to place. It
-          // takes the SAME search: this read exists to guarantee arena shows
-          // reach the quota, so leaving it unfiltered would inject BTS into a
-          // search for "jay chou".
-          getEvents(supabase, {
-            concertsOnly: true,
-            source: HEADLINER_SOURCE,
-            category: category === "all" ? undefined : category,
-            search: search || undefined,
-            limit: HEADLINER_QUERY_LIMIT,
-            mockDate: mockDateParam,
-          }),
-        ]);
-        const { data, hasMore: more, nextOffset } = mainResult;
-        // A newer fetch superseded this one (filter changed mid-flight) — drop
-        // this result so a slow earlier request can't clobber the current view.
-        if (isStale()) return;
-        // Merge by id so a headliner already in the release-time page is not
-        // duplicated. The rail's own `fillRailQuota` decides placement.
-        const concertSeen = new Set(concertResult.data.map((e) => e.id));
-        setConcerts([
-          ...concertResult.data,
-          ...headlinerResult.data.filter((e) => !concertSeen.has(e.id)),
-        ]);
-        setConcertCount(concertResult.count);
-        // Resume exactly where the server stopped (variable rows per call
-        // under fetchAll). Fallback stride covers responses without the field.
-        const resumeAt = nextOffset ?? newOffset + PAGE_SIZE;
-        if (reset) {
-          setEvents(data);
-          setOffset(resumeAt);
-        } else {
-          setEvents((prev) => [...prev, ...data]);
-          setOffset(resumeAt);
-        }
-        setHasMore(more);
-        // Reports what the user can SEE, matching the headline number — the DB
-        // total would claim results the page never rendered.
-        if (search) {
-          trackEvent("view_search_results", {
-            search_term: search,
-            result_count: countRenderedEvents(data),
-          });
-        }
-      } catch (err) {
-        if (isStale()) return;
-        console.error("Failed to fetch events:", err);
-        setFetchError(true);
-        trackEvent("fetch_error", {
-          source: "events",
-          message: err instanceof Error ? err.message : String(err),
-          date_filter: dateView,
-          category,
-          has_search: !!search,
-        });
-      } finally {
-        if (!isStale()) setLoading(false);
-      }
-    },
-    [date, range, dateView, category, search, offset, mockDateParam],
+  const { events, concerts, concertCount, hasMore, offset, loading, fetchError, loadMore, retry } =
+    useHomeEvents({
+      filters,
+      search,
+      mockDate: mockDateParam,
+      initial: {
+        events: initialEvents,
+        concerts: initialConcerts,
+        concertCount: initialConcertCount,
+        // The count formula is for a caller that passes no `initialHasMore`.
+        hasMore: initialHasMore ?? initialEvents.length < initialCount,
+      },
+    });
+  // The number shown by the hero stat, the active date pill, the range trigger
+  // and MobileFilters. DERIVED from `events`, never reported alongside them:
+  // until 2026-09-12 all four read getEvents' `count`, the pre-filter PostgREST
+  // total, and on prod that evening `?date=week` announced 1,035 above 288
+  // rendered cards while the reported `?date=weekend&category=tech&search=ai`
+  // announced 5 above 2. A count computed from a different set than the one on
+  // screen keeps finding new ways to disagree with it — see countRenderedEvents
+  // for how the timed / all-day buckets are counted.
+  const totalCount = useMemo(() => countRenderedEvents(events), [events]);
+  // Measured 2026-09-03: 24 future music events satisfy BOTH the concert set
+  // and `isAllDayEvent` (8 sportshub, 16 sistic — BTS, Jay Chou and Maroon 5
+  // among them), because both sources are in NO_TIME_SOURCES and their listing
+  // pages carry no clock time. Without this they render in two rails on one
+  // screen.
+  const exhibitionRailEvents = useMemo(
+    () => excludeFromExhibitionRail(events, selectConcertRail(concerts, null)),
+    [events, concerts],
   );
-
-  // Always fetch fresh data on mount and when filters change.
-  // SSR data (initialEvents) is shown instantly for fast first paint,
-  // but the client fetch ensures data is never stale after a page refresh.
-  // Not while hydrating: that render holds the build's default filters, and the
-  // next one seeds every filter from the URL in one go, so a filtered full load
-  // fetches once with the URL's filters instead of once per seeding step.
-  const live = useHydrated();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!live) return;
-    fetchEvents(true);
-  }, [live, date, category, search, range.from, range.to]);
 
   // Scroll-depth milestones (25/50/75/100). Fires once per filter combo —
   // a range change is a filter change too, so the range bounds sit in the
@@ -534,7 +342,7 @@ function HomeClientInner({
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <button
-                  onClick={() => void fetchEvents(true)}
+                  onClick={retry}
                   className="text-xs font-medium px-4 py-1.5 rounded-full bg-[var(--color-orange)] text-white hover:opacity-90 transition-opacity"
                 >
                   {t("retry")}
@@ -659,7 +467,7 @@ function HomeClientInner({
                 date_filter: dateView,
                 category,
               });
-              void fetchEvents(false);
+              loadMore();
             }}
             loading={loading}
           />
