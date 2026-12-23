@@ -581,23 +581,24 @@ describe("placeholder end fallback (P1)", () => {
   });
 });
 
+/** Scrape one page: a JSON-LD event with these dates and, below it, this "When:" line. */
+async function scrapeOne(startDate: string, endDate: string, when: string) {
+  const url = "https://www.nationalgallery.sg/sg/en/exhibitions/long-run.html";
+  const html = detailHtml({ name: "Long run", startDate, endDate }, when);
+  mockFetch.mockImplementation(async (u: string) => ({
+    ok: true,
+    status: 200,
+    url: u,
+    text: async () => (u === SITEMAP_URL ? sitemapXml([url]) : html),
+  }));
+  await scrapeNatGallery();
+  return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+}
+
 describe('a placeholder-shaped end that the "When:" line states (#429)', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
-
-  async function scrapeOne(startDate: string, endDate: string, when: string) {
-    const url = "https://www.nationalgallery.sg/sg/en/exhibitions/long-run.html";
-    const html = detailHtml({ name: "Long run", startDate, endDate }, when);
-    mockFetch.mockImplementation(async (u: string) => ({
-      ok: true,
-      status: 200,
-      url: u,
-      text: async () => (u === SITEMAP_URL ? sitemapXml([url]) : html),
-    }));
-    await scrapeNatGallery();
-    return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
-  }
 
   // The first three are the pages of 2026-12-23, wording and spacing as served.
   it.each([
@@ -639,6 +640,12 @@ describe('a placeholder-shaped end that the "When:" line states (#429)', () => {
     ],
     ["a range with no year", "2026-08-14T00:00", "2027-10-03T23:59", "14 Aug – 3 Oct"],
     ["a lone date, which closes no range", "2025-01-01T00:00", "2026-12-11T23:59", "11 Dec 2026"],
+    [
+      "a lone date after its weekday and a dash",
+      "2025-12-01T00:00",
+      "2027-03-14T23:59",
+      "Sunday – 14 Mar 2027, 2pm",
+    ],
   ])("still clears the end: %s", async (_name, start, end, when) => {
     const e = await scrapeOne(`${start}:00.000+08:00`, `${end}:00.000+08:00`, when);
     expect(e.end_time).toBeNull();
@@ -657,6 +664,73 @@ describe('a placeholder-shaped end that the "When:" line states (#429)', () => {
 
     const dates = (e._pendingOccurrences as { date: string }[]).map((o) => o.date);
     expect(dates).toEqual(["2026-02-21", "2026-02-22", "2026-02-27", "2026-02-28", "2026-03-01"]);
+  });
+});
+
+describe("the sessions of a weekly tour (#435, #508)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The 03:00 SGT scrape of `day`. */
+  function scrapeOn(day: string) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${day}T03:00:00+08:00`));
+  }
+  const sessions = (e: { _pendingOccurrences?: { date: string }[] }) =>
+    e._pendingOccurrences?.map((o) => o.date);
+  const at = (day: string, time = "00:00") => `${day}T${time}:00.000+08:00`;
+
+  it.each([
+    ["an end the page states", at("2027-06-27"), "6 Mar – 27 Jun 2027<br />Sat-Sun 3.30pm"],
+    ["a year-3000 end", at("3000-06-27"), "From 6 Mar 2027<br />Sat-Sun 3.30pm"],
+  ])("start no earlier than the tour does: %s", async (_name, end, when) => {
+    scrapeOn("2026-12-23");
+    const e = await scrapeOne(at("2027-03-06"), end, when);
+
+    expect(sessions(e)?.slice(0, 3)).toEqual(["2027-03-06", "2027-03-07", "2027-03-13"]);
+    expect(e.start_time).toBe("2027-03-06T15:30+08:00");
+  });
+
+  it("go on from today when the tour has run for more than a year", async () => {
+    scrapeOn("2026-12-23");
+    const e = await scrapeOne(
+      at("2025-01-04"),
+      at("2027-06-27"),
+      "Sat, 4 Jan 2025 – Sun, 27 Jun 2027<br />Sat-Sun 3.30pm",
+    );
+
+    expect(
+      sessions(e)
+        ?.filter((d) => d >= "2026-12-23")
+        .slice(0, 2),
+    ).toEqual(["2026-12-26", "2026-12-27"]);
+  });
+
+  // Monday 30 March 2026: the run ends on Thursday, and no weekend is left in it.
+  it("leave a tour over once the last one is past, days before the run ends", async () => {
+    scrapeOn("2026-03-30");
+    const e = await scrapeOne(
+      at("2025-01-10"),
+      at("2026-04-02", "23:59"),
+      "10 Jan 2025 – 2 Apr 2026<br />Sat-Sun 3.30pm",
+    );
+
+    expect(e.is_recurring).toBe(true);
+    expect(sessions(e)).toEqual(["2026-03-29"]);
+    expect(e.start_time).toBe("2026-03-29T15:30+08:00");
+  });
+
+  it("are read from a run stamped 08:00 on both ends", async () => {
+    scrapeOn("2026-02-21");
+    const e = await scrapeOne(
+      at("2026-01-10", "08:00"),
+      at("2026-03-01", "08:00"),
+      "10 Jan – 1 Mar 2026<br />Sat-Sun 3.30pm",
+    );
+
+    expect(sessions(e)).toEqual(["2026-02-21", "2026-02-22", "2026-02-28", "2026-03-01"]);
+    expect(e.start_time).toBe("2026-02-21T15:30+08:00");
   });
 });
 
