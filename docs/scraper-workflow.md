@@ -292,7 +292,7 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 | 0 | `parseISODateTime` — fast path for `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | Always first |
 | 1 | `loadRules(source)` + `tryRules` — DB rules from `date_format_rules` (regex + JS extract logic) | Always. A failed read skips the rules for that text and is reported in the digest (#134). It is retried on later texts up to `MAX_RULE_READS` (3) failures per source per run, then not read again that run |
 | 2 | `parseMultiSessionNotes` — recurring / multi-session / grouped dates | Skipped when `rawText` already contains an explicit calendar date — let the source handler own those |
-| 3 | Source-specific handler at `lib/handlers/{source}.ts` | When the source has a registered handler |
+| 3 | Source-specific handler at `lib/handlers/{source}.ts` | When the source has a registered handler. A handler that throws is logged and reported in the digest as a parser break, one line per source with a count, and the text carries on to Layer 3.5 (#292). A handler module that fails to import is reported once per run under its own line and not imported again that run |
 | 3.5 | `parseMultiSessionNotes` retry — only for explicit-date text the source handler couldn't parse | When Layer 2 was skipped due to explicit date AND Layer 3 returned `null` |
 | — | Returns `null` | Every layer missed — caller decides whether to escalate to DeepSeek |
 
@@ -529,7 +529,8 @@ always wins over an optimistic `is_free=true` flag — see
    `EXTRA_PATTERNS` (per-category complex regex) →
    `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run` match title
    only) →
-   `FALSE_POSITIVE_PHRASES` (e.g., "storytime", "cardio dance") →
+   `FALSE_POSITIVE_PHRASES` (e.g., "storytime", "cardio dance";
+   family still reads "storytime" from the unstripped text, #348) →
    source-aware defaults (gbtb/natgallery → arts;
    sistic/sportshub tour/live → music) →
    description price detection (`$XX` / `SGD XX` prevents false
@@ -1231,7 +1232,9 @@ upsertEvents recompute → suspicious row?
     ├─ answer CHANGES the categories?
     │     ├─ events.category UPDATE
     │     ├─ category_keywords UPSERT (existing sticky learning)
-    │     └─ deepseek_category_cache UPSERT
+    │     ├─ deepseek_category_cache UPSERT
+    │     └─ UPDATE failed? → both writes above still run; logged +
+    │        "Database step failed" digest line, not counted as a fix
     │
     └─ answer CONFIRMS the categories?
           ├─ no events UPDATE (nothing changed), not counted as a fix
@@ -1279,6 +1282,15 @@ Key properties:
 - **Errors are non-fatal.** Cache read/write errors fall through to
   the buffer; the digest's existing rule-save-failure surfacing
   still reports keyword save errors separately.
+- **A failed `events` UPDATE keeps the answer (#282).** Until
+  2026-12-23 `processBatch` did a bare `continue` on it: no log, no
+  digest line, and the paid answer was neither cached nor learned, so
+  the next run sent the event again and paid again. Now the cache and
+  the keyword rule are still written (neither is keyed on the row, and
+  the cache-hit path in `upsertEvents` never learns a rule), and the
+  failure reaches the digest as a `kind: "database"` warning, one line
+  per source with a count. A keyword rule that failed with it gets its
+  own line, since there is no fix item to carry its error.
 
 ### 2.8 Rule Learning — self-healing loop
 
@@ -1403,7 +1415,8 @@ Resend HTTPS POST.
   + per-source price.
 - Active rules in DB: N across M sources (observability baseline). When
   `date_format_rules` cannot be read, the line says so and gives the error,
-  instead of 0 across 0 sources (#275).
+  instead of 0 across 0 sources (#275). The count pages past PostgREST's
+  1,000-row clamp, so it does not stop at 1,000 rules (#343).
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
@@ -1746,6 +1759,25 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   card (a redesign, an empty shell, or every card unreadable) fails
   the run with `0 of N cards read from a B-byte listing` instead of
   returning a quiet `found: 0`. The abandoned-row check does not run.
+- **A card with no readable start date is not written (#264).** A
+  missing `eventStartDate`, or one that is not `MM-DD-YYYY`, used to
+  be stored as the scrape time, so the card showed as starting today
+  on every run. A card whose `ctaUrl` is an allow-listed venue
+  (`VENUE_PATTERNS`) is read from that page first and written if its
+  JSON-LD gives a start. Any other is left out and named under Watch
+  (`N of M cards have no readable eventStartDate`, with title and raw
+  value; it does not escalate). More than half the cards left out is
+  a date format change at STB that left a few cards readable, so the
+  same line escalates instead. Its id still counts as seen and is
+  passed as `unwritten`, so a stored active row for it gets its own
+  Watch line with its stored start, past or future: a row the old
+  code stored at scrape time starts in the past and, with a future
+  `eventEndDate`, shows as ongoing. If no card on the page has a
+  readable start (a date format change at STB), the run fails with
+  `0 of M cards have a readable eventStartDate`. The live page served
+  `MM-DD-YYYY` on 2026-12-22 (recorded pages); the ISO dates in the
+  hand-written `listing-embedded-cards-2026-06-21.html` fixture were
+  never seen on it.
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` mirrors the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
@@ -1866,9 +1898,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   card whose `dates` is empty ("To be announced") yields no row, but
   its id still counts as seen, so its stored row is not reported as a
   slug change. Nothing updates that row either, so the site keeps its
-  old date: a future active one is named under Watch with its stored
-  date (`N future active rows are still listed but have no dates
-  now…`), and the subject does not escalate.
+  old date: an active one is named under Watch with its stored
+  start (`N active rows are still listed, but this run read no start
+  date for them…`), and the subject does not escalate.
   `readSportsHubLiveListing` counts the card as seen but never offers
   it to `pairAbandonedRows`, so `retire:abandoned` cannot cancel a
   stale row in favour of a card that was never written.

@@ -267,7 +267,7 @@ DeepSeek；调用方决定要不要升级。
 | 0 | `parseISODateTime` —— 快速路径，处理 `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | 永远第一个 |
 | 1 | `loadRules(source)` + `tryRules` —— 来自 `date_format_rules` 的 DB 规则（regex + JS 抽取逻辑） | 永远。读取失败时这条文本跳过规则层，并报进 digest（#134）。之后的文本会重读，每个源每次运行最多失败 `MAX_RULE_READS`（3）次，之后这次运行不再读取 |
 | 2 | `parseMultiSessionNotes` —— recurring / 多会话 / 分组日期 | 当 `rawText` 已含明确日历日期时跳过 —— 让源 handler 自己处理 |
-| 3 | `lib/handlers/{source}.ts` 单源 handler | 当源注册了 handler |
+| 3 | `lib/handlers/{source}.ts` 单源 handler | 当源注册了 handler。handler 抛错时打日志，并作为解析器结构问题报进 digest，每个源一行、带次数，文本继续交给 Layer 3.5（#292）。handler 模块 import 失败时，每次运行只报一次、单独一行，这次运行不再 import |
 | 3.5 | `parseMultiSessionNotes` 重试 —— 仅针对源 handler 没解出的明确日期文本 | 当 Layer 2 因明确日期被跳过 AND Layer 3 返回 `null` |
 | — | 返回 `null` | 所有层都漏掉 —— 调用方决定要不要升级到 DeepSeek |
 
@@ -466,7 +466,8 @@ DeepSeek；调用方决定要不要升级。
 2. **回退：** 词边界关键词 regex →
    `EXTRA_PATTERNS`（每个分类的复杂 regex）→
    `TITLE_ONLY_KEYWORDS`（`walk` / `run` 这类通用词只匹配标题）→
-   `FALSE_POSITIVE_PHRASES`（如 "storytime"、"cardio dance"）→
+   `FALSE_POSITIVE_PHRASES`（如 "storytime"、"cardio dance"；
+   family 仍从未删减的文本里读 "storytime"，#348）→
    源感知默认值（gbtb/natgallery → arts；sistic/sportshub tour/live
    → music）→
    描述价格检测（`$XX` / `SGD XX` 阻止假 "free"）。
@@ -1091,7 +1092,9 @@ upsertEvents recompute → suspicious 行？
     ├─ 答案 CHANGED 了分类？
     │     ├─ events.category UPDATE
     │     ├─ category_keywords UPSERT（现有 sticky 学习）
-    │     └─ deepseek_category_cache UPSERT
+    │     ├─ deepseek_category_cache UPSERT
+    │     └─ UPDATE 失败？→ 上面两次写入照常执行；打日志 +
+    │        digest 里一行 "Database step failed"，不计入 fixed
     │
     └─ 答案 CONFIRMED 了分类？
           ├─ 不做 events UPDATE（没有变化），也不计入 fixed
@@ -1131,6 +1134,13 @@ upsertEvents recompute → suspicious 行？
   已经能产生健康分类，那这行不算可疑，缓存也不会被查。
 - **错误不致命。** 缓存读/写错误回退到 buffer 路径；摘要邮件中
   既有的 keyword 保存失败警示与之独立。
+- **`events` UPDATE 失败时答案照样保留（#282）。** 2026-12-23 之前
+  `processBatch` 遇到它直接 `continue`：不打日志、digest 里没有，
+  已付费的答案既不缓存也不学成关键词，下一轮同一事件再发一次、再付一次。
+  现在缓存和关键词规则照常写入（两者都不按这一行做键，而 `upsertEvents`
+  的缓存命中路径从不学规则），失败以 `kind: "database"` 告警进 digest，
+  每个 source 一行并带计数。同时失败的关键词规则另起一行，因为没有
+  fix 条目替它把错误带进 digest。
 
 ### 2.8 规则学习 —— 自愈闭环
 
@@ -1246,7 +1256,8 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - DeepSeek API —— 总数 + 单源 date + 分类 batches/events + 单源
   price。
 - DB 中活跃规则数：N 条覆盖 M 个源（可观测性基线）。`date_format_rules`
-  读失败时，这一行写明读失败并附上错误，不再写 0 条覆盖 0 个源（#275）。
+  读失败时，这一行写明读失败并附上错误，不再写 0 条覆盖 0 个源（#275）。计数分页读取，
+  越过 PostgREST 每次 1,000 行的上限，不会停在 1,000 条（#343）。
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
@@ -1543,6 +1554,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   所以 200 却读不出任何 `"cardTitle_t":` 卡片（改版、空壳页，或所有卡片都解析失败）
   时，本次运行以 `0 of N cards read from a B-byte listing` 失败，不再静默返回
   `found: 0`。abandoned-row 检查不运行。
+- **读不出开始日期的卡片不入库（#264）。** 缺 `eventStartDate`，或它不是
+  `MM-DD-YYYY` 时，以前会把抓取时间存成开始时间，卡片每次运行都显示为"今天开始"。
+  `ctaUrl` 命中白名单场馆（`VENUE_PATTERNS`）的卡片先读场馆页，JSON-LD 给出开始
+  时间就写入。其余的卡被跳过，并在 Watch 里列出（`N of M cards have no readable
+  eventStartDate`，带标题和原始值；不升级主题行）。被跳过的卡超过一半时，说明 STB
+  换了日期格式、只剩少数卡可读，这一行改为升级。它的 id 仍算作 seen，并作为
+  `unwritten` 传入，所以它已存的 active 行会单独有一条 Watch，写明存储的开始日期，
+  无论在过去还是未来：旧代码按抓取时间存的行开始时间在过去，若有未来的
+  `eventEndDate`，网站上显示为进行中。页面上没有任何一张卡能读出开始日期时（STB
+  换了日期格式），本次运行以 `0 of M cards have a readable eventStartDate` 失败。2026-12-22 的线上页面
+  （录制页）用的是 `MM-DD-YYYY`；手写 fixture
+  `listing-embedded-cards-2026-06-21.html` 里的 ISO 日期在线上从未出现过。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 镜像 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
@@ -1648,9 +1671,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **还没有日期的卡片是"仍在列表上"，不是"被遗弃"（#294）。**
   `dates` 为空（"To be announced"）的卡片不产出行，但它的 id 仍算作
   seen，所以库里对应的行不会被误报成 slug 变更。这一行也不会被更新，
-  网站上仍显示旧日期：若它是未来的 active 行，digest 会在 Watch 下
-  点名它并写出库里的日期（`N future active rows are still listed but
-  have no dates now…`），标题不升级。`readSportsHubLiveListing` 把
+  网站上仍显示旧日期：若它是 active 行，digest 会在 Watch 下
+  点名它并写出库里的开始日期（`N active rows are still listed, but
+  this run read no start date for them…`），标题不升级。`readSportsHubLiveListing` 把
   这种卡片算作 seen，但从不交给 `pairAbandonedRows` 配对，所以
   `retire:abandoned` 不会为了一张从未写入的卡片去取消旧行。
 - **两条解析路径是互斥的**，所以上面的问题从来不是"两个解析器都

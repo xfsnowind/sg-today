@@ -176,7 +176,7 @@ export interface ScrapeDigest {
       skippedCheck?: string;
       /**
        * See `StructureWarning.kind`: "database" = a Supabase step failed, not the
-       * parser; "unwritten" = still listed rows this run did not update.
+       * parser; "unwritten" = still listed entries this run did not write.
        */
       kind?: "database" | "unwritten";
       /** Days running and new since the last run (`health-history.ts`). */
