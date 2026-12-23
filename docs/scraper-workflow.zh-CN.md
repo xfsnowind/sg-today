@@ -553,7 +553,7 @@ buffer。group 末尾，`flushAll()` 把它排到
    校准的天花板都无法保持正确。
 
    因此该批次现在发送 `thinking: {type: "disabled"}`。用真实的
-   `SYSTEM_PROMPT` 和生产的 `VALID_CATEGORIES` 过滤实测:anchor lane
+   `SYSTEM_PROMPT` 和生产的 `CATEGORY_IDS` 过滤实测:anchor lane
    **889 → 31** 输出/事件(−96.5%,10/10 有效),plain lane
    **394 → 19**(−95.2%,6/6 有效),两条 lane 均零非法类目、零非原文
    anchor,质量持平或更好。天花板降到**每事件 190(plain)/ 310

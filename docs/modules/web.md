@@ -239,7 +239,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Local types: `DateParam`/`CategoryParam` (`lib/ssg-constants.ts`), `DateRange` (`components/date-range-picker.tsx`), `RenderClock` (`lib/render-clock.tsx`), `TimeDisplay` (`lib/exhibition-time.ts`), `ExhibitionClassification` (`lib/exhibition-types.ts`), `ConcertFilterKey`/`ConcertScope` (`lib/concert-filters.ts`), `OccurrenceSummary` (`lib/occurrence-summary.ts`), `FaqSection` (`faq-data.en.tsx`).
 - Tables read: `events`, `event_occurrences`, `venues` (through `getEvents`), `scraper_runs`, `date_format_rules`, `price_patterns`, `category_keywords`.
 - Tables written, admin routes only: `events` (`confirm`, `ai-fix`, `session-audit`), `date_format_rules` (`confirm` insert, `rule-mutation`), `price_patterns` and `category_keywords` (`rule-mutation`), `scraper_runs.extraction_report` (`session-audit`, which adds `ai_resolved`, `ai_failed`, `ai_unavailable` and `ai_write_failed`).
-- `extraction_report` JSON: written by `apps/scraper/src/lib/extraction-report.ts` and re-declared in `app/admin/runs/page.tsx` and `session-audit/route.ts` (WEB-14).
+- `extraction_report` JSON: `ExtractionReport` in `@sg-today/types`, written by `apps/scraper/src/lib/extraction-report.ts`, read by `app/admin/runs/page.tsx`, `ai-fix` and `session-audit`.
 - Browser state: `sg-consent-default` cookie (middleware), `sg-today-cookie-notice` and `sg-today-first-visit` in localStorage, saved events (`SAVED_EVENTS_STORAGE_KEY`), attribution in sessionStorage.
 - Env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_EMAILS`, `ADMIN_EMAIL`, `RESEND_API_KEY`, `RESEND_FROM`, `DEEPSEEK_API_KEY`, `GITHUB_TOKEN`, `NEXT_PUBLIC_GA4_MEASUREMENT_ID`, `NEXT_PUBLIC_IMAGE_PROXY`, `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`. The full list is in `docs/data-pipeline.md` section 4.
 
@@ -262,7 +262,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 ## Overlap and duplication
 
 - Admin review: `/admin/review/[id]` is an unlinked copy of the inline editor (WEB-01). Both copies and `RuleResultPreview` run rules through `runRuleInSandbox`.
-- Admin lists and routes: the three rule pages are one page written three times (WEB-03). `ai-fix` and `session-audit` share `askDateAnswer` but each still builds the SGT ISO pair by hand, as the review page does (WEB-04). Extraction-report types live in four places (WEB-14). Body parsing is inconsistent (WEB-23).
+- Admin lists and routes: the three rule pages are one page written three times (WEB-03). `ai-fix` and `session-audit` share `askDateAnswer` but each still builds the SGT ISO pair by hand, as the review page does (WEB-04). Body parsing is inconsistent (WEB-23).
 - Paging: `lib/fetch-all-rows.ts` repeats `fetchAllPages`, and the review occurrence read hand-pages (WEB-06). `/concerts` repeats `fetchHomeConcerts` (WEB-08).
 - Page skeletons: home, date and cell pages repeat one prefetch and the date/category guards (WEB-10). The markdown twins of home and `/events/*` re-read data their HTML pages read differently (WEB-07). `/exhibitions` and its twin share `fetchExhibitionWeek`.
 - Components: concert and exhibition chip filters (WEB-05), focus traps and pill overflow (WEB-17), rail end cards (WEB-19), FAQ scaffolding (WEB-16).

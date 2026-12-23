@@ -154,7 +154,7 @@ Types:
 - `DeepSeekTokenUsage`, `DeepSeekCallRecord`, `DeepSeekStats`, `DeepSeekCallKind`, `DeepSeekCallOutcome` in `deepseek-stats.ts`. `DeepSeekFailureKind` in `deepseek.ts`.
 - `OnSaleTier` (`packages/types`): `label`, `startsAt`, `endsAt`, `showDate`.
 - `SuspiciousCategoryEvent` in `category-fix.ts` is one queued event.
-- The `category_keywords` row is declared five times (PCD-11).
+- `CategoryKeywordRule` in `categorize.ts` is a `category_keywords` row. `BuiltKeywordRule` in `category-fix.ts` extends it. The frozen `seed-tech-keywords.ts` keeps its own copy.
 - `PricePattern` and `PriceResult` in `price-runner.ts`.
 
 Tables read and written:
@@ -195,8 +195,6 @@ Tables read and written:
 - Five readers of four migration escape-hatch flags, all for migrations from 2026-08 and 2026-09. (PCD-08)
 - `stripTags`, `toNumber`, `asNumber` and the 5000 ceiling are copied across price handlers. (PCD-09)
 - Three JSON-LD offer readers with different semantics. (PCD-10)
-- The `category_keywords` row type is declared five times. (PCD-11)
-- The category list is repeated in `category-fix.ts` while `packages/types` already exports it. (PCD-12)
 - The SGT instant builder is written twice for release times. (PCD-13)
 - Price and date learned-rule runners are parallel. Their table reads already share `ruleTableReads`. (PCD-14)
 - Two ledgers count the same calls in `deepseek-stats.ts`. (PCD-15)

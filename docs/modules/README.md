@@ -104,7 +104,6 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and a fifth in `apps/web/lib/admin-deepseek.ts` for the two admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
 | Fetch a page and record the failure | Thirteen source files each carry a copy, and detail-page sweeps add `recordSweepFailures`. eventbrite and meetup throw instead | PIPE-01, PIPE-07, PIPE-08 |
 | Expand a recurring schedule into occurrences | Pasted into six to eight sources | PIPE-02, DATE-02 |
-| Declare a row or report type | `extraction_report`, `category_keywords`, the category id list | PWD-02, PWD-06, PCD-11, PCD-12, WEB-14 |
 | Select events for a social post | `social-phase-a.ts` and `social-select.ts` | SOC-04, OPS-04 |
 | Render a learned-rule admin list | Three pages | WEB-03 |
 
