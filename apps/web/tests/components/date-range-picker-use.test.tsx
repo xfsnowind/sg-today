@@ -343,6 +343,14 @@ describe("paging months", () => {
     click(button("Previous month"));
     expect(dialog()).toHaveTextContent("July 2026");
   });
+
+  // #555: month arithmetic wrote year 50 as "50-02", and the page went down.
+  it("a URL with a year below 1000 pages from this month", async () => {
+    openPage(HOME, range("0050-01-01", null));
+    await openPicker();
+    click(button("Next month"));
+    expect(dialog()).toHaveTextContent("May 2026");
+  });
 });
 
 describe("the keyboard", () => {
