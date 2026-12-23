@@ -234,6 +234,7 @@ When `/concerts` shows its no-concerts state, the chip, search and show-dates te
 | `<route> hydrates without a mismatch two days after render`, for `/`, `/events/today`, `/exhibitions`, `/concerts`, `/zh` | With the browser clock 2 days 5 hours ahead, React commits settle and no hydration error is reported |
 | `<route> hydrates without a mismatch, then applies the URL`, for five filtered URLs on `/`, `/concerts`, `/exhibitions` | Served the query-less HTML, the page hydrates cleanly and then shows the URL's filter |
 | `<route> refreshes the events in one round, with the URL's filters`, for `/?category=tech`, `/?search=jazz`, `/?category=tech&search=jazz` | One events round, carrying every filter in the URL |
+| `/concerts hydrates without a mismatch when the script runs while React waits` | With `error.tsx`'s script and React's next task held so that the script runs while React waits at the layout's `<div>`, no hydration error is reported (#296) |
 
 ## test15-admin-rule-sandbox (desktop, Supabase mocked)
 
