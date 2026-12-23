@@ -100,7 +100,7 @@ function test(row: Row, column: string, opValue: string): boolean {
     case "not":
       return !test(row, column, value);
     case "eq":
-      return String(v) === value;
+      return v != null && cmp(v, value) === 0;
     case "is":
       return value === "null" ? v == null : String(v) === value;
     case "cs": {
@@ -402,6 +402,60 @@ describe("getEvents concertsOnly on show day, with an end before the start", () 
     at("2027-01-16T09:00:00");
     const { data } = await getEvents(client, { concertsOnly: true });
     expect(data.map((e) => e.id)).toEqual(["late"]);
+  });
+});
+
+// A source that names only the day stores SGT midnight: "time unknown", not a
+// show that starts at midnight (#430).
+describe("getEvents concertsOnly with a show whose time is unknown", () => {
+  const ids = async () => {
+    const { data, count } = await getEvents(client, { concertsOnly: true });
+    expect(count).toBe(data.length);
+    return data.map((e) => [e.id, e.start_time]);
+  };
+
+  it("lists a one-night show until its day is over", async () => {
+    const start = "2027-01-07T16:00:00+00:00"; // 8 Jan 00:00 SGT
+    events = [{ ...concert("jay-chou", { start }), end_time: null }];
+    occurrences = [];
+    for (const clock of ["07T23:59:59", "08T00:00:00", "08T09:00:00", "08T23:59:59"]) {
+      at(`2027-01-${clock}`);
+      expect(await ids(), clock).toEqual([["jay-chou", start]]);
+    }
+    at("2027-01-09T00:00:00");
+    expect(await ids()).toEqual([]);
+  });
+
+  it("keeps a run at tonight's performance until its day is over", async () => {
+    events = [
+      {
+        ...concert("bruno-mars", { recurring: true, start: "2027-04-12T16:00:00+00:00" }),
+        end_time: null,
+      },
+    ];
+    occurrences = ["2027-04-13", "2027-04-14"].map((d) => night("bruno-mars", d, null, null));
+    at("2027-04-13T18:00:00");
+    expect(await ids()).toEqual([["bruno-mars", "2027-04-13T00:00:00+08:00"]]);
+    at("2027-04-14T18:00:00");
+    expect(await ids()).toEqual([["bruno-mars", "2027-04-14T00:00:00+08:00"]]);
+    at("2027-04-15T00:00:00");
+    expect(await ids()).toEqual([]);
+  });
+
+  it("reads a session stored at 00:00:00 the same way", async () => {
+    events = [concert("jazz", { recurring: true, start: "2027-04-12T16:00:00+00:00" })];
+    occurrences = [night("jazz", "2027-04-13", "00:00:00", null)];
+    at("2027-04-13T18:00:00");
+    expect((await ids()).map(([id]) => id)).toEqual(["jazz"]);
+    at("2027-04-14T00:00:00");
+    expect(await ids()).toEqual([]);
+  });
+
+  it("still drops a show with a known time once it has started", async () => {
+    events = [ONE_NIGHT]; // 16 Jan 19:00 SGT
+    occurrences = [];
+    at("2027-01-16T19:00:01");
+    expect(await ids()).toEqual([]);
   });
 });
 
