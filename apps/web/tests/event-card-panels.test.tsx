@@ -20,6 +20,7 @@ vi.mock("next/image", () => ({
 }));
 
 import { EventCard } from "@/components/event-card";
+import { RenderClockOverride } from "@/lib/render-clock";
 
 /**
  * The report modal and the mobile "More actions" sheet open from a card whose
@@ -302,6 +303,29 @@ describe("Report on desktop", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(flag).toHaveFocus();
   });
+
+  it("names the day by the page's clock", () => {
+    const tomorrow = makeEvent({
+      source: "eventbrite",
+      start_time: "2026-04-15T14:00:00+08:00",
+      end_time: null,
+    });
+    render(
+      <RenderClockOverride now={new Date("2026-04-14T10:00:00+08:00")}>
+        <EventCard event={tomorrow} />
+      </RenderClockOverride>,
+    );
+    expect(openReport()).toHaveTextContent("Wed, 15 Apr · 2:00 pm");
+  });
+
+  it("stays open with what was typed when the list hands the card a new row", () => {
+    const { rerender } = render(<EventCard event={PLAIN} />);
+    const details = () => within(screen.getByRole("dialog")).getByRole("textbox");
+    openReport();
+    fireEvent.change(details(), { target: { value: "typed" } });
+    rerender(<EventCard event={{ ...PLAIN }} />);
+    expect(details()).toHaveValue("typed");
+  });
 });
 
 describe("Add to Calendar on desktop", () => {
@@ -379,6 +403,15 @@ describe("Share", () => {
     const text = encodeURIComponent(`Plain gig\n${SHARED_URL}`);
     expect(opened.mock.calls).toEqual([[`https://wa.me/?text=${text}`, "_blank", "noopener"]]);
     expect(sent()).toEqual([shareEvent("whatsapp")]);
+  });
+
+  it("never shares a script address", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { share });
+    renderCard(makeEvent({ title: "Odd link", source_url: "javascript:alert(1)" }));
+    press(button("Share event"));
+    await act(async () => {});
+    expect(share.mock.calls[0][0].url).toMatch(/^https:/);
   });
 });
 
