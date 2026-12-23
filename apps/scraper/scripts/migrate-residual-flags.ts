@@ -20,8 +20,8 @@
  * Invocation:
  *   cd apps/scraper && pnpm tsx --env-file=../../.env scripts/migrate-residual-flags.ts
  */
-import { supabase } from "../src/lib/supabase.js";
-import { processAutoFix } from "../src/lib/auto-fix.js";
+import { supabase } from "../src/lib/store/supabase.js";
+import { processAutoFix } from "../src/lib/autofix/auto-fix.js";
 
 const DEPRECATED_STATUSES = ["extraction_fallback", "occurrence_picked", "audit_flagged"] as const;
 

@@ -5,16 +5,16 @@ const db = await vi.hoisted(async () => {
   return fakeSupabase();
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/deepseek.js", () => ({ callDeepSeekPrice: vi.fn() }));
-vi.mock("../../src/lib/price-runner.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({ callDeepSeekPrice: vi.fn() }));
+vi.mock("../../src/lib/price/price-runner.js", () => ({
   savePricePattern: vi.fn(),
   clearPricePatternCache: vi.fn(),
 }));
 
-import { processPriceAutoFix, runPriceFix } from "../../src/lib/price-auto-fix.js";
-import { callDeepSeekPrice } from "../../src/lib/deepseek.js";
-import { savePricePattern, clearPricePatternCache } from "../../src/lib/price-runner.js";
+import { processPriceAutoFix, runPriceFix } from "../../src/lib/price/price-auto-fix.js";
+import { callDeepSeekPrice } from "../../src/lib/deepseek/deepseek.js";
+import { savePricePattern, clearPricePatternCache } from "../../src/lib/price/price-runner.js";
 
 /** The call came back with this answer (null: no call was made). */
 function answerWith(response: Awaited<ReturnType<typeof callDeepSeekPrice>>["response"]) {

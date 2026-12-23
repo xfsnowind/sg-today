@@ -17,7 +17,7 @@
  * (`upsert.ts`, the only call site that passes dbKeywords) persists in one batch.
  */
 import { describe, it, expect } from "vitest";
-import { categorizeEvent, type CategoryKeywordRule } from "../../src/lib/categorize.js";
+import { categorizeEvent, type CategoryKeywordRule } from "../../src/lib/category/categorize.js";
 
 function rule(over: Partial<CategoryKeywordRule> = {}): CategoryKeywordRule {
   return {

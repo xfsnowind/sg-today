@@ -23,13 +23,13 @@ Tests are covered separately in [the test audit and test plan](../test-plans/ref
 ```mermaid
 flowchart LR
   trigger[workers/scraper-trigger<br/>03:00 SGT] --> actions[GitHub Actions<br/>scraper.yml]
-  actions --> run[lib/run-daily.ts]
+  actions --> run[lib/run/run-daily.ts]
   run --> sources[src/sources/*]
   sources --> extract[lib: dates, price,<br/>category, DeepSeek]
-  extract --> upsert[lib/upsert.ts]
+  extract --> upsert[lib/store/upsert.ts]
   upsert --> db[(Supabase)]
   run --> dedup[src/dedup.ts] --> db
-  run --> digest[lib/email.ts digest]
+  run --> digest[lib/digest/email.ts digest]
   db --> client[packages/supabase-client<br/>getEvents]
   client --> web[apps/web on Cloudflare Pages]
   db --> social[src/social + scripts/social-*]
@@ -91,7 +91,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Branch chains that are a table or a state machine | the Facebook publish flow kept in two JSON files, the date handler chain | SSOC-02, SEXT-06 |
 | External data used without a parse step | DeepSeek answers, JSON-LD, upstream API JSON, admin request bodies | SEXT-04, SSRC-09, SWL-09 |
 | Logic in the wrong layer | Parsing inside source files, decisions inside `main()` of scripts, session models inside admin page files | SSRC-03 to SSRC-10, SSOC-06, SSOC-09, SWL-04 to SWL-07 |
-| A flat directory that hides which files belong together | `apps/scraper/src/lib/` (74 files), `apps/web/lib/` (51 files) | SRUN-10, SWL-13, SWL-17 |
+| A flat directory that hides which files belong together | `apps/web/lib/` (51 files). `apps/scraper/src/lib/` was one too, until SRUN-10 gave each duty a directory | SWL-13, SWL-17 |
 
 **Code that nothing runs.** This is the largest group by line count. The estimates in the findings sum to about 28,800 source lines and about 5,400 test lines. None of it is removed during the refactor: some may be kept on purpose, so it is frozen and decided item by item in the last phase. The list and the rules are in [frozen-dead-code.md](../refactor/frozen-dead-code.md). The main blocks are five superseded price-audit scripts (OPS-01), five retry agents that one newer script replaced (OPS-02), the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
 
@@ -100,7 +100,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Job | Copies | Findings |
 | --- | --- | --- |
 | Page through a Supabase table until the count is reached | One walk, `fetchAllPages` in `packages/supabase-client`, for the admin lists, the sitemap, the social event pool and the scraper's caches and row checks (#147). `dedup.ts`, `audit.ts`, `category-fix.ts`, `zero-streaks.ts` and a few scripts keep a loop of their own | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
-| Convert between SGT and UTC, or get the SGT day | The web app, the packages and the workers share `packages/types/src/time.ts`. The scraper's `lib/` and the social scripts use `lib/sgt-time.ts`, but its sources and `lib/zero-streaks.ts` still have hand-written copies | PIPE-11 |
+| Convert between SGT and UTC, or get the SGT day | The web app, the packages and the workers share `packages/types/src/time.ts`. The scraper's `lib/` and the social scripts use `lib/dates/sgt-time.ts`, but its sources and `lib/health/zero-streaks.ts` still have hand-written copies | PIPE-11 |
 | Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and a fifth in `apps/web/lib/admin-deepseek.ts` for the two admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
 | Fetch a page and record the failure | Thirteen source files each carry a copy, and detail-page sweeps add `recordSweepFailures`. eventbrite and meetup throw instead | PIPE-01, PIPE-07, PIPE-08 |
 | Expand a recurring schedule into occurrences | Pasted into six to eight sources | PIPE-02, DATE-02 |

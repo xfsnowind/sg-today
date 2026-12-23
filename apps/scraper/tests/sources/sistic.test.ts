@@ -4,18 +4,20 @@ const { mockExtractDateTime } = vi.hoisted(() => ({
   mockExtractDateTime: vi.fn(),
 }));
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 // The abandoned-row check reads `events`, which `{}` cannot answer, and a
 // failed read files a skipped-check warning (#342). It has its own tests.
-vi.mock("../../src/lib/abandoned-rows.js", () => ({ reportAbandonedRows: vi.fn() }));
+vi.mock("../../src/lib/store/abandoned-rows.js", () => ({ reportAbandonedRows: vi.fn() }));
 // The same holds for the stored release times: a failed read files a database
 // warning (#447). They are tested in sistic-on-sale-incremental.test.ts.
-vi.mock("../../src/lib/on-sale-state.js", () => ({ loadKnownOnSaleIds: async () => new Set() }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/onsale/on-sale-state.js", () => ({
+  loadKnownOnSaleIds: async () => new Set(),
+}));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
   applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
@@ -24,13 +26,13 @@ const { mockGetCachedDate, mockPutCachedDate } = vi.hoisted(() => ({
   mockGetCachedDate: vi.fn().mockResolvedValue(null),
   mockPutCachedDate: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: mockGetCachedDate,
   putCachedDeepSeekDate: mockPutCachedDate,
   hashRawText: (s: string, t: string) => `${s}:${t}`,
   CACHE_TTL_DAYS: 30,
 }));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordDateCall: vi.fn(),
   recordDateCacheHit: vi.fn(),
   recordPriceCall: vi.fn(),
@@ -43,14 +45,14 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
   getStats: vi.fn(),
   resetStats: vi.fn(),
 }));
-vi.mock("../../src/lib/date-handler.js", async (importOriginal) => {
+vi.mock("../../src/lib/dates/date-handler.js", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return { ...actual, extractDateTime: mockExtractDateTime };
 });
 
 // Which ended listing entries still have a stored row the site shows (#127).
 const { mockLoadUnendedRowIds } = vi.hoisted(() => ({ mockLoadUnendedRowIds: vi.fn() }));
-vi.mock("../../src/lib/ended-rows.js", async (importOriginal) => ({
+vi.mock("../../src/lib/store/ended-rows.js", async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   loadUnendedRowIds: mockLoadUnendedRowIds,
 }));
@@ -58,9 +60,9 @@ vi.mock("../../src/lib/ended-rows.js", async (importOriginal) => ({
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
-import { lastSessionDate } from "../../src/lib/occurrence-generator.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { lastSessionDate } from "../../src/lib/occurrences/occurrence-generator.js";
 import {
   scrapeSistic,
   normalizeOverflowTime,
@@ -74,7 +76,7 @@ import {
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import type { EventInsert } from "@sg-today/types";
 
 function makeListResponse(
@@ -2538,7 +2540,7 @@ describe("fetchDetailTime — a below-bar answer is paid for once", () => {
 
     await fetchDetailTime("borderline-event");
 
-    const { recordCallDetail } = await import("../../src/lib/deepseek-stats.js");
+    const { recordCallDetail } = await import("../../src/lib/deepseek/deepseek-stats.js");
     expect(vi.mocked(recordCallDetail).mock.calls[0][0]).toMatchObject({
       title: "borderline-event",
       outcome: "low-confidence",

@@ -5,8 +5,8 @@
  * The detail API enrichment stays in the scraper (async, API-specific).
  */
 
-import { MONTH_MAP } from "../date-utils.js";
-import type { ScheduleResult } from "../schedule-parser.js";
+import { MONTH_MAP } from "../dates/date-utils.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
 
 export function parseSisticDate(raw: string): string | null {
   const stripped = raw.replace(/^[A-Za-z]+,\s*/, "").trim();

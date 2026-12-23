@@ -18,16 +18,16 @@
  * Legal: robots.txt fully open; no ToS page (only a privacy notice); no
  * anti-scraping clause. Tier 🟢 LOW. See docs/legal-compliance-audit.md.
  */
-import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import {
   parseHeritageFestDate,
   looksLikeHeritagePlaceholder,
 } from "../lib/handlers/heritage-fest-date.js";
 import type { EventInsert, ScraperEvent, OccurrenceInsert } from "@sg-today/types";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
 
 const ORIGIN = "https://www.heritage.sg";
 const FETCH_TIMEOUT_MS = 15_000;

@@ -3,8 +3,8 @@
  * Parses MM-DD-YYYY format from VisitSingapore API.
  */
 
-import { ymdIfReal } from "../date-utils.js";
-import type { ScheduleResult } from "../schedule-parser.js";
+import { ymdIfReal } from "../dates/date-utils.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
 
 /** Parse Visit Singapore date format: "MM-DD-YYYY" */
 export function parseDate(raw: string): string | null {

@@ -15,8 +15,8 @@
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFile, mkdir } from "node:fs/promises";
-import { politeFetch } from "../src/lib/fetch.js";
-import { supabase } from "../src/lib/supabase.js";
+import { politeFetch } from "../src/lib/fetch/fetch.js";
+import { supabase } from "../src/lib/store/supabase.js";
 import { extractTicketBlock, parseTicketPrice } from "../src/lib/handlers/natgallery-ticket.js";
 import {
   FREE_ADMISSION_RE,

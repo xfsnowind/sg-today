@@ -9,8 +9,8 @@
  */
 import { describe, it, expect, vi } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
 
@@ -18,7 +18,7 @@ import {
   ANCHOR_WORD_LIMIT,
   needsAnchorSuggestion,
   chunkCategoryBatches,
-} from "../../src/lib/category-fix.js";
+} from "../../src/lib/category/category-fix.js";
 
 const SHORT = "Morning Exercise";
 const LONG = "Make Friends At The International Culture Exchange";

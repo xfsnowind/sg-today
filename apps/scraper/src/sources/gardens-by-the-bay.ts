@@ -1,27 +1,27 @@
 import { DateTime } from "luxon";
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
-import { recordListingFailure } from "../lib/listing-failure.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
   generateOccurrences,
   extractTimeFromISO,
   lastSessionDate,
-} from "../lib/occurrence-generator.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { applyDateAutoFix } from "../lib/inline-autofix.js";
-import { reportAbandonedRows } from "../lib/abandoned-rows.js";
-import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
-import { supabase } from "../lib/supabase.js";
-import { SGT, sgtDate, toUtcIso } from "../lib/sgt-time.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
+} from "../lib/occurrences/occurrence-generator.js";
+import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
+import { supabase } from "../lib/store/supabase.js";
+import { SGT, sgtDate, toUtcIso } from "../lib/dates/sgt-time.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
@@ -149,7 +149,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       // PR 4 of inline-autofix-removal: flip when the scraper takes the
       // ad-hoc parseDateRange fallback so we know to call applyDateAutoFix
       // below. applyDateAutoFix runs inline before upsertEvents (in
-      // lib/inline-autofix.ts) — DeepSeek runs during the scrape, subject
+      // lib/autofix/inline-autofix.ts) — DeepSeek runs during the scrape, subject
       // to throttle + scrape-session dedup, so the row lands in DB with
       // its corrected start_time/end_time on the same scrape tick.
       let needsAutoFix = false;

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -13,7 +13,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
@@ -21,7 +21,7 @@ vi.mock("../../src/lib/upsert.js", () => ({
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   scrapeNatGallery,
   slugFromUrl,
@@ -1142,7 +1142,7 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
   // so the digest could only say "ZERO events found" — not whether the
   // gallery refused us or the listing emptied, which need opposite fixes.
   beforeEach(async () => {
-    const { resetFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    const { resetFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     resetFetchFailures();
   });
 
@@ -1154,7 +1154,7 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
       text: async () => "Forbidden",
     }));
     await expect(scrapeNatGallery()).rejects.toThrow(/sitemap.*403/);
-    const { drainFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    const { drainFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     expect(drainFetchFailures()).toEqual([
       expect.objectContaining({ source: "natgallery", url: SITEMAP_URL, status: 403 }),
     ]);
@@ -1166,7 +1166,7 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
       throw new Error("fetch failed");
     });
     await expect(scrapeNatGallery()).rejects.toThrow(/sitemap.*fetch failed/);
-    const { drainFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    const { drainFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     expect(drainFetchFailures()).toEqual([
       expect.objectContaining({ source: "natgallery", url: SITEMAP_URL, error: "fetch failed" }),
     ]);
@@ -1184,7 +1184,7 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
     });
     const result = await scrapeNatGallery();
     expect(result.found).toBe(1);
-    const { drainFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    const { drainFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     expect(drainFetchFailures()).toEqual([
       expect.objectContaining({ source: "natgallery", url: refused, status: 503 }),
     ]);

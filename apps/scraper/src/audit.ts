@@ -1,22 +1,22 @@
 import { runScraper } from "./runner.js";
-// Importing lib/orchestrator.js (not index.js) is deliberate: index.js would
+// Importing lib/run/orchestrator.js (not index.js) is deliberate: index.js would
 // fire its top-level `cron.schedule(...)` block on import.
-import { ALL_SOURCES } from "./lib/orchestrator.js";
+import { ALL_SOURCES } from "./lib/run/orchestrator.js";
 import { dedup } from "./dedup.js";
-import { supabase } from "./lib/supabase.js";
-import { validateExtraction } from "./lib/validator.js";
-import { processAutoFix } from "./lib/auto-fix.js";
-import { clearRuleCache } from "./lib/rule-engine.js";
+import { supabase } from "./lib/store/supabase.js";
+import { validateExtraction } from "./lib/audit/validator.js";
+import { processAutoFix } from "./lib/autofix/auto-fix.js";
+import { clearRuleCache } from "./lib/rules/rule-engine.js";
 import {
   initAuditDb,
   clearAuditDb,
   importEvents,
   getAllSources,
   type AuditEvent,
-} from "./lib/audit-db.js";
+} from "./lib/audit/audit-db.js";
 import { partitionSources } from "./lib/partition.js";
-import { JSON_LD_AUTHORITATIVE_SOURCES } from "./lib/json-ld-authoritative-sources.js";
-import { dumpStats, getStats } from "./lib/deepseek-stats.js";
+import { JSON_LD_AUTHORITATIVE_SOURCES } from "./lib/jsonld/json-ld-authoritative-sources.js";
+import { dumpStats, getStats } from "./lib/deepseek/deepseek-stats.js";
 import path from "node:path";
 import { mkdirSync, rmSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,7 @@ const DEEPSEEK_STATS_PATH = path.resolve(TMP_DIR, "deepseek-stats.json");
 // ---------------------------------------------------------------------------
 // Sources to scrape
 // ---------------------------------------------------------------------------
-// Reuses `ALL_SOURCES` from lib/orchestrator.ts rather than re-listing the
+// Reuses `ALL_SOURCES` from lib/run/orchestrator.ts rather than re-listing the
 // sources here. The old hand-copied lists ("mirrored from index.ts") had
 // already drifted from the orchestrator — meetup sat in this file's FAST group
 // while production scraped it in the slow group — so an audit exercised a
@@ -287,14 +287,14 @@ async function main(): Promise<void> {
   // exercises the FULL learning loop (date, category, price, occurrence).
   // With SKIP_DEEPSEEK=1 no step asks DeepSeek. The category step still applies
   // the stored answers, as the daily scrape does under that switch.
-  const { runCategoryFix } = await import("./lib/category-fix.js");
+  const { runCategoryFix } = await import("./lib/category/category-fix.js");
   await runCategoryFix(filter);
 
-  const { runPriceFix } = await import("./lib/price-auto-fix.js");
+  const { runPriceFix } = await import("./lib/price/price-auto-fix.js");
   const priceFix = await runPriceFix(filter);
 
   // PR 6b of inline-autofix-removal: occurrence generation now happens
-  // inline during scrape via applyOccurrenceAutoFix (in lib/upsert.ts).
+  // inline during scrape via applyOccurrenceAutoFix (in lib/store/upsert.ts).
   // The 05:30 SGT cron and lib/occurrence-cron.ts have been deleted.
 
   const { total, sources } = await snapshotToSQLite(filter);

@@ -30,8 +30,8 @@ import {
   dropEscapedDataLayer,
   dropPromoCarousels,
   onsaleSignature,
-} from "../../src/lib/kallang-detail.js";
-import { parseOnSaleTiers, minimalOnSaleText } from "../../src/lib/onsale-parse.js";
+} from "../../src/lib/handlers/kallang-detail.js";
+import { parseOnSaleTiers, minimalOnSaleText } from "../../src/lib/onsale/onsale-parse.js";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
 const sigOf = (name: string) =>

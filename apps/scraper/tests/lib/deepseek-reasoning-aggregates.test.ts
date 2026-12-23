@@ -24,7 +24,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getStats, recordCallDetail, resetStats } from "../../src/lib/deepseek-stats.js";
+import { getStats, recordCallDetail, resetStats } from "../../src/lib/deepseek/deepseek-stats.js";
 
 beforeEach(() => {
   resetStats();
@@ -134,7 +134,7 @@ describe("the digest prints reasoning alongside the token total", () => {
     }));
     vi.stubGlobal("fetch", mockFetch as never);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/email.js");
     await sendScrapeDigest({
       totalProcessed: 10,
       date: { autoResolved: [], needsReview: [], rulesSaved: 0 },

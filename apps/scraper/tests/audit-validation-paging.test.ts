@@ -67,7 +67,7 @@ function readQuery() {
   return q;
 }
 
-vi.mock("../src/lib/supabase.js", () => ({
+vi.mock("../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: (cols: string, opts?: { count?: string }) => readQuery().select(cols, opts),
@@ -82,7 +82,7 @@ vi.mock("../src/lib/supabase.js", () => ({
   },
 }));
 
-vi.mock("../src/lib/auto-fix.js", () => ({ processAutoFix: processAutoFixMock }));
+vi.mock("../src/lib/autofix/auto-fix.js", () => ({ processAutoFix: processAutoFixMock }));
 
 // Inverted end (end before start): invalid under every validator rule.
 function invalidRow(i: number): Row {

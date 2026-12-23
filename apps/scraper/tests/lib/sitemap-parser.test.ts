@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseSitemapXml, filterNatGalleryEventUrls } from "../../src/lib/sitemap-parser.js";
+import { parseSitemapXml, filterNatGalleryEventUrls } from "../../src/lib/fetch/sitemap-parser.js";
 
 describe("parseSitemapXml", () => {
   it("extracts <loc> URLs from a urlset", () => {

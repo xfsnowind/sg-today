@@ -1,4 +1,4 @@
-import { extractCategoryKeyword, isUsableCategoryKeyword } from "./category-fix.js";
+import { extractCategoryKeyword, isUsableCategoryKeyword } from "./category/category-fix.js";
 
 export interface SeedRule {
   keyword: string;

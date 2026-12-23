@@ -38,7 +38,7 @@ only hardcode today's ids, making it single-use, and these faults recur.
 The existing example is `scripts/retire-abandoned-rows.ts` (`pnpm --filter
 @sg-today/scraper retire:abandoned -- --source <name>`), which retires rows an
 upstream listing has stopped mentioning after an id/slug change. It shares its
-predicate with the digest detector (`lib/abandoned-rows.ts`) so the reported
+predicate with the digest detector (`lib/store/abandoned-rows.ts`) so the reported
 count and the repaired count can never disagree.
 
 ## Applied

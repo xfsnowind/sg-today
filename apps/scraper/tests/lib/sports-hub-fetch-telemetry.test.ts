@@ -27,27 +27,30 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/persist-occurrences.js", () => ({
+vi.mock("../../src/lib/occurrences/persist-occurrences.js", () => ({
   persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/date-handler.js", () => ({
+vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
   scheduleToISO: vi.fn().mockReturnValue(null),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { EVENTS_URL } from "../../src/sources/sports-hub.js";
 
 const LISTING = "listing-aem-cardlisting-2026-08-24.html";

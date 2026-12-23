@@ -1,4 +1,4 @@
-import { supabase } from "../lib/supabase.js";
+import { supabase } from "../lib/store/supabase.js";
 
 async function fetchAllEvents() {
   const allEvents: any[] = [];

@@ -11,7 +11,7 @@ import {
   getStats,
   resetStats,
   dumpStats,
-} from "../../src/lib/deepseek-stats.js";
+} from "../../src/lib/deepseek/deepseek-stats.js";
 
 beforeEach(() => {
   resetStats();

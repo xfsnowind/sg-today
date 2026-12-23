@@ -15,9 +15,9 @@ const db = await vi.hoisted(async () => {
     },
   });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { runCategoryFix } from "../../src/lib/category-fix.js";
+import { runCategoryFix } from "../../src/lib/category/category-fix.js";
 
 const event = (id: string, over: object = {}) => ({
   id,

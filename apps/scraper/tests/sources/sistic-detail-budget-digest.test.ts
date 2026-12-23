@@ -17,8 +17,8 @@ const db = await vi.hoisted(async () => {
     },
   });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -28,11 +28,11 @@ import {
   MAX_DETAIL_FETCHES,
   scrapeSistic,
 } from "../../src/sources/sistic.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 
 afterEach(() => {
@@ -279,8 +279,9 @@ describe("SISTIC detail budget over a whole scrape", () => {
     const flagOf = (id: string) => db.rows("events").find((r) => r.source_id === id)?.is_recurring;
 
     beforeEach(async () => {
-      const real =
-        await vi.importActual<typeof import("../../src/lib/upsert.js")>("../../src/lib/upsert.js");
+      const real = await vi.importActual<typeof import("../../src/lib/store/upsert.js")>(
+        "../../src/lib/store/upsert.js",
+      );
       vi.mocked(upsertEvents).mockImplementation(real.upsertEvents);
       vi.spyOn(console, "warn").mockImplementation(() => {});
       db.reset({

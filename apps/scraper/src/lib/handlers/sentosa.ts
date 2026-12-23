@@ -4,8 +4,8 @@
  */
 
 import { DateTime } from "luxon";
-import type { ScheduleResult } from "../schedule-parser.js";
-import { fromDate, SGT, toUtcIso } from "../sgt-time.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
+import { fromDate, SGT, toUtcIso } from "../dates/sgt-time.js";
 
 /**
  * Parse a Sentosa ISO-like date and floor it to SGT midnight (date-only).

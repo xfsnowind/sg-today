@@ -35,29 +35,29 @@ const isRegexPatternSafe = vi.fn();
 const validateRuleBeforePersist = vi.fn();
 const recordLearnOutcome = vi.fn();
 
-vi.mock("../../src/lib/deepseek.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeek: (...a: unknown[]) => callDeepSeek(...a),
   callDeepSeekWithFailure: async (...a: unknown[]) => ({ response: await callDeepSeek(...a) }),
 }));
-vi.mock("../../src/lib/rule-engine.js", () => ({
+vi.mock("../../src/lib/rules/rule-engine.js", () => ({
   saveRule: (...a: unknown[]) => saveRule(...a),
   // Not covered: these cases exercise the learning path itself.
   isCoveredByActiveRule: async () => false,
 }));
-vi.mock("../../src/lib/rule-safety.js", () => ({
+vi.mock("../../src/lib/rules/rule-safety.js", () => ({
   isRuleBodySafe: (...a: unknown[]) => isRuleBodySafe(...a),
 }));
 vi.mock("@sg-today/rule-safety", () => ({
   isRegexPatternSafe: (...a: unknown[]) => isRegexPatternSafe(...a),
 }));
-vi.mock("../../src/lib/rule-validator.js", () => ({
+vi.mock("../../src/lib/rules/rule-validator.js", () => ({
   validateRuleBeforePersist: (...a: unknown[]) => validateRuleBeforePersist(...a),
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
   putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordLearnOutcome: (...a: unknown[]) => recordLearnOutcome(...a),
   recordDateCacheHit: vi.fn(),
 }));
@@ -77,7 +77,7 @@ const PHASE1 = {
 };
 
 async function run() {
-  const { processAutoFix } = await import("../../src/lib/auto-fix.js");
+  const { processAutoFix } = await import("../../src/lib/autofix/auto-fix.js");
   return processAutoFix("nparks", "Every Sat, 8am", { title: "Rail Corridor Walk" });
 }
 

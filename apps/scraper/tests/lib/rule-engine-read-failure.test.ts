@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // An Error entry stands for a query that rejects instead of returning `{ error }`.
 const reads: Array<{ data: unknown; error: unknown } | Error> = [];
 const table = { queries: 0 };
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const chain = {
     select: () => chain,
     eq: () => chain,
@@ -47,12 +47,12 @@ vi.mock("../../src/lib/supabase.js", () => {
   };
 });
 
-import { extractDateTime } from "../../src/lib/date-handler.js";
+import { extractDateTime } from "../../src/lib/dates/date-handler.js";
 import {
   clearRuleCache,
   drainRuleReadFailures,
   MAX_RULE_READS,
-} from "../../src/lib/rule-engine.js";
+} from "../../src/lib/rules/rule-engine.js";
 
 const RULE = {
   id: "r1",

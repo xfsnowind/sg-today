@@ -9,7 +9,7 @@
  *
  * ⚠️ On SISTIC specifically the gate saves nothing today — its listing API
  * carries no clock time, so time enrichment already selects every event.
- * Measured on production 2026-09-03 and explained in lib/on-sale-state.ts.
+ * Measured on production 2026-09-03 and explained in lib/onsale/on-sale-state.ts.
  * These tests pin the MECHANISM, which is what has to be right before the
  * blocking half (narrowing `needsTimeEnrichment`) can be attempted.
  *
@@ -33,7 +33,7 @@ let fromThrows = false;
 
 // Module-level supabase mock — the paradigm every other DB-reading lib module
 // in this repo uses (price-ask-state.ts, category-keyword-cache.ts, upsert.ts).
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const builder: Record<string, unknown> = {};
   for (const op of ["select", "eq", "not", "order", "range"]) {
     builder[op] = (...args: unknown[]) => {
@@ -63,11 +63,11 @@ vi.mock("../../src/lib/supabase.js", () => {
   };
 });
 
-import { loadKnownOnSaleIds } from "../../src/lib/on-sale-state.js";
+import { loadKnownOnSaleIds } from "../../src/lib/onsale/on-sale-state.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 beforeEach(() => {

@@ -43,15 +43,15 @@ const db = await vi.hoisted(async () => {
   };
   return Object.assign(fake, { rpc, client: Object.assign(fake.client, { rpc: rpc.call }) });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { upsertEvents, upsertOccurrences } from "../../src/lib/upsert.js";
-import { UpsertEventsError } from "../../src/lib/upsert-error.js";
-import { _resetBuffer, flushAll } from "../../src/lib/category-fix-buffer.js";
-import { clearCategoryKeywordCache } from "../../src/lib/category-keyword-cache.js";
-import { _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
-import { getStats, resetStats } from "../../src/lib/deepseek-stats.js";
-import { clearScrapeSessionDedup } from "../../src/lib/scrape-session-dedup.js";
+import { upsertEvents, upsertOccurrences } from "../../src/lib/store/upsert.js";
+import { UpsertEventsError } from "../../src/lib/store/upsert-error.js";
+import { _resetBuffer, flushAll } from "../../src/lib/category/category-fix-buffer.js";
+import { clearCategoryKeywordCache } from "../../src/lib/category/category-keyword-cache.js";
+import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
+import { getStats, resetStats } from "../../src/lib/deepseek/deepseek-stats.js";
+import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
 
 type Row = Record<string, unknown>;
 

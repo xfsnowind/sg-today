@@ -1,4 +1,4 @@
-import { sgtMidnightMs } from "../lib/sgt-time.js";
+import { sgtMidnightMs } from "../lib/dates/sgt-time.js";
 import { isNonSingapore } from "./event-facts.js";
 import { sisticAlias } from "./live-music.js";
 

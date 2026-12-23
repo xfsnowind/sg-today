@@ -28,7 +28,7 @@ const db = vi.hoisted(() => ({ futureActiveRows: [] as FutureRow[] }));
 
 // Every table reads as empty except `events`, whose paged read returns the
 // source's active rows that are not over: the read `findAbandonedRows` makes.
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   function chain(table: string) {
     const rows = () => (table === "events" ? db.futureActiveRows : []);
     const c: Record<string, unknown> = {};
@@ -58,19 +58,19 @@ vi.mock("../../src/lib/supabase.js", () => {
   }
   return { supabase: { from: (table: string) => chain(table) } };
 });
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/persist-occurrences.js", () => ({
+vi.mock("../../src/lib/occurrences/persist-occurrences.js", () => ({
   persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
   applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/date-handler.js", () => ({
+vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
   scheduleToISO: vi.fn().mockReturnValue(null),
 }));
@@ -78,9 +78,9 @@ vi.mock("../../src/lib/date-handler.js", () => ({
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
-import { resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
-import { structureWarningSignal } from "../../src/lib/health-history.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { resetFetchFailures } from "../../src/lib/health/fetch-failure-stats.js";
+import { structureWarningSignal } from "../../src/lib/health/health-history.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
 import { parseLastPage, scrapeNParks } from "../../src/sources/nparks.js";

@@ -1,28 +1,28 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
 import {
   type FetchFailure,
   recordFetchFailure,
   recordSweepFailures,
-} from "../lib/fetch-failure-stats.js";
-import { recordListingFailure } from "../lib/listing-failure.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { reportAbandonedRows } from "../lib/abandoned-rows.js";
-import { ID_CHUNK } from "../lib/ended-rows.js";
-import { supabase } from "../lib/supabase.js";
-import { stripHtmlTags } from "../lib/html-utils.js";
+} from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
+import { ID_CHUNK } from "../lib/store/ended-rows.js";
+import { supabase } from "../lib/store/supabase.js";
+import { stripHtmlTags } from "../lib/fetch/html-utils.js";
 import { parseDate } from "../lib/handlers/stb.js";
 import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
-import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
-import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
+import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
+import { looksLikePlaceholderInstant } from "../lib/jsonld/jsonld-event-safe.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
-import { extractPriceProse } from "../lib/price-prose.js";
-import { tryPricePatterns } from "../lib/price-runner.js";
-import { applyPriceAutoFix } from "../lib/inline-autofix.js";
-import { hydratePriceAskState } from "../lib/price-ask-state.js";
-import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
+import { extractPriceProse } from "../lib/price/price-prose.js";
+import { tryPricePatterns } from "../lib/price/price-runner.js";
+import { applyPriceAutoFix } from "../lib/autofix/inline-autofix.js";
+import { hydratePriceAskState } from "../lib/price/price-ask-state.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 
 const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/";
 

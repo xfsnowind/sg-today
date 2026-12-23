@@ -1,15 +1,15 @@
 import cron from "node-cron";
 import { runScraper, type ScraperFn } from "./runner.js";
-import { runScrapers, ALL_SOURCES } from "./lib/orchestrator.js";
-import { SCHEDULE_GROUPS } from "./lib/scraper-schedule.js";
-import { parseStepMode, VALID_MODES } from "./lib/parse-step-mode.js";
-import { runScrapeThenDedup, startDailyCron } from "./lib/run-daily.js";
+import { runScrapers, ALL_SOURCES } from "./lib/run/orchestrator.js";
+import { SCHEDULE_GROUPS } from "./lib/run/scraper-schedule.js";
+import { parseStepMode, VALID_MODES } from "./lib/run/parse-step-mode.js";
+import { runScrapeThenDedup, startDailyCron } from "./lib/run/run-daily.js";
 import { dedup } from "./dedup.js";
 
 // ---------------------------------------------------------------------------
 // Scrape steps
 // ---------------------------------------------------------------------------
-// runScrapers lives in `./lib/orchestrator.js` so audit.ts and tests can
+// runScrapers lives in `./lib/run/orchestrator.js` so audit.ts and tests can
 // import it without firing this file's top-level `cron.schedule(...)` block.
 // It sends its own email digest (PR 6c step 1), so this file no longer owns
 // the post-scrape validation + digest tail.
@@ -27,13 +27,13 @@ async function runDedup(): Promise<void> {
 // PR 6b of inline-autofix-removal: deleted runOccurrenceGeneration. The
 // 05:30 SGT cron and lib/occurrence-cron.ts are gone; recurring events
 // without parseable text now get a single-occurrence backstop inline
-// during scrape via lib/inline-autofix.ts:applyOccurrenceAutoFix
-// (called from lib/upsert.ts:upsertEvents).
+// during scrape via lib/autofix/inline-autofix.ts:applyOccurrenceAutoFix
+// (called from lib/store/upsert.ts:upsertEvents).
 //
 // PR 6c of inline-autofix-removal: deleted runValidationAndDigest and
 // the 05:00 SGT cron. Date / category / price autofix now run inline
-// during scrape (lib/inline-autofix.ts, lib/category-fix-buffer.ts,
-// lib/price-runner.ts). The orchestrator in lib/orchestrator.ts sends the
+// during scrape (lib/autofix/inline-autofix.ts, lib/category/category-fix-buffer.ts,
+// lib/price/price-runner.ts). The orchestrator in lib/run/orchestrator.ts sends the
 // ScrapeDigest email and resets DeepSeek stats, so cadence is 1 email/day in
 // cron mode and 1 per runOnce in CI mode.
 
@@ -44,7 +44,7 @@ async function runDedup(): Promise<void> {
 /** Map of source name → scraper function. Used for `--source <name>` filtering. */
 // Derived from ALL_SOURCES rather than re-listed: this was a fourth
 // hand-maintained copy of the source list (alongside the orchestrator,
-// lib/scraper-schedule.ts, and audit.ts), and the other copies HAD drifted —
+// lib/run/scraper-schedule.ts, and audit.ts), and the other copies HAD drifted —
 // the schedule list was missing three sources and audit.ts grouped meetup
 // differently from production. Deriving it means `--source <name>` can never
 // disagree with what a real scrape runs.

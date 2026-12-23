@@ -35,11 +35,11 @@ import {
   dropPromoCarousels,
   onsaleSignature,
   assertSignatureConsistent,
-} from "../../src/lib/kallang-detail.js";
+} from "../../src/lib/handlers/kallang-detail.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
 // The full pipeline, in the only order that works: HTML-layer cuts first
