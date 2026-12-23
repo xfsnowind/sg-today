@@ -5,33 +5,24 @@
 
 import type { OccurrenceInsert } from "@sg-today/types";
 import { DateTime } from "luxon";
+import { MONTH_MAP, ymd } from "../dates/date-utils.js";
 import type { ScheduleResult } from "../dates/schedule-parser.js";
 import { SGT, toUtcIso } from "../dates/sgt-time.js";
 
+/** Looked up by the whole word, so that "Marina" is not a month. */
 const MONTHS: Record<string, number> = {
-  jan: 0,
+  ...MONTH_MAP,
   january: 0,
-  feb: 1,
   february: 1,
-  mar: 2,
   march: 2,
-  apr: 3,
   april: 3,
-  may: 4,
-  jun: 5,
   june: 5,
-  jul: 6,
   july: 6,
-  aug: 7,
   august: 7,
-  sep: 8,
   sept: 8,
   september: 8,
-  oct: 9,
   october: 9,
-  nov: 10,
   november: 10,
-  dec: 11,
   december: 11,
 };
 
@@ -138,14 +129,6 @@ function expandAmpersand(label: string): DateAtom[] | null {
     return null;
   }
   return atoms.length > 0 ? atoms : null;
-}
-
-function pad2(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
-}
-
-function isoDate(a: DateAtom): string {
-  return `${a.y}-${pad2(a.m + 1)}-${pad2(a.d)}`;
 }
 
 function parseClockTime(label: string): { h: number; m: number } | null {
@@ -268,7 +251,7 @@ export function parseMandaiDateLabels(
       ),
       is_recurring: true,
       raw_date_text: label,
-      occurrences: sorted.map((a) => ({ date: isoDate(a) })),
+      occurrences: sorted.map((a) => ({ date: ymd(a.y, a.m, a.d) })),
     };
   }
 

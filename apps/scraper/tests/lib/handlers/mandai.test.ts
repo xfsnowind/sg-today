@@ -11,6 +11,31 @@ describe("parseMandaiDateLabels", () => {
     expect(result!.raw_date_text).toBe("3 May 2026");
   });
 
+  it.each([
+    ["Jan", "January"],
+    ["Feb", "February"],
+    ["Mar", "March"],
+    ["Apr", "April"],
+    ["May"],
+    ["Jun", "June"],
+    ["Jul", "July"],
+    ["Aug", "August"],
+    ["Sep", "Sept", "September"],
+    ["Oct", "October"],
+    ["Nov", "November"],
+    ["Dec", "December"],
+  ])("reads the month in every spelling of %s", (...names) => {
+    const day = new Date(`2 ${names[0]} 2026 UTC`).toISOString().slice(0, 7);
+    for (const name of names) {
+      const result = parseMandaiDateLabels([`2 ${name} 2026`]);
+      expect(result?.start_time, name).toBe(`${day}-01T16:00:00.000Z`);
+    }
+  });
+
+  it("does not take the first letters of a word for a month", () => {
+    expect(parseMandaiDateLabels(["2 Marina 2026"])).toBeNull();
+  });
+
   it("merges timeLabels into start_time for single dates", () => {
     const result = parseMandaiDateLabels(["3 May 2026"], ["4:15pm"]);
     expect(result!.start_time).toBe("2026-05-03T08:15:00.000Z");

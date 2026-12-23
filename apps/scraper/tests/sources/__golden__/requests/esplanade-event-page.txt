@@ -73,8 +73,8 @@ returns: {"found":0,"created":0,"updated":0}
 
 === 200, and the parser throws
 log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
-error: [esplanade] detail handler threw: html.matchAll is not a function or its return value is not iterable (https://www.esplanade.com/whats-on/2027/show-1)
+error: [esplanade] detail handler threw: the parser cannot take this page (https://www.esplanade.com/whats-on/2027/show-1)
 log: [esplanade] Parsed 0 events from 1 pages
-digest, structure warning: {"count":1,"detail":"detail page handler threw: html.matchAll is not a function or its return value is not iterable","selector":"fetchAndExtract","source":"esplanade","url":"https://www.esplanade.com/whats-on/2027/show-1"}
+digest, structure warning: {"count":1,"detail":"detail page handler threw: the parser cannot take this page","selector":"fetchAndExtract","source":"esplanade","url":"https://www.esplanade.com/whats-on/2027/show-1"}
 returns: {"found":0,"created":0,"updated":0}
 

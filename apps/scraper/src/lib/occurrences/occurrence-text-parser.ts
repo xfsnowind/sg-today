@@ -1,40 +1,13 @@
 import type { OccurrenceInsert, SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
-import { ymdOrReport } from "../dates/date-utils.js";
+import { MONTH_MAP, MONTH_RE, ymdOrReport } from "../dates/date-utils.js";
 import type { WeeklySlot } from "./occurrence-generator.js";
-import { groupedSessionYear, weekdayBefore, yearBesideDay } from "../dates/schedule-parser.js";
+import {
+  DAY_MAP,
+  groupedSessionYear,
+  weekdayBefore,
+  yearBesideDay,
+} from "../dates/schedule-parser.js";
 import { sgtDate } from "../dates/sgt-time.js";
-
-const MONTHS: Record<string, number> = {
-  jan: 0,
-  feb: 1,
-  mar: 2,
-  apr: 3,
-  may: 4,
-  jun: 5,
-  jul: 6,
-  aug: 7,
-  sep: 8,
-  oct: 9,
-  nov: 10,
-  dec: 11,
-};
-
-const DAY_MAP: Record<string, number> = {
-  sun: 0,
-  sunday: 0,
-  mon: 1,
-  monday: 1,
-  tue: 2,
-  tuesday: 2,
-  wed: 3,
-  wednesday: 3,
-  thu: 4,
-  thursday: 4,
-  fri: 5,
-  friday: 5,
-  sat: 6,
-  saturday: 6,
-};
 
 export interface OccurrenceTextResult {
   occurrences?: OccurrenceInsert[];
@@ -188,7 +161,7 @@ function parseDateStr(
   yearStr: string,
   { text, source, line, dropped }: DayPlace,
 ): string | null {
-  const month = MONTHS[monthStr.toLowerCase().slice(0, 3)];
+  const month = MONTH_MAP[monthStr.toLowerCase().slice(0, 3)];
   if (month === undefined) return null;
   // The calendar decides: "29 Feb 2027" was written to `event_occurrences.date`,
   // a DATE column that refuses it, and took the whole event's sessions with
@@ -205,6 +178,8 @@ function cleanDayName(name: string): string {
 
 /** Day name regex fragment for use in larger patterns */
 const DAY_NAME_RE = String.raw`mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu(?:rsday)?s?|fri(?:day)?s?|sat(?:urday)?s?|sun(?:day)?s?`;
+
+const NAMES_A_MONTH = new RegExp(String.raw`\b(${MONTH_RE})\b`, "i");
 
 /**
  * EXPLICIT-WITH-TIME-LIST format: a single date followed by a colon and a
@@ -263,7 +238,7 @@ function tryParseExplicit(text: string, source?: string): OccurrenceInsert[] | n
   while ((m = re.exec(text)) !== null) {
     const start = parseTimeToHHMM(m[4]);
     const end = m[5] ? parseTimeToHHMM(m[5]) : null;
-    if (!start || MONTHS[m[2].toLowerCase()] === undefined) continue;
+    if (!start || MONTH_MAP[m[2].toLowerCase()] === undefined) continue;
     listed++;
     const date = parseDateStr(m[1], m[2], m[3], { text, source });
     if (!date) continue;
@@ -354,7 +329,7 @@ function tryParseRecurring(
     const daysPart = m[1];
 
     // Skip if daysPart contains month names (would be GROUPED/EXPLICIT, not RECURRING)
-    if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(daysPart)) continue;
+    if (NAMES_A_MONTH.test(daysPart)) continue;
 
     found = true;
     const startTime = parseTimeToHHMM(m[2]);
@@ -382,7 +357,7 @@ function tryParseRecurring(
     );
     while ((m = fallback.exec(text)) !== null) {
       const daysPart = m[1];
-      if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(daysPart)) continue;
+      if (NAMES_A_MONTH.test(daysPart)) continue;
 
       const weekdays = extractWeekdaysFromDaysPart(daysPart);
       if (weekdays.length === 0) continue;
@@ -489,7 +464,7 @@ function tryParseRecurring(
     );
     while ((m = looseTime.exec(text)) !== null) {
       const daysPart = m[1];
-      if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(daysPart)) continue;
+      if (NAMES_A_MONTH.test(daysPart)) continue;
       const weekdays = extractWeekdaysFromDaysPart(daysPart);
       if (weekdays.length === 0) continue;
 
@@ -529,7 +504,7 @@ function tryParseGrouped(
 ): OccurrenceInsert[] | null {
   const results: OccurrenceInsert[] = [];
   const dateOf = (dayStr: string, monthStr: string, line: string): string | null => {
-    const month = MONTHS[monthStr.toLowerCase().slice(0, 3)];
+    const month = MONTH_MAP[monthStr.toLowerCase().slice(0, 3)];
     if (month === undefined) return null;
     const year = String(yearOf(month, parseInt(dayStr, 10)));
     return parseDateStr(dayStr, monthStr, year, { text, source, line, dropped });
@@ -600,7 +575,7 @@ const listOf = (item: string) => `(?:${item})(?:${JOIN}(?:${item}))*`;
 /** "1PM, 3PM & 5PM" or "10AM - 1PM & 2.30PM - 5.30PM", not both kinds in one list. */
 const TIMES = `${listOf(TIME_TOKEN + DASH + TIME_TOKEN)}|${listOf(TIME_TOKEN)}`;
 const DAYS = listOf(`(?:${DAY_NAME_RE})(?:${DASH}(?:${DAY_NAME_RE}))?`);
-const MONTH = `(?:${Object.keys(MONTHS).join("|")})`;
+const MONTH = `(?:${MONTH_RE})`;
 const dateWith = (month: string) => String.raw`(?:(?:${DAYS}),?\s+)?\d{1,2}${month}(?:\s+\d{4})?`;
 const DATE = dateWith(String.raw`\s+${MONTH}\b`);
 /** The month can be left to a later date of the list: "8, 22 & 28 Apr". */
@@ -652,7 +627,7 @@ function spellDates(text: string): string {
     .replace(LONG_MONTH, (name) => name.slice(0, 3))
     .replace(TWO_DAYS, (run, first, day1, month1, year1, day2, month2, year2, start, end) => {
       const at = (day: string, month: string) =>
-        Date.UTC(+year2, MONTHS[month.toLowerCase()], +day);
+        Date.UTC(+year2, MONTH_MAP[month.toLowerCase()], +day);
       const firstDay = at(day1, month1 ?? month2);
       // "Thu, 8 Jan - Sat, 9 Jan 2027" began in 2026, when 8 Jan is a Thursday.
       const weekday = weekdayBefore(first, first.search(/\d/));
@@ -705,7 +680,7 @@ export function readPureDates(
     for (const [, day, month, year] of [...list.matchAll(written)].reverse()) {
       const after = dates[0];
       const its = {
-        month: month ? MONTHS[month.toLowerCase()] : after.month,
+        month: month ? MONTH_MAP[month.toLowerCase()] : after.month,
         day: Number(day),
         weekday: null,
       };
@@ -778,7 +753,7 @@ function parseDateRangeFromEventDate(
     // before it the run began ("Thu, 04 Dec - Sat, 30 Jan 2027": 2025); the
     // end's own year put a run across New Year backwards, with no session (#267).
     const written = (m: RegExpMatchArray) => ({
-      month: MONTHS[m[2].toLowerCase()],
+      month: MONTH_MAP[m[2].toLowerCase()],
       day: parseInt(m[1], 10),
       weekday: weekdayBefore(eventDate, m.index! + m[0].search(/\d/)),
     });
@@ -795,8 +770,8 @@ function parseDateRangeFromEventDate(
   // Month-only: "Apr & May 2026"
   const monthMatch = eventDate.match(/(\w{3})\s*&\s*(\w{3})\s+(\d{4})/);
   if (monthMatch) {
-    const startMonth = MONTHS[monthMatch[1].toLowerCase().slice(0, 3)];
-    const endMonth = MONTHS[monthMatch[2].toLowerCase().slice(0, 3)];
+    const startMonth = MONTH_MAP[monthMatch[1].toLowerCase().slice(0, 3)];
+    const endMonth = MONTH_MAP[monthMatch[2].toLowerCase().slice(0, 3)];
     const y = monthMatch[3];
     if (startMonth !== undefined && endMonth !== undefined) {
       return {
