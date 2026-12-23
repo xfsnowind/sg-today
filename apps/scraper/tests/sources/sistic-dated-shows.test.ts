@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const db = await vi.hoisted(async () => {
+  vi.stubEnv("DEEPSEEK_API_KEY", "");
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+
+import { takeUpserted } from "../helpers/upsert-capture.js";
+import { scrapeSistic } from "../../src/sources/sistic.js";
+
+/** SISTIC's listing and detail of 2026-12-23, cut to the fields that date an event. */
+const PIANO_SALON = {
+  alias: "lite_ffpianosalon0204",
+  start_date: "Fri, 02 Apr 2027",
+  end_date: "Sun, 04 Apr 2027",
+  listed: "Fri, 02 Apr - Sun, 04 Apr 2027",
+  event_date: "Fri, 02 Apr - Sun, 04 Apr 2027",
+  event_date_notes: "<p>Fri, 02 April 2027 8PM - 9PM</p><p>Sun, 04 April 2027 12PM - 1PM</p>",
+};
+const MARK_LEE = {
+  alias: "marklee0127",
+  start_date: "Fri, 08 Jan 2027",
+  end_date: "Sun, 10 Jan 2027",
+  listed: "Fri, 08 Jan - Sun, 10 Jan 2027",
+  event_date: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm",
+  event_date_notes: null as string | null,
+};
+
+/** What a run at `now` (SGT) writes for the event, or undefined when it writes no row. */
+async function rowAt(
+  now: string,
+  { listed, event_date, event_date_notes, ...event }: typeof MARK_LEE,
+) {
+  vi.setSystemTime(new Date(`${now}+08:00`));
+  const listing = { ...event, title: event.alias, event_date: listed };
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.includes("/api/event-detail")
+      ? Response.json({ event_date, event_date_notes })
+      : Response.json({ total_records: 1, data: [listing] }),
+  );
+  await scrapeSistic();
+  const [row] = takeUpserted();
+  return (
+    row && {
+      start: row.start_time,
+      end: row.end_time,
+      is_recurring: row.is_recurring ?? false,
+      shows: (row._pendingOccurrences ?? []).map((o) =>
+        [o.date, o.start_time, o.end_time].filter(Boolean).join(" "),
+      ),
+    }
+  );
+}
+
+describe("SISTIC: an event whose page dates each show (#531)", () => {
+  beforeEach(() => {
+    db.reset();
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  describe("Final Fantasy Piano Salon: a line per show, the month written in full", () => {
+    const shows = ["2027-04-02 20:00 21:00", "2027-04-04 12:00 13:00"];
+
+    it("before the run", async () => {
+      // Not `end`: `parseMultiSessionNotes` puts the first show's 9pm on the last day.
+      expect(await rowAt("2026-12-24T03:00", PIANO_SALON)).toMatchObject({
+        start: "2027-04-02T20:00:00+08:00",
+        is_recurring: true,
+        shows,
+      });
+    });
+
+    it("between the shows", async () => {
+      expect(await rowAt("2027-04-03T03:00", PIANO_SALON)).toEqual({
+        start: "2027-04-04T12:00:00+08:00",
+        end: "2027-04-04T13:00:00+08:00",
+        is_recurring: true,
+        shows,
+      });
+    });
+
+    it("after the last", async () => {
+      expect(await rowAt("2027-04-04T15:00", PIANO_SALON)).toBeUndefined();
+    });
+  });
+
+  describe("MARK LEE: no notes, two days and one time in event_date", () => {
+    const row = {
+      start: "2027-01-08T20:00:00+08:00",
+      end: "2027-01-10T00:00:00+08:00",
+      is_recurring: true,
+      shows: ["2027-01-08 20:00", "2027-01-09 20:00"],
+    };
+
+    it("before the run", async () => {
+      expect(await rowAt("2026-12-24T03:00", MARK_LEE)).toEqual(row);
+    });
+
+    it("between the shows", async () => {
+      expect(await rowAt("2027-01-09T03:00", MARK_LEE)).toEqual(row);
+    });
+
+    it("after the last", async () => {
+      expect(await rowAt("2027-01-10T03:00", MARK_LEE)).toBeUndefined();
+    });
+  });
+
+  it.each([
+    ["Fri, 8 Jan - Sun 10 Jan 2027, 8pm"],
+    ["Fri, 8 Jan 2027, 7.30pm - Sun, 10 Jan 2027, 7.30pm"],
+    ["Daily except Mondays, 10am - 6pm"],
+    ["9 &amp; 10 Jan 2027, 2pm<br>Open daily"],
+  ])("keeps a run whose event_date names no single shows as one row: %s", async (event_date) => {
+    expect(await rowAt("2026-12-24T03:00", { ...MARK_LEE, event_date })).toMatchObject({
+      is_recurring: false,
+      shows: [],
+    });
+  });
+
+  it("gives a day without a year the year of the listing", async () => {
+    const autumn = {
+      ...MARK_LEE,
+      start_date: "Fri, 08 Oct 2027",
+      end_date: "Sat, 09 Oct 2027",
+      listed: "Fri, 08 Oct - Sat, 09 Oct 2027",
+      event_date: "Fri, 8 Oct & Sat, 9 Oct, 8pm",
+    };
+    expect((await rowAt("2026-12-24T03:00", autumn)).shows).toEqual([
+      "2027-10-08 20:00",
+      "2027-10-09 20:00",
+    ]);
+  });
+
+  it("takes no show from event_date when the notes say more than it", async () => {
+    const event_date_notes = "<p>Matinee at 3pm on the second day</p>";
+    expect(await rowAt("2026-12-24T03:00", { ...MARK_LEE, event_date_notes })).toMatchObject({
+      is_recurring: false,
+      shows: [],
+    });
+  });
+});
