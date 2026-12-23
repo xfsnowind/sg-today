@@ -16,6 +16,17 @@ import type {
   TriggerResponse,
 } from "@/lib/admin/contracts";
 import type { ApiError } from "@/lib/api-answers";
+import {
+  dayLabel,
+  dayTimeLabel,
+  durationLabel,
+  groupSessions,
+  mergeRunsBySource,
+  pct,
+  timeLabel,
+  type MergedRun,
+  type Session,
+} from "@/lib/admin/run-sessions";
 import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
 import { Pager, PageSizeSelect } from "@/app/admin/pager";
 import {
@@ -23,101 +34,6 @@ import {
   ALL_DATES,
   type AdminDateRange,
 } from "@/app/admin/date-range-filter";
-
-interface Session {
-  key: string; // first run's started_at
-  startTime: string;
-  endTime: string;
-  runs: ScraperRun[];
-  totalEvents: number;
-  totalOk: number;
-  totalMidnight: number;
-  totalNeeds: number;
-  hasFailedSource: boolean;
-}
-
-// Group runs into sessions: runs within 30 min of each other = same batch
-function groupSessions(runs: ScraperRun[]): Session[] {
-  if (runs.length === 0) return [];
-  const sorted = [...runs].sort(
-    (a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime(),
-  );
-  const GAP = 30 * 60 * 1000;
-  const buckets: ScraperRun[][] = [];
-  let current: ScraperRun[] = [sorted[0]];
-  for (let i = 1; i < sorted.length; i++) {
-    const prev = new Date(sorted[i - 1].started_at).getTime();
-    const curr = new Date(sorted[i].started_at).getTime();
-    if (curr - prev < GAP) {
-      current.push(sorted[i]);
-    } else {
-      buckets.push(current);
-      current = [sorted[i]];
-    }
-  }
-  buckets.push(current);
-
-  return buckets
-    .map((bucket) => {
-      const totalEvents = bucket.reduce(
-        (s, r) => s + (r.extraction_report?.total ?? r.events_found),
-        0,
-      );
-      const totalOk = bucket.reduce((s, r) => s + (r.extraction_report?.ok ?? 0), 0);
-      const totalMidnight = bucket.reduce(
-        (s, r) => s + (r.extraction_report?.midnight_utc ?? 0),
-        0,
-      );
-      const totalNeeds = bucket.reduce((s, r) => s + (r.extraction_report?.needs_review ?? 0), 0);
-      const times = bucket.map((r) => r.finished_at ?? r.started_at);
-      return {
-        key: bucket[0].started_at,
-        startTime: bucket[0].started_at,
-        endTime: times.sort().at(-1)!,
-        runs: bucket.sort((a, b) => a.source.localeCompare(b.source)),
-        totalEvents,
-        totalOk,
-        totalMidnight,
-        totalNeeds,
-        hasFailedSource: bucket.some((r) => r.status === "failed"),
-      };
-    })
-    .reverse(); // newest first
-}
-
-function fmt(iso: string) {
-  return new Date(iso).toLocaleString("en-SG", {
-    timeZone: "Asia/Singapore",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-SG", {
-    timeZone: "Asia/Singapore",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function fmtTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("en-SG", {
-    timeZone: "Asia/Singapore",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function duration(start: string, end: string | null) {
-  if (!end) return null;
-  const secs = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 1000);
-  if (secs < 60) return `${secs}s`;
-  return `${Math.floor(secs / 60)}m ${secs % 60}s`;
-}
 
 function issueLabel(issue: FailedEvent["issue"]) {
   if (issue === "midnight_utc") return "date only";
@@ -139,7 +55,7 @@ function SessionRow({ session, onClick }: { session: Session; onClick: () => voi
     hasReport && session.totalEvents > 0
       ? Math.round((session.totalOk / session.totalEvents) * 100)
       : null;
-  const dur = duration(session.startTime, session.endTime);
+  const dur = durationLabel(session.startTime, session.endTime);
 
   return (
     <button
@@ -149,7 +65,7 @@ function SessionRow({ session, onClick }: { session: Session; onClick: () => voi
       <div className="flex items-center gap-4 flex-wrap">
         {/* Time */}
         <div className="shrink-0 w-36">
-          <div className="text-sm font-semibold">{fmtTime(session.startTime)}</div>
+          <div className="text-sm font-semibold">{timeLabel(session.startTime)}</div>
           <div className="text-xs text-[var(--color-text-muted)]">{dur ?? "—"}</div>
         </div>
 
@@ -217,52 +133,6 @@ function SessionRow({ session, onClick }: { session: Session; onClick: () => voi
   );
 }
 
-// ── Merge multiple runs of the same source into one ──────────────────────────
-
-interface MergedRun extends ScraperRun {
-  runCount: number;
-}
-
-function mergeRunsBySource(runs: ScraperRun[]): MergedRun[] {
-  const bySource = new Map<string, ScraperRun[]>();
-  for (const run of runs) {
-    const group = bySource.get(run.source) ?? [];
-    group.push(run);
-    bySource.set(run.source, group);
-  }
-
-  return Array.from(bySource.entries())
-    .map(([, group]) => {
-      // Use the latest run as the base
-      const sorted = [...group].sort(
-        (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime(),
-      );
-      const latest = sorted[0];
-
-      // Sum events across all runs in the group
-      const totalFound = group.reduce((s, r) => s + r.events_found, 0);
-      const totalCreated = group.reduce((s, r) => s + r.events_created, 0);
-      const totalUpdated = group.reduce((s, r) => s + r.events_updated, 0);
-
-      // Use extraction report from the latest run that has one
-      const report = sorted.find((r) => r.extraction_report)?.extraction_report ?? null;
-
-      // Overall status: success only if latest is success; otherwise latest status
-      const status = latest.status;
-
-      return {
-        ...latest,
-        events_found: totalFound,
-        events_created: totalCreated,
-        events_updated: totalUpdated,
-        extraction_report: report,
-        status,
-        runCount: group.length,
-      };
-    })
-    .sort((a, b) => a.source.localeCompare(b.source));
-}
-
 // ── Run detail card ──────────────────────────────────────────────────────────
 
 function RunCard({ run }: { run: MergedRun }) {
@@ -271,7 +141,7 @@ function RunCard({ run }: { run: MergedRun }) {
   const [fixResult, setFixResult] = useState<string | null>(null);
   const report = run.extraction_report;
   const failCount = report ? report.midnight_utc + report.needs_review : 0;
-  const dur = duration(run.started_at, run.finished_at);
+  const dur = durationLabel(run.started_at, run.finished_at);
 
   async function triggerAiFix() {
     setFixing(true);
@@ -329,7 +199,7 @@ function RunCard({ run }: { run: MergedRun }) {
           )}
         </span>
         <span className="text-xs text-[var(--color-text-muted)] shrink-0">
-          {fmt(run.started_at)}
+          {dayTimeLabel(run.started_at)}
         </span>
         <span
           className={`text-xs font-medium px-2 py-0.5 rounded shrink-0 ${
@@ -500,11 +370,6 @@ function RunCard({ run }: { run: MergedRun }) {
 
 // ── Session detail view ──────────────────────────────────────────────────────
 
-function pct(n: number, total: number) {
-  if (total === 0) return "—";
-  return `${Math.round((n / total) * 100)}%`;
-}
-
 function SessionDetail({ session, onBack }: { session: Session; onBack: () => void }) {
   const [auditState, setAuditState] = useState<"idle" | "running" | "done" | "error">("idle");
   const [auditResult, setAuditResult] = useState<SessionAuditResponse | null>(null);
@@ -513,7 +378,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
   const failCount = session.totalMidnight + session.totalNeeds;
   const hasReport = session.runs.some((r) => r.extraction_report);
   const alreadyAudited = session.runs.some((r) => r.extraction_report?.ai_audited_at);
-  const dur = duration(session.startTime, session.endTime);
+  const dur = durationLabel(session.startTime, session.endTime);
 
   async function runAudit() {
     setAuditState("running");
@@ -589,7 +454,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           </button>
           <div>
             <h2 className="text-lg font-semibold">
-              {fmtDate(session.startTime)} · {fmtTime(session.startTime)}
+              {dayLabel(session.startTime)} · {timeLabel(session.startTime)}
             </h2>
             <p className="text-xs text-[var(--color-text-muted)]">
               {session.runs.length} sources · {dur ?? "—"} total
@@ -682,7 +547,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
             <span className="text-sm font-semibold">AI Audit Report</span>
             {auditResult?.audited_at && (
               <span className="ml-2 text-xs text-[var(--color-text-muted)]">
-                {fmt(auditResult.audited_at)}
+                {dayTimeLabel(auditResult.audited_at)}
               </span>
             )}
           </div>
@@ -1059,7 +924,7 @@ function RunsPageContent() {
   // Group sessions by date for section headers
   const byDate: { dateLabel: string; sessions: Session[] }[] = [];
   for (const session of sessions) {
-    const label = fmtDate(session.startTime);
+    const label = dayLabel(session.startTime);
     const last = byDate[byDate.length - 1];
     if (last?.dateLabel === label) {
       last.sessions.push(session);
@@ -1076,7 +941,7 @@ function RunsPageContent() {
         <div className="flex items-center gap-3 flex-wrap">
           {lastRefreshed && (
             <span className="text-xs text-[var(--color-text-muted)]">
-              Updated {fmt(lastRefreshed.toISOString())}
+              Updated {dayTimeLabel(lastRefreshed.toISOString())}
             </span>
           )}
           <AdminDateRangeFilter
