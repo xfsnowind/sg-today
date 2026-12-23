@@ -73,10 +73,10 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `about/page.tsx` | Mission page | default | 144 |
 | `faq/page.tsx` | FAQ accordion, `FAQPageJsonLd` | default | 123 |
 | `faq/faq-data.en.tsx`, `faq-data.zh.tsx`, `faq-data.tsx` | FAQ content per locale, and an English re-export shim | `FAQ_SECTIONS`, `findFaqItem` | 285, 267, 6 |
-| `contact/page.tsx`, `contact/contact-form.tsx` | Contact page and form (reads `?category=` after mount) | default, `ContactForm` | 79, 161 |
+| `contact/page.tsx`, `contact/contact-form.tsx` | Contact page and form (reads `?category=` after mount) | default, `ContactForm` | 79, 159 |
 | `contact/issue-categories.ts` | Categories shared by form and API | `ISSUE_CATEGORIES`, `isValidIssueCategory` | 35 |
 | `feedback/page.tsx`, `feedback/feedback-form.tsx` | Feedback page and multipart form | default, `FeedbackForm` | 29, 284 |
-| `privacy/page.tsx`, `privacy/manage-cookies.tsx` | Privacy page and consent reset | default, `ManageCookies` | 104, 52 |
+| `privacy/page.tsx`, `privacy/manage-cookies.tsx` | Privacy page and consent reset | default, `ManageCookies` | 104, 51 |
 
 ### Root app files (`app/`)
 
@@ -91,9 +91,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `icon.tsx`, `icon1.tsx`, `icon2.tsx`, `apple-icon.tsx` | Generated logo at 32, 192, 512, 180 px | `size`, `contentType`, default | 43, 41, 41, 43 |
 | `manifest.ts` | Web manifest pointing at the icons | default | 26 |
 | `opengraph-image.tsx`, `twitter-image.tsx` | Identical 1200x630 share image | `alt`, `size`, default | 153, 149 |
-| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 229 |
+| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 228 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
-| `llms.txt/route.ts` | LLM index (English) | `GET` | 73 |
+| `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
 | `feed.xml/route.ts` | RSS of today's events | `GET` | 36 |
 | `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 82 |
 
@@ -112,12 +112,12 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Auth redirect and admin nav | default | 104 |
 | `login/page.tsx` | Supabase email/password login | default | 83 |
-| `review/page.tsx` | Review queue, server paging, inline editor, occurrence summary, read-error alerts | default | 675 |
-| `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 320 |
+| `review/page.tsx` | Review queue, server paging, inline editor, occurrence summary, read-error alerts | default | 699 |
+| `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 340 |
 | `rules/page.tsx` | `date_format_rules` list | default | 366 |
 | `price-patterns/page.tsx` | `price_patterns` list, unpaged render | default | 329 |
 | `category-keywords/page.tsx` | `category_keywords` list | default | 381 |
-| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1227 |
+| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1223 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
 | `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
 | `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 161 |
@@ -140,14 +140,14 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `locale-switcher.tsx` | en/zh switch keeping the query | `LocaleSwitcher` | 54 |
 | `hero-summary.tsx` | H1 and stat row, "updated ago" | `HeroSummary`, `HeroSummaryInner`, `formatRefreshedAgo` | 174 |
 | `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 245 |
-| `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 160 |
+| `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 186 |
 | `mobile-filters.tsx` | Two `<select>` pills under 640 px | `MobileFilters` | 188 |
 | `date-range-picker.tsx` | Range calendar popover (home, exhibitions, concerts) | `DateRangePicker`, `parseRangeParams` | 778 |
 | `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 399 |
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 29 |
-| `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 763 |
+| `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 788 |
 | `load-more.tsx` | Load-more button | `LoadMore` | 23 |
-| `report-modal.tsx` | Report sheet and `computeTrapTarget` | `ReportModal`, `computeTrapTarget` | 401 |
+| `report-modal.tsx` | Report sheet and `computeTrapTarget` | `ReportModal`, `computeTrapTarget` | 400 |
 | `concert-rail.tsx` | Home concert rail | `ConcertRail` | 103 |
 | `concert-card.tsx` | Concert rail card with badge | `ConcertCard` | 103 |
 | `concert-end-card.tsx` | "+N more" concert card | `ConcertEndCard` | 66 |
@@ -158,31 +158,31 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rail-header.tsx` | Rail title and "See all N" | `RailHeader` | 50 |
 | `json-ld.tsx` | All JSON-LD components | `EventListJsonLd`, `WebsiteJsonLd`, 7 more | 306 |
 | `static-events.tsx` | Hidden crawler list of events | `StaticEventsForCrawlers` | 85 |
-| `browse-all-nav.tsx` | Server hub links | `BrowseAllNav` | 66 |
+| `browse-all-nav.tsx` | Server hub links | `BrowseAllNav` | 76 |
 | `related-links.tsx` | Sibling cell links | `RelatedLinks` | 76 |
 | `faq-anchor.tsx` | Opens the answer the hash names, and scrolls to it | `FaqAnchor` | 25 |
 | `faq-details.tsx` | `<details>` item | `FaqDetails` | 39 |
-| `analytics-init.tsx` | GA4 consent, first visit, attribution | `AnalyticsInit` | 102 |
+| `analytics-init.tsx` | GA4 consent, first visit, attribution | `AnalyticsInit` | 103 |
 | `ga4-script.tsx` | Wrapper over `@next/third-parties` GoogleAnalytics | `GA4Script` | 5 |
 | `cookie-notice.tsx` | Consent banner | `CookieNotice` | 72 |
 | `html-lang.tsx` | Keeps `<html lang>` on the locale | `HtmlLang` | 19 |
 | `not-found-body.tsx` | 404 copy and link home, for both not-found pages | `NotFoundBody` | 32 |
 | `not-found-page.tsx` | Root 404 page: nav, copy, locale read from the path after hydration | `NotFoundPage` | 64 |
-| `not-found-page-lazy.tsx` | `lazy()` wrapper that keeps it out of every other page | `LazyNotFoundPage` | 24 |
+| `not-found-page-lazy.tsx` | `lazy()` wrapper that keeps it out of every other page | `LazyNotFoundPage` | 30 |
 | `scroll-to-top.tsx` | Floating scroll button | `ScrollToTop` | 43 |
 
 ### Library (`lib/`)
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 610 |
+| `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 613 |
 | `occurrence-summary.ts` | Summarise occurrences for admin review | `summarizeOccurrences`, `isDateOnlyPlaceholder` | 106 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
 | `schedule-pattern.ts` | Cadence text from `schedule_pattern` | `formatSchedulePattern` | 104 |
 | `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 61 |
 | `exhibition-types.ts` | Exhibition type classifier and metadata | `classify`, `EXHIBITION_TYPE_META` | 125 |
 | `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 118 |
-| `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 163 |
+| `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 165 |
 | `concert-filters.ts` | Concert chip keys, scope, counts, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `upcomingConcerts` | 167 |
 | `concert-rail-rank.ts` | Concert ranking, quota, dedup, and the home rail's pick | `rankConcertList`, `selectConcertRail`, `fillRailQuota`, `dedupConcerts`, `byStartAsc`, `CONCERT_RAIL_MAX` | 238 |
 | `fetch-all-rows.ts` | A frozen constant nothing reads (WEB-22) | `ADMIN_PAGE_SIZE` | 4 |
@@ -196,7 +196,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
 | `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 75 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
-| `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 119 |
+| `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 136 |
 | `saved-events.ts` | localStorage bookmarks | `toggleSaved`, `subscribeSaved` | 111 |
 | `attribution.ts` | Session UTM capture | `captureInboundAttribution` | 83 |
 | `consent-state.ts` | Consent cookie and notice keys | `deriveConsentState` | 54 |
@@ -208,7 +208,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `admin-day-pages.ts` | Days per page of `/admin/runs`, for the page and its route | `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` | 8 |
 | `admin-fetch.ts` | fetch with session token | `adminFetch` | 21 |
 | `read-error.ts` | `readErrorMessage` from `@sg-today/supabase-client`, and the type of a `.single()` read | `readErrorMessage`, `SingleRowRead` | 8 |
-| `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 90 |
+| `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 92 |
 | `rule-sandbox.ts` | Runs a learned rule body behind `isRuleBodySafe` in an opaque-origin Worker with a timeout | `runRuleInSandbox`, `SandboxResult` | 80 |
 | `require-env.ts` | Throw on missing env | `requireEnv` | 20 |
 | `root-env.ts` | Load root `.env` for Next | `loadRepoRootEnv` | 119 |
@@ -232,16 +232,16 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `i18n/routing.ts` | Locales, prefix rule, alternates | `routing`, `localizedPath`, `buildAlternates` | 43 |
-| `i18n/navigation.ts` | Locale-aware `Link`, `usePathname`, `useRouter` | re-exports | 7 |
+| `i18n/navigation.ts` | Locale-aware `Link`, `usePathname`, `useRouter` | re-exports | 15 |
 | `i18n/request.ts` | next-intl request config | default | 13 |
 | `middleware.ts` | Admin redirect, markdown rewrite, intl, headers, consent cookie | `middleware`, `config` | 133 |
 | `next.config.ts` | Root env, production guard, image loader, redirects, next-intl plugin | default | 84 |
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
 | `playwright.config.ts` | E2E projects (the `gate` no-data check and `prewarm` run first), base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 113 |
-| `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 168 |
+| `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 198 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
-| `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 10 |
-| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 571, 571 |
+| `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 29 |
+| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 572, 572 |
 
 ## Data shapes
 
