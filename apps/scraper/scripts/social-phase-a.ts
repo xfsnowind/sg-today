@@ -25,7 +25,6 @@ import {
   buildJobs,
   clusterOf,
   computePublishDates,
-  isSunday,
   resolveBatchAnchor,
   SUNDAY_NEXT_WEEK_CUTOFF,
 } from "../src/social/phase-a.js";
@@ -58,30 +57,14 @@ async function main() {
   const explicitDate = arg("date");
   const today = sgtToday();
   const now = sgtNowHHMM();
-  let anchor: string;
-  let skipNextWeek: boolean;
-  if (explicitDate) {
-    if (!isSunday(explicitDate)) {
-      console.error(
-        `✗ --date ${explicitDate} is not a Sunday. weekly-batch anchors on the Sunday its\n` +
-          `  next-week post goes out (then Mon–Fri of the week after); pass a Sunday.`,
-      );
-      process.exit(1);
-    }
-    if (explicitDate < today) {
-      console.error(`✗ --date ${explicitDate} is in the past (today is ${today} SGT).`);
-      process.exit(1);
-    }
-    anchor = explicitDate;
-    skipNextWeek = explicitDate === today && now > SUNDAY_NEXT_WEEK_CUTOFF;
-  } else {
-    try {
-      ({ anchor, skipNextWeek } = resolveBatchAnchor(today, now));
-    } catch (err) {
-      console.error(`⚠ ${err instanceof Error ? err.message : err}`);
-      process.exit(1);
-    }
+  let batch: { anchor: string; skipNextWeek: boolean };
+  try {
+    batch = resolveBatchAnchor(today, now, explicitDate);
+  } catch (err) {
+    console.error(`${explicitDate ? "✗" : "⚠"} ${err instanceof Error ? err.message : err}`);
+    process.exit(1);
   }
+  const { anchor, skipNextWeek } = batch;
   if (skipNextWeek) {
     console.log(
       `· next-week skipped: it is ${now} SGT on its Sunday (${anchor}), past the ` +
