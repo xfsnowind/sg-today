@@ -40,9 +40,15 @@ export function lastSessionDate(startIso: string, endIso: string): string {
  * rule: "10pm - 2am" ends the next day (#344).
  */
 export function sessionEndIso(day: string, start: string, end: string): string {
-  const sameDay = fromSGTWallClock(`${day}T${end}`);
-  if (!sameDay.isValid) throw new RangeError(`Not an SGT date and time: "${day}T${end}"`);
-  return toUtcIso(endsPastMidnight(start, end) ? sameDay.plus({ days: 1 }) : sameDay);
+  const endInstant = fromSGTWallClock(`${sessionEndDay(day, start, end)}T${end}`);
+  if (!endInstant.isValid) throw new RangeError(`Not an SGT date and time: "${day}T${end}"`);
+  return toUtcIso(endInstant);
+}
+
+/** The SGT date (YYYY-MM-DD) that a session starting on `day` ends on. */
+export function sessionEndDay(day: string, start: string, end: string): string {
+  if (!endsPastMidnight(start, end)) return day;
+  return fromSGTWallClock(`${day}T00:00`).plus({ days: 1 }).toFormat("yyyy-MM-dd");
 }
 
 /** Compares the times as strings: both zero-padded, "HH:MM" or longer. */

@@ -57,6 +57,7 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
 import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
+import { lastSessionDate } from "../../src/lib/occurrence-generator.js";
 import {
   scrapeSistic,
   normalizeOverflowTime,
@@ -1931,6 +1932,56 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
     expect(inserts[0].end_time).toContain("2026-04-18");
     expect(inserts[0].end_time).toContain("22:00:00+08:00");
   });
+
+  // #399 — "10pm - 2am" ends the next morning. The end was written on the start
+  // day, found to be before the start, and dropped; a run lost its last night.
+  it.each([
+    {
+      name: "one night",
+      eventDate: "Sat, 26 Dec 2099, 10pm - 2am",
+      listingEnd: null,
+      end: "2099-12-27T02:00:00+08:00",
+      lastNight: "2099-12-26",
+    },
+    {
+      name: "a run whose last night comes from the listing",
+      eventDate: "10pm - 2am",
+      listingEnd: "2099-12-28T00:00:00.000Z",
+      end: "2099-12-29T02:00:00+08:00",
+      lastNight: "2099-12-28",
+    },
+  ])(
+    "ends past midnight on the next day: $name",
+    async ({ eventDate, listingEnd, end, lastNight }) => {
+      const inserts: EventInsert[] = [
+        makeInsert({
+          title: "Late Night Show",
+          start_time: "2099-12-26T00:00:00.000Z",
+          end_time: listingEnd,
+          source_id: "late-night",
+          raw_date_text: eventDate,
+        }),
+      ];
+      mockFetch.mockImplementation(async (url: string) =>
+        String(url).includes("/api/event-detail")
+          ? {
+              ok: true,
+              json: async () => ({
+                event_date: eventDate,
+                event_date_notes: null,
+                publish_end_date_time: null,
+              }),
+            }
+          : { ok: false, status: 404 },
+      );
+
+      await enrichWithDetailTimes(inserts, new Map([["late-night", 0]]));
+
+      expect(inserts[0].start_time).toBe("2099-12-26T22:00:00+08:00");
+      expect(inserts[0].end_time).toBe(end);
+      expect(lastSessionDate(inserts[0].start_time!, inserts[0].end_time!)).toBe(lastNight);
+    },
+  );
 
   it("uses normStartDate for end via simple time extraction (date=null, endDate=null)", async () => {
     // fetchDetailTime returns via simple extraction: { start, end, date: null, endDate: null }

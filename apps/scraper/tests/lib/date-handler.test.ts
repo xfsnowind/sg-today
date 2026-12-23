@@ -293,6 +293,41 @@ describe("scheduleToISO", () => {
     expect(result).toEqual(["2026-06-15T14:30:00+08:00", "2026-06-15T16:00:00+08:00"]);
   });
 
+  // #399 — the end clock belongs to the morning after the last night.
+  it.each([
+    ["one night", "2026-12-26", null, "22:00", "02:00", "2026-12-27T02:00:00+08:00"],
+    [
+      "one night, end date given",
+      "2026-12-26",
+      "2026-12-26",
+      "22:00",
+      "02:00",
+      "2026-12-27T02:00:00+08:00",
+    ],
+    [
+      "nights 26 to 28 Dec",
+      "2026-12-26",
+      "2026-12-28",
+      "22:00",
+      "02:00",
+      "2026-12-29T02:00:00+08:00",
+    ],
+    ["until midnight", "2026-12-31", null, "21:00", "00:00", "2027-01-01T00:00:00+08:00"],
+  ])("ends past midnight on the next day: %s", (_case, date, endDate, start, end, expected) => {
+    expect(scheduleToISO({ date, start, end, endDate })).toEqual([
+      `${date}T${start}:00+08:00`,
+      expected,
+    ]);
+  });
+
+  it.each([
+    ["an end at 08:00 or later", "22:00", "09:00", "2026-12-26T09:00:00+08:00"],
+    ["no start clock", null, "02:00", "2026-12-26T02:00:00+08:00"],
+    ["midnight to midnight", "00:00", "00:00", "2026-12-26T00:00:00+08:00"],
+  ])("keeps the end on its own day: %s", (_case, start, end, expected) => {
+    expect(scheduleToISO({ date: "2026-12-26", start, end, endDate: null })?.[1]).toBe(expected);
+  });
+
   it("returns null when date is null", () => {
     const result = scheduleToISO({
       date: null,

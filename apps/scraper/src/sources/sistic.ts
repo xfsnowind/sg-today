@@ -21,6 +21,7 @@ import {
   generateOccurrences,
   extractTimeFromISO,
   lastSessionDate,
+  sessionEndDay,
 } from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
@@ -866,7 +867,7 @@ export async function enrichWithDetailTimes(
                 })
               : normStartDate);
           const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
-            endDateSource,
+            sessionEndDay(endDateSource, result.start, result.end),
             result.end,
           );
           inserts[idx].end_time = `${normEndDate}T${normEndTime}:00+08:00`;
