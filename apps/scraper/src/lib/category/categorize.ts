@@ -619,6 +619,19 @@ export function withOwnFree(answer: string[], current: string[]): string[] {
 }
 
 /**
+ * A cached DeepSeek answer plus what the hint added. The cached categories
+ * stay first, so the row keeps the primary category it had, and `others` goes
+ * once the hint supplies a real one.
+ */
+export function mergeCachedCategory(cached: string[], recomputed: string[]): string[] {
+  const all = [...new Set([...cached, ...recomputed])];
+  return withOwnFree(
+    all.filter((c) => c !== "others"),
+    recomputed,
+  );
+}
+
+/**
  * Detect events whose computed category is "suspicious" enough to send to
  * DeepSeek for reclassification. Two signals:
  *
@@ -643,4 +656,17 @@ export function isSuspiciousCategory(category: string[], source: string): boolea
   }
 
   return false;
+}
+
+/**
+ * Whether the answer DeepSeek gave about a row on an earlier run may replace
+ * its category. `lifted`: the bare title is suspicious and only the source's
+ * hint is not. An admin's `confirmed` always wins over a cached answer.
+ */
+export function takesCachedAnswer(
+  row: { source: string; category: string[] | null; review_status: string | null },
+  lifted: boolean,
+): boolean {
+  if (row.review_status === "confirmed") return false;
+  return lifted || isSuspiciousCategory(row.category ?? [], row.source);
 }
