@@ -25,3 +25,8 @@ export function parsePostDir(dir: string): PostDir {
   if (!theme) throw new Error(`parsePostDir: no theme segment in ${dir}`);
   return { date, platform, theme };
 }
+
+/** The pre-selected event list of one post: Phase A and social:select write it, social:prep reads it. */
+export function phaseAListPath(platform: Platform, theme: string): string {
+  return `/tmp/${platform}-${theme}.json`;
+}

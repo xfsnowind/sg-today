@@ -11,7 +11,7 @@
  * up, and it lets the selection logic carry tests.
  *
  * The date math and the candidate narrowing are pure functions so they can be
- * tested without Supabase; the IO lives in `runPhaseA`.
+ * tested without Supabase; the IO lives in `phase-a-io.ts`.
  */
 
 import type { Event } from "@sg-today/types";
@@ -174,6 +174,16 @@ export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
   return { kept, dropped };
 }
 
+/** What one post asks for, on whatever date it goes out. */
+export function jobFor(platform: Platform, theme: ThemeKey): PhaseAJob {
+  return {
+    platform,
+    theme,
+    audience: platform === "rednote" ? "cn" : "general",
+    max: eventTarget(theme, platform),
+  };
+}
+
 /**
  * The 12 selection jobs, in the order Phase A must run them.
  *
@@ -205,12 +215,7 @@ export function buildJobs(
   // touch silently destroys a finished post's metadata.
   for (const p of platform ? [platform] : PLATFORMS) {
     for (const theme of selected) {
-      jobs.push({
-        platform: p,
-        theme,
-        audience: p === "rednote" ? "cn" : "general",
-        max: eventTarget(theme, p),
-      });
+      jobs.push(jobFor(p, theme));
     }
   }
   return jobs;

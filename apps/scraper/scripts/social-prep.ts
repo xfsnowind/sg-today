@@ -18,7 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
 import { assertEventsAreFuture } from "../src/social/theme-window.js";
-import { parsePostDir } from "../src/social/post-dir.js";
+import { parsePostDir, phaseAListPath } from "../src/social/post-dir.js";
 import { fetchPhoto } from "../src/social/image-enricher.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
@@ -30,7 +30,7 @@ if (!dirArg) {
 const dir = resolve(dirArg);
 const { date, platform, theme } = parsePostDir(dir);
 const fromIdx = args.indexOf("--from");
-const from = fromIdx === -1 ? `/tmp/${platform}-${theme}.json` : args[fromIdx + 1];
+const from = fromIdx === -1 ? phaseAListPath(platform, theme) : args[fromIdx + 1];
 
 interface PhaseAEvent {
   title: string;
