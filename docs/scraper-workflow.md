@@ -1784,11 +1784,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`source_id` is the slug of the `ctaUrl` path, without the site.**
   Stored rows depend on it, so it stays. Two shapes gave cards of
   different sites one id, and upsert's batch dedupe then dropped the
-  second card (#263; D23 Asia on 2026-12-22): a link to a home page
-  (id `""`) now gets the site as its id (`d23asia-com`), and when two
-  sites' cards have the same path, the first keeps the bare slug and
-  the later one gets its site in front. A card with no `ctaUrl` uses
-  its title.
+  second card (#263; D23 Asia on 2026-12-22): a link whose path has no
+  ASCII letter or digit, such as a home page (id `""`), now gets the
+  site as its id (`d23asia-com`), and when two sites' cards have the
+  same path, the first keeps the bare slug and the later one gets its
+  site in front. Which one is first depends on that day's listing. A
+  card with no `ctaUrl` uses its title.
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` mirrors the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
