@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { scoreEvent } from "../../src/social/query.js";
+import { scoreEvent } from "../../src/social/score.js";
 import { queryEvents } from "../../src/social/query.js";
 import { THEMES, eventTarget, type Platform, type ThemeKey } from "../../src/social/types.js";
 import { CORPUS, KINDS, fakeSupabase, fetchPage } from "./_selection-world.js";

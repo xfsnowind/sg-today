@@ -17,7 +17,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { assertEventsAreFuture } from "../src/social/query.js";
+import { assertEventsAreFuture } from "../src/social/theme-window.js";
 import { parsePostDir } from "../src/social/post-dir.js";
 import { fetchPhoto } from "../src/social/image-enricher.js";
 

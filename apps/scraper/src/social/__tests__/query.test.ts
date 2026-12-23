@@ -1,11 +1,7 @@
 import { describe, it, expect } from "vitest";
-import {
-  scoreEvent,
-  selectEvents,
-  formatEventTime,
-  formatEventPrice,
-  toSelectedEvent,
-} from "../query.js";
+import { formatEventTime, formatEventPrice, toSelectedEvent } from "../event-facts.js";
+import { scoreEvent } from "../score.js";
+import { selectEvents } from "../select.js";
 import type { Event } from "@sg-today/types";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {

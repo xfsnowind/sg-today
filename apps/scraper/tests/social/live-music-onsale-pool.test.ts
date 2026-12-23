@@ -28,13 +28,9 @@
  *    which is not a concert. Half the post is the compromise.
  */
 import { describe, it, expect } from "vitest";
-import {
-  computeDateWindow,
-  liveMusicPool,
-  selectEvents,
-  isTicketNews,
-  SPORTSHUB_QUOTA,
-} from "../../src/social/query.js";
+import { isTicketNews, liveMusicPool } from "../../src/social/live-music.js";
+import { selectEvents, SPORTSHUB_QUOTA } from "../../src/social/select.js";
+import { computeDateWindow } from "../../src/social/theme-window.js";
 import { THEMES } from "../../src/social/types.js";
 import type { Event } from "@sg-today/types";
 

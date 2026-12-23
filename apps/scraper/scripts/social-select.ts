@@ -22,8 +22,9 @@ import {
   slotCutoff,
   availabilityOpts,
 } from "../src/social/phase-a.js";
-import { dateRangeOf, queryEvents, toSelectedEvent } from "../src/social/query.js";
-import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
+import { queryEvents } from "../src/social/query.js";
+import { priceFact, localizeVenueZh, toSelectedEvent } from "../src/social/event-facts.js";
+import { dateRangeOf } from "../src/social/theme-window.js";
 import { liveMusicPool } from "../src/social/live-music-io.js";
 import { availablePool } from "../src/social/availability-io.js";
 import { THEMES, eventFloor, eventTarget, type ThemeKey } from "../src/social/types.js";

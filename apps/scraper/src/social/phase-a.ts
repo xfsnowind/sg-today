@@ -17,7 +17,7 @@
 import type { Event } from "@sg-today/types";
 import { addDays, fromSGTWallClock, weekdayOf } from "../lib/sgt-time.js";
 import type { AvailabilityOpts } from "./availability.js";
-import type { Audience } from "./query.js";
+import type { Audience } from "./score.js";
 import { BATCH_THEMES, eventTarget, type Platform, type ThemeKey } from "./types.js";
 import { isNonSingapore } from "./event-facts.js";
 
