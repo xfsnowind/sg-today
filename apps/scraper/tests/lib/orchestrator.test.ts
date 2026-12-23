@@ -121,7 +121,7 @@ vi.mock("../../src/lib/store/cleanup-eventbrite.js", () => ({
   pruneCancelledEventbriteEvents: pruneCancelMock,
 }));
 
-vi.mock("../../src/lib/digest/email.js", () => ({
+vi.mock("../../src/lib/digest/send.js", () => ({
   sendScrapeDigest: sendDigestMock,
 }));
 

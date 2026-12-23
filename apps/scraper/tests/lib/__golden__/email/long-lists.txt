@@ -1,0 +1,245 @@
+SG Today Scraper Report
+========================
+Total processed: 1234567
+
+  AT A GLANCE
+  ▸ 1,234,567 events processed
+  ▸ Date:     60 auto-resolved · 0 need review
+  ▸ Category: 0 reclassified · 0 rules saved
+  ▸ Price:    0 corrected  ➖
+  ▸ DeepSeek: 60 calls · 0 tok · 0 cache hits saved
+  ▸ Health:   ⛔ server errors: nlb
+
+⚠️  Scraper Health ⚠️
+════════════════════
+⛔ Needs action (2):
+  - onepa: 40 learned date rules threw an error instead of parsing (×40 in all), so those dates fell back to the other parsers, or to DeepSeek where those fail. 3 days running.
+    → Fix or deactivate them in /admin/rules.
+  - nlb: the site failed with a server error (HTTP 500 ×400), so those pages were not read. 2 days running.
+    → Usually transient; check the site if it persists.
+
+Details (the evidence behind the lines above):
+Fetch failures (the site failed with a server error, NOT an empty listing):
+  - nlb: HTTP 500 ×400 — 2 days running
+      https://example.org/nlb/1
+      https://example.org/nlb/2
+      https://example.org/nlb/3
+      https://example.org/nlb/4
+      https://example.org/nlb/5
+      … +375 more
+
+Learned date rules that threw (date_format_rules; each throw parsed nothing):
+  - onepa / rule_1: boom in rule_1 — 3 days running
+  - onepa / rule_2: boom in rule_2 — 3 days running
+  - onepa / rule_3: boom in rule_3 — 3 days running
+  - onepa / rule_4: boom in rule_4 — 3 days running
+  - onepa / rule_5: boom in rule_5 — 3 days running
+      … +35 more onepa rules
+
+──── Date / Time ────
+Auto-resolved: 60
+Needs review:  0
+Rules saved:   22
+
+Auto-Resolved:
+- "Session 1" (nlb) -> 2027-03-01T10:00:00+08:00 [rule saved]
+- "Session 2" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 3" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 4" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 5" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 6" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 7" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 8" (onepa) -> 2027-03-01T10:00:00+08:00 [rule saved]
+- "Session 9" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 10" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 11" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 12" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 13" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 14" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 15" (onepa) -> 2027-03-01T10:00:00+08:00 [rule saved]
+- "Session 16" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 17" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 18" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 19" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 20" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 21" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 22" (nlb) -> 2027-03-01T10:00:00+08:00 [rule saved]
+- "Session 23" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 24" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 25" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 26" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 27" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 28" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 29" (onepa) -> 2027-03-01T10:00:00+08:00 [rule saved]
+- "Session 30" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 31" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 32" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 33" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 34" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 35" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 36" (onepa) -> 2027-03-01T10:00:00+08:00 [rule saved]
+- "Session 37" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 38" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 39" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 40" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 41" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 42" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 43" (nlb) -> 2027-03-01T10:00:00+08:00 [rule saved]
+- "Session 44" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 45" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 46" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 47" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 48" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 49" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 50" (onepa) -> 2027-03-01T10:00:00+08:00 [rule saved]
+- "Session 51" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 52" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 53" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 54" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 55" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 56" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 57" (onepa) -> 2027-03-01T10:00:00+08:00 [rule saved]
+- "Session 58" (nlb) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 59" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+- "Session 60" (onepa) -> 2027-03-01T10:00:00+08:00 [one-off]
+
+──── Category ────
+Events reclassified: 0
+Rules saved:         0
+
+──── Price ────
+Events corrected: 0
+Rules saved:      0
+
+──── DeepSeek API ────
+Total API calls: 60
+
+Calls by event (60):
+- onepa  "Session 1 "                                    date  → resolved  0 tok
+- onepa  "Session 2 of the long course "                 date  → resolved  101 tok
+- onepa  "Session 3 of the long course of the long co…"  date  → resolved  202 tok
+- onepa  "Session 4 of the long course of the long co…"  date  → resolved  303 tok
+- onepa  "Session 5 "                                    date  → resolved  404 tok
+- onepa  "Session 6 of the long course "                 date  → resolved  505 tok
+- onepa  "Session 7 of the long course of the long co…"  date  → resolved  606 tok
+- onepa  "Session 8 of the long course of the long co…"  date  → resolved  707 tok
+- onepa  "Session 9 "                                    date  → resolved  808 tok
+- onepa  "Session 10 of the long course "                date  → resolved  909 tok
+- onepa  "Session 11 of the long course of the long c…"  date  → resolved  1,010 tok
+- onepa  "Session 12 of the long course of the long c…"  date  → resolved  1,111 tok
+- onepa  "Session 13 "                                   date  → resolved  1,212 tok
+- onepa  "Session 14 of the long course "                date  → resolved  1,313 tok
+- onepa  "Session 15 of the long course of the long c…"  date  → resolved  1,414 tok
+- onepa  "Session 16 of the long course of the long c…"  date  → resolved  1,515 tok
+- onepa  "Session 17 "                                   date  → resolved  1,616 tok
+- onepa  "Session 18 of the long course "                date  → resolved  1,717 tok
+- onepa  "Session 19 of the long course of the long c…"  date  → resolved  1,818 tok
+- onepa  "Session 20 of the long course of the long c…"  date  → resolved  1,919 tok
+- onepa  "Session 21 "                                   date  → resolved  2,020 tok
+- onepa  "Session 22 of the long course "                date  → resolved  2,121 tok
+- onepa  "Session 23 of the long course of the long c…"  date  → resolved  2,222 tok
+- onepa  "Session 24 of the long course of the long c…"  date  → resolved  2,323 tok
+- onepa  "Session 25 "                                   date  → resolved  2,424 tok
+- onepa  "Session 26 of the long course "                date  → resolved  2,525 tok
+- onepa  "Session 27 of the long course of the long c…"  date  → resolved  2,626 tok
+- onepa  "Session 28 of the long course of the long c…"  date  → resolved  2,727 tok
+- onepa  "Session 29 "                                   date  → resolved  2,828 tok
+- onepa  "Session 30 of the long course "                date  → resolved  2,929 tok
+- onepa  "Session 31 of the long course of the long c…"  date  → resolved  3,030 tok
+- onepa  "Session 32 of the long course of the long c…"  date  → resolved  3,131 tok
+- onepa  "Session 33 "                                   date  → resolved  3,232 tok
+- onepa  "Session 34 of the long course "                date  → resolved  3,333 tok
+- onepa  "Session 35 of the long course of the long c…"  date  → resolved  3,434 tok
+- onepa  "Session 36 of the long course of the long c…"  date  → resolved  3,535 tok
+- onepa  "Session 37 "                                   date  → resolved  3,636 tok
+- onepa  "Session 38 of the long course "                date  → resolved  3,737 tok
+- onepa  "Session 39 of the long course of the long c…"  date  → resolved  3,838 tok
+- onepa  "Session 40 of the long course of the long c…"  date  → resolved  3,939 tok
+- onepa  "Session 41 "                                   date  → resolved  4,040 tok
+- onepa  "Session 42 of the long course "                date  → resolved  4,141 tok
+- onepa  "Session 43 of the long course of the long c…"  date  → resolved  4,242 tok
+- onepa  "Session 44 of the long course of the long c…"  date  → resolved  4,343 tok
+- onepa  "Session 45 "                                   date  → resolved  4,444 tok
+- onepa  "Session 46 of the long course "                date  → resolved  4,545 tok
+- onepa  "Session 47 of the long course of the long c…"  date  → resolved  4,646 tok
+- onepa  "Session 48 of the long course of the long c…"  date  → resolved  4,747 tok
+- onepa  "Session 49 "                                   date  → resolved  4,848 tok
+- onepa  "Session 50 of the long course "                date  → resolved  4,949 tok
+- onepa  "Session 51 of the long course of the long c…"  date  → resolved  5,050 tok
+- onepa  "Session 52 of the long course of the long c…"  date  → resolved  5,151 tok
+- onepa  "Session 53 "                                   date  → resolved  5,252 tok
+- onepa  "Session 54 of the long course "                date  → resolved  5,353 tok
+- onepa  "Session 55 of the long course of the long c…"  date  → resolved  5,454 tok
+- onepa  "Session 56 of the long course of the long c…"  date  → resolved  5,555 tok
+- onepa  "Session 57 "                                   date  → resolved  5,656 tok
+- onepa  "Session 58 of the long course "                date  → resolved  5,757 tok
+- onepa  "Session 59 of the long course of the long c…"  date  → resolved  5,858 tok
+- onepa  "Session 60 of the long course of the long c…"  date  → resolved  5,959 tok
+
+⚠️  Paid calls with no reported outcome: 60
+    (excludes category + occurrence calls, which have no per-event row)
+- onepa  Session 1   date → resolved
+- onepa  Session 2 of the long course   date → resolved
+- onepa  Session 3 of the long course of the long course   date → resolved
+- onepa  Session 4 of the long course of the long course of the long course   date → resolved
+- onepa  Session 5   date → resolved
+- onepa  Session 6 of the long course   date → resolved
+- onepa  Session 7 of the long course of the long course   date → resolved
+- onepa  Session 8 of the long course of the long course of the long course   date → resolved
+- onepa  Session 9   date → resolved
+- onepa  Session 10 of the long course   date → resolved
+- onepa  Session 11 of the long course of the long course   date → resolved
+- onepa  Session 12 of the long course of the long course of the long course   date → resolved
+- onepa  Session 13   date → resolved
+- onepa  Session 14 of the long course   date → resolved
+- onepa  Session 15 of the long course of the long course   date → resolved
+- onepa  Session 16 of the long course of the long course of the long course   date → resolved
+- onepa  Session 17   date → resolved
+- onepa  Session 18 of the long course   date → resolved
+- onepa  Session 19 of the long course of the long course   date → resolved
+- onepa  Session 20 of the long course of the long course of the long course   date → resolved
+- onepa  Session 21   date → resolved
+- onepa  Session 22 of the long course   date → resolved
+- onepa  Session 23 of the long course of the long course   date → resolved
+- onepa  Session 24 of the long course of the long course of the long course   date → resolved
+- onepa  Session 25   date → resolved
+- onepa  Session 26 of the long course   date → resolved
+- onepa  Session 27 of the long course of the long course   date → resolved
+- onepa  Session 28 of the long course of the long course of the long course   date → resolved
+- onepa  Session 29   date → resolved
+- onepa  Session 30 of the long course   date → resolved
+- onepa  Session 31 of the long course of the long course   date → resolved
+- onepa  Session 32 of the long course of the long course of the long course   date → resolved
+- onepa  Session 33   date → resolved
+- onepa  Session 34 of the long course   date → resolved
+- onepa  Session 35 of the long course of the long course   date → resolved
+- onepa  Session 36 of the long course of the long course of the long course   date → resolved
+- onepa  Session 37   date → resolved
+- onepa  Session 38 of the long course   date → resolved
+- onepa  Session 39 of the long course of the long course   date → resolved
+- onepa  Session 40 of the long course of the long course of the long course   date → resolved
+- onepa  Session 41   date → resolved
+- onepa  Session 42 of the long course   date → resolved
+- onepa  Session 43 of the long course of the long course   date → resolved
+- onepa  Session 44 of the long course of the long course of the long course   date → resolved
+- onepa  Session 45   date → resolved
+- onepa  Session 46 of the long course   date → resolved
+- onepa  Session 47 of the long course of the long course   date → resolved
+- onepa  Session 48 of the long course of the long course of the long course   date → resolved
+- onepa  Session 49   date → resolved
+- onepa  Session 50 of the long course   date → resolved
+- onepa  Session 51 of the long course of the long course   date → resolved
+- onepa  Session 52 of the long course of the long course of the long course   date → resolved
+- onepa  Session 53   date → resolved
+- onepa  Session 54 of the long course   date → resolved
+- onepa  Session 55 of the long course of the long course   date → resolved
+- onepa  Session 56 of the long course of the long course of the long course   date → resolved
+- onepa  Session 57   date → resolved
+- onepa  Session 58 of the long course   date → resolved
+- onepa  Session 59 of the long course of the long course   date → resolved
+- onepa  Session 60 of the long course of the long course of the long course   date → resolved
+    Each of these was billed and claimed success while showing nothing.
+    Usually a resolve path that does not feed autofix-buffer.
+
+Date (60 calls) by source:
+- onepa: 60
