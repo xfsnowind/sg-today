@@ -119,31 +119,33 @@ export function parseEsplanadeDate(raw: string | null | undefined): string | nul
 // old date parser stays as the fallback for any page still serving the old
 // shape. The new path simply wins ahead of it.
 
+/** Two UTC instants. */
+interface Show {
+  start: string;
+  end: string | null;
+}
+
 /** A session longer than this is an exhibition's opening hours, not a show. */
 const MAX_SHOW_MS = 6 * 60 * 60 * 1000;
 
 /**
- * The shows of a run over two days or more, in order. As one row the run left
- * /concerts when its first night began (#503). Empty for one day, and for an
- * exhibition: it lists its days in the same shape, all day or by opening hours,
- * and stays one row.
+ * Every show the page lists, in order. As one row a run of nights left /concerts
+ * when its first one began (#503). Empty for an exhibition: it lists its days in
+ * the same shape, all day or by opening hours, and stays one row.
  */
-function showsOf(sessions: EsplanadeSession[]): OccurrenceInsert[] {
-  const shows: OccurrenceInsert[] = [];
+function showsOf(sessions: EsplanadeSession[]): Show[] {
+  const shows: Show[] = [];
   for (const s of sessions) {
     const start = parseEsplanadeIsoInstant(s.startDateTime ?? s.startDate);
-    const clock = extractTimeFromISO(start);
-    if (!start || !clock || s.isAllDay) return [];
+    const allDay = s.isAllDay || s.isAllDayWithTime || s.isAllDayNoTime;
+    if (!start || !extractTimeFromISO(start) || allDay) return [];
     // UTC midnight is a blank end: the 00:30 countdown set "ends" at 08:00.
     const written = parseEsplanadeIsoInstant(s.endDateTime);
     const end = written?.endsWith("T00:00:00.000Z") ? null : written;
     if (end && Date.parse(end) - Date.parse(start) > MAX_SHOW_MS) return [];
-    shows.push({ date: sgtDate(start), start_time: clock, end_time: extractTimeFromISO(end) });
+    shows.push({ start, end });
   }
-  if (new Set(shows.map((show) => show.date)).size < 2) return [];
-  return shows.sort((a, b) =>
-    `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`),
-  );
+  return shows.sort((a, b) => a.start.localeCompare(b.start));
 }
 
 /** A day's single session as it appears in `DateScheduleByDays`. */
@@ -153,7 +155,10 @@ interface EsplanadeSession {
   startDate?: string;
   time?: string;
   venue?: string;
+  /** The pages of August 2026. Since then the two below. */
   isAllDay?: boolean;
+  isAllDayWithTime?: boolean;
+  isAllDayNoTime?: boolean;
 }
 
 export interface EsplanadeNextDataEvent {
@@ -166,7 +171,9 @@ export interface EsplanadeNextDataEvent {
   venue: string | null;
   /** True when the CMS marks the run as finished — caller may skip these. */
   eventOver: boolean;
-  /** Every show of a run of days (`showsOf`), else empty. */
+  /** Shows on two days or more. */
+  isRun: boolean;
+  /** One session per show, none for an exhibition (`showsOf`). */
   shows: OccurrenceInsert[];
 }
 
@@ -319,8 +326,15 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
     .map((s) => parseEsplanadeIsoInstant(s.startDateTime ?? s.startDate))
     .filter((x): x is string => x !== null)
     .sort();
-  const ends = sessions
-    .map((s) => parseEsplanadeIsoInstant(s.endDateTime))
+  const shows = showsOf(sessions);
+  const isRun = new Set(shows.map((show) => sgtDate(show.start))).size > 1;
+  // A run ends with its last show, by that show's start when the page gives no
+  // end: the site reads a missing end on the row as "over after the first day".
+  const ends = (
+    shows.length > 0
+      ? shows.map((show) => show.end ?? (isRun ? show.start : null))
+      : sessions.map((s) => parseEsplanadeIsoInstant(s.endDateTime))
+  )
     .filter((x): x is string => x !== null)
     .sort();
 
@@ -351,6 +365,11 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
     priceMax: prices.length > 0 ? Math.max(...prices) : null,
     venue,
     eventOver: content.EventOver === true,
-    shows: showsOf(sessions),
+    isRun,
+    shows: shows.map(({ start, end }) => ({
+      date: sgtDate(start),
+      start_time: extractTimeFromISO(start),
+      end_time: extractTimeFromISO(end),
+    })),
   };
 }
