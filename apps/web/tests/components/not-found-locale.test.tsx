@@ -36,16 +36,26 @@ vi.mock("@/i18n/navigation", async () => {
 });
 
 import NotFound from "@/app/[locale]/not-found";
+import Loading from "@/app/[locale]/loading";
 
-async function renderNotFound() {
-  const el = (NotFound as () => unknown)();
+async function renderPage(Page: () => unknown) {
+  const el = Page();
   render((el instanceof Promise ? await el : el) as React.ReactElement);
 }
 
 describe("#356: the not-found page on a /zh path", () => {
   it("names its locale, so the copy is Chinese and the link home is /zh", async () => {
-    await expect(renderNotFound()).resolves.toBeUndefined();
+    await expect(renderPage(NotFound)).resolves.toBeUndefined();
     expect(screen.getByText("页面未找到")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "返回 SG Today" })).toHaveAttribute("href", "/zh");
+  });
+});
+
+// Same cause: the loading fallback a slow navigation inside /zh shows was
+// prerendered as "Loading events..." into every /zh page's payload.
+describe("#356: the loading fallback on a /zh path", () => {
+  it("names its locale, so the copy is Chinese", async () => {
+    await expect(renderPage(Loading)).resolves.toBeUndefined();
+    expect(screen.getByText("正在加载活动...")).toBeInTheDocument();
   });
 });
