@@ -227,7 +227,7 @@ describe("scrapeSistic — listing pagination cap", () => {
   // page it means a withdrawn event, on the listing it loses the rest of it.
   it.each([
     [503, "the site failed with a server error"],
-    [404, "HTTP 404"],
+    [404, "a page of the listing is missing \\(listing page 5 answered HTTP 404"],
   ])(
     "blames the page that failed, not the cap, when page 5 of 67 answers %i",
     async (status, why) => {
@@ -241,6 +241,9 @@ describe("scrapeSistic — listing pagination cap", () => {
       expect(text).not.toContain("not live");
       expect(text).not.toContain("MAX_PAGES");
       expect(text).not.toContain("Listing truncated");
+      // Nothing was parsed, so the page did not load and the parser is not at fault.
+      expect(text).not.toContain("page loaded");
+      expect(text).not.toMatch(/parser|selectors/i);
       expect(subject).toContain("⛔ ACTION REQUIRED");
     },
   );
@@ -254,6 +257,9 @@ describe("scrapeSistic — listing pagination cap", () => {
     expect(text).toMatch(
       /⛔ Needs action \(1\):\n  - sistic: .*HTTP 404.*read 0 of an unknown number of records/,
     );
+    expect(text).toContain("Health:   ⛔ listing page missing: sistic");
+    expect(text).toContain("Listing page missing (HTTP 404");
+    expect(text).toContain("      at: https://cms.sistic.com.sg/");
     expect(subject).toContain("⛔ ACTION REQUIRED");
   });
 
