@@ -49,19 +49,19 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 105 |
 | `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 226 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 89 |
-| `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 103 |
+| `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 104 |
 | `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 108 |
 | `_home/use-home-events.ts` | Rows, load more, retry, stale-read guard | `useHomeEvents` | 143 |
 | `_home/use-mock-date.ts` | Dev-only `?mockDate=` | `useMockDate` | 20 |
 | `_home/use-sticky-engaged.ts`, `_home/use-scroll-depth.ts` | `sticky_filter_engaged` and `scroll_depth` analytics | `useStickyEngaged`, `useScrollDepth` | 37, 33 |
-| `_home/home-filter-bar.tsx` | Sticky filter strip, mobile and desktop | `HomeFilterBar` | 79 |
+| `_home/home-filter-bar.tsx` | Sticky filter strip, mobile and desktop | `HomeFilterBar` | 80 |
 | `_home/home-empty-state.tsx` | Failed read, no match, nothing here, and their ways out | `emptyStateOf`, `HomeEmptyState` | 191 |
 | `_home/loading-overlay.tsx` | Loading status over the old cards | `LoadingOverlay` | 33 |
 | `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries, copy from the layout's client provider | default | 17, 29, 10 |
 | `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 113 |
 | `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 157 |
 | `concerts/page.tsx` | Concerts prefetch (main + headliners), JSON-LD | `generateMetadata`, default | 124 |
-| `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 341 |
+| `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 342 |
 | `concerts/concert-filters.tsx` | Concert chip strip and mobile select | `ConcertFilters`, `ConcertFiltersMobile` | 142 |
 | `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 86 |
 | `exhibitions/exhibitions-client.tsx` | Type sections, chips, visit window, toasts | `ExhibitionsClient` | 326 |
@@ -69,7 +69,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibitions/last-chance-rail.tsx` | Closing-soon rail | `LastChanceRail` | 39 |
 | `exhibitions/recently-ended.tsx` | Archive `<details>` | `RecentlyEnded` | 32 |
 | `exhibitions/type-section.tsx` | One type heading plus grid | `TypeSection` | 52 |
-| `exhibitions/visit-date-picker.tsx` | Wrapper over `DateRangePicker` | `VisitDatePicker` | 41 |
+| `exhibitions/visit-date-picker.tsx` | Wrapper over `DateRangePicker` | `VisitDatePicker` | 42 |
 | `about/page.tsx` | Mission page | default | 144 |
 | `faq/page.tsx` | FAQ accordion, `FAQPageJsonLd` | default | 123 |
 | `faq/faq-data.en.tsx`, `faq-data.zh.tsx`, `faq-data.tsx` | FAQ content per locale, and an English re-export shim | `FAQ_SECTIONS`, `findFaqItem` | 285, 267, 6 |
@@ -120,7 +120,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1223 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
 | `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
-| `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 161 |
+| `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 139 |
 | `date-range-filter.tsx` | Native date inputs for `/admin/runs` | `AdminDateRangeFilter`, `isInvertedRange` | 114 |
 | `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 137 |
 | `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 93 |
@@ -136,18 +136,23 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `nav.tsx` | Top nav with search and locale switch | `Nav` | 204 |
 | `footer.tsx` | Footer, year from render clock | `Footer` | 102 |
-| `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES`; hands typing over when its search unmounts it (404 page) | `SearchBar` | 429 |
+| `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES`; hands typing over when its search unmounts it (404 page) | `SearchBar` | 431 |
 | `locale-switcher.tsx` | en/zh switch keeping the query | `LocaleSwitcher` | 54 |
 | `hero-summary.tsx` | H1 and stat row, "updated ago" | `HeroSummary`, `HeroSummaryInner`, `formatRefreshedAgo` | 174 |
-| `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 245 |
-| `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 186 |
-| `mobile-filters.tsx` | Two `<select>` pills under 640 px | `MobileFilters` | 188 |
-| `date-range-picker.tsx` | Range calendar popover (home, exhibitions, concerts) | `DateRangePicker`, `parseRangeParams` | 771 |
+| `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 190 |
+| `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 136 |
+| `mobile-filters.tsx` | Two `<select>` pills under 640 px | `MobileFilters` | 189 |
+| `date-range-picker/index.tsx` | Date range picker (home, exhibitions, concerts): the draft, the dialog, its keys and events | `DateRangePicker` | 290 |
+| `date-range-picker/picker-trigger.tsx` | Its button: chip or pill, range label, count | `PickerTrigger`, `TriggerVariant` | 93 |
+| `date-range-picker/preset-chips.tsx` | Today, this weekend, next 7 and 30 days | `PresetChips` | 36 |
+| `date-range-picker/range-calendar.tsx` | One month of days with the range's band | `RangeCalendar` | 134 |
+| `date-range-picker/range-preview.tsx` | The line under the calendar: the range, or why it cannot be applied | `RangePreview` | 71 |
+| `date-range-picker/picker-footer.tsx` | Clear, Cancel, Apply | `PickerFooter` | 54 |
 | `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 390 |
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 29 |
-| `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 788 |
+| `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 756 |
 | `load-more.tsx` | Load-more button | `LoadMore` | 23 |
-| `report-modal.tsx` | Report sheet and `computeTrapTarget` | `ReportModal`, `computeTrapTarget` | 400 |
+| `report-modal.tsx` | Report sheet | `ReportModal` | 333 |
 | `concert-rail.tsx` | Home concert rail | `ConcertRail` | 103 |
 | `concert-card.tsx` | Concert rail card with badge | `ConcertCard` | 103 |
 | `concert-end-card.tsx` | "+N more" concert card | `ConcertEndCard` | 66 |
@@ -178,6 +183,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 613 |
 | `occurrence-summary.ts` | Summarise occurrences for admin review | `summarizeOccurrences`, `isDateOnlyPlaceholder` | 106 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
+| `date-range.ts` | The from/to range of a page and its URL params | `DateRange`, `parseRangeParams`, `isRangeActive` | 17 |
+| `range-calendar.ts` | Rules of the date range picker: month grid, presets, bounds, draft after a tap, day cell | `nextDraft`, `draftStatus`, `draftPreview`, `dayCell`, `rangePresets`, `rangeBounds`, `buildMonthGrid`, `addDaysIso` | 162 |
 | `schedule-pattern.ts` | Cadence text from `schedule_pattern` | `formatSchedulePattern` | 104 |
 | `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 56 |
 | `exhibition-types.ts` | Exhibition type classifier and metadata | `classify`, `EXHIBITION_TYPE_META` | 125 |
@@ -194,6 +201,12 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `render-clock.tsx` | Build-time clock, then live, or stopped at a mocked time | `RenderClockProvider`, `RenderClockOverride`, `useNow`, `useRenderClock` | 128 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer | `useRenderSearchParams`, `useUrlState`, `useHydrated`, `replaceSearchParams` | 94 |
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
+| `hooks/use-focus-trap.ts` | Tab stays in an open dialog, Escape calls back | `useFocusTrap` | 60 |
+| `hooks/use-fit-count.ts` | How many pills fit in a row, and which go behind "More" | `useFitCount`, `splitForOverflow` | 73 |
+| `hooks/use-latest.ts` | Newest value for a listener that subscribes once | `useLatest` | 14 |
+| `hooks/use-media-query.ts` | Media query as state, false while hydrating | `useMediaQuery` | 24 |
+| `hooks/use-anchored-position.ts` | Fixed popover position under its trigger | `useAnchoredPosition` | 40 |
+| `breakpoints.ts` | The 640 px breakpoint, for handlers and media queries | `SM_MIN_PX`, `isSmViewport` | 7 |
 | `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 75 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
 | `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 136 |
@@ -247,7 +260,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 - `Event`, `Venue`, `CATEGORIES`, `isEventOver`, `sgtDayOf`, `parseDayRange` and its `DayRange`: `packages/types/src/event.ts` and `time.ts`. `EventFilters.source` takes one source or a list.
 - `getEvents(supabase, EventFilters)` returns `{ data, count, hasMore, nextOffset }`. Recurring rows carry `_occurrence_date` and `_parent_*`. Read `docs/web-architecture.md` section 2 before using `count`.
-- Local types: `DateParam`/`CategoryParam` (`lib/ssg-constants.ts`), `DateRange` (`components/date-range-picker.tsx`), `RenderClock` (`lib/render-clock.tsx`), `TimeDisplay` (`lib/exhibition-time.ts`), `ExhibitionClassification` (`lib/exhibition-types.ts`), `ConcertFilterKey`/`ConcertScope` (`lib/concert-filters.ts`), `OccurrenceSummary` (`lib/occurrence-summary.ts`), `FaqSection` (`faq-data.en.tsx`).
+- Local types: `DateParam`/`CategoryParam` (`lib/ssg-constants.ts`), `DateRange` (`lib/date-range.ts`), `RenderClock` (`lib/render-clock.tsx`), `TimeDisplay` (`lib/exhibition-time.ts`), `ExhibitionClassification` (`lib/exhibition-types.ts`), `ConcertFilterKey`/`ConcertScope` (`lib/concert-filters.ts`), `OccurrenceSummary` (`lib/occurrence-summary.ts`), `FaqSection` (`faq-data.en.tsx`).
 - Tables read: `events`, `event_occurrences`, `venues` (through `getEvents`), `scraper_runs`, `date_format_rules`, `price_patterns`, `category_keywords`.
 - Tables written, admin routes only: `events` (`confirm`, `ai-fix`, `session-audit`), `date_format_rules` (`confirm` insert, `rule-mutation`), `price_patterns` and `category_keywords` (`rule-mutation`), `scraper_runs.extraction_report` (`session-audit`, which adds `ai_resolved`, `ai_failed`, `ai_unavailable` and `ai_write_failed`).
 - `extraction_report` JSON: `ExtractionReport` in `@sg-today/types`, written by `apps/scraper/src/lib/extraction-report.ts`, read by `app/admin/runs/page.tsx`, `ai-fix` and `session-audit`.
@@ -268,7 +281,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Learned rule bodies are semi-trusted. A page runs one only through `runRuleInSandbox()`, never with `new Function` in the page's own window, which holds the admin session.
 - `requireAdmin` is fail-closed on an empty `ADMIN_EMAILS`.
 - Internal links import `Link` from `@/i18n/navigation`. `scripts/check-link-imports.sh` checks it as part of `pnpm lint`.
-- `components/date-range-picker.tsx` cannot be used under `/admin`. It needs the next-intl provider and fires analytics.
+- `components/date-range-picker/` cannot be used under `/admin`. It needs the next-intl provider and fires analytics.
+- React's `useEffectEvent` throws on the site and passes every unit test: the App Router runs the React that Next bundles, which is older than the `react` in `node_modules` and has no such export. Use `useLatest` (`lib/hooks/use-latest.ts`).
 
 ## Overlap and duplication
 
@@ -276,7 +290,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Admin lists and routes: the three rule pages are one page written three times (WEB-03). `ai-fix` and `session-audit` share `askDateAnswer` but each still builds the SGT ISO pair by hand, as the review page does (WEB-04). Body parsing is inconsistent (WEB-23).
 - Paging: the review occurrence read hand-pages (WEB-06). `/concerts` repeats `fetchHomeConcerts` (WEB-08).
 - Page skeletons: home, date and cell pages repeat one prefetch and the date/category guards (WEB-10). The markdown twins of home and `/events/*` re-read data their HTML pages read differently (WEB-07). `/exhibitions` and its twin share `fetchExhibitionWeek`.
-- Components: concert and exhibition chip filters (WEB-05), focus traps and pill overflow (WEB-17), rail end cards (WEB-19), FAQ scaffolding (WEB-16).
+- Components: concert and exhibition chip filters (WEB-05), rail end cards (WEB-19), FAQ scaffolding (WEB-16).
 - Images: `twitter-image.tsx` copies `opengraph-image.tsx` (WEB-09). The four icons are one drawing (WEB-20).
 - Helpers and config: the site origin (WEB-11), the Resend flow (WEB-12), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
 - Dead weight: inert `revalidate` exports (WEB-21) and unused exports (WEB-22).
