@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 // sistic.ts pulls in the persistence layer at import time; these pure
 // mapping functions need none of it. Same shape as tests/sources/sistic.test.ts.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -12,7 +12,7 @@ import { parseOnSaleDate, mapDetailToTicketFields } from "../../src/sources/sist
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 
 beforeEach(() => {
   resetStructureWarnings();

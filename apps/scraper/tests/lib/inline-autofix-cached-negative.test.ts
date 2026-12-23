@@ -33,11 +33,11 @@ const db = await vi.hoisted(async () => {
     schema: { deepseek_date_cache: { unique: [["source", "raw_text_hash"]] } },
   });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
-import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix-buffer.js";
-import { clearScrapeSessionDedup } from "../../src/lib/scrape-session-dedup.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
+import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
 
 const NO_SINGLE_DATE = {
   extracted: { start_date: null, start_time: null, end_date: null, end_time: null },

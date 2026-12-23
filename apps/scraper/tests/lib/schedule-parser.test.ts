@@ -6,11 +6,11 @@ import {
   parseGroupedDates,
   parseEventDateExplicit,
   DAY_MAP,
-} from "../../src/lib/schedule-parser.js";
+} from "../../src/lib/dates/schedule-parser.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 
 describe("DAY_MAP", () => {
   it("maps sun to 0 and sat to 6", () => {

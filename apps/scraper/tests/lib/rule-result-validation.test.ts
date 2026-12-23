@@ -14,11 +14,11 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: { from: vi.fn() } }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: { from: vi.fn() } }));
 
-import { tryRules, drainRuleFailures } from "../../src/lib/rule-engine.js";
-import { MAX_RESULT_TEXT, runExtractSandboxed } from "../../src/lib/rule-safety.js";
-import { scheduleToISO } from "../../src/lib/date-handler.js";
+import { tryRules, drainRuleFailures } from "../../src/lib/rules/rule-engine.js";
+import { MAX_RESULT_TEXT, runExtractSandboxed } from "../../src/lib/rules/rule-safety.js";
+import { scheduleToISO } from "../../src/lib/dates/date-handler.js";
 import type { DateFormatRule } from "@sg-today/types";
 
 const TEXT = "Sat 26 Dec 2026, 7.30pm";

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn().mockReturnValue({
       select: vi.fn().mockReturnThis(),
@@ -13,7 +13,11 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
-import { callDeepSeek, callDeepSeekPrice, _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
+import {
+  callDeepSeek,
+  callDeepSeekPrice,
+  _resetDeepSeekThrottle,
+} from "../../src/lib/deepseek/deepseek.js";
 
 // Concurrent DeepSeek calls (sistic enrichWithDetailTimes fires Promise.all
 // batches of 5; eventbrite / onepa / auto-fix / price-fix / inline-autofix

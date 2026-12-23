@@ -10,7 +10,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 // Mocked at module load: supabase.js init throws without env.
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...a: unknown[]) => mockFrom(...a) },
 }));
 
@@ -29,7 +29,8 @@ describe("category cache TTL", () => {
   });
 
   it("is one year, not the date cache's 30 days", async () => {
-    const { CATEGORY_CACHE_TTL_DAYS } = await import("../../src/lib/deepseek-category-cache.js");
+    const { CATEGORY_CACHE_TTL_DAYS } =
+      await import("../../src/lib/deepseek/deepseek-category-cache.js");
     expect(CATEGORY_CACHE_TTL_DAYS).toBe(365);
   });
 
@@ -41,7 +42,8 @@ describe("category cache TTL", () => {
       selectReturning({ categories: ["music"], created_at: age58d, hit_count: 3 }),
     );
 
-    const { getCachedDeepSeekCategory } = await import("../../src/lib/deepseek-category-cache.js");
+    const { getCachedDeepSeekCategory } =
+      await import("../../src/lib/deepseek/deepseek-category-cache.js");
     const hit = await getCachedDeepSeekCategory("onepa", "evt-1");
 
     expect(hit).not.toBeNull();
@@ -55,7 +57,8 @@ describe("category cache TTL", () => {
       selectReturning({ categories: ["arts"], created_at: ancient, hit_count: 1 }),
     );
 
-    const { getCachedDeepSeekCategory } = await import("../../src/lib/deepseek-category-cache.js");
+    const { getCachedDeepSeekCategory } =
+      await import("../../src/lib/deepseek/deepseek-category-cache.js");
     expect(await getCachedDeepSeekCategory("onepa", "evt-old")).toBeNull();
   });
 
@@ -65,7 +68,8 @@ describe("category cache TTL", () => {
     const upsert = vi.fn().mockResolvedValue({ error: null });
     mockFrom.mockReturnValue({ upsert });
 
-    const { putCachedDeepSeekCategory } = await import("../../src/lib/deepseek-category-cache.js");
+    const { putCachedDeepSeekCategory } =
+      await import("../../src/lib/deepseek/deepseek-category-cache.js");
     await putCachedDeepSeekCategory("sistic", "evt-2", ["music", "arts"]);
 
     const row = upsert.mock.calls[0][0] as Record<string, unknown>;

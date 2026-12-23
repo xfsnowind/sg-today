@@ -176,7 +176,7 @@ Lines are `wc -l` at `a912c4d5`.
 - What sets a theme apart belongs in the table in `theme-policy.ts`, not in a `theme === "…"` where it takes effect.
 - `query.ts` re-exports `toSelectedEvent` for the frozen `generate.ts` only. Import it from `event-facts.ts`.
 - The selection filters in `phase-a.ts`, `family.ts`, `live-music.ts`, `availability.ts` and `event-facts.ts` are rule tables. Changing or removing one is MODIFY/REMOVE under the four-step audit in the root `CLAUDE.md`.
-- SGT days and instants go through `apps/scraper/src/lib/sgt-time.ts`: `addDays`, `weekdayOf`, `dayDiff` and `sgtMidnightMs` for a `YYYY-MM-DD`. `Date` arithmetic runs in the zone of the host. `fb-groups.ts` counts the days of a posting week in Luxon's `utc`, which is as safe for dates without a clock.
+- SGT days and instants go through `apps/scraper/src/lib/dates/sgt-time.ts`: `addDays`, `weekdayOf`, `dayDiff` and `sgtMidnightMs` for a `YYYY-MM-DD`. `Date` arithmetic runs in the zone of the host. `fb-groups.ts` counts the days of a posting week in Luxon's `utc`, which is as safe for dates without a clock.
 - A Facebook post's repost gap is checked twice on purpose: by day in `postDate` and by instant in `repostGapError`.
 - Facebook group posts are English only from `ENGLISH_ONLY_FROM` and the lint keeps earlier weeks valid.
 

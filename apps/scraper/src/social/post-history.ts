@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { addDays } from "../lib/sgt-time.js";
+import { addDays } from "../lib/dates/sgt-time.js";
 import type { Platform } from "./types.js";
 
 const __filename = fileURLToPath(import.meta.url);

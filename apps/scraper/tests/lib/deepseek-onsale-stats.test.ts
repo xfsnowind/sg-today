@@ -18,7 +18,7 @@ import {
   recordOnSaleCall,
   recordOnSaleCacheHit,
   resetStats,
-} from "../../src/lib/deepseek-stats.js";
+} from "../../src/lib/deepseek/deepseek-stats.js";
 
 beforeEach(() => resetStats());
 

@@ -47,7 +47,7 @@ Build a reusable audit system that scrapes all event sources, snapshots results 
 | File | Purpose |
 |------|---------|
 | `apps/scraper/src/audit.ts` | Phase 1 entry: run scrapers + export to SQLite |
-| `apps/scraper/src/lib/audit-db.ts` | SQLite operations: init, clear, import, query |
+| `apps/scraper/src/lib/audit/audit-db.ts` | SQLite operations: init, clear, import, query |
 | `.agents/skills/sg-today/sg-today-audit/SKILL.md` | Claude Code skill: orchestrate all 3 phases |
 
 ## Phase 1: Scrape + Snapshot Script
@@ -68,7 +68,7 @@ Steps:
 8. Print summary: total events, per-source counts
 9. Exit with code 0 on success, 1 on failure
 
-### `apps/scraper/src/lib/audit-db.ts`
+### `apps/scraper/src/lib/audit/audit-db.ts`
 
 Dependency: `better-sqlite3`
 

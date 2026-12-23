@@ -24,9 +24,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { supabaseFromMock } = vi.hoisted(() => ({ supabaseFromMock: vi.fn() }));
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
 
-import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
+import { validateRuleBeforePersist } from "../../src/lib/rules/rule-validator.js";
 
 interface Sample {
   raw_date_text: string;

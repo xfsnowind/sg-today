@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn().mockReturnValue({
       select: vi.fn().mockReturnThis(),
@@ -23,8 +23,8 @@ const { processBatchMock } = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("../../src/lib/category-fix.js", async (importOriginal) => {
-  const orig = await importOriginal<typeof import("../../src/lib/category-fix.js")>();
+vi.mock("../../src/lib/category/category-fix.js", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../../src/lib/category/category-fix.js")>();
   return { ...orig, processBatch: processBatchMock };
 });
 
@@ -33,7 +33,7 @@ import {
   flushAll,
   _resetBuffer,
   type BufferedSuspiciousEvent,
-} from "../../src/lib/category-fix-buffer.js";
+} from "../../src/lib/category/category-fix-buffer.js";
 
 function makeEvent(id: string, source = "sistic"): BufferedSuspiciousEvent {
   return {
@@ -134,10 +134,10 @@ describe("processBatch — autofix-buffer integration", () => {
   // here, not the mocked one. Reset modules + remock cleanly.
   beforeEach(async () => {
     vi.resetModules();
-    vi.doUnmock("../../src/lib/category-fix.js");
-    vi.doUnmock("../../src/lib/supabase.js");
+    vi.doUnmock("../../src/lib/category/category-fix.js");
+    vi.doUnmock("../../src/lib/store/supabase.js");
 
-    const { resetAutoFixBuffer } = await import("../../src/lib/autofix-buffer.js");
+    const { resetAutoFixBuffer } = await import("../../src/lib/autofix/autofix-buffer.js");
     resetAutoFixBuffer();
 
     process.env.DEEPSEEK_API_KEY = "test-key";
@@ -167,7 +167,7 @@ describe("processBatch — autofix-buffer integration", () => {
       throw new Error(`unexpected table ${table}`);
     });
 
-    vi.doMock("../../src/lib/deepseek.js", () => ({
+    vi.doMock("../../src/lib/deepseek/deepseek.js", () => ({
       fetchDeepSeekJson: fetchDeepSeekJsonMock,
       // category-fix now calls the usage-aware variant (it needs the response's
       // token counts for the digest). Adapt the parsed-only mock so the
@@ -178,13 +178,13 @@ describe("processBatch — autofix-buffer integration", () => {
       sanitizeUntrusted: (t) => t.replace(/<\/?untrusted_data>/gi, ""),
       UNTRUSTED_NOTE: "",
     }));
-    vi.doMock("../../src/lib/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
-    vi.doMock("../../src/lib/category-keyword-cache.js", () => ({
+    vi.doMock("../../src/lib/store/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
+    vi.doMock("../../src/lib/category/category-keyword-cache.js", () => ({
       clearCategoryKeywordCache: vi.fn(),
     }));
 
-    const { processBatch } = await import("../../src/lib/category-fix.js");
-    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const { processBatch } = await import("../../src/lib/category/category-fix.js");
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix/autofix-buffer.js");
 
     const result = await processBatch([
       {
@@ -216,7 +216,7 @@ describe("processBatch — autofix-buffer integration", () => {
       results: [{ id: "evt-1", category: ["arts"] }],
     });
 
-    vi.doMock("../../src/lib/deepseek.js", () => ({
+    vi.doMock("../../src/lib/deepseek/deepseek.js", () => ({
       fetchDeepSeekJson: fetchDeepSeekJsonMock,
       // category-fix now calls the usage-aware variant (it needs the response's
       // token counts for the digest). Adapt the parsed-only mock so the
@@ -227,7 +227,7 @@ describe("processBatch — autofix-buffer integration", () => {
       sanitizeUntrusted: (t) => t.replace(/<\/?untrusted_data>/gi, ""),
       UNTRUSTED_NOTE: "",
     }));
-    vi.doMock("../../src/lib/supabase.js", () => ({
+    vi.doMock("../../src/lib/store/supabase.js", () => ({
       supabase: {
         from: vi.fn(() => ({
           update: vi.fn().mockReturnThis(),
@@ -236,12 +236,12 @@ describe("processBatch — autofix-buffer integration", () => {
         })),
       },
     }));
-    vi.doMock("../../src/lib/category-keyword-cache.js", () => ({
+    vi.doMock("../../src/lib/category/category-keyword-cache.js", () => ({
       clearCategoryKeywordCache: vi.fn(),
     }));
 
-    const { processBatch } = await import("../../src/lib/category-fix.js");
-    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const { processBatch } = await import("../../src/lib/category/category-fix.js");
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix/autofix-buffer.js");
 
     await processBatch([
       {
@@ -277,7 +277,7 @@ describe("processBatch — autofix-buffer integration", () => {
       throw new Error(`unexpected table ${table}`);
     });
 
-    vi.doMock("../../src/lib/deepseek.js", () => ({
+    vi.doMock("../../src/lib/deepseek/deepseek.js", () => ({
       fetchDeepSeekJson: fetchDeepSeekJsonMock,
       // category-fix now calls the usage-aware variant (it needs the response's
       // token counts for the digest). Adapt the parsed-only mock so the
@@ -288,13 +288,13 @@ describe("processBatch — autofix-buffer integration", () => {
       sanitizeUntrusted: (t) => t.replace(/<\/?untrusted_data>/gi, ""),
       UNTRUSTED_NOTE: "",
     }));
-    vi.doMock("../../src/lib/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
-    vi.doMock("../../src/lib/category-keyword-cache.js", () => ({
+    vi.doMock("../../src/lib/store/supabase.js", () => ({ supabase: { from: supabaseFromMock } }));
+    vi.doMock("../../src/lib/category/category-keyword-cache.js", () => ({
       clearCategoryKeywordCache: vi.fn(),
     }));
 
-    const { processBatch } = await import("../../src/lib/category-fix.js");
-    const { getAutoFixSnapshot } = await import("../../src/lib/autofix-buffer.js");
+    const { processBatch } = await import("../../src/lib/category/category-fix.js");
+    const { getAutoFixSnapshot } = await import("../../src/lib/autofix/autofix-buffer.js");
 
     await processBatch([
       {

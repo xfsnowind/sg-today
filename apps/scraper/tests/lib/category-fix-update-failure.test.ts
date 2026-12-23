@@ -23,18 +23,18 @@ const db = await vi.hoisted(async () => {
     },
   });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { processBatch, runCategoryFix } from "../../src/lib/category-fix.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { _resetBuffer, flushAll } from "../../src/lib/category-fix-buffer.js";
-import { clearCategoryKeywordCache } from "../../src/lib/category-keyword-cache.js";
-import { _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
-import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix-buffer.js";
+import { processBatch, runCategoryFix } from "../../src/lib/category/category-fix.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { _resetBuffer, flushAll } from "../../src/lib/category/category-fix-buffer.js";
+import { clearCategoryKeywordCache } from "../../src/lib/category/category-keyword-cache.js";
+import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
+import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 const TIMEOUT = "canceling statement due to statement timeout";

@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...args: unknown[]) => mockFrom(...args) },
 }));
 
 import {
   getCachedDeepSeekCategory,
   putCachedDeepSeekCategory,
-} from "../../src/lib/deepseek-category-cache.js";
+} from "../../src/lib/deepseek/deepseek-category-cache.js";
 
 const noopUpdate = () => ({
   eq: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
@@ -126,7 +126,7 @@ describe("digest telemetry", () => {
     // answer. Folding both into one number would hide how much of the cache is
     // reuse-by-similarity — and hide it breaking if normalisation regressed.
     const { resetStats, recordCategoryCacheHit, getStats } =
-      await import("../../src/lib/deepseek-stats.js");
+      await import("../../src/lib/deepseek/deepseek-stats.js");
     resetStats();
     recordCategoryCacheHit("eventbrite");
     recordCategoryCacheHit("onepa", true);

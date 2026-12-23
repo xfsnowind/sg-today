@@ -135,7 +135,7 @@ Subagents MUST follow them to keep the report signal high:
    prefer the prose "Event time:" / "Show time:" labels; trace whether
    `parseDateString` or `mergeDateWithTime` is the source of the
    double-shift. (The SGT↔UTC arithmetic in `sources/sports-hub.ts` and
-   `lib/handlers/sportshub.ts` now routes through `lib/sgt-time.ts`, which
+   `lib/handlers/sportshub.ts` now routes through `lib/dates/sgt-time.ts`, which
    eliminates the double-shift class by construction. Verifier-side
    detection of this signature is still useful for catching CMS-emitted
    placeholder times.)
@@ -264,7 +264,7 @@ Accuracy is **non-deterministic** — depends on what DeepSeek learned mid-run; 
 All 6 invariants below MUST hold for every audit run. The Phase-1 wrapper enforces them; if you bypass the wrapper, you are responsible for preserving each.
 
 1. **Storage:** local Docker Postgres only. Started via `supabase start` (Supabase CLI), torn down via `supabase stop --no-backup` (volume wiped).
-2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. The audit pipeline (`src/audit.ts:main`) mirrors the production cron's order: scrape → dedup → `runValidationAndAutoFix` (date) → `runCategoryFix` → `runPriceFix` → `runOccurrenceGenerationCron` → snapshot. `audit.ts` calls these via lib modules (`lib/category-fix.ts`, `lib/price-auto-fix.ts`, `lib/occurrence-cron.ts`) instead of importing `index.ts` — `index.ts`'s top-level cron.schedule block would fire on import otherwise. By default `SKIP_DEEPSEEK=1` short-circuits all DeepSeek call sites; passing `--with-deepseek` drops that short-circuit and exercises every learning loop. No other config, gate, or feature flag changes between local-audit and prod.
+2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. The audit pipeline (`src/audit.ts:main`) mirrors the production cron's order: scrape → dedup → `runValidationAndAutoFix` (date) → `runCategoryFix` → `runPriceFix` → `runOccurrenceGenerationCron` → snapshot. `audit.ts` calls these via lib modules (`lib/category/category-fix.ts`, `lib/price/price-auto-fix.ts`, `lib/occurrence-cron.ts`) instead of importing `index.ts` — `index.ts`'s top-level cron.schedule block would fire on import otherwise. By default `SKIP_DEEPSEEK=1` short-circuits all DeepSeek call sites; passing `--with-deepseek` drops that short-circuit and exercises every learning loop. No other config, gate, or feature flag changes between local-audit and prod.
 3. **Prod isolation:** the only prod read is `audit:seed-rules` copying `date_format_rules` (read-only via `PROD_SUPABASE_SERVICE_ROLE_KEY`). Prod is **never** written to. Inspecting the local Supabase URL after `supabase start` shows `127.0.0.1:54321`, never the prod URL.
 4. **Seed parity:** `date_format_rules` is fetched from prod **before** the scraper starts (Phase-1 step 2). This guarantees the audit measures *current scraper code + current prod rules*, not *current scraper code + empty rules*.
 5. **Verdict coverage:** every event gets four verdicts:
@@ -320,7 +320,7 @@ The wrapper logs per-source counts at the end, e.g.:
 
 After Phase 1 finishes, `<repo-root>/tmp/` contains all three Phase-2 inputs:
 
-- `audit.db` — events snapshot from local DB (includes `price_min`, `price_max`, `currency`, `ticket_url`; see `apps/scraper/src/lib/audit-db.ts`)
+- `audit.db` — events snapshot from local DB (includes `price_min`, `price_max`, `currency`, `ticket_url`; see `apps/scraper/src/lib/audit/audit-db.ts`)
 - `audit-is-recurring.json` — `{ [event_id]: boolean }`
 - `audit-occurrences.json` — `{ [event_id]: [{date, start_time, end_time}, ...] }`
 
@@ -719,7 +719,7 @@ Common-sense rules:
 
 **Source-aware defaults — do NOT flag the following:**
 
-The scraper applies source-aware category defaults (see `apps/scraper/src/lib/categorize.ts` —
+The scraper applies source-aware category defaults (see `apps/scraper/src/lib/category/categorize.ts` —
 e.g. natgallery/esplanade/sistic events default to `arts`, sportshub/kallang to `sports`,
 mandai to `family`). The audit's title-keyword heuristic is naïve (e.g. "Curator Tour"
 matches a generic "tour"→music keyword and would flag `arts → music` for a correctly-`arts`
@@ -1459,7 +1459,7 @@ free, or free event tagged paid). Same column spec.
 ### Suggested keyword updates
 
 If patterns emerge (e.g. "many comedy shows tagged `others`"), suggest concrete
-additions to `apps/scraper/src/lib/categorize.ts`.
+additions to `apps/scraper/src/lib/category/categorize.ts`.
 
 ---
 
@@ -1544,8 +1544,8 @@ The triage output is the input for the fix recommendations below — focus on `s
 Print a short summary to the terminal (full detail lives in the Markdown report). Then suggest concrete fixes:
 
 - **Date/time errors** — usually live in `apps/scraper/src/lib/handlers/{source}.ts` or `apps/scraper/src/sources/{source}.ts`. Investigate per-source.
-- **Occurrence errors** — `parseOccurrenceText()` in `apps/scraper/src/lib/occurrence-text-parser.ts` (or the per-source caller) is the first place to look for `occurrence_missing` / `occurrence_wrong_time`. For `occurrence_empty`, verify `shouldGenerateOccurrences()` in `apps/scraper/src/lib/occurrence-classifier.ts` and the `runOccurrenceGeneration()` DeepSeek fallback in `apps/scraper/src/index.ts`. The actual session generation lives in `generateOccurrences()` (`apps/scraper/src/lib/occurrence-generator.ts`); persistence is `upsertOccurrences()` in `apps/scraper/src/lib/upsert.ts`. For `occurrence_extra`, the scraper isn't pruning removed sessions — consider deleting and regenerating on schedule changes.
-- **Category errors** — update keywords in `apps/scraper/src/lib/categorize.ts` per the report's "Suggested keyword updates" section.
+- **Occurrence errors** — `parseOccurrenceText()` in `apps/scraper/src/lib/occurrences/occurrence-text-parser.ts` (or the per-source caller) is the first place to look for `occurrence_missing` / `occurrence_wrong_time`. For `occurrence_empty`, verify `shouldGenerateOccurrences()` in `apps/scraper/src/lib/occurrences/occurrence-classifier.ts` and the `runOccurrenceGeneration()` DeepSeek fallback in `apps/scraper/src/index.ts`. The actual session generation lives in `generateOccurrences()` (`apps/scraper/src/lib/occurrences/occurrence-generator.ts`); persistence is `upsertOccurrences()` in `apps/scraper/src/lib/store/upsert.ts`. For `occurrence_extra`, the scraper isn't pruning removed sessions — consider deleting and regenerating on schedule changes.
+- **Category errors** — update keywords in `apps/scraper/src/lib/category/categorize.ts` per the report's "Suggested keyword updates" section.
 - **Price errors** — extend the per-source price extraction in `apps/scraper/src/sources/{source}.ts` and/or add detail-page enrichment matching the patterns in `audit-prices.ts`.
 
 After applying fixes, **re-run this audit** end-to-end to confirm the delta. The local-audit pipeline is fast (~15-30 min) and isolated, so iterating fix → audit → fix is cheap:

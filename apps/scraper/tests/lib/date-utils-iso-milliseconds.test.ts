@@ -27,7 +27,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { parseISODateTime } from "../../src/lib/date-utils.js";
+import { parseISODateTime } from "../../src/lib/dates/date-utils.js";
 
 describe("parseISODateTime — fractional seconds", () => {
   it("parses the UTC millisecond form luma and esplanade emit", () => {

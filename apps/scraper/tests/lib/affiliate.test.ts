@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { tagAffiliateUrl } from "../../src/lib/affiliate.js";
+import { tagAffiliateUrl } from "../../src/lib/store/affiliate.js";
 
 describe("tagAffiliateUrl", () => {
   it("adds aff=sgtoday to eventbrite URLs", () => {

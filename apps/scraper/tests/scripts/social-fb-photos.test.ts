@@ -14,7 +14,7 @@ const PHOTOS = [
   { file: "photo-1-3.jpg", event: "e1", what: "good", url: "https://cdn.example.sg/good.jpg" },
 ];
 
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const chain: Record<string, unknown> = {};
   for (const m of ["from", "select"]) chain[m] = () => chain;
   chain.in = async () => ({

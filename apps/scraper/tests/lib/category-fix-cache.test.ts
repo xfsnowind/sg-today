@@ -13,7 +13,7 @@ import { upsertReply } from "../helpers/upsert-reply.js";
 const mockUpdate = vi.fn();
 const mockUpdateEq = vi.fn();
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn().mockImplementation(() => ({
       update: mockUpdate.mockImplementation(() => ({ eq: mockUpdateEq })),
@@ -22,14 +22,14 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
 
 const { mockPutCachedCategory } = vi.hoisted(() => ({
   mockPutCachedCategory: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-category-cache.js", () => ({
   putCachedDeepSeekCategory: mockPutCachedCategory,
   getCachedDeepSeekCategory: vi.fn().mockResolvedValue(null),
   invalidateCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
@@ -38,7 +38,7 @@ vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
 const { mockFetchDeepSeekJson } = vi.hoisted(() => ({
   mockFetchDeepSeekJson: vi.fn(),
 }));
-vi.mock("../../src/lib/deepseek.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   fetchDeepSeekJson: mockFetchDeepSeekJson,
   // category-fix now calls the usage-aware variant (it needs the response's
   // token counts for the digest). Adapt the existing parsed-only mock so the
@@ -52,7 +52,7 @@ vi.mock("../../src/lib/deepseek.js", () => ({
   callDeepSeekPrice: vi.fn(),
 }));
 
-import { processBatch } from "../../src/lib/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-fix.js";
 
 beforeEach(() => {
   vi.clearAllMocks();

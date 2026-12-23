@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { truncateWellFormed, toWellFormedText } from "../../src/lib/well-formed-text.js";
+import { truncateWellFormed, toWellFormedText } from "../../src/lib/store/well-formed-text.js";
 
 const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 

@@ -13,24 +13,27 @@
  * See docs/legal-compliance-audit.md for context.
  */
 
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { reportAbandonedRows } from "../lib/abandoned-rows.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
-import { recordListingFailure } from "../lib/listing-failure.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
-import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
-import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
+import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/fetch/sitemap-parser.js";
+import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
+import { looksLikePlaceholderInstant } from "../lib/jsonld/jsonld-event-safe.js";
 import { extractWhenBlock, whenLineEndsOn } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
-import { parseOccurrenceText, type OccurrenceTextResult } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences } from "../lib/occurrence-generator.js";
+import {
+  parseOccurrenceText,
+  type OccurrenceTextResult,
+} from "../lib/occurrences/occurrence-text-parser.js";
+import { generateOccurrences } from "../lib/occurrences/occurrence-generator.js";
 import { DateTime } from "luxon";
-import { SGT, sgtDate } from "../lib/sgt-time.js";
+import { SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { isSGTMidnight } from "@sg-today/types";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -49,7 +52,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
  *
  * This rejects copy like "Free admission for citizens, S$5 for non-members"
  * which the prior regex would have flagged as is_free=true. The upsert-time
- * price-priority correction in lib/upsert.ts is still the bottom-line guard:
+ * price-priority correction in lib/store/upsert.ts is still the bottom-line guard:
  * a price > 0 always wins over an optimistic free flag.
  */
 export function computeIsFree(

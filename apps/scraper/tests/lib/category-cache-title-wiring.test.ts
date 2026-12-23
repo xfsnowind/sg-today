@@ -27,14 +27,14 @@ const db = await vi.hoisted(async () => {
   });
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { processBatch } from "../../src/lib/category-fix.js";
-import { getCachedDeepSeekCategory } from "../../src/lib/deepseek-category-cache.js";
-import { _resetBuffer } from "../../src/lib/category-fix-buffer.js";
-import { _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
-import { clearCategoryKeywordCache } from "../../src/lib/category-keyword-cache.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { processBatch } from "../../src/lib/category/category-fix.js";
+import { getCachedDeepSeekCategory } from "../../src/lib/deepseek/deepseek-category-cache.js";
+import { _resetBuffer } from "../../src/lib/category/category-fix-buffer.js";
+import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
+import { clearCategoryKeywordCache } from "../../src/lib/category/category-keyword-cache.js";
 
 const LAST_WEEK = "WVRN Coffee Chat IG (29 Jun 2026)";
 const THIS_WEEK = "WVRN Coffee Chat IG (6 Jul 2026)";

@@ -4,9 +4,9 @@
  */
 
 import { DateTime } from "luxon";
-import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../date-utils.js";
-import type { ScheduleResult } from "../schedule-parser.js";
-import { SGT } from "../sgt-time.js";
+import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../dates/date-utils.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
+import { SGT } from "../dates/sgt-time.js";
 
 const WEEKDAY_MAP: Record<string, number> = {
   sun: 0,

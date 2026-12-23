@@ -20,7 +20,7 @@ import {
   sgtMidnightMs,
   toUtcIso,
   weekdayOf,
-} from "../../src/lib/sgt-time.js";
+} from "../../src/lib/dates/sgt-time.js";
 
 describe("fromSGTWallClock", () => {
   it("parses an ISO without offset as SGT wall-clock (hour preserved)", () => {

@@ -49,27 +49,27 @@
  *
  * Legal: see docs/legal-compliance-audit.md §8a.
  */
-import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
   generateOccurrences,
   extractTimeFromISO,
   lastSessionDate,
-} from "../lib/occurrence-generator.js";
-import { sgtDate } from "../lib/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
+} from "../lib/occurrences/occurrence-generator.js";
+import { sgtDate } from "../lib/dates/sgt-time.js";
+import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import {
   type FetchFailure,
   recordFetchFailure,
   recordSweepFailures,
-} from "../lib/fetch-failure-stats.js";
-import { recordListingFailure } from "../lib/listing-failure.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
+} from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const LISTING_URL = "https://luma.com/singapore";

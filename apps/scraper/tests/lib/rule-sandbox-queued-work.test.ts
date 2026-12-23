@@ -24,10 +24,10 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rule-safety.js";
+import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rules/rule-safety.js";
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
-const RULE_SAFETY = new URL("../../src/lib/rule-safety.ts", import.meta.url).href;
+const RULE_SAFETY = new URL("../../src/lib/rules/rule-safety.ts", import.meta.url).href;
 
 /** Far above the sandbox timeout and a child's start-up, far below the 20 s test timeout. */
 const CHILD_TIMEOUT_MS = 8000;

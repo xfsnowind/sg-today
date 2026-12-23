@@ -26,7 +26,7 @@
  * caught up (a simulated week put the same 4 on all 7 posts). Recency is what
  * makes consecutive posts differ.
  */
-import { dayDiff } from "../lib/sgt-time.js";
+import { dayDiff } from "../lib/dates/sgt-time.js";
 import { THEMES, type Platform } from "./types.js";
 
 /** Every theme's own words — a title's shape is what is left without them. */

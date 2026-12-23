@@ -9,7 +9,7 @@
  */
 import type { FbGroup } from "./fb-groups.js";
 import { lintFbPost, type FbPost } from "./fb-lint.js";
-import { SGT, fromISO, fromSGTWallClock, toUtcIso } from "../lib/sgt-time.js";
+import { SGT, fromISO, fromSGTWallClock, toUtcIso } from "../lib/dates/sgt-time.js";
 
 /** An "any time" slot (admin-approved groups) posts at this SGT time. */
 const ANY_TIME = "09:00";

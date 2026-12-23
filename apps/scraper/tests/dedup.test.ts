@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../src/lib/supabase.js", () => ({
+vi.mock("../src/lib/store/supabase.js", () => ({
   supabase: {
     from: (...args: unknown[]) => mockFrom(...args),
   },

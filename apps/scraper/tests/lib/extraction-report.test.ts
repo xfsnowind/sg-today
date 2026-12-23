@@ -5,9 +5,9 @@ const db = await vi.hoisted(async () => {
   return fakeSupabase();
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { buildExtractionReport } from "../../src/lib/extraction-report.js";
+import { buildExtractionReport } from "../../src/lib/health/extraction-report.js";
 
 const NOW = "2026-04-13T10:30:00.000Z";
 const RUN_STARTED = "2026-04-13T00:00:00Z";

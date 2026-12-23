@@ -10,10 +10,10 @@
  */
 
 import { DateTime } from "luxon";
-import { MONTH_MAP } from "../date-utils.js";
-import { looksLikePlaceholderInstant } from "../jsonld-event-safe.js";
-import { fromISO, SGT } from "../sgt-time.js";
-import type { ScheduleResult } from "../schedule-parser.js";
+import { MONTH_MAP } from "../dates/date-utils.js";
+import { looksLikePlaceholderInstant } from "../jsonld/jsonld-event-safe.js";
+import { fromISO, SGT } from "../dates/sgt-time.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
 
 /**
  * Build a UTC ISO instant at midnight from (year, month-index, day).

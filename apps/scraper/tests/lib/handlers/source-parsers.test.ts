@@ -5,8 +5,8 @@
 import { describe, it, expect, vi } from "vitest";
 
 // Mock Supabase for all source imports
-vi.mock("../../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../../src/lib/upsert.js", () => ({ upsertEvents: vi.fn() }));
+vi.mock("../../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../../src/lib/store/upsert.js", () => ({ upsertEvents: vi.fn() }));
 
 // SISTIC parsers
 import { parseSisticDate, parseDateField } from "../../../src/lib/handlers/sistic.js";
