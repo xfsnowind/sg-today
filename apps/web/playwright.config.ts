@@ -1,7 +1,22 @@
 import { defineConfig } from "@playwright/test";
+import {
+  productionAllowed,
+  refuseProductionSupabase,
+  refuseRemoteBaseUrl,
+} from "./lib/production-guard";
+import { loadRepoRootEnv } from "./lib/root-env";
 
 const E2E_PORT = Number(process.env.PLAYWRIGHT_PORT ?? 3000);
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${E2E_PORT}`;
+
+// No local E2E run reads production Supabase (lib/production-guard.ts). The
+// check sees what the dev server will get: this environment, with the gaps
+// filled from the repo-root .env. That goes into a copy, so no value of the
+// file reaches the tests. Pinned by scripts/refactor/e2e-supabase-guard.test.mjs.
+const serverEnv = { ...process.env };
+loadRepoRootEnv(__dirname, serverEnv);
+refuseProductionSupabase(serverEnv);
+refuseRemoteBaseUrl(serverEnv);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -90,7 +105,9 @@ export default defineConfig({
     : {
         command: `PORT=${E2E_PORT} pnpm dev`,
         port: E2E_PORT,
-        reuseExistingServer: !process.env.CI,
+        // A server already on the port may be another checkout's, reading
+        // production, so a local run starts its own or fails.
+        reuseExistingServer: !process.env.CI && productionAllowed(serverEnv),
         timeout: 30_000,
       },
 });
