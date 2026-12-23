@@ -137,6 +137,12 @@ export async function processPriceAutoFix(
   };
 }
 
+/** What the audit's price sweep did, or why it could not read its candidates. */
+export type PriceFixResult = { fixed: number; failedWrites: number } | { readError: string };
+
+// 1000 matches the default `db-max-rows`.
+const PAGE_SIZE = 1000;
+
 /**
  * Issue #6 — cron-time + audit-time price-fix step.
  *
@@ -147,14 +153,14 @@ export async function processPriceAutoFix(
  * Extracted from index.ts so audit.ts can call it without importing
  * index.ts (which would trigger the cron.schedule top-level block).
  */
-export async function runPriceFix(): Promise<{ fixed: number }> {
+export async function runPriceFix(): Promise<PriceFixResult> {
   if (isDeepSeekSkipped()) {
     console.log("\n[price-fix] Skipping price fix (SKIP_DEEPSEEK)");
-    return { fixed: 0 };
+    return { fixed: 0, failedWrites: 0 };
   }
   if (!process.env.DEEPSEEK_API_KEY) {
     console.log("\n[price-fix] Skipping price fix (no DEEPSEEK_API_KEY)");
-    return { fixed: 0 };
+    return { fixed: 0, failedWrites: 0 };
   }
 
   // `price_asked_at` must be filtered HERE, in the query, not after fetching:
@@ -172,32 +178,55 @@ export async function runPriceFix(): Promise<{ fixed: number }> {
   const askedFlag = process.env.PRICE_ASKED_COLUMN;
   const askedColumnEnabled = askedFlag !== "0" && askedFlag !== "false";
 
-  let query = supabase
-    .from("events")
-    .select("id, title, source, raw_price_text")
-    .eq("status", "active")
-    .eq("is_free", false)
-    .is("price_min", null)
-    .not("raw_price_text", "is", null);
-  if (askedColumnEnabled) {
-    query = query.or(`price_asked_at.is.null,price_asked_at.lt.${askCutoff}`);
+  // Paged (#284): PostgREST clamps each response at db-max-rows (1000) without
+  // an error. The read pages until the exact `count`, advancing by rows
+  // received, and orders on the unique `id` so OFFSET pages neither repeat nor
+  // skip rows. Every page is read before any row is written: a written price
+  // drops the row out of this filter and would shift later offsets past unread
+  // rows. A failed page stops the sweep: supabase-js answers it with
+  // `{ data: null, error }`, which used to read as "No events need price fix".
+  const events: { id: string; title: string; source: string; raw_price_text: string | null }[] = [];
+  for (;;) {
+    let query = supabase
+      .from("events")
+      .select("id, title, source, raw_price_text", { count: "exact" })
+      .eq("status", "active")
+      .eq("is_free", false)
+      .is("price_min", null)
+      .not("raw_price_text", "is", null);
+    if (askedColumnEnabled) {
+      query = query.or(`price_asked_at.is.null,price_asked_at.lt.${askCutoff}`);
+    }
+    const { data, error, status, count } = await query
+      .order("id")
+      .range(events.length, events.length + PAGE_SIZE - 1);
+    if (error) {
+      const readError = error.message || `HTTP ${status}`;
+      console.error(`\n[price-fix] events could not be read, price fix not run: ${readError}`);
+      return { readError };
+    }
+    const page = data ?? [];
+    events.push(...page);
+    if (page.length === 0) break;
+    if (count != null && events.length >= count) break;
+    if (count == null && page.length < PAGE_SIZE) break;
   }
-  const { data: events } = await query;
 
-  if (!events || events.length === 0) {
+  if (events.length === 0) {
     console.log("\n[price-fix] No events need price fix");
-    return { fixed: 0 };
+    return { fixed: 0, failedWrites: 0 };
   }
 
   console.log(`\n[price-fix] Running on ${events.length} events via DeepSeek...`);
 
   let fixed = 0;
+  let failedWrites = 0;
   for (const ev of events) {
     if (!ev.raw_price_text) continue;
     try {
       const result = await processPriceAutoFix(ev.source, ev.raw_price_text);
       if (result.resolved && result.price) {
-        await supabase
+        const { error, status } = await supabase
           .from("events")
           .update({
             price_min: result.price.min,
@@ -206,6 +235,14 @@ export async function runPriceFix(): Promise<{ fixed: number }> {
             is_free: result.price.isFree,
           })
           .eq("id", ev.id);
+        if (error) {
+          failedWrites++;
+          console.error(
+            `[price-fix] price write failed for ${ev.id} "${ev.title}" (${ev.source}):`,
+            error.message || `HTTP ${status}`,
+          );
+          continue;
+        }
         fixed++;
         const marker = result.ruleSaved
           ? result.ruleSavedActive
@@ -226,6 +263,6 @@ export async function runPriceFix(): Promise<{ fixed: number }> {
   }
 
   if (fixed > 0) clearPricePatternCache();
-  console.log(`[price-fix] Done: ${fixed} events updated`);
-  return { fixed };
+  console.log(`[price-fix] Done: ${fixed} events updated, ${failedWrites} price writes failed`);
+  return { fixed, failedWrites };
 }
