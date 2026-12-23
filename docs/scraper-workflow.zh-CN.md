@@ -1601,7 +1601,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   2. 通过 `ctaUrl` allow-list 取 venue JSON-LD（Esplanade、GBTB、
      NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage、
      NHB —— Asian Civilisations Museum / Peranakan Museum、
-     Eventbrite、SISTIC）
+     Eventbrite、SISTIC）。页面上唯一的 schema.org 子类型节点也算活动，
+     例如 Eventbrite 的 `SocialEvent`（#448）。有多个子类型节点时，是连演
+     或巡演的各场，一个都不读。`EventSeries` 取其中新加坡的 `subEvent`。
   3. 标 "Date:" 散文仅作最后兜底
 - **`ENRICH_FETCH_LIMIT = 50`** 每次运行最多读 50 个场馆页（失败的也算），
   10s 超时；失败静默跳过。超出上限的页以 `budget` truncation 进 digest（#96）。
@@ -1629,12 +1631,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   路径相同时，第一张保留原 slug，后面那张在前面加上域名，哪张算第一张
   取决于当天的列表顺序。没有 `ctaUrl` 的卡用标题。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
-  `extractBodyPrice()` 镜像 audit 的
+  `extractBodyPrice()` 沿用 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
   → tier-anchored（"$12 for Singaporeans / $25 for Foreign
   Residents"）→ "Tickets from $48" → free-admission 标记 →
-  孤立 `$X`（带 noise-phrase guard 排除 "minimum spending of $50"
-  / "$5 off"）。永远不覆盖 JSON-LD 给出的价格。代码类 `<script>`
+  孤立 `$X`（带 noise-phrase guard 排除 "minimum spending of $50"）。
+  永远不覆盖 JSON-LD 给出的价格。"$5 off"、"$5 off your ticket" 是折扣不是价格，
+  但 "$20 off peak"、"$15 off Broadway" 是价格。这条读法只属于抓取，所以同一个
+  页面审计脚本和抓取可能不一致（#449）。页面上任何地方写着 "Free admission" 都
+  读成 0，包括只有儿童或会员免费、或只有停车免费的页面（#449，仍未修）。不要再加
+  “判断这句话说的是谁免费”的规则：试过的每一条，遇到下一种写法都会把免费活动读成
+  收费。代码类 `<script>`
   先去掉：SISTIC 活动页不显示价格，内联脚本里的 RSC 引用 `"$1"`、
   `"$17"` 曾被存成 SGD 1-17（#345）。JSON 数据脚本仍然读：录制的
   Sentosa 页面在 `__JSS_STATE__` 之外没有正文。
