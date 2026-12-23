@@ -16,17 +16,20 @@ import { THEMES, eventFloor, type ThemeKey } from "../src/social/types.js";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
+  return i >= 0 ? (process.argv[i + 1] ?? "") : undefined;
 }
 
 const date = arg("date");
 const platform = arg("platform");
 const theme = arg("theme");
+const maxArg = arg("max");
 if (
   !date ||
   !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
   (platform !== "rednote" && platform !== "instagram") ||
-  !theme
+  !theme ||
+  process.argv.some((a) => a.startsWith("--max=")) ||
+  (maxArg !== undefined && !/^[1-9]\d*$/.test(maxArg))
 ) {
   console.error(
     "usage: social:select -- --date YYYY-MM-DD --platform rednote|instagram --theme <theme> [--max N]",
@@ -38,7 +41,7 @@ if (!(theme in THEMES)) {
   process.exit(2);
 }
 const target = jobFor(platform, theme as ThemeKey);
-const job = { ...target, max: Number(arg("max") ?? target.max) };
+const job = { ...target, max: Number(maxArg ?? target.max) };
 const { max } = job;
 
 const post = await selectPost(job, date);
