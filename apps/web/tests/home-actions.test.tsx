@@ -584,41 +584,74 @@ describe("home result area", () => {
   });
 });
 
-describe("home filters before the URL is applied", () => {
-  // The page hydrates with the build's defaults and takes the URL's filters on
-  // the render after. A click in between wins for its own axis; the view takes
-  // the other one from the query the page was opened with. The URL written by
-  // that click does not hold it, because the click did not see it yet.
-  it("a pill clicked as the page hydrates keeps the URL's category in the view", async () => {
+describe("home filters on a page opened in full", () => {
+  let root: Root;
+  let container: HTMLElement;
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const pill = (name: string | RegExp) => within(container).getByRole("button", { name });
+  const pressed = (name: string | RegExp) => pill(name).getAttribute("aria-pressed");
+
+  /**
+   * The build's HTML, which knows no query, hydrated at `query`. `onHydrated`
+   * runs once React is attached and before the URL's filters are in.
+   */
+  async function hydrateAt(query: string, onHydrated = () => {}) {
     window.history.replaceState(null, "", "/");
     const page = <HomeClient initialEvents={[]} initialCount={0} />;
-    const container = document.createElement("div");
+    container = document.createElement("div");
     container.innerHTML = renderToString(page);
     document.body.appendChild(container);
-    window.history.replaceState(null, "", "/?category=tech");
+    window.history.replaceState(null, "", `/?${query}`);
 
-    const pill = (name: string | RegExp) => within(container).getByRole("button", { name });
-    const pressed = (name: string | RegExp) => pill(name).getAttribute("aria-pressed");
-    const tomorrow = pill("Tomorrow");
     const router = holdSearchParams();
-    let atClick: unknown;
     spies.onCommit = () => {
       spies.onCommit = () => {};
-      atClick = [pressed("Today"), pressed(/Tech$/)];
-      fireEvent.click(tomorrow);
+      onHydrated();
     };
-    let root: Root;
     await act(async () => {
       root = hydrateRoot(container, page);
     });
     act(() => router.release());
     await settle();
+  }
+
+  // The page hydrates with the build's defaults and takes the URL's filters on
+  // the render after. A click in between wins for its own axis; the view takes
+  // the other one from the query the page was opened with. The URL written by
+  // that click does not hold it, because the click did not see it yet.
+  it("a pill clicked as the page hydrates keeps the URL's category in the view", async () => {
+    let atClick: unknown;
+    await hydrateAt("category=tech", () => {
+      atClick = [pressed("Today"), pressed(/Tech$/)];
+      fireEvent.click(pill("Tomorrow"));
+    });
 
     expect(atClick).toEqual(["true", "false"]);
     expect([pressed("Tomorrow"), pressed(/Tech$/)]).toEqual(["true", "true"]);
     expect(mainReads().map((f) => [f.date, f.category])).toEqual([["tomorrow", "tech"]]);
     expect(window.location.search).toBe("?date=tomorrow");
-    act(() => root.unmount());
-    container.remove();
+  });
+
+  // The date pills and the range picker are one axis.
+  it("a pill clicked as the page hydrates replaces the URL's date range", async () => {
+    await hydrateAt("from=2026-04-20&to=2026-04-21&category=tech", () =>
+      fireEvent.click(pill("Tomorrow")),
+    );
+
+    expect([pressed("Tomorrow"), pressed(/Tech$/)]).toEqual(["true", "true"]);
+    expect(mainReads().map((f) => [f.date, f.category, f.from])).toEqual([
+      ["tomorrow", "tech", undefined],
+    ]);
+    expect(window.location.search).toBe("?date=tomorrow");
+  });
+
+  it("a pill clicked later keeps the category the page was opened with in the URL", async () => {
+    await hydrateAt("category=tech");
+    await click(pill("Tomorrow"));
+    expect(window.location.search).toBe("?date=tomorrow&category=tech");
   });
 });
