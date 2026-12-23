@@ -1590,6 +1590,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   events, since it is on every run while the total is past 500 (#288).
   Before, it read whichever 500 rows the database returned, mostly the same
   ones daily, and said nothing about the rest.
+  When more than half of the pages, and at least 5, answer 404, the site has
+  changed rather than that many events been deleted: the sweep cancels nothing
+  and the digest escalates, by the same rule as a sweep of detail pages (#490).
   A database call either step could not make (the purge's delete, the
   sweep's read, a cancel write) is not a fetch failure: it is returned as
   an `EventbriteCleanupFailure`, listed under Needs action with its days

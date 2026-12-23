@@ -1408,6 +1408,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   rows"），标题升级，但在 digest 标题行里排在 zero events 之后，因为总数超过
   500 时它每轮都在（#288）。以前读的是数据库随便给的 500 行，每天大多是
   同一批，其余的行一句不提。
+  超过一半、并且至少 5 个页面答 404 时，是网站变了，不是真有这么多活动被删：
+  这一轮一条都不下架，digest 标题升级，门槛和详情页的巡检相同（#490）。
   两步里数据库调用失败（purge 的删除、巡检的读取、取消写入）不算 fetch
   failure：作为 `EventbriteCleanupFailure` 返回，带持续天数列在 Needs action
   里，标题升级（#116）。以前只进运行日志，purge 被数据库拒绝和"没东西可删"
