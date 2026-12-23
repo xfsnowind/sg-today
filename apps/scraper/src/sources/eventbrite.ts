@@ -2,13 +2,17 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { parseRecurringSchedule, parseMultiSessionNotes } from "../lib/schedule-parser.js";
+import {
+  parseDatesOfRun,
+  parseMultiSessionNotes,
+  parseRecurringSchedule,
+} from "../lib/schedule-parser.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import {
   generateOccurrences,
   extractTimeFromISO,
   lastSessionDate,
-  sessionEndIso,
+  sessionEndDay,
 } from "../lib/occurrence-generator.js";
 import { sgtDate } from "../lib/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
@@ -665,7 +669,9 @@ export async function scrapeEventbrite(): Promise<{
         }
 
         // 1. Try schedule parsers first (fast, no API cost)
+        const { start_date: runStart, end_date: runEnd } = rawEvents[idx].eb;
         const parsedSchedule =
+          (runStart && runEnd ? parseDatesOfRun(fullDesc, runStart, runEnd) : null) ??
           parseRecurringSchedule(fullDesc) ??
           parseMultiSessionNotes(fullDesc, undefined, "eventbrite");
 
@@ -678,11 +684,11 @@ export async function scrapeEventbrite(): Promise<{
           const newStart = `${baseDate}T${parsedSchedule.start}:00+08:00`;
           event.start_time = new Date(newStart).toISOString();
           if (parsedSchedule.end) {
-            event.end_time = sessionEndIso(
-              parsedSchedule.endDate ?? baseDate,
-              parsedSchedule.start,
-              parsedSchedule.end,
-            );
+            const lastDay = parsedSchedule.endDate ?? baseDate;
+            const endDay =
+              parsedSchedule.endDay ??
+              sessionEndDay(lastDay, parsedSchedule.start, parsedSchedule.end);
+            event.end_time = new Date(`${endDay}T${parsedSchedule.end}:00+08:00`).toISOString();
           }
           // Append description excerpt to raw_date_text for audit trail
           const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");

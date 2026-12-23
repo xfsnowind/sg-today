@@ -24,7 +24,7 @@ import {
   readPureDates,
   readPureLines,
 } from "./occurrence-text-parser.js";
-import { SGT } from "./sgt-time.js";
+import { SGT, sgtDate } from "./sgt-time.js";
 
 export interface ScheduleResult {
   start: string | null;
@@ -606,6 +606,34 @@ function parseDailyRun(text: string): { run: ScheduleResult; rest: string } | nu
     run: { start, end, date: firstDate, endDate: lastDate, endDay },
     rest: text.replace(m[0], " "),
   };
+}
+
+const NAMES_A_WEEK = new RegExp(String.raw`\b${WEEKDAY}s?\b|week`, "i");
+
+/**
+ * The dates a description writes out, when they span the run its source lists, `first`
+ * to `last`. A description always says more than its schedule, so that run has to agree.
+ * Null when the rest of it names a weekday or a week: the event may be on every week
+ * between the two (#266, #420).
+ */
+export function parseDatesOfRun(text: string, first: string, last: string): ScheduleResult | null {
+  const lines = toLines(text);
+  const daily = parseDailyRun(lines.join("\n"));
+  if (daily?.run.date === first && daily.run.endDate === last) {
+    return NAMES_A_WEEK.test(daily.rest) ? null : daily.run;
+  }
+  // The block from the first line with a time to the last. A line between the dates that
+  // is no date ("Ends") makes it no list.
+  const timed = lines.flatMap((line, i) => (parseTimeToHHMM(line) ? [i] : []));
+  const [from, to] = [timed[0] ?? 0, (timed.at(-1) ?? -1) + 1];
+  const today = sgtDate(new Date().toISOString());
+  const listed = parseDateList(
+    lines.slice(from, to).join("\n"),
+    groupedSessionYear(undefined, today),
+  );
+  if (listed?.[0].dateStr !== first || listed.at(-1)!.dateStr !== last) return null;
+  const rest = [...lines.slice(0, from), ...lines.slice(to)].join("\n");
+  return NAMES_A_WEEK.test(rest) ? null : nextSession(listed, today);
 }
 
 /** The weekday the text gives the day whose digits start at `at`, 0-6 from Sunday. */
