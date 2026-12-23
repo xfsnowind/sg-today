@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useState, useCallback, useRef, useEffect, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import Image, { type ImageLoader } from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "@/i18n/routing";
@@ -67,9 +68,9 @@ const CATEGORY_LOOKUP: Record<string, { icon: string; label: string }> = Object.
 
 // Mobile-only bottom sheet that exposes share / calendar / report — replaces
 // the cramped trio of icons that used to crowd the right edge on <640px.
-// Audit item #117. The sheet renders next to the card itself (not portaled)
-// because EventCard is rendered inside a flowing list — the fixed positioning
-// keeps it pinned to the viewport regardless.
+// Audit item #117. Portalled out of the card's link, like ReportModal: a
+// dimmed card's filter would pin it to the card and fade it (#290), and a
+// middle click would open the event (#291).
 const OverflowSheet = ({
   ref,
   t,
@@ -87,7 +88,7 @@ const OverflowSheet = ({
   onReport: (e: React.MouseEvent) => void;
   onShare: (e: React.MouseEvent) => void;
 }) => {
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -145,7 +146,8 @@ const OverflowSheet = ({
           {t("cancel")}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 
@@ -610,7 +612,7 @@ export const EventCard = memo(function EventCard({
               ref={overflowTriggerRef}
               onClick={openOverflow}
               aria-label={t("moreActionsAria")}
-              aria-haspopup="menu"
+              aria-haspopup="dialog"
               aria-expanded={overflowOpen}
               className="opacity-80 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >

@@ -40,7 +40,8 @@ const run = {
   },
 };
 
-// The route's three queries: select runs `.in()` ids, update an event or a run `.eq()` id.
+// The route's three queries: select runs `.in()` ids, update an event or a run `.eq()` id. The
+// event update ends in `.select()`, which brings back the row it matched (#362).
 const updates: { table: string; patch: Record<string, unknown> }[] = [];
 function chain(table: string) {
   const done = () => Promise.resolve({ data: [run], error: null });
@@ -48,7 +49,7 @@ function chain(table: string) {
     select: () => ({ in: done }),
     update: (patch: Record<string, unknown>) => {
       updates.push({ table, patch });
-      return { eq: done };
+      return { eq: () => Object.assign(done(), { select: done }) };
     },
   };
 }
