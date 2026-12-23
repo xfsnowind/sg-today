@@ -52,7 +52,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 113 |
 | `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 157 |
 | `concerts/page.tsx` | Concerts prefetch (main + headliners), JSON-LD | `generateMetadata`, default | 124 |
-| `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 342 |
+| `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 341 |
 | `concerts/concert-filters.tsx` | Concert chip strip and mobile select | `ConcertFilters`, `ConcertFiltersMobile` | 142 |
 | `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 86 |
 | `exhibitions/exhibitions-client.tsx` | Type sections, chips, visit window, toasts | `ExhibitionsClient` | 326 |
@@ -138,7 +138,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 763 |
 | `load-more.tsx` | Load-more button | `LoadMore` | 23 |
 | `report-modal.tsx` | Report sheet and `computeTrapTarget` | `ReportModal`, `computeTrapTarget` | 401 |
-| `concert-rail.tsx` | Home concert rail | `ConcertRail`, `CONCERT_RAIL_MAX` | 117 |
+| `concert-rail.tsx` | Home concert rail | `ConcertRail`, `CONCERT_RAIL_MAX` | 115 |
 | `concert-card.tsx` | Concert rail card with badge | `ConcertCard` | 103 |
 | `concert-end-card.tsx` | "+N more" concert card | `ConcertEndCard` | 66 |
 | `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 125 |
@@ -169,15 +169,15 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibition-types.ts` | Exhibition type classifier and metadata | `classify`, `EXHIBITION_TYPE_META` | 125 |
 | `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 118 |
 | `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 163 |
-| `concert-filters.ts` | Concert chip keys, scope, counts | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts` | 125 |
-| `concert-rail-rank.ts` | Concert ranking, quota, dedup | `rankConcertList`, `fillRailQuota`, `dedupConcerts` | 214 |
+| `concert-filters.ts` | Concert chip keys, scope, counts, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `upcomingConcerts` | 167 |
+| `concert-rail-rank.ts` | Concert ranking, quota, dedup | `rankConcertList`, `fillRailQuota`, `dedupConcerts`, `byStartAsc` | 217 |
 | `fetch-home-concerts.ts` | Rail reads: main and headliners | `fetchHomeConcerts` | 40 |
 | `fetch-all-rows.ts` | Count-driven page walk for admin and `sitemap.ts` | `fetchAllRows` | 55 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
 | `ssg-constants.ts` | Prerendered dates, categories, labels | `DATES`, `CATEGORIES`, `DATE_LABELS` | 53 |
 | `ssg-utils.ts` | Related-cell links | `generateRelatedLinks` | 51 |
 | `page-metadata.ts` | Canonical, hreflang, openGraph | `pageMetadata`, `absoluteUrl`, `SITE_URL` | 50 |
-| `render-clock.tsx` | Build-time clock, then live | `RenderClockProvider`, `useNow`, `useRenderClock` | 62 |
+| `render-clock.tsx` | Build-time clock, then live | `RenderClockProvider`, `useNow`, `useRenderClock` | 99 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer | `useRenderSearchParams`, `useUrlState`, `useHydrated`, `replaceSearchParams` | 94 |
 | `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 73 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
@@ -206,7 +206,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `markdown/paths.ts` | Markdown-capable paths and rewrite target | `isMarkdownSupportedPath` | 36 |
 | `markdown/format.ts` | Event card, price, venue, when lines (`allDay` option prints a run as its span) | `formatEventCard`, `formatPriceLine` | 183 |
 | `markdown/events.ts` | Home and `/events/*` markdown | `renderEventsMarkdown` | 109 |
-| `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |
+| `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 97 |
 | `markdown/exhibitions.ts` | `/exhibitions` markdown by type | `renderExhibitionsMarkdown` | 71 |
 | `markdown/static.ts` | About, FAQ, contact, privacy markdown | `renderFaqMarkdown`, 3 more | 139 |
 | `markdown/tokens.ts` | `x-markdown-tokens` estimate | `estimateTokens` | 10 |
