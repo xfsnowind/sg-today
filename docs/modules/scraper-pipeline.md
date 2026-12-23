@@ -59,12 +59,12 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `src/lib/supabase.ts` | Service-role client, throws at import without env | `supabase` | 12 |
-| `src/lib/upsert.ts` | Batch upsert of events and occurrences, one request per key set | `upsertEvents`, `upsertOccurrences` | 562 |
+| `src/lib/upsert.ts` | Batch upsert of events and occurrences, one request per key set | `upsertEvents`, `upsertOccurrences` | 620 |
 | `src/lib/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
 | `src/lib/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
 | `src/lib/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |
 | `src/lib/cleanup-eventbrite.ts` | ToS purge of past rows, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 241 |
-| `src/lib/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 173 |
+| `src/lib/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 172 |
 
 ### Health reporting
 
@@ -72,9 +72,9 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/lib/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `drainFetchFailures` | 148 |
 | `src/lib/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 119 |
-| `src/lib/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 141 |
+| `src/lib/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 143 |
 | `src/lib/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 511 |
-| `src/lib/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 313 |
+| `src/lib/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 397 |
 | `src/lib/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts | `buildExtractionReport` | 100 |
 | `src/lib/email.ts` | Digest model, health classification (Needs action, Watch, skipped checks, rule and cleanup failures, failed database steps, failed rule-table and `scraper_runs` reads), text and HTML render, Resend send | `sendScrapeDigest`, `ScrapeDigest`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 2948 |
 
@@ -90,7 +90,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 320 |
+| `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 323 |
 | `src/lib/dedup-utils.ts` | Title normalise, Jaccard, canonical URL | `areDuplicates`, `canonicalUrl`, `stripVenueSuffix` | 124 |
 | `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 338 |
 | `src/lib/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
@@ -105,7 +105,7 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 19 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 781 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1343 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1473 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 259 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 511 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, venue JSON-LD and body price | 939 |
@@ -151,7 +151,7 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - `ALL_SOURCES` and `SCHEDULES` must name the same enabled sources, and `SCHEDULE_GROUPS` must match the worker's `wrangler.toml` and `scraper.yml`. `apps/scraper/tests/scraper-schedule.test.ts` and `apps/scraper/tests/scraper-trigger/config-parity.test.ts` pin both.
 - `upsertEvents` must strip by `_` prefix, not by name. An unknown column fails the whole batch. A request writes the union of its rows' keys and NULL where a row lacks one, so rows go out one request per key set. See the comments in `lib/upsert.ts:37-58` and `:344-357`.
 - `source_id` is a permanent identity. Changing how a source derives it (any `slugFromUrl`, `toSourceId`, `slugify`) creates new rows and orphans the old ones. See `docs/data-pipeline.md` §5.
-- Every Supabase read that can exceed 1000 rows must page by rows received and stop on the exact count. See `docs/web-architecture.md` (admin pagination) and the `fetchAllPages` comment in `packages/supabase-client/src/events.ts:125-139`.
+- Every Supabase read that can exceed 1000 rows must go through `fetchAllPages` from `@sg-today/supabase-client`, which pages by rows received and stops on the exact count. A read that names its ids goes through `inChunks`. See the comments in `packages/supabase-client/src/paging.ts` and `docs/web-architecture.md` (admin pagination).
 - dedup must run after every source and must run when the scrape throws. Do not move it into `runScrapers`. See the header of `lib/orchestrator.ts` and `docs/scraper-workflow.md` §2.9.
 - Cadence stays once a day because of meetup's ToS posture. See `docs/scraper-workflow.md` §1.4.
 - Timestamps go through `lib/sgt-time.ts`. Several sources still build `+08:00` strings by hand, and some sentinels depend on that exact shape (`sources/sports-hub.ts:521-562`). Read `docs/data-pipeline.md` §2 before changing a date path.
@@ -164,7 +164,7 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - The recurring-occurrence block is pasted into six sources. PIPE-02.
 - Each source re-implements the tail (upsert, occurrences, abandoned rows). Seven report abandoned rows, six of them with a listing-coverage gate. PIPE-03.
 - Ten chunked `Promise.allSettled` loops sit beside `mapWithConcurrency`. PIPE-04.
-- Seven count-driven paged reads in the scraper, while `packages/supabase-client` already exports `fetchAllPages`. audit.ts's SQLite export loop still stops on a short page. PIPE-05.
+- Four paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`), because each stops on another rule. PIPE-05.
 - visitsg and mandai carry the same price-pattern fallback. PIPE-06.
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. PIPE-07.
 - Fourteen sources re-send headers `politeFetch` already sets. PIPE-08.

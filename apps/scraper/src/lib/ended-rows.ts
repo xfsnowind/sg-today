@@ -29,6 +29,7 @@
  * caller's budget-truncation warning is what makes a persistently failing read
  * visible in the digest.
  */
+import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
 import { fromISO } from "./sgt-time.js";
 import { recordStructureWarning } from "./structure-warnings.js";
 import { supabase } from "./supabase.js";
@@ -39,9 +40,6 @@ export const ENDED_GRACE_DAYS = 7;
 export const RECHECK_DAYS = 30;
 
 const DAY_MS = 86_400_000;
-// 1000 matches the default `db-max-rows`; the cap allows 50k rows per source.
-const PAGE_SIZE = 1000;
-const MAX_PAGES = 50;
 
 /**
  * The test `loadEndedRowIds` runs in SQL, for an event already in memory: it
@@ -84,12 +82,7 @@ async function readEndedRowIds(source: string): Promise<Set<string>> {
   const endedBefore = new Date(now - ENDED_GRACE_DAYS * DAY_MS).toISOString();
   const checkedSince = new Date(now - RECHECK_DAYS * DAY_MS).toISOString();
 
-  const ids = new Set<string>();
-  // Rows RECEIVED, not ids collected — see `on-sale-state.ts` for why a
-  // `page * PAGE_SIZE` stride or `ids.size` both skip or re-read rows.
-  let received = 0;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const offset = received;
+  const { rows } = await fetchAllPages(async (offset, pageSize) => {
     const { data, count, error } = await supabase
       .from("events")
       .select("source_id", { count: "exact" })
@@ -98,23 +91,18 @@ async function readEndedRowIds(source: string): Promise<Set<string>> {
       .gte("updated_at", checkedSince)
       // A stable order, or a row can come back on two pages (#466).
       .order("id")
-      .range(offset, offset + PAGE_SIZE - 1);
-
+      .range(offset, offset + pageSize - 1);
     if (error) throw new Error(error.message);
-
-    const batch = data ?? [];
-    for (const row of batch) ids.add(row.source_id as string);
-    received += batch.length;
-
-    if (batch.length === 0) break;
-    // Count-driven exhaustion: a short page cannot be told from a clamped one.
-    if (count != null && received >= count) break;
-    if (count == null && batch.length < PAGE_SIZE) break;
-  }
-  return ids;
+    return { rows: data ?? [], total: count };
+  });
+  return new Set(rows.map((row) => row.source_id as string));
 }
 
-/** The ids travel in the GET URL: chunked like upsert.ts's stored-row read. */
+/**
+ * How many source ids one read names. They travel in the GET URL, and 964 of
+ * them made it ~35 KB, past the usual 8-16 KB limits. One row per id also keeps
+ * each answer under MAX_ROWS_PER_READ, which truncates without an error.
+ */
 export const ID_CHUNK = 50;
 
 /**
@@ -170,16 +158,15 @@ export async function loadUnendedRowIds(
 
 async function readUnendedRowIds(source: string, ids: readonly string[]): Promise<Set<string>> {
   const now = new Date().toISOString();
-  const live = new Set<string>();
-  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+  const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
     const { data, error } = await supabase
       .from("events")
       .select("source_id")
       .eq("source", source)
-      .in("source_id", ids.slice(i, i + ID_CHUNK))
+      .in("source_id", chunk)
       .or(notOverFilter(now));
     if (error) throw new Error(error.message);
-    for (const row of data ?? []) live.add(row.source_id as string);
-  }
-  return live;
+    return data ?? [];
+  });
+  return new Set(chunks.flat().map((row) => row.source_id as string));
 }

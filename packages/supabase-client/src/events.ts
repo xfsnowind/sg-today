@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
+import { fetchAllPages } from "./paging";
 import { isEventOver, isSGTMidnight, isShowAhead, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 
 // Issue #31: do NOT reintroduce `client.rpc("now")` to read the database clock.
@@ -130,41 +131,6 @@ const RECURRING_MAX_PAGES = 10;
 // above any real ≤31-day window.
 const NONRECURRING_PAGE_SIZE = 1000;
 const NONRECURRING_MAX_PAGES = 10;
-
-/**
- * Walk a paginated source until every row is collected (M1). `fetchPage` returns
- * the rows for `(offset, pageSize)` PLUS the query's exact `total` (PostgREST
- * `count:"exact"`), or `total: null` when no count is available.
- *
- * Exhaustion is driven by the exact `total` when known (round-5 STAB-3). The
- * previous `batch.length < pageSize` heuristic silently truncated whenever the
- * server clamped a page below the requested size: PostgREST caps every response
- * at the project's `db-max-rows`, so a `pageSize` above that cap made a
- * full-but-clamped page look "short" and ended the walk early with no warning.
- * Counting collected rows against `total` is robust to ANY server cap and still
- * exits in one round-trip when the window fits a page; the short-page signal is
- * only a fallback when no count is provided. `truncated: true` means it hit the
- * `maxPages` safety cap.
- */
-export async function fetchAllPages<T>(
-  fetchPage: (offset: number, pageSize: number) => Promise<{ rows: T[]; total: number | null }>,
-  pageSize: number,
-  maxPages: number,
-): Promise<{ rows: T[]; truncated: boolean }> {
-  const rows: T[] = [];
-  for (let page = 0; page < maxPages; page++) {
-    // Offset advances by rows ACTUALLY collected, not page*pageSize: when the
-    // server clamps a page below pageSize (PostgREST max_rows), a pageSize stride
-    // would skip the rows between the clamp and pageSize. rows.length keeps every
-    // offset contiguous regardless of the server cap.
-    const { rows: batch, total } = await fetchPage(rows.length, pageSize);
-    rows.push(...batch);
-    if (batch.length === 0) return { rows, truncated: false };
-    if (total != null && rows.length >= total) return { rows, truncated: false };
-    if (total == null && batch.length < pageSize) return { rows, truncated: false };
-  }
-  return { rows, truncated: true };
-}
 
 /**
  * Issue #45 — arbitrary date-range bounds. `from`/`to` are SGT day strings

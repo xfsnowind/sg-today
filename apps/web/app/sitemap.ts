@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { fetchAllRows } from "@/lib/fetch-all-rows";
+import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { CATEGORIES, DATES, type CategoryParam, type DateParam } from "@/lib/ssg-constants";
 
@@ -93,18 +93,22 @@ async function getCellLastModified(): Promise<{
     // which would otherwise pass as a short last page and leave a partial walk
     // that looks complete.
     const [{ rows, truncated }, { data: newestRow, error: newestError }] = await Promise.all([
-      fetchAllRows<CellRow>(async (from, to) => {
-        const { data, count, error } = await supabase
-          .from("events")
-          .select("category, start_time, updated_at", { count: "exact" })
-          .eq("status", "active")
-          .gte("start_time", windowStart.toISOString())
-          .lt("start_time", windowEnd.toISOString())
-          .order("id")
-          .range(from, to);
-        if (error) throw error;
-        return { rows: (data ?? []) as CellRow[], count: count ?? null };
-      }),
+      fetchAllPages(
+        async (offset, pageSize) => {
+          const { data, count, error } = await supabase
+            .from("events")
+            .select("category, start_time, updated_at", { count: "exact" })
+            .eq("status", "active")
+            .gte("start_time", windowStart.toISOString())
+            .lt("start_time", windowEnd.toISOString())
+            .order("id")
+            .range(offset, offset + pageSize - 1);
+          if (error) throw error;
+          return { rows: (data ?? []) as CellRow[], total: count };
+        },
+        MAX_ROWS_PER_READ,
+        20,
+      ),
       // The global newest may be outside the window (an exhibition that opened
       // last month); it dates the home page and every empty cell.
       supabase

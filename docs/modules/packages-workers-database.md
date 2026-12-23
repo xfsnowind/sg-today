@@ -70,8 +70,10 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `packages/types/src/time.ts` | SGT day helpers with fixed +8h math | `isValidIsoDay`, `sgtDayOf`, `isSGTMidnight`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 71 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 3 |
-| `packages/supabase-client/src/events.ts` | Public event query with date windows and pagination | `getEvents`, `fetchAllPages`, `sanitizeSearch` | 577 |
-| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 1 |
+| `packages/supabase-client/src/events.ts` | Public event query with date windows and pagination | `getEvents`, `sanitizeSearch` | 673 |
+| `packages/supabase-client/src/paging.ts` | The page walk that stops on the exact count, and the split of a long id list | `fetchAllPages`, `inChunks`, `MAX_ROWS_PER_READ` | 59 |
+| `packages/supabase-client/src/read-error.ts` | Text for a failed read, the HTTP status when the message is empty | `readErrorMessage` | 8 |
+| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 3 |
 | `packages/rule-safety/src/index.ts` | Static gates for learned rule bodies and regexes | `isRuleBodySafe`, `isRegexPatternSafe`, `MAX_RULE_BODY_LENGTH`, `MAX_REGEX_PATTERN_LENGTH` | 137 |
 | `packages/analytics/src/tracker.ts` | Provider registry, PII scrubbing of params | `setProvider`, `trackEvent`, `trackPageView`, `setUserProperties`, `AnalyticsProvider` | 55 |
 | `packages/analytics/src/ga4.ts` | `window.gtag` provider | `createGA4Provider` | 21 |
@@ -208,7 +210,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 
 ## Overlap and duplication
 
-- Count-driven Supabase paging loop written in at least 8 places across the package, web and scraper (PWD-01).
+- Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
 - `scraper_runs.extraction_report` shape declared four times, and `ScraperRun` declared twice with different fields (PWD-02).
 - The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
 - SGT formatting and day math copied into three worker files, two web files, the package and the scraper (PWD-04).

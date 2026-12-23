@@ -1,3 +1,4 @@
+import { readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 
 /** The count, or why it could not be read: a failed read is not 0 rules. */
@@ -34,7 +35,7 @@ export async function getActiveRuleCount(): Promise<RuleCount> {
       .order("id")
       .range(sources.length, sources.length + PAGE_SIZE - 1);
     if (error) {
-      const readError = error.message || `HTTP ${status}`;
+      const readError = readErrorMessage(error, status);
       console.error(`[active-rules] date_format_rules could not be read: ${readError}`);
       return { readError };
     }
