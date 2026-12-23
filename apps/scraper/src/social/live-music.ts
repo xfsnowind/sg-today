@@ -12,6 +12,10 @@
  * is a better signal than any title keyword: "DINO-A-LIVE" and "Racing Live"
  * are exactly the titles the category's tour/live hint was written to catch.
  */
+import type { Event } from "@sg-today/types";
+import { sgtMidnightMs } from "../lib/sgt-time.js";
+import { computeDateWindow } from "./theme-window.js";
+import { THEMES } from "./types.js";
 
 /** SISTIC primary genres that are shows but not music. Add a genre only after seeing it on a real event. */
 export const NON_MUSIC_SISTIC_GENRES = new Set([
@@ -176,4 +180,124 @@ export async function dropNonMusicShows<
     return false;
   });
   return out;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tickets as the news
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * How recently a concert's tickets must have gone on sale to count as news.
+ *
+ * Mirrors `JUST_ON_SALE_DAYS` in `apps/web/lib/concert-badge.ts` — the badge a
+ * reader sees on the site and the lift a post gets should agree on what "just
+ * on sale" means. It is duplicated rather than imported because the scraper
+ * cannot reach into apps/web; if you change one, change both.
+ */
+const JUST_ON_SALE_DAYS = 30;
+
+/**
+ * Lift for a concert whose tickets went on sale in the last
+ * `JUST_ON_SALE_DAYS` — the one piece of genuinely fresh news a weekly post
+ * can carry.
+ *
+ * Deliberately a SOFT +2, capped there on purpose. The cross-post dedup
+ * penalty is -5 and its JSDoc already notes it sits at the edge of being
+ * outvoted; anything above +2 would let a marquee concert repeat every week
+ * for a month after its tickets dropped, which is precisely what the dedup
+ * penalty exists to prevent. There is deliberately NO filter on `on_sale_at`:
+ * 26 of sportshub's future music events have it null, and excluding those
+ * would drop every stadium headliner from the pool.
+ *
+ * `nowIso` is the RELEASE DATE, not `Date.now()` — post output is committed,
+ * so re-running a past release week must reproduce the same ranking.
+ */
+export function justOnSaleBonus(event: Event, nowIso: string | null): number {
+  if (!nowIso) return 0;
+  const onSale = event.on_sale_at;
+  if (!onSale) return 0; // no observation is neutral, never a penalty
+  const releasedMs = Date.parse(onSale);
+  const nowMs = sgtMidnightMs(nowIso);
+  if (Number.isNaN(releasedMs) || Number.isNaN(nowMs)) return 0;
+  const sinceRelease = (nowMs - releasedMs) / 86_400_000;
+  // A negative value means the release is still in the FUTURE — tickets are
+  // not on sale yet, so there is no news. Guarding this is the same trap
+  // concert-badge.ts documents.
+  if (sinceRelease < 0) return 0;
+  return sinceRelease <= JUST_ON_SALE_DAYS ? 2 : 0;
+}
+
+/**
+ * Whether an event's TICKETS are the news, independent of when it plays.
+ *
+ * 🚨 THE SECOND DOOR INTO THE `live-music` POOL, and the only reason the arena
+ * headliners are reachable at all. Measured: all 22 of the Sports Hub's future
+ * music events play between October and next April, so a seven-day
+ * "what's on next week" window can never contain one — and no scoring change
+ * lifts an event that is not in the pool. Stray Kids, YOASOBI and NCT 127 are
+ * eligible because their tickets moved, not because they play soon.
+ *
+ * Deliberately NOT a widened date window: stretching the window to next April
+ * would drag in every listing between here and there and drown the theme.
+ *
+ * `null` is NOT news. It means no release time was ever read — true of 26
+ * sportshub music events before #61 — and admitting nulls would pull the whole
+ * back catalogue into every post.
+ *
+ * Shares `JUST_ON_SALE_DAYS` with `justOnSaleBonus` and with the site's badge,
+ * so "just on sale" means one thing across the card, the filter and the post.
+ */
+export function isTicketNews(event: Event, releaseDate: string | null): boolean {
+  if (!releaseDate) return false;
+  const onSale = event.on_sale_at;
+  if (!onSale) return false;
+  const releasedMs = Date.parse(onSale);
+  const nowMs = sgtMidnightMs(releaseDate);
+  if (Number.isNaN(releasedMs) || Number.isNaN(nowMs)) return false;
+  const sinceRelease = (nowMs - releasedMs) / 86_400_000;
+  // Negative = the sale has not opened yet, which is the most actionable state
+  // there is: a deadline the reader can still meet.
+  if (sinceRelease < 0) return true;
+  return sinceRelease <= JUST_ON_SALE_DAYS;
+}
+
+/**
+ * The `live-music` candidate pool: next week's shows PLUS this week's ticket
+ * news.
+ *
+ * 🚨 TWO DOORS, and the second one is why the theme changed at all. The date
+ * window alone cannot reach the arena headliners — all 22 of the Sports Hub's
+ * future music events play between October and next April, so a seven-day
+ * window structurally excludes every one of them and no scoring change can
+ * rescue an event that is not in the pool.
+ *
+ * Door 1: the show plays inside the window (`start_time` in `[start, end)`).
+ * Door 2: the TICKETS are the news (`isTicketNews`) AND the show has not
+ *         already played.
+ *
+ * That second condition on door 2 is load-bearing: tickets that moved last
+ * week for a concert that happened yesterday are not something a reader can
+ * act on, and admitting them would also violate `assertEventsAreFuture`.
+ *
+ * Applied in memory rather than as a second SQL predicate because the two
+ * doors are an OR over different columns, and PostgREST's `.or()` across
+ * `start_time` and `on_sale_at` ranges is far harder to read than this.
+ */
+export function liveMusicPool(
+  events: Event[],
+  releaseDate: string,
+  window?: { start: string; end: string },
+): Event[] {
+  const w = window ?? computeDateWindow(THEMES["live-music"], releaseDate);
+  const startMs = Date.parse(w.start);
+  const endMs = Date.parse(w.end);
+  const releaseMs = sgtMidnightMs(releaseDate);
+
+  return events.filter((e) => {
+    const showMs = Date.parse(e.start_time);
+    if (!Number.isFinite(showMs)) return false;
+    if (showMs >= startMs && showMs < endMs) return true;
+    // Ticket news only counts while the show is still ahead of the reader.
+    return showMs >= releaseMs && isTicketNews(e, releaseDate);
+  });
 }
