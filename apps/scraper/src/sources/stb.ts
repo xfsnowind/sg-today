@@ -779,10 +779,10 @@ export async function enrichFromVenueJsonLd(
  *   3. Single anchor: `S$12.00` / `From SGD 50` / "Free admission"
  *
  * Skips fee-noise phrases (`minimum spending of $50`) the same way
- * `audit-prices.ts:PRICE_NOISE_PHRASES_RE` does. Two readings are the
- * scraper's own, so the audit can differ on a page (#449): "$5 off" is a
- * discount, and `priceBesideFreeForSome`. ADD-only — appended after the
- * existing JSON-LD `offers` extraction; never overrides a JSON-LD price.
+ * `audit-prices.ts:PRICE_NOISE_PHRASES_RE` does. "$5 off" as a discount is the
+ * scraper's own reading, so the audit can differ on a page (#449). ADD-only —
+ * appended after the existing JSON-LD `offers` extraction; never overrides a
+ * JSON-LD price.
  */
 interface ExtractedPrice {
   price_min: number;
@@ -835,28 +835,6 @@ const SOLO_PRICE_RE = /(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/g;
 const FREE_ADMISSION_RE =
   /\b(?:free\s+(?:admission|entry|event)|complimentary|no\s+admission\s+fee)\b/i;
 
-// "Tickets $25. Free entry for children under 3." is a $25 event, not a free
-// one (#449). A rule that reads who a free-admission sentence is about is wrong
-// on the next wording ("for children and their guardians", "for the Kids Fest
-// showcase"), so each pattern here has to match a whole sentence, and a page
-// with a free sentence they do not know stays at 0.
-const AGE = String.raw`(?: \(?(?:aged )?\d+(?: years?(?: old)?)? (?:and|&|or) (?:below|under|above)\)?| (?:below|under) (?:the age of )?\d+(?: years?(?: old)?)?)`;
-const LIMITED_GROUP = `(?:(?:museum |gallery )?members|children|kids|toddlers|infants|students|seniors|(?:senior|singapore) citizens|singaporeans|prs|permanent residents|ladies)${AGE}?`;
-const LIMITED_GROUPS = `${LIMITED_GROUP}(?:(?:, and |, | and | & )${LIMITED_GROUP})*`;
-/** A free extra, up to the end of its sentence: "Complimentary parking after 5pm" */
-const FREE_EXTRA = String.raw`complimentary(?: (?!and |or |admission|entry|tickets?)[\w-]+){0,3} (?:parking|shuttle|transport|drinks?|refreshments?)(?: (?!and |or |admission|entry)[\w-]+){0,8}`;
-const FREE_FOR_SOME_RE = new RegExp(
-  `^(?:(?:free (?:admission|entry)|complimentary (?:admission|entry|tickets)|no admission fee) for ${LIMITED_GROUPS}|${LIMITED_GROUPS} (?:enjoy|get) (?:free|complimentary) (?:admission|entry)|${FREE_EXTRA})$`,
-  "i",
-);
-const SAYS_FREE_RE =
-  /\bfree\b|complimentary|\bgratis\b|\bfoc\b|\bdonation|\bno (?:\w+ )?(?:fees?|charge|cost)\b/i;
-/** The event's own ticket: not "Ride tickets $5", not "Tickets $5 for the ride". */
-const TICKET_PRICE_RE =
-  /^(?:general )?(?:tickets?|entry|entrance|admission)(?: fee| price)?(?: is|:)? ?(?:S\$|SGD|\$) ?(\d+(?:\.\d+)?)(?:\+\+)?(?: per person)?$/i;
-/** Any tag but an inline one: a sentence ends where its paragraph or list item does. */
-const BLOCK_TAG_RE = /<(?!\/?(?:a|b|em|i|small|span|strong|u)\b)[^<>]+>/gi;
-
 /**
  * A script that holds code, so not prose: SISTIC's Next.js flight payload names
  * its rows "$1" and "$17", which `SOLO_PRICE_RE` read as SGD 1-17 (#345). JSON
@@ -867,38 +845,15 @@ const BLOCK_TAG_RE = /<(?!\/?(?:a|b|em|i|small|span|strong|u)\b)[^<>]+>/gi;
 const CODE_SCRIPT_RE =
   /<script\b(?![^>]*\btype\s*=\s*["']?application\/(?:[\w.-]+\+)?json\b)[^>]*>[\s\S]*?<\/script>/gi;
 
-function plainText(html: string): string {
-  return html
+function extractBodyPrice(html: string): ExtractedPrice | null {
+  if (!html) return null;
+  // Strip noise first so it can't poison `SOLO_PRICE_RE`.
+  const text = html
+    .replace(CODE_SCRIPT_RE, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
-}
-
-/**
- * The ticket price of a page that lets only some visitors in free. Null unless
- * the page states a bare ticket price, the sentence before or after it is free
- * for a limited group or a free extra, and no other sentence says "free".
- */
-function priceBesideFreeForSome(prose: string): number | null {
-  const sentences = plainText(prose.replace(BLOCK_TAG_RE, ". "))
-    .split(/[.!?;](?!\d)/)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
-  const freeForSome = sentences.map((sentence) => FREE_FOR_SOME_RE.test(sentence));
-  if (sentences.some((sentence, i) => SAYS_FREE_RE.test(sentence) && !freeForSome[i])) return null;
-  for (const [i, sentence] of sentences.entries()) {
-    const ticket = TICKET_PRICE_RE.exec(sentence);
-    if (ticket && (freeForSome[i - 1] || freeForSome[i + 1])) return Number.parseFloat(ticket[1]);
-  }
-  return null;
-}
-
-function extractBodyPrice(html: string): ExtractedPrice | null {
-  if (!html) return null;
-  // Strip noise first so it can't poison `SOLO_PRICE_RE`.
-  const prose = html.replace(CODE_SCRIPT_RE, " ");
-  const text = plainText(prose);
   const isDiscount = (m: RegExpExecArray) => {
     const end = m.index + m[0].length;
     return DISCOUNT_RE.test(text.slice(end, end + 30));
@@ -953,10 +908,11 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
     }
   }
 
-  // 4. Free admission marker
+  // 4. Free admission marker. It does not read who enters free, so a page that
+  //    lets only children in free is 0 too (#449). Every rule that tried to read
+  //    it turned free events into paid ones on the next wording (PR #457).
   if (FREE_ADMISSION_RE.test(text)) {
-    const price = priceBesideFreeForSome(prose) ?? 0;
-    return { price_min: price, price_max: price, currency: "SGD" };
+    return { price_min: 0, price_max: 0, currency: "SGD" };
   }
 
   // 5. Solo `$X` anywhere in text — only when the surrounding ±60 chars don't

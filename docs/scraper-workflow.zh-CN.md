@@ -1615,17 +1615,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   → tier-anchored（"$12 for Singaporeans / $25 for Foreign
   Residents"）→ "Tickets from $48" → free-admission 标记 →
   孤立 `$X`（带 noise-phrase guard 排除 "minimum spending of $50"）。
-  永远不覆盖 JSON-LD 给出的价格。有两条读法只属于抓取，所以同一个页面
-  审计脚本和抓取可能不一致（#449）。"$5 off"、"$5 off your ticket" 是折扣
-  不是价格，但 "$20 off peak"、"$15 off Broadway" 是价格。另外，写着 "free"
-  的页面在下面几条都满足时，读它的票价而不是 0：有一句只写票价
-  （"Tickets: $25"）；它的前一句或后一句是只对限定人群免费（"Free entry for
-  children under 3"、"Members enjoy free admission"）或免费的附带服务
-  （"Complimentary parking"）；其他句子都没有说免费。每条正则都要匹配整句，
-  所以 "free entry for children and their caregivers"、"for the Kids Fest
-  showcase"，以及正则不认识的任何写法，都仍读成 0。没有写金额的页面
-  （只有 "Free admission for members"）也仍是 0。不要把它放宽成“判断这句话
-  说的是谁”：那样每遇到一种新写法，都会把免费活动读成收费。代码类 `<script>`
+  永远不覆盖 JSON-LD 给出的价格。"$5 off"、"$5 off your ticket" 是折扣不是价格，
+  但 "$20 off peak"、"$15 off Broadway" 是价格。这条读法只属于抓取，所以同一个
+  页面审计脚本和抓取可能不一致（#449）。页面上任何地方写着 "Free admission" 都
+  读成 0，包括只有儿童或会员免费、或只有停车免费的页面（#449，仍未修）。不要再加
+  “判断这句话说的是谁免费”的规则：试过的每一条，遇到下一种写法都会把免费活动读成
+  收费。代码类 `<script>`
   先去掉：SISTIC 活动页不显示价格，内联脚本里的 RSC 引用 `"$1"`、
   `"$17"` 曾被存成 SGD 1-17（#345）。JSON 数据脚本仍然读：录制的
   Sentosa 页面在 `__JSS_STATE__` 之外没有正文。
