@@ -1,0 +1,59 @@
+SG Today Scraper Report
+========================
+Total processed: 0
+
+  AT A GLANCE
+  ▸ 0 events processed
+  ▸ Date:     0 auto-resolved · 0 need review
+  ▸ Category: 0 reclassified · 0 rules saved
+  ▸ Price:    0 corrected  ➖
+  ▸ Health:   ⛔ learned rules could not be read: sistic, meetup, all sources
+
+⚠️  Scraper Health ⚠️
+════════════════════
+Warning history could not be read (relation does not exist) — the lines below carry no days or NEW marks.
+⛔ Needs action (5):
+  - scraper_runs: the run history could not be read (statement timeout), so a 0-event line cannot say how many days running, and cannot escalate however long the source has been dry. 2 days running.
+    → Check Supabase for the failed read; the next run reads it again.
+  - sistic: its learned date rules could not be read from date_format_rules (statement timeout) ×2, so those dates fell back to the other parsers, or to DeepSeek where those fail. 2 days running.
+    → Check Supabase for the failed read. The run read the table again on later dates, up to a cap, then parsed the rest of the source's dates without the rules.
+  - all sources: the learned category rules could not be read from category_keywords (fetch failed) ×3, so those events were categorised by the built-in keywords alone, or by DeepSeek where those look wrong, over any category a learned rule gave them. NEW since the last run.
+    → Check Supabase for the failed read. The run read the table again for later batches, up to a cap, then categorised the rest of its events without the rules.
+  - eventbrite: our own fetch cap stopped the read early (404 sweep checked 500 of 731 active rows).
+    → Raise the cap or narrow the candidates.
+  - meetup: its learned price rules could not be read from price_patterns (fetch failed), so those prices fell back to DeepSeek, or stayed empty.
+    → Check Supabase for the failed read. The run read the table again on later prices, up to a cap, then parsed the rest of the source's prices without the rules.
+
+⚠️ Watch (3):
+  - gbtb: 0 events this run; how many days running is unknown (the run history could not be read).
+  - nlb: 0 events this run; how many days running is unknown (the run history could not be read).
+  - warning history: this run's warnings were not saved (permission denied) — the next digest compares with the run before this one.
+
+Details (the evidence behind the lines above):
+Listing truncated (extractor matched; the listing holds more than we read):
+  - eventbrite: 404 sweep checked 500 of 731 active rows
+      expected: 404 sweep rows (PRUNE_LIMIT)
+  → Our own fetch budget cut the list: raise the cap or narrow the candidates.
+
+Learned date rules that could not be read (date_format_rules; each failed read was a date parsed without them):
+  - sistic ×2: statement timeout — 2 days running
+
+Learned price rules that could not be read (price_patterns; each failed read was a price parsed without them):
+  - meetup: fetch failed
+
+Learned category rules that could not be read (category_keywords; each failed read was a batch of events categorised without them):
+  - all sources ×3: fetch failed — NEW since the last run
+
+──── Date / Time ────
+Auto-resolved: 0
+Needs review:  0
+Rules saved:   0
+Active rules in DB: could not be read from date_format_rules ()
+
+──── Category ────
+Events reclassified: 0
+Rules saved:         0
+
+──── Price ────
+Events corrected: 0
+Rules saved:      0
