@@ -98,6 +98,13 @@ export interface Event {
    */
   _parent_start_time?: string;
   _parent_end_time?: string | null;
+  /**
+   * Set by query layer under `concertsOnly` on a recurring concert with more
+   * than one performance still ahead: all of them, soonest first. The row's own
+   * `start_time`/`end_time` are the first. A date filter must match any of
+   * them, not just the next (#417).
+   */
+  _upcoming_performances?: { start_time: string; end_time: string | null }[];
 }
 
 export interface Venue {
@@ -159,6 +166,10 @@ export interface EventFilters {
    * Future concerts regardless of the `date` window (#60): category contains
    * music AND start_time > now. Deliberately bypasses every `date` branch —
    * the point of the concert section is that it is NOT bound to "today".
+   * A recurring concert (a multi-night run) comes back as ONE row, at its
+   * next performance that has not started, with the others in
+   * `_upcoming_performances`. It takes one slot of `limit` and counts once
+   * (#417).
    *
    * NOTE: the server's `now` is the last Cloudflare build time (there is no
    * ISR — see docs/deployment-and-ops.md), so consumers MUST re-filter

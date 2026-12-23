@@ -6,15 +6,29 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
- * `page.goto(path)`, then wait until the page body is on screen. `goto`
- * returns at the load event, and on `/`, `/exhibitions` and `/concerts` the
- * body (H1 included) is not in the DOM yet: it renders 150-400 ms later
- * (measured on the dev server, 2026-12-22). A one-shot read right after
- * `goto` (a `count()`, an `isVisible()`) therefore sees an empty page.
+ * Wait until React has hydrated the page body and applied the URL to it. The
+ * server's HTML is on screen well before that: a filter in the URL is not
+ * applied yet, and a value typed or selected is lost when the field hydrates.
+ *
+ * React marks each DOM node while it is still rendering, so the mark alone is
+ * too early: a filter picked two frames after it was lost 24 times out of 24.
+ * React queues its next slice of work right away, so the browser is idle only
+ * once the tree is committed: 24 out of 24 picks held (2026-12-23, dev server,
+ * CPU at full speed and slowed 6 times).
  */
+export async function hydrated(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const h1 = document.querySelector("h1");
+    return !!h1 && Object.keys(h1).some((key) => key.startsWith("__reactFiber$"));
+  });
+  await page.evaluate(() => new Promise<void>((done) => requestIdleCallback(() => done())));
+}
+
+/** `page.goto(path)`, then wait until the page body is on screen and hydrated. */
 export async function openPage(page: Page, path: string): Promise<void> {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await hydrated(page);
 }
 
 /**
