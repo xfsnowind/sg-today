@@ -1,6 +1,7 @@
 import { isEventOver, isSGTMidnight, type Event, type SchedulePattern } from "@sg-today/types";
 import { prettySourceName, sourceUrl } from "@/lib/source-utils";
 import { localeToBCP47 } from "@/lib/format-date";
+import { timesAreOnRows } from "@/lib/schedule-pattern";
 
 export { isEventOver, isSGTMidnight };
 
@@ -448,7 +449,8 @@ export function buildEventSchema(event: {
   // come from each occurrence row separately. When the pattern is null we
   // keep the long-standing startDate/endDate fields untouched so existing
   // SEO + dateModified + Google's rich-result expectations are unaffected.
-  const sp = event.schedule_pattern ?? null;
+  // The same when the pattern has days and no time: only the row has it.
+  const sp = timesAreOnRows(event.schedule_pattern) ? null : (event.schedule_pattern ?? null);
   const eventSchedule = sp
     ? {
         "@type": "Schedule" as const,

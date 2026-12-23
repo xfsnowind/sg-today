@@ -19,7 +19,11 @@ export interface SchedulePattern {
   repeatFrequency: "P1D" | "P1W" | "P2W" | "P1M";
   /** Weekdays the event runs on (only meaningful for P1W / P2W / P1M). */
   byDay?: SchedulePatternByDay[];
-  /** Local clock-time start, HH:MM (no timezone — see scheduleTimezone). */
+  /**
+   * Local clock-time start, HH:MM (no timezone — see scheduleTimezone). A pattern
+   * with `byDay` and no start has sessions at several times: each occurrence row
+   * holds its own.
+   */
   startTime?: string;
   /** Local clock-time end, HH:MM. */
   endTime?: string;

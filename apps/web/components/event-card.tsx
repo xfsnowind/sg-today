@@ -10,7 +10,7 @@ import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatDay, formatTime, isEventOver, isNew, isSGTMidnight } from "@/lib/event-utils";
 import { BADGE_KEY, BADGE_TONE, concertBadge, type ConcertBadge } from "@/lib/concert-badge";
-import { formatSchedulePattern } from "@/lib/schedule-pattern";
+import { formatSchedulePattern, timesAreOnRows } from "@/lib/schedule-pattern";
 import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES_RESPONSIVE } from "@/lib/image-variants";
 import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
@@ -424,8 +424,12 @@ export const EventCard = memo(function EventCard({
   // exact "Every Tue & Thu, 7-9 PM" rendering that survives DeepSeek
   // single-shot backstops. Falls back to the existing inference path
   // (formatTime, which inspects start_time/end_time + source) when the
-  // column is null, preserving the long-standing all-day suppression.
-  const schedulePatternDisplay = formatSchedulePattern(event.schedule_pattern, locale, tSchedule);
+  // column is null, preserving the long-standing all-day suppression. A pattern
+  // without a time falls back too: "Every Sat & Sun" on both cards of a day
+  // would not say which is the 7.45pm session.
+  const schedulePatternDisplay = timesAreOnRows(event.schedule_pattern)
+    ? null
+    : formatSchedulePattern(event.schedule_pattern, locale, tSchedule);
   const timeDisplay =
     schedulePatternDisplay ??
     (singlePerformance && isSGTMidnight(event.start_time)
