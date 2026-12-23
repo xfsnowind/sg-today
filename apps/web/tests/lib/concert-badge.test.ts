@@ -63,6 +63,13 @@ describe("concertBadge", () => {
   });
 
   // Imminence outranks novelty — a show this week is actionable now.
+  it("marks a show today whose time is unknown as this-week, until its day is over (#430)", () => {
+    // SGT midnight, the way a source that names only the day is stored.
+    const today = { ...base, start_time: "2026-09-02T16:00:00Z" };
+    expect(concertBadge(today, NOW)).toBe("this-week"); // 3 Sep 20:00 SGT
+    expect(concertBadge(today, new Date("2026-09-03T16:00:00Z"))).toBeNull();
+  });
+
   it("prefers this-week over just-on-sale", () => {
     expect(
       concertBadge(
