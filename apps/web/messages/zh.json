@@ -475,7 +475,8 @@
       "successEmoji": "✉️",
       "successTitle": "感谢 — 已收到。",
       "successBody": "每条消息都会被阅读。下架和数据来源请求将在 48 小时内回复；一般留言将在一周内回复。",
-      "successBackLink": "← 返回 SG Today"
+      "successBackLink": "← 返回 SG Today",
+      "errorBody": "消息未能发送。请重试，或发送邮件至 ops@sgtoday.sg。"
     },
     "categories": {
       "general": "一般反馈或建议",

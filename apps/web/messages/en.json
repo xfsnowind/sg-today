@@ -475,7 +475,8 @@
       "successEmoji": "✉️",
       "successTitle": "Thanks — we got it.",
       "successBody": "Every message is read. Takedown and data-source requests get a reply within 48 hours; general notes within a week.",
-      "successBackLink": "← Back to SG Today"
+      "successBackLink": "← Back to SG Today",
+      "errorBody": "Something didn't go through. Try again or email ops@sgtoday.sg."
     },
     "categories": {
       "general": "General feedback or suggestion",
