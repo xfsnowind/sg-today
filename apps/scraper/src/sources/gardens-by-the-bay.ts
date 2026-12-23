@@ -346,7 +346,14 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
           // applies the MAX_SPAN_DAYS cap — the old manual loop was unbounded and
           // a mis-parsed far-future endDate expanded into tens of thousands of
           // rows, silently bypassing the occurrence cap (H4).
-          const occs = generateOccurrences({ startDate, endDate, weekdays, startTime, endTime });
+          const occs = generateOccurrences({
+            startDate,
+            endDate,
+            weekdays,
+            startTime,
+            endTime,
+            slots: parsed.slots,
+          });
           if (occs.length > 0) {
             event._pendingOccurrences = occs;
           }

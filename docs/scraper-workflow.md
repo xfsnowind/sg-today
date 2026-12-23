@@ -736,7 +736,24 @@ parseOccurrenceText(raw_date_text)  ← unified parser, all sources
 **Tables.**
 - `events.is_recurring` — boolean flag.
 - `event_occurrences` — `{event_id, date, start_time?, end_time?}`,
-  `UNIQUE(event_id, date)`, FK to events with `ON DELETE CASCADE`.
+  `UNIQUE(event_id, date, start_time)`, so a day can hold several
+  sessions; FK to events with `ON DELETE CASCADE`.
+
+**What the parser returns.**
+- *Dated text* ("8 Apr, 22 Apr & 28 Apr: 7.30pm", "Sun, 24 Jan 2027 10AM -
+  1PM & 2.30PM - 5.30PM") → `occurrences`, one per date and time. A list
+  it can read only in part keeps its last date, or gives `null`.
+- *One time for the week* ("Tue - Fri: 7.30pm") → `weekdays` +
+  `startTime` / `endTime` + `schedulePattern`.
+- *More than one time in the week* (hours that differ by day, several
+  sessions on a day) → also `slots`, one `{weekday, nth?, start_time,
+  end_time}` per session. **A caller must pass `slots` to
+  `generateOccurrences`**: `weekdays` + `startTime` alone put the first
+  time on every day (#336). There is no `schedulePattern`, because it holds
+  one start and one end and the event card prints it on every session.
+- *A line that holds for part of the year* ("June Schedule") cannot be a
+  slot: the week keeps the first time.
+- *"Closed on Mondays 10am - 6pm"* → the days it does not name (#334).
 
 **Key files.**
 - `lib/occurrence-text-parser.ts` — `parseOccurrenceText` (the

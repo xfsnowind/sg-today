@@ -645,7 +645,23 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 **表。**
 - `events.is_recurring` —— 布尔 flag。
 - `event_occurrences` —— `{event_id, date, start_time?, end_time?}`，
-  `UNIQUE(event_id, date)`，FK 到 events 带 `ON DELETE CASCADE`。
+  `UNIQUE(event_id, date, start_time)`，所以一天可以有多场；FK 到
+  events 带 `ON DELETE CASCADE`。
+
+**解析器返回什么。**
+- *写明日期*（`8 Apr, 22 Apr & 28 Apr: 7.30pm`、`Sun, 24 Jan 2027 10AM -
+  1PM & 2.30PM - 5.30PM`）→ `occurrences`，每个日期、每个时间一条。只能读懂
+  一部分的列表只留最后一个日期，或者返回 `null`。
+- *一周只有一个时间*（`Tue - Fri: 7.30pm`）→ `weekdays` + `startTime` /
+  `endTime` + `schedulePattern`。
+- *一周有多个时间*（各天时间不同，或者一天几场）→ 另外给出 `slots`，每场
+  一个 `{weekday, nth?, start_time, end_time}`。**调用方必须把 `slots`
+  传给 `generateOccurrences`**：只传 `weekdays` + `startTime`，每一天都会
+  变成第一个时间（#336）。这时没有 `schedulePattern`，因为它只装得下一个
+  开始和一个结束时间，而活动卡片会把它印在每一场上。
+- *只在一年中某段时间有效的行*（`June Schedule`）放不进 slot：整周仍用第一个
+  时间。
+- *`Closed on Mondays 10am - 6pm`* → 没有点名的那些天（#334）。
 
 **关键文件。**
 - `lib/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一
