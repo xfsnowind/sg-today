@@ -343,3 +343,67 @@ describe("a failed cache write of a paid answer (#408)", () => {
     ]);
   });
 });
+
+describe("a failed events UPDATE of a cached answer in upsertEvents (#409)", () => {
+  /** One scrape of onepa's event, then the orchestrator's drain of the category buffer. */
+  async function scrape(): Promise<void> {
+    await upsertEvents([
+      {
+        source: "onepa",
+        source_id: "PA-1",
+        title: TITLE,
+        description: null,
+        start_time: "2026-07-06T11:00:00.000Z",
+        category: [],
+        is_free: false,
+      },
+    ]);
+    await flushAll();
+  }
+
+  beforeEach(() => {
+    db.reset({
+      events: [storedRow("row-1", "PA-1")],
+      deepseek_category_cache: [
+        {
+          source: "onepa",
+          source_id: "PA-1",
+          categories: ["food"],
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ["returns a PostgREST error", { error: { message: TIMEOUT } }, TIMEOUT],
+    ["fails with an empty body", { error: { message: "" }, status: 503 }, "HTTP 503"],
+  ])("reaches the digest and pays for nothing when it %s", async (_, fault, message) => {
+    failEventUpdates(fault);
+
+    await scrape();
+
+    expect(deepseek.calls("category")).toHaveLength(0);
+    expect(db.rows("events").map((r) => r.category)).toEqual([["others"]]);
+    const { subject, text } = await renderHealthDigest({
+      structureWarnings: drainStructureWarnings(),
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain("database step failed: onepa");
+    expect(text).toMatch(/onepa: a database step failed \([^)]*cached category[^)]*\)\./);
+    expect(text).toContain(message);
+  });
+
+  it("lets the next run apply the cached answer without paying for it", async () => {
+    failEventUpdates({ error: { message: TIMEOUT } });
+    await scrape();
+    db.fault = undefined;
+    resetStructureWarnings();
+
+    await scrape();
+
+    expect(db.rows("events").map((r) => r.category)).toEqual([["food"]]);
+    expect(deepseek.calls("category")).toHaveLength(0);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+});
