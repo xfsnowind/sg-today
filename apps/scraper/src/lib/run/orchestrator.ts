@@ -66,7 +66,8 @@ import {
   pruneCancelledEventbriteEvents,
   purgePastEventbriteEvents,
 } from "../store/cleanup-eventbrite.js";
-import { sendScrapeDigest, type RuleSaveFailure, type ScrapeDigest } from "../digest/email.js";
+import { sendScrapeDigest } from "../digest/send.js";
+import type { RuleSaveFailure, ScrapeDigest } from "../digest/report.js";
 import { fetchUpcomingReleases } from "../digest/upcoming-releases-query.js";
 import { getStats, resetStats } from "../deepseek/deepseek-stats.js";
 import { drainAutoFix, type AutoFixSnapshot } from "../autofix/autofix-buffer.js";
