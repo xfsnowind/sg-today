@@ -17,7 +17,8 @@ export function EventGrid({
     <div className="grid grid-cols-1 min-[768px]:grid-cols-2 gap-1">
       {events.map((event, i) => (
         <EventCard
-          key={event.id}
+          // One row per session: an event with two sessions here has two cards.
+          key={`${event.id} ${event.start_time}`}
           event={event}
           dateFilter={dateFilter}
           priority={i < priorityCount}
