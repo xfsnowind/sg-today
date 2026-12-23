@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Filter/search URL writes go through the NATIVE history API (shallow — see
-// home-client updateURL / SearchBar applyRouteSearch: overlapping
+// useHomeFilters / SearchBar applyRouteSearch: overlapping
 // router.replace transitions commit in nondeterministic order on next
 // >=15.5.21 and erased each other's params). URL assertions target this spy;
 // `mockRouterReplace` stays only for the components that still route.
@@ -398,6 +398,7 @@ import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { EventGrid } from "@/components/event-grid";
 import { HeroSummary } from "@/components/hero-summary";
+import { RenderClockOverride } from "@/lib/render-clock";
 
 /**
  * A category filter button, scoped to its bar. The pills are plain toggle
@@ -2429,11 +2430,15 @@ describe("DatePills", () => {
     expect(screen.getByRole("button", { name: "Past Events" })).toBeInTheDocument();
   });
 
-  it("uses mockNow to determine weekday/weekend for pill selection", () => {
-    // System time is Wednesday, but mockNow is Saturday
+  it("uses the overridden clock to determine weekday/weekend for pill selection", () => {
+    // System time is Wednesday, the overridden clock says Saturday
     vi.setSystemTime(new Date("2026-04-22T06:00:00Z"));
     const saturday = new Date("2026-04-25T10:00:00+08:00");
-    render(<DatePills active="today" onChange={vi.fn()} mockNow={saturday} />);
+    render(
+      <RenderClockOverride now={saturday}>
+        <DatePills active="today" onChange={vi.fn()} />
+      </RenderClockOverride>,
+    );
 
     expect(screen.getByRole("button", { name: "Next Week" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "This Week" })).not.toBeInTheDocument();
