@@ -688,6 +688,24 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
       html: datedCard(["12 Nov 2027", "8PM"], ["13 Nov 2027", "6:15PM"], ["14 Nov 2027", "TBC"]),
       nights: ["2027-11-12 20:00", "2027-11-13 18:15", "2027-11-14 00:00"],
     },
+    {
+      card: "announces the clock of the last nights later, on one line with the days",
+      days: "12 - 14 Nov 2027",
+      html: datedCard([null, "12 Nov 2027 : 8PM"], [null, "13 & 14 Nov 2027 : TBC"]),
+      nights: ["2027-11-12 20:00", "2027-11-13 00:00", "2027-11-14 00:00"],
+    },
+    {
+      card: "has a comma inside its list of nights",
+      days: "12 - 14 Nov 2027",
+      html: datedCard(["12, 13 & 14 Nov 2027", "8PM"]),
+      nights: ["2027-11-12 20:00", "2027-11-13 20:00", "2027-11-14 20:00"],
+    },
+    {
+      card: "lists the last night first",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["14 November 2027", "6:15PM"], ["13 November 2027", "8PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
   ])("gives each night its own clock when the card $card", async ({ days, html, nights }) => {
     const event = await firstScraped(panel(days, html));
     expect(event._pendingOccurrences?.map((o) => `${o.date} ${o.start_time}`)).toEqual(nights);
@@ -712,8 +730,8 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
     });
   });
 
-  // A clock whose label is not read completely belongs to no night. The first night keeps
-  // the first clock of the card, which it had before cards were read by day.
+  // A card is read completely or not at all. The first night of a card that is not read
+  // keeps the clock it had before cards were read by night, and the others get none.
   it.each([
     ["Day 1 / Day 2", datedCard(["Day 1", "8PM"], ["Day 2", "6:15PM"])],
     ["no label", datedCard([null, "8PM"], [null, "10PM"])],
@@ -735,6 +753,62 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
       "days below their clocks",
       datedCard([null, "8PM", "13 Nov 2027"], [null, "6:15PM", "14 Nov 2027"]),
     ],
+    [
+      "days below their clocks, after a day above the first one",
+      datedCard(["13 Nov 2027", "8PM"], [null, "9PM", "14 Nov 2027"]),
+    ],
+    ["a wrong year, on the only clock", datedCard(["13 November 2026", "8PM"])],
+    [
+      "a wrong year for the first night",
+      datedCard(["13 November 2026", "8PM"], ["14 November 2027", "6:15PM"]),
+    ],
+    [
+      "a wrong month for the first night",
+      datedCard(["13 October 2027", "8PM"], ["14 November 2027", "6:15PM"]),
+    ],
+    [
+      "days of which one is outside the run",
+      datedCard(["13 Nov 2027", "8PM"], ["14 & 15 Nov", "6:15PM"]),
+    ],
+    [
+      "Doors open, below an undated clock",
+      datedCard(["13 Nov 2027", "8PM"], [null, "9PM", "Doors open"], ["14 Nov 2027", "8PM"]),
+    ],
+    [
+      "Doors open, below a dated clock",
+      datedCard(
+        ["13 Nov 2027", "8PM", "Show"],
+        ["13 Nov 2027", "6PM", "Doors open"],
+        ["14 Nov 2027", "8PM", "Show"],
+      ),
+    ],
+    [
+      "missing on a clock before the one above it",
+      datedCard(["13 Nov 2027", "8PM"], [null, "6PM"], ["14 Nov 2027", "8PM"]),
+    ],
+    [
+      "missing on a clock that repeats the one above it",
+      datedCard(["13 Nov 2027", "8PM"], [null, "8PM"], ["14 Nov 2027", "8PM"]),
+    ],
+    [
+      "missing on the first clock",
+      datedCard([null, "8PM"], ["13 Nov 2027", "9PM"], ["14 Nov 2027", "6:15PM"]),
+    ],
+    [
+      "a night that another label names too",
+      datedCard(["13 & 14 Nov 2027", "8PM"], ["14 Nov 2027", "9PM"]),
+    ],
+    [
+      "missing in the second of two cards",
+      datedCard(["13 Nov 2027", "8PM"], ["14 Nov 2027", "6:15PM"]) +
+        datedCard([null, "9PM"]).replace("Event Time", "Show Time"),
+    ],
+    ["a time after the day", datedCard(["13 Nov 2027", "8PM"], ["14 Nov 2027, from 2pm", "6PM"])],
+    ["Day 1, on the only clock", datedCard(["Day 1", "8PM"])],
+    ["a weekday behind the day, on the only clock", datedCard(["13 Nov 2027 (Sat)", "8PM"])],
+    ["the month before the day, on the only clock", datedCard(["Nov 13, 2027", "8PM"])],
+    ["Day 1 / Day 2, with the same clock", datedCard(["Day 1", "8PM"], ["Day 2", "8PM"])],
+    ["a list that is not read, on the only clock", datedCard(["13 Nov & 14 Nov 2027", "8PM"])],
   ])("gives only the first night a clock when a label is %s", async (_label, html) => {
     const event = await firstScraped(panel("13 & 14 Nov 2027", html));
     expect(event).toMatchObject({
@@ -748,27 +822,51 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
     });
   });
 
-  it.each([
-    ["Day 1 / Day 2", datedCard(["Day 1", "8PM"], ["Day 2", "8PM"])],
-    ["a list that is not read", datedCard(["13 Nov & 14 Nov 2027", "8PM"])],
-  ])("gives every night the only clock of a card labelled %s", async (_label, html) => {
-    const event = await firstScraped(panel("13 & 14 Nov 2027", html));
+  // `parseDateLine` skips "12 13", so the clock went to 14 Nov alone.
+  it("gives only the first night a clock when a list of nights lacks a comma", async () => {
+    const html = datedCard(["12 13 & 14 Nov 2027", "8PM"]);
+    const event = await firstScraped(panel("12 - 14 Nov 2027", html));
     expect(event._pendingOccurrences).toEqual([
-      { date: "2027-11-13", start_time: "20:00" },
-      { date: "2027-11-14", start_time: "20:00" },
+      { date: "2027-11-12", start_time: "20:00" },
+      { date: "2027-11-13", start_time: "00:00" },
+      { date: "2027-11-14", start_time: "00:00" },
     ]);
   });
 
-  it("stores a run without a clock when its card names only days outside the run", async () => {
-    const html = datedCard(["13 November 2026", "8PM"]);
-    const event = await firstScraped(panel("13 & 14 Nov 2027", html));
-    expect(event).toMatchObject({
-      start_time: "2027-11-13T00:00:00+08:00",
-      end_time: "2027-11-14T00:00:00+08:00",
-      is_recurring: false,
-    });
-    expect(event._pendingOccurrences).toBeUndefined();
-  });
+  const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+    "@type": "Event",
+    name: "Concert",
+    startDate: "2027-11-13T20:00:00+08:00",
+  })}</script>`;
+
+  it.each([
+    ["does not name it", [["14 Nov 2027", "8PM"]], "20:00"],
+    [
+      "has no clock for it yet",
+      [
+        ["13 Nov 2027", "TBC"],
+        ["14 Nov 2027", "6PM"],
+      ],
+      "00:00",
+    ],
+    [
+      "has another clock for it",
+      [
+        ["13 Nov 2027", "7PM"],
+        ["14 Nov 2027", "7PM"],
+      ],
+      "00:00",
+    ],
+  ] as [string, [string, string][], string][])(
+    "keeps the hour of the structured data for the first night when the card %s",
+    async (_card, items, lastNight) => {
+      const html = panel("13 & 14 Nov 2027", jsonLd + datedCard(...items));
+      expect((await firstScraped(html))._pendingOccurrences).toEqual([
+        { date: "2027-11-13", start_time: "20:00" },
+        { date: "2027-11-14", start_time: lastNight },
+      ]);
+    },
+  );
 
   /** The first listed event when DeepSeek answers `start_time` and `end_time` for its text. */
   async function firstScrapedWithAnswer(html: string, start_time: string, end_time?: string) {
@@ -800,6 +898,18 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
         { date: "2027-01-30", start_time: "19:30" },
       ],
     });
+  });
+
+  it.each([
+    ["the first night", datedCard(["29 Jan 2027", "TBC"], ["30 Jan 2027", "6PM"])],
+    ["the whole run", datedCard([null, "TBC"])],
+  ])("gives only the first night DeepSeek's hour when %s is TBC", async (_what, html) => {
+    const start_time = "2027-01-29T11:30:00+00:00";
+    const event = await firstScrapedWithAnswer(panel("29 & 30 Jan 2027", html), start_time);
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2027-01-29", start_time: "19:30" },
+      { date: "2027-01-30", start_time: "00:00" },
+    ]);
   });
 
   // The listing text and the panel disagree, and an end taken from the panel could lie
