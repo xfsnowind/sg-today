@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// Its module loads the database client with the rest of the run, and never uses it.
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
 import { scrapeActiveSG } from "../../src/sources/activesg.js";
 

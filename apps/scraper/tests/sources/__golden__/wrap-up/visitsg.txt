@@ -1,0 +1,16 @@
+=== a good day
+upsertEvents: whats-on-light-festival
+reportAbandonedRows of visitsg: listed whats-on-light-festival, food; read 2 of 2 cards; not written food
+returns {"found":1,"created":1,"updated":0}
+
+=== no event in the listing
+throws Error: [visitsg] 0 of 1 cards have a readable eventStartDate (expected MM-DD-YYYY): Food Festival (eventStartDate: "")
+
+=== the listing read in part
+upsertEvents: whats-on-light-festival
+reportAbandonedRows of visitsg: listed whats-on-light-festival; read 1 of 2 cards; not written none
+returns {"found":1,"created":1,"updated":0}
+
+=== the upsert fails
+upsertEvents: whats-on-light-festival
+throws UpsertEventsError: upsertEvents failed: no
