@@ -106,6 +106,11 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "yoga",
     "fitness",
     "sport",
+    "rugby",
+    "aikido",
+    "archery",
+    "bouldering",
+    "skating",
     "swim",
     "gym",
     "football",
@@ -289,8 +294,13 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
 // The specific `digital literacy` / `cloud computing` forms above still match.
 // `startup` is also deliberately absent: it tagged pure business-networking and
 // investor-pitch events.
+//
+// The plural `sports` (#407), measured on 25,150 active events: in a description
+// it is mostly "sports attire", "sports shoes" or "Delta Sports Hall". `climbing`
+// and `trekking` misfire there too ("From climbing Mount Everest, to pioneering",
+// "trekking routes in southern Vietnam").
 const TITLE_ONLY_KEYWORDS: Record<string, string[]> = {
-  sports: ["walk", "run"],
+  sports: ["walk", "run", "sports", "climbing", "trekking"],
   tech: ["tech", "technology", "coding", "programming", "developer", "software", "ai", "cyber"],
 };
 
@@ -310,6 +320,8 @@ const FALSE_POSITIVE_PHRASES = [
   /\bcardio dance\b/gi, // "Cardio Dance Fitness" → sports, not arts (strip "dance")
   /\bdance health\b/gi, // "Dance Health & Fitness" → sports, not arts
   /\bperfume making\b/gi, // "Perfume Making Workshop" → workshops, not sports
+  // A venue, not an activity: "Blood Donation Drive at Bukit Canberra Sports Hall"
+  /\bsports (?:hall|hub|park|cent(?:re|er)|pavilion|bar)s?\b/gi,
   // #260: praise, not a class. `\bclass\b` matches inside "world-class", which
   // filed rugby and concerts under workshops. The separator also takes the
   // no-break space, U+2010-U+2015 dashes and runs of whitespace scraped text

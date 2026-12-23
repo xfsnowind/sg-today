@@ -533,8 +533,8 @@ always wins over an optimistic `is_free=true` flag — see
    scrape whose categories are already committed.
 2. **Fallback:** word-boundary keyword regex →
    `EXTRA_PATTERNS` (per-category complex regex) →
-   `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run` match title
-   only) →
+   `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run`/`sports`
+   match title only) →
    `FALSE_POSITIVE_PHRASES` (e.g., "storytime", "cardio dance";
    family still reads "storytime" from the unstripped text, #348) →
    source-aware defaults (gbtb/natgallery → arts;

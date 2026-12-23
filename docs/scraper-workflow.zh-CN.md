@@ -470,7 +470,7 @@ DeepSeek；调用方决定要不要升级。
    并吞掉,绝不让一次分类已提交的 scrape 失败。
 2. **回退：** 词边界关键词 regex →
    `EXTRA_PATTERNS`（每个分类的复杂 regex）→
-   `TITLE_ONLY_KEYWORDS`（`walk` / `run` 这类通用词只匹配标题）→
+   `TITLE_ONLY_KEYWORDS`（`walk` / `run` / `sports` 这类通用词只匹配标题）→
    `FALSE_POSITIVE_PHRASES`（如 "storytime"、"cardio dance"；
    family 仍从未删减的文本里读 "storytime"，#348）→
    源感知默认值（gbtb/natgallery → arts；sistic/sportshub tour/live
