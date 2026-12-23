@@ -159,6 +159,8 @@ export interface EventFilters {
    * Future concerts regardless of the `date` window (#60): category contains
    * music AND start_time > now. Deliberately bypasses every `date` branch —
    * the point of the concert section is that it is NOT bound to "today".
+   * A recurring concert (a multi-night run) comes back as ONE row, at its
+   * next performance that has not started, and counts once (#417).
    *
    * NOTE: the server's `now` is the last Cloudflare build time (there is no
    * ISR — see docs/deployment-and-ops.md), so consumers MUST re-filter
