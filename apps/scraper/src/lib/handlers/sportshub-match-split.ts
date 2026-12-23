@@ -51,8 +51,8 @@ export interface KallangPriceColumn {
 }
 
 export interface KallangDayTimes {
-  /** `YYYY-MM-DD` (SGT calendar day), or null when the card does not say which day. */
-  date: string | null;
+  /** `YYYY-MM-DD` (SGT calendar day). */
+  date: string;
   /** Every `HH:MM` the Event Time panel lists for that day, in page order. */
   times: string[];
 }
@@ -184,57 +184,104 @@ export function extractKallangPriceColumns(html: string): KallangPriceColumn[] |
   return null;
 }
 
+/** The markup of each "Event Time" or "Show Time" text card. */
+function eventTimeCards(html: string): string[] {
+  const panelRe = /tkg-text-card__title[^>]*>\s*<h4[^>]*>([\s\S]*?)<\/h4>([\s\S]*?)<\/section>/gi;
+  return [...html.matchAll(panelRe)]
+    .filter((panel) => /^(?:event|show)\s+time$/i.test(cellText(panel[1])))
+    .map((panel) => panel[2]);
+}
+
 /**
  * Per-day kick-off times from the "Event Time" text card.
  *
- * A dated item opens its day or days; an UNDATED item that follows is another
- * time on them (Mizuho's 17 Nov double header: "17 November 2026 / 6PM", then
- * "9:10PM"). The date may also stand in the value, before a colon (Jay Chou:
- * "9 & 10 Jan 2027 : 7:30PM"). `panelDates` supplies the year a date leaves out.
- *
- * A clock whose day cannot be read comes back with `date: null`, never under a
- * guessed day: the one clock of a normal concert ("8PM"), or "Day 1 / 8PM".
+ * A dated item opens a day; an UNDATED item that follows is another time on
+ * that same day (Mizuho's 17 Nov double header: "17 November 2026 / 6PM",
+ * then "9:10PM"). A single-time panel with no dates — the normal concert shape
+ * — yields [], leaving `extractKallangTextCardTime` as the reader for it.
  */
-export function extractKallangEventTimesByDate(
-  html: string,
-  panelDates: readonly string[] = [],
-): KallangDayTimes[] {
+export function extractKallangEventTimesByDate(html: string): KallangDayTimes[] {
   if (!html) return [];
-  const panelRe = /tkg-text-card__title[^>]*>\s*<h4[^>]*>([\s\S]*?)<\/h4>([\s\S]*?)<\/section>/gi;
-  for (const panel of html.matchAll(panelRe)) {
-    if (!/^(?:event|show)\s+time$/i.test(cellText(panel[1]))) continue;
-
+  for (const card of eventTimeCards(html)) {
     const days: KallangDayTimes[] = [];
-    // The day or days the next undated clock belongs to.
-    let open: KallangDayTimes[] = [];
-    const items = panel[2].split(/class="tkg-text-card__item"/).slice(1);
+    const items = card.split(/class="tkg-text-card__item"/).slice(1);
     for (const item of items) {
       const dateText = item.match(/tkg-text-card__item-desc--top[^>]*>\s*<p[^>]*>([\s\S]*?)<\/p>/i);
       const timeText = item.match(/tkg-text-card__icon-title[^>]*>\s*<p[^>]*>([\s\S]*?)<\/p>/i);
-      const value = timeText ? cellText(timeText[1]) : "";
-      const inline = parseDateLine(value.replace(/\s*:\s+/, ", "));
-      const time = parseClock(value) ?? inline.start;
-      const dates = dateText ? labelDates(cellText(dateText[1]), panelDates) : inline.dates;
+      const time = timeText ? parseClock(cellText(timeText[1])) : null;
 
-      if (dateText || dates.length > 0 || open.length === 0) {
-        open = (dates.length > 0 ? dates : [null]).map((date) => ({ date, times: [] }));
-        days.push(...open);
+      if (dateText) {
+        const d = cellText(dateText[1]).match(DATE_RE);
+        const iso = d ? toIsoDay(d[1], d[2], d[3], []) : null;
+        if (!iso) continue;
+        days.push({ date: iso, times: time ? [time] : [] });
+      } else if (time && days.length > 0) {
+        days[days.length - 1].times.push(time);
       }
-      if (time) for (const day of open) day.times.push(time);
     }
-    const read = days.filter((d) => d.date !== null || d.times.length > 0);
-    if (read.length > 0) return read;
+    if (days.length > 0) return days;
   }
   return [];
 }
 
-/** Every day a card label names: "14 November 2026", "9 & 10 Jan 2027", "14 November". */
-function labelDates(label: string, panelDates: readonly string[]): string[] {
-  const listed = parseDateLine(label).dates;
-  if (listed.length > 0) return listed;
-  const d = label.match(DATE_RE);
-  const iso = d ? toIsoDay(d[1], d[2], d[3], panelDates) : null;
-  return iso ? [iso] : [];
+/**
+ * The clocks of each day of a run, from its "Event Time" card. `null` is a day that
+ * has the event's own clock, "00:00" is a day without one.
+ *
+ * A clock belongs to the label before it: above it, in front of its colon ("9 & 10
+ * Jan 2027 : 7:30PM", Jay Chou), or at the bottom of the item before (Mizuho's doors
+ * card). When one clock has no label that is read completely, the card gives no day
+ * its clock. The event's own clock then holds for every day if the card has no other
+ * one, and else for the first day only.
+ */
+export function kallangRunClocks(html: string, days: readonly string[]): (string[] | null)[] {
+  const byDay = new Map<string, string[]>();
+  const values = new Set<string>();
+  let allDated = true;
+  for (const card of eventTimeCards(html)) {
+    let open: string[] | null = null;
+    for (const [, part, inner] of card.matchAll(
+      /tkg-text-card__(icon-title|item-desc)[^>]*>([\s\S]*?)<\/div>/gi,
+    )) {
+      if (part !== "icon-title") {
+        open = labelDays(cellText(inner), days);
+        continue;
+      }
+      for (const value of inner.split("</p>").map(cellText).filter(Boolean)) {
+        values.add(parseClock(value) ?? value);
+        for (const text of value.split(/\s*:\s+(.+)/, 2)) {
+          const clock = parseClock(text);
+          if (!clock) open = labelDays(text, days);
+          else if (!open) allDated = false;
+          else for (const day of open) byDay.set(day, [...(byDay.get(day) ?? []), clock]);
+        }
+      }
+    }
+  }
+  if (allDated && byDay.size > 0) return days.map((day) => byDay.get(day) ?? ["00:00"]);
+  return days.map((_, i) => (i === 0 || values.size < 2 ? null : ["00:00"]));
+}
+
+/**
+ * Every day a card label names, or null when a part of it is not read. A label
+ * without a year gets the one that puts all its days in the run.
+ */
+function labelDays(label: string, runDays: readonly string[]): string[] | null {
+  // `parseDateLine` drops a name before a colon, and "Doors: 14 Nov" is not a show.
+  if (label.includes(":")) return null;
+  const line = label
+    .replace(/&[nm]dash;/gi, "-")
+    .replace(/\band\b/gi, "&")
+    .replace(/(\d)(?:st|nd|rd|th)\b/gi, "$1");
+  if (/\b\d{4}\b/.test(line)) {
+    const { dates } = parseDateLine(line);
+    return dates.length > 0 ? dates : null;
+  }
+  for (const year of new Set(runDays.map((day) => day.slice(0, 4)))) {
+    const { dates } = parseDateLine(`${line} ${year}`);
+    if (dates.length > 0 && dates.every((date) => runDays.includes(date))) return dates;
+  }
+  return null;
 }
 
 /** Lower-case words only, padded so containment is whole-word. */
