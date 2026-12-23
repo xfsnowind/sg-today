@@ -64,7 +64,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
 | `src/lib/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |
 | `src/lib/cleanup-eventbrite.ts` | ToS purge of past rows, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 241 |
-| `src/lib/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 173 |
+| `src/lib/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 173 |
 
 ### Health reporting
 
@@ -92,7 +92,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 320 |
 | `src/lib/dedup-utils.ts` | Title normalise, Jaccard, canonical URL | `areDuplicates`, `canonicalUrl`, `stripVenueSuffix` | 124 |
-| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 333 |
+| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 338 |
 | `src/lib/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
 | `src/lib/partition.ts` | Greedy bin-packing of sources (no production caller) | `partitionSources` | 28 |
