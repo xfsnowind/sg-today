@@ -7,34 +7,14 @@
 import { NextResponse } from "next/server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { escapeHtml, httpUrlOrNull } from "@/lib/escape-html";
+import type { ApiError, ApiOk } from "@/lib/api-answers";
+import { parseReportPayload, reportIssueLabel } from "@/lib/forms/report-issues";
 
 export const runtime = "edge";
 
 // Default sender; overridable via RESEND_FROM (round-5 DOC-1), read at request
 // time below.
 const FROM_EMAIL = "SG Today Reports <onboarding@resend.dev>";
-
-const ISSUE_LABELS: Record<string, string> = {
-  wrong_date: "Wrong date",
-  wrong_time: "Wrong time",
-  wrong_venue: "Wrong venue",
-  wrong_price: "Wrong price",
-  cancelled: "Event cancelled",
-  sold_out: "Already sold out",
-  other: "Other issue",
-};
-
-interface ReportPayload {
-  event_id: string;
-  event_title: string;
-  event_source: string;
-  event_source_url: string | null;
-  event_start_time: string;
-  event_end_time: string | null;
-  event_venue: string | null;
-  issues: string[];
-  details: string | null;
-}
 
 function formatDate(iso: string): string {
   try {
@@ -54,7 +34,7 @@ function formatDate(iso: string): string {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiError>> {
   const apiKey = process.env.RESEND_API_KEY;
   const adminEmail = process.env.ADMIN_EMAIL;
   if (!apiKey || !adminEmail) {
@@ -67,37 +47,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "too many requests" }, { status: 429 });
   }
 
-  let body: ReportPayload;
+  let raw: unknown;
   try {
-    body = await request.json();
+    raw = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  if (!body.event_id || !body.event_title || !body.issues?.length) {
-    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
-  }
+  const parsed = parseReportPayload(raw);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const body = parsed.payload;
 
-  // M3: bound every user-influenced field. escapeHtml stops XSS but not volume;
-  // without a cap a script could POST multi-MB bodies within the rate window,
-  // burning the Resend quota and flooding the admin inbox.
-  const tooLong =
-    (body.details?.length ?? 0) > 5000 ||
-    (body.event_title?.length ?? 0) > 500 ||
-    (body.event_venue?.length ?? 0) > 500 ||
-    (body.event_source?.length ?? 0) > 200 ||
-    (body.event_source_url?.length ?? 0) > 2000 ||
-    (body.event_id?.length ?? 0) > 200 ||
-    body.issues.length > 20;
-  if (tooLong) {
-    return NextResponse.json({ error: "Field too long" }, { status: 400 });
-  }
-
-  const issueLabels = body.issues.map((id) => ISSUE_LABELS[id] ?? id).join(", ");
+  const issueLabels = body.issues.map(reportIssueLabel).join(", ");
 
   const issueBadges = body.issues
     .map((id) => {
-      const label = ISSUE_LABELS[id] ?? id;
+      const label = reportIssueLabel(id);
       return `<span style="display:inline-block;padding:3px 10px;margin:2px 4px 2px 0;border-radius:20px;font-size:13px;font-weight:600;background:#fff3ed;color:#ff6b35">${escapeHtml(label)}</span>`;
     })
     .join("");
