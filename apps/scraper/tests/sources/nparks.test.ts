@@ -407,7 +407,8 @@ describe("scrapeNParks", () => {
     expect(inserted[0].price_max ?? null).toBeNull();
   });
 
-  it("silently skips detail-page enrichment when the detail fetch fails (I6 best-effort)", async () => {
+  it("keeps the card's Free and records the failure when the detail fetch fails (I6, #346)", async () => {
+    resetFetchFailures();
     const freeCard = makeNParksCard({
       href: "/visit/events/some-event",
       title: "Some Event",
@@ -426,13 +427,20 @@ describe("scrapeNParks", () => {
       return { ok: true, text: async () => "<div>empty</div>" };
     });
 
-    // Should not throw — failures swallowed per sportshub pattern.
+    // Should not throw: one bad detail page does not cost the scrape.
     await scrapeNParks();
 
     const inserted = upserted();
     expect(inserted).toHaveLength(1);
     // Card-level free preserved since enrichment failed.
     expect(inserted[0].is_free).toBe(true);
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({
+        source: "nparks",
+        url: "https://www.nparks.gov.sg/visit/events/some-event",
+        error: "network down",
+      }),
+    ]);
   });
 
   it("skips applyDateAutoFix when raw_date_text is null", async () => {
