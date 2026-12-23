@@ -45,6 +45,8 @@ const EVENTS = [
   event("onepa", "correct", { is_recurring: true, occurrence_issue: undefined }),
   event("onepa", "correct", { is_recurring: true }),
   event("onepa", "correct", { occurrence_issue: "tbc" }),
+  // It does not recur, but the audit missed its sessions.
+  event("gbtb", "correct", { occurrence_issue: "occurrence_empty" }),
 ];
 
 let report: string;
@@ -85,11 +87,11 @@ describe("generate-audit-report", () => {
   it("counts the wrong dates by the kind of error, and an unknown verdict as unverifiable", () => {
     expect(table("Date/Time Accuracy")).toMatchObject({
       gbtb: {
-        Correct: "2",
+        Correct: "3",
         "Wrong Date": "1",
         "Wrong Time": "0",
         Unverifiable: "1",
-        Accuracy: "66.7%",
+        Accuracy: "75.0%",
       },
       sistic: {
         Correct: "2",
@@ -99,18 +101,19 @@ describe("generate-audit-report", () => {
         Accuracy: "50.0%",
       },
       TOTAL: {
-        Correct: "7",
+        Correct: "8",
         "Wrong Date": "2",
         "Wrong Time": "1",
         Unverifiable: "3",
-        Accuracy: "70.0%",
+        Accuracy: "72.7%",
       },
     });
   });
 
-  it("counts the occurrence verdicts of recurring events only", () => {
-    const { nlb, onepa } = table("Occurrence Accuracy");
+  it("counts the sessions of recurring events, and those the audit has a verdict on", () => {
+    const { nlb, onepa, gbtb } = table("Occurrence Accuracy");
     expect(nlb).toBeUndefined();
+    expect(gbtb).toMatchObject({ Recurring: "1", Empty: "1" });
     expect(onepa).toMatchObject({ Recurring: "2", Unverifiable: "2" });
   });
 
