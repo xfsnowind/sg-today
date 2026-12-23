@@ -98,7 +98,7 @@ log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or 
 log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
-digest, fetch failure: {"count":1,"error":"html.replace is not a function","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
+digest, fetch failure: {"count":1,"error":"the parser cannot take this page","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
 row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 

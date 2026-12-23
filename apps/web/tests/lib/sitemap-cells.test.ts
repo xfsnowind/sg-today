@@ -129,3 +129,54 @@ describe("sitemap per-cell lastModified: the category bucket (#86)", () => {
     ]);
   });
 });
+
+describe("sitemap per-cell lastModified: several events in one cell", () => {
+  const lastModified = async (rows: { category: string[]; updated_at: string | null }[]) => {
+    db.reset({
+      events: [
+        { id: "a", status: "active", start_time: "2026-03-10T02:00:00Z", updated_at: NEWEST },
+        ...rows.map((row, i) => ({
+          id: `b${i}`,
+          status: "active",
+          start_time: "2026-04-15T19:00:00+08:00",
+          ...row,
+        })),
+      ],
+    });
+    const entries = await sitemap();
+    return (path: string) =>
+      (
+        entries.find((e) => e.url === `https://sgtoday.sg${path}`)!.lastModified as Date
+      ).toISOString();
+  };
+  const OLDER = "2026-04-13T03:00:00.000Z";
+
+  it.each([
+    ["last", [OLDER, ROW_TS]],
+    ["first", [ROW_TS, OLDER]],
+  ])("takes the newest update, read %s", async (_when, updates) => {
+    const at = await lastModified(
+      updates.map((updated_at) => ({ category: ["arts"], updated_at })),
+    );
+    expect(at("/events/today")).toBe(ROW_TS);
+    expect(at("/events/today/arts")).toBe(ROW_TS);
+  });
+
+  it("dates each category by its own events, and the day by all of them", async () => {
+    const at = await lastModified([
+      { category: ["arts"], updated_at: OLDER },
+      { category: ["music"], updated_at: ROW_TS },
+    ]);
+    expect(at("/events/today")).toBe(ROW_TS);
+    expect(at("/events/today/arts")).toBe(OLDER);
+    expect(at("/events/today/music")).toBe(ROW_TS);
+  });
+
+  it("passes over an event that was never dated", async () => {
+    const at = await lastModified([
+      { category: ["arts"], updated_at: null },
+      { category: ["arts"], updated_at: OLDER },
+    ]);
+    expect(at("/events/today/arts")).toBe(OLDER);
+  });
+});
