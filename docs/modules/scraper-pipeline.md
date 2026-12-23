@@ -178,4 +178,4 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - `audit.ts` runs a validation pass production removed. PIPE-16.
 - Smaller items: dedup's inline `stripVenueSuffix` (PIPE-17), meetup's dead strip loop (PIPE-18), three copies of one free regex (PIPE-19).
 - Chunked `.in()` reads and writes by id are written three times, each with its own chunk constant. PIPE-20.
-- The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`". PIPE-21.
+- The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`", and eventbrite's detail requests (#289) a fifth. PIPE-21.

@@ -31,8 +31,8 @@ interface ReviewEvent {
 }
 
 /** SGT date, with the clock time omitted when the value is a date-only
- * placeholder. `T00:00:00.000Z` renders as "8:00 am" in Asia/Singapore, and
- * printing that implies a start time the source never published. */
+ * placeholder (SGT midnight). Printing "12:00 am" for it implies a start time
+ * the source never published. */
 function formatSgtSmart(iso: string): string {
   const dateOnly = isDateOnlyPlaceholder(iso);
   return new Date(iso).toLocaleString("en-SG", {
@@ -99,8 +99,8 @@ function OccurrenceDates({
       <>
         <p className="font-medium text-[var(--color-text)]">{summary.count} dates</p>
         <p>
-          {formatSgtSmart(`${summary.firstDate}T00:00:00.000Z`)} –{" "}
-          {formatSgtSmart(`${summary.lastDate}T00:00:00.000Z`)}
+          {formatSgtSmart(`${summary.firstDate}T00:00:00+08:00`)} –{" "}
+          {formatSgtSmart(`${summary.lastDate}T00:00:00+08:00`)}
         </p>
         {summary.sharedTime && <p>{formatClock(summary.sharedTime)}</p>}
       </>
@@ -110,8 +110,8 @@ function OccurrenceDates({
   // `span` / `single`: consecutive days (or one day), so a range is honest.
   return (
     <>
-      <p>{formatSgtSmart(`${summary.firstDate}T00:00:00.000Z`)}</p>
-      {summary.kind === "span" && <p>to {formatSgtSmart(`${summary.lastDate}T00:00:00.000Z`)}</p>}
+      <p>{formatSgtSmart(`${summary.firstDate}T00:00:00+08:00`)}</p>
+      {summary.kind === "span" && <p>to {formatSgtSmart(`${summary.lastDate}T00:00:00+08:00`)}</p>}
       {summary.sharedTime && <p>{formatClock(summary.sharedTime)}</p>}
       {summary.kind === "span" && <p>{summary.count} days</p>}
     </>
@@ -130,6 +130,7 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
   const [ruleFunc, setRuleFunc] = useState("");
   const [testOutput, setTestOutput] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -195,28 +196,39 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
           ? `${endDate}T00:00:00+08:00`
           : null;
 
-    await adminFetch("/admin/api/confirm", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        eventId: event.id,
-        startTime: startISO,
-        endTime: endISO,
-        saveRule: withRule,
-        rule: withRule
-          ? {
-              source: event.source,
-              pattern_name: ruleName,
-              regex_pattern: ruleRegex,
-              extract_function: normalizeExtractLogic(ruleFunc),
-              example_input: event.raw_date_text,
-            }
-          : null,
-      }),
-    });
+    // A refused or failed save keeps the editor open and says why (#286).
+    let failure: string | null = null;
+    try {
+      const res = await adminFetch("/admin/api/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventId: event.id,
+          startTime: startISO,
+          endTime: endISO,
+          saveRule: withRule,
+          rule: withRule
+            ? {
+                source: event.source,
+                pattern_name: ruleName,
+                regex_pattern: ruleRegex,
+                extract_function: normalizeExtractLogic(ruleFunc),
+                example_input: event.raw_date_text,
+              }
+            : null,
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        failure = body?.error || `HTTP ${res.status}`;
+      }
+    } catch (e) {
+      failure = (e instanceof Error && e.message) || String(e);
+    }
 
     setSaving(false);
-    onDone();
+    setSaveError(failure);
+    if (failure === null) onDone();
   }
 
   if (!event)
@@ -388,6 +400,14 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
           </button>
         )}
       </div>
+      {saveError !== null && (
+        <p
+          role="alert"
+          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+        >
+          Save failed: {saveError}
+        </p>
+      )}
     </div>
   );
 }
