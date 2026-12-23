@@ -3,6 +3,7 @@ import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -144,7 +145,8 @@ async function fetchAnonymousToken(): Promise<string | null> {
     });
     if (!res.ok) {
       console.error(`[onepa] anonymous token request failed: HTTP ${res.status}`);
-      recordFetchFailure({ source: "onepa", url: TOKEN_URL, status: res.status });
+      const failure = { source: "onepa", url: TOKEN_URL, status: res.status };
+      recordListingFailure(failure, "the token request");
       return null;
     }
     const body = (await res.json()) as OnepaTokenResponse;
@@ -178,7 +180,7 @@ async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[]
     });
     if (!res.ok) {
       console.error(`[onepa] HTTP ${res.status} on page ${page} (${url})`);
-      recordFetchFailure({ source: "onepa", url, status: res.status });
+      recordListingFailure({ source: "onepa", url, status: res.status });
       return null;
     }
     const body = (await res.json()) as OnepaListResponse;

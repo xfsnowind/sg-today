@@ -5,7 +5,7 @@
  * 1. DB rules (rule-engine.ts)
  * 2. Shared parsers (schedule-parser.ts)
  * 3. Source-specific handler (handlers/{source}.ts)
- * 4. Returns null → triggers DeepSeek auto-fix post-scrape
+ * 4. Returns null → `applyDateAutoFix` asks DeepSeek during the same run
  */
 
 import { loadRules, tryRules } from "./rule-engine.js";

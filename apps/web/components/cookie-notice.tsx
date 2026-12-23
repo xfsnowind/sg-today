@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
-
-const STORAGE_KEY = "sg-today-cookie-notice";
+import { NOTICE_STORAGE_KEY } from "@/lib/consent-state";
 
 export function CookieNotice() {
   const t = useTranslations("cookie");
@@ -13,7 +12,7 @@ export function CookieNotice() {
 
   useEffect(() => {
     try {
-      if (localStorage.getItem(STORAGE_KEY) !== "dismissed") {
+      if (localStorage.getItem(NOTICE_STORAGE_KEY) !== "dismissed") {
         setVisible(true);
       }
     } catch {
@@ -30,7 +29,7 @@ export function CookieNotice() {
       analytics_storage: "granted",
     });
     try {
-      localStorage.setItem(STORAGE_KEY, "dismissed");
+      localStorage.setItem(NOTICE_STORAGE_KEY, "dismissed");
     } catch {
       // ignore
     }

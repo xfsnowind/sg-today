@@ -566,6 +566,23 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
     vi.mocked(console.error).mockRestore();
   });
 
+  it("category page 404 → a missing listing each, not a withdrawn event page (#504)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const gone = { ok: false, status: 404, text: () => Promise.resolve("") };
+    routeFetch(makeListingHtml(range("p", 1)), {
+      ai: gone,
+      arts: gone,
+      tech: makeCategoryHtml([entryWithId("evt-tech")]),
+    });
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["p-0", "evt-tech"]);
+    expect(drainFetchFailures()).toEqual([]);
+    const warnings = drainStructureWarnings();
+    expect(warnings.map((w) => w.kind)).toEqual(["listing-404", "listing-404"]);
+    expect(warnings.map((w) => w.url).sort()).toEqual([`${CATEGORY_URL}ai`, `${CATEGORY_URL}arts`]);
+    vi.mocked(console.error).mockRestore();
+  });
+
   it("category page network error → recordFetchFailure with the error, others still ingested", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     routeFetch(makeListingHtml(range("p", 1)), {

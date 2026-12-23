@@ -23,12 +23,14 @@
 // A subscriber only exists once its own block has hydrated.
 //
 // Event handlers and effects should keep reading the real clock directly —
-// only RENDER output has to match the HTML.
+// only RENDER output has to match the HTML. One that must follow a mocked clock
+// too calls `read()`.
 
 import {
   createContext,
-  useContext,
+  use,
   useEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -38,12 +40,23 @@ export interface RenderClock {
   now: Date;
   // false for the render that hydrates server HTML; true once mounted.
   live: boolean;
+  // The time at the call, for an effect or a handler. The same function on
+  // every tick, so an effect that depends on it does not run again.
+  read: () => Date;
 }
 
 export const CLOCK_TICK_MS = 600_000;
 
-function createClockStore(renderedAt: number) {
-  const rendered: RenderClock = { now: new Date(renderedAt), live: false };
+const readRealClock = () => new Date();
+
+interface ClockStore {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => RenderClock;
+  getServerSnapshot: () => RenderClock;
+}
+
+function createClockStore(renderedAt: number): ClockStore & { tick: () => void } {
+  const rendered: RenderClock = { now: new Date(renderedAt), live: false, read: readRealClock };
   let current = rendered;
   const listeners = new Set<() => void>();
   return {
@@ -56,13 +69,13 @@ function createClockStore(renderedAt: number) {
     getSnapshot: () => current,
     getServerSnapshot: () => rendered,
     tick: () => {
-      current = { now: new Date(), live: true };
+      current = { now: new Date(), live: true, read: readRealClock };
       for (const listener of listeners) listener();
     },
   };
 }
 
-const RenderClockContext = createContext<ReturnType<typeof createClockStore> | null>(null);
+const RenderClockContext = createContext<ClockStore | null>(null);
 
 export function RenderClockProvider({
   renderedAt,
@@ -77,21 +90,37 @@ export function RenderClockProvider({
     const id = setInterval(store.tick, CLOCK_TICK_MS);
     return () => clearInterval(id);
   }, [store]);
-  return <RenderClockContext.Provider value={store}>{children}</RenderClockContext.Provider>;
+  return <RenderClockContext value={store}>{children}</RenderClockContext>;
 }
 
-const noClock = { subscribe: () => () => {}, getSnapshot: () => null };
+const neverTicks = () => () => {};
+
+/**
+ * Stops the clock at `now` for everything below, whatever reads it. The home
+ * page's `?mockDate=` uses it in development; production never renders it.
+ */
+export function RenderClockOverride({ now, children }: { now: Date; children: ReactNode }) {
+  const time = now.getTime();
+  const store = useMemo<ClockStore>(() => {
+    const stopped = new Date(time);
+    const clock: RenderClock = { now: stopped, live: true, read: () => stopped };
+    return { subscribe: neverTicks, getSnapshot: () => clock, getServerSnapshot: () => clock };
+  }, [time]);
+  return <RenderClockContext value={store}>{children}</RenderClockContext>;
+}
+
+const noClock = { subscribe: neverTicks, getSnapshot: () => null };
 
 // Outside a provider (admin pages, unit tests) this is the live clock — what
 // `new Date()` gave those callers before.
 export function useRenderClock(): RenderClock {
-  const store = useContext(RenderClockContext);
+  const store = use(RenderClockContext);
   const clock = useSyncExternalStore<RenderClock | null>(
     store?.subscribe ?? noClock.subscribe,
     store?.getSnapshot ?? noClock.getSnapshot,
     store?.getServerSnapshot ?? noClock.getSnapshot,
   );
-  return clock ?? { now: new Date(), live: true };
+  return clock ?? { now: new Date(), live: true, read: readRealClock };
 }
 
 export function useNow(): Date {

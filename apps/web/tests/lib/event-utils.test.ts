@@ -248,6 +248,19 @@ describe("isAllDayEvent", () => {
     ).toBe(false);
   });
 
+  it("returns false for a morning session of a series with null end_time", () => {
+    // A placeholder hour stands on the row of an exhibition. A series has the
+    // clock of each session.
+    expect(
+      isAllDayEvent({
+        start_time: "2027-03-05T09:30:00+08:00",
+        end_time: null,
+        source: "sistic",
+        is_recurring: true,
+      }),
+    ).toBe(false);
+  });
+
   it("returns true for esplanade morning placeholder at 09:00 SGT with null end_time", () => {
     // Esplanade occasionally stamps 9am as a placeholder; below threshold = still all-day.
     expect(

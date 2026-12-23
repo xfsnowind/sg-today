@@ -400,14 +400,11 @@ for (const [cat, keywords] of Object.entries(TITLE_ONLY_KEYWORDS)) {
   TITLE_ONLY_PATTERNS[cat] = keywords.map((kw) => new RegExp(`\\b${kw}\\b`, "i"));
 }
 
-/**
- * DB-aware category rule shape. Mirrors the projection in
- * `lib/category-keyword-cache.ts:CategoryKeyword`, re-declared inline to avoid a
- * runtime dependency on supabase from this pure function.
- */
+/** One row of `category_keywords` as category matching reads it, without the admin-only columns. */
 export interface CategoryKeywordRule {
   keyword: string;
   category: string;
+  /** null = applies to all sources; otherwise restrict to this source name */
   source: string | null;
   match_scope: "title" | "description" | "both";
   priority: number;

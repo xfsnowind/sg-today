@@ -337,9 +337,8 @@ export async function scrapeMeetup(): Promise<{
 
   const allEvents: ScraperEvent[] = rawNodes.map(normalizeEvent);
 
-  // For online events, the GraphQL feed always reports +08:00 (caller's
-  // filter timezone) regardless of the host's actual location. Re-fetch
-  // the detail page's JSON-LD to recover the true offset for non-SG hosts.
+  // A backstop for online events with a host outside Singapore: the feed has
+  // carried the host's own offset since 2026-11-30, and stamped +08:00 before.
   await enrichOnlineEventTimezones(allEvents);
 
   // Strip the transient _meetupOnline marker — it's only used to route the
