@@ -13,6 +13,14 @@ import {
   ymdOrReport,
 } from "./date-utils.js";
 import { sessionEndDay } from "./occurrence-generator.js";
+// That file imports this one too, so nothing here may use these while it loads.
+import {
+  RUN,
+  WEEKLY,
+  WEEKLY_REMARK,
+  extractWeekdaysFromDaysPart,
+  readPureLines,
+} from "./occurrence-text-parser.js";
 import { SGT } from "./sgt-time.js";
 
 export interface ScheduleResult {
@@ -144,6 +152,62 @@ function splitAtTime(line: string): { before: string; time: string } | null {
   return { before: line.slice(0, colon), time: line.slice(colon + 1) };
 }
 
+/** The lines of a text or of HTML, without tags. */
+function toLines(html: string): string[] {
+  return html
+    .split(/\n|<br\s*\/?>|<\/?(?:p|li|div)\b[^>]*>/i)
+    .map((s) =>
+      s
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&nbsp;/g, " ")
+        .trim(),
+    )
+    .filter((s) => s.length > 0);
+}
+
+const TIME = String.raw`\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)`;
+const TWELVE_HOUR_CLOCK = /^(?:0?[1-9]|1[0-2])(?:[.:][0-5]\d)?\s*(?:am|pm)$/i;
+
+/** False for "19:10am" (a label and "10am"), "13.30PM" and "9:75pm". */
+function hasPlainTimes(text: string): boolean {
+  return (text.match(new RegExp(TIME, "gi")) ?? []).every((t) => TWELVE_HOUR_CLOCK.test(t));
+}
+
+/** The first session of "3pm & 8pm" or "10am - 1pm & 2pm - 5pm". */
+function firstHours(times: string): { start: string; end: string | null } {
+  return parseTimeRange(times) ?? { start: parseTimeToHHMM(times)!, end: null };
+}
+
+/**
+ * The matches of `grammar`, when they and `remark` are the whole text. One word more
+ * can turn it round ("closed", "box office", "from", "weekends only"), and no list of
+ * such words is ever complete. So any other text gives null, and with it the reading
+ * it had before #265, #420 and #426. So does one that opens with the dates of its run.
+ */
+function matchWholeText(text: string, grammar: RegExp, remark: RegExp): RegExpMatchArray[] | null {
+  const { found, whole } = readPureLines(text, grammar, remark);
+  return whole && !RUN.test(text) && hasPlainTimes(text) ? found : null;
+}
+
+interface WeeklyEntry {
+  days: number[];
+  start: string;
+  end: string | null;
+}
+
+/** Every line of a text that is weekdays and times and nothing else (#426). */
+function parseWholeWeek(html: string): WeeklyEntry[] {
+  const found = matchWholeText(toLines(html).join("\n"), WEEKLY, WEEKLY_REMARK) ?? [];
+  // "Every 1st & 3rd Sat" is not every Saturday.
+  if (found.some(([, ordinals]) => ordinals)) return [];
+  const entries = found.map(([, , days, times]) => ({
+    days: extractWeekdaysFromDaysPart(days),
+    ...firstHours(times),
+  }));
+  return entries.sort((a, b) => a.start.localeCompare(b.start));
+}
+
 export function parseRecurringSchedule(text: string): ScheduleResult | null {
   const fullText = text
     .replace(/<[^>]+>/g, " ")
@@ -152,7 +216,8 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
     .replace(/\s+/g, " ")
     .trim();
   const { dow: todayDow, date: sgtNow } = getSGTNow();
-  const entries: { days: number[]; start: string; end: string | null }[] = [];
+  // Ahead of what the lines below give: the first entry of a day is the one taken.
+  const entries = parseWholeWeek(text);
 
   const lines = text
     .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
