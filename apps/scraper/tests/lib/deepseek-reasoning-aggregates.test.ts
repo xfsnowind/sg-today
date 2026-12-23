@@ -134,7 +134,7 @@ describe("the digest prints reasoning alongside the token total", () => {
     }));
     vi.stubGlobal("fetch", mockFetch as never);
 
-    const { sendScrapeDigest } = await import("../../src/lib/digest/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest({
       totalProcessed: 10,
       date: { autoResolved: [], needsReview: [], rulesSaved: 0 },

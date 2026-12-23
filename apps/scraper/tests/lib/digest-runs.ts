@@ -1,4 +1,4 @@
-import type { ScrapeDigest } from "../../src/lib/digest/email.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 import type { DeepSeekStats } from "../../src/lib/deepseek/deepseek-stats.js";
 import { EVENTBRITE_SWEEP_BUDGET_SELECTOR } from "../../src/lib/health/structure-warnings.js";
 import type { DigestRun } from "./render-digest.js";

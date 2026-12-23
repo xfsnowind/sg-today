@@ -637,7 +637,8 @@ function failedCleanupItem(f: Tracked<EventbriteCleanupFailure>): HealthItem {
   };
 }
 
-const watchItem = (line: string): HealthItem => ({ tier: "watch", line, days: 0 });
+/** A line about the run itself: no streak, nothing to fix. */
+const note = (tier: "watch" | "fine", line: string): HealthItem => ({ tier, line, days: 0 });
 
 /**
  * A ceiling the source imposes and we deliberately do not go past (luma's ToS):
@@ -684,9 +685,7 @@ function cleanupCountItems(cleanup: ScrapeHealth["eventbriteCleanup"]): HealthIt
       ? [`the 404 sweep checked ${plural(checked, "row")} and cancelled ${cancelled}`]
       : []),
   ];
-  return done.length > 0
-    ? [{ tier: "fine", line: `eventbrite: ${done.join("; ")}.`, days: 0 }]
-    : [];
+  return done.length > 0 ? [note("fine", `eventbrite: ${done.join("; ")}.`)] : [];
 }
 
 // ── The headline ──────────────────────────────────────────────────────────
@@ -808,7 +807,8 @@ export function classifyHealth(health: ScrapeHealth): HealthReport | null {
     ...(health.eventbriteCleanup?.failures ?? []).map(failedCleanupItem),
     ...(occurrenceFallbackHits > 0
       ? [
-          watchItem(
+          note(
+            "watch",
             `database: Occurrence RPC fallback hits: ${occurrenceFallbackHits} — prod DB may be ` +
               "missing the replace_event_occurrences migration (non-atomic writes).",
           ),
@@ -816,7 +816,8 @@ export function classifyHealth(health: ScrapeHealth): HealthReport | null {
       : []),
     ...(warningHistory?.saveError
       ? [
-          watchItem(
+          note(
+            "watch",
             `warning history: this run's warnings were not saved (${warningHistory.saveError}) — ` +
               "the next digest compares with the run before this one.",
           ),
@@ -827,13 +828,7 @@ export function classifyHealth(health: ScrapeHealth): HealthReport | null {
     ...cleanupCounts,
     // Reported, never hidden — see the `expectedEmptySources` doc comment.
     ...(expectedEmptySources.length > 0
-      ? [
-          {
-            tier: "fine" as const,
-            line: `Expected empty (known, not a break): ${expectedEmptySources.join(", ")}`,
-            days: 0,
-          },
-        ]
+      ? [note("fine", `Expected empty (known, not a break): ${expectedEmptySources.join(", ")}`)]
       : []),
   ];
   const cleared = warningHistory?.cleared ?? [];
