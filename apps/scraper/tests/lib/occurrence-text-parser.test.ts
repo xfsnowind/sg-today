@@ -1029,6 +1029,26 @@ describe("parseOccurrenceText", () => {
       ]);
     });
 
+    // PR #475 review: with its one day dropped, "Saturday (31 Apr)" was read as
+    // every Saturday of the run.
+    it.each([
+      ["in brackets", "Saturday (31 Apr) : 11AM - 12PM"],
+      ["in brackets, two of them", "Sat (31 Apr, 31 Jun) : 11AM - 12PM"],
+      ["behind its weekday", "Sat, 31 Apr & 31 Jun : 11AM - 12PM"],
+      ["with its year and times", "Saturday, 31 Apr 2027: 11AM, 2PM"],
+    ])("does not make its line a weekly rule, %s", (_shape, notes) => {
+      expect(parseOccurrenceText(notes, "Sat, 03 Apr - Wed, 30 Jun 2027")).toBeNull();
+      expect(parseOccurrenceText(notes, notes)).toBeNull();
+    });
+
+    it.each([
+      ["Every Sunday : 2PM - 3PM<br>Saturday (31 Apr) : 11AM - 12PM", [0], "14:00"],
+      ["Mon - Fri : 10AM - 6PM<br>Sat, 31 Apr 2027: 11AM", [1, 2, 3, 4, 5], "10:00"],
+    ])("leaves the weekly rule beside it: %s", (notes, weekdays, startTime) => {
+      const result = parseOccurrenceText(notes, "Sat, 03 Apr - Wed, 30 Jun 2027");
+      expect(result).toMatchObject({ weekdays, startTime });
+    });
+
     it("is read as itself in a leap year", () => {
       const result = parseOccurrenceText(
         "<p>Tue, 29 Feb 2028, 2PM</p><p>Fri, 10 Mar 2028, 2PM</p>",

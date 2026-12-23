@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+const db = await vi.hoisted(async () => {
+  vi.stubEnv("DEEPSEEK_API_KEY", "");
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
@@ -25,7 +30,12 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
-import { enrichWithDetailTimes, generateSisticOccurrences } from "../../src/sources/sistic.js";
+import { upsertEvents } from "../../src/lib/upsert.js";
+import {
+  enrichWithDetailTimes,
+  generateSisticOccurrences,
+  scrapeSistic,
+} from "../../src/sources/sistic.js";
 
 // SISTIC writes the year only at the end of a range, so a run that crosses New
 // Year leaves its first day year-less: "Wed, 30 Dec - Sun, 14 Feb 2027" (#267,
@@ -135,6 +145,98 @@ describe("SISTIC: a run longer than a year", () => {
 
     expect(inserts[0].start_time).toBe("2026-11-05T00:00:00+08:00");
     expect(inserts[0].end_time).toBe("2028-01-25T00:00:00.000Z");
+  });
+});
+
+// PR #475 review: the weekday that finds a start more than a year back finds a
+// wrong one when it is misspelled. The listing's own start_date has the year.
+describe("SISTIC: a start whose weekday and listing disagree on the year", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => vi.useRealTimers());
+
+  const NOTES = "<p>Every Saturday : 2PM - 3PM</p>";
+  const bounds = (startDate: string, endDate: string) =>
+    new Map([["cross-year-run", { startDate, endDate }]]);
+
+  it("keeps the listing's start of a run that is on", async () => {
+    vi.setSystemTime(new Date("2026-06-07T04:00:00.000Z"));
+    // 5 Jun 2026 is a Friday. 5 Jun 2025 was a Thursday.
+    const eventDate = "Thu, 05 Jun - Sun, 14 Jun 2026";
+    serveDetail(eventDate, null);
+    const inserts = running(eventDate, "2026-06-05T00:00:00.000Z", "2026-06-14T00:00:00.000Z");
+
+    await enrichWithDetailTimes(inserts, ALIAS, bounds("Fri, 05 Jun 2026", "Sun, 14 Jun 2026"));
+
+    expect(inserts[0].start_time).toBe("2026-06-05T00:00:00+08:00");
+  });
+
+  it("lists no weekly session before the listing's start", async () => {
+    vi.setSystemTime(new Date("2026-12-23T04:00:00.000Z"));
+    // 3 Feb 2027 is a Wednesday. 3 Feb 2026 was a Tuesday.
+    const event_date = "Tue, 03 Feb - Sun, 28 Mar 2027";
+    const listing = {
+      title: "A Saturday show",
+      alias: "cross-year-run",
+      event_date,
+      start_date: "Wed, 03 Feb 2027",
+      end_date: "Sun, 28 Mar 2027",
+    };
+    mockFetch.mockImplementation(async (url: string) =>
+      Response.json(
+        String(url).includes("/api/event-detail")
+          ? { event_date, event_date_notes: NOTES }
+          : { total_records: 1, data: [listing] },
+      ),
+    );
+
+    await scrapeSistic();
+
+    const [written] = vi.mocked(upsertEvents).mock.calls[0];
+    const dates = written[0]._pendingOccurrences!.map((o) => o.date);
+    expect(dates).toHaveLength(8);
+    expect(dates[0]).toBe("2027-02-06");
+  });
+
+  it("does not move the start of a run across New Year to its last day", async () => {
+    vi.setSystemTime(new Date("2027-01-02T04:00:00.000Z"));
+    // 30 Dec 2026 is a Wednesday. 30 Dec 2027, after the end, is a Thursday.
+    const eventDate = "Thu, 30 Dec - Sun, 14 Feb 2027";
+    serveDetail(eventDate, NOTES);
+    const inserts = running(eventDate, "2026-12-30T00:00:00.000Z", "2027-02-14T00:00:00.000Z");
+    const listing = bounds("Wed, 30 Dec 2026", "Sun, 14 Feb 2027");
+
+    await generateSisticOccurrences(inserts, ALIAS, undefined, listing);
+
+    expect(inserts[0]._pendingOccurrences).toHaveLength(7);
+    serveDetail(eventDate, null);
+    await enrichWithDetailTimes(inserts, ALIAS, listing);
+    expect(inserts[0].start_time).toBe("2026-12-30T00:00:00+08:00");
+  });
+
+  it("follows the listing to a start more than a year back", async () => {
+    vi.setSystemTime(new Date("2026-12-23T04:00:00.000Z"));
+    // 4 Dec 2025 was a Thursday. 4 Dec 2024 was a Wednesday.
+    const eventDate = "Wed, 04 Dec - Sat, 30 Jan 2027";
+    serveDetail(eventDate, null);
+    const inserts = running(eventDate, "2025-12-04T00:00:00.000Z", "2027-01-30T00:00:00.000Z");
+
+    await enrichWithDetailTimes(inserts, ALIAS, bounds("Thu, 04 Dec 2025", "Sat, 30 Jan 2027"));
+
+    expect(inserts[0].start_time).toBe("2025-12-04T00:00:00+08:00");
+  });
+
+  it.each([
+    ["a year early", "Fri, 05 Jun - Sun, 14 Jun 2026", "05 Jun 2025", "2026-06-05"],
+    ["after the run's end", "Fri, 05 Jun - Sun, 14 Jun 2026", "05 Jun 2028", "2026-06-05"],
+    ["a year early for a long run", "Thu, 04 Dec - Sat, 30 Jan 2027", "04 Dec 2024", "2025-12-04"],
+  ])("keeps the weekday's year when the listing is %s", async (_, eventDate, listed, start) => {
+    vi.setSystemTime(new Date("2026-06-07T04:00:00.000Z"));
+    serveDetail(eventDate, null);
+    const inserts = running(eventDate, "2025-01-01T00:00:00.000Z", "2027-01-30T00:00:00.000Z");
+
+    await enrichWithDetailTimes(inserts, ALIAS, bounds(listed, eventDate.split(" - ")[1]));
+
+    expect(inserts[0].start_time).toBe(`${start}T00:00:00+08:00`);
   });
 });
 
