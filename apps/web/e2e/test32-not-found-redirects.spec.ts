@@ -16,7 +16,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 
-const UNKNOWN_PAGES = ["/no-such-page", "/zh/no-such-page"];
+const UNKNOWN_PAGES = ["/no-such-page", "/zh/no-such-page", "/admin/no-such-page"];
 const UNKNOWN_CELLS = ["/events/bogus", "/events/today/bogus"];
 
 function notFoundHeading(page: Page) {
@@ -57,9 +57,8 @@ test.describe("404 pages", () => {
     }
   });
 
-  // The home link is a next-intl <Link> in a server component, like the
-  // content pages' links (#353). Its copy is a separate cause, the test.fail
-  // for /zh unknown cells below.
+  // The home link is the client next-intl <Link> in <NotFoundBody>, which takes
+  // its locale from the [locale] layout's provider, as the copy does (#353).
   test("/zh unknown cells link home to /zh", async ({ page }) => {
     await page.goto("/zh/events/bogus");
     await expect(
@@ -68,13 +67,14 @@ test.describe("404 pages", () => {
   });
 
   // app/not-found.tsx: the site's own 404 page, with the nav and a link home.
-  test("unknown pages offer a link home", async ({ page }) => {
+  test("unknown pages show the nav and offer a link home", async ({ page }) => {
     for (const path of UNKNOWN_PAGES) {
       await page.goto(path);
       await expect(
         page.getByRole("link", { name: /Back to SG Today|返回 SG Today/ }),
         path,
       ).toBeVisible();
+      await expect(page.getByRole("navigation"), path).toBeVisible();
     }
   });
 

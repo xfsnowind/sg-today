@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { NotFoundPage } from "@/components/not-found-page";
-import en from "@/messages/en.json";
-import zh from "@/messages/zh.json";
+import { LazyNotFoundPage } from "@/components/not-found-page-lazy";
 
 // The 404 page for a path that matches no route (/no-such-page, a typo'd link
 // in an old post). Without this file Next serves its own bare page: no nav, no
@@ -12,6 +10,10 @@ import zh from "@/messages/zh.json";
 // Cloudflare Pages adapter refuses to build (app/layout.tsx). The locale is
 // read from the path in the client, because one prerendered page answers every
 // unknown path — see <NotFoundPage>.
+//
+// Pass it no props. This element is the root layout's not-found boundary, so
+// Next serialises it into the payload of EVERY page, HTML and .rsc alike: both
+// message files as a prop made each of them 22 KB heavier.
 export const dynamic = "force-static";
 
 export const metadata: Metadata = {
@@ -21,5 +23,5 @@ export const metadata: Metadata = {
 };
 
 export default function NotFound() {
-  return <NotFoundPage messages={{ en, zh }} />;
+  return <LazyNotFoundPage />;
 }
