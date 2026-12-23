@@ -1600,6 +1600,22 @@ describe("getEvents", () => {
 // chain, so `.order()` does not actually sort and `.contains()` does not
 // actually filter. Asserting returned rows would only re-check the fixture.
 // The emitted query is the only thing this layer owns.
+//
+// "Future" for a concert read at 12:00 SGT on 15 Apr 2026, for both kinds of
+// row: a one-night show by its start, a recurring one by an occurrence that has
+// not started (#417). It replaced `.gt("start_time", now)`, which only the
+// one-night half can use.
+const FUTURE = [
+  [
+    "and(is_recurring.eq.false,start_time.gt.2026-04-15T04:00:00.000Z)," +
+      "and(is_recurring.eq.true,event_occurrences.not.is.null)",
+  ],
+  [
+    "date.gt.2026-04-15,start_time.is.null,start_time.gt.12:00:00",
+    { referencedTable: "event_occurrences" },
+  ],
+];
+
 describe("getEvents — concertsOnly (#60)", () => {
   const wednesday = new Date("2026-04-15T12:00:00+08:00");
 
@@ -1608,10 +1624,10 @@ describe("getEvents — concertsOnly (#60)", () => {
 
     await getEvents(client as never, { concertsOnly: true, date: "today" });
 
-    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+    expect(eventsQuery.or.mock.calls).toEqual(FUTURE);
     expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
     // No date window may be applied — bypassing it is the whole point.
-    expect(eventsQuery.or).not.toHaveBeenCalled();
+    expect(eventsQuery.lt).not.toHaveBeenCalled();
     // And the occurrence query must not run at all.
     expect(occurrencesQuery.select).not.toHaveBeenCalled();
   });
@@ -1704,7 +1720,7 @@ describe("getEvents — concertsOnly (#60)", () => {
     await getEvents(client as never, { concertsOnly: true, date: "past" });
 
     expect(eventsQuery.lt).not.toHaveBeenCalled();
-    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+    expect(eventsQuery.or.mock.calls).toEqual(FUTURE);
   });
 });
 
@@ -1776,7 +1792,7 @@ describe("getEvents — source filter (#60 SSR payload)", () => {
 
     expect(eventsQuery.eq).toHaveBeenCalledWith("source", "sportshub");
     expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
-    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+    expect(eventsQuery.or.mock.calls).toEqual(FUTURE);
   });
 
   it("is not applied when omitted", async () => {

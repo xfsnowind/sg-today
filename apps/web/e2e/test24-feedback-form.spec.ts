@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openPage } from "./gate";
 
 /**
  * The `/feedback` form (desktop): attachment size check, the submit gate, and
@@ -32,7 +33,7 @@ test("E2E-27 oversize files are named and skipped, submit sends multipart", asyn
       return route.fulfill({ status: 200, json: { ok: true } });
     },
   );
-  await page.goto("/feedback");
+  await openPage(page, "/feedback");
   const submit = page.getByRole("button", { name: "Send Feedback" });
   const files = page.locator('input[type="file"]');
   const attached = page.getByRole("listitem");

@@ -16,10 +16,23 @@
 // for byte; the mount effect then switches to the real clock (`live`), and it
 // ticks every ten minutes so countdowns and opening hours keep moving.
 //
+// Components subscribe to the clock one by one; it is not a context value that
+// changes. A context change goes through every block below the provider, also
+// one whose streamed HTML is still waiting to be shown, and React answers that
+// by dropping the block's server HTML and rendering it again on the client.
+// A subscriber only exists once its own block has hydrated.
+//
 // Event handlers and effects should keep reading the real clock directly —
 // only RENDER output has to match the HTML.
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 export interface RenderClock {
   now: Date;
@@ -29,7 +42,27 @@ export interface RenderClock {
 
 export const CLOCK_TICK_MS = 600_000;
 
-const RenderClockContext = createContext<RenderClock | null>(null);
+function createClockStore(renderedAt: number) {
+  const rendered: RenderClock = { now: new Date(renderedAt), live: false };
+  let current = rendered;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => current,
+    getServerSnapshot: () => rendered,
+    tick: () => {
+      current = { now: new Date(), live: true };
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+const RenderClockContext = createContext<ReturnType<typeof createClockStore> | null>(null);
 
 export function RenderClockProvider({
   renderedAt,
@@ -38,23 +71,27 @@ export function RenderClockProvider({
   renderedAt: number;
   children: ReactNode;
 }) {
-  const [clock, setClock] = useState<RenderClock>(() => ({
-    now: new Date(renderedAt),
-    live: false,
-  }));
+  const [store] = useState(() => createClockStore(renderedAt));
   useEffect(() => {
-    const tick = () => setClock({ now: new Date(), live: true });
-    tick();
-    const id = setInterval(tick, CLOCK_TICK_MS);
+    store.tick();
+    const id = setInterval(store.tick, CLOCK_TICK_MS);
     return () => clearInterval(id);
-  }, []);
-  return <RenderClockContext.Provider value={clock}>{children}</RenderClockContext.Provider>;
+  }, [store]);
+  return <RenderClockContext.Provider value={store}>{children}</RenderClockContext.Provider>;
 }
+
+const noClock = { subscribe: () => () => {}, getSnapshot: () => null };
 
 // Outside a provider (admin pages, unit tests) this is the live clock — what
 // `new Date()` gave those callers before.
 export function useRenderClock(): RenderClock {
-  return useContext(RenderClockContext) ?? { now: new Date(), live: true };
+  const store = useContext(RenderClockContext);
+  const clock = useSyncExternalStore<RenderClock | null>(
+    store?.subscribe ?? noClock.subscribe,
+    store?.getSnapshot ?? noClock.getSnapshot,
+    store?.getServerSnapshot ?? noClock.getSnapshot,
+  );
+  return clock ?? { now: new Date(), live: true };
 }
 
 export function useNow(): Date {

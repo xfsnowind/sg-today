@@ -43,7 +43,7 @@ vi.mock("@sg-today/analytics", () => ({ trackEvent: mockTrackEvent }));
 // `now` so the tests below can assert the clock reaches the card at all.
 vi.mock("@/components/concert-card", () => ({
   ConcertCard: ({ event, now }: { event: Event; now: Date | null }) => (
-    <div data-testid="card" data-has-clock={now ? "yes" : "no"}>
+    <div data-testid="card" data-has-clock={now ? "yes" : "no"} data-start={event.start_time}>
       {event.title}
     </div>
   ),
@@ -215,6 +215,31 @@ describe("<ConcertRail>", () => {
     });
 
     expect(screen.queryAllByTestId("card")).toHaveLength(0);
+  });
+
+  it("moves a run to its next night when one starts mid-session, then drops it", () => {
+    const nights = ["03", "04"].map((d) => ({
+      start_time: `2026-09-${d}T20:00:00+08:00`,
+      end_time: null,
+    }));
+    const run = concert({
+      id: "run",
+      is_recurring: true,
+      ...nights[0],
+      _upcoming_performances: nights,
+    });
+    const starts = () => screen.queryAllByTestId("card").map((n) => n.dataset.start);
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-09-03T19:55:00+08:00"));
+    render(<ConcertRail events={[run]} totalCount={1} />);
+    expect(starts()).toEqual([nights[0].start_time]);
+
+    act(() => void vi.advanceTimersByTime(600_000));
+    expect(starts()).toEqual([nights[1].start_time]);
+
+    act(() => void vi.advanceTimersByTime(86_400_000));
+    expect(starts()).toEqual([]);
   });
 });
 

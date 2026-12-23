@@ -59,6 +59,27 @@ describe("renderConcertsMarkdown", () => {
     expect(md.indexOf("October 2026")).toBeLessThan(md.indexOf("January 2027"));
   });
 
+  // A run's row carries `+08:00` (its nights are SGT), a one-night row the
+  // `+00:00` PostgREST returns. Compared as strings, 12:00 sorts after 18:55.
+  it("orders a month by the instant, whichever offset a row is written in", () => {
+    const md = renderConcertsMarkdown({
+      events: [
+        ev({ id: "evening", start_time: "2026-12-26T10:55:00+00:00" }),
+        ev({ id: "noon-run", start_time: "2026-12-26T12:00:00+08:00" }),
+        ev({ id: "morning", start_time: "2026-12-26T02:00:00+00:00" }),
+        ev({ id: "early-run", start_time: "2026-12-26T00:30:00+08:00" }),
+        ev({ id: "day-before", start_time: "2026-12-25T15:00:00+00:00" }),
+      ],
+    });
+    expect([...md.matchAll(/^### Concert (.+)$/gm)].map((m) => m[1])).toEqual([
+      "day-before",
+      "early-run",
+      "morning",
+      "noon-run",
+      "evening",
+    ]);
+  });
+
   // Months must be SGT: a 2026-11-01T00:30+08:00 show is 2026-10-31T16:30Z, so
   // reading the month off the UTC string files it under the wrong month.
   it("buckets by the Singapore month, not the UTC one", () => {
