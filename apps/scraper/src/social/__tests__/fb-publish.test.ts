@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DROPPED_FB_GROUPS, FB_GROUPS, type FbGroup } from "../fb-groups.js";
 import type { FbPost, ReadyPost } from "../fb-lint.js";
 import { planArm, planDue, type ArmedWeek, type DueStep } from "../fb-publish.js";
+import type { Click } from "../fb-history.js";
 import type { Outcome, PastWeek } from "../fb-schedule.js";
 
 const WEEK = "2026-12-14"; // Monday. The weekend starts Fri 18 Dec.
@@ -170,11 +171,18 @@ describe("planDue", () => {
   const week = (
     dir: string,
     posts: Array<[string, string]>,
-    over: Partial<ArmedWeek> = {},
+    {
+      outcomes = {},
+      clicks = [],
+      ...over
+    }: Partial<ArmedWeek> & { outcomes?: Record<string, Outcome>; clicks?: Click[] } = {},
   ): ArmedWeek => ({
     dir: `/weeks/${dir}`,
-    armed: posts.map(([file, at]) => ({ file, at, sha: `sha of ${file}` })),
-    outcomes: {},
+    read: () => ({
+      armed: posts.map(([file, at]) => ({ file, at, sha: `sha of ${file}` })),
+      outcomes,
+      clicks,
+    }),
     shaOf: (file) => `sha of ${file}`,
     postOf: () => live,
     ...over,
@@ -182,7 +190,11 @@ describe("planDue", () => {
   const plan = (weeks: Iterable<ArmedWeek>, recent: Outcome[] = []) => [
     ...planDue(weeks, recent, NOW),
   ];
-  const brief = (steps: DueStep[]) => steps.map((s) => [s.kind, s.armed.file]);
+  const brief = (steps: DueStep[]) =>
+    steps.map((s) => [
+      s.kind,
+      s.kind === "broken-week" ? s.dir : s.kind === "record-cut-off" ? s.file : s.armed.file,
+    ]);
 
   it("records a miss met before the first due post, sends that post, and stops", () => {
     const w = week("2026-12-14", [
@@ -219,6 +231,34 @@ describe("planDue", () => {
     const posts = Object.keys(outcomes).map((f): [string, string] => [f, DUE]);
     expect(plan([week("2026-12-14", posts, { outcomes })])).toEqual([]);
     expect(brief(plan([week("2026-12-14", posts)]))).toEqual([["send", "a"]]);
+  });
+
+  // #530: the Mac went down between the click on Post and the result.
+  it("records a post whose run was cut off as failed, at the time of the click, and goes on", () => {
+    const at = minutesAgo(40);
+    const posts: Array<[string, string]> = [
+      ["cut", DUE],
+      ["cut and expired", EXPIRED],
+      ["a", DUE],
+    ];
+    const sending = { status: "sending", at } as const;
+    const w = week("2026-12-14", posts, {
+      outcomes: { cut: sending, "cut and expired": sending, "cut and disarmed": sending },
+    });
+    const steps = plan([w], [sending]);
+    expect(brief(steps)).toEqual([
+      ["record-cut-off", "cut"],
+      ["record-cut-off", "cut and expired"],
+      ["record-cut-off", "cut and disarmed"],
+      ["send", "a"],
+    ]);
+    expect(steps[0]).toMatchObject({
+      outcome: { status: "failed", at, error: expect.stringContaining("MAY be up") },
+    });
+    // It may have gone up, so it counts for the 15 minutes between posts.
+    expect(
+      brief(plan([week("2026-12-14", [["a", DUE]])], [{ ...sending, at: minutesAgo(5) }])),
+    ).toEqual([["wait-gap", "a"]]);
   });
 
   it("passes over a post edited or deleted since arming, and does not read it", () => {
@@ -273,6 +313,29 @@ describe("planDue", () => {
     ]);
   });
 
+  // #529: a copy of a week folder, renamed to another week's date.
+  it("records a post that was already sent from another folder as skipped, and goes on", () => {
+    const at = minutesAgo(20);
+    const clicks = [{ at, sha: "sha of a", week: "2026-12-14", file: "1-a.md" }];
+    const steps = plan([
+      week(
+        "2026-12-21",
+        [
+          ["a", DUE],
+          ["b", DUE],
+        ],
+        { clicks },
+      ),
+    ]);
+    expect(brief(steps)).toEqual([
+      ["record-skipped", "a"],
+      ["send", "b"],
+    ]);
+    expect(steps[0]).toMatchObject({
+      outcome: { status: "skipped", error: expect.stringContaining("2026-12-14/1-a.md") },
+    });
+  });
+
   it("leaves a later week, its misses included, to the next run once a post is sent", () => {
     const later = week("2026-12-21", [["old", EXPIRED]]);
     expect(brief(plan([week("2026-12-14", [["a", DUE]]), later]))).toEqual([["send", "a"]]);
@@ -299,8 +362,46 @@ describe("planDue", () => {
     expect(read).toEqual(["first"]);
   });
 
+  // #528: one damaged file used to stop every week.
+  it("passes over a week that cannot be read, wherever it breaks, and goes on with the next", () => {
+    const fail = () => {
+      throw new Error("damaged");
+    };
+    const next = week("2026-12-21", [["a", DUE]]);
+    const unread = week("2026-12-07", [["x", DUE]], { read: fail });
+    expect(brief(plan([unread, next]))).toEqual([
+      ["broken-week", "/weeks/2026-12-07"],
+      ["send", "a"],
+    ]);
+    const halfway = week(
+      "2026-12-14",
+      [
+        ["old", EXPIRED],
+        ["x", DUE],
+        ["y", DUE],
+      ],
+      { postOf: fail },
+    );
+    const steps = plan([halfway, next]);
+    expect(brief(steps)).toEqual([
+      ["record-missed", "old"],
+      ["broken-week", "/weeks/2026-12-14"],
+      ["send", "a"],
+    ]);
+    expect(steps[1]).toMatchObject({ error: new Error("damaged") });
+  });
+
+  // #529: a copy's due post is the week's own post. Sent from both, it goes up twice.
+  it("never sends from a folder that is not named by a Monday", () => {
+    const copy = week("2026-12-14 copy", [["a", DUE]]);
+    expect(brief(plan([copy, week("2026-12-14", [["a", DUE]])]))).toEqual([
+      ["broken-week", "/weeks/2026-12-14 copy"],
+      ["send", "a"],
+    ]);
+  });
+
   // Someone's copy of a week folder must not stop the run.
-  it("does not need the folder to be named by a date while nothing in it is due", () => {
+  it("does not need the folder to be named by a Monday while nothing in it is due", () => {
     const w = week("2026-12-14 copy", [
       ["wait", WAITING],
       ["old", EXPIRED],

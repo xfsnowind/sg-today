@@ -1,6 +1,6 @@
 // The whole outside world of one `social:fb-publish -- --due` run in
 // tests/scripts/social-fb-publish.test.ts, loaded with `--import` before the
-// script. Settings come from FB_WORLD: { root, now, scenario }.
+// script. Settings come from FB_WORLD: { root, now, scenario, during, readOnly }.
 //
 // - fetch answers only the web-access proxy (http://localhost:3456), played
 //   here by a fake Facebook composer, and the facebook.com HEAD check. Any
@@ -8,7 +8,12 @@
 // - child_process records the osascript notifications and refuses any other
 //   command. In the "no-browser" scenario the proxy is down, and the check-deps
 //   script that would start it is recorded and fails without running.
-// - every file write outside `root` throws.
+// - every file write outside `root` throws, and so does one at or below
+//   `readOnly`, as it would for a user without the right to write there.
+// - `during` writes a file at the first request to a proxy route, or just before
+//   the first call of a file function, as the owner or a second run would while
+//   this run is busy. With `now` instead of a file it moves the clock, as when
+//   the Mac sleeps through it.
 // - the clock stands at `now`, and sleeps return at once.
 //
 // Each request, notification and refusal is appended to {root}/world.jsonl.
@@ -26,6 +31,13 @@ const real = { ...fs };
 const ROOT = real.realpathSync(cfg.root);
 const LOG = `${ROOT}/world.jsonl`;
 const record = (entry) => real.appendFileSync(LOG, JSON.stringify(entry) + "\n");
+
+function meanwhile(moment) {
+  if (cfg.during?.route !== moment) return;
+  if (cfg.during.now) NOW = RealDate.parse(cfg.during.now);
+  else real.writeFileSync(cfg.during.path, cfg.during.text);
+  cfg.during = undefined;
+}
 
 // ---- files: nothing is written outside the run's temp dir ----------------
 
@@ -57,7 +69,10 @@ function guard(target, names) {
           record({ kind: "refused-write", name, path: String(p) });
           throw new Error(`fb-publish world: refused ${name} ${p}`);
         }
+        if (cfg.readOnly && `${resolve(String(p))}${sep}`.startsWith(`${cfg.readOnly}${sep}`))
+          throw new Error(`EACCES: permission denied, ${name} '${p}'`);
       }
+      meanwhile(name);
       return orig.apply(this, args);
     };
   }
@@ -81,7 +96,7 @@ guard(fsp, WRITES);
 // ---- commands: notifications are recorded, nothing else runs -------------
 
 const isCheckDeps = (file, args) =>
-  file === process.execPath && /\/check-deps\.mjs$/.test(String(args?.[0]));
+  file === process.execPath && String(args?.[0]).endsWith("/check-deps.mjs");
 
 for (const name of ["execFileSync", "execSync", "spawnSync", "execFile", "exec", "spawn", "fork"]) {
   cp[name] = (file, args) => {
@@ -102,7 +117,7 @@ syncBuiltinESMExports();
 // ---- clock ---------------------------------------------------------------
 
 const RealDate = Date;
-const NOW = RealDate.parse(cfg.now);
+let NOW = RealDate.parse(cfg.now);
 globalThis.Date = class extends RealDate {
   constructor(...args) {
     if (args.length === 0) super(NOW);
@@ -119,7 +134,8 @@ globalThis.setTimeout = (fn, _ms, ...args) => realSetTimeout(fn, 0, ...args);
 
 const PROXY = "http://localhost:3456";
 const page = { pasted: null, files: [], postClicked: false };
-// "stuck": Post is clicked but the composer never closes.
+// "stuck": Post is clicked but the composer never closes. "killed": the click
+// on Post goes through and the process is gone before the answer.
 const posts = () => page.postClicked && cfg.scenario !== "stuck";
 
 function evaluate(js) {
@@ -158,6 +174,7 @@ function evaluate(js) {
 function proxy(path, body) {
   const route = path.split("?")[0];
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
+  meanwhile(route);
   switch (route) {
     case "/health":
       if (cfg.scenario === "no-browser") throw new TypeError("fetch failed");
@@ -174,6 +191,7 @@ function proxy(path, body) {
     case "/click":
     case "/clickAt":
       if (body === "[data-sgt=post]") page.postClicked = true;
+      if (page.postClicked && cfg.scenario === "killed") process.kill(process.pid, "SIGKILL");
       return json({ ok: true });
     case "/screenshot":
     case "/close":

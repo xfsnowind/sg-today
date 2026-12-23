@@ -42,11 +42,15 @@ export interface Armed {
 
 /**
  * What became of an armed post, as `_published.json` records it. `at` is when
- * it was recorded (UTC). A `failed` post may be up all the same. `missed` and
- * `skipped` sent nothing: `skipped` is a post `--due` would not send because
- * its group was dropped after arming (#109).
+ * it was recorded (UTC). `sending` is never in the file: `readWeekState` gives
+ * it to a post that was clicked, at the time of the click, while no result is
+ * there (#530). A `failed` post may be up all the same. `missed` and `skipped`
+ * sent nothing: `skipped` is a post `--due` would not send because its group
+ * was dropped after arming (#109), or because the same post was already sent
+ * from another folder.
  */
 export type Outcome =
+  | { status: "sending"; at: string }
   | { status: "published" | "pending-approval"; at: string }
   | { status: "failed"; at: string; error: string }
   | { status: "missed"; at: string; error: string }
@@ -134,9 +138,15 @@ export function catchUpUntil(at: string): string {
 /** Whether an outcome may have put the post up: all but a miss or a skip. */
 const sent = (o: Outcome) => o.status !== "missed" && o.status !== "skipped";
 
-/** Whether the last post attempt (anything that sent) was under MIN_GAP_MINUTES ago. */
+/**
+ * Whether the last post attempt (anything that sent) was under MIN_GAP_MINUTES
+ * ago. A time further ahead than that is a slip in a result added by hand, and
+ * holds nothing: 10:55 SGT written as 10:55Z stopped every post for 8 hours.
+ */
 export function tooSoon(recent: Outcome[], now: Date): boolean {
-  return recent.some((o) => sent(o) && now.getTime() - Date.parse(o.at) < MIN_GAP_MINUTES * 60e3);
+  return recent.some(
+    (o) => sent(o) && Math.abs(now.getTime() - Date.parse(o.at)) < MIN_GAP_MINUTES * 60e3,
+  );
 }
 
 /**
@@ -159,9 +169,10 @@ export function lateness(at: string, now: Date): string {
  */
 export const HOLD_ALERT_EVERY_MINUTES = 60;
 
-/** Whether a held post should notify again, given when it last did. */
+/** Whether a held post should notify again, given when it last did. A time that cannot be read is never. */
 export function holdAlertDue(lastAlertAt: string | undefined, now: Date): boolean {
-  return !lastAlertAt || now.getTime() - Date.parse(lastAlertAt) >= HOLD_ALERT_EVERY_MINUTES * 60e3;
+  const since = now.getTime() - Date.parse(lastAlertAt ?? "");
+  return !(since < HOLD_ALERT_EVERY_MINUTES * 60e3);
 }
 
 /** One earlier week folder, as the repost gap reads it. */
@@ -301,10 +312,13 @@ export type PostState =
   | { kind: "due"; until: string }
   /** Past its catch-up with no outcome yet: `--due` records the miss. */
   | { kind: "expired" }
+  /** Post was clicked and no result is on record. Never sent again. */
+  | { kind: "sending" }
   /** Has an outcome, so it is never sent again. */
   | { kind: "settled"; outcome: Outcome };
 
 export function stateOf(a: Armed, o: Outcome | undefined, now: Date): PostState {
+  if (o?.status === "sending") return { kind: "sending" };
   if (o) return { kind: "settled", outcome: o };
   if (now.getTime() < Date.parse(a.at)) return { kind: "waiting" };
   const until = catchUpUntil(a.at);
