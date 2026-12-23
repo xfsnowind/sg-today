@@ -1,5 +1,6 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
@@ -255,28 +256,19 @@ export async function enrichOnlineEventTimezones(
   let count = 0;
   const failed: Array<Omit<FetchFailure, "count">> = [];
   for (const { ev, url } of toRead) {
-    let html: string;
-    try {
-      const res = await fetchFn(url, {
+    const page = await fetchTextRecorded(
+      "meetup",
+      url,
+      {
         headers: BROWSER_HEADERS,
         signal: AbortSignal.timeout(ONLINE_TZ_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        failed.push({ source: "meetup", url, status: res.status });
-        continue;
-      }
-      // The abort timer still runs while the body streams.
-      html = await res.text();
-    } catch (err) {
-      failed.push({
-        source: "meetup",
-        url,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      continue;
-    }
+        record: (failure) => failed.push(failure),
+      },
+      fetchFn,
+    );
+    if (!page.ok) continue;
     try {
-      const ld = extractEventJsonLd(html);
+      const ld = extractEventJsonLd(page.body);
       if (!ld?.startDate) continue;
 
       const newStart = new Date(String(ld.startDate));
