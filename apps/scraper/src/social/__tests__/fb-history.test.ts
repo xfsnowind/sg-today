@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { FB_GROUPS, postDate } from "../fb-groups.js";
 import { armSchedule, disarm, pastWeeks, readOutcomes, recordOutcome } from "../fb-history.js";
 import { lastPostedDate, publishAt, type Outcome } from "../fb-schedule.js";
@@ -151,6 +151,19 @@ describe("readOutcomes", () => {
     expect(readOutcomes(f)).toEqual(byHand);
     rmSync(w, { recursive: true, force: true });
   });
+
+  // #528: read as "nothing recorded", such a file would send its week again.
+  it.each(["", "{ half", "[]", "null", '"published"'])(
+    "throws on %j, and names the file",
+    (text) => {
+      const w = mkdtempSync(join(tmpdir(), "fb-outcomes-"));
+      writeFileSync(join(w, "_published.json"), text);
+      expect(() => readOutcomes(join(w, "_published.json"))).toThrow(
+        join(basename(w), "_published.json"),
+      );
+      rmSync(w, { recursive: true, force: true });
+    },
+  );
 });
 
 // #527, #530: the owner edits this file while a run is posting, and what it

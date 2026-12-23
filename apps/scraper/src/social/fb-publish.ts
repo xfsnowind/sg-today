@@ -86,15 +86,15 @@ export const sgt = (iso: string) =>
 export interface ArmedWeek {
   /** Its path. The folder is named by the week's Monday. */
   dir: string;
-  armed: Armed[];
-  outcomes: Record<string, Outcome>;
+  /** Its schedule and results. Throws when one of the two files cannot be read. */
+  read: () => { armed: Armed[]; outcomes: Record<string, Outcome> };
   /** The post file's sha256 now, or null when the file is gone. */
   shaOf: (file: string) => string | null;
   postOf: (file: string) => FbPost;
 }
 
 /** One thing a `--due` run does about one armed post. */
-export type DueStep = { dir: string; armed: Armed } & (
+type PostStep = { dir: string; armed: Armed } & (
   | { kind: "record-missed"; outcome: Extract<Outcome, { status: "missed" }> }
   /** An earlier run was killed at the click on Post: the post may be up (#530). */
   | { kind: "record-cut-off"; outcome: Extract<Outcome, { status: "failed" }> }
@@ -106,6 +106,9 @@ export type DueStep = { dir: string; armed: Armed } & (
   | { kind: "send" }
 );
 
+/** `broken-week`: the week cannot be read, or its folder is not named by a date. Nothing more of it goes up. */
+export type DueStep = PostStep | { kind: "broken-week"; dir: string; error: unknown };
+
 /**
  * The steps of one `--due` run, in order. At most one is `wait-gap` or `send`,
  * and it is the last: a run never sends two posts. A post whose group was
@@ -113,41 +116,59 @@ export type DueStep = { dir: string; armed: Armed } & (
  * recent, since a skip sends nothing.
  *
  * The steps come one at a time and each week is read when the run reaches it,
- * so what a run has decided is on record before it looks further. A later
- * folder that cannot be read never holds the posts ahead of it.
+ * so what a run has decided is on record before it looks further. A week that
+ * cannot be read is one `broken-week` step, and the run goes on to the next
+ * (#528). A folder not named by a date is broken once a post in it is due: it
+ * is most likely someone's copy, whose posts go up from the week itself (#529).
  */
 export function* planDue(
   weeks: Iterable<ArmedWeek>,
   recent: Outcome[],
   now: Date,
 ): Generator<DueStep, void> {
-  for (const { dir, armed: posts, outcomes, shaOf, postOf } of weeks)
-    for (const armed of posts) {
-      const state = stateOf(armed, outcomes[armed.file], now);
-      if (state.kind === "sending") {
-        // One run at a time, so the run that wrote it is gone.
-        const error = "the run was cut off at the click on Post: it MAY be up — check the group";
-        const outcome = { status: "failed", at: state.at, error } as const;
-        yield { kind: "record-cut-off", dir, armed, outcome };
-        continue;
-      }
-      if (state.kind === "expired") {
-        const error = `not posted by ${sgt(catchUpUntil(armed.at))} (slot ${sgt(armed.at)}): the Mac was off or asleep`;
-        const outcome = { status: "missed", at: now.toISOString(), error } as const;
-        yield { kind: "record-missed", dir, armed, outcome };
-        continue;
-      }
-      if (state.kind !== "due") continue;
-      if (shaOf(armed.file) !== armed.sha) {
-        yield { kind: "skip-changed", dir, armed };
-        continue;
-      }
-      const to = dueTarget(postOf(armed.file), fridayOfWeek(basename(dir)), now);
-      if ("skipped" in to) {
-        yield { kind: "record-skipped", dir, armed, outcome: to.skipped };
-        continue;
-      }
-      yield { kind: tooSoon(recent, now) ? "wait-gap" : "send", dir, armed };
-      return;
+  for (const week of weeks) {
+    try {
+      if (yield* planWeek(week, recent, now)) return;
+    } catch (error) {
+      yield { kind: "broken-week", dir: week.dir, error };
     }
+  }
+}
+
+/** One week's steps. Returns whether they end the run. */
+function* planWeek(
+  { dir, read, shaOf, postOf }: ArmedWeek,
+  recent: Outcome[],
+  now: Date,
+): Generator<PostStep, boolean> {
+  const { armed: posts, outcomes } = read();
+  for (const armed of posts) {
+    const state = stateOf(armed, outcomes[armed.file], now);
+    if (state.kind === "sending") {
+      // One run at a time, so the run that wrote it is gone.
+      const error = "the run was cut off at the click on Post: it MAY be up — check the group";
+      const outcome = { status: "failed", at: state.at, error } as const;
+      yield { kind: "record-cut-off", dir, armed, outcome };
+      continue;
+    }
+    if (state.kind === "expired") {
+      const error = `not posted by ${sgt(catchUpUntil(armed.at))} (slot ${sgt(armed.at)}): the Mac was off or asleep`;
+      const outcome = { status: "missed", at: now.toISOString(), error } as const;
+      yield { kind: "record-missed", dir, armed, outcome };
+      continue;
+    }
+    if (state.kind !== "due") continue;
+    if (shaOf(armed.file) !== armed.sha) {
+      yield { kind: "skip-changed", dir, armed };
+      continue;
+    }
+    const to = dueTarget(postOf(armed.file), fridayOfWeek(basename(dir)), now);
+    if ("skipped" in to) {
+      yield { kind: "record-skipped", dir, armed, outcome: to.skipped };
+      continue;
+    }
+    yield { kind: tooSoon(recent, now) ? "wait-gap" : "send", dir, armed };
+    return true;
+  }
+  return false;
 }

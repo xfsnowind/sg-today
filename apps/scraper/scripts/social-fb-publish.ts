@@ -23,7 +23,8 @@
 // until catchUpUntil (Saturday 12pm of its weekend; for a Monday or Tuesday
 // week list, 12pm the next day), and is missed after that. A run with no
 // browser or no network sends nothing and records nothing, so the post stays
-// due. Every result lands in
+// due. A week whose files cannot be read, or whose folder is not named by a
+// date, sends nothing and notifies; the other weeks go on. Every result lands in
 // _published.json and in a macOS notification. What --arm schedules and what one
 // --due run does are decided in src/social/fb-publish.ts and carried out here.
 //
@@ -45,6 +46,7 @@ import {
   armSchedule,
   disarm,
   pastWeeks,
+  readJson,
   readOutcomes,
   recordOutcome,
 } from "../src/social/fb-history.js";
@@ -83,8 +85,6 @@ const mode = args.find((a) => a.startsWith("--"));
 const rest = args.filter((a) => !a.startsWith("--"));
 
 const sha = (f: string) => createHash("sha256").update(readFileSync(f)).digest("hex");
-const readJson = <T>(f: string, d: T): T =>
-  existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as T) : d;
 const writeJson = (f: string, v: unknown) => writeFileSync(f, JSON.stringify(v, null, 2) + "\n");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`[fb-publish ${new Date().toISOString()}] ${s}`);
@@ -485,19 +485,23 @@ function status(dirs: string[]) {
   }
 }
 
-/** The armed weeks, each folder read when the run reaches it (see planDue). */
-function* armedWeeks(
-  dirs: string[],
-  outcomes: Record<string, Record<string, Outcome>>,
-): Generator<ArmedWeek> {
-  for (const dir of dirs)
-    yield {
-      dir,
-      armed: readJson<Armed[]>(join(dir, "_schedule.json"), []),
-      outcomes: outcomes[dir],
-      shaOf: (file) => (existsSync(join(dir, file)) ? sha(join(dir, file)) : null),
-      postOf: (file) => parseFbPost(readPost(dir, file)),
-    };
+const armedWeek = (dir: string): ArmedWeek => ({
+  dir,
+  read: () => ({
+    armed: readJson<Armed[]>(join(dir, "_schedule.json"), []),
+    outcomes: readOutcomes(join(dir, "_published.json")),
+  }),
+  shaOf: (file) => (existsSync(join(dir, file)) ? sha(join(dir, file)) : null),
+  postOf: (file) => parseFbPost(readPost(dir, file)),
+});
+
+/** A week's results for the gap between posts. One that cannot be read is reported by planDue. */
+function resultsOf(dir: string): Outcome[] {
+  try {
+    return Object.values(readOutcomes(join(dir, "_published.json"))).filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 /** Publish a due post and record what became of it, or hold it when nothing can be sent. */
@@ -556,11 +560,19 @@ async function due() {
   try {
     const now = new Date();
     const dirs = globSync(`${ROOT}/*/_schedule.json`).sort().map(dirname);
-    const outcomes = Object.fromEntries(
-      dirs.map((dir) => [dir, readOutcomes(join(dir, "_published.json"))]),
-    );
-    const recent = Object.values(outcomes).flatMap((week) => Object.values(week));
-    for (const step of planDue(armedWeeks(dirs, outcomes), recent, now)) {
+    for (const step of planDue(dirs.map(armedWeek), dirs.flatMap(resultsOf), now)) {
+      if (step.kind === "broken-week") {
+        const week = basename(step.dir);
+        const why = errText(step.error);
+        log(`broken week ${week}: ${why}; nothing of it goes up`);
+        alert(
+          week,
+          "FB week broken",
+          `${week}: ${why}. Nothing of it goes up until it is repaired. A post with no result in _published.json goes up again.`,
+          now,
+        );
+        continue;
+      }
       const { dir, armed: a } = step;
       switch (step.kind) {
         case "record-missed":
