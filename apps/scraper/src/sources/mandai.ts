@@ -418,8 +418,11 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
     afterWrite: (written) => persistPendingOccurrences("mandai", written),
   });
 
-  // One page holds the whole listing, so every card was seen.
-  await reportAbandonedRows("mandai", listed);
+  // One page holds the whole listing, so every card was seen. A listed card
+  // that yielded no event is watched, not abandoned (#419).
+  const written = new Set(inserts.map((e) => e.source_id));
+  const unwritten = new Set([...listed].filter((id) => !written.has(id)));
+  await reportAbandonedRows("mandai", listed, undefined, unwritten);
 
   return { found: inserts.length, created, updated };
 }

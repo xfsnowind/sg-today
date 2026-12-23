@@ -1568,7 +1568,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   eventStartDate`，带标题和原始值；不升级主题行）。被跳过的卡超过一半时，说明 STB
   换了日期格式、只剩少数卡可读，这一行改为升级。它的 id 仍算作 seen，并作为
   `unwritten` 传入，所以它已存的 active 行会单独有一条 Watch，写明存储的开始日期，
-  无论在过去还是未来：旧代码按抓取时间存的行开始时间在过去，若有未来的
+  无论在过去还是未来，直到活动结束为止：旧代码按抓取时间存的行开始时间在过去，若有未来的
   `eventEndDate`，网站上显示为进行中。页面上没有任何一张卡能读出开始日期时（STB
   换了日期格式），本次运行以 `0 of M cards have a readable eventStartDate` 失败。2026-12-22 的线上页面
   （录制页）用的是 `MM-DD-YYYY`；手写 fixture
@@ -1685,7 +1685,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **还没有日期的卡片是"仍在列表上"，不是"被遗弃"（#294）。**
   `dates` 为空（"To be announced"）的卡片不产出行，但它的 id 仍算作
   seen，所以库里对应的行不会被误报成 slug 变更。这一行也不会被更新，
-  网站上仍显示旧日期：若它是 active 行，digest 会在 Watch 下
+  网站上仍显示旧日期：若它是 active 行且活动还没结束，digest 会在 Watch 下
   点名它并写出库里的开始日期（`N active rows are still listed, but
   this run read no start date for them…`），标题不升级。`readSportsHubLiveListing` 把
   这种卡片算作 seen，但从不交给 `pairAbandonedRows` 配对，所以
