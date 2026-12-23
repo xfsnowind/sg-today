@@ -2007,8 +2007,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   new row, and the old one is reported as abandoned. A card with no
   `ctaUrl` uses its title.
 - **Body-text price fallback** — when the venue page's JSON-LD has
-  no `offers`, `extractBodyPrice()` follows the audit's
-  `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
+  no `offers`, `extractBodyPrice()` follows the patterns of the audit's
+  `observeGenericHtml()` (`lib/audit/price-verify.ts`): og:price meta
   tag → tier-anchored ("$12 for Singaporeans / $25 for Foreign
   Residents") → "Tickets from $48" → free-admission marker →
   solo `$X` (with a noise-phrase guard for "minimum spending of $50").

@@ -1734,8 +1734,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   （`b-com-events`）只要网站不变就沿用这个 id；换了网站会新建一行，旧行按
   “被弃用的行”报出。没有 `ctaUrl` 的卡用标题。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
-  `extractBodyPrice()` 沿用 audit 的
-  `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
+  `extractBodyPrice()` 沿用 audit 的 `observeGenericHtml()`
+  （`lib/audit/price-verify.ts`）模式：og:price meta tag
   → tier-anchored（"$12 for Singaporeans / $25 for Foreign
   Residents"）→ "Tickets from $48" → free-admission 标记 →
   孤立 `$X`（带 noise-phrase guard 排除 "minimum spending of $50"）。
