@@ -100,6 +100,23 @@ describe.each([
 });
 
 // A calendar knows an entry again by its UID.
+// SGT midnight is how a source without a clock time is stored. /concerts lists
+// the days of a multi-day run that way, without an end (#461).
+describe("a show without a clock time", () => {
+  const show = makeEvent({ start_time: "2027-01-08T00:00:00+08:00", end_time: null });
+
+  it("fills its day in the ICS file, not the hours from midnight to 2 am", () => {
+    const ics = generateICS(show);
+    expect(ics).toContain("DTSTART:20270107T160000Z\r\n");
+    expect(ics).toContain("DTEND:20270108T160000Z\r\n");
+  });
+
+  it("fills its day in the Google Calendar link", () => {
+    const url = new URL(buildGoogleCalendarUrl(show));
+    expect(url.searchParams.get("dates")).toBe("20270107T160000Z/20270108T160000Z");
+  });
+});
+
 describe("the ICS file's UID", () => {
   afterEach(() => vi.useRealTimers());
 
