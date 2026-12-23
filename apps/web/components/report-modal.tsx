@@ -6,6 +6,7 @@ import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime } from "@/lib/event-utils";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
+import { useNow } from "@/lib/render-clock";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "@/i18n/routing";
@@ -33,6 +34,7 @@ export function ReportModal({
 }) {
   const t = useTranslations("report");
   const locale = useLocale() as Locale;
+  const now = useNow();
   const [selected, setSelected] = useState<Set<IssueType>>(new Set());
   const [details, setDetails] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
@@ -129,14 +131,7 @@ export function ReportModal({
 
   if (!open) return null;
 
-  const timeStr = formatTime(
-    event.start_time,
-    event.end_time,
-    event.source,
-    undefined,
-    event.is_recurring,
-    locale,
-  );
+  const timeStr = formatTime(event, { locale, now });
 
   // Portalled out of the card's link: a dimmed card's filter would pin this
   // fixed layer to the card and fade it (#290), and a middle click would open
