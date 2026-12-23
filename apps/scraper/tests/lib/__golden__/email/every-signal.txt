@@ -7,7 +7,7 @@ Total processed: 1482
   ▸ Date:     3 auto-resolved · 2 need review  ⚠️ REVIEW
   ▸ Category: 2 reclassified · 2 rules saved
   ▸ Price:    3 corrected
-  ▸ DeepSeek: 12 calls · 36,916 tok · 64 cache hits saved
+  ▸ DeepSeek: 13 calls · 36,916 tok · 64 cache hits saved
   ▸ Health:   ⛔ FAILED: heritage, reddit
 
 ⚠️  Scraper Health ⚠️
@@ -274,18 +274,19 @@ Rules saved:      0
 - "Gala" (sistic) $80-$? -> USD 80-380
 
 ──── DeepSeek API ────
-Total API calls: 12
-HTTP requests billed: 18 (2 from ceiling escalations, 4 from retries)
+Total API calls: 13
+HTTP requests billed: 19 (2 from ceiling escalations, 4 from retries)
 Fully timed out: 2 calls (5 requests billed, no answer)
 Total tokens: 36,916 (in 9,800 / out 27,116, 20,044 reasoning)
 
-Calls by event (10):
+Calls by event (11):
 - gbtb              "Orchid Lantern Walk"                           date        → resolved        612 tok
 - sistic            "The Extremely Long Winded Tale of a Very Sm…"  date        → low-confidence  1,200 tok  ×3
 - sistic            "Two Ceilings"                                  date        → truncated       1,600 tok  ↑escalated
 - sistic            "Silent Night"                                  date        → failed          ? tok  ×3 (timeout, no response)
 - sistic            "Silent Night"                                  learn       → resolved        ? tok
 - gbtb              "Weekend Tram"                                  occurrence  → resolved        ? tok
+- sportshub         "Mars Live"                                     onsale      → resolved        ? tok
 - nparks            "Mangrove Kayak"                                price       → resolved        ? tok
 - a-source-name-past-the-cap  "Quiz"                                          price       → resolved        ? tok  ↑escalated
 - category-batch    "3 events"                                      category    → resolved        24,000 tok  [anchor] (re-asked without anchors)
@@ -320,6 +321,9 @@ Rule learning (2 calls) by source:
 Price (3 calls) by source:
 - meetup: 2
 - nparks: 1
+
+On-sale (1 calls) by source:
+- sportshub: 1
 
 Category (2 batches, 4 events) — billed per batch, mixed sources
 
