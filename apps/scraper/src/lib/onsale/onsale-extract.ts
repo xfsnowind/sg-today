@@ -30,13 +30,9 @@
  * bleed is NOT something a model can fix — feeding it polluted text just gets
  * the pollution confirmed with confidence — so it must be gone before here.
  */
-import { LLM_MODEL } from "@sg-today/types";
 import { DateTime } from "luxon";
-import {
-  fetchDeepSeekJsonWithUsage,
-  sanitizeUntrusted,
-  UNTRUSTED_NOTE,
-} from "../deepseek/deepseek.js";
+import { askDeepSeek, type DeepSeekCallSpec } from "../deepseek/deepseek-call.js";
+import { sanitizeUntrusted, UNTRUSTED_NOTE } from "../deepseek/deepseek.js";
 import {
   getCachedOnSale,
   putCachedOnSale,
@@ -139,6 +135,63 @@ Return JSON:
   "confidence": 0-100
 }`;
 }
+
+/** The part of a page's release text that names dates, and whose page it is. */
+interface OnSaleQuestion {
+  source: string;
+  title: string;
+  text: string;
+}
+
+const ONSALE_SPEC: DeepSeekCallSpec<OnSaleQuestion, { tiers: OnSaleTier[]; confidence: number }> = {
+  kind: "onsale",
+  tag: "onsale",
+  system: SYSTEM_PROMPT,
+  prompt: ({ text, title }) => buildPrompt(text, title),
+  maxTokens: ONSALE_MAX_TOKENS,
+  thinking: "on",
+  count: ({ source }) => recordOnSaleCall(source),
+  parse: ({ parsed, usage, attempts, timedOut }) => {
+    if (process.env.ONSALE_DEBUG) {
+      console.log(
+        "[onsale-debug]",
+        JSON.stringify({ parsed, usage, attempts, timedOut }).slice(0, 1200),
+      );
+    }
+    const obj = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    if (!obj || !Array.isArray(obj.tiers)) return null;
+
+    const tiers: OnSaleTier[] = [];
+    for (const t of obj.tiers) {
+      if (!t || typeof t !== "object") continue;
+      const row = t as Record<string, unknown>;
+      const label = typeof row.label === "string" ? row.label.trim() : "";
+      if (!label) continue;
+      const startParts = asParts(row.start);
+      // 🚨 A non-component `start` (an ISO string, say) is DROPPED, never
+      // reinterpreted. A missing release time is visible and repairable; one
+      // that is 8 hours wrong is neither.
+      if (!startParts) continue;
+      const startsAt = onSaleInstantFromParts(startParts);
+      if (!startsAt) continue;
+      const endParts = asParts(row.end);
+      tiers.push({
+        label,
+        startsAt,
+        endsAt: endParts ? onSaleInstantFromParts(endParts) : null,
+        showDate: typeof row.showDate === "string" ? row.showDate : null,
+      });
+    }
+    return { tiers, confidence: typeof obj.confidence === "number" ? obj.confidence : 0 };
+  },
+  // A cut-off answer reads `failed` here, not `truncated` as in the other kinds.
+  outcome: (answer) => {
+    if (!answer) return "failed";
+    return answer.tiers.length > 0 ? "resolved" : "low-confidence";
+  },
+  // These rows say `timed_out: false` where the other kinds leave the field out.
+  record: ({ source, title }) => ({ source, title, timed_out: false }),
+};
 
 /**
  * The release instant to put on the row.
@@ -248,49 +301,15 @@ export async function extractOnSale(
     return EMPTY;
   }
 
-  if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
-    return EMPTY;
-  }
-
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) {
-    console.warn("[onsale] DEEPSEEK_API_KEY not set, skipping");
-    return EMPTY;
-  }
-
-  recordOnSaleCall(source);
-
-  let parsed: unknown = null;
-  let usage: { prompt: number; completion: number; total: number } | undefined;
-  let attempts = 1;
-  let timedOut = false;
-  try {
-    const res = await fetchDeepSeekJsonWithUsage(
-      {
-        model: LLM_MODEL,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildPrompt(minimal, event.title) },
-        ],
-        temperature: 0.1,
-        response_format: { type: "json_object" },
-        max_tokens: ONSALE_MAX_TOKENS,
-      },
-      apiKey,
-      "onsale",
-    );
-    parsed = res.parsed;
-    usage = res.usage;
-    attempts = res.attempts;
-    timedOut = res.timedOut;
-  } catch (err) {
-    // A network/parse failure must be visible in the digest, not swallowed.
+  const question = { source, title: event.title, text: minimal };
+  const { response: answer } = await askDeepSeek(ONSALE_SPEC, question).catch((err: unknown) => {
+    // The call must be visible in the digest, not swallowed.
     recordCallDetail({
       source,
       kind: "onsale",
       title: event.title,
       outcome: "failed",
-      attempts,
+      attempts: 1,
       timed_out: false,
     });
     console.error(
@@ -298,68 +317,15 @@ export async function extractOnSale(
         err instanceof Error ? err.message : String(err)
       }`,
     );
-    return EMPTY;
-  }
-
-  if (process.env.ONSALE_DEBUG) {
-    console.log(
-      "[onsale-debug]",
-      JSON.stringify({ parsed, usage, attempts, timedOut }).slice(0, 1200),
-    );
-  }
-  const obj = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
-  const rawTiers = obj && Array.isArray(obj.tiers) ? obj.tiers : null;
-
-  if (!obj || !rawTiers) {
-    // No usable answer. Billed (the tokens were spent) but NOT cached — a
-    // cached failure is invisible for a year.
-    recordCallDetail({
-      source,
-      kind: "onsale",
-      title: event.title,
-      outcome: "failed",
-      usage,
-      attempts,
-      timed_out: timedOut,
-    });
-    return EMPTY;
-  }
-
-  const tiers: OnSaleTier[] = [];
-  for (const t of rawTiers) {
-    if (!t || typeof t !== "object") continue;
-    const row = t as Record<string, unknown>;
-    const label = typeof row.label === "string" ? row.label.trim() : "";
-    if (!label) continue;
-    const startParts = asParts(row.start);
-    // 🚨 A non-component `start` (an ISO string, say) is DROPPED, never
-    // reinterpreted. A missing release time is visible and repairable; one
-    // that is 8 hours wrong is neither.
-    if (!startParts) continue;
-    const startsAt = onSaleInstantFromParts(startParts);
-    if (!startsAt) continue;
-    const endParts = asParts(row.end);
-    tiers.push({
-      label,
-      startsAt,
-      endsAt: endParts ? onSaleInstantFromParts(endParts) : null,
-      showDate: typeof row.showDate === "string" ? row.showDate : null,
-    });
-  }
-
-  const confidence = typeof obj.confidence === "number" ? obj.confidence : 0;
-
-  const onSaleAt = releaseInstant(tiers);
-
-  recordCallDetail({
-    source,
-    kind: "onsale",
-    title: event.title,
-    outcome: tiers.length > 0 ? "resolved" : "low-confidence",
-    usage,
-    attempts,
-    timed_out: timedOut,
+    return { response: null };
   });
+
+  // No usable answer. Billed (the tokens were spent) but NOT cached — a
+  // cached failure is invisible for a year.
+  if (!answer) return EMPTY;
+
+  const { tiers, confidence } = answer;
+  const onSaleAt = releaseInstant(tiers);
 
   // Cached even when `tiers` is empty and `onSaleAt` is null: a non-empty
   // signature means we DID read release wording, so "nothing upcoming in it"

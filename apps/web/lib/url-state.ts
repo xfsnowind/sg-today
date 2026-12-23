@@ -6,6 +6,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useSearchParams } from "next/navigation";
+import { parseRangeParams, type DateRange } from "./date-range";
 
 const BUILD_QUERY = new URLSearchParams();
 const noSubscription = () => () => {};
@@ -91,4 +92,29 @@ export function replaceSearchParams(next: Record<string, string | null | undefin
   const qs = params.toString();
   const { pathname, hash } = window.location;
   window.history.replaceState(null, "", `${pathname}${qs ? `?${qs}` : ""}${hash}`);
+}
+
+/** One param as filter state: seeded by `useUrlState`, and written to the address with every change. */
+export function useUrlParam<T extends string>(
+  key: string,
+  parse: (raw: string | null) => T | null,
+): [T | null, (next: T | null) => void] {
+  const [value, setValue] = useUrlState((params) => parse(params.get(key)));
+  const change = (next: T | null) => {
+    setValue(next);
+    replaceSearchParams({ [key]: next });
+  };
+  return [value, change];
+}
+
+/** The same for `?from=` and `?to=`, as one range. */
+export function useUrlRange(): [DateRange, (next: DateRange) => void] {
+  const [range, setRange] = useUrlState((params) =>
+    parseRangeParams(params.get("from"), params.get("to")),
+  );
+  const change = (next: DateRange) => {
+    setRange(next);
+    replaceSearchParams({ from: next.from, to: next.to });
+  };
+  return [range, change];
 }
