@@ -40,7 +40,7 @@ import {
 import { extractOnSale } from "../lib/onsale-extract.js";
 import { onSaleTiersColumnEnabled } from "../lib/on-sale-tiers-column.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
-import type { ScraperEvent } from "@sg-today/types";
+import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
 /**
@@ -593,6 +593,8 @@ export async function scrapeSportsHub(): Promise<{
   // Series pages split into one row per match (see step 2b). Collected here
   // and applied after the loop, so `inserts` is not reshaped mid-iteration.
   const matchSplits = new Map<ScraperEvent, ScraperEvent[]>();
+  // The last day of each run whose panel gives days and no clock.
+  const lastDayOf = new Map<ScraperEvent, string>();
 
   if (toEnrich.length > 0) {
     console.log(`[sportshub] Fetching detail pages for ${toEnrich.length} events...`);
@@ -736,6 +738,7 @@ export async function scrapeSportsHub(): Promise<{
                 // occurrence list so the two cannot disagree.
                 event.is_recurring = false;
                 delete event._pendingOccurrences;
+                lastDayOf.set(event, last);
               }
             }
 
@@ -984,6 +987,15 @@ export async function scrapeSportsHub(): Promise<{
   await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
     applyDateAutoFix(event, "sportshub"),
   );
+
+  // Without an end the site lists a run on its first day only (#499). The last
+  // day goes in as SGT midnight, how a bare date is stored, and only while the
+  // start is one too: a clock read from the page or by DeepSeek is no all-day run.
+  for (const [event, lastDay] of lastDayOf) {
+    if (!event.end_time && isSGTMidnight(event.start_time)) {
+      event.end_time = `${lastDay}T00:00:00+08:00`;
+    }
+  }
 
   // #61 — ticket-release extraction.
   //

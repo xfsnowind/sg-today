@@ -2132,6 +2132,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `The Kallang Pass: 31 Dec 2026`); one that reaches an event day might
   be the run itself, so it stays `unrecognised`, and a window that is
   the panel's only line still reports "no date parsed".
+- **A run of days without a clock ends on its last day (#499).** `8 - 10
+  Jan 2027` with no clock row is stored from 8 Jan to 10 Jan, both at SGT
+  midnight, how a bare date is stored. A start time found on the page or
+  by DeepSeek leaves the end as it was. Until 2026-12-23 the last day came
+  from DeepSeek alone, and without its answer the site listed the event on
+  its first day only.
 
 #### mandai
 
