@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { FbGroup } from "../fb-groups.js";
-import type { ReadyPost } from "../fb-lint.js";
-import { planArm } from "../fb-publish.js";
-import type { PastWeek } from "../fb-schedule.js";
+import { DROPPED_FB_GROUPS, FB_GROUPS, type FbGroup } from "../fb-groups.js";
+import type { FbPost, ReadyPost } from "../fb-lint.js";
+import { planArm, planDue, type ArmedWeek, type DueStep } from "../fb-publish.js";
+import type { Outcome, PastWeek } from "../fb-schedule.js";
 
 const WEEK = "2026-12-14"; // Monday. The weekend starts Fri 18 Dec.
 
@@ -128,5 +128,166 @@ describe("planArm", () => {
     ]);
     // With no earlier week the same posts are armed.
     expect(planArm(posts, WEEK, [], shaOf).ok).toBe(true);
+  });
+});
+
+// Until #166 this order lived in the script's `--due` loop with no test.
+describe("planDue", () => {
+  const NOW = new Date("2026-12-16T05:00:00Z"); // Wed, 1pm SGT
+  const DUE = "2026-12-16T04:07:00Z";
+  const WAITING = "2026-12-17T04:07:00Z";
+  const EXPIRED = "2026-12-09T04:07:00Z"; // last Wednesday
+  const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60e3).toISOString();
+
+  const inGroup = (url: string): FbPost => ({
+    group: FB_GROUPS.find((g) => g.url === url),
+    groupUrl: url,
+    image: "card.png",
+    photos: [],
+    body: "Text",
+  });
+  const live = inGroup(FB_GROUPS[0].url);
+  const dropped = inGroup(DROPPED_FB_GROUPS[0].url);
+
+  /** A week whose posts are `[name, slot]`, unchanged since arming unless `over` says so. */
+  const week = (
+    dir: string,
+    posts: Array<[string, string]>,
+    over: Partial<ArmedWeek> = {},
+  ): ArmedWeek => ({
+    dir: `/weeks/${dir}`,
+    armed: posts.map(([file, at]) => ({ file, at, sha: `sha of ${file}` })),
+    outcomes: {},
+    shaOf: (file) => `sha of ${file}`,
+    postOf: () => live,
+    ...over,
+  });
+  const plan = (weeks: Iterable<ArmedWeek>, recent: Outcome[] = []) => [
+    ...planDue(weeks, recent, NOW),
+  ];
+  const brief = (steps: DueStep[]) => steps.map((s) => [s.kind, s.armed.file]);
+
+  it("records a miss met before the first due post, sends that post, and stops", () => {
+    const w = week("2026-12-14", [
+      ["wait", WAITING],
+      ["old", EXPIRED],
+      ["a", DUE],
+      ["b", DUE],
+      ["old2", EXPIRED],
+    ]);
+    const steps = plan([w]);
+    expect(brief(steps)).toEqual([
+      ["record-missed", "old"],
+      ["send", "a"],
+    ]);
+    expect(steps[0]).toMatchObject({
+      dir: "/weeks/2026-12-14",
+      outcome: {
+        status: "missed",
+        at: NOW.toISOString(),
+        error: expect.stringMatching(/^not posted by Sat.*12 Dec.*\(slot Wed.*9 Dec.*\): the Mac/),
+      },
+    });
+  });
+
+  it("never sends a post that has an outcome, whatever it is", () => {
+    const at = minutesAgo(60);
+    const outcomes: Record<string, Outcome> = {
+      a: { status: "published", at },
+      b: { status: "pending-approval", at },
+      c: { status: "failed", at, error: "x" },
+      d: { status: "missed", at, error: "x" },
+      e: { status: "skipped", at, error: "x" },
+    };
+    const posts = Object.keys(outcomes).map((f): [string, string] => [f, DUE]);
+    expect(plan([week("2026-12-14", posts, { outcomes })])).toEqual([]);
+    expect(brief(plan([week("2026-12-14", posts)]))).toEqual([["send", "a"]]);
+  });
+
+  it("passes over a post edited or deleted since arming, and does not read it", () => {
+    const w = week(
+      "2026-12-14",
+      [
+        ["edited", DUE],
+        ["deleted", DUE],
+        ["a", DUE],
+      ],
+      {
+        shaOf: (f) => (f === "deleted" ? null : f === "edited" ? "another sha" : `sha of ${f}`),
+        postOf: (f) => {
+          if (f !== "a") throw new Error(`read ${f}`);
+          return live;
+        },
+      },
+    );
+    expect(brief(plan([w]))).toEqual([
+      ["skip-changed", "edited"],
+      ["skip-changed", "deleted"],
+      ["send", "a"],
+    ]);
+  });
+
+  it("records a dropped group's post as skipped and goes on, even right after another post", () => {
+    const w = week(
+      "2026-12-14",
+      [
+        ["gone", DUE],
+        ["a", DUE],
+        ["old", EXPIRED],
+      ],
+      { postOf: (f) => (f === "gone" ? dropped : live) },
+    );
+    const steps = plan([w], [{ status: "published", at: minutesAgo(14) }]);
+    expect(brief(steps)).toEqual([
+      ["record-skipped", "gone"],
+      ["wait-gap", "a"],
+    ]);
+    expect(steps[0]).toMatchObject({
+      outcome: {
+        status: "skipped",
+        at: NOW.toISOString(),
+        error: expect.stringMatching(/^dropped-group: /),
+      },
+    });
+    // 15 minutes after the last post the same run sends.
+    expect(brief(plan([w], [{ status: "published", at: minutesAgo(15) }]))).toEqual([
+      ["record-skipped", "gone"],
+      ["send", "a"],
+    ]);
+  });
+
+  it("leaves a later week, its misses included, to the next run once a post is sent", () => {
+    const later = week("2026-12-21", [["old", EXPIRED]]);
+    expect(brief(plan([week("2026-12-14", [["a", DUE]]), later]))).toEqual([["send", "a"]]);
+    expect(brief(plan([week("2026-12-14", [["a", WAITING]]), later]))).toEqual([
+      ["record-missed", "old"],
+    ]);
+  });
+
+  it("reads a week only when the run reaches it, after the steps before it", () => {
+    const read: string[] = [];
+    function* weeks() {
+      read.push("first");
+      yield week("2026-12-14", [
+        ["old", EXPIRED],
+        ["a", DUE],
+      ]);
+      read.push("second");
+      throw new Error("a schedule that is not JSON");
+    }
+    expect(brief(plan(weeks()))).toEqual([
+      ["record-missed", "old"],
+      ["send", "a"],
+    ]);
+    expect(read).toEqual(["first"]);
+  });
+
+  // Someone's copy of a week folder must not stop the run.
+  it("does not need the folder to be named by a date while nothing in it is due", () => {
+    const w = week("2026-12-14 copy", [
+      ["wait", WAITING],
+      ["old", EXPIRED],
+    ]);
+    expect(brief(plan([w]))).toEqual([["record-missed", "old"]]);
   });
 });
