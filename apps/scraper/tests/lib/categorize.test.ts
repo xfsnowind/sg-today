@@ -559,6 +559,34 @@ describe("categorizeEvent", () => {
       expect(cats).not.toContain("arts");
     });
 
+    // #468 — these joined the keyword to its neighbour, so no keyword matched.
+    it.each([
+      ["an @ without spaces", "Yoga@Bishan", null, "sports"],
+      [
+        "a no-break space entity",
+        "Saturday Session",
+        "Join our yoga&nbsp;class in the park",
+        "sports",
+      ],
+      ["an apostrophe entity", "Story Hour", "The children&rsquo;s corner opens at ten", "family"],
+      ["a dash entity", "Open House", "yoga&ndash;all levels", "sports"],
+    ])("reads the word before %s", (_case, title, description, category) => {
+      expect(categorizeEvent(title, description)).toContain(category);
+    });
+
+    it("reads no category from an email address", () => {
+      expect(categorizeEvent("Open House", "Write to yoga@example.com", false)).toEqual(["others"]);
+    });
+
+    it("reads no concert tour from a guided tour of a site in Singapore's history", () => {
+      const text =
+        "Join a guided tour of the factory, a key site in Singapore&rsquo;s WWII history.";
+      expect(categorizeEvent("Former Ford Factory", text)).not.toContain("music");
+      expect(categorizeEvent("Ado World Tour", "Ado's first tour, live in Singapore")).toContain(
+        "music",
+      );
+    });
+
     it("categorizes K!DZ Pop Con as family", () => {
       expect(categorizeEvent("K!DZ Pop Con Asia 2026")).toContain("family");
     });
