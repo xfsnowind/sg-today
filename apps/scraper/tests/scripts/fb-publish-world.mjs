@@ -1,6 +1,6 @@
 // The whole outside world of one `social:fb-publish -- --due` run in
 // tests/scripts/social-fb-publish.test.ts, loaded with `--import` before the
-// script. Settings come from FB_WORLD: { root, now, scenario, during }.
+// script. Settings come from FB_WORLD: { root, now, scenario, during, readOnly }.
 //
 // - fetch answers only the web-access proxy (http://localhost:3456), played
 //   here by a fake Facebook composer, and the facebook.com HEAD check. Any
@@ -8,7 +8,8 @@
 // - child_process records the osascript notifications and refuses any other
 //   command. In the "no-browser" scenario the proxy is down, and the check-deps
 //   script that would start it is recorded and fails without running.
-// - every file write outside `root` throws.
+// - every file write outside `root` throws, and so does one at or below
+//   `readOnly`, as it would for a user without the right to write there.
 // - `during` writes a file at the first request to a proxy route, or just before
 //   the first call of a file function, as the owner or a second run would while
 //   this run is busy.
@@ -66,6 +67,8 @@ function guard(target, names) {
           record({ kind: "refused-write", name, path: String(p) });
           throw new Error(`fb-publish world: refused ${name} ${p}`);
         }
+        if (cfg.readOnly && `${resolve(String(p))}${sep}`.startsWith(`${cfg.readOnly}${sep}`))
+          throw new Error(`EACCES: permission denied, ${name} '${p}'`);
       }
       meanwhile(name);
       return orig.apply(this, args);
