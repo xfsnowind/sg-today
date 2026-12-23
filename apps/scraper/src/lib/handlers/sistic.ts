@@ -5,32 +5,56 @@
  * The detail API enrichment stays in the scraper (async, API-specific).
  */
 
-import { MONTH_MAP } from "../dates/date-utils.js";
-import type { ScheduleResult } from "../dates/schedule-parser.js";
+import { MONTH_MAP, rangeEndOrReport, ymdOrReport } from "../dates/date-utils.js";
+import { yearOfFirstDay, type ScheduleResult } from "../dates/schedule-parser.js";
 
-export function parseSisticDate(raw: string): string | null {
+function writtenDay(raw: string): { year: number; month: number; day: number } | null {
   const stripped = raw.replace(/^[A-Za-z]+,\s*/, "").trim();
   const match = stripped.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
   if (!match) return null;
   const [, day, mon, year] = match;
   const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
   if (mi === undefined) return null;
-  const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-  return isNaN(d.getTime()) ? null : d.toISOString();
+  return { year: parseInt(year, 10), month: mi, day: parseInt(day, 10) };
+}
+
+/**
+ * One day of the listing, as its UTC midnight. `event` is the title that the
+ * digest shows beside a day the calendar does not have; without it no day is
+ * named: the caller reads the text a second time.
+ */
+export function parseSisticDate(raw: string, event?: string): string | null {
+  return midnightOf(raw, event, ymdOrReport);
+}
+
+/** The same for the last day of a run, where "31 Apr" is 30 Apr. */
+export function parseSisticRunEnd(raw: string, event?: string): string | null {
+  return midnightOf(raw, event, rangeEndOrReport);
+}
+
+function midnightOf(
+  raw: string,
+  event: string | undefined,
+  read: typeof rangeEndOrReport,
+): string | null {
+  const d = writtenDay(raw);
+  const date = d && read(d.year, d.month, d.day, `${event}: ${raw}`, event && "sistic");
+  return date && `${date}T00:00:00.000Z`;
 }
 
 export function parseDateField(
   eventDate: string | null | undefined,
   startDate: string | null | undefined,
   endDate: string | null | undefined,
+  event?: string,
 ): [string | null, string | null] {
   // Structured fields carry explicit years from the SISTIC API and are
   // authoritative for the year. Audit 2026-06-21: 19 rows landed at year+1
   // because event_date's inferred-year heuristic beat start_date. Fix: when
   // start_date/end_date parses cleanly AND its month-day matches event_date's,
   // the structured year overrides.
-  const structuredStart = startDate ? parseSisticDate(startDate) : null;
-  const structuredEnd = endDate ? parseSisticDate(endDate) : null;
+  const structuredStart = startDate ? parseSisticDate(startDate, event) : null;
+  const structuredEnd = endDate ? parseSisticRunEnd(endDate, event) : null;
 
   if (eventDate) {
     // Normalize en/em dashes so the " - " range split works consistently.
@@ -39,15 +63,15 @@ export function parseDateField(
     if (dashIdx !== -1) {
       const leftRaw = normalized.slice(0, dashIdx).trim();
       const rightRaw = normalized.slice(dashIdx + 3).trim();
-      const endParsed = parseSisticDate(rightRaw);
-      let startParsed = parseSisticDate(leftRaw);
+      const endParsed = parseSisticRunEnd(rightRaw, event);
+      let startParsed = parseSisticDate(leftRaw, event);
       if (!startParsed && endParsed) {
-        const yearMatch = rightRaw.match(/\d{4}$/);
-        if (yearMatch) {
-          startParsed = parseSisticDate(`${leftRaw} ${yearMatch[0]}`);
-          if (startParsed && endParsed && startParsed > endParsed) {
-            const prevYear = parseInt(yearMatch[0], 10) - 1;
-            startParsed = parseSisticDate(`${leftRaw} ${prevYear}`);
+        const last = writtenDay(rightRaw);
+        const first = last && writtenDay(`${leftRaw} ${last.year}`);
+        if (first) {
+          const year = yearOfFirstDay(first, last);
+          startParsed = parseSisticDate(`${leftRaw} ${year}`, event);
+          if (year < last.year) {
             // P1a-Fix-4 (audit 2026-06-21): a prevYear correction landing >6
             // months in the past means the event_date prose is garbage
             // (typically reversed "X Oct - Y Aug 2026", real run = structured).
@@ -89,7 +113,7 @@ export function parseDateField(
       }
       if (startOverride) return [startOverride, endOverride ?? null];
     }
-    const single = parseSisticDate(normalized);
+    const single = parseSisticDate(normalized, event);
     if (single) {
       const singleOverride = preferStructured(single, structuredStart);
       return [singleOverride ?? single, null];
