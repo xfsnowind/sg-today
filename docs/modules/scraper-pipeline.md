@@ -75,7 +75,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 143 |
 | `src/lib/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 511 |
 | `src/lib/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 397 |
-| `src/lib/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts | `buildExtractionReport` | 100 |
+| `src/lib/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts | `buildExtractionReport` | 80 |
 | `src/lib/email.ts` | Digest model, health classification (Needs action, Watch, skipped checks, rule and cleanup failures, failed database steps, failed rule-table and `scraper_runs` reads), text and HTML render, Resend send | `sendScrapeDigest`, `ScrapeDigest`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 2948 |
 
 ### Fetch and text helpers
@@ -141,7 +141,7 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - `scraper_runs`. One row per source per run: `started_at`, `finished_at`, `status`, `events_found`, `events_created`, `events_updated`, `error_message`, `extraction_report`. Read by `zero-streaks.ts` and `/admin/runs`.
 - `scrape_health_snapshots`. One row per run: `created_at` and a `signals` JSON array of `HealthSignal`. Read and written by `health-history.ts`.
 - In-process buffers, drained once per run: `FetchFailure[]`, `StructureWarning[]`, and from other modules the autofix buffer, DeepSeek stats, and the learned-rule failures and rule-read failures of `lib/rule-engine.ts`. They feed `ScrapeDigest` (`lib/email.ts`).
-- `ExtractionReport` (`lib/extraction-report.ts`). Stored as JSON on the `scraper_runs` row.
+- `ExtractionReport` (`packages/types/src/event.ts`), built by `lib/extraction-report.ts`. Stored as JSON on the `scraper_runs` row.
 - `AuditEvent` (`lib/audit-db.ts`). The SQLite row the local audit exports.
 
 ## Invariants and traps

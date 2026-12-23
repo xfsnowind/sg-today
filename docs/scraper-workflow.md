@@ -665,7 +665,7 @@ per-process buffer during `upsertEvents`. At end of group,
    against it stayed correct.
 
    The batch therefore sends `thinking: {type: "disabled"}`. Measured
-   against the real `SYSTEM_PROMPT` and the production `VALID_CATEGORIES`
+   against the real `SYSTEM_PROMPT` and the production `CATEGORY_IDS`
    filter: anchor lane **889 → 31** out/event (−96.5%, 10/10 valid), plain
    lane **394 → 19** (−95.2%, 6/6 valid), zero illegal categories and zero
    non-verbatim anchors in both. Quality held or improved. Ceilings dropped

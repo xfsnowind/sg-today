@@ -66,7 +66,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `Category`, `VenueInsert`, `CATEGORIES`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 365 |
+| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `ExtractionReport`, `FailedEvent`, `Category`, `VenueInsert`, `CATEGORIES`, `CATEGORY_IDS`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 434 |
 | `packages/types/src/time.ts` | SGT day helpers with fixed +8h math | `isValidIsoDay`, `sgtDayOf`, `isSGTMidnight`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 71 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 3 |
@@ -189,7 +189,6 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 - `EventInsert` is the upsert payload. `ScraperEvent` adds `_pendingOccurrences`, `_pendingOnSaleText` and `_categoryHint` (the source's own label, which `upsertEvents` prepends to the title when it categorizes), stripped before upsert.
 - `EventFilters.source` is one source or a list. A list becomes `.in()` on both of `getEvents()`'s queries.
 - `Event.status` is typed `"active" | "cancelled" | "postponed"`. The scraper also writes `duplicate` and `inactive` (PWD-13).
-- `ScraperRun` has no `extraction_report` and types `status` as `success | failed | partial`. The runner writes `running`, `success` and `failed` (PWD-02).
 - Worker shapes stay local: `WorkflowRun` (GitHub run), `ScheduledPost` (DO storage key `posts`, with `publishingSince` on posts that reached `publishing`), `StoredToken` (key `token`), `ResizeJob`.
 
 ## Invariants and traps
@@ -211,14 +210,12 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 ## Overlap and duplication
 
 - Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, `category-fix.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
-- `scraper_runs.extraction_report` shape declared four times, and `ScraperRun` declared twice with different fields (PWD-02).
 - The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
 - SGT formatting and day math copied into three worker files, two web files, the package and the scraper (PWD-04).
 - Six hand-written Resend sends, two of them a jscpd clone between workers (PWD-05).
-- The category id list exists in four TypeScript places and one SQL CHECK. `CATEGORY_GRADIENTS` exists three times (PWD-06).
+- `CATEGORY_GRADIENTS` exists three times, twice in the frozen social templates (PWD-06).
 - Dead shared exports and a dead table: `Category`, `VenueInsert`, `GLM_*`, `categories` (PWD-07).
 - The sitemap re-implements the `getEvents()` date windows with different week semantics (PWD-08).
 - Three detectors for the `extract_logic` function shape (PWD-09).
 - Three shapes of one post inside `ig-publisher` (PWD-10).
 - `apps/web/lib/scraper-schedule.ts` reaches into the scraper app by relative path (PWD-11).
-- `requireAdmin()` rebuilds the anon client that `getServerSupabase()` already builds (PWD-12).

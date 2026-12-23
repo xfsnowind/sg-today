@@ -1,19 +1,7 @@
 import { fetchAllPages } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import { ruleTableReads } from "./rule-engine.js";
-
-/**
- * One row in `category_keywords` after the SELECT projection used for runtime
- * category matching — the table schema minus admin-only fields.
- */
-export interface CategoryKeyword {
-  keyword: string;
-  category: string;
-  /** null = applies to all sources; otherwise restrict to this source name */
-  source: string | null;
-  match_scope: "title" | "description" | "both";
-  priority: number;
-}
+import type { CategoryKeywordRule } from "./categorize.js";
 
 /**
  * The table holds every source's keywords and is read whole, so it has one
@@ -30,29 +18,33 @@ const EVERY_SOURCE = "all sources";
  * un-ranged query silently dropped 445 of 1,445 active rules, and since every
  * row shares `priority: 5` the surviving set was arbitrary run to run.
  */
-const keywordReads = ruleTableReads<CategoryKeyword>("category", "category_keywords", async () => {
-  const { rows } = await fetchAllPages(async (offset, pageSize) => {
-    const { data, error, count } = await supabase
-      .from("category_keywords")
-      .select("keyword, category, source, match_scope, priority", { count: "exact" })
-      .eq("is_active", true)
-      .order("priority", { ascending: false })
-      // Nearly every rule has the same priority, and rows that tie have no
-      // stable order between pages (#466).
-      .order("id")
-      .range(offset, offset + pageSize - 1);
-    if (error) throw new Error(error.message);
-    return { rows: (data ?? []) as CategoryKeyword[], total: count };
-  });
-  return { data: rows, error: null };
-});
+const keywordReads = ruleTableReads<CategoryKeywordRule>(
+  "category",
+  "category_keywords",
+  async () => {
+    const { rows } = await fetchAllPages(async (offset, pageSize) => {
+      const { data, error, count } = await supabase
+        .from("category_keywords")
+        .select("keyword, category, source, match_scope, priority", { count: "exact" })
+        .eq("is_active", true)
+        .order("priority", { ascending: false })
+        // Nearly every rule has the same priority, and rows that tie have no
+        // stable order between pages (#466).
+        .order("id")
+        .range(offset, offset + pageSize - 1);
+      if (error) throw new Error(error.message);
+      return { rows: (data ?? []) as CategoryKeywordRule[], total: count };
+    });
+    return { data: rows, error: null };
+  },
+);
 
 /**
  * Every active keyword rule, read once per run and shared; rejects when the
  * read fails (#253). See `ruleTableReads`. Callers that write new keywords call
  * clearCategoryKeywordCache() so the next load picks them up.
  */
-export function loadCategoryKeywords(): Promise<CategoryKeyword[]> {
+export function loadCategoryKeywords(): Promise<CategoryKeywordRule[]> {
   return keywordReads.load(EVERY_SOURCE);
 }
 
