@@ -10,14 +10,14 @@ Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scrap
 
 | Script | Runs | Uses from this module | Called by |
 | --- | --- | --- | --- |
-| `social:phase-a` | `scripts/social-phase-a.ts` | `phase-a`, `query`, `live-music-io`, `availability-io`, `event-facts`, `cover-signals`, `ps/covers`, `variety`, `variety-io`, `repost` | `/sg-today-weekly-batch` Phase A |
+| `social:phase-a` | `scripts/social-phase-a.ts` | `phase-a`, `query`, `live-music-io`, `availability-io`, `event-facts`, `cover-signals`, `variety`, `variety-io`, `repost` | `/sg-today-weekly-batch` Phase A |
 | `social:select` | `scripts/social-select.ts` | same set as Phase A, one post | `/sg-today-rednote`, `/sg-today-instagram` |
 | `social:prep` | `scripts/social-prep.ts` | `query`, `post-dir`, `image-enricher` | single-post and batch skills |
-| `social:render-html` | `scripts/social-render-html.ts` | `html-gates` | `sg-today-slide-designer` agent |
+| `social:render-html` | `scripts/social-render-html.ts` | `html-gates`, `image-lint` (`CANVAS` only) | `sg-today-slide-designer` agent |
 | `social:caption-lint` | `scripts/social-caption-lint.ts` | `caption-lint`, `rednote-topics` | Phase D gate |
 | `social:image-lint` | `scripts/social-image-lint.ts` | `image-lint` | Phase D gate |
 | `social:variety-lint` | `scripts/social-variety-lint.ts` | `variety`, `variety-io` | Phase D gate |
-| `social:reel` | `scripts/social-reel.ts` | `reel` (which imports `reel-audio`, `repost`) | Instagram skill step 5 |
+| `social:reel` | `scripts/social-reel.ts` | `reel` (which imports `reel-audio`, `repost`, `image-lint`) | Instagram skill step 5 |
 | `social:repost` | `scripts/social-repost.ts` | `repost`, `phase-a` | weekly batch Phase E |
 | `social:run-stats` | `scripts/social-run-stats.ts` | `run-stats-render-re` | ad hoc |
 | `social:fb-pool` | `scripts/social-fb-pool.ts` | `fb-pool`, `fb-groups`, `fb-history`, `fb-schedule`, `availability-io` | `/sg-today-fb-groups` |
@@ -71,11 +71,11 @@ Lines are `wc -l` at `d5e0f666`.
 | `availability.ts` | Per-source "can a reader get in" parsing and drop rules, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES` | 605 |
 | `availability-io.ts` | Cached page fetch for `availability.ts` | `probeAvailability`, `availablePool` | 58 |
 | `event-facts.ts` | Renderer-safe price verdict, non-Singapore venue drop, Chinese venue names | `priceFact`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 341 |
-| `cover-signals.ts` | Cover selector inputs from Phase A picks | `coverSignalsFor`, `POSTER_SOURCES` | 85 |
-| `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 430 |
-| `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 134 |
+| `cover-signals.ts` | Cover selector: its inputs from Phase A picks, and the ranking they allow | `coverSignalsFor`, `rankCoverTemplates`, `POSTER_SOURCES` | 133 |
+| `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 431 |
+| `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 127 |
 | `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 188 |
-| `image-enricher.ts` | Larger hero image from the detail page | `resolveBestImage`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 166 |
+| `image-enricher.ts` | Larger hero image from the detail page, and the photo download | `resolveBestImage`, `fetchPhoto`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 184 |
 | `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}` | `parsePostDir` | 25 |
 
 ### Live: gates, reel and stats
@@ -83,9 +83,9 @@ Lines are `wc -l` at `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `html-gates.ts` | Rules over DOM measurements from `social:render-html`, the shared link test | `lintHtmlSlide`, `imageScale`, `hasUrl` | 180 |
-| `caption-lint.ts` | `caption.md` length, tag and section limits per platform, no URL in a RedNote caption dated from `RN_NO_URL_FROM` | `lintCaption`, `PLATFORM_LIMITS`, `RN_NO_URL_FROM` | 249 |
+| `caption-lint.ts` | `caption.md` length, tag and section limits per platform, no URL in a RedNote caption dated from `RN_NO_URL_FROM` | `lintCaption`, `captionSection`, `captionTags`, `PLATFORM_LIMITS`, `RN_NO_URL_FROM` | 250 |
 | `rednote-topics.ts` | Measured RedNote topics and the composer row picker | `RN_TOPICS`, `rednoteTagProblems`, `pickTopicRow` | 168 |
-| `image-lint.ts` | Slide count, flat bands, reel audio checks | `lintPostImages`, `maxFlatBand`, `geometryFor` | 304 |
+| `image-lint.ts` | Canvas size per platform, slide count, flat bands, reel audio checks | `CANVAS`, `lintPostImages`, `maxFlatBand`, `geometryFor` | 305 |
 | `reel.ts` | Reel frames, ffmpeg crossfade, audio step | `generateReel`, `collectReelSlides`, `assembleReel`, `padSlideTo916` | 421 |
 | `reel-audio.ts` | Track pick, mux, usage and assignment ledgers | `pickTrack`, `muxAudio`, `resolveTrack`, `recordUsage`, `classifyAudioOutcome` | 504 |
 | `run-stats-render-re.ts` | Regex for "a slide was rendered" in transcripts | `RENDER_RUN_RE` | 16 |
@@ -110,7 +110,7 @@ Lines are `wc -l` at `d5e0f666`.
 | `ps/contract.ts` | Treatment and style contract | `composeSlide`, `PhotoTreatment`, `StyleExample` | 152 |
 | `ps/slide-data.ts` | Slide data shape | `SlideData`, `ComboPalette` | 87 |
 | `ps/type-helpers.ts` | Shared type measurement for styles | `fitBlock`, `stackRows`, `metaRows`, `measureBlock` | 181 |
-| `ps/covers.ts` | C02 to C07 SVG covers plus the live cover ranker | `COVERS`, `renderCover`, `rankCoverTemplates`, `assignCoverTemplates` | 1075 |
+| `ps/covers.ts` | C02 to C07 SVG covers | `COVERS`, `renderCover`, `assignCoverTemplates` | 1030 |
 | `render-harness.ts` | `writeSlide` choke point, XML escape, wrapping | `writeSlide`, `escapeXml`, `wrapByWidth`, `containRect` | 274 |
 | `render-kit.ts` | Width estimator and type floors | `visualLen`, `textWidth`, `fitFontSize`, `HERO_TITLE_MIN_PX` | 201 |
 | `text-metrics.ts` | Exact canvas text measurement | `measureTextExact`, `fitFontSizeExact`, `calibrateFamily` | 456 |
@@ -140,7 +140,7 @@ Lines are `wc -l` at `d5e0f666`.
 | `text.ts` | Claude API caption writer | `generateText`, `buildPrompt` | 223 |
 | `templates/rednote.ts`, `templates/instagram.ts` | Canvas carousel per platform | `generateRednotePost`, `generateInstagramPost` | 132, 115 |
 | `translate.ts`, `translation-loader.ts` | Title localisation and `translations.json` loader | `resolveTitleZh`, `loadTranslationsFromFile` | 78, 40 |
-| `image.ts` | Canvas cover, slide and CTA images. `downloadImage` is live (`social:fb-photos`), unescapes HTML entities in the URL, and returns null for a 200 whose bytes are not a JPEG, PNG, GIF, WebP or AVIF (#347) | `createEventSlide`, `createCoverImage`, `downloadImage` | 692 |
+| `image.ts` | Canvas cover, slide and CTA images. `downloadImage` is live (`social:fb-photos`), requests the photo through `fetchPhoto`, and returns null for a failed request or a 200 whose bytes are not a JPEG, PNG, GIF, WebP or AVIF (#347) | `createEventSlide`, `createCoverImage`, `downloadImage` | 687 |
 | `layouts/index.ts`, `cta.ts`, `fit-image.ts`, `text-fit.ts` | `LAYOUTS` registry and chassis helpers | `LAYOUTS`, `drawBrandCta`, `fitImage`, `fitTitle` | 81, 95, 282, 168 |
 | `layouts/{overlay,block,whitespace,collage,card,polaroid,editorial,frame,tape,duotone,quote,magazine,stamp,notebook,ribbon,clipping,bubble}.ts` | 17 deprecated canvas chassis, one `LayoutFn` each. Only `layouts/index.ts` imports them | default `LayoutFn` per file | 3786 total |
 | `reel-render.ts`, `reel-chassis.ts`, `reel-cover.ts` | SVG reel harness, 9:16 chassis and covers | `renderReelPost`, `renderChassis`, `renderCover` | 168, 210, 208 |
@@ -173,11 +173,10 @@ Lines are `wc -l` at `d5e0f666`.
 - Three dead clusters: the `generate.ts` canvas path (SOC-01), the 17 `LAYOUTS` chassis (SOC-02) and the SVG reel harness (SOC-03).
 - The selection pipeline is written out twice, in `social:phase-a` and `social:select` (SOC-04).
 - The Facebook pool runs its own availability drop beside `dropUnavailable`, though both share `closedBeforePost`, and its price string beside `formatEventPrice`, though both share `currencyPrefix` (SOC-05).
-- Event photos are downloaded by two different functions (SOC-06).
 - SGT calendar arithmetic is written six ways (SOC-07).
-- The live cover ranker sits inside the SVG cover renderer, and the cover names are listed twice (SOC-08).
-- Canvas sizes are defined four times and `PLATFORM_DIMENSIONS` is stale for Instagram (SOC-09).
-- `caption.md` section parsing and post-folder walking repeat across lints and loaders (SOC-10, SOC-11).
+- The cover names are listed twice, in `COVER_TEMPLATES` (`variety.ts`) and in the frozen `COVERS` (`ps/covers.ts`). `cover-signals.test.ts` keeps the two lists equal (SOC-08).
+- `CANVAS` in `image-lint.ts` is the canvas size of every live path. `PLATFORM_DIMENSIONS` in `types.ts` still holds the retired 4:5 size for Instagram, and only frozen code reads it (SOC-09).
+- Post-folder walking repeats across loaders (SOC-11).
 - 7,601 lines at the top level serve only the `-fixed` path (SOC-12).
 - Smaller copies: two exported `liveMusicPool`, type copies, the link regex, the HTML card gate, slot times (SOC-13 to SOC-17).
 - `query.ts` holds seven jobs in 1,006 lines (SOC-18).

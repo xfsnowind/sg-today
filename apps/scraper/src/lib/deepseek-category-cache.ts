@@ -96,6 +96,36 @@ export async function getCachedDeepSeekCategory(
 }
 
 /**
+ * The stored answers of many events of one source, by `source_id`, without the
+ * title fallback. For a scan: one request per 50 events instead of one each.
+ */
+export async function getCachedCategoriesBySourceId(
+  source: string,
+  sourceIds: string[],
+): Promise<Map<string, string[]>> {
+  const CHUNK = 50;
+  const cutoff = new Date(Date.now() - CATEGORY_CACHE_TTL_DAYS * 86_400_000).toISOString();
+  const answers = new Map<string, string[]>();
+  for (let i = 0; i < sourceIds.length; i += CHUNK) {
+    const { data, error, status } = await supabase
+      .from("deepseek_category_cache")
+      .select("source_id, categories")
+      .eq("source", source)
+      .in("source_id", sourceIds.slice(i, i + CHUNK))
+      .gte("created_at", cutoff);
+    if (error) {
+      throw new Error(
+        `deepseek_category_cache select failed: ${error.message || `HTTP ${status}`}`,
+      );
+    }
+    for (const row of data) {
+      if (row.categories?.length) answers.set(row.source_id, row.categories);
+    }
+  }
+  return answers;
+}
+
+/**
  * Fallback lookup on `(source, title_key)`, newest row first.
  *
  * Returns null whenever the title carries no reusable signal, so a bare date

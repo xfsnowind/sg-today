@@ -67,6 +67,37 @@ describe("readPostRecord", () => {
     });
   });
 
+  it("reads sections past a heading note and CRLF line ends, up to the next heading", () => {
+    const d = "2026-10-20/rednote/family";
+    put(`${d}/post.json`, { platform: "rednote", theme: "family" });
+    put(
+      `${d}/caption.md`,
+      "## 标题（20字内）\n周末带娃\n备选标题\n\n## 正文\n第一行\n#新加坡 #亲子\n\n## 备注\n#不算\n".replaceAll(
+        "\n",
+        "\r\n",
+      ),
+    );
+    const r = readPostRecord(join(root, d))!;
+    expect([r.title, r.body, r.tags]).toEqual([
+      "周末带娃",
+      "第一行\r\n#新加坡 #亲子",
+      ["新加坡", "亲子"],
+    ]);
+  });
+
+  it("reads an Instagram caption's tags from ## Hashtags, or from the whole caption without one", () => {
+    const d = "2026-10-20/instagram/family";
+    put(`${d}/post.json`, { platform: "instagram", theme: "family" });
+    put(`${d}/caption.md`, "## Caption\nRide the #MRT\n\n## Hashtags\n#sg #kids\n");
+    expect(readPostRecord(join(root, d))).toMatchObject({
+      title: null,
+      body: null,
+      tags: ["sg", "kids"],
+    });
+    put(`${d}/caption.md`, "## Caption\nRide the #MRT\n#sg\n");
+    expect(readPostRecord(join(root, d))!.tags).toEqual(["MRT", "sg"]);
+  });
+
   it("infers the old title/body template on a post made before styles were recorded", () => {
     const d = "2026-10-16/rednote/weekend-essentials";
     put(`${d}/post.json`, {

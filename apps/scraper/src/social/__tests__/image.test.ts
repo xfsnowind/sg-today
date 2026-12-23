@@ -44,6 +44,25 @@ describe("downloadImage", () => {
     expect(result).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("asks as SGToday/1.0 with a 10 s limit, and prints nothing for a 404", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => {
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await downloadImage("https://www.example.sg/media/gone.jpg");
+      const init = fetchMock.mock.calls[0][1];
+      expect(init.headers).toEqual({ "User-Agent": "SGToday/1.0" });
+      expect(timeout.mock.calls).toEqual([[10_000]]);
+      expect(init.signal).toBe(timeout.mock.results[0].value);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 // #347: a 200 that is not an image (a soft 404, a bot-challenge page, a CMS

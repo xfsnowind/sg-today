@@ -85,6 +85,48 @@ describe("<ConcertsClient> with a recurring concert", () => {
   });
 });
 
+// The query lists such a run at the day it plays next, with the days after it
+// (#461). The HTML is built in the night, so day two's visitor may get day one's.
+describe.each(["sportshub", "sistic"])(
+  "<ConcertsClient> with a %s run stored as one row without clock times",
+  (source) => {
+    const ahead = ["09", "10"].map((d) => ({
+      start_time: `2027-01-${d}T00:00:00+08:00`,
+      end_time: null,
+    }));
+    const twoDays = makeEvent({
+      title: "Two-day festival",
+      source,
+      category: ["music"],
+      ...ahead[0],
+      _upcoming_performances: ahead,
+    });
+    const openOn = (day: string) => {
+      vi.setSystemTime(new Date(`2027-01-${day}T12:00:00+08:00`));
+      return render(<ConcertsClient events={[twoDays]} />);
+    };
+
+    it("dates its card at day one, then at day two, and drops it the day after", () => {
+      const first = openOn("09");
+      expect(screen.getByText("Sat, 9 Jan")).toBeInTheDocument();
+      first.unmount();
+      const second = openOn("10");
+      expect(screen.getByText("Sun, 10 Jan")).toBeInTheDocument();
+      second.unmount();
+      openOn("11");
+      expect(screen.queryByText("Two-day festival")).toBeNull();
+    });
+
+    it("finds it by its second day in the date range", () => {
+      window.history.replaceState(null, "", "/concerts?from=2027-01-10&to=2027-01-10");
+      mockSearchParams.set("from", "2027-01-10");
+      mockSearchParams.set("to", "2027-01-10");
+      openOn("07");
+      expect(screen.getByText("Sun, 10 Jan")).toBeInTheDocument();
+    });
+  },
+);
+
 describe("<ConcertsClient> left open while a night of a run starts", () => {
   const openAt = (sgt: string) => {
     vi.useRealTimers(); // beforeEach fakes Date alone, and a second fake is a no-op
