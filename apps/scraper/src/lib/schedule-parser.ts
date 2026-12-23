@@ -12,7 +12,7 @@ import {
   ymdIfReal,
   ymdOrReport,
 } from "./date-utils.js";
-import { sessionEndDay } from "./occurrence-generator.js";
+import { runEndDay, sessionEndDay } from "./occurrence-generator.js";
 // That file imports this one too, so nothing here may use these while it loads.
 import {
   DATED,
@@ -414,12 +414,14 @@ export function parseMultiSessionNotes(
   if (dated.length > 0) return nextSession(dated, todayYmd);
 
   // The readings below take the weekday of a date for "every Sunday", and the last date
-  // of a list for the only one. Where they read a text that is dates and
+  // of a run or a list for the only one. Where they read a text that is dates and
   // nothing else, these dates take the place of what they read.
   const text = toLines(html).join("\n");
   const yearOf = groupedSessionYear(eventDate, todayYmd);
+  const daily = parseDailyRun(text);
+  const run = daily && !/[^\s,;.&|]/.test(daily.rest) ? daily.run : null;
   const listed = parseDateList(text, yearOf);
-  const dates = listed && nextSession(listed, todayYmd);
+  const dates = run ?? (listed && nextSession(listed, todayYmd));
 
   const hasDayNames =
     /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
@@ -528,16 +530,15 @@ export interface WrittenDay {
   weekday: number | null;
 }
 
+/** Not a weekday of "every Sat", or of "Fri & Sat". */
+const NO_CADENCE = String.raw`(?<!\b(?:every|each|${WEEKDAY}\s*(?:[,&/–—-]|and|or|to))\s*)`;
+
 /**
  * One weekday right before a day ("Thu, " of "Thu, 04 Dec"). Not a plural, nor
  * one after "every" or after another weekday: "Every Sat, 15 May - 27 Jun" and
  * "Fri & Sat, 24 & 25 July" do not say which weekday the first day is.
  */
-const OWN_WEEKDAY = new RegExp(
-  String.raw`(?<!\b(?:every|each|${WEEKDAY}\s*(?:[,&/–—-]|and|or|to))\s*)` +
-    String.raw`\b(${WEEKDAY_STEM})(?:day)?[.,]?\s*$`,
-  "i",
-);
+const OWN_WEEKDAY = new RegExp(String.raw`${NO_CADENCE}\b(${WEEKDAY_STEM})(?:day)?[.,]?\s*$`, "i");
 
 const DAY_WITH_ITS_WEEKDAY = new RegExp(
   String.raw`\b(${WEEKDAY_STEM})(?:day)?[.,]?\s+(\d{1,2})\b(?:\s+(${MONTH}))?`,
@@ -578,6 +579,33 @@ function parseDateList(
     .filter((s, i, all) => s.dateStr !== all[i - 1]?.dateStr);
   const dates = sessions.map((s) => s.dateStr);
   return dates.length > 0 && weekdaysFit(text, dates) ? sessions : null;
+}
+
+const RUN_WEEKDAY = String.raw`(?:(${WEEKDAY_STEM})(?:day)?[.,]?\s+)?`;
+const DAILY_RUN = new RegExp(
+  String.raw`${NO_CADENCE}\b${RUN_WEEKDAY}\d{1,2}(?:\s+${MONTH}(?:\s+\d{4})?)?` +
+    String.raw`\s*(?:to|[-–—])\s*${RUN_WEEKDAY}\d{1,2}\s+${MONTH}(?:\s+\d{4})?` +
+    String.raw`\s*[,:]?\s*(${TIME}(?:\s*(?:to|[-–—])\s*${TIME})?)`,
+  "i",
+);
+
+/**
+ * "Sat, 19 Dec 2026 - Sun, 31 Jan 2027 10AM - 6PM": the first day, the last day and the
+ * hours of each (#420), and the text around it. Null when only one end has a weekday:
+ * "Sat, 5 Dec 2026 - 30 Jan 2027" may be its Saturdays.
+ */
+function parseDailyRun(text: string): { run: ScheduleResult; rest: string } | null {
+  const m = DAILY_RUN.exec(text);
+  if (!m || !m[1] !== !m[2] || !hasPlainTimes(m[0])) return null;
+  const { firstDate, lastDate } = parseEventDateExplicit(m[0]) ?? {};
+  if (!firstDate || !lastDate || firstDate > lastDate) return null;
+  if (!weekdaysFit(m[0], [firstDate, lastDate])) return null;
+  const { start, end } = firstHours(m[3]);
+  const endDay = end ? endDayFor(end, runEndDay(firstDate, lastDate, start, end)) : undefined;
+  return {
+    run: { start, end, date: firstDate, endDate: lastDate, endDay },
+    rest: text.replace(m[0], " "),
+  };
 }
 
 /** The weekday the text gives the day whose digits start at `at`, 0-6 from Sunday. */
