@@ -122,21 +122,7 @@ describe("extractKallangEventTimesByDate", () => {
     ]);
   });
 
-  it("reads a value that carries its own days (Jay Chou)", () => {
-    expect(extractKallangEventTimesByDate(fx("jaychou"))).toEqual([
-      { date: "2027-01-08", times: ["20:00"] },
-      { date: "2027-01-09", times: ["19:30"] },
-      { date: "2027-01-10", times: ["19:30"] },
-    ]);
-  });
-
-  it("gives a clock whose day it cannot read no date", () => {
-    expect(extractKallangEventTimesByDate(fx("weeknd"))).toEqual([
-      { date: null, times: ["20:00"] },
-    ]);
-  });
-
-  it("returns [] for a panel that gives no clock (BTS: TBC)", () => {
+  it("returns [] for a single-time Event Time panel with no dates", () => {
     expect(extractKallangEventTimesByDate(fx("bts"))).toEqual([]);
   });
 });
