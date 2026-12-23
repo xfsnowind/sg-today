@@ -54,6 +54,15 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+// A client component reaches React through the payload as a lazy reference, and
+// a lazy of a lazy is an error (#306), so render it as one.
+function payloadElement({ type, props }: React.ReactElement) {
+  return React.createElement(
+    React.lazy(async () => ({ default: type as React.ComponentType })),
+    props as object,
+  );
+}
+
 /**
  * Prerender with no path (the build), then hydrateRoot under `path` (the
  * visit). `errors` is everything React and next-intl reported in either: a
@@ -61,20 +70,16 @@ afterEach(() => {
  * that two renderers share a context: the build and the visit are one process
  * here, so that one is dropped.
  */
-async function buildThenVisit(path: string) {
+async function buildThenVisit(
+  path: string,
+  visited: () => Promise<React.ReactElement> = async () => NotFound(),
+) {
   const errors: string[] = [];
   const consoleError = vi
     .spyOn(console, "error")
     .mockImplementation((...args) => void errors.push(args.map(String).join(" ")));
   try {
-    // A client component reaches React through the payload as a lazy reference,
-    // and a lazy of a lazy is an error (#306), so render it as one.
-    const { type, props } = NotFound();
-    const element = React.createElement(
-      React.lazy(async () => ({ default: type })),
-      props,
-    );
-    const { prelude } = await prerenderToNodeStream(element);
+    const { prelude } = await prerenderToNodeStream(payloadElement(NotFound()));
     let html = "";
     for await (const chunk of prelude) html += chunk;
     const container = document.createElement("div");
@@ -82,9 +87,11 @@ async function buildThenVisit(path: string) {
     document.body.appendChild(container);
 
     window.history.replaceState(null, "", path);
+    const element = payloadElement(await visited());
     await act(async () => {
       hydrateRoot(container, element, {
         onRecoverableError: (error) => void errors.push(String(error)),
+        onUncaughtError: (error) => void errors.push(String(error)),
       });
     });
     return {
@@ -120,6 +127,26 @@ describe("#355: the 404 page a path that matches no route gets", () => {
     expect(errors).toEqual([]);
     expect(ui.getByRole("navigation")).toBeInTheDocument();
     expect(ui.getByRole("link", { name: "Back to SG Today" })).toHaveAttribute("href", "/");
+  });
+
+  // The visit loads the page's script on its own (a deploy that removed the old
+  // chunk, a dropped request). An error there replaced the whole 404 page with
+  // global-error's "Something went wrong", without the nav or any link.
+  it("keeps the nav and the link home when its script does not load", async () => {
+    vi.resetModules();
+    vi.doMock("@/components/not-found-page", () => {
+      throw new Error("ChunkLoadError");
+    });
+    try {
+      const { ui, errors } = await buildThenVisit("/no-such-page", async () =>
+        (await import("@/app/not-found")).default(),
+      );
+      expect(errors).toEqual([]);
+      expect(ui.getByRole("navigation")).toBeInTheDocument();
+      expect(ui.getByRole("link", { name: "Back to SG Today" })).toHaveAttribute("href", "/");
+    } finally {
+      vi.doUnmock("@/components/not-found-page");
+    }
   });
 
   // Next serialises this element into the payload of EVERY page, as the root
