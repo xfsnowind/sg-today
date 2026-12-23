@@ -47,6 +47,12 @@ export interface FetchFailure {
    * weather, not an outage (PR #219 review). Set only by `recordSweepFailures`.
    */
   scattered?: { checked: number };
+  /**
+   * Set on a sweep's 404s when most of its pages answered 404: not a few
+   * deleted events but a changed address (#442). `checked` is how many pages
+   * were requested. The digest escalates it. Set only by `recordSweepFailures`.
+   */
+  moved?: { checked: number };
 }
 
 /** Urls listed per aggregated row; `urlCount` keeps the true total. */
@@ -60,15 +66,15 @@ export const MAX_LISTED_URLS = 5;
 export const MAX_TRACKED_URLS = 500;
 
 /**
- * Keyed `source|status|error|scattered` so repeats aggregate into a count, and a
- * scattered row never absorbs the same error from a fetch that escalates.
+ * Keyed `source|status|error|scattered or moved` so repeats aggregate into a
+ * count, and a row that only watches never absorbs one that escalates.
  */
 const failures = new Map<string, FetchFailure>();
 /** Every distinct url per key, so `urlCount` stays true past the listed few. */
 const urlsByKey = new Map<string, Set<string>>();
 
 const keyOf = (f: Omit<FetchFailure, "count">): string =>
-  `${f.source}|${f.status ?? ""}|${f.error ?? ""}|${f.scattered ? "scattered" : ""}`;
+  `${f.source}|${f.status ?? ""}|${f.error ?? ""}|${f.scattered ? "scattered" : f.moved ? "moved" : ""}`;
 
 /**
  * Record one rejected fetch. Safe to call from inside a `catch`.
@@ -107,12 +113,21 @@ export function recordFetchFailure(f: Omit<FetchFailure, "count">): void {
 const BLOCK_SHARE = 0.1;
 
 /**
+ * More than this share of a sweep's pages answering 404 means their address
+ * changed, given at least `MOVED_MIN_PAGES` of them: with two or three pages,
+ * two deleted events are most of them.
+ */
+const MOVED_SHARE = 0.5;
+const MOVED_MIN_PAGES = 5;
+
+/**
  * Record the failed fetches of a sweep: a caller that requests many pages per
  * run (`requested`, failures included), where one timeout among them is network
  * weather, not an outage. Any 403, or more than `BLOCK_SHARE` of the pages, is
  * a block and escalates; fewer are recorded `scattered`, which the digest
  * watches without escalating. A 404 is a deleted page with its own no-action
- * section, so it is recorded as is and left out of the judgement.
+ * section, so it is left out of that judgement, unless most pages answer 404:
+ * then they are recorded `moved`, which escalates.
  */
 export function recordSweepFailures(
   failed: Array<Omit<FetchFailure, "count">>,
@@ -120,20 +135,26 @@ export function recordSweepFailures(
 ): void {
   const refused = failed.filter((f) => f.status !== 404);
   const blocked = refused.some((f) => f.status === 403) || refused.length > requested * BLOCK_SHARE;
-  // A scattered row an earlier sweep left takes this sweep's pages too, as its
+  const gone = failed.length - refused.length;
+  const moved = gone >= MOVED_MIN_PAGES && gone > requested * MOVED_SHARE;
+  // A marked row an earlier sweep left takes this sweep's pages too, as its
   // count takes this sweep's failures: eventbrite's detail requests and its
   // 404 sweep share rows (#289).
   const joined = new Set<string>();
   for (const f of failed) {
-    const scattered = !blocked && f.status !== 404;
-    const row = scattered ? { ...f, scattered: { checked: requested } } : f;
+    const row: typeof f =
+      f.status === 404
+        ? { ...f, ...(moved && { moved: { checked: requested } }) }
+        : { ...f, ...(!blocked && { scattered: { checked: requested } }) };
     const key = keyOf(row);
-    if (scattered && !joined.has(key)) {
-      joined.add(key);
-      const earlier = failures.get(key);
-      if (earlier?.scattered)
-        earlier.scattered = { checked: earlier.scattered.checked + requested };
+    const earlier = failures.get(key);
+    if (earlier && !joined.has(key)) {
+      for (const mark of ["scattered", "moved"] as const) {
+        const before = earlier[mark];
+        if (before) earlier[mark] = { checked: before.checked + requested };
+      }
     }
+    joined.add(key);
     recordFetchFailure(row);
   }
 }
