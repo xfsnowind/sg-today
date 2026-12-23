@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { parseDateRange, handle } from "../../../src/lib/handlers/nparks.js";
 
 describe("nparks handler", () => {
@@ -45,28 +45,18 @@ describe("nparks handler", () => {
       expect(end).toBeNull();
     });
 
-    it("falls back to today for invalid input", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("no date here");
-      expect(start).toBe(today.toISOString());
-      expect(end).toBeNull();
+    // #271: these returned today's UTC date, which a caller could not tell
+    // from a card that starts today.
+    it("reads no date from invalid input", () => {
+      expect(parseDateRange("no date here")).toBeNull();
     });
 
-    it("falls back to today for empty string", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("");
-      expect(start).toBe(today.toISOString());
-      expect(end).toBeNull();
+    it("reads no date from an empty string", () => {
+      expect(parseDateRange("")).toBeNull();
     });
 
-    it("falls back to today for unknown month abbreviation", () => {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const [start, end] = parseDateRange("10 Xyz 2026");
-      expect(start).toBe(today.toISOString());
-      expect(end).toBeNull();
+    it("reads no date from an unknown month abbreviation", () => {
+      expect(parseDateRange("10 Xyz 2026")).toBeNull();
     });
 
     it("handles case-insensitive month abbreviations", () => {
@@ -135,6 +125,22 @@ describe("nparks handler", () => {
         endDate: "2026-02-20",
         end: "17:00",
       });
+    });
+
+    // #271: at the 03:00 SGT scrape the UTC date is still yesterday, and a run
+    // that started on it came back as null, the "no date read" answer.
+    it("reads a run that started yesterday at the 03:00 SGT scrape", () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-19T19:00:00Z") });
+      try {
+        expect(handle("Sat, 19 Dec 2026 - Sun, 31 Jan 2027 10:30AM - 12:00PM")).toEqual({
+          date: "2026-12-19",
+          start: "10:30",
+          endDate: "2027-01-31",
+          end: "12:00",
+        });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("returns null when date falls back to today (no parseable date)", () => {

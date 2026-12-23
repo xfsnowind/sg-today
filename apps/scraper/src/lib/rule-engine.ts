@@ -3,12 +3,75 @@ import type { DateFormatRule } from "@sg-today/types";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import { runExtractSandboxed, safeRegexTest } from "./rule-safety.js";
 import { createHash } from "node:crypto";
+import { fromSGTWallClock } from "./sgt-time.js";
 
+/** What a date rule extracted, as `parseRuleResult` checked it: dates `YYYY-MM-DD`, times `HH:MM`. */
 export interface RuleResult {
   start: string | null;
   end: string | null;
-  date: string | null;
+  date: string;
   endDate: string | null;
+}
+
+/** The rule contract's `YYYY-MM-DD`; a one-digit month or day is padded. */
+const RULE_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+/** The rule contract's `HH:MM`; a one-digit hour is padded. */
+const RULE_TIME = /^(\d{1,2}):(\d{2})$/;
+
+/** Absent, null and "" all mean the rule gave no value for a field. */
+const isBlank = (value: unknown) => value === undefined || value === null || value === "";
+
+function badField(field: string, value: unknown, shape: string): Error {
+  // The sandbox caps the value's length (MAX_RESULT_TEXT).
+  return new Error(
+    `extract_logic returned ${field} ${JSON.stringify(value)}, which is not ${shape}`,
+  );
+}
+
+function ruleDate(field: string, value: unknown): string | null {
+  if (isBlank(value)) return null;
+  const m = typeof value === "string" ? RULE_DATE.exec(value) : null;
+  const ymd = m && `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  // The same parse scheduleToISO makes, so a date that passes here can be written.
+  if (!ymd || !fromSGTWallClock(`${ymd}T00:00`).isValid) {
+    throw badField(field, value, "a calendar date as YYYY-MM-DD");
+  }
+  return ymd;
+}
+
+/**
+ * An end of exactly "24:00" is the end of the day ("10pm - 12am"). It is passed
+ * on unchanged: `scheduleToISO`'s `clampHHMM` writes it as 23:00, as it did
+ * before #400. Any other hour over 23 is a rule failure.
+ */
+function ruleTime(field: "start" | "end", value: unknown): string | null {
+  if (isBlank(value)) return null;
+  if (field === "end" && value === "24:00") return value;
+  const m = typeof value === "string" ? RULE_TIME.exec(value) : null;
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) {
+    throw badField(field, value, "a time of day as HH:MM");
+  }
+  return `${m[1].padStart(2, "0")}:${m[2]}`;
+}
+
+/**
+ * Parse what a date rule's `extract_logic` returned (#400). Null when it gave
+ * no date: a skip, as for a rule written for another format. Throws when a
+ * field breaks the contract the learn prompt states (`deepseek.ts`): until
+ * #400 any truthy `date` was taken, and "2026-12-6" or a 5,000,010-character
+ * string reached `scheduleToISO`, which gave a null `start_time`.
+ */
+function parseRuleResult(raw: unknown): RuleResult | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const fields = raw as Record<string, unknown>;
+  const date = ruleDate("date", fields.date);
+  if (date === null) return null;
+  return {
+    date,
+    start: ruleTime("start", fields.start),
+    end: ruleTime("end", fields.end),
+    endDate: ruleDate("endDate", fields.endDate),
+  };
 }
 
 /**
@@ -285,13 +348,14 @@ export function tryRules(
     if (!isRegexPatternSafe(rule.regex_pattern)) continue;
     try {
       if (!safeRegexTest(rule.regex_pattern, rawText)) continue;
-      const result = runExtractSandboxed<RuleResult | null>(rule.extract_logic, rawText);
       // Require at least a date. start/end being null is fine — all-day
       // events legitimately omit time (sistic exhibitions, NParks dailies);
       // scheduleToISO promotes a date-only result to T00:00:00+08:00.
-      if (result && result.date) return result;
+      const result = parseRuleResult(runExtractSandboxed(rule.extract_logic, rawText));
+      if (result) return result;
     } catch (err) {
-      // A throw is a DEFECT in the rule, not a normal skip — count and log it so
+      // A throw, or a result that breaks the contract (#400), is a DEFECT in
+      // the rule, not a normal skip — count and log it so
       // a dead rule layer can't hide again. Deliberately non-fatal: the scrape
       // continues to the next rule (see the 2026-08-10 finding in the counters'
       // doc comment above). A `candidate` is only logged: the validator is

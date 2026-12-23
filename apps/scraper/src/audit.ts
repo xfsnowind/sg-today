@@ -64,8 +64,8 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
 
   // JSON-LD / API-driven sources are excluded: their start_time/end_time
   // are structured ISO with year + tz, so a "validation failed" verdict
-  // (e.g. end_time < now for an exhibition that already ended) does NOT
-  // mean the row's date prose needs DeepSeek to guess a year. Sending
+  // does NOT mean the row's date prose needs DeepSeek to guess a year
+  // (an ended exhibition was the case, before #277 dropped "expired"). Sending
   // them through autofix instead caused yearless raw_date_text prose to
   // be re-mapped to a future year — see
   // docs/audits/event/2026-06-21-fix-plan.md P1b.
@@ -84,11 +84,12 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
     source: string;
     raw_date_text: string;
     review_status: string | null;
+    created_at: string | null;
   }[] = [];
   for (;;) {
     let query = supabase
       .from("events")
-      .select("id, title, start_time, end_time, source, raw_date_text, review_status", {
+      .select("id, title, start_time, end_time, source, raw_date_text, review_status, created_at", {
         count: "exact",
       })
       .eq("status", "active")
@@ -118,6 +119,7 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
     const validation = validateExtraction({
       start_time: event.start_time,
       end_time: event.end_time,
+      created_at: event.created_at,
       source: event.source,
       raw_date_text: event.raw_date_text,
     });
@@ -288,7 +290,7 @@ async function main(): Promise<void> {
   await runCategoryFix();
 
   const { runPriceFix } = await import("./lib/price-auto-fix.js");
-  await runPriceFix();
+  const priceFix = await runPriceFix();
 
   // PR 6b of inline-autofix-removal: occurrence generation now happens
   // inline during scrape via applyOccurrenceAutoFix (in lib/upsert.ts).
@@ -315,6 +317,11 @@ async function main(): Promise<void> {
   console.log(`\n=== Audit Phase 1 Complete ===`);
   console.log(`Total events exported: ${total}`);
   console.log(`Sources: ${sources.length}`);
+  if ("readError" in priceFix) {
+    console.log(`Price fix FAILED: events could not be read (${priceFix.readError})`);
+  } else if (priceFix.failedWrites > 0) {
+    console.log(`Price fix: ${priceFix.failedWrites} price writes FAILED, ${priceFix.fixed} fixed`);
+  }
   console.log(`SQLite path: ${AUDIT_DB_PATH}`);
   console.log(`\nReady for Phase 2: subagent verification`);
 }
