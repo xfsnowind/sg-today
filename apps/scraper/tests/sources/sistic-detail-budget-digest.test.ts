@@ -186,6 +186,22 @@ describe("SISTIC detail budget", () => {
   });
 });
 
+describe("SISTIC detail loop", () => {
+  // A failed request is only a missing time. An error in our own code must not
+  // leave rows on their placeholder time under a run that says "success".
+  it("fails the run on an error that is not a failed request", async () => {
+    stubDetail();
+    const { inserts, aliasMap } = midnightRows(3);
+    const brokenSink = new Map();
+    brokenSink.set = () => {
+      throw new TypeError("a bug in the loop");
+    };
+    await expect(
+      enrichWithDetailTimes(inserts as never, aliasMap, undefined, brokenSink),
+    ).rejects.toThrow("a bug in the loop");
+  });
+});
+
 describe("SISTIC detail budget over a whole scrape", () => {
   beforeEach(() => {
     db.reset();
