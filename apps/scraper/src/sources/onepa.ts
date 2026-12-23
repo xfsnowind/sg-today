@@ -208,7 +208,11 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   const cancelled = flagSet(xp.Cancelled);
   const venueLabel = xp.Outlet?.Name ?? xp.Venue ?? null;
   const summaryText = stripOnepaHtml(xp.SummaryBox);
-  const composed = venueLabel ? `${summaryText} (${venueLabel})`.trim() : summaryText;
+  // #405 — most items carry no summary. "(Tampines CC)" alone is no description,
+  // so the venue takes the 📍 form that the event card reads (as nlb writes it).
+  const venueOnly = venueLabel ? `📍 ${venueLabel}` : "";
+  const composed =
+    summaryText && venueLabel ? `${summaryText} (${venueLabel})` : summaryText || venueOnly;
   const description = composed.length > 0 ? composed.slice(0, 500) : null;
 
   const sourceUrl = buildSourceUrl(item);

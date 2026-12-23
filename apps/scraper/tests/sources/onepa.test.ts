@@ -375,6 +375,36 @@ describe("scrapeOnePA", () => {
     expect(ev.description).toContain("Tampines CC");
     expect(ev.description.length).toBeLessThanOrEqual(500);
   });
+
+  // #405 — 228 of 281 upcoming rows had "(Kampong Ubi CC)" as their whole
+  // description. The 📍 form is the one the event card already reads as a venue.
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["markup without text", "<p>&nbsp;</p>"],
+  ])("writes the venue with a 📍 marker when SummaryBox is %s", async (_case, SummaryBox) => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ SummaryBox })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBe("📍 Tampines CC");
+  });
+
+  it("has no description when there is neither a summary nor a venue", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(
+        mockPage([makeEvent({ SummaryBox: undefined, Outlet: undefined, Venue: undefined })]),
+      )
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBeNull();
+  });
 });
 
 /**
