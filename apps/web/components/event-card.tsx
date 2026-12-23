@@ -355,12 +355,13 @@ export const EventCard = memo(function EventCard({
   const closeOverflow = useCallback(() => setOverflowOpen(false), []);
 
   // The sheet covers the screen, so the list behind it must not scroll (#410).
-  // From 640px up the sheet is hidden (`sm:hidden`): a phone turned to
+  // The sheet is hidden from Tailwind's `sm` up (`sm:hidden`): a phone turned to
   // landscape closes it, or the page would stay locked with nothing to close.
+  // `sm` is 40rem, not 640px: the two differ when the browser font size is not 16px.
   useScrollLock(overflowOpen);
   useEffect(() => {
     if (!overflowOpen || typeof window.matchMedia !== "function") return;
-    const wide = window.matchMedia("(min-width: 640px)");
+    const wide = window.matchMedia("(min-width: 40rem)");
     wide.addEventListener("change", closeOverflow);
     return () => wide.removeEventListener("change", closeOverflow);
   }, [overflowOpen, closeOverflow]);
