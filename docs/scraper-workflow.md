@@ -2150,16 +2150,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   above the clock (`14 November 2026` / `6:15PM`, Mizuho), the day before a
   colon (`9 & 10 Jan 2027 : 7:30PM`, Jay Chou), and the day at the bottom of
   the item before (Mizuho's "Doors Open Time" card). A night the card does
-  not name is stored at `00:00`, a bare date.
-- **A label is read completely, or its clock belongs to no night.** `13th
-  and 14th Nov` is read, and a missing year comes from the run. `Day 1`,
-  `Doors: 6PM` and `13 Nov & 14 Nov 2027` are not. When one clock of the card
-  has no label that is read, the card gives no night its clock. The event
-  then keeps its own clock, the first one on the card: every night gets it
-  when the card has no other clock (`Day 1` / `8PM`, `Day 2` / `8PM`), and
-  otherwise only the first night does and the others are bare dates. Do not
-  read part of a label: `8 - 10 Jan` read as `10 Jan` took the hour off the
-  first night.
+  not name is stored at `00:00`, a bare date. A card that is one clock and
+  nothing else (`8PM`) holds for every night.
+- **The card is read completely or not at all.** `13th and 14th Nov` is read,
+  a missing year comes from the run, and `TBC` is a night without a clock yet.
+  Any other text means the card is not read: `Day 1`, `Doors open`,
+  `13 Nov & 14 Nov 2027`, `12 13 & 14 Nov` (a comma is missing), a day outside
+  the run (often a typo in the year), a night under two labels, a clock that is
+  not later than the one above it, a second time card. The first night of such
+  a card keeps the clock it had before cards were read by night, which is the
+  first clock of the card, and the other nights are bare dates. The same holds
+  when the page's structured data or DeepSeek gives the first night another
+  hour than the card. Do not add a special case for one of these texts: each
+  one that was read in part gave some night a wrong clock or took away a right
+  one.
 
 #### mandai
 

@@ -225,46 +225,55 @@ export function extractKallangEventTimesByDate(html: string): KallangDayTimes[] 
 }
 
 /**
- * The clocks of each day of a run, from its "Event Time" card. `null` is a day that
- * has the event's own clock, "00:00" is a day without one.
+ * The clocks of each night of a run that its "Event Time" card names. Null when it names
+ * no night (no card, or one clock and nothing else): every night has the event's own clock.
  *
- * A clock belongs to the label before it: above it, in front of it ("9 & 10 Jan
- * 2027 : 7:30PM", Jay Chou), or at the bottom of the item before (Mizuho's doors
- * card). When one clock has no label that is read completely, the card gives no day
- * its clock. The event's own clock then holds for every day if the card has no other
- * one, and else for the first day only.
+ * A CARD IS READ COMPLETELY OR NOT AT ALL. One text that is not read ("Doors open", a day
+ * outside the run) can change what the clock next to it means. Such a card gives an empty
+ * map: the first night keeps the event's own clock and the other nights are bare dates.
  */
-export function kallangRunClocks(html: string, days: readonly string[]): (string[] | null)[] {
-  const byDay = new Map<string, string[]>();
-  const values = new Set<string>();
-  let allDated = true;
-  for (const card of eventTimeCards(html)) {
-    let open: string[] | null = null;
-    for (const [, part, inner] of card.matchAll(
-      /tkg-text-card__(icon-title|item-desc)[^>]*>([\s\S]*?)<\/div>/gi,
-    )) {
-      if (part !== "icon-title") {
-        open = labelDays(cellText(inner), days);
-        continue;
-      }
-      for (const value of inner.split("</p>").map(cellText).filter(Boolean)) {
-        values.add(parseClock(value) ?? value);
-        for (const text of value.split(/\s*[:,]\s+(?=[\d.:]+\s*(?:[ap]m)?$)/i)) {
-          const clock = parseClock(text);
-          if (!clock) open = labelDays(text, days);
-          else if (!open) allDated = false;
-          else for (const day of open) byDay.set(day, [...(byDay.get(day) ?? []), clock]);
-        }
-      }
-    }
-  }
-  if (allDated && byDay.size > 0) return days.map((day) => byDay.get(day) ?? ["00:00"]);
-  return days.map((_, i) => (i === 0 || values.size < 2 ? null : ["00:00"]));
+export function kallangRunClocks(
+  html: string,
+  runDays: readonly string[],
+): Map<string, string[]> | null {
+  const cards = eventTimeCards(html);
+  // A day can stand in front of its clock: "9 & 10 Jan 2027 : 7:30PM" (Jay Chou).
+  const texts = cards
+    .flatMap((card) => card.split("</p>").map(cellText).filter(Boolean))
+    .flatMap((text) => text.split(/\s*[:,]\s+(?=(?:[\d.:]+\s*(?:[ap]m)?|tb[ac])$)/i));
+  if (texts.length === 0 || (texts.length === 1 && parseClock(texts[0]))) return null;
+  return (cards.length === 1 && readRunCard(texts, runDays)) || new Map();
 }
 
 /**
- * Every day a card label names, or null when a part of it is not read. A label
- * without a year gets the one that puts all its days in the run.
+ * The clocks by night of a card's texts, or null when one of them is not read. The clocks
+ * of some nights follow the label that names them, in ascending order, and "TBC" is a
+ * night without a clock yet.
+ */
+function readRunCard(
+  texts: readonly string[],
+  runDays: readonly string[],
+): Map<string, string[]> | null {
+  const byNight = new Map<string, string[]>();
+  let clocks: string[] | null = null;
+  for (const text of texts) {
+    const clock = /^tb[ac]$/i.test(text) ? "00:00" : parseClock(text);
+    if (clock) {
+      if (!clocks || clocks.some((earlier) => earlier >= clock)) return null;
+      clocks.push(clock);
+      continue;
+    }
+    const nights = labelDays(text, runDays);
+    if (!nights || nights.some((night) => byNight.has(night))) return null;
+    clocks = [];
+    for (const night of nights) byNight.set(night, clocks);
+  }
+  return [...byNight.values()].every((own) => own.length > 0) ? byNight : null;
+}
+
+/**
+ * Every day a card label names, or null when a part of it is not read or a day is outside
+ * the run. A label without a year gets the one that puts all its days in the run.
  */
 function labelDays(label: string, runDays: readonly string[]): string[] | null {
   // `parseDateLine` drops a name before a colon, and "Doors: 14 Nov" is not a show.
@@ -273,13 +282,14 @@ function labelDays(label: string, runDays: readonly string[]): string[] | null {
     .replace(/&[nm]dash;/gi, "-")
     .replace(/\band\b/gi, "&")
     .replace(/(\d)(?:st|nd|rd|th)\b/gi, "$1");
-  if (/\b\d{4}\b/.test(line)) {
-    const { dates } = parseDateLine(line);
-    return dates.length > 0 ? dates : null;
-  }
-  for (const year of new Set(runDays.map((day) => day.slice(0, 4)))) {
-    const { dates } = parseDateLine(`${line} ${year}`);
-    if (dates.length > 0 && dates.every((date) => runDays.includes(date))) return dates;
+  const years = /\b\d{4}\b/.test(line) ? [""] : runDays.map((day) => ` ${day.slice(0, 4)}`);
+  for (const year of new Set(years)) {
+    const { dates } = parseDateLine(line + year);
+    // It also drops a number it cannot use: "12 13 & 14 Nov" gives 14 Nov alone.
+    const read = new Set(dates.flatMap((date) => [+date.slice(0, 4), +date.slice(8)]));
+    const numbers = (line + year).match(/\d+\w*/g) ?? [];
+    if (numbers.every((n) => read.has(Number(n))) && dates.every((date) => runDays.includes(date)))
+      return dates;
   }
   return null;
 }
