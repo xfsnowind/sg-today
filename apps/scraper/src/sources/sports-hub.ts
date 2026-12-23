@@ -40,7 +40,7 @@ import {
 import { extractOnSale } from "../lib/onsale-extract.js";
 import { onSaleTiersColumnEnabled } from "../lib/on-sale-tiers-column.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
 /**
@@ -593,8 +593,9 @@ export async function scrapeSportsHub(): Promise<{
   // Series pages split into one row per match (see step 2b). Collected here
   // and applied after the loop, so `inserts` is not reshaped mid-iteration.
   const matchSplits = new Map<ScraperEvent, ScraperEvent[]>();
-  // The last day of each run whose panel gives days and no clock.
-  const lastDayOf = new Map<ScraperEvent, string>();
+  // The days of each run whose panel gives no clock. Settled after the last step
+  // that can read one.
+  const clocklessRuns = new Map<ScraperEvent, string[]>();
 
   if (toEnrich.length > 0) {
     console.log(`[sportshub] Fetching detail pages for ${toEnrich.length} events...`);
@@ -738,7 +739,7 @@ export async function scrapeSportsHub(): Promise<{
                 // occurrence list so the two cannot disagree.
                 event.is_recurring = false;
                 delete event._pendingOccurrences;
-                lastDayOf.set(event, last);
+                clocklessRuns.set(event, panel.dates);
               }
             }
 
@@ -988,12 +989,18 @@ export async function scrapeSportsHub(): Promise<{
     applyDateAutoFix(event, "sportshub"),
   );
 
-  // Without an end the site lists a run on its first day only (#499). The last
-  // day goes in as SGT midnight, how a bare date is stored, and only while the
-  // start is one too: a clock read from the page or by DeepSeek is no all-day run.
-  for (const [event, lastDay] of lastDayOf) {
-    if (!event.end_time && isSGTMidnight(event.start_time)) {
-      event.end_time = `${lastDay}T00:00:00+08:00`;
+  // Without an end the site lists a run on its first day only. With an hour from
+  // another card or DeepSeek, each day is its own show, as `timedRun` above has it
+  // for the panel's own hour (#516). Without one it is a single run that ends on
+  // its last day, at SGT midnight, how a bare date is stored (#499).
+  for (const [event, days] of clocklessRuns) {
+    if (event.end_time) continue;
+    const start_time = extractTimeFromISO(event.start_time);
+    if (start_time === null) {
+      event.end_time = `${days[days.length - 1]}T00:00:00+08:00`;
+    } else if (sgtDate(event.start_time) === days[0]) {
+      event.is_recurring = true;
+      event._pendingOccurrences = days.map((date) => ({ date, start_time }));
     }
   }
 
