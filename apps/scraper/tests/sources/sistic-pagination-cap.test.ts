@@ -12,7 +12,11 @@
  */
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
@@ -28,6 +32,7 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
 
 import { scrapeSistic } from "../../src/sources/sistic.js";
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
@@ -61,6 +66,8 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  db.reset();
+  resetFetchFailures();
   resetStructureWarnings();
   vi.mocked(upsertEvents).mockClear();
 });
@@ -213,5 +220,211 @@ describe("scrapeSistic — listing pagination cap", () => {
 
     expect(result.found).toBe(1200);
     expect(drainStructureWarnings().filter((w) => w.truncation === "budget")).toEqual([]);
+  });
+
+  // The cap did not stop this walk, so raising it would bring back none of the
+  // 1,880 events the run did not read (#447). A 404 is no exception: on a detail
+  // page it means a withdrawn event, on the listing it loses the rest of it.
+  it.each([
+    [503, "the site failed with a server error"],
+    [404, "a page of the listing is missing \\(listing page 5 answered HTTP 404"],
+  ])(
+    "blames the page that failed, not the cap, when page 5 of 67 answers %i",
+    async (status, why) => {
+      stubListing(2000, { total_records: 2000 }, { failFrom: 120, status });
+
+      expect((await scrapeSistic()).found).toBe(120);
+
+      const { subject, text } = await renderRecorded();
+      expect(text).toMatch(new RegExp(`⛔ Needs action \\(1\\):\n  - sistic: .*${why}`));
+      expect(text).toContain("read 120 of 2000 records");
+      expect(text).not.toContain("not live");
+      expect(text).not.toContain("MAX_PAGES");
+      expect(text).not.toContain("Listing truncated");
+      // Nothing was parsed, so the page did not load and the parser is not at fault.
+      expect(text).not.toContain("page loaded");
+      expect(text).not.toMatch(/parser|selectors/i);
+      expect(subject).toContain("⛔ ACTION REQUIRED");
+    },
+  );
+
+  it("escalates a 404 on page 1, which reads nothing at all", async () => {
+    stubListing(346, { total_records: 346 }, { failFrom: 0, status: 404 });
+
+    expect((await scrapeSistic()).found).toBe(0);
+
+    const { subject, text } = await renderRecorded();
+    expect(text).toMatch(
+      /⛔ Needs action \(1\):\n  - sistic: .*HTTP 404.*read 0 of an unknown number of records/,
+    );
+    expect(text).toContain("Health:   ⛔ listing page missing: sistic");
+    expect(text).toContain("Listing page missing (HTTP 404");
+    expect(text).toContain("      at: https://cms.sistic.com.sg/");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+
+  it("leaves a 404 on a detail page a withdrawn event that needs no action", async () => {
+    stubListing(40, { total_records: 40 }, { detailStatus: 404 });
+
+    expect((await scrapeSistic()).found).toBe(40);
+
+    const { subject, text } = await renderRecorded();
+    expect(text).toContain("sistic: the listing names 40 pages that are not live");
+    expect(text).not.toContain("Needs action");
+    expect(subject).not.toContain("ACTION REQUIRED");
+  });
+});
+
+/**
+ * Serve a listing of `rows` entries, 30 a page, with `count` as the fields that
+ * say how many there are. Listing pages from `failFrom` on answer `status`,
+ * every detail page `detailStatus`, and `serve` replaces the rows of a page.
+ * Returns the offsets the walk asks for.
+ */
+function stubListing(
+  rows: number,
+  count: Record<string, unknown>,
+  {
+    failFrom = Infinity,
+    status = 503,
+    detailStatus = 200,
+    serve = (first: number) =>
+      Array.from({ length: Math.min(30, Math.max(0, rows - first)) }, (_, k) => row(first + k)),
+  } = {},
+): number[] {
+  const offsets: number[] = [];
+  const answer = (code: number, body: unknown = {}) => ({
+    ok: code === 200,
+    status: code,
+    json: async () => body,
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.includes("event-detail")) return answer(detailStatus);
+      const first = Number(new URL(url).searchParams.get("first") ?? 0);
+      offsets.push(first);
+      return first >= failFrom ? answer(status) : answer(200, { ...count, data: serve(first) });
+    }),
+  );
+  return offsets;
+}
+
+const writtenIds = () =>
+  vi
+    .mocked(upsertEvents)
+    .mock.calls.flatMap(([rows]) => rows)
+    .map((e) => e.source_id);
+
+const renderRecorded = () =>
+  renderHealthDigest({
+    expectedEmptySources: ["activesg"],
+    fetchFailures: drainFetchFailures(),
+    structureWarnings: drainStructureWarnings(),
+  });
+
+// #446: a missing count was read as 0, so the walk stopped after page 1 and
+// wrote 30 of 346 events, and the email's subject did not escalate.
+describe("scrapeSistic — a listing without a usable total_records", () => {
+  it.each([
+    ["is missing", { totalRecords: 346 }],
+    ["is not a number", { total_records: null }],
+    // 30 rows on the page say the count is wrong, not that the listing is empty.
+    ["says 0 over a full page", { total_records: 0 }],
+    ["is below the rows page 1 holds", { total_records: 29 }],
+  ])("reads every page and names the field when it %s", async (_, count) => {
+    const offsets = stubListing(346, count);
+
+    expect((await scrapeSistic()).found).toBe(346);
+
+    expect(writtenIds()).toEqual(Array.from({ length: 346 }, (_, i) => `e${i}`));
+    expect(offsets.at(-1)).toBe(360); // page 12 is short; the empty page 13 is the end
+    const { subject, text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (1):\n  - sistic: the page loaded, but the parser");
+    expect(text).toMatch(/no usable total_records/);
+    expect(text).toContain(Object.keys(count)[0]); // the name upstream uses now
+    expect(text).toContain("Parser structure changed");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+
+  it("takes an empty page after a full one as the end of the listing", async () => {
+    const offsets = stubListing(60, {});
+
+    expect((await scrapeSistic()).found).toBe(60);
+
+    expect(offsets).toEqual([0, 30, 60]);
+    const { text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (1):");
+    expect(text).not.toContain("came back empty");
+  });
+
+  it("reports the truncation when MAX_PAGES stops the walk", async () => {
+    stubListing(2000, {});
+
+    expect((await scrapeSistic()).found).toBe(1200);
+
+    const { subject, text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (2):");
+    expect(text).toMatch(
+      /our own fetch cap stopped the read early \(MAX_PAGES stops the listing walk at 1200 events/,
+    );
+    expect(text).toContain("Listing truncated");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+
+  it("reports no truncation when an empty page ends the listing inside the cap", async () => {
+    stubListing(1170, {});
+
+    expect((await scrapeSistic()).found).toBe(1170);
+
+    const { text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (1):");
+    expect(text).not.toContain("MAX_PAGES");
+  });
+
+  // A page can be short with more behind it: page 3 lost one row here.
+  it("reads past a short page in the middle of the listing", async () => {
+    const all = Array.from({ length: 346 }, (_, i) => row(i));
+    stubListing(346, {}, { serve: (first) => all.slice(first, first + (first === 60 ? 29 : 30)) });
+
+    expect((await scrapeSistic()).found).toBe(345);
+  });
+
+  it("stops when a page brings no new event, as from an API that ignores the page", async () => {
+    const offsets = stubListing(
+      346,
+      {},
+      { serve: () => Array.from({ length: 30 }, (_, k) => row(k)) },
+    );
+
+    expect((await scrapeSistic()).found).toBe(30);
+
+    expect(offsets).toEqual([0, 30]);
+    const { text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (1):");
+    expect(text).not.toContain("MAX_PAGES");
+  });
+
+  // An error body with status 200 ends the walk at page 1.
+  it("does not say that it read on when page 1 has no rows either", async () => {
+    const offsets = stubListing(0, { error: "maintenance" });
+
+    expect((await scrapeSistic()).found).toBe(0);
+
+    expect(offsets).toEqual([0]);
+    const { subject, text } = await renderRecorded();
+    expect(text).toMatch(/⛔ Needs action \(1\):\n  - sistic: .*no usable total_records/);
+    expect(text).toContain("over 0 rows; fields: error, data");
+    expect(text).not.toContain("reads on");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+
+  it("trusts a total of 0 when the page is empty too", async () => {
+    const offsets = stubListing(0, { total_records: 0 });
+
+    expect((await scrapeSistic()).found).toBe(0);
+
+    expect(offsets).toEqual([0]);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });
