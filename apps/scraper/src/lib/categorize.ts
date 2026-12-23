@@ -449,6 +449,9 @@ function matchesKeyword(haystack: string, keyword: string): boolean {
   return re.test(haystack);
 }
 
+/** "📍 Dance Studio (Tampines CC)": where the event is, not what it is (#405). */
+const VENUE_ONLY = /^📍[^—]*$/u;
+
 export function categorizeEvent(
   title: string,
   description?: string | null,
@@ -464,6 +467,7 @@ export function categorizeEvent(
    */
   firedKeywords?: Set<string>,
 ): string[] {
+  if (description && VENUE_ONLY.test(description)) description = null;
   let text = `${title} ${description ?? ""}`;
   // Normalize punctuation inside words so "K!DZ" → "KDZ" for matching
   text = text.replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
