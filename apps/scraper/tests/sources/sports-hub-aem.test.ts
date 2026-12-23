@@ -868,6 +868,17 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
     },
   );
 
+  it("starts with the first show when the structured data names a later one of that night", async () => {
+    const card = datedCard(["13 Nov 2027", "3PM", "8PM"], ["14 Nov 2027", "3PM"]);
+    const event = await firstScraped(panel("13 & 14 Nov 2027", jsonLd + card));
+    expect(event.start_time).toBe("2027-11-13T15:00:00+08:00");
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2027-11-13", start_time: "15:00" },
+      { date: "2027-11-13", start_time: "20:00" },
+      { date: "2027-11-14", start_time: "15:00" },
+    ]);
+  });
+
   /** The first listed event when DeepSeek answers `start_time` and `end_time` for its text. */
   async function firstScrapedWithAnswer(html: string, start_time: string, end_time?: string) {
     vi.mocked(applyDateAutoFix).mockImplementation(async (event) => {

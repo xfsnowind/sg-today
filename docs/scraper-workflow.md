@@ -2161,7 +2161,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   a card keeps the clock it had before cards were read by night, which is the
   first clock of the card, and the other nights are bare dates. The same holds
   when the page's structured data or DeepSeek gives the first night another
-  hour than the card. Do not add a special case for one of these texts: each
+  hour than a card with a clock per night. When the card has one clock for
+  all nights, that other hour is stored for every night. Do not add a special case for one of these texts: each
   one that was read in part gave some night a wrong clock or took away a right
   one.
 

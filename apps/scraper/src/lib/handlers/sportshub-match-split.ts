@@ -283,7 +283,7 @@ function labelDays(label: string, runDays: readonly string[]): string[] | null {
     .replace(/\band\b/gi, "&")
     .replace(/(\d)(?:st|nd|rd|th)\b/gi, "$1");
   const years = /\b\d{4}\b/.test(line) ? [""] : runDays.map((day) => ` ${day.slice(0, 4)}`);
-  for (const year of new Set(years)) {
+  for (const year of years) {
     const { dates } = parseDateLine(line + year);
     // It also drops a number it cannot use: "12 13 & 14 Nov" gives 14 Nov alone.
     const read = new Set(dates.flatMap((date) => [+date.slice(0, 4), +date.slice(8)]));
