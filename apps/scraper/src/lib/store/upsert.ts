@@ -1,14 +1,14 @@
 import { inChunks, readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import { tagAffiliateUrl } from "./affiliate.js";
-import { categorizeEvent, withOwnFree } from "../category/categorize.js";
+import { categorizeEvent, isSuspiciousCategory, withOwnFree } from "../category/categorize.js";
 import { loadCategoryKeywords, touchCategoryKeywords } from "../category/category-keyword-cache.js";
 import { enqueueSuspicious } from "../category/category-fix-buffer.js";
-import { isSuspiciousCategory } from "../category/category-fix.js";
 import { getCachedDeepSeekCategory } from "../deepseek/deepseek-category-cache.js";
 import { recordCategoryCacheHit } from "../deepseek/deepseek-stats.js";
 import { applyOccurrenceAutoFix } from "../autofix/inline-autofix.js";
-import { ENDED_GRACE_DAYS, hasEndedPastGrace, ID_CHUNK } from "./ended-rows.js";
+import { ENDED_GRACE_DAYS, hasEndedPastGrace } from "./ended-grace.js";
+import { ID_CHUNK } from "./ended-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../fetch/map-with-concurrency.js";
 import { onSaleColumnEnabled } from "../onsale/on-sale-column.js";
 import { recordOccurrenceFallback } from "../health/occurrence-fallback-stats.js";
