@@ -354,6 +354,16 @@ describe("what the scripts refuse and leave alone", () => {
     );
   });
 
+  it.each([["abc"], ["0"], ["-3"], ["1.5"], ["12abc"], [""], ["--dry-run"], []])(
+    "social:select refuses --max %s",
+    async (...value) => {
+      const { out, code } = await select("2026-03-03", "rednote", "tech", "--max", ...value);
+      expect(out).toEqual([expect.stringMatching(/^usage: social:select .*\[--max N\]$/)]);
+      expect(code).toBe(2);
+      expect([...world.files.keys()]).toEqual([]);
+    },
+  );
+
   const dir = resolve("output/social/2026-03-03/rednote/tech");
   const tech = ["--themes", "tech", "--platform", "rednote"] as const;
   const posted = () =>
