@@ -2,8 +2,12 @@ import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { parseRecurringSchedule, parseMultiSessionNotes } from "../lib/schedule-parser.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import {
+  parseListedSessions,
+  parseMultiSessionNotes,
+  parseRecurringSchedule,
+} from "../lib/schedule-parser.js";
+import { parseOccurrenceText, type OccurrenceTextResult } from "../lib/occurrence-text-parser.js";
 import {
   generateOccurrences,
   extractTimeFromISO,
@@ -594,6 +598,8 @@ export async function scrapeEventbrite(): Promise<{
   }
 
   const allEvents = rawEvents.map(({ insert }) => insert);
+  /** What `raw_date_text` cannot give: it has the first 120 characters of a description. */
+  const listedSessions = new Map<ScraperEvent, OccurrenceTextResult>();
 
   // ── Description-based enrichment ────────────────────────────────────────────
   // For two types of events that need richer date/time context:
@@ -665,9 +671,21 @@ export async function scrapeEventbrite(): Promise<{
         }
 
         // 1. Try schedule parsers first (fast, no API cost)
-        const parsedSchedule =
-          parseRecurringSchedule(fullDesc) ??
+        let parsedSchedule =
+          parseRecurringSchedule(fullDesc, "eventbrite") ??
           parseMultiSessionNotes(fullDesc, undefined, "eventbrite");
+
+        // Where one of them reads something, the dates that the description lists for the
+        // whole run take its place: "Sat, 1 Aug" is not every Saturday (#266).
+        const { start_date: runStart, end_date: runEnd } = rawEvents[idx].eb;
+        if (parsedSchedule && runStart && runEnd && runStart < runEnd) {
+          const about = `${event.title}\n${event.description ?? ""}`;
+          const listed = parseListedSessions(fullDesc, about, runStart, runEnd);
+          if (listed) {
+            parsedSchedule = listed.next;
+            listedSessions.set(event, { occurrences: listed.sessions });
+          }
+        }
 
         if (parsedSchedule?.start) {
           const apiDate = rawEvents[idx].eb.start_date;
@@ -881,7 +899,9 @@ export async function scrapeEventbrite(): Promise<{
 
   // Generate occurrences for recurring events
   for (const event of allEvents) {
+    const listed = listedSessions.get(event);
     if (
+      listed ||
       shouldGenerateOccurrences({
         source: event.source,
         start_time: event.start_time,
@@ -893,7 +913,7 @@ export async function scrapeEventbrite(): Promise<{
       event.is_recurring = true;
       event.recurrence_pattern = scheduleText;
 
-      const parsed = parseOccurrenceText(scheduleText, scheduleText, "eventbrite");
+      const parsed = listed ?? parseOccurrenceText(scheduleText, scheduleText, "eventbrite");
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {
