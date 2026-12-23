@@ -73,9 +73,7 @@ export async function readPage<T>(
   const { data, count, error } = await query.range(offset, offset + limit - 1);
   if (error) throw error;
   const rows = data ?? [];
-  // M4: "there is another page" is exactly "this one is full", NOT a comparison
-  // with `count`: rows are filtered after the read, so a total kept a "Load
-  // more" that only fetched empty pages.
+  // M4: a full page, NOT a comparison with `count` (see the end of getEvents).
   return { rows, count, hasMore: rows.length >= limit, nextOffset: offset + limit };
 }
 

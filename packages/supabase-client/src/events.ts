@@ -1,15 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   isEventOver,
-  isSGTMidnight,
-  isShowAhead,
   parseDayRange,
   sgtDayOf,
   type Event,
   type EventFilters,
 } from "@sg-today/types";
-import { DAY_MS, getCustomRange, getDateRange } from "./date-window";
-import { extractSGTTime, occurrenceRow, startMs, type OccurrenceTimes } from "./occurrence-row";
+import { getCustomRange, getDateRange } from "./date-window";
+import { occurrenceRow, type OccurrenceTimes } from "./occurrence-row";
 import { fetchAllPages } from "./paging";
 import { readClock, readPage, readToEnd, searchFilter, type EventPage } from "./query";
 
@@ -23,14 +21,9 @@ interface OccurrenceJoinRow extends OccurrenceTimes {
   event: Event & { start_time: string; end_time: string | null };
 }
 
-/** One row of the concert read: an `events` row with its occurrences embedded. */
-type ConcertRow = Event & { event_occurrences?: OccurrenceTimes[] };
-
 function toSGTDate(isoStr: string): string {
   return sgtDayOf(new Date(isoStr));
 }
-
-const CONCERT_SELECT = "*, venue:venues(*), event_occurrences(date, start_time, end_time)";
 
 // Page size for the recurring-occurrence query (Query 2). Exhaustion is driven by
 // the exact `count` (fetchAllPages, round-5 STAB-3) rather than page-fullness, so
@@ -52,77 +45,6 @@ function overlapsFrom(start: string): string {
   return `end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`;
 }
 
-const byStart = (a: Event, b: Event) => startMs(a) - startMs(b);
-
-/**
- * The sources that store a run of shows without clock times as ONE row, not
- * recurring, from the first day's SGT midnight to the last day's (#461). A list,
- * because the same two midnights mean something else elsewhere: Sentosa ends a
- * party of one night at the next day's, and dates its attractions with them.
- */
-const CLOCKLESS_RUN_SOURCES = ["sistic", "sportshub"];
-
-/**
- * The longest such run, in days. A longer row is a season pass or an attraction,
- * which must not sit in the concert list every day of its season.
- */
-const MAX_CLOCKLESS_RUN_DAYS = 7;
-
-/** One timeless performance per day of a clockless run. Null for any other row. */
-function clocklessRunDays(event: Event): OccurrenceTimes[] | null {
-  const { source, start_time, end_time } = event;
-  if (!CLOCKLESS_RUN_SOURCES.includes(source)) return null;
-  if (!end_time || !isSGTMidnight(start_time) || !isSGTMidnight(end_time)) return null;
-  const length = (new Date(end_time).getTime() - startMs(event)) / DAY_MS + 1;
-  if (length < 2 || length > MAX_CLOCKLESS_RUN_DAYS) return null;
-  return Array.from({ length }, (_, i) => ({
-    date: sgtDayOf(new Date(startMs(event) + i * DAY_MS)),
-    start_time: null,
-    end_time: null,
-  }));
-}
-
-/**
- * PostgREST filter for the clockless runs that began before today and are not
- * past their last day, the rows `clocklessRunDays` accepts. PostgREST cannot
- * test a clock time or a length, so it names each possible first day with the
- * last days that go with it, and `count` and `limit` cover exactly these rows.
- */
-function clocklessRunsUnderWay(todayMs: number): string {
-  const midnights = (from: number, length: number) =>
-    Array.from({ length }, (_, i) => new Date(todayMs + (from + i) * DAY_MS).toISOString());
-  const byFirstDay = midnights(1 - MAX_CLOCKLESS_RUN_DAYS, MAX_CLOCKLESS_RUN_DAYS - 1).map(
-    (first, i) => `and(start_time.eq.${first},end_time.in.(${midnights(0, i + 1).join(",")}))`,
-  );
-  return (
-    `and(is_recurring.eq.false,source.in.(${CLOCKLESS_RUN_SOURCES.join(",")}),` +
-    `or(${byFirstDay.join(",")}))`
-  );
-}
-
-/**
- * The row /concerts and the concert rail list for one `events` row (#417): a
- * one-night show as stored, a recurring concert or a clockless run at its next
- * performance, with every performance still ahead in `_upcoming_performances`
- * when there is more than one. Null once nothing is ahead. "Ahead"
- * (`isShowAhead`) reads the start alone: an end stored before its start must not
- * drop a show on its show day.
- */
-function atNextPerformance(row: ConcertRow, nowMs: number): Event | null {
-  const { event_occurrences: occurrences = [], ...event } = row;
-  const performances = event.is_recurring ? occurrences : clocklessRunDays(event);
-  if (!performances) return isShowAhead(event.start_time, nowMs) ? event : null;
-  const ahead = performances
-    .map((occ) => occurrenceRow(event, occ))
-    .filter((e) => isShowAhead(e.start_time, nowMs))
-    .sort(byStart);
-  if (ahead.length < 2) return ahead[0] ?? null;
-  return {
-    ...ahead[0],
-    _upcoming_performances: ahead.map(({ start_time, end_time }) => ({ start_time, end_time })),
-  };
-}
-
 export async function getEvents(
   client: SupabaseClient,
   filters: EventFilters = {},
@@ -136,8 +58,6 @@ export async function getEvents(
     offset = 0,
     limit = 30,
     fetchAll = false,
-    concertsOnly = false,
-    orderBy,
     source,
     mockDate,
   } = filters;
@@ -155,86 +75,27 @@ export async function getEvents(
   const { start, end } = hasRange
     ? getCustomRange(range, serverNow)
     : getDateRange(date, serverNow);
-  // concertsOnly is future-only, so `date: "past"` is contradictory. Left as is
-  // it yields `start_time > now AND start_time < today-00:00`, an empty set.
-  // `date` is a runtime UI value and this runs on an edge route where a
-  // throw in a server component is a full 500 page, so NORMALISE rather than
-  // throw: a contradictory filter combination is bad input, not a program bug.
-  const isPast = !concertsOnly && !hasRange && date === "past";
+  const isPast = !hasRange && date === "past";
 
   const searchOr = searchFilter(search);
 
-  // --- Query 1: non-recurring events (under concertsOnly, all concerts) ---
+  // --- Query 1: non-recurring events ---
   // `select("*")` flows every `events` column including the I4 `schedule_pattern`,
   // which consumers (web UI time-line, JSON-LD emit) prefer over inferring from
   // event_occurrences. A factory because PostgREST builders are single-use and the
   // `fetchAll` walk below needs one builder per page.
   const buildQ1 = () => {
-    const sortCol = orderBy ?? "start_time";
     let q1 = client
       .from("events")
-      .select<string, ConcertRow>(concertsOnly ? CONCERT_SELECT : "*, venue:venues(*)", {
-        count: "exact",
-      })
-      .eq("status", "active");
-    if (!concertsOnly) q1 = q1.eq("is_recurring", false);
+      .select<string, Event>("*, venue:venues(*)", { count: "exact" })
+      .eq("status", "active")
+      .eq("is_recurring", false);
+    if (source) q1 = q1.in("source", source);
 
-    // Applied before every branch below, including concertsOnly's early
-    // return, so no code path can silently drop it.
-    if (typeof source === "string") q1 = q1.eq("source", source);
-    else if (source) q1 = q1.in("source", source);
-
-    if (sortCol === "start_time") {
-      q1 = q1.order("start_time", { ascending: !isPast });
-    } else {
-      // nullsFirst:false keeps rows without a release time at the tail rather
-      // than leading with unknowns.
-      q1 = q1.order(sortCol, { ascending: false, nullsFirst: false });
-    }
     // Postgres keeps no order between two requests for rows that tie, so without
     // a unique last key a row at a page edge came back twice and its neighbour
     // not at all (#466).
-    q1 = q1.order("id");
-
-    if (concertsOnly) {
-      // Its own branch on purpose: every `date` branch below forces a
-      // start_time window, which would re-narrow "all future concerts" back to
-      // a date range and defeat the feature.
-      //
-      // One read for both kinds (#417). A multi-night run is stored as
-      // is_recurring, and its own start_time is night one, so "future" for it
-      // is an occurrence that has not started. Those are embedded as three
-      // small columns: through Query 2 each night would carry the whole event
-      // row again, and `limit` and `count` would not cover the runs.
-      //
-      // A start at today's SGT midnight is a show tonight whose time is unknown,
-      // so it is still ahead (#430, `isShowAhead`), and so is a run without clock
-      // times until its last day is over (#461).
-      const today = sgtDayOf(serverNow);
-      const midnight = new Date(`${today}T00:00:00+08:00`);
-      const clock = extractSGTTime(serverNow.toISOString()) ?? "00:00:00";
-      q1 = q1
-        .contains("category", ["music"])
-        .or(
-          `and(is_recurring.eq.false,start_time.gt.${serverNow.toISOString()}),` +
-            `and(is_recurring.eq.false,start_time.eq.${midnight.toISOString()}),` +
-            "and(is_recurring.eq.true,event_occurrences.not.is.null)," +
-            clocklessRunsUnderWay(midnight.getTime()),
-        )
-        .gte("event_occurrences.date", today)
-        .or(`date.gt.${today},start_time.is.null,start_time.eq.00:00:00,start_time.gt.${clock}`, {
-          referencedTable: "event_occurrences",
-        });
-      // AND, not replace. This early return skips the shared category filter
-      // below, so a caller's `category` would otherwise be dropped silently.
-      // Two `.contains()` calls stack: postgrest-js appends to searchParams
-      // rather than setting, so both params survive and PostgREST ANDs them.
-      if (category && category !== "all" && category !== "music") {
-        q1 = q1.contains("category", [category]);
-      }
-      if (searchOr) q1 = q1.or(searchOr);
-      return q1;
-    }
+    q1 = q1.order("start_time", { ascending: !isPast }).order("id");
 
     if (isPast) {
       // Preset ranges always carry an upper bound.
@@ -296,8 +157,7 @@ export async function getEvents(
       .eq("event.status", "active")
       .order("date", { ascending: true })
       .order("id");
-    if (typeof source === "string") q = q.eq("event.source", source);
-    else if (source) q = q.in("event.source", source);
+    if (source) q = q.in("event.source", source);
     if (category && category !== "all") {
       q = q.contains("event.category", [category]);
     }
@@ -337,31 +197,17 @@ export async function getEvents(
     return { rows, count: rows.length };
   };
 
-  // Query 1 rows for this call: one `limit`-sized page by default, or, under
-  // `fetchAll`, the whole remaining window from `offset`. fetchAll is what lets
-  // the home page render the full day: Query 1 orders by raw start_time
-  // ascending, so ongoing long-runners monopolise the head of the window and a
-  // single fixed-size page cut off mid-morning once a day outgrew it (353 events
-  // on 2026-08-01 vs the old 200-row client page).
-  const fetchQuery1 = () =>
+  // Query 1 and the occurrence fetch run in parallel. `fetchAll` is what lets the
+  // home page render the full day: Query 1 orders by raw start_time ascending, so
+  // ongoing long-runners monopolise the head of the window and a single
+  // fixed-size page cut off mid-morning once a day outgrew it (353 events on
+  // 2026-08-01 vs the old 200-row client page).
+  const [r1, occ] = await Promise.all([
     fetchAll
       ? readToEnd("[getEvents] non-recurring", buildQ1, offset)
-      : readPage(buildQ1(), offset, limit);
-
-  // concertsOnly is Query 1 alone. Query 2's window comes from `date`, which it
-  // ignores, and its recurring rows are already in Query 1. The rows are not run
-  // through isEventOver: every one is still ahead (`isShowAhead`), so none is
-  // over, but an end stored before its start would make it read so.
-  if (concertsOnly) {
-    const { rows, count, hasMore, nextOffset } = await fetchQuery1();
-    const data = rows.flatMap((row) => atNextPerformance(row, nowMs) ?? []);
-    // Query 1 sorted a run by the start of its series.
-    if (!orderBy || orderBy === "start_time") data.sort(byStart);
-    return { data, count: count ?? rows.length, hasMore, nextOffset };
-  }
-
-  // Run Query 1 and the occurrence fetch in parallel.
-  const [r1, occ] = await Promise.all([fetchQuery1(), fetchOccurrences()]);
+      : readPage(buildQ1(), offset, limit),
+    fetchOccurrences(),
+  ]);
 
   const r2count = occ.count;
 
