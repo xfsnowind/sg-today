@@ -421,7 +421,7 @@ DeepSeek；调用方决定要不要升级。
   也从 0 长到 2 行，但连续两次 slow run 仍然各付 2,293 token：写方向
   （对象 → `upsertEvents` → 库）是通的，读方向**压根不存在**。
   `applyDateAutoFix` 能用同样的模式，只因为它跑在 `upsertEvents`
-  **内部**，那时已经查过 `existingMap`。
+  **内部**，那时已经读过已存的行。
   `hydratePriceAskState(source, events)` 每次 scrape 做**一次**批量读取
   （与那个查询同形状），不会覆盖本次运行已经推导出的 `raw_price_text`，
   和写入端一样受 `PRICE_ASKED_COLUMN` 控制，失败只记日志 —— 丢掉抑制
@@ -459,7 +459,7 @@ DeepSeek；调用方决定要不要升级。
   meetup-price.ts）。
 
 **Upsert 阶段的价格优先矫正。** DB 中非零 `price_min` 永远战胜
-乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert.ts`。
+乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert-plan.ts`。
 
 ### 2.5 分类标注
 

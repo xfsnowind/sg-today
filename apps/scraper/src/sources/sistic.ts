@@ -1370,7 +1370,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
   // fetched. `prior` is intentionally omitted: upsert.ts owns the no-clobber
-  // fallback via its existingMap read, so this pass writes only what THIS run
+  // fallback via its stored-row read, so this pass writes only what THIS run
   // actually observed.
   if (onSaleColumnEnabled()) {
     for (const ev of inserts) {
