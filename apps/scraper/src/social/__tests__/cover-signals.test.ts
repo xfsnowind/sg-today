@@ -1,12 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Event } from "@sg-today/types";
-import { coverSignalsFor } from "../cover-signals.js";
-import {
-  COVERS,
-  assignCoverTemplates,
-  pickCoverTemplate,
-  rankCoverTemplates,
-} from "../ps/covers.js";
+import { coverSignalsFor, rankCoverTemplates } from "../cover-signals.js";
+import { COVERS, assignCoverTemplates, pickCoverTemplate } from "../ps/covers.js";
 import { COVER_TEMPLATES } from "../variety.js";
 
 const ev = (

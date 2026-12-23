@@ -114,9 +114,9 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `apps/scraper/src/social/ps/contract.ts`, `ps/slide-data.ts`, `ps/type-helpers.ts` (whole files)
   - `apps/scraper/src/social/render-harness.ts`, `render-kit.ts`, `slide-lint.ts`, `placement.ts`, `text-metrics.ts`, `glyph-raster.ts`, `contrast.ts` (whole files)
   - `apps/scraper/src/social/layouts/types.ts`, `palettes.ts`, `auto-color.ts`, `register-fonts.ts` (whole files)
-  - everything in `apps/scraper/src/social/ps/covers.ts` above the cover selector: `CoverListing`, `CoverData`, `CoverTemplate`, the private drawing helpers, the six `c0N` templates, `COVERS` and `renderCover`. The selector types itself against the keys of `COVERS`, so `COVERS` keeps its keys. `pickCoverTemplate` and `assignCoverTemplates`, below the selector, are frozen under SOC-08.
+  - all of `apps/scraper/src/social/ps/covers.ts`: `CoverListing`, `CoverData`, `CoverTemplate`, the private drawing helpers, the six `c0N` templates, `COVERS` and `renderCover`. `cover-signals.test.ts` keeps the keys of `COVERS` equal to the live `COVER_TEMPLATES`. `pickCoverTemplate` and `assignCoverTemplates`, at the end of the file, are frozen under SOC-08.
   - the `social:check-combos`, `social:render-ps` and `social:verify-docs` scripts in `apps/scraper/package.json`
-  - Live code imports `ps/covers.ts` only for the selector. The other files above are reached only through the frozen part of `ps/covers.ts`, through `legacy/`, or through other frozen files.
+  - No live code imports `ps/covers.ts`: SOC-08 moved the selector to `cover-signals.ts`. The files above are reached only through `legacy/` or through other frozen files.
 - **DATE-01** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - `apps/scraper/src/lib/handlers/onepa-sessions.ts`, `onepa.ts`, `esplanade.ts`, `natgallery.ts` (whole files)
   - `parseDayMonthYear` and `parseDateRangeString` in `apps/scraper/src/lib/date-utils.ts`
@@ -174,7 +174,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SOC-06** (`docs/refactor/findings/scraper-social.md`)
   - `resolveBestImagesForEvents` in `apps/scraper/src/social/image-enricher.ts`. `query.ts` writes the same `Promise.all` inline. `resolveBestImage` is live.
 - **SOC-08** (`docs/refactor/findings/scraper-social.md`)
-  - `pickCoverTemplate` and `assignCoverTemplates` in `apps/scraper/src/social/ps/covers.ts`. Only tests call them. `CoverSignals` and `rankCoverTemplates` are live, and SOC-08 moves them.
+  - `pickCoverTemplate` and `assignCoverTemplates` in `apps/scraper/src/social/ps/covers.ts`. Only tests call them. `CoverSignals` and `rankCoverTemplates` are live, in `cover-signals.ts`.
 - **SOC-14** (`docs/refactor/findings/scraper-social.md`)
   - the `export` keyword on the `ValueBias` copy in `apps/scraper/src/social/query.ts`. Nothing imports it from there. The type is used inside the file.
 - **PCD-05** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
@@ -195,7 +195,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | OPS-02 | the five `.gitignore` negations, the event-audit `SKILL.md` lines, the five agents in the `files` list of `apps/scraper/tsconfig.scripts.json` (left there, `tsc -p` fails with TS6053) | Edited when the agents go |
 | SOC-01 | `downloadImage` in `image.ts` | Live: `scripts/social-fb-photos.ts` calls it. It requests the photo through `fetchPhoto` (SOC-06) |
 | SOC-01 | the `zod@4` override in `pnpm-workspace.yaml`, the lockfile, the docs | Edited when the SDK goes |
-| SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates` in `ps/covers.ts` | Live: Phase A and `social:select` call the ranker (SOC-08 moves it) |
+| SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates`, now in `cover-signals.ts` | Live: Phase A and `social:select` call the ranker |
 | SOC-06 | `resolveBestImage` in `image-enricher.ts` | Live |
 | SOC-14 | the use of the `ValueBias` copy inside `query.ts` | Live inside the file |
 | SWL-13 | the rest of `formatTime` and `isAllDayEvent` | Live |

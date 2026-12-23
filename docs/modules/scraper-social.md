@@ -10,7 +10,7 @@ Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scrap
 
 | Script | Runs | Uses from this module | Called by |
 | --- | --- | --- | --- |
-| `social:phase-a` | `scripts/social-phase-a.ts` | `phase-a`, `query`, `live-music-io`, `availability-io`, `event-facts`, `cover-signals`, `ps/covers`, `variety`, `variety-io`, `repost` | `/sg-today-weekly-batch` Phase A |
+| `social:phase-a` | `scripts/social-phase-a.ts` | `phase-a`, `query`, `live-music-io`, `availability-io`, `event-facts`, `cover-signals`, `variety`, `variety-io`, `repost` | `/sg-today-weekly-batch` Phase A |
 | `social:select` | `scripts/social-select.ts` | same set as Phase A, one post | `/sg-today-rednote`, `/sg-today-instagram` |
 | `social:prep` | `scripts/social-prep.ts` | `query`, `post-dir`, `image-enricher` | single-post and batch skills |
 | `social:render-html` | `scripts/social-render-html.ts` | `html-gates` | `sg-today-slide-designer` agent |
@@ -71,8 +71,8 @@ Lines are `wc -l` at `d5e0f666`.
 | `availability.ts` | Per-source "can a reader get in" parsing and drop rules, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES` | 605 |
 | `availability-io.ts` | Cached page fetch for `availability.ts` | `probeAvailability`, `availablePool` | 58 |
 | `event-facts.ts` | Renderer-safe price verdict, non-Singapore venue drop, Chinese venue names | `priceFact`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 341 |
-| `cover-signals.ts` | Cover selector inputs from Phase A picks | `coverSignalsFor`, `POSTER_SOURCES` | 85 |
-| `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 430 |
+| `cover-signals.ts` | Cover selector: its inputs from Phase A picks, and the ranking they allow | `coverSignalsFor`, `rankCoverTemplates`, `POSTER_SOURCES` | 133 |
+| `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 431 |
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 134 |
 | `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 188 |
 | `image-enricher.ts` | Larger hero image from the detail page, and the photo download | `resolveBestImage`, `fetchPhoto`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 184 |
@@ -110,7 +110,7 @@ Lines are `wc -l` at `d5e0f666`.
 | `ps/contract.ts` | Treatment and style contract | `composeSlide`, `PhotoTreatment`, `StyleExample` | 152 |
 | `ps/slide-data.ts` | Slide data shape | `SlideData`, `ComboPalette` | 87 |
 | `ps/type-helpers.ts` | Shared type measurement for styles | `fitBlock`, `stackRows`, `metaRows`, `measureBlock` | 181 |
-| `ps/covers.ts` | C02 to C07 SVG covers plus the live cover ranker | `COVERS`, `renderCover`, `rankCoverTemplates`, `assignCoverTemplates` | 1075 |
+| `ps/covers.ts` | C02 to C07 SVG covers | `COVERS`, `renderCover`, `assignCoverTemplates` | 1030 |
 | `render-harness.ts` | `writeSlide` choke point, XML escape, wrapping | `writeSlide`, `escapeXml`, `wrapByWidth`, `containRect` | 274 |
 | `render-kit.ts` | Width estimator and type floors | `visualLen`, `textWidth`, `fitFontSize`, `HERO_TITLE_MIN_PX` | 201 |
 | `text-metrics.ts` | Exact canvas text measurement | `measureTextExact`, `fitFontSizeExact`, `calibrateFamily` | 456 |
@@ -174,7 +174,7 @@ Lines are `wc -l` at `d5e0f666`.
 - The selection pipeline is written out twice, in `social:phase-a` and `social:select` (SOC-04).
 - The Facebook pool runs its own availability drop beside `dropUnavailable`, though both share `closedBeforePost`, and its price string beside `formatEventPrice`, though both share `currencyPrefix` (SOC-05).
 - SGT calendar arithmetic is written six ways (SOC-07).
-- The live cover ranker sits inside the SVG cover renderer, and the cover names are listed twice (SOC-08).
+- The cover names are listed twice, in `COVER_TEMPLATES` (`variety.ts`) and in the frozen `COVERS` (`ps/covers.ts`). `cover-signals.test.ts` keeps the two lists equal (SOC-08).
 - Canvas sizes are defined four times and `PLATFORM_DIMENSIONS` is stale for Instagram (SOC-09).
 - `caption.md` section parsing and post-folder walking repeat across lints and loaders (SOC-10, SOC-11).
 - 7,601 lines at the top level serve only the `-fixed` path (SOC-12).
