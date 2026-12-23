@@ -183,3 +183,12 @@ describe("observeEvent, eventbrite — uses ticket_classes (fee-inclusive bug fi
     expect(observed?.notes).toContain("fee-inclusive");
   });
 });
+
+describe("observeEvent, a page that is refused", () => {
+  it("reads no price from the body of a 404", async () => {
+    mockFetch.mockResolvedValue(new Response("<p>Price S$40</p>", { status: 404 }));
+    const event = { ...baseEvent, source: "nlb", source_url: "https://nlb.test/gone" };
+    expect(await observeEvent(event as never)).toBeNull();
+    expect(mockFetch).toHaveBeenCalled();
+  });
+});
