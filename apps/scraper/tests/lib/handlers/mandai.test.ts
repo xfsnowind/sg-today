@@ -112,6 +112,30 @@ describe("parseMandaiDateLabels", () => {
     }
   });
 
+  it("rolls a day past the end of its month into the next month", () => {
+    expect(parseMandaiDateLabels(["31 Apr 2026"], ["7:30 PM"])?.start_time).toBe(
+      "2026-05-01T11:30:00.000Z",
+    );
+    expect(parseMandaiDateLabels(["30 – 31 Apr 2026"])).toMatchObject({
+      start_time: "2026-04-29T16:00:00.000Z",
+      end_time: "2026-04-30T16:00:00.000Z",
+    });
+  });
+
+  it("'Daily' starts on the SGT day, which changes at 16:00 UTC", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-31T15:59:59Z"));
+      expect(parseMandaiDateLabels("Daily")?.start_time).toBe("2026-12-30T16:00:00.000Z");
+      vi.setSystemTime(new Date("2026-12-31T16:00:00Z"));
+      const newYear = parseMandaiDateLabels("Daily");
+      expect(newYear?.start_time).toBe("2026-12-31T16:00:00.000Z");
+      expect(newYear?.occurrences?.[0]).toEqual({ date: "2027-01-01" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("parses 'Daily' as today 00:00 SGT, recurring, no end_time, with 30 forward occurrences", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-01T03:30:00Z"));

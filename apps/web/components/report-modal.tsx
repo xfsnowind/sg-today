@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime } from "@/lib/event-utils";
+import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import { useScrollLock } from "@/lib/use-scroll-lock";
 import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "@/i18n/routing";
@@ -20,38 +21,6 @@ const ISSUE_TYPES = [
 ] as const;
 
 type IssueType = (typeof ISSUE_TYPES)[number]["id"];
-
-/**
- * Decide where a Tab keypress should move focus to keep it trapped in the
- * dialog, or null to let native Tab order proceed. On open, focus sits on the
- * panel itself (tabIndex -1), so BOTH the panel and the last control must wrap
- * forward to the first control — the round-3 M2 bug was that the forward branch
- * only handled `last`, so the first Tab after open escaped the dialog.
- */
-export function computeTrapTarget({
-  active,
-  first,
-  last,
-  panel,
-  shiftKey,
-  insidePanel = true,
-}: {
-  active: Element | null;
-  first: HTMLElement;
-  last: HTMLElement;
-  panel: HTMLElement | null;
-  shiftKey: boolean;
-  insidePanel?: boolean;
-}): HTMLElement | null {
-  // M6 (round-4): focus escaped the dialog — an async re-render (e.g. the
-  // success view removing the chips/textarea the user had focused) can drop
-  // focus to <body>, which is neither first/last/panel, so the old code
-  // returned null and the NEXT Tab left the dialog entirely, defeating
-  // aria-modal. When focus is outside the panel, pull it back to the near edge.
-  if (!insidePanel) return shiftKey ? last : first;
-  if (shiftKey) return active === first || active === panel ? last : null;
-  return active === last || active === panel ? first : null;
-}
 
 export function ReportModal({
   event,
@@ -80,52 +49,16 @@ export function ReportModal({
 
   // Wrapped close so abandonment vs successful submission shows up in GA4
   // as a `report_event_close` event with `submitted` true/false.
-  const closeWithTracking = useCallback(() => {
+  const closeWithTracking = () => {
     trackEvent("report_event_close", {
       event_title: event.title,
       event_source: event.source,
       submitted: status === "done",
     });
     onClose();
-  }, [event.title, event.source, status, onClose]);
+  };
 
-  // Close on Escape + trap Tab focus within the dialog (M4). aria-modal="true"
-  // promises focus stays inside; without a trap, Tab off the last control lands
-  // on the backdrop-covered page behind the modal. Wrap focus at both ends.
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        closeWithTracking();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const panel = panelRef.current;
-      if (!panel) return;
-      const focusables = panel.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusables.length === 0) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      const insidePanel = active === panel || (!!active && panel.contains(active));
-      const target = computeTrapTarget({
-        active,
-        first,
-        last,
-        panel,
-        shiftKey: e.shiftKey,
-        insidePanel,
-      });
-      if (target) {
-        e.preventDefault();
-        target.focus();
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [open, closeWithTracking]);
+  useFocusTrap(panelRef, open, closeWithTracking);
 
   useScrollLock(open);
 

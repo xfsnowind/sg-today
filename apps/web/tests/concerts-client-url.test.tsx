@@ -62,6 +62,14 @@ function concert(id: string): Event {
 
 const here = () => `${window.location.pathname}${window.location.search}`;
 
+// The one concert is on 2027-03-01. After that day the page would be empty.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-15T12:00:00+08:00") });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("<ConcertsClient> URL writes on a prerendered page", () => {
   beforeEach(() => {
     for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);

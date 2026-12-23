@@ -65,9 +65,9 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 
 | File | Responsibility | Status and runner | Exports | Lines | Last touched |
 | --- | --- | --- | --- | ---: | --- |
-| `social-phase-a.ts` | Weekly batch selection, serial per job, writes `/tmp/{platform}-{theme}.json` and placeholder `post.json` | live, `social:phase-a`, `sg-today-weekly-batch` | none | 346 | 2026-12-23 |
-| `social-select.ts` | Same selection for one post | live, `social:select`, `sg-today-rednote` | none | 148 | 2026-12-23 |
-| `social-prep.ts` | Download Phase A images, write `_persist.json` | live, `social:prep`, `sg-today-weekly-batch`, `sg-today-rednote` | none | 114 | 2026-12-23 |
+| `social-phase-a.ts` | Weekly batch selection, serial per job, writes `/tmp/{platform}-{theme}.json` and placeholder `post.json` | live, `social:phase-a`, `sg-today-weekly-batch` | none | 241 | 2026-12-24 |
+| `social-select.ts` | Same selection (`selectPost`) for one post | live, `social:select`, `sg-today-rednote` | none | 90 | 2026-12-24 |
+| `social-prep.ts` | Download Phase A images, write `_persist.json` | live, `social:prep`, `sg-today-weekly-batch`, `sg-today-rednote` | none | 114 | 2026-12-24 |
 | `social-render-html.ts` | Screenshot `slides/*.html`, run `lintHtmlSlide`, write `_render.json` | live, `social:render-html`, `sg-today-slide-designer` agent | none | 173 | 2026-12-23 |
 | `social-caption-lint.ts` | Gate `caption.md` files with `lintCaption`, passing each file's publish-date folder | live, `social:caption-lint`, `sg-today-slide-auditor` agent | none | 37 | 2026-12-21 |
 | `social-image-lint.ts` | Gate slide geometry | live, `social:image-lint`, `sg-today-slide-auditor` agent | none | 185 | 2026-10-04 |
@@ -79,7 +79,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `social-fb-cards.ts` | Render and gate `cards.json` | live, `social:fb-cards`, `sg-today-fb-groups` | none | 55 | 2026-11-03 |
 | `social-fb-photos.ts` | Download post photos from `photos.json` | live, `social:fb-photos`, `sg-today-fb-groups` | none | 79 | 2026-12-23 |
 | `social-fb-lint.ts` | Gate one week of group posts | live, `social:fb-lint`, `sg-today-fb-groups` | none | 71 | 2026-12-23 |
-| `social-fb-publish.ts` | `--arm`, `--due`, `--status`, `--disarm` over CDP at `localhost:3456`. `--due` records a post for a dropped or unknown group as `skipped` and goes on. The decisions are in `src/social/fb-publish.ts` | live, `social:fb-publish`, launchd job | none | 616 | 2026-12-23 |
+| `social-fb-publish.ts` | `--arm`, `--due`, `--status`, `--disarm` over CDP at `localhost:3456`. `--due` records a post for a dropped or unknown group as `skipped` and goes on. The decisions are in `src/social/fb-publish.ts` | live, `social:fb-publish`, launchd job | none | 723 | 2026-12-23 |
 | `social-r2-push.ts` | Upload assets to R2 | live, `social:r2-push`, `sg-today-social-sync` | `pushToR2`, `PushOpts`, `PushResult` | 150 | 2026-11-28 |
 | `social-r2-pull.ts` | Download assets from R2 | live, `social:r2-pull`, `sg-today-social-sync` | `pullFromR2`, `PullOpts`, `PullResult` | 187 | 2026-11-28 |
 | `social-r2-shared.ts` | Bucket, key mapping, walk, client | live, imported by push and pull | `R2_BUCKET`, `SOCIAL_ROOT`, `walkSocialAssets`, `scopePrefix`, `toR2Key`, `keyToLocalPath`, `createR2Client` | 175 | 2026-11-28 |
@@ -160,7 +160,7 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 | `date_format_rules` rows | `audit-seed-rules.ts` (local only, after a delete-all) | `audit-dump-rules.ts` |
 | `/tmp/{platform}-{theme}.json` `{events, dateRange, releaseDate, cover_template, variety}` | `social-phase-a.ts`, `social-select.ts` | `social-prep.ts` |
 | `output/social/{date}/{platform}/{theme}/post.json`, `_persist.json`, `_render.json`, `caption.md` | phase-a, select, prep, render-html, the designer | lints, `social-repost.ts`, R2 scripts |
-| `output/social/fb-groups/{monday}/` `_pool.json`, `cards.json`, `photos.json`, `_schedule.json`, `_published.json` | `social-fb-pool.ts`, the skill, `social-fb-publish.ts` | fb cards, photos, lint, publish |
+| `output/social/fb-groups/{monday}/` `_pool.json`, `cards.json`, `photos.json`, `_schedule.json`, `_published.json`, and `.fb-publish-clicks.txt` beside the weeks | `social-fb-pool.ts`, the skill, `social-fb-publish.ts` | fb cards, photos, lint, publish |
 | `tmp/` audit artifacts named in `PATHS` (`audit.db`, `audit-merged.json`, `audit-result-retry.json`, and others) | audit scripts and Phase 2 agents | audit scripts |
 | GitHub `workflow_runs` API objects (`id`, `event`, `status`, `created_at`) | GitHub | `scraper-run-guard.mjs` |
 | `pnpm audit --prod --json` advisories | pnpm | `audit-gate.mjs` |
@@ -184,7 +184,6 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - Five per-slice price audits repeat `audit-prices.ts`. jscpd reports 1,964 clone lines that touch this module. The price-audit family holds 1,522 of them, the carousel pair 426, and the R2 scripts 16. See OPS-01.
 - Five Phase 4 retry agents are subsumed by `agent-retry-comprehensive.ts`. `agent-retry-cdp.ts` and `agent-retry-cdp-natgallery-visitsg.ts` share 427 lines. See OPS-02.
 - `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
-- `social-select.ts` repeats the per-post selection in `social-phase-a.ts`, and the copies have already drifted once. See OPS-04.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
 - The Supabase paging loop is written again in four scripts. See OPS-07.
 - `PRICE_NOISE_PHRASES_RE` exists in `audit-prices.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.

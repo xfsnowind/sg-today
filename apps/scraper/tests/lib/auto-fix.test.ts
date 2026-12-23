@@ -77,6 +77,24 @@ describe("processAutoFix", () => {
     expect(saveRule).not.toHaveBeenCalled();
   });
 
+  it("starts and ends at midnight when the answer gives an empty time", async () => {
+    vi.mocked(callDeepSeek).mockResolvedValue({
+      extracted: {
+        start_date: "2026-12-26",
+        start_time: "",
+        end_date: "2026-12-27",
+        end_time: "",
+      },
+      is_reusable: false,
+      confidence: 90,
+      rule: null,
+    });
+
+    const result = await processAutoFix("sistic", "26 - 27 Dec 2026");
+    expect(result.startTime).toBe("2026-12-26T00:00:00+08:00");
+    expect(result.endTime).toBe("2026-12-27T00:00:00+08:00");
+  });
+
   it("fails when confidence below threshold", async () => {
     vi.mocked(callDeepSeek).mockResolvedValue({
       extracted: { start_date: null, start_time: null, end_date: null, end_time: null },

@@ -88,7 +88,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | A rule every caller must remember and nothing enforces | The end of a scrape (upsert, occurrences, abandoned rows, failure record), a `max_tokens` on every DeepSeek call, a fetch cap that reports nothing | SSRC-01, SSRC-02, SEXT-01, SEXT-14 |
 | State kept in module-level variables or in several booleans | Seven per-run stores with different reset points, four copies of the home URL filters, three booleans for one open panel | SRUN-03, SWC-01, SWC-10 |
 | Output built by re-reading other output | The HTML digest re-parses the text digest | SRUN-01, SRUN-02 |
-| Branch chains that are a table or a state machine | `readAvailability` (66 branches, one per source), the Facebook publish flow kept in two JSON files, the date handler chain | SSOC-02, SSOC-03, SEXT-06 |
+| Branch chains that are a table or a state machine | the Facebook publish flow kept in two JSON files, the date handler chain | SSOC-02, SEXT-06 |
 | External data used without a parse step | DeepSeek answers, JSON-LD, upstream API JSON, admin request bodies | SEXT-04, SSRC-09, SWL-09 |
 | Logic in the wrong layer | Parsing inside source files, decisions inside `main()` of scripts, session models inside admin page files | SSRC-03 to SSRC-10, SSOC-06, SSOC-09, SWL-04 to SWL-07 |
 | A flat directory that hides which files belong together | `apps/scraper/src/lib/` (74 files), `apps/web/lib/` (51 files) | SRUN-10, SWL-13, SWL-17 |
@@ -99,12 +99,11 @@ Two passes read the code. The first looked for dead code and duplication and wro
 
 | Job | Copies | Findings |
 | --- | --- | --- |
-| Page through a Supabase table until the count is reached | One walk, `fetchAllPages` in `packages/supabase-client`, for the admin lists, the sitemap and the scraper's caches and row checks (#147). `dedup.ts`, `audit.ts`, `category-fix.ts`, `zero-streaks.ts` and a few scripts keep a loop of their own | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
-| Convert between SGT and UTC, or get the SGT day | Scraper, social, web, and two workers (`ig-publisher`, `scraper-trigger`) each have hand-written copies | DATE-05, PIPE-11, PCD-13, SOC-07, WEB-13, PWD-04 |
+| Page through a Supabase table until the count is reached | One walk, `fetchAllPages` in `packages/supabase-client`, for the admin lists, the sitemap, the social event pool and the scraper's caches and row checks (#147). `dedup.ts`, `audit.ts`, `category-fix.ts`, `zero-streaks.ts` and a few scripts keep a loop of their own | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
+| Convert between SGT and UTC, or get the SGT day | The web app, the packages and the workers share `packages/types/src/time.ts`. The scraper's `lib/` and the social scripts use `lib/sgt-time.ts`, but its sources and `lib/zero-streaks.ts` still have hand-written copies | PIPE-11 |
 | Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and a fifth in `apps/web/lib/admin-deepseek.ts` for the two admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
 | Fetch a page and record the failure | Thirteen source files each carry a copy, and detail-page sweeps add `recordSweepFailures`. eventbrite and meetup throw instead | PIPE-01, PIPE-07, PIPE-08 |
 | Expand a recurring schedule into occurrences | Pasted into six to eight sources | PIPE-02, DATE-02 |
-| Select events for a social post | `social-phase-a.ts` and `social-select.ts` | SOC-04, OPS-04 |
 | Render a learned-rule admin list | Three pages | WEB-03 |
 
 **Defects.** Both passes turned up bugs that are not refactoring work. Each one was verified by reproducing it with a failing test where the code can run offline, filed as its own GitHub issue, and gets its own fix branch. Issue #69 lists them. Twenty-four are open. Three wait for the owner: #124 (the unavailable path is fixed, and whether an AI answer may overwrite a `confirmed` row is undecided), #182 (`isEventOver` for an event that ends at midnight) and #183 (sportshub's UTC-midnight placeholder, PR #233 not merged). Twenty-one were found when the code was read again after the fixes, #259 to #279, and are not fixed yet: seven in date parsing (#265 to #271: sistic, eventbrite, nparks and the shared parsers), four in the visitsg and sportshub rows (#259, #261, #263, #264), four failures the digest does not report (#262 page caps, #273 to #275 dropped read errors), sistic and onepa writing `review_status` back to NULL (#272), the learned-rule sandbox (#276), the category keyword `class` (#260), the local audit (#277), and the `ig-publisher` worker and its queue view (#278, #279). Issue #69 lists what each one blocks. The module docs describe the code with every merged fix in place.

@@ -3,14 +3,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Event } from "@sg-today/types";
-import {
-  assertEventsAreFuture,
-  computeDateWindow,
-  loadPreviousThemeUrls,
-  loadRecentSelectedUrls,
-  scoreEvent,
-  selectEvents,
-} from "../query.js";
+import { loadPreviousThemeUrls, loadRecentSelectedUrls } from "../post-history.js";
+import { scoreEvent } from "../score.js";
+import { selectEvents } from "../select.js";
+import { assertEventsAreFuture, computeDateWindow } from "../theme-window.js";
 import { THEMES } from "../types.js";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {

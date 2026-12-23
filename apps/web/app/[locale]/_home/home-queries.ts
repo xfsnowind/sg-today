@@ -1,4 +1,4 @@
-import type { Event, EventFilters } from "@sg-today/types";
+import type { DayRange, Event, EventFilters } from "@sg-today/types";
 import { HEADLINER_SOURCE } from "@/lib/concert-rail-rank";
 import type { DateView } from "./home-filters";
 
@@ -37,10 +37,8 @@ const CONCERT_QUERY_LIMIT = 16;
 const HEADLINER_QUERY_LIMIT = 12;
 
 /** A view as plain values, so an effect can depend on each one. */
-export interface HomeView {
+export interface HomeView extends DayRange {
   dateView: DateView;
-  from: string | null;
-  to: string | null;
   category: string;
   search: string;
   mockDate: string | undefined;

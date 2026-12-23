@@ -10,7 +10,7 @@ import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatDay, formatTime, isEventOver, isNew, isSGTMidnight } from "@/lib/event-utils";
 import { BADGE_KEY, BADGE_TONE, concertBadge, type ConcertBadge } from "@/lib/concert-badge";
-import { formatSchedulePattern } from "@/lib/schedule-pattern";
+import { formatSchedulePattern, timesAreOnRows } from "@/lib/schedule-pattern";
 import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES_RESPONSIVE } from "@/lib/image-variants";
 import { prettySourceName } from "@/lib/source-utils";
 import { buildShareUrl, buildOutboundUrl, stripQuery } from "@/lib/url-utils";
@@ -18,8 +18,9 @@ import { httpUrlOrNull } from "@/lib/escape-html";
 import { useNow } from "@/lib/render-clock";
 import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
 import { isSaved as readIsSaved, toggleSaved, subscribeSaved } from "@/lib/saved-events";
+import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import { useScrollLock } from "@/lib/use-scroll-lock";
-import { ReportModal, computeTrapTarget } from "./report-modal";
+import { ReportModal } from "./report-modal";
 
 function handleShare(e: React.MouseEvent, event: Event) {
   e.preventDefault();
@@ -46,10 +47,6 @@ function handleShare(e: React.MouseEvent, event: Event) {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   }
 }
-
-// Focusable-element selector for the mobile overflow sheet's focus trap (L3).
-const SHEET_FOCUSABLE =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const CATEGORY_ICONS: Record<string, string> = {
   music: "🎵",
@@ -313,46 +310,17 @@ export const EventCard = memo(function EventCard({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [calendarOpen]);
 
-  // Mobile overflow menu (•••): Escape to close, and a full focus trap so the
-  // aria-modal bottom-sheet actually behaves like a modal (L3). Without this,
-  // Tab fell straight through to the backdrop-covered list, and focus never
-  // entered the sheet on open nor returned to the ••• trigger on close.
+  // The sheet of the mobile ••• button is modal: focus goes in when it opens
+  // and back to the button when it closes (L3).
   useEffect(() => {
     if (!overflowOpen) return;
     const trigger = overflowTriggerRef.current;
-    // Move focus into the sheet so a screen reader / keyboard enters it.
-    overflowRef.current?.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE)[0]?.focus();
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOverflowOpen(false);
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const panel = overflowRef.current;
-      if (!panel) return;
-      const f = panel.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE);
-      if (f.length === 0) return;
-      const target = computeTrapTarget({
-        active: document.activeElement,
-        first: f[0],
-        last: f[f.length - 1],
-        panel,
-        shiftKey: e.shiftKey,
-      });
-      if (target) {
-        e.preventDefault();
-        target.focus();
-      }
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      // Restore focus to the trigger so keyboard users aren't dumped at the top.
-      trigger?.focus?.();
-    };
+    overflowRef.current?.querySelector("button")?.focus();
+    return () => trigger?.focus();
   }, [overflowOpen]);
 
   const closeOverflow = useCallback(() => setOverflowOpen(false), []);
+  useFocusTrap(overflowRef, overflowOpen, closeOverflow, { recapture: false });
 
   // The sheet covers the screen, so the list behind it must not scroll (#410).
   // The sheet is hidden from Tailwind's `sm` up (`sm:hidden`): a phone turned to
@@ -424,8 +392,12 @@ export const EventCard = memo(function EventCard({
   // exact "Every Tue & Thu, 7-9 PM" rendering that survives DeepSeek
   // single-shot backstops. Falls back to the existing inference path
   // (formatTime, which inspects start_time/end_time + source) when the
-  // column is null, preserving the long-standing all-day suppression.
-  const schedulePatternDisplay = formatSchedulePattern(event.schedule_pattern, locale, tSchedule);
+  // column is null, preserving the long-standing all-day suppression. A pattern
+  // without a time falls back too: "Every Sat & Sun" on both cards of a day
+  // would not say which is the 7.45pm session.
+  const schedulePatternDisplay = timesAreOnRows(event.schedule_pattern)
+    ? null
+    : formatSchedulePattern(event.schedule_pattern, locale, tSchedule);
   const timeDisplay =
     schedulePatternDisplay ??
     (singlePerformance && isSGTMidnight(event.start_time)

@@ -114,4 +114,24 @@ describe("getRangeStartDateKey", () => {
     const wed = new Date("2026-04-22T10:00:00+08:00"); // Wed Apr 22
     expect(getRangeStartDateKey("next-week", wed)).toBe("2026-04-27"); // Mon Apr 27
   });
+
+  it("next-week starts on Monday while the visitor's own zone moves its clocks forward (#542)", () => {
+    const origTZ = process.env.TZ;
+    process.env.TZ = "America/New_York"; // summer time starts on Sun 2027-03-14
+    try {
+      for (const day of ["2027-03-08", "2027-03-10", "2027-03-14"])
+        expect(getRangeStartDateKey("next-week", new Date(`${day}T12:00:00+08:00`))).toBe(
+          "2027-03-15",
+        );
+    } finally {
+      if (origTZ === undefined) delete process.env.TZ;
+      else process.env.TZ = origTZ;
+    }
+  });
+
+  it("takes the weekday from Singapore, where Monday has begun while UTC is on Sunday", () => {
+    const mon = new Date("2026-12-28T00:30:00+08:00");
+    expect(getRangeStartDateKey("weekend", mon)).toBe("2027-01-02"); // Sat Jan 2
+    expect(getRangeStartDateKey("next-week", mon)).toBe("2027-01-04"); // Mon Jan 4
+  });
 });

@@ -41,6 +41,16 @@ export function fromISO(iso: string): DateTime {
 }
 
 /**
+ * A JS `Date` in SGT, invalid when the Date is. Parse with `new Date` and pass
+ * it here, not through {@link fromISO}, where a text may name a day that is not
+ * on the calendar ("2026-02-30" is 2 March to `Date`, invalid to Luxon) or no
+ * time (00:00 UTC to `Date`, the host's midnight to Luxon).
+ */
+export function fromDate(d: Date): DateTime {
+  return DateTime.fromJSDate(d, { zone: SGT });
+}
+
+/**
  * Format a DateTime as the UTC ISO instant with `Z` suffix — the shape the DB
  * upsert path expects (Postgres timestamptz). Correct regardless of the
  * scraper host's system timezone because the input DateTime already carries a

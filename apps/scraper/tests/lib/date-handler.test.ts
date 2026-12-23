@@ -402,6 +402,14 @@ describe("scheduleToISO", () => {
     expect(result).toEqual(["2026-06-15T09:00:00+08:00", null]);
   });
 
+  it("gives no time for a day or a minute that does not exist", () => {
+    const iso = (date: string, start: string | null, endDate: string | null = null) =>
+      scheduleToISO({ date, start, end: null, endDate });
+    expect(iso("2027-02-29", "19:30")).toEqual([null, null]);
+    expect(iso("2026-06-15", "19:75")).toEqual([null, null]);
+    expect(iso("2026-06-15", "19:30", "2026-06-31")).toEqual(["2026-06-15T19:30:00+08:00", null]);
+  });
+
   it("ends on the start date when endDate is null but an end time is set", () => {
     const result = scheduleToISO({
       date: "2026-06-15",

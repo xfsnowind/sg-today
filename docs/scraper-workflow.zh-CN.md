@@ -652,7 +652,34 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 **表。**
 - `events.is_recurring` —— 布尔 flag。
 - `event_occurrences` —— `{event_id, date, start_time?, end_time?}`，
-  `UNIQUE(event_id, date)`，FK 到 events 带 `ON DELETE CASCADE`。
+  `UNIQUE(event_id, date, start_time)`，所以一天可以有多场；FK 到
+  events 带 `ON DELETE CASCADE`。
+
+**解析器返回什么。**
+- *写明日期*（`8 Apr, 22 Apr & 28 Apr: 7.30pm`、`Sun, 24 Jan 2027 10AM -
+  1PM & 2.30PM - 5.30PM`）→ `occurrences`，每个日期、每个时间一条。
+- *一周只有一个时间*（`Tue - Fri: 7.30pm`）→ `weekdays` + `startTime` /
+  `endTime` + `schedulePattern`。
+- *一周有多个时间* → 另外给出 `slots`，每场一个 `{weekday, nth?, start_time,
+  end_time}`。**调用方必须把 `slots` 传给 `generateOccurrences`**，否则每一天
+  都是第一个时间（#336）。这时 `schedulePattern` 只有星期、**没有时间**，活动卡片
+  显示这一场自己的时间。一周七天都开的没有 pattern：`isAllDayEvent` 靠它区分
+  滨海湾花园固定日子的演出和展览。
+
+**读哪些内容。** 几个模式从任何文本里读出一周的第一个时间和列表的最后一个日期。其余的
+（别的时间、前面的日期、后面直接跟时间的星期范围）只从**整行都是日程的行**里读：星期、
+日期、时间、连接它们的符号和词、`every`、`1st`-`4th`、`of the month`、`PH`，加上我们的
+源用的四种固定写法（`Ongoing`、`(Last Admission: 5pm)`、`January 2027 Sessions`、
+`English:` 等导览语言）。遇到第一行有别的词就停，因为它可能是下面各行的标题。没有例外
+词表：要多读一种写法，就把真实文本需要的内容加进这套语法。
+- *全文只有写明日期的场次*时，月份也可以写全称（`Fri, 02 April 2027 8PM - 9PM`），相邻
+  两天加一个时间是每天一场（`Fri, 8 Jan - Sat 9 Jan 2027, 8pm`，#531）。更长的日期范围和
+  `Daily` 一样不给场次：文本没有写出中间的日子。可能只是一个晚上的两天也不给：过了午夜
+  才结束、晚上 9 点或更晚开始、早上 6 点前开始，或者是跨年夜。
+- *休息日*在这里不关掉任何一天（#334）。有 `closed` 的行不是纯日程，只有那几个模式会读：
+  `Closed Mon, Tue - Sun: 10am - 6pm` 周一也开。
+- **已知限制。** 标签写在时间下一行时（`Sat: 8pm, 7pm`，下一行 `doors open`），这个时间
+  会算一场。
 
 **关键文件。**
 - `lib/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一
@@ -1532,6 +1559,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   4. 从 `event_date` 字段取时间-only fallback
 - **`is_recurring` 保守** —— 只在 `parseOccurrenceText` 成功时设，
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
+- **没有说明文字的页面，场次写在 `event_date` 里（#531）。** 这时 `parseDatedSchedule` 读
+  详情接口的 `event_date`，而且只在它全是写明日期的场次时才读。这个字段也写整段演期
+  （`Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm`），`parseOccurrenceText` 会把它
+  当成两场。
 - **只有日期、没有时间的，不给场次写时间（#438）。** 说明文字没写每周场次的
   开始或结束时间时，场次用整段展期自己的时间。listing 往往只给展期的日期，而
   `parseSisticDate` 把日期写成 UTC 零点，也就是新加坡时间 08:00，于是每场 13:00 的
@@ -1862,6 +1893,32 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   15 Dec 2026` 在 `The Kallang Pass: 31 Dec 2026` 之上）；如果窗口延伸到
   某个活动日，它可能就是活动本身的档期，所以仍保持 `unrecognised`；窗口
   是该栏唯一一行时，仍然报 "no date parsed"。
+- **连续多天、没有钟点的活动，结束时间是最后一天（#499）。** 日期栏写
+  `8 - 10 Jan 2027`、没有时钟行时，存成 1 月 8 日到 10 日，首尾都是新加坡
+  零点，也就是“只有日期”的写法。2026-12-23 之前最后一天只靠 DeepSeek 补，
+  没有它的答案时，站点只在第一天列出这个活动。
+- **连续多天、钟点不在日期栏里的活动，仍然是每天一场（#516）。** 日期栏写
+  `29 & 30 Jan 2027`，钟点写在 “Event Time” 卡片里（`8PM`）或由 DeepSeek
+  读出时，按列出的每一天各存一场，和日期栏自带时钟行的做法一致。结束时间带
+  钟点的保持一条活动不变，那是每天的开放时间。结束时间是最后一天零点的，只
+  表示日期，不算有结束时间。DeepSeek 读出的第一天或最后一天和日期栏不同时，
+  保持 DeepSeek 的日期不动。2026-12-23 之前这类演唱会只存第一晚。
+- **“Event Time” 卡片按日期写钟点时，这种连演的每一晚用自己的钟点。** 线上
+  的三种写法都能读（`kallangRunClocks`）：日期在钟点上方（Mizuho 的
+  `14 November 2026` / `6:15PM`），日期在冒号前（Jay Chou 的
+  `9 & 10 Jan 2027 : 7:30PM`），日期在上一项的底部（Mizuho 的
+  “Doors Open Time” 卡片）。卡片没有写到的那一晚存成 `00:00`，也就是
+  “只有日期”。卡片上只有一个钟点、没有别的文字时（`8PM`），每晚都用它。
+- **卡片要么整张读懂，要么完全不用。** `13th and 14th Nov` 能读，缺的年份取自
+  档期，`TBC` 表示那一晚的钟点还没公布。只要有别的文字，整张卡片就算读不懂：
+  `Day 1`、`Doors open`、`13 Nov & 14 Nov 2027`、`12 13 & 14 Nov`（少一个
+  逗号）、档期以外的日子（多半是年份写错）、同一晚出现在两个标签下、钟点不晚于
+  它上面的那一个、页面上有第二张时间卡片。读不懂时，第一晚保留按晚读卡片之前
+  就有的钟点，也就是卡片上的第一个，其他晚只存日期。卡片按晚写钟点，而页面的结构化数据或
+  DeepSeek 给第一晚的钟点和它不同时，也这样处理；卡片只写一个钟点时，每一晚
+  都存结构化数据或 DeepSeek 的钟点。不要为其中某一种文字加
+  特例：每一种只读一部分的写法，都曾让某一晚得到错误的钟点，或者丢掉正确的
+  钟点。
 
 #### mandai
 

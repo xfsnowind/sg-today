@@ -12,8 +12,8 @@
  */
 import type { Event } from "@sg-today/types";
 import { fromISO, fromSGTWallClock, SGT } from "../lib/sgt-time.js";
+import { currencyPrefix, extractVenueFromDescription } from "./event-facts.js";
 import { areaOf, type FbArea } from "./fb-groups.js";
-import { currencyPrefix, extractVenueFromDescription } from "./query.js";
 
 export interface Window {
   from: string;

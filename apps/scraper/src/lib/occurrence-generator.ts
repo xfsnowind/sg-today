@@ -1,5 +1,5 @@
 import type { OccurrenceInsert } from "@sg-today/types";
-import { fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "./sgt-time.js";
+import { fromDate, fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "./sgt-time.js";
 
 /**
  * Extract the SGT time portion (HH:MM) from an ISO timestamp.
@@ -7,15 +7,9 @@ import { fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "./sgt-time.js";
  */
 export function extractTimeFromISO(isoTimestamp: string | null | undefined): string | null {
   if (!isoTimestamp) return null;
-  const d = new Date(isoTimestamp);
-  if (isNaN(d.getTime())) return null;
-  // Convert to SGT (UTC+8) using UTC arithmetic
-  const sgtMs = d.getTime() + 8 * 60 * 60 * 1000;
-  const sgt = new Date(sgtMs);
-  const h = sgt.getUTCHours();
-  const m = sgt.getUTCMinutes();
-  if (h === 0 && m === 0) return null;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  const sgt = fromDate(new Date(isoTimestamp));
+  if (!sgt.isValid || (sgt.hour === 0 && sgt.minute === 0)) return null;
+  return sgt.toFormat("HH:mm");
 }
 
 /**
@@ -78,10 +72,22 @@ export interface ExplicitDate {
   end?: string;
 }
 
+/** One session a week: every Saturday at 2pm, or with `nth` only some of a month's Saturdays. */
+export interface WeeklySlot {
+  /** 0 = Sunday. */
+  weekday: number;
+  /** [1, 3] is the 1st and the 3rd of the month. */
+  nth?: number[];
+  start_time: string;
+  end_time: string | null;
+}
+
 export interface OccurrenceInput {
   startDate: string;
   endDate: string;
   weekdays?: number[];
+  /** A week with more than one time. Replaces `weekdays`, `startTime` and `endTime`. */
+  slots?: WeeklySlot[];
   nthWeekday?: { n: number[]; weekday: number };
   excludeDates?: string[];
   startTime?: string;
@@ -182,6 +188,19 @@ export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] 
         }
       }
       current = new Date(Date.UTC(year, month + 1, 1));
+    }
+    return results;
+  }
+
+  if (input.slots && input.slots.length > 0) {
+    for (const day = new Date(start); day <= end; day.setUTCDate(day.getUTCDate() + 1)) {
+      const date = toDateStr(day);
+      if (excludeSet.has(date)) continue;
+      for (const slot of input.slots) {
+        if (slot.weekday !== day.getUTCDay()) continue;
+        if (slot.nth && !slot.nth.includes(Math.ceil(day.getUTCDate() / 7))) continue;
+        results.push({ date, start_time: slot.start_time, end_time: slot.end_time });
+      }
     }
     return results;
   }

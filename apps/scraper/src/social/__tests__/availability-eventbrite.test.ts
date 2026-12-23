@@ -1,45 +1,51 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { readAvailability, dropUnavailable } from "../availability.js";
+import { fixture, page } from "./_availability-page.js";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const fixture = (name: string): string =>
-  readFileSync(join(HERE, "fixtures", "availability", name), "utf8");
-const page = (url: string, html: string, status = 200) => ({ url, status, html });
-
-// 2026-12-06..12 batch: "Gardens-A-Glow 2026: Evolution Garden Tour" (Sessions
-// 1 and 2, Wed 9 Dec) reached next-week and week-preview with "Limited slots
-// left" on the page while "the closing date for registration is 10 calendar
-// days before the programme begins" had shut it on 29 Nov. The relative
-// deadline rule only read "Registration will close N days before the …".
-// Fetched 2026-12-05.
-describe("NParks — 'the closing date for registration is N calendar days before'", () => {
-  it("reads the relative deadline from the Botanic Gardens wording", () => {
-    const v = readAvailability(
-      "nparks",
-      page(
-        "https://www.nparks.gov.sg/visit/events/event-detail/GAG9122/4255_Gardens-A-Glow-2026-From-Prehistoric-to-Present-Evolution-Garden-Tour-Session-2",
-        fixture("nparks-gardens-a-glow-GAG9122-2026-12-05.html"),
-      ),
+describe("readAvailability — Eventbrite", () => {
+  // Eventbrite pages carry "Sold out" in template strings on every event, so
+  // only the structured salesStatus counts.
+  it("Eventbrite: reads the structured salesStatus, not template text", () => {
+    const sold = '"salesStatus":{"salesStatus":"sold_out"}';
+    const ended = '"salesStatus":{"salesStatus":"sales_ended"}';
+    const onSale = 'Sold out Sales ended "salesStatus":{"salesStatus":"on_sale"}';
+    expect(readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", sold)).state).toBe(
+      "full",
     );
-    expect(v.closesDaysBefore).toBe(10);
+    expect(readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", ended)).state).toBe(
+      "full",
+    );
+    expect(
+      readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", onSale)).state,
+    ).toBe("open");
+    expect(
+      readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", "no json")).state,
+    ).toBe("unknown");
   });
 
-  it("reads it without 'calendar' too", () => {
-    const v = readAvailability(
-      "nparks",
-      page(
-        "https://www.nparks.gov.sg/visit/events/event-detail/X/1_x",
-        "<p>The closing date for registration is 5 days before the event.</p>",
-      ),
-    );
-    expect(v.closesDaysBefore).toBe(5);
+  // 2026-10-09 batch: "Managing in the Age of AI: NUS MSc in EDTM" and three
+  // Simpliaxis SAFe certifications reached the tech pool with no venue and a
+  // one-line description. The ONLY online signal is the page's structured
+  // attendance mode, so it is read here, where the page is already fetched.
+  it("Eventbrite: a structured online attendance mode is online, offline is not", () => {
+    const status = '"salesStatus":{"salesStatus":"on_sale"}';
+    const online = `${status} "eventAttendanceMode":"https://schema.org/OnlineEventAttendanceMode" "isOnline":true`;
+    const offline = `${status} "eventAttendanceMode":"https://schema.org/OfflineEventAttendanceMode" "isOnline":false`;
+    expect(
+      readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", online)).state,
+    ).toBe("online");
+    expect(
+      readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", offline)).state,
+    ).toBe("open");
+    // Sold out still wins: the event is unreachable either way.
+    const soldOnline = '"salesStatus":{"salesStatus":"sold_out"} "isOnline":true';
+    expect(
+      readAvailability("eventbrite", page("https://www.eventbrite.sg/e/1", soldOnline)).state,
+    ).toBe("full");
   });
 });
 
-// Same batch: the family post carried "Pokemon Trivia Night" (a Keong Saik bar,
+// 2026-12-06..12 batch: the family post carried "Pokemon Trivia Night" (a Keong Saik bar,
 // Eventbrite's structured `"ageRestriction":"18+"`) and "NTU Alumni Club White
 // Christmas 2026" (structured "all_ages", but the copy says "Individuals below
 // the age of 16 are not permitted within the premises"). The Eventbrite reader
@@ -93,14 +99,14 @@ describe("Eventbrite — youngest age admitted", () => {
     const v = await dropUnavailable(
       events,
       async (e) => readAvailability("eventbrite", page(e.source_url, pages[e.source_url])),
-      { childAudience: true },
+      { readers: "families" },
     );
     expect(v.kept).toEqual([]);
     expect(v.dropped.map((d) => d.state)).toEqual(["adult", "adult"]);
   });
 });
 
-// Same batch: friday-night (Fri 11 Dec) carried "From Sicily to Spice: Tasca
+// 2026-12-06..12 batch: friday-night (Fri 11 Dec) carried "From Sicily to Spice: Tasca
 // d'Almerita Wine Dinner" — "Ticket is only available for purchase online via
 // Eventbrite", and its JSON-LD offer has "availabilityEnds":"2026-12-08T16:00:00Z"
 // (9 Dec 00:00 SGT). salesStatus was still "on_sale" at selection time, so
@@ -143,5 +149,33 @@ describe("Eventbrite — ticket sales that end before the post", () => {
     expect(after.dropped.map((d) => d.state)).toEqual(["full"]);
     const before = await dropUnavailable(ev, async () => wine(), { publishDate: "2026-12-08" });
     expect(before.kept).toHaveLength(1);
+  });
+});
+
+// 2026-12-13..19 batch: "Bridges to Flourishing (Youth)" (Brahm Centre, paid) reached the
+// family post — "This course is suitable for youths aged 15 to 19 years old."
+// A teen course parents do not attend; the family min-age rule never saw an
+// age band phrased as "suitable for … aged N to M". Fetched 2026-12-12.
+describe("Eventbrite — 'suitable for youths aged N to M'", () => {
+  it("reads the lower bound of the band as the youngest age admitted", () => {
+    const v = readAvailability(
+      "eventbrite",
+      page(
+        "https://www.eventbrite.sg/e/2004699430963",
+        fixture("eventbrite-bridges-youth-15-19-2026-12-12.html"),
+      ),
+    );
+    expect(v.minAge).toBe(15);
+  });
+
+  it("'suitable for children aged 4 to 8' reads 4", () => {
+    const v = readAvailability(
+      "eventbrite",
+      page(
+        "https://www.eventbrite.sg/e/1",
+        '"salesStatus":{"salesStatus":"on_sale"} <p>Suitable for children aged 4 to 8.</p>',
+      ),
+    );
+    expect(v.minAge).toBe(4);
   });
 });

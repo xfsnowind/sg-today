@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { refetched } from "./gate";
 
 /**
@@ -16,6 +16,16 @@ import { refetched } from "./gate";
 const MOCK = "2026-04-24T14:00:00"; // Fri 2pm SGT
 const SAT_MOCK = "2026-04-25T14:00:00";
 const SUN_MOCK = "2026-04-26T14:00:00";
+
+/**
+ * The day sections in page order: "Today", "Tomorrow", else "Sunday, 26 Apr". A
+ * row that began before the window sits under its first day, so a window that is
+ * too early shows that one day alone, and only the full list proves the window.
+ */
+const daySections = (page: Page) =>
+  page
+    .getByRole("region", { name: /^(?:Today|Tomorrow|\w+day, \d+ \w+)$/ })
+    .evaluateAll((els) => els.map((el) => el.ariaLabel));
 
 test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
   // Group A: weekday flows. Each step reloads its own URL but shares the
@@ -52,44 +62,13 @@ test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
       // Weekend + multi-day grouping
       await refetched(page, () => pillBtn("This Weekend").click());
       await expect(page).toHaveURL(/date=weekend/);
-      // Weekend grouping surfaces weekend days. We do NOT assert the ABSENCE of
-      // other weekday sections: the pre-window clamp is unit-tested
-      // deterministically (getRangeStartDateKey in
-      // tests/components/time-section.test.ts) and the query window bounds in
-      // packages/supabase-client's events.test.ts, whereas E2E runs against live
-      // prod Supabase (audit finding M8) where year-long recurring events
-      // legitimately render many weekdays — asserting their absence here is a
-      // data-dependent false failure. Assert the meaningful, data-robust part —
-      // when the weekend view has content, at least one Saturday/Sunday
-      // SECTION — inside the poll itself: sampling headers right after a
-      // body-text match raced the still-settling render (an event blurb
-      // containing "Saturday" satisfied the old body-text poll while the
-      // section list was mid-update; observed on next 15.5.21).
-      await expect
-        .poll(
-          async () => {
-            const body = (await page.textContent("body")) ?? "";
-            if (body.includes("Nothing here yet")) return true;
-            const headers = await page.locator("section[aria-label] h2").allTextContents();
-            return headers.some((h) => h.includes("Saturday") || h.includes("Sunday"));
-          },
-          {
-            timeout: 10_000,
-            message:
-              "weekend filter never resolved to a Saturday/Sunday section or the empty state",
-          },
-        )
-        .toBe(true);
+      // On a Friday, Saturday is headed "Tomorrow".
+      expect(await daySections(page)).toEqual(["Tomorrow", "Sunday, 26 Apr"]);
 
-      // Week + multi-day grouping: the list regroups by day, and on a Friday
-      // the first day section is headed "Today". The time-of-day view has no
-      // such heading. The "past weekdays are clamped out" invariant (on Fri,
-      // Mon–Thu are past) is unit-tested via getRangeStartDateKey
-      // (tests/components/time-section.test.ts); against live prod data (M8)
-      // year-long recurring events would violate an absence check here.
+      // Week + multi-day grouping: today to Sunday, the past weekdays clamped out.
       await refetched(page, () => pillBtn("This Week").click());
       await expect(page).toHaveURL(/date=week/);
-      await expect(page.getByRole("heading", { level: 2, name: /Today/ })).toBeVisible();
+      expect(await daySections(page)).toEqual(["Today", "Tomorrow", "Sunday, 26 Apr"]);
 
       // Past
       await refetched(page, () => pillBtn("Past Events").click());
@@ -204,27 +183,15 @@ test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
       await refetched(page, () => nextWeekPill.click());
       await expect(page).toHaveURL(/date=next-week/);
 
-      // Date sections must be in 27 Apr – 3 May. Exclude Exhibitions section
-      // which has its own undated h2.
-      const headers = await page
-        .locator('section[aria-label]:not([aria-label="Exhibitions and Attractions"]) h2')
-        .allTextContents();
-      expect(
-        headers.some((h) => h.includes("25 Apr")),
-        "Next Week should NOT have current Saturday (25 Apr)",
-      ).toBe(false);
-      expect(
-        headers.some((h) => h.includes("26 Apr")),
-        "Next Week should NOT have current Sunday (26 Apr)",
-      ).toBe(false);
-      if (headers.length > 0) {
-        const inRange = headers.some((h) =>
-          ["27 Apr", "28 Apr", "29 Apr", "30 Apr", "1 May", "2 May", "3 May"].some((d) =>
-            h.includes(d),
-          ),
-        );
-        expect(inRange, "Next Week sections must fall in 27 Apr – 3 May").toBe(true);
-      }
+      expect(await daySections(page)).toEqual([
+        "Monday, 27 Apr",
+        "Tuesday, 28 Apr",
+        "Wednesday, 29 Apr",
+        "Thursday, 30 Apr",
+        "Friday, 1 May",
+        "Saturday, 2 May",
+        "Sunday, 3 May",
+      ]);
     });
 
     // Sunday: same Next-Week-vs-This-Week pill swap.

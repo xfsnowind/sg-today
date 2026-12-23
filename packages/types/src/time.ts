@@ -9,6 +9,9 @@
  * `isSGTMidnight` evaluates the timestamp in Asia/Singapore.
  */
 
+/** A real calendar day as YYYY-MM-DD, as `isValidIsoDay` checked it. */
+export type IsoDay = string & { readonly __brand: "IsoDay" };
+
 /**
  * Strict YYYY-MM-DD day-string check — shape AND semantics. A shape-only
  * regex lets "2026-13-01" / "2026-02-30" through, and downstream
@@ -16,10 +19,29 @@
  * Invalid Date (issue #45 range params). The round-trip compare also
  * rejects lenient-parser rollover ("2026-02-30" → Mar 2).
  */
-export function isValidIsoDay(s: string | null | undefined): s is string {
-  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+export function isValidIsoDay(s: unknown): s is IsoDay {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+/** SGT days, both ends included. Null leaves that side open. */
+export interface DayRange {
+  from: IsoDay | null;
+  to: IsoDay | null;
+}
+
+/**
+ * The `from`/`to` pair every range filter accepts (#45). A bound that is not a
+ * real day is dropped. An inverted pair is dropped WHOLE rather than swapped:
+ * `from > to` describes a window that cannot contain anything, and silently
+ * swapping it would answer a question nobody asked.
+ */
+export function parseDayRange(from: unknown, to: unknown): DayRange {
+  const f = isValidIsoDay(from) ? from : null;
+  const t = isValidIsoDay(to) ? to : null;
+  if (f && t && f > t) return { from: null, to: null };
+  return { from: f, to: t };
 }
 
 /**
@@ -40,7 +62,7 @@ export function isValidIsoDay(s: string | null | undefined): s is string {
  */
 export function isWellFormedDateAnswer(extracted: Record<string, unknown>): boolean {
   const absent = (v: unknown) => v == null || v === "";
-  const day = (v: unknown) => absent(v) || (typeof v === "string" && isValidIsoDay(v));
+  const day = (v: unknown) => absent(v) || isValidIsoDay(v);
   const clock = (v: unknown) => absent(v) || (typeof v === "string" && /^\d{2}:[0-5]\d$/.test(v));
   return (
     day(extracted.start_date) &&
@@ -50,24 +72,74 @@ export function isWellFormedDateAnswer(extracted: Record<string, unknown>): bool
   );
 }
 
+const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
+
 /**
- * YYYY-MM-DD of an instant in Asia/Singapore. SGT is UTC+8 with no DST, so
- * plain arithmetic is exact. The one canonical derivation — PR #46 review
- * F15 found three copies (the range picker's manual +8h math, getCustomRange
- * and the home rangeStartKey both via toLocaleDateString("en-CA")).
+ * An instant moved on by the SGT offset, so that its UTC fields read as the
+ * clock in Singapore. SGT is UTC+8 with no DST, so plain arithmetic is exact,
+ * and it needs no time zone data in a Worker.
  */
-export function sgtDayOf(instant: Date): string {
-  return new Date(instant.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+function sgtClock(epochMs: number): Date {
+  return new Date(epochMs + SGT_OFFSET_MS);
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * YYYY-MM-DD of an instant in Asia/Singapore. The one canonical derivation —
+ * PR #46 review F15 found three copies (the range picker's manual +8h math,
+ * getCustomRange and the home rangeStartKey both via
+ * toLocaleDateString("en-CA")).
+ */
+export function sgtDayOf(instant: Date): IsoDay {
+  return sgtClock(instant.getTime()).toISOString().slice(0, 10) as IsoDay;
+}
+
+/** The SGT weekday (0 = Sunday) and time of day of an instant. */
+export function sgtParts(epochMs: number) {
+  const clock = sgtClock(epochMs);
+  return {
+    weekday: clock.getUTCDay(),
+    hour: clock.getUTCHours(),
+    minute: clock.getUTCMinutes(),
+    second: clock.getUTCSeconds(),
+  };
+}
+
+/** 00:00 of the SGT day an instant falls on. */
+export function startOfSgtDay(instant: Date): Date {
+  const midnight = sgtClock(instant.getTime()).setUTCHours(0, 0, 0, 0);
+  return new Date(midnight - SGT_OFFSET_MS);
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** `Tue 8 Dec`, in SGT. */
+export function formatSgtDayShort(epochMs: number): string {
+  const clock = sgtClock(epochMs);
+  return `${WEEKDAYS[clock.getUTCDay()]} ${clock.getUTCDate()} ${MONTHS[clock.getUTCMonth()]}`;
+}
+
+/** `Tue 8 Dec 03:00`, in SGT. */
+export function formatSgtShort(epochMs: number): string {
+  const { hour, minute } = sgtParts(epochMs);
+  return `${formatSgtDayShort(epochMs)} ${pad2(hour)}:${pad2(minute)}`;
+}
+
+/**
+ * The instant of an SGT day and `HH:MM` (null = midnight), written with its
+ * `+08:00` offset. Only joins the two: a caller whose day or time may be
+ * malformed checks it first.
+ */
+export function formatSgtIso(dateYmd: string, hhmm: string | null): string {
+  return `${dateYmd}T${hhmm ?? "00:00"}:00+08:00`;
 }
 
 export function isSGTMidnight(iso: string | null | undefined): boolean {
   if (!iso) return false;
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return false;
-  // SGT = UTC + 8h (no DST). Add 8h then read UTC parts to get SGT clock.
-  const sgtMs = d.getTime() + 8 * 60 * 60 * 1000;
-  const sgt = new Date(sgtMs);
-  return sgt.getUTCHours() === 0 && sgt.getUTCMinutes() === 0 && sgt.getUTCSeconds() === 0;
+  const { hour, minute, second } = sgtParts(new Date(iso).getTime());
+  return hour === 0 && minute === 0 && second === 0;
 }
 
 /**

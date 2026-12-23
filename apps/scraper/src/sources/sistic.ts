@@ -18,7 +18,7 @@ import {
 } from "../lib/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateField, parseSisticDate } from "../lib/handlers/sistic.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { parseDatedSchedule, parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import {
   generateOccurrences,
   extractTimeFromISO,
@@ -965,8 +965,9 @@ export async function enrichWithDetailTimes(
 
 /**
  * For each recurring SISTIC event, generate occurrences from the detail
- * payload's `event_date_notes`. Sets `is_recurring`, `recurrence_pattern`, and
- * `_pendingOccurrences` on matching inserts.
+ * payload's `event_date_notes`, or from its `event_date` when it has no notes.
+ * Sets `is_recurring`, `recurrence_pattern`, and `_pendingOccurrences` on
+ * matching inserts.
  *
  * @param details payloads already fetched this run, keyed by source_id. An
  *   event without one is requested here, including one whose earlier request
@@ -998,12 +999,13 @@ export async function generateSisticOccurrences(
 
     // fetchDetail records and returns null on any failure, so nothing throws.
     const detail = details?.get(alias) ?? (await fetchDetail(alias));
-    const notes = detail?.event_date_notes ?? null;
-    if (!notes) continue;
-
+    const notes = detail?.event_date_notes;
     const eventDate = ev.raw_date_text ?? "";
     const start = listedStart(boundsMap?.get(alias));
-    const parsed = parseOccurrenceText(notes, eventDate, "sistic", start);
+    // Without notes the shows can stand in `event_date`: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm".
+    const parsed = notes
+      ? parseOccurrenceText(notes, eventDate, "sistic", start)
+      : parseDatedSchedule(detail?.event_date ?? "", eventDate, "sistic");
     if (!parsed) continue;
 
     let occurrences: OccurrenceInsert[] | undefined;
@@ -1024,6 +1026,7 @@ export async function generateSisticOccurrences(
         weekdays: parsed.weekdays,
         startTime: parsed.startTime ?? clockTime(ev.start_time) ?? undefined,
         endTime: parsed.endTime ?? clockTime(ev.end_time) ?? undefined,
+        slots: parsed.slots,
       });
     }
 

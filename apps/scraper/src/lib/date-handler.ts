@@ -8,6 +8,7 @@
  * 4. Returns null → `applyDateAutoFix` asks DeepSeek during the same run
  */
 
+import { formatSgtIso } from "@sg-today/types";
 import { loadRules, tryRules } from "./rule-engine.js";
 import { parseMultiSessionNotes, type ScheduleResult } from "./schedule-parser.js";
 import { parseISODateTime } from "./date-utils.js";
@@ -172,31 +173,32 @@ export function scheduleToISO(result: ScheduleResult): [string, string | null] |
   const safeStart = clampHHMM(result.start);
   const safeEnd = clampHHMM(result.end);
 
-  const startTime = formatSgtIso(result.date, safeStart);
+  const startTime = sgtIsoIfReal(result.date, safeStart);
 
   const lastDay = result.endDate ?? result.date;
   const endDay =
     result.endDay ??
     (safeStart && safeEnd ? runEndDay(result.date, lastDay, safeStart, safeEnd) : lastDay);
   const endTime = safeEnd
-    ? formatSgtIso(endDay, safeEnd)
+    ? sgtIsoIfReal(endDay, safeEnd)
     : result.endDate
-      ? formatSgtIso(result.endDate, null)
+      ? sgtIsoIfReal(result.endDate, null)
       : null;
 
-  return [startTime, endTime];
+  // The start is null too when its day or minute does not exist, which the
+  // return type leaves out.
+  return [startTime!, endTime];
 }
 
 /**
- * Build `YYYY-MM-DDTHH:MM:SS+08:00` from a SGT calendar date + optional `HH:MM`
- * wall-clock (null = SGT midnight).
+ * `formatSgtIso` for a day and minute that exist, else null.
  *
  * The SGT-offset literal is deliberately preserved rather than `Z`-converted:
  * existing tests assert the exact `+08:00` form, and downstream consumers like
  * SportsHub's `sgtDateComponents` read that suffix to skip the
  * date-shift-back-by-one path.
  */
-function formatSgtIso(dateYmd: string, hhmm: string | null): string {
-  const wallClock = hhmm ? `${dateYmd}T${hhmm}` : `${dateYmd}T00:00`;
-  return fromSGTWallClock(wallClock).toISO({ suppressMilliseconds: true })!;
+function sgtIsoIfReal(dateYmd: string, hhmm: string | null): string | null {
+  const at = fromSGTWallClock(`${dateYmd}T${hhmm ?? "00:00"}`);
+  return at.isValid ? formatSgtIso(at.toFormat("yyyy-MM-dd"), hhmm) : null;
 }

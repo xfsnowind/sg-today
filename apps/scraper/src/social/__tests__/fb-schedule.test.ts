@@ -202,6 +202,14 @@ describe("tooSoon", () => {
     expect(tooSoon([r("published", 60), r("pending-approval", 16)], now)).toBe(false);
   });
 
+  // A time added by hand without its zone, or a clock set back since the last post.
+  it("counts a result up to MIN_GAP_MINUTES in the future, and none beyond that", () => {
+    expect(tooSoon([r("published", -14)], now)).toBe(true);
+    expect(tooSoon([r("published", -15)], now)).toBe(false);
+    expect(tooSoon([r("published", -8 * 60)], now)).toBe(false);
+    expect(tooSoon([r("published", -8 * 60), r("published", 14)], now)).toBe(true);
+  });
+
   it("does not count a missed post: nothing was sent", () => {
     expect(tooSoon([r("missed", 1)], now)).toBe(false);
   });
@@ -242,6 +250,11 @@ describe("holdAlertDue", () => {
     expect(holdAlertDue(ago(10), now)).toBe(false);
     expect(holdAlertDue(ago(59), now)).toBe(false);
     expect(holdAlertDue(ago(60), now)).toBe(true);
+  });
+
+  // Read as "just now", it would silence that post for good.
+  it("alerts when the last time cannot be read", () => {
+    expect(holdAlertDue("soon", now)).toBe(true);
   });
 });
 
