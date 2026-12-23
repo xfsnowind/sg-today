@@ -430,6 +430,7 @@ export async function fetchDetailTime(
       const multiSession = parseMultiSessionNotes(
         detail.event_date_notes,
         detail.event_date ?? undefined,
+        "sistic",
       );
       if (multiSession) {
         // Reject dates that fall outside the structured run window — they're
@@ -478,7 +479,7 @@ export async function fetchDetailTime(
       return isScheduleText(stripped);
     })();
     if (detail.event_date && !notesAreScheduleLike) {
-      const explicit = parseEventDateExplicit(detail.event_date);
+      const explicit = parseEventDateExplicit(detail.event_date, "sistic");
       if (explicit && explicit.firstDate) {
         // Pull a time from event_date (preferred — same string as the date)
         // or from event_date_notes if present.
@@ -928,7 +929,7 @@ export async function generateSisticOccurrences(
     if (!notes) continue;
 
     const eventDate = ev.raw_date_text ?? "";
-    const parsed = parseOccurrenceText(notes, eventDate);
+    const parsed = parseOccurrenceText(notes, eventDate, "sistic");
     if (!parsed) continue;
 
     let occurrences: OccurrenceInsert[] | undefined;

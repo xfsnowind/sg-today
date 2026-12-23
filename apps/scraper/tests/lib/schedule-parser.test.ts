@@ -1040,6 +1040,24 @@ describe("parseEventDateExplicit: the year of a day written without one", () => 
     });
   });
 
+  // A stored gbtb text: the hyphen of "2 - 5 Nov" joins 2 and 5, not 6 and 5.
+  it("does not take the days a run's times are given for as another run", () => {
+    const text = "Mon, 2 Nov 2026 - Fri, 6 Nov 2026 2 - 5 Nov: 11.00am - 5.00pm 6 Nov: 11.00am";
+    expect(parseEventDateExplicit(text)).toMatchObject({
+      firstDate: "2026-11-02",
+      lastDate: "2026-11-06",
+    });
+  });
+
+  it("puts a year-less 29 Feb of a list in the leap year that is written", () => {
+    expect(parseEventDateExplicit("6 Sep 2028 & 29 Feb")).toMatchObject({
+      firstDate: "2028-02-29",
+      lastDate: "2028-09-06",
+    });
+    // Not in the next one: a typo is no session 356 days later.
+    expect(parseEventDateExplicit("29 Feb & 10 Mar 2027")).toBeNull();
+  });
+
   it("gives a year behind a comma to the last day, not to every day", () => {
     expect(parseEventDateExplicit("Wed, 30 Dec - Sun, 14 Feb, 2027")).toEqual({
       firstDate: "2026-12-30",
@@ -1054,6 +1072,9 @@ describe("parseEventDateExplicit: the year of a day written without one", () => 
     ["Fri, 15 May & Sat, 16 May 2000 & Sun, 17 May 2026", "2026-05-15", "2026-05-17"],
     ["23 - 24 Jun 2026at 8pm", "2026-06-23", "2026-06-24"],
     ["Tue & Wed23 - 24 Jun 2026", "2026-06-23", "2026-06-24"],
+    // Stored descriptions whose line breaks are gone: the time follows the year.
+    ["10-11 December 202610am to 11:30am", "2026-12-10", "2026-12-11"],
+    ["1 November 202610:30am & 22 November 202610:30am", "2026-11-01", "2026-11-22"],
   ])("still reads %s", (text, firstDate, lastDate) => {
     expect(parseEventDateExplicit(text)).toMatchObject({ firstDate, lastDate });
   });
@@ -1064,6 +1085,12 @@ describe("parseEventDateExplicit: the year of a day written without one", () => 
       lastDate: null,
       time: "20:00",
     });
+  });
+
+  it("does not take the year's last digit for part of the time glued to it", () => {
+    // "58pm" was 10pm.
+    expect(parseEventDateExplicit("18 Aug - 2 Sep 20258pm")?.time).toBe("20:00");
+    expect(parseEventDateExplicit("23 - 24 Jun 2026 & 1 Jul 202710.30am")?.time).toBe("10:30");
   });
 
   // PR #475 review: with the impossible day gone, "From" took the one day
@@ -1139,7 +1166,7 @@ describe("a dropped day reaches the digest", () => {
     expect(drainStructureWarnings()).toEqual([
       expect.objectContaining({
         source: "sistic",
-        detail: `"${day}" is not on the calendar, so no session was read from it`,
+        detail: `"${day}" is not on the calendar, so no date was read from it`,
         kind: "unwritten",
       }),
     ]);

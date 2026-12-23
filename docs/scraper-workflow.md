@@ -309,14 +309,20 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 
 A `null` return is the gate that unlocks DeepSeek (see §2.7).
 
-**A day the calendar does not have is no date (#269).** Every shared
-parser builds its day through `date-utils.ts:ymdIfReal`, which answers
-`null` for 29 Feb of a common year, 31 Apr, or a month past 12. The two
-ways of building a day were wrong differently: a hand-built string kept
+**A day the calendar does not have is no date (#269).**
+`parseEventDateExplicit`, `parseMultiSessionNotes`, `parseOccurrenceText`
+and visitsg's card dates answer `null` for 29 Feb of a common year,
+31 Apr, or a month past 12 (`date-utils.ts:ymdIfReal`). The two ways of
+building a day were wrong differently: a hand-built string kept
 `2027-02-29`, which Postgres refuses on `event_occurrences.date` — one
 such session loses the whole event's session set — while `Date.UTC`
 rolled it over without a word, to 1 Mar, and visitsg's `15-04-2026`
-(a DD-MM-YYYY card that fits the MM-DD-YYYY regex) to 4 Mar 2027.
+(a DD-MM-YYYY card that fits the MM-DD-YYYY regex) to 4 Mar 2027. The
+other sessions of the text stay, and the digest names the dropped day
+under Watch (`"29 Feb 2027" is not on the calendar`). When it is the
+FIRST day of an `event_date`, that text gives no date and the listing's
+own stands. `parseDayMonthYear`, `parseDateRangeString` and most
+per-source handlers still build the day with `Date.UTC` and roll over.
 
 > **Layer 1 was silently DEAD until 2026-08-10.** `runExtractSandboxed` wrapped
 > every learned body as `(function(text){BODY})(text)`, which only works for a
@@ -743,7 +749,9 @@ parseOccurrenceText(raw_date_text)  ← unified parser, all sources
   unified parser).
 - `lib/occurrence-classifier.ts` — `shouldGenerateOccurrences`.
 - `lib/occurrence-generator.ts` — `generateOccurrences` (expands a
-  schedule descriptor to dated rows).
+  schedule descriptor to dated rows). At most 366 days of them: a longer
+  run gets the days from today on, not its first 366, or a run that began
+  last December has no session ahead and is nowhere on the site (#267).
 
 ### 2.7 LLM Backstop — DeepSeek subsystem
 
@@ -1713,17 +1721,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      prose carries the canonical first show. Gated on
      `!isScheduleText(event_date_notes)` so wide multi-month ranges
      paired with complex matinee prose still defer to step 3.
-     A day written without a year takes the year of the NEAREST day
-     that has one, one less when its month comes later. SISTIC writes
-     the year only at the end of a range, so "Wed, 30 Dec - Sun, 14 Feb
-     2027" starts in 2026; taking the last year in the string put the
-     start after the end, which moved a running show's `start_time` to
-     the last day of its run (#268) and, on
+     A day written without a year takes it from the next day that has
+     one, else from the one before, and its own WEEKDAY chooses the year
+     (`yearBesideDay`). SISTIC writes the year only at the end of a
+     range: "Wed, 30 Dec - Sun, 14 Feb 2027" starts in 2026 and
+     "Thu, 04 Dec - Sat, 30 Jan 2027" in 2025. The weekday was right for
+     each of the 1,119 such starts stored on 2026-12-23. A range is
+     followed up to six years back; the days of a list lie within a year
+     of each other, in any order ("Sat, 20 Jun & Sat, 9 May 2026"). With
+     no weekday, or none that fits, a range takes the nearest year that
+     keeps it in order, and a list the written year unless the one next
+     to it is nearer. Taking the last year in the string for every day
+     put the start after the end, which moved a running show's
+     `start_time` to the last day of its run (#268) and, on
      `parseOccurrenceText`'s RECURRING bounds, left a weekly run with
-     no session at all (#267). A year ends on a word boundary and a
-     compact range starts on one, so "16 May 2030hrs" names no year
-     and "01 Dec 2023 - 31 Dec 2026" is not a run from 23 to 31 Dec
-     (#270).
+     no session at all (#267). "16 May 2030hrs" names no year, "2026at
+     8pm" does, and "01 Dec 2023 - 31 Dec 2026" is not a run from 23 to
+     31 Dec (#270).
   3. DeepSeek inline (when `isScheduleText` heuristic matches)
   4. Time-only fallback from `event_date` field
 - **`is_recurring` is conservative** — only set when
@@ -1828,10 +1842,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   the run with `0 of N cards read from a B-byte listing` instead of
   returning a quiet `found: 0`. The abandoned-row check does not run.
 - **A card with no readable start date is not written (#264).** A
-  missing `eventStartDate`, one that is not `MM-DD-YYYY`, or one that
-  names a day the calendar does not have (#269), used to
+  missing `eventStartDate`, or one that is not `MM-DD-YYYY`, used to
   be stored as the scrape time, so the card showed as starting today
-  on every run. A card whose `ctaUrl` is an allow-listed venue
+  on every run. One that names a day the calendar does not have counts
+  as unreadable too; it used to move to the next month (#269). A card whose `ctaUrl` is an allow-listed venue
   (`VENUE_PATTERNS`) is read from that page first and written if its
   JSON-LD gives a start. Any other is left out and named under Watch
   (`N of M cards have no readable eventStartDate`, with title and raw
@@ -1847,6 +1861,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `MM-DD-YYYY` on 2026-12-22 (recorded pages); the ISO dates in the
   hand-written `listing-embedded-cards-2026-06-21.html` fixture were
   never seen on it.
+- **A card with an unreadable end date is written (#269).** An
+  `eventEndDate` past the end of its month (`04-31-2027`) is that
+  month's last day: with no end, a show that runs for months is listed
+  on its first day only. One that names no month (`15-04-2026`) gives no
+  end. Both are named under Watch (`N of M cards have no readable
+  eventEndDate`), unless the venue page gave the end; more than half the
+  cards escalates.
 - **`source_id` is the slug of the `ctaUrl` path, without the site.**
   Stored rows depend on it, so it stays. Two shapes gave cards of
   different sites one id, and upsert's batch dedupe then dropped the
