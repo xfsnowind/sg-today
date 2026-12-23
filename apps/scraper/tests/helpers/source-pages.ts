@@ -96,16 +96,19 @@ export const sisticDetail = {
 
 export const KALLANG = "https://www.thekallang.com.sg";
 export const kallangUrl = (n: number) => `${KALLANG}/en/things-to-do/events/show-${n}.html`;
-export const kallangListing = (count: number) => {
-  const cardList = numbers(count).map((n) => ({
-    title: `Show ${n}`,
-    dates: [`2027-03-${day(n)}`],
-    displayDate: `${n} Mar 2027`,
-    webDetailPath: `/en/things-to-do/events/show-${n}.html`,
+/** A listing of shows, each with its days. */
+export const kallangShows = (...shows: string[][]) => {
+  const cardList = shows.map((dates, i) => ({
+    title: `Show ${i + 1}`,
+    dates,
+    displayDate: `${i + 1} Mar 2027`,
+    webDetailPath: `/en/things-to-do/events/show-${i + 1}.html`,
   }));
   const props = JSON.stringify({ cardList }).replaceAll('"', "&quot;");
   return `<div data-cmp-is="cardListing" data-component="cardListing" data-props="${props}"></div>`;
 };
+export const kallangListing = (count: number) =>
+  kallangShows(...numbers(count).map((n) => [`2027-03-${day(n)}`]));
 export const kallangCard = `
   <div class="event-card col-lg-4">
     <a class="event-card__title" href="/events/old-show">Old Show</a>
