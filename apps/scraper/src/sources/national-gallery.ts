@@ -24,7 +24,7 @@ import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
-import { extractWhenBlock } from "../lib/handlers/natgallery-when.js";
+import { extractWhenBlock, whenLineEndsOn } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
@@ -193,10 +193,8 @@ export function looksLikePlaceholderStart(start: string, end: string | null | un
  * DeepSeek-guess a future year for the row — see
  * docs/audits/event/2026-06-21-fix-plan.md P1b.
  */
-function applyWhenProse(event: ScraperEvent, html: string): void {
+function applyWhenProse(event: ScraperEvent, prose: string | null): void {
   if (!looksLikePlaceholderStart(event.start_time, event.end_time)) return;
-
-  const prose = extractWhenBlock(html);
   if (!prose) return;
 
   const parsed = parseOccurrenceText(prose, prose);
@@ -210,7 +208,7 @@ function applyWhenProse(event: ScraperEvent, html: string): void {
   // If the JSON-LD end is itself a placeholder (year 3000, 5-year span on a
   // midnight start, etc.), cap occurrence generation at 1 year out so we
   // don't materialise thousands of speculative weekly sessions.
-  const useEndCap = looksLikePlaceholderEnd(event.start_time, event.end_time);
+  const useEndCap = looksLikePlaceholderEnd(event.start_time, event.end_time, prose);
   const oneYearOut = today.plus({ days: 365 }).toFormat("yyyy-MM-dd");
   const fallbackEndDate = useEndCap
     ? oneYearOut
@@ -249,19 +247,29 @@ function applyWhenProse(event: ScraperEvent, html: string): void {
  *   - end year ≥ 2099  (e.g. 3000-05-26)
  *   - SGT-midnight start with span > 365 days (long-running exhibitions)
  *   - end ≤ start + 1 minute (the OUTBOUND-style 11:33 → 11:34)
+ *   - SGT 08:00 on both ends, more than a day apart
+ *
+ * The two multi-day shapes also fit a real long run, so an end that the page's
+ * own "When:" line (`when`) states is kept: SINGAPORAMA ("9 Jan – 14 Mar 2027")
+ * was off the site from its second day (#429).
  *
  * Used as the P1 fallback when P2 ("When:" prose parsing) cannot recover a
  * real schedule. We only null out end_time; start_time is left untouched so
  * upsert dedup on (source, source_id) does not roll the date forward on each
  * scraper run.
  */
-export function looksLikePlaceholderEnd(start: string, end: string | null | undefined): boolean {
+export function looksLikePlaceholderEnd(
+  start: string,
+  end: string | null | undefined,
+  when?: string | null,
+): boolean {
   if (!end) return false;
   const s = new Date(start).getTime();
   const e = new Date(end).getTime();
   if (!Number.isFinite(s) || !Number.isFinite(e)) return false;
   if (new Date(end).getUTCFullYear() >= 2099) return true;
   if (e - s <= 60_000) return true;
+  if (when && whenLineEndsOn(when, end)) return false;
   if (isSGTMidnight(start) && (e - s) / 86_400_000 > 365) return true;
   // 08:00 SGT placeholder (matches looksLikePlaceholderStart): if the end is
   // also stamped at 08:00 SGT and span is multi-day, it's a placeholder.
@@ -333,11 +341,12 @@ function extractEvent(fetched: { text: string; finalUrl: string }): ScraperEvent
 
   event.is_free = computeIsFree(title, description, event.price_min, ticketProse);
 
-  applyWhenProse(event, fetched.text);
+  const when = extractWhenBlock(fetched.text);
+  applyWhenProse(event, when);
 
   // P1 fallback: if P2 didn't parse a real schedule and the JSON-LD end is a
   // placeholder, null end_time so the UI shows only a date range / no end.
-  if (!event.is_recurring && looksLikePlaceholderEnd(event.start_time, event.end_time)) {
+  if (!event.is_recurring && looksLikePlaceholderEnd(event.start_time, event.end_time, when)) {
     event.end_time = null;
   }
 
