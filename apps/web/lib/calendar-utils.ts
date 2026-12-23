@@ -111,7 +111,10 @@ export function generateICS(event: Event): string {
 
 /** File name for an event's ICS file: the title's letters and digits, in any script. */
 function icsFileName(title: string): string {
-  const name = title.replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+  const name = title
+    .replace(/[\uFE00-\uFE0F]/g, "") // an emoji's invisible variation selector is a \p{M}
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
   return `${name || "event"}.ics`;
 }
 
