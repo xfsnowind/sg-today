@@ -986,13 +986,6 @@ describe("scrapeVisitSG — venue page fetch budget", () => {
 });
 
 /**
- * #264: a card whose `eventStartDate` was missing or not MM-DD-YYYY was stored
- * as starting at scrape time (`startIso ?? new Date().toISOString()`), so it
- * showed as starting today on every run and the digest said nothing. Such a
- * card is not written and the digest names it under Watch; a page where no
- * card has a readable start (a format change at STB) fails the run.
- */
-/**
  * #263: `toSourceId` drops the site, so cards linking to two sites' home pages,
  * or to the same path on two sites, got one id, and upsert's batch dedupe kept
  * the first card and dropped the other without a word. On 2026-12-22 Christmas
@@ -1066,6 +1059,13 @@ describe("scrapeVisitSG — cards of different sites get different ids (#263)", 
   });
 });
 
+/**
+ * #264: a card whose `eventStartDate` was missing or not MM-DD-YYYY was stored
+ * as starting at scrape time (`startIso ?? new Date().toISOString()`), so it
+ * showed as starting today on every run and the digest said nothing. Such a
+ * card is not written and the digest names it under Watch; a page where no
+ * card has a readable start (a format change at STB) fails the run.
+ */
 describe("scrapeVisitSG — a card with no readable start date (#264)", () => {
   const SCRAPE_AT = new Date("2026-12-22T19:05:00.000Z"); // 03:05 SGT, the daily run
 
