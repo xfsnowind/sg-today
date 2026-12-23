@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect } from "vitest";
-import { computeDateWindow, assertEventsAreFuture } from "../../src/social/query.js";
+import { computeDateWindow, assertEventsAreFuture } from "../../src/social/theme-window.js";
 import type { ThemeConfig } from "../../src/social/types.js";
 
 // SGT date helpers — date strings are interpreted at SGT midnight (00:00+08:00)
