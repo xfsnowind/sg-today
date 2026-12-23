@@ -27,7 +27,7 @@ This file lists what the Playwright suite in `apps/web/e2e/` checks, one section
 
 A dev server with no `NEXT_PUBLIC_SUPABASE_*` renders the same empty state as an empty database, so both fail the gate. When the gate fails, `desktop` and `mobile` do not run and the run fails. Behind the gate, a step treats missing cards as a failure. A `test.skip` that remains means a data shape the live data lacks today (no exhibition closing this week, no headliner on sale), not an empty database.
 
-`e2e/gate.ts` holds the waits the specs share: `openPage` (`goto`, then the H1 is visible) and `refetched` (run a `goto` or a filter change on the home page, then wait for its Supabase read to land).
+`e2e/gate.ts` holds the waits the specs share: `openPage` (`goto`, then the H1 is visible and the page is hydrated) and `refetched` (run a `goto` or a filter change on the home page, then wait for its Supabase read to land).
 
 ### Mock dates
 
