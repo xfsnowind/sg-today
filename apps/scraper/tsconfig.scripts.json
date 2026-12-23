@@ -16,7 +16,9 @@
     "scripts/generate-ig-final.ts",
     "scripts/generate-rednote-carousel.ts"
   ],
+  // The one test file that tsc checks: its `@ts-expect-error` lines prove what does not compile.
   "files": [
+    "tests/lib/deepseek-call-spec.test.ts",
     "scripts/agent-retry-comprehensive.ts",
     "scripts/agent-retry.ts",
     "scripts/agent-retry-cdp.ts",

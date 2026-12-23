@@ -281,29 +281,32 @@ export function formatDay(iso: string, locale?: "en" | "zh"): string {
   });
 }
 
+/**
+ * The time line a card prints for a row: "Thu, 3 Dec · 8:00 pm – 10:00 pm".
+ * Null when the row runs all day and has no time to print.
+ *
+ * `now` is the render clock (`useNow()`), never `new Date()`: a prerendered page
+ * hydrates hours after its HTML was built, and the "today → drop the date cue"
+ * decision must match that HTML.
+ */
 export function formatTime(
-  startStr: string,
-  endStr: string | null | undefined,
-  source: string,
-  dateFilter?: string,
-  isRecurring?: boolean | null,
-  locale?: "en" | "zh",
-  // Cards pass the render clock (lib/render-clock.tsx): a prerendered page
-  // hydrates hours after its HTML was built, and the "today → drop the date
-  // cue" decision must match that HTML.
-  now: Date = new Date(),
+  event: Pick<Event, "start_time" | "end_time" | "source" | "is_recurring">,
+  { dateFilter, locale, now }: { dateFilter?: string; locale: "en" | "zh"; now: Date },
 ): string | null {
+  const { start_time: startStr, end_time: endStr, source } = event;
   const startDate = new Date(startStr);
 
   // Suppress time display for events that are effectively all-day for their
   // source — covers SGT-midnight placeholders, null end_time, and multi-day
-  // NO_TIME_SOURCES exhibitions whose start hour is a placeholder.
+  // NO_TIME_SOURCES exhibitions whose start hour is a placeholder. Only these
+  // four fields: with its schedule and series window, a daily gbtb attraction
+  // counts as all-day too, and a card would lose its opening hours.
   if (
     isAllDayEvent({
       start_time: startStr,
-      end_time: endStr ?? null,
+      end_time: endStr,
       source,
-      is_recurring: isRecurring ?? false,
+      is_recurring: event.is_recurring,
     })
   ) {
     return null;
@@ -314,7 +317,7 @@ export function formatTime(
   // toLocaleTimeString / toLocaleDateString so weekday + month names and
   // digit grouping render in the active locale's conventions.
   const useChinese = locale === "zh";
-  const timeLocale = localeToBCP47(locale ?? "en");
+  const timeLocale = localeToBCP47(locale);
 
   const timeFmt = (s: string) =>
     new Date(s).toLocaleTimeString(timeLocale, {
