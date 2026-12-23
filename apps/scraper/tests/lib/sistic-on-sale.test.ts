@@ -346,10 +346,7 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
   // ceiling — so the operator has to be told how many were dropped.
   it("reports how many events it dropped when the budget is exhausted", async () => {
     const { enrichWithDetailTimes } = await import("../../src/sources/sistic.js");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }),
-    );
+    vi.stubGlobal("fetch", async () => Response.json({ event_date: "" }));
     const errors: string[] = [];
     const spy = vi.spyOn(console, "error").mockImplementation((...a) => {
       errors.push(a.join(" "));
