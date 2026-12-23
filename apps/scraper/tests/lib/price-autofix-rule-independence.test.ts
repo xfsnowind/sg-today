@@ -37,11 +37,6 @@ vi.mock("../../src/lib/price-runner.js", () => ({
   savePricePattern: mockSavePricePattern,
   clearPricePatternCache: vi.fn(),
 }));
-vi.mock("../../src/lib/deepseek-price-cache.js", () => ({
-  getCachedDeepSeekPrice: vi.fn().mockResolvedValue(null),
-  putCachedDeepSeekPrice: vi.fn().mockResolvedValue(undefined),
-  PRICE_CACHE_TTL_DAYS: 30,
-}));
 
 import { processPriceAutoFix } from "../../src/lib/price-auto-fix.js";
 

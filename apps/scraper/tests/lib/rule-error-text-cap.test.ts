@@ -27,7 +27,8 @@ import { describe, it, expect } from "vitest";
 import { isRegexPatternSafe, isRuleBodySafe } from "@sg-today/rule-safety";
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
-const lib = (file: string) => fileURLToPath(new URL(`../../src/lib/${file}`, import.meta.url));
+const RULE_ENGINE = new URL("../../src/lib/rule-engine.ts", import.meta.url).href;
+const EMAIL = new URL("../../src/lib/email.ts", import.meta.url).href;
 
 /** A bound for the child, below the 20 s test timeout. No case loops; this only caps a runaway. */
 const CHILD_TIMEOUT_MS = 15000;
@@ -42,7 +43,7 @@ const SUPABASE_STUB = `export const supabase = { from() {
   return chain;
 } };`;
 const RESOLVE_HOOK = `export async function resolve(s, c, next) {
-  if (s === "./supabase.js") return { url: ${JSON.stringify("data:text/javascript," + encodeURIComponent(SUPABASE_STUB))}, shortCircuit: true };
+  if (s.endsWith("/supabase.js")) return { url: ${JSON.stringify("data:text/javascript," + encodeURIComponent(SUPABASE_STUB))}, shortCircuit: true };
   return next(s, c);
 }`;
 const PRELUDE = `
@@ -52,7 +53,7 @@ register(${JSON.stringify("data:text/javascript," + encodeURIComponent(RESOLVE_H
 const say = (o) => writeSync(1, JSON.stringify(o) + "\\n");
 console.warn = () => {};
 console.log = () => {};
-const { tryRules, drainRuleFailures } = await import(${JSON.stringify(lib("rule-engine.ts"))});
+const { tryRules, drainRuleFailures } = await import(${JSON.stringify(RULE_ENGINE)});
 const ruleOf = (body) => ({ id: "r1", source: "sistic", pattern_name: "huge-text",
   regex_pattern: ${JSON.stringify("Dec \\d{4}")}, extract_logic: body, priority: 5, is_active: true });
 const TEXT = "Sat, 12 Dec 2026";
@@ -104,7 +105,7 @@ const HUGE_KEY_BODY = 'var k = "x".repeat(100000); var o = {}; o[k] = {}; return
 
 /** Run the rule once, then send a digest holding the drained failures through a recording fetch. */
 const ruleThenDigestScript = (body: string) => `
-const { sendScrapeDigest } = await import(${JSON.stringify(lib("email.ts"))});
+const { sendScrapeDigest } = await import(${JSON.stringify(EMAIL)});
 let tryRulesOut;
 try { tryRulesOut = { returned: tryRules([ruleOf(${JSON.stringify(body)})], TEXT) }; }
 catch (e) { tryRulesOut = { threw: String(e && e.message).slice(0, 80) }; }

@@ -38,7 +38,7 @@ const SUPABASE_STUB = `export const supabase = { from(table) {
   return chain;
 } };`;
 const RESOLVE_HOOK = `export async function resolve(s, c, next) {
-  if (s === "./supabase.js") return { url: ${JSON.stringify("data:text/javascript," + encodeURIComponent(SUPABASE_STUB))}, shortCircuit: true };
+  if (s.endsWith("/supabase.js")) return { url: ${JSON.stringify("data:text/javascript," + encodeURIComponent(SUPABASE_STUB))}, shortCircuit: true };
   return next(s, c);
 }`;
 
