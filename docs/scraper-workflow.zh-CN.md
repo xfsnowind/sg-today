@@ -1470,9 +1470,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   GROUPED / EXPLICIT 读。`<li>` 和 `<div>` 也算换行，结束时间取最后一场的。
   RECURRING 和 GROUPED 在一行的第一个冒号处把星期（或日期）和时间分开；如果这个冒号
   在时间里面（`Saturdays, 4:15PM`、`3 Jan 7:00pm`），时间从它自己的第一个数字开始读，
-  所以 `4:15PM` 不再读成 `15PM`，即 27:00（#332）。如果每一个带时间的行都是“星期 + 日期 + 年份”
-  （`Sat, 24 Jan 2026 4:15PM - 6:45PM`），就跳过 RECURRING，走 EXPLICIT；没有年份的仍按每周读。
-  `13.30PM` 读成 13:30；小时大于 12 而没有分钟、或者分钟大于 59 的不算时间。
+  所以 `4:15PM` 不再读成 `15PM`，即 27:00（#332）。`Session 1:10am` 仍读成编号加 `10am`：
+  冒号后面是 10、11、12 时，前面的数字只有跟在星期、日期、标点或 `at` 这类词后面才算小时。
+  这里只改了时间；`Sat, 24 Jan 2026 4:15PM` 这种带日期的行仍按每周六读（#426）。
+  `730pm` 读成 19:30，`13.30PM` 读成 13:30；小时大于 23 或分钟大于 59 的不算时间。
   顺序：
   1. `parseMultiSessionNotes`（共享解析器）
   2. **`parseEventDateExplicit`** 对 `event_date` —— 处理 preview-day

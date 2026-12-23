@@ -75,8 +75,8 @@ describe("#332: a weekday line whose first colon is inside the time", () => {
     vi.useRealTimers();
   });
 
-  it("parseTimeToHHMM reads an hour past 12 with AM/PM as no time, not 27:00 or 30:00", () => {
-    expect(parseTimeToHHMM("15PM")).toBeNull();
+  it("parseTimeToHHMM gives no hour past 23", () => {
+    expect(parseTimeToHHMM("15PM")).toBe("15:00");
     expect(parseTimeToHHMM("30AM")).toBeNull();
     expect(parseTimeToHHMM("12PM")).toBe("12:00");
     expect(parseTimeToHHMM("12:30AM")).toBe("00:30");
@@ -117,21 +117,20 @@ describe("#332: a weekday line whose first colon is inside the time", () => {
 });
 
 // SISTIC "Seascape" session notes, as tests/lib/occurrence-text-parser.test.ts:75
-// carries them (audit 2026-04, Group B). One dated line per session, no ":"
-// after the year, so they take the explicit-date reading, as
-// "Fri, 10 Apr 2026 11AM - 12.30PM" does. The colon split read "Sat" as
-// "every Saturday" and "15PM" as the start.
+// carries them (audit 2026-04, Group B). The time was 27:00. The date is still
+// the weekly reading's next Saturday, 10 Jan, not the first session, 24 Jan:
+// that reading is #426, and #332 leaves every date alone.
 describe("#332: SISTIC Seascape notes", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("on Sat 10 Jan the next session is Sat 24 Jan 16:15, not today at 27:00", () => {
+  it("on Sat 10 Jan the weekly reading starts at 16:15, not 27:00", () => {
     vi.useFakeTimers({ now: sgt("2026-01-10T12:00:00"), toFake: ["Date"] });
     const notes =
-      "<p>Sat, 24 Jan 2026 4:15PM - 6:45PM</p><p>Wed, 25 Feb 2026 10AM - 12.30PM</p><p>Thu, 26 Feb 2026 7PM - 9.30PM</p><p>Wed, 18 Mar 2026 10AM - 12.30PM</p><p>Thu, 26 Mar 2026 7PM - 9.30PM</p><p>Thu, 02 Apr 2026 7PM - 9.30PM</p><p>Sat, 18 Apr 2026 4:15PM - 6:45PM</p><p>Sun, 26 Apr 2026 2.30PM - 5PM</p><p>Fri, 01 May 2026 2PM - 4.30PM</p>";
-    const r = parseMultiSessionNotes(notes, "Sat, 24 Jan - Fri, 01 May 2026");
-    expect(r).toEqual({ start: "16:15", end: "18:45", date: "2026-01-24", endDate: "2026-05-01" });
+      "<p>Sat, 24 Jan 2026 4:15PM - 6:45PM</p><p>Wed, 25 Feb 2026 10AM - 12.30PM</p><p>Thu, 26 Feb 2026 7PM - 9.30PM</p>";
+    const r = parseMultiSessionNotes(notes, "Sat, 24 Jan - Thu, 26 Feb 2026");
+    expect(r).toMatchObject({ start: "16:15", end: "18:45", date: "2026-01-10" });
   });
 });
 
@@ -396,42 +395,139 @@ describe("#332: dates the fix leaves alone", () => {
   );
 });
 
-describe("#332: notes that are dated line by line", () => {
-  beforeEach(() => {
-    // Wed 20 Jan 2027, noon SGT.
-    vi.useFakeTimers({ now: sgt("2027-01-20T12:00:00"), toFake: ["Date"] });
-  });
+describe("#332: notes with dates keep the date they had", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("'closed on Mondays' beside a dated session does not make it a daily schedule from today", () => {
-    expect(
-      parseMultiSessionNotes(
-        "<p>Sat, 23 Jan 2027 7:30PM - 9:30PM</p><p>The museum is closed on Mondays</p>",
-      ),
-    ).toMatchObject({ date: "2027-01-23", start: "19:30", end: "21:30" });
+  // Every line here was read with the right date before the fix, most of them
+  // with the right time too, and an earlier version of the fix moved it.
+  it.each([
+    [
+      "2027-01-20",
+      "<p>Sat, 23 Jan 2027 7:30PM - 9:30PM</p><p>The museum is closed on Mondays</p>",
+      "2027-01-23",
+      "19:30",
+    ],
+    [
+      "2027-01-20",
+      "<p>Sat, 23 Jan 2027 4:15PM</p><p>Sun, 31 Jan 2027: 3PM</p>",
+      "2027-01-23",
+      "16:15",
+    ],
+    [
+      "2027-01-20",
+      "<p>Sat, 23 Jan 2027 4:15PM</p><p>Every Sunday 3:30PM</p>",
+      "2027-01-23",
+      "16:15",
+    ],
+    [
+      "2026-07-22",
+      "<p>Sat, 01 Aug 2026:10AM</p><p>Sun, 09 Aug 2026: 2PM</p>",
+      "2026-08-01",
+      "10:00",
+    ],
+    [
+      "2026-12-23",
+      "<p>Sat, 26 Dec 2026: 15PM</p><p>Sat, 02 Jan 2027: 2PM</p>",
+      "2026-12-26",
+      "15:00",
+    ],
+    [
+      "2026-12-23",
+      "<p>Sat, 5 Dec 2026 10AM - Sun, 31 Jan 2027 7PM</p><p>Closed on Mondays</p>",
+      "2026-12-23",
+      "10:00",
+    ],
+    [
+      "2026-02-10",
+      "<p>Mon, 5 Jan 2026 7pm - 9pm, then Mondays 7pm - 9pm</p>",
+      "2026-02-16",
+      "19:00",
+    ],
+    [
+      "2026-02-10",
+      "<p>Sat, 24 Jan 2026 10am - 6pm daily, closed on Mondays</p>",
+      "2026-02-10",
+      "10:00",
+    ],
+    [
+      "2026-12-23",
+      "<p>Sat, 02 Jan 2027 12:00PM</p><p>Sat, 26 Dec 2026 12:00PM</p>",
+      "2026-12-26",
+      "12:00",
+    ],
+    ["2026-12-23", "<p>27 Dec & 28 Dec: 1200pm</p>", "2026-12-27", "12:00"],
+  ])("on %s '%s' is %s at %s", (today, notes, date, start) => {
+    vi.useFakeTimers({ now: sgt(`${today}T12:00:00`), toFake: ["Date"] });
+    expect(parseMultiSessionNotes(notes)).toMatchObject({ date, start });
   });
-
-  // With any other line that has a time, the weekly reading stays: its next
-  // Saturday is this session, at the written time.
-  it.each(["Sun, 31 Jan 2027: 3PM", "Every Sunday 3:30PM"])(
-    "'Sat, 23 Jan 2027 4:15PM' next to '%s' stays on 23 Jan",
-    (other) => {
-      expect(parseMultiSessionNotes(`<p>Sat, 23 Jan 2027 4:15PM</p><p>${other}</p>`)).toMatchObject(
-        { date: "2027-01-23", start: "16:15" },
-      );
-    },
-  );
 
   // eventbrite asks the weekly reading first and holds the date to the API's:
   // a description left over from an earlier run must not bring its date along.
   it("the weekly reading of a dated line in the past gives no past date", () => {
+    vi.useFakeTimers({ now: sgt("2027-01-20T12:00:00"), toFake: ["Date"] });
     expect(parseRecurringSchedule("<p>Sat, 28 Nov 2026 7:00PM - 9:00PM</p>")).toEqual({
       start: "19:00",
       end: "21:00",
       date: "2027-01-23",
       endDate: null,
     });
+  });
+});
+
+describe("#332: a number and a colon before an hour", () => {
+  beforeEach(() => {
+    // Wed 23 Dec 2026, noon SGT.
+    vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // "1:10am" is a time of its own or a label and "10am". Only 10, 11 and 12
+  // leave that open.
+  it.each([
+    ["Saturdays, Session 1:10am - 12pm", "10:00", "12:00"],
+    ["Every Sat, Session 2:12pm - 2pm", "12:00", "14:00"],
+    ["Sat 26/12:10am - 5pm", "10:00", "17:00"],
+  ])("'%s' has a label before the colon and starts at %s", (line, start, end) => {
+    expect(parseRecurringSchedule(`<p>${line}</p>`)).toEqual({
+      start,
+      end,
+      date: "2026-12-26",
+      endDate: null,
+    });
+  });
+
+  it.each([
+    ["Saturdays, Session 1:15pm - 3pm", "13:15"],
+    ["Saturdays 4:10PM - 6PM", "16:10"],
+    ["Saturdays, 4:10PM - 6PM", "16:10"],
+    ["Every Saturday from 7:10pm", "19:10"],
+    ["Sat, 26 Dec 2026 7:12pm", "19:12"],
+    ["Sat, 26 Dec 7:10pm", "19:10"],
+  ])("'%s' has one time and starts at %s", (line, start) => {
+    expect(parseRecurringSchedule(`<p>${line}</p>`)).toMatchObject({ start, date: "2026-12-26" });
+  });
+});
+
+describe("#332: a time with no separator", () => {
+  it.each([
+    ["730pm", "19:30"],
+    ["1030am", "10:30"],
+    ["1200pm", "12:00"],
+    ["1130AM - 1pm", "11:30"],
+    ["Sat, 01 Aug 2026:10AM", "10:00"],
+  ])("parseTimeToHHMM reads '%s' as %s", (text, hhmm) => {
+    expect(parseTimeToHHMM(text)).toBe(hhmm);
+  });
+
+  it("'Saturdays: 730pm' keeps its Saturday next to a Sunday line", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+    expect(
+      parseRecurringSchedule("<p>Saturdays: 730pm - 930pm</p><p>Sundays: 3pm - 5pm</p>"),
+    ).toMatchObject({ date: "2026-12-26", start: "19:30" });
+    vi.useRealTimers();
   });
 });

@@ -65,21 +65,41 @@ export function extractDaysFromText(text: string): number[] {
   return days;
 }
 
+/** What may stand right before an hour: a day, a month, a year, a small word, a sign or nothing. */
+const BEFORE_AN_HOUR = new RegExp(
+  [
+    "(?:^|[^a-z\\d/\\s]",
+    "\\b\\d{4}",
+    "\\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*",
+    "\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*",
+    "\\b(?:at|from|to|till|until|and|daily|weekdays?|weekends?))\\s*$",
+  ].join("|"),
+  "i",
+);
+
 /**
  * Cut a line at its first colon into what comes before the time and the time.
  * When that colon is inside the time ("Saturdays, 4:15PM"), the time starts at
- * its own first digit: cut at the colon it read "15PM" as 27:00 (#332). Null
- * for a line with no colon.
+ * its own first digit: cut at the colon it read "15PM" as 27:00 (#332).
+ *
+ * "4:15" can only be a time. "1:10am" can also be a label and its time
+ * ("Session 1:10am"), because 10, 11 and 12 are hours too: it is one time only
+ * when what stands before it can precede an hour.
+ *
+ * Null for a line with no colon.
  */
 function splitAtTime(line: string): { before: string; time: string } | null {
   const colon = line.indexOf(":");
   if (colon === -1) return null;
-  const hour = /^:\d{2}(?!\d)/.test(line.slice(colon))
-    ? /(?<!\d)\d{1,2}$/.exec(line.slice(0, colon))
-    : null;
-  return hour
-    ? { before: line.slice(0, hour.index), time: line.slice(hour.index) }
-    : { before: line.slice(0, colon), time: line.slice(colon + 1) };
+  const hour = /(?<!\d)\d{1,2}$/.exec(line.slice(0, colon));
+  const minute = /^:(\d{2})(?!\d)/.exec(line.slice(colon));
+  if (hour && minute && Number(hour[0]) < 24 && Number(minute[1]) < 60) {
+    const before = line.slice(0, hour.index);
+    if (!/^1[0-2]$/.test(minute[1]) || BEFORE_AN_HOUR.test(before)) {
+      return { before, time: line.slice(hour.index) };
+    }
+  }
+  return { before: line.slice(0, colon), time: line.slice(colon + 1) };
 }
 
 export function parseRecurringSchedule(text: string): ScheduleResult | null {
@@ -246,23 +266,6 @@ function parseDatedSessionLines(
   return sessions.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
 }
 
-const DATED_TIME_LINE =
-  /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+\d{1,2}\s+[a-z]{3,9}\s+\d{4}[\s,]+\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)\b/i;
-
-/** Every line with a time is one weekday with its date: "Sat, 24 Jan 2026 4:15PM". */
-function isDatedLineByLine(html: string): boolean {
-  const timed = html
-    .split(/\n|<br\s*\/?>|<\/?(?:p|li|div)\b[^>]*>/i)
-    .map((raw) =>
-      raw
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&nbsp;/g, " ")
-        .trim(),
-    )
-    .filter((line) => /\d\s*(?:am|pm)\b/i.test(line));
-  return timed.length > 0 && timed.every((line) => DATED_TIME_LINE.test(line));
-}
-
 export function parseMultiSessionNotes(html: string, eventDate?: string): ScheduleResult | null {
   const stripped = html
     .replace(/<[^>]+>/g, " ")
@@ -288,9 +291,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
       stripped,
     );
   const hasClosedPattern = /closed\s+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(stripped);
-  // Session by session, not weekly: the weekly reading would take the "Sat,"
-  // of "Sat, 24 Jan 2026 4:15PM" for every Saturday (#332).
-  if ((hasDayNames || hasClosedPattern) && !isDatedLineByLine(html)) {
+  if (hasDayNames || hasClosedPattern) {
     const recurring = parseRecurringSchedule(html);
     if (recurring) return recurring;
   }

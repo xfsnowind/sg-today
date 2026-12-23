@@ -86,22 +86,22 @@ export function parseDayMonthYear(raw: string): string | null {
 }
 
 /**
- * Parse a time string like "2pm", "10.30AM", "7:30pm" into "HH:MM".
- * Returns the FIRST time match found in the text. "13.30PM" is 13:30. Null when
- * the match is no time: "15PM" and "30AM" are tails of a time cut at its colon
- * (#332), and "9:75pm" has no such minute.
+ * Parse a time string like "2pm", "10.30AM", "7:30pm" or "730pm" into "HH:MM".
+ * Returns the first match in the text that is a time of day: an hour past 23 or
+ * a minute past 59 ("30AM", "9:75pm") is skipped. An hour from 13 is on the
+ * 24-hour clock: "13.30PM" is 13:30.
  */
 export function parseTimeToHHMM(text: string): string | null {
-  const pattern = /(\d{1,2})(?:[.:](\d{2}))?\s*(am|pm)/gi;
-  const m = pattern.exec(text);
-  if (!m) return null;
-  let hours = parseInt(m[1], 10);
-  const minutes = m[2] ? parseInt(m[2], 10) : 0;
-  if (hours > 23 || minutes > 59 || (hours > 12 && !m[2])) return null;
-  const meridiem = m[3].toLowerCase();
-  if (meridiem === "pm" && hours < 12) hours += 12;
-  if (meridiem === "am" && hours === 12) hours = 0;
-  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  for (const m of text.matchAll(/(?<!\d)(\d{1,2})(?:[.:]?(\d{2}))?\s*(am|pm)/gi)) {
+    let hours = parseInt(m[1], 10);
+    const minutes = m[2] ? parseInt(m[2], 10) : 0;
+    if (hours > 23 || minutes > 59) continue;
+    const meridiem = m[3].toLowerCase();
+    if (meridiem === "pm" && hours < 12) hours += 12;
+    if (meridiem === "am" && hours === 12) hours = 0;
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  }
+  return null;
 }
 
 /**
