@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
+import { sgtParts, startOfSgtDay } from "@sg-today/types";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { CATEGORIES, DATES, type CategoryParam, type DateParam } from "@/lib/ssg-constants";
 import { SITE_URL } from "@/lib/page-metadata";
@@ -12,20 +13,9 @@ export const runtime = "edge";
 type DateKey = DateParam;
 type CategoryKey = CategoryParam;
 
-// SGT (UTC+8) — used to bucket event start_time into the same date keys that
-// `app/events/[date]/page.tsx` queries against. Avoids importing the full
-// supabase-client filter graph here (the sitemap runs in the edge runtime
-// during build + ISR, so we want the smallest possible dependency surface).
-const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // today through the end of next-week: the span dateKeyForStart can bucket.
 const BUCKET_WINDOW_DAYS = 14;
-
-function startOfSgtDay(d: Date): Date {
-  const sgt = new Date(d.getTime() + SGT_OFFSET_MS);
-  sgt.setUTCHours(0, 0, 0, 0);
-  return new Date(sgt.getTime() - SGT_OFFSET_MS);
-}
 
 export function _dateKeyForStartForTest(start: Date, now: Date): DateKey | null {
   return dateKeyForStart(start, now);
@@ -35,10 +25,14 @@ export function _categoryKeyForTest(categories: string[] | null): CategoryKey {
   return categoryKey(categories);
 }
 
+// Buckets event start_time into the same date keys that
+// `app/events/[date]/page.tsx` queries against. Avoids importing the full
+// supabase-client filter graph here (the sitemap runs in the edge runtime
+// during build + ISR, so we want the smallest possible dependency surface).
 function dateKeyForStart(start: Date, now: Date): DateKey | null {
   const todayStart = startOfSgtDay(now).getTime();
   const tomorrowStart = todayStart + 24 * 60 * 60 * 1000;
-  const dayOfWeek = new Date(todayStart + SGT_OFFSET_MS).getUTCDay(); // 0=Sun,6=Sat
+  const dayOfWeek = sgtParts(todayStart).weekday; // 0=Sun,6=Sat
   // Saturday or Sunday window starts: this Saturday 00:00 SGT.
   const daysUntilSat = (6 - dayOfWeek + 7) % 7;
   const weekendStart = todayStart + daysUntilSat * 24 * 60 * 60 * 1000;

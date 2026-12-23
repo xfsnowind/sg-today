@@ -50,6 +50,12 @@ describe("renderQueue", () => {
     expect(out).not.toContain(String(SLOT));
   });
 
+  it("changes the day at SGT midnight, 16:00 UTC", () => {
+    const at = (iso: string) => renderQueue(payload({ posts: [] }), Date.parse(iso)).split("\n")[1];
+    expect(at("2026-08-31T15:59:59Z")).toBe("  as of Mon 31 Aug 23:59 SGT");
+    expect(at("2026-08-31T16:00:00Z")).toBe("  as of Tue 1 Sep 00:00 SGT");
+  });
+
   it("lists posts in slot order regardless of storage order", () => {
     // Storage order is append order, so a re-scheduled post lands out of
     // sequence and the reader cannot follow the week.

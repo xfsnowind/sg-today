@@ -114,4 +114,10 @@ describe("getRangeStartDateKey", () => {
     const wed = new Date("2026-04-22T10:00:00+08:00"); // Wed Apr 22
     expect(getRangeStartDateKey("next-week", wed)).toBe("2026-04-27"); // Mon Apr 27
   });
+
+  it("takes the weekday from Singapore, where Monday has begun while UTC is on Sunday", () => {
+    const mon = new Date("2026-12-28T00:30:00+08:00");
+    expect(getRangeStartDateKey("weekend", mon)).toBe("2027-01-02"); // Sat Jan 2
+    expect(getRangeStartDateKey("next-week", mon)).toBe("2027-01-04"); // Mon Jan 4
+  });
 });

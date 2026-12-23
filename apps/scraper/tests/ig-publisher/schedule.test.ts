@@ -182,6 +182,11 @@ describe("slot cross-check", () => {
     expect(matchesSlot({ theme: "week-preview", publishAt: at })).toBe(false);
   });
 
+  it("rejects the right hour with the wrong minute", () => {
+    const at = publishAtFor("weekend-essentials", "2026-10-16")! - 30 * 60_000; // Fri 17:00, not 17:30
+    expect(matchesSlot({ theme: "weekend-essentials", publishAt: at })).toBe(false);
+  });
+
   it("rejects a right-time-wrong-day timestamp", () => {
     // Wednesday's 08:00 is a valid instant, but not for week-preview.
     const at = publishAtFor("family", "2026-09-02")!;
