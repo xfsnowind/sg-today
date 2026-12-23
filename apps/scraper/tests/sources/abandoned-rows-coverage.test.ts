@@ -48,6 +48,10 @@ vi.mock("../../src/lib/supabase.js", () => {
       c[op] = () => c;
     }
     c.range = () => Promise.resolve({ data: rows(), count: rows().length, error: null });
+    // A read that is not paged: visitsg's look at the rows of its own ids (#453).
+    // oxlint-disable-next-line unicorn/no-thenable -- the client's query is awaited itself
+    c.then = (done: (r: unknown) => unknown) =>
+      Promise.resolve({ data: rows(), error: null }).then(done);
     c.single = () => Promise.resolve({ data: null, error: null });
     c.maybeSingle = () => Promise.resolve({ data: null, error: null });
     return c;

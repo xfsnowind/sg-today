@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import createIntlMiddleware from "next-intl/middleware";
 import { routing } from "./i18n/routing";
+import { COOKIE_DEFAULT_KEY } from "@/lib/consent-state";
 import { isMarkdownSupportedPath, markdownRewriteTarget } from "@/lib/markdown/paths";
 
 const STRICT_CONSENT_COUNTRIES = new Set([
@@ -38,7 +39,6 @@ const STRICT_CONSENT_COUNTRIES = new Set([
   "CH",
 ]);
 
-const COOKIE_NAME = "sg-consent-default";
 const ONE_WEEK_SECONDS = 60 * 60 * 24 * 7;
 
 const intlMiddleware = createIntlMiddleware(routing);
@@ -94,7 +94,7 @@ export function middleware(req: NextRequest): NextResponse {
   ).toUpperCase();
   const value = STRICT_CONSENT_COUNTRIES.has(country) ? "denied" : "granted";
   res.cookies.set({
-    name: COOKIE_NAME,
+    name: COOKIE_DEFAULT_KEY,
     value,
     path: "/",
     sameSite: "lax",

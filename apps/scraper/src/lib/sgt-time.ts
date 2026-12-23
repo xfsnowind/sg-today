@@ -88,3 +88,31 @@ export function sgtInstant(iso: string): DateTime {
 export function sgtDate(iso: string): string {
   return sgtInstant(iso).toFormat("yyyy-MM-dd");
 }
+
+/*
+ * Arithmetic on SGT calendar days, written "yyyy-MM-dd". The host's time zone
+ * plays no part. A day Luxon cannot read gives NaN where the answer is a
+ * number, and throws where it is a day.
+ */
+
+/** The instant an SGT day begins, in epoch ms. */
+export function sgtMidnightMs(day: string): number {
+  return fromSGTWallClock(day).toMillis();
+}
+
+/** The day `days` after `day`, or before it when negative. */
+export function addDays(day: string, days: number): string {
+  const d = fromSGTWallClock(day).plus({ days });
+  if (!d.isValid) throw new RangeError(`Not a calendar day: "${day}" (${d.invalidReason})`);
+  return d.toFormat("yyyy-MM-dd");
+}
+
+/** 0 = Sunday … 6 = Saturday, as `Date.getDay` counts. */
+export function weekdayOf(day: string): number {
+  return fromSGTWallClock(day).weekday % 7;
+}
+
+/** Whole days from `b` to `a`; negative when `a` is earlier. */
+export function dayDiff(a: string, b: string): number {
+  return fromSGTWallClock(a).diff(fromSGTWallClock(b), "days").days;
+}

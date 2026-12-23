@@ -64,20 +64,20 @@ Lines are `wc -l` at `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput`, `PLATFORM_DIMENSIONS` | 300 |
-| `query.ts` | Supabase query, scoring, date windows, dedup history, display formatting | `queryEvents`, `scoreEvent`, `selectEvents`, `computeDateWindow`, `liveMusicPool`, `toSelectedEvent`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `assertEventsAreFuture`, `dateRangeOf` | 1006 |
-| `phase-a.ts` | Publish dates, jobs, hard drops, cluster cap | `computePublishDates`, `resolveBatchAnchor`, `buildJobs`, `availabilityOpts`, `slotCutoff`, `dropStartedBeforeSlot`, `narrowCandidates`, `clusterOf`, `decodeTitleEntities` | 542 |
+| `query.ts` | Supabase query, scoring, date windows, dedup history, display formatting | `queryEvents`, `scoreEvent`, `selectEvents`, `computeDateWindow`, `liveMusicPool`, `toSelectedEvent`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `assertEventsAreFuture`, `dateRangeOf` | 934 |
+| `phase-a.ts` | Publish dates, jobs, hard drops, cluster cap | `computePublishDates`, `resolveBatchAnchor`, `buildJobs`, `availabilityOpts`, `slotCutoff`, `dropStartedBeforeSlot`, `narrowCandidates`, `clusterOf`, `decodeTitleEntities` | 527 |
 | `family.ts` | Family-theme adult and family-office drop | `isAdultOnly`, `isFamilyOfficeEvent` | 29 |
 | `live-music.ts` | Non-music drop rules for the live-music theme | `dropNonMusicShows`, `sisticAlias`, `NON_MUSIC_SISTIC_GENRES` | 179 |
 | `live-music-io.ts` | SISTIC genre fetch for `live-music.ts` | `liveMusicPool` | 30 |
-| `availability.ts` | Per-source "can a reader get in" parsing and drop rules, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES` | 605 |
+| `availability.ts` | Per-source "can a reader get in" parsing and drop rules, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES` | 606 |
 | `availability-io.ts` | Cached page fetch for `availability.ts` | `probeAvailability`, `availablePool` | 58 |
 | `event-facts.ts` | Renderer-safe price verdict, non-Singapore venue drop, Chinese venue names | `priceFact`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 341 |
 | `cover-signals.ts` | Cover selector: its inputs from Phase A picks, and the ranking they allow | `coverSignalsFor`, `rankCoverTemplates`, `POSTER_SOURCES` | 133 |
-| `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 431 |
+| `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 428 |
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 127 |
-| `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 188 |
+| `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 187 |
 | `image-enricher.ts` | Larger hero image from the detail page, and the photo download | `resolveBestImage`, `fetchPhoto`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 184 |
-| `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}` | `parsePostDir` | 25 |
+| `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}` | `parsePostDir` | 27 |
 
 ### Live: gates, reel and stats
 
@@ -166,7 +166,7 @@ Lines are `wc -l` at `d5e0f666`.
 - `JUST_ON_SALE_DAYS` in `query.ts` mirrors `apps/web/lib/concert-badge.ts`. Change both.
 - `availability.ts` keeps a page it cannot read and prints it. Do not turn an unreadable page into a drop or a silence.
 - The selection filters in `phase-a.ts`, `family.ts`, `live-music.ts`, `availability.ts` and `event-facts.ts` are rule tables. Changing or removing one is MODIFY/REMOVE under the four-step audit in the root `CLAUDE.md`.
-- SGT conversion should go through `apps/scraper/src/lib/sgt-time.ts`. `query.ts`, `phase-a.ts`, `repost.ts` and `variety.ts` predate that rule (SOC-07).
+- SGT days and instants go through `apps/scraper/src/lib/sgt-time.ts`: `addDays`, `weekdayOf`, `dayDiff` and `sgtMidnightMs` for a `YYYY-MM-DD`. `Date` arithmetic runs in the zone of the host. `fb-groups.ts` counts the days of a posting week in Luxon's `utc`, which is as safe for dates without a clock.
 - A Facebook post's repost gap is checked twice on purpose: by day in `postDate` and by instant in `repostGapError`.
 - Facebook group posts are English only from `ENGLISH_ONLY_FROM` and the lint keeps earlier weeks valid.
 
@@ -175,7 +175,6 @@ Lines are `wc -l` at `d5e0f666`.
 - Three dead clusters: the `generate.ts` canvas path (SOC-01), the 17 `LAYOUTS` chassis (SOC-02) and the SVG reel harness (SOC-03).
 - The selection pipeline is written out twice, in `social:phase-a` and `social:select` (SOC-04).
 - The Facebook pool runs its own availability drop beside `dropUnavailable`, though both share `closedBeforePost`, and its price string beside `formatEventPrice`, though both share `currencyPrefix` (SOC-05).
-- SGT calendar arithmetic is written six ways (SOC-07).
 - The cover names are listed twice, in `COVER_TEMPLATES` (`variety.ts`) and in the frozen `COVERS` (`ps/covers.ts`). `cover-signals.test.ts` keeps the two lists equal (SOC-08).
 - `CANVAS` in `image-lint.ts` is the canvas size of every live path. `PLATFORM_DIMENSIONS` in `types.ts` still holds the retired 4:5 size for Instagram, and only frozen code reads it (SOC-09).
 - Post-folder walking repeats across loaders (SOC-11).

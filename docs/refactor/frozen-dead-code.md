@@ -145,7 +145,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `getInboundAttribution` in `apps/web/lib/attribution.ts`
   - the `@supabase/ssr` dependency in `apps/web/package.json`
   - the `export` keyword on `hasRange` in `apps/web/app/admin/date-range-filter.tsx`. The function is live inside its file.
-  - the `export` keyword on `ADMIN_PAGE_SIZE` in `apps/web/lib/fetch-all-rows.ts`. It goes with PWD-01 (rule "Host code replaced").
+  - the `export` keyword on `ADMIN_PAGE_SIZE` in `apps/web/lib/fetch-all-rows.ts`. PWD-01 removed the rest of the file, so the file goes with this constant.
   - `findFaqItem` in `apps/web/app/[locale]/faq/faq-data.zh.tsx`. It goes with WEB-16 (rule "Host code replaced").
 - **PWD-07** (`docs/refactor/findings/packages-workers-database.md`)
   - `Category` and `VenueInsert` in `packages/types/src/event.ts`

@@ -2,10 +2,10 @@
 
 export const runtime = "edge";
 
+import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
-import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { readErrorMessage } from "@/lib/read-error";
 import { ConfirmDialog } from "../confirm-dialog";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
@@ -58,20 +58,24 @@ export default function AdminRulesPage() {
       // identical to a short final page. This table is at 244 rows today, so the
       // walk exits in one round-trip — it's here so growth past the cap can't
       // silently hide rules.
-      const { rows, truncated } = await fetchAllRows<Rule>(async (from, to) => {
-        const { data, count, error, status } = await getSupabase()
-          .from("date_format_rules")
-          .select("*", { count: "exact" })
-          .order("source")
-          .order("priority", { ascending: false })
-          // Ties have no stable order between pages (#466).
-          .order("id")
-          .range(from, to);
-        // A failed page resolves with data null, which would end the walk as an
-        // empty last page.
-        if (error) throw new Error(readErrorMessage(error, status));
-        return { rows: (data ?? []) as Rule[], count: count ?? null };
-      });
+      const { rows, truncated } = await fetchAllPages(
+        async (offset, pageSize) => {
+          const { data, count, error, status } = await getSupabase()
+            .from("date_format_rules")
+            .select("*", { count: "exact" })
+            .order("source")
+            .order("priority", { ascending: false })
+            // Ties have no stable order between pages (#466).
+            .order("id")
+            .range(offset, offset + pageSize - 1);
+          // A failed page resolves with data null, which would end the walk as an
+          // empty last page.
+          if (error) throw new Error(readErrorMessage(error, status));
+          return { rows: (data ?? []) as Rule[], total: count };
+        },
+        MAX_ROWS_PER_READ,
+        20,
+      );
       if (truncated) {
         console.warn("[admin/rules] hit the page-walk safety cap; list may be partial");
       }

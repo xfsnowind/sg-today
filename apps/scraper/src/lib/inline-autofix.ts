@@ -11,6 +11,7 @@
  * identical raw text share one DeepSeek HTTP call.
  */
 
+import { readErrorMessage } from "@sg-today/supabase-client";
 import type { ScraperEvent } from "@sg-today/types";
 import { processAutoFix } from "./auto-fix.js";
 import { PRICE_ASK_TTL_DAYS, processPriceAutoFix } from "./price-auto-fix.js";
@@ -311,7 +312,7 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
     .eq("source_id", event.source_id)
     .maybeSingle();
   if (parentError) {
-    return skipOnFailedRead(event, source, parentError.message || `HTTP ${parentStatus}`);
+    return skipOnFailedRead(event, source, readErrorMessage(parentError, parentStatus));
   }
   if (parent) {
     const { count, error, status } = await supabase
@@ -319,7 +320,7 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
       .select("id", { count: "exact", head: true })
       .eq("event_id", parent.id);
     // A failed HEAD request has no body, so its `message` is "".
-    if (error) return skipOnFailedRead(event, source, error.message || `HTTP ${status}`);
+    if (error) return skipOnFailedRead(event, source, readErrorMessage(error, status));
     if (count && count > 0) return;
   }
 

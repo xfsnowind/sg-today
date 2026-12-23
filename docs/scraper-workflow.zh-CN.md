@@ -282,6 +282,19 @@ DeepSeek；调用方决定要不要升级。
 
 返回 `null` 是解锁 DeepSeek 的闸门（见 §2.7）。
 
+**日历上不存在的日子不是日期（#269）。** `parseEventDateExplicit`、
+`parseMultiSessionNotes`、`parseOccurrenceText` 和 visitsg 的卡片日期，对平年的
+29 Feb、31 Apr、大于 12 的月份一律返回 `null`（`date-utils.ts:ymdIfReal`）。
+原来两种构造方式各错各的：手拼字符串会留下 `2027-02-29`，而
+`event_occurrences.date` 是 DATE 列、根本不接受它 —— 一个这样的场次会让整个活动的
+场次集合全部写不进去；`Date.UTC` 则一声不吭地顺延，把它变成 1 Mar，把 visitsg 的
+`15-04-2026`（一张 DD-MM-YYYY 卡片恰好符合 MM-DD-YYYY 正则）变成 2027 年 3 月 4 日。
+同一段文本里的其他场次保留，被丢掉的那天在 digest 的 Watch 里列出
+（`"29 Feb 2027" is not on the calendar`）。如果它是 `event_date` 的**第一天**，
+这段文本就不给出日期，以 listing 自己的日期为准。唯一的日子被丢掉的那一行也不是
+每周规律："Saturday (31 Apr) : 11AM" 不是每周六。`parseDayMonthYear`、
+`parseDateRangeString` 和大多数单源 handler 仍用 `Date.UTC` 构造日期，仍会顺延。
+
 > **Layer 1 在 2026-08-10 之前一直是静默失效的。** `runExtractSandboxed` 把每个
 > 学到的函数体包装成 `(function(text){BODY})(text)`，这只适用于**语句列表** ——
 > 但 DeepSeek 绝大多数情况下存的是完整的函数表达式，而把它当语句嵌入会变成一个
@@ -553,7 +566,7 @@ buffer。group 末尾，`flushAll()` 把它排到
    校准的天花板都无法保持正确。
 
    因此该批次现在发送 `thinking: {type: "disabled"}`。用真实的
-   `SYSTEM_PROMPT` 和生产的 `VALID_CATEGORIES` 过滤实测:anchor lane
+   `SYSTEM_PROMPT` 和生产的 `CATEGORY_IDS` 过滤实测:anchor lane
    **889 → 31** 输出/事件(−96.5%,10/10 有效),plain lane
    **394 → 19**(−95.2%,6/6 有效),两条 lane 均零非法类目、零非原文
    anchor,质量持平或更好。天花板降到**每事件 190(plain)/ 310
@@ -646,7 +659,9 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   解析器）。
 - `lib/occurrence-classifier.ts` —— `shouldGenerateOccurrences`。
 - `lib/occurrence-generator.ts` —— `generateOccurrences`（把
-  schedule 描述符展开成有日期的行）。
+  schedule 描述符展开成有日期的行）。最多展开 366 天：更长的演期取从今天起的
+  日子，而不是最前面的 366 天；否则去年 12 月开始的演期今后一个场次都没有，
+  网站上完全看不到它（#267）。
 
 ### 2.7 LLM 兜底 —— DeepSeek 子系统
 
@@ -672,12 +687,6 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │         OR start_time 是 midnight UTC                        │
 │   调用：callDeepSeek("eventbrite", title + desc)              │
 │   上限：MAX_DESC_FETCHES = 20/run                             │
-│                                                              │
-│  sources/onepa.ts（多日 fallback）                            │
-│   触发：detail-page enrichment 跑完后                         │
-│         end_time − start_time > 7d                           │
-│   调用：callDeepSeek("onepa", title + raw + desc)             │
-│   上限：10/run（硬编码 slice）                                 │
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
@@ -685,10 +694,10 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │ 按"主路径漏掉"的逐行信号触发。                                  │
 │                                                              │
 │  applyDateAutoFix(event, source)                             │
-│   被调用方：gbtb, nparks, sportshub, onepa, sistic            │
+│   被调用方：gbtb, nparks, sportshub, sistic                   │
 │   触发：    extractDateTime 返回 null（gbtb/nparks/            │
 │             sportshub）OR per-run needsAutoFix Set            │
-│             （onepa/sistic —— 在 insertion 时填，detail        │
+│             （sistic —— 在 insertion 时填，detail              │
 │              页恢复后裁剪）                                    │
 │   raw_date_text 为空时短路                                    │
 │   → processAutoFix → callDeepSeek                            │
@@ -722,7 +731,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 
 #### 为什么有些源直接调 DeepSeek 而不走 `applyDateAutoFix`
 
-三个源（sistic / eventbrite / onepa）在 `sources/<source>.ts` 内有
+两个源（sistic / eventbrite）在 `sources/<source>.ts` 内有
 自己的内联 DeepSeek 调用点，而不是走 `applyDateAutoFix`。两种风格
 都是内联，区别在于上下文形态：
 
@@ -731,14 +740,14 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
    *相关* 上下文，helper 装不下 —— sistic 把 `event_date`（"Mon, 22
    Dec - Thu, 30 Apr 2026"）和 `event_date_notes`（"every second
    Saturday at 8pm"）粘在一起；eventbrite 传 per-event 抓回来的
-   描述；onepa 把 title + raw_date_text + description 拼起来。
+   描述。
 2. **不同触发器。** 单源调用点按业务信号触发
    （`isScheduleText(event_date_notes)`、`daysDiff > 2 +
-   RECURRING_PATTERN`、`end - start > 7d`）。`applyDateAutoFix` 唯一
+   RECURRING_PATTERN`）。`applyDateAutoFix` 唯一
    的闸门是 `!!event.raw_date_text` —— 它是个泛化的"我们有 raw
    text 就试 DeepSeek"兜底。
 
-`sistic` 和 `onepa` **两种风格都用**：单源调用点处理主要失败模式，
+`sistic` **两种风格都用**：单源调用点处理主要失败模式，
 加上 `applyDateAutoFix`（通过 `needsAutoFix` Set）兜住主路径没救
 回的行。
 
@@ -1008,9 +1017,9 @@ throttle 的指数退避已经处理过瞬时错误）。
 #### 跨 cron 答案缓存（日期）
 
 `lib/deepseek-cache.ts` + `deepseek_date_cache` 表 —— 跨 cron
-存活的 memoization 层。没有它的话，三个 bypass 调用点
-（eventbrite / sistic / onepa）每次 scrape 都会向 DeepSeek 问同样
-的问题——它们的 prompt 含相关上下文（title + description），
+存活的 memoization 层。没有它的话，bypass 调用点
+（eventbrite、sistic，以及 2026-05-20 删掉之前的 onepa）每次 scrape
+都会向 DeepSeek 问同样的问题——它们的 prompt 含相关上下文（title + description），
 `is_reusable` 永远 `false` → 不存规则 → 下次 Layer 1 不命中。
 两次相隔 3 小时的 fast scrape 记录到完全相同的 19 个调用
 （onepa 10 + sistic 5 + eventbrite 4）—— 这就是"零衰减"模式。
@@ -1018,7 +1027,7 @@ throttle 的指数退避已经处理过瞬时错误）。
 机制：
 
 ```
-caller (3 个 bypass 点 + processAutoFix)
+caller (2 个 bypass 点 + processAutoFix)
     │
     ▼ getCachedDeepSeekDate(source, rawText)
     │     SELECT … WHERE (source, sha256(source‖NUL‖raw_text))
@@ -1354,8 +1363,8 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
 | **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50，按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
-| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
-| **onepa** | API-first 多会话 | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail 页内联 JSON 拿 `"minPrice":N,"maxPrice":N` + sessions 数组（覆盖 `start_time`）（cap `MAX_DETAIL_FETCHES=500`） | `item.startDate` + `item.sessionTime` | Detail 页内联 JSON（list API 永远返回 0） | 通过 per-run `needsAutoFix` Set 内联跑 `applyDateAutoFix`；条目在每个 detail 页恢复分支（sessions / 显式日期 / 工作日范围 / "Date & Time:" 散文）里被删除。多日 DeepSeek fallback cap 10/run，答案 memoize 到 `deepseek_date_cache`。 |
+| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
+| **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，6 页 × 48） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文 | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
@@ -1505,10 +1514,38 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      `start_date` 设成预售/preview 日，但 `event_date` 散文承载
      权威的首演日。受 `!isScheduleText(event_date_notes)` 闸门保护，
      带宽多月 + 复杂 matinee 散文还是回到第 3 步。
+     没写年份的日子以后面第一个写了年份的日子为参照，后面没有就用前面那个，
+     再由它自己写的**星期**选出年份（`yearBesideDay`）。SISTIC 只在区间末尾
+     写年份："Wed, 30 Dec - Sun, 14 Feb 2027" 从 2026 年开始，"Thu, 04 Dec -
+     Sat, 30 Jan 2027" 从 2025 年开始。2026-12-23 存着的 1,119 个这样的开始日，
+     星期全部选对。区间最多往前找六年；列表里的日子彼此相距不超过一年，顺序不限
+     （"Sat, 20 Jun & Sat, 9 May 2026"）。没写星期，或没有一年对得上时，区间取能保持
+     先后顺序的最近一年，列表取写出的那一年，除非相邻的那一年更近。
+     星期写错会选中另一年（"Thu, 05 Jun - Sun, 14 Jun 2026" 选中 2025 年），所以
+     列表的 `start_date` 也算数：取星期或 `start_date` 指出的最近一年。以前所有日子都取
+     字符串里最后一个年份，会把开始排到结束之后，于是进行中的演出 `start_time`
+     被挪到演期最后一天（#268），而在 `parseOccurrenceText` 的 RECURRING 边界上，
+     跨年的每周活动一个场次都生成不出来（#267）。"16 May 2030hrs" 不含年份，
+     "2026at 8pm" 含年份，"01 Dec 2023 - 31 Dec 2026" 也不会被读成
+     12 月 23 日到 31 日（#270）。
   3. DeepSeek 内联（当 `isScheduleText` 启发式匹配时）
   4. 从 `event_date` 字段取时间-only fallback
 - **`is_recurring` 保守** —— 只在 `parseOccurrenceText` 成功时设，
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
+- **只有日期、没有时间的，不给场次写时间（#438）。** 说明文字没写每周场次的
+  开始或结束时间时，场次用整段展期自己的时间。listing 往往只给展期的日期，而
+  `parseSisticDate` 把日期写成 UTC 零点，也就是新加坡时间 08:00，于是每场 13:00 的
+  Esplanade 导览都存成 08:00 结束。`clockTime` 把这种日期读成“没有时间”。从文字里
+  读到的时间都带 `+08:00`，所以真的 08:00 会保留。
+- **详情页只写了时间，不等于读到了日期（#443）。** listing 读不出日期的行先放在占位日期
+  （抓取当天的 UTC 日期）上，并进入 `needsAutoFix`。`enrichWithDetailTimes` 记下每个
+  详情页给出的内容，只有详情页给了日期，这一行才移出名单。以前占位日期加上 19:30
+  看起来像真的开始时间，这一行就写在占位日期上，也不问 DeepSeek。读到的时间不会被
+  回答冲掉：DeepSeek 只答日期时，`keepPageTimes` 把时间放到那一天上。在那之前这一行
+  没有 `end_time`，因为占位日期上的结束时间会被当成已过期。详情页只写一个单独的日期
+  （"Sun, 10 Jan 2027"）不算给了日期，日期列表或 "From …" 才算。DeepSeek 也读不出
+  日期时，新的行写在占位日期上等人审核；库里已有、网站还列着的行保持原样，并记一条
+  结构警告。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
   occurrence 写失败不会拖死整批。这个写失败，或读该事件行 id 失败，
   记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#273）。
@@ -1575,20 +1612,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 #### onepa
 
-- **List API 永远返回 `price=0`。** Detail 页内联 JSON
-  （`"minPrice":N,"maxPrice":N`）是唯一可信价格信号。
-- **List API 把 `startDate` 滚到下一会话** 对 recurring 事件来说。
-  Detail 页 `sessions[].dateText` 才是真实运行窗口的权威 ——
-  覆盖发生在 detail 页 enrichment 循环里。
-- **描述驱动的 occurrence 解析。** 处理三种格式：
-  - 显式日期列表（`9, 16, 23 May; 6 Jun 2026`）→
-    `parseExplicitDateList`
-  - 工作日范围带例外 →
-    `parseWeekdayRange` + `expandWeekdayOccurrences`
-  - Daily 范围（`Daily from 1 Jan to 31 Dec 2026`）→
-    `parseDailyRange`
-- **DeepSeek fallback** 给解析不了的多日事件（cap 10/run）。
-- **上限：** `MAX_DETAIL_FETCHES=500`、`MAX_PAGES_PER_KEYWORD=3`。
+- **只有一个 API，不读 detail 页。** 先取匿名 token，再从
+  `/-api/carousels/recommendation-commerce-tile` 读最多 `MAX_PAGES=6`
+  页，每页 48 条。它是推荐轮播，活动可能在举办前就从里面消失，所以本次
+  没看到的行不报为 abandoned。
+- **时间是 SGT 钟点，却带 `+00:00`。** `sgtFromUtcSlot` 把偏移改成
+  `+08:00`，钟点不变。
+- **价格就是 API 的 `MinPrice` / `MaxPrice`。** 两个都是 0 表示免费。
+- **日期不调用 DeepSeek。** `start_time` 和 `end_time` 就是 API 的
+  `StartDate` / `EndDate`。没有行会标成 recurring，所以 occurrence
+  兜底也不会运行。`lib/handlers/onepa-sessions.ts` 里的三个描述解析
+  函数从 2026-05-20 起没有调用方。
 - **`xp.Cancelled` 是唯一的售罄信号（#404）。** 取消的活动写成
   `is_sold_out: true, is_sold_out_known: true`，于是 JSON-LD、静态
   列表和 markdown 跟卡片一样显示 "Sold out"。未取消保持未知（不声称
@@ -1615,6 +1649,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `found: 0`。abandoned-row 检查不运行。
 - **读不出开始日期的卡片不入库（#264）。** 缺 `eventStartDate`，或它不是
   `MM-DD-YYYY` 时，以前会把抓取时间存成开始时间，卡片每次运行都显示为"今天开始"。
+  它指的是日历上不存在的日子时，也算读不出；以前会顺延到下个月（#269）。
   `ctaUrl` 命中白名单场馆（`VENUE_PATTERNS`）的卡片先读场馆页，JSON-LD 给出开始
   时间就写入。其余的卡被跳过，并在 Watch 里列出（`N of M cards have no readable
   eventStartDate`，带标题和原始值；不升级主题行）。被跳过的卡超过一半时，说明 STB
@@ -1625,13 +1660,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   换了日期格式），本次运行以 `0 of M cards have a readable eventStartDate` 失败。2026-12-22 的线上页面
   （录制页）用的是 `MM-DD-YYYY`；手写 fixture
   `listing-embedded-cards-2026-06-21.html` 里的 ISO 日期在线上从未出现过。
+- **读不出结束日期的卡片照常入库（#269）。** `eventEndDate` 超过当月天数
+  （`04-31-2027`）时取该月最后一天：没有结束日期的话，演几个月的节目只会在第一天列出。
+  连月份都不成立的（`15-04-2026`）没有结束日期。两种都在 Watch 里列出
+  （`N of M cards have no readable eventEndDate`），除非场馆页给出了结束时间；
+  超过一半的卡如此时改为升级。
 - **`source_id` 是 `ctaUrl` 路径的 slug，不含网站域名。** 已存的行
   依赖它，所以保持不变。有两种链接会让不同网站的卡拿到同一个 id，
   第二张随后被 upsert 的批内去重丢掉（#263；2026-12-22 的 D23
   Asia）：链接路径里没有 ASCII 字母或数字的卡，例如链到网站首页的卡
   （id 为 `""`），现在用网站域名作 id（`d23asia-com`）；两个网站的卡
-  路径相同时，第一张保留原 slug，后面那张在前面加上域名，哪张算第一张
-  取决于当天的列表顺序。没有 `ctaUrl` 的卡用标题。
+  路径相同时，一张保留原 slug，另一张在前面加上域名。原 slug 归库里那一行
+  所属的活动，不随当天的列表顺序变（#453）：每次运行先读这些 id 已存的
+  `source_url` 和 `title`，读不到就让这次运行失败。先看列表里有没有那一行
+  原来那个网站的卡；没有时，标题和那一行相同的卡算同一个活动换了网站，沿用
+  原来的行。库里还没有行时，第一张卡拿走原 slug。以域名开头存的活动
+  （`b-com-events`）只要网站不变就沿用这个 id；换了网站会新建一行，旧行按
+  “被弃用的行”报出。没有 `ctaUrl` 的卡用标题。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 沿用 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
@@ -1700,6 +1745,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   范围收在同一个 SGT 日（"9 Jan – 14 Mar 2027"）：那就是真实展期，
   保留结束时间（#429）。结束时间被清空的行，开展第二天起就从网站上
   消失。年份 ≥ 2099 的，即使写在 "When:" 里也照样清空。
+- **每周导览。** 开始时间是占位（SGT 午夜，或首尾都是 08:00），并且
+  "When:" 写了星期和钟点时，这一行存成系列活动。场次从今天排起，还没
+  开展的从开展日排起（#508），排到展期结束。展期结束前已经没有场次的，
+  保留最后那一场（已过去），导览就不会一直显示到展期结束（#435）。
+  开始是 08:00 占位、一场又超过 4 小时，那是展览的开放时间，仍存成一行。
 
 #### sentosa / esplanade / nlb / activesg
 
@@ -1709,7 +1759,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   兜底），按需从 STB 的 `ctaUrl` allow-list（指向 Esplanade 时）触发
   enrichment。每次 run 跳过已结束的行、年份新的优先；旧的 200 页上限为什么
   藏掉了 2027 和 festival 页，见 `docs/data-pipeline.md`（"Esplanade's
-  detail budget"）。
+  detail budget"）。页面列出的每一场都存成场次，各有日期和
+  钟点；两天以上的，这一行就是系列活动（`showsOf`，#503）。只有一天的也写场次，
+  这样取消的那晚会从网站上消失。展览也按天列出，但是全天，或每天超过 6 小时，
+  仍存成一行，不写场次。
 
 #### nparks
 
@@ -1890,8 +1943,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 3. 检查 `review_status`：
    - `null` —— 主日期流水线成功（不需要 DeepSeek），或
      `applyDateAutoFix` 因为没有 `raw_date_text` 可送而短路。
-   - `auto_resolved` —— 内联 DeepSeek（gbtb/nparks/sportshub/onepa/
-     sistic 走 `applyDateAutoFix`，eventbrite 走单源路径）解决了。
+   - `auto_resolved` —— 内联 DeepSeek（gbtb/nparks/sportshub/sistic
+     走 `applyDateAutoFix`，eventbrite 走单源路径）解决了。
    - `needs_review` —— DeepSeek 答了，但置信度低于阈值 ——
      需要人工看。
    - `confirmed` —— admin 已验证。

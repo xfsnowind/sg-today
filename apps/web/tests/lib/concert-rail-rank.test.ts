@@ -15,11 +15,13 @@
 import { describe, it, expect } from "vitest";
 import type { Event } from "@sg-today/types";
 import {
+  CONCERT_RAIL_MAX,
   dedupConcerts,
   excludeFromExhibitionRail,
   fillRailQuota,
   HEADLINER_QUOTA,
   rankConcertList,
+  selectConcertRail,
   splitStadiumConcerts,
 } from "@/lib/concert-rail-rank";
 
@@ -160,6 +162,41 @@ describe("dedupConcerts", () => {
 
   it("survives an empty list", () => {
     expect(dedupConcerts([])).toEqual([]);
+  });
+});
+
+describe("selectConcertRail", () => {
+  const show = (id: string, source: string, start_time: string) =>
+    ({ id, source, start_time, on_sale_at: null }) as unknown as Event;
+  const started = show("started", "sportshub", "2026-12-01T12:00:00Z");
+  const arena = show("arena", "sportshub", "2026-12-20T12:00:00Z");
+  const recital = show("recital", "sistic", "2026-12-05T12:00:00Z");
+  const ids = (events: Event[]) => events.map((e) => e.id);
+
+  it("drops shows that started, then leads with the headliners", () => {
+    const now = new Date("2026-12-02T00:00:00Z");
+    expect(ids(selectConcertRail([recital, started, arena], now))).toEqual(["arena", "recital"]);
+  });
+
+  it("keeps every row without a clock", () => {
+    expect(ids(selectConcertRail([recital, started, arena], null))).toEqual([
+      "started",
+      "arena",
+      "recital",
+    ]);
+  });
+
+  it("gives a run one slot and stops at the rail's cap", () => {
+    const run = ["2026-12-21", "2026-12-20", "2026-12-22"].map((day) =>
+      show("run", "sportshub", `${day}T12:00:00Z`),
+    );
+    const recitals = Array.from({ length: 9 }, (_, i) =>
+      show(`r${i}`, "sistic", "2026-12-05T12:00:00Z"),
+    );
+    const rail = selectConcertRail([...run, ...recitals], null);
+    expect(rail).toHaveLength(CONCERT_RAIL_MAX);
+    expect(rail[0]).toBe(run[1]);
+    expect(ids(rail).filter((id) => id === "run")).toHaveLength(1);
   });
 });
 

@@ -141,6 +141,18 @@ describe("runCategoryFix with stored answers", () => {
     expect(console.error).toHaveBeenCalled();
   });
 
+  // The ids travel in the GET URL, which has a length limit.
+  it("reads the stored answers of 120 events 50 ids at a time", async () => {
+    const ids = Array.from({ length: 120 }, (_, i) => `n${i}`);
+    db.reset({
+      events: ids.map((id) => event(id)),
+      deepseek_category_cache: ids.map((id) => answer(id, ["others"])),
+    });
+    await runCategoryFix();
+    expect(asked).toEqual([]);
+    expect(db.requests.filter((r) => r.table === "deepseek_category_cache")).toHaveLength(3);
+  });
+
   it("scans only the sources it is given", async () => {
     db.reset({ events: [event("a"), event("b", { source: "nlb" })] });
     await runCategoryFix(new Set(["nlb"]));

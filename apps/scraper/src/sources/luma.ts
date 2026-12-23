@@ -67,6 +67,7 @@ import {
   recordFetchFailure,
   recordSweepFailures,
 } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
@@ -251,9 +252,9 @@ async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]
 }
 
 /**
- * One city-scoped category page. Never throws: a non-OK status or network
- * error goes to recordFetchFailure, a page without the events node to
- * recordStructureWarning, and either way the page contributes nothing.
+ * One city-scoped category page. Never throws: a non-OK status goes to
+ * recordListingFailure, a network error to recordFetchFailure, a page without the
+ * events node to recordStructureWarning, and either way the page contributes nothing.
  */
 async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
   const url = `${CATEGORY_BASE}/${slug}`;
@@ -265,7 +266,7 @@ async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<L
     });
     if (!res.ok) {
       console.error(`[luma] category page ${slug}: HTTP ${res.status} (${url})`);
-      recordFetchFailure({ source: "luma", url, status: res.status });
+      recordListingFailure({ source: "luma", url, status: res.status });
       return [];
     }
     html = await res.text();
@@ -488,7 +489,7 @@ export async function scrapeLuma(): Promise<{
       const scheduleText = event.raw_date_text ?? "";
       event.is_recurring = true;
       event.recurrence_pattern = scheduleText;
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
+      const parsed = parseOccurrenceText(scheduleText, scheduleText, "luma");
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {

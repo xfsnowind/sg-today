@@ -1,4 +1,8 @@
 import type { Event } from "@sg-today/types";
+import { upcomingConcerts } from "./concert-filters";
+
+/** Cards on the home concert rail. */
+export const CONCERT_RAIL_MAX = 8;
 
 /**
  * Rail slots reserved for the headliner source (#60).
@@ -189,6 +193,22 @@ export function dedupConcerts(events: Event[]): Event[] {
     }
   }
   return Array.from(byId.values());
+}
+
+/**
+ * The concerts the home rail shows, in order: still ahead of `clock`, one row
+ * per concert, headliners up to their quota.
+ *
+ * A null `clock` keeps every row and trusts the query's own `isShowAhead`
+ * bound. The page passes null on its first render, before it has a clock.
+ */
+export function selectConcertRail(events: Event[], clock: Date | null): Event[] {
+  const unique = dedupConcerts(clock ? upcomingConcerts(events, clock) : events);
+  return fillRailQuota(
+    unique.filter((e) => e.source === HEADLINER_SOURCE),
+    unique.filter((e) => e.source !== HEADLINER_SOURCE),
+    CONCERT_RAIL_MAX,
+  );
 }
 
 /**

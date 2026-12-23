@@ -14,44 +14,11 @@ import { makeEvent } from "./helpers/event";
  *
  * `getEvents` is a small in-memory catalogue that answers each read from the
  * filters it receives, so the rendered list is what those filters select.
- * `useSearchParams` follows the address bar, as Next's does for native
- * `history.replaceState` calls, so the nav search reaches the page the way it
- * does in the browser.
+ * `useSearchParams` follows the address bar (helpers/next-navigation), so the
+ * nav search reaches the page the way it does in the browser.
  */
 
-const url = vi.hoisted(() => {
-  const listeners = new Set<() => void>();
-  let cached = { search: "", params: new URLSearchParams() };
-  const original = window.history.replaceState.bind(window.history);
-  window.history.replaceState = (...args: Parameters<History["replaceState"]>) => {
-    original(...args);
-    for (const notify of listeners) notify();
-  };
-  return {
-    subscribe(notify: () => void) {
-      listeners.add(notify);
-      return () => listeners.delete(notify);
-    },
-    params() {
-      if (window.location.search !== cached.search) {
-        cached = {
-          search: window.location.search,
-          params: new URLSearchParams(window.location.search),
-        };
-      }
-      return cached.params;
-    },
-  };
-});
-
-vi.mock("next/navigation", async () => {
-  const { useSyncExternalStore } = await import("react");
-  return {
-    useSearchParams: () => useSyncExternalStore(url.subscribe, url.params, url.params),
-    usePathname: () => "/",
-    useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  };
-});
+vi.mock("next/navigation", () => import("./helpers/next-navigation"));
 vi.mock("next-intl", () => import("./helpers/intl").then((m) => m.nextIntl("en")));
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/",

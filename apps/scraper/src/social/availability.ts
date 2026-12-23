@@ -1,3 +1,4 @@
+import { sgtMidnightMs } from "../lib/sgt-time.js";
 import { isNonSingapore } from "./event-facts.js";
 import { sisticAlias } from "./live-music.js";
 
@@ -503,7 +504,7 @@ export function closedBeforePost(
   startTime: string | null | undefined,
   publishDate: string,
 ): string | null {
-  const postDay = Date.parse(`${publishDate}T00:00:00+08:00`);
+  const postDay = sgtMidnightMs(publishDate);
   if (v.closesAt && Date.parse(v.closesAt) < postDay)
     return `registration closes ${v.closesAt}, before the post`;
   if (v.closesDaysBefore !== undefined && daysBeforeStart(v.closesDaysBefore, startTime) < postDay)
