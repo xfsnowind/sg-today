@@ -589,16 +589,18 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
     });
   });
 
-  // One item per clock, the live Mizuho Blue Challenge markup: the day above, the clock below.
+  // One item per clock, the live Mizuho Blue Challenge markup: the day above, the clock
+  // below. Its doors card once has the day of the next item at the bottom of an item.
   const datedCard = (
-    ...items: [day: string | null, clock: string][]
+    ...items: [day: string | null, clock: string, bottom?: string][]
   ) => `<section class="tkg-text-card">
   <div class="tkg-text-card__title"><h4>Event Time</h4></div>
   <div class="tkg-text-card__items">${items
     .map(
-      ([day, clock]) => `<div class="tkg-text-card__item">
+      ([day, clock, bottom]) => `<div class="tkg-text-card__item">
     ${day ? `<div class="tkg-text-card__item-desc--top"><p>${day}</p></div>` : ""}
     <div class="tkg-text-card__icon-title"><p>${clock}</p></div>
+    ${bottom ? `<div class="tkg-text-card__item-desc"><p>${bottom}</p></div>` : ""}
   </div>`,
     )
     .join("")}</div>
@@ -642,6 +644,44 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
       html: datedCard(["14 November 2027", "6:15PM"]),
       nights: ["2027-11-13 00:00", "2027-11-14 18:15"],
     },
+    {
+      card: "leaves out the year of a run over New Year",
+      days: "31 Dec 2026 - 1 Jan 2027",
+      html: datedCard(["31 Dec", "10PM"], ["1 Jan", "7PM"]),
+      nights: ["2026-12-31 22:00", "2027-01-01 19:00"],
+    },
+    ...[
+      "13 - 14 Nov",
+      "13 & 14 Nov",
+      "13 &ndash; 14 Nov 2027",
+      "13 and 14 Nov 2027",
+      "13th &amp; 14th Nov 2027",
+    ].flatMap((label) => [
+      {
+        card: `writes "${label}" above the clock`,
+        days: "12 - 14 Nov 2027",
+        html: datedCard(["12 Nov 2027", "8PM"], [label, "6:15PM"]),
+        nights: ["2027-11-12 20:00", "2027-11-13 18:15", "2027-11-14 18:15"],
+      },
+      {
+        card: `writes "${label}" before the clock`,
+        days: "12 - 14 Nov 2027",
+        html: datedCard([null, "12 Nov 2027 : 8PM"], [null, `${label} : 6:15PM`]),
+        nights: ["2027-11-12 20:00", "2027-11-13 18:15", "2027-11-14 18:15"],
+      },
+    ]),
+    {
+      card: "has the last night at the bottom of the item before",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November 2027", "8PM", "14 November 2027"], [null, "6:15PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
+    {
+      card: "announces the clock of the last night later",
+      days: "12 - 14 Nov 2027",
+      html: datedCard(["12 Nov 2027", "8PM"], ["13 Nov 2027", "6:15PM"], ["14 Nov 2027", "TBC"]),
+      nights: ["2027-11-12 20:00", "2027-11-13 18:15", "2027-11-14 00:00"],
+    },
   ])("gives each night its own clock when the card $card", async ({ days, html, nights }) => {
     const event = await firstScraped(panel(days, html));
     expect(event._pendingOccurrences?.map((o) => `${o.date} ${o.start_time}`)).toEqual(nights);
@@ -666,14 +706,55 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
     });
   });
 
+  // A clock whose label is not read completely belongs to no night. The first night keeps
+  // the first clock of the card, which it had before cards were read by day.
   it.each([
+    ["Day 1 / Day 2", datedCard(["Day 1", "8PM"], ["Day 2", "6:15PM"])],
+    ["no label", datedCard([null, "8PM"], [null, "10PM"])],
+    ["Doors, below a dated clock", datedCard(["13 Nov 2027", "8PM"], [null, "Doors: 6PM"])],
     [
-      "puts its clocks under labels that are no day",
-      datedCard(["Day 1", "8PM"], ["Day 2", "6:15PM"]),
+      "Doors, between dated clocks",
+      datedCard(["13 Nov 2027", "8PM"], [null, "Doors: 6PM"], ["14 Nov 2027", "8PM"]),
     ],
-    ["gives two clocks and no day", datedCard([null, "2PM"], [null, "8PM"])],
-    ["names only days outside the run", datedCard(["13 November 2026", "8PM"])],
-  ])("stores a run without a clock when its card %s", async (_card, html) => {
+    ["Doors, no dates", datedCard([null, "8PM"], [null, "Doors open: 6PM"])],
+    ["Doors with a date", datedCard(["13 Nov 2027", "8PM"], ["Doors: 14 Nov 2027", "6PM"])],
+    ["a list that is not read", datedCard(["13 Nov 2027", "8PM"], ["13 Nov & 14 Nov", "10PM"])],
+    ["Day 2, in a second paragraph", datedCard([null, "8PM</p><p>Day 2: 6:15PM"])],
+    [
+      "no label in one of two cards",
+      datedCard([null, "8PM"]) + datedCard(["13 Nov 2027", "8PM"], ["14 Nov 2027", "6:15PM"]),
+    ],
+    ["a note above the clock", datedCard(["13 Nov 2027", "8PM", "Second show"], [null, "6PM"])],
+    [
+      "days below their clocks",
+      datedCard([null, "8PM", "13 Nov 2027"], [null, "6:15PM", "14 Nov 2027"]),
+    ],
+  ])("gives only the first night a clock when a label is %s", async (_label, html) => {
+    const event = await firstScraped(panel("13 & 14 Nov 2027", html));
+    expect(event).toMatchObject({
+      start_time: "2027-11-13T20:00:00+08:00",
+      end_time: null,
+      is_recurring: true,
+      _pendingOccurrences: [
+        { date: "2027-11-13", start_time: "20:00" },
+        { date: "2027-11-14", start_time: "00:00" },
+      ],
+    });
+  });
+
+  it.each([
+    ["Day 1 / Day 2", datedCard(["Day 1", "8PM"], ["Day 2", "8PM"])],
+    ["a list that is not read", datedCard(["13 Nov & 14 Nov 2027", "8PM"])],
+  ])("gives every night the only clock of a card labelled %s", async (_label, html) => {
+    const event = await firstScraped(panel("13 & 14 Nov 2027", html));
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2027-11-13", start_time: "20:00" },
+      { date: "2027-11-14", start_time: "20:00" },
+    ]);
+  });
+
+  it("stores a run without a clock when its card names only days outside the run", async () => {
+    const html = datedCard(["13 November 2026", "8PM"]);
     const event = await firstScraped(panel("13 & 14 Nov 2027", html));
     expect(event).toMatchObject({
       start_time: "2027-11-13T00:00:00+08:00",
