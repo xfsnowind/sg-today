@@ -189,7 +189,8 @@ const PLACEHOLDER_HOUR_THRESHOLD = 10;
  *     real meaning is "open during museum hours".
  *
  * The last two never take a recurring event: its occurrence rows carry the
- * clock of each session, and a 9:30 am children's show is one (#537).
+ * clock of each session, and a 9:30 am children's show is one (#537). A session
+ * without a clock borrows the row's, so an 08:00 stamp there reads as a time.
  */
 export function isAllDayEvent(e: {
   start_time: string;
@@ -252,7 +253,7 @@ export function isAllDayEvent(e: {
     }
     return true;
   }
-  if (e.is_recurring) return false; // each session has a clock of its own
+  if (e.is_recurring) return false; // a session's clock is a real one
   if (!e.end_time) return getSingaporeHour(e.start_time) < PLACEHOLDER_HOUR_THRESHOLD;
   const span = new Date(e.end_time).getTime() - new Date(e.start_time).getTime();
   return Number.isFinite(span) && span >= MULTI_DAY_THRESHOLD_MS;
