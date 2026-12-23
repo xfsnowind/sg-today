@@ -51,6 +51,20 @@ export function sessionEndDay(day: string, start: string, end: string): string {
   return fromSGTWallClock(`${day}T00:00`).plus({ days: 1 }).toFormat("yyyy-MM-dd");
 }
 
+/**
+ * The SGT date a run ends on, from the first and last day written for it and one
+ * session's times. "10pm - 2am" ends the morning after the last night (#399).
+ *
+ * A last day that is the day after the first reads as that morning: "31 Dec -
+ * 1 Jan, 10pm - 2am" is one night. Two nights written that way therefore come
+ * out one night short; a parser that knows better sets `ScheduleResult.endDay`.
+ */
+export function runEndDay(firstDay: string, lastDay: string, start: string, end: string): string {
+  const morningAfter = fromSGTWallClock(`${firstDay}T00:00`).plus({ days: 1 });
+  if (lastDay === morningAfter.toFormat("yyyy-MM-dd")) return lastDay;
+  return sessionEndDay(lastDay, start, end);
+}
+
 /** Compares the times as strings: both zero-padded, "HH:MM" or longer. */
 function endsPastMidnight(startClock: string, endClock: string): boolean {
   return endClock < "08:00" && endClock < startClock;

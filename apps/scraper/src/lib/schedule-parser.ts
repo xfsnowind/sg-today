@@ -6,14 +6,26 @@
 
 import { DateTime } from "luxon";
 import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "./date-utils.js";
+import { sessionEndDay } from "./occurrence-generator.js";
 import { SGT } from "./sgt-time.js";
 
 export interface ScheduleResult {
   start: string | null;
   end: string | null;
   date: string | null;
+  /** The last day written for the run. */
   endDate: string | null;
+  /**
+   * The day `end` falls on, when `end` is in the small hours and the source knows
+   * it. "10pm - 2am" ends a day after its night, and `endDate` alone does not say
+   * which of the two it is (#399). Readers work it out when this is not set.
+   */
+  endDay?: string;
 }
+
+/** `ScheduleResult.endDay` for an end on `day`. */
+export const endDayFor = (end: string | null, day: string | null): string | undefined =>
+  end && day && end < "08:00" ? day : undefined;
 
 export const DAY_MAP: Record<string, number> = {
   sun: 0,
@@ -306,7 +318,15 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     const last = dated[dated.length - 1];
     const chosen = dated.find((s) => s.dateStr >= todayYmd) ?? last;
     // Callers write `end` on `endDate`, so it is the last session's end.
-    return { start: chosen.start, end: last.end, date: chosen.dateStr, endDate: last.dateStr };
+    return {
+      start: chosen.start,
+      end: last.end,
+      date: chosen.dateStr,
+      endDate: last.dateStr,
+      endDay: last.end
+        ? endDayFor(last.end, sessionEndDay(last.dateStr, last.start, last.end))
+        : undefined,
+    };
   }
 
   const hasDayNames =
@@ -398,11 +418,15 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   if (parsed.length === 0) return null;
   const upcoming = parsed.filter((s) => s.dateStr >= todayYmd);
   const chosen = upcoming.length > 0 ? upcoming[0] : parsed[parsed.length - 1];
+  const lastDay = parsed[parsed.length - 1].dateStr;
   return {
     start: chosen.start,
     end: chosen.end,
     date: chosen.dateStr,
-    endDate: parsed[parsed.length - 1].dateStr,
+    endDate: lastDay,
+    endDay: chosen.end
+      ? endDayFor(chosen.end, sessionEndDay(lastDay, chosen.start, chosen.end))
+      : undefined,
   };
 }
 
