@@ -612,7 +612,7 @@ export const EventCard = memo(function EventCard({
               ref={overflowTriggerRef}
               onClick={openOverflow}
               aria-label={t("moreActionsAria")}
-              aria-haspopup="menu"
+              aria-haspopup="dialog"
               aria-expanded={overflowOpen}
               className="opacity-80 hover:!opacity-100 transition-opacity p-2 rounded-full hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]"
             >

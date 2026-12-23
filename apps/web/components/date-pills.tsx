@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { DateFilter } from "@sg-today/types";
 import { useNow } from "@/lib/render-clock";
@@ -58,6 +58,8 @@ export function DatePills({ active, onChange, mockNow, count, trailing }: DatePi
   const trailingRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = useState(options.length);
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const overflowListId = useId();
 
   useEffect(() => {
     const container = containerRef.current;
@@ -124,6 +126,15 @@ export function DatePills({ active, onChange, mockNow, count, trailing }: DatePi
     return { visible: options.slice(0, visibleCount), overflow: options.slice(visibleCount) };
   }, [options, active, visibleCount]);
 
+  // More opens a list of filter buttons, so it is a disclosure, not an ARIA
+  // menu (#357): no aria-haspopup, aria-controls names the list, Tab walks
+  // into it, and Escape closes it and puts focus back on More.
+  const closeOnEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !overflowOpen) return;
+    setOverflowOpen(false);
+    moreRef.current?.focus();
+  };
+
   const pillClass = (isActive: boolean) =>
     `shrink-0 px-3.5 sm:px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
       isActive
@@ -178,12 +189,13 @@ export function DatePills({ active, onChange, mockNow, count, trailing }: DatePi
           );
         })}
         {overflow.length > 0 && (
-          <div className="relative shrink-0">
+          <div className="relative shrink-0" onKeyDown={closeOnEscape}>
             <button
+              ref={moreRef}
               type="button"
               onClick={() => setOverflowOpen((v) => !v)}
-              aria-haspopup="menu"
               aria-expanded={overflowOpen}
+              aria-controls={overflowOpen ? overflowListId : undefined}
               className={pillClass(false)}
             >
               {t("more")}
@@ -191,7 +203,10 @@ export function DatePills({ active, onChange, mockNow, count, trailing }: DatePi
             {overflowOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setOverflowOpen(false)} />
-                <div className="absolute right-0 top-full mt-1 z-50 min-w-[160px] rounded-lg border border-[var(--color-border)] bg-white py-1 shadow-lg">
+                <div
+                  id={overflowListId}
+                  className="absolute right-0 top-full mt-1 z-50 min-w-[160px] rounded-lg border border-[var(--color-border)] bg-white py-1 shadow-lg"
+                >
                   {overflow.map((opt) => {
                     const isActive = active === opt.value;
                     return (
