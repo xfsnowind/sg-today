@@ -1848,7 +1848,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   read: Sentosa's recorded page has no text outside `__JSS_STATE__`.
 - **`isVisitSgFree()`** uses 3 signals in priority order:
   1. `cardPillCategory` containing `Free Programmes` / `Free Events`
-  2. Keyword regex (`free`, `complimentary`, `no charge`, `foc`)
+  2. Keyword regex (`free`, `complimentary`, `no charge`, `foc`). Not
+     `free-roaming` or `free-flow`, and not "free and ticketed
+     programmes", where only some are free (#478)
   3. **Negative short-circuit** when title or description has
      explicit `S$X` / `SGD X` / `$X` → return `false`
 - **Upsert price-priority correction.** A non-zero price in DB
