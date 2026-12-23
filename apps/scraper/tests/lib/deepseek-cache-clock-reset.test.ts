@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...args: unknown[]) => mockFrom(...args) },
 }));
 
@@ -20,7 +20,7 @@ import {
   putCachedDeepSeekDate,
   getCachedDeepSeekDate,
   CACHE_TTL_DAYS,
-} from "../../src/lib/deepseek-cache.js";
+} from "../../src/lib/deepseek/deepseek-cache.js";
 
 beforeEach(() => {
   mockFrom.mockReset();

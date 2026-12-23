@@ -9,7 +9,7 @@ interface DeepSeekStats {
   /** Issue #6 — optional for back-compat with older stats files */
   price_calls_by_source?: Record<string, number>;
   total_api_calls: number;
-  /** Per-call log + token cost. Written by `lib/deepseek-stats.ts` alongside
+  /** Per-call log + token cost. Written by `lib/deepseek/deepseek-stats.ts` alongside
    * the counters; the email digest renders them. Optional here for
    * back-compat with stats files written before token accounting existed —
    * this report currently only renders the call counts. */

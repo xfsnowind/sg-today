@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { shouldGenerateOccurrences } from "../../src/lib/occurrence-classifier.js";
+import { shouldGenerateOccurrences } from "../../src/lib/occurrences/occurrence-classifier.js";
 
 describe("shouldGenerateOccurrences", () => {
   it("returns false for natgallery midnight UTC", () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeStreaksFromRows, KNOWN_EMPTY_SOURCES } from "../../src/lib/zero-streaks.js";
+import { computeStreaksFromRows, KNOWN_EMPTY_SOURCES } from "../../src/lib/health/zero-streaks.js";
 
 /** Build a run row at 03:00 SGT (19:00 UTC previous day) for an SGT day. */
 function run(source: string, sgtDay: string, found: number, status = "success") {

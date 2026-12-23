@@ -1,6 +1,6 @@
 /**
  * An in-memory PostgREST behind the supabase-js query builder, for tests that
- * mock `src/lib/supabase.js`. It stores rows and answers each request from
+ * mock `src/lib/store/supabase.js`. It stores rows and answers each request from
  * them, so a test asserts the rows left behind and the responses the code saw,
  * not the builder calls that produced them.
  *
@@ -38,7 +38,7 @@
  *     const { fakeSupabase } = await import("../helpers/supabase-fake.js");
  *     return fakeSupabase();
  *   });
- *   vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+ *   vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
  *
  * A builder method it does not implement is undefined, so a query that uses
  * one fails loudly instead of being answered unfiltered.

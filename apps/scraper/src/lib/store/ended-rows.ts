@@ -1,0 +1,174 @@
+/**
+ * Rows a detail-page scraper may skip because the event is over.
+ *
+ * WHY. A scraper that reads a sitemap and then fetches each detail page under
+ * a fixed budget spends that budget in sitemap order. esplanade's sitemap lists
+ * the plain `/whats-on/<year>/` pages first, alphabetically, and most of a
+ * year's pages are for shows that have closed — so on 2026-12-06 the 200-page
+ * budget went entirely on re-reading 2026 shows, while every `/whats-on/2027/`
+ * page and all 933 festival-and-series pages fell past it. Festival rows had
+ * not been written since 2026-09-27 and only 6 esplanade rows were still live.
+ * Skipping rows that ended is what frees the budget for pages that matter.
+ *
+ * Two guards keep a skip from freezing a row forever:
+ *   - ENDED_GRACE_DAYS: an event that ended a day ago is still re-read, so a
+ *     late schedule change or a timezone-edge end time is not cut off.
+ *   - RECHECK_DAYS: the skip holds only while the row was WRITTEN recently
+ *     (`updated_at` — the upsert bumps it on every write). An ended row is
+ *     therefore re-read once per window. A date we parsed wrong would
+ *     otherwise put a December show in March and stop us ever looking again —
+ *     not hypothetical on esplanade, where five learned rules once read US
+ *     M/D as D/M.
+ *
+ * 🔴 The filter runs in the QUERY, not in memory (same rule as
+ * `on-sale-state.ts`): the point is to read only what we skip.
+ *
+ * BEST-EFFORT, the `loadKnownOnSaleIds` contract: the skip only SAVES requests,
+ * so a failed read degrades to an empty set — "know nothing", fetch every
+ * candidate the caller's budget allows — and is logged at error level. The
+ * caller's budget-truncation warning is what makes a persistently failing read
+ * visible in the digest.
+ */
+import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
+import { fromISO } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
+import { supabase } from "./supabase.js";
+
+/** An event this many days past its end is skipped. */
+export const ENDED_GRACE_DAYS = 7;
+/** ...unless its row has not been written for this many days: then re-read once. */
+export const RECHECK_DAYS = 30;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The test `loadEndedRowIds` runs in SQL, for an event already in memory: it
+ * ended (end_time, or start_time when there is no end) more than
+ * ENDED_GRACE_DAYS before `nowMs`. Strict, like the query's `lt`.
+ *
+ * An unreadable or missing time is NOT ended. Callers use this to skip work,
+ * so "don't know" has to mean "do what you did before".
+ */
+export function hasEndedPastGrace(
+  ev: { start_time?: string | null; end_time?: string | null },
+  nowMs: number = Date.now(),
+): boolean {
+  const last = ev.end_time ?? ev.start_time;
+  if (!last) return false;
+  const dt = fromISO(last);
+  if (!dt.isValid) return false;
+  return dt.toMillis() < nowMs - ENDED_GRACE_DAYS * DAY_MS;
+}
+
+/**
+ * Source ids for `source` whose event ended more than ENDED_GRACE_DAYS ago
+ * (end_time, or start_time when there is no end) and whose row was written in
+ * the last RECHECK_DAYS.
+ */
+export async function loadEndedRowIds(source: string): Promise<Set<string>> {
+  try {
+    return await readEndedRowIds(source);
+  } catch (err) {
+    console.error(
+      `[ended-rows] read failed for ${source} — skipping nothing, every candidate is fetched:`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return new Set();
+  }
+}
+
+async function readEndedRowIds(source: string): Promise<Set<string>> {
+  const now = Date.now();
+  const endedBefore = new Date(now - ENDED_GRACE_DAYS * DAY_MS).toISOString();
+  const checkedSince = new Date(now - RECHECK_DAYS * DAY_MS).toISOString();
+
+  const { rows } = await fetchAllPages(async (offset, pageSize) => {
+    const { data, count, error } = await supabase
+      .from("events")
+      .select("source_id", { count: "exact" })
+      .eq("source", source)
+      .or(`end_time.lt.${endedBefore},and(end_time.is.null,start_time.lt.${endedBefore})`)
+      .gte("updated_at", checkedSince)
+      // A stable order, or a row can come back on two pages (#466).
+      .order("id")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error(error.message);
+    return { rows: data ?? [], total: count };
+  });
+  return new Set(rows.map((row) => row.source_id as string));
+}
+
+/**
+ * How many source ids one read names. They travel in the GET URL, and 964 of
+ * them made it ~35 KB, past the usual 8-16 KB limits. One row per id also keeps
+ * each answer under MAX_ROWS_PER_READ, which truncates without an error.
+ */
+export const ID_CHUNK = 50;
+
+/**
+ * The PostgREST `or` filter for a one-off row that is not over at `nowIso`:
+ * end_time not yet passed, or no end_time and not yet started (`getEvents`'
+ * window). It does not hold for a recurring row, which the site lists by its
+ * occurrences.
+ */
+export function notOverFilter(nowIso: string): string {
+  return `end_time.gte.${nowIso},and(end_time.is.null,start_time.gte.${nowIso})`;
+}
+
+/**
+ * Of `ids`, those whose stored `source` row the site still lists
+ * (`notOverFilter`).
+ *
+ * WHY (#127). sistic drops a listing entry once its end_time passes, so a long
+ * closed show never becomes a new row. That also stopped every write to a row
+ * that exists: when an entry's run moved into the past (a shortened run, or a
+ * parse fix pulling a wrong future end back), the stored row kept its old
+ * future end_time and the site kept listing the event as ongoing. The scraper
+ * writes the ended entries this returns, and only those.
+ *
+ * BEST-EFFORT: a failed read returns `ifUnread`, by default an empty set, and the
+ * caller writes no ended entry this run, which is what it did before. A caller
+ * that would write over a row it was not told about passes its ids. Unlike `loadEndedRowIds`
+ * nothing downstream shows a read that keeps failing, so the failure goes to
+ * the digest as a structure warning.
+ */
+export async function loadUnendedRowIds(
+  source: string,
+  ids: readonly string[],
+  ifUnread: readonly string[] = [],
+): Promise<Set<string>> {
+  try {
+    return await readUnendedRowIds(source, ids);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(
+      `[ended-rows] read failed for ${source} — no ended entry corrects its stored row this run:`,
+      message,
+    );
+    recordStructureWarning({
+      source,
+      selector: "ended-rows stored-row read",
+      detail:
+        `stored-row read failed — ${ids.length} ended entries not checked, ` +
+        `so a stale future end_time may stay live`,
+      sample: message,
+      kind: "database",
+    });
+    return new Set(ifUnread);
+  }
+}
+
+async function readUnendedRowIds(source: string, ids: readonly string[]): Promise<Set<string>> {
+  const now = new Date().toISOString();
+  const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
+    const { data, error } = await supabase
+      .from("events")
+      .select("source_id")
+      .eq("source", source)
+      .in("source_id", chunk)
+      .or(notOverFilter(now));
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+  return new Set(chunks.flat().map((row) => row.source_id as string));
+}

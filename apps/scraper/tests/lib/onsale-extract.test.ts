@@ -28,7 +28,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...args: unknown[]) => mockFrom(...args) },
 }));
 
@@ -37,14 +37,14 @@ vi.mock("../../src/lib/supabase.js", () => ({
 const { fetchDeepSeekJsonWithUsage } = vi.hoisted(() => ({
   fetchDeepSeekJsonWithUsage: vi.fn(),
 }));
-vi.mock("../../src/lib/deepseek.js", async (orig) => {
+vi.mock("../../src/lib/deepseek/deepseek.js", async (orig) => {
   const actual = (await orig()) as Record<string, unknown>;
   return { ...actual, fetchDeepSeekJsonWithUsage };
 });
 
-import { extractOnSale } from "../../src/lib/onsale-extract.js";
-import { onSaleInstantFromParts } from "../../src/lib/onsale-parse.js";
-import { getStats, resetStats } from "../../src/lib/deepseek-stats.js";
+import { extractOnSale } from "../../src/lib/onsale/onsale-extract.js";
+import { onSaleInstantFromParts } from "../../src/lib/onsale/onsale-parse.js";
+import { getStats, resetStats } from "../../src/lib/deepseek/deepseek-stats.js";
 
 // A labelled ladder — the regex path handles this with no API call.
 const LABELLED_SIG =

@@ -10,9 +10,9 @@
 import { describe, it, expect, vi } from "vitest";
 
 // category-fix.ts imports supabase, whose module-load init throws without env.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
-import { isUsableCategoryKeyword, buildKeywordRules } from "../../src/lib/category-fix.js";
+import { isUsableCategoryKeyword, buildKeywordRules } from "../../src/lib/category/category-fix.js";
 
 describe("isUsableCategoryKeyword", () => {
   it("rejects a bare year — the production rule that mislabelled 3,247 events", () => {

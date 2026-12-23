@@ -38,7 +38,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn().mockImplementation(() => ({
       update: vi.fn().mockImplementation(() => ({
@@ -48,17 +48,17 @@ vi.mock("../../src/lib/supabase.js", () => ({
     })),
   },
 }));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
-vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-category-cache.js", () => ({
   putCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
   getCachedDeepSeekCategory: vi.fn().mockResolvedValue(null),
   invalidateCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
 }));
 
 const { mockFetchWithUsage } = vi.hoisted(() => ({ mockFetchWithUsage: vi.fn() }));
-vi.mock("../../src/lib/deepseek.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   fetchDeepSeekJson: vi.fn(),
   fetchDeepSeekJsonWithUsage: mockFetchWithUsage,
   sanitizeUntrusted: (t: string) => t.replace(/<\/?untrusted_data>/gi, ""),
@@ -67,7 +67,7 @@ vi.mock("../../src/lib/deepseek.js", () => ({
   callDeepSeekPrice: vi.fn(),
 }));
 
-import { processBatch } from "../../src/lib/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-fix.js";
 
 /** Output tokens/event measured on 2026-09-06 with thinking disabled. */
 const MEASURED = { plain: 19, anchor: 31 };

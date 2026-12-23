@@ -7,14 +7,14 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase({ unstableTies: true });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import {
   clearCategoryKeywordCache,
   loadCategoryKeywords,
-} from "../../src/lib/category-keyword-cache.js";
-import { loadEndedRowIds } from "../../src/lib/ended-rows.js";
-import { loadKnownOnSaleIds } from "../../src/lib/on-sale-state.js";
+} from "../../src/lib/category/category-keyword-cache.js";
+import { loadEndedRowIds } from "../../src/lib/store/ended-rows.js";
+import { loadKnownOnSaleIds } from "../../src/lib/onsale/on-sale-state.js";
 
 const ROWS = 1500; // two pages at PostgREST's 1,000-row clamp
 

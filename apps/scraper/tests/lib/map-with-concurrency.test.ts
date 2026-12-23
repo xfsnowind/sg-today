@@ -24,7 +24,7 @@
  *   - results are returned in INPUT order, not completion order
  */
 import { describe, it, expect, vi } from "vitest";
-import { mapWithConcurrency } from "../../src/lib/map-with-concurrency.js";
+import { mapWithConcurrency } from "../../src/lib/fetch/map-with-concurrency.js";
 
 /** Resolves after `ms`, recording overlap so tests can assert real parallelism. */
 function tracker() {

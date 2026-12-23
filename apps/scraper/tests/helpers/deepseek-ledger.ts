@@ -2,7 +2,7 @@ import type {
   DeepSeekCallKind,
   DeepSeekCallRecord,
   DeepSeekStats,
-} from "../../src/lib/deepseek-stats.js";
+} from "../../src/lib/deepseek/deepseek-stats.js";
 
 /** The run's DeepSeek accounting, read the way the digest and the audit report read it. */
 export interface DeepSeekLedger {
@@ -23,7 +23,7 @@ export interface DeepSeekLedger {
  * assertion that nothing was billed then passes whatever the code did.
  */
 export async function deepseekLedger(): Promise<DeepSeekLedger> {
-  const { getStats, resetStats } = await import("../../src/lib/deepseek-stats.js");
+  const { getStats, resetStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
   resetStats();
   return {
     stats: getStats,

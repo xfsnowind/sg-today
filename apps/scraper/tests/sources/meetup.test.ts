@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -13,7 +13,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -22,31 +22,32 @@ const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
 const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
 
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-classifier.js", () => ({
   shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
 }));
-vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-text-parser.js", () => ({
   parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
 }));
-vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
+vi.mock("../../src/lib/occurrences/occurrence-generator.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/lib/occurrences/occurrence-generator.js")>();
   return {
     ...actual,
     generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
   };
 });
-vi.mock("../../src/lib/categorize.js", () => ({
+vi.mock("../../src/lib/category/categorize.js", () => ({
   categorizeEvent: vi.fn().mockReturnValue("community"),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import {
   scrapeMeetup,
   buildImageUrl,

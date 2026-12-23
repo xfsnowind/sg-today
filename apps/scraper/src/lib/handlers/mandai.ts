@@ -5,8 +5,8 @@
 
 import type { OccurrenceInsert } from "@sg-today/types";
 import { DateTime } from "luxon";
-import type { ScheduleResult } from "../schedule-parser.js";
-import { SGT, toUtcIso } from "../sgt-time.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
+import { SGT, toUtcIso } from "../dates/sgt-time.js";
 
 const MONTHS: Record<string, number> = {
   jan: 0,

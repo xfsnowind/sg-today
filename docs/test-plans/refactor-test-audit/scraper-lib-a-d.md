@@ -100,17 +100,17 @@ All but the per-site parallelism guards have a behavioural equivalent nearby: re
 3. **DeepSeek env setup.** `DEEPSEEK_API_KEY`, `DEEPSEEK_MIN_INTERVAL_MS=0`, `DEEPSEEK_RETRY_BASE_MS=1`, `delete SKIP_DEEPSEEK`, `_resetDeepSeekThrottle()`: the same 5-8 lines in 10 files.
 4. **Two module-mock harnesses.** The processBatch harness (`category-fix-cache.test.ts:16-53`, repeated in 4 files) and the processAutoFix harness (`auto-fix.test.ts:3-26`, repeated in 5 files). `vi.mock` must sit in the test file, so these are best removed by merging the files, not by importing a helper.
 5. **processBatch event fixtures.** `makeBatch(n)` exists 3 times (`category-fix-output-ceiling:77`, `-thinking-disabled:75`, `-stats:50`). A `makeEvent` variant lives in `category-fix-buffer:38`.
-6. **`sanitizeUntrusted`.** It lives in both `apps/scraper/src/lib/deepseek.ts` and the web app, with cloned tests (`deepseek.test.ts:54-96` and `apps/web/tests/sanitize-untrusted.test.ts:38-80`). One shared implementation means one test file.
+6. **`sanitizeUntrusted`.** It lives in both `apps/scraper/src/lib/deepseek/deepseek.ts` and the web app, with cloned tests (`deepseek.test.ts:54-96` and `apps/web/tests/sanitize-untrusted.test.ts:38-80`). One shared implementation means one test file.
 
 ## Coverage gaps
 
 Each gap was checked with `rg` over `apps/scraper/tests`.
 
-1. **`src/lib/cleanup-eventbrite.ts` `purgePastEventbriteEvents`.** This is the ToS purge, and it runs a hard `DELETE` on `events`. `cleanup-eventbrite.test.ts:314` asserts the deleted count and that a failed delete is reported, not read as zero (#116). Its chain stub ignores the query's filters.
+1. **`src/lib/store/cleanup-eventbrite.ts` `purgePastEventbriteEvents`.** This is the ToS purge, and it runs a hard `DELETE` on `events`. `cleanup-eventbrite.test.ts:314` asserts the deleted count and that a failed delete is reported, not read as zero (#116). Its chain stub ignores the query's filters.
    - Untested: the filter (`source=eventbrite`, `end_time < now`) and rows with a null `end_time`.
    - Why it matters: a refactor that changes the filter deletes live rows, and nothing fails.
    - Add: a unit test against the Supabase fake that asserts the exact filters. (`pruneCancelledEventbriteEvents` also has no test for its `PRUNE_LIMIT` cap or batch concurrency.)
-2. **`src/lib/category-fix.ts:533` `runCategoryFix`.** No test calls it. It is reached from `src/audit.ts:287` (`pnpm audit`). It queries active events, filters with `isSuspiciousCategory`, chunks, and calls `processBatch`, and a query error silently returns `{0,0}`. Add a characterization test with the fake and a stubbed `fetchDeepSeekJsonWithUsage`.
+2. **`src/lib/category/category-fix.ts:533` `runCategoryFix`.** No test calls it. It is reached from `src/audit.ts:287` (`pnpm audit`). It queries active events, filters with `isSuspiciousCategory`, chunks, and calls `processBatch`, and a query error silently returns `{0,0}`. Add a characterization test with the fake and a stubbed `fetchDeepSeekJsonWithUsage`.
 3. **`categorizeEvent` full output.** About 180 tests use `toContain` / `not.toContain`, so a refactor that ADDS a stray category passes everything; categorize-tech exists because that happened once. Before reshaping `categorize.ts` (557 lines), add a golden-file test over a few hundred real titles that asserts exact arrays.
 4. **`date-handler.ts` layer precedence.** No test feeds text that two layers both parse and asserts which one wins:
    - DB rule vs shared parser (`date-handler.test.ts:101` uses text only the rule matches);

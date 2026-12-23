@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { parseOccurrenceText } from "../../src/lib/occurrence-text-parser.js";
+import { parseOccurrenceText } from "../../src/lib/occurrences/occurrence-text-parser.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 
 // All test data sourced from real SISTIC detail API responses (2026-04-18 audit)
 

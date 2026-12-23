@@ -5,7 +5,7 @@ vi.hoisted(() => {
   vi.stubEnv("EVENTBRITE_API_KEY", "test-api-key");
   vi.stubEnv("DEEPSEEK_API_KEY", "");
 });
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -14,22 +14,22 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/rule-engine.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/lib/rule-engine.js")>()),
+vi.mock("../../src/lib/rules/rule-engine.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/rules/rule-engine.js")>()),
   loadRules: vi.fn().mockResolvedValue([]),
   tryRules: vi.fn().mockReturnValue(null),
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
   putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
   hashRawText: (s: string, t: string) => `${s}:${t}`,
   CACHE_TTL_DAYS: 30,
 }));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordDateCall: vi.fn(),
   recordDateCacheHit: vi.fn(),
   recordPriceCall: vi.fn(),
@@ -39,23 +39,23 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
   getStats: vi.fn(),
   resetStats: vi.fn(),
 }));
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-classifier.js", () => ({
   shouldGenerateOccurrences: () => false,
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { parseTimeToHHMM } from "../../src/lib/date-utils.js";
+import { parseTimeToHHMM } from "../../src/lib/dates/date-utils.js";
 import {
   groupedSessionYear,
   parseGroupedDates,
   parseMultiSessionNotes,
   parseRecurringSchedule,
-} from "../../src/lib/schedule-parser.js";
-import { extractDateTime, scheduleToISO } from "../../src/lib/date-handler.js";
+} from "../../src/lib/dates/schedule-parser.js";
+import { extractDateTime, scheduleToISO } from "../../src/lib/dates/date-handler.js";
 import { normalizeOverflowTime } from "../../src/sources/sistic.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 
 // #332: parseRecurringSchedule split a line at its FIRST colon to separate

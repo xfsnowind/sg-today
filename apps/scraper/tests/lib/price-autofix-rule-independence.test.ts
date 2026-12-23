@@ -31,19 +31,14 @@ const { mockCallDeepSeekPrice, mockSavePricePattern } = vi.hoisted(() => ({
   mockSavePricePattern: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/deepseek.js", () => ({ callDeepSeekPrice: mockCallDeepSeekPrice }));
-vi.mock("../../src/lib/price-runner.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({ callDeepSeekPrice: mockCallDeepSeekPrice }));
+vi.mock("../../src/lib/price/price-runner.js", () => ({
   savePricePattern: mockSavePricePattern,
   clearPricePatternCache: vi.fn(),
 }));
-vi.mock("../../src/lib/deepseek-price-cache.js", () => ({
-  getCachedDeepSeekPrice: vi.fn().mockResolvedValue(null),
-  putCachedDeepSeekPrice: vi.fn().mockResolvedValue(undefined),
-  PRICE_CACHE_TTL_DAYS: 30,
-}));
 
-import { processPriceAutoFix } from "../../src/lib/price-auto-fix.js";
+import { processPriceAutoFix } from "../../src/lib/price/price-auto-fix.js";
 
 const SAFE_RULE = {
   pattern_name: "priced_below_amount",

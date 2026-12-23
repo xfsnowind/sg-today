@@ -31,29 +31,29 @@ const { callDeepSeekWithFailure, getCachedDeepSeekDate, putCachedDeepSeekDate } 
   }),
 );
 
-vi.mock("../../src/lib/deepseek.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeekWithFailure,
   callDeepSeek: async (...a: unknown[]) => (await callDeepSeekWithFailure(...a)).response,
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate,
   putCachedDeepSeekDate,
 }));
-vi.mock("../../src/lib/auto-fix.js", () => ({ processAutoFix: vi.fn() }));
-vi.mock("../../src/lib/price-auto-fix.js", () => ({
+vi.mock("../../src/lib/autofix/auto-fix.js", () => ({ processAutoFix: vi.fn() }));
+vi.mock("../../src/lib/price/price-auto-fix.js", () => ({
   processPriceAutoFix: vi.fn(),
   PRICE_ASK_TTL_DAYS: 30,
 }));
-vi.mock("../../src/lib/autofix-buffer.js", () => ({
+vi.mock("../../src/lib/autofix/autofix-buffer.js", () => ({
   recordDateAutoResolved: vi.fn(),
   recordDateNeedsReview: vi.fn(),
   recordPriceFix: vi.fn(),
 }));
-vi.mock("../../src/lib/scrape-session-dedup.js", () => ({
+vi.mock("../../src/lib/run/scrape-session-dedup.js", () => ({
   dedupedDeepSeekCall: (_k: string, _t: string, fn: () => unknown) => fn(),
 }));
 // No parent row and no existing occurrences — the backstop's live path.
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -65,7 +65,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
-import { applyOccurrenceAutoFix } from "../../src/lib/inline-autofix.js";
+import { applyOccurrenceAutoFix } from "../../src/lib/autofix/inline-autofix.js";
 
 const RAW = "Thu, 22 Oct – Sun, 29 Nov 2026  \n  Various Timings  \n  Gardens by the Bay";
 

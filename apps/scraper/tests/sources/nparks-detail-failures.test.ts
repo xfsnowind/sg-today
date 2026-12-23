@@ -15,22 +15,25 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase({ schema: { events: { unique: [["source", "source_id"]] } } });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/category-fix-buffer.js", () => ({ enqueueSuspicious: vi.fn() }));
+vi.mock("../../src/lib/category/category-fix-buffer.js", () => ({ enqueueSuspicious: vi.fn() }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
-import { clearRuleCache } from "../../src/lib/rule-engine.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
+import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { scrapeNParks } from "../../src/sources/nparks.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 

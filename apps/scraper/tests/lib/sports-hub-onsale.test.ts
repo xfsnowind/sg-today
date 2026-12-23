@@ -30,8 +30,8 @@ const db = await vi.hoisted(async () => {
     schema: { deepseek_onsale_cache: { unique: [["source", "raw_text_hash"]] } },
   });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
 import { takeUpserted } from "../helpers/upsert-capture.js";
 import { EVENTS_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";

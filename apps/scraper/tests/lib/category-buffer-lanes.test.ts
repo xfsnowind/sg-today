@@ -26,12 +26,12 @@ const { mockProcessBatch } = vi.hoisted(() => ({
   mockProcessBatch: vi.fn().mockResolvedValue({ fixed: 0, keywordsLearned: 0 }),
 }));
 
-vi.mock("../../src/lib/category-fix.js", async (importOriginal) => {
+vi.mock("../../src/lib/category/category-fix.js", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return { ...actual, processBatch: mockProcessBatch };
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
 
@@ -40,7 +40,7 @@ import {
   flushAll,
   _resetBuffer,
   type BufferedSuspiciousEvent,
-} from "../../src/lib/category-fix-buffer.js";
+} from "../../src/lib/category/category-fix-buffer.js";
 
 /** Anchor is 3 words: needs no anchor suggestion. */
 function shortEvent(n: number): BufferedSuspiciousEvent {

@@ -24,9 +24,9 @@ const { from, update, inFn } = vi.hoisted(() => {
   return { inFn, update, from: vi.fn(() => ({ update })) };
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: { from } }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: { from } }));
 
-import { touchCategoryKeywords } from "../../src/lib/category-keyword-cache.js";
+import { touchCategoryKeywords } from "../../src/lib/category/category-keyword-cache.js";
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -38,7 +38,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const upsert = vi.fn();
 const from = vi.fn(() => ({ upsert }));
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: { from } }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: { from } }));
 
 describe("saveRule dedup", () => {
   beforeEach(() => {
@@ -47,7 +47,7 @@ describe("saveRule dedup", () => {
   });
 
   it("dedupes on the regex pattern, not the model-chosen name", async () => {
-    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    const { saveRule } = await import("../../src/lib/rules/rule-engine.js");
     await saveRule("meetup", {
       pattern_name: "iso_8601_datetime_with_tz",
       regex_pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}$",
@@ -63,7 +63,7 @@ describe("saveRule dedup", () => {
   });
 
   it("still writes the model's name so /admin/rules stays readable", async () => {
-    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    const { saveRule } = await import("../../src/lib/rules/rule-engine.js");
     await saveRule("meetup", {
       pattern_name: "iso_8601_with_offset",
       regex_pattern: "^X$",
@@ -80,7 +80,7 @@ describe("saveRule dedup", () => {
   });
 
   it("propagates is_active so the inactive path is unchanged", async () => {
-    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    const { saveRule } = await import("../../src/lib/rules/rule-engine.js");
     await saveRule(
       "sistic",
       {
@@ -99,7 +99,7 @@ describe("saveRule dedup", () => {
 
   it("throws with the source and name when the write fails", async () => {
     upsert.mockResolvedValue({ error: { message: "boom", details: null, hint: null } });
-    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    const { saveRule } = await import("../../src/lib/rules/rule-engine.js");
 
     await expect(
       saveRule("gbtb", {
@@ -152,7 +152,7 @@ describe("saveRule — pattern_name collision with a different regex", () => {
       })
       .mockResolvedValueOnce({ error: null });
 
-    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    const { saveRule } = await import("../../src/lib/rules/rule-engine.js");
     await saveRule("sportshub", {
       pattern_name: "day_range_same_month_year",
       regex_pattern: "^A_DIFFERENT_REGEX$",
@@ -174,7 +174,7 @@ describe("saveRule — pattern_name collision with a different regex", () => {
     // retrying under a new name would hide a real problem.
     upsert.mockResolvedValueOnce({ error: { message: "permission denied for relation" } });
 
-    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    const { saveRule } = await import("../../src/lib/rules/rule-engine.js");
     await expect(
       saveRule("sportshub", {
         pattern_name: "whatever",
@@ -197,7 +197,7 @@ describe("saveRule — pattern_name collision with a different regex", () => {
       })
       .mockResolvedValueOnce({ error: { message: "still broken" } });
 
-    const { saveRule } = await import("../../src/lib/rule-engine.js");
+    const { saveRule } = await import("../../src/lib/rules/rule-engine.js");
     // saveRule THROWS on failure; the caller catches and records it for the
     // digest's "Rule Save Failures" section, so the loss stays visible.
     await expect(

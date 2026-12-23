@@ -18,7 +18,7 @@
  * timestamp for the earliest occurrence.
  */
 import type { OccurrenceInsert } from "@sg-today/types";
-import { fromSGTWallClock, toUtcIso } from "../sgt-time.js";
+import { fromSGTWallClock, toUtcIso } from "../dates/sgt-time.js";
 
 const MONTHS: Record<string, number> = {
   jan: 0,

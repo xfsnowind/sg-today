@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categorizeEvent, type CategoryKeywordRule } from "../../src/lib/categorize.js";
+import { categorizeEvent, type CategoryKeywordRule } from "../../src/lib/category/categorize.js";
 
 /**
  * A golden table for `categorizeEvent`: each input maps to the whole output,

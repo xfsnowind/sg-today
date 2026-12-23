@@ -11,10 +11,10 @@
 import path from "path";
 import fs from "fs/promises";
 import { fileURLToPath } from "url";
-import { supabase } from "../lib/supabase.js";
-import { extractDateTime } from "../lib/date-handler.js";
-import { callDeepSeek } from "../lib/deepseek.js";
-import { clearRuleCache } from "../lib/rule-engine.js";
+import { supabase } from "../lib/store/supabase.js";
+import { extractDateTime } from "../lib/dates/date-handler.js";
+import { callDeepSeek } from "../lib/deepseek/deepseek.js";
+import { clearRuleCache } from "../lib/rules/rule-engine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPORT_PATH = path.resolve(__dirname, "../../../../docs/audits/rules/mismatches.md");

@@ -1,8 +1,8 @@
 # Scraper price, category, on-sale, and DeepSeek
 
-This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in `apps/scraper/src/lib/` and `apps/scraper/src/lib/handlers/`.
+This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 35 tracked files, 7,052 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 35 tracked files, 7,284 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -10,18 +10,18 @@ Nothing here runs on its own. Callers start it.
 
 | Trigger | Path | What it reaches |
 | --- | --- | --- |
-| Daily scrape, `lib/run-daily.ts` then `lib/orchestrator.ts` | `upsertEvents` in `lib/upsert.ts` | `categorizeEvent`, `loadCategoryKeywords`, `getCachedDeepSeekCategory`, `enqueueSuspicious` |
-| End of scrape session | `lib/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
-| Digest build | `lib/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
+| Daily scrape, `lib/run/run-daily.ts` then `lib/run/orchestrator.ts` | `upsertEvents` in `lib/store/upsert.ts` | `categorizeEvent`, `loadCategoryKeywords`, `getCachedDeepSeekCategory`, `enqueueSuspicious` |
+| End of scrape session | `lib/run/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
+| Digest build | `lib/run/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
 | Per-source scrapers in `src/sources/` | e.g. `sources/esplanade.ts`, `sources/sistic.ts`, `sources/meetup.ts` | the `handlers/*-price.ts` extractors |
-| `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/inline-autofix.ts` |
+| `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/autofix/inline-autofix.ts` |
 | `sources/sports-hub.ts` | release ladders | `extractOnSale`, `onSaleTiersColumnEnabled` |
 | `sources/sistic.ts`, `sources/eventbrite.ts` | release time columns | `loadKnownOnSaleIds`, `onSaleColumnEnabled`, `callDeepSeekWithFailure` |
 | Audit pipeline, `src/audit.ts` | after the audit scrape | `runCategoryFix`, `runPriceFix`, `dumpStats` |
 | `cd apps/scraper && pnpm backfill:category` | `scripts/backfill-category.ts` | `computeCategoryDelta`, `filterDeltasByCategory` |
 | `cd apps/scraper && pnpm seed:tech-keywords` | `scripts/seed-tech-keywords.ts` | `buildTechSeedRules`, `buildRepairRules` |
 
-The date path (`lib/auto-fix.ts`, `lib/inline-autofix.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `callDeepSeek` and `callDeepSeekWithFailure` here.
+The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/inline-autofix.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `callDeepSeek` and `callDeepSeekWithFailure` here.
 
 ## How it works
 
@@ -46,7 +46,7 @@ Every call type records two things in `deepseek-stats.ts`. A counter (`recordDat
 | Cache | File | Key | TTL | Read by |
 | --- | --- | --- | --- | --- |
 | `deepseek_date_cache` | `deepseek-cache.ts` | `(source, hashRawText(source, raw_text))` | `CACHE_TTL_DAYS` = 60 | date slice and `sources/eventbrite.ts`, `sources/sistic.ts` |
-| `deepseek_category_cache` | `deepseek-category-cache.ts` | `(source, source_id)`, fallback `(source, title_key)` | `CATEGORY_CACHE_TTL_DAYS` = 365 | `lib/upsert.ts` |
+| `deepseek_category_cache` | `deepseek-category-cache.ts` | `(source, source_id)`, fallback `(source, title_key)` | `CATEGORY_CACHE_TTL_DAYS` = 365 | `lib/store/upsert.ts` |
 | `deepseek_onsale_cache` | `deepseek-onsale-cache.ts` | `(source, hashRawText(source, signature))` | `ONSALE_CACHE_TTL_DAYS` = 365 | `onsale-extract.ts` |
 
 `deepseek-answer-policy.ts` decides what the date cache may store (`answerToCache`) and what a stored row means (`classifyCachedDate`). The category cache's title fallback key comes from `categoryTitleKey` in `category-title-key.ts`.
@@ -84,45 +84,45 @@ SISTIC is different. `sources/sistic.ts` takes the listing API's `min_price` and
 
 ## File map
 
-Line counts from `wc -l` on 2026-12-20.
+Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 
 ### DeepSeek transport, policy, and accounting
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts and their ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 998 |
-| `deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 120 |
-| `deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 483 |
-| `reasoning-usage.ts` | Sum two optional reasoning-token counts | `sumReasoning` | 38 |
+| `deepseek/deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts and their ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 998 |
+| `deepseek/deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 120 |
+| `deepseek/deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 483 |
+| `deepseek/reasoning-usage.ts` | Sum two optional reasoning-token counts | `sumReasoning` | 38 |
 
 ### Answer caches
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 168 |
-| `deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 250 |
-| `deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 167 |
+| `deepseek/deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 168 |
+| `deepseek/deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 250 |
+| `deepseek/deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 167 |
 
 ### Category
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 619 |
-| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 841 |
-| `category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
-| `category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
-| `category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
-| `backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 97 |
+| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 619 |
+| `category/category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 849 |
+| `category/category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
+| `category/category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
+| `category/category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
+| `category/backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 97 |
 | `seed-tech-keywords.ts` | Rows for the one-off `tech` seed and its repair rules | `buildTechSeedRules`, `buildRepairRules` | 136 |
 
 ### Price
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 201 |
-| `price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 267 |
-| `price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
-| `price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
+| `price/price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 201 |
+| `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 267 |
+| `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
+| `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `handlers/_price-base.ts` | Shared fee and free vocabulary, JSON-LD offer reader | `FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `extractJsonLdOffers` | 193 |
 | `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 198 |
 | `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 61 |
@@ -138,13 +138,13 @@ Line counts from `wc -l` on 2026-12-20.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText`, `onSaleInstantFromParts` | 369 |
-| `onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 359 |
-| `on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
-| `on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
-| `on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
-| `upcoming-releases.ts` | Digest section renderer, no database import | `renderUpcomingReleases`, `renderUpcomingReleasesText`, `UPCOMING_RELEASE_DAYS` | 131 |
-| `upcoming-releases-query.ts` | Digest section query | `fetchUpcomingReleases` | 46 |
+| `onsale/onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText`, `onSaleInstantFromParts` | 369 |
+| `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 371 |
+| `onsale/on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
+| `onsale/on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
+| `onsale/on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
+| `digest/upcoming-releases.ts` | Digest section renderer, no database import | `renderUpcomingReleases`, `renderUpcomingReleasesText`, `UPCOMING_RELEASE_DAYS` | 131 |
+| `digest/upcoming-releases-query.ts` | Digest section query | `fetchUpcomingReleases` | 46 |
 
 ## Data shapes
 

@@ -49,7 +49,7 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 // The RedNote weekend-essentials post of the batch anchored on Sun 10 Jan
 // goes out Sat 16 Jan 09:00 SGT and covers Sat-Sun.

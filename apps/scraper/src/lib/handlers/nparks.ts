@@ -3,8 +3,8 @@
  * Handles: parseDateRange from event cards, time range extraction.
  */
 
-import { MONTH_MAP } from "../date-utils.js";
-import type { ScheduleResult } from "../schedule-parser.js";
+import { MONTH_MAP } from "../dates/date-utils.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
 
 /**
  * The card's start and end dates, each as UTC midnight of its calendar date,

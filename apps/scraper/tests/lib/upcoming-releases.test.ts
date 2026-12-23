@@ -22,7 +22,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...args: unknown[]) => mockFrom(...args) },
 }));
 
@@ -30,10 +30,10 @@ import {
   UPCOMING_RELEASE_DAYS,
   renderUpcomingReleases,
   renderUpcomingReleasesText,
-} from "../../src/lib/upcoming-releases.js";
+} from "../../src/lib/digest/upcoming-releases.js";
 // Separate module because `email.ts` imports the renderer, and `supabase.ts`
 // throws at import time without service-role env vars.
-import { fetchUpcomingReleases } from "../../src/lib/upcoming-releases-query.js";
+import { fetchUpcomingReleases } from "../../src/lib/digest/upcoming-releases-query.js";
 
 const NOW = new Date("2026-09-06T12:00:00Z");
 

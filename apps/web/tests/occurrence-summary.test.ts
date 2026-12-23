@@ -26,7 +26,7 @@ describe("isDateOnlyPlaceholder", () => {
   it("flags SGT midnight whatever offset the string is written in", () => {
     expect(isDateOnlyPlaceholder("2026-10-03T00:00:00+08:00")).toBe(true);
     // The same instant as PostgREST returns a timestamptz, and as the scrapers
-    // write it through lib/sgt-time.ts.
+    // write it through lib/dates/sgt-time.ts.
     expect(isDateOnlyPlaceholder("2026-10-02T16:00:00+00:00")).toBe(true);
     expect(isDateOnlyPlaceholder("2026-10-02T16:00:00.000Z")).toBe(true);
   });

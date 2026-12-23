@@ -23,7 +23,7 @@ import { CORPUS, KINDS, fakeSupabase, fetchPage } from "./_selection-world.js";
 
 const world = vi.hoisted(() => ({ files: new Map<string, string>() }));
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: fakeSupabase() }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: fakeSupabase() }));
 
 // `/tmp` and `output/social` hold the real lists and posts of this machine.
 vi.mock("node:fs", async (importOriginal) => {

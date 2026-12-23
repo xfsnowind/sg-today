@@ -5,7 +5,7 @@
  * `</untrusted_data>` could close the block early and smuggle instructions
  * after it. Strip the delimiter tokens (any case) and cap the length.
  *
- * Mirror of apps/scraper/src/lib/deepseek.ts:sanitizeUntrusted — the two live
+ * Mirror of apps/scraper/src/lib/deepseek/deepseek.ts:sanitizeUntrusted — the two live
  * in different apps/runtimes (edge vs node) so the tiny helper is duplicated
  * rather than shared through a package. Keep the regex in sync with that copy.
  *

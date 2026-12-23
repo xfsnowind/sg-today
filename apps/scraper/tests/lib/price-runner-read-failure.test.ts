@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // An Error entry stands for a query that rejects instead of returning `{ error }`.
 const reads: Array<{ data: unknown; error: unknown } | Error> = [];
 const table = { queries: 0 };
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const chain = {
     select: () => chain,
     eq: () => chain,
@@ -44,8 +44,8 @@ vi.mock("../../src/lib/supabase.js", () => {
   };
 });
 
-import { clearPricePatternCache, tryPricePatterns } from "../../src/lib/price-runner.js";
-import { drainRuleReadFailures, MAX_RULE_READS } from "../../src/lib/rule-engine.js";
+import { clearPricePatternCache, tryPricePatterns } from "../../src/lib/price/price-runner.js";
+import { drainRuleReadFailures, MAX_RULE_READS } from "../../src/lib/rules/rule-engine.js";
 
 const RULE = {
   id: "p1",

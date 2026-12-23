@@ -19,7 +19,7 @@
  * The call sites are found, not listed: every file under `src/` that calls one
  * of the helpers below is checked, so moving or splitting a file keeps it
  * guarded, and a new call site is guarded the day it lands. Today that is
- * `lib/upsert.ts` (the occurrence backstop, the loop with the largest fan-out),
+ * `lib/store/upsert.ts` (the occurrence backstop, the loop with the largest fan-out),
  * `sources/sistic.ts`, `sports-hub.ts`, `nparks.ts`, `gardens-by-the-bay.ts`,
  * `stb.ts` and `mandai.ts`.
  *

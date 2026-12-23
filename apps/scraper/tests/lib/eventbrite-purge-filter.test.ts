@@ -12,9 +12,9 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { purgePastEventbriteEvents } from "../../src/lib/cleanup-eventbrite.js";
+import { purgePastEventbriteEvents } from "../../src/lib/store/cleanup-eventbrite.js";
 
 const NOW = "2026-12-22T04:00:00.000Z";
 

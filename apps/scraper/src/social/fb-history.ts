@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { fromISO } from "../lib/sgt-time.js";
+import { fromISO } from "../lib/dates/sgt-time.js";
 import { parseFbPost, postFiles, postedOn } from "./fb-lint.js";
 import { stateOf, type Armed, type Outcome, type PastWeek } from "./fb-schedule.js";
 

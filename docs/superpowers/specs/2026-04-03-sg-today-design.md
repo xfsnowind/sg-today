@@ -440,7 +440,7 @@ Gradient palettes per category (light mode — soft pastels):
 
 ### Affiliate URL Tagging
 
-Applied in the scraper pipeline (`apps/scraper/src/lib/affiliate.ts`) before Supabase upsert:
+Applied in the scraper pipeline (`apps/scraper/src/lib/store/affiliate.ts`) before Supabase upsert:
 
 - **Eventbrite:** `?aff=sgtoday` (built-in affiliate param)
 - **Klook:** `?aid=sgtoday`

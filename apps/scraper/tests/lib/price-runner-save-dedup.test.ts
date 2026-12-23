@@ -33,9 +33,9 @@ const db = await vi.hoisted(async () => {
   });
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { savePricePattern } from "../../src/lib/price-runner.js";
+import { savePricePattern } from "../../src/lib/price/price-runner.js";
 
 const FROM_REGEX = "from\\s*\\$(\\d+)";
 const RANGE_REGEX = "\\$(\\d+)\\s*-\\s*\\$(\\d+)";

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import type { ScrapeDigest } from "../../src/lib/email.js";
-import { EVENTBRITE_SWEEP_BUDGET_SELECTOR } from "../../src/lib/structure-warnings.js";
+import type { ScrapeDigest } from "../../src/lib/digest/email.js";
+import { EVENTBRITE_SWEEP_BUDGET_SELECTOR } from "../../src/lib/health/structure-warnings.js";
 import { renderHealthDigest as send } from "./render-digest.js";
 
 /**

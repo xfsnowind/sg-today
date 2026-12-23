@@ -22,20 +22,20 @@ const { mockProcess, mockRecordPriceFix } = vi.hoisted(() => ({
   mockRecordPriceFix: vi.fn(),
 }));
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/price-auto-fix.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/price/price-auto-fix.js", () => ({
   processPriceAutoFix: mockProcess,
   PRICE_ASK_TTL_DAYS: 30,
 }));
-vi.mock("../../src/lib/auto-fix.js", () => ({ processAutoFix: vi.fn() }));
-vi.mock("../../src/lib/deepseek.js", () => ({ callDeepSeek: vi.fn() }));
-vi.mock("../../src/lib/autofix-buffer.js", () => ({
+vi.mock("../../src/lib/autofix/auto-fix.js", () => ({ processAutoFix: vi.fn() }));
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({ callDeepSeek: vi.fn() }));
+vi.mock("../../src/lib/autofix/autofix-buffer.js", () => ({
   recordPriceFix: mockRecordPriceFix,
   recordDateFix: vi.fn(),
   recordDateNeedsReview: vi.fn(),
 }));
 
-import { applyPriceAutoFix } from "../../src/lib/inline-autofix.js";
+import { applyPriceAutoFix } from "../../src/lib/autofix/inline-autofix.js";
 
 // Mirrors the mocked value above; the real constant lives in price-auto-fix.ts.
 const PRICE_ASK_TTL_DAYS = 30;

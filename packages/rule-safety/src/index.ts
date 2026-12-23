@@ -9,7 +9,7 @@
  *
  * Intentionally pure (no `node:vm`, no Node globals) so the Next.js edge runtime
  * (admin `confirm` route) can import it as well as the scraper. The runtime
- * `node:vm` sandbox lives in the scraper's lib/rule-safety.ts, not here.
+ * `node:vm` sandbox lives in the scraper's lib/rules/rule-safety.ts, not here.
  */
 
 export const MAX_RULE_BODY_LENGTH = 4000;
@@ -125,7 +125,7 @@ const REDOS_PATTERNS: RegExp[] = [
   //    `\{\d+,\d+\}` requires BOTH bounds so a fixed `{n}` never matches. NOTE:
   //    a pattern hiding the range behind an inner group (`(\d{2,4}(?:x)?)+`)
   //    slips this heuristic — the scraper's execute path bounds it via the
-  //    vm-timeout `safeRegexTest` (apps/scraper/src/lib/rule-safety.ts), so
+  //    vm-timeout `safeRegexTest` (apps/scraper/src/lib/rules/rule-safety.ts), so
   //    heuristic completeness is no longer load-bearing for the scraper.
   /\([^()]*\{\d+,\d+\}\)\s*(?:[*+]|\{\d+,\})/,
   // 6. Nested variant of rule 5 — a range brace tailing nested groups, e.g.
@@ -140,7 +140,7 @@ const REDOS_PATTERNS: RegExp[] = [
  * run against untrusted scraped text: rejects the catastrophic-backtracking
  * families above. A cheap PRE-FILTER applied on BOTH persist and execute; since
  * a heuristic cannot be complete, the scraper's execute path ALSO wraps `.test()`
- * in a `node:vm` timeout (`safeRegexTest` in apps/scraper/src/lib/rule-safety.ts
+ * in a `node:vm` timeout (`safeRegexTest` in apps/scraper/src/lib/rules/rule-safety.ts
  * — the real bound). The edge/browser admin preview can't use `node:vm`, so this
  * gate is its only regex protection there (full iframe/Worker isolation is a
  * tracked follow-up).

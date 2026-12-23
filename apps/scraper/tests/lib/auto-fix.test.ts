@@ -1,35 +1,38 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 // processAutoFix asks via `callDeepSeekWithFailure` (it needs the failure kind
 // to decide whether a no-answer is cacheable). Delegate it to the SAME spy so
 // every existing `vi.mocked(callDeepSeek)` setup and call-index assertion in
 // this file keeps its meaning — same adapter trick as category-fix-cache.test.ts.
-vi.mock("../../src/lib/deepseek.js", () => {
+vi.mock("../../src/lib/deepseek/deepseek.js", () => {
   const callDeepSeek = vi.fn();
   return {
     callDeepSeek,
     callDeepSeekWithFailure: async (...a: unknown[]) => ({ response: await callDeepSeek(...a) }),
   };
 });
-vi.mock("../../src/lib/rule-engine.js", () => ({
+vi.mock("../../src/lib/rules/rule-engine.js", () => ({
   saveRule: vi.fn(),
   // Not covered: these cases exercise the learning path itself.
   isCoveredByActiveRule: async () => false,
 }));
-vi.mock("../../src/lib/rule-validator.js", () => ({
+vi.mock("../../src/lib/rules/rule-validator.js", () => ({
   validateRuleBeforePersist: vi.fn(),
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn(),
   putCachedDeepSeekDate: vi.fn(),
 }));
 
-import { processAutoFix } from "../../src/lib/auto-fix.js";
-import { callDeepSeek } from "../../src/lib/deepseek.js";
-import { saveRule } from "../../src/lib/rule-engine.js";
-import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
-import { getCachedDeepSeekDate, putCachedDeepSeekDate } from "../../src/lib/deepseek-cache.js";
+import { processAutoFix } from "../../src/lib/autofix/auto-fix.js";
+import { callDeepSeek } from "../../src/lib/deepseek/deepseek.js";
+import { saveRule } from "../../src/lib/rules/rule-engine.js";
+import { validateRuleBeforePersist } from "../../src/lib/rules/rule-validator.js";
+import {
+  getCachedDeepSeekDate,
+  putCachedDeepSeekDate,
+} from "../../src/lib/deepseek/deepseek-cache.js";
 
 beforeEach(() => {
   vi.clearAllMocks();

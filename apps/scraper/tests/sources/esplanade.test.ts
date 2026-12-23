@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -13,19 +13,19 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/ended-rows.js", () => ({
+vi.mock("../../src/lib/store/ended-rows.js", () => ({
   loadEndedRowIds: vi.fn().mockResolvedValue(new Set()),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { loadEndedRowIds } from "../../src/lib/ended-rows.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { loadEndedRowIds } from "../../src/lib/store/ended-rows.js";
 import {
   scrapeEsplanade,
   slugFromUrl,
@@ -35,7 +35,7 @@ import {
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 
 const SITEMAP_URL = "https://www.esplanade.com/sitemap.xml";
 const FAKE_NOW = new Date("2026-04-29T00:00:00Z");

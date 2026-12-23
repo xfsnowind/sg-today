@@ -1,24 +1,27 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import {
   parseListedSessions,
   parseMultiSessionNotes,
   parseRecurringSchedule,
-} from "../lib/schedule-parser.js";
-import { parseOccurrenceText, type OccurrenceTextResult } from "../lib/occurrence-text-parser.js";
+} from "../lib/dates/schedule-parser.js";
+import {
+  parseOccurrenceText,
+  type OccurrenceTextResult,
+} from "../lib/occurrences/occurrence-text-parser.js";
 import {
   generateOccurrences,
   extractTimeFromISO,
   lastSessionDate,
   sessionEndIso,
-} from "../lib/occurrence-generator.js";
-import { sgtDate } from "../lib/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/fetch-failure-stats.js";
-import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
+} from "../lib/occurrences/occurrence-generator.js";
+import { sgtDate } from "../lib/dates/sgt-time.js";
+import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
@@ -637,23 +640,23 @@ export async function scrapeEventbrite(): Promise<{
       // answer decides whether it may be remembered (a truncation is a fact about
       // the prompt; a 403 is not).
       const { callDeepSeekWithFailure } = process.env.DEEPSEEK_API_KEY
-        ? await import("../lib/deepseek.js")
+        ? await import("../lib/deepseek/deepseek.js")
         : { callDeepSeekWithFailure: null };
       const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
-        await import("../lib/deepseek-cache.js");
+        await import("../lib/deepseek/deepseek-cache.js");
       const { answerToCache, classifyCachedDate } =
-        await import("../lib/deepseek-answer-policy.js");
-      const { recordDateCacheHit } = await import("../lib/deepseek-stats.js");
+        await import("../lib/deepseek/deepseek-answer-policy.js");
+      const { recordDateCacheHit } = await import("../lib/deepseek/deepseek-stats.js");
       // The digest's date section is fed by this buffer, and NOTHING in this file
       // fed it: `recordDateAutoResolved` had exactly one caller
-      // (`lib/inline-autofix.ts`), which eventbrite does not go through. So every
+      // (`lib/autofix/inline-autofix.ts`), which eventbrite does not go through. So every
       // date DeepSeek fixed here was invisible — 2026-09-05 printed
       // "Auto-resolved: 6" (all sportshub) while the call log on the same page
       // showed two eventbrite date calls `resolved`, and the live table holds 29
       // eventbrite rows at review_status = auto_resolved. A report whose count
       // contradicts its own call log on the same page teaches the reader to
       // distrust both.
-      const { recordDateAutoResolved } = await import("../lib/autofix-buffer.js");
+      const { recordDateAutoResolved } = await import("../lib/autofix/autofix-buffer.js");
 
       const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
       sweeps.description.requested = toDescribe.length;
@@ -666,7 +669,7 @@ export async function scrapeEventbrite(): Promise<{
         if (!fullDesc || fullDesc.trim().length < 20) {
           // PR 6c — description unfetchable now. The 5 AM cron that previously
           // retried via the "occurrence_picked" flag is gone; applyOccurrenceAutoFix
-          // (in lib/upsert.ts) re-runs DeepSeek inline post-upsert.
+          // (in lib/store/upsert.ts) re-runs DeepSeek inline post-upsert.
           continue;
         }
 

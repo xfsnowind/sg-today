@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { categorizeEvent } from "../../src/lib/categorize.js";
+import { categorizeEvent } from "../../src/lib/category/categorize.js";
 
 describe("categorizeEvent", () => {
   // Music

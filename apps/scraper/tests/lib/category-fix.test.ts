@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 
 // supabase.ts throws if env vars are missing — mock it for unit tests
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
 
@@ -10,36 +10,36 @@ describe("category-fix", () => {
   // Issue #5 — sticky learning helpers
   describe("extractCategoryKeyword", () => {
     it("strips '@ Venue' suffix and lowercases", async () => {
-      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      const { extractCategoryKeyword } = await import("../../src/lib/category/category-fix.js");
       expect(extractCategoryKeyword("Toastmasters Public Speaking Club @ Bishan CC")).toBe(
         "toastmasters public speaking club",
       );
     });
 
     it("strips ' - venue' suffix when present", async () => {
-      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      const { extractCategoryKeyword } = await import("../../src/lib/category/category-fix.js");
       expect(extractCategoryKeyword("Tai Chi Class - Tampines CC")).toBe("tai chi class");
     });
 
     it("returns lowercased title when no separator present", async () => {
-      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      const { extractCategoryKeyword } = await import("../../src/lib/category/category-fix.js");
       expect(extractCategoryKeyword("Coldplay World Tour 2026")).toBe("coldplay world tour 2026");
     });
 
     it("strips parenthetical date suffix '(May 2026)'", async () => {
-      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      const { extractCategoryKeyword } = await import("../../src/lib/category/category-fix.js");
       expect(extractCategoryKeyword("Hatha Yoga (May 2026)")).toBe("hatha yoga");
     });
 
     it("collapses internal whitespace", async () => {
-      const { extractCategoryKeyword } = await import("../../src/lib/category-fix.js");
+      const { extractCategoryKeyword } = await import("../../src/lib/category/category-fix.js");
       expect(extractCategoryKeyword("Yoga    in   the    Park")).toBe("yoga in the park");
     });
   });
 
   describe("buildKeywordRules", () => {
     it("creates one row per category, source-scoped, skipping 'free'", async () => {
-      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      const { buildKeywordRules } = await import("../../src/lib/category/category-fix.js");
       const rules = buildKeywordRules(
         { title: "Toastmasters Public Speaking Club @ Bishan CC", source: "meetup" },
         ["workshops", "free"],
@@ -58,7 +58,7 @@ describe("category-fix", () => {
     });
 
     it("emits multiple rules for multi-category corrections", async () => {
-      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      const { buildKeywordRules } = await import("../../src/lib/category/category-fix.js");
       const rules = buildKeywordRules(
         { title: "Kids Cooking Class @ Tampines CC", source: "onepa" },
         ["food", "family", "workshops"],
@@ -69,21 +69,21 @@ describe("category-fix", () => {
     });
 
     it("returns empty array when keyword extraction yields empty string", async () => {
-      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      const { buildKeywordRules } = await import("../../src/lib/category/category-fix.js");
       // Pathological — only venue suffix
       const rules = buildKeywordRules({ title: "@ Bishan CC", source: "meetup" }, ["workshops"]);
       expect(rules).toEqual([]);
     });
 
     it("learns nothing from an answer that also says 'others' (#467)", async () => {
-      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      const { buildKeywordRules } = await import("../../src/lib/category/category-fix.js");
       const ev = { title: "Board Games for Seniors", source: "onepa" };
       expect(buildKeywordRules(ev, ["family", "others"])).toEqual([]);
       expect(buildKeywordRules(ev, ["family"])).toHaveLength(1);
     });
 
     it("returns empty array when DeepSeek result is only 'others'/'free'", async () => {
-      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      const { buildKeywordRules } = await import("../../src/lib/category/category-fix.js");
       const rules = buildKeywordRules({ title: "Networking Event", source: "meetup" }, [
         "others",
         "free",
@@ -94,19 +94,19 @@ describe("category-fix", () => {
 
   describe("isSuspiciousCategory (PR 5)", () => {
     it("returns true when 'others' is the only non-free category", async () => {
-      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      const { isSuspiciousCategory } = await import("../../src/lib/category/category-fix.js");
       expect(isSuspiciousCategory(["others"], "meetup")).toBe(true);
       expect(isSuspiciousCategory(["others", "free"], "meetup")).toBe(true);
     });
 
     it("returns true for sistic/sportshub with only 'arts'", async () => {
-      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      const { isSuspiciousCategory } = await import("../../src/lib/category/category-fix.js");
       expect(isSuspiciousCategory(["arts"], "sistic")).toBe(true);
       expect(isSuspiciousCategory(["arts", "free"], "sportshub")).toBe(true);
     });
 
     it("returns false for healthy multi-category events", async () => {
-      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      const { isSuspiciousCategory } = await import("../../src/lib/category/category-fix.js");
       expect(isSuspiciousCategory(["music", "arts"], "sistic")).toBe(false);
       expect(isSuspiciousCategory(["family", "workshops"], "nparks")).toBe(false);
       expect(isSuspiciousCategory(["arts", "workshops"], "sistic")).toBe(false);
@@ -114,7 +114,7 @@ describe("category-fix", () => {
     });
 
     it("returns false for non-sistic/sportshub sources with only 'arts'", async () => {
-      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      const { isSuspiciousCategory } = await import("../../src/lib/category/category-fix.js");
       // 'arts' alone is the legitimate categorization for esplanade /
       // natgallery / nlb art programmes — not suspicious there.
       expect(isSuspiciousCategory(["arts"], "esplanade")).toBe(false);
@@ -123,7 +123,7 @@ describe("category-fix", () => {
     });
 
     it("returns false for empty / free-only category arrays", async () => {
-      const { isSuspiciousCategory } = await import("../../src/lib/category-fix.js");
+      const { isSuspiciousCategory } = await import("../../src/lib/category/category-fix.js");
       expect(isSuspiciousCategory([], "sistic")).toBe(false);
       expect(isSuspiciousCategory(["free"], "sistic")).toBe(false);
     });
@@ -131,7 +131,7 @@ describe("category-fix", () => {
 
   describe("buildCategoryPrompt untrusted-data delimiting (round-5 SEC-3)", () => {
     it("wraps scraped title/description in <untrusted_data> and strips embedded delimiters", async () => {
-      const { buildCategoryPrompt } = await import("../../src/lib/category-fix.js");
+      const { buildCategoryPrompt } = await import("../../src/lib/category/category-fix.js");
       const prompt = buildCategoryPrompt([
         {
           id: "e1",

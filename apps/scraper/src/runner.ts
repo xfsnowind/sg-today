@@ -1,7 +1,7 @@
-import { supabase } from "./lib/supabase.js";
-import { buildExtractionReport } from "./lib/extraction-report.js";
-import { recordTotalProcessed } from "./lib/autofix-buffer.js";
-import { UpsertEventsError } from "./lib/upsert-error.js";
+import { supabase } from "./lib/store/supabase.js";
+import { buildExtractionReport } from "./lib/health/extraction-report.js";
+import { recordTotalProcessed } from "./lib/autofix/autofix-buffer.js";
+import { UpsertEventsError } from "./lib/store/upsert-error.js";
 
 export type ScraperFn = () => Promise<{ found: number; created: number; updated: number }>;
 
