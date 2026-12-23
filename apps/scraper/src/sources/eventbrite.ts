@@ -373,6 +373,11 @@ export function isMidnightUTC(iso: string): boolean {
   return iso.endsWith("T00:00:00.000Z");
 }
 
+/** `time` in UTC, or null when it is none ("26:00"). */
+function toUtc(time: string | null): string | null {
+  return time && !Number.isNaN(Date.parse(time)) ? new Date(time).toISOString() : null;
+}
+
 /**
  * Give `event` the start its description names, and the end when it names one.
  *
@@ -383,12 +388,23 @@ export function isMidnightUTC(iso: string): boolean {
 function applyDescribedTimes(event: ScraperEvent, start: string, end: string | null): void {
   const listedStart = event.start_time;
   const newStart = new Date(start).toISOString();
-  const readEnd = end && !Number.isNaN(Date.parse(end)) ? new Date(end).toISOString() : null;
+  const readEnd = toUtc(end);
   const isPlaceholder = (time: string) =>
     time <= newStart &&
     (time === listedStart || (isMidnightUTC(time) && sgtDate(time) === sgtDate(newStart)));
   event.start_time = newStart;
   event.end_time = [readEnd, event.end_time].find((time) => time && !isPlaceholder(time)) ?? null;
+}
+
+/**
+ * Whether a session that starts at `start` is after the listing's run (#581). The
+ * run's last day is the one its last session starts on: when it ends at 2am on
+ * Saturday, its last 10pm session is Friday's.
+ */
+function startsAfterRun(event: ScraperEvent, start: string): boolean {
+  if (!event.end_time) return false;
+  const startIso = new Date(start).toISOString();
+  return sgtDate(startIso) > lastSessionDate(startIso, event.end_time);
 }
 
 export async function scrapeEventbrite(): Promise<{
@@ -667,7 +683,8 @@ export async function scrapeEventbrite(): Promise<{
       // eventbrite rows at review_status = auto_resolved. A report whose count
       // contradicts its own call log on the same page teaches the reader to
       // distrust both.
-      const { recordDateAutoResolved } = await import("../lib/autofix/autofix-buffer.js");
+      const { recordDateAutoResolved, recordDateNeedsReview } =
+        await import("../lib/autofix/autofix-buffer.js");
 
       const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
       sweeps.description.requested = toDescribe.length;
@@ -707,9 +724,19 @@ export async function scrapeEventbrite(): Promise<{
           if (apiDate && baseDate < apiDate) {
             baseDate = apiDate; // Don't go before the series start
           }
+          const start = `${baseDate}T${parsedSchedule.start}:00+08:00`;
+          // No session is left, so the event stays as the API gave it, without the
+          // excerpt: sessions would be made from that. Dates that the description
+          // lists are never after the run, as they end on its last day.
+          if (!listedSessions.has(event) && startsAfterRun(event, start)) {
+            console.log(
+              `[eventbrite] "${event.title.slice(0, 40)}" (${reason}) has no session left: the next is ${start}, its run ends ${event.end_time}`,
+            );
+            continue;
+          }
           applyDescribedTimes(
             event,
-            `${baseDate}T${parsedSchedule.start}:00+08:00`,
+            start,
             parsedSchedule.end &&
               sessionEndIso(
                 parsedSchedule.endDate ?? baseDate,
@@ -757,19 +784,24 @@ export async function scrapeEventbrite(): Promise<{
             );
             continue;
           }
-          // A dated answer under the bar was paid for and rejected once already;
-          // the cached copy is rejected the same way, and the event is left as the
-          // API gave it — what a fresh one does. Never checked before because no
-          // row under 80 had ever been written.
-          if (cached && cached.startTime && cached.confidence < EVENTBRITE_APPLY_CONFIDENCE) {
-            recordDateCacheHit("eventbrite");
-            console.log(
-              `[eventbrite] cache hit (confidence ${cached.confidence}, below ${EVENTBRITE_APPLY_CONFIDENCE}): "${event.title.slice(0, 40)}" (${reason})`,
-            );
-            continue;
-          }
           if (cached && cached.startTime) {
             recordDateCacheHit("eventbrite");
+            // A dated answer under the bar was paid for and rejected once already;
+            // the cached copy is rejected the same way, and the event is left as the
+            // API gave it — what a fresh one does. Never checked before because no
+            // row under 80 had ever been written. The same for one after the run (#581).
+            const unused =
+              cached.confidence < EVENTBRITE_APPLY_CONFIDENCE
+                ? `confidence ${cached.confidence}, below ${EVENTBRITE_APPLY_CONFIDENCE}`
+                : startsAfterRun(event, cached.startTime)
+                  ? `${cached.startTime} is after the run, which ends ${event.end_time}`
+                  : null;
+            if (unused) {
+              console.log(
+                `[eventbrite] cache hit (${unused}): "${event.title.slice(0, 40)}" (${reason})`,
+              );
+              continue;
+            }
             applyDescribedTimes(event, cached.startTime, cached.endTime);
             event.review_status = "auto_resolved";
             const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
@@ -797,16 +829,16 @@ export async function scrapeEventbrite(): Promise<{
           });
           let enrichedStart: string | null = null;
           let enrichedEnd: string | null = null;
-          if (ds && ds.confidence >= EVENTBRITE_APPLY_CONFIDENCE && ds.extracted.start_date) {
-            applyDescribedTimes(
-              event,
-              ds.extracted.start_time
-                ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
-                : event.start_time,
-              ds.extracted.end_time && ds.extracted.end_date
-                ? `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`
-                : null,
-            );
+          const read = ds?.extracted;
+          const readStart =
+            read?.start_date && read.start_time
+              ? `${read.start_date}T${read.start_time}:00+08:00`
+              : event.start_time;
+          const readEnd =
+            read?.end_time && read.end_date ? `${read.end_date}T${read.end_time}:00+08:00` : null;
+          const isSure = ds !== null && ds.confidence >= EVENTBRITE_APPLY_CONFIDENCE;
+          if (isSure && read?.start_date && !startsAfterRun(event, readStart)) {
+            applyDescribedTimes(event, readStart, readEnd);
             event.review_status = "auto_resolved";
             event.deepseek_response = ds as unknown as Record<string, unknown>;
             const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
@@ -839,25 +871,25 @@ export async function scrapeEventbrite(): Promise<{
             // anchored on the prompt string (title + "Start:" + description) and
             // therefore matched nothing on any later scrape. See
             // tests/lib/inline-rule-learning-text.test.ts.
-          } else if (ds?.extracted.start_date) {
+          } else if (ds && read?.start_date) {
             // PR 6c — DeepSeek returned but confidence too low / missing
             // fields. The cron retry path is gone; applyOccurrenceAutoFix
             // in upsertEvents handles a fresh attempt post-upsert.
             //
             // Not applied, but stored as the answer it was (the bar is applied
-            // on the way out of the cache), built the way the branch above
-            // builds an applied one.
-            enrichedStart = new Date(
-              ds.extracted.start_time
-                ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
-                : event.start_time,
-            ).toISOString();
-            enrichedEnd =
-              ds.extracted.end_time && ds.extracted.end_date
-                ? new Date(
-                    `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`,
-                  ).toISOString()
-                : null;
+            // on the way out of the cache).
+            enrichedStart = new Date(readStart).toISOString();
+            enrichedEnd = toUtc(readEnd);
+            // A sure answer after the run (#581). The call log has it as "resolved",
+            // so the digest has to say that it was not used.
+            if (isSure) {
+              recordDateNeedsReview({
+                title: event.title,
+                source: "eventbrite",
+                rawText: fullDesc,
+                confidence: ds.confidence,
+              });
+            }
           }
 
           // ONE write for every outcome, `answerToCache` deciding whether there
