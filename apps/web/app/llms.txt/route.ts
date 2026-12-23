@@ -31,8 +31,7 @@ We follow each source's robots.txt, identify our scraper with a real User-Agent 
 
 ## Update cadence
 
-- Fast-changing sources (Eventbrite, SISTIC, OnePA): once daily, around 00:00 SGT
-- Slower-changing venue and museum sources: once daily, around 03:00 SGT
+- All sources: once daily, around 03:00 SGT
 
 Date accuracy is verified by an automated audit against source pages — last verified ≥99% accurate. See ${SITE_URL}/about for our mission and ${SITE_URL}/faq#how-often-updated for the refresh schedule.
 
