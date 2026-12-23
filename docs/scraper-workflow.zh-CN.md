@@ -267,7 +267,7 @@ DeepSeek；调用方决定要不要升级。
 | 0 | `parseISODateTime` —— 快速路径，处理 `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | 永远第一个 |
 | 1 | `loadRules(source)` + `tryRules` —— 来自 `date_format_rules` 的 DB 规则（regex + JS 抽取逻辑） | 永远。读取失败时这条文本跳过规则层，并报进 digest（#134）。之后的文本会重读，每个源每次运行最多失败 `MAX_RULE_READS`（3）次，之后这次运行不再读取 |
 | 2 | `parseMultiSessionNotes` —— recurring / 多会话 / 分组日期 | 当 `rawText` 已含明确日历日期时跳过 —— 让源 handler 自己处理 |
-| 3 | `lib/handlers/{source}.ts` 单源 handler | 当源注册了 handler |
+| 3 | `lib/handlers/{source}.ts` 单源 handler | 当源注册了 handler。handler 抛错时打日志，并作为解析器结构问题报进 digest，每个源一行、带次数，文本继续交给 Layer 3.5（#292）。handler 模块 import 失败时，每次运行只报一次、单独一行，这次运行不再 import |
 | 3.5 | `parseMultiSessionNotes` 重试 —— 仅针对源 handler 没解出的明确日期文本 | 当 Layer 2 因明确日期被跳过 AND Layer 3 返回 `null` |
 | — | 返回 `null` | 所有层都漏掉 —— 调用方决定要不要升级到 DeepSeek |
 
@@ -466,7 +466,8 @@ DeepSeek；调用方决定要不要升级。
 2. **回退：** 词边界关键词 regex →
    `EXTRA_PATTERNS`（每个分类的复杂 regex）→
    `TITLE_ONLY_KEYWORDS`（`walk` / `run` 这类通用词只匹配标题）→
-   `FALSE_POSITIVE_PHRASES`（如 "storytime"、"cardio dance"）→
+   `FALSE_POSITIVE_PHRASES`（如 "storytime"、"cardio dance"；
+   family 仍从未删减的文本里读 "storytime"，#348）→
    源感知默认值（gbtb/natgallery → arts；sistic/sportshub tour/live
    → music）→
    描述价格检测（`$XX` / `SGD XX` 阻止假 "free"）。
@@ -1091,7 +1092,9 @@ upsertEvents recompute → suspicious 行？
     ├─ 答案 CHANGED 了分类？
     │     ├─ events.category UPDATE
     │     ├─ category_keywords UPSERT（现有 sticky 学习）
-    │     └─ deepseek_category_cache UPSERT
+    │     ├─ deepseek_category_cache UPSERT
+    │     └─ UPDATE 失败？→ 上面两次写入照常执行；打日志 +
+    │        digest 里一行 "Database step failed"，不计入 fixed
     │
     └─ 答案 CONFIRMED 了分类？
           ├─ 不做 events UPDATE（没有变化），也不计入 fixed
@@ -1131,6 +1134,13 @@ upsertEvents recompute → suspicious 行？
   已经能产生健康分类，那这行不算可疑，缓存也不会被查。
 - **错误不致命。** 缓存读/写错误回退到 buffer 路径；摘要邮件中
   既有的 keyword 保存失败警示与之独立。
+- **`events` UPDATE 失败时答案照样保留（#282）。** 2026-12-23 之前
+  `processBatch` 遇到它直接 `continue`：不打日志、digest 里没有，
+  已付费的答案既不缓存也不学成关键词，下一轮同一事件再发一次、再付一次。
+  现在缓存和关键词规则照常写入（两者都不按这一行做键，而 `upsertEvents`
+  的缓存命中路径从不学规则），失败以 `kind: "database"` 告警进 digest，
+  每个 source 一行并带计数。同时失败的关键词规则另起一行，因为没有
+  fix 条目替它把错误带进 digest。
 
 ### 2.8 规则学习 —— 自愈闭环
 
@@ -1246,7 +1256,8 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - DeepSeek API —— 总数 + 单源 date + 分类 batches/events + 单源
   price。
 - DB 中活跃规则数：N 条覆盖 M 个源（可观测性基线）。`date_format_rules`
-  读失败时，这一行写明读失败并附上错误，不再写 0 条覆盖 0 个源（#275）。
+  读失败时，这一行写明读失败并附上错误，不再写 0 条覆盖 0 个源（#275）。计数分页读取，
+  越过 PostgREST 每次 1,000 行的上限，不会停在 1,000 条（#343）。
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20

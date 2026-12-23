@@ -11,6 +11,10 @@ vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 
 import { extractDateTime, registerHandler, scheduleToISO } from "../../src/lib/date-handler.js";
 import { clearRuleCache, drainRuleReadFailures } from "../../src/lib/rule-engine.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 
 // The shared parser dates a weekday and picks the next session from the current
 // day, so the clock is held at noon SGT on Sunday 12 Apr 2026.
@@ -179,6 +183,86 @@ describe("extractDateTime", () => {
       eventDate: "2026-07-04",
     });
     expect(result).toEqual({ start: "10:00", end: "12:00", date: "2026-04-18", endDate: null });
+  });
+
+  describe("a source handler that fails is reported in the digest (#292)", () => {
+    beforeEach(() => {
+      resetStructureWarnings();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    it("records a handler that throws once per source, with a count, and still falls through", async () => {
+      registerHandler("throwing-source", async () => ({
+        handle: () => {
+          throw new TypeError("Cannot read properties of undefined (reading 'match')");
+        },
+      }));
+
+      const first = await extractDateTime("Sun, 17 May 2026 10AM - 1PM", "throwing-source");
+      await extractDateTime("Sat, 23 May 2026 2PM - 4PM", "throwing-source");
+      await extractDateTime("doors open after sunset", "throwing-source");
+
+      // The shared parser still dates the text the handler failed on.
+      expect(first).toEqual({
+        start: "10:00",
+        end: "13:00",
+        date: "2026-05-17",
+        endDate: "2026-05-17",
+      });
+      const warnings = drainStructureWarnings();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatchObject({ source: "throwing-source", count: 3 });
+      expect(warnings[0].sample).toContain("Cannot read properties of undefined");
+      // A parser break, so it escalates the subject like a learned rule that throws.
+      expect(warnings[0].kind).toBeUndefined();
+      expect(warnings[0].truncation).toBeUndefined();
+      expect(String(vi.mocked(console.error).mock.calls[0])).toContain("throwing-source");
+    });
+
+    it("records a handler module that fails to load once per run, apart from a throwing handler", async () => {
+      const loader = vi.fn(async () => {
+        throw new Error("Cannot find module './handlers/broken.js'");
+      });
+      registerHandler("unloadable-source", loader);
+      registerHandler("throwing-source-2", async () => ({
+        handle: () => {
+          throw new Error("boom");
+        },
+      }));
+
+      const first = await extractDateTime("Sun, 17 May 2026 10AM - 1PM", "unloadable-source");
+      await extractDateTime("Sat, 23 May 2026 2PM - 4PM", "unloadable-source");
+      await extractDateTime("Fri, 29 May 2026 7PM - 9PM", "unloadable-source");
+      await extractDateTime("Sun, 17 May 2026 10AM - 1PM", "throwing-source-2");
+
+      expect(first).toEqual({
+        start: "10:00",
+        end: "13:00",
+        date: "2026-05-17",
+        endDate: "2026-05-17",
+      });
+      const warnings = drainStructureWarnings();
+      const load = warnings.filter((w) => w.source === "unloadable-source");
+      const thrown = warnings.filter((w) => w.source === "throwing-source-2");
+      expect(load).toHaveLength(1);
+      expect(load[0].count).toBe(1);
+      expect(load[0].sample).toContain("Cannot find module");
+      expect(thrown).toHaveLength(1);
+      expect(load[0].selector).not.toBe(thrown[0].selector);
+      expect(load[0].detail).not.toBe(thrown[0].detail);
+    });
+
+    it("records nothing for a handler that returns null or an answer", async () => {
+      registerHandler("quiet-source", async () => ({ handle: () => null }));
+      registerHandler("answering-source", async () => ({
+        handle: () => ({ start: "15:00", end: null, date: "2026-05-20", endDate: null }),
+      }));
+
+      await extractDateTime("Fri, 16 May 2026 2PM - 4PM", "quiet-source");
+      await extractDateTime("some text", "answering-source");
+
+      expect(drainStructureWarnings()).toEqual([]);
+    });
   });
 
   it("passes context.eventDate to shared parsers for explicit-date text at Layer 3.5", async () => {

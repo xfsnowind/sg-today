@@ -12,6 +12,7 @@ import { loadRules, tryRules } from "./rule-engine.js";
 import { parseMultiSessionNotes, type ScheduleResult } from "./schedule-parser.js";
 import { parseISODateTime } from "./date-utils.js";
 import { fromSGTWallClock } from "./sgt-time.js";
+import { recordStructureWarning } from "./structure-warnings.js";
 
 export type { ScheduleResult } from "./schedule-parser.js";
 
@@ -36,6 +37,39 @@ export function registerHandler(
   loader: () => Promise<{ handle: SourceHandler }>,
 ): void {
   sourceHandlers[source] = loader;
+}
+
+/** Loaders whose module import failed: reported once and not retried for the rest of the run. */
+const failedLoaders = new WeakSet<() => Promise<{ handle: SourceHandler }>>();
+
+/**
+ * The source's handler, or null when it has none or its module failed to load.
+ * A failed import is a code or deploy break that hits every text of the source,
+ * so it is reported once, under its own selector.
+ */
+async function loadHandler(source: string): Promise<SourceHandler | null> {
+  const loader = sourceHandlers[source];
+  if (!loader || failedLoaders.has(loader)) return null;
+  try {
+    return (await loader()).handle;
+  } catch (err) {
+    failedLoaders.add(loader);
+    const message = errorMessage(err);
+    console.error(`[date-handler] ${source} date handler module failed to load: ${message}`);
+    recordStructureWarning({
+      source,
+      selector: `${source} date handler module import (extractDateTime layer 3)`,
+      detail:
+        "the date handler module failed to load — every date text of this source skipped it " +
+        "this run and fell through to the shared parsers and the DeepSeek backstop",
+      sample: message,
+    });
+    return null;
+  }
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 /**
@@ -75,15 +109,25 @@ export async function extractDateTime(
     if (sharedResult?.date) return sharedResult;
   }
 
-  // Layer 3: Source-specific handler
-  const handlerLoader = sourceHandlers[source];
-  if (handlerLoader) {
+  // Layer 3: Source-specific handler. A failure is reported (#292) and the text
+  // carries on down the chain, as it did before: the event stays dated, by
+  // Layer 3.5 or the caller's DeepSeek backstop, whose answers are cached.
+  const handle = await loadHandler(source);
+  if (handle) {
     try {
-      const { handle } = await handlerLoader();
       const handlerResult = handle(rawText, context);
       if (handlerResult) return handlerResult;
-    } catch {
-      // Handler failed — continue to fallback
+    } catch (err) {
+      const message = errorMessage(err);
+      console.error(`[date-handler] ${source} date handler threw (continuing): ${message}`);
+      recordStructureWarning({
+        source,
+        selector: `${source} date handler (extractDateTime layer 3)`,
+        detail:
+          "the date handler threw — its texts fell through to the shared parsers and the " +
+          "DeepSeek backstop",
+        sample: `${message} — on: ${rawText.slice(0, 120)}`,
+      });
     }
   }
 
