@@ -1,5 +1,6 @@
 /**
- * Bounded-parallelism `map` for the inline DeepSeek autofix loops.
+ * Bounded-parallelism `map` for the detail pages of a source and for the inline
+ * DeepSeek autofix loops.
  *
  * Why: every autofix call site was a `for await` loop, so event N+1's DeepSeek
  * call did not start until event N's returned. With `DEEPSEEK_TIMEOUT_MS` at
@@ -22,7 +23,7 @@
  */
 
 /** Default in-flight cap for DeepSeek-bearing loops. Matches sistic's existing
- * `DETAIL_BATCH_SIZE = 5` so the two stages apply comparable pressure to the
+ * `DETAIL_CONCURRENCY = 5` so the two stages apply comparable pressure to the
  * upstream API. */
 export const DEEPSEEK_CONCURRENCY = 5;
 

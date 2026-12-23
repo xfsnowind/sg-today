@@ -18,11 +18,11 @@ const BASE_URL = "https://www.nparks.gov.sg";
 const API_URL = `${BASE_URL}/visit/events/EventList/`;
 const MAX_PAGES = 5;
 // I6 (audit 2026-06-21) — detail-page price enrichment loop. Mirrors the
-// sportshub pattern (MAX_DETAIL_FETCHES + DETAIL_BATCH_SIZE) so we cap
+// sportshub pattern (MAX_DETAIL_FETCHES + DETAIL_CONCURRENCY) so we cap
 // outbound HTTP per scrape run and never block the whole pipeline on one
 // slow detail page.
 const MAX_DETAIL_FETCHES = 100;
-const DETAIL_BATCH_SIZE = 5;
+const DETAIL_CONCURRENCY = 5;
 
 // parseDateRange imported from lib/handlers/nparks.ts
 
@@ -459,11 +459,9 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   // Events with a card-level numeric price are left untouched (audit
   // didn't flag those; ADD-only discipline).
   //
-  // Pattern mirrors sportshub's loop (best-effort, capped, batched).
-  // Replicating the loop locally rather than hoisting to a shared helper
-  // because the eligibility filter and the override semantics are
-  // source-specific. A page that fails to load is skipped and recorded
-  // through `recordSweepFailures`, so a block reaches the digest (#346).
+  // Best-effort and capped, as sportshub's loop. A page that fails to load is
+  // skipped and recorded through `recordSweepFailures`, so a block reaches the
+  // digest (#346).
   const toEnrich = allInserts
     .filter((e) => e.source_url && (e.is_free === true || e.price_min == null))
     .slice(0, MAX_DETAIL_FETCHES);
@@ -488,48 +486,43 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
       failed.push({ source: "nparks", url: event.source_url ?? undefined, ...cause });
       feeUnread(event);
     };
-    for (let i = 0; i < toEnrich.length; i += DETAIL_BATCH_SIZE) {
-      const batch = toEnrich.slice(i, i + DETAIL_BATCH_SIZE);
-      await Promise.allSettled(
-        batch.map(async (event) => {
-          if (!event.source_url) return;
-          let html: string;
-          try {
-            const res = await politeFetch(event.source_url, {
-              timeoutMs: 10_000,
-            });
-            if (!res.ok) {
-              notRead(event, { status: res.status });
-              return;
-            }
-            // The abort timer still runs while the body streams.
-            html = await res.text();
-          } catch (err) {
-            notRead(event, { error: err instanceof Error ? err.message : String(err) });
-            return;
-          }
-          const price = extractNparksDetailPrice(html);
-          if (!price) {
-            noPrice.push(event);
-            feeUnread(event);
-            return;
-          }
-          if (price.is_free) {
-            // Confirmed-free — don't stamp price_min/max for a free event
-            // (leave them null so the UI doesn't render "$0"); just ensure
-            // is_free remains true.
-            event.is_free = true;
-            return;
-          }
-          // Real fee — override the card-level free fallback.
-          event.price_min = price.min;
-          event.price_max = price.max;
-          event.currency = price.currency;
-          event.is_free = false;
-          enrichedCount++;
-        }),
-      );
-    }
+    await mapWithConcurrency(toEnrich, DETAIL_CONCURRENCY, async (event) => {
+      if (!event.source_url) return;
+      let html: string;
+      try {
+        const res = await politeFetch(event.source_url, {
+          timeoutMs: 10_000,
+        });
+        if (!res.ok) {
+          notRead(event, { status: res.status });
+          return;
+        }
+        // The abort timer still runs while the body streams.
+        html = await res.text();
+      } catch (err) {
+        notRead(event, { error: err instanceof Error ? err.message : String(err) });
+        return;
+      }
+      const price = extractNparksDetailPrice(html);
+      if (!price) {
+        noPrice.push(event);
+        feeUnread(event);
+        return;
+      }
+      if (price.is_free) {
+        // Confirmed-free — don't stamp price_min/max for a free event
+        // (leave them null so the UI doesn't render "$0"); just ensure
+        // is_free remains true.
+        event.is_free = true;
+        return;
+      }
+      // Real fee — override the card-level free fallback.
+      event.price_min = price.min;
+      event.price_max = price.max;
+      event.currency = price.currency;
+      event.is_free = false;
+      enrichedCount++;
+    });
     recordSweepFailures(failed, toEnrich.length);
     reportPagesWithoutPrice(noPrice, toEnrich.length - failed.length);
     console.log(`[nparks] Detail-page price enrichment: ${enrichedCount} events updated`);

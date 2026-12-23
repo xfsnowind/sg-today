@@ -29,7 +29,7 @@ const MAX_PAGES = 5;
 // Detail-page enrichment for price extraction. The list API doesn't expose
 // price; the prose ("Admission From $12", "Activity Fee $15") only lives on
 // the detail page. Cap covers GBTB's typical upcoming window with headroom.
-const DETAIL_FETCH_BATCH = 5;
+const DETAIL_CONCURRENCY = 5;
 const MAX_DETAIL_FETCHES = 100;
 
 interface GBTBItem {
@@ -273,27 +273,22 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   const toEnrich = inserts.filter((e) => !e.is_free && e.source_url).slice(0, MAX_DETAIL_FETCHES);
   if (toEnrich.length > 0) {
     console.log(`[gbtb] Fetching detail pages for ${toEnrich.length} events for price...`);
-    for (let i = 0; i < toEnrich.length; i += DETAIL_FETCH_BATCH) {
-      const batch = toEnrich.slice(i, i + DETAIL_FETCH_BATCH);
-      await Promise.allSettled(
-        batch.map(async (event) => {
-          if (!event.source_url) return;
-          try {
-            const res = await politeFetch(event.source_url);
-            if (!res.ok) return;
-            const html = await res.text();
-            const price = extractGbtbPrice(html);
-            if (price) {
-              event.price_min = price.min;
-              event.price_max = price.max;
-              event.currency = price.currency;
-            }
-          } catch {
-            // ignore individual fetch failures
-          }
-        }),
-      );
-    }
+    await mapWithConcurrency(toEnrich, DETAIL_CONCURRENCY, async (event) => {
+      if (!event.source_url) return;
+      try {
+        const res = await politeFetch(event.source_url);
+        if (!res.ok) return;
+        const html = await res.text();
+        const price = extractGbtbPrice(html);
+        if (price) {
+          event.price_min = price.min;
+          event.price_max = price.max;
+          event.currency = price.currency;
+        }
+      } catch {
+        // ignore individual fetch failures
+      }
+    });
   }
 
   // Generate occurrences for recurring events
