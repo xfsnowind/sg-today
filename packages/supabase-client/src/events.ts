@@ -195,6 +195,28 @@ function overlapsFrom(start: string): string {
   return `end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`;
 }
 
+/**
+ * concertsOnly (#417): one row per recurring concert, at its next performance:
+ * the soonest night that has not started, the `start_time > now` bound Query 1
+ * puts on a one-night show. The occurrence read has no window here, so it
+ * returns every future night of a run, and listing each would put one concert
+ * on the rail once per night. Started nights are dropped before the soonest is
+ * picked, so on the evening of night one the run moves to night two.
+ */
+function nextPerformances<T extends { id: string; start_time: string }>(
+  rows: T[],
+  nowMs: number,
+): T[] {
+  const next = new Map<string, { row: T; at: number }>();
+  for (const row of rows) {
+    const at = new Date(row.start_time).getTime();
+    if (!(at > nowMs)) continue;
+    const kept = next.get(row.id);
+    if (!kept || at < kept.at) next.set(row.id, { row, at });
+  }
+  return [...next.values()].map((n) => n.row);
+}
+
 /** Parse a mockDate string (YYYY-MM-DDTHH:mm:ss, interpreted as SGT). */
 function parseMockDate(mockDate: string | undefined): Date | null {
   if (!mockDate) return null;
@@ -359,13 +381,24 @@ export async function getEvents(
         count: "exact",
         head,
       })
-      .gte("date", startDate)
-      .lt("date", endDate)
       .eq("event.status", "active")
       .order("date", { ascending: true });
+    if (concertsOnly) {
+      // Query 1's "future music" for recurring rows (#417): every night from
+      // SGT today on, with no window, since concertsOnly has none. A run
+      // stored as is_recurring (sportshub multi-night shows) is otherwise in
+      // neither query. is_recurring = true keeps the two reads disjoint, so a
+      // one-night show with a stray occurrence row is not counted twice.
+      q = q
+        .gte("date", sgtDayOf(serverNow))
+        .eq("event.is_recurring", true)
+        .contains("event.category", ["music"]);
+    } else {
+      q = q.gte("date", startDate).lt("date", endDate);
+    }
     if (typeof source === "string") q = q.eq("event.source", source);
     else if (source) q = q.in("event.source", source);
-    if (category && category !== "all") {
+    if (category && category !== "all" && !(concertsOnly && category === "music")) {
       q = q.contains("event.category", [category]);
     }
     if (safeSearch) {
@@ -380,14 +413,9 @@ export async function getEvents(
   // silently dropped the window's furthest days once the count exceeded the cap.
   // Later pages need only the (stable) total, so they run head-only.
   const fetchOccurrences = async (): Promise<{ rows: OccurrenceJoinRow[]; count: number }> => {
-    // concertsOnly has no date window, so the occurrence query's [startDate,
-    // endDate] — derived from `date`, which defaults to "today" — is
-    // meaningless here. Returning its count would inflate the total with rows
-    // from an unrelated window. Concerts are non-recurring in practice, so
-    // skipping Q2 loses nothing; but the COUNT must be zeroed too, not just
-    // the rows, or the inflation survives with no rows to explain it.
-    if (concertsOnly) return { rows: [], count: 0 };
-    if (!isFirstPage) {
+    // concertsOnly counts concerts, not occurrence rows (see nextPerformances),
+    // which a head-only count cannot give, so its later pages read the rows.
+    if (!isFirstPage && !concertsOnly) {
       const { count, error } = await occurrenceQuery(true);
       if (error) throw error;
       return { rows: [], count: count ?? 0 };
@@ -473,8 +501,6 @@ export async function getEvents(
   // Run Query 1 and the occurrence fetch in parallel.
   const [r1, occ] = await Promise.all([fetchNonRecurring(), fetchOccurrences()]);
 
-  const r2count = occ.count;
-
   // Flatten recurring results into full ISO timestamps from occurrence date + time.
   // A timeless occurrence borrows the TIME portion of the parent's timestamp so
   // events with known times (e.g. "Every Thursday 9pm") don't render "12:00 AM".
@@ -485,9 +511,8 @@ export async function getEvents(
   // sessions linger in upcoming-date filters.
   //
   // These rows are already the fully-paginated first-page set (H4/M1); later pages
-  // resolve to [] from fetchOccurrences.
-  const recurringRows = occ.rows;
-  const recurringEvents = recurringRows.map((occ) => {
+  // resolve to [] from fetchOccurrences, except under concertsOnly (below).
+  const occurrenceEvents = occ.rows.map((occ) => {
     const parentStartTime = extractSGTTime(occ.event.start_time);
     const parentEndTime = extractSGTTime(occ.event.end_time);
     return {
@@ -511,6 +536,13 @@ export async function getEvents(
     };
   });
 
+  // concertsOnly lists and counts each recurring concert once, at its next
+  // performance. Its rows go on the first page only, like every recurring row.
+  const recurringEvents = concertsOnly
+    ? nextPerformances(occurrenceEvents, nowMs)
+    : occurrenceEvents;
+  const r2count = concertsOnly ? recurringEvents.length : occ.count;
+
   // Merge: r1 (non-recurring) ids are unique, keep all. In r2 the same event.id
   // repeats with different _occurrence_date — keep ALL so each occurrence renders
   // on its own day. A recurring entry is dropped only if its id already came from
@@ -521,7 +553,7 @@ export async function getEvents(
     r1Ids.add(e.id);
     allData.push(e);
   }
-  for (const e of recurringEvents) {
+  for (const e of isFirstPage ? recurringEvents : []) {
     if (!r1Ids.has(e.id)) allData.push(e);
   }
 
