@@ -663,21 +663,28 @@ describe("scrapeVisitSG", () => {
   // A Sentosa page shows no text of its own (20 characters on the recorded
   // events page): its content is the JSON in `__JSS_STATE__`, so that is where
   // its price is. Dropping every script would lose it.
-  it("still reads a price from a JSON data script", async () => {
-    const state = { fields: { content: { value: "<p>Tickets from $30 per pax.</p>" } } };
-    serve(
-      makePageHtml([
-        makeVisitSGCard({ ctaUrl: "https://www.sentosa.com.sg/en/things-to-do/events/a-party/" }),
-      ]),
-      `<html><body><div id="root"></div>
-        <script type="application/json" id="__JSS_STATE__">${JSON.stringify(state)}</script>
+  for (const type of [
+    'type="application/json"',
+    'type = "application/json"',
+    "type='application/ld+json'",
+    'type="application/vnd.api+json"',
+  ]) {
+    it(`still reads a price from a JSON data script: ${type}`, async () => {
+      const state = { fields: { content: { value: "<p>Tickets from $30 per pax.</p>" } } };
+      serve(
+        makePageHtml([
+          makeVisitSGCard({ ctaUrl: "https://www.sentosa.com.sg/en/things-to-do/events/a-party/" }),
+        ]),
+        `<html><body><div id="root"></div>
+        <script ${type} id="__JSS_STATE__">${JSON.stringify(state)}</script>
       </body></html>`,
-    );
+      );
 
-    await scrapeVisitSG();
+      await scrapeVisitSG();
 
-    expect(writtenPrice()).toEqual([30, 30]);
-  });
+      expect(writtenPrice()).toEqual([30, 30]);
+    });
+  }
 
   it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
     const card = makeVisitSGCard({
@@ -776,15 +783,19 @@ describe("toSourceId", () => {
     expect(toSourceId(longValue).length).toBe(120);
   });
 
-  // #263: a home page has no path, so every one of them had the id "".
+  // #263: a home page has no path, so every one of them had the id "". So had
+  // a link whose path has no ASCII letter or digit.
   for (const [link, id] of [
     ["https://christmaswonderland.sg/", "christmaswonderland-sg"],
     ["https://www.d23asia.com", "d23asia-com"],
     ["http://d23asia.com/", "d23asia-com"],
     ["https://www.catch.sg/?utm_source=visitsingapore", "catch-sg-utm-source-visitsingapore"],
     ["https://www.example.sg/#tickets", "example-sg-tickets"],
+    ["https://a.sg//", "a-sg"],
+    ["https://www.a.sg/活动/", "a-sg"],
+    ["https://a.sg/活动/?page=2", "a-sg-page-2"],
   ]) {
-    it(`names the site of a link to a home page: ${link}`, () => {
+    it(`names the site of a link whose path names nothing: ${link}`, () => {
       expect(toSourceId(link)).toBe(id);
     });
   }
