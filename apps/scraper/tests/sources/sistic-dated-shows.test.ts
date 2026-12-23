@@ -112,6 +112,13 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     });
   });
 
+  it("reads an event_date with HTML in it", async () => {
+    const event_date = "<b>8 &amp; 9 Jan 2027</b>, 8pm";
+    expect(await rowAt("2026-12-24T03:00", { ...MARK_LEE, event_date })).toMatchObject({
+      shows: ["2027-01-08 20:00", "2027-01-09 20:00"],
+    });
+  });
+
   it.each([
     ["Fri, 8 Jan - Sun 10 Jan 2027, 8pm"],
     ["Fri, 8 Jan 2027, 7.30pm - Sun, 10 Jan 2027, 7.30pm"],

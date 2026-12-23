@@ -644,7 +644,8 @@ const TWO_DAYS = new RegExp(
  * Writes the dates as `DATED` has them: "02 April" as "02 Apr", and a run of two days as
  * the list it is, "8 Jan & 9 Jan 2027, 8pm". A longer run names only its ends, and not
  * whether the days between them have a show. An end after midnight, a start from 9pm on
- * and New Year's Eve (the days are not in one year) can all be one night, as in `runEndDay`.
+ * or before 6am, and New Year's Eve (the days are not in one year) can all be one night,
+ * as in `runEndDay`.
  */
 function spellDates(text: string): string {
   return text
@@ -660,8 +661,8 @@ function spellDates(text: string): string {
         (year1 ?? year2) === year2 &&
         (weekday === null || weekday === new Date(firstDay).getUTCDay());
       const from = parseTimeToHHMM(start)!;
-      const overByMidnight = end ? parseTimeToHHMM(end)! > from : from < "21:00";
-      return inARow && overByMidnight ? `${first} & ` : run;
+      const inTheDay = from >= "06:00" && (end ? parseTimeToHHMM(end)! > from : from < "21:00");
+      return inARow && inTheDay ? `${first} & ` : run;
     });
 }
 
@@ -693,7 +694,8 @@ function readPureDates(
   source?: string,
 ): { sessions: OccurrenceInsert[]; isSchedule: boolean } {
   // Another spelling counts only when the whole text is schedule.
-  const spelled = readPureLines(spellDates(text), DATED, DATED_REMARK);
+  const spelling = spellDates(text);
+  const spelled = readPureLines(spelling, DATED, DATED_REMARK);
   const { found, whole } = spelled.whole ? spelled : readPureLines(text, DATED, DATED_REMARK);
   const written = new RegExp(String.raw`(\d{1,2})(?:\s+(${MONTH})\b)?(?:\s+(\d{4}))?`, "gi");
   const sessions: OccurrenceInsert[] = [];
@@ -716,8 +718,10 @@ function readPureDates(
     const times = readTimes(timeList);
     named += dates.length * times.length;
     dates.forEach(({ year, month, day }, i) => {
-      // The patterns above read the last date too, and report it when there is no such day.
-      const date = ymdOrReport(year, month, day, text, dates[i + 1] && source);
+      // The patterns above report a last date that does not exist, unless it was spelled
+      // in a way that they do not read.
+      const reported = !dates[i + 1] && spelling === text;
+      const date = ymdOrReport(year, month, day, text, reported ? undefined : source);
       if (date) sessions.push(...times.map((time) => ({ date, ...time })));
     });
   }

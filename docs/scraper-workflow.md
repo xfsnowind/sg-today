@@ -774,7 +774,8 @@ exceptions: to read more, add what a real text needs to that grammar.
   8PM - 9PM"), and two days in a row with one time are a show on each ("Fri, 8 Jan -
   Sat 9 Jan 2027, 8pm", #531). A longer run gives no session, like `Daily`: the days
   between its ends are not named. Two days that can be one night give none either:
-  the end is after midnight, the start is 9pm or later, or it is New Year's Eve.
+  the end is after midnight, the start is 9pm or later or before 6am, or it is New
+  Year's Eve.
 - *A closed day* closes nothing here (#334). A line with "closed" is not schedule
   alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
   Monday too.
