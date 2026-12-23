@@ -2035,10 +2035,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   when STB cards point here. The run skips pages whose row ended and
   reads later years first; see `docs/data-pipeline.md` ("Esplanade's
   detail budget") for why the old 200-page cap hid 2027 and festivals.
-  A page with shows on two days or more becomes a series with one
-  session per show, times included (`showsOf`, #503). An exhibition
-  lists its days in the same shape, all day or for more than six
-  hours, and stays one row.
+  Each show a page lists is stored as a session, times included, and
+  shows on two days or more make the row a series (`showsOf`, #503).
+  One day is written as well, so a cancelled night leaves the site. An
+  exhibition lists its days in the same shape, all day or for more than
+  six hours, and stays one row without sessions.
 
 #### nparks
 

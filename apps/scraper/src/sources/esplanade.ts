@@ -234,7 +234,10 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
     source_id: sourceId,
     source_url: finalUrl,
     ...priceFields,
-    ...(nd.shows.length > 0 && { is_recurring: true, _pendingOccurrences: nd.shows }),
+    // One day is no series, but its shows are written all the same: that takes the
+    // nights off the site that a cancellation left behind.
+    is_recurring: nd.isRun,
+    ...(nd.shows.length > 0 && { _pendingOccurrences: nd.shows }),
   };
 }
 

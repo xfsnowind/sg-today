@@ -408,7 +408,13 @@ const route = (pages: Record<string, unknown>) => {
 
 // A run of shows stored as one row left /concerts once its first night began (#503).
 describe("scrapeEsplanade — a page that lists several shows", () => {
-  type Session = { startDateTime: string; endDateTime?: string; isAllDay?: boolean };
+  type Session = {
+    startDateTime: string;
+    endDateTime?: string;
+    isAllDay?: boolean;
+    isAllDayWithTime?: boolean;
+    isAllDayNoTime?: boolean;
+  };
   async function scrapeSchedule(DateScheduleByDays: Record<string, Session[]>) {
     const url = "https://www.esplanade.com/whats-on/2027/solo";
     route({
@@ -451,6 +457,7 @@ describe("scrapeEsplanade — a page that lists several shows", () => {
     );
 
     expect(e._pendingOccurrences.map((o: { date: string }) => o.date)).toEqual(saturdays);
+    expect(e.recurrence_pattern).toBeUndefined();
   });
 
   it("files a show after midnight under its own SGT day, and reads an end at UTC midnight as none", async () => {
@@ -463,6 +470,41 @@ describe("scrapeEsplanade — a page that lists several shows", () => {
       { date: "2026-12-31", start_time: "21:30", end_time: "22:10" },
       { date: "2027-01-01", start_time: "00:30", end_time: null },
     ]);
+    // Not the blank 08:00: the site gives it to a session without an end.
+    expect(e.end_time).toBe("2026-12-31T16:30:00.000Z");
+  });
+
+  it("stores the shows of one day on a row that is no series", async () => {
+    const e = await scrapeSchedule({
+      "2026-12-11": [
+        show("2026-12-11T11:45:00Z", "2026-12-11T12:15:00Z"),
+        show("2026-12-11T10:45:00Z", "2026-12-11T11:15:00Z"),
+      ],
+    });
+
+    expect(e.is_recurring).toBe(false);
+    expect(e._pendingOccurrences).toEqual([
+      { date: "2026-12-11", start_time: "18:45", end_time: "19:15" },
+      { date: "2026-12-11", start_time: "19:45", end_time: "20:15" },
+    ]);
+  });
+
+  it("gives a single show without an end no end", async () => {
+    const e = await scrapeSchedule({
+      "2027-01-15": [show("2027-01-15T12:00:00Z", "2027-01-15T00:00:00Z")],
+    });
+    expect(e.end_time).toBeNull();
+    expect(e._pendingOccurrences).toEqual([
+      { date: "2027-01-15", start_time: "20:00", end_time: null },
+    ]);
+  });
+
+  it("reads a session of five hours as a show", async () => {
+    const e = await scrapeSchedule({
+      "2027-01-15": [show("2027-01-15T10:00:00Z", "2027-01-15T15:00:00Z")],
+      "2027-01-16": [show("2027-01-16T10:00:00Z", "2027-01-16T15:00:00Z")],
+    });
+    expect(e._pendingOccurrences).toHaveLength(2);
   });
 
   it.each([
@@ -488,12 +530,28 @@ describe("scrapeEsplanade — a page that lists several shows", () => {
       },
     ],
     [
-      "one day, however many shows",
+      "opening hours from 11am to 6pm",
       {
-        "2026-12-11": [
-          show("2026-12-11T10:45:00Z", "2026-12-11T11:15:00Z"),
-          show("2026-12-11T11:45:00Z", "2026-12-11T12:15:00Z"),
+        "2027-01-15": [show("2027-01-15T03:00:00Z", "2027-01-15T10:00:00Z")],
+        "2027-01-16": [show("2027-01-16T03:00:00Z", "2027-01-16T10:00:00Z")],
+      },
+    ],
+    [
+      "days open from noon to 6pm, marked all day",
+      {
+        "2027-01-15": [
+          { ...show("2027-01-15T04:00:00Z", "2027-01-15T10:00:00Z"), isAllDayWithTime: true },
         ],
+        "2027-01-16": [
+          { ...show("2027-01-16T04:00:00Z", "2027-01-16T10:00:00Z"), isAllDayWithTime: true },
+        ],
+      },
+    ],
+    [
+      "days marked all day without a time",
+      {
+        "2027-01-15": [{ ...show("2027-01-15T00:00:00Z"), isAllDayNoTime: true }],
+        "2027-01-16": [{ ...show("2027-01-16T00:00:00Z"), isAllDayNoTime: true }],
       },
     ],
   ])("leaves %s as one row", async (_name, schedule) => {
