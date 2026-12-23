@@ -537,14 +537,14 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
   const PAGE_SIZE = 1000;
   const events: SuspiciousCategoryEvent[] = [];
   for (;;) {
-    const { data, error, count } = await supabase
+    const { data, error, count, status } = await supabase
       .from("events")
-      .select("id, title, description, source, category, is_free", { count: "exact" })
+      .select("id, source_id, title, description, source, category, is_free", { count: "exact" })
       .eq("status", "active")
       .order("id", { ascending: true })
       .range(events.length, events.length + PAGE_SIZE - 1);
     if (error || !data) {
-      console.error("[category-fix] Failed to query events:", error?.message);
+      console.error("[category-fix] Failed to query events:", error?.message || `HTTP ${status}`);
       return { fixed: 0, total: 0 };
     }
     events.push(...(data as SuspiciousCategoryEvent[]));
