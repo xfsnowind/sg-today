@@ -17,7 +17,7 @@
 
 import type { OccurrenceInsert } from "@sg-today/types";
 import { extractTimeFromISO } from "../occurrence-generator.js";
-import { sgtDate } from "../sgt-time.js";
+import { sgtDate, sgtInstant, toUtcIso } from "../sgt-time.js";
 
 const URL_RE =
   /^https:\/\/www\.esplanade\.com\/whats-on\/(?:festivals-and-series\/[^/]+\/)?\d{4}\/[a-z0-9-]+\/?$/i;
@@ -146,6 +146,11 @@ function showsOf(sessions: EsplanadeSession[]): Show[] {
     shows.push({ start, end });
   }
   return shows.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/** The SGT midnight an instant's day begins with. */
+function startOfDay(iso: string): string {
+  return toUtcIso(sgtInstant(iso).startOf("day"));
 }
 
 /** A day's single session as it appears in `DateScheduleByDays`. */
@@ -328,15 +333,19 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
     .sort();
   const shows = showsOf(sessions);
   const isRun = new Set(shows.map((show) => sgtDate(show.start))).size > 1;
-  // A run ends with its last show, by that show's start when the page gives no
-  // end: the site reads a missing end on the row as "over after the first day".
   const ends = (
     shows.length > 0
-      ? shows.map((show) => show.end ?? (isRun ? show.start : null))
+      ? shows.map((show) => show.end)
       : sessions.map((s) => parseEsplanadeIsoInstant(s.endDateTime))
   )
     .filter((x): x is string => x !== null)
     .sort();
+  // The site gives a session without an end the clock of the row's end. So a run
+  // with such a show ends on its last day without a clock: SGT midnight.
+  const endTime =
+    isRun && shows.some((show) => !show.end)
+      ? startOfDay(shows[shows.length - 1].start)
+      : (ends[ends.length - 1] ?? null);
 
   // Fall back to the day-level list when no session carries a clock time.
   let startTime = starts[0] ?? null;
@@ -360,7 +369,7 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
     title,
     description,
     startTime,
-    endTime: ends.length > 0 ? ends[ends.length - 1] : null,
+    endTime,
     priceMin: prices.length > 0 ? Math.min(...prices) : null,
     priceMax: prices.length > 0 ? Math.max(...prices) : null,
     venue,
