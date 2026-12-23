@@ -421,7 +421,7 @@ describe("extractOnSale", () => {
     expect(body.max_tokens).toBeGreaterThanOrEqual(4000);
   });
 
-  it("reports a truncated response as a failed call with its tokens attributed", async () => {
+  it("reports a truncated response as truncated, with its tokens attributed (#566)", async () => {
     const upsert = mockCacheMiss();
     // What truncation actually looks like from here: unparseable body, but
     // usage present because the provider billed the generation.
@@ -430,6 +430,7 @@ describe("extractOnSale", () => {
       usage: { prompt: 500, completion: 4000, total: 4500 },
       attempts: 1,
       timedOut: false,
+      failure: "truncated",
     });
 
     const r = await extractOnSale("sportshub", SIG, { title: "BTS" });
@@ -437,8 +438,9 @@ describe("extractOnSale", () => {
     // Not cached — a cached truncation would freeze the failure for a year.
     expect(upsert).not.toHaveBeenCalled();
     // Visible and billed, so the digest shows spend with nothing to show for it
-    // instead of a silent zero.
-    expect(getStats().calls?.[0].outcome).toBe("failed");
+    // instead of a silent zero. `truncated` sends the reader to the ceiling;
+    // `failed` would send them to the network or the prompt.
+    expect(getStats().calls?.[0].outcome).toBe("truncated");
     expect(getStats().token_usage_by_source?.sportshub?.onsale?.total).toBe(4500);
     expect(getStats().onsale_calls_by_source).toEqual({ sportshub: 1 });
   });

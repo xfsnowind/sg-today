@@ -25,7 +25,7 @@ flowchart LR
   M -->|Accept: text/markdown| MD["api/md route<br/>lib/markdown/*"]
   M -->|else| I[next-intl middleware] --> H
   A[admin pages] -->|reads| S
-  A -->|adminFetch + Bearer| AA["admin/api/*<br/>requireAdmin"] --> SR[(Supabase service role)]
+  A -->|adminFetch + Bearer| AA["admin/api/*<br/>adminRoute"] --> SR[(Supabase service role)]
 ```
 
 1. **Build.** `app/[locale]/layout.tsx` declares both locales in `generateStaticParams`, mounts `NextIntlClientProvider` with `getMessages({ locale })`, and wraps the tree in `RenderClockProvider` with the build time. Each page's `generateMetadata` calls `pageMetadata()` (`lib/page-metadata.ts`), which emits the per-locale canonical, hreflang and openGraph.
@@ -34,8 +34,8 @@ flowchart LR
 4. **Hydration.** `HomeClient` (`app/[locale]/home-client.tsx`) puts the page together from `app/[locale]/_home/`. `useHomeFilters` holds one `HomeFilters` value (a preset or a range, and a category) and is its only URL writer. `useHomeEvents` holds the rows: once the page has hydrated it refetches with `fetchAll: true` (a filtered full load sends one round, with the URL's filters), and again when the view changes. The page splits rows with `isAllDayEvent` into `TimeSections` and `ExhibitionRail`, and derives the headline number with `countRenderedEvents`. `ConcertsClient` and `ExhibitionsClient` follow the same pattern for their pages. Clock reads go through `useNow()`/`useRenderClock()`. The three clients and the nav `SearchBar` read the query through `useRenderSearchParams()` and seed filter state with `useUrlState()` (`lib/url-state.ts`; `/concerts` and `/exhibitions` through `useUrlParam()` and `useUrlRange()`, which also write it back): the render that hydrates the prerendered HTML sees the build's empty query, the next render sees the URL's, and a write made before that render wins. The dev-only `?mockDate=` is read raw (`_home/use-mock-date.ts`) and stops the clock of the whole page through `RenderClockOverride`. Filter state is written with `replaceSearchParams` (`lib/url-state.ts`) or `window.history.replaceState`. All three clients read `from`/`to` through `parseRangeParams`, which drops a malformed bound. On the home page one click is one `apply` or `applyRange` call, so a click that changes the date and the category writes the URL once.
 5. **Per request.** `middleware.ts` redirects localized admin paths, rewrites `Accept: text/markdown` requests for paths in `lib/markdown/paths.ts` to `/api/md/...`, otherwise runs the next-intl middleware. It then sets `Vary: Accept`, the `sg-consent-default` cookie from `cf-ipcountry`, `Link` headers, and `X-Robots-Tag: noindex` on `*.pages.dev`.
 6. **Markdown twin.** `app/api/md/[[...path]]/route.ts` dispatches to `renderEventsMarkdown`, `renderConcertsMarkdown`, `renderExhibitionsMarkdown` and the `static.ts` renderers. Its `/exhibitions` read is `fetchExhibitionWeek()` plus the `isAllDayEvent` filter, the same rows the HTML page lists. Its other reads are its own. When a read stops at its row limit (`hasMore`), the events markdown says more are listed on the web page instead of printing a total.
-7. **Public forms.** `contact-form.tsx`, `feedback-form.tsx` and `components/report-modal.tsx` post to `app/api/{contact,feedback,report-event}`. Each route checks `rateLimit`, escapes input with `escapeHtml`, and sends one email through the Resend HTTP API.
-8. **Admin.** `app/admin/layout.tsx` redirects signed-out users to `/admin/login` (Supabase Auth, session in localStorage). Pages read with the anon client `getSupabase()`. Writes go through `adminFetch()` to `/admin/api/*`, where `requireAdmin()` verifies the bearer token against GoTrue and `ADMIN_EMAILS`, and `getAdminSupabase()` performs the write. `rule-mutation` and `confirm` gate learned code with `isRuleBodySafe`/`isRegexPatternSafe` from `@sg-today/rule-safety`. The admin pages run a learned rule body only through `runRuleInSandbox()` (`lib/rule-sandbox.ts`): the `isRuleBodySafe` gate, then a Worker started from a `data:` URL (opaque origin, no localStorage or cookies) that is terminated after 2 s. "Test Rule" on both review pages and `RuleResultPreview` use it. `ai-fix` and `session-audit` ask DeepSeek through `askDateAnswer()` (`lib/admin-deepseek.ts`, `max_tokens` 3,600). Both return 503 when `DEEPSEEK_API_KEY` is unset. A call that brings back no answer leaves the event alone and is reported as `unavailable` with its reason (`http_<status>`, `network`, `truncated`, `parse`); session-audit counts it in `ai_unavailable` and does not overwrite the report of a run where no row got an answer. An `events` write that fails is not counted as resolved (#287): the row is reported as `write_failed` with the error, counted in ai-fix's `write_failed` and session-audit's `ai_write_failed` (also stored in the report), and a run report session-audit could not store is named in `report_write_errors`. An `events` write that matched no row (the event was deleted after the run) is not counted as resolved or failed either (#362): the row is `gone`, counted in ai-fix's `gone` and session-audit's `ai_gone` (also stored in the report). The runs page shows all four. Both routes still overwrite a `confirmed` event (#124). `trigger` dispatches `scraper.yml` on GitHub, sending the `User-Agent` header GitHub requires. `/admin/runs` shows a load error as a banner instead of "No runs found.", and keeps the runs on screen when a refresh of the same query fails. The three rule pages and `/admin/review` (the events, occurrence and single-event reads, and the same read on `/admin/review/[id]`) show a failed read as an alert instead of an empty or partial list, naming the HTTP status when the error message is empty (`readErrorMessage`, `lib/read-error.ts`). `ai-fix` and `session-audit` answer a failed `scraper_runs` read with 500 and the error, and 404 only when no run matches. The runs page labels the AI audit's date-only count `Date-only (00:00 SGT)`.
+7. **Public forms.** `contact-form.tsx`, `feedback-form.tsx` and `components/report-modal.tsx` post to `app/api/{contact,feedback,report-event}`. What a form posts is declared once, for the form and its route: `contact/issue-categories.ts`, `lib/forms/feedback.ts`, and `lib/forms/report-issues.ts`, whose `parseReportPayload` holds the checks of `report-event`. Each route checks `rateLimit`, escapes input with `escapeHtml`, and sends one email through the Resend HTTP API.
+8. **Admin.** `app/admin/layout.tsx` redirects signed-out users to `/admin/login` (Supabase Auth, session in localStorage). Pages read with the anon client `getSupabase()`. Writes go through `adminFetch()` to `/admin/api/*`. Every handler there is made with `adminRoute()`, which runs it only when `requireAdmin()` accepts the bearer token against GoTrue and `ADMIN_EMAILS`; `getAdminSupabase()` performs the write. `lib/admin/contracts.ts` declares what each route takes and answers, for the route and its page. A body that is not JSON gets a 400 from `rule-mutation` and a bare 500 from `confirm`, `ai-fix` and `session-audit`. `rule-mutation` and `confirm` gate learned code with `isRuleBodySafe`/`isRegexPatternSafe` from `@sg-today/rule-safety`. The admin pages run a learned rule body only through `runRuleInSandbox()` (`lib/rule-sandbox.ts`): the `isRuleBodySafe` gate, then a Worker started from a `data:` URL (opaque origin, no localStorage or cookies) that is terminated after 2 s. "Test Rule" on both review pages and `RuleResultPreview` use it. `ai-fix` and `session-audit` ask DeepSeek through `askDateAnswer()` (`lib/admin-deepseek.ts`, `max_tokens` 3,600). Both return 503 when `DEEPSEEK_API_KEY` is unset. A call that brings back no answer leaves the event alone and is reported as `unavailable` with its reason (`http_<status>`, `network`, `truncated`, `parse`); session-audit counts it in `ai_unavailable` and does not overwrite the report of a run where no row got an answer. An `events` write that fails is not counted as resolved (#287): the row is reported as `write_failed` with the error, counted in ai-fix's `write_failed` and session-audit's `ai_write_failed` (also stored in the report), and a run report session-audit could not store is named in `report_write_errors`. An `events` write that matched no row (the event was deleted after the run) is not counted as resolved or failed either (#362): the row is `gone`, counted in ai-fix's `gone` and session-audit's `ai_gone` (also stored in the report). The runs page shows all four. Both routes still overwrite a `confirmed` event (#124). `trigger` dispatches `scraper.yml` on GitHub, sending the `User-Agent` header GitHub requires. `/admin/runs` shows a load error as a banner instead of "No runs found.", and keeps the runs on screen when a refresh of the same query fails. The three rule pages and `/admin/review` (the events, occurrence and single-event reads, and the same read on `/admin/review/[id]`) show a failed read as an alert instead of an empty or partial list, naming the HTTP status when the error message is empty (`readErrorMessage`, `lib/read-error.ts`). `ai-fix` and `session-audit` answer a failed `scraper_runs` read with 500 and the error, and 404 only when no run matches. The runs page labels the AI audit's date-only count `Date-only (00:00 SGT)`.
 
 ## File map
 
@@ -72,9 +72,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `about/page.tsx` | Mission page | default | 144 |
 | `faq/page.tsx` | FAQ accordion, `FAQPageJsonLd` | default | 123 |
 | `faq/faq-data.en.tsx`, `faq-data.zh.tsx`, `faq-data.tsx` | FAQ content per locale, and an English re-export shim | `FAQ_SECTIONS`, `findFaqItem` | 285, 267, 6 |
-| `contact/page.tsx`, `contact/contact-form.tsx` | Contact page and form (reads `?category=` after mount) | default, `ContactForm` | 79, 159 |
-| `contact/issue-categories.ts` | Categories shared by form and API | `ISSUE_CATEGORIES`, `isValidIssueCategory` | 35 |
-| `feedback/page.tsx`, `feedback/feedback-form.tsx` | Feedback page and multipart form | default, `FeedbackForm` | 29, 284 |
+| `contact/page.tsx`, `contact/contact-form.tsx` | Contact page and form (reads `?category=` after mount) | default, `ContactForm` | 79, 165 |
+| `contact/issue-categories.ts` | Categories and request body shared by form and API | `ISSUE_CATEGORIES`, `isValidIssueCategory`, `ContactRequest` | 44 |
+| `feedback/page.tsx`, `feedback/feedback-form.tsx` | Feedback page and multipart form | default, `FeedbackForm` | 29, 286 |
 | `privacy/page.tsx`, `privacy/manage-cookies.tsx` | Privacy page and consent reset | default, `ManageCookies` | 104, 51 |
 
 ### Root app files (`app/`)
@@ -100,9 +100,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `contact/route.ts` | Contact form to Resend | `POST` | 97 |
+| `contact/route.ts` | Contact form to Resend | `POST` | 95 |
 | `feedback/route.ts` | Feedback with attachments to Resend | `POST` | 137 |
-| `report-event/route.ts` | Event issue report to Resend | `POST` | 173 |
+| `report-event/route.ts` | Event issue report to Resend | `POST` | 138 |
 | `md/[[...path]]/route.ts` | Markdown twin dispatcher and data reads | `GET` | 230 |
 
 ### Admin (`app/admin/`)
@@ -111,23 +111,23 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Auth redirect and admin nav | default | 104 |
 | `login/page.tsx` | Supabase email/password login | default | 83 |
-| `review/page.tsx` | Review queue, server paging, inline editor, occurrence summary, read-error alerts | default | 699 |
+| `review/page.tsx` | Review queue, server paging, inline editor, occurrence summary, read-error alerts | default | 701 |
 | `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 340 |
-| `rules/page.tsx` | `date_format_rules` list | default | 366 |
-| `price-patterns/page.tsx` | `price_patterns` list, unpaged render | default | 329 |
-| `category-keywords/page.tsx` | `category_keywords` list | default | 381 |
-| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1223 |
+| `rules/page.tsx` | `date_format_rules` list | default | 358 |
+| `price-patterns/page.tsx` | `price_patterns` list, unpaged render | default | 321 |
+| `category-keywords/page.tsx` | `category_keywords` list | default | 373 |
+| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1185 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
 | `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
 | `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 139 |
 | `date-range-filter.tsx` | Native date inputs for `/admin/runs` | `AdminDateRangeFilter`, `isInvertedRange` | 114 |
 | `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 137 |
-| `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 93 |
-| `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 84 |
-| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 137 |
-| `api/ai-fix/route.ts` | DeepSeek date fix for one run's failed events, unanswered rows reported as `unavailable` | `POST` | 171 |
-| `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 319 |
-| `api/trigger/route.ts` | Dispatch `scraper.yml` via GitHub API | `POST` | 54 |
+| `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 87 |
+| `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 81 |
+| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 134 |
+| `api/ai-fix/route.ts` | DeepSeek date fix for one run's failed events, unanswered rows reported as `unavailable` | `POST` | 161 |
+| `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 303 |
+| `api/trigger/route.ts` | Dispatch `scraper.yml` via GitHub API | `POST` | 50 |
 
 ### Components (`components/`)
 
@@ -152,12 +152,12 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 30 |
 | `event-card/index.tsx` | Event row: one link with the time, price, title, venue and categories; the click event | `EventCard` | 212 |
 | `event-card/event-card-image.tsx` | Its picture or category icon, and the badge on it | `EventCardImage` | 80 |
-| `event-card/event-card-actions.tsx` | Its save, report, calendar and share buttons, and which panel is open | `EventCardActions` | 221 |
+| `event-card/event-card-actions.tsx` | Its save, report, calendar and share buttons, and which panel is open | `EventCardActions` | 246 |
 | `event-card/overflow-sheet.tsx` | The phone's sheet with share, calendar and report | `OverflowSheet` | 101 |
 | `event-card/card-action.ts` | Click handler of a control: does not follow the card's link | `cardAction` | 15 |
 | `event-card/icons.tsx` | Icons of the buttons | `BookmarkIcon`, `FlagIcon`, `CalendarIcon`, 2 more | 72 |
 | `load-more.tsx` | Load-more button | `LoadMore` | 23 |
-| `report-modal.tsx` | Report sheet | `ReportModal` | 328 |
+| `report-modal.tsx` | Report sheet | `ReportModal` | 317 |
 | `concert-rail.tsx` | Home concert rail | `ConcertRail` | 82 |
 | `concert-card.tsx` | Concert rail card with badge | `ConcertCard` | 103 |
 | `concert-end-card.tsx` | "+N more" concert card | `ConcertEndCard` | 66 |
@@ -193,14 +193,14 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `range-calendar.ts` | Rules of the date range picker: month grid, presets, bounds, draft after a tap, day cell | `nextDraft`, `draftStatus`, `draftPreview`, `dayCell`, `rangePresets`, `rangeBounds`, `buildMonthGrid`, `addDaysIso` | 162 |
 | `schedule-pattern.ts` | Cadence text from `schedule_pattern` | `formatSchedulePattern` | 112 |
 | `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 56 |
-| `exhibition-types.ts` | Exhibition type classifier and metadata, and the sections of the page and its markdown twin | `classify`, `groupByExhibitionType`, `EXHIBITION_TYPE_META` | 151 |
+| `exhibition-types.ts` | Exhibition type classifier and metadata, and the sections of the page and its markdown twin | `classify`, `groupByExhibitionType`, `EXHIBITION_TYPE_META` | 152 |
 | `exhibition-filters.ts` | Exhibition filters as one table of key and rule, chip counts, visit dates, search | `EXHIBITION_FILTER_KEYS`, `matchesExhibitionFilter`, `exhibitionFilterCounts`, `visitWindowMs`, `overlapsVisit` | 66 |
 | `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 118 |
 | `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 165 |
 | `concert-filters.ts` | Concert chip keys, scope, counts, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `upcomingConcerts` | 167 |
 | `concert-rail-rank.ts` | Concert ranking, quota, dedup, and the home rail's pick | `rankConcertList`, `selectConcertRail`, `fillRailQuota`, `dedupConcerts`, `byStartAsc`, `CONCERT_RAIL_MAX` | 237 |
 | `fetch-all-rows.ts` | A frozen constant nothing reads (WEB-22) | `ADMIN_PAGE_SIZE` | 4 |
-| `prefetch-home.ts` | First list and concert rail of `/`, `/events/{date}` and `/events/{date}/{category}` | `prefetchHome`, `EMPTY_PREFETCH` | 49 |
+| `prefetch-home.ts` | First list and concert rail of `/`, `/events/{date}` and `/events/{date}/{category}` | `prefetchHome`, `EMPTY_PREFETCH` | 50 |
 | `fetch-home-concerts.ts` | Rail reads: main and headliners | `fetchHomeConcerts` | 40 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
 | `ssg-constants.ts` | Prerendered dates, categories, labels, and the guards of a date or category param | `DATES`, `CATEGORIES`, `DATE_LABELS`, `isDateParam`, `isCategoryParam` | 55 |
@@ -211,7 +211,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
 | `hooks/use-focus-trap.ts` | Tab stays in an open dialog, Escape calls back | `useFocusTrap` | 54 |
 | `hooks/use-fit-count.ts` | How many pills fit in a row, and which go behind "More" | `useFitCount`, `splitForOverflow` | 73 |
-| `hooks/use-latest.ts` | Newest value for a listener that subscribes once | `useLatest` | 14 |
+| `hooks/use-latest.ts` | Newest value for a listener that subscribes once | `useLatest` | 17 |
 | `hooks/use-media-query.ts` | Media query as state, false while hydrating | `useMediaQuery` | 24 |
 | `hooks/use-anchored-position.ts` | Fixed popover position under its trigger | `useAnchoredPosition` | 40 |
 | `breakpoints.ts` | The 640 px breakpoint, for handlers and media queries | `SM_MIN_PX`, `isSmViewport` | 7 |
@@ -225,15 +225,20 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `social-links.ts` | Social profile links | `SOCIAL_LINKS` | 16 |
 | `image-loader.ts`, `image-variants.ts` | Image proxy loader and allowed widths | `imageLoader`, `CARD_IMAGE_WIDTHS` | 51, 26 |
 | `supabase.ts`, `supabase-server.ts`, `supabase-admin.ts` | Browser singleton, server anon, service-role clients | `getSupabase`, `getServerSupabase`, `getAdminSupabase` | 19, 9, 9 |
-| `require-admin.ts` | Bearer and allow-list guard | `requireAdmin` | 79 |
+| `require-admin.ts` | Bearer and allow-list guard | `requireAdmin`, `AdminCheck` | 85 |
+| `admin/admin-route.ts` | Makes an admin handler that runs only for an admin | `adminRoute` | 20 |
+| `admin/contracts.ts` | What each admin route takes and answers, for the route and its page | `ConfirmRequest`, `RuleMutationRequest`, `AiFixResponse`, `SessionAuditResponse`, `RunsResponse`, 8 more | 133 |
+| `api-answers.ts` | What the admin and mail routes answer when done or refusing | `ApiOk`, `ApiError` | 9 |
 | `admin-day-pages.ts` | Days per page of `/admin/runs`, for the page and its route | `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` | 8 |
-| `admin-fetch.ts` | fetch with session token | `adminFetch` | 21 |
+| `admin-fetch.ts` | fetch with session token, and the rule change the three rule pages send | `adminFetch`, `mutateRule` | 31 |
 | `read-error.ts` | `readErrorMessage` from `@sg-today/supabase-client`, and the type of a `.single()` read | `readErrorMessage`, `SingleRowRead` | 8 |
 | `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 92 |
 | `rule-sandbox.ts` | Runs a learned rule body behind `isRuleBodySafe` in an opaque-origin Worker with a timeout | `runRuleInSandbox`, `SandboxResult` | 80 |
 | `require-env.ts` | Throw on missing env | `requireEnv` | 20 |
 | `root-env.ts` | Load root `.env` for Next | `loadRepoRootEnv` | 119 |
 | `production-guard.ts` | Refuse production Supabase and a remote E2E base URL in a local run (#69) | `refuseProductionSupabase`, `refuseRemoteBaseUrl`, `productionAllowed` | 43 |
+| `forms/report-issues.ts` | The report form's issues and body, and the check its route runs | `REPORT_ISSUES`, `reportIssueLabel`, `parseReportPayload`, `ReportPayload` | 69 |
+| `forms/feedback.ts` | The feedback form's fields, written by the form and read by its route | `writeFeedback`, `readFeedback`, `MAX_FILE_MB`, `FeedbackRequest` | 34 |
 | `rate-limit.ts` | In-memory sliding window | `rateLimit`, `clientIp` | 45 |
 | `escape-html.ts` | Email HTML escaping | `escapeHtml`, `httpUrlOrNull` | 72 |
 | `email-validation.ts` | Email shape check | `isValidEmail` | 11 |
@@ -287,7 +292,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - The headline number comes from `countRenderedEvents`, never `count`. `hasMore` drives load-more. See `docs/web-architecture.md` section 3.
 - Admin list reads page past PostgREST's 1,000-row clamp, and exhaustion follows the exact count. See `docs/web-architecture.md` section 1.
 - Learned rule bodies are semi-trusted. A page runs one only through `runRuleInSandbox()`, never with `new Function` in the page's own window, which holds the admin session.
-- `requireAdmin` is fail-closed on an empty `ADMIN_EMAILS`.
+- `requireAdmin` is fail-closed on an empty `ADMIN_EMAILS`. It returns its verdict and stops nothing by itself, so a handler under `app/admin/api/` is always made with `adminRoute`. `tests/api-answers.test.ts` calls every handler on disk without a token and as a user who is not on the list.
 - Internal links import `Link` from `@/i18n/navigation`. `scripts/check-link-imports.sh` checks it as part of `pnpm lint`.
 - `components/date-range-picker/` cannot be used under `/admin`. It needs the next-intl provider and fires analytics.
 - React's `useEffectEvent` throws on the site and passes every unit test: the App Router runs the React that Next bundles, which is older than the `react` in `node_modules` and has no such export. Use `useLatest` (`lib/hooks/use-latest.ts`).

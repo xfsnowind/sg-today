@@ -1,11 +1,9 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { supabase } from "../lib/store/supabase.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -96,9 +94,7 @@ const BASE_URL = "https://www.sentosa.com.sg";
 const EVENTS_PAGE = "https://www.sentosa.com.sg/en/things-to-do/events/";
 
 const BROWSER_HEADERS = {
-  "User-Agent": SGTODAY_UA,
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-  "Accept-Language": "en-US,en;q=0.9",
 };
 
 interface SentosaLocation {
@@ -249,73 +245,61 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
 
 /** One page of a month's listing, or `null` when it failed (recorded). */
 async function fetchMonthPage(month: number, pageNumber: number): Promise<MonthPage | null> {
-  try {
-    const res = await politeFetch(APIM_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Ocp-Apim-Subscription-Key": APIM_KEY,
-      },
-      body: JSON.stringify({
-        pageNumber,
-        pageSize: PAGE_SIZE,
-        language: "en",
-        month,
-        featuredEventID: "",
-      }),
-    });
-
-    if (!res.ok) {
-      console.warn(`[sentosa] HTTP ${res.status} for month ${month} page ${pageNumber}`);
-      recordListingFailure({ source: "sentosa", url: APIM_URL, status: res.status });
-      return null;
+  const page = await fetchJsonRecorded<SentosaResponse | null>("sentosa", APIM_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Ocp-Apim-Subscription-Key": APIM_KEY,
+    },
+    body: JSON.stringify({
+      pageNumber,
+      pageSize: PAGE_SIZE,
+      language: "en",
+      month,
+      featuredEventID: "",
+    }),
+    record: recordListingFailure,
+    notJson: {
+      selector: "eventlisting API JSON",
+      detail: "month API answered 200 with a body that is not JSON",
+    },
+  });
+  if (!page.ok) {
+    const { status, error } = page;
+    if (status) {
+      console.warn(`[sentosa] HTTP ${status} for month ${month} page ${pageNumber}`);
+    } else if (page.notJson) {
+      console.error(`[sentosa] Month ${month} answered 200 with a body that is not JSON: ${error}`);
+    } else {
+      console.error(`[sentosa] Fetch error for month ${month}: ${error}`);
     }
-
-    const body = (await res.json()) as SentosaResponse | null;
-    // HTTP 200 with the API's own error envelope is the API refusing to serve
-    // us (since at least 2026-09-27: unsigned requests get `{code: 500}`). That is an
-    // access failure, not markup we misread, so it goes with the fetch
-    // failures. `error`, not `status`: the transport said 200.
-    if (!body?.success) {
-      const error = `eventlisting API answered success:false (code ${body?.code})`;
-      console.error(`[sentosa] Month ${month} page ${pageNumber}: ${error}`);
-      recordFetchFailure({ source: "sentosa", url: APIM_URL, error });
-      return null;
-    }
-    const events = body.data?.events;
-    if (!Array.isArray(events)) {
-      const detail = "month API answered success:true with no events list";
-      console.error(`[sentosa] Month ${month} page ${pageNumber}: ${detail}`);
-      recordStructureWarning({
-        source: "sentosa",
-        selector: "eventlisting API data.events",
-        detail,
-        url: APIM_URL,
-      });
-      return null;
-    }
-    return { events, resultCount: parseResultCount(body.data?.resultCount) };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // Body.json() throws SyntaxError only when the body arrived but is not
-    // JSON (a WAF or maintenance page): a parse break, not an access failure.
-    if (err instanceof SyntaxError) {
-      console.error(
-        `[sentosa] Month ${month} answered 200 with a body that is not JSON: ${message}`,
-      );
-      recordStructureWarning({
-        source: "sentosa",
-        selector: "eventlisting API JSON",
-        detail: "month API answered 200 with a body that is not JSON",
-        url: APIM_URL,
-        sample: message,
-      });
-      return null;
-    }
-    console.error(`[sentosa] Fetch error for month ${month}: ${message}`);
-    recordFetchFailure({ source: "sentosa", url: APIM_URL, error: message });
     return null;
   }
+
+  const { body } = page;
+  // HTTP 200 with the API's own error envelope is the API refusing to serve
+  // us (since at least 2026-09-27: unsigned requests get `{code: 500}`). That is an
+  // access failure, not markup we misread, so it goes with the fetch
+  // failures. `error`, not `status`: the transport said 200.
+  if (!body?.success) {
+    const error = `eventlisting API answered success:false (code ${body?.code})`;
+    console.error(`[sentosa] Month ${month} page ${pageNumber}: ${error}`);
+    recordListingFailure({ source: "sentosa", url: APIM_URL, error });
+    return null;
+  }
+  const events = body.data?.events;
+  if (!Array.isArray(events)) {
+    const detail = "month API answered success:true with no events list";
+    console.error(`[sentosa] Month ${month} page ${pageNumber}: ${detail}`);
+    recordStructureWarning({
+      source: "sentosa",
+      selector: "eventlisting API data.events",
+      detail,
+      url: APIM_URL,
+    });
+    return null;
+  }
+  return { events, resultCount: parseResultCount(body.data?.resultCount) };
 }
 
 // ---------------------------------------------------------------------------
@@ -398,20 +382,14 @@ export function findEventListingComponent(components: JssComponent[]): JssCompon
 
 /** The events page HTML, or `null` when the request was rejected (recorded). */
 async function fetchJssPage(): Promise<string | null> {
-  try {
-    const res = await politeFetch(EVENTS_PAGE, { headers: BROWSER_HEADERS });
-    if (!res.ok) {
-      console.warn(`[sentosa] JSS fallback — HTTP ${res.status}`);
-      recordListingFailure({ source: "sentosa", url: EVENTS_PAGE, status: res.status });
-      return null;
-    }
-    return await res.text();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[sentosa] JSS fallback fetch error: ${message}`);
-    recordFetchFailure({ source: "sentosa", url: EVENTS_PAGE, error: message });
-    return null;
-  }
+  const page = await fetchTextRecorded("sentosa", EVENTS_PAGE, {
+    headers: BROWSER_HEADERS,
+    record: recordListingFailure,
+  });
+  if (page.ok) return page.body;
+  if (page.status) console.warn(`[sentosa] JSS fallback — HTTP ${page.status}`);
+  else console.error(`[sentosa] JSS fallback fetch error: ${page.error}`);
+  return null;
 }
 
 async function scrapeViaJss(): Promise<ScraperEvent[]> {
