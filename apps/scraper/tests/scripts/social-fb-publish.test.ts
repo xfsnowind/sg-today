@@ -545,6 +545,19 @@ describe("social:fb-publish --due when a week is edited, broken or cut off", () 
     expect(pasted(due({}, { now: later(40), after: first }))).toEqual([BODY(5)]);
   });
 
+  // The Mac slept through a run for 30 minutes, and a second run took over. Both
+  // found no click on record, and both are about to add theirs.
+  it("does not click Post when another run records the same click at that very moment", () => {
+    const content = `${NOW} ${sha(md(1))} ${WEEK}/${fileOf(1)}\n`;
+    const during = { route: "appendFileSync", week: "", file: CLICKS, content };
+    const r = due({ [WEEK]: two }, { during });
+    expect(r.status).toBe(0);
+    expectContained(r);
+    expect(pasted(r)).toEqual([BODY(1)]);
+    expect(proxyCalls(r, "/clickAt")).toEqual([]);
+    expect(notices(r)).toEqual([expect.stringContaining('with title "FB post not sent"')]);
+  });
+
   // Read as empty, it would send every clicked post without a result again.
   it("sends nothing, and says so, when the record of clicks cannot be read", () => {
     const before = due({});
