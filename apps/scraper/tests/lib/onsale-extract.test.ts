@@ -134,6 +134,9 @@ describe("onSaleInstantFromParts", () => {
       onSaleInstantFromParts({ year: 2026, month: 9, day: 11, hour: 25, minute: 0 }),
     ).toBeNull();
     expect(
+      onSaleInstantFromParts({ year: 2026, month: 9, day: 11, hour: 24, minute: 0 }),
+    ).toBeNull();
+    expect(
       onSaleInstantFromParts({ year: 2026, month: 13, day: 1, hour: 9, minute: 0 }),
     ).toBeNull();
     expect(
