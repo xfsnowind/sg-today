@@ -776,10 +776,21 @@ const SOLO_PRICE_RE = /(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/g;
 const FREE_ADMISSION_RE =
   /\b(?:free\s+(?:admission|entry|event)|complimentary|no\s+admission\s+fee)\b/i;
 
+/**
+ * A script that holds code, so not prose: SISTIC's Next.js flight payload names
+ * its rows "$1" and "$17", which `SOLO_PRICE_RE` read as SGD 1-17 (#345). JSON
+ * data scripts stay: Sentosa's recorded page has no text outside its
+ * `__JSS_STATE__`, so a Sentosa price is in there. That is why this is not
+ * `kallang-detail.ts`'s `detailToText`, which drops every script.
+ */
+const CODE_SCRIPT_RE =
+  /<script\b(?![^>]*\btype=["']?application\/(?:ld\+)?json\b)[^>]*>[\s\S]*?<\/script>/gi;
+
 function extractBodyPrice(html: string): ExtractedPrice | null {
   if (!html) return null;
-  // Strip noise lines first so they can't poison `SOLO_PRICE_RE`.
+  // Strip noise first so it can't poison `SOLO_PRICE_RE`.
   const text = html
+    .replace(CODE_SCRIPT_RE, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")

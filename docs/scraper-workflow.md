@@ -1787,7 +1787,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   tag → tier-anchored ("$12 for Singaporeans / $25 for Foreign
   Residents") → "Tickets from $48" → free-admission marker →
   solo `$X` (with a noise-phrase guard for "minimum spending of $50"
-  / "$5 off"). Never overrides JSON-LD-supplied price.
+  / "$5 off"). Never overrides JSON-LD-supplied price. Code
+  `<script>` blocks are dropped first: a SISTIC event page shows no
+  price, and the RSC references `"$1"` and `"$17"` in its inline
+  scripts were stored as SGD 1-17 (#345). JSON data scripts are still
+  read: Sentosa's recorded page has no text outside `__JSS_STATE__`.
 - **`isVisitSgFree()`** uses 3 signals in priority order:
   1. `cardPillCategory` containing `Free Programmes` / `Free Events`
   2. Keyword regex (`free`, `complimentary`, `no charge`, `foc`)

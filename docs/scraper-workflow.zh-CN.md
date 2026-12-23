@@ -1573,7 +1573,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   → tier-anchored（"$12 for Singaporeans / $25 for Foreign
   Residents"）→ "Tickets from $48" → free-admission 标记 →
   孤立 `$X`（带 noise-phrase guard 排除 "minimum spending of $50"
-  / "$5 off"）。永远不覆盖 JSON-LD 给出的价格。
+  / "$5 off"）。永远不覆盖 JSON-LD 给出的价格。代码类 `<script>`
+  先去掉：SISTIC 活动页不显示价格，内联脚本里的 RSC 引用 `"$1"`、
+  `"$17"` 曾被存成 SGD 1-17（#345）。JSON 数据脚本仍然读：录制的
+  Sentosa 页面在 `__JSS_STATE__` 之外没有正文。
 - **`isVisitSgFree()`** 用 3 个信号按优先级：
   1. `cardPillCategory` 含 `Free Programmes` / `Free Events`
   2. 关键词 regex（`free`、`complimentary`、`no charge`、`foc`）
