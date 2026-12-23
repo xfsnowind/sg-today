@@ -51,7 +51,7 @@ The slice has 43 files and 8,568 lines.
 | `lib/date-handler.ts` | Handler chain, source registry, `ScheduleResult` to ISO | `extractDateTime`, `scheduleToISO`, `registerHandler` | 202 |
 | `lib/date-utils.ts` | ISO fast path, month table, time and range helpers | `parseISODateTime`, `MONTH_MAP`, `parseTimeToHHMM`, `parseTimeRange`, `parseDateRangeString`, `parseDayMonthYear` | 243 |
 | `lib/sgt-time.ts` | Luxon wrapper for every SGT conversion | `SGT`, `fromSGTWallClock`, `fromISO`, `toUtcIso`, `sgtDateParts`, `sgtInstant`, `sgtDate`; on a day string: `sgtMidnightMs`, `addDays`, `weekdayOf`, `dayDiff` | 118 |
-| `lib/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock. A text that is only schedule is read with the grammar of `occurrence-text-parser.ts`; the two files import each other | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseGroupedDates`, `parseDatesOfRun` (eventbrite descriptions), `groupedSessionYear`, `extractDaysFromText` | 1001 |
+| `lib/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock. A text that is only schedule is read with the grammar of `occurrence-text-parser.ts`; the two files import each other | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseGroupedDates`, `parseListedSessions` (eventbrite descriptions), `groupedSessionYear`, `extractDaysFromText` | 1031 |
 | `lib/date-thinking-policy.ts` | Decides whether a DeepSeek date call keeps thinking mode | `dateTextNeedsThinking`, `needsThinkingForCall` | 181 |
 
 ### Occurrences
@@ -111,7 +111,7 @@ The slice has 43 files and 8,568 lines.
 
 ## Data shapes
 
-- `ScheduleResult` (`lib/schedule-parser.ts:29`) is `{ date, start, endDate, end, endDay? }`. `date` and `endDate` are SGT `YYYY-MM-DD`. `start` and `end` are SGT `HH:MM`. `endDay` is the day an `end` in the small hours falls on, set only by a parser that knows it (#399). `RuleResult` in `lib/rule-engine.ts:7` has the first four fields.
+- `ScheduleResult` (`lib/schedule-parser.ts:30`) is `{ date, start, endDate, end, endDay? }`. `date` and `endDate` are SGT `YYYY-MM-DD`. `start` and `end` are SGT `HH:MM`. `endDay` is the day an `end` in the small hours falls on, set only by a parser that knows it (#399). `RuleResult` in `lib/rule-engine.ts:7` has the first four fields.
 - `scheduleToISO` emits `YYYY-MM-DDTHH:MM:SS+08:00`. `processAutoFix` emits the same form by string concatenation.
 - The older range parsers (`parseDateRangeString`, `handlers/nparks.ts`, `handlers/gbtb.ts`, `handlers/sistic.ts`, `handlers/stb.ts`) return UTC midnight ISO (`...T00:00:00.000Z`) for a date with no time. That instant is 08:00 SGT. `needsTimeEnrichment` in `handlers/sportshub.ts` treats it as a "no time" sentinel.
 - `OccurrenceInsert` (`packages/types/src/event.ts:224`) is `{ date, start_time, end_time }`. `start_time` is SGT `HH:MM`, not an instant.
