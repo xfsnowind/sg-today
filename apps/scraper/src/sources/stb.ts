@@ -3,8 +3,7 @@ import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { ID_CHUNK } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import { stripHtmlTags } from "../lib/fetch/html-utils.js";
@@ -188,11 +187,13 @@ export function extractCards(decoded: string): VisitSGCard[] {
   return cards;
 }
 
-export async function scrapeVisitSG(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeVisitSG = defineSource({
+  source: "visitsg",
+  listing: "complete",
+  collect: collectVisitSG,
+});
+
+async function collectVisitSG(): Promise<Collected | null> {
   const page = await fetchTextRecorded("visitsg", PAGE_URL, {
     headers: BROWSER_HEADERS,
     record: recordListingFailure,
@@ -202,7 +203,7 @@ export async function scrapeVisitSG(): Promise<{
       ? `HTTP ${page.status} fetching ${PAGE_URL}`
       : `Failed to fetch page: ${page.error}`;
     console.error(`[visitsg] ${why}`);
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
   const html = page.body;
 
@@ -241,20 +242,16 @@ export async function scrapeVisitSG(): Promise<{
 
   await enrichPriceFromPatterns(inserts);
 
-  const { created, updated } = await upsertEvents(inserts);
   // One page holds the whole listing, but a card whose JSON did not parse has
   // no id we can read, so its row would read as abandoned. An undated card is
   // still listed, so its stored row is not a slug change but an unwritten one,
   // which the digest names with its stored date.
   const written = new Set(inserts.map((e) => e.source_id));
-  const unwritten = new Set(undated.map(({ id }) => id).filter((id) => !written.has(id)));
-  await reportAbandonedRows(
-    "visitsg",
-    new Set([...written, ...unwritten]),
-    { read: cards.length, total: listed, unit: "cards" },
-    unwritten,
-  );
-  return { found: inserts.length, created, updated };
+  return {
+    events: inserts,
+    unwritten: new Set(undated.map(({ id }) => id).filter((id) => !written.has(id))),
+    coverage: { read: cards.length, total: listed, unit: "cards" },
+  };
 }
 
 /**
