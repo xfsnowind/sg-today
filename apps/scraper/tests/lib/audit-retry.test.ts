@@ -99,26 +99,32 @@ describe("dateEvidence", () => {
   });
 
   it.each([
-    [{ bodyText: "Sun, May 30, 2027" }, `body text contains "May 30, 2027" matching DB SGT`],
-    [{ bodyText: "Sun May 30 2027" }, `body text contains "May 30 2027" matching DB SGT`],
+    [{ bodyText: "Sun, May 30, 2027" }, `body text contains "May 30" of 2027 matching DB SGT`],
+    [{ bodyText: "Sun May 30 2027" }, `body text contains "May 30" of 2027 matching DB SGT`],
     [{ bodyText: "Sun May 30" }, `body text contains "May 30" matching DB SGT`],
     [{ bodyText: "30-05-2027" }, "DB SGT date appears as numeric DD/MM/YYYY in body"],
+    [{ bodyText: "30/5/2027" }, "DB SGT date appears as numeric DD/MM/YYYY in body"],
     [{ bodyText: "05/30/2027" }, null],
   ])("text %o", (over, evidence) => {
     expect(on(over)).toBe(evidence);
   });
 
   it.each([
-    ["Sunday, September 5, 2027", "September 5, 2027"],
-    ["September 5 2027", "September 5 2027"],
-    ["Opens September 5 at noon", "September 5"],
-    ["September 5th, 2027", "September 5th, 2027"],
-    ["Sept 5", "Sept 5"],
-    ["SEPTEMBER 5", "SEPTEMBER 5"],
-    ["August 29 September 5 September 12", "September 5"],
-    ["September 27, 2027", "September 27, 2027", "2027-09-27"],
+    ["Sunday, September 5, 2027", `"September 5" of 2027`],
+    ["September 5 2027", `"September 5" of 2027`],
+    ["Opens September 5 at noon", `"September 5"`],
+    ["September 5th, 2027", `"September 5th" of 2027`],
+    ["Sept 5", `"Sept 5"`],
+    ["SEPTEMBER 5", `"SEPTEMBER 5"`],
+    ["August 29 September 5 September 12", `"September 5"`],
+    ["September 27, 2027", `"September 27" of 2027`, "2027-09-27"],
+    ["September 5 - 20, 2027", `"September 5" of 2027`],
+    ["September 5 to October 3, 2027", `"September 5" of 2027`],
+    ["September 5, 12 & 19, 2027", `"September 5" of 2027`],
+    ["September 5 (2027)", `"September 5" of 2027`],
+    ["2027 September 5", `"2027 September 5"`],
   ])("month first, by its long name too: %s", (bodyText, found, day = "2027-09-05") => {
-    expect(on({ bodyText }, day)).toBe(`body text contains "${found}" matching DB SGT`);
+    expect(on({ bodyText }, day)).toBe(`body text contains ${found} matching DB SGT`);
   });
 
   // The stored day is 3 May 2027, or the one given.
@@ -126,14 +132,24 @@ describe("dateEvidence", () => {
     ["another day of the month", "May 5, 2027"],
     ["a day that begins with it", "May 30, 2027"],
     ["the same day of another year", "May 3, 2026"],
+    ["the same day of a year long ago", "May 3, 1965"],
+    ["a run of another year", "May 3 - 20, 2028"],
+    ["a run into the next month of another year", "May 3 to June 5, 2028"],
+    ["days of another year", "May 3, 10 and 17, 2028"],
+    ["another year in brackets", "May 3 (2026)"],
+    ["another year in front", "2026 MAY 3"],
     ["another month", "March 3, 2027"],
     ["a word that begins like the month", "Mayor 3"],
     ["a month and its year", "Karaoke Sessions May 27", "2027-05-27"],
+    ["a month and its whole year", "Sessions in May 2027", "2027-05-20"],
+    ["the hour after a month", "Doors in May 3pm"],
     ["the year after a day-first date", "10 May 2027", "2027-05-20"],
     ["the hour after a day-first date", "Fri 14 May 7:30pm", "2027-05-07"],
     ["the hours after a day-first date", "14th May 7-9pm", "2027-05-07"],
     ["numbers that end with it", "13/5/2027"],
     ["numbers that end with it, by dashes", "13-05-2027"],
+    ["numbers that go on after the year", "3/5/20271"],
+    ["numbers with two kinds of sign", "3/5-2027"],
   ])("is not confirmed by %s", (_, bodyText, day = "2027-05-03") => {
     expect(on({ bodyText }, day)).toBeNull();
   });

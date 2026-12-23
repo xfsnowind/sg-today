@@ -222,13 +222,19 @@ const inlineDate: DateCheck = (page, day) => {
   return found === undefined ? null : `body inline date "${found}" matches DB SGT`;
 };
 
+/** "5", "5th", and no "5pm". */
+const DAY_OF_MONTH = String.raw`(\d{1,2})(?:st|nd|rd|th)?(?![a-z\d])`;
+
+/** The year behind a date, also behind the rest of its run: "19 - 20, 2027", "9 (1965)". */
+const YEAR_BEHIND = String.raw`(?:\s*(?:[-–—,&]|to|and)\s*(?:${MONTH_NAME} )?\d{1,2}(?:st|nd|rd|th)?(?!\d))*[, (]*((?:1[89]|20)\d{2})(?!\d)`;
+
 /**
- * "30 May", or "May 30" with the parts of the date in groups. The first keeps
- * the number after a day-first date, a year or an hour, from being its day:
- * "30 May 2027", "30 May 7-9pm".
+ * "30 May", or "May 30" with the parts of the date and its year in groups. The
+ * first keeps the number after a day-first date, a year or an hour, from being
+ * its day: "30 May 2027", "30 May 7-9pm".
  */
 const DAY_FIRST_OR_MONTH_FIRST = new RegExp(
-  String.raw`\b(?:\d{1,2}(?:st|nd|rd|th)? ${MONTH_NAME}|(${MONTH_NAME}) (\d{1,2})(?:st|nd|rd|th)?(?:[, ]+(20\d{2}))?)\b`,
+  String.raw`\b(?:\d{1,2}(?:st|nd|rd|th)? ${MONTH_NAME}\b|(?:(20\d{2}) )?(${MONTH_NAME}) ${DAY_OF_MONTH}(?:(?=${YEAR_BEHIND})|))`,
   "gi",
 );
 
@@ -238,14 +244,17 @@ const DAY_FIRST_OR_MONTH_FIRST = new RegExp(
  */
 const monthFirstDate: DateCheck = (page, day) => {
   const [year, month, date] = day.split("-").map(Number);
-  for (const [text, word, dayOfMonth, itsYear] of page.bodyText.matchAll(DAY_FIRST_OR_MONTH_FIRST))
+  for (const found of page.bodyText.matchAll(DAY_FIRST_OR_MONTH_FIRST)) {
+    const [text, yearBefore, word, dayOfMonth, yearBehind] = found;
+    const itsYear = yearBehind ?? yearBefore;
     if (
       word &&
       monthOf(word) === month - 1 &&
       Number(dayOfMonth) === date &&
       (itsYear ? Number(itsYear) === year : date !== year % 100)
     )
-      return `body text contains "${text}" matching DB SGT`;
+      return `body text contains "${text}"${yearBehind ? ` of ${yearBehind}` : ""} matching DB SGT`;
+  }
   return null;
 };
 
