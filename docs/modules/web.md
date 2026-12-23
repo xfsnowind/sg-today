@@ -47,12 +47,12 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 138 |
 | `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 105 |
-| `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 226 |
+| `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 232 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 89 |
-| `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 103 |
+| `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 118 |
 | `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 110 |
 | `_home/use-home-events.ts` | Rows, load more, retry, stale-read guard | `useHomeEvents` | 145 |
-| `_home/use-concert-rail.ts` | The concerts the rail shows and their clock, refreshed every 10 minutes. The exhibition rail leaves the same ones out | `useConcertRail` | 34 |
+| `_home/use-concert-rail.ts` | The concerts the rail shows, by the page's clock. The exhibition rail leaves the same ones out | `useConcertRail` | 22 |
 | `_home/use-mock-date.ts` | Dev-only `?mockDate=` | `useMockDate` | 20 |
 | `_home/use-sticky-engaged.ts`, `_home/use-scroll-depth.ts` | `sticky_filter_engaged` and `scroll_depth` analytics | `useStickyEngaged`, `useScrollDepth` | 37, 33 |
 | `_home/home-filter-bar.tsx` | Sticky filter strip, mobile and desktop | `HomeFilterBar` | 79 |

@@ -2,7 +2,7 @@ import React, { useLayoutEffect } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import type { Event, EventFilters } from "@sg-today/types";
+import type { DateFilter, Event, EventFilters } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeEvent } from "./helpers/event";
 import { holdSearchParams } from "./helpers/next-navigation";
@@ -40,6 +40,7 @@ vi.mock("@/components/footer", () => ({
   },
 }));
 
+import { RenderClockProvider } from "@/lib/render-clock";
 import HomeClient from "@/app/[locale]/home-client";
 
 // Wednesday 15 April 2026, 14:00 SGT.
@@ -87,7 +88,12 @@ function forget() {
 
 async function openAt(query: string, props: Partial<React.ComponentProps<typeof HomeClient>> = {}) {
   window.history.replaceState(null, "", query ? `/?${query}` : "/");
-  render(<HomeClient initialEvents={[]} initialCount={0} {...props} />);
+  render(
+    // As the layout wraps the page: the clock ticks every ten minutes.
+    <RenderClockProvider renderedAt={Date.now()}>
+      <HomeClient initialEvents={[]} initialCount={0} {...props} />
+    </RenderClockProvider>,
+  );
   await settle();
   forget();
 }
@@ -674,9 +680,13 @@ describe("home filters on a page opened in full", () => {
    * The build's HTML, which knows no query, hydrated at `query`. `onHydrated`
    * runs once React is attached and before the URL's filters are in.
    */
-  async function hydrateAt(query: string, onHydrated = () => {}) {
+  async function hydrateAt(
+    query: string,
+    onHydrated = () => {},
+    route: { initialDate?: DateFilter } = {},
+  ) {
     window.history.replaceState(null, "", "/");
-    const page = <HomeClient initialEvents={[]} initialCount={0} />;
+    const page = <HomeClient initialEvents={[]} initialCount={0} {...route} />;
     container = document.createElement("div");
     container.innerHTML = renderToString(page);
     document.body.appendChild(container);
@@ -735,6 +745,22 @@ describe("home filters on a page opened in full", () => {
       ["tech", "arts"],
     ]);
     expect(window.location.search).toBe("?date=tomorrow&category=arts");
+  });
+
+  // Today is the default, so the URL leaves it out, and /events/weekend read
+  // again would answer "weekend".
+  it("a second click as /events/weekend hydrates keeps the first one", async () => {
+    await hydrateAt(
+      "",
+      () => {
+        fireEvent.click(pill("Today"));
+        fireEvent.click(categoryButton(/Arts/));
+      },
+      { initialDate: "weekend" },
+    );
+
+    expect(mainReads().at(-1)).toMatchObject({ date: "today", category: "arts" });
+    expect(window.location.search).toBe("?category=arts");
   });
 
   it("a pill clicked later keeps the category the page was opened with in the URL", async () => {
