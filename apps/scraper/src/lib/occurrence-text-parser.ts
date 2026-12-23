@@ -643,7 +643,7 @@ function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
 
 function readTimes(list: string): { start_time: string; end_time: string | null }[] {
   return list.split(new RegExp(JOIN, "i")).map((time) => {
-    const [start, end] = time.match(new RegExp(TIME_TOKEN, "g")) ?? [];
+    const [start = "", end] = time.match(new RegExp(TIME_TOKEN, "g")) ?? [];
     return { start_time: parseTimeToHHMM(start)!, end_time: end ? parseTimeToHHMM(end) : null };
   });
 }
@@ -710,8 +710,8 @@ function readPureWeek(
   }
   slots.sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time));
   const times = new Set(slots.map((s) => `${s.start_time}-${s.end_time}`));
-  const weekdays = [...new Set([...read.weekdays, ...slots.map((s) => s.weekday)])];
-  return { weekdays: weekdays.sort((a, b) => a - b), ...(times.size > 1 ? { slots } : {}) };
+  const weekdays = [...new Set(slots.map((s) => s.weekday))];
+  return { weekdays, ...(times.size > 1 ? { slots } : {}) };
 }
 
 /**
