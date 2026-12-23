@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { parseOccurrenceText } from "../../src/lib/occurrence-text-parser.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 
 // All test data sourced from real SISTIC detail API responses (2026-04-18 audit)
 
@@ -949,6 +953,32 @@ describe("parseOccurrenceText", () => {
         expect(result).toMatchObject({ startDate: "2026-12-30", endDate: "2027-02-14" });
       });
 
+      // PR #475 review: one year back is not enough for a run longer than a
+      // year. The weekday of the start says which year it is.
+      it("starts 'Thu, 04 Dec - Sat, 30 Jan 2027' in Dec 2025, when 4 Dec is a Thursday", () => {
+        const result = parseOccurrenceText(
+          "<p>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>",
+          "Thu, 04 Dec - Sat, 30 Jan 2027",
+        );
+        expect(result).toMatchObject({ startDate: "2025-12-04", endDate: "2027-01-30" });
+      });
+
+      it("starts 'Mon, 05 Jan - Sat, 30 Jan 2027' in Jan 2026, though no month is crossed", () => {
+        const result = parseOccurrenceText(
+          "<p>Every Monday - Saturday : 10.45AM</p>",
+          "Mon, 05 Jan - Sat, 30 Jan 2027",
+        );
+        expect(result).toMatchObject({ startDate: "2026-01-05", endDate: "2027-01-30" });
+      });
+
+      it("keeps the nearest year when the end's own weekday contradicts its year", () => {
+        const text = "Sat, 26 Dec - Sun, 27 Dec 2027 10.00am - 6.00pm Australian Garden";
+        expect(parseOccurrenceText(text, text)).toMatchObject({
+          startDate: "2027-12-26",
+          endDate: "2027-12-27",
+        });
+      });
+
       it("keeps a start that writes its own year, and a same-year run", () => {
         expect(
           parseOccurrenceText("Every Saturday : 2PM - 3PM", "Sat, 06 Dec 2025 - Sat, 25 Apr 2026"),
@@ -969,6 +999,34 @@ describe("parseOccurrenceText", () => {
         "Mon, 29 Feb 2027 - Wed, 17 Mar 2027",
       );
       expect(result!.occurrences!.map((o) => o.date)).toEqual(["2027-03-10", "2027-03-17"]);
+    });
+
+    // PR #475 review: a list needs two sessions to be one, and with the
+    // impossible day gone the real session went too.
+    it("does not take the one real session of a list with it", () => {
+      const result = parseOccurrenceText(
+        "<p>Sun, 28 Feb 2027 8PM</p><p>Mon, 29 Feb 2027 8PM</p>",
+        "Sun, 28 Feb - Mon, 1 Mar 2027",
+      );
+      expect(result!.occurrences).toEqual([
+        { date: "2027-02-28", start_time: "20:00", end_time: null },
+      ]);
+    });
+
+    it.each([
+      ["a list", "<p>Sun, 28 Feb 2027 8PM</p><p>Mon, 29 Feb 2027 8PM</p>", "29 Feb 2027"],
+      ["a day with its times", "<p>Mon, 29 Feb 2027: 2PM, 8PM</p>", "29 Feb 2027"],
+      ["grouped dates", "30 Apr & 31 Apr : 8PM", "31 Apr 2027"],
+    ])("is named in the digest when it was in %s", (_shape, notes, day) => {
+      resetStructureWarnings();
+      parseOccurrenceText(notes, "Fri, 30 Apr 2027", "sistic");
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          source: "sistic",
+          detail: `"${day}" is not on the calendar, so no session was read from it`,
+          kind: "unwritten",
+        }),
+      ]);
     });
 
     it("is read as itself in a leap year", () => {
