@@ -12,7 +12,9 @@ import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "./map-with-concurrency
 import { onSaleColumnEnabled } from "./on-sale-column.js";
 import { recordOccurrenceFallback } from "./occurrence-fallback-stats.js";
 import { parseOccurrenceText } from "./occurrence-text-parser.js";
-import { toWellFormedText } from "./well-formed-text.js";
+import { fromISO, SGT } from "./sgt-time.js";
+import { recordStructureWarning } from "./structure-warnings.js";
+import { toWellFormedText, truncateWellFormed } from "./well-formed-text.js";
 import { UpsertEventsError } from "./upsert-error.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
 
@@ -83,12 +85,62 @@ function hasFee(row: { price_min?: number | null; price_max?: number | null }): 
   return (row.price_min ?? 0) > 0 || (row.price_max ?? 0) > 0;
 }
 
+/** Title, start and the listing's own date text, to tell two events with one id apart. */
+function describeEvent(ev: ScraperEvent): string {
+  const start = fromISO(ev.start_time).setZone(SGT).toFormat("yyyy-MM-dd HH:mm");
+  const said = ev.raw_date_text ? ` (${truncateWellFormed(ev.raw_date_text, 40)})` : "";
+  return `"${truncateWellFormed(ev.title, 40)}" ${start}${said}`;
+}
+
+function sameTitleAndTime(a: ScraperEvent, b: ScraperEvent): boolean {
+  const key = (ev: ScraperEvent) =>
+    JSON.stringify([ev.title, ev.start_time, ev.end_time ?? null, ev._pendingOccurrences ?? []]);
+  return key(a) === key(b);
+}
+
+/**
+ * The first event of each `source_id`: Postgres rejects a request that writes
+ * one row twice ("ON CONFLICT DO UPDATE command cannot affect a row a second
+ * time"), and an API can return an event again on a later page.
+ *
+ * Every drop is logged. One whose title or time differs from the kept event is
+ * no repeat but a listed event the site does not get, so it goes to the digest
+ * (#451). An identical one does not: meetup's paging repeats some almost daily.
+ */
+function keepFirstPerSourceId(events: ScraperEvent[], source: string): ScraperEvent[] {
+  const kept = new Map<string, ScraperEvent>();
+  const different: string[] = [];
+  for (const ev of events) {
+    const first = kept.get(ev.source_id);
+    if (!first) {
+      kept.set(ev.source_id, ev);
+      continue;
+    }
+    const drop = `${ev.source_id} kept ${describeEvent(first)}, dropped ${describeEvent(ev)}`;
+    console.warn(`[${source}] source_id repeated in one batch: ${drop}`);
+    if (!sameTitleAndTime(first, ev)) different.push(drop);
+  }
+  if (different.length > 0) {
+    recordStructureWarning({
+      source,
+      selector: "repeated source_id",
+      detail:
+        `${different.length} listed event(s) not written, as an earlier event of this run ` +
+        "with another title or time has the same source_id",
+      sample: different.join("; "),
+      kind: "unwritten",
+    });
+  }
+  return [...kept.values()];
+}
+
 const STORED_ROW_READ_CHUNK = 50;
 
 /**
  * `afterWrite` gets the events whose rows were written, so a caller's
  * follow-up writes (`persistPendingOccurrences`) also run for the groups that
- * committed before a later group failed.
+ * committed before a later group failed. An event dropped for a repeated
+ * `source_id` is not among them: its sessions would replace the kept event's.
  */
 export async function upsertEvents(
   events: ScraperEvent[],
@@ -98,14 +150,7 @@ export async function upsertEvents(
 
   const source = events[0].source;
 
-  // Deduplicate by source_id — prevents PostgreSQL "ON CONFLICT DO UPDATE command
-  // cannot affect a row a second time" when the API returns duplicates across pages
-  const seen = new Set<string>();
-  const dedupedEvents = events.filter((ev) => {
-    if (seen.has(ev.source_id)) return false;
-    seen.add(ev.source_id);
-    return true;
-  });
+  const dedupedEvents = keepFirstPerSourceId(events, source);
 
   const dedupedIds = dedupedEvents.map((e) => e.source_id);
   // #60 — the ticket-state columns ride along on this EXISTING batched read
@@ -453,7 +498,7 @@ export async function upsertEvents(
     }
 
     if (cached && cached.categories.length > 0) {
-      const { error: updateErr } = await supabase
+      const { error: updateErr, status } = await supabase
         .from("events")
         .update({
           category: lifted
@@ -462,15 +507,24 @@ export async function upsertEvents(
         })
         .eq("id", row.id);
       if (updateErr) {
+        const message = updateErr.message || `HTTP ${status}`;
         console.warn(
-          `[upsert] deepseek_category_cache hit applied UPDATE failed for ${row.source}/${row.source_id}: ${updateErr.message}`,
+          `[upsert] deepseek_category_cache hit applied UPDATE failed for ${row.source}/${row.source_id}: ${message}`,
         );
-        // Fall through to enqueueSuspicious so the event still gets
-        // a chance to be fixed this scrape.
+        recordStructureWarning({
+          source: row.source,
+          selector: "category cache hit events update",
+          detail:
+            "cached category answer not written — the event keeps its computed category until a run writes it",
+          sample: message,
+          kind: "database",
+        });
       } else {
         recordCategoryCacheHit(row.source, cached.viaTitleKey);
-        continue;
       }
+      // Not enqueued after a failure either (#409): the buffer would pay
+      // DeepSeek for an answer the next run still finds in the cache.
+      continue;
     }
     // The hint already gave it a real category: nothing to ask DeepSeek.
     if (lifted) continue;
@@ -486,9 +540,7 @@ export async function upsertEvents(
     });
   }
 
-  await afterWrite?.(
-    failures.length === 0 ? events : events.filter((ev) => writtenIds.has(ev.source_id)),
-  );
+  await afterWrite?.(dedupedEvents.filter((ev) => writtenIds.has(ev.source_id)));
 
   const created = [...writtenIds].filter((id) => !existingMap.has(id)).length;
   const updated = writtenIds.size - created;

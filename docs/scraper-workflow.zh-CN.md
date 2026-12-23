@@ -251,6 +251,15 @@ DeepSeek 看到的输入。
 （如 `_pendingOccurrences`、`_meetupOnline`、`_categoryHint`）。
 `upsertEvents` 在写 DB 之前会剥掉这些字段。
 
+**同一批里 `source_id` 重复。** `upsertEvents` 只写第一条，后面那条
+丢掉，因为一个请求不能把同一行写两次。2026-12-23 之前丢掉时没有任何
+提示，而且 `afterWrite` 仍然拿到两条，于是被丢掉那条的场次覆盖了留下
+那条的场次（#451；mandai 的 id 是标题的 slug，两张 "Rhino Discovery
+Booth" 卡片日期不同）。现在 `afterWrite` 只拿到真正写入的活动，每次
+丢弃都打日志，写明来源和 id。标题、开始、结束或场次和留下那条不同的，
+还会在 digest 的 Watch 下记一行（`kind: "unwritten"`），不升级标题。
+内容相同的重复只打日志：meetup 翻页时几乎每天都会重复返回几条。
+
 ### 2.3 日期解析
 
 **职责。** 把 `raw_date_text`（或结构化 API 字段）转换成 `start_time`
@@ -1085,6 +1094,7 @@ upsertEvents recompute → suspicious 行？
     │
     ▼ getCachedDeepSeekCategory(source, source_id)
     │     ├─ 行存在 + age ≤ TTL → UPDATE events.category，recordCategoryCacheHit，跳过 enqueue
+    │     │    └─ UPDATE 失败？→ digest 里一行 "Database step failed"，同样跳过 enqueue
     │     └─ 未命中 / 过期 / 错误 → 像往常一样 enqueueSuspicious
     │
     ▼ end-of-group flushAll → processBatch
@@ -1132,8 +1142,12 @@ upsertEvents recompute → suspicious 行？
   title token 泛化，缓存按事件身份。两者由同一次 `processBatch`
   写入；下次 scrape 时 `categorize()` Step 0（关键词）先跑，可能
   已经能产生健康分类，那这行不算可疑，缓存也不会被查。
-- **错误不致命。** 缓存读/写错误回退到 buffer 路径；摘要邮件中
+- **错误不致命。** 缓存读错误回退到 buffer 路径；摘要邮件中
   既有的 keyword 保存失败警示与之独立。
+- **缓存命中后 `events` UPDATE 失败，不再重新提问（#409）。**
+  2026-12-23 之前它会落到 buffer，数据库出问题时每个已缓存的答案都要
+  再付一次钱，而且只有一行 console 日志。现在事件保留计算出的分类，
+  失败记为 `kind: "database"` 告警，下一轮再应用缓存里的答案。
 - **`events` UPDATE 失败时答案照样保留（#282）。** 2026-12-23 之前
   `processBatch` 遇到它直接 `continue`：不打日志、digest 里没有，
   已付费的答案既不缓存也不学成关键词，下一轮同一事件再发一次、再付一次。
