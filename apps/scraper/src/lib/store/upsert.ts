@@ -1,11 +1,9 @@
-import { inChunks, readErrorMessage } from "@sg-today/supabase-client";
+import { inChunks } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import { tagAffiliateUrl } from "./affiliate.js";
-import { categorizeEvent, isSuspiciousCategory, withOwnFree } from "../category/categorize.js";
+import { categorizeEvent, isSuspiciousCategory } from "../category/categorize.js";
 import { loadCategoryKeywords, touchCategoryKeywords } from "../category/category-keyword-cache.js";
-import { enqueueSuspicious } from "../category/category-fix-buffer.js";
-import { getCachedDeepSeekCategory } from "../deepseek/deepseek-category-cache.js";
-import { recordCategoryCacheHit } from "../deepseek/deepseek-stats.js";
+import { routeSuspiciousCategories, type WrittenRow } from "../category/route-suspicious.js";
 import { applyOccurrenceAutoFix } from "../autofix/inline-autofix.js";
 import { ENDED_GRACE_DAYS, hasEndedPastGrace } from "./ended-grace.js";
 import { ID_CHUNK } from "./ended-rows.js";
@@ -69,19 +67,6 @@ function toEventInsert(ev: ScraperEvent): EventInsert {
   // it carries, and the caller has already built a valid one — we are only
   // removing keys, never adding or dropping a required column.
   return dbFields as unknown as EventInsert;
-}
-
-/**
- * A cached DeepSeek answer plus what the hint added. The cached categories
- * stay first, so the row keeps the primary category it had, and `others` goes
- * once the hint supplies a real one.
- */
-function mergeCachedCategory(cached: string[], recomputed: string[]): string[] {
-  const all = [...new Set([...cached, ...recomputed])];
-  return withOwnFree(
-    all.filter((c) => c !== "others"),
-    recomputed,
-  );
 }
 
 function hasFee(row: { price_min?: number | null; price_max?: number | null }): boolean {
@@ -448,7 +433,7 @@ export async function upsertEvents(
     if (group) group.push(row);
     else byKeySet.set(keySet, [row]);
   }
-  const upsertedRows = [];
+  const upsertedRows: WrittenRow[] = [];
   const failures: string[] = [];
   const writtenIds = new Set<string>();
   for (const rows of byKeySet.values()) {
@@ -469,81 +454,7 @@ export async function upsertEvents(
   // timestamp must never fail a scrape.
   await touchCategoryKeywords(firedKeywords);
 
-  // Issue #5 — enqueue events whose computed category looks suspicious
-  // for inline DeepSeek reclassification. The buffer auto-flushes at
-  // batch=20; the orchestrator drains any residual at end of scrape via
-  // flushAll().
-  //
-  // Before enqueueing, consult the cross-cron deepseek_category_cache
-  // (see lib/deepseek/deepseek-category-cache.ts). On cache hit we apply the
-  // cached categories directly via UPDATE, skip the buffer, and skip
-  // the eventual DeepSeek batch. Cache application is suppressed for
-  // rows the admin has manually validated (review_status='confirmed').
-  //
-  // Ended events ARE enqueued, unlike the occurrence backstop above: the Past
-  // archive lists them and filters by category, and the 365-day answer cache
-  // means a re-read of an ended row costs nothing.
-  for (const row of upsertedRows) {
-    const lifted = hintLifted.has(row.source_id);
-    if (!lifted && !isSuspiciousCategory(row.category ?? [], row.source)) continue;
-    if (row.review_status === "confirmed") continue;
-
-    let cached = null;
-    try {
-      // Title enables the normalised-title fallback when this event's own
-      // source_id has never been cached (eventbrite re-publishes daily with a
-      // new id; onepa stamps the date into the title).
-      cached = await getCachedDeepSeekCategory(row.source, row.source_id, row.title);
-    } catch (err) {
-      console.warn(
-        `[upsert] deepseek_category_cache read failed:`,
-        err instanceof Error ? err.message : String(err),
-      );
-    }
-
-    if (cached && cached.categories.length > 0) {
-      const { error: updateErr, status } = await supabase
-        .from("events")
-        .update({
-          category: (lifted ? mergeCachedCategory : withOwnFree)(
-            cached.categories,
-            row.category ?? [],
-          ),
-        })
-        .eq("id", row.id);
-      if (updateErr) {
-        const message = readErrorMessage(updateErr, status);
-        console.warn(
-          `[upsert] deepseek_category_cache hit applied UPDATE failed for ${row.source}/${row.source_id}: ${message}`,
-        );
-        recordStructureWarning({
-          source: row.source,
-          selector: "category cache hit events update",
-          detail:
-            "cached category answer not written — the event keeps its computed category until a run writes it",
-          sample: message,
-          kind: "database",
-        });
-      } else {
-        recordCategoryCacheHit(row.source, cached.viaTitleKey);
-      }
-      // Not enqueued after a failure either (#409): the buffer would pay
-      // DeepSeek for an answer the next run still finds in the cache.
-      continue;
-    }
-    // The hint already gave it a real category: nothing to ask DeepSeek.
-    if (lifted) continue;
-
-    enqueueSuspicious({
-      id: row.id,
-      source_id: row.source_id,
-      title: row.title,
-      description: row.description,
-      source: row.source,
-      category: row.category ?? [],
-      is_free: row.is_free ?? false,
-    });
-  }
+  await routeSuspiciousCategories(upsertedRows, hintLifted);
 
   await afterWrite?.(dedupedEvents.filter((ev) => writtenIds.has(ev.source_id)));
 
