@@ -231,7 +231,8 @@ describe("recordClick", () => {
     recordClick(w, "1-a.md", sha, at);
     writeFileSync(clicks(), `${readFileSync(clicks(), "utf8")}\r\nsee Tuesday\n2026-12-16T02:3`);
     recordClick(w, "2-b.md", sha, at);
-    expect(Object.keys(readWeekState(w).outcomes)).toEqual(["1-a.md", "2-b.md"]);
+    recordClick(w, "3-c.md", sha, at);
+    expect(Object.keys(readWeekState(w).outcomes)).toEqual(["1-a.md", "2-b.md", "3-c.md"]);
   });
 });
 
