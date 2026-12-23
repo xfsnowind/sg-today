@@ -3,6 +3,7 @@ import { getServerSupabase } from "@/lib/supabase-server";
 import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
 import { isAllDayEvent } from "@/lib/event-utils";
 import { estimateTokens } from "@/lib/markdown/tokens";
+import { SITE_URL } from "@/lib/page-metadata";
 import {
   renderAboutMarkdown,
   renderFaqMarkdown,
@@ -43,17 +44,17 @@ function markdownResponse(body: string, status = 200): Response {
 function notFoundMarkdown(slug: string): Response {
   const body = `# Not found
 
-The path \`${slug}\` doesn't have a markdown view. The HTML site is the source of truth — try [https://sgtoday.sg](https://sgtoday.sg) or one of the canonical pages:
+The path \`${slug}\` doesn't have a markdown view. The HTML site is the source of truth — try [${SITE_URL}](${SITE_URL}) or one of the canonical pages:
 
-- [/](https://sgtoday.sg/) — today's events
-- [/about](https://sgtoday.sg/about)
-- [/faq](https://sgtoday.sg/faq)
-- [/contact](https://sgtoday.sg/contact)
-- [/privacy](https://sgtoday.sg/privacy)
-- [/exhibitions](https://sgtoday.sg/exhibitions)
-- [/concerts](https://sgtoday.sg/concerts)
-- [/events/today](https://sgtoday.sg/events/today)
-- [/events/{date}/{category}](https://sgtoday.sg/events/today/music) — date ∈ today / tomorrow / weekend / week / next-week, category ∈ music / arts / food / sports / family / workshops / tech / others
+- [/](${SITE_URL}/) — today's events
+- [/about](${SITE_URL}/about)
+- [/faq](${SITE_URL}/faq)
+- [/contact](${SITE_URL}/contact)
+- [/privacy](${SITE_URL}/privacy)
+- [/exhibitions](${SITE_URL}/exhibitions)
+- [/concerts](${SITE_URL}/concerts)
+- [/events/today](${SITE_URL}/events/today)
+- [/events/{date}/{category}](${SITE_URL}/events/today/music) — date ∈ today / tomorrow / weekend / week / next-week, category ∈ music / arts / food / sports / family / workshops / tech / others
 `;
   return markdownResponse(body, 404);
 }
@@ -138,8 +139,7 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
     : category
       ? `${CATEGORY_LABELS[category]} in Singapore — ${rangeLabel ?? DATE_LABELS[date]}`
       : `Things to Do in Singapore — ${rangeLabel ?? DATE_LABELS[date]}`;
-  const lead =
-    "Refreshed daily from official venue calendars. Markdown twin of the homepage; the canonical HTML view is at https://sgtoday.sg.";
+  const lead = `Refreshed daily from official venue calendars. Markdown twin of the homepage; the canonical HTML view is at ${SITE_URL}.`;
 
   const rangeQs = hasRange
     ? [from && `from=${from}`, to && `to=${to}`].filter(Boolean).join("&")

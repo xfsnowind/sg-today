@@ -1,4 +1,4 @@
-import { categorizeEvent } from "./categorize.js";
+import { categorizeEvent, type CategoryKeywordRule } from "./categorize.js";
 
 /** The columns a backfill needs to recompute an event's category. */
 export interface BackfillRow {
@@ -22,15 +22,6 @@ export interface CategoryDelta {
   added: string[];
 }
 
-/** DB keyword rule shape, mirroring `categorizeEvent`'s optional parameter. */
-interface KeywordRule {
-  keyword: string;
-  category: string;
-  source: string | null;
-  match_scope: "title" | "description" | "both";
-  priority: number;
-}
-
 /**
  * Recompute one row's category and return the delta, or null when nothing
  * changes.
@@ -48,7 +39,7 @@ interface KeywordRule {
  */
 export function computeCategoryDelta(
   row: BackfillRow,
-  dbKeywords: KeywordRule[] = [],
+  dbKeywords: CategoryKeywordRule[] = [],
 ): CategoryDelta | null {
   if (row.review_status === "confirmed") return null;
 

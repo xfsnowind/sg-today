@@ -1,45 +1,35 @@
 /**
- * The step of `social:fb-publish -- --due` that sends a post and writes
- * `_published.json`. Arming is tested through `armSchedule`
- * (fb-history.test.ts), and when a post is due through `stateOf` and
- * `dueTarget` (fb-schedule.test.ts).
- *
- * The real publisher runs from launchd against the owner's logged-in Chrome,
- * so this never runs it. Each case copies the script into a temp dir (its
- * `src/` a symlink to the real one), so the script's own output root, lock and
- * alert files resolve inside the temp dir, and runs the copy with
- * fb-publish-world.mjs preloaded: a fake CDP proxy playing the group page,
- * recorded notifications, a fixed clock, and no file write outside the temp
- * dir. On macOS the run is also inside `sandbox-exec`, which denies every
- * outbound connection, the real proxy on localhost:3456 included, and every
- * file write outside the temp dir.
+ * `social:fb-publish`: what each mode prints, what it writes, and the order in
+ * which one `--due` run settles the armed posts. The clock rules behind it
+ * (`publishAt`, `catchUpUntil`, `repostGapError`) have their own tests in
+ * src/social/__tests__/. fb-week-run.ts says how a run is kept away from the
+ * real Chrome, network and week folders.
  */
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { FB_GROUPS, groupLink } from "../../src/social/fb-groups.js";
+import {
+  expectContained,
+  notices,
+  of,
+  proxyCalls,
+  removeRuns,
+  runWeeks,
+  sha,
+  type Run,
+  type Scenario,
+  type WeekFiles,
+} from "./fb-week-run.js";
 
-const SCRAPER = join(import.meta.dirname, "..", "..");
-const WORLD = join(import.meta.dirname, "fb-publish-world.mjs");
-const TSX = join(SCRAPER, "node_modules", "tsx", "dist", "loader.mjs");
+afterEach(removeRuns);
 
 // Wed 16 Dec 2026, 11:00 SGT. The week folder is named by its Monday.
 const NOW = "2026-12-16T03:00:00.000Z";
 const WEEK = "2026-12-14";
+const FRIDAY = "2026-12-18";
+const NEXT_WEEK = "2026-12-21";
 const DUE = "2026-12-16T02:50:00.000Z";
+const LATER = "2026-12-17T09:00:00.000Z";
 // Last Wednesday's slot: its catch-up ended Sat 12 Dec, 12pm.
 const LONG_GONE = "2026-12-09T01:00:00.000Z";
 
@@ -48,8 +38,15 @@ const GROUPS = {
   5: "https://www.facebook.com/groups/kiddygreat/",
   7: "https://www.facebook.com/groups/355636928205111/",
   13: "https://www.facebook.com/groups/singaporevents/",
+  14: "https://www.facebook.com/groups/allaboutsingaporeArtsAndCulture/",
 } as const;
 type N = keyof typeof GROUPS;
+const DROPPED = {
+  url: "https://www.facebook.com/groups/327614342839/",
+  reason:
+    "dropped-group: Singapore Party & Nightlife Guide (dropped 2026-12-10: its admins declined both " +
+    "posts the Page made (3 and 10 Dec), with no feedback; the publisher had recorded them as pending approval)",
+};
 
 const BODY = (n: N) =>
   `THIS WEEKEND IN SINGAPORE (#${n})\n\nSat: Gardens light trail, free\nSun: Jazz by the bay\n\nhttps://sgtoday.sg/weekend?utm_source=facebook`;
@@ -66,109 +63,21 @@ const md = (n: N) =>
     "",
   ].join("\n");
 
-interface Run {
-  week: string;
-  status: number | null;
-  stderr: string;
-  world: Array<Record<string, unknown>>;
-  published: Record<string, { status: string; at: string; error?: string }> | null;
-  alerts: Record<string, string> | null;
-  root: string;
-}
-
-const roots: string[] = [];
-afterEach(() => {
-  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
-});
+type Published = Record<string, { status: string; at: string; error?: string }>;
 
 /**
- * Arm `posts` (each `[group, slot]`, in schedule order) in a fresh temp copy
- * and run `--due` once. `edited` posts change after arming.
+ * Arm `posts` (each `[group, slot]`, in schedule order) in one week and run
+ * `--due` once. `edited` posts change after arming.
  */
-function runDue(
-  posts: Array<[N, string]>,
-  scenario: "post" | "pending" | "stuck" | "no-tab",
-  edited: N[] = [],
-): Run {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "fb-publish-")));
-  roots.push(root);
-  mkdirSync(join(root, "scripts"));
-  copyFileSync(
-    join(SCRAPER, "scripts", "social-fb-publish.ts"),
-    join(root, "scripts", "social-fb-publish.ts"),
-  );
-  symlinkSync(join(SCRAPER, "src"), join(root, "src"));
-  writeFileSync(join(root, "package.json"), '{ "type": "module" }\n');
-  mkdirSync(join(root, "tmp"));
-  const week = join(root, "output", "social", "fb-groups", WEEK);
-  mkdirSync(week, { recursive: true });
-  const armed = posts.map(([n, at]) => {
-    writeFileSync(join(week, fileOf(n)), md(n));
-    const sha = createHash("sha256").update(md(n)).digest("hex");
-    if (edited.includes(n)) writeFileSync(join(week, fileOf(n)), md(n).replace("Jazz", "Blues"));
-    return { file: fileOf(n), at, sha };
-  });
-  writeFileSync(join(week, "_schedule.json"), JSON.stringify(armed, null, 2));
-
-  const node = [
-    process.execPath,
-    "--import",
-    pathToFileURL(WORLD).href,
-    "--import",
-    pathToFileURL(TSX).href,
-    join(root, "scripts", "social-fb-publish.ts"),
-    "--due",
-  ];
-  const profile =
-    "(version 1)(allow default)(deny network-outbound (remote ip))" +
-    `(deny file-write* (require-all (require-not (subpath "${root}")) (require-not (subpath "/dev"))))`;
-  const [cmd, ...args] =
-    process.platform === "darwin" ? ["/usr/bin/sandbox-exec", "-p", profile, ...node] : node;
-  const out = spawnSync(cmd, args, {
-    cwd: root,
-    encoding: "utf8",
-    timeout: 60_000,
-    env: {
-      PATH: process.env.PATH,
-      HOME: root,
-      TMPDIR: join(root, "tmp"),
-      TSX_DISABLE_CACHE: "1",
-      FB_WORLD: JSON.stringify({ root, now: NOW, scenario }),
-    },
-  });
-  const read = <T>(f: string): T | null =>
-    existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as T) : null;
-  const log = join(root, "world.jsonl");
-  return {
-    week,
-    status: out.status,
-    stderr: out.stderr,
-    world: existsSync(log)
-      ? readFileSync(log, "utf8")
-          .trim()
-          .split("\n")
-          .filter(Boolean)
-          .map((l) => JSON.parse(l))
-      : [],
-    published: read(join(week, "_published.json")),
-    alerts: read(join(root, "output", "social", "fb-groups", ".fb-publish-alerts.json")),
-    root,
+function runDue(posts: Array<[N, string]>, scenario: Scenario, edited: N[] = []): Run {
+  const files: WeekFiles = {
+    "_schedule.json": posts.map(([n, at]) => ({ file: fileOf(n), at, sha: sha(md(n)) })),
   };
+  for (const [n] of posts)
+    files[fileOf(n)] = edited.includes(n) ? md(n).replace("Jazz", "Blues") : md(n);
+  return runWeeks("social-fb-publish.ts", ["--due"], { [WEEK]: files }, { now: NOW, scenario });
 }
-
-const of = (r: Run, kind: string) => r.world.filter((e) => e.kind === kind);
-const proxyCalls = (r: Run, route: string) =>
-  of(r, "proxy").filter((e) => String(e.path).split("?")[0] === route);
-const notices = (r: Run) => of(r, "notify").map((e) => String(e.script));
-
-/** Nothing reached anything but the fake proxy, and no write left the temp dir. */
-function expectContained(r: Run) {
-  expect(r.stderr).not.toMatch(/refused/);
-  for (const kind of ["refused-fetch", "refused-write", "refused-command", "unknown-eval"]) {
-    expect(of(r, kind), kind).toEqual([]);
-  }
-  expect(existsSync(join(r.root, "output", "social", "fb-groups", ".fb-publish.lock"))).toBe(false);
-}
+const published = (r: Run, week = WEEK) => r.json<Published>(week, "_published.json");
 
 describe("social:fb-publish --due", () => {
   it("sends the one due post, records it as published, and leaves the rest for later runs", () => {
@@ -185,7 +94,7 @@ describe("social:fb-publish --due", () => {
 
     expect(r.status).toBe(0);
     expectContained(r);
-    expect(r.published).toEqual({
+    expect(published(r)).toEqual({
       [fileOf(7)]: {
         status: "missed",
         at: NOW,
@@ -197,7 +106,7 @@ describe("social:fb-publish --due", () => {
     expect(proxyCalls(r, "/new").map((e) => e.body)).toEqual([GROUPS[1]]);
     expect(of(r, "pasted").map((e) => e.text)).toEqual([BODY(1)]);
     expect(proxyCalls(r, "/setFiles").map((e) => JSON.parse(String(e.body)).files)).toEqual([
-      [join(r.week, "card-1.png"), join(r.week, "photo-1a.jpg"), join(r.week, "photo-1b.jpg")],
+      ["card-1.png", "photo-1a.jpg", "photo-1b.jpg"].map((f) => r.path(WEEK, f)),
     ]);
     expect(proxyCalls(r, "/clickAt").map((e) => e.body)).toEqual(["[data-sgt=post]"]);
     expect(proxyCalls(r, "/close")).toHaveLength(1);
@@ -215,7 +124,7 @@ describe("social:fb-publish --due", () => {
 
     expect(r.status).toBe(0);
     expectContained(r);
-    expect(r.published).toEqual({ [fileOf(1)]: { status: "pending-approval", at: NOW } });
+    expect(published(r)).toEqual({ [fileOf(1)]: { status: "pending-approval", at: NOW } });
   });
 
   it("records a composer that stays open after Post as failed, and warns that it may be up", () => {
@@ -223,7 +132,7 @@ describe("social:fb-publish --due", () => {
 
     expect(r.status).toBe(0);
     expectContained(r);
-    expect(r.published).toEqual({
+    expect(published(r)).toEqual({
       [fileOf(1)]: {
         status: "failed",
         at: NOW,
@@ -235,7 +144,7 @@ describe("social:fb-publish --due", () => {
     expect(proxyCalls(r, "/clickAt").map((e) => e.body)).toEqual(["[data-sgt=post]"]);
     expect(proxyCalls(r, "/click").map((e) => e.body)).toEqual(["[data-sgt=post]"]);
     expect(proxyCalls(r, "/screenshot").map((e) => String(e.path))).toEqual([
-      `/screenshot?target=T1&file=${encodeURIComponent(join(r.week, "_failed-1.png"))}`,
+      `/screenshot?target=T1&file=${encodeURIComponent(r.path(WEEK, "_failed-1.png"))}`,
     ]);
     expect(notices(r)).toEqual([expect.stringContaining('with title "FB post FAILED"')]);
   });
@@ -245,11 +154,424 @@ describe("social:fb-publish --due", () => {
 
     expect(r.status).toBe(0);
     expectContained(r);
-    expect(r.published).toBeNull();
+    expect(published(r)).toBeNull();
     expect(r.alerts).toEqual({ [`${WEEK}/${fileOf(1)}`]: NOW });
     expect(proxyCalls(r, "/clickAt")).toEqual([]);
     expect(notices(r)).toEqual([
       expect.stringMatching(/could not open a Chrome tab .*with title "FB post held"/),
     ]);
+  });
+
+  it("holds the post when Chrome cannot be reached: nothing recorded, no tab opened, and says so", () => {
+    const r = runDue([[1, DUE]], "no-browser");
+
+    expect(r.status).toBe(0);
+    expectContained(r);
+    // Starting the proxy was tried once, and failed.
+    expect(of(r, "check-deps")).toHaveLength(1);
+    expect(proxyCalls(r, "/new")).toEqual([]);
+    expect(published(r)).toBeNull();
+    expect(r.alerts).toEqual({ [`${WEEK}/${fileOf(1)}`]: NOW });
+    expect(r.lines[0]).toMatch(/hold 1-group-1\.md: browser not reachable \(Command failed: /);
+    expect(notices(r)).toEqual([
+      expect.stringMatching(/browser not reachable .*with title "FB post held"/),
+    ]);
+  });
+});
+
+/** One armed week folder: its posts, each `[file, text, slot]`, and its results. */
+function armedWeek(posts: Array<[string, string, string]>, results?: Published): WeekFiles {
+  return {
+    ...Object.fromEntries(posts.map(([file, text]) => [file, text])),
+    "_schedule.json": posts.map(([file, text, at]) => ({ file, at, sha: sha(text) })),
+    ...(results && { "_published.json": results }),
+  };
+}
+
+// The order one run settles posts in: until #166 it lived in the script only.
+describe("social:fb-publish --due over several weeks", () => {
+  const due = (weeks: Record<string, WeekFiles>) =>
+    runWeeks("social-fb-publish.ts", ["--due"], weeks, { now: NOW });
+  const droppedPost = md(1).replace(GROUPS[1], DROPPED.url);
+  const at = (minutesAgo: number) => new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString();
+
+  it("records a dropped group's post as skipped even right after a post, then waits for the gap", () => {
+    const sent = { [fileOf(5)]: { status: "published", at: at(5) } };
+    const r = due({
+      [WEEK]: armedWeek(
+        [
+          [fileOf(5), md(5), DUE],
+          ["17-nightlife.md", droppedPost, DUE],
+          [fileOf(1), md(1), DUE],
+          [fileOf(7), md(7), LONG_GONE],
+        ],
+        sent,
+      ),
+    });
+
+    expect(r.status).toBe(0);
+    expectContained(r);
+    // #7's miss sits behind the post that waits, so it is not recorded yet.
+    expect(published(r)).toEqual({
+      ...sent,
+      "17-nightlife.md": { status: "skipped", at: NOW, error: DROPPED.reason },
+    });
+    expect(proxyCalls(r, "/new")).toEqual([]);
+    expect(notices(r)).toEqual([expect.stringContaining('with title "FB post skipped"')]);
+    expect(r.lines.map((l) => l.replace(/^\[fb-publish \S+\] /, ""))).toEqual([
+      `skipped 17-nightlife.md: ${DROPPED.reason}`,
+      `hold ${fileOf(1)}: less than 15 min since the last post`,
+      "",
+    ]);
+  });
+
+  it("sends the first week's due post and leaves the next week's miss to a later run", () => {
+    const weeks = {
+      [WEEK]: armedWeek([[fileOf(1), md(1), DUE]]),
+      [NEXT_WEEK]: armedWeek([[fileOf(7), md(7), LONG_GONE]]),
+    };
+    const r = due(weeks);
+
+    expect(published(r)).toEqual({ [fileOf(1)]: { status: "published", at: NOW } });
+    expect(published(r, NEXT_WEEK)).toBeNull();
+    expect(proxyCalls(r, "/new")).toHaveLength(1);
+  });
+
+  // `--arm` refuses both posts, so only a schedule edited by hand holds one.
+  // The post must not stand in the way of the ones after it.
+  it.each([
+    ["no text", md(1).slice(0, md(1).indexOf("---")), "the post has no text"],
+    ["no card", md(1).replace(/^- Image:.*\n/m, ""), "the post has no card"],
+  ])(
+    "records a due post with %s as failed, and sends the next one after the gap",
+    (_, text, error) => {
+      const week = armedWeek([
+        [fileOf(1), text, DUE],
+        [fileOf(5), md(5), DUE],
+      ]);
+      const first = due({ [WEEK]: week });
+
+      const failed = { [fileOf(1)]: { status: "failed", at: NOW, error } };
+      expect(first.status).toBe(0);
+      expectContained(first);
+      expect(published(first)).toEqual(failed);
+      expect(proxyCalls(first, "/new")).toEqual([]);
+      expect(first.lines[0]).toContain(`failed ${fileOf(1)} — ${error}`);
+      expect(notices(first)).toEqual([
+        expect.stringContaining(`"${fileOf(1)}: failed — ${error}" with title "FB post FAILED"`),
+      ]);
+
+      const next = at(-15);
+      const second = runWeeks(
+        "social-fb-publish.ts",
+        ["--due"],
+        { [WEEK]: { ...week, "_published.json": published(first) } },
+        { now: next },
+      );
+      expect(second.status).toBe(0);
+      expect(published(second)).toEqual({
+        ...failed,
+        [fileOf(5)]: { status: "published", at: next },
+      });
+      expect(of(second, "pasted").map((e) => e.text)).toEqual([BODY(5)]);
+    },
+  );
+
+  // A week folder is edited by hand now and then. What it breaks must not
+  // hold a post of a week that comes before it.
+  it("still settles the posts ahead of a week whose schedule cannot be read", () => {
+    const broken = { "_schedule.json": "[{ not json" };
+    const sent = due({ [WEEK]: armedWeek([[fileOf(1), md(1), DUE]]), [NEXT_WEEK]: broken });
+    expect(sent.status).toBe(0);
+    expect(published(sent)).toEqual({ [fileOf(1)]: { status: "published", at: NOW } });
+
+    const missed = due({ [WEEK]: armedWeek([[fileOf(7), md(7), LONG_GONE]]), [NEXT_WEEK]: broken });
+    expect(missed.status).toBe(1);
+    expect(published(missed)).toEqual({
+      [fileOf(7)]: expect.objectContaining({ status: "missed" }),
+    });
+    expect(notices(missed)).toEqual([
+      expect.stringContaining('with title "FB post missed"'),
+      expect.stringContaining('with title "FB publisher crashed"'),
+    ]);
+  });
+});
+
+/** The script's own time format, whatever ICU version runs the test. */
+const sgt = (iso: string) =>
+  new Date(iso)
+    .toLocaleString("en-SG", {
+      timeZone: "Asia/Singapore",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+    })
+    .replace(/[\u202f\u00a0]/g, " ");
+
+interface PostFields {
+  on?: string | null;
+  image?: string | null;
+  photos?: string[];
+  url?: string;
+  body?: string;
+}
+/** A post that passes every check for the weekend of FRIDAY, unless told otherwise. */
+function post(n: N, f: PostFields = {}): string {
+  const link = groupLink(FB_GROUPS.find((g) => g.n === n)!, FRIDAY);
+  const { on = "Wed 16 Dec", image = `card-${n}.png`, photos = [], url = GROUPS[n] } = f;
+  return [
+    `# Post ${n}`,
+    `- Group: ${url}`,
+    ...(on ? [`- Post on: **${on}, 2–3pm**`] : []),
+    ...(image ? [`- Image: \`${image}\``] : []),
+    ...(photos.length ? [`- Photos: ${photos.map((p) => `\`${p}\``).join(", ")}`] : []),
+    "",
+    "---",
+    "",
+    f.body ?? `Weekend picks from post ${n}\n\n${link}`,
+    "",
+  ].join("\n");
+}
+
+describe("social:fb-publish --arm", () => {
+  const arm = (weeks: Record<string, WeekFiles>) =>
+    runWeeks("social-fb-publish.ts", ["--arm", WEEK], weeks, { now: NOW });
+  /** Arming stopped: exit 1, and the week's schedule was not written. */
+  const expectRefused = (r: Run, lines: string[]) => {
+    expect(r.lines).toEqual([...lines, ""]);
+    expect(r.status).toBe(1);
+    expect(r.json(WEEK, "_schedule.json")).toBeNull();
+  };
+
+  it("arms a clean week in slot order, and says which posts are late or armed again", () => {
+    const week: WeekFiles = {
+      [fileOf(1)]: post(1),
+      [fileOf(5)]: post(5, { on: "Thu 17 Dec", photos: ["photo-5-1.jpg"] }),
+      [fileOf(13)]: post(13, { on: "Mon 14 Dec" }),
+      "card-1.png": "",
+      "card-5.png": "",
+      "card-13.png": "",
+      "photo-5-1.jpg": "",
+      "photos.json": [{ file: "photo-5-1.jpg", event: "e1", what: "x" }],
+      "_published.json": {
+        [fileOf(5)]: { status: "skipped", at: DUE, error: "unknown-group: x" },
+        [fileOf(13)]: { status: "published", at: "2026-12-14T02:10:00.000Z" },
+      },
+    };
+    const r = arm({ [WEEK]: week });
+
+    const slots: Array<[N, string]> = [
+      [13, "2026-12-14T02:06:00Z"],
+      [1, "2026-12-16T02:06:00Z"],
+      [5, "2026-12-17T09:13:00Z"],
+    ];
+    expect(r.status).toBe(0);
+    expectContained(r);
+    expect(r.lines).toEqual([
+      `  ${sgt(slots[0][1]).padEnd(22)} ${fileOf(13)}  (already past: --due posts it now)`,
+      `  ${sgt(slots[1][1]).padEnd(22)} ${fileOf(1)}  (already past: --due posts it now)`,
+      `  ${sgt(slots[2][1]).padEnd(22)} ${fileOf(5)}  (was skipped: armed again)`,
+      "",
+      `[fb-publish] armed 3 post(s) in ${r.path(WEEK, "_schedule.json")}`,
+      "",
+    ]);
+    expect(r.json(WEEK, "_schedule.json")).toEqual(
+      slots.map(([n, at]) => ({ file: fileOf(n), at, sha: sha(week[fileOf(n)] as string) })),
+    );
+    expect(Object.keys(published(r)!)).toEqual([fileOf(13)]);
+  });
+
+  it("lists every problem of the week, a post without a card included", () => {
+    const link = groupLink(FB_GROUPS.find((g) => g.n === 5)!, FRIDAY);
+    const r = arm({
+      [WEEK]: {
+        [fileOf(1)]: post(1, { image: null }),
+        [fileOf(5)]: post(5, { photos: ["photo-5-1.jpg"], body: `a ${link}\nb ${link}` }),
+        "17-nightlife.md": post(7, { url: DROPPED.url }),
+        "photos.json": [
+          { file: "photo-5-1.jpg", event: "e1", what: "x" },
+          { file: "photo-7-1.jpg", event: "e2", what: "y" },
+        ],
+      },
+    });
+    expectRefused(r, [
+      `  ✗ ${fileOf(1)}: no '- Image:' card`,
+      `  ✗ ${fileOf(5)}: one-link-only: 2 links`,
+      `  ✗ ${fileOf(5)}: card-5.png missing`,
+      `  ✗ ${fileOf(5)}: photo-5-1.jpg missing`,
+      `  ✗ 17-nightlife.md: ${DROPPED.reason}`,
+      "  ✗ 17-nightlife.md: card-7.png missing",
+      "  ✗ photo-7-1.jpg: no post for group 7 this week",
+      "",
+      "[fb-publish] not armed: 7 problem(s)",
+    ]);
+  });
+
+  it("stops at the first post with no date, or dated after its group's last day", () => {
+    const cards = { "card-1.png": "", "card-14.png": "" };
+    expectRefused(
+      arm({
+        [WEEK]: {
+          ...cards,
+          [fileOf(1)]: post(1, { on: null }),
+          [fileOf(14)]: post(14, { on: "Fri 18 Dec" }),
+        },
+      }),
+      [`  ✗ ${fileOf(1)}: no '- Post on:' date`],
+    );
+    expectRefused(
+      arm({
+        [WEEK]: {
+          ...cards,
+          [fileOf(1)]: post(1, { on: "Fri 18 Dec" }),
+          [fileOf(14)]: post(14, { on: null }),
+        },
+      }),
+      [
+        `  ✗ ${fileOf(1)}: post-by: all-about-singapore-events's weekend list must go up by Thu 17 Dec ` +
+          `("For events, send it in days or weeks before, never hours before"), not 2026-12-18`,
+        "",
+        "[fb-publish] not armed: move its '- Post on:' date, or take it out of the week",
+      ],
+    );
+  });
+
+  it("lists every post inside its group's repost gap, counted from the earlier week's results", () => {
+    const lastWeek = armedWeek(
+      [
+        [fileOf(1), post(1), LONG_GONE],
+        [fileOf(14), post(14), LONG_GONE],
+      ],
+      { [fileOf(1)]: { status: "published", at: "2026-12-09T02:10:00.000Z" } },
+    );
+    const r = arm({
+      "2026-12-07": lastWeek,
+      [WEEK]: { [fileOf(1)]: post(1), [fileOf(14)]: post(14), "card-1.png": "", "card-14.png": "" },
+    });
+    expectRefused(r, [
+      `  ✗ ${fileOf(1)}: repost-gap: all-about-singapore-events would go up 7.0 days after its last post ` +
+        "(Wed 9 Dec, 10.10am SGT); its rule needs 10, so not before Sat 19 Dec, 10.10am SGT",
+      `  ✗ ${fileOf(14)}: repost-gap: all-about-singapore-arts would go up 7.2 days after its last post ` +
+        "(Wed 9 Dec, 9am SGT); its rule needs 10, so not before Sat 19 Dec, 9am SGT",
+      "",
+      "[fb-publish] not armed: move the '- Post on:' date of 2 post(s), or take them out of the week",
+    ]);
+  });
+});
+
+describe("social:fb-publish --status", () => {
+  it("prints each post's state, and a disarmed week as not armed", () => {
+    const states: Array<[string, string, string]> = [
+      ["1-waiting.md", md(1), LATER],
+      ["2-due.md", md(1), DUE],
+      ["3-expired.md", md(1), LONG_GONE],
+      ["4-missed.md", md(1), LONG_GONE],
+      ["5-done.md", md(1), DUE],
+      ["6-pending.md", md(1), DUE],
+      ["7-failed.md", md(1), DUE],
+      ["8-skipped.md", md(1), DUE],
+    ];
+    const week = armedWeek(states, {
+      "4-missed.md": { status: "missed", at: NOW, error: "not posted" },
+      "5-done.md": { status: "published", at: NOW },
+      "6-pending.md": { status: "pending-approval", at: NOW },
+      "7-failed.md": { status: "failed", at: NOW, error: "the composer did not open" },
+      "8-skipped.md": { status: "skipped", at: NOW, error: DROPPED.reason },
+    });
+    week["1-waiting.md"] = "edited";
+    const r = runWeeks(
+      "social-fb-publish.ts",
+      ["--status"],
+      { [WEEK]: week, [NEXT_WEEK]: armedWeek([]), "2026-12-28": { [fileOf(1)]: md(1) } },
+      { now: NOW },
+    );
+
+    expect(r.status).toBe(0);
+    expectContained(r);
+    const line = (state: string, at: string, rest: string) =>
+      `  ${state.padEnd(8)} ${sgt(at).padEnd(22)} ${rest}`;
+    expect(r.lines).toEqual([
+      WEEK,
+      line("waiting", LATER, "1-waiting.md  ⚠ edited since arming"),
+      line("due", DUE, `2-due.md  (late: goes up until ${sgt("2026-12-19T04:00:00.000Z")})`),
+      line("missed", LONG_GONE, "3-expired.md"),
+      line("missed", LONG_GONE, "4-missed.md  — not posted"),
+      line("done", DUE, "5-done.md"),
+      line("done", DUE, "6-pending.md"),
+      line("failed", DUE, "7-failed.md  — the composer did not open"),
+      line("skipped", DUE, `8-skipped.md  — ${DROPPED.reason}`),
+      `${NEXT_WEEK} — not armed`,
+      "",
+    ]);
+  });
+
+  it("reads a result written by hand as a bare word, and goes on to the next post and week", () => {
+    const week = armedWeek([
+      [fileOf(1), md(1), DUE],
+      [fileOf(5), md(5), LATER],
+    ]);
+    week["_published.json"] = { [fileOf(1)]: "published" };
+    const r = runWeeks(
+      "social-fb-publish.ts",
+      ["--status"],
+      { [WEEK]: week, [NEXT_WEEK]: armedWeek([]) },
+      { now: NOW },
+    );
+
+    expect(r.status).toBe(0);
+    expect(r.lines).toEqual([
+      WEEK,
+      `  done     ${sgt(DUE).padEnd(22)} ${fileOf(1)}`,
+      `  waiting  ${sgt(LATER).padEnd(22)} ${fileOf(5)}`,
+      `${NEXT_WEEK} — not armed`,
+      "",
+    ]);
+  });
+});
+
+describe("social:fb-publish --dry-run", () => {
+  const dryRun = (n: number, week: WeekFiles) =>
+    runWeeks(
+      "social-fb-publish.ts",
+      ["--dry-run", WEEK, String(n)],
+      { [WEEK]: week },
+      { now: NOW },
+    );
+
+  it("fills the composer, posts nothing and records nothing", () => {
+    const r = dryRun(1, { [fileOf(1)]: post(1), "card-1.png": "" });
+
+    expect(r.status).toBe(0);
+    expectContained(r);
+    expect(r.lines.slice(1)).toEqual(["  ✓ dry run — nothing posted", ""]);
+    expect(r.lines[0]).toMatch(
+      /dry run 1-group-1\.md: \d+ chars, 1 images, Post enabled; screenshot /,
+    );
+    expect(of(r, "pasted")).toHaveLength(1);
+    expect(proxyCalls(r, "/clickAt")).toEqual([]);
+    expect(existsSync(r.path(WEEK, "_published.json"))).toBe(false);
+  });
+
+  it("refuses a post with problems and names only that post's own", () => {
+    const r = dryRun(5, {
+      [fileOf(1)]: post(1, { image: null }),
+      [fileOf(5)]: post(5, { image: null, photos: ["photo-5-1.jpg"] }),
+      "photos.json": [],
+    });
+    expect(r.status).toBe(1);
+    expect(r.lines).toEqual([
+      `  ✗ ${fileOf(5)}: photo-5-1.jpg missing`,
+      `  ✗ ${fileOf(5)}: no '- Image:' card`,
+      "",
+    ]);
+    expect(of(r, "proxy")).toEqual([]);
+  });
+
+  it("says when the week has no post for that group", () => {
+    const r = dryRun(7, { [fileOf(1)]: post(1) });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain(`no post #7 in ${r.path(WEEK)}`.replace(/\/$/, ""));
   });
 });

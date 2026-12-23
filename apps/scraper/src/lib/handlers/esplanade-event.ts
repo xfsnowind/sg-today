@@ -15,6 +15,10 @@
  * not "Tickets from $X" prose.
  */
 
+import type { OccurrenceInsert } from "@sg-today/types";
+import { extractTimeFromISO } from "../occurrence-generator.js";
+import { sgtDate, sgtInstant, toUtcIso } from "../sgt-time.js";
+
 const URL_RE =
   /^https:\/\/www\.esplanade\.com\/whats-on\/(?:festivals-and-series\/[^/]+\/)?\d{4}\/[a-z0-9-]+\/?$/i;
 
@@ -115,6 +119,40 @@ export function parseEsplanadeDate(raw: string | null | undefined): string | nul
 // old date parser stays as the fallback for any page still serving the old
 // shape. The new path simply wins ahead of it.
 
+/** Two UTC instants. */
+interface Show {
+  start: string;
+  end: string | null;
+}
+
+/** A session longer than this is an exhibition's opening hours, not a show. */
+const MAX_SHOW_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Every show the page lists, in order. As one row a run of nights left /concerts
+ * when its first one began (#503). Empty for an exhibition: it lists its days in
+ * the same shape, all day or by opening hours, and stays one row.
+ */
+function showsOf(sessions: EsplanadeSession[]): Show[] {
+  const shows: Show[] = [];
+  for (const s of sessions) {
+    const start = parseEsplanadeIsoInstant(s.startDateTime ?? s.startDate);
+    const allDay = s.isAllDay || s.isAllDayWithTime || s.isAllDayNoTime;
+    if (!start || !extractTimeFromISO(start) || allDay) return [];
+    // UTC midnight is a blank end: the 00:30 countdown set "ends" at 08:00.
+    const written = parseEsplanadeIsoInstant(s.endDateTime);
+    const end = written?.endsWith("T00:00:00.000Z") ? null : written;
+    if (end && Date.parse(end) - Date.parse(start) > MAX_SHOW_MS) return [];
+    shows.push({ start, end });
+  }
+  return shows.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/** The SGT midnight an instant's day begins with. */
+function startOfDay(iso: string): string {
+  return toUtcIso(sgtInstant(iso).startOf("day"));
+}
+
 /** A day's single session as it appears in `DateScheduleByDays`. */
 interface EsplanadeSession {
   startDateTime?: string;
@@ -122,7 +160,10 @@ interface EsplanadeSession {
   startDate?: string;
   time?: string;
   venue?: string;
+  /** The pages of August 2026. Since then the two below. */
   isAllDay?: boolean;
+  isAllDayWithTime?: boolean;
+  isAllDayNoTime?: boolean;
 }
 
 export interface EsplanadeNextDataEvent {
@@ -135,8 +176,10 @@ export interface EsplanadeNextDataEvent {
   venue: string | null;
   /** True when the CMS marks the run as finished — caller may skip these. */
   eventOver: boolean;
-  /** Distinct session days, ascending — feeds occurrence generation. */
-  sessionDays: string[];
+  /** Shows on two days or more. */
+  isRun: boolean;
+  /** One session per show, none for an exhibition (`showsOf`). */
+  shows: OccurrenceInsert[];
 }
 
 /**
@@ -278,24 +321,31 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
   // Flatten every session across every day, then take the outer bounds.
   const schedule = content.DateScheduleByDays;
   const sessions: EsplanadeSession[] = [];
-  const sessionDays: string[] = [];
   if (schedule && typeof schedule === "object") {
-    for (const [day, rows] of Object.entries(schedule as Record<string, unknown>)) {
-      if (!Array.isArray(rows)) continue;
-      sessionDays.push(day);
-      for (const r of rows) sessions.push(r as EsplanadeSession);
+    for (const rows of Object.values(schedule as Record<string, unknown>)) {
+      if (Array.isArray(rows)) sessions.push(...(rows as EsplanadeSession[]));
     }
   }
-  sessionDays.sort();
 
   const starts = sessions
     .map((s) => parseEsplanadeIsoInstant(s.startDateTime ?? s.startDate))
     .filter((x): x is string => x !== null)
     .sort();
-  const ends = sessions
-    .map((s) => parseEsplanadeIsoInstant(s.endDateTime))
+  const shows = showsOf(sessions);
+  const isRun = new Set(shows.map((show) => sgtDate(show.start))).size > 1;
+  const ends = (
+    shows.length > 0
+      ? shows.map((show) => show.end)
+      : sessions.map((s) => parseEsplanadeIsoInstant(s.endDateTime))
+  )
     .filter((x): x is string => x !== null)
     .sort();
+  // The site gives a session without an end the clock of the row's end. So a run
+  // with such a show ends on its last day without a clock: SGT midnight.
+  const endTime =
+    isRun && shows.some((show) => !show.end)
+      ? startOfDay(shows[shows.length - 1].start)
+      : (ends[ends.length - 1] ?? null);
 
   // Fall back to the day-level list when no session carries a clock time.
   let startTime = starts[0] ?? null;
@@ -319,11 +369,16 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
     title,
     description,
     startTime,
-    endTime: ends.length > 0 ? ends[ends.length - 1] : null,
+    endTime,
     priceMin: prices.length > 0 ? Math.min(...prices) : null,
     priceMax: prices.length > 0 ? Math.max(...prices) : null,
     venue,
     eventOver: content.EventOver === true,
-    sessionDays,
+    isRun,
+    shows: shows.map(({ start, end }) => ({
+      date: sgtDate(start),
+      start_time: extractTimeFromISO(start),
+      end_time: extractTimeFromISO(end),
+    })),
   };
 }

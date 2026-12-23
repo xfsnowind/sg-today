@@ -50,11 +50,9 @@ function rankForRail(e: Event, now: Date): number {
 
 export function ExhibitionRail({
   events,
-  mockNow,
   dateFilter = "today",
 }: {
   events: Event[];
-  mockNow?: Date;
   /** "range" = custom from/to window (issue #45) — treated like any non-today filter (no status pill). */
   dateFilter?: DateFilter | "range";
 }) {
@@ -65,8 +63,7 @@ export function ExhibitionRail({
   // visitor's hydrating render must rank against the same instant, or React
   // discards the server tree. It also carries the 10-minute tick this rail
   // used to run itself.
-  const clock = useNow();
-  const now = mockNow ?? clock;
+  const now = useNow();
 
   const { railEvents, totalCount } = useMemo(() => {
     // Dedup occurrence-expanded rows so a Daily Mandai event or a year-long

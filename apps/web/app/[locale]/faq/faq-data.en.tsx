@@ -71,13 +71,12 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "How often is event data updated?",
         answer: (
           <p>
-            All sources refresh once a day. Eventbrite, SISTIC, and OnePA refresh at 00:00 SGT;
-            slower-changing venue and museum sources refresh at 03:00 SGT. Each event card links
-            back to the original source for the most current details.
+            All sources refresh once a day, at around 03:00 SGT. Each event card links back to the
+            original source for the most current details.
           </p>
         ),
         plainAnswer:
-          "All sources refresh once a day. Eventbrite, SISTIC, and OnePA refresh at 00:00 SGT; slower-changing venue and museum sources refresh at 03:00 SGT. Each event card links back to the original source for the most current details.",
+          "All sources refresh once a day, at around 03:00 SGT. Each event card links back to the original source for the most current details.",
       },
       {
         id: "events-verified",

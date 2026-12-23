@@ -138,7 +138,7 @@ describe("/admin/category-keywords render pagination", () => {
 
   it("walks every row across pages with no gaps and no repeats", async () => {
     // The load-bearing property: pagination must partition the rows. A stride bug
-    // (page*size vs rows-collected — the same class of mistake fetchAllRows guards
+    // (page*size vs rows-collected — the same class of mistake fetchAllPages guards
     // against) skips rows silently, and an admin cannot delete a rule that never
     // renders on any page.
     await renderLoaded();

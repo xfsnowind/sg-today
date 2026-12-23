@@ -8,7 +8,7 @@ import { isValidIsoDay, sgtDayOf } from "@sg-today/types";
 import { formatMonthDay, localeToBCP47 } from "@/lib/format-date";
 import { computeTrapTarget } from "./report-modal";
 import type { Locale } from "@/i18n/routing";
-import { useNow } from "@/lib/render-clock";
+import { useRenderClock } from "@/lib/render-clock";
 
 export interface DateRange {
   from: string | null; // YYYY-MM-DD
@@ -144,9 +144,8 @@ function buildPresets(now: Date): Preset[] {
  * mobile (<640px) renders as a fixed bottom sheet.
  *
  * Per-surface knobs: `i18nNamespace` (copy), `analyticsPrefix`
- * (`{prefix}_open/apply/clear/cancel` event names), `mockNow` (dev/e2e
- * clock override for the presets), `count` (live result count suffixed
- * onto the active trigger, audit #121 pattern), `disablePast` +
+ * (`{prefix}_open/apply/clear/cancel` event names), `count` (live result
+ * count suffixed onto the active trigger, audit #121 pattern), `disablePast` +
  * `maxAheadDays` (issue #45 bounds — both surfaces clamp to
  * [today, today+30d]; omitting them keeps the legacy −30d floor).
  */
@@ -155,7 +154,6 @@ export function DateRangePicker({
   onChange,
   i18nNamespace,
   analyticsPrefix,
-  mockNow,
   count,
   disablePast = false,
   maxAheadDays,
@@ -166,7 +164,6 @@ export function DateRangePicker({
   onChange: (r: DateRange) => void;
   i18nNamespace: string;
   analyticsPrefix: string;
-  mockNow?: Date;
   count?: number;
   /** Floor both inputs at today (SGT) instead of the legacy today−30d. */
   disablePast?: boolean;
@@ -323,16 +320,16 @@ export function DateRangePicker({
   const enterApplyRef = useRef<() => boolean>(() => false);
 
   // Clock snapshot — re-derived every time the popover opens (review F11):
-  // memoizing on mockNow alone froze todayIso/presets at mount, so a tab
-  // left open across SGT midnight kept yesterday as the disablePast floor
-  // (yesterday stayed pickable, the today-ring sat on the wrong cell).
+  // taken once at mount, it froze todayIso/presets, so a tab left open across
+  // SGT midnight kept yesterday as the disablePast floor (yesterday stayed
+  // pickable, the today-ring sat on the wrong cell).
   // Seeded from the render clock so the first render matches prerendered HTML
-  // (lib/render-clock.tsx); the open effect below takes the real time.
-  const renderNow = useNow();
-  const [clockNow, setClockNow] = useState(() => mockNow ?? renderNow);
+  // (lib/render-clock.tsx); the open effect below reads the time at that moment.
+  const { now: renderNow, read: readClock } = useRenderClock();
+  const [clockNow, setClockNow] = useState(renderNow);
   useEffect(() => {
-    if (open) setClockNow(mockNow ?? new Date());
-  }, [open, mockNow]);
+    if (open) setClockNow(readClock());
+  }, [open, readClock]);
   const presets = useMemo(() => buildPresets(clockNow), [clockNow]);
   const todayIso = useMemo(() => sgtDayOf(clockNow), [clockNow]);
   const minDateIso = disablePast ? todayIso : fmtIso(addDays(isoToDate(todayIso), -30));

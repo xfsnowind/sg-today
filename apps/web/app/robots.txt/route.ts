@@ -1,6 +1,6 @@
-export const runtime = "edge";
+import { SITE_URL } from "@/lib/page-metadata";
 
-const BASE_URL = "https://sgtoday.sg";
+export const runtime = "edge";
 
 // Content Signals (contentsignals.org / draft-romm-aipref-contentsignals).
 // Declares site-owner preferences for how this content may be used by
@@ -52,7 +52,7 @@ function buildBody(): string {
     blocks.push([`User-agent: ${ua}`, CONTENT_SIGNAL, "Allow: /"].join("\n"));
   }
 
-  blocks.push(`Sitemap: ${BASE_URL}/sitemap.xml`);
+  blocks.push(`Sitemap: ${SITE_URL}/sitemap.xml`);
 
   return blocks.join("\n\n") + "\n";
 }

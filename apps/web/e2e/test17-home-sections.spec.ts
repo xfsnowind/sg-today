@@ -221,11 +221,10 @@ test.describe("E2E-09 multi-day grouping", () => {
 // - A search keeps rows that have ended and the cards say so. The row ended at
 //   13:00 on a 2099 day and the dev clock reads 14:00 that day, so its card is
 //   over. Its afternoon section is not, so the card carries its own badge.
-// - Today EventCard reads the real clock, which says 2099 is far off, so there
-//   is no badge. SWC-03 step 2 fixes that and removes `test.fail()`.
+// - By the real clock 2099 is far off: a card that reads that one shows no
+//   badge.
 // ─────────────────────────────────────────────────────────────────────────────
 test("E2E-10 a card that ended by the dev clock shows Ended and is dimmed", async ({ page }) => {
-  test.fail(true, "EventCard reads the real clock under ?mockDate= until SWC-03 step 2");
   await mockEvents(page, {
     rows: [
       fixtureEvent({

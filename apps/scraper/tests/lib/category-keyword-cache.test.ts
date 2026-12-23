@@ -10,10 +10,10 @@ vi.mock("../../src/lib/supabase.js", () => ({
 import {
   loadCategoryKeywords,
   clearCategoryKeywordCache,
-  type CategoryKeyword,
 } from "../../src/lib/category-keyword-cache.js";
+import type { CategoryKeywordRule } from "../../src/lib/categorize.js";
 
-function makeKeyword(overrides: Partial<CategoryKeyword> = {}): CategoryKeyword {
+function makeKeyword(overrides: Partial<CategoryKeywordRule> = {}): CategoryKeywordRule {
   return {
     keyword: "concert",
     category: "music",
@@ -34,7 +34,7 @@ describe("loadCategoryKeywords", () => {
   // db-max-rows; see category-keyword-cache-pagination.test.ts). These fixtures
   // all fit a single page, so `count` is the row total and the walk exits after
   // one round-trip.
-  function mockSelect(data: CategoryKeyword[] | null) {
+  function mockSelect(data: CategoryKeywordRule[] | null) {
     const query = {
       select: () => query,
       eq: () => query,
