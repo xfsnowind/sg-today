@@ -105,4 +105,11 @@ describe("next.config.ts", () => {
   it("loads with the local copy", async () => {
     await expect(loadConfigIn(`NEXT_PUBLIC_SUPABASE_URL=${LOCAL}\n`)).resolves.toBeTruthy();
   });
+
+  // A deploy reads the database about 400 times, and one failed read stops it
+  // (#567), so Next has to render the page again first.
+  it("renders a failed page again before the build stops", async () => {
+    const { default: config } = await loadConfigIn(`NEXT_PUBLIC_SUPABASE_URL=${LOCAL}\n`);
+    expect(config.experimental?.staticGenerationRetryCount).toBeGreaterThan(1);
+  });
 });
