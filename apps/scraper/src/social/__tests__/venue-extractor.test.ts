@@ -72,6 +72,21 @@ describe("extractVenueFromDescription", () => {
         ),
       ).toBe("Radin Mas CC");
     });
+
+    it("reads the venue of an event without a summary (#405)", () => {
+      expect(extractVenueFromDescription("onepa", "📍 Kampong Ubi CC")).toBe("Kampong Ubi CC");
+    });
+
+    it("reads a venue whose own name has brackets or a hyphen", () => {
+      expect(extractVenueFromDescription("onepa", "📍 Our Tampines Hub (Festive Arts)")).toBe(
+        "Our Tampines Hub (Festive Arts)",
+      );
+      expect(extractVenueFromDescription("onepa", "📍 Punggol-Coral RC")).toBe("Punggol-Coral RC");
+    });
+
+    it("still reads the bracketed form that stored rows keep until the next scrape", () => {
+      expect(extractVenueFromDescription("onepa", "(Kampong Ubi CC)")).toBe("Kampong Ubi CC");
+    });
   });
 
   describe("nlb", () => {

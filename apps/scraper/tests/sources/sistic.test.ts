@@ -60,6 +60,7 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
 import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
+import { lastSessionDate } from "../../src/lib/occurrence-generator.js";
 import {
   scrapeSistic,
   normalizeOverflowTime,
@@ -1934,6 +1935,107 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
     expect(inserts[0].end_time).toContain("2026-04-18");
     expect(inserts[0].end_time).toContain("22:00:00+08:00");
   });
+
+  interface LateNight {
+    name: string;
+    eventDate?: string;
+    notes?: string;
+    listingStart?: string;
+    listingEnd: string | null;
+    start?: string;
+    end: string;
+    lastNight: string;
+  }
+  // #399 — "10pm - 2am" ends the next morning. The end was written on the start
+  // day, found to be before the start, and dropped; a run lost its last night.
+  it.each<LateNight>([
+    {
+      name: "one night",
+      eventDate: "Sat, 26 Dec 2099, 10pm - 2am",
+      listingEnd: null,
+      end: "2099-12-27T02:00:00+08:00",
+      lastNight: "2099-12-26",
+    },
+    {
+      name: "a run whose last night comes from the listing",
+      eventDate: "10pm - 2am",
+      listingEnd: "2099-12-28T00:00:00.000Z",
+      end: "2099-12-29T02:00:00+08:00",
+      lastNight: "2099-12-28",
+    },
+    {
+      name: "a night whose listing end is already the next morning",
+      eventDate: "Saturday, 9pm - 2am",
+      listingEnd: "2099-12-27T00:00:00.000Z",
+      start: "2099-12-26T21:00:00+08:00",
+      end: "2099-12-27T02:00:00+08:00",
+      lastNight: "2099-12-26",
+    },
+    {
+      name: "a night whose listing already carries both times",
+      eventDate: "10pm - 2am",
+      listingStart: "2099-12-26T22:00:00+08:00",
+      listingEnd: "2099-12-27T02:00:00+08:00",
+      end: "2099-12-27T02:00:00+08:00",
+      lastNight: "2099-12-26",
+    },
+    {
+      name: "a run whose listing already carries both times",
+      eventDate: "10pm - 2am",
+      listingStart: "2099-12-26T22:00:00+08:00",
+      listingEnd: "2099-12-31T02:00:00+08:00",
+      end: "2099-12-31T02:00:00+08:00",
+      lastNight: "2099-12-30",
+    },
+    {
+      name: "two dated nights in a row",
+      notes: "<p>Sat, 26 Dec 2099: 10PM - 2AM</p><p>Sun, 27 Dec 2099: 10PM - 2AM</p>",
+      listingEnd: "2099-12-27T00:00:00.000Z",
+      end: "2099-12-28T02:00:00+08:00",
+      lastNight: "2099-12-27",
+    },
+    {
+      name: "a last session that starts after midnight",
+      notes: "<p>Sat, 26 Dec 2099: 10PM - 11.30PM</p><p>Sun, 27 Dec 2099: 12.30AM - 2AM</p>",
+      listingEnd: "2099-12-27T00:00:00.000Z",
+      end: "2099-12-27T02:00:00+08:00",
+      lastNight: "2099-12-26",
+    },
+  ])(
+    "ends past midnight on the next day: $name",
+    async ({ eventDate, notes, listingStart, listingEnd, start, end, lastNight }: LateNight) => {
+      const inserts: EventInsert[] = [
+        makeInsert({
+          title: "Late Night Show",
+          start_time: listingStart ?? "2099-12-26T00:00:00.000Z",
+          end_time: listingEnd,
+          source_id: "late-night",
+          raw_date_text: eventDate,
+        }),
+      ];
+      mockFetch.mockImplementation(async (url: string) =>
+        String(url).includes("/api/event-detail")
+          ? {
+              ok: true,
+              json: async () => ({
+                event_date: eventDate ?? null,
+                event_date_notes: notes ?? null,
+                publish_end_date_time: null,
+              }),
+            }
+          : { ok: false, status: 404 },
+      );
+
+      // An empty set of known release times: the page is read even when the
+      // listing already gave a start time.
+      const ids = new Map([["late-night", 0]]);
+      await enrichWithDetailTimes(inserts, ids, undefined, undefined, new Set());
+
+      expect(inserts[0].start_time).toBe(start ?? "2099-12-26T22:00:00+08:00");
+      expect(inserts[0].end_time).toBe(end);
+      expect(lastSessionDate(inserts[0].start_time!, inserts[0].end_time!)).toBe(lastNight);
+    },
+  );
 
   it("uses normStartDate for end via simple time extraction (date=null, endDate=null)", async () => {
     // fetchDetailTime returns via simple extraction: { start, end, date: null, endDate: null }

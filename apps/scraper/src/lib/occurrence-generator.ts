@@ -40,9 +40,31 @@ export function lastSessionDate(startIso: string, endIso: string): string {
  * rule: "10pm - 2am" ends the next day (#344).
  */
 export function sessionEndIso(day: string, start: string, end: string): string {
-  const sameDay = fromSGTWallClock(`${day}T${end}`);
-  if (!sameDay.isValid) throw new RangeError(`Not an SGT date and time: "${day}T${end}"`);
-  return toUtcIso(endsPastMidnight(start, end) ? sameDay.plus({ days: 1 }) : sameDay);
+  const endInstant = fromSGTWallClock(`${sessionEndDay(day, start, end)}T${end}`);
+  if (!endInstant.isValid) throw new RangeError(`Not an SGT date and time: "${day}T${end}"`);
+  return toUtcIso(endInstant);
+}
+
+/** The SGT date (YYYY-MM-DD) that a session starting on `day` ends on. */
+export function sessionEndDay(day: string, start: string, end: string): string {
+  if (!endsPastMidnight(start, end)) return day;
+  return fromSGTWallClock(`${day}T00:00`).plus({ days: 1 }).toFormat("yyyy-MM-dd");
+}
+
+/**
+ * The SGT date a run ends on, from the first and last day written for it and one
+ * session's times. "10pm - 2am" ends the morning after the last night (#399).
+ *
+ * A last day that is the day after the first reads as that morning: "31 Dec -
+ * 1 Jan, 10pm - 2am" is one night. Two nights written that way therefore come
+ * out one night short. Three days or more written up to the morning they end on
+ * ("11 - 13 Dec, 7pm - 7.30am", two nights) come out one day long: it is written
+ * like three nights. A parser that knows better sets `ScheduleResult.endDay`.
+ */
+export function runEndDay(firstDay: string, lastDay: string, start: string, end: string): string {
+  const morningAfter = fromSGTWallClock(`${firstDay}T00:00`).plus({ days: 1 });
+  if (lastDay === morningAfter.toFormat("yyyy-MM-dd")) return lastDay;
+  return sessionEndDay(lastDay, start, end);
 }
 
 /** Compares the times as strings: both zero-padded, "HH:MM" or longer. */

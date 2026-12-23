@@ -11,6 +11,7 @@
 import { loadRules, tryRules } from "./rule-engine.js";
 import { parseMultiSessionNotes, type ScheduleResult } from "./schedule-parser.js";
 import { parseISODateTime } from "./date-utils.js";
+import { runEndDay } from "./occurrence-generator.js";
 import { fromSGTWallClock } from "./sgt-time.js";
 import { recordStructureWarning } from "./structure-warnings.js";
 
@@ -173,9 +174,12 @@ export function scheduleToISO(result: ScheduleResult): [string, string | null] |
 
   const startTime = formatSgtIso(result.date, safeStart);
 
-  const endDate = result.endDate ?? result.date;
+  const lastDay = result.endDate ?? result.date;
+  const endDay =
+    result.endDay ??
+    (safeStart && safeEnd ? runEndDay(result.date, lastDay, safeStart, safeEnd) : lastDay);
   const endTime = safeEnd
-    ? formatSgtIso(endDate, safeEnd)
+    ? formatSgtIso(endDay, safeEnd)
     : result.endDate
       ? formatSgtIso(result.endDate, null)
       : null;
