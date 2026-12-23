@@ -179,6 +179,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `page-metadata.ts` | Canonical, hreflang, openGraph | `pageMetadata`, `absoluteUrl`, `SITE_URL` | 50 |
 | `render-clock.tsx` | Build-time clock, then live | `RenderClockProvider`, `useNow`, `useRenderClock` | 99 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer | `useRenderSearchParams`, `useUrlState`, `useHydrated`, `replaceSearchParams` | 94 |
+| `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
 | `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 73 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
 | `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 119 |

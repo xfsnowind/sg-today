@@ -59,8 +59,8 @@ export const ABANDONED_ROWS_SELECTOR = "abandonedRows";
 export type ListingCoverage = { read: number; total: number | null; unit: string };
 
 /**
- * Compare the ids this run actually saw against the source's future active
- * rows, and report the difference.
+ * Compare the ids this run actually saw against the source's active rows that
+ * are not over, and report the difference.
  *
  * `seenIds` must be every id the listing named THIS run, counted before any
  * per-card filter: a card dropped for an unreadable date is still listed, and
@@ -149,7 +149,7 @@ export async function reportAbandonedRows(
       source,
       selector: ABANDONED_ROWS_SELECTOR,
       detail:
-        `${stale.length} future active rows are no longer in the upstream listing — ` +
+        `${stale.length} active rows that are not over are no longer in the upstream listing — ` +
         `they will never be updated again. Likely an upstream id/slug change.`,
       sample: excerpt.slice(0, 380),
     });
@@ -240,9 +240,11 @@ export async function findAbandonedRows(
   if (seenIds.size === 0) return [];
 
   const stale: AbandonedRow[] = [];
-  // Only rows whose event has NOT happened yet. A past event legitimately
-  // drops out of an upcoming-events listing, and reporting those would bury
-  // the real signal under every show that ever ran.
+  // Only rows whose event is not over: not started, or started and still
+  // running (#450). A past event legitimately drops out of an upcoming-events
+  // listing, and reporting those would bury the real signal under every show
+  // that ever ran. A started row without an end_time is left out: nothing says
+  // whether it is over, and a recurring one never would be.
   const nowIso = new Date().toISOString();
 
   let received = 0;
@@ -256,7 +258,9 @@ export async function findAbandonedRows(
       .select("source_id, title, start_time, updated_at", { count: "exact" })
       .eq("source", source)
       .eq("status", "active")
-      .gt("start_time", nowIso)
+      .or(`start_time.gt.${nowIso},end_time.gte.${nowIso}`)
+      // A stable order, or a row can come back on two pages (#444).
+      .order("id")
       .range(received, received + PAGE_SIZE - 1);
 
     if (error) throw readFailure(error, status);
