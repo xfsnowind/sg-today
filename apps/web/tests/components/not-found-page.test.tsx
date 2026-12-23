@@ -13,10 +13,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // build's English HTML, the #241 rule for anything a prerendered page learns
 // from the URL (lib/url-state.ts).
 
-// The app router compiles next/dynamic to this module; vitest would load the
-// pages router's one, which does not render on the server the same way.
-vi.mock("next/dynamic", () => import("next/dist/shared/lib/app-dynamic"));
-
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -58,43 +54,60 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-/** Prerender with no path (the build), then hydrateRoot under `path` (the visit). */
+/**
+ * Prerender with no path (the build), then hydrateRoot under `path` (the
+ * visit). `errors` is everything React and next-intl reported in either: a
+ * hydration mismatch, or a message this page has no copy for. React also warns
+ * that two renderers share a context: the build and the visit are one process
+ * here, so that one is dropped.
+ */
 async function buildThenVisit(path: string) {
-  const element = React.createElement(NotFound);
-  const { prelude } = await prerenderToNodeStream(element);
-  let html = "";
-  for await (const chunk of prelude) html += chunk;
-  const container = document.createElement("div");
-  container.innerHTML = html;
-  document.body.appendChild(container);
-
-  window.history.replaceState(null, "", path);
-  const onRecoverableError = vi.fn();
-  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const errors: string[] = [];
+  const consoleError = vi
+    .spyOn(console, "error")
+    .mockImplementation((...args) => void errors.push(args.map(String).join(" ")));
   try {
+    // A client component reaches React through the payload as a lazy reference,
+    // and a lazy of a lazy is an error (#306), so render it as one.
+    const { type, props } = NotFound();
+    const element = React.createElement(
+      React.lazy(async () => ({ default: type })),
+      props,
+    );
+    const { prelude } = await prerenderToNodeStream(element);
+    let html = "";
+    for await (const chunk of prelude) html += chunk;
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.appendChild(container);
+
+    window.history.replaceState(null, "", path);
     await act(async () => {
-      hydrateRoot(container, element, { onRecoverableError });
+      hydrateRoot(container, element, {
+        onRecoverableError: (error) => void errors.push(String(error)),
+      });
     });
+    return {
+      ui: within(container),
+      errors: errors.filter((e) => !e.startsWith("Detected multiple renderers")),
+    };
   } finally {
     consoleError.mockRestore();
   }
-  return { ui: within(container), onRecoverableError, consoleError };
 }
 
 describe("#355: the 404 page a path that matches no route gets", () => {
   it("carries the site nav and a link home", async () => {
-    const { ui, onRecoverableError, consoleError } = await buildThenVisit("/no-such-page");
-    expect(onRecoverableError).not.toHaveBeenCalled();
-    expect(consoleError).not.toHaveBeenCalled();
+    const { ui, errors } = await buildThenVisit("/no-such-page");
+    expect(errors).toEqual([]);
     expect(ui.getByRole("navigation")).toBeInTheDocument();
     expect(ui.getByText("Page not found")).toBeInTheDocument();
     expect(ui.getByRole("link", { name: "Back to SG Today" })).toHaveAttribute("href", "/");
   });
 
   it("follows the path's locale on /zh, without a hydration mismatch", async () => {
-    const { ui, onRecoverableError, consoleError } = await buildThenVisit("/zh/no-such-page");
-    expect(onRecoverableError).not.toHaveBeenCalled();
-    expect(consoleError).not.toHaveBeenCalled();
+    const { ui, errors } = await buildThenVisit("/zh/no-such-page");
+    expect(errors).toEqual([]);
     expect(ui.getByText("页面未找到")).toBeInTheDocument();
     expect(ui.getByRole("link", { name: "返回 SG Today" })).toHaveAttribute("href", "/zh");
     expect(document.documentElement.lang).toBe("zh-Hans-SG");
@@ -103,9 +116,8 @@ describe("#355: the 404 page a path that matches no route gets", () => {
   // <Nav> rendered nothing under /admin, but the HTML every unknown path gets
   // was built with it, so /admin/typo showed the nav, threw #418 and dropped it.
   it("keeps the nav on an unknown /admin path, without a hydration mismatch", async () => {
-    const { ui, onRecoverableError, consoleError } = await buildThenVisit("/admin/typo");
-    expect(onRecoverableError).not.toHaveBeenCalled();
-    expect(consoleError).not.toHaveBeenCalled();
+    const { ui, errors } = await buildThenVisit("/admin/typo");
+    expect(errors).toEqual([]);
     expect(ui.getByRole("navigation")).toBeInTheDocument();
     expect(ui.getByRole("link", { name: "Back to SG Today" })).toHaveAttribute("href", "/");
   });

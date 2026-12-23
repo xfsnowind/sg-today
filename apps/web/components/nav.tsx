@@ -1,7 +1,6 @@
 "use client";
 
-import { Link, usePathname as useLocalePathname } from "@/i18n/navigation";
-import { usePathname } from "next/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
 import { useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { SOCIAL_LINKS } from "@/lib/social-links";
@@ -120,12 +119,7 @@ function SavedBadge() {
 
 export function Nav({ onSearch, initialSearch }: NavProps) {
   const t = useTranslations("nav");
-  // Skip rendering on /admin* — those routes have their own dedicated
-  // chrome (apps/web/app/admin/layout.tsx) and double-stacking would clash.
-  const pathname = usePathname();
-  // Before the early return — hooks must run unconditionally.
-  const page = useLocalePathname();
-  if (pathname?.startsWith("/admin")) return null;
+  const page = usePathname();
 
   // Hide the "Exhibitions" / "Concerts" link when the user is already on that
   // page — the link would point to the current page. Decided on the
