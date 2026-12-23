@@ -5,7 +5,13 @@
  */
 
 import { DateTime } from "luxon";
-import { MONTH_MAP, parseTimeToHHMM, parseTimeRange, ymdIfReal } from "./date-utils.js";
+import {
+  MONTH_MAP,
+  parseTimeToHHMM,
+  parseTimeRange,
+  ymdIfReal,
+  ymdOrReport,
+} from "./date-utils.js";
 import { SGT } from "./sgt-time.js";
 
 export interface ScheduleResult {
@@ -65,7 +71,8 @@ export function extractDaysFromText(text: string): number[] {
   return days;
 }
 
-const WEEKDAY = "(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:days?)?";
+const WEEKDAY_STEM = "(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)";
+const WEEKDAY = `${WEEKDAY_STEM}(?:days?)?`;
 const MONTH =
   "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 
@@ -289,7 +296,12 @@ function parseDatedSessionLines(
   return sessions.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
 }
 
-export function parseMultiSessionNotes(html: string, eventDate?: string): ScheduleResult | null {
+/** `source` names the scraper whose digest line a dropped day goes on. */
+export function parseMultiSessionNotes(
+  html: string,
+  eventDate?: string,
+  source?: string,
+): ScheduleResult | null {
   const stripped = html
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
@@ -320,7 +332,7 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
   }
 
   if (/\d{1,2}\s+[A-Za-z]{3}\s*&\s*\d{1,2}\s+[A-Za-z]{3}\s*:/.test(stripped)) {
-    const grouped = parseGroupedDates(html, groupedSessionYear(eventDate, todayYmd));
+    const grouped = parseGroupedDates(html, groupedSessionYear(eventDate, todayYmd), source);
     if (grouped.length > 0) {
       const upcoming = grouped.filter((s) => s.dateStr >= todayYmd);
       const chosen = upcoming.length > 0 ? upcoming[0] : grouped[grouped.length - 1];
@@ -365,11 +377,10 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
       // .slice(0,3) makes the lookup tolerant of "July"/"September"/etc.
       const mi = MONTH_MAP[rm[2].slice(0, 3).toLowerCase()];
       if (mi === undefined) continue;
-      const d = new Date(Date.UTC(parseInt(rm[3], 10), mi, parseInt(rm[1], 10)));
-      if (isNaN(d.getTime())) continue;
       const st = parseTimeToHHMM(rm[4]);
       if (!st) continue;
-      const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+      const dateStr = ymdIfReal(+rm[3], mi, +rm[1]);
+      if (!dateStr) continue; // the pattern below matches this day again and reports it
       rangeMatchDates.add(dateStr);
       parsed.push({
         dateStr,
@@ -381,12 +392,10 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     for (const sm of session.matchAll(singlePatternG)) {
       const mi = MONTH_MAP[sm[2].slice(0, 3).toLowerCase()];
       if (mi === undefined) continue;
-      const d = new Date(Date.UTC(parseInt(sm[3], 10), mi, parseInt(sm[1], 10)));
-      if (isNaN(d.getTime())) continue;
-      const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-      if (rangeMatchDates.has(dateStr)) continue;
       const st = parseTimeToHHMM(sm[4]);
       if (!st) continue;
+      const dateStr = ymdOrReport(+sm[3], mi, +sm[1], stripped, source);
+      if (!dateStr || rangeMatchDates.has(dateStr)) continue;
       parsed.push({
         dateStr,
         start: st,
@@ -404,6 +413,163 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
     date: chosen.dateStr,
     endDate: parsed[parsed.length - 1].dateStr,
   };
+}
+
+/** A day as a text writes it. `month` is 0-11, `weekday` 0-6 from Sunday. */
+export interface WrittenDay {
+  month: number;
+  day: number;
+  weekday: number | null;
+}
+
+/**
+ * One weekday right before a day ("Thu, " of "Thu, 04 Dec"). Not a plural, nor
+ * one after "every" or after another weekday: "Every Sat, 15 May - 27 Jun" and
+ * "Fri & Sat, 24 & 25 July" do not say which weekday the first day is.
+ */
+const OWN_WEEKDAY = new RegExp(
+  String.raw`(?<!\b(?:every|each|${WEEKDAY}\s*(?:[,&/–—-]|and|or|to))\s*)` +
+    String.raw`\b(${WEEKDAY_STEM})(?:day)?[.,]?\s*$`,
+  "i",
+);
+
+/** The weekday the text gives the day whose digits start at `at`, 0-6 from Sunday. */
+export function weekdayBefore(text: string, at: number): number | null {
+  const m = OWN_WEEKDAY.exec(text.slice(Math.max(0, at - 40), at));
+  return m ? DAY_MAP[m[1].slice(0, 3).toLowerCase()] : null;
+}
+
+/**
+ * A range's hyphen or "to", right before its other end and that day's weekday.
+ * Not the one of "2 - 5 Nov", which joins the 5 to the 2.
+ */
+const RANGE_JOIN = new RegExp(
+  String.raw`(?<!(?<![\d.:])\d{1,2}\s*)(?:[-–—]|\b(?:to|till|until)\b)\s*(?:${WEEKDAY}[.,]?\s*)?$`,
+  "i",
+);
+
+/**
+ * How many years past the nearest one a range's weekday is followed. SISTIC
+ * lists runs of five years ("Wed, 30 Nov - Fri, 31 Dec 2027" is SkyPark, from
+ * 2022). A day has the same weekday again after five, six or eleven years, so
+ * past six it could fit more than one.
+ */
+const LONGEST_RUN_YEARS = 6;
+
+/**
+ * The year of a day written without one, from the day beside it that has one.
+ * `side` is where it stands from that day, `join` the text between the two.
+ *
+ * A range may be longer than a year: "Thu, 04 Dec - Sat, 30 Jan 2027" starts in
+ * 2025, when 4 Dec is a Thursday. The days of a list lie within a year of each
+ * other, in any order: "Sat, 20 Jun & Sat, 9 May 2026" is all 2026. The weekday
+ * chooses among those years; it was right for each of the 1,119 year-less
+ * starts sistic had stored on 2026-12-23.
+ *
+ * With no weekday, or none that fits, it is the first of them: the nearest year
+ * that keeps a range in order ("30 Dec - 14 Feb 2027" starts in 2026), and in a
+ * list the known day's own year unless the other one is nearer. So it is when
+ * the known day's weekday contradicts its year: that text got a year wrong.
+ */
+export function yearBesideDay(
+  day: WrittenDay,
+  known: WrittenDay & { year: number },
+  side: "before" | "after",
+  join: string,
+): number {
+  const knownAt = Date.UTC(known.year, known.month, known.day);
+  const gap = (year: number) => Date.UTC(year, day.month, day.day) - knownAt;
+  const back = gap(known.year) <= 0 ? known.year : known.year - 1;
+  const ahead = gap(known.year) >= 0 ? known.year : known.year + 1;
+  const [inOrder, other, step] = side === "before" ? [back, ahead, -1] : [ahead, back, 1];
+
+  let years: number[];
+  if (RANGE_JOIN.test(join)) {
+    const longer = Array.from({ length: LONGEST_RUN_YEARS }, (_, i) => inOrder + (i + 1) * step);
+    // The other way round only within the year that is written.
+    years = [inOrder, ...(other === known.year ? [other] : []), ...longer];
+  } else {
+    // "6 Sep 2028 & 29 Feb": the nearer year has no 29 Feb, the written one has.
+    const nearer =
+      Math.abs(gap(inOrder)) <= Math.abs(gap(other)) &&
+      ymdIfReal(inOrder, day.month, day.day) !== null;
+    const keepsOrder = inOrder === known.year || nearer;
+    years = keepsOrder ? [inOrder, other] : [other, inOrder];
+  }
+  const fits = (d: WrittenDay, year: number) =>
+    ymdIfReal(year, d.month, d.day) !== null &&
+    new Date(Date.UTC(year, d.month, d.day)).getUTCDay() === d.weekday;
+  const trusted = known.weekday === null || fits(known, known.year);
+  return (trusted ? years.find((year) => fits(day, year)) : undefined) ?? years[0];
+}
+
+/** After four digits: not a longer number, and not a time ("2030hrs"). */
+const NOT_A_CLOCK = String.raw`(?!\d|h(?:rs?)?\b|\s+(?:hrs|hours)\b)`;
+const NAMED_DAY = new RegExp(
+  String.raw`\b(\d{1,2})(?:\s*&\s*(\d{1,2}))?\s+([A-Za-z]{3,9})(?:\s+(\d{4})${NOT_A_CLOCK})?`,
+  "gi",
+);
+const YEAR_ALONE = new RegExp(String.raw`\b(20\d{2})${NOT_A_CLOCK}`, "gi");
+const COMPACT_RANGE = new RegExp(
+  String.raw`(?<!\d)(\d{1,2})\s*[-–—&]+\s*(?:[A-Za-z]+,\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})` +
+    NOT_A_CLOCK,
+  "i",
+);
+
+/**
+ * Every "DD Mon" a text names, with its year, in the text's order. DD may have a
+ * weekday in front, and the year is OPTIONAL: many strings put it only at the
+ * end ("Fri, 15 May & Sat, 16 May 2026").
+ *
+ * "DD & DD Month YYYY" is two days of one month. Audit 2026-06-21 P1a-Fix-5
+ * (Young Moon "24 & 25 July 2026, 8pm"): without group 2, the leading "24" did
+ * not match (no whitespace+month directly after it) and the string fell through
+ * to COMPACT_RANGE, which can't extract time.
+ */
+function namedDays(
+  text: string,
+  inYearWindow: (year: number) => boolean,
+): { year: number; month: number; days: number[] }[] {
+  // Past the window, a number off the quarter hour is still a year and not a
+  // time: a run can have begun long ago ("01 Dec 2023 - 31 Dec 2026", #270).
+  const isYear = (n: number) => inYearWindow(n) || (n > 2000 && n < 2100 && (n % 100) % 15 !== 0);
+
+  const isDay = (n: number) => n >= 1 && n <= 31;
+  const found = [...text.matchAll(NAMED_DAY)].flatMap((m) => {
+    const month = MONTH_MAP[m[3].slice(0, 3).toLowerCase()];
+    const [day, day2, year] = [m[1], m[2], m[4]].map(Number);
+    if (month === undefined || !isDay(day)) return [];
+    return {
+      month,
+      day,
+      days: isDay(day2) ? [day, day2] : [day],
+      // Of a pair ("Sat, 24 & 25 July") the weekday can name either day.
+      weekday: m[2] ? null : weekdayBefore(text, m.index),
+      year: isYear(year) ? year : null,
+      at: m.index,
+      end: m.index + m[0].length,
+    };
+  });
+
+  // No day has a year of its own. One on its own is the year of the day it
+  // follows ("Sun, 14 Feb, 2027"), or of the first ("2026 season: 15 & 16 May").
+  if (found.length > 0 && found.every((d) => d.year === null)) {
+    for (const m of text.matchAll(YEAR_ALONE)) {
+      const owner = found.filter((d) => d.at < m.index).pop() ?? found[0];
+      if (inYearWindow(Number(m[1]))) owner.year ??= Number(m[1]);
+    }
+  }
+  // The others take theirs from the next day that has one, else the one before.
+  const settle = (i: number, from: number) => {
+    const [d, known] = [found[i], found[from]];
+    if (!d || d.year !== null || !known || known.year === null) return;
+    const join = i < from ? text.slice(d.end, known.at) : text.slice(known.end, d.at);
+    d.year = yearBesideDay(d, { ...known, year: known.year }, i < from ? "before" : "after", join);
+  };
+  for (let i = found.length - 1; i >= 0; i--) settle(i, i + 1);
+  for (let i = 0; i < found.length; i++) settle(i, i - 1);
+
+  return found.flatMap(({ year, month, days }) => (year === null ? [] : [{ year, month, days }]));
 }
 
 /**
@@ -426,16 +592,20 @@ export function parseMultiSessionNotes(html: string, eventDate?: string): Schedu
  * Returns { firstDate: ISO YYYY-MM-DD, lastDate: ISO YYYY-MM-DD | null,
  *          time: HH:MM | null } when at least one explicit date is present;
  * null otherwise. Time is captured opportunistically if the string ends with
- * "X.YYpm" / "Xpm".
+ * "X.YYpm" / "Xpm". `source` names the scraper whose digest line a day the
+ * calendar does not have goes on.
  */
 export function parseEventDateExplicit(
   eventDate: string | null | undefined,
+  source?: string,
 ): { firstDate: string; lastDate: string | null; time: string | null } | null {
   if (!eventDate) return null;
   const text = eventDate
     .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&nbsp;/g, " ")
+    // A time with its line break lost: "22 November 202610:30am".
+    .replace(/\b20\d{2}(?=\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi, "$& ")
     .replace(/\s+/g, " ")
     .trim();
   if (!text) return null;
@@ -445,66 +615,19 @@ export function parseEventDateExplicit(
   // year -2..+4 was the fixed 2024..2030 when this was written (#135).
   const sgtYear = DateTime.now().setZone(SGT).year;
   const inYearWindow = (y: number) => y >= sgtYear - 2 && y <= sgtYear + 4;
+  const named = namedDays(text, inYearWindow);
 
-  // Collect every "DD Mon" occurrence (DD with optional weekday prefix and
-  // 3-9 char month). Year is OPTIONAL — many strings put the year only at
-  // the end ("Fri, 15 May & Sat, 16 May 2026").
-  //
-  // Widened to capture compact "DD & DD Month YYYY" — a leading day that
-  // shares its month with the next day. Audit 2026-06-21 P1a-Fix-5
-  // (Young Moon "24 & 25 July 2026, 8pm"). Without group 2, the leading
-  // "24" wouldn't match (no whitespace+month directly after it) and the
-  // string fell through to compactRe which can't extract time.
-  //
-  // The year ends on a word boundary, so a 24-hour time right after a month
-  // ("16 May 2030hrs") is not one (#270) — the same rule the `20\d{2}` below
-  // already followed.
-  const dateRe = /\b(\d{1,2})(?:\s*&\s*(\d{1,2}))?\s+([A-Za-z]{3,9})(?:\s+(\d{4})\b)?/gi;
-  const days: { day: number; day2: number | null; mi: number; year: number | null }[] = [];
-  for (const m of text.matchAll(dateRe)) {
-    const mi = MONTH_MAP[m[3].slice(0, 3).toLowerCase()];
-    if (mi == null) continue;
-    days.push({
-      day: parseInt(m[1], 10),
-      day2: m[2] ? parseInt(m[2], 10) : null,
-      mi,
-      year: m[4] ? parseInt(m[4], 10) : null,
-    });
-  }
-
-  // A day with no year of its own takes the year of the NEAREST day that has
-  // one, one less when its month comes later than that day's and the day is
-  // ahead of it: "Wed, 30 Dec - Sun, 14 Feb 2027" starts on 30 Dec 2026, and
-  // the string's one year made it 2027 (#268). The last year in the string is
-  // still the answer when no day carries one at all ("2026 season: 15 & 16 May").
-  if (days.every((d) => d.year === null)) {
-    const written = [...text.matchAll(/\b(20\d{2})\b/g)].pop();
-    if (written) for (const d of days) d.year = parseInt(written[1], 10);
-  }
-  for (let i = days.length - 1; i >= 0; i--) {
-    const ahead = days[i + 1];
-    if (days[i].year === null && ahead?.year != null)
-      days[i].year = ahead.year - (days[i].mi > ahead.mi ? 1 : 0);
-  }
-  for (let i = 0; i < days.length; i++) {
-    const behind = days[i - 1];
-    if (days[i].year === null && behind?.year != null)
-      days[i].year = behind.year + (days[i].mi < behind.mi ? 1 : 0);
-  }
-
-  const fullDates: string[] = [];
-  for (const d of days) {
-    if (d.year == null || !inYearWindow(d.year)) continue;
-    // The second day of a "DD & DD Month YYYY" compact list shares the
-    // first's month and year.
-    for (const day of d.day2 == null ? [d.day] : [d.day, d.day2]) {
-      const dateStr = ymdIfReal(d.year, d.mi, day);
-      if (dateStr) fullDates.push(dateStr);
+  // Each day once, by its date as written. One the calendar does not have maps
+  // to null and keeps its place, so that the day after it is not taken for it.
+  const uniqueDates = new Map<string, string | null>();
+  if (named.some(({ year }) => inYearWindow(year))) {
+    for (const { year, month, days } of named) {
+      for (const day of days) {
+        const written = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        uniqueDates.set(written, ymdOrReport(year, month, day, text, source));
+      }
     }
   }
-  // Dedup dates (a single literal "DD Mon YYYY" matches the regex twice if
-  // the year sits at the end of a longer phrase).
-  const uniqueDates = [...new Set(fullDates)];
 
   // Trigger: fire whenever event_date contains explicit dates the listing
   // API might disagree with. Two accepted shapes:
@@ -516,10 +639,13 @@ export function parseEventDateExplicit(
   // start of the prose range, which is often a preview week.
   const hasFromPrefix = /\bFrom\s+(?:[A-Za-z]+,\s*)?\d{1,2}\s+[A-Za-z]+(?:\s+\d{4})?/i.test(text);
 
-  if ((uniqueDates.length === 1 && hasFromPrefix) || uniqueDates.length >= 2) {
-    const sorted = [...uniqueDates].sort((a, b) => a.localeCompare(b));
-    const firstDate = sorted[0];
-    const lastDate = sorted.length > 1 ? sorted[sorted.length - 1] : null;
+  if ((uniqueDates.size === 1 && hasFromPrefix) || uniqueDates.size >= 2) {
+    const sorted = [...uniqueDates].sort(([a], [b]) => a.localeCompare(b));
+    const firstDate = sorted[0][1];
+    // The run's first day does not exist: the listing's date stands, and not
+    // the run's second day, or its last ("From Sun, 29 Feb - Sun, 14 Mar 2027").
+    if (firstDate === null) return null;
+    const lastDate = sorted.length > 1 ? sorted[sorted.length - 1][1] : null;
     const timeMatch = /(\d{1,2})(?:[.:](\d{2}))?\s*(am|pm)/i.exec(text);
     let time: string | null = null;
     if (timeMatch) {
@@ -534,18 +660,16 @@ export function parseEventDateExplicit(
   // "Compact range" with shared month — only one year+month combo, two days.
   // e.g. "Tue & Wed, 23 - 24 Jun 2026"  /  "Sat, 23 - Sun, 24 May 2026"
   //
-  // The first day starts on a word boundary: without it the match began
-  // inside the previous year and read its last two digits as the first day,
-  // so "Fri, 01 Dec 2023 - Thu, 31 Dec 2026" ran 23 to 31 Dec 2026 (#270).
-  const compactRe =
-    /\b(\d{1,2})\s*[-–—&]+\s*(?:[A-Za-z]+,\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})\b/i;
-  const cm = compactRe.exec(text);
+  // The first day does not start inside a number: the match began in the
+  // previous year and read its last two digits as the first day, so "Fri, 01
+  // Dec 2023 - Thu, 31 Dec 2026" ran 23 to 31 Dec 2026 (#270).
+  const cm = COMPACT_RANGE.exec(text);
   if (cm) {
     const mi = MONTH_MAP[cm[3].slice(0, 3).toLowerCase()];
     const y = parseInt(cm[4], 10);
     const first = mi == null ? null : ymdIfReal(y, mi, parseInt(cm[1], 10));
     const last = mi == null ? null : ymdIfReal(y, mi, parseInt(cm[2], 10));
-    if (first && last && inYearWindow(y)) return { firstDate: first, lastDate: last, time: null };
+    if (first && inYearWindow(y)) return { firstDate: first, lastDate: last, time: null };
   }
 
   return null;
@@ -628,6 +752,7 @@ export function groupedSessionYear(
 export function parseGroupedDates(
   html: string,
   yearOf: (month: number, day: number) => number,
+  source?: string,
 ): { dateStr: string; dateMs: number; start: string }[] {
   const lines = html
     .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
@@ -654,7 +779,7 @@ export function parseGroupedDates(
       const year = yearOf(mi, day);
       // A day the calendar does not have is dropped, not rolled over into the
       // next month: "29 Feb" put in a common year was a session on 1 Mar (#269).
-      const dateStr = ymdIfReal(year, mi, day);
+      const dateStr = ymdOrReport(year, mi, day, line, source);
       if (dateStr === null) continue;
       results.push({ dateStr, dateMs: Date.UTC(year, mi, day), start: t });
     }

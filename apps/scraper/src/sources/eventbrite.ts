@@ -664,7 +664,9 @@ export async function scrapeEventbrite(): Promise<{
         }
 
         // 1. Try schedule parsers first (fast, no API cost)
-        const parsedSchedule = parseRecurringSchedule(fullDesc) ?? parseMultiSessionNotes(fullDesc);
+        const parsedSchedule =
+          parseRecurringSchedule(fullDesc) ??
+          parseMultiSessionNotes(fullDesc, undefined, "eventbrite");
 
         if (parsedSchedule?.start) {
           const apiDate = rawEvents[idx].eb.start_date;
@@ -890,7 +892,7 @@ export async function scrapeEventbrite(): Promise<{
       event.is_recurring = true;
       event.recurrence_pattern = scheduleText;
 
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
+      const parsed = parseOccurrenceText(scheduleText, scheduleText, "eventbrite");
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {

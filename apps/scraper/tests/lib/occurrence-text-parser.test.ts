@@ -1023,7 +1023,7 @@ describe("parseOccurrenceText", () => {
       expect(drainStructureWarnings()).toEqual([
         expect.objectContaining({
           source: "sistic",
-          detail: `"${day}" is not on the calendar, so no session was read from it`,
+          detail: `"${day}" is not on the calendar, so no date was read from it`,
           kind: "unwritten",
         }),
       ]);

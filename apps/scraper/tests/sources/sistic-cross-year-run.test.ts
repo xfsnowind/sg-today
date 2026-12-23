@@ -114,7 +114,7 @@ describe("SISTIC: a run longer than a year", () => {
   it("lists the next session in July, not the first one of the following December", async () => {
     const ahead = await sessionsAhead("2026-07-15");
     expect(ahead[0]).toBe("2026-07-17");
-    expect(ahead).toHaveLength(57);
+    expect(ahead).toHaveLength(58); // 29 Fridays and 29 Saturdays
   });
 
   it("still lists the last sessions, more than 366 days after the run began", async () => {
