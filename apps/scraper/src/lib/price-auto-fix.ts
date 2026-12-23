@@ -9,7 +9,7 @@
  *     pattern is still persisted but inactive (admin promotes via
  *     /admin/price-patterns).
  */
-import { readErrorMessage } from "@sg-today/supabase-client";
+import { fetchAllPages, MAX_ROWS_PER_READ, readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import {
   callDeepSeekPrice,
@@ -141,9 +141,6 @@ export async function processPriceAutoFix(
 /** What the audit's price sweep did, or why it could not read its candidates. */
 export type PriceFixResult = { fixed: number; failedWrites: number } | { readError: string };
 
-// 1000 matches the default `db-max-rows`.
-const PAGE_SIZE = 1000;
-
 /**
  * Issue #6 — cron-time + audit-time price-fix step.
  *
@@ -180,39 +177,38 @@ export async function runPriceFix(sources?: Set<string>): Promise<PriceFixResult
   const askedFlag = process.env.PRICE_ASKED_COLUMN;
   const askedColumnEnabled = askedFlag !== "0" && askedFlag !== "false";
 
-  // Paged (#284): PostgREST clamps each response at db-max-rows (1000) without
-  // an error. The read pages until the exact `count`, advancing by rows
-  // received, and orders on the unique `id` so OFFSET pages neither repeat nor
-  // skip rows. Every page is read before any row is written: a written price
-  // drops the row out of this filter and would shift later offsets past unread
-  // rows. A failed page stops the sweep: supabase-js answers it with
+  // Every page (#284) is read before any row is written: a written price drops
+  // the row out of this filter and would shift later offsets past unread rows.
+  // A failed page stops the sweep: supabase-js answers it with
   // `{ data: null, error }`, which used to read as "No events need price fix".
-  const events: { id: string; title: string; source: string; raw_price_text: string | null }[] = [];
-  for (;;) {
-    let query = supabase
-      .from("events")
-      .select("id, title, source, raw_price_text", { count: "exact" })
-      .eq("status", "active")
-      .eq("is_free", false)
-      .is("price_min", null)
-      .not("raw_price_text", "is", null);
-    if (sources?.size) query = query.in("source", [...sources]);
-    if (askedColumnEnabled) {
-      query = query.or(`price_asked_at.is.null,price_asked_at.lt.${askCutoff}`);
-    }
-    const { data, error, status, count } = await query
-      .order("id")
-      .range(events.length, events.length + PAGE_SIZE - 1);
-    if (error) {
-      const readError = readErrorMessage(error, status);
-      console.error(`\n[price-fix] events could not be read, price fix not run: ${readError}`);
-      return { readError };
-    }
-    const page = data ?? [];
-    events.push(...page);
-    if (page.length === 0) break;
-    if (count != null && events.length >= count) break;
-    if (count == null && page.length < PAGE_SIZE) break;
+  let events: { id: string; title: string; source: string; raw_price_text: string | null }[];
+  try {
+    ({ rows: events } = await fetchAllPages(
+      async (offset, pageSize) => {
+        let query = supabase
+          .from("events")
+          .select("id, title, source, raw_price_text", { count: "exact" })
+          .eq("status", "active")
+          .eq("is_free", false)
+          .is("price_min", null)
+          .not("raw_price_text", "is", null);
+        if (sources?.size) query = query.in("source", [...sources]);
+        if (askedColumnEnabled) {
+          query = query.or(`price_asked_at.is.null,price_asked_at.lt.${askCutoff}`);
+        }
+        const { data, error, status, count } = await query
+          .order("id")
+          .range(offset, offset + pageSize - 1);
+        if (error) throw new Error(readErrorMessage(error, status));
+        return { rows: data ?? [], total: count };
+      },
+      MAX_ROWS_PER_READ,
+      Infinity,
+    ));
+  } catch (err) {
+    const readError = err instanceof Error ? err.message : String(err);
+    console.error(`\n[price-fix] events could not be read, price fix not run: ${readError}`);
+    return { readError };
   }
 
   if (events.length === 0) {

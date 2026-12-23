@@ -11,7 +11,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
 | Tests follow their subject | The 28 test files and the 15 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
-| Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. One case today: WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`, a WEB-22 piece. |
+| Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
 
 Dead test code is different. A test that cannot fail, repeats another test, or asserts on data it built itself is removed in the test work (step T1 in [the test plan](../test-plans/refactor-test-plan.md)). It does not wait.
@@ -145,6 +145,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `getInboundAttribution` in `apps/web/lib/attribution.ts`
   - the `@supabase/ssr` dependency in `apps/web/package.json`
   - the `export` keyword on `hasRange` in `apps/web/app/admin/date-range-filter.tsx`. The function is live inside its file.
+  - the `export` keyword on `ADMIN_PAGE_SIZE` in `apps/web/lib/fetch-all-rows.ts`. PWD-01 removed the rest of the file, so the file goes with this constant.
   - `findFaqItem` in `apps/web/app/[locale]/faq/faq-data.zh.tsx`. It goes with WEB-16 (rule "Host code replaced").
 - **PWD-07** (`docs/refactor/findings/packages-workers-database.md`)
   - `Category` and `VenueInsert` in `packages/types/src/event.ts`

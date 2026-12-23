@@ -164,7 +164,7 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - The recurring-occurrence block is pasted into six sources. PIPE-02.
 - Each source re-implements the tail (upsert, occurrences, abandoned rows). Seven report abandoned rows, six of them with a listing-coverage gate. PIPE-03.
 - Ten chunked `Promise.allSettled` loops sit beside `mapWithConcurrency`. PIPE-04.
-- Four paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`), because each stops on another rule. PIPE-05.
+- Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `category-fix.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
 - visitsg and mandai carry the same price-pattern fallback. PIPE-06.
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. PIPE-07.
 - Fourteen sources re-send headers `politeFetch` already sets. PIPE-08.

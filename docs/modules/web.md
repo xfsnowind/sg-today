@@ -175,6 +175,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 163 |
 | `concert-filters.ts` | Concert chip keys, scope, counts, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `upcomingConcerts` | 167 |
 | `concert-rail-rank.ts` | Concert ranking, quota, dedup | `rankConcertList`, `fillRailQuota`, `dedupConcerts`, `byStartAsc` | 217 |
+| `fetch-all-rows.ts` | A frozen constant nothing reads (WEB-22) | `ADMIN_PAGE_SIZE` | 4 |
 | `fetch-home-concerts.ts` | Rail reads: main and headliners | `fetchHomeConcerts` | 40 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
 | `ssg-constants.ts` | Prerendered dates, categories, labels | `DATES`, `CATEGORIES`, `DATE_LABELS` | 53 |

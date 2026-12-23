@@ -210,7 +210,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 
 ## Overlap and duplication
 
-- Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
+- Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, `category-fix.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
 - `scraper_runs.extraction_report` shape declared four times, and `ScraperRun` declared twice with different fields (PWD-02).
 - The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
 - SGT formatting and day math copied into three worker files, two web files, the package and the scraper (PWD-04).
