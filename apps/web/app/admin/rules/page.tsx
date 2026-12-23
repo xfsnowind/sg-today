@@ -5,7 +5,7 @@ export const runtime = "edge";
 import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
-import { adminFetch } from "@/lib/admin-fetch";
+import { mutateRule } from "@/lib/admin-fetch";
 import { readErrorMessage } from "@/lib/read-error";
 import { ConfirmDialog } from "../confirm-dialog";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
@@ -93,11 +93,7 @@ export default function AdminRulesPage() {
   // rows). Route mutations through the server endpoint and only mutate local
   // state once the write actually lands.
   async function toggleActive(id: string, active: boolean) {
-    const res = await adminFetch("/admin/api/rule-mutation", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ table: "date_format_rules", action: "setActive", id, active }),
-    });
+    const res = await mutateRule({ table: "date_format_rules", action: "setActive", id, active });
     if (!res.ok) {
       setActionError("Failed to update the rule. Please retry.");
       return;
@@ -107,11 +103,7 @@ export default function AdminRulesPage() {
 
   // Gated by <ConfirmDialog> via pendingDelete — no native confirm().
   async function deleteRule(id: string) {
-    const res = await adminFetch("/admin/api/rule-mutation", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ table: "date_format_rules", action: "delete", id }),
-    });
+    const res = await mutateRule({ table: "date_format_rules", action: "delete", id });
     if (!res.ok) {
       setActionError("Failed to delete the rule. Please retry.");
       return;
