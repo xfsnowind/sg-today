@@ -21,6 +21,20 @@ export function readJson<T>(path: string, fallback: T): T {
 }
 const nameOf = (path: string) => join(basename(dirname(path)), basename(path));
 
+/** Write a JSON file in one step: a killed run leaves the old text or the new one, never half. */
+export function writeJson(path: string, value: unknown) {
+  writeFileSync(`${path}.tmp`, JSON.stringify(value, null, 2) + "\n");
+  renameSync(`${path}.tmp`, path);
+}
+
+/** A JSON file that holds values by key, `{}` when there is none. Anything else throws. */
+export function readRecord<T>(path: string): Record<string, T> {
+  const record = readJson<Record<string, T>>(path, {});
+  if (!record || typeof record !== "object" || Array.isArray(record))
+    throw new Error(`${nameOf(path)}: not an object`);
+  return record;
+}
+
 /**
  * A week's `_published.json`, or `{}` when nothing is recorded. `--due` writes
  * these shapes, and now and then a person adds an entry (a post put up by hand
@@ -29,27 +43,20 @@ const nameOf = (path: string) => join(basename(dirname(path)), basename(path));
  * reason a file that is no object of entries (`[]`) throws. Read as empty, it
  * would send the whole week again (#528).
  */
-export function readOutcomes(path: string): Record<string, Outcome> {
-  const outcomes = readJson<Record<string, Outcome>>(path, {});
-  if (!outcomes || typeof outcomes !== "object" || Array.isArray(outcomes))
-    throw new Error(`${nameOf(path)}: not an object of results by file name`);
-  return outcomes;
-}
+export const readOutcomes = (path: string) => readRecord<Outcome>(path);
 
 /**
  * Put one post's outcome in the week's `_published.json`. The file is read
  * again here, not carried over from the start of the run: the owner may have
  * added an entry since (#527). An outcome already there stays, except that
  * `sending` gives way to what became of it. Returns whether `o` was written.
- * The file is replaced in one step, so a killed run never leaves half of it.
  */
 export function recordOutcome(dir: string, file: string, o: Outcome): boolean {
   const path = join(dir, "_published.json");
   const outcomes = readOutcomes(path);
   const known = outcomes[file];
   if (known && (known.status !== "sending" || o.status === "sending")) return false;
-  writeFileSync(`${path}.tmp`, JSON.stringify({ ...outcomes, [file]: o }, null, 2) + "\n");
-  renameSync(`${path}.tmp`, path);
+  writeJson(path, { ...outcomes, [file]: o });
   return true;
 }
 
@@ -87,7 +94,7 @@ export function pastWeeks(root: string): PastWeek[] {
 export function disarm(dir: string): boolean {
   const f = join(dir, "_schedule.json");
   if (!existsSync(f)) return false;
-  writeFileSync(f, "[]\n");
+  writeJson(f, []);
   return true;
 }
 
@@ -100,12 +107,12 @@ export function disarm(dir: string): boolean {
  * cleared.
  */
 export function armSchedule(dir: string, armed: Armed[]): string[] {
-  writeFileSync(join(dir, "_schedule.json"), JSON.stringify(armed, null, 2) + "\n");
+  writeJson(join(dir, "_schedule.json"), armed);
   const pubFile = join(dir, "_published.json");
   const outcomes = readOutcomes(pubFile);
   const cleared = armed.map((a) => a.file).filter((f) => outcomes[f]?.status === "skipped");
   if (!cleared.length) return [];
   for (const f of cleared) delete outcomes[f];
-  writeFileSync(pubFile, JSON.stringify(outcomes, null, 2) + "\n");
+  writeJson(pubFile, outcomes);
   return cleared;
 }
