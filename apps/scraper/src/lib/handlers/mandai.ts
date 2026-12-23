@@ -4,7 +4,9 @@
  */
 
 import type { OccurrenceInsert } from "@sg-today/types";
+import { DateTime } from "luxon";
 import type { ScheduleResult } from "../schedule-parser.js";
+import { SGT, toUtcIso } from "../sgt-time.js";
 
 const MONTHS: Record<string, number> = {
   jan: 0,
@@ -41,9 +43,13 @@ export interface MandaiDateResult {
   occurrences?: OccurrenceInsert[];
 }
 
-/** Build an ISO timestamp at the given SGT (UTC+8) wall-clock. */
+/**
+ * Build an ISO timestamp at the given SGT (UTC+8) wall-clock. Counted from
+ * 1 January, so a day past the end of its month rolls over: "31 Apr" is 1 May.
+ */
 function sgtIso(year: number, month: number, day: number, hour = 0, minute = 0): string {
-  return new Date(Date.UTC(year, month, day, hour - 8, minute)).toISOString();
+  const newYear = DateTime.fromObject({ year }, { zone: SGT });
+  return toUtcIso(newYear.plus({ months: month, days: day - 1, hours: hour, minutes: minute }));
 }
 
 function normaliseDashes(s: string): string {
@@ -208,27 +214,16 @@ export function parseMandaiDateLabels(
   if (!trimmed) return null;
 
   if (/^(daily|ongoing)$/i.test(trimmed)) {
-    const now = new Date();
-    const sgtNow = new Date(now.getTime() + 8 * 3600 * 1000);
-    const y = sgtNow.getUTCFullYear();
-    const m = sgtNow.getUTCMonth();
-    const d = sgtNow.getUTCDate();
+    const today = DateTime.now().setZone(SGT).startOf("day");
     // Daily events need occurrence rows so the web's dual-path query (Q2 reads
     // event_occurrences for is_recurring events) can surface them on every
     // date filter. Generate 30 days forward; cron refreshes on each run.
     const occurrences: OccurrenceInsert[] = [];
     for (let i = 0; i < 30; i++) {
-      const occDate = new Date(Date.UTC(y, m, d + i));
-      occurrences.push({
-        date: isoDate({
-          y: occDate.getUTCFullYear(),
-          m: occDate.getUTCMonth(),
-          d: occDate.getUTCDate(),
-        }),
-      });
+      occurrences.push({ date: today.plus({ days: i }).toFormat("yyyy-MM-dd") });
     }
     return {
-      start_time: sgtIso(y, m, d),
+      start_time: toUtcIso(today),
       end_time: null,
       is_recurring: true,
       raw_date_text: label,

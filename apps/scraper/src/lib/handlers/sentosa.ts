@@ -3,7 +3,9 @@
  * Parses ISO-like dates from Sentosa API: "2026-04-01T00:00:00" as SGT.
  */
 
+import { DateTime } from "luxon";
 import type { ScheduleResult } from "../schedule-parser.js";
+import { fromDate, SGT, toUtcIso } from "../sgt-time.js";
 
 /**
  * Parse a Sentosa ISO-like date and floor it to SGT midnight (date-only).
@@ -27,28 +29,20 @@ import type { ScheduleResult } from "../schedule-parser.js";
  */
 const HAS_TZ = /[Zz]$|[+-]\d{2}:?\d{2}$/;
 
-/** YYYY-MM-DD of `d` in SGT, as ISO at SGT midnight (= prev-day 16:00:00Z). */
-function sgtMidnight(d: Date): string {
-  // en-CA renders as YYYY-MM-DD; pin to Asia/Singapore so the calendar date is
-  // the SGT one regardless of the host timezone.
-  const ymd = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Singapore",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
-  return new Date(`${ymd}T00:00:00+08:00`).toISOString();
-}
+/** The SGT midnight that starts the day of `at`, as ISO (= prev-day 16:00:00Z). */
+const sgtMidnight = (at: DateTime) => toUtcIso(at.startOf("day"));
 
 export function parseSentosaDate(raw: string): string {
-  if (!raw) return sgtMidnight(new Date());
-  try {
-    const d = new Date(HAS_TZ.test(raw) ? raw : `${raw}+08:00`);
-    if (!isNaN(d.getTime())) return sgtMidnight(d);
-  } catch {
-    /* ignore */
+  if (raw) {
+    try {
+      const at = fromDate(new Date(HAS_TZ.test(raw) ? raw : `${raw}+08:00`));
+      // A year that is not four digits (0001 of an unset date, 10000) is no date.
+      if (at.year >= 1000 && at.year <= 9999) return sgtMidnight(at);
+    } catch {
+      /* ignore */
+    }
   }
-  return sgtMidnight(new Date());
+  return sgtMidnight(DateTime.now().setZone(SGT));
 }
 
 export function handle(
