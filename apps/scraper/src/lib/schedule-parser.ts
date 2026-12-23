@@ -89,8 +89,11 @@ const BEFORE_AN_HOUR = new RegExp(
   "i",
 );
 
-/** A start time with no colon and the word that joins it to its end: "10am - " before "12:30pm". */
-const RANGE_START = /(?<!\d)\d{1,2}(?:\.\d{2})?\s*(?:am|pm)\s*(?:to|and|[-–&,])\s*$/i;
+/**
+ * A start time with no colon and the word that joins it to its end: "10am - "
+ * before "12:30pm". A comma joins nothing: "registration 11am, 12:00pm start".
+ */
+const RANGE_START = /(?<!\d)\d{1,2}(?:\.\d{2})?\s*(?:am|pm)\s*(?:to|and|[-–&])\s*$/i;
 
 /**
  * Cut a line at its first colon into what comes before the time and the time.
@@ -113,7 +116,9 @@ function splitAtTime(line: string): { before: string; time: string } | null {
     const couldBeAnHour = Number(minute[1]) >= 1 && Number(minute[1]) <= 12;
     const morningPast12 = Number(hour[0]) > 12 && minute[2]?.toLowerCase() === "am";
     if (!couldBeAnHour || (BEFORE_AN_HOUR.test(before) && !morningPast12)) {
-      const start = RANGE_START.exec(before)?.index ?? hour.index;
+      // "10am - 12:00 noon": without its own am or pm the end cannot be read as
+      // the end of a range, so the start keeps reading from the end as before.
+      const start = (minute[2] ? RANGE_START.exec(before)?.index : undefined) ?? hour.index;
       return { before: line.slice(0, start), time: line.slice(start) };
     }
   }
