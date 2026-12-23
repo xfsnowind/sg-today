@@ -1526,6 +1526,107 @@ describe("parseOccurrenceText", () => {
     });
   });
 
+  describe("a month written in full (#531)", () => {
+    // SISTIC detail of 2026-12-23, lite_ffpianosalon0204.
+    it("reads a line per show", () => {
+      const notes = "<p>Fri, 02 April 2027 8PM - 9PM</p><p>Sun, 04 April 2027 12PM - 1PM</p>";
+      expect(sessionsOf(notes, "Fri, 02 Apr - Sun, 04 Apr 2027")).toEqual([
+        "2027-04-02 20:00-21:00",
+        "2027-04-04 12:00-13:00",
+      ]);
+    });
+
+    // SISTIC detail that went to DeepSeek in 2026: "Thu, 4 Jun 2026 - Sun, 14 Jun 2026".
+    it("reads a list of days", () => {
+      const notes =
+        "4, 5 &amp; 12 June 2026: 8pm<br>7 &amp; 14 June 2026: 4pm<br>6 &amp; 13 June 2026: 6pm &amp; 8.30pm";
+      expect(sessionsOf(notes, "Thu, 4 Jun 2026 - Sun, 14 Jun 2026")).toEqual([
+        "2026-06-04 20:00",
+        "2026-06-05 20:00",
+        "2026-06-12 20:00",
+        "2026-06-07 16:00",
+        "2026-06-14 16:00",
+        "2026-06-06 18:00",
+        "2026-06-06 20:30",
+        "2026-06-13 18:00",
+        "2026-06-13 20:30",
+      ]);
+    });
+
+    it.each([
+      ["January", "01"],
+      ["February", "02"],
+      ["March", "03"],
+      ["April", "04"],
+      ["May", "05"],
+      ["June", "06"],
+      ["July", "07"],
+      ["August", "08"],
+      ["Sept", "09"],
+      ["September", "09"],
+      ["October", "10"],
+      ["November", "11"],
+      ["December", "12"],
+    ])("%s", (month, mm) => {
+      expect(sessionsOf(`2 ${month} &amp; 4 ${month} 2027, 8pm`)).toEqual([
+        `2027-${mm}-02 20:00`,
+        `2027-${mm}-04 20:00`,
+      ]);
+    });
+
+    it("adds nothing to a text that says more than its shows", () => {
+      const notes =
+        "1 April 2027, 10am<br>Tickets on sale<br>Sat, 1 May 2027, 8pm<br>Sun, 2 May 2027, 8pm";
+      expect(sessionsOf(notes)).toEqual(["2027-05-01 20:00", "2027-05-02 20:00"]);
+    });
+
+    it("does not take another word for a month", () => {
+      expect(sessionsOf("8 Marina &amp; 10 Marina 2027, 8pm")).toBeNull();
+    });
+  });
+
+  describe("two days in a row with one time (#531)", () => {
+    it.each([
+      // SISTIC detail of 2026-12-23, marklee0127.
+      ["Fri, 8 Jan - Sat 9 Jan 2027, 8pm", ["2027-01-08 20:00", "2027-01-09 20:00"]],
+      ["Fri &amp; Sat, 8 - 9 Jan 2027, 8.30pm", ["2027-01-08 20:30", "2027-01-09 20:30"]],
+      ["Sat, 31 July to Sun, 1 August 2027: 3pm", ["2027-07-31 15:00", "2027-08-01 15:00"]],
+      // National Gallery.
+      [
+        "15 Nov 2025 - 16 Nov 2025, 10am- 10pm",
+        ["2025-11-15 10:00-22:00", "2025-11-16 10:00-22:00"],
+      ],
+    ])("is a show on each: %s", (notes, expected) => {
+      expect(sessionsOf(notes)).toEqual(expected);
+    });
+
+    it("is the run of the lines beside it", () => {
+      const run = "Sat, 9 Jan - Sun, 10 Jan 2027, 10am - 6pm";
+      const shows = "Sat, 9 Jan 2027: 2pm<br>Sun, 10 Jan 2027: 3pm";
+      for (const notes of [`${run}<br>${shows}`, `${shows}<br>${run}`]) {
+        expect(sessionsOf(notes)).toEqual(["2027-01-09 14:00", "2027-01-10 15:00"]);
+      }
+    });
+
+    it.each([
+      ["a day between them that the text does not name", "Fri, 8 Jan - Sun, 10 Jan 2027, 8pm"],
+      ["a season", "5 Dec 2026 - 31 Mar 2027, 10am - 6pm"],
+      ["a month and a day", "8 Jan - 9 Feb 2027, 8pm"],
+      ["a year and a day", "8 Jan 2026 - 9 Jan 2027, 8pm"],
+      ["a year and a day, by its weekday", "Thu, 8 Jan - Sat, 9 Jan 2027, 8pm"],
+      ["one night", "Sat, 9 Jan - Sun, 10 Jan 2027, 10pm - 2am"],
+      ["what can be one night", "Sat, 9 Jan - Sun, 10 Jan 2027, 9pm"],
+      // SISTIC lists the "Bollywood New Year Countdown Event" as 31 Dec - 1 Jan.
+      ["New Year's Eve", "Thu, 31 Dec 2026 - Fri, 1 Jan 2027, 7.30pm"],
+      ["New Year's Eve with one year", "Thu, 31 Dec - Fri, 1 Jan 2027, 7.30pm"],
+      ["two times, which can be one for each day", "8 Jan - 9 Jan 2027, 3pm &amp; 8pm"],
+      ["a text that says more", "8 Jan - 9 Jan 2027, 8pm (Rating: TBA)"],
+      ["another date's line", "Tickets on sale: 8 Jan - 9 Jan 2027, 8pm"],
+    ])("leaves %s to the caller", (_name, notes) => {
+      expect(parseOccurrenceText(notes, "")?.occurrences).toBeUndefined();
+    });
+  });
+
   // The parser closes no day (#334 stays open), and a line with "closed" adds nothing.
   describe("a text with a closed day", () => {
     const TUE_TO_SUN = every("Sun Tue Wed Thu Fri Sat", "10:00-18:00");
