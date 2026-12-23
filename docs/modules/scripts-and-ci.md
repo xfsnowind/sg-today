@@ -77,9 +77,9 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `social-run-stats.ts` | Measure a batch run's token cost from sub-agent transcripts | on demand, `social:run-stats` | none | 208 | 2026-09-21 |
 | `social-fb-pool.ts` | Weekend and week candidate pools for Facebook groups, dropping rows whose sign-up closes before the pool's first post date | live, `social:fb-pool`, `sg-today-fb-groups` | none | 164 | 2026-12-20 |
 | `social-fb-cards.ts` | Render and gate `cards.json` | live, `social:fb-cards`, `sg-today-fb-groups` | none | 55 | 2026-11-03 |
-| `social-fb-photos.ts` | Download post photos from `photos.json` | live, `social:fb-photos`, `sg-today-fb-groups` | none | 72 | 2026-11-03 |
-| `social-fb-lint.ts` | Gate one week of group posts | live, `social:fb-lint`, `sg-today-fb-groups` | none | 62 | 2026-11-03 |
-| `social-fb-publish.ts` | `--arm`, `--due`, `--status`, `--disarm` over CDP at `localhost:3456`. `--due` records a post for a dropped or unknown group as `skipped` and goes on | live, `social:fb-publish`, launchd job | none | 625 | 2026-12-20 |
+| `social-fb-photos.ts` | Download post photos from `photos.json` | live, `social:fb-photos`, `sg-today-fb-groups` | none | 79 | 2026-12-23 |
+| `social-fb-lint.ts` | Gate one week of group posts | live, `social:fb-lint`, `sg-today-fb-groups` | none | 71 | 2026-12-23 |
+| `social-fb-publish.ts` | `--arm`, `--due`, `--status`, `--disarm` over CDP at `localhost:3456`. `--due` records a post for a dropped or unknown group as `skipped` and goes on. The decisions are in `src/social/fb-publish.ts` | live, `social:fb-publish`, launchd job | none | 616 | 2026-12-23 |
 | `social-r2-push.ts` | Upload assets to R2 | live, `social:r2-push`, `sg-today-social-sync` | `pushToR2`, `PushOpts`, `PushResult` | 150 | 2026-11-28 |
 | `social-r2-pull.ts` | Download assets from R2 | live, `social:r2-pull`, `sg-today-social-sync` | `pullFromR2`, `PullOpts`, `PullResult` | 187 | 2026-11-28 |
 | `social-r2-shared.ts` | Bucket, key mapping, walk, client | live, imported by push and pull | `R2_BUCKET`, `SOCIAL_ROOT`, `walkSocialAssets`, `scopePrefix`, `toR2Key`, `keyToLocalPath`, `createR2Client` | 175 | 2026-11-28 |
@@ -149,7 +149,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 103 |
 
-Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `audit-prices.ts`, `migrate-residual-flags.ts`).
+Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `audit-prices.ts`, `migrate-residual-flags.ts`).
 
 ## Data shapes
 

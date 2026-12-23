@@ -8,10 +8,20 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseFbPost, postFiles, postedOn } from "./fb-lint.js";
-import type { Armed, PastWeek, Result } from "./fb-schedule.js";
+import type { Armed, Outcome, PastWeek } from "./fb-schedule.js";
 
 function readJson<T>(path: string, fallback: T): T {
   return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as T) : fallback;
+}
+
+/**
+ * A week's `_published.json`, or `{}` when nothing is recorded. `--due` writes
+ * these shapes, and now and then a person adds an entry (a post put up by hand
+ * counts as `published`) or takes one out. An entry is passed on as it is,
+ * never checked away: `--due` sends a due post that has none.
+ */
+export function readOutcomes(path: string): Record<string, Outcome> {
+  return readJson<Record<string, Outcome>>(path, {});
 }
 
 export function pastWeeks(root: string): PastWeek[] {
@@ -26,11 +36,12 @@ export function pastWeeks(root: string): PastWeek[] {
         if (group)
           posts.push({ file: basename(f), slug: group.slug, postOn: postedOn(md, d.name) });
       }
+      const armed = readJson<Armed[] | null>(join(dir, "_schedule.json"), null);
       return {
         week: d.name,
         posts,
-        armed: readJson<Armed[] | null>(join(dir, "_schedule.json"), null),
-        results: readJson<Record<string, Result>>(join(dir, "_published.json"), {}),
+        schedule: armed ? { kind: "armed", armed } : { kind: "none" },
+        outcomes: readOutcomes(join(dir, "_published.json")),
       };
     });
 }
@@ -62,10 +73,10 @@ export function disarm(dir: string): boolean {
 export function armSchedule(dir: string, armed: Armed[]): string[] {
   writeFileSync(join(dir, "_schedule.json"), JSON.stringify(armed, null, 2) + "\n");
   const pubFile = join(dir, "_published.json");
-  const results = readJson<Record<string, Result>>(pubFile, {});
-  const cleared = armed.map((a) => a.file).filter((f) => results[f]?.status === "skipped");
+  const outcomes = readOutcomes(pubFile);
+  const cleared = armed.map((a) => a.file).filter((f) => outcomes[f]?.status === "skipped");
   if (!cleared.length) return [];
-  for (const f of cleared) delete results[f];
-  writeFileSync(pubFile, JSON.stringify(results, null, 2) + "\n");
+  for (const f of cleared) delete outcomes[f];
+  writeFileSync(pubFile, JSON.stringify(outcomes, null, 2) + "\n");
   return cleared;
 }
