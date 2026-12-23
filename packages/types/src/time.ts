@@ -70,6 +70,19 @@ export function isSGTMidnight(iso: string | null | undefined): boolean {
   return sgt.getUTCHours() === 0 && sgt.getUTCMinutes() === 0 && sgt.getUTCSeconds() === 0;
 }
 
+/**
+ * Whether a show is still ahead at `nowMs`: it has not started, or it is on
+ * today and its time of day is unknown (an SGT-midnight start, see
+ * `isSGTMidnight`). Read as a real start, that midnight took a show off
+ * /concerts for the whole of its own day (#430). The ONE rule for the concerts
+ * query and for the pages that filter its rows again as their clock moves.
+ */
+export function isShowAhead(startTime: string, nowMs: number): boolean {
+  const start = new Date(startTime);
+  if (start.getTime() > nowMs) return true;
+  return isSGTMidnight(startTime) && sgtDayOf(start) === sgtDayOf(new Date(nowMs));
+}
+
 /** Assumed duration for an event that has a start time but no end time. */
 export const DEFAULT_EVENT_DURATION_MS = 3 * 60 * 60 * 1000;
 
