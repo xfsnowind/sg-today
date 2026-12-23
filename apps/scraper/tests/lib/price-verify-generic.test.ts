@@ -136,4 +136,9 @@ describe("observeGenericHtml — free-keyword tightening (P1a Guns N' Roses fix)
     const html = `<p>Open to all, free of charge.</p>`;
     expect(observeGenericHtml(html)?.isFree).toBe(true);
   });
+
+  it("reads no price from a page whose only amount is a gift card's", () => {
+    const result = observeGenericHtml(`<p>Buy a gift card for $50</p>`);
+    expect(result).toMatchObject({ priceMin: null, priceMax: null, isFree: null });
+  });
 });

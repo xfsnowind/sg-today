@@ -92,6 +92,7 @@ describe("classifyPrice", () => {
     ["both free, no stored price", [null, null, true], [0, 0, true], "MATCH"],
     ["both free, stored as 0", [0, 0, true], [0, 0, true], "MATCH"],
     ["the row is free, the page is silent", [null, null, true], [null, null, null], "MATCH"],
+    ["free and stored as 0, the page is silent", [0, 0, true], [null, null, null], "UNKNOWN"],
     ["neither says anything", [null, null, false], [null, null, null], "UNKNOWN"],
     ["the row has a price, the page is silent", [20, 20, false], [null, null, null], "UNKNOWN"],
     // Not a mismatch as it stands, although the page does say something.
