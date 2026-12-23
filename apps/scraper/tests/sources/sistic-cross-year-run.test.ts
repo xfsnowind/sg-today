@@ -21,6 +21,10 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import type { ScraperEvent } from "@sg-today/types";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { enrichWithDetailTimes, generateSisticOccurrences } from "../../src/sources/sistic.js";
 
 // SISTIC writes the year only at the end of a range, so a run that crosses New
@@ -88,4 +92,66 @@ describe("SISTIC: a run that crosses New Year", () => {
     expect(dates[dates.length - 1]).toBe("2027-02-27");
     expect(inserts[0]._pendingOccurrences![0].start_time).toBe("14:00");
   });
+});
+
+// PR #475 review: the listing's own start_date for these is a year before the
+// one the text's only year gave. The weekday in the text says so too.
+describe("SISTIC: a run longer than a year", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => vi.useRealTimers());
+
+  const COOL_CATS = "Thu, 04 Dec - Sat, 30 Jan 2027";
+  const NOTES = "<p>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
+  const sessionsAhead = async (today: string) => {
+    vi.setSystemTime(new Date(`${today}T04:00:00.000Z`));
+    serveDetail(COOL_CATS, NOTES);
+    const inserts = running(COOL_CATS, "2025-12-04T00:00:00.000Z", "2027-01-30T00:00:00.000Z");
+    await generateSisticOccurrences(inserts, ALIAS);
+    expect(inserts[0].is_recurring).toBe(true);
+    return inserts[0]._pendingOccurrences!.map((o) => o.date).filter((d) => d >= today);
+  };
+
+  it("lists the next session in July, not the first one of the following December", async () => {
+    const ahead = await sessionsAhead("2026-07-15");
+    expect(ahead[0]).toBe("2026-07-17");
+    expect(ahead).toHaveLength(57);
+  });
+
+  it("still lists the last sessions, more than 366 days after the run began", async () => {
+    const ahead = await sessionsAhead("2026-12-22");
+    expect(ahead[0]).toBe("2026-12-25");
+    expect(ahead[ahead.length - 1]).toBe("2027-01-30");
+    expect(ahead).toHaveLength(12);
+  });
+
+  it("does not move a running show's start a year late", async () => {
+    // axs-foofighters-2026: 5 Nov 2026 is a Thursday, and it has begun.
+    vi.setSystemTime(new Date("2026-12-23T04:00:00.000Z"));
+    const eventDate = "Thu, 05 Nov - Tue, 25 Jan 2028";
+    serveDetail(eventDate, null);
+    const inserts = running(eventDate, "2026-11-05T00:00:00.000Z", "2028-01-25T00:00:00.000Z");
+
+    await enrichWithDetailTimes(inserts, ALIAS);
+
+    expect(inserts[0].start_time).toBe("2026-11-05T00:00:00+08:00");
+    expect(inserts[0].end_time).toBe("2028-01-25T00:00:00.000Z");
+  });
+});
+
+it("SISTIC: a session on a day the calendar does not have is named in the digest", async () => {
+  resetStructureWarnings();
+  const eventDate = "Sun, 28 Feb - Mon, 01 Mar 2027";
+  serveDetail(eventDate, "<p>Sun, 28 Feb 2027 8PM</p><p>Mon, 29 Feb 2027 8PM</p>");
+  const inserts = running(eventDate, "2027-02-28T00:00:00.000Z", "2027-03-01T00:00:00.000Z");
+
+  await generateSisticOccurrences(inserts, ALIAS);
+
+  expect(inserts[0]._pendingOccurrences!.map((o) => o.date)).toEqual(["2027-02-28"]);
+  expect(drainStructureWarnings()).toEqual([
+    expect.objectContaining({
+      source: "sistic",
+      kind: "unwritten",
+      sample: expect.stringContaining("29 Feb 2027"),
+    }),
+  ]);
 });
