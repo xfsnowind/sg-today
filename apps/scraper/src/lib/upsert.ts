@@ -79,6 +79,10 @@ function mergeCachedCategory(cached: string[], recomputed: string[]): string[] {
   return all.includes("free") ? [...real, "free"] : real;
 }
 
+function hasFee(row: { price_min?: number | null; price_max?: number | null }): boolean {
+  return (row.price_min ?? 0) > 0 || (row.price_max ?? 0) > 0;
+}
+
 const STORED_ROW_READ_CHUNK = 50;
 
 /**
@@ -119,9 +123,9 @@ export async function upsertEvents(
     const base = supabase.from("events");
     const query = onSaleColumnEnabled()
       ? base.select(
-          "id, source_id, image_url, review_status, on_sale_at, is_sold_out, is_sold_out_known",
+          "id, source_id, image_url, review_status, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
         )
-      : base.select("id, source_id, image_url, review_status");
+      : base.select("id, source_id, image_url, review_status, price_min, price_max, currency");
     return query.eq("source", source).in("source_id", ids);
   };
   // #89 — this read is what the no-clobber fallback below falls back TO. Its
@@ -153,6 +157,9 @@ export async function upsertEvents(
         id: string;
         image_url: string | null;
         review_status: string | null;
+        price_min: number | null;
+        price_max: number | null;
+        currency: string;
         on_sale_at?: string | null;
         is_sold_out?: boolean;
         is_sold_out_known?: boolean;
@@ -184,11 +191,18 @@ export async function upsertEvents(
   // Recalculate category and is_free using latest logic with full price context
   const toUpsert = dedupedEvents.map((ev) => {
     const insert = toEventInsert(ev);
+    const stored = existingMap.get(ev.source_id);
+    // #346 — a listing's "Free" whose detail page failed to load is no
+    // observation of the fee, so it does not clear one an earlier run read:
+    // the same no-clobber shape as image_url and on_sale_at below. The stored
+    // fee then sets is_free and the category like a fee read this run.
+    if (ev._freeUnconfirmed && stored && hasFee(stored)) {
+      insert.price_min = stored.price_min;
+      insert.price_max = stored.price_max;
+      insert.currency = stored.currency;
+    }
     // Correct is_free: if event has prices > 0, it's not free
-    const hasPrices =
-      (insert.price_min != null && insert.price_min > 0) ||
-      (insert.price_max != null && insert.price_max > 0);
-    const isFree = hasPrices ? false : insert.is_free;
+    const isFree = hasFee(insert) ? false : insert.is_free;
     // A free row states that it has no fee. Without the keys, its key-set
     // request leaves a fee an earlier run stored, and the event card shows
     // that fee whenever price_min > 0.
@@ -264,7 +278,6 @@ export async function upsertEvents(
       source_url: tagAffiliateUrl(insert.source_url ?? null, source),
       ticket_url: tagAffiliateUrl(insert.ticket_url ?? null, source),
     };
-    const stored = existingMap.get(ev.source_id);
     const patch: Record<string, unknown> = {};
     if (stored && !row.image_url && stored.image_url) {
       patch.image_url = stored.image_url;
@@ -293,8 +306,9 @@ export async function upsertEvents(
       }
       // is_sold_out is `not null`, so "no observation" cannot be expressed as
       // null — `is_sold_out_known` is what distinguishes it, which is exactly
-      // why that column exists.
-      if (!row.is_sold_out_known && stored.is_sold_out_known) {
+      // why that column exists. A row that read the signal and found nothing
+      // (`_soldOutObserved`, #404) is an observation, not an absence.
+      if (!row.is_sold_out_known && stored.is_sold_out_known && !ev._soldOutObserved) {
         patch.is_sold_out = stored.is_sold_out;
         patch.is_sold_out_known = true;
       }

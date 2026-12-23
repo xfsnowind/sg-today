@@ -2,10 +2,12 @@
  * Home category "More" menu by keyboard (desktop, narrow window). Tier-3 case
  * E2E-47.
  *
- * At 700px the category tabs overflow into "More ▾". The menu opens on Enter,
- * its items are reachable with Tab, and Enter on one selects it. The button
- * announces aria-haspopup="menu", whose keyboard contract is the arrow keys,
- * and they do nothing today: see the test.fail below.
+ * At 700px the category tabs overflow into "More ▾". The list opens on Enter,
+ * its items are reachable with Tab, and Enter on one selects it. The list holds
+ * plain filter buttons, so More is a disclosure, not an ARIA menu (#357): it
+ * announces no aria-haspopup, names the list with aria-controls, and Escape
+ * closes the list and puts focus back on More. The date pills overflow into a
+ * More of the same shape at this width, covered by the last case.
  *
  * Sister: test3-filters-search-modal.spec.ts (category clicks and URL sync).
  */
@@ -24,15 +26,19 @@ const CATEGORY_IDS: Record<string, string> = {
 
 test.use({ viewport: { width: 700, height: 800 } });
 
-async function openMoreByKeyboard(page: Page) {
+async function openMoreByKeyboard(page: Page, strip: "categories" | "dates" = "categories") {
   // The button does nothing before hydration. The events read fires from an
   // effect of the render after it.
   const hydrated = page.waitForRequest(/\/rest\/v1\/events\?/);
   await page.goto("/");
   await hydrated;
-  const more = page
-    .getByRole("tablist", { name: "Event categories" })
-    .getByRole("button", { name: /^More/ });
+  const more =
+    strip === "categories"
+      ? page
+          .getByRole("tablist", { name: "Event categories" })
+          .getByRole("button", { name: /^More/ })
+      : // The date pills' More: the one outside the category tablist.
+        page.locator('button:not([role="tablist"] button)', { hasText: /^More/ });
   await expect(more).toBeVisible();
   await more.focus();
   await page.keyboard.press("Enter");
@@ -58,18 +64,44 @@ test.describe("category More menu by keyboard", () => {
     await expect(more).toHaveAttribute("aria-expanded", "false");
   });
 
-  // category-tabs.tsx renders the menu as plain buttons with no role="menu"
-  // and no key handler, so ArrowDown leaves focus on "More". Remove the
-  // annotation when the menu follows the menu-button keyboard pattern.
-  test("ArrowDown moves focus into the open menu", async ({ page }) => {
-    test.fail(true, "the More menu has no arrow-key handling");
+  test("More is a disclosure of the list it controls, not a menu", async ({ page }) => {
     const more = await openMoreByKeyboard(page);
-    await page.keyboard.press("ArrowDown");
-    await expect(more).not.toBeFocused();
-    const label = (await page.evaluate(() => document.activeElement?.textContent ?? "")).replace(
-      /^\P{L}+/u,
-      "",
-    );
-    expect(CATEGORY_IDS[label]).toBeDefined();
+    await expect(more).not.toHaveAttribute("aria-haspopup", /.*/);
+    const id = await more.getAttribute("aria-controls");
+    expect(id).toBeTruthy();
+    const list = page.locator(`[id="${id}"]`);
+    await expect(list).toBeVisible();
+    await expect(list.getByRole("button").first()).toBeVisible();
+    await expect(page.getByRole("menu")).toHaveCount(0);
   });
+
+  test("Escape on an item closes the list and returns focus to More", async ({ page }) => {
+    const more = await openMoreByKeyboard(page);
+    await page.keyboard.press("Tab");
+    await expect(more).not.toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(more).toBeFocused();
+  });
+
+  test("Escape on More closes the list", async ({ page }) => {
+    const more = await openMoreByKeyboard(page);
+    await page.keyboard.press("Escape");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(more).toBeFocused();
+  });
+});
+
+test("date pills More: a disclosure, and Escape on an item returns focus to it", async ({
+  page,
+}) => {
+  const more = await openMoreByKeyboard(page, "dates");
+  await expect(more).not.toHaveAttribute("aria-haspopup", /.*/);
+  const id = await more.getAttribute("aria-controls");
+  await expect(page.locator(`[id="${id}"]`).getByRole("button").first()).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(more).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(more).toBeFocused();
 });

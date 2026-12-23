@@ -532,14 +532,23 @@ async function callDeepSeekCategory(
  * them via DeepSeek.
  */
 export async function runCategoryFix(): Promise<{ fixed: number; total: number }> {
-  const { data: events, error } = await supabase
-    .from("events")
-    .select("id, title, description, source, category, is_free")
-    .eq("status", "active");
-
-  if (error || !events) {
-    console.error("[category-fix] Failed to query events:", error?.message);
-    return { fixed: 0, total: 0 };
+  // PostgREST answers at most 1000 rows per request, so read page by page
+  // (#283). Ordered by id, or pages could repeat rows and miss others.
+  const PAGE_SIZE = 1000;
+  const events: SuspiciousCategoryEvent[] = [];
+  for (;;) {
+    const { data, error, count, status } = await supabase
+      .from("events")
+      .select("id, source_id, title, description, source, category, is_free", { count: "exact" })
+      .eq("status", "active")
+      .order("id", { ascending: true })
+      .range(events.length, events.length + PAGE_SIZE - 1);
+    if (error || !data) {
+      console.error("[category-fix] Failed to query events:", error?.message || `HTTP ${status}`);
+      return { fixed: 0, total: 0 };
+    }
+    events.push(...(data as SuspiciousCategoryEvent[]));
+    if (data.length === 0 || events.length >= (count ?? 0)) break;
   }
 
   const suspicious = events.filter((ev) => isSuspiciousCategory(ev.category ?? [], ev.source));
@@ -560,10 +569,7 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
   // Partitioned so a batch never mixes anchor-needing with already-short events
   // — the anchor cost is per-CALL reasoning, so a mixed batch would pay it for
   // all 20.
-  for (const { batch, learnAnchor } of chunkCategoryBatches(
-    suspicious as SuspiciousCategoryEvent[],
-    BATCH_SIZE,
-  )) {
+  for (const { batch, learnAnchor } of chunkCategoryBatches(suspicious, BATCH_SIZE)) {
     const { fixed, keywordsLearned } = await processBatch(batch, { learnAnchor });
     totalFixed += fixed;
     totalKeywords += keywordsLearned;
@@ -590,9 +596,9 @@ export async function runCategoryFix(): Promise<{ fixed: number; total: number }
  * with the same (source, source_id) skips the batch entirely.
  *
  * Used for BOTH a correction and a confirmation — the API charge is identical,
- * so discarding either one guarantees paying for it again. Errors are non-fatal
- * (the categories are already committed); skips when `source_id` is missing,
- * which only happens in legacy fixtures.
+ * so discarding either one guarantees paying for it again. A failed write does
+ * not stop the batch; it goes to the digest as a database step (#408). Skips
+ * when `source_id` is missing, which only happens in legacy fixtures.
  */
 async function cacheAnswer(
   original: SuspiciousCategoryEvent,
@@ -613,10 +619,18 @@ async function cacheAnswer(
       original.title,
     );
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     console.warn(
       `[category-fix] deepseek_category_cache write failed for ${original.source}/${original.source_id}:`,
-      err instanceof Error ? err.message : String(err),
+      message,
     );
+    recordStructureWarning({
+      source: original.source,
+      selector: "category answer cache write",
+      detail: "paid DeepSeek category answer not cached — a later run may pay for it again",
+      sample: message,
+      kind: "database",
+    });
   }
 }
 

@@ -1,6 +1,10 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import {
+  type FetchFailure,
+  recordFetchFailure,
+  recordSweepFailures,
+} from "../lib/fetch-failure-stats.js";
 import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
@@ -11,7 +15,7 @@ import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { sgtDate } from "../lib/sgt-time.js";
-import type { EventInsert } from "@sg-today/types";
+import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.nparks.gov.sg";
 const API_URL = `${BASE_URL}/visit/events/EventList/`;
@@ -340,7 +344,7 @@ export function parseEventCards(html: string): EventInsert[] {
 }
 
 export async function scrapeNParks(): Promise<{ found: number; created: number; updated: number }> {
-  const allInserts: EventInsert[] = [];
+  const allInserts: ScraperEvent[] = [];
   const seen = new Set<string>();
   // How far the walk got against the pager's page count: the abandoned-row
   // check runs only when it reached the end (PR #194 review).
@@ -435,10 +439,11 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   // Events with a card-level numeric price are left untouched (audit
   // didn't flag those; ADD-only discipline).
   //
-  // Pattern mirrors sportshub's loop (best-effort, capped, batched,
-  // silent skip on failure). Replicating the loop locally rather than
-  // hoisting to a shared helper because the eligibility filter and the
-  // override semantics are source-specific.
+  // Pattern mirrors sportshub's loop (best-effort, capped, batched).
+  // Replicating the loop locally rather than hoisting to a shared helper
+  // because the eligibility filter and the override semantics are
+  // source-specific. A page that fails to load is skipped and recorded
+  // through `recordSweepFailures`, so a block reaches the digest (#346).
   const toEnrich = allInserts
     .filter((e) => e.source_url && (e.is_free === true || e.price_min == null))
     .slice(0, MAX_DETAIL_FETCHES);
@@ -454,41 +459,51 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
       );
     }
     let enrichedCount = 0;
+    const failed: Array<Omit<FetchFailure, "count">> = [];
+    const notRead = (event: ScraperEvent, cause: Pick<FetchFailure, "status" | "error">) => {
+      failed.push({ source: "nparks", url: event.source_url ?? undefined, ...cause });
+      if (event.is_free && event.price_min == null) event._freeUnconfirmed = true;
+    };
     for (let i = 0; i < toEnrich.length; i += DETAIL_BATCH_SIZE) {
       const batch = toEnrich.slice(i, i + DETAIL_BATCH_SIZE);
       await Promise.allSettled(
         batch.map(async (event) => {
           if (!event.source_url) return;
+          let html: string;
           try {
             const res = await politeFetch(event.source_url, {
               headers: { "User-Agent": SGTODAY_UA },
-              // 10s per fetch — matches sportshub's silent-skip-on-slow pattern.
               signal: AbortSignal.timeout(10_000),
             });
-            if (!res.ok) return;
-            const html = await res.text();
-            const price = extractNparksDetailPrice(html);
-            if (!price) return;
-            if (price.is_free) {
-              // Confirmed-free — don't stamp price_min/max for a free event
-              // (leave them null so the UI doesn't render "$0"); just ensure
-              // is_free remains true.
-              event.is_free = true;
+            if (!res.ok) {
+              notRead(event, { status: res.status });
               return;
             }
-            // Real fee — override the card-level free fallback.
-            event.price_min = price.min;
-            event.price_max = price.max;
-            event.currency = price.currency;
-            event.is_free = false;
-            enrichedCount++;
-          } catch {
-            // Best-effort: per-event failures (timeout, network, parse) are
-            // swallowed so one bad detail page doesn't tank the whole scrape.
+            // The abort timer still runs while the body streams.
+            html = await res.text();
+          } catch (err) {
+            notRead(event, { error: err instanceof Error ? err.message : String(err) });
+            return;
           }
+          const price = extractNparksDetailPrice(html);
+          if (!price) return;
+          if (price.is_free) {
+            // Confirmed-free — don't stamp price_min/max for a free event
+            // (leave them null so the UI doesn't render "$0"); just ensure
+            // is_free remains true.
+            event.is_free = true;
+            return;
+          }
+          // Real fee — override the card-level free fallback.
+          event.price_min = price.min;
+          event.price_max = price.max;
+          event.currency = price.currency;
+          event.is_free = false;
+          enrichedCount++;
         }),
       );
     }
+    recordSweepFailures(failed, toEnrich.length);
     console.log(`[nparks] Detail-page price enrichment: ${enrichedCount} events updated`);
   }
 

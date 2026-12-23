@@ -1,0 +1,224 @@
+/**
+ * nparks reads each "Free" or unpriced event's detail page, because the card's
+ * "Free" is sometimes wrong and the page's ticket panel names the fee. A page
+ * that answered non-2xx or did not answer was skipped without a trace (#346):
+ * a run with every page refused read like a run where no page had a fee, and
+ * the card's "Free" was written over a fee an earlier run had read.
+ *
+ * The real `upsertEvents` runs against an in-memory PostgREST, so a case can
+ * scrape twice and look at the row left behind.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+const db = await vi.hoisted(async () => {
+  vi.stubEnv("DEEPSEEK_API_KEY", "");
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase({ schema: { events: { unique: [["source", "source_id"]] } } });
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/inline-autofix.js", () => ({
+  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/category-fix-buffer.js", () => ({ enqueueSuspicious: vi.fn() }));
+
+const mockFetch = vi.fn();
+vi.stubGlobal("fetch", mockFetch);
+
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { clearRuleCache } from "../../src/lib/rule-engine.js";
+import { scrapeNParks } from "../../src/sources/nparks.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
+
+const TIMEOUT = "The operation was aborted due to timeout";
+
+/** A listing card: `cost` is its pill's text, "Free" or an amount. */
+function card(slug: string, cost = "Free", title = `Guided Walk ${slug}`): string {
+  return `
+    <div class="card-wrapper event-card">
+      <div class="event-card-type-cost"><p>GUIDED TOURS | ONE-OFF <span>${cost}</span></p></div>
+      <a class="event-card-title" href="/visit/events/event-detail/${slug}" title="${title}">${title}</a>
+      <div class="event-card-particular">Sat, 20 Jun 2026 09:00AM - 11:00AM</div>
+    </div><!-- ${"x".repeat(1500)} -->`;
+}
+
+/** A detail page whose ticket panel reads `cost`. */
+const detail = (cost: string) =>
+  new Response(`<img src="/icons/ticket.png" alt="ticket"/><div><strong>${cost}</strong></div>`);
+
+/** Answer page 1 of the listing with `cards`, and every detail page by its slug. */
+function serve(cards: string[], page: (slug: string) => Response | Promise<Response>) {
+  mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      const first = String(init.body).includes("currentPage=1");
+      return new Response(first ? cards.join("") : "<div>empty</div>");
+    }
+    return page(url.split("/").at(-1)!);
+  });
+}
+
+const refused = () => new Response("Forbidden", { status: 403 });
+const slugs = (n: number) => Array.from({ length: n }, (_, i) => `walk-${i}`);
+const urlOf = (slug: string) => `https://www.nparks.gov.sg/visit/events/event-detail/${slug}`;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-04-01T04:00:00Z") });
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  db.reset();
+  clearRuleCache();
+  resetFetchFailures();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("nparks detail pages that fail to load reach the digest (#346)", () => {
+  it.each<[string, () => Response, object]>([
+    ["a 403", refused, { status: 403 }],
+    ["a 503", () => new Response("", { status: 503 }), { status: 503 }],
+    [
+      "a timeout",
+      () => {
+        throw new Error(TIMEOUT);
+      },
+      { error: TIMEOUT },
+    ],
+  ])("reports %s on every page as a block, in the subject line", async (_what, answer, cause) => {
+    serve(
+      slugs(12).map((s) => card(s)),
+      answer,
+    );
+
+    expect((await scrapeNParks()).found).toBe(12);
+
+    const failures = drainFetchFailures();
+    expect(failures).toEqual([
+      expect.objectContaining({ source: "nparks", ...cause, count: 12, urlCount: 12 }),
+    ]);
+    const { subject, text } = await renderHealthDigest({ fetchFailures: failures });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain(urlOf("walk-0"));
+  });
+
+  it("reports one failed page among 12 under Watch, not as a block", async () => {
+    serve(
+      slugs(12).map((s) => card(s)),
+      (slug) => (slug === "walk-7" ? new Response("", { status: 503 }) : detail("Free")),
+    );
+
+    await scrapeNParks();
+
+    const failures = drainFetchFailures();
+    expect(failures).toEqual([
+      expect.objectContaining({
+        source: "nparks",
+        status: 503,
+        count: 1,
+        urls: [urlOf("walk-7")],
+        scattered: { checked: 12 },
+      }),
+    ]);
+    const { subject, text } = await renderHealthDigest({ fetchFailures: failures });
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(text).toContain("on 1 of 12 pages checked, too few to be a block");
+  });
+
+  it("reports a page whose body stops downloading as a failed fetch", async () => {
+    serve([card("walk")], () => {
+      const res = detail("$60.00 per Child");
+      vi.spyOn(res, "text").mockRejectedValue(new Error(TIMEOUT));
+      return res;
+    });
+
+    await scrapeNParks();
+
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({ source: "nparks", url: urlOf("walk"), error: TIMEOUT }),
+    ]);
+  });
+
+  it("reports nothing when every page answers, priced or not", async () => {
+    serve([card("free"), card("paid"), card("bare")], (slug) =>
+      slug === "bare" ? new Response("<html></html>") : detail(slug === "paid" ? "$5" : "Free"),
+    );
+
+    await scrapeNParks();
+
+    expect(drainFetchFailures()).toEqual([]);
+  });
+});
+
+describe("nparks: a card's Free whose detail page was not read (#346)", () => {
+  const stored = () => db.rows("events")[0];
+  const PAID = { is_free: false, price_min: 60, price_max: 72, currency: "SGD" };
+
+  /** Run 1: the card says Free and the detail page names a $60-$72 fee. */
+  async function storeFee() {
+    serve([card("camp")], () => detail("$60.00 - $72.00 per Child"));
+    await scrapeNParks();
+    expect(stored()).toMatchObject(PAID);
+  }
+
+  it.each<[string, () => Response]>([
+    ["is refused", refused],
+    [
+      "times out",
+      () => {
+        throw new Error(TIMEOUT);
+      },
+    ],
+  ])("keeps the stored fee when the page %s", async (_what, answer) => {
+    await storeFee();
+
+    serve([card("camp")], answer);
+    await scrapeNParks();
+
+    expect(stored()).toMatchObject(PAID);
+    expect(stored().category).not.toContain("free");
+  });
+
+  it("keeps a stored fee that has only an upper bound", async () => {
+    await storeFee();
+    Object.assign(stored(), { price_min: null, price_max: 25 });
+
+    serve([card("camp")], refused);
+    await scrapeNParks();
+
+    expect(stored()).toMatchObject({ is_free: false, price_min: null, price_max: 25 });
+  });
+
+  it("clears the stored fee once the page is read and says Free", async () => {
+    await storeFee();
+
+    serve([card("camp")], () => detail("Free"));
+    await scrapeNParks();
+
+    expect(stored()).toMatchObject({ is_free: true, price_min: null, price_max: null });
+    expect(stored().category).toContain("free");
+  });
+
+  it("takes the amount the card itself shows over the stored one", async () => {
+    // A "Donation of $X" title makes the card free, so its page is read too.
+    const donation = (amount: number) =>
+      card("tree", `$${amount}.00`, `Donation of $${amount} per tree`);
+    serve([donation(300)], () => detail("$300.00 per Number of Tree(s)"));
+    await scrapeNParks();
+    expect(stored()).toMatchObject({ price_min: 300 });
+
+    serve([donation(350)], refused);
+    await scrapeNParks();
+
+    expect(stored()).toMatchObject({ is_free: false, price_min: 350, price_max: 350 });
+  });
+
+  // No fee is known for it, and the card's Free is right far more often than
+  // not (8 of 8 in the 2026-12-22 recording). The digest names the page.
+  it("writes the card's Free for an event no run has read a fee for", async () => {
+    serve([card("new")], refused);
+    await scrapeNParks();
+
+    expect(stored()).toMatchObject({ is_free: true, price_min: null });
+  });
+});

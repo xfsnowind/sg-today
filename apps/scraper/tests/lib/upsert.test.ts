@@ -384,7 +384,7 @@ describe("upsertEvents", () => {
     await upsertEvents(events);
 
     expect(mockSelect).toHaveBeenCalledWith(
-      "id, source_id, image_url, review_status, on_sale_at, is_sold_out, is_sold_out_known",
+      "id, source_id, image_url, review_status, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
     );
     expect(mockEq).toHaveBeenCalledWith("source", "eventbrite");
     expect(mockIn).toHaveBeenCalledWith("source_id", ["eb-1", "eb-2"]);
@@ -509,6 +509,35 @@ describe("upsertEvents", () => {
     expect(Object.keys(fresh).sort()).toEqual(Object.keys(stored).sort());
   });
 
+  // #404 — the fallback is for a row that did not look. A row that read the
+  // source's sold-out signal this run and found nothing (`_soldOutObserved`)
+  // clears a stored known state: an onepa event cancelled on one run and
+  // reinstated on the next would otherwise read "Sold out" forever.
+  it("lets a row that observed no sold-out state clear a stored one (#404)", async () => {
+    mockIn.mockResolvedValue({
+      data: [
+        {
+          id: "row-1",
+          source_id: "pa-1",
+          image_url: null,
+          on_sale_at: null,
+          is_sold_out: true,
+          is_sold_out_known: true,
+        },
+      ],
+      error: null,
+    });
+
+    await upsertEvents([
+      makeEvent({ source: "onepa", source_id: "pa-1", is_sold_out: false, _soldOutObserved: true }),
+    ]);
+
+    const row = mockUpsert.mock.calls.at(-1)?.[0][0];
+    expect(row.is_sold_out).toBe(false);
+    expect(row.is_sold_out_known).toBe(false);
+    expect(row).not.toHaveProperty("_soldOutObserved");
+  });
+
   // is_sold_out is NOT NULL as well, and the fallback writes it beside
   // is_sold_out_known — a scraper that never sets it (reddit, activesg) must
   // not be nulled by a neighbouring restored row either.
@@ -556,7 +585,7 @@ describe("upsertEvents", () => {
   // The OLD behaviour, deliberately preserved behind the flag: naming a column
   // the deployed schema lacks fails the WHOLE request (verified in production
   // 2026-08-11), so a pre-migration deploy must still read none of them.
-  // review_status (#272) predates them.
+  // review_status (#272) and the price columns (#346) predate them.
   it("omits the new columns entirely when ON_SALE_COLUMN is off", async () => {
     process.env.ON_SALE_COLUMN = "0";
     try {
@@ -564,7 +593,9 @@ describe("upsertEvents", () => {
 
       await upsertEvents(events);
 
-      expect(mockSelect).toHaveBeenCalledWith("id, source_id, image_url, review_status");
+      expect(mockSelect).toHaveBeenCalledWith(
+        "id, source_id, image_url, review_status, price_min, price_max, currency",
+      );
     } finally {
       delete process.env.ON_SALE_COLUMN;
     }

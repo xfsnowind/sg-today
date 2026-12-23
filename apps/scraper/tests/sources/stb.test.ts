@@ -624,6 +624,68 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].currency).toBe("SGD");
   });
 
+  // #345: the body price reader took the text of inline scripts for prose. A
+  // SISTIC event page is a client-rendered Next.js page with no price in it;
+  // its flight payload names its rows "$1" and "$17".
+  const FLIGHT_SCRIPT =
+    '<script nonce="x">self.__next_f.push([1,"3:[[\\"$\\",\\"$1\\",\\"c\\",{\\"error\\":\\"$17\\"}]]"])</script>';
+  const sisticCard = makeVisitSGCard({
+    cardTitle_t: "Bach Collegium Japan: Handel's Messiah",
+    ctaUrl: "https://www.sistic.com.sg/events/bcj1226",
+  });
+  const writtenPrice = () => {
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[];
+    return [row.price_min ?? null, row.price_max ?? null];
+  };
+
+  it("does not read the $1 and $17 of an inline script as a price", async () => {
+    serve(
+      makePageHtml([sisticCard]),
+      `<html><body><h1>Handel's Messiah</h1>${FLIGHT_SCRIPT}</body></html>`,
+    );
+
+    await scrapeVisitSG();
+
+    expect(writtenPrice()).toEqual([null, null]);
+  });
+
+  it("reads the price a page shows next to such a script", async () => {
+    serve(
+      makePageHtml([sisticCard]),
+      `<html><body>${FLIGHT_SCRIPT}<p>Standard seats S$88, box seats S$128.</p></body></html>`,
+    );
+
+    await scrapeVisitSG();
+
+    expect(writtenPrice()).toEqual([88, 128]);
+  });
+
+  // A Sentosa page shows no text of its own (20 characters on the recorded
+  // events page): its content is the JSON in `__JSS_STATE__`, so that is where
+  // its price is. Dropping every script would lose it.
+  for (const type of [
+    'type="application/json"',
+    'type = "application/json"',
+    "type='application/ld+json'",
+    'type="application/vnd.api+json"',
+  ]) {
+    it(`still reads a price from a JSON data script: ${type}`, async () => {
+      const state = { fields: { content: { value: "<p>Tickets from $30 per pax.</p>" } } };
+      serve(
+        makePageHtml([
+          makeVisitSGCard({ ctaUrl: "https://www.sentosa.com.sg/en/things-to-do/events/a-party/" }),
+        ]),
+        `<html><body><div id="root"></div>
+        <script ${type} id="__JSS_STATE__">${JSON.stringify(state)}</script>
+      </body></html>`,
+      );
+
+      await scrapeVisitSG();
+
+      expect(writtenPrice()).toEqual([30, 30]);
+    });
+  }
+
   it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
     const card = makeVisitSGCard({
       cardTitle_t: "Some Esplanade Show",
@@ -720,6 +782,41 @@ describe("toSourceId", () => {
     const longValue = "a".repeat(200);
     expect(toSourceId(longValue).length).toBe(120);
   });
+
+  // #263: a home page has no path, so every one of them had the id "". So had
+  // a link whose path has no ASCII letter or digit.
+  for (const [link, id] of [
+    ["https://christmaswonderland.sg/", "christmaswonderland-sg"],
+    ["https://www.d23asia.com", "d23asia-com"],
+    ["http://d23asia.com/", "d23asia-com"],
+    ["https://www.catch.sg/?utm_source=visitsingapore", "catch-sg-utm-source-visitsingapore"],
+    ["https://www.example.sg/#tickets", "example-sg-tickets"],
+    ["https://a.sg//", "a-sg"],
+    ["https://www.a.sg/活动/", "a-sg"],
+    ["https://a.sg/活动/?page=2", "a-sg-page-2"],
+  ]) {
+    it(`names the site of a link whose path names nothing: ${link}`, () => {
+      expect(toSourceId(link)).toBe(id);
+    });
+  }
+
+  // Stored rows (2026-12-23). A changed id would leave the stored row behind
+  // and write a second one, so a path that names anything keeps its bare slug.
+  for (const [link, id] of [
+    ["https://www.d23asia.com/sg", "sg"],
+    ["https://singaporen.sg/ce", "ce"],
+    ["https://afcc.com.sg/2026", "2026"],
+    ["https://www.minecraftexperience.com/singapore/", "singapore"],
+    ["https://destinations.visa.com/singapore/#discover", "singapore-discover"],
+    [
+      "https://sg.mofa.go.kr/sg-en/brd/m_2435/view.do?seq=761601",
+      "sg-en-brd-m-2435-view-do-seq-761601",
+    ],
+  ]) {
+    it(`keeps the stored id of ${link}`, () => {
+      expect(toSourceId(link)).toBe(id);
+    });
+  }
 });
 
 describe("extractCards", () => {
@@ -896,6 +993,80 @@ describe("scrapeVisitSG — venue page fetch budget", () => {
 
     expect(venueRequests()).toHaveLength(ENRICH_FETCH_LIMIT);
     expect(visitsgWarnings()).toHaveLength(0);
+  });
+});
+
+/**
+ * #263: `toSourceId` drops the site, so cards linking to two sites' home pages,
+ * or to the same path on two sites, got one id, and upsert's batch dedupe kept
+ * the first card and dropped the other without a word. On 2026-12-22 Christmas
+ * Wonderland was written and D23 Asia was not.
+ */
+describe("scrapeVisitSG — cards of different sites get different ids (#263)", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
+    resetStructureWarnings();
+  });
+
+  const card = (title: string, ctaUrl: string, overrides = {}) =>
+    makeVisitSGCard({ cardTitle_t: title, ctaUrl, eventStartDate: "01-10-2027", ...overrides });
+  const writtenIds = async (cards: Record<string, unknown>[]) => {
+    serve(makePageHtml(cards));
+    await scrapeVisitSG();
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[];
+    return rows.map((r) => [r.title, r.source_id]);
+  };
+
+  it("two home pages", async () => {
+    expect(
+      await writtenIds([
+        card("Christmas Wonderland", "https://christmaswonderland.sg/"),
+        card("D23 Asia", "https://www.d23asia.com/"),
+      ]),
+    ).toEqual([
+      ["Christmas Wonderland", "christmaswonderland-sg"],
+      ["D23 Asia", "d23asia-com"],
+    ]);
+  });
+
+  it("the same path on two sites: the first card keeps the id it is stored under", async () => {
+    expect(
+      await writtenIds([
+        card("A Festival", "https://a-festival.sg/events/"),
+        card("Another Festival", "https://www.another-festival.com/events/"),
+      ]),
+    ).toEqual([
+      ["A Festival", "events"],
+      ["Another Festival", "another-festival-com-events"],
+    ]);
+  });
+
+  it("an undated card, which is not written, still holds its id", async () => {
+    expect(
+      await writtenIds([
+        card("A Festival", "https://a-festival.sg/events/", { eventStartDate: "" }),
+        card("Another Festival", "https://www.another-festival.com/events/"),
+      ]),
+    ).toEqual([["Another Festival", "another-festival-com-events"]]);
+  });
+
+  it("one page linked twice is one event, as before", async () => {
+    expect(
+      await writtenIds([
+        card("A Festival", "https://a-festival.sg/events/"),
+        card("A Festival", "https://www.a-festival.sg/events"),
+      ]),
+    ).toEqual([
+      ["A Festival", "events"],
+      ["A Festival", "events"],
+    ]);
+  });
+
+  it("an empty ctaUrl falls back to the title, as a missing one does", async () => {
+    expect(await writtenIds([card("Special Event", "")])).toEqual([
+      ["Special Event", "special-event"],
+    ]);
   });
 });
 
