@@ -33,12 +33,12 @@
  * would either drop a panel day from the site or invent one.
  */
 import { DateTime } from "luxon";
-import type { ScraperEvent } from "@sg-today/types";
+import { formatSgtIso, type ScraperEvent } from "@sg-today/types";
 import type { KallangDatesPanel } from "./sportshub-dates-panel.js";
+import { SGT } from "../sgt-time.js";
 import { recordStructureWarning } from "../structure-warnings.js";
 
 const SOURCE = "sportshub";
-const SGT = "Asia/Singapore";
 
 /** Same floor as `sportshub-price-table.ts` (the Pickleball S$10 youth ticket is real). */
 const MIN_PLAUSIBLE_PRICE = 5;
@@ -333,7 +333,6 @@ export function splitKallangSeries(
   return columns.map((col, i) => {
     const date = mapped[i];
     const times = timesByDate.get(date) ?? (panel?.startTime ? [panel.startTime] : []);
-    const time = times[0] ?? "00:00";
     // Two separately-ticketed matches on one day need more than the date.
     const sourceId =
       (dateCount.get(date) ?? 0) > 1
@@ -344,7 +343,7 @@ export function splitKallangSeries(
       ...event,
       title: `${event.title}: ${col.label}`,
       source_id: sourceId,
-      start_time: `${date}T${time}:00+08:00`,
+      start_time: formatSgtIso(date, times[0] ?? null),
       // Never synthesise an end time — the page states kick-offs only.
       end_time: null,
       raw_date_text: DateTime.fromISO(date, { zone: SGT }).toFormat("d LLL yyyy"),

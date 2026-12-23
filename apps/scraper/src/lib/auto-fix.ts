@@ -18,7 +18,7 @@ import { isCoveredByActiveRule, saveRule } from "./rule-engine.js";
 import { validateRuleBeforePersist } from "./rule-validator.js";
 import { isRuleBodySafe } from "./rule-safety.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import type { DeepSeekResponse } from "@sg-today/types";
+import { formatSgtIso, type DeepSeekResponse } from "@sg-today/types";
 
 // Issue #8 — tiered confidence thresholds.
 //   * RESOLVE: minimum confidence to apply the extracted date/time to the event.
@@ -145,16 +145,11 @@ export async function processAutoFix(
   const { extracted, is_reusable, confidence } = response;
 
   if (confidence >= CONFIDENCE_THRESHOLD_RESOLVE && extracted.start_date) {
-    const startTime = extracted.start_time
-      ? `${extracted.start_date}T${extracted.start_time}:00+08:00`
-      : `${extracted.start_date}T00:00:00+08:00`;
-
-    const endTime =
-      extracted.end_date && extracted.end_time
-        ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
-        : extracted.end_date
-          ? `${extracted.end_date}T00:00:00+08:00`
-          : null;
+    // `||`: an answer may give "" for a time it does not know.
+    const startTime = formatSgtIso(extracted.start_date, extracted.start_time || null);
+    const endTime = extracted.end_date
+      ? formatSgtIso(extracted.end_date, extracted.end_time || null)
+      : null;
 
     // PHASE 2 — rule learning, best-effort. Only worth a second HTTP call when
     // phase 1 judged the format REUSABLE and was confident enough for the rule
