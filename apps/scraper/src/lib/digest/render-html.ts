@@ -700,7 +700,8 @@ function callsTable(calls: DigestCall[]): string {
       {
         head: "Outcome",
         nowrap: true,
-        cell: (c) => `<b style="color:${c.wasted ? C.alert : C.ok}">${esc(c.outcome)}</b>`,
+        cell: (c) =>
+          `<b style="color:${c.wasted ? C.alert : C.ok}">${esc(c.outcome)}</b>${callNotes(c)}`,
       },
       {
         head: "Tokens",
@@ -709,13 +710,25 @@ function callsTable(calls: DigestCall[]): string {
         cell: (c) => {
           // `?` (not 0) when the provider omitted usage — an unknown cost must
           // never read as a free call, the same rule the text log follows.
-          if (!c.usage) return `<span style="color:${C.muted}">?</span>`;
-          return `<b style="color:${C.spend}">${fmtNum(c.usage.total)}</b>${rerunMark(c)}`;
+          const tokens = c.usage
+            ? `<b style="color:${C.spend}">${fmtNum(c.usage.total)}</b>`
+            : `<span style="color:${C.muted}">?</span>`;
+          return tokens + rerunMark(c);
         },
       },
     ],
     calls,
   );
+}
+
+/**
+ * The words the text log puts at the end of the line. They may wrap in a
+ * `nowrap` column, the space before them too: outside the span it could not
+ * break, and the row was wider than a phone.
+ */
+function callNotes({ notes }: DigestCall): string {
+  if (notes.length === 0) return "";
+  return `<span style="color:${C.muted};white-space:normal"> ${esc(notes.join(" "))}</span>`;
 }
 
 /** `↑` for a ceiling escalation, `×N` for a transport retry: the text log draws the same distinction. */
@@ -763,8 +776,8 @@ function tokensTable({ tokenRows, tokens }: DeepSeekReport): string {
 }
 
 /**
- * Date and category caches share one table with a `Cache` column: they answer
- * the same question. Was a "·"-joined run that grew a segment per source — the
+ * The answer caches share one table with a `Cache` column: they answer the same
+ * question. Was a "·"-joined run that grew a segment per source — the
  * 2026-09-01 digest had ten on one wrapped line, which is precisely the shape a
  * column fixes.
  */
