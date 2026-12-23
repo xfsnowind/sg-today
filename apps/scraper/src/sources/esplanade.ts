@@ -22,7 +22,8 @@
  */
 
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
+import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
+import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
@@ -42,9 +43,7 @@ import {
 } from "../lib/occurrences/occurrence-generator.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { loadEndedRowIds } from "../lib/store/ended-rows.js";
@@ -82,32 +81,13 @@ export function slugFromUrl(url: string): string {
   }
 }
 
-async function fetchText(
-  url: string,
-  recordRejection = recordFetchFailure,
-): Promise<{ text: string; finalUrl: string } | null> {
-  try {
-    const res = await politeFetch(url, {
-      headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      // Recorded, not swallowed: an upstream rejection and an empty listing
-      // both yield 0 events, and they need opposite fixes.
-      recordRejection({ source: "esplanade", url, status: res.status });
-      return null;
-    }
-    return { text: await res.text(), finalUrl: res.url || url };
-  } catch (err) {
-    recordFetchFailure({
-      source: "esplanade",
-      url,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return null;
-  }
-}
+const fetchText = (url: string, record?: RecordFailure) =>
+  fetchTextRecorded("esplanade", url, {
+    headers: { Accept: "text/html,application/xml;q=0.9" },
+    redirect: "follow",
+    timeoutMs: FETCH_TIMEOUT_MS,
+    record,
+  });
 
 /** The `<year>` segment of either event-URL shape; 0 when absent. */
 function urlYear(url: string): number {
@@ -243,25 +223,25 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
 
 async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   const fetched = await fetchText(url);
-  if (!fetched) return null;
+  if (!fetched.ok) return null;
 
   // New shape first (2026-08-24 rebuild), legacy JSON-LD as fallback.
-  const fromNextData = buildFromNextData(fetched.text, fetched.finalUrl);
+  const fromNextData = buildFromNextData(fetched.body, fetched.finalUrl);
   if (fromNextData) return fromNextData;
 
-  const ev = extractEventJsonLd(fetched.text);
-  if (!ev || !ev.name) return reportNoEvent(url, fetched.text, "no Event block");
+  const ev = extractEventJsonLd(fetched.body);
+  if (!ev || !ev.name) return reportNoEvent(url, fetched.body, "no Event block");
 
   const startTime = parseEsplanadeDate(ev.startDate);
   if (!startTime) {
-    return reportNoEvent(url, fetched.text, `Event startDate unparseable (${ev.startDate})`);
+    return reportNoEvent(url, fetched.body, `Event startDate unparseable (${ev.startDate})`);
   }
 
   const endTime = parseEsplanadeDate(ev.endDate);
 
   const finalUrl = fetched.finalUrl;
   const sourceId = slugFromUrl(finalUrl);
-  if (!sourceId) return reportNoEvent(url, fetched.text, `no source id from ${finalUrl}`);
+  if (!sourceId) return reportNoEvent(url, fetched.body, `no source id from ${finalUrl}`);
 
   const title = ev.name.trim();
   const description = ev.description
@@ -277,7 +257,7 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
       : null;
   const categoryHint = `${title} ${venueLabel ?? ""}`;
 
-  const price = extractEsplanadePrice(fetched.text);
+  const price = extractEsplanadePrice(fetched.body);
 
   // is_free signal:
   //   - explicit free-admission detection from extractEsplanadePrice (signal 4),
@@ -315,27 +295,19 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
 }
 
 async function processBatch(urls: string[]): Promise<ScraperEvent[]> {
-  const results: ScraperEvent[] = [];
-  for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
-    const batch = urls.slice(i, i + FETCH_CONCURRENCY);
-    const settled = await Promise.allSettled(batch.map((u) => fetchAndExtract(u)));
-    settled.forEach((s, i) => {
-      if (s.status === "fulfilled") {
-        if (s.value) results.push(s.value);
-        return;
-      }
-      // A rejected page used to be skipped without a word.
-      const message = s.reason instanceof Error ? s.reason.message : String(s.reason);
-      console.error(`[esplanade] detail handler threw: ${message} (${batch[i]})`);
-      recordStructureWarning({
-        source: "esplanade",
-        selector: "fetchAndExtract",
-        detail: `detail page handler threw: ${message}`,
-        url: batch[i],
-      });
+  const pages = await mapWithConcurrency(urls, FETCH_CONCURRENCY, fetchAndExtract);
+  return pages.flatMap((page, i) => {
+    if (!(page instanceof Error)) return page ?? [];
+    // A page that threw used to be skipped without a word.
+    console.error(`[esplanade] detail handler threw: ${page.message} (${urls[i]})`);
+    recordStructureWarning({
+      source: "esplanade",
+      selector: "fetchAndExtract",
+      detail: `detail page handler threw: ${page.message}`,
+      url: urls[i],
     });
-  }
-  return results;
+    return [];
+  });
 }
 
 export async function scrapeEsplanade(): Promise<{
@@ -344,12 +316,12 @@ export async function scrapeEsplanade(): Promise<{
   updated: number;
 }> {
   const sitemap = await fetchText(SITEMAP_URL, recordListingFailure);
-  if (!sitemap) {
+  if (!sitemap.ok) {
     console.warn("[esplanade] Could not fetch sitemap");
     return { found: 0, created: 0, updated: 0 };
   }
 
-  const allUrls = parseSitemapXml(sitemap.text);
+  const allUrls = parseSitemapXml(sitemap.body);
   const minYear = new Date().getUTCFullYear();
   const candidates = filterEsplanadeEventUrls(allUrls, minYear);
   const ended = await loadEndedRowIds("esplanade");

@@ -6,7 +6,7 @@ import {
   regularFloorOverDealTier,
   regularFloorOverPromotion,
 } from "../lib/handlers/sistic-price.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
+import { fetchJsonRecorded, fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/dates/date-utils.js";
@@ -29,8 +29,7 @@ import {
   runEndDay,
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import {
@@ -186,7 +185,7 @@ const PAGE_SIZE = 30;
 // generous cap costs nothing on a normal run; it is only a runaway guard. The
 // alert after the walk fires if upstream ever outgrows this too.
 const MAX_PAGES = 40;
-const DETAIL_BATCH_SIZE = 5;
+const DETAIL_CONCURRENCY = 5;
 // Must stay above MAX_PAGES * PAGE_SIZE (1200) or this becomes the binding
 // ceiling instead. An event past it is still written, from the listing alone:
 // this run reads no start time, release time, public price floor or session
@@ -387,46 +386,22 @@ export function hasCalendarDate(text: string): boolean {
  * `soldout_status` need: `fetchDetailTime` discards it and returns a
  * `ScheduleResult`.
  *
- * Returns null when the request fails, and records the failure here: both
- * callers swallow what they catch, so a thrown error reached no digest (#94).
+ * Returns null when the request fails, which is recorded: both callers swallow
+ * what they catch, so a thrown error reached no digest (#94). They read the null as
+ * "no observation this run", and mapDetailToTicketFields then deliberately KEEPS the
+ * previous `on_sale_at`. So an outage on the one endpoint #60 depends on cannot move
+ * any number the digest reports.
  */
 export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
   const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
-  try {
-    const res = await politeFetch(url, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": SGTODAY_UA,
-      },
-    });
-    if (!res.ok) {
-      // A null here is read as "no observation this run" by
-      // mapDetailToTicketFields (:199), which deliberately KEEPS the previous
-      // `on_sale_at`. So an outage on the one endpoint #60 depends on cannot
-      // move any number the digest reports — it has to be recorded explicitly.
-      recordFetchFailure({ source: "sistic", url, status: res.status });
-      return null;
-    }
-    // Inside the try: politeFetch's abort timer still runs while the body
-    // streams, so a timeout can throw here too.
-    return (await res.json()) as SisticDetailResponse;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // Body.json() throws SyntaxError only when the body arrived but is not
-    // JSON (a WAF or maintenance page): a parse break, not an access failure.
-    if (err instanceof SyntaxError) {
-      recordStructureWarning({
-        source: "sistic",
-        selector: "detail API JSON",
-        detail: "detail answered 200 with a body that is not JSON",
-        url,
-        sample: message,
-      });
-      return null;
-    }
-    recordFetchFailure({ source: "sistic", url, error: message });
-    return null;
-  }
+  const detail = await fetchJsonRecorded<SisticDetailResponse>("sistic", url, {
+    headers: { Accept: "application/json" },
+    notJson: {
+      selector: "detail API JSON",
+      detail: "detail answered 200 with a body that is not JSON",
+    },
+  });
+  return detail.ok ? detail.body : null;
 }
 
 /**
@@ -821,7 +796,7 @@ function keepPageTimes(event: ScraperEvent, read: ScheduleResult | undefined): v
 /**
  * Patch the start_time of events that have no real time or a suspicious
  * early-morning time by fetching the SISTIC detail API.
- * Processes in batches of DETAIL_BATCH_SIZE.
+ * At most DETAIL_CONCURRENCY requests are open at once.
  *
  * @param boundsMap optional alias→bounds map carrying the structured
  *   `start_date`/`end_date` prose so `fetchDetailTime` can mask
@@ -901,76 +876,78 @@ export async function enrichWithDetailTimes(
       `(${forTime} need a start time, ${forOnSale} need a release time)`,
   );
 
-  for (let i = 0; i < candidates.length; i += DETAIL_BATCH_SIZE) {
-    const batch = candidates.slice(i, i + DETAIL_BATCH_SIZE);
-    await Promise.all(
-      batch.map(async ({ idx, alias }) => {
-        const bounds = boundsMap?.get(alias);
-        const rawSink = detailSink ? { detail: null as SisticDetailResponse | null } : undefined;
-        const result = await fetchDetailTime(alias, bounds, rawSink);
-        if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
-        if (!result || !result.start) return;
-        readingSink?.set(alias, result);
+  const enriched = await mapWithConcurrency(
+    candidates,
+    DETAIL_CONCURRENCY,
+    async ({ idx, alias }) => {
+      const bounds = boundsMap?.get(alias);
+      const rawSink = detailSink ? { detail: null as SisticDetailResponse | null } : undefined;
+      const result = await fetchDetailTime(alias, bounds, rawSink);
+      if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
+      if (!result || !result.start) return;
+      readingSink?.set(alias, result);
 
-        const existing = inserts[idx].start_time;
-        const dateObj = new Date(existing);
-        // Extract date in SGT (UTC+8), not UTC — avoids off-by-1-day when timestamp is midnight SGT
-        const existingDateStr = dateObj.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+      const existing = inserts[idx].start_time;
+      const dateObj = new Date(existing);
+      // Extract date in SGT (UTC+8), not UTC — avoids off-by-1-day when timestamp is midnight SGT
+      const existingDateStr = dateObj.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
 
-        // Determine the start date:
-        // - If multi-session/recurring returned a specific date, use it
-        // - But if the event's original date is in the FUTURE, keep it (only apply time)
-        //   This prevents future musicals (CATS Oct 29) from being moved to "next Tuesday"
-        const nowMs = Date.now();
-        let startDate: string;
-        if (result.date) {
-          const originalMs = dateObj.getTime();
-          if (originalMs > nowMs) {
-            // Event hasn't started yet — keep original date, just apply time
-            startDate = existingDateStr;
-          } else {
-            startDate = result.date;
-          }
-        } else {
+      // Determine the start date:
+      // - If multi-session/recurring returned a specific date, use it
+      // - But if the event's original date is in the FUTURE, keep it (only apply time)
+      //   This prevents future musicals (CATS Oct 29) from being moved to "next Tuesday"
+      const nowMs = Date.now();
+      let startDate: string;
+      if (result.date) {
+        const originalMs = dateObj.getTime();
+        if (originalMs > nowMs) {
+          // Event hasn't started yet — keep original date, just apply time
           startDate = existingDateStr;
+        } else {
+          startDate = result.date;
         }
+      } else {
+        startDate = existingDateStr;
+      }
 
-        const { date: normStartDate, time: normStartTime } = normalizeOverflowTime(
-          startDate,
-          result.start,
+      const { date: normStartDate, time: normStartTime } = normalizeOverflowTime(
+        startDate,
+        result.start,
+      );
+      inserts[idx].start_time = `${normStartDate}T${normStartTime}:00+08:00`;
+
+      // Set end_time: use the last session date (or series end) + daily end time
+      if (result.end) {
+        const listedEnd = inserts[idx].end_time;
+        const lastDay =
+          result.endDate ?? (listedEnd ? lastListedDay(existing, listedEnd) : normStartDate);
+        const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
+          result.endDay ?? runEndDay(existingDateStr, lastDay, result.start, result.end),
+          result.end,
         );
-        inserts[idx].start_time = `${normStartDate}T${normStartTime}:00+08:00`;
+        inserts[idx].end_time = `${normEndDate}T${normEndTime}:00+08:00`;
+      }
 
-        // Set end_time: use the last session date (or series end) + daily end time
-        if (result.end) {
-          const listedEnd = inserts[idx].end_time;
-          const lastDay =
-            result.endDate ?? (listedEnd ? lastListedDay(existing, listedEnd) : normStartDate);
-          const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
-            result.endDay ?? runEndDay(existingDateStr, lastDay, result.start, result.end),
-            result.end,
-          );
-          inserts[idx].end_time = `${normEndDate}T${normEndTime}:00+08:00`;
+      // Fix B: If end_time is same-day midnight UTC and now BEFORE start,
+      // it's a date-only marker that's now inverted — clear it
+      if (inserts[idx].end_time) {
+        const newStart = new Date(inserts[idx].start_time).getTime();
+        const newEnd = new Date(inserts[idx].end_time!).getTime();
+        if (newEnd <= newStart) {
+          inserts[idx].end_time = null;
         }
+      }
 
-        // Fix B: If end_time is same-day midnight UTC and now BEFORE start,
-        // it's a date-only marker that's now inverted — clear it
-        if (inserts[idx].end_time) {
-          const newStart = new Date(inserts[idx].start_time).getTime();
-          const newEnd = new Date(inserts[idx].end_time!).getTime();
-          if (newEnd <= newStart) {
-            inserts[idx].end_time = null;
-          }
-        }
-
-        const dateInfo = result.date ? ` [session: ${result.date}]` : "";
-        const endInfo = result.end ? ` (end: ${result.end})` : "";
-        console.log(
-          `[sistic] Enriched "${inserts[idx].title?.slice(0, 40)}" → ${inserts[idx].start_time}${endInfo}${dateInfo}`,
-        );
-      }),
-    );
-  }
+      const dateInfo = result.date ? ` [session: ${result.date}]` : "";
+      const endInfo = result.end ? ` (end: ${result.end})` : "";
+      console.log(
+        `[sistic] Enriched "${inserts[idx].title?.slice(0, 40)}" → ${inserts[idx].start_time}${endInfo}${dateInfo}`,
+      );
+    },
+  );
+  // A failed request is a null. What is thrown is a bug in here, and fails the run.
+  const thrown = enriched.find((result) => result instanceof Error);
+  if (thrown) throw thrown;
 }
 
 /**
@@ -1129,23 +1106,15 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     const offset = page * PAGE_SIZE;
     const url = `${API_URL}?client=1&first=${offset}&limit=${PAGE_SIZE}`;
 
-    let data: SisticResponse;
-    try {
-      const res = await politeFetch(url, {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": SGTODAY_UA,
-        },
-      });
-      if (!res.ok) {
-        // `break` truncates the page walk, so a broken page 3 loses every
-        // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
-        // events per round, Moulin Rouge! never ingested). A console line
-        // reaches nobody; the digest has to carry it.
-        console.warn(`[sistic] HTTP ${res.status} on page ${page + 1}`);
-        if (res.status === 404) {
-          // Recorded as a fetch failure, a 404 reads as an event upstream
-          // withdrew and asks for no action. Here it is the listing itself.
+    const listing = await fetchRecorded(
+      "sistic",
+      url,
+      {
+        headers: { Accept: "application/json" },
+        record: (failure) => {
+          if (failure.status !== 404) return recordListingFailure(failure);
+          // A line of its own, not that of `recordListingFailure`: it says how
+          // much of the listing was read before the page that is missing.
           recordStructureWarning({
             source: "sistic",
             selector: "events API page",
@@ -1155,21 +1124,22 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
             url,
             kind: "listing-404",
           });
-        } else {
-          recordFetchFailure({ source: "sistic", url, status: res.status });
-        }
-        break;
-      }
-      data = (await res.json()) as SisticResponse;
-    } catch (err) {
-      console.error(`[sistic] Fetch error on page ${page + 1}: ${err}`);
-      recordFetchFailure({
-        source: "sistic",
-        url,
-        error: err instanceof Error ? err.message : String(err),
-      });
+        },
+      },
+      // A body that is not JSON is recorded as a fetch failure here, not as the
+      // structure warning of `fetchJsonRecorded`.
+      (res) => res.json() as Promise<SisticResponse>,
+    );
+    if (!listing.ok) {
+      // `break` truncates the page walk, so a broken page 3 loses every
+      // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
+      // events per round, Moulin Rouge! never ingested). A console line
+      // reaches nobody; the digest has to carry it.
+      if (listing.status) console.warn(`[sistic] HTTP ${listing.status} on page ${page + 1}`);
+      else console.error(`[sistic] Fetch error on page ${page + 1}: ${listing.cause}`);
       break;
     }
+    const data = listing.body;
 
     const events: SisticEvent[] = data.data ?? [];
     if (page === 0) {
