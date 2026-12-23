@@ -1740,6 +1740,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   once, and the digest lists it under "Needs review" on the run that bought it.
   A day before the run's first is still taken from DeepSeek: there the API can
   be the one that is wrong.
+- **A range in the title that ends before the start is not the event's (#582).**
+  When the API gives one day, the last day comes from a title such as "(22-25
+  June 2026)". "(22-25 June 2025 cohort)" on an event of 2026 names something
+  else. It used to end that event a year before it started, and the ToS purge
+  then deleted the row after every scrape. The API's end is kept instead.
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
 - **A failed detail request is recorded, not read as "none" (#289).**
