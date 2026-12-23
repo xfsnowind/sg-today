@@ -95,7 +95,7 @@ async function fetchConcerts(): Promise<Event[]> {
     const supabase = getServerSupabase();
     // A bounded server read, since this body is the response. The HTML
     // page's client refetches; a markdown consumer gets only this, so the
-    // bound sits above the whole catalogue (272 on 2026-12-23, recurring
+    // bound sits above the whole catalogue (276 on 2026-12-23, recurring
     // concerts included).
     const { data } = await getEvents(supabase, {
       concertsOnly: true,
