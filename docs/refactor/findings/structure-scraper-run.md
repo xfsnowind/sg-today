@@ -360,6 +360,7 @@ apps/scraper/src/lib/
     (plan.ts: new, SRUN-05)
   health/         per-run failure signals and their run-to-run memory
     fetch-failure-stats.ts    refused fetches per run
+    listing-failure.ts        a rejected listing request, filed by its status
     structure-warnings.ts     markup breaks, truncations and database-step failures per run
     occurrence-fallback-stats.ts  non-atomic occurrence write counter
     zero-streaks.ts           consecutive dry SGT days from scraper_runs
@@ -483,6 +484,7 @@ Two calls I made. `date-thinking-policy.ts` goes to `deepseek/`, not `dates/`, b
 | jsonld-event-safe.ts | jsonld/jsonld-event-safe.ts |
 | jsonld-extractor.ts | jsonld/jsonld-extractor.ts |
 | kallang-detail.ts | handlers/kallang-detail.ts |
+| listing-failure.ts | health/listing-failure.ts |
 | map-with-concurrency.ts | fetch/map-with-concurrency.ts |
 | occurrence-classifier.ts | occurrences/occurrence-classifier.ts |
 | occurrence-fallback-stats.ts | health/occurrence-fallback-stats.ts |

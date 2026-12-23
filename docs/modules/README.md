@@ -91,7 +91,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Branch chains that are a table or a state machine | the Facebook publish flow kept in two JSON files, the date handler chain | SSOC-02, SEXT-06 |
 | External data used without a parse step | DeepSeek answers, JSON-LD, upstream API JSON, admin request bodies | SEXT-04, SSRC-09, SWL-09 |
 | Logic in the wrong layer | Parsing inside source files, decisions inside `main()` of scripts, session models inside admin page files | SSRC-03 to SSRC-10, SSOC-06, SSOC-09, SWL-04 to SWL-07 |
-| A flat directory that hides which files belong together | `apps/scraper/src/lib/` (74 files), `apps/web/lib/` (51 files) | SRUN-10, SWL-13, SWL-17 |
+| A flat directory that hides which files belong together | `apps/web/lib/` (51 files). `apps/scraper/src/lib/` was one too, until SRUN-10 gave each duty a directory | SWL-13, SWL-17 |
 
 **Code that nothing runs.** This is the largest group by line count. The estimates in the findings sum to about 28,800 source lines and about 5,400 test lines. None of it is removed during the refactor: some may be kept on purpose, so it is frozen and decided item by item in the last phase. The list and the rules are in [frozen-dead-code.md](../refactor/frozen-dead-code.md). The main blocks are five superseded price-audit scripts (OPS-01), five retry agents that one newer script replaced (OPS-02), the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
 

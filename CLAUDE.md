@@ -62,7 +62,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - `apps/web` — Next.js 15 App Router frontend, Tailwind v4, client-side Supabase
 - `apps/web/app/admin/` — Admin panel (Supabase Auth): review flagged events, manage rules
 - `apps/scraper` — TypeScript scrapers (tsx), one file per source in `src/sources/`
-- `apps/scraper/src/lib/` — Shared utilities: date parsing, rule engine, validation, categorization, DeepSeek
+- `apps/scraper/src/lib/` — Shared code, one directory per duty: `run`, `store`, `dedup`, `health`, `digest`, `fetch`, `jsonld`, `dates`, `occurrences`, `rules`, `autofix`, `deepseek`, `category`, `price`, `onsale`, `audit`. A new file goes into one of them; the three at the top level are frozen dead code
 - `apps/scraper/src/lib/handlers/` — Source-specific edge case handlers
 - `apps/scraper/src/social/` — Social post generator (direct design: model-written HTML rendered by `social:render-html`; P×S SVG library in `src/social/legacy/`)
 - `apps/web/e2e/` — Playwright E2E specs

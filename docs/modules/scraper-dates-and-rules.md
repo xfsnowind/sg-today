@@ -12,7 +12,7 @@ Nothing in this module runs on its own. The daily scrape (`lib/run/run-daily.ts`
 - `shouldGenerateOccurrences` (seven sources), `parseOccurrenceText` and `generateOccurrences` (eight sources, see DATE-02), and `persistPendingOccurrences` (ten sources). `lib/store/upsert.ts` also calls `parseOccurrenceText` to derive `schedule_pattern`.
 - Per-source parsers called directly by a source, outside the chain: `parseMandaiDateLabels`, `parseSentosaDate`, `parseDate` (stb), `parseEsplanadeDate`, `extractEsplanadeNextData`, `parseHeritageFestDate`, `extractKallangDatesPanel`, `splitKallangSeries`, `extractWhenBlock`.
 - Digest counters read by `lib/run/orchestrator.ts`: `drainAutoFix`, `getActiveRuleCount`, `getOccurrenceFallbackHits`, `drainRuleFailures`, `drainRuleReadFailures`.
-- `parseStepMode` in `lib/run/parse-step-mode.ts` parses `--mode` for `src/index.ts`. It has nothing to do with dates and sits in this slice by file name only.
+- `parseStepMode` in `lib/run/parse-step-mode.ts` parses `--mode` for `src/index.ts`. It has nothing to do with dates and is in this slice for its name only.
 
 ## How it works
 
@@ -39,10 +39,10 @@ The handler registry in `date-handler.ts` has ten keys. Only `sistic`, `sportshu
 Regenerate the line counts with this command from `apps/scraper/src/lib`:
 
 ```sh
-wc -l date-handler.ts date-thinking-policy.ts date-utils.ts sgt-time.ts schedule-parser.ts occurrence-*.ts persist-occurrences.ts parse-step-mode.ts auto-fix.ts autofix-buffer.ts inline-autofix.ts inline-rule-learning.ts active-rules.ts rule-engine.ts rule-safety.ts rule-validator.ts jsonld-*.ts json-ld-authoritative-sources.ts kallang-detail.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
+wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 43 files and 8,568 lines.
+The slice has 43 files and 9,609 lines.
 
 ### Chain and shared parsers
 
@@ -72,10 +72,10 @@ The slice has 43 files and 8,568 lines.
 | `lib/rules/rule-safety.ts` | `node:vm` sandbox for rule bodies and regexes | `runExtractSandboxed`, `safeRegexTest`, `isRuleBodySafe` (re-export) | 259 |
 | `lib/rules/rule-validator.ts` | Self-check and regression check before a rule is saved | `validateRuleBeforePersist` | 277 |
 | `lib/rules/active-rules.ts` | Count active rules for the digest | `getActiveRuleCount` | 44 |
-| `lib/autofix/auto-fix.ts` | Two-phase DeepSeek date fix with cache and rule learning | `processAutoFix` | 343 |
+| `lib/autofix/auto-fix.ts` | Two-phase DeepSeek date fix with cache and rule learning | `processAutoFix` | 347 |
 | `lib/autofix/inline-autofix.ts` | Mutate an event from the date, price, or occurrence backstop | `applyDateAutoFix`, `applyPriceAutoFix`, `applyOccurrenceAutoFix` | 448 |
 | `lib/inline-rule-learning.ts` | Phase-2 learning for inline call sites. No production caller | `learnRuleFromInlineCall` | 127 |
-| `lib/autofix/autofix-buffer.ts` | Per-process buffer of autofix outcomes for the digest | `recordDateAutoResolved`, `recordDateNeedsReview`, `drainAutoFix` | 103 |
+| `lib/autofix/autofix-buffer.ts` | Per-process buffer of autofix outcomes for the digest | `recordDateAutoResolved`, `recordDateNeedsReview`, `drainAutoFix` | 108 |
 
 `lib/rules/rule-safety.ts` re-exports `isRuleBodySafe` from `packages/rule-safety`. `rule-engine.ts`, `auto-fix.ts`, and `inline-rule-learning.ts` import `isRegexPatternSafe` from that package directly.
 
