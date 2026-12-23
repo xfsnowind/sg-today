@@ -5,7 +5,7 @@
  * src/social/__tests__/. fb-week-run.ts says how a run is kept away from the
  * real Chrome, network and week folders.
  */
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { FB_GROUPS, groupLink } from "../../src/social/fb-groups.js";
 import {
@@ -523,26 +523,17 @@ describe("social:fb-publish --due when a week is edited, broken or cut off", () 
     expect(notices(second)).toEqual([expect.stringContaining('with title "FB post skipped"')]);
   });
 
-  /** Make a path read-only for the runs of `during`, then writable again for the clean-up. */
-  const readOnly = (path: string, during: () => void) => {
-    chmodSync(path, 0o555);
-    try {
-      during();
-    } finally {
-      chmodSync(path, 0o755);
-    }
-  };
-
   it("holds the post, unclicked, when the click cannot be put on record", () => {
-    const first = due({ [WEEK]: two });
-    readOnly(first.path("", CLICKS), () => {
-      const second = due({}, { now: later(20), after: first });
-      expect(second.status).toBe(0);
-      expect(pasted(second)).toEqual([BODY(5)]);
-      expect(proxyCalls(second, "/clickAt")).toEqual([]);
-      expect(notices(second)).toEqual([expect.stringContaining('with title "FB post held"')]);
-    });
-    expect(pasted(due({}, { now: later(40), after: first }))).toEqual([BODY(5)]);
+    const readOnly = { week: "", file: CLICKS };
+    const first = due({ [WEEK]: two }, { readOnly });
+    expect(first.status).toBe(0);
+    expectContained(first);
+    expect(pasted(first)).toEqual([BODY(1)]);
+    expect(proxyCalls(first, "/clickAt")).toEqual([]);
+    expect(notices(first)).toEqual([expect.stringContaining('with title "FB post held"')]);
+
+    const second = due({}, { now: later(20), after: first });
+    expect(published(second)).toEqual({ [fileOf(1)]: { status: "published", at: later(20) } });
   });
 
   // The Mac slept through a run for 30 minutes, and a second run took over. Both
@@ -570,26 +561,22 @@ describe("social:fb-publish --due when a week is edited, broken or cut off", () 
 
   // Until 2026-12-23 every run crashed on it once a post of that week was overdue.
   it("posts the other weeks when a week's results cannot be written, and says so hourly", () => {
-    const early = "2026-12-07T01:00:00.000Z";
     const weeks = {
       [EARLIER]: armedWeek([[fileOf(7), md(7), LONG_GONE]]),
       [WEEK]: armedWeek([[fileOf(1), md(1), DUE]]),
     };
-    const before = due(weeks, { now: early });
-    readOnly(before.path(EARLIER), () => {
-      const first = due({}, { after: before });
-      expect(first.status).toBe(0);
-      expectContained(first);
-      expect(pasted(first)).toEqual([BODY(1)]);
-      expect(notices(first)).toEqual([
-        expect.stringMatching(
-          /2026-12-07\/7-group-7\.md: missed.*with title "FB result not saved"/,
-        ),
-        expect.stringContaining('with title "FB post sent"'),
-      ]);
-      expect(notices(due({}, { now: later(50), after: first }))).toEqual([]);
-      expect(notices(due({}, { now: later(60), after: first }))).toHaveLength(1);
-    });
+    const readOnly = { week: EARLIER };
+    const first = due(weeks, { readOnly });
+    expect(first.status).toBe(0);
+    expectContained(first);
+    expect(pasted(first)).toEqual([BODY(1)]);
+    expect(notices(first)).toEqual([
+      expect.stringMatching(/2026-12-07\/7-group-7\.md: missed.*with title "FB result not saved"/),
+      expect.stringContaining('with title "FB post sent"'),
+    ]);
+    const again = (minutes: number) => due({}, { now: later(minutes), after: first, readOnly });
+    expect(notices(again(50))).toEqual([]);
+    expect(notices(again(60))).toHaveLength(1);
   });
 
   it.each([

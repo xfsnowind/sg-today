@@ -27,7 +27,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect } from "vitest";
 
@@ -69,6 +69,8 @@ export interface RunOptions {
   scenario?: Scenario;
   /** Someone else saves this file when the run first calls `route`: a proxy route or a file function. */
   during?: { route: string; week: string; file: string; content: unknown };
+  /** The run cannot write this file, or anything in this week folder. */
+  readOnly?: { week: string; file?: string };
   /** Go on in this earlier run's folder. A lock it left is as old as that run. */
   after?: Run;
 }
@@ -83,7 +85,7 @@ export function runWeeks(
   script: "social-fb-publish.ts" | "social-fb-lint.ts",
   args: string[],
   weeks: Record<string, WeekFiles>,
-  { now, scenario = "post", during, after }: RunOptions,
+  { now, scenario = "post", during, readOnly, after }: RunOptions,
 ): Run {
   const root = after?.root ?? realpathSync(mkdtempSync(join(tmpdir(), "fb-publish-")));
   const groups = join(root, "output", "social", "fb-groups");
@@ -143,6 +145,7 @@ export function runWeeks(
           path: path(during.week, during.file),
           text: text(during.content),
         },
+        readOnly: readOnly && resolve(path(readOnly.week, readOnly.file)),
       }),
     },
   });
