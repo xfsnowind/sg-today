@@ -47,6 +47,36 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
   };
 }
 
+// The database returns "+00:00", a recurring session's row carries "+08:00".
+// RFC 5545 allows neither offset in a DATE-TIME: a calendar drops it and reads
+// the rest as local time, so a 7pm show landed at 11am (#432).
+describe.each([
+  [
+    "a UTC offset, as the database returns it",
+    "2026-04-25T11:00:00+00:00",
+    "2026-04-25T14:00:00+00:00",
+  ],
+  [
+    "an SGT offset, as a recurring session has it",
+    "2026-04-25T19:00:00+08:00",
+    "2026-04-25T22:00:00+08:00",
+  ],
+  ["milliseconds", "2026-04-25T11:00:00.000Z", "2026-04-25T14:00:00.000Z"],
+])("event times with %s", (_, start_time, end_time) => {
+  const event = makeEvent({ start_time, end_time });
+
+  it("are the same instants in UTC in the ICS file", () => {
+    const ics = generateICS(event);
+    expect(ics).toContain("\r\nDTSTART:20260425T110000Z\r\n");
+    expect(ics).toContain("\r\nDTEND:20260425T140000Z\r\n");
+  });
+
+  it("are the same instants in UTC in the Google Calendar link", () => {
+    const url = new URL(buildGoogleCalendarUrl(event));
+    expect(url.searchParams.get("dates")).toBe("20260425T110000Z/20260425T140000Z");
+  });
+});
+
 describe("buildGoogleCalendarUrl", () => {
   it("returns a URL starting with the Google Calendar render endpoint", () => {
     const url = buildGoogleCalendarUrl(makeEvent());
@@ -118,6 +148,11 @@ describe("generateICS", () => {
     const ics = generateICS(makeEvent());
     expect(ics).toContain("DTSTART:20260425T110000Z\r\n");
     expect(ics).toContain("DTEND:20260425T140000Z\r\n");
+  });
+
+  it("keeps a description with line breaks on one content line", () => {
+    const ics = generateICS(makeEvent({ description: "31st Dec, Thu\r\nDoors: 7pm\n\nBring ID" }));
+    expect(ics).toContain("\r\nDESCRIPTION:31st Dec\\, Thu\\nDoors: 7pm\\n\\nBring ID\r\n");
   });
 
   it("has SUMMARY matching event title", () => {
