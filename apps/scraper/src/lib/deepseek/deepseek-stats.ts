@@ -225,8 +225,8 @@ export interface DeepSeekStats {
    * NOT from `recordCallDetail`, so a kind that only logs a call detail would
    * appear in the token table while the headline count under-reported spend. */
   onsale_calls_by_source: Record<string, number>;
-  /** Per-source count of deepseek_onsale_cache hits. NOT in total_api_calls
-   * (no HTTP traffic) — the mirror of the note above: counting these would
+  /** Per-source count of deepseek_onsale_cache hits that saved a DeepSeek call: the
+   * cache also holds free regex answers. NOT in total_api_calls (no HTTP traffic) — the mirror of the note above: counting these would
    * report spend that never happened. */
   onsale_cache_hits_by_source: Record<string, number>;
   total_api_calls: number;
@@ -395,7 +395,7 @@ export function recordOnSaleCall(source: string): void {
   onsaleCallsBySource[source] = (onsaleCallsBySource[source] ?? 0) + 1;
 }
 
-/** Record an on-sale answer served from `deepseek_onsale_cache` — zero cost. */
+/** Record a DeepSeek on-sale answer served from `deepseek_onsale_cache`: a call saved. */
 export function recordOnSaleCacheHit(source: string): void {
   onsaleCacheHitsBySource[source] = (onsaleCacheHitsBySource[source] ?? 0) + 1;
 }
