@@ -50,8 +50,7 @@
  * Legal: see docs/legal-compliance-audit.md §8a.
  */
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
   generateOccurrences,
@@ -445,11 +444,13 @@ export async function enrichFromDetailJsonLd(
   return corrected;
 }
 
-export async function scrapeLuma(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeLuma = defineSource({
+  source: "luma",
+  listing: "partial",
+  collect: collectLuma,
+});
+
+async function collectLuma(): Promise<PartlyCollected | null> {
   const rawEntries = await fetchListing();
   const local = filterOutsideSingapore(rawEntries);
   if (local.length < rawEntries.length) {
@@ -464,7 +465,7 @@ export async function scrapeLuma(): Promise<{
       `${CATEGORY_SLUGS.length} category pages`,
   );
 
-  if (entries.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (entries.length === 0) return null;
 
   const allEvents: ScraperEvent[] = entries.map(normalizeEvent);
 
@@ -505,10 +506,5 @@ export async function scrapeLuma(): Promise<{
     }
   }
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(allEvents, {
-    afterWrite: (written) => persistPendingOccurrences("luma", written),
-  });
-
-  return { found: allEvents.length, created, updated };
+  return { events: allEvents };
 }
