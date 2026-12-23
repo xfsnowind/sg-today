@@ -1844,22 +1844,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   tag → tier-anchored ("$12 for Singaporeans / $25 for Foreign
   Residents") → "Tickets from $48" → free-admission marker →
   solo `$X` (with a noise-phrase guard for "minimum spending of $50").
-  Never overrides JSON-LD-supplied price. Two readings are the
-  scraper's own, so the audit and the scraper can differ on a page
-  (#449). "$5 off" and "$5 off your ticket" are discounts, not prices,
-  but "$20 off peak" and "$15 off Broadway" are prices. And a page that
-  says "free" gives its ticket price instead of 0 when all of this
-  holds: one sentence is a bare ticket price ("Tickets: $25"), the
-  sentence before or after it is free for a limited group ("Free entry
-  for children under 3", "Members enjoy free admission") or a free
-  extra ("Complimentary parking"), and no other sentence says "free".
-  Each pattern matches a whole sentence, so "free entry for children
-  and their caregivers", "for the Kids Fest showcase" and every wording
-  the patterns do not know still read as 0. So does a page that names
-  no amount ("Free admission for members" alone). Do not widen this
-  into reading who a sentence is about: that turned free events into
-  paid ones on every new wording. Code
-  `<script>` blocks are dropped first: a SISTIC event page shows no
+  Never overrides JSON-LD-supplied price. "$5 off" and
+  "$5 off your ticket" are discounts, not prices, but "$20 off peak" and
+  "$15 off Broadway" are prices. That reading is the scraper's own, so the
+  audit can differ on a page (#449). "Free admission" anywhere on the page is
+  0, also when only children or members enter free or only the parking is
+  free (#449, open). Do not add a rule that reads who a free sentence is
+  about: each one tried turned free events into paid ones on the next
+  wording. Code `<script>` blocks are dropped first: a SISTIC event page shows no
   price, and the RSC references `"$1"` and `"$17"` in its inline
   scripts were stored as SGD 1-17 (#345). JSON data scripts are still
   read: Sentosa's recorded page has no text outside `__JSS_STATE__`.
