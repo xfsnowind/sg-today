@@ -673,6 +673,18 @@ describe("parseGroupedDates", () => {
     );
     expect(result.map((r) => r.dateStr)).toEqual(["2026-12-30", "2027-01-02"]);
   });
+
+  // #269: `Date.UTC` rolled 29 Feb of a common year into 1 Mar, so the notes
+  // produced a session on a day they never named.
+  it("drops a day the calendar does not have instead of rolling it over", () => {
+    expect(parseGroupedDates("29 Feb & 1 Mar : 8pm", () => 2027)).toEqual([
+      { dateStr: "2027-03-01", dateMs: Date.UTC(2027, 2, 1), start: "20:00" },
+    ]);
+    expect(parseGroupedDates("29 Feb & 1 Mar : 8pm", () => 2028).map((r) => r.dateStr)).toEqual([
+      "2028-02-29",
+      "2028-03-01",
+    ]);
+  });
 });
 
 describe("parseEventDateExplicit", () => {
@@ -854,6 +866,104 @@ describe("parseEventDateExplicit: the year window follows the SGT clock", () => 
     vi.useFakeTimers({ now: AT_NOON_SGT_1_MAR_2031 });
     expect(parseEventDateExplicit(run(2028))).toBeNull();
     expect(parseEventDateExplicit(run(2029))?.firstDate).toBe("2029-05-15");
+  });
+});
+
+// A day written without a year takes the year of the nearest day that has
+// one. SISTIC writes the year only at the end of a range, so for a run that
+// crosses New Year the one written year belongs to the END: "Wed, 30 Dec -
+// Sun, 14 Feb 2027" starts in 2026 (#268). Reading the last year in the
+// string put the start after the end, and sistic's step 1b then moved a
+// running show's start_time to the last day of the run and cleared its end.
+describe("parseEventDateExplicit: the year of a day written without one", () => {
+  beforeEach(() => {
+    // Wednesday 23 Dec 2026, noon SGT — the window is 2024..2030.
+    vi.useFakeTimers({ now: new Date("2026-12-23T04:00:00Z") });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads 'Wed, 30 Dec - Sun, 14 Feb 2027' as 30 Dec 2026 to 14 Feb 2027", () => {
+    expect(parseEventDateExplicit("Wed, 30 Dec - Sun, 14 Feb 2027")).toEqual({
+      firstDate: "2026-12-30",
+      lastDate: "2027-02-14",
+      time: null,
+    });
+  });
+
+  it("reads 'Thu, 31 Dec - Fri, 01 Jan 2027' as New Year's Eve into New Year's Day", () => {
+    // skyparknye1226 — stored as starting 1 Jan 2027 with no end.
+    expect(parseEventDateExplicit("Thu, 31 Dec - Fri, 01 Jan 2027")).toEqual({
+      firstDate: "2026-12-31",
+      lastDate: "2027-01-01",
+      time: null,
+    });
+  });
+
+  it("reads a discrete cross-year list 'Wed, 30 Dec & Sat, 2 Jan 2027'", () => {
+    expect(parseEventDateExplicit("Wed, 30 Dec & Sat, 2 Jan 2027")).toEqual({
+      firstDate: "2026-12-30",
+      lastDate: "2027-01-02",
+      time: null,
+    });
+  });
+
+  it("gives a year-less END the year after the start when its month is earlier", () => {
+    expect(parseEventDateExplicit("Wed, 30 Dec 2026 - Sun, 14 Feb")).toEqual({
+      firstDate: "2026-12-30",
+      lastDate: "2027-02-14",
+      time: null,
+    });
+  });
+
+  it("keeps a same-year range in its one year", () => {
+    expect(parseEventDateExplicit("Fri, 15 May & Sat, 16 May 2026")).toEqual({
+      firstDate: "2026-05-15",
+      lastDate: "2026-05-16",
+      time: null,
+    });
+    expect(parseEventDateExplicit("19 May – 14 Jun 2026")).toEqual({
+      firstDate: "2026-05-19",
+      lastDate: "2026-06-14",
+      time: null,
+    });
+  });
+
+  it("still reads the last written year when no day carries one of its own", () => {
+    expect(parseEventDateExplicit("2026 season: 15 May & 16 May")).toEqual({
+      firstDate: "2026-05-15",
+      lastDate: "2026-05-16",
+      time: null,
+    });
+  });
+
+  // #270: compactRe had no boundary before its first day, so the match began
+  // inside "2023" and read 23 as the first day of the run.
+  it("does not begin a compact range inside the previous year", () => {
+    expect(parseEventDateExplicit("Fri, 01 Dec 2023 - Thu, 31 Dec 2026")).toBeNull();
+    expect(parseEventDateExplicit("Sun, 31 Dec 2023 - Tue, 02 Jan 2024")).toBeNull();
+  });
+
+  it("does not read a 24-hour time right after a month as a year", () => {
+    expect(parseEventDateExplicit("From Sat, 16 May 2030hrs")).toBeNull();
+    expect(parseEventDateExplicit("Tue & Wed, 23 - 24 Jun 2030hrs")).toBeNull();
+  });
+
+  // #269: `event_occurrences.date` is a DATE column, and "2027-02-29" is not
+  // a date. Written on an event it took every session of that event with it.
+  it("returns no date for a day the calendar does not have", () => {
+    expect(parseEventDateExplicit("29 Feb 2027 - 10 Dec 2027")).toBeNull();
+    expect(parseEventDateExplicit("31 Apr 2026 - 10 Dec 2026")).toBeNull();
+    expect(parseEventDateExplicit("29 & 30 Feb 2027")).toBeNull();
+  });
+
+  it("reads 29 Feb of a leap year", () => {
+    expect(parseEventDateExplicit("Tue, 29 Feb - Wed, 1 Mar 2028")).toEqual({
+      firstDate: "2028-02-29",
+      lastDate: "2028-03-01",
+      time: null,
+    });
   });
 });
 
