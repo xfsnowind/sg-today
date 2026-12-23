@@ -16,19 +16,14 @@ export const runtime = "edge";
 import { NextResponse } from "next/server";
 import type { ExtractionReport, FailedEvent } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
 import { readErrorMessage } from "@/lib/read-error";
 import { askDateAnswer, type UnavailableReason } from "@/lib/admin-deepseek";
 
 const CONFIDENCE_THRESHOLD = 80;
 const MAX_EVENTS = 120; // cap per call to stay within timeout
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute(async (request) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -316,4 +311,4 @@ export async function POST(request: Request) {
     audit_rows: auditRows,
     report_write_errors: reportWriteErrors,
   });
-}
+});

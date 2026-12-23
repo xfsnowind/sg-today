@@ -14,7 +14,7 @@
 
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
 import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
 
 export const runtime = "edge";
@@ -24,13 +24,7 @@ const ALLOWED_TABLES = new Set(["date_format_rules", "category_keywords", "price
 // category_keywords holds only plain keyword strings, so it needs no re-check.
 const CODE_TABLES = new Set(["date_format_rules", "price_patterns"]);
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
-
+export const POST = adminRoute(async (request) => {
   let body: { table?: string; action?: string; id?: string; active?: boolean };
   try {
     body = await request.json();
@@ -90,4 +84,4 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true });
-}
+});

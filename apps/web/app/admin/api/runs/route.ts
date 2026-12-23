@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
 import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
 import { parseDayRange, sgtDayOf } from "@sg-today/types";
 
@@ -22,12 +22,7 @@ export const runtime = "edge";
  */
 const DAY_SCAN_ROWS = 900;
 
-export async function GET(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const GET = adminRoute(async (request) => {
   const supabase = getAdminSupabase();
 
   const params = new URL(request.url).searchParams;
@@ -134,4 +129,4 @@ export async function GET(request: Request) {
     to,
     scanTruncated,
   });
-}
+});
