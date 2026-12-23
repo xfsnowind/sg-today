@@ -38,7 +38,7 @@ Read path for the public site.
 1. A page calls `getEvents(client, filters)` in `packages/supabase-client/src/events.ts` with a client from `apps/web/lib/supabase.ts` or `apps/web/lib/supabase-server.ts`.
 2. `getDateRange()` or `getCustomRange()` turns the `DateFilter` or `from`/`to` into an SGT window. `sgtDayOf()` and `isValidIsoDay()` come from `packages/types/src/time.ts`.
 3. Query 1 reads non-recurring `events` with `venue:venues(*)`. Query 2 reads `event_occurrences` joined to `events`. Both page through `fetchAllPages()` when needed.
-4. Occurrence rows are flattened into `Event` objects with `+08:00` timestamps, merged with Query 1, and filtered by `isEventOver()`.
+4. Occurrence rows are flattened into `Event` objects with `+08:00` timestamps, merged with Query 1, and filtered by `isEventOver()`. `concertsOnly` runs Query 1 alone, with each recurring concert's upcoming occurrences embedded, and `atNextPerformance()` dates the row at the next one (#417).
 
 Image path.
 1. `handleRequest()` in `workers/image-proxy/src/index.ts` checks `ALLOWED_HOSTS`, clamps `w`/`q`, and picks a backend (`RESIZER` var or the `r` param).

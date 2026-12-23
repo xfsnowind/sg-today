@@ -104,6 +104,13 @@ describe("GET /api/md", () => {
     expect(tokens).toBeGreaterThan(0);
   });
 
+  it("asks for more concerts than the catalogue holds (#417)", async () => {
+    // "Every upcoming concert" is what the page says. `limit` counts the
+    // recurring runs too, and 200 cut the 276 of 2026-12-23.
+    await callGet("/api/md/concerts", ["concerts"]);
+    expect(mockedGetEvents.mock.calls[0][1]).toMatchObject({ concertsOnly: true, limit: 400 });
+  });
+
   it("passes validated ?from=&to= through to getEvents on the homepage (review F12)", async () => {
     // The middleware rewrite preserves the query — a range URL fetched with
     // Accept: text/markdown must show the range view, not silently Today.
