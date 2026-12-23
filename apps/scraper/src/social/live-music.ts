@@ -197,6 +197,17 @@ export async function dropNonMusicShows<
 const JUST_ON_SALE_DAYS = 30;
 
 /**
+ * Days from an event's ticket release to the post, null when either date is
+ * missing or unreadable. Negative before the release: tickets nobody can buy
+ * yet earn no lift, but they are news, because the reader can still be on time.
+ */
+function daysOnSale(event: Event, releaseDate: string | null): number | null {
+  if (!releaseDate || !event.on_sale_at) return null;
+  const days = (sgtMidnightMs(releaseDate) - Date.parse(event.on_sale_at)) / 86_400_000;
+  return Number.isNaN(days) ? null : days;
+}
+
+/**
  * Lift for a concert whose tickets went on sale in the last
  * `JUST_ON_SALE_DAYS` — the one piece of genuinely fresh news a weekly post
  * can carry.
@@ -209,22 +220,12 @@ const JUST_ON_SALE_DAYS = 30;
  * 26 of sportshub's future music events have it null, and excluding those
  * would drop every stadium headliner from the pool.
  *
- * `nowIso` is the RELEASE DATE, not `Date.now()` — post output is committed,
+ * `releaseDate` is the clock, never `Date.now()` — post output is committed,
  * so re-running a past release week must reproduce the same ranking.
  */
-export function justOnSaleBonus(event: Event, nowIso: string | null): number {
-  if (!nowIso) return 0;
-  const onSale = event.on_sale_at;
-  if (!onSale) return 0; // no observation is neutral, never a penalty
-  const releasedMs = Date.parse(onSale);
-  const nowMs = sgtMidnightMs(nowIso);
-  if (Number.isNaN(releasedMs) || Number.isNaN(nowMs)) return 0;
-  const sinceRelease = (nowMs - releasedMs) / 86_400_000;
-  // A negative value means the release is still in the FUTURE — tickets are
-  // not on sale yet, so there is no news. Guarding this is the same trap
-  // concert-badge.ts documents.
-  if (sinceRelease < 0) return 0;
-  return sinceRelease <= JUST_ON_SALE_DAYS ? 2 : 0;
+export function justOnSaleBonus(event: Event, releaseDate: string | null): number {
+  const days = daysOnSale(event, releaseDate);
+  return days !== null && days >= 0 && days <= JUST_ON_SALE_DAYS ? 2 : 0;
 }
 
 /**
@@ -248,17 +249,8 @@ export function justOnSaleBonus(event: Event, nowIso: string | null): number {
  * so "just on sale" means one thing across the card, the filter and the post.
  */
 export function isTicketNews(event: Event, releaseDate: string | null): boolean {
-  if (!releaseDate) return false;
-  const onSale = event.on_sale_at;
-  if (!onSale) return false;
-  const releasedMs = Date.parse(onSale);
-  const nowMs = sgtMidnightMs(releaseDate);
-  if (Number.isNaN(releasedMs) || Number.isNaN(nowMs)) return false;
-  const sinceRelease = (nowMs - releasedMs) / 86_400_000;
-  // Negative = the sale has not opened yet, which is the most actionable state
-  // there is: a deadline the reader can still meet.
-  if (sinceRelease < 0) return true;
-  return sinceRelease <= JUST_ON_SALE_DAYS;
+  const days = daysOnSale(event, releaseDate);
+  return days !== null && days <= JUST_ON_SALE_DAYS;
 }
 
 /**
@@ -283,14 +275,10 @@ export function isTicketNews(event: Event, releaseDate: string | null): boolean 
  * doors are an OR over different columns, and PostgREST's `.or()` across
  * `start_time` and `on_sale_at` ranges is far harder to read than this.
  */
-export function liveMusicPool(
-  events: Event[],
-  releaseDate: string,
-  window?: { start: string; end: string },
-): Event[] {
-  const w = window ?? computeDateWindow(THEMES["live-music"], releaseDate);
-  const startMs = Date.parse(w.start);
-  const endMs = Date.parse(w.end);
+export function liveMusicWindowPool(events: Event[], releaseDate: string): Event[] {
+  const window = computeDateWindow(THEMES["live-music"], releaseDate);
+  const startMs = Date.parse(window.start);
+  const endMs = Date.parse(window.end);
   const releaseMs = sgtMidnightMs(releaseDate);
 
   return events.filter((e) => {
