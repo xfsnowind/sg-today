@@ -124,9 +124,10 @@ export function readWeekState(dir: string): WeekState {
  */
 export function recordClick(dir: string, file: string, sha: string, at: string): boolean {
   if (readWeekState(dir).outcomes[file]) return false;
-  const line = `\n${at} ${sha} ${basename(dir)}/${file}`;
-  appendFileSync(join(dirname(dir), CLICKS), line, { flush: true });
-  return true;
+  const [root, week] = [dirname(dir), basename(dir)];
+  appendFileSync(join(root, CLICKS), `\n${at} ${sha} ${week}/${file}`, { flush: true });
+  // When both runs got past the check, both lines are there, and neither run clicks.
+  return readClicks(root).filter((c) => c.week === week && c.file === file).length === 1;
 }
 
 /**

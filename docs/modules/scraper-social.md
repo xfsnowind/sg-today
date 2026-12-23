@@ -100,7 +100,7 @@ Lines are `wc -l` at `d5e0f666`.
 | `fb-lint.ts` | Post parser, per-group and per-week rules, the publisher's week check | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `checkWeek`, `ReadyPost`, `FbFinding`, `similarity`, `postedOn`, `postFiles` | 263 |
 | `fb-schedule.ts` | Publish clock, catch-up, repost gap, an armed post's state and outcome | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf`, `PostState`, `Outcome`, `dueTarget` | 320 |
 | `fb-publish.ts` | What `--arm` schedules and what one `--due` run does, with no IO | `planArm`, `planDue`, `sgt` | 193 |
-| `fb-history.ts` | Reads and writes the publisher's files: week state, clicks, outcomes, arming and disarming | `pastWeeks`, `readWeekState`, `recordClick`, `recordOutcome`, `armSchedule`, `disarm` | 201 |
+| `fb-history.ts` | Reads and writes the publisher's files: week state, clicks, outcomes, arming and disarming | `pastWeeks`, `readWeekState`, `recordClick`, `recordOutcome`, `armSchedule`, `disarm` | 202 |
 | `fb-cards.ts` | List card HTML and validation | `cardHtml`, `validateCards`, `CARD` | 84 |
 | `fb-photos.ts` | Photo list validation | `validatePhotos`, `MAX_PHOTOS` | 62 |
 | `fb-page-state.ts` | Group page verdict before posting | `groupPageVerdict`, `GROUP_PAGE_SNAPSHOT_JS` | 50 |
