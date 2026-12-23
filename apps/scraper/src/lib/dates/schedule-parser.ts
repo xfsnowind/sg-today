@@ -8,8 +8,10 @@ import type { OccurrenceInsert } from "@sg-today/types";
 import { DateTime } from "luxon";
 import {
   MONTH_MAP,
+  MONTH_RE,
   parseTimeToHHMM,
   parseTimeRange,
+  ymd,
   ymdIfReal,
   ymdOrReport,
 } from "./date-utils.js";
@@ -327,7 +329,7 @@ const DATED_SESSION_LINE =
   /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+(\d{1,2})\s+([a-z]{3,9})\s+(\d{4})\s*:\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm).*)$/i;
 const TICKETING_WORDS =
   /\b(?:tickets?|(?:pre-?)?sales?|on[\s-]sale|book(?:ing)?s?|deadline|regist\w*|clos(?:e|es|ed|ing)|early[\s-]?bird|until)\b/i;
-const DAY_MONTH = /\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+const DAY_MONTH = new RegExp(String.raw`\b\d{1,2}\s+(?:${MONTH_RE})`, "i");
 
 interface DatedSession {
   dateStr: string;
@@ -854,8 +856,7 @@ export function parseEventDateExplicit(
   if (named.some(({ year }) => inYearWindow(year))) {
     for (const { year, month, days } of named) {
       for (const day of days) {
-        const written = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-        uniqueDates.set(written, ymdOrReport(year, month, day, text, source));
+        uniqueDates.set(ymd(year, month, day), ymdOrReport(year, month, day, text, source));
       }
     }
   }
