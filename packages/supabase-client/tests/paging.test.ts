@@ -22,14 +22,16 @@ describe("fetchAllPages (M1 occurrence pagination)", () => {
     expect(calls).toEqual([0, 10, 20]); // stopped once rows.length reached total (23)
   });
 
-  it("falls back to the short-page signal when no count is available", async () => {
-    const { rows, truncated } = await fetchAllPages(
-      (offset, size) => Promise.resolve({ rows: [1, 2].slice(offset, offset + size), total: null }),
-      10,
-      50,
-    );
-    expect(rows).toEqual([1, 2]);
+  it("reads on after a full page, and stops at a short one, when no count is available", async () => {
+    const all = Array.from({ length: 150 }, (_, i) => i);
+    const calls: number[] = [];
+    const { rows, truncated } = await fetchAllPages((offset, size) => {
+      calls.push(offset);
+      return Promise.resolve({ rows: all.slice(offset, offset + size), total: null });
+    }, 100);
+    expect(rows).toEqual(all);
     expect(truncated).toBe(false);
+    expect(calls).toEqual([0, 100]);
   });
 
   it("flags truncation when the safety page cap is hit", async () => {
