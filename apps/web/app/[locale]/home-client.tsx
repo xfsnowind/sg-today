@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import { sgtDayOf } from "@sg-today/types";
@@ -20,10 +19,11 @@ import { excludeFromExhibitionRail, selectConcertRail } from "@/lib/concert-rail
 import { countRenderedEvents } from "@/lib/event-utils";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { MobileFilters } from "@/components/mobile-filters";
-import { useNow } from "@/lib/render-clock";
+import { RenderClockOverride, useNow } from "@/lib/render-clock";
 import { dateViewOf, presetOf, rangeOf } from "./_home/home-filters";
 import { useHomeEvents } from "./_home/use-home-events";
 import { useHomeFilters } from "./_home/use-home-filters";
+import { useMockDate } from "./_home/use-mock-date";
 
 interface HomeClientProps {
   initialEvents: Event[];
@@ -82,14 +82,7 @@ function HomeClientInner({
   // <BrowseAllNav> hub grid stays outside in the page files.
   const t = useTranslations("home");
 
-  // Dev-only: mock current datetime via ?mockDate=YYYY-MM-DDTHH:mm:ss (treated as SGT).
-  // Raw params on purpose: the dev server renders per request WITH the query,
-  // and the mount fetch must already carry the mocked date.
-  const rawParams = useSearchParams();
-  const mockDateParam =
-    process.env.NODE_ENV !== "production" ? (rawParams.get("mockDate") ?? undefined) : undefined;
-  const mockNow = mockDateParam ? new Date(mockDateParam + "+08:00") : undefined;
-  const validMockNow = mockNow && !isNaN(mockNow.getTime()) ? mockNow : undefined;
+  const { mockDate, mockNow } = useMockDate();
 
   // Audit #141: the sticky filter strip lives below the nav and only enters
   // its sticky state once the page is scrolled. We measure "engagement" as
@@ -125,7 +118,7 @@ function HomeClientInner({
 
   const { filters, search, apply, applyRange, clearSearch } = useHomeFilters({
     initial: { date: initialDate, category: initialCategory },
-    mockDate: mockDateParam,
+    mockDate,
     onFilterUsed: maybeFireStickyEngaged,
   });
   const { category } = filters;
@@ -137,7 +130,7 @@ function HomeClientInner({
     useHomeEvents({
       filters,
       search,
-      mockDate: mockDateParam,
+      mockDate,
       initial: {
         events: initialEvents,
         concerts: initialConcerts,
@@ -187,7 +180,7 @@ function HomeClientInner({
     return () => window.removeEventListener("scroll", onScroll);
   }, [date, category, range.from, range.to, dateView]);
 
-  return (
+  const page = (
     <div className="min-h-screen bg-white">
       {heroVariant && heroDateLabel && (
         <HeroSummary
@@ -218,7 +211,6 @@ function HomeClientInner({
               category={category}
               onDateChange={(next) => apply({ date: next })}
               onCategoryChange={(next) => apply({ category: next })}
-              mockNow={validMockNow}
               count={totalCount}
               range={range}
               onRangeChange={applyRange}
@@ -233,7 +225,6 @@ function HomeClientInner({
             <DatePills
               active={dateView === "range" ? null : dateView}
               onChange={(next) => apply({ date: next })}
-              mockNow={validMockNow}
               count={totalCount}
               trailing={
                 <DateRangePicker
@@ -241,7 +232,6 @@ function HomeClientInner({
                   onChange={applyRange}
                   i18nNamespace="dateRange"
                   analyticsPrefix="date_range"
-                  mockNow={validMockNow}
                   count={totalCount}
                   disablePast
                   maxAheadDays={30}
@@ -299,18 +289,13 @@ function HomeClientInner({
               rail has its own query, so a day with no events in the current
               filter should still show what is coming up rather than an empty
               page. */}
-          <ConcertRail events={concerts} totalCount={concertCount} mockNow={validMockNow} />
+          <ConcertRail events={concerts} totalCount={concertCount} mockNow={mockNow} />
           {events.length > 0 ? (
             <>
-              <ExhibitionRail
-                events={exhibitionRailEvents}
-                mockNow={validMockNow}
-                dateFilter={dateView}
-              />
+              <ExhibitionRail events={exhibitionRailEvents} dateFilter={dateView} />
               <TimeSections
                 events={events}
                 dateFilter={dateView}
-                mockNow={validMockNow}
                 // A search keeps already-ended matches in the result set
                 // (getEvents' search carve-out) — hiding a named thing the user
                 // asked for is the wrong answer, and it made the hero stat
@@ -320,7 +305,7 @@ function HomeClientInner({
                 rangeStartKey={
                   dateView === "range"
                     ? // to-only range starts "today" (matches getEvents default)
-                      (range.from ?? sgtDayOf(validMockNow ?? renderNow))
+                      (range.from ?? sgtDayOf(mockNow ?? renderNow))
                     : undefined
                 }
               />
@@ -478,6 +463,7 @@ function HomeClientInner({
       <ScrollToTop />
     </div>
   );
+  return mockNow ? <RenderClockOverride now={mockNow}>{page}</RenderClockOverride> : page;
 }
 
 export default function HomeClient(props: HomeClientProps) {
