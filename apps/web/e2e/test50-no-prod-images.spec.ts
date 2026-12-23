@@ -16,11 +16,10 @@ import { expect, test } from "@playwright/test";
 import imageLoader from "../lib/image-loader";
 
 test("an image-proxy URL fails in the browser and never reaches the network", async ({ page }) => {
-  test.skip(
-    !!process.env.NEXT_PUBLIC_IMAGE_PROXY,
-    "NEXT_PUBLIC_IMAGE_PROXY points the loader at another proxy, not production",
-  );
-  // The URL the site itself would render for an event image.
+  // The URL the site renders for an event image with no override. A refactor
+  // worktree's .env sets NEXT_PUBLIC_IMAGE_PROXY to an address that refuses,
+  // and the block on the DEFAULT host must stay proven there too.
+  delete process.env.NEXT_PUBLIC_IMAGE_PROXY;
   const src = imageLoader({ src: "https://example.com/e2e.jpg", width: 256, quality: 50 });
   const proxy = new URL(src).origin;
   const fromProxy = (r: { url(): string }) => r.url().startsWith(`${proxy}/`);
