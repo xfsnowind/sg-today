@@ -22,18 +22,27 @@ import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-fail
 
 type Loop = (events: EventInsert[], fetchFn: typeof fetch) => Promise<number>;
 
-const LOOPS: Array<{ source: string; run: Loop; url: (slug: string) => string; extra?: object }> = [
+const LOOPS: Array<{
+  source: string;
+  run: Loop;
+  url: (slug: string) => string;
+  extra?: object;
+  /** Two events of one run can share a detail page. */
+  repeats?: boolean;
+}> = [
   { source: "luma", run: enrichFromDetailJsonLd, url: (s) => `https://lu.ma/${s}` },
   {
     source: "meetup",
     run: enrichOnlineEventTimezones,
     url: (s) => `https://www.meetup.com/g/events/${s}`,
     extra: { _meetupOnline: true },
+    repeats: true,
   },
   {
     source: "visitsg",
     run: enrichFromVenueJsonLd,
     url: (s) => `https://www.esplanade.com/whats-on/${s}`,
+    repeats: true,
   },
 ];
 
@@ -116,6 +125,31 @@ describe.each(LOOPS)("$source detail-page pass records its fetch failures", (loo
     expect(rest).toEqual([]);
     expect(f).toMatchObject({ source: loop.source, count: 3 });
     expect(f.scattered).toBeUndefined();
+  });
+
+  // #442: a failed page counts once however often it is requested, so the pages
+  // it is measured against must be counted the same way.
+  it.runIf(loop.repeats)("counts a page that two events share once", async () => {
+    const slugs = Array.from({ length: 20 }, (_, i) => `e${i % 14}`);
+    const fetchFn = vi.fn(async (url: string) => {
+      if (/\/e[12]$/.test(url)) throw new Error("The operation was aborted due to timeout");
+      return page();
+    }) as unknown as typeof fetch;
+
+    await loop.run(events(loop, slugs), fetchFn);
+
+    const [f] = drainFetchFailures();
+    expect(f).toMatchObject({ source: loop.source, urlCount: 2 });
+    expect(f.scattered).toBeUndefined();
+  });
+
+  it.runIf(loop.repeats)("sees that every page moved when each is requested twice", async () => {
+    const slugs = Array.from({ length: 12 }, (_, i) => `e${i % 6}`);
+    const gone = vi.fn(async () => new Response("", { status: 404 })) as unknown as typeof fetch;
+
+    await loop.run(events(loop, slugs), gone);
+
+    expect(drainFetchFailures()).toEqual([expect.objectContaining({ moved: { checked: 6 } })]);
   });
 
   it("records nothing when every page answers", async () => {
