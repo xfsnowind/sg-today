@@ -7,8 +7,7 @@ import {
   regularFloorOverPromotion,
 } from "../lib/handlers/sistic-price.js";
 import { fetchJsonRecorded, fetchRecorded } from "../lib/fetch/fetch-recorded.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/dates/date-utils.js";
 import {
   parseMultiSessionNotes,
@@ -43,7 +42,6 @@ import {
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
-import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
@@ -1099,7 +1097,13 @@ async function keepStoredRecurring(
   return { kept, unread };
 }
 
-export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
+export const scrapeSistic = defineSource({
+  source: "sistic",
+  listing: "complete",
+  collect: collectSistic,
+});
+
+async function collectSistic(): Promise<Collected | null> {
   const inserts: ScraperEvent[] = [];
   // PR 6c follow-up — events whose extractDateTime pipeline AND
   // parseDateField BOTH bottomed out (all three of event_date / start_date
@@ -1348,7 +1352,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   if (inserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
   // Enrich events that have midnight-UTC times by fetching the detail API
@@ -1534,27 +1538,18 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     });
   }
 
-  // Fault-isolated per-event occurrence persistence via the shared helper
-  // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
   const writable = [...validInserts, ...corrections].filter(
     (ev) => !storedRecurring.unread.has(ev.source_id) && !heldBack.has(ev.source_id),
   );
-  const { created, updated } = await upsertEvents(writable, {
-    // It clears `is_recurring` on an event with no pending sessions; those of a
-    // kept event are in the database already.
-    afterWrite: (written) =>
-      persistPendingOccurrences(
-        "sistic",
-        written.filter((ev) => !storedRecurring.kept.has(ev.source_id)),
-      ),
-  });
-
-  // `seen`, not `validInserts`: an event dropped as expired is still listed.
-  await reportAbandonedRows("sistic", seen, {
-    read: recordsRead,
-    total: totalRecords,
-    unit: "records",
-  });
-
-  return { found: validInserts.length, created, updated };
+  return {
+    events: writable,
+    // Not `validInserts`: an event dropped as expired is still listed.
+    listedIds: seen,
+    coverage: { read: recordsRead, total: totalRecords, unit: "records" },
+    // Their sessions are in the database, and none is on the event: persisting them
+    // would clear `is_recurring`.
+    keepSessionsOf: storedRecurring.kept,
+    // A correction takes an ended show off the site. It is no event of this run.
+    found: validInserts.length,
+  };
 }

@@ -250,20 +250,26 @@ scrapers in this order, then send the digest."
 
 **Responsibility.** For one source, fetch the listing, normalize each
 item to `EventInsert`, enrich with detail-page calls if needed, and
-hand the array to `upsertEvents`.
+write the rows.
 
 **Common shape.** Every source under `apps/scraper/src/sources/<source>.ts`
-exports an async `scrape<Source>()` that returns
-`{ found, created, updated }`. Inside:
+exports `scrape<Source>`, which `defineSource` (`lib/run/source-run.ts`)
+makes from the source's key, its `listing` (`"complete"` or `"partial"`)
+and its `collect` function. `collect` does A to C and returns the events.
+`defineSource` does D to F for every source and returns
+`{ found, created, updated }`:
 
 ```
 A. fetch listing                 → normalize cards → EventInsert[]
 B. detail-page enrichment        → mutate inserts in-place
 C. per-source inline autofix     → applyDateAutoFix / applyPriceAutoFix
                                    for rows the primary path missed
-D. upsertEvents(inserts)         → DB write + recategorize +
+D. upsertEvents(events)          → DB write + recategorize +
                                    applyOccurrenceAutoFix +
                                    buffer suspicious categories
+E. persistPendingOccurrences     → sessions of the rows that were written
+F. reportAbandonedRows           → only for a complete listing: active
+                                   rows that it no longer names
 ```
 
 **EventInsert** (`packages/types/src/event.ts`) — DB write contract;
@@ -2379,10 +2385,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 ### 4.1 Adding a new source
 
-1. Create `apps/scraper/src/sources/<source>.ts`. Export an async
-   `scrape<Source>(): Promise<{found, created, updated}>`.
-2. Inside, fetch the listing endpoint, normalize each item to
-   `EventInsert`, call `upsertEvents(inserts)` at the end. Ask for every
+1. Create `apps/scraper/src/sources/<source>.ts`. Export
+   `scrape<Source> = defineSource({ source, listing, collect })`
+   (`lib/run/source-run.ts`). `listing: "complete"` when the listing names
+   every event that is not over: a stored row it no longer names is then
+   reported as abandoned. `"partial"` for a search, a feed or a window of
+   months. Add the source to the table in `docs/data-pipeline.md` §5.
+2. In `collect`, fetch the listing endpoint, normalize each item to
+   `EventInsert` and return `{ events }`, or `null` when there is nothing
+   to write. A complete listing also returns `coverage` when it has more
+   than one page, and `unwritten`, the ids it names and you do not write.
+   Do not call `upsertEvents` yourself, a test fails on it. Ask for every
    page through `fetchTextRecorded` or `fetchJsonRecorded`
    (`lib/fetch/fetch-recorded.ts`), the listing with
    `record: recordListingFailure`: a refusal, a network error, a timeout
@@ -2416,6 +2429,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      (`tests/sources/source-requests.test.ts`), which answers it with a
      200, an empty body, 403, 404, 429, 500, a network error, a timeout
      and a cut body, and records what the source sends, logs and reports
+   - How the run ends: a row in `SOURCES`
+     (`tests/sources/source-wrap-up.test.ts`)
    - **Inline-autofix coverage:** if your scraper imports
      `applyDateAutoFix` / `applyPriceAutoFix`, mock
      `lib/autofix/inline-autofix.js` and assert the helper IS called when

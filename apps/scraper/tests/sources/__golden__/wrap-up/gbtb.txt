@@ -1,0 +1,18 @@
+=== a good day
+upsertEvents: flower-show-1, flower-show-2
+persistPendingOccurrences of gbtb: flower-show-1 (0 sessions)
+reportAbandonedRows of gbtb: listed flower-show-1, flower-show-2; read 1 of 1 pages; not written none
+returns {"found":2,"created":2,"updated":0}
+
+=== no event in the listing
+returns {"found":0,"created":0,"updated":0}
+
+=== the listing read in part
+upsertEvents: flower-show-2
+reportAbandonedRows of gbtb: listed flower-show-2; read 1 of 2 pages; not written none
+returns {"found":1,"created":1,"updated":0}
+
+=== the upsert fails
+upsertEvents: flower-show-1, flower-show-2
+persistPendingOccurrences of gbtb: flower-show-1 (0 sessions)
+throws UpsertEventsError: upsertEvents failed: no
