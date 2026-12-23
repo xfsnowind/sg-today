@@ -346,10 +346,9 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "Sat, 24 Jan 2026 4:15PM - 6:45PM Wed, 25 Feb 2026 10AM - 12.30PM Sat, 25 Apr 2026 4:15PM";
     const r = parseMultiSessionNotes(html);
-    // Today's output, and its date is wrong: the dated sessions are read as a
-    // weekly schedule (#426). Pinned so a change shows up. The start was 27:00
-    // until #332.
-    expect(r).toEqual({ start: "16:15", end: "18:45", date: "2026-04-18", endDate: null });
+    // Deliberately changed (#426): the list was read as every Saturday, so the
+    // next one was 18 Apr, with no session. The start was 27:00 until #332.
+    expect(r).toEqual({ start: "16:15", end: null, date: "2026-04-25", endDate: "2026-04-25" });
   });
 
   it("parses 'Sat, 04 Apr 2026 4PM Sat, 02 May 2026 4PM...' (no end time per session)", () => {
@@ -395,9 +394,8 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "Sun, 05 Apr &amp; 26 Apr : 2PM - 4PM Sun, 17 May &amp; 31 May : 2PM - 4PM Sun, 14 Jun &amp; 28 Jun : 2PM - 4PM";
     const r = parseMultiSessionNotes(html);
-    // Today's output: 12 Apr is a Sunday with no session. The weekday prefix
-    // sends this list to the weekly reading (#265). Pinned so a change shows up.
-    expect(r).toEqual({ start: "14:00", end: "16:00", date: "2026-04-12", endDate: null });
+    // Deliberately changed (#265): it was 12 Apr, a Sunday with no session.
+    expect(r).toEqual({ start: "14:00", end: "16:00", date: "2026-04-26", endDate: "2026-06-28" });
   });
 
   it("parses 'Sat, 04 Apr & 25 Apr : 3PM to 4PM...' (Spice Blending)", () => {
@@ -408,12 +406,10 @@ describe("parseMultiSessionNotes", () => {
     expect(r!.start).toBe("15:00");
   });
 
-  it("grouped list with a weekday prefix: today's output is 12 Apr, not the Apr 26 session (#265)", () => {
+  it("grouped list with a weekday prefix: Apr 26 is next, not Sunday 12 Apr (#265)", () => {
     const html = "Sun, 05 Apr &amp; 26 Apr : 2PM - 3PM Sun, 17 May &amp; 31 May : 2PM - 3PM";
     const r = parseMultiSessionNotes(html);
-    // Apr 5 is past and Apr 26 should be picked, but today's output is 12 Apr,
-    // a Sunday with no session (#265). Pinned so a change shows up.
-    expect(r).toEqual({ start: "14:00", end: "15:00", date: "2026-04-12", endDate: null });
+    expect(r).toEqual({ start: "14:00", end: "15:00", date: "2026-04-26", endDate: "2026-05-31" });
   });
 
   it("parses grouped-date format with year inference from eventDate", () => {
@@ -1329,13 +1325,14 @@ describe("parseMultiSessionNotes: text that is not only dated session lines", ()
     expect(parseMultiSessionNotes("Wed, 31 Sep 2026: 8PM")?.date).not.toBe("2026-09-31");
   });
 
-  it("two sessions run together in one line keep the existing reading", () => {
+  // Deliberately changed (#426): it was read as every Saturday, with no last day.
+  it("two sessions run together in one line are two sessions", () => {
     vi.useFakeTimers({ now: sgt("2026-07-27T10:00") });
     expect(
       parseMultiSessionNotes(
         "<span>Sat, 01 Aug 2026: 2PM</span><span>Sun, 09 Aug 2026: 3PM</span>",
       ),
-    ).toEqual({ date: "2026-08-01", start: "14:00", end: null, endDate: null });
+    ).toEqual({ date: "2026-08-01", start: "14:00", end: null, endDate: "2026-08-09" });
   });
 
   // Without a weekday nothing reads the line as weekly, which is #133.
