@@ -49,6 +49,8 @@ vi.stubGlobal("fetch", mockFetch);
 import { parseTimeToHHMM } from "../../src/lib/date-utils.js";
 import {
   extractDaysFromText,
+  groupedSessionYear,
+  parseGroupedDates,
   parseMultiSessionNotes,
   parseRecurringSchedule,
 } from "../../src/lib/schedule-parser.js";
@@ -294,5 +296,58 @@ describe("#332 review: minutes past 59", () => {
     expect(parseTimeToHHMM("9:75pm")).toBeNull();
     expect(parseTimeToHHMM("10.60am")).toBeNull();
     expect(parseTimeToHHMM("12:59pm")).toBe("12:59");
+  });
+});
+
+describe("#332: a grouped-date line whose first colon is inside its time", () => {
+  // parseGroupedDates split each line at its FIRST colon too. In a grouped
+  // block ("27 Dec & 28 Dec: 3pm") a line with no separator ("3 Jan 7:00pm")
+  // was cut inside its time: "00pm" read as 12:00, "15pm" as 27:00 (and as no
+  // time once an hour past 12 is no time, dropping the session).
+  const yearOf = groupedSessionYear(undefined, "2026-12-22");
+  const sessions = (html: string) =>
+    parseGroupedDates(html, yearOf).map(({ dateStr, start }) => ({ dateStr, start }));
+  const grouped = "<p>27 Dec & 28 Dec: 3pm</p>";
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["3 Jan 7:00pm", "19:00"],
+    ["3 Jan 4:15pm", "16:15"],
+    ["3 Jan 7.30pm", "19:30"],
+    ["3 Jan 7pm", "19:00"],
+  ])("'%s' starts at %s, not 12:00, 27:00 or dropped", (line, start) => {
+    expect(sessions(`${grouped}<p>${line}</p>`)).toEqual([
+      { dateStr: "2026-12-27", start: "15:00" },
+      { dateStr: "2026-12-28", start: "15:00" },
+      { dateStr: "2027-01-03", start },
+    ]);
+  });
+
+  // Controls: a separator colon still splits the line, and a date after the
+  // time is not a session date.
+  it("'30 Dec & 31 Dec: 7:30pm' is both days at 19:30", () => {
+    expect(sessions("<p>30 Dec & 31 Dec: 7:30pm</p>")).toEqual([
+      { dateStr: "2026-12-30", start: "19:30" },
+      { dateStr: "2026-12-31", start: "19:30" },
+    ]);
+  });
+
+  it("'10:30pm to 24 Dec' is no session on 24 Dec", () => {
+    expect(sessions(`${grouped}<p>10:30pm to 24 Dec</p>`)).toEqual([
+      { dateStr: "2026-12-27", start: "15:00" },
+      { dateStr: "2026-12-28", start: "15:00" },
+    ]);
+  });
+
+  it("parseMultiSessionNotes gives the 3 Jan session its 19:00, not 12:00", () => {
+    vi.useFakeTimers({ now: sgt("2026-12-29T12:00:00"), toFake: ["Date"] });
+    expect(parseMultiSessionNotes(`${grouped}<p>3 Jan 7:00pm</p>`)).toEqual({
+      start: "19:00",
+      end: null,
+      date: "2027-01-03",
+      endDate: "2027-01-03",
+    });
   });
 });
