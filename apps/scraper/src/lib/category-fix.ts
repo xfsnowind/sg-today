@@ -1,4 +1,5 @@
-import { LLM_MODEL } from "@sg-today/types";
+import { readErrorMessage } from "@sg-today/supabase-client";
+import { CATEGORY_IDS, LLM_MODEL } from "@sg-today/types";
 import { supabase } from "./supabase.js";
 import { CATEGORY_BATCH_SOURCE, recordCallDetail, recordCategoryCall } from "./deepseek-stats.js";
 import {
@@ -8,7 +9,7 @@ import {
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { fetchDeepSeekJsonWithUsage, sanitizeUntrusted, UNTRUSTED_NOTE } from "./deepseek.js";
 import { recordCategoryFix } from "./autofix-buffer.js";
-import { anchorText, withOwnFree } from "./categorize.js";
+import { anchorText, withOwnFree, type CategoryKeywordRule } from "./categorize.js";
 import { sumReasoning } from "./reasoning-usage.js";
 import { recordStructureWarning } from "./structure-warnings.js";
 
@@ -38,12 +39,7 @@ export function extractCategoryKeyword(title: string): string {
  * fallback noise; latter is a flag, not a category). One row per non-skip
  * category; empty when keyword extraction fails.
  */
-export interface BuiltKeywordRule {
-  keyword: string;
-  category: string;
-  source: string | null;
-  match_scope: "title" | "description" | "both";
-  priority: number;
+export interface BuiltKeywordRule extends CategoryKeywordRule {
   is_active: boolean;
   auto_generated: boolean;
   source_event_count: number;
@@ -212,17 +208,6 @@ export function buildKeywordRules(
     source_event_count: 1,
   }));
 }
-
-const VALID_CATEGORIES = [
-  "music",
-  "arts",
-  "food",
-  "sports",
-  "family",
-  "workshops",
-  "tech",
-  "others",
-];
 
 const SYSTEM_PROMPT = `You are a category classifier for Singapore events. Return JSON only, no markdown fences.
 
@@ -421,7 +406,7 @@ async function callDeepSeekCategory(
           // `temperature: 0.1` above was inert — it starts working now.
           //
           // Measured 2026-09-06 against the real SYSTEM_PROMPT and the
-          // VALID_CATEGORIES filter: anchor lane 889 -> 31 output tokens/event
+          // CATEGORY_IDS filter: anchor lane 889 -> 31 output tokens/event
           // (-96.5%), plain lane 394 -> 19 (-95.2%), both 10/10 and 6/6 valid
           // with zero illegal categories and zero non-verbatim anchors.
           // Quality held or improved.
@@ -516,7 +501,7 @@ async function callDeepSeekCategory(
         r.id &&
         Array.isArray(r.category) &&
         r.category.length > 0 &&
-        r.category.every((c: string) => VALID_CATEGORIES.includes(c)),
+        r.category.every((c: string) => (CATEGORY_IDS as readonly string[]).includes(c)),
     );
     console.log(
       `[category-fix] DeepSeek returned ${results.length} results, ${valid.length} valid`,
@@ -556,7 +541,7 @@ async function applyStoredAnswers(
       const { error, status } = await supabase.from("events").update({ category }).eq("id", ev.id);
       if (error) {
         console.error(
-          `[category-fix] stored answer not written for ${ev.id}: ${error.message || `HTTP ${status}`}`,
+          `[category-fix] stored answer not written for ${ev.id}: ${readErrorMessage(error, status)}`,
         );
       } else {
         fixed++;
@@ -819,7 +804,7 @@ export async function processBatch(
       if (kwError) {
         // An empty body (a 5xx from the gateway) leaves `message` as "", which
         // reads as "no error" below and drops the lost rule from the digest.
-        ruleSaveError = kwError.message || `HTTP ${kwStatus}`;
+        ruleSaveError = readErrorMessage(kwError, kwStatus);
         console.error(
           `[category-fix] failed to persist keyword rules for ${original.id}: ${ruleSaveError}`,
         );
@@ -832,7 +817,7 @@ export async function processBatch(
     if (updateError) {
       reportUnwrittenCorrection(
         original,
-        updateError.message || `HTTP ${updateStatus}`,
+        readErrorMessage(updateError, updateStatus),
         ruleSaveError,
       );
       continue;

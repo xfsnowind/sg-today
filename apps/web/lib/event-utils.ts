@@ -184,13 +184,14 @@ const PLACEHOLDER_HOUR_THRESHOLD = 10;
  *   - NO_TIME_SOURCES (or sistic) event with no end_time AND a placeholder
  *     start hour (< 10am SGT). Covers shapes the scraper has nulled out
  *     (e.g. NatGallery's start===end at 08:00 SGT). SISTIC/SportsHub real
- *     shows (8pm concerts, 7pm games) keep their time-of-day bucket even
- *     when end_time is null because the parent's end_time SGT-converted to
- *     midnight and `extractSGTTime` stripped it;
- *   - NO_TIME_SOURCES (or sistic) event spanning ≥ 2 days and not recurring
- *     — multi-day exhibitions whose CMS stamps a placeholder hour like 08:00
- *     because the real meaning is "open during museum hours". Recurring
- *     events are excluded because their occurrence rows carry real times.
+ *     shows (8pm concerts, 7pm games) keep their time-of-day bucket;
+ *   - NO_TIME_SOURCES (or sistic) event spanning ≥ 2 days — multi-day
+ *     exhibitions whose CMS stamps a placeholder hour like 08:00 because the
+ *     real meaning is "open during museum hours".
+ *
+ * The last two never take a recurring event: its occurrence rows carry the
+ * clock of each session, and a 9:30 am children's show is one (#537). A session
+ * without a clock borrows the row's, so an 08:00 stamp there reads as a time.
  */
 export function isAllDayEvent(e: {
   start_time: string;
@@ -253,12 +254,10 @@ export function isAllDayEvent(e: {
     }
     return true;
   }
+  if (e.is_recurring) return false; // a session's clock is a real one
   if (!e.end_time) return getSingaporeHour(e.start_time) < PLACEHOLDER_HOUR_THRESHOLD;
-  if (!e.is_recurring) {
-    const span = new Date(e.end_time).getTime() - new Date(e.start_time).getTime();
-    if (Number.isFinite(span) && span >= MULTI_DAY_THRESHOLD_MS) return true;
-  }
-  return false;
+  const span = new Date(e.end_time).getTime() - new Date(e.start_time).getTime();
+  return Number.isFinite(span) && span >= MULTI_DAY_THRESHOLD_MS;
 }
 
 export function getSingaporeHour(dateStr: string): number {

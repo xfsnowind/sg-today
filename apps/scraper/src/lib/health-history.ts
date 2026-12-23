@@ -110,11 +110,20 @@ function fold(text: string): string {
 }
 
 /**
- * A mass 404 (`moved`) is another warning than a few dead links, with its own
- * days and urls. The other keys kept their shape, so their history carries.
+ * A mass 404 (`moved`) is another warning than a few dead links, and a few
+ * `scattered` failures another than a block (#509), each with its own days and
+ * urls. The other keys kept their shape, so their history carries.
  */
+const fetchKey = (
+  f: Pick<FetchFailure, "source" | "status" | "error">,
+  extent: "" | "|moved" | "|scattered",
+): string => `fetch|${f.source}|${f.status ?? ""}|${fold(f.error ?? "")}${extent}`;
+
 export function fetchFailureSignal(
-  f: Pick<FetchFailure, "source" | "status" | "error" | "url" | "urls" | "allUrls" | "moved">,
+  f: Pick<
+    FetchFailure,
+    "source" | "status" | "error" | "url" | "urls" | "allUrls" | "moved" | "scattered"
+  >,
 ): HealthSignal {
   const what = f.moved
     ? "most pages answered 404"
@@ -123,12 +132,19 @@ export function fetchFailureSignal(
       : (f.error ?? "unknown error");
   const urls = f.allUrls ?? f.urls ?? (f.url ? [f.url] : undefined);
   return {
-    key: `fetch|${f.source}|${f.status ?? ""}|${fold(f.error ?? "")}${f.moved ? "|moved" : ""}`,
-    label: `${f.source}: ${what}`,
+    key: fetchKey(f, f.scattered ? "|scattered" : f.moved ? "|moved" : ""),
+    label: `${f.source}: ${what}${f.scattered ? " on a few pages" : ""}`,
     source: f.source,
     ...(urls ? { urls } : {}),
   };
 }
+
+/**
+ * The key of the few failures that a mass one of the same kind holds in its row:
+ * the dead links of a mass 404, the scattered timeouts of a block. They did not
+ * clear on the day the mass failure came.
+ */
+const absorbedKey = (f: FetchFailure): string => fetchKey(f, f.moved ? "" : "|scattered");
 
 export function structureWarningSignal(
   w: Pick<StructureWarning, "source" | "selector" | "detail" | "truncation">,
@@ -353,8 +369,7 @@ export function carriedSignals(
  * - Each Eventbrite cleanup step this run did not exercise. The `cancel` signal
  *   exists only on a run that tried a cancel write: a run whose sweep could not
  *   read its rows, or saw no 404, tried none.
- * - The dead links of a source whose pages mostly answered 404: they still
- *   answer 404, but its `moved` row holds them.
+ * - The few failures a mass one of the same kind took into its row (`absorbedKey`).
  */
 function carriedByKey(
   keys: string[],
@@ -492,9 +507,7 @@ export async function trackHealthHistory<
         ...carriedByKey(
           [
             ...(input.skippedCleanupSteps ?? []).map((step) => cleanupFailureSignal({ step }).key),
-            ...input.fetchFailures
-              .filter((f) => f.moved)
-              .map((f) => fetchFailureSignal({ ...f, moved: undefined }).key),
+            ...input.fetchFailures.filter((f) => !f.scattered).map(absorbedKey),
           ],
           runs,
           signals,

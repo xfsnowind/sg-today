@@ -2,10 +2,10 @@
 
 export const runtime = "edge";
 
+import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
-import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { readErrorMessage } from "@/lib/read-error";
 import { ConfirmDialog } from "../confirm-dialog";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
@@ -57,20 +57,24 @@ export default function AdminCategoryKeywordsPage() {
       // previous single un-paged select showed 1,000 of 1,491 rows and silently
       // hid 491 — including from the "N total" counter, which read like a complete
       // number. Admins can't review or delete a rule that never renders.
-      const { rows, truncated } = await fetchAllRows<CategoryKeyword>(async (from, to) => {
-        const { data, count, error, status } = await getSupabase()
-          .from("category_keywords")
-          .select("*", { count: "exact" })
-          .order("source")
-          .order("priority", { ascending: false })
-          // Ties have no stable order between pages (#466).
-          .order("id")
-          .range(from, to);
-        // A failed page resolves with data null, which would end the walk as an
-        // empty last page.
-        if (error) throw new Error(readErrorMessage(error, status));
-        return { rows: (data ?? []) as CategoryKeyword[], count: count ?? null };
-      });
+      const { rows, truncated } = await fetchAllPages(
+        async (offset, pageSize) => {
+          const { data, count, error, status } = await getSupabase()
+            .from("category_keywords")
+            .select("*", { count: "exact" })
+            .order("source")
+            .order("priority", { ascending: false })
+            // Ties have no stable order between pages (#466).
+            .order("id")
+            .range(offset, offset + pageSize - 1);
+          // A failed page resolves with data null, which would end the walk as an
+          // empty last page.
+          if (error) throw new Error(readErrorMessage(error, status));
+          return { rows: (data ?? []) as CategoryKeyword[], total: count };
+        },
+        MAX_ROWS_PER_READ,
+        20,
+      );
       if (truncated) {
         console.warn("[admin/category-keywords] hit the page-walk safety cap; list may be partial");
       }

@@ -4,8 +4,9 @@ import { openPage } from "./gate";
 /**
  * FAQ page + contact ?category= deep-link.
  *
- * Two top-level setups:
- *   /faq                        — page render + takedown anchor + outbound deep-link
+ * Three top-level setups:
+ *   /faq                        — page render + outbound deep-link
+ *   /faq#takedown               — the answer the link names is open and in view
  *   /contact?category=…         — query parsing (valid + bogus)
  * The footer link to /faq is checked with the other footer links in test6.
  */
@@ -38,6 +39,18 @@ test.describe("Test 7: FAQ page + contact querystring deep-link", () => {
       await expect(page).toHaveURL(/\/contact\?category=data-source/);
       await expect(page.getByLabel(/issue type|category/i)).toHaveValue("data-source");
     });
+  });
+
+  // The page hands this link to rights holders, so it must end at the open answer.
+  test("/faq#takedown opens the takedown answer and shows it", async ({ page }) => {
+    await openPage(page, "/faq#takedown");
+    const answer = page.locator('details#takedown a[href*="category=data-source"]').first();
+    await expect(answer).toBeVisible();
+    const question = page.locator("details#takedown summary");
+    await expect(question).toBeInViewport();
+    // The nav is sticky, and `toBeInViewport` passes for a question under it.
+    const nav = (await page.locator("nav").first().boundingBox())!;
+    expect((await question.boundingBox())!.y).toBeGreaterThanOrEqual(nav.y + nav.height);
   });
 
   // Group B: /contact ?category= query parsing. Two URLs, share form layout.

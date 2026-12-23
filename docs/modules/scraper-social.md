@@ -23,8 +23,8 @@ Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scrap
 | `social:fb-pool` | `scripts/social-fb-pool.ts` | `fb-pool`, `fb-groups`, `fb-history`, `fb-schedule`, `availability-io` | `/sg-today-fb-groups` |
 | `social:fb-cards` | `scripts/social-fb-cards.ts` | `fb-cards`, `fb-lint` | `/sg-today-fb-groups` |
 | `social:fb-photos` | `scripts/social-fb-photos.ts` | `fb-photos`, `fb-lint`, `image-enricher`, `image` (`downloadImage` only) | `/sg-today-fb-groups` |
-| `social:fb-lint` | `scripts/social-fb-lint.ts` | `fb-lint`, `fb-photos` | `/sg-today-fb-groups` |
-| `social:fb-publish` | `scripts/social-fb-publish.ts` | `fb-groups`, `fb-schedule`, `fb-history`, `fb-lint`, `fb-photos`, `fb-page-state` | owner `--arm`, launchd `--due` every 10 min |
+| `social:fb-lint` | `scripts/social-fb-lint.ts` | `fb-lint`, `fb-photos`, `fb-groups` | `/sg-today-fb-groups` |
+| `social:fb-publish` | `scripts/social-fb-publish.ts` | `fb-publish`, `fb-groups`, `fb-schedule`, `fb-history`, `fb-lint`, `fb-page-state` | owner `--arm`, launchd `--due` every 10 min |
 | `social:render-ps` | `src/social/legacy/scripts/social-render-ps.ts` | P×S stack | `-fixed` skills only |
 | `social:check-combos` | `src/social/legacy/scripts/social-check-combos.ts` | `legacy/combo-check` | `-fixed` skills only |
 | `social:verify-docs` | `src/social/legacy/scripts/social-verify-doc-claims.ts` | `text-metrics`, `glyph-raster`, `render-kit` | `docs/deployment-and-ops.md` §3, by hand |
@@ -47,8 +47,9 @@ Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scrap
 
 1. `FB_GROUPS` in `fb-groups.ts` holds each group's rules, slot and landing page. `postDate` picks the post day and honours the repost gap.
 2. `social:fb-pool` queries the `weekendWindow` or `weekWindow` (`fb-pool.ts`), probes availability, drops a row whose registration closes before that pool's first post date (`closedBeforePost`, the rule Phase A applies; a row already running is judged on `closesAt` only), and writes `_pool.json` and `_pool.txt` rows (`toPoolRow`, `poolLine`). A row shows when sign-up closes (`signupClosesAt`) and a non-SGD price carries its currency (`currencyPrefix` from `query.ts`). The model picks per group and the picks are fact-checked on the organiser pages.
-3. Posts land in `output/social/fb-groups/{monday}/{n}-{slug}.md` with `cards.json` and `photos.json`. `validateCards` and `cardHtml` (`fb-cards.ts`), `validatePhotos` (`fb-photos.ts`), and `lintFbPost` and `lintFbWeek` (`fb-lint.ts`) gate them.
-4. `social:fb-publish --arm` writes `_schedule.json` from `publishAtAfterGap` through `armSchedule` (`fb-history.ts`), which also clears a `skipped` result for a post it arms, and refuses a gap breach (`repostGapError`). `--disarm` empties an armed week's schedule to `[]` and leaves a never-armed week alone. The launchd run posts through Chrome when `stateOf` says `due`. `dueTarget` turns a post whose group was dropped or is unknown into a `skipped` result, and the run goes on to the next post. It reads the group page with `groupPageVerdict` (`fb-page-state.ts`) and records `_published.json`. `pastWeeks` (`fb-history.ts`) feeds the next week's gap: `armed: null` is a week posted by hand, and a missed or skipped post does not count as sent.
+3. Posts land in `output/social/fb-groups/{monday}/{n}-{slug}.md` with `cards.json` and `photos.json`. `validateCards` and `cardHtml` (`fb-cards.ts`), `validatePhotos` (`fb-photos.ts`), and `lintFbPost` and `lintFbWeek` (`fb-lint.ts`) gate them. Each problem is an `FbFinding` with a `rule` id. `social:fb-lint` and the publisher keep separate week checks: only `checkWeek`, the publisher's, fails a post with no `- Image:` line, and only `social:fb-lint` runs `lintFbWeek`.
+4. `social:fb-publish` decides in `fb-publish.ts` and acts in the script. `--arm` runs `checkWeek`, then `planArm`, which gives each post its time (`publishAtAfterGap`) or refuses the week: a post with no date, one after its group's last day (`postByError`), or one inside a repost gap (`repostGapError`). `armSchedule` (`fb-history.ts`) writes `_schedule.json` and clears a `skipped` outcome for a post it arms. `--disarm` empties an armed week's schedule to `[]` and leaves a never-armed week alone.
+5. The launchd run carries out the steps of `planDue` in order. `stateOf` gives each armed post's state. An expired post is recorded `missed`, an edited one stays due, and one whose group was dropped or is unknown is recorded `skipped` (`dueTarget`). The first post that can go up ends the plan, as a `send`, or as a `wait-gap` when the last post was under 15 minutes ago. The script reads the group page with `groupPageVerdict` (`fb-page-state.ts`), posts through Chrome and records `_published.json`. `pastWeeks` (`fb-history.ts`) feeds the next week's gap: `schedule.kind` is `none` for a week posted by hand, and a missed or skipped post does not count as sent.
 
 ### P×S library (`-fixed` skills)
 
@@ -63,20 +64,20 @@ Lines are `wc -l` at `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput`, `PLATFORM_DIMENSIONS` | 300 |
-| `query.ts` | Supabase query, scoring, date windows, dedup history, display formatting | `queryEvents`, `scoreEvent`, `selectEvents`, `computeDateWindow`, `liveMusicPool`, `toSelectedEvent`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `assertEventsAreFuture`, `dateRangeOf` | 1006 |
-| `phase-a.ts` | Publish dates, jobs, hard drops, cluster cap | `computePublishDates`, `resolveBatchAnchor`, `buildJobs`, `availabilityOpts`, `slotCutoff`, `dropStartedBeforeSlot`, `narrowCandidates`, `clusterOf`, `decodeTitleEntities` | 542 |
+| `query.ts` | Supabase query, scoring, date windows, dedup history, display formatting | `queryEvents`, `scoreEvent`, `selectEvents`, `computeDateWindow`, `liveMusicPool`, `toSelectedEvent`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `assertEventsAreFuture`, `dateRangeOf` | 934 |
+| `phase-a.ts` | Publish dates, jobs, hard drops, cluster cap | `computePublishDates`, `resolveBatchAnchor`, `buildJobs`, `availabilityOpts`, `slotCutoff`, `dropStartedBeforeSlot`, `narrowCandidates`, `clusterOf`, `decodeTitleEntities` | 527 |
 | `family.ts` | Family-theme adult and family-office drop | `isAdultOnly`, `isFamilyOfficeEvent` | 29 |
 | `live-music.ts` | Non-music drop rules for the live-music theme | `dropNonMusicShows`, `sisticAlias`, `NON_MUSIC_SISTIC_GENRES` | 179 |
 | `live-music-io.ts` | SISTIC genre fetch for `live-music.ts` | `liveMusicPool` | 30 |
-| `availability.ts` | Per-source "can a reader get in" parsing and drop rules, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES` | 605 |
+| `availability.ts` | Per-source "can a reader get in" parsing and drop rules, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES` | 606 |
 | `availability-io.ts` | Cached page fetch for `availability.ts` | `probeAvailability`, `availablePool` | 58 |
 | `event-facts.ts` | Renderer-safe price verdict, non-Singapore venue drop, Chinese venue names | `priceFact`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 341 |
 | `cover-signals.ts` | Cover selector: its inputs from Phase A picks, and the ranking they allow | `coverSignalsFor`, `rankCoverTemplates`, `POSTER_SOURCES` | 133 |
-| `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 431 |
+| `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 428 |
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 127 |
-| `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 188 |
+| `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 187 |
 | `image-enricher.ts` | Larger hero image from the detail page, and the photo download | `resolveBestImage`, `fetchPhoto`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 184 |
-| `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}` | `parsePostDir` | 25 |
+| `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}` | `parsePostDir` | 27 |
 
 ### Live: gates, reel and stats
 
@@ -94,13 +95,14 @@ Lines are `wc -l` at `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `postDate`, `postByError`, `groupLink`, `weekDir`, `areaOf` | 574 |
+| `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `postDate`, `postByError`, `groupLink`, `weekDir`, `fridayOfWeek`, `areaOf` | 579 |
 | `fb-pool.ts` | Weekend and week windows, pool rows | `weekendWindow`, `weekWindow`, `overlaps`, `toPoolRow`, `poolLine` | 119 |
-| `fb-lint.ts` | Post parser and per-group and per-week rules | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `similarity`, `postedOn`, `postFiles` | 156 |
-| `fb-schedule.ts` | Publish clock, catch-up, repost gap, skip for a dropped group | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf`, `dueTarget` | 305 |
-| `fb-history.ts` | Reads earlier week folders, arms and disarms a week | `pastWeeks`, `armSchedule`, `disarm` | 71 |
+| `fb-lint.ts` | Post parser, per-group and per-week rules, the publisher's week check | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `checkWeek`, `ReadyPost`, `FbFinding`, `similarity`, `postedOn`, `postFiles` | 263 |
+| `fb-schedule.ts` | Publish clock, catch-up, repost gap, an armed post's state and outcome | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf`, `PostState`, `Outcome`, `dueTarget` | 312 |
+| `fb-publish.ts` | What `--arm` schedules and what one `--due` run does, with no IO | `planArm`, `planDue`, `sgt` | 144 |
+| `fb-history.ts` | Reads earlier week folders and recorded outcomes, arms and disarms a week | `pastWeeks`, `readOutcomes`, `armSchedule`, `disarm` | 82 |
 | `fb-cards.ts` | List card HTML and validation | `cardHtml`, `validateCards`, `CARD` | 84 |
-| `fb-photos.ts` | Photo list validation | `validatePhotos`, `MAX_PHOTOS` | 60 |
+| `fb-photos.ts` | Photo list validation | `validatePhotos`, `MAX_PHOTOS` | 62 |
 | `fb-page-state.ts` | Group page verdict before posting | `groupPageVerdict`, `GROUP_PAGE_SNAPSHOT_JS` | 50 |
 
 ### `-fixed` path only (P×S SVG library)
@@ -151,7 +153,7 @@ Lines are `wc -l` at `d5e0f666`.
 - `ThemeConfig` and `THEMES` (`types.ts`) drive windows and scoring. `SelectedEvent` is the display row built by `toSelectedEvent`.
 - `/tmp/{platform}-{theme}.json` holds `{events, dateRange, releaseDate, cover_template, variety}` for one post. `VarietyPlan` (`variety.ts`) is the `variety` field.
 - `output/social/{date}/{platform}/{theme}/` holds `post.json` (`PostOutput`, the render manifest), `caption.md` (the posted caption, the publish skills' source), `_persist.json`, `_facts.json`, `selection.json`, `slides/*.html`, `raw/`, `reel/`, `reel-{date}.mp4`, and on the `-fixed` path `_slides.json`.
-- `output/social/fb-groups/{monday}/` holds `{n}-{slug}.md`, `cards.json` (`FbCard[]`), `photos.json` (`FbPhoto[]`), `_pool.json` (`PoolRow[]`), `_schedule.json` (`Armed[]`, absent for a week posted by hand, `[]` once disarmed) and `_published.json` (`Record<string, Result>`, status `published`, `pending-approval`, `failed`, `missed` or `skipped`).
+- `output/social/fb-groups/{monday}/` holds `{n}-{slug}.md`, `cards.json` (`FbCard[]`), `photos.json` (`FbPhoto[]`), `_pool.json` (`PoolRow[]`), `_schedule.json` (`Armed[]`, absent for a week posted by hand, `[]` once disarmed) and `_published.json` (`Record<string, Outcome>`, status `published`, `pending-approval`, `failed`, `missed` or `skipped`).
 - `apps/scraper/assets/audio/` holds `manifest.json`, `usage.json` and `assignments.json` for `reel-audio.ts`.
 
 ## Invariants and traps
@@ -164,7 +166,7 @@ Lines are `wc -l` at `d5e0f666`.
 - `JUST_ON_SALE_DAYS` in `query.ts` mirrors `apps/web/lib/concert-badge.ts`. Change both.
 - `availability.ts` keeps a page it cannot read and prints it. Do not turn an unreadable page into a drop or a silence.
 - The selection filters in `phase-a.ts`, `family.ts`, `live-music.ts`, `availability.ts` and `event-facts.ts` are rule tables. Changing or removing one is MODIFY/REMOVE under the four-step audit in the root `CLAUDE.md`.
-- SGT conversion should go through `apps/scraper/src/lib/sgt-time.ts`. `query.ts`, `phase-a.ts`, `repost.ts` and `variety.ts` predate that rule (SOC-07).
+- SGT days and instants go through `apps/scraper/src/lib/sgt-time.ts`: `addDays`, `weekdayOf`, `dayDiff` and `sgtMidnightMs` for a `YYYY-MM-DD`. `Date` arithmetic runs in the zone of the host. `fb-groups.ts` counts the days of a posting week in Luxon's `utc`, which is as safe for dates without a clock.
 - A Facebook post's repost gap is checked twice on purpose: by day in `postDate` and by instant in `repostGapError`.
 - Facebook group posts are English only from `ENGLISH_ONLY_FROM` and the lint keeps earlier weeks valid.
 
@@ -173,7 +175,6 @@ Lines are `wc -l` at `d5e0f666`.
 - Three dead clusters: the `generate.ts` canvas path (SOC-01), the 17 `LAYOUTS` chassis (SOC-02) and the SVG reel harness (SOC-03).
 - The selection pipeline is written out twice, in `social:phase-a` and `social:select` (SOC-04).
 - The Facebook pool runs its own availability drop beside `dropUnavailable`, though both share `closedBeforePost`, and its price string beside `formatEventPrice`, though both share `currencyPrefix` (SOC-05).
-- SGT calendar arithmetic is written six ways (SOC-07).
 - The cover names are listed twice, in `COVER_TEMPLATES` (`variety.ts`) and in the frozen `COVERS` (`ps/covers.ts`). `cover-signals.test.ts` keeps the two lists equal (SOC-08).
 - `CANVAS` in `image-lint.ts` is the canvas size of every live path. `PLATFORM_DIMENSIONS` in `types.ts` still holds the retired 4:5 size for Instagram, and only frozen code reads it (SOC-09).
 - Post-folder walking repeats across loaders (SOC-11).

@@ -1,6 +1,7 @@
 import type { Event } from "@sg-today/types";
+import { addDays, fromSGTWallClock, sgtDate, sgtMidnightMs, weekdayOf } from "../lib/sgt-time.js";
 import { isAdultOnly, isFamilyOfficeEvent } from "./family.js";
-import type { SelectedEvent, ThemeConfig, ThemeKey } from "./types.js";
+import type { Platform, SelectedEvent, ThemeConfig, ThemeKey } from "./types.js";
 import { THEMES } from "./types.js";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -135,7 +136,7 @@ function justOnSaleBonus(event: Event, nowIso: string | null): number {
   const onSale = event.on_sale_at;
   if (!onSale) return 0; // no observation is neutral, never a penalty
   const releasedMs = Date.parse(onSale);
-  const nowMs = Date.parse(`${nowIso}T00:00:00+08:00`);
+  const nowMs = sgtMidnightMs(nowIso);
   if (Number.isNaN(releasedMs) || Number.isNaN(nowMs)) return 0;
   const sinceRelease = (nowMs - releasedMs) / 86_400_000;
   // A negative value means the release is still in the FUTURE — tickets are
@@ -170,7 +171,7 @@ export function isTicketNews(event: Event, releaseDate: string | null): boolean 
   const onSale = event.on_sale_at;
   if (!onSale) return false;
   const releasedMs = Date.parse(onSale);
-  const nowMs = Date.parse(`${releaseDate}T00:00:00+08:00`);
+  const nowMs = sgtMidnightMs(releaseDate);
   if (Number.isNaN(releasedMs) || Number.isNaN(nowMs)) return false;
   const sinceRelease = (nowMs - releasedMs) / 86_400_000;
   // Negative = the sale has not opened yet, which is the most actionable state
@@ -209,7 +210,7 @@ export function liveMusicPool(
   const w = window ?? computeDateWindow(THEMES["live-music"], releaseDate);
   const startMs = Date.parse(w.start);
   const endMs = Date.parse(w.end);
-  const releaseMs = Date.parse(`${releaseDate}T00:00:00+08:00`);
+  const releaseMs = sgtMidnightMs(releaseDate);
 
   return events.filter((e) => {
     const showMs = Date.parse(e.start_time);
@@ -587,7 +588,7 @@ export function assertEventsAreFuture(
   releaseDate: string,
   source = "assertEventsAreFuture",
 ): void {
-  const releaseMs = Date.parse(`${releaseDate}T00:00:00+08:00`);
+  const releaseMs = sgtMidnightMs(releaseDate);
   const violations = events.filter((e) => {
     if (typeof e.start_time !== "string") return false;
     const ms = Date.parse(e.start_time);
@@ -604,23 +605,6 @@ export function assertEventsAreFuture(
       `Either drop those events, swap them for future occurrences (recurring series next session), ` +
       `or pass an earlier releaseDate if you really intend to ship past events.`,
   );
-}
-
-/** Format a Date as a SGT-anchored ISO string like `2026-05-19T00:00:00.000+08:00`. */
-function toSgtIso(d: Date): string {
-  // d is built from `${YYYY-MM-DD}T00:00:00+08:00` so its UTC repr is 16:00 prior-day.
-  // Manually construct the SGT-flavoured ISO so the suffix stays `+08:00` (Supabase
-  // tolerates it; tests assert against it).
-  const sgtMs = d.getTime() + 8 * 60 * 60 * 1000;
-  const sgt = new Date(sgtMs);
-  const yyyy = sgt.getUTCFullYear();
-  const mm = String(sgt.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(sgt.getUTCDate()).padStart(2, "0");
-  const hh = String(sgt.getUTCHours()).padStart(2, "0");
-  const mi = String(sgt.getUTCMinutes()).padStart(2, "0");
-  const ss = String(sgt.getUTCSeconds()).padStart(2, "0");
-  const ms = String(sgt.getUTCMilliseconds()).padStart(3, "0");
-  return `${yyyy}-${mm}-${dd}T${hh}:${mi}:${ss}.${ms}+08:00`;
 }
 
 /**
@@ -659,25 +643,15 @@ function toSgtIso(d: Date): string {
  */
 export function loadRecentSelectedUrls(
   releaseDate: string,
-  platform: "rednote" | "instagram",
+  platform: Platform,
   outputBase?: string,
 ): Set<string> {
   const urls = new Set<string>();
   const base = outputBase ?? join(__dirname, "..", "..", "output", "social");
   if (!existsSync(base)) return urls;
 
-  // Anchor at noon SGT (04:00 UTC) so the UTC date matches the SGT calendar
-  // date and `getUTCDate()` walks the right day. Anchoring at 00:00 SGT means
-  // the UTC repr is 16:00 prior-day, which breaks the offset arithmetic on
-  // UTC-based hosts (the case in CI / GitHub Actions / vitest under Linux).
-  const releaseDay = new Date(`${releaseDate}T12:00:00+08:00`);
   for (let offset = 0; offset <= 6; offset++) {
-    const d = new Date(releaseDay);
-    d.setUTCDate(d.getUTCDate() - offset);
-    const yyyy = d.getUTCFullYear();
-    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-    const dd = String(d.getUTCDate()).padStart(2, "0");
-    const dateDir = `${yyyy}-${mm}-${dd}`;
+    const dateDir = addDays(releaseDate, -offset);
     const platformDir = join(base, dateDir, platform);
     if (!existsSync(platformDir)) continue;
 
@@ -716,17 +690,14 @@ export function loadRecentSelectedUrls(
  */
 export function loadPreviousThemeUrls(
   releaseDate: string,
-  platform: "rednote" | "instagram",
+  platform: Platform,
   theme: string,
   outputBase?: string,
 ): Set<string> {
   const urls = new Set<string>();
   const base = outputBase ?? join(__dirname, "..", "..", "output", "social");
-  const releaseDay = new Date(`${releaseDate}T12:00:00+08:00`);
   for (let offset = 7; offset <= 13; offset++) {
-    const d = new Date(releaseDay);
-    d.setUTCDate(d.getUTCDate() - offset);
-    const dateDir = d.toISOString().slice(0, 10);
+    const dateDir = addDays(releaseDate, -offset);
     const postPath = join(base, dateDir, platform, theme, "post.json");
     if (!existsSync(postPath)) continue;
     try {
@@ -784,48 +755,29 @@ export function computeDateWindow(
   theme: ThemeConfig,
   releaseDate: string,
 ): { start: string; end: string } {
-  const sod = new Date(`${releaseDate}T00:00:00+08:00`);
-  const sgtDow = new Date(`${releaseDate}T12:00:00+08:00`).getUTCDay();
-
-  let start: Date;
-  let end: Date;
+  const dow = weekdayOf(releaseDate);
+  // Mon → 7, Tue → 6, …, Sat → 2, Sun → 1.
+  const daysToNextMon = 7 - ((dow + 6) % 7);
+  /** From the start of one day to the start of another, counted from the release date. */
+  const days = (from: number, to: number) => ({
+    start: sgtDayStart(addDays(releaseDate, from)),
+    end: sgtDayStart(addDays(releaseDate, to)),
+  });
 
   switch (theme.dateFilter) {
     case "weekend": {
-      if (sgtDow === 0) {
-        // Sunday — only today
-        start = new Date(sod);
-        end = new Date(sod);
-        end.setDate(end.getDate() + 1);
-      } else if (sgtDow === 6) {
-        // Saturday — Sat + Sun
-        start = new Date(sod);
-        end = new Date(sod);
-        end.setDate(end.getDate() + 2);
-      } else {
-        // Weekday — upcoming Sat-Sun
-        const daysToSat = 6 - sgtDow;
-        start = new Date(sod);
-        start.setDate(start.getDate() + daysToSat);
-        end = new Date(start);
-        end.setDate(end.getDate() + 2);
-      }
-      break;
+      if (dow === 0) return days(0, 1); // Sunday: only today
+      const toSat = 6 - dow; // 0 on a Saturday
+      return days(toSat, toSat + 2);
     }
-    case "week": {
-      const daysSinceMon = (sgtDow - 1 + 7) % 7;
-      const monOfWeek = new Date(sod);
-      monOfWeek.setDate(monOfWeek.getDate() - daysSinceMon);
-      // Clamp start to the release date — never look at days before the post
-      // ships. Without this, a Tue release returned a Mon start and surfaced
-      // past events. End stays at next-Monday so the carousel can still cover
-      // the rest of the calendar week.
-      start = sod.getTime() > monOfWeek.getTime() ? new Date(sod) : monOfWeek;
-      end = new Date(monOfWeek);
-      end.setDate(end.getDate() + 7);
-      break;
-    }
-    case "tonight": {
+    // [release, next Monday), 1 to 7 days. The start is the release date, never
+    // the Monday before it: a Tue release once returned a Mon start and shipped
+    // events that were over. `family` (Wed) reads "weekend-lookahead", which
+    // reaches the weekend ahead by the same rule.
+    case "week":
+    case "weekend-lookahead":
+      return days(0, daysToNextMon);
+    case "tonight":
       // [release 17:00, release+1 00:00) — the `friday-night` evening.
       //
       // 🚨 The end is midnight, NOT the small hours. A date-only listing is
@@ -833,45 +785,17 @@ export function computeDateWindow(
       // next day's all-day events as "tonight": measured 2026-10-09, 18 future
       // events sat exactly on midnight against 3 genuinely starting
       // 00:01-05:59 (Sentosa's Saturday K-POP Random Play Dance came first).
-      // Fixed-ms offset, not setHours: setHours works in the HOST zone, and a
-      // DST host would shift 17:00 SGT by an hour on a transition day.
-      start = new Date(sod.getTime() + 17 * 3_600_000);
-      end = new Date(sod);
-      end.setDate(end.getDate() + 1);
-      break;
-    }
-    case "next-week": {
-      const daysSinceMon = (sgtDow - 1 + 7) % 7;
-      const thisMon = new Date(sod);
-      thisMon.setDate(thisMon.getDate() - daysSinceMon);
-      start = new Date(thisMon);
-      start.setDate(start.getDate() + 7);
-      end = new Date(start);
-      end.setDate(end.getDate() + 7);
-      break;
-    }
-    case "weekend-lookahead": {
-      // [release, next Monday) — gives 3-7 days of lookahead depending on DoW.
-      // Used by `family` (publishes Wed in the marketing cadence). On Sat/Sun
-      // this is equivalent to "weekend"; on Mon-Fri it stretches forward to
-      // cover the upcoming weekend without including past Mon-Tue days. The
-      // window collapses to 1 day on Sun release (next Mon = tomorrow).
-      start = new Date(sod);
-      // daysToNextMon: how many days from release date to the upcoming Monday.
-      // Mon → 7, Tue → 6, …, Sat → 2, Sun → 1.
-      const daysToNextMon = sgtDow === 0 ? 1 : 8 - sgtDow;
-      end = new Date(sod);
-      end.setDate(end.getDate() + daysToNextMon);
-      break;
-    }
-    default: {
-      start = new Date(sod);
-      end = new Date(sod);
-      end.setDate(end.getDate() + 1);
-    }
+      return { ...days(0, 1), start: fromSGTWallClock(`${releaseDate}T17:00`).toISO()! };
+    case "next-week":
+      return days(daysToNextMon, daysToNextMon + 7);
+    default:
+      return days(0, 1);
   }
+}
 
-  return { start: toSgtIso(start), end: toSgtIso(end) };
+/** `2026-05-19T00:00:00.000+08:00`: Supabase takes the offset, and tests pin it. */
+function sgtDayStart(day: string): string {
+  return fromSGTWallClock(day).toISO()!;
 }
 
 export async function queryEvents(
@@ -881,7 +805,7 @@ export async function queryEvents(
   options: {
     enrichImages?: boolean;
     releaseDate?: string;
-    platform?: "rednote" | "instagram";
+    platform?: Platform;
     dedupUrls?: Set<string> | null;
   } = {},
 ): Promise<{ events: Event[]; dateRange: string }> {
@@ -901,9 +825,7 @@ export async function queryEvents(
   // as the baseline, NOT today. Falls back to SIMULATE_DATE env override,
   // then to today's SGT date. Bug history at `computeDateWindow`.
   const releaseDate =
-    options.releaseDate ??
-    process.env.SIMULATE_DATE ??
-    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+    options.releaseDate ?? process.env.SIMULATE_DATE ?? sgtDate(new Date().toISOString());
 
   const { start, end } = computeDateWindow(theme, releaseDate);
 

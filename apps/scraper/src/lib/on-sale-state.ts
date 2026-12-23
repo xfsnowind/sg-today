@@ -40,14 +40,10 @@
  * adding a DB read there would break 78 existing assertions. Same shape as
  * `price-ask-state.ts`, which exists for the same reason.
  */
+import { fetchAllPages, readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import { onSaleColumnEnabled } from "./on-sale-column.js";
 import { recordStructureWarning } from "./structure-warnings.js";
-
-// 1000 matches the default `db-max-rows`, so a source that fits one page still
-// costs one round-trip; the cap allows 50k events per source.
-const PAGE_SIZE = 1000;
-const MAX_PAGES = 50;
 
 /**
  * Source ids for `source` whose release time is already stored.
@@ -88,16 +84,7 @@ export async function loadKnownOnSaleIds(source: string): Promise<Set<string>> {
 }
 
 async function readKnownOnSaleIds(source: string): Promise<Set<string>> {
-  const ids = new Set<string>();
-  // Rows RECEIVED, not distinct ids collected. Two reasons it must be its own
-  // counter: a fixed `page * PAGE_SIZE` stride skips rows whenever the server
-  // clamps below the stride, and `ids.size` under-counts as soon as one
-  // source_id arrives on two pages (the Set absorbs it, the offset lands short,
-  // and the loop re-reads — potentially stalling for all MAX_PAGES with nothing
-  // unusual in the log).
-  let received = 0;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const offset = received;
+  const { rows } = await fetchAllPages(async (offset, pageSize) => {
     const { data, count, error, status } = await supabase
       .from("events")
       .select("source_id", { count: "exact" })
@@ -106,21 +93,10 @@ async function readKnownOnSaleIds(source: string): Promise<Set<string>> {
       .not("on_sale_at", "is", null)
       // A stable order, or a row can come back on two pages (#466).
       .order("id")
-      .range(offset, offset + PAGE_SIZE - 1);
-
+      .range(offset, offset + pageSize - 1);
     // A plain object, not an Error, and its message is "" when the answer had no body.
-    if (error) throw new Error(error.message || `HTTP ${status}`);
-
-    const batch = data ?? [];
-    for (const row of batch) ids.add(row.source_id as string);
-    received += batch.length;
-
-    if (batch.length === 0) break;
-    // Exhaustion is count-driven. `batch.length < PAGE_SIZE` cannot tell a
-    // full-but-clamped page from a short final page — the heuristic that lost
-    // 445 of 1,445 category keywords and 491 of 1,491 admin rows.
-    if (count != null && received >= count) break;
-    if (count == null && batch.length < PAGE_SIZE) break;
-  }
-  return ids;
+    if (error) throw new Error(readErrorMessage(error, status));
+    return { rows: data ?? [], total: count };
+  });
+  return new Set(rows.map((row) => row.source_id as string));
 }

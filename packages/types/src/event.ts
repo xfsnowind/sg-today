@@ -129,6 +129,37 @@ export interface Category {
   is_active: boolean;
 }
 
+/** An event of one scraper run whose date or time could not be settled. */
+export interface FailedEvent {
+  id: string;
+  title: string;
+  source_url: string | null;
+  raw_date_text: string | null;
+  start_time: string | null;
+  review_status: string | null;
+  issue: "midnight_utc" | "needs_review" | "no_time_in_source";
+}
+
+/**
+ * `scraper_runs.extraction_report`: how well one run read its dates. The scraper
+ * writes it; the admin session audit adds the `ai_*` counts to the same JSON.
+ */
+export interface ExtractionReport {
+  generated_at: string;
+  source: string;
+  total: number;
+  ok: number;
+  midnight_utc: number;
+  needs_review: number;
+  failed_events: FailedEvent[];
+  ai_resolved?: number;
+  ai_failed?: number;
+  ai_unavailable?: number;
+  ai_write_failed?: number;
+  ai_gone?: number;
+  ai_audited_at?: string;
+}
+
 export interface ScraperRun {
   id: string;
   source: string;
@@ -137,8 +168,9 @@ export interface ScraperRun {
   events_found: number;
   events_created: number;
   events_updated: number;
-  status: "success" | "failed" | "partial";
+  status: "running" | "success" | "failed";
   error_message: string | null;
+  extraction_report: ExtractionReport | null;
 }
 
 export type DateFilter = "today" | "tomorrow" | "weekend" | "week" | "next-week" | "past";
@@ -374,6 +406,13 @@ export const CATEGORIES = [
   { id: "workshops", label: "Workshops & Classes", icon: "🎓" },
   { id: "others", label: "Others", icon: "📌" },
 ] as const;
+
+/** A category an event can carry; "all" is only the filter's first tab. */
+export type CategoryId = Exclude<(typeof CATEGORIES)[number]["id"], "all">;
+
+export const CATEGORY_IDS: readonly CategoryId[] = CATEGORIES.flatMap((c) =>
+  c.id === "all" ? [] : [c.id],
+);
 
 // `label` is a fallback only — apps/web resolves `id` through next-intl
 // (`timeSection.morning|afternoon|evening`) so the section heading follows
