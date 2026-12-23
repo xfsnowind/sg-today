@@ -5,7 +5,7 @@
  * --arm` and, since 2026-12-15, by `social:fb-pool`, which until then read
  * only last week's `- Post on:` lines and so counted a missed post as posted.
  */
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseFbPost, postFiles, postedOn } from "./fb-lint.js";
 import type { Armed, Outcome, PastWeek } from "./fb-schedule.js";
@@ -22,6 +22,23 @@ function readJson<T>(path: string, fallback: T): T {
  */
 export function readOutcomes(path: string): Record<string, Outcome> {
   return readJson<Record<string, Outcome>>(path, {});
+}
+
+/**
+ * Put one post's outcome in the week's `_published.json`. The file is read
+ * again here, not carried over from the start of the run: the owner may have
+ * added an entry since (#527). An outcome already there stays, except that
+ * `sending` gives way to what became of it. Returns whether `o` was written.
+ * The file is replaced in one step, so a killed run never leaves half of it.
+ */
+export function recordOutcome(dir: string, file: string, o: Outcome): boolean {
+  const path = join(dir, "_published.json");
+  const outcomes = readOutcomes(path);
+  const known = outcomes[file];
+  if (known && (known.status !== "sending" || o.status === "sending")) return false;
+  writeFileSync(`${path}.tmp`, JSON.stringify({ ...outcomes, [file]: o }, null, 2) + "\n");
+  renameSync(`${path}.tmp`, path);
+  return true;
 }
 
 export function pastWeeks(root: string): PastWeek[] {

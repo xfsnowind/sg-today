@@ -42,11 +42,14 @@ export interface Armed {
 
 /**
  * What became of an armed post, as `_published.json` records it. `at` is when
- * it was recorded (UTC). A `failed` post may be up all the same. `missed` and
- * `skipped` sent nothing: `skipped` is a post `--due` would not send because
- * its group was dropped after arming (#109).
+ * it was recorded (UTC). `sending` is written just before the click on Post and
+ * replaced by the result, so it stays only when the run was killed in between
+ * (#530). A `failed` post may be up all the same. `missed` and `skipped` sent
+ * nothing: `skipped` is a post `--due` would not send because its group was
+ * dropped after arming (#109).
  */
 export type Outcome =
+  | { status: "sending"; at: string }
   | { status: "published" | "pending-approval"; at: string }
   | { status: "failed"; at: string; error: string }
   | { status: "missed"; at: string; error: string }
@@ -301,10 +304,13 @@ export type PostState =
   | { kind: "due"; until: string }
   /** Past its catch-up with no outcome yet: `--due` records the miss. */
   | { kind: "expired" }
+  /** Post was clicked, or was about to be, and no result followed. Never sent again. */
+  | { kind: "sending"; at: string }
   /** Has an outcome, so it is never sent again. */
   | { kind: "settled"; outcome: Outcome };
 
 export function stateOf(a: Armed, o: Outcome | undefined, now: Date): PostState {
+  if (o?.status === "sending") return { kind: "sending", at: o.at };
   if (o) return { kind: "settled", outcome: o };
   if (now.getTime() < Date.parse(a.at)) return { kind: "waiting" };
   const until = catchUpUntil(a.at);

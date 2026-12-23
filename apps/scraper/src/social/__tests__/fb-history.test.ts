@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FB_GROUPS, postDate } from "../fb-groups.js";
-import { armSchedule, disarm, pastWeeks, readOutcomes } from "../fb-history.js";
-import { lastPostedDate, publishAt } from "../fb-schedule.js";
+import { armSchedule, disarm, pastWeeks, readOutcomes, recordOutcome } from "../fb-history.js";
+import { lastPostedDate, publishAt, type Outcome } from "../fb-schedule.js";
 
 // `social:fb-pool` and `social:fb-publish -- --arm` both read the repost gap
 // from every earlier week folder, through this loader.
@@ -142,6 +150,59 @@ describe("readOutcomes", () => {
     writeFileSync(f, JSON.stringify(byHand));
     expect(readOutcomes(f)).toEqual(byHand);
     rmSync(w, { recursive: true, force: true });
+  });
+});
+
+// #527, #530: the owner edits this file while a run is posting, and what it
+// says decides whether a post goes up again.
+describe("recordOutcome", () => {
+  let w: string;
+  beforeEach(() => {
+    w = mkdtempSync(join(tmpdir(), "fb-record-"));
+  });
+  afterEach(() => rmSync(w, { recursive: true, force: true }));
+
+  const at = "2026-12-16T02:07:00Z";
+  const sending: Outcome = { status: "sending", at };
+  const published: Outcome = { status: "published", at };
+  const failed: Outcome = { status: "failed", at, error: "x" };
+  const read = () => JSON.parse(readFileSync(join(w, "_published.json"), "utf8"));
+  const write = (v: unknown) => writeFileSync(join(w, "_published.json"), JSON.stringify(v));
+
+  it("adds one entry, keeps the others, and leaves no other file behind", () => {
+    expect(recordOutcome(w, "1-a.md", published)).toBe(true);
+    write({ ...read(), "2-b.md": "published by hand" });
+    expect(recordOutcome(w, "3-c.md", failed)).toBe(true);
+    expect(read()).toEqual({
+      "1-a.md": published,
+      "2-b.md": "published by hand",
+      "3-c.md": failed,
+    });
+    expect(readdirSync(w)).toEqual(["_published.json"]);
+  });
+
+  it("replaces `sending` with what became of the post, once", () => {
+    expect(recordOutcome(w, "1-a.md", sending)).toBe(true);
+    // Another run cannot start on a post that one is sending.
+    expect(recordOutcome(w, "1-a.md", { ...sending, at: "2026-12-16T03:00:00Z" })).toBe(false);
+    expect(read()).toEqual({ "1-a.md": sending });
+    expect(recordOutcome(w, "1-a.md", published)).toBe(true);
+    expect(recordOutcome(w, "1-a.md", failed)).toBe(false);
+    expect(read()).toEqual({ "1-a.md": published });
+  });
+
+  it("never replaces an entry written by hand, whatever is in it", () => {
+    const byHand = { "1-a.md": "published", "2-b.md": { status: "declined" } };
+    write(byHand);
+    for (const file of Object.keys(byHand))
+      for (const o of [sending, failed]) expect(recordOutcome(w, file, o)).toBe(false);
+    expect(read()).toEqual(byHand);
+  });
+
+  it("writes nothing over a file it cannot read", () => {
+    writeFileSync(join(w, "_published.json"), "{ half");
+    expect(() => recordOutcome(w, "1-a.md", published)).toThrow();
+    expect(readFileSync(join(w, "_published.json"), "utf8")).toBe("{ half");
   });
 });
 

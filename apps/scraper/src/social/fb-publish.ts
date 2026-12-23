@@ -96,6 +96,8 @@ export interface ArmedWeek {
 /** One thing a `--due` run does about one armed post. */
 export type DueStep = { dir: string; armed: Armed } & (
   | { kind: "record-missed"; outcome: Extract<Outcome, { status: "missed" }> }
+  /** An earlier run was killed at the click on Post: the post may be up (#530). */
+  | { kind: "record-cut-off"; outcome: Extract<Outcome, { status: "failed" }> }
   /** The file changed after arming: nothing is recorded, so the post stays due. */
   | { kind: "skip-changed" }
   | { kind: "record-skipped"; outcome: Extract<Outcome, { status: "skipped" }> }
@@ -121,14 +123,21 @@ export function* planDue(
 ): Generator<DueStep, void> {
   for (const { dir, armed: posts, outcomes, shaOf, postOf } of weeks)
     for (const armed of posts) {
-      const { kind } = stateOf(armed, outcomes[armed.file], now);
-      if (kind === "expired") {
+      const state = stateOf(armed, outcomes[armed.file], now);
+      if (state.kind === "sending") {
+        // One run at a time, so the run that wrote it is gone.
+        const error = "the run was cut off at the click on Post: it MAY be up — check the group";
+        const outcome = { status: "failed", at: state.at, error } as const;
+        yield { kind: "record-cut-off", dir, armed, outcome };
+        continue;
+      }
+      if (state.kind === "expired") {
         const error = `not posted by ${sgt(catchUpUntil(armed.at))} (slot ${sgt(armed.at)}): the Mac was off or asleep`;
         const outcome = { status: "missed", at: now.toISOString(), error } as const;
         yield { kind: "record-missed", dir, armed, outcome };
         continue;
       }
-      if (kind !== "due") continue;
+      if (state.kind !== "due") continue;
       if (shaOf(armed.file) !== armed.sha) {
         yield { kind: "skip-changed", dir, armed };
         continue;
