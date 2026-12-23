@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// audit-prices.ts indirectly imports supabase (via lib/audit-db etc); mock
+// audit-prices.ts indirectly imports supabase (via lib/audit/audit-db etc); mock
 // the supabase module to bypass the env-var requirement at import time.
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 

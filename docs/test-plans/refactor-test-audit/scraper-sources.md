@@ -91,7 +91,7 @@ These break on an internal reshape with behaviour unchanged. Fix them first.
 - **Module mocks keyed by path.** Renaming or moving a mocked module makes `vi.mock` silently stop applying, so the test starts running real code or another stub. Sites:
   - `lib/dates/date-handler.js`: nparks, sports-hub, sports-hub-aem, match-split, sistic.
   - `lib/handlers/{stb,sentosa,mandai}.js` and `lib/fetch/html-utils.js`: stb, sentosa, mandai, nlb.
-  - The 3 `lib/occurrence-*` modules: eventbrite, gbtb, luma, meetup, sports-hub.
+  - The 3 `lib/occurrences/occurrence-*` modules: eventbrite, gbtb, luma, meetup, sports-hub.
   - `lib/price/price-runner.js` and `lib/price/price-prose.js`: both `*-price-fallback` files.
   - `lib/onsale/onsale-extract.js`, `lib/store/abandoned-rows.js`, `lib/occurrences/persist-occurrences.js`: the sportshub and sistic files.
   - `lib/deepseek/deepseek-cache.js` and `lib/deepseek/deepseek-stats.js`: eventbrite, sistic.

@@ -95,7 +95,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 ### PWD-11 Web reaches into the scraper app for the schedule
 - kind: one-caller-wrapper
 - where: apps/web/lib/scraper-schedule.ts:1-15, apps/scraper/src/lib/run/scraper-schedule.ts:1-158, workers/scraper-trigger/src/plan.ts:9-11
-- evidence: the web file is a pure re-export from `../../scraper/src/lib/scraper-schedule`, a cross-app relative import. The cron string is restated in `plan.ts`, `workers/scraper-trigger/wrangler.toml:23`, and `scripts/scraper-run-guard.mjs:28-29`, all pinned by apps/scraper/tests/scraper-trigger/config-parity.test.ts.
+- evidence: the web file is a pure re-export from `../../scraper/src/lib/run/scraper-schedule`, a cross-app relative import. The cron string is restated in `plan.ts`, `workers/scraper-trigger/wrangler.toml:23`, and `scripts/scraper-run-guard.mjs:28-29`, all pinned by apps/scraper/tests/scraper-trigger/config-parity.test.ts.
 - target shape: None. SRUN-10 moves `scraper-schedule.ts` to `apps/scraper/src/lib/run/`, and the web re-export stays and points there. The `.toml` and `.mjs` copies stay, as noted below.
 - size: about 15 lines removed / 4 files
 - risk: low. Parity test keeps the non-TS copies honest.
