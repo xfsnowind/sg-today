@@ -1,0 +1,116 @@
+=== sends
+
+POST https://www.nlb.gov.sg/main/api/Event/EventFilter
+  accept: application/json
+  accept-language: en-US,en;q=0.9
+  content-type: application/json
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+  body: {"offset":0,"pageSize":20,"ascending":true,"isOnline":false,"filter":{"Persona":"","FromDate":"2026-12-01","ToDate":"2026-12-31"}}
+
+POST https://www.nlb.gov.sg/main/api/Event/EventFilter
+  accept: application/json
+  accept-language: en-US,en;q=0.9
+  content-type: application/json
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+  body: {"offset":0,"pageSize":20,"ascending":true,"isOnline":false,"filter":{"Persona":"","FromDate":"2027-01-01","ToDate":"2027-01-31"}}
+
+=== 200, the page
+POST https://www.nlb.gov.sg/main/api/Event/EventFilter
+POST https://www.nlb.gov.sg/main/api/Event/EventFilter
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+log: [nlb] offset=0: 1 events (total=1)
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+log: [nlb] offset=0: 1 events (total=1)
+log: [nlb] Total unique events collected: 1
+row: {source_id:nlb-1,start_time:2027-01-05T10:00:00+08:00,end_time:2027-01-05T11:00:00+08:00,source_url:https://www.nlb.gov.sg/main/whats-on/event/story-time}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+error: [nlb] offset=0 answered 200 with a body that is not JSON: Unexpected end of JSON input
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+error: [nlb] offset=0 answered 200 with a body that is not JSON: Unexpected end of JSON input
+log: [nlb] Total unique events collected: 0
+digest, structure warning: {"count":2,"detail":"listing answered 200 with a body that is not JSON","sample":"Unexpected end of JSON input","selector":"events API JSON","source":"nlb","url":"https://www.nlb.gov.sg/main/api/Event/EventFilter"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, not JSON
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+error: [nlb] offset=0 answered 200 with a body that is not JSON: Unexpected token '<', "<html>Just"... is not valid JSON
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+error: [nlb] offset=0 answered 200 with a body that is not JSON: Unexpected token '<', "<html>Just"... is not valid JSON
+log: [nlb] Total unique events collected: 0
+digest, structure warning: {"count":2,"detail":"listing answered 200 with a body that is not JSON","sample":"Unexpected token '<', \"<html>Just\"... is not valid JSON","selector":"events API JSON","source":"nlb","url":"https://www.nlb.gov.sg/main/api/Event/EventFilter"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, null
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+log: [nlb] Total unique events collected: 0
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 403
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+warn: [nlb] HTTP 403 for offset=0 (2026-12-01–2026-12-31)
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+warn: [nlb] HTTP 403 for offset=0 (2027-01-01–2027-01-31)
+log: [nlb] Total unique events collected: 0
+digest, fetch failure: {"count":2,"source":"nlb","status":403,"urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 404
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+warn: [nlb] HTTP 404 for offset=0 (2026-12-01–2026-12-31)
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+warn: [nlb] HTTP 404 for offset=0 (2027-01-01–2027-01-31)
+log: [nlb] Total unique events collected: 0
+digest, structure warning: {"count":2,"detail":"www.nlb.gov.sg/main/api/Event/EventFilter answered HTTP 404","kind":"listing-404","selector":"listing request","source":"nlb","url":"https://www.nlb.gov.sg/main/api/Event/EventFilter"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 429
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+warn: [nlb] HTTP 429 for offset=0 (2026-12-01–2026-12-31)
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+warn: [nlb] HTTP 429 for offset=0 (2027-01-01–2027-01-31)
+log: [nlb] Total unique events collected: 0
+digest, fetch failure: {"count":2,"source":"nlb","status":429,"urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 500
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+warn: [nlb] HTTP 500 for offset=0 (2026-12-01–2026-12-31)
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+warn: [nlb] HTTP 500 for offset=0 (2027-01-01–2027-01-31)
+log: [nlb] Total unique events collected: 0
+digest, fetch failure: {"count":2,"source":"nlb","status":500,"urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no connection
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+error: [nlb] Fetch error at offset=0: fetch failed
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+error: [nlb] Fetch error at offset=0: fetch failed
+log: [nlb] Total unique events collected: 0
+digest, fetch failure: {"count":2,"error":"fetch failed","source":"nlb","urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no answer in time
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+error: [nlb] Fetch error at offset=0: The operation was aborted due to timeout
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+error: [nlb] Fetch error at offset=0: The operation was aborted due to timeout
+log: [nlb] Total unique events collected: 0
+digest, fetch failure: {"count":2,"error":"The operation was aborted due to timeout","source":"nlb","urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== a body that stops halfway
+log: [nlb] Fetching 2026-12-01 to 2026-12-31
+error: [nlb] Fetch error at offset=0: The operation was aborted due to timeout
+log: [nlb] Fetching 2027-01-01 to 2027-01-31
+error: [nlb] Fetch error at offset=0: The operation was aborted due to timeout
+log: [nlb] Total unique events collected: 0
+digest, fetch failure: {"count":2,"error":"The operation was aborted due to timeout","source":"nlb","urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+returns: {"found":0,"created":0,"updated":0}
+

@@ -1,0 +1,64 @@
+=== sends
+
+GET https://www.nationalgallery.sg/sitemap.xml
+  accept: text/html,application/xml;q=0.9
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  redirect: follow
+  time limit: 15000 ms
+
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+  accept: text/html,application/xml;q=0.9
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  redirect: follow
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+log: [natgallery] Sitemap: 1 total URLs, 1 event URLs after filter
+log: [natgallery] Parsed 1 events from 1 pages
+row: {source_id:show-1,start_time:2027-03-01T10:00:00+08:00,end_time:2027-04-01T19:00:00+08:00,source_url:https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+GET https://www.nationalgallery.sg/sitemap.xml
+log: [natgallery] Sitemap: 0 total URLs, 0 event URLs after filter
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 403
+GET https://www.nationalgallery.sg/sitemap.xml
+digest, fetch failure: {"count":1,"source":"natgallery","status":403,"urls":["https://www.nationalgallery.sg/sitemap.xml"]}
+throws: Error: [natgallery] Could not fetch sitemap: HTTP 403
+
+=== HTTP 404
+GET https://www.nationalgallery.sg/sitemap.xml
+digest, structure warning: {"count":1,"detail":"www.nationalgallery.sg/sitemap.xml answered HTTP 404","kind":"listing-404","selector":"listing request","source":"natgallery","url":"https://www.nationalgallery.sg/sitemap.xml"}
+throws: Error: [natgallery] Could not fetch sitemap: HTTP 404
+
+=== HTTP 429
+GET https://www.nationalgallery.sg/sitemap.xml
+digest, fetch failure: {"count":1,"source":"natgallery","status":429,"urls":["https://www.nationalgallery.sg/sitemap.xml"]}
+throws: Error: [natgallery] Could not fetch sitemap: HTTP 429
+
+=== HTTP 500
+GET https://www.nationalgallery.sg/sitemap.xml
+digest, fetch failure: {"count":1,"source":"natgallery","status":500,"urls":["https://www.nationalgallery.sg/sitemap.xml"]}
+throws: Error: [natgallery] Could not fetch sitemap: HTTP 500
+
+=== no connection
+GET https://www.nationalgallery.sg/sitemap.xml
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"natgallery","urls":["https://www.nationalgallery.sg/sitemap.xml"]}
+throws: Error: [natgallery] Could not fetch sitemap: fetch failed
+
+=== no answer in time
+GET https://www.nationalgallery.sg/sitemap.xml
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"natgallery","urls":["https://www.nationalgallery.sg/sitemap.xml"]}
+throws: Error: [natgallery] Could not fetch sitemap: The operation was aborted due to timeout
+
+=== a body that stops halfway
+GET https://www.nationalgallery.sg/sitemap.xml
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"natgallery","urls":["https://www.nationalgallery.sg/sitemap.xml"]}
+throws: Error: [natgallery] Could not fetch sitemap: The operation was aborted due to timeout
+
