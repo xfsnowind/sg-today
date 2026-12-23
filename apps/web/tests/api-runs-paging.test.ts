@@ -389,7 +389,9 @@ describe("GET /admin/api/runs — date filter", () => {
     // before June. The last day in the list is then NOT the oldest day that
     // matches — the client has to be able to say so instead of implying it
     // reached the end.
-    days = Array.from({ length: 900 }, (_, i) => `day-${i}`);
+    days = Array.from({ length: 900 }, (_, i) =>
+      new Date(Date.UTC(2026, 7, 13 - i)).toISOString().slice(0, 10),
+    );
     rows = [];
 
     const body = (await (await get()).json()) as { scanTruncated: boolean };
