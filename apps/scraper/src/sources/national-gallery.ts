@@ -383,11 +383,14 @@ export async function scrapeNatGallery(): Promise<{
     afterWrite: (written) => persistPendingOccurrences("natgallery", written),
   });
 
-  await reportAbandonedRows("natgallery", listed, {
-    read: eventUrls.length - unread,
-    total: eventUrls.length,
-    unit: "event pages",
-  });
+  // A page that loaded but yielded no event is watched, not abandoned (#419).
+  const unwritten = new Set([...listed].filter((id) => !seen.has(id)));
+  await reportAbandonedRows(
+    "natgallery",
+    listed,
+    { read: eventUrls.length - unread, total: eventUrls.length, unit: "event pages" },
+    unwritten,
+  );
 
   return { found: unique.length, created, updated };
 }
