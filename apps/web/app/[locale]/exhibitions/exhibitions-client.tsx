@@ -5,16 +5,11 @@ import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
+import { ChipFilters, ChipFiltersMobile } from "@/components/chip-filters";
 import { Footer } from "@/components/footer";
 import { isAllDayEvent } from "@/lib/event-utils";
 import { classify, groupByExhibitionType } from "@/lib/exhibition-types";
 import { getOpenStatus } from "@/lib/museum-hours";
-import {
-  ExhibitionFilters,
-  ExhibitionFiltersMobile,
-  type FilterCounts,
-  type FilterKey,
-} from "./exhibition-filters";
 import { isRangeActive, parseRangeParams } from "@/lib/date-range";
 import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
@@ -23,12 +18,13 @@ import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
 import { useRenderClock } from "@/lib/render-clock";
 import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
 
-const ALL_FILTER_KEYS: FilterKey[] = ["open", "free", "family", "indoor", "outdoor"];
+const ALL_FILTER_KEYS = ["open", "free", "family", "indoor", "outdoor"] as const;
+type FilterKey = (typeof ALL_FILTER_KEYS)[number];
 
 function parseFilterParam(s: string | null): FilterKey | null {
   if (!s) return null;
   const k = s.trim();
-  return (ALL_FILTER_KEYS as string[]).includes(k) ? (k as FilterKey) : null;
+  return (ALL_FILTER_KEYS as readonly string[]).includes(k) ? (k as FilterKey) : null;
 }
 
 export function ExhibitionsClient({
@@ -43,6 +39,7 @@ export function ExhibitionsClient({
   browseAllSlot?: React.ReactNode;
 }) {
   const t = useTranslations("exhibitions");
+  const tFilters = useTranslations("exhibitions.filters");
 
   // The render clock (lib/render-clock.tsx), not a local `new Date()`. `now`
   // decides list MEMBERSHIP here — Last chance, Recently ended, Open now — and
@@ -77,7 +74,7 @@ export function ExhibitionsClient({
   const exhibitions = useMemo(() => events.filter((e) => isAllDayEvent(e)), [events]);
   const totalCount = exhibitions.length;
 
-  const counts: FilterCounts = useMemo(
+  const counts = useMemo(
     () => ({
       open: exhibitions.filter(
         (e) => getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name) === "open",
@@ -209,6 +206,21 @@ export function ExhibitionsClient({
     );
   }
 
+  const filters = {
+    keys: ALL_FILTER_KEYS,
+    labels: {
+      all: tFilters("all", { count: totalCount }),
+      open: tFilters("openNow"),
+      free: tFilters("free"),
+      family: tFilters("family"),
+      indoor: tFilters("indoor"),
+      outdoor: tFilters("outdoor"),
+    },
+    counts,
+    active,
+    onChange: setActive,
+  };
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
       <header className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-4 sm:pt-6 pb-6 w-full">
@@ -235,22 +247,12 @@ export function ExhibitionsClient({
         <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3">
           {/* Mobile: compact <select> pill, paired with VisitDatePicker. */}
           <div className="flex sm:hidden items-center gap-2">
-            <ExhibitionFiltersMobile
-              active={active}
-              totalCount={totalCount}
-              counts={counts}
-              onChange={setActive}
-            />
+            <ChipFiltersMobile {...filters} ariaLabel={tFilters("ariaLabel")} />
             <VisitDatePicker value={visit} onChange={setVisit} />
           </div>
           {/* Desktop unchanged: chip strip + visit-date picker. */}
           <div className="hidden sm:flex flex-wrap items-center gap-3">
-            <ExhibitionFilters
-              active={active}
-              totalCount={totalCount}
-              counts={counts}
-              onChange={setActive}
-            />
+            <ChipFilters {...filters} />
             <VisitDatePicker value={visit} onChange={setVisit} />
           </div>
         </div>

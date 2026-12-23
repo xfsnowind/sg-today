@@ -6,6 +6,7 @@ import { Link } from "@/i18n/navigation";
 import type { Event } from "@sg-today/types";
 import { getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
+import { ChipFilters, ChipFiltersMobile } from "@/components/chip-filters";
 import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
 import { cfImageLoader } from "@/lib/image-loader";
@@ -13,6 +14,7 @@ import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/u
 import { DateRangePicker } from "@/components/date-range-picker";
 import { isRangeActive, parseRangeParams, type DateRange } from "@/lib/date-range";
 import {
+  CONCERT_FILTER_KEYS,
   applyConcertScope,
   concertFilterCounts,
   matchesConcertFilter,
@@ -21,7 +23,6 @@ import {
   type ConcertFilterKey,
 } from "@/lib/concert-filters";
 import { dedupConcerts, splitStadiumConcerts } from "@/lib/concert-rail-rank";
-import { ConcertFilters, ConcertFiltersMobile, type ConcertFilterCounts } from "./concert-filters";
 
 /**
  * Concerts run months out — measured to 2027-04 — so the picker's usual 30-day
@@ -69,6 +70,7 @@ export function ConcertsClient({
   browseAllSlot?: React.ReactNode;
 }) {
   const t = useTranslations("concerts");
+  const tFilters = useTranslations("concerts.filters");
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
 
@@ -145,7 +147,7 @@ export function ConcertsClient({
   // The hero/see-all number tracks the scoped set for the same reason.
   const totalCount = scoped.length;
 
-  const counts: ConcertFilterCounts = useMemo(
+  const counts = useMemo(
     () => concertFilterCounts(upcoming, now ?? new Date(0), scope),
     [upcoming, now, scope],
   );
@@ -234,6 +236,18 @@ export function ConcertsClient({
   }
 
   const filtersActive = active !== null || isRangeActive(range) || !!search;
+  const filters = {
+    keys: CONCERT_FILTER_KEYS,
+    labels: {
+      all: tFilters("all", { count: totalCount }),
+      "opening-soon": tFilters("openingSoon"),
+      "on-sale-recent": tFilters("onSaleRecent"),
+      "has-tickets": tFilters("hasTickets"),
+    },
+    counts,
+    active,
+    onChange: setActive,
+  };
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
@@ -248,20 +262,10 @@ export function ConcertsClient({
           {/* Two genuinely different components, not a CSS variant — the mobile
               one is a native <select> under a styled pill. */}
           <div className="hidden sm:flex flex-wrap items-center gap-2">
-            <ConcertFilters
-              active={active}
-              totalCount={totalCount}
-              counts={counts}
-              onChange={setActive}
-            />
+            <ChipFilters {...filters} />
           </div>
           <div className="sm:hidden">
-            <ConcertFiltersMobile
-              active={active}
-              totalCount={totalCount}
-              counts={counts}
-              onChange={setActive}
-            />
+            <ChipFiltersMobile {...filters} ariaLabel={tFilters("ariaLabel")} />
           </div>
           <div className="ml-auto">
             <DateRangePicker
