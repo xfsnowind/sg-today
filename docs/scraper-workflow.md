@@ -2140,9 +2140,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **A run whose hour is not in the Dates panel is still one show per day
   (#516).** `29 & 30 Jan 2027` with `8PM` in the "Event Time" card, or with
   an hour DeepSeek read, gets one occurrence per listed day, as a run with
-  a clock row in the panel does. A run that already has an end keeps it and
-  stays one event: those are opening hours. Until 2026-12-23 such a concert
-  was stored on night 1 only.
+  a clock row in the panel does. A run whose end has an hour keeps it and
+  stays one event: those are opening hours. A midnight end on the last day
+  is a bare date, so it does not count as an end. A run whose first or last
+  day DeepSeek read differently from the panel is left as DeepSeek dated it.
+  Until 2026-12-23 such a concert was stored on night 1 only.
 
 #### mandai
 

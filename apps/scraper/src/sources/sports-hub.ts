@@ -994,11 +994,17 @@ export async function scrapeSportsHub(): Promise<{
   // for the panel's own hour (#516). Without one it is a single run that ends on
   // its last day, at SGT midnight, how a bare date is stored (#499).
   for (const [event, days] of clocklessRuns) {
-    if (event.end_time) continue;
+    const lastDay = days[days.length - 1];
+    const end = event.end_time;
+    // DeepSeek ends a run on its last day at midnight. That is a bare date, not an hour.
+    const noEndHour = !end || (extractTimeFromISO(end) === null && sgtDate(end) === lastDay);
+    if (!noEndHour || sgtDate(event.start_time) !== days[0]) continue;
+
     const start_time = extractTimeFromISO(event.start_time);
     if (start_time === null) {
-      event.end_time = `${days[days.length - 1]}T00:00:00+08:00`;
-    } else if (sgtDate(event.start_time) === days[0]) {
+      event.end_time = `${lastDay}T00:00:00+08:00`;
+    } else {
+      event.end_time = null;
       event.is_recurring = true;
       event._pendingOccurrences = days.map((date) => ({ date, start_time }));
     }
