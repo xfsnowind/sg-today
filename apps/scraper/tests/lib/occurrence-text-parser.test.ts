@@ -1275,6 +1275,44 @@ describe("parseOccurrenceText", () => {
       }
     });
 
+    it.each(["last admission", "last entry", "(last entry)"])(
+      "does not take the %s for a session",
+      (word) => {
+        expect(sessionsOf(`Sat 10am - 7pm, 6pm ${word}`)).toEqual(["Sat 10:00-19:00"]);
+        expect(sessionsOf(`Sat 10am - 7pm, 6pm ${word}<br>Sun 10am - 5pm`)).toEqual([
+          "Sun 10:00-17:00",
+          "Sat 10:00-19:00",
+        ]);
+        expect(sessionsOf(`2 Jan 2027: 10am - 7pm, 6pm ${word}`)).toEqual([
+          "2027-01-02 10:00-19:00",
+        ]);
+      },
+    );
+
+    it("keeps the session before a sentence about the last admission", () => {
+      const twice = ["Sat 10:00", "Sat 14:30"];
+      expect(sessionsOf("Sat 10am &amp; 2.30pm Last admission: 5pm")).toEqual(twice);
+      expect(sessionsOf("Sat 10am &amp; 2.30pm Last entry 30 minutes before")).toEqual(twice);
+    });
+
+    // PR #487 review: without a pattern the site takes a Gardens by the Bay
+    // show for an exhibition (`isAllDayEvent`) and lists it once.
+    it.each([
+      [
+        "Every Sat, Sun &amp; Mon 7.45pm - 8.00pm &amp; 8.45pm - 9.00pm",
+        { repeatFrequency: "P1W", byDay: ["SU", "MO", "SA"] },
+      ],
+      [
+        "Wed - Fri: 4.00pm - 10.00pm Sat &amp; Sun: 8.00am - 10.00pm",
+        { repeatFrequency: "P1W", byDay: ["SU", "WE", "TH", "FR", "SA"] },
+      ],
+      ["Every 1st Sat of the month, 2pm &amp; 4pm", { repeatFrequency: "P1M", byDay: ["SA"] }],
+    ])("has a pattern of its days, with no time: %s", (notes, pattern) => {
+      const parsed = parseOccurrenceText(notes, notes)!;
+      expect(parsed.slots!.length).toBeGreaterThan(1);
+      expect(parsed.schedulePattern).toEqual({ ...pattern, scheduleTimezone: "Asia/Singapore" });
+    });
+
     it("keeps one schedule for the whole week as one pattern", () => {
       const parsed = parseOccurrenceText("Tue - Fri: 7.30pm", "");
       expect(parsed!.slots).toBeUndefined();
@@ -1337,6 +1375,67 @@ describe("parseOccurrenceText", () => {
       ["Mon-Fri 6:30pm-9:30pm, closed Sun/PH", every("Mon Tue Wed Thu Fri", "18:30-21:30")],
     ])("%s", (notes, expected) => {
       expect(sessionsOf(notes)).toEqual(expected);
+    });
+
+    const TUE_TO_SUN = every("Sun Tue Wed Thu Fri Sat", "10:00-18:00");
+    const WEEKDAYS = every("Mon Tue Wed Thu Fri", "09:00-18:00");
+
+    // PR #487 review: `closed` took the days of the NEXT line, so the 26 open
+    // days of January were gone and the 4 closed Mondays were left.
+    it.each([
+      ["Monday: Closed<br>Tuesday - Sunday: 10am - 6pm", TUE_TO_SUN],
+      ["<p>Mondays closed</p><p>Tuesday - Sunday: 10am - 6pm</p>", TUE_TO_SUN],
+      ["Monday: Closed Tuesday - Sunday: 10am - 6pm", TUE_TO_SUN],
+      ["Mon – Closed, Tue – Sun 10am – 6pm", TUE_TO_SUN],
+      ["Mondays are closed. Tue to Sun 10am - 6pm", TUE_TO_SUN],
+      ["<div>Monday</div><div>Closed</div><div>Tue - Sun</div><div>10am - 6pm</div>", TUE_TO_SUN],
+      ["Sat, Sun &amp; PH: Closed<br>Mon - Fri: 9am - 6pm", WEEKDAYS],
+      ["Public holidays: Closed<br>Mon - Fri: 9am - 6pm", WEEKDAYS],
+      ["Christmas Day: Closed<br>Mon - Fri: 9am - 6pm", WEEKDAYS],
+      ["Fri, 25 Dec: Closed Mon - Fri: 9am - 6pm", WEEKDAYS],
+      [
+        "Mon - Thu: 10am - 6pm<br>Fri: Closed<br>Sat - Sun: 10am - 9pm",
+        ["Sun 10:00-21:00", ...every("Mon Tue Wed Thu", "10:00-18:00"), "Sat 10:00-21:00"],
+      ],
+    ])("closes the day before the word: %s", (notes, expected) => {
+      expect(sessionsOf(notes)).toEqual(expected);
+      expect(sessionsOf(notes, notes)).toEqual(expected);
+    });
+
+    it.each([
+      ["Tue - Sun: 10am - 6pm (closed Mondays)", TUE_TO_SUN],
+      ["Tue - Sun (closed Mondays) 10am - 6pm", TUE_TO_SUN],
+      ["Tue - Sun, closed Mon, 10am - 6pm", TUE_TO_SUN],
+      ["Closed: Mondays<br>10am - 6pm", TUE_TO_SUN],
+      ["Closed on Mondays &amp; PH<br>Tue - Sun: 10am - 6pm", TUE_TO_SUN],
+      ["Mon - Sun: 10am - 6pm (closed on Mondays)", TUE_TO_SUN],
+      ["10am - 6pm<br>Closed on Mondays", TUE_TO_SUN],
+      ["Daily 10am - 6pm, closed on Mondays", TUE_TO_SUN],
+      ["Mon: Closed<br>10am - 6pm", TUE_TO_SUN],
+      ["10am - 6pm. Closed on Mondays except public holidays", TUE_TO_SUN],
+      ["Mon - Fri 9am - 6pm, closed Sun, Sat 9am - 1pm", [...WEEKDAYS, "Sat 09:00-13:00"]],
+    ])("closes the day after the word: %s", (notes, expected) => {
+      expect(sessionsOf(notes)).toEqual(expected);
+      expect(sessionsOf(notes, notes)).toEqual(expected);
+    });
+
+    it.each([
+      ["a closed date is no closed weekday", "Mon - Fri 9am - 6pm. Closed on Fri, 25 Dec 2026"],
+      ["nor is one of its Fridays", "Mon - Fri 9am - 6pm. 1st Fri: Closed"],
+      ["an hour's break", "Mon - Fri (closed for lunch): 9am - 6pm"],
+      ["the ticket desk", "Mon - Fri 9am - 6pm. Box office closed on Fridays"],
+    ])("leaves the days open: %s", (_why, notes) => {
+      expect(sessionsOf(notes)).toEqual(WEEKDAYS);
+    });
+
+    it("keeps a day the text names with its own hours", () => {
+      const notes = "Every Sat &amp; Sun, 3pm - 4pm. The shop is closed on Sundays";
+      expect(sessionsOf(notes)).toEqual(every("Sun Sat", "15:00-16:00"));
+    });
+
+    it("does not make a week of the only session", () => {
+      const notes = "<p>Sat, 23 Jan 2027 7.30PM - 9.30PM</p><p>The museum is closed on Mondays</p>";
+      expect(parseOccurrenceText(notes, "Sat, 23 Jan 2027")!.weekdays).toBeUndefined();
     });
   });
 });

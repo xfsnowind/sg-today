@@ -643,6 +643,18 @@ describe("buildEventSchema schedule_pattern handling (I4)", () => {
     expect(schema).not.toHaveProperty("eventSchedule");
   });
 
+  // Two sessions a day (#336): the pattern has the days, each row its own time.
+  it("keeps startDate/endDate when the pattern has days and no time", () => {
+    const event = makeEvent({
+      end_time: "2026-04-13T22:00:00Z",
+      schedule_pattern: { repeatFrequency: "P1W", byDay: ["SA", "SU"] },
+    });
+    const schema = buildEventSchema(event) as Record<string, unknown>;
+    expect(schema.startDate).toBe("2026-04-13T10:00:00Z");
+    expect(schema.endDate).toBe("2026-04-13T22:00:00Z");
+    expect(schema).not.toHaveProperty("eventSchedule");
+  });
+
   it("omits eventSchedule when schedule_pattern is null", () => {
     const event = makeEvent({ schedule_pattern: null });
     const schema = buildEventSchema(event) as Record<string, unknown>;
