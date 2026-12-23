@@ -19,13 +19,13 @@ import {
   type ExhibitionFilterKey,
 } from "@/lib/exhibition-filters";
 import { groupByExhibitionType } from "@/lib/exhibition-types";
-import { isRangeActive, parseRangeParams } from "@/lib/date-range";
+import { isRangeActive } from "@/lib/date-range";
 import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
-import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
+import { VisitDatePicker } from "./visit-date-picker";
 import { useRenderClock } from "@/lib/render-clock";
-import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
+import { useRenderSearchParams, useUrlParam, useUrlRange } from "@/lib/url-state";
 
 export function ExhibitionsClient({
   events,
@@ -48,28 +48,14 @@ export function ExhibitionsClient({
   // then switches to the real time and ticks every 10 minutes.
   const { now, live } = useRenderClock();
 
-  const [active, setActiveState] = useUrlState<ExhibitionFilterKey | null>((params) =>
-    parseExhibitionFilter(params.get("filter")),
-  );
-
-  // Review F1/F9: raw params crash the picker's Intl formatters on Invalid
-  // Dates ("2026-7-5", "2026-13-01") — validate like the home page does.
-  const [visit, setVisitState] = useUrlState<VisitRange>((params) =>
-    parseRangeParams(params.get("from"), params.get("to")),
-  );
+  const [active, setActiveFilter] = useUrlParam("filter", parseExhibitionFilter);
+  const [visit, setVisit] = useUrlRange();
 
   // Nav search on this page filters IN PLACE: the layout <SearchBar> writes
   // ?search= onto /exhibitions instead of bouncing to the home page, and we
   // read it reactively here (no local state — the URL is the source of truth,
   // so back/forward and the SearchBar clear button all just work).
   const search = (useRenderSearchParams().get("search") ?? "").trim().toLowerCase();
-
-  // URL writes go through the native History API, not the router — this page
-  // is prerendered, see lib/url-state.ts.
-  const setVisit = (r: VisitRange) => {
-    setVisitState(r);
-    replaceSearchParams({ from: r.from, to: r.to });
-  };
 
   const exhibitions = useMemo(() => events.filter((e) => isAllDayEvent(e)), [events]);
   const totalCount = exhibitions.length;
@@ -82,8 +68,7 @@ export function ExhibitionsClient({
       new_value: next ?? "all",
       total_count: totalCount,
     });
-    setActiveState(next);
-    replaceSearchParams({ filter: next });
+    setActiveFilter(next);
   };
 
   // #127 — when "Open now" is the active filter and the open-count drops on a
