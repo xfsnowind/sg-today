@@ -124,4 +124,8 @@ describe("parseISODateTime — fractional seconds", () => {
     // so the blast radius today is a failed row rather than a wrong one.
     expect(parseISODateTime("2026-13-45T99:99:99.000Z")).not.toBeNull();
   });
+
+  it("gives no four-digit year for the 0001-01-01 of an unset date", () => {
+    expect(parseISODateTime("0001-01-01T00:00:00Z")?.date).not.toMatch(/^\d{4}-/);
+  });
 });

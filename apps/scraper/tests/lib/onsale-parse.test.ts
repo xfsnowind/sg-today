@@ -177,6 +177,11 @@ describe("parseOnSaleTiers — labelled form", () => {
     expect(parseOnSaleTiers("Start: 31 Feb 2026 : 12PM")).toEqual([]);
   });
 
+  it("rejects an impossible clock time", () => {
+    expect(parseOnSaleTiers("General Sale Start: 5 Jun 2026 : 7:75PM")).toEqual([]);
+    expect(parseOnSaleTiers("General Sale Start: 5 Jun 2026 : 13PM")).toEqual([]);
+  });
+
   it("ignores a year outside the sanity window", () => {
     expect(parseOnSaleTiers("Start: 3 Jun 1990 : 12PM")).toEqual([]);
     expect(parseOnSaleTiers("Start: 3 Jun 9999 : 12PM")).toEqual([]);

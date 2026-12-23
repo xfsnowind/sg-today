@@ -78,30 +78,41 @@ function to24h(hour12: number, meridiem: string): number | null {
   return pm ? hour12 + 12 : hour12;
 }
 
+/** Integer SGT wall-clock components — the ONLY accepted time shape. */
+export interface OnSaleParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}
+
 /**
- * Build the UTC instant for an SGT wall-clock reading.
+ * Build the UTC instant for an SGT wall-clock release time, read by the regex
+ * here or by the model in `onsale-extract.ts`.
  *
  * 🚨 COMPONENTS, NEVER A STRING — verified by execution, not by reading:
  *
  *   DateTime.fromISO("2026-09-11T12:00:00Z", { zone: "Asia/Singapore" })
  *     -> isValid: true, .hour === 20     <- 8h silent shift, no error signal
  *
- * `fromSGTWallClock` IS that call, so routing a parsed date through a string
- * would reinterpret the instant 8 hours late while reporting itself valid.
- * `fromObject` cannot carry an embedded offset, so the bug is impossible by
- * construction. `isValid` is checked after, which also rejects 31 February
- * rather than rolling it into March.
+ * `fromSGTWallClock` IS that call, so routing a parsed date, or a model answer
+ * that carries an offset ("...Z", "...+08:00"), through a string would
+ * reinterpret the instant 8 hours late while reporting itself valid — BTS's
+ * release time wrong with everything green. `fromObject` cannot carry an
+ * embedded offset, so the bug is impossible by construction.
+ *
+ * Range-checked before construction, and `isValid` checked after: the `!` inside
+ * `toUtcIso` is only safe on a checked DateTime, and this also rejects
+ * 31 February rather than rolling it into March.
  */
-function sgtInstant(
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-): string | null {
-  if (year < MIN_YEAR || year > MAX_YEAR) return null;
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const dt = DateTime.fromObject({ year, month, day, hour, minute }, { zone: SGT });
+export function onSaleInstantFromParts(t: OnSaleParts): string | null {
+  if (!Number.isInteger(t.year) || t.year < MIN_YEAR || t.year > MAX_YEAR) return null;
+  if (!Number.isInteger(t.month) || t.month < 1 || t.month > 12) return null;
+  if (!Number.isInteger(t.day) || t.day < 1 || t.day > 31) return null;
+  if (!Number.isInteger(t.hour) || t.hour < 0 || t.hour > 23) return null;
+  if (!Number.isInteger(t.minute) || t.minute < 0 || t.minute > 59) return null;
+  const dt = DateTime.fromObject(t, { zone: SGT });
   return dt.isValid ? toUtcIso(dt) : null;
 }
 
@@ -190,7 +201,13 @@ function readMarkers(text: string): Marker[] {
     if (!month) continue;
     const hour = to24h(Number(m[5]), m[7]);
     if (hour === null) continue;
-    const at = sgtInstant(Number(m[4]), month, Number(m[2]), hour, Number(m[6] ?? 0));
+    const at = onSaleInstantFromParts({
+      year: Number(m[4]),
+      month,
+      day: Number(m[2]),
+      hour,
+      minute: Number(m[6] ?? 0),
+    });
     if (!at) continue;
     out.push({
       kind: m[1].toLowerCase() === "start" ? "start" : "end",
