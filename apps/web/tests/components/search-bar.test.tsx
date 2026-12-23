@@ -212,7 +212,7 @@ describe("<SearchBar> on a page with its own nav, when the search leaves it", ()
   });
 
   it("keeps the focus and the caret, and searches what was typed meanwhile", async () => {
-    const { rerender } = render(<SearchBar key="404" />);
+    const { rerender } = render(<SearchBar key="404" leavesWithPage />);
     type(box()[0], "jaz");
     await settle();
     expect(replace).toHaveBeenCalledWith("/?search=jaz", { scroll: false });
@@ -229,7 +229,7 @@ describe("<SearchBar> on a page with its own nav, when the search leaves it", ()
   });
 
   it("keeps the mobile search panel open", async () => {
-    const { rerender } = render(<SearchBar key="404" />);
+    const { rerender } = render(<SearchBar key="404" leavesWithPage />);
     fireEvent.click(screen.getByRole("button", { name: "Open search" }));
     type(box()[1], "jazz");
     await settle();
@@ -240,7 +240,7 @@ describe("<SearchBar> on a page with its own nav, when the search leaves it", ()
   });
 
   it("leaves the focus alone when the visitor had already left the box", async () => {
-    const { rerender } = render(<SearchBar key="404" />);
+    const { rerender } = render(<SearchBar key="404" leavesWithPage />);
     type(box()[0], "jazz");
     await settle();
     act(() => box()[0].blur());
@@ -250,7 +250,7 @@ describe("<SearchBar> on a page with its own nav, when the search leaves it", ()
   });
 
   it("does not carry anything over when the box goes away for another reason", async () => {
-    const { rerender } = render(<SearchBar key="404" />);
+    const { rerender } = render(<SearchBar key="404" leavesWithPage />);
     type(box()[0], "jazz");
     arriveHome(rerender, ""); // the visitor went home before the search ran
     expect(document.body).toHaveFocus();
@@ -258,7 +258,7 @@ describe("<SearchBar> on a page with its own nav, when the search leaves it", ()
   });
 
   it("does not leave the page in the middle of an IME composition", async () => {
-    render(<SearchBar />);
+    render(<SearchBar leavesWithPage />);
     type(box()[0], "音乐");
     fireEvent.compositionStart(box()[0]);
     await settle();
@@ -271,5 +271,27 @@ describe("<SearchBar> on a page with its own nav, when the search leaves it", ()
     expect(replace).toHaveBeenCalledWith(`/?search=${encodeURIComponent("音乐节")}`, {
       scroll: false,
     });
+  });
+
+  // The nav of every other page survives the jump, and an Android keyboard
+  // composes each word, so waiting there would hold a search back for nothing.
+  it("does leave a page whose nav stays, in the middle of a composition", async () => {
+    mockPathname = "/about";
+    render(<SearchBar />);
+    type(box()[0], "jazz ");
+    fireEvent.compositionStart(box()[0]);
+    await settle();
+    expect(replace).toHaveBeenCalledWith("/?search=jazz", { scroll: false });
+  });
+
+  it("hands nothing over from a box that stayed", async () => {
+    mockPathname = "/about";
+    const { rerender } = render(<SearchBar key="en" />);
+    type(box()[0], "jazz");
+    await settle();
+    type(box()[0], "jazz club");
+    arriveHome(rerender, "jazz"); // e.g. the locale was switched afterwards
+    expect(document.body).toHaveFocus();
+    expect(box()[0]).toHaveValue("jazz");
   });
 });
