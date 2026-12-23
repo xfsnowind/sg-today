@@ -7,7 +7,7 @@ import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
 import { Footer } from "@/components/footer";
 import { isAllDayEvent } from "@/lib/event-utils";
-import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
+import { classify, groupByExhibitionType } from "@/lib/exhibition-types";
 import { getOpenStatus } from "@/lib/museum-hours";
 import {
   ExhibitionFilters,
@@ -23,8 +23,6 @@ import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
 import { useRenderClock } from "@/lib/render-clock";
 import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
 
-const SPARSE_THRESHOLD = 3;
-
 const ALL_FILTER_KEYS: FilterKey[] = ["open", "free", "family", "indoor", "outdoor"];
 
 function parseFilterParam(s: string | null): FilterKey | null {
@@ -32,36 +30,6 @@ function parseFilterParam(s: string | null): FilterKey | null {
   const k = s.trim();
   return (ALL_FILTER_KEYS as string[]).includes(k) ? (k as FilterKey) : null;
 }
-
-function bucketByType(events: Event[]): Record<ExhibitionType, Event[]> {
-  const buckets: Record<ExhibitionType, Event[]> = {
-    art_galleries: [],
-    performances: [],
-    gardens_outdoors: [],
-    wildlife_nature: [],
-    heritage_culture: [],
-    light_immersive: [],
-    family_theme_parks: [],
-    other_experiences: [],
-  };
-  for (const e of events) {
-    const { type } = classify(e);
-    buckets[type].push(e);
-  }
-  // Fold sparse types into "other_experiences"
-  for (const t of Object.keys(buckets) as ExhibitionType[]) {
-    if (t === "other_experiences") continue;
-    if (buckets[t].length > 0 && buckets[t].length < SPARSE_THRESHOLD) {
-      buckets.other_experiences.push(...buckets[t]);
-      buckets[t] = [];
-    }
-  }
-  return buckets;
-}
-
-const TYPE_ORDER: ExhibitionType[] = (Object.keys(EXHIBITION_TYPE_META) as ExhibitionType[]).sort(
-  (a, b) => EXHIBITION_TYPE_META[a].order - EXHIBITION_TYPE_META[b].order,
-);
 
 export function ExhibitionsClient({
   events,
@@ -196,7 +164,7 @@ export function ExhibitionsClient({
     });
   }, [exhibitions, active, visit, search, now]);
 
-  const buckets = useMemo(() => bucketByType(filtered), [filtered]);
+  const sections = useMemo(() => groupByExhibitionType(filtered), [filtered]);
 
   // Last chance window is "today → today + 7d". Show the rail when the visit
   // window (or no visit window at all) overlaps that range; hide it only for
@@ -312,8 +280,8 @@ export function ExhibitionsClient({
         {filtered.length === 0 ? (
           <p className="text-base text-[var(--color-text-muted)] py-8">{t("noResults")}</p>
         ) : (
-          TYPE_ORDER.map((type) => (
-            <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
+          sections.map(([type, rows]) => (
+            <TypeSection key={type} type={type} events={rows} now={now} showStatus />
           ))
         )}
 
