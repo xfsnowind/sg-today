@@ -75,7 +75,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 141 |
 | `src/lib/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 511 |
 | `src/lib/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 313 |
-| `src/lib/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts | `buildExtractionReport` | 100 |
+| `src/lib/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts | `buildExtractionReport` | 80 |
 | `src/lib/email.ts` | Digest model, health classification (Needs action, Watch, skipped checks, rule and cleanup failures, failed database steps, failed rule-table and `scraper_runs` reads), text and HTML render, Resend send | `sendScrapeDigest`, `ScrapeDigest`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 2948 |
 
 ### Fetch and text helpers

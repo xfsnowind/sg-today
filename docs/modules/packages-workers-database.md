@@ -66,7 +66,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `Category`, `VenueInsert`, `CATEGORIES`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 365 |
+| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `ExtractionReport`, `FailedEvent`, `Category`, `VenueInsert`, `CATEGORIES`, `CATEGORY_IDS`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 434 |
 | `packages/types/src/time.ts` | SGT day helpers with fixed +8h math | `isValidIsoDay`, `sgtDayOf`, `isSGTMidnight`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 71 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 3 |
