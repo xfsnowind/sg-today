@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
+import { fetchAllPages } from "./paging";
 import { isEventOver, isSGTMidnight, isShowAhead, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 
 // Issue #31: do NOT reintroduce `client.rpc("now")` to read the database clock.
@@ -132,41 +133,6 @@ const NONRECURRING_PAGE_SIZE = 1000;
 const NONRECURRING_MAX_PAGES = 10;
 
 /**
- * Walk a paginated source until every row is collected (M1). `fetchPage` returns
- * the rows for `(offset, pageSize)` PLUS the query's exact `total` (PostgREST
- * `count:"exact"`), or `total: null` when no count is available.
- *
- * Exhaustion is driven by the exact `total` when known (round-5 STAB-3). The
- * previous `batch.length < pageSize` heuristic silently truncated whenever the
- * server clamped a page below the requested size: PostgREST caps every response
- * at the project's `db-max-rows`, so a `pageSize` above that cap made a
- * full-but-clamped page look "short" and ended the walk early with no warning.
- * Counting collected rows against `total` is robust to ANY server cap and still
- * exits in one round-trip when the window fits a page; the short-page signal is
- * only a fallback when no count is provided. `truncated: true` means it hit the
- * `maxPages` safety cap.
- */
-export async function fetchAllPages<T>(
-  fetchPage: (offset: number, pageSize: number) => Promise<{ rows: T[]; total: number | null }>,
-  pageSize: number,
-  maxPages: number,
-): Promise<{ rows: T[]; truncated: boolean }> {
-  const rows: T[] = [];
-  for (let page = 0; page < maxPages; page++) {
-    // Offset advances by rows ACTUALLY collected, not page*pageSize: when the
-    // server clamps a page below pageSize (PostgREST max_rows), a pageSize stride
-    // would skip the rows between the clamp and pageSize. rows.length keeps every
-    // offset contiguous regardless of the server cap.
-    const { rows: batch, total } = await fetchPage(rows.length, pageSize);
-    rows.push(...batch);
-    if (batch.length === 0) return { rows, truncated: false };
-    if (total != null && rows.length >= total) return { rows, truncated: false };
-    if (total == null && batch.length < pageSize) return { rows, truncated: false };
-  }
-  return { rows, truncated: true };
-}
-
-/**
  * Issue #45 — arbitrary date-range bounds. `from`/`to` are SGT day strings
  * (YYYY-MM-DD); `to` is inclusive, so the upper bound is to+1d SGT midnight.
  * Missing `from` defaults to today (the home page is a "what's on" surface — an
@@ -216,20 +182,13 @@ function overlapsFrom(start: string): string {
  * sessions linger in upcoming-date filters.
  */
 function occurrenceRow(event: Event, occ: OccurrenceTimes): Event {
-  const parentStartTime = extractSGTTime(event.start_time);
-  const parentEndTime = extractSGTTime(event.end_time);
+  const start = occ.start_time ?? extractSGTTime(event.start_time) ?? "00:00:00";
+  const end = occ.end_time ?? extractSGTTime(event.end_time);
+  const start_time = `${occ.date}T${start}+08:00`;
   return {
     ...event,
-    start_time: occ.start_time
-      ? `${occ.date}T${occ.start_time}+08:00`
-      : parentStartTime
-        ? `${occ.date}T${parentStartTime}+08:00`
-        : `${occ.date}T00:00:00+08:00`,
-    end_time: occ.end_time
-      ? `${occ.date}T${occ.end_time}+08:00`
-      : parentEndTime
-        ? `${occ.date}T${parentEndTime}+08:00`
-        : null,
+    start_time,
+    end_time: endAfterStart({ start_time, end_time: end && `${occ.date}T${end}+08:00` }),
     _occurrence_date: occ.date,
     // Preserve the parent series boundaries so consumers (e.g. /exhibitions
     // dedup) can recover the campaign window after start/end are overwritten
@@ -243,12 +202,12 @@ const startMs = (e: { start_time: string }) => new Date(e.start_time).getTime();
 const byStart = (a: Event, b: Event) => startMs(a) - startMs(b);
 
 /**
- * A performance's end when the stored one is not after its start. An end clock
+ * A session's end when the one on its own day is not after its start. An end clock
  * before 08:00 is a show past midnight and moves to the next day, the scraper's
  * rule (`endsPastMidnight` in occurrence-generator.ts). Any other is no end
  * time: 08:00 SGT is UTC midnight, which sources stamp on a date-only end.
  */
-function endAfterStart(e: Event): string | null {
+function endAfterStart(e: Pick<Event, "start_time" | "end_time">): string | null {
   if (!e.end_time) return null;
   const endMs = new Date(e.end_time).getTime();
   if (endMs > startMs(e)) return e.end_time;
@@ -318,8 +277,7 @@ function atNextPerformance(row: ConcertRow, nowMs: number): Event | null {
   const ahead = performances
     .map((occ) => occurrenceRow(event, occ))
     .filter((e) => isShowAhead(e.start_time, nowMs))
-    .sort(byStart)
-    .map((e) => ({ ...e, end_time: endAfterStart(e) }));
+    .sort(byStart);
   if (ahead.length < 2) return ahead[0] ?? null;
   return {
     ...ahead[0],

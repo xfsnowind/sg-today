@@ -126,6 +126,7 @@ One test per route, `<path> loads with correct filters`: `/events/today/music`, 
 | Test | Asserts |
 | --- | --- |
 | `FAQ renders sections + takedown link → /contact?category=data-source` | Steps `renders heading + sections + details` (visitor, publisher, partner sections, at least 9 `details`) and `takedown link deep-links with category preselected` |
+| `/faq#takedown opens the takedown answer and shows it` | The answer the link names is open, and its question is in the viewport, below the sticky nav (#507) |
 | `contact ?category= preselects valid value, falls back to general for bogus` | Steps `?category=partnership → preselected` and `?category=bogus → general` |
 
 ## test8-exhibitions (desktop)
@@ -255,7 +256,7 @@ Specs added for step T6 of the refactor plan. Each case is specified under its I
 |------|---------|-------|
 | `test16-home-states` | desktop | E2E-02 empty state and recovery chips, E2E-03 fetch error and Retry, E2E-04 loading overlay, E2E-05 search, E2E-11 headline count, E2E-12 Load More |
 | `test16-mobile-home-states` | mobile | E2E-02, E2E-03, E2E-11 with the `<select>` filters |
-| `test17-home-sections` | desktop | E2E-08 time sections and card anatomy, E2E-09 multi-day grouping, E2E-10 card labels under `?mockDate=` (`test.fail()` until SWC-03 step 2) |
+| `test17-home-sections` | desktop | E2E-08 time sections and card anatomy, E2E-09 multi-day grouping, E2E-10 card labels under `?mockDate=` |
 | `test17-mobile-home-sections` | mobile | E2E-08 |
 | `test18-event-card` | desktop | E2E-13 report modal (a click on the backdrop closes it, #351; a middle click opens no tab, #291; on a sold-out card it covers the viewport undimmed, #290), E2E-15 calendar and share, E2E-16 save, E2E-17 card links |
 | `test18-mobile-event-card` | mobile | E2E-14 "More actions" sheet (the page behind it does not scroll, #410; on a sold-out card it and the report modal cover the viewport undimmed, #290), E2E-15 and E2E-16 from the sheet |

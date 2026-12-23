@@ -30,6 +30,7 @@ import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/sgt-time.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import {
   assertSignatureConsistent,
   detailToText,
@@ -399,7 +400,7 @@ export async function scrapeSportsHub(): Promise<{
       });
       if (!res.ok) {
         console.warn(`[sportshub] HTTP ${res.status} on ${label}`);
-        recordFetchFailure({ source: "sportshub", url, status: res.status });
+        recordListingFailure({ source: "sportshub", url, status: res.status });
         return null;
       }
       return await res.text();

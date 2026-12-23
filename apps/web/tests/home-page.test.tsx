@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Filter/search URL writes go through the NATIVE history API (shallow — see
-// home-client updateURL / SearchBar applyRouteSearch: overlapping
+// useHomeFilters / SearchBar applyRouteSearch: overlapping
 // router.replace transitions commit in nondeterministic order on next
 // >=15.5.21 and erased each other's params). URL assertions target this spy;
 // `mockRouterReplace` stays only for the components that still route.
@@ -398,6 +398,7 @@ import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { EventGrid } from "@/components/event-grid";
 import { HeroSummary } from "@/components/hero-summary";
+import { RenderClockOverride } from "@/lib/render-clock";
 
 /**
  * A category filter button, scoped to its bar. The pills are plain toggle
@@ -1364,6 +1365,27 @@ describe("TimeSections", () => {
       const section = screen.getByLabelText("Afternoon Plans");
       expect(within(section).getByText("3")).toBeInTheDocument();
     });
+  });
+
+  // SISTIC's PLAYtime! series: 9:30 am, no end. The hero counted it, and neither
+  // this list nor the exhibition rail showed it.
+  it("lists a morning session of a series that has no end time", () => {
+    const events = [
+      {
+        ...makeEvent({
+          id: "playtime",
+          title: "PLAYtime!",
+          source: "sistic",
+          start_time: "2026-04-15T09:30:00+08:00",
+        }),
+        end_time: null,
+        is_recurring: true,
+        _parent_start_time: "2026-04-14T01:30:00Z",
+        _parent_end_time: "2026-04-18T16:00:00Z",
+      },
+    ];
+    render(<TimeSections events={events} dateFilter="today" />);
+    expect(within(screen.getByLabelText("Early Birds")).getByText("PLAYtime!")).toBeInTheDocument();
   });
 
   describe("all-day event filtering", () => {
@@ -2429,11 +2451,15 @@ describe("DatePills", () => {
     expect(screen.getByRole("button", { name: "Past Events" })).toBeInTheDocument();
   });
 
-  it("uses mockNow to determine weekday/weekend for pill selection", () => {
-    // System time is Wednesday, but mockNow is Saturday
+  it("uses the overridden clock to determine weekday/weekend for pill selection", () => {
+    // System time is Wednesday, the overridden clock says Saturday
     vi.setSystemTime(new Date("2026-04-22T06:00:00Z"));
     const saturday = new Date("2026-04-25T10:00:00+08:00");
-    render(<DatePills active="today" onChange={vi.fn()} mockNow={saturday} />);
+    render(
+      <RenderClockOverride now={saturday}>
+        <DatePills active="today" onChange={vi.fn()} />
+      </RenderClockOverride>,
+    );
 
     expect(screen.getByRole("button", { name: "Next Week" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "This Week" })).not.toBeInTheDocument();
@@ -3037,6 +3063,24 @@ describe("HomeClient — the concert rail follows the search", () => {
 
     expect(screen.getByText("Jay Chou Carnival")).toBeInTheDocument();
     expect(screen.queryByText(/No matches for/)).not.toBeInTheDocument();
+  });
+
+  it("shows 'no matches' once the rail has dropped the only match", async () => {
+    mockSearchParams.set("search", "jay chou");
+    splitMock({
+      main: [],
+      concert: [
+        makeEvent({ id: "jc", title: "Jay Chou Carnival", start_time: "2020-01-01T12:00:00Z" }),
+      ],
+    });
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.queryByText("Jay Chou Carnival")).not.toBeInTheDocument();
+    expect(screen.getByText(/No matches for/)).toBeInTheDocument();
   });
 
   it("still shows 'no matches' when nothing matched anywhere", async () => {

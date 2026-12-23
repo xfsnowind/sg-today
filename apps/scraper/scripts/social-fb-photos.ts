@@ -15,7 +15,7 @@ import sharp from "sharp";
 import { supabase } from "../src/lib/supabase.js";
 import { resolveBestImage } from "../src/social/image-enricher.js";
 import { downloadImage } from "../src/social/image.js";
-import { parseFbPost, postFiles } from "../src/social/fb-lint.js";
+import { findingLine, parseFbPost, postFiles } from "../src/social/fb-lint.js";
 import { MIN_PHOTO_WIDTH, validatePhotos, type FbPhoto } from "../src/social/fb-photos.js";
 
 const dirArg = process.argv.slice(2).find((a) => a !== "--" && !a.startsWith("--"));
@@ -28,7 +28,7 @@ const photos = JSON.parse(readFileSync(join(dir, "photos.json"), "utf8")) as FbP
 const posts = postFiles(dir).map((f) => parseFbPost(readFileSync(f, "utf8")));
 const errs = validatePhotos(photos, posts);
 if (errs.length) {
-  for (const e of errs) console.log(`  ✗ ${e}`);
+  for (const e of errs) console.log(`  ✗ ${findingLine(e)}`);
   process.exit(1);
 }
 

@@ -77,9 +77,9 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `social-run-stats.ts` | Measure a batch run's token cost from sub-agent transcripts | on demand, `social:run-stats` | none | 208 | 2026-09-21 |
 | `social-fb-pool.ts` | Weekend and week candidate pools for Facebook groups, dropping rows whose sign-up closes before the pool's first post date | live, `social:fb-pool`, `sg-today-fb-groups` | none | 164 | 2026-12-20 |
 | `social-fb-cards.ts` | Render and gate `cards.json` | live, `social:fb-cards`, `sg-today-fb-groups` | none | 55 | 2026-11-03 |
-| `social-fb-photos.ts` | Download post photos from `photos.json` | live, `social:fb-photos`, `sg-today-fb-groups` | none | 72 | 2026-11-03 |
-| `social-fb-lint.ts` | Gate one week of group posts | live, `social:fb-lint`, `sg-today-fb-groups` | none | 62 | 2026-11-03 |
-| `social-fb-publish.ts` | `--arm`, `--due`, `--status`, `--disarm` over CDP at `localhost:3456`. `--due` records a post for a dropped or unknown group as `skipped` and goes on | live, `social:fb-publish`, launchd job | none | 625 | 2026-12-20 |
+| `social-fb-photos.ts` | Download post photos from `photos.json` | live, `social:fb-photos`, `sg-today-fb-groups` | none | 79 | 2026-12-23 |
+| `social-fb-lint.ts` | Gate one week of group posts | live, `social:fb-lint`, `sg-today-fb-groups` | none | 71 | 2026-12-23 |
+| `social-fb-publish.ts` | `--arm`, `--due`, `--status`, `--disarm` over CDP at `localhost:3456`. `--due` records a post for a dropped or unknown group as `skipped` and goes on. The decisions are in `src/social/fb-publish.ts` | live, `social:fb-publish`, launchd job | none | 616 | 2026-12-23 |
 | `social-r2-push.ts` | Upload assets to R2 | live, `social:r2-push`, `sg-today-social-sync` | `pushToR2`, `PushOpts`, `PushResult` | 150 | 2026-11-28 |
 | `social-r2-pull.ts` | Download assets from R2 | live, `social:r2-pull`, `sg-today-social-sync` | `pullFromR2`, `PullOpts`, `PullResult` | 187 | 2026-11-28 |
 | `social-r2-shared.ts` | Bucket, key mapping, walk, client | live, imported by push and pull | `R2_BUCKET`, `SOCIAL_ROOT`, `walkSocialAssets`, `scopePrefix`, `toR2Key`, `keyToLocalPath`, `createR2Client` | 175 | 2026-11-28 |
@@ -143,13 +143,13 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 147 |
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
-| `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 10 |
+| `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 18 |
 | `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 27 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 103 |
 
-Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `audit-prices.ts`, `migrate-residual-flags.ts`).
+Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `audit-prices.ts`, `migrate-residual-flags.ts`).
 
 ## Data shapes
 
@@ -186,5 +186,5 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
 - `social-select.ts` repeats the per-post selection in `social-phase-a.ts`, and the copies have already drifted once. See OPS-04.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
-- The Supabase paging loop is written again in five scripts. See OPS-07.
+- The Supabase paging loop is written again in four scripts. See OPS-07.
 - `PRICE_NOISE_PHRASES_RE` exists in `audit-prices.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.

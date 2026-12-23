@@ -15,6 +15,7 @@ vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 import { CategoryTabs } from "@/components/category-tabs";
 import { DatePills } from "@/components/date-pills";
 import { EventCard } from "@/components/event-card";
+import { RenderClockOverride } from "@/lib/render-clock";
 import { makeEvent } from "../helpers/event";
 
 // jsdom has no layout. A 300px strip of 100px pills overflows into "More".
@@ -43,7 +44,9 @@ const STRIPS = [
     name: "DatePills",
     renderStrip: (onChange: (v: string) => void) =>
       render(
-        <DatePills active="today" onChange={onChange} mockNow={new Date("2026-04-22T06:00:00Z")} />,
+        <RenderClockOverride now={new Date("2026-04-22T06:00:00Z")}>
+          <DatePills active="today" onChange={onChange} />
+        </RenderClockOverride>,
       ),
     overflowItem: "Past Events",
     value: "past",

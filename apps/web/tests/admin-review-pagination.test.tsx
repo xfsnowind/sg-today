@@ -4,7 +4,7 @@
  *
  * Why this page differs from the other two admin list pages:
  *
- *   1. It never used `fetchAllRows`. The listing query ended in a hard
+ *   1. It never walked every page. The listing query ended in a hard
  *      `.limit(100)` with no `count`, so once the review backlog passed 100 the
  *      surplus was not merely un-rendered — it was never FETCHED, and nothing on
  *      the page said so. Same silent-truncation class as the db-max-rows clamp
