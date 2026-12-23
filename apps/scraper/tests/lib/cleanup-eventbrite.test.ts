@@ -240,6 +240,39 @@ describe("pruneCancelledEventbriteEvents", () => {
   // PR #219 review: the sweep HEADs up to 500 pages a run, so one timeout or a
   // lone 429 is network weather, not a block. It must still reach the digest,
   // but only a block may make the subject ACTION REQUIRED.
+  it.each([
+    ["every page", 20, 20],
+    ["more than half of them", 20, 11],
+    ["the fewest that count, all of them", 5, 5],
+  ])("cancels nothing and escalates when %s answers 404 (#490)", async (_, total, gone) => {
+    selectResult = { data: rows(total), error: null };
+    answer((i) => (i < gone ? { status: 404 } : null));
+    expect(await pruneCancelledEventbriteEvents()).toEqual({
+      checked: total,
+      cancelled: 0,
+      failures: [],
+    });
+    expect(updateCalls).toEqual([]);
+    const failures = drainFetchFailures();
+    expect(failures).toMatchObject([{ status: 404, urlCount: gone, moved: { checked: total } }]);
+    expect(escalates(failures)).toBe(true);
+  });
+
+  it.each([
+    ["half of them", 20, 10],
+    ["four of four", 4, 4],
+  ])("still cancels the deleted ones when %s answer 404", async (_, total, gone) => {
+    selectResult = { data: rows(total), error: null };
+    answer((i) => (i < gone ? { status: 404 } : null));
+    expect((await pruneCancelledEventbriteEvents()).cancelled).toBe(gone);
+    expect(updateCalls.map((u) => u.id).sort()).toEqual(
+      rows(gone)
+        .map((r) => r.id)
+        .sort(),
+    );
+    expect(drainFetchFailures()).toEqual([]);
+  });
+
   it("keeps one timeout out of 500 visible without escalating the digest", async () => {
     selectResult = { data: rows(500), error: null };
     answer((i) => (i === 7 ? new Error("The operation was aborted due to timeout") : null));
