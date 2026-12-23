@@ -276,6 +276,17 @@ the input DeepSeek sees when the date pipeline misses.
 fields (e.g. `_pendingOccurrences`, `_meetupOnline`, `_categoryHint`).
 `upsertEvents` strips these before DB write.
 
+**One `source_id` twice in a batch.** `upsertEvents` writes the first
+event and drops the later one, since one request cannot write a row
+twice. Until 2026-12-23 it did so without a word, and `afterWrite` still
+got both, so the dropped event's sessions replaced the kept one's (#451;
+mandai's id is the title's slug, which is the likely reason that one
+"Rhino Discovery Booth" had another's sessions). Now `afterWrite` gets only the events written, and
+every drop is logged with its source and id. A drop with another title,
+start, end or sessions is also a Watch line in the digest
+(`kind: "unwritten"`), which does not escalate. An identical repeat is
+only logged: meetup's paging returns some almost daily.
+
 ### 2.3 Date Resolution
 
 **Responsibility.** Convert `raw_date_text` (or structured API
@@ -1225,6 +1236,7 @@ upsertEvents recompute → suspicious row?
     │
     ▼ getCachedDeepSeekCategory(source, source_id)
     │     ├─ row + age ≤ TTL → UPDATE events.category, recordCategoryCacheHit, skip enqueue
+    │     │    └─ UPDATE failed? → "Database step failed" digest line, still skip enqueue
     │     └─ miss / stale / error → enqueueSuspicious as before
     │
     ▼ end-of-group flushAll → processBatch
@@ -1279,9 +1291,15 @@ Key properties:
   call; on next scrape, `categorize()` Step 0 (keywords) runs FIRST
   and may already produce a healthy category, in which case the row
   isn't suspicious and the cache is never consulted.
-- **Errors are non-fatal.** Cache read/write errors fall through to
+- **Errors are non-fatal.** A cache read error falls through to
   the buffer; the digest's existing rule-save-failure surfacing
   still reports keyword save errors separately.
+- **A cache hit whose `events` UPDATE fails is not asked again
+  (#409).** Until 2026-12-23 it fell through to the buffer, so a
+  failing database meant paying again for every cached answer, with
+  only a console line. Now the event keeps its computed category, the
+  failure is a `kind: "database"` warning, and the next run applies the
+  cached answer.
 - **A failed `events` UPDATE keeps the answer (#282).** Until
   2026-12-23 `processBatch` did a bare `continue` on it: no log, no
   digest line, and the paid answer was neither cached nor learned, so
