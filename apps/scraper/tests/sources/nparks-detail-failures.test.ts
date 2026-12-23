@@ -27,6 +27,10 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import { clearRuleCache } from "../../src/lib/rule-engine.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 import { scrapeNParks } from "../../src/sources/nparks.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 
@@ -65,9 +69,11 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-04-01T04:00:00Z") });
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
   db.reset();
   clearRuleCache();
   resetFetchFailures();
+  resetStructureWarnings();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -139,18 +145,64 @@ describe("nparks detail pages that fail to load reach the digest (#346)", () => 
     ]);
   });
 
-  it("reports nothing when every page answers, priced or not", async () => {
-    serve([card("free"), card("paid"), card("bare")], (slug) =>
-      slug === "bare" ? new Response("<html></html>") : detail(slug === "paid" ? "$5" : "Free"),
+  it("reports nothing when every page names a fee or Free", async () => {
+    serve([card("free"), card("paid"), card("bare", "")], (slug) =>
+      detail(slug === "paid" ? "$5" : "Free"),
     );
 
     await scrapeNParks();
 
     expect(drainFetchFailures()).toEqual([]);
+    const { text } = await renderHealthDigest({ structureWarnings: drainStructureWarnings() });
+    expect(text).not.toContain("detail pages named no fee");
   });
 });
 
-describe("nparks: a card's Free whose detail page was not read (#346)", () => {
+// A 200 "Page not found" or maintenance page has no ticket panel. It was taken
+// for a page that names no fee, so nothing was reported and the card's "Free"
+// cleared a stored fee (#441).
+describe("nparks detail pages that answer without a ticket panel (#441)", () => {
+  const notFound = () => new Response("<html><title>Page not found</title></html>");
+
+  async function digest() {
+    const structureWarnings = drainStructureWarnings();
+    return renderHealthDigest({ fetchFailures: drainFetchFailures(), structureWarnings });
+  }
+
+  it("names one such page among 12 under Watch", async () => {
+    serve(
+      slugs(12).map((s) => card(s)),
+      (slug) => (slug === "walk-7" ? notFound() : detail("Free")),
+    );
+
+    await scrapeNParks();
+
+    const { subject, text } = await digest();
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(text).toContain("nparks: 1 of 12 detail pages named no fee");
+    expect(text).toContain("walk-7");
+  });
+
+  it("escalates when more than half of the pages that answered are such pages", async () => {
+    serve(
+      slugs(12).map((s) => card(s)),
+      (slug) => {
+        const n = Number(slug.split("-")[1]);
+        // One refused page alone stays under Watch.
+        if (n < 1) return new Response("", { status: 503 });
+        return n < 7 ? notFound() : detail("Free");
+      },
+    );
+
+    await scrapeNParks();
+
+    const { subject, text } = await digest();
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain("nparks: 6 of 11 detail pages named no fee");
+  });
+});
+
+describe("nparks: a price whose detail page was not read (#346, #441)", () => {
   const stored = () => db.rows("events")[0];
   const PAID = { is_free: false, price_min: 60, price_max: 72, currency: "SGD" };
 
@@ -169,6 +221,8 @@ describe("nparks: a card's Free whose detail page was not read (#346)", () => {
         throw new Error(TIMEOUT);
       },
     ],
+    ["has no ticket panel", () => new Response("<html><h1>Under maintenance</h1></html>")],
+    ["has a ticket panel that names no price", () => detail("Please call us")],
   ])("keeps the stored fee when the page %s", async (_what, answer) => {
     await storeFee();
 
@@ -211,6 +265,18 @@ describe("nparks: a card's Free whose detail page was not read (#346)", () => {
     await scrapeNParks();
 
     expect(stored()).toMatchObject({ is_free: false, price_min: 350, price_max: 350 });
+  });
+
+  it("keeps a stored Free for a card that says nothing about the price", async () => {
+    serve([card("bare", "")], () => detail("Free"));
+    await scrapeNParks();
+    expect(stored()).toMatchObject({ is_free: true });
+
+    serve([card("bare", "")], refused);
+    await scrapeNParks();
+
+    expect(stored()).toMatchObject({ is_free: true, price_min: null });
+    expect(stored().category).toContain("free");
   });
 
   // No fee is known for it, and the card's Free is right far more often than
