@@ -59,8 +59,8 @@ The slice has 43 files and 8,568 lines.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `lib/occurrence-classifier.ts` | Does this text describe a recurring event | `shouldGenerateOccurrences` | 58 |
-| `lib/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText` | 732 |
-| `lib/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session, day and instant a session past midnight ends | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate`, `sessionEndIso`, `sessionEndDay`, `runEndDay` | 208 |
+| `lib/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`, and `slots` for a week with more than one time. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText` | 870 |
+| `lib/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session, day and instant a session past midnight ends | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate`, `sessionEndIso`, `sessionEndDay`, `runEndDay` | 233 |
 | `lib/persist-occurrences.ts` | Per-event fault-isolated write, orphan demotion | `persistPendingOccurrences` | 130 |
 | `lib/occurrence-fallback-stats.ts` | Counter for the non-atomic occurrence write path | `recordOccurrenceFallback`, `getOccurrenceFallbackHits`, `resetOccurrenceFallbackHits` | 22 |
 

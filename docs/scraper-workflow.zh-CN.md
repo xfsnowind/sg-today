@@ -657,9 +657,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 
 **解析器返回什么。**
 - *写明日期*（`8 Apr, 22 Apr & 28 Apr: 7.30pm`、`Sun, 24 Jan 2027 10AM -
-  1PM & 2.30PM - 5.30PM`）→ `occurrences`，每个日期、每个时间一条。只能读懂
-  一部分的列表只留最后一个或几个日期，或者返回 `null`。没有冒号的单独一行，只有在文本
-  开头、并且其他地方没有别的日程时才算。
+  1PM & 2.30PM - 5.30PM`）→ `occurrences`，每个日期、每个时间一条。
 - *一周只有一个时间*（`Tue - Fri: 7.30pm`）→ `weekdays` + `startTime` /
   `endTime` + `schedulePattern`。
 - *一周有多个时间* → 另外给出 `slots`，每场一个 `{weekday, nth?, start_time,
@@ -667,14 +665,17 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   都是第一个时间（#336）。这时 `schedulePattern` 只有星期、**没有时间**，活动卡片
   显示这一场自己的时间。一周七天都开的没有 pattern：`isAllDayEvent` 靠它区分
   滨海湾花园固定日子的演出和展览。
-- *不算场次*：和当天已有时间重叠的时间；当天有别的时间时，带标签的时间（doors、
-  registration、check in、reporting time、box office、tickets、enquiries、last
-  admission、break）；只在一年中某段时间有效的行（`June Schedule`）。
-- *休息日*在这里不关掉任何一天（#334）：`Closed on Mondays` 这几个字不产生场次，
-  其他日子照常读，就当没有这句话。
-- **已知限制。** 说的是别的事、又没有上面这些标签的行，时间不重叠时会多出一场：
-  22:00 的演出旁边写 `Cafe: Mon - Sun 8am - 9pm`，20:00 的演出旁边写
-  `Early bird sale ends Fri, 6pm`。
+
+**读哪些内容。** 几个模式从任何文本里读出一周的第一个时间和列表的最后一个日期。其余的
+（别的时间、前面的日期、后面直接跟时间的星期范围）只从**整行都是日程的行**里读：星期、
+日期、时间、连接它们的符号和词、`every`、`1st`-`4th`、`of the month`、`PH`，加上我们的
+源用的四种固定写法（`Ongoing`、`(Last Admission: 5pm)`、`January 2027 Sessions`、
+`English:` 等导览语言）。遇到第一行有别的词就停，因为它可能是下面各行的标题。没有例外
+词表：要多读一种写法，就把真实文本需要的内容加进这套语法。
+- *休息日*在这里不关掉任何一天（#334）。有 `closed` 的行不是纯日程，只有那几个模式会读：
+  `Closed Mon, Tue - Sun: 10am - 6pm` 周一也开。
+- **已知限制。** 标签写在时间下一行时（`Sat: 8pm, 7pm`，下一行 `doors open`），这个时间
+  会算一场。
 
 **关键文件。**
 - `lib/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一
