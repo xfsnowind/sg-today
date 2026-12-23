@@ -45,7 +45,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 140 |
+| `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 138 |
 | `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 105 |
 | `home-client.tsx` | Home and `/events/*` client: filters, fetch, sections, rails, hero | `HomeClient` (default) | 819 |
 | `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries, copy from the layout's client provider | default | 17, 29, 10 |
@@ -73,7 +73,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `layout.tsx` | Root `<html>`, fonts, GA consent-default inline script | default | 48 |
+| `layout.tsx` | Root `<html>`, fonts, GA consent-default inline script | default | 49 |
 | `global-error.tsx` | Root error boundary | default | 30 |
 | `not-found.tsx` | 404 page for a path that matches no route; in every page's payload, so no props | `dynamic`, `metadata`, default | 27 |
 | `globals.css` | Tailwind v4 theme tokens, picker keyframes | n/a | 73 |
@@ -82,10 +82,10 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `icon.tsx`, `icon1.tsx`, `icon2.tsx`, `apple-icon.tsx` | Generated logo at 32, 192, 512, 180 px | `size`, `contentType`, default | 43, 41, 41, 43 |
 | `manifest.ts` | Web manifest pointing at the icons | default | 26 |
 | `opengraph-image.tsx`, `twitter-image.tsx` | Identical 1200x630 share image | `alt`, `size`, default | 153, 149 |
-| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 225 |
+| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 224 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
-| `llms.txt/route.ts` | LLM index (English) | `GET` | 74 |
-| `feed.xml/route.ts` | RSS of today's events | `GET` | 37 |
+| `llms.txt/route.ts` | LLM index (English) | `GET` | 73 |
+| `feed.xml/route.ts` | RSS of today's events | `GET` | 36 |
 | `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 82 |
 
 ### API routes (`app/api/`)
@@ -116,7 +116,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 137 |
 | `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 93 |
 | `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 59 |
-| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 160 |
+| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 159 |
 | `api/ai-fix/route.ts` | DeepSeek date fix for one run's failed events, unanswered rows reported as `unavailable` | `POST` | 129 |
 | `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 259 |
 | `api/trigger/route.ts` | Dispatch `scraper.yml` via GitHub API | `POST` | 54 |
@@ -154,7 +154,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `faq-details.tsx` | `<details>` item | `FaqDetails` | 39 |
 | `analytics-init.tsx` | GA4 consent, first visit, attribution | `AnalyticsInit` | 102 |
 | `ga4-script.tsx` | Wrapper over `@next/third-parties` GoogleAnalytics | `GA4Script` | 5 |
-| `cookie-notice.tsx` | Consent banner | `CookieNotice` | 73 |
+| `cookie-notice.tsx` | Consent banner | `CookieNotice` | 72 |
 | `html-lang.tsx` | Keeps `<html lang>` on the locale | `HtmlLang` | 19 |
 | `not-found-body.tsx` | 404 copy and link home, for both not-found pages | `NotFoundBody` | 32 |
 | `not-found-page.tsx` | Root 404 page: nav, copy, locale read from the path after hydration | `NotFoundPage` | 64 |
@@ -212,9 +212,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `markdown/paths.ts` | Markdown-capable paths and rewrite target | `isMarkdownSupportedPath` | 36 |
 | `markdown/format.ts` | Event card, price, venue, when lines (`allDay` option prints a run as its span) | `formatEventCard`, `formatPriceLine` | 183 |
 | `markdown/events.ts` | Home and `/events/*` markdown | `renderEventsMarkdown` | 109 |
-| `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 97 |
+| `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |
 | `markdown/exhibitions.ts` | `/exhibitions` markdown by type | `renderExhibitionsMarkdown` | 71 |
-| `markdown/static.ts` | About, FAQ, contact, privacy markdown | `renderFaqMarkdown`, 3 more | 139 |
+| `markdown/static.ts` | About, FAQ, contact, privacy markdown | `renderFaqMarkdown`, 3 more | 138 |
 | `markdown/tokens.ts` | `x-markdown-tokens` estimate | `estimateTokens` | 10 |
 
 ### i18n, config, scripts, messages

@@ -12,15 +12,24 @@ vi.mock("@/app/globals.css", () => ({}));
 import RootLayout from "@/app/layout";
 
 /** Runs the page's inline script and returns the consent default it announced. */
-function announcedStorage(): unknown {
+function announcedConsent(): Record<string, unknown> {
   const html = renderToStaticMarkup(<RootLayout>{null}</RootLayout>);
   const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1];
   new Function(script)();
   const [command, action, consent] = (window as unknown as { dataLayer: IArguments[] })
     .dataLayer[0] as unknown as [string, string, Record<string, unknown>];
   expect([command, action]).toEqual(["consent", "default"]);
-  return consent.analytics_storage;
+  return consent;
 }
+
+/** GA4 may store analytics or not; the ad signals are never on. */
+const consentWith = (analytics_storage: string) => ({
+  analytics_storage,
+  ad_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+  wait_for_update: 500,
+});
 
 const setRegion = (value: string) => {
   document.cookie = `sg-consent-default=${value}; path=/`;
@@ -37,17 +46,17 @@ describe("consent default in the root layout", () => {
 
   it("denies storage in a region that needs consent first", () => {
     setRegion("denied");
-    expect(announcedStorage()).toBe("denied");
+    expect(announcedConsent()).toEqual(consentWith("denied"));
   });
 
   it("grants it there once the visitor has dismissed the notice", () => {
     setRegion("denied");
     localStorage.setItem("sg-today-cookie-notice", "dismissed");
-    expect(announcedStorage()).toBe("granted");
+    expect(announcedConsent()).toEqual(consentWith("granted"));
   });
 
   it("grants it everywhere else", () => {
     setRegion("granted");
-    expect(announcedStorage()).toBe("granted");
+    expect(announcedConsent()).toEqual(consentWith("granted"));
   });
 });
