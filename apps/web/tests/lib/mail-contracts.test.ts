@@ -60,7 +60,7 @@ describe("feedback", () => {
     const form = writeFeedback({
       name: " Ann ",
       email: "a@b.co",
-      subject: "",
+      subject: "Broken link",
       message: "Hi",
       files,
     });
@@ -68,7 +68,7 @@ describe("feedback", () => {
     expect(readFeedback(form)).toEqual({
       name: "Ann",
       email: "a@b.co",
-      subject: "",
+      subject: "Broken link",
       message: "Hi",
       files,
     });

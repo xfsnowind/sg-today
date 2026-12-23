@@ -17,7 +17,6 @@ export function TypeSection({
   showStatus: boolean;
 }) {
   const t = useTranslations("exhibitions");
-  if (events.length === 0) return null;
   const meta = EXHIBITION_TYPE_META[type];
   const label = t(meta.labelKey as Parameters<typeof t>[0]);
   return (

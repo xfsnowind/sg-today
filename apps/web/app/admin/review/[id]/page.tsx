@@ -6,8 +6,6 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
-import type { ConfirmRequest } from "@/lib/admin/contracts";
-import type { ApiError } from "@/lib/api-answers";
 import { normalizeExtractLogic } from "@/lib/extract-logic";
 import { runRuleInSandbox } from "@/lib/rule-sandbox";
 import { readErrorMessage, type SingleRowRead } from "@/lib/read-error";
@@ -102,23 +100,23 @@ export default function EventReviewDetail() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          eventId: event.id as string,
+          eventId: event.id,
           startTime: startISO,
           endTime: endISO,
           saveRule: withRule,
           rule: withRule
             ? {
-                source: event.source as string,
+                source: event.source,
                 pattern_name: ruleName,
                 regex_pattern: ruleRegex,
                 extract_function: normalizeExtractLogic(ruleFunc),
-                example_input: event.raw_date_text as string | null,
+                example_input: event.raw_date_text,
               }
             : null,
-        } satisfies ConfirmRequest),
+        }),
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as Partial<ApiError> | null;
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
         failure = body?.error || `HTTP ${res.status}`;
       }
     } catch (e) {
