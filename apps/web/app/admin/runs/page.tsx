@@ -5,12 +5,8 @@ export const runtime = "edge";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { adminFetch } from "@/lib/admin-fetch";
-import {
-  Pager,
-  PageSizeSelect,
-  DAY_PAGE_SIZE_OPTIONS,
-  DEFAULT_DAY_PAGE_SIZE,
-} from "@/app/admin/pager";
+import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
+import { Pager, PageSizeSelect } from "@/app/admin/pager";
 import {
   AdminDateRangeFilter,
   ALL_DATES,

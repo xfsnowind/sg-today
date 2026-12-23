@@ -108,9 +108,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rules/page.tsx` | `date_format_rules` list | default | 360 |
 | `price-patterns/page.tsx` | `price_patterns` list, unpaged render | default | 323 |
 | `category-keywords/page.tsx` | `category_keywords` list | default | 375 |
-| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1210 |
+| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1262 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
-| `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 161 |
+| `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
 | `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 161 |
 | `date-range-filter.tsx` | Native date inputs for `/admin/runs` | `AdminDateRangeFilter`, `isInvertedRange` | 114 |
 | `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 137 |
@@ -184,7 +184,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `render-clock.tsx` | Build-time clock, then live | `RenderClockProvider`, `useNow`, `useRenderClock` | 99 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer | `useRenderSearchParams`, `useUrlState`, `useHydrated`, `replaceSearchParams` | 94 |
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
-| `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 73 |
+| `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 75 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
 | `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 119 |
 | `saved-events.ts` | localStorage bookmarks | `toggleSaved`, `subscribeSaved` | 111 |
@@ -195,6 +195,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `image-loader.ts`, `image-variants.ts` | Image proxy loader and allowed widths | `imageLoader`, `CARD_IMAGE_WIDTHS` | 51, 26 |
 | `supabase.ts`, `supabase-server.ts`, `supabase-admin.ts` | Browser singleton, server anon, service-role clients | `getSupabase`, `getServerSupabase`, `getAdminSupabase` | 19, 9, 9 |
 | `require-admin.ts` | Bearer and allow-list guard | `requireAdmin` | 85 |
+| `admin-day-pages.ts` | Days per page of `/admin/runs`, for the page and its route | `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` | 8 |
 | `admin-fetch.ts` | fetch with session token | `adminFetch` | 21 |
 | `read-error.ts` | Text for a failed Supabase read, the HTTP status when the message is empty | `readErrorMessage`, `SingleRowRead` | 15 |
 | `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 90 |
