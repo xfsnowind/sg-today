@@ -18,12 +18,13 @@ import {
   lastSessionDate,
   sessionEndIso,
 } from "../lib/occurrences/occurrence-generator.js";
+import { ymdIfReal } from "../lib/dates/date-utils.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
-import type { ScraperEvent } from "@sg-today/types";
+import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
@@ -400,11 +401,17 @@ function applyDescribedTimes(event: ScraperEvent, start: string, end: string | n
  * Whether a session that starts at `start` is after the listing's run (#581). The
  * run's last day is the one its last session starts on: when it ends at 2am on
  * Saturday, its last 10pm session is Friday's.
+ *
+ * 00:00 can also stand for "no time": then the end is before the start, or both
+ * are 00:00, and the last day is the one the listing names.
  */
 function startsAfterRun(event: ScraperEvent, start: string): boolean {
-  if (!event.end_time) return false;
+  const { start_time: first, end_time: last } = event;
+  if (!last || last < first) return false;
   const startIso = new Date(start).toISOString();
-  return sgtDate(startIso) > lastSessionDate(startIso, event.end_time);
+  const listedWithoutTimes = isSGTMidnight(first) && isSGTMidnight(last);
+  const lastDay = listedWithoutTimes ? sgtDate(last) : lastSessionDate(startIso, last);
+  return sgtDate(startIso) > lastDay;
 }
 
 export async function scrapeEventbrite(): Promise<{
@@ -494,9 +501,14 @@ export async function scrapeEventbrite(): Promise<{
       if (titleRange) {
         const mm = MONTH_NAMES[titleRange[3].toLowerCase()];
         if (mm) {
-          const endDateStr = `${titleRange[4]}-${mm}-${titleRange[2].padStart(2, "0")}`;
-          // A range before the start names something else, such as last year's cohort (#582).
-          if (endDateStr >= eb.start_date) {
+          const endDateStr = ymdIfReal(
+            Number(titleRange[4]),
+            Number(mm) - 1,
+            Number(titleRange[2]),
+          );
+          // A range before the start names something else, such as last year's cohort
+          // (#582), and so does a day the month does not have: "Ages 25-35 June 2026" (#611).
+          if (endDateStr && endDateStr >= eb.start_date) {
             endTime = toISOTimestamp(endDateStr, eb.end_time ?? "23:59", eb.timezone);
           }
         }
