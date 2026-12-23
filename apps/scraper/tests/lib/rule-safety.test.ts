@@ -46,6 +46,26 @@ describe("isRuleBodySafe", () => {
     expect(isRuleBodySafe("return unescape('%63');")).toBe(false);
   });
 
+  it("reads a name written with escapes as the name it is", () => {
+    // JavaScript decodes a \u escape in an identifier, and \u and \x in a string.
+    for (const name of ["\\u0063onstructor", "\\u{63}onstructor", "\\u{000063}onstructor"]) {
+      expect(isRuleBodySafe(`return text.${name};`)).toBe(false);
+    }
+    expect(isRuleBodySafe("return \\u0070rocess;")).toBe(false);
+    expect(isRuleBodySafe('var k = "\\x63onstructor"; return text[k];')).toBe(false);
+  });
+
+  it("still accepts escapes that spell a dash, a space or a quote", () => {
+    expect(
+      isRuleBodySafe("const m = text.match(/(\\d+)\\s*[\\u2013\\u2014-]\\s*(\\d+)/); return m[1];"),
+    ).toBe(true);
+    expect(isRuleBodySafe("return text.replace(/\\u{a0}/gu, ' ').split('\\x2d')[0];")).toBe(true);
+    // Decoded, this class holds a quote in brackets, which is no member access.
+    expect(isRuleBodySafe("return text.replace(/[\\u0022\\u201c]/g, '');")).toBe(true);
+    // An escape for no character is a syntax error, not a crash in the gate.
+    expect(isRuleBodySafe("return /\\u{ffffffff}/.test(text);")).toBe(true);
+  });
+
   it("rejects async primitives that dodge the vm timeout (round-4 M1)", () => {
     // The vm timeout only bounds synchronous execution; a returned Promise whose
     // continuation loops runs on the host event loop with no timeout. Block the

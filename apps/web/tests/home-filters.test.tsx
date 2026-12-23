@@ -137,6 +137,13 @@ const shown = () =>
     (title) => screen.queryAllByRole("heading", { level: 3, name: title }).length > 0,
   );
 
+/**
+ * A category filter button, scoped to its bar. The pills are plain toggle
+ * buttons since #412, and names like "All" are not the bar's alone.
+ */
+const categoryButton = (name: RegExp) =>
+  within(screen.getByRole("group", { name: /categories/i })).getByRole("button", { name });
+
 /** The reads that fill the list (the concert rail's are left out). */
 const listReads = () =>
   catalogue.read.mock.calls.filter((c) => !(c[1] as EventFilters).concertsOnly);
@@ -219,7 +226,7 @@ describe("home filters: the URL and the list agree", () => {
 
   it("a category tab narrows the date it is on", async () => {
     await openAt("date=week");
-    await click(screen.getByRole("tab", { name: /Arts & Culture/ }));
+    await click(categoryButton(/Arts & Culture/));
     expect(window.location.search).toBe("?date=week&category=arts");
     expect(shown()).toEqual(["Sunday Arts Walk"]);
   });
@@ -227,7 +234,7 @@ describe("home filters: the URL and the list agree", () => {
   it("the All tab drops the category", async () => {
     await openAt("date=week&category=arts");
     expect(shown()).toEqual(["Sunday Arts Walk"]);
-    await click(screen.getByRole("tab", { name: /All$/ }));
+    await click(categoryButton(/All$/));
     expect(window.location.search).toBe("?date=week");
     expect(shown()).toEqual([
       "Jazz Tonight",
@@ -306,7 +313,7 @@ describe("home filters: re-picking the active filter does not read again", () =>
 
   it("the active category tab", async () => {
     await openAt("date=week&category=arts");
-    await click(screen.getByRole("tab", { name: /Arts & Culture/ }));
+    await click(categoryButton(/Arts & Culture/));
     expect(listReads()).toEqual([]);
     expect(window.location.search).toBe("?date=week&category=arts");
     expect(shown()).toEqual(["Sunday Arts Walk"]);

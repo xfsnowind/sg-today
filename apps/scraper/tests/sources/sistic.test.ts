@@ -8,6 +8,9 @@ vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
 // The abandoned-row check reads `events`, which `{}` cannot answer, and a
 // failed read files a skipped-check warning (#342). It has its own tests.
 vi.mock("../../src/lib/abandoned-rows.js", () => ({ reportAbandonedRows: vi.fn() }));
+// The same holds for the stored release times: a failed read files a database
+// warning (#447). They are tested in sistic-on-sale-incremental.test.ts.
+vi.mock("../../src/lib/on-sale-state.js", () => ({ loadKnownOnSaleIds: async () => new Set() }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
