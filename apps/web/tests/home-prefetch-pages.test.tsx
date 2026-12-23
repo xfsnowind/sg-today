@@ -7,8 +7,9 @@ import { makeEvent } from "./helpers/event";
 /**
  * The three pages that hand `<HomeClient>` a list read at build time: `/`,
  * `/events/{date}` and `/events/{date}/{category}`. What each one reads, what
- * it hands on, and the empty list a failed read leaves, which is what makes
- * `scripts/check-prerender.mjs` stop the build. WEB-10 in #69 moves the read.
+ * it hands on, and the empty list a failed read leaves. Of these pages,
+ * `scripts/check-prerender.mjs` looks for that list on `/`, `/events/today` and
+ * `/events/week` only. WEB-10 in #69 moves the read.
  */
 
 const db = vi.hoisted(() => ({

@@ -281,7 +281,7 @@ test.describe("/concerts — chip filters", () => {
     // ?filter=. Only run when the fixture actually produced a chip.
     //
     // 🚨 Pin the chip BY NAME, never positionally. `ChipFilters` builds
-    // `visibleKeys` from `counts[k] > 0 || active === k`, so activating one
+    // `offeredKeys` from `counts[k] > 0 || active === k`, so activating one
     // filter can drop the OTHER chip to count 0 and unmount it — the strip
     // reorders under you. A `.first()` locator re-resolves on every assertion
     // and then points at a different button than the one that was clicked,
