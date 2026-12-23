@@ -144,7 +144,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
 | `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 18 |
-| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 27 |
+| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 29 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 103 |

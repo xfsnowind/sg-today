@@ -79,6 +79,14 @@ export const EXHIBITION_TYPE_META: Record<
   },
 };
 
+/** Every type, in the order of the sections. */
+const TYPES = (Object.keys(EXHIBITION_TYPE_META) as ExhibitionType[]).sort(
+  (a, b) => EXHIBITION_TYPE_META[a].order - EXHIBITION_TYPE_META[b].order,
+);
+
+/** A type with fewer exhibitions than this has no section of its own. */
+const SPARSE_THRESHOLD = 3;
+
 type ClassifyInput = Pick<Event, "title" | "source"> & { category?: string[] | null };
 
 export function classify(e: ClassifyInput): ExhibitionClassification {
@@ -122,4 +130,23 @@ export function classify(e: ClassifyInput): ExhibitionClassification {
     return { type: "art_galleries", indoorOutdoor: "indoor" };
 
   return { type: "other_experiences", indoorOutdoor: "mixed" };
+}
+
+/**
+ * The sections of /exhibitions and of its markdown twin, in order. A sparse
+ * type's rows go to the end of "Other Experiences", type by type in `foldOrder`:
+ * the page folds in section order, the markdown in the order the types come.
+ */
+export function groupByExhibitionType(
+  events: ReadonlyArray<Event>,
+  foldOrder: ReadonlyArray<ExhibitionType> = TYPES,
+): [ExhibitionType, Event[]][] {
+  const sections = new Map(TYPES.map((type): [ExhibitionType, Event[]] => [type, []]));
+  for (const e of events) sections.get(classify(e).type)!.push(e);
+  const other = sections.get("other_experiences")!;
+  for (const type of foldOrder) {
+    const rows = sections.get(type)!;
+    if (rows !== other && rows.length < SPARSE_THRESHOLD) other.push(...rows.splice(0));
+  }
+  return [...sections].filter(([, rows]) => rows.length > 0);
 }
