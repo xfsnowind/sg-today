@@ -179,6 +179,16 @@ describe("nparks: a card's Free whose detail page was not read (#346)", () => {
     expect(stored().category).not.toContain("free");
   });
 
+  it("keeps a stored fee that has only an upper bound", async () => {
+    await storeFee();
+    Object.assign(stored(), { price_min: null, price_max: 25 });
+
+    serve([card("camp")], refused);
+    await scrapeNParks();
+
+    expect(stored()).toMatchObject({ is_free: false, price_min: null, price_max: 25 });
+  });
+
   it("clears the stored fee once the page is read and says Free", async () => {
     await storeFee();
 
