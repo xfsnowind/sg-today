@@ -461,6 +461,27 @@ describe("sistic", () => {
     ]);
   });
 
+  // The walk ends at a short page (#446), which does not prove that it read the
+  // whole listing: only upstream's count does.
+  it.each([
+    ["is missing", {}],
+    ["says 0 over a full page", { total_records: 0 }],
+  ])("reports nothing, and says so, when total_records %s", async (_, count) => {
+    seed("e0", "e35");
+    stubFetch((url) => {
+      if (url.includes("event-detail")) return { ok: true, status: 200, json: {} };
+      const first = Number(new URL(url).searchParams.get("first") ?? 0);
+      const onPage = Math.min(30, Math.max(0, 40 - first));
+      const data = Array.from({ length: onPage }, (_, k) => row(first + k));
+      return { ok: true, status: 200, json: { ...count, data } };
+    });
+
+    expect((await scrapeSistic()).found).toBe(40);
+
+    const { skipped } = expectCheckSkipped("sistic");
+    expect(skipped[0].detail).toContain("read 40 of an unknown number of records");
+  });
+
   // The expired filter runs after the walk; the listing still names the show.
   it("does not report a listed event this run dropped as expired", async () => {
     seed("e0", "e1");
