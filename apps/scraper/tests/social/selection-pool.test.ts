@@ -89,6 +89,14 @@ describe("a week with more than 200 events", () => {
     },
   );
 
+  it("fails when a later page cannot be read, instead of choosing among the first", async () => {
+    db.reset({ events: ordinary(250) });
+    db.maxRows = 100;
+    db.fault = ({ range }) => (range![0] > 0 ? { error: { message: "timeout" } } : undefined);
+
+    await expect(pick("next-week", SUNDAY)).rejects.toMatchObject({ message: "timeout" });
+  });
+
   it("opens no more event pages than a week with 60", async () => {
     const pagesOpened = async (events: number) => {
       db.reset({ events: ordinary(events) });
