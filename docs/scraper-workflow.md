@@ -1999,6 +1999,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   ("9 Jan – 14 Mar 2027"): then the run is real and the end is
   kept (#429). A cleared end takes the row off the site from its
   second day. A year ≥ 2099 is cleared even when stated.
+- **Weekly tours.** When the start is a stamp (SGT midnight, or 08:00
+  on both ends) and "When:" names weekdays and an hour, the row
+  becomes a series. Its sessions run from today, or from the opening
+  day while that is ahead (#508), to the end of the run. When none is
+  left before the run ends, the series keeps its last, past session,
+  so the tour does not read as on until then (#435).
 
 #### sentosa / esplanade / nlb / activesg
 
