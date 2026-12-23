@@ -353,7 +353,7 @@ SG Today Scraper Report
 …"  date  → resolved  ? tok
 
 ⚠️  Paid calls with no reported outcome: 10
-    (excludes category + occurrence calls, which have no per-event row)
+    (excludes category + occurrence + onsale calls, which have no per-event row)
 - <gbtb>  <b style="color:#cf222e">42</b> & "Friends" <img src=x onerror=alert(1)> once more  date → resolved
 - <gbtb>  He said "no" (twice) → resolved [music] -> [arts] 1,204 tok once more  date → resolved
 - <gbtb>  🎷🇸🇬 Jazz 爵士 \ud83c and \udf77 half an emoji once more  date → resolved

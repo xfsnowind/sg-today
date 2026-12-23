@@ -35,6 +35,7 @@
 import { DateTime } from "luxon";
 import { formatSgtIso, type ScraperEvent } from "@sg-today/types";
 import { parseDateLine, type KallangDatesPanel } from "./sportshub-dates-panel.js";
+import { MONTH_MAP, MONTH_RE } from "../dates/date-utils.js";
 import { SGT } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
@@ -57,23 +58,10 @@ export interface KallangDayTimes {
   times: string[];
 }
 
-const MONTHS: Record<string, number> = {
-  jan: 1,
-  feb: 2,
-  mar: 3,
-  apr: 4,
-  may: 5,
-  jun: 6,
-  jul: 7,
-  aug: 8,
-  sep: 9,
-  oct: 10,
-  nov: 11,
-  dec: 12,
-};
-
-const DATE_RE =
-  /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+(\d{4}))?\b/i;
+const DATE_RE = new RegExp(
+  String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s+(${MONTH_RE})[a-z]*\.?(?:,?\s+(\d{4}))?\b`,
+  "i",
+);
 /** A line that BEGINS with a date, optionally after a weekday. */
 const LEADING_DATE_RE = new RegExp(
   String.raw`^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?` + DATE_RE.source.slice(2),
@@ -112,7 +100,7 @@ function toIsoDay(
   year: string | undefined,
   panelDates: readonly string[],
 ): string | null {
-  const m = MONTHS[month.slice(0, 3).toLowerCase()];
+  const m = MONTH_MAP[month.slice(0, 3).toLowerCase()] + 1;
   const d = parseInt(day, 10);
   if (!m || !d) return null;
   const mmdd = `${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
