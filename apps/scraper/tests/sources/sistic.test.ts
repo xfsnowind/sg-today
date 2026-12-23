@@ -2915,6 +2915,61 @@ describe("generateSisticOccurrences", () => {
     ]);
     expect(inserts.map((ev) => ev.is_recurring)).toEqual([true, true]);
   });
+
+  /** "2026-12-26 10:00-13:00" for every session the notes of one event give. */
+  async function sessionsOf(eventDate: string, notes: string): Promise<string[]> {
+    const ev = makeInsert({ source_id: "one", raw_date_text: eventDate });
+    const details = new Map([["one", { event_date: eventDate, event_date_notes: notes }]]);
+    await generateSisticOccurrences([ev], new Map([["one", 0]]), details);
+    return (ev._pendingOccurrences ?? []).map(
+      (o) => `${o.date} ${o.start_time}${o.end_time ? `-${o.end_time}` : ""}`,
+    );
+  }
+
+  it("writes the opening night of a list of dates joined by a comma (#333)", async () => {
+    const sessions = await sessionsOf(
+      "Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm",
+      "<p>8 Apr, 22 Apr &amp; 28 Apr: 7.30pm<br>26 Apr: 5pm</p>",
+    );
+    expect(sessions).toEqual([
+      "2026-04-08 19:30",
+      "2026-04-22 19:30",
+      "2026-04-28 19:30",
+      "2026-04-26 17:00",
+    ]);
+  });
+
+  it("gives a weekday run a session on every weekday, not only on Fridays (#335)", async () => {
+    const sessions = await sessionsOf(
+      "Mon, 04 Jan 2027 - Fri, 29 Jan 2027",
+      "<p>Monday to Friday 9am - 5pm</p>",
+    );
+    expect(sessions).toHaveLength(20);
+    expect(sessions.slice(0, 5)).toEqual([
+      "2027-01-04 09:00-17:00",
+      "2027-01-05 09:00-17:00",
+      "2027-01-06 09:00-17:00",
+      "2027-01-07 09:00-17:00",
+      "2027-01-08 09:00-17:00",
+    ]);
+  });
+
+  // The recorded detail of lite_heritageinacup2025 (2026-12-22).
+  it("gives every weekday its own sessions (#336)", async () => {
+    const sessions = await sessionsOf(
+      "Tue, 22 Dec 2026 - Sun, 27 Dec 2026",
+      "<p>Tuesday : 7PM - 10PM</p><p>Friday : 10AM - 1PM</p><p>Saturday : 10AM - 1PM, 1PM - 4PM &amp; 4PM - 7PM</p><p>Sunday : 10AM - 1PM &amp; 1PM - 4PM</p>",
+    );
+    expect(sessions).toEqual([
+      "2026-12-22 19:00-22:00",
+      "2026-12-25 10:00-13:00",
+      "2026-12-26 10:00-13:00",
+      "2026-12-26 13:00-16:00",
+      "2026-12-26 16:00-19:00",
+      "2026-12-27 10:00-13:00",
+      "2026-12-27 13:00-16:00",
+    ]);
+  });
 });
 
 // #93: the occurrence pass re-requested every recurring event's detail payload
