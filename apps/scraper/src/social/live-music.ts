@@ -1,5 +1,9 @@
 /**
- * Keep the live-music THEME to music.
+ * What only the live-music theme does: it keeps to music, it takes shows months
+ * out whose tickets are news, and it has its own lifts and quota. theme-policy.ts
+ * says where each one applies.
+ *
+ * Why the theme narrows its own category:
  *
  * `live-music` selects `categoryFilter: "music"`, and on the site that
  * category deliberately covers shows generally — comedy and theatre included
@@ -289,3 +293,55 @@ export function liveMusicWindowPool(events: Event[], releaseDate: string): Event
     return showMs >= releaseMs && isTicketNews(e, releaseDate);
   });
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// What ranks first
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Titles that mark a real gig rather than a routine listing in the `music`
+ * category. The Thursday `live-music` theme is sold as "concert / party /
+ * festival" but no such category exists, so these lift the actual shows above
+ * the community-band and music-appreciation entries that share the category.
+ *
+ * Deliberately a SOFT +2, not a filter: a marquee show with no keyword in its
+ * title (an artist name alone is common) must still be able to win on image +
+ * venue + price signals.
+ */
+const LIVE_MUSIC_KEYWORDS = [
+  "festival",
+  "fest ",
+  "concert",
+  "party",
+  "live",
+  "gig",
+  "tour",
+  "night",
+] as const;
+
+export function liveMusicBonus(event: Event): number {
+  const title = (event.title ?? "").toLowerCase();
+  // Flat bonus — a title naming three of these is not three times the draw.
+  return LIVE_MUSIC_KEYWORDS.some((k) => title.includes(k)) ? 2 : 0;
+}
+
+/**
+ * Slots reserved for Sports Hub events on the `live-music` theme.
+ *
+ * 🚨 A QUOTA, NOT A SCORE BONUS, because scoring provably cannot do this job.
+ * Measured over 222 future music events: sportshub already has the HIGHEST
+ * mean score (7.1 vs sistic's 6.2) and yet held only 3 of the top 15 slots —
+ * sistic brings 185 candidates to sportshub's 22 and wins on volume. And the
+ * category cap in select.ts admits only 2 sportshub events in the first pass,
+ * since 21 of its 22 carry `category[0] === "music"`.
+ *
+ * 🚨 A CEILING, NOT AN EXEMPTION. 22 candidates into a 17-slot rednote post
+ * would be nearly the whole thing — including `[POSTPONED] Post Malone` and
+ * `Fan Swap Zone at Kallang Wave Mall`, which is a merch meetup rather than a
+ * concert. Half the post keeps the priority meaningful without letting one
+ * source define it.
+ *
+ * Never a FLOOR: when the Sports Hub has fewer than this to offer, the unused
+ * slots go straight back to the general pool rather than shipping short.
+ */
+export const SPORTSHUB_QUOTA = 8;

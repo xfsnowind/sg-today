@@ -1,5 +1,5 @@
 import type { Event } from "@sg-today/types";
-import { justOnSaleBonus } from "./live-music.js";
+import { policyOf } from "./theme-policy.js";
 import type { ThemeKey, ValueBias } from "./types.js";
 
 const WELL_KNOWN_VENUES = new Set([
@@ -51,51 +51,6 @@ const CN_FRIENDLY_KEYWORDS = [
   "mooncake",
 ];
 const CJK_RE = /[一-鿿㐀-䶿]/;
-
-/**
- * Titles that mark a real gig rather than a routine listing in the `music`
- * category. The Thursday `live-music` theme is sold as "concert / party /
- * festival" but no such category exists, so these lift the actual shows above
- * the community-band and music-appreciation entries that share the category.
- *
- * Deliberately a SOFT +2, not a filter: a marquee show with no keyword in its
- * title (an artist name alone is common) must still be able to win on image +
- * venue + price signals.
- */
-const LIVE_MUSIC_KEYWORDS = [
-  "festival",
-  "fest ",
-  "concert",
-  "party",
-  "live",
-  "gig",
-  "tour",
-  "night",
-] as const;
-
-function liveMusicBonus(event: Event): number {
-  const title = (event.title ?? "").toLowerCase();
-  // Flat bonus — a title naming three of these is not three times the draw.
-  return LIVE_MUSIC_KEYWORDS.some((k) => title.includes(k)) ? 2 : 0;
-}
-
-/**
- * Titles that mark a night out rather than an evening listing. The `friday-night`
- * theme's window is one evening across every category, so after-work library
- * talks and career consultations compete with gigs and comedy on image + price
- * alone — measured for 2026-10-16, "Storytime at Choa Chu Kang Library" ranked
- * fourth with no lift.
- *
- * Whole words only: "bar" must not match barbecue, "live" must not match
- * delivery. Same SOFT flat +2 as `liveMusicBonus`, for the same reason — a
- * strong untitled pick must still win on its other signals.
- */
-const NIGHT_OUT_RE =
-  /\b(party|parties|live|gig|gigs|concert|comedy|stand-?up|drinks?|bar|bars|cocktails?|jazz|dj|rave|night|festival)\b/i;
-
-function nightOutBonus(event: Event): number {
-  return NIGHT_OUT_RE.test(event.title ?? "") ? 2 : 0;
-}
 
 function chineseFriendlyBonus(event: Event): number {
   const title = event.title ?? "";
@@ -167,16 +122,9 @@ export function scoreEvent(
   // Xiaohongshu / mainland tourism viewers.
   if (audience === "cn") score += chineseFriendlyBonus(event);
 
-  // Theme-specific keyword lift. Scoped to `live-music` so it cannot reorder
-  // any other theme's pool — every other theme passes theme=null or its own key.
-  // The just-on-sale lift is scoped the same way: ticket-release recency is
-  // only the story on the concert theme, and leaking it elsewhere would
-  // reorder pools where it means nothing.
-  if (theme === "live-music") {
-    score += liveMusicBonus(event);
-    score += justOnSaleBonus(event, releaseDate);
-  }
-  if (theme === "friday-night") score += nightOutBonus(event);
+  // What only this theme rewards. A lift must not reach another theme's pool:
+  // ticket news, say, is a story on the concert theme and noise elsewhere.
+  for (const lift of policyOf(theme).lifts ?? []) score += lift(event, releaseDate);
 
   // Cross-post dedup penalty. Applied last so it competes with audience +
   // signature bonuses on equal footing. See JSDoc on scoreEvent.

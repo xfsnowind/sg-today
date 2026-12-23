@@ -18,6 +18,7 @@ import type { Event } from "@sg-today/types";
 import { addDays, fromSGTWallClock, weekdayOf } from "../lib/sgt-time.js";
 import type { AvailabilityOpts } from "./availability.js";
 import type { Audience } from "./score.js";
+import { policyOf } from "./theme-policy.js";
 import { BATCH_THEMES, eventTarget, type Platform, type ThemeKey } from "./types.js";
 import { isNonSingapore } from "./event-facts.js";
 
@@ -147,10 +148,8 @@ export function computePublishDates(
  * theme drops a registration that closes before its publish day
  * (2026-12-13..19 batch: the select script passed the family rule only).
  */
-export function availabilityOpts(theme: string, publishDate: string): AvailabilityOpts {
-  if (theme === "family") return { readers: "families", publishDate };
-  if (theme === "friday-night") return { readers: "adults", publishDate };
-  return { publishDate };
+export function availabilityOpts(theme: ThemeKey, publishDate: string): AvailabilityOpts {
+  return { readers: policyOf(theme).readers, publishDate };
 }
 
 /**
@@ -159,7 +158,11 @@ export function availabilityOpts(theme: string, publishDate: string): Availabili
  * RedNote weekend-essentials on a Saturday (window from 00:00, post at 09:00).
  * Every other theme returns null.
  */
-export function slotCutoff(theme: string, platform: Platform, releaseDate: string): number | null {
+export function slotCutoff(
+  theme: ThemeKey,
+  platform: Platform,
+  releaseDate: string,
+): number | null {
   if (platform !== "rednote" || theme !== "weekend-essentials" || weekdayOf(releaseDate) !== 6)
     return null;
   return fromSGTWallClock(`${releaseDate}T09:00`).toMillis();
@@ -214,10 +217,11 @@ export function jobFor(platform: Platform, theme: ThemeKey): PhaseAJob {
  */
 export function buildJobs(
   themes: readonly string[] = BATCH_THEMES,
-  platform?: Platform,
+  platform?: string,
 ): PhaseAJob[] {
   const PLATFORMS: readonly Platform[] = ["rednote", "instagram"];
-  if (platform !== undefined && !PLATFORMS.includes(platform)) {
+  const platforms = PLATFORMS.filter((p) => platform === undefined || p === platform);
+  if (platforms.length === 0) {
     throw new Error(`Unknown platform: ${platform}. Valid: ${PLATFORMS.join(", ")}.`);
   }
   const unknown = themes.filter((t) => !BATCH_THEMES.includes(t as ThemeKey));
@@ -233,7 +237,7 @@ export function buildJobs(
   // Scoping to one platform is what makes --force safe: re-selection rewrites
   // post.json as a placeholder, so a job for a platform you did not intend to
   // touch silently destroys a finished post's metadata.
-  for (const p of platform ? [platform] : PLATFORMS) {
+  for (const p of platforms) {
     for (const theme of selected) {
       jobs.push(jobFor(p, theme));
     }

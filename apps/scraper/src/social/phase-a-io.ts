@@ -20,6 +20,7 @@ import {
 } from "./phase-a.js";
 import { phaseAListPath } from "./post-dir.js";
 import { queryEvents } from "./query.js";
+import { policyOf } from "./theme-policy.js";
 import { dateRangeOf } from "./theme-window.js";
 import { THEMES, type SelectedEvent } from "./types.js";
 import { loadPostRecords } from "./variety-io.js";
@@ -69,7 +70,7 @@ export async function selectPost(
     platform,
   });
 
-  let pool = theme === "live-music" ? await liveMusicPool(candidates) : candidates;
+  let pool = policyOf(theme).musicOnly ? await liveMusicPool(candidates) : candidates;
   pool = await availablePool(pool, console.log, availabilityOpts(theme, publishDate));
   const cutoff = slotCutoff(theme, platform, publishDate);
   if (cutoff !== null) {

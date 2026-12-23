@@ -120,7 +120,7 @@ export function computeDateWindow(
       return { ...days(0, 1), start: fromSGTWallClock(`${releaseDate}T17:00`).toISO()! };
     case "next-week":
       return days(daysToNextMon, daysToNextMon + 7);
-    default:
+    case "today":
       return days(0, 1);
   }
 }
