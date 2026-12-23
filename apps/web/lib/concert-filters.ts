@@ -1,4 +1,4 @@
-import { sgtDayOf, type Event } from "@sg-today/types";
+import { isShowAhead, sgtDayOf, type Event } from "@sg-today/types";
 import { JUST_ON_SALE_DAYS } from "./concert-badge";
 
 /**
@@ -104,7 +104,7 @@ function atPerformance(e: Event, p: ShowTimes): Event {
  * match them (#417). A concert with nothing ahead is dropped.
  */
 export function upcomingConcerts(events: Event[], now: Date): Event[] {
-  const isAhead = (p: ShowTimes) => new Date(p.start_time).getTime() > now.getTime();
+  const isAhead = (p: ShowTimes) => isShowAhead(p.start_time, now.getTime());
   return events.flatMap((e) => {
     if (isAhead(e)) return e;
     const ahead = e._upcoming_performances?.filter(isAhead) ?? [];
