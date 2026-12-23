@@ -69,6 +69,15 @@ export function extractDaysFromText(text: string): number[] {
   return days;
 }
 
+/**
+ * Index of the colon between a line's days or dates and their time
+ * ("Fridays & Saturdays : 9PM", "27 Dec & 28 Dec: 3pm"), never the one inside
+ * a time ("4:15PM"); -1 when the line has none (#332).
+ */
+function separatorColon(line: string): number {
+  return line.search(/(?<!\b\d{1,2}):|:(?!\d{2})/);
+}
+
 export function parseRecurringSchedule(text: string): ScheduleResult | null {
   const fullText = text
     .replace(/<[^>]+>/g, " ")
@@ -91,9 +100,8 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
     .filter((s) => s.length > 3);
 
   for (const line of lines) {
-    // The colon in "Fridays & Saturdays : 9PM", never the one inside a time:
     // "Saturdays, 4:15PM" has no separator and goes to dtP below (#332).
-    const colonIdx = line.search(/(?<!\b\d{1,2}):|:(?!\d{2})/);
+    const colonIdx = separatorColon(line);
     if (colonIdx !== -1) {
       // The colon's time is only for the days after the last time ahead of
       // it: in "Mon - Fri 9:30AM - 6PM, Sat: 10AM" it is Saturday's, and dtP
@@ -567,11 +575,14 @@ export function parseGroupedDates(
     .filter((s) => s.length > 3);
   const results: { dateStr: string; dateMs: number; start: string }[] = [];
   for (const line of lines) {
-    const ci = line.indexOf(":");
-    if (ci === -1) continue;
-    const dateMatches = [...line.slice(0, ci).matchAll(/(\d{1,2})\s+([A-Za-z]{3})/g)];
+    // With no separator ("3 Jan 7:00pm") the dates are the ones ahead of the
+    // line's first time (#332).
+    const ci = separatorColon(line);
+    const split = ci !== -1 ? ci : line.search(/\b\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)\b/i);
+    if (split === -1) continue;
+    const dateMatches = [...line.slice(0, split).matchAll(/(\d{1,2})\s+([A-Za-z]{3})/g)];
     if (!dateMatches.length) continue;
-    const t = parseTimeToHHMM(line.slice(ci + 1));
+    const t = parseTimeToHHMM(line.slice(split));
     if (!t) continue;
     for (const dm of dateMatches) {
       const mi = MONTH_MAP[dm[2].toLowerCase()];
