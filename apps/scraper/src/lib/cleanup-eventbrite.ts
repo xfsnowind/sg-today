@@ -12,7 +12,7 @@
 import { DateTime } from "luxon";
 import { supabase } from "./supabase.js";
 import { politeFetch } from "./fetch.js";
-import { type FetchFailure, recordSweepFailures } from "./fetch-failure-stats.js";
+import { type FetchFailure, pagesMoved, recordSweepFailures } from "./fetch-failure-stats.js";
 import { sgtDate } from "./sgt-time.js";
 import { EVENTBRITE_SWEEP_BUDGET_SELECTOR, recordStructureWarning } from "./structure-warnings.js";
 
@@ -54,7 +54,8 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
  * between runs — the next scrape never sees the deletion, so the row lingers
  * with a future end_time and its link 404s for users.
  *
- * Only an explicit 404 counts as authoritative deletion. Any other non-2xx
+ * Only an explicit 404 counts as authoritative deletion, unless most pages
+ * answer 404 (`pagesMoved`): then nothing is cancelled. Any other non-2xx
  * (403, 429, 5xx) or a network failure leaves the row alone but is recorded
  * via `recordSweepFailures`, so a block on our egress IP reaches the digest
  * instead of reading as "every event still exists". A few failures among the
@@ -130,6 +131,7 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
   let cancelFailure: EventbriteCleanupFailure | null = null;
   let requested = 0;
   const failed: Array<Omit<FetchFailure, "count">> = [];
+  const gone: Array<{ id: string; url: string }> = [];
   for (let i = 0; i < events.length; i += PRUNE_CONCURRENCY) {
     const batch = events.slice(i, i + PRUNE_CONCURRENCY);
     await Promise.all(
@@ -153,17 +155,30 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
           return;
         }
         if (status === 404) {
-          const writeError = await markCancelled(e.id);
-          if (writeError === null) cancelled++;
-          else if (cancelFailure) cancelFailure.count++;
-          else cancelFailure = { step: "cancel", error: writeError, count: 1 };
+          gone.push({ id: e.id, url: cleanUrl });
         } else if (status < 200 || status > 299) {
           failed.push({ source: "eventbrite", url: cleanUrl, status });
         }
       }),
     );
   }
+  // Most pages answering 404 is a change of the site, not that many deleted
+  // events (#490): nothing is cancelled, and the digest escalates.
+  if (pagesMoved(gone.length, requested)) {
+    failed.push(...gone.map(({ url }) => ({ source: "eventbrite", url, status: 404 })));
+    gone.length = 0;
+  }
   recordSweepFailures(failed, requested);
+  for (let i = 0; i < gone.length; i += PRUNE_CONCURRENCY) {
+    const errors = await Promise.all(
+      gone.slice(i, i + PRUNE_CONCURRENCY).map((e) => markCancelled(e.id)),
+    );
+    for (const error of errors) {
+      if (error === null) cancelled++;
+      else if (cancelFailure) cancelFailure.count++;
+      else cancelFailure = { step: "cancel", error, count: 1 };
+    }
+  }
   return { checked: events.length, cancelled, failures: cancelFailure ? [cancelFailure] : [] };
 }
 

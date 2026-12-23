@@ -120,6 +120,10 @@ const BLOCK_SHARE = 0.1;
 const MOVED_SHARE = 0.5;
 const MOVED_MIN_PAGES = 5;
 
+/** Whether `gone` pages answering 404, of `requested`, mean that their address changed. */
+export const pagesMoved = (gone: number, requested: number): boolean =>
+  gone >= MOVED_MIN_PAGES && gone > requested * MOVED_SHARE;
+
 /** How many pages failed: a page requested twice is one page, as in `urlCount`. */
 const pageCount = (failed: Array<Omit<FetchFailure, "count">>): number =>
   new Set(failed.map((f) => f.url ?? f)).size;
@@ -140,8 +144,7 @@ export function recordSweepFailures(
   const refused = failed.filter((f) => f.status !== 404);
   const blocked =
     refused.some((f) => f.status === 403) || pageCount(refused) > requested * BLOCK_SHARE;
-  const gone = pageCount(failed.filter((f) => f.status === 404));
-  const moved = gone >= MOVED_MIN_PAGES && gone > requested * MOVED_SHARE;
+  const moved = pagesMoved(pageCount(failed.filter((f) => f.status === 404)), requested);
   // A marked row an earlier sweep left takes this sweep's pages too, as its
   // count takes this sweep's failures: eventbrite's detail requests and its
   // 404 sweep share rows (#289).
