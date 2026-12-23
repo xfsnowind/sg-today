@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { makeEvent } from "./helpers/event";
 
 const trackEvent = vi.fn();
@@ -37,9 +37,10 @@ const openReport = () => {
   fireEvent.click(screen.getByRole("button", { name: "Report event issue" }));
   return screen.getByRole("dialog", { name: "Report an issue" });
 };
+const sheet = () => screen.getByRole("dialog", { name: "Event actions" });
 const openSheet = () => {
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  return screen.getByRole("dialog", { name: "Event actions" });
+  return sheet();
 };
 
 /**
@@ -93,6 +94,54 @@ describe("#291: a click inside an open panel does not follow the card link", () 
     const sheet = openSheet();
     expect(follows(card, sheet, 1), "middle click on the sheet").toBe(false);
     expect(follows(card, sheet, 0), "left click on the sheet").toBe(false);
+  });
+});
+
+describe("#351: a click outside the report modal's panel", () => {
+  it("closes the modal, and a click inside does not", () => {
+    renderCard();
+    const panel = openReport();
+    fireEvent.click(panel);
+    expect(screen.queryByRole("dialog")).toBeInTheDocument();
+
+    // The dimmed backdrop covers the whole layer behind the panel.
+    fireEvent.click(panel.previousElementSibling!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("#410: the page behind an open panel does not scroll", () => {
+  const scrolls = () => document.body.style.overflow !== "hidden";
+
+  it("while the More actions sheet is open", () => {
+    renderCard();
+    openSheet();
+    expect(scrolls()).toBe(false);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(scrolls()).toBe(true);
+  });
+
+  it("when the sheet hands over to the report modal", () => {
+    renderCard();
+    openSheet();
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Report event issue" }));
+    expect(screen.getByRole("dialog", { name: "Report an issue" })).toBeInTheDocument();
+    expect(scrolls()).toBe(false);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(scrolls()).toBe(true);
+  });
+
+  // The sheet is hidden from 640px up, so a phone turned to landscape would
+  // leave the page locked with nothing on screen to close.
+  it("scrolls again once the screen is too wide for the sheet", () => {
+    const widths = new EventTarget();
+    vi.stubGlobal("matchMedia", () => widths);
+    renderCard();
+    openSheet();
+    act(() => void widths.dispatchEvent(new Event("change")));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(scrolls()).toBe(true);
+    vi.unstubAllGlobals();
   });
 });
 

@@ -18,6 +18,7 @@ import { httpUrlOrNull } from "@/lib/escape-html";
 import { useNow } from "@/lib/render-clock";
 import { buildGoogleCalendarUrl, downloadICS } from "@/lib/calendar-utils";
 import { isSaved as readIsSaved, toggleSaved, subscribeSaved } from "@/lib/saved-events";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 import { ReportModal, computeTrapTarget } from "./report-modal";
 
 function handleShare(e: React.MouseEvent, event: Event) {
@@ -352,6 +353,17 @@ export const EventCard = memo(function EventCard({
   }, [overflowOpen]);
 
   const closeOverflow = useCallback(() => setOverflowOpen(false), []);
+
+  // The sheet covers the screen, so the list behind it must not scroll (#410).
+  // From 640px up the sheet is hidden (`sm:hidden`): a phone turned to
+  // landscape closes it, or the page would stay locked with nothing to close.
+  useScrollLock(overflowOpen);
+  useEffect(() => {
+    if (!overflowOpen || typeof window.matchMedia !== "function") return;
+    const wide = window.matchMedia("(min-width: 640px)");
+    wide.addEventListener("change", closeOverflow);
+    return () => wide.removeEventListener("change", closeOverflow);
+  }, [overflowOpen, closeOverflow]);
 
   const openOverflow = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
