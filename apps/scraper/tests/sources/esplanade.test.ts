@@ -393,20 +393,117 @@ describe("scrapeEsplanade — detail budget", () => {
   });
 });
 
-describe("scrapeEsplanade — a loaded page that yields no event", () => {
-  const nextDataPage = (content: Record<string, unknown>) =>
-    '<script id="__NEXT_DATA__" type="application/json">' +
-    JSON.stringify({ props: { pageProps: { componentProps: { g: { fields: { content } } } } } }) +
-    "</script>";
-  const route = (pages: Record<string, unknown>) => {
-    const urls = Object.keys(pages);
-    mockFetch.mockImplementation(async (u: string) => {
-      if (u === SITEMAP_URL)
-        return { ok: true, status: 200, url: u, text: async () => sitemapXml(urls) };
-      return { ok: true, status: 200, url: u, text: async () => pages[u] };
-    });
-  };
+const nextDataPage = (content: Record<string, unknown>) =>
+  '<script id="__NEXT_DATA__" type="application/json">' +
+  JSON.stringify({ props: { pageProps: { componentProps: { g: { fields: { content } } } } } }) +
+  "</script>";
+const route = (pages: Record<string, unknown>) => {
+  const urls = Object.keys(pages);
+  mockFetch.mockImplementation(async (u: string) => {
+    if (u === SITEMAP_URL)
+      return { ok: true, status: 200, url: u, text: async () => sitemapXml(urls) };
+    return { ok: true, status: 200, url: u, text: async () => pages[u] };
+  });
+};
 
+// A run of shows stored as one row left /concerts once its first night began (#503).
+describe("scrapeEsplanade — a page that lists several shows", () => {
+  type Session = { startDateTime: string; endDateTime?: string; isAllDay?: boolean };
+  async function scrapeSchedule(DateScheduleByDays: Record<string, Session[]>) {
+    const url = "https://www.esplanade.com/whats-on/2027/solo";
+    route({
+      [url]: nextDataPage({ EventTitle: "SOLO", DateAndTimeItems: [], DateScheduleByDays }),
+    });
+    await scrapeEsplanade();
+    return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+  }
+  const show = (startDateTime: string, endDateTime?: string): Session => ({
+    startDateTime,
+    endDateTime,
+  });
+
+  it("stores one session per show, two on a day with a matinee", async () => {
+    const e = await scrapeSchedule({
+      "2027-08-28": [
+        show("2027-08-28T06:00:00Z", "2027-08-28T08:00:00Z"),
+        show("2027-08-28T12:00:00Z", "2027-08-28T14:00:00Z"),
+      ],
+      "2027-08-27": [show("2027-08-27T12:00:00Z", "2027-08-27T14:00:00Z")],
+    });
+
+    expect(e.is_recurring).toBe(true);
+    expect(e._pendingOccurrences).toEqual([
+      { date: "2027-08-27", start_time: "20:00", end_time: "22:00" },
+      { date: "2027-08-28", start_time: "14:00", end_time: "16:00" },
+      { date: "2027-08-28", start_time: "20:00", end_time: "22:00" },
+    ]);
+    // The row keeps the bounds of the run.
+    expect(e.start_time).toBe("2027-08-27T12:00:00.000Z");
+    expect(e.end_time).toBe("2027-08-28T14:00:00.000Z");
+  });
+
+  // Six weeks of Saturdays: past 14 days the row was marked recurring with no
+  // session, and each run asked DeepSeek for them.
+  it("stores a long run from the page", async () => {
+    const saturdays = ["2027-01-09", "2027-01-16", "2027-01-23", "2027-01-30"];
+    const e = await scrapeSchedule(
+      Object.fromEntries(saturdays.map((d) => [d, [show(`${d}T01:30:00Z`, `${d}T02:15:00Z`)]])),
+    );
+
+    expect(e._pendingOccurrences.map((o: { date: string }) => o.date)).toEqual(saturdays);
+  });
+
+  it("files a show after midnight under its own SGT day, and reads an end at UTC midnight as none", async () => {
+    const e = await scrapeSchedule({
+      "2026-12-31": [show("2026-12-31T13:30:00Z", "2026-12-31T14:10:00Z")],
+      "2027-01-01": [show("2026-12-31T16:30:00Z", "2027-01-01T00:00:00Z")],
+    });
+
+    expect(e._pendingOccurrences).toEqual([
+      { date: "2026-12-31", start_time: "21:30", end_time: "22:10" },
+      { date: "2027-01-01", start_time: "00:30", end_time: null },
+    ]);
+  });
+
+  it.each([
+    [
+      "an exhibition, which lists its opening hours by day",
+      {
+        "2027-01-15": [show("2027-01-15T01:00:00Z", "2027-01-15T15:30:00Z")],
+        "2027-01-16": [show("2027-01-16T01:00:00Z", "2027-01-16T15:30:00Z")],
+      },
+    ],
+    [
+      "days without a clock",
+      {
+        "2027-01-15": [show("2027-01-14T16:00:00Z")],
+        "2027-01-16": [show("2027-01-15T16:00:00Z")],
+      },
+    ],
+    [
+      "sessions marked all day",
+      {
+        "2027-01-15": [{ ...show("2027-01-15T02:00:00Z"), isAllDay: true }],
+        "2027-01-16": [{ ...show("2027-01-16T02:00:00Z"), isAllDay: true }],
+      },
+    ],
+    [
+      "one day, however many shows",
+      {
+        "2026-12-11": [
+          show("2026-12-11T10:45:00Z", "2026-12-11T11:15:00Z"),
+          show("2026-12-11T11:45:00Z", "2026-12-11T12:15:00Z"),
+        ],
+      },
+    ],
+  ])("leaves %s as one row", async (_name, schedule) => {
+    const e = await scrapeSchedule(schedule);
+    expect(e.is_recurring).toBeFalsy();
+    expect(e._pendingOccurrences).toBeUndefined();
+  });
+});
+
+describe("scrapeEsplanade — a loaded page that yields no event", () => {
   it("is reported as a structure warning naming the url and the step that missed", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const url = "https://www.esplanade.com/whats-on/2027/huayi-opening";
