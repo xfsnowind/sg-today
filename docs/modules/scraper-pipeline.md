@@ -112,7 +112,7 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 382 |
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | records, throws on sitemap | free detection, placeholder start and end, "When:" prose | 393 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 652 |
-| `sources/nparks.ts` | nparks | form POST pages | records | card HTML parser with 12-hour time math | 494 |
+| `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | card HTML parser with 12-hour time math | 513 |
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1142 |
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 428 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 220 |
@@ -178,4 +178,4 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - `audit.ts` runs a validation pass production removed. PIPE-16.
 - Smaller items: dedup's inline `stripVenueSuffix` (PIPE-17), meetup's dead strip loop (PIPE-18), three copies of one free regex (PIPE-19).
 - Chunked `.in()` reads and writes by id are written three times, each with its own chunk constant. PIPE-20.
-- The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`", and eventbrite's detail requests (#289) a fifth. PIPE-21.
+- The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`", eventbrite's detail requests (#289) a fifth, and nparks' detail pages (#346) a sixth. PIPE-21.
