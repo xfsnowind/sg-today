@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { ScrapeDigest } from "../../src/lib/email.js";
+import { EVENTBRITE_SWEEP_BUDGET_SELECTOR } from "../../src/lib/structure-warnings.js";
 import { renderHealthDigest as send } from "./render-digest.js";
 
 /**
@@ -409,8 +410,8 @@ describe("digest health summary", () => {
     source: "sportshub",
     selector: "abandonedRows",
     detail:
-      "1 future active rows are still listed but have no dates now, so this run did not " +
-      "update them and the site keeps showing their stored date",
+      "1 active rows are still listed, but this run read no start date for them, so it did " +
+      "not update them and the site keeps their stored start",
     sample: "an-evening-to-be-announced (stored 2027-01-10)",
     kind: "unwritten" as const,
     history: days(3),
@@ -420,8 +421,8 @@ describe("digest health summary", () => {
     const { subject, text } = await send({ structureWarnings: [UNWRITTEN] });
     const watch = tier(healthOf(text), "⚠️ Watch (1)");
     expect(watch).toContain(
-      "  - sportshub: 1 future active rows are still listed but have no dates now, so this run " +
-        "did not update them and the site keeps showing their stored date: " +
+      "  - sportshub: 1 active rows are still listed, but this run read no start date for " +
+        "them, so it did not update them and the site keeps their stored start: " +
         "an-evening-to-be-announced (stored 2027-01-10). 3 days running.",
     );
     expect(subject).not.toContain("ACTION REQUIRED");
@@ -729,6 +730,67 @@ describe("digest health summary", () => {
     expect(tier(healthOf(failed.text), "✅ No action needed")).toContain(
       "  - eventbrite: the 404 sweep checked 120 rows and cancelled 0.",
     );
+  });
+
+  // #393 review: past 500 active rows the 404 sweep's cap is on every run.
+  // Read as "listing truncated by our fetch budget" (wrong: the listing was
+  // read in full), it took the headline above a failed cleanup, a learned
+  // rule that threw and a zero-event source, so the subject said the same
+  // thing every day whatever else broke.
+  describe("the Eventbrite 404 sweep's budget line", () => {
+    const sweepCap = {
+      source: "eventbrite",
+      selector: EVENTBRITE_SWEEP_BUDGET_SELECTOR,
+      detail:
+        "404 sweep budget of 500 a run: checked 500 of 1201 active future rows, " +
+        "so a row waits about 3 days between checks",
+      truncation: "budget" as const,
+      history: days(4),
+    };
+
+    it("names the sweep and its numbers, still escalating", async () => {
+      const { subject, text } = await send({ structureWarnings: [sweepCap] });
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toMatch(
+        /Health:.*eventbrite 404 sweep budget of 500 a run: checked 500 of 1201 active future rows/,
+      );
+      expect(text).not.toMatch(/Health:.*listing truncated/);
+    });
+
+    it.each<[string, Partial<Health>, RegExp]>([
+      [
+        "a failed cleanup step",
+        {
+          eventbriteCleanup: {
+            deleted: 0,
+            checked: 500,
+            cancelled: 0,
+            failures: [{ step: "cancel", error: "permission denied", count: 1 }],
+          },
+        },
+        /Health:.*Eventbrite cleanup failed: cancel/,
+      ],
+      [
+        "a learned rule that threw",
+        {
+          ruleFailures: [
+            { kind: "date", source: "esplanade", patternName: "p", error: "boom", count: 1 },
+          ],
+        },
+        /Health:.*learned date rules threw: esplanade/,
+      ],
+      [
+        "a source that found nothing",
+        { zeroFoundSources: ["natgallery"], zeroStreaks: { natgallery: 1 } },
+        /Health:.*zero events: natgallery/,
+      ],
+    ])("gives the headline to %s on the same run", async (_what, other, headline) => {
+      const { subject, text } = await send({ ...other, structureWarnings: [sweepCap] });
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toMatch(headline);
+      // The cap is still listed, under Needs action.
+      expect(tier(healthOf(text), "⛔ Needs action")).toContain("404 sweep budget of 500 a run");
+    });
   });
 
   // #91: a learned date rule that throws parses nothing, so its texts fall
