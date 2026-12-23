@@ -146,5 +146,26 @@ describe("extractEventJsonLd", () => {
       const html = ld({ "@graph": [node("TheaterEvent", "Fri"), node("TheaterEvent", "Sat")] });
       expect(extractEventJsonLd(html)).toBeNull();
     });
+
+    // A tour's own node carries the dates and the currency of the whole tour;
+    // visitsg reads the Singapore `subEvent` itself once this returns null.
+    it.each(["MusicEvent", "Festival"])("does not read a %s that wraps subEvent[]", (type) => {
+      const html = ld({
+        ...node(type, "Asia Tour"),
+        subEvent: [node("MusicEvent", "Kuala Lumpur"), node("MusicEvent", "Singapore")],
+      });
+      expect(extractEventJsonLd(html)).toBeNull();
+    });
+  });
+
+  // A CMS that writes a BOM or a no-break space before the JSON: the block
+  // parsed before #448 and must still parse.
+  it.each([
+    ["a BOM", "\uFEFF"],
+    ["a no-break space", "\u00a0"],
+    ["a newline", "\n  "],
+  ])("reads an event whose block starts with %s", (_, prefix) => {
+    const html = `<script type="application/ld+json">${prefix}{"@type":"Event","name":"Padded"}</script>`;
+    expect(extractEventJsonLd(html)?.name).toBe("Padded");
   });
 });

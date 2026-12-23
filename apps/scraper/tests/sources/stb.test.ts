@@ -574,6 +574,45 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].currency).toBe("SGD");
   });
 
+  // #448 review: a venue page the extractor only started reading with #448.
+  describe("a venue page whose event is an Event subtype", () => {
+    const venueCard = (overrides: Record<string, unknown> = {}) =>
+      makeVisitSGCard({ ctaUrl: "https://www.nhb.gov.sg/acm/whats-on/x", ...overrides });
+    const written = async (card: Record<string, unknown>, ld: object) => {
+      serve(
+        makePageHtml([card]),
+        `<html><body><script type="application/ld+json">${JSON.stringify(ld)}</script></body></html>`,
+      );
+      await scrapeVisitSG();
+      const [row] = vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[];
+      return row;
+    };
+
+    // The card's end is UTC midnight of its date (08:00 SGT, #261), so keeping
+    // it next to a 21:00 start ends the event before it begins.
+    it("has no end time when the page gives a start and no end", async () => {
+      const row = await written(
+        venueCard({ eventStartDate: "12-31-2026", eventEndDate: "12-31-2026" }),
+        { "@type": "SocialEvent", startDate: "2026-12-31T21:00:00+08:00" },
+      );
+      expect(row.start_time).toBe("2026-12-31T21:00:00+08:00");
+      expect(row.end_time).toBeNull();
+    });
+
+    it("keeps the card's end time when the page's end is a placeholder", async () => {
+      const row = await written(
+        venueCard({ eventStartDate: "03-05-2027", eventEndDate: "03-10-2027" }),
+        {
+          "@type": "DanceEvent",
+          startDate: "2027-03-05T20:00:00+08:00",
+          endDate: "2099-12-31T00:00:00+08:00",
+        },
+      );
+      expect(row.start_time).toBe("2027-03-05T20:00:00+08:00");
+      expect(row.end_time).toBe("2027-03-10T00:00:00.000Z");
+    });
+  });
+
   it("extracts 'Standard: S$X' tier price from lamcpresents.com body prose", async () => {
     // Regression: Ash 1977 30th Anniversary Tour at LAMC presents. Page has
     // no JSON-LD offers; body prose is "Standard: S$158 (Free Standing)
@@ -708,12 +747,16 @@ describe("scrapeVisitSG", () => {
     const widget =
       "<script>window.cfg = { selectionFamilyDescription: ' We charge $436 per group of 8 people (including GST). ' };</script>";
 
-    it("is no price on the recorded National Gallery page, which names who enters free", async () => {
-      expect(await priceOn(gallery, GALLERY_URL)).toEqual([null, null]);
+    // Still 0, the reading this page had before #449: its free-admission
+    // sentence names five groups and ends with "and their caregiver", and an
+    // audience that names somebody who comes with everybody keeps the old
+    // reading. #449 stays open for it.
+    it("is still 0 on the recorded National Gallery page", async () => {
+      expect(await priceOn(gallery, GALLERY_URL)).toEqual([0, 0]);
     });
 
-    it("is no price on that page with its booking-widget script", async () => {
-      expect(await priceOn(gallery + widget, GALLERY_URL)).toEqual([null, null]);
+    it("is still 0 on that page with its booking-widget script", async () => {
+      expect(await priceOn(gallery + widget, GALLERY_URL)).toEqual([0, 0]);
     });
 
     it("leaves the adult price of the recorded Eventbrite page's text", async () => {
@@ -733,11 +776,11 @@ describe("scrapeVisitSG", () => {
       "Free entry for those under 12.",
       "<b>Free entry</b> for museum members",
       "FREE entry for ladies (RSVP required)",
-      "Free admission to the museum for students and seniors.",
       "There is no admission fee for senior citizens.",
       "Complimentary tickets for members.",
-      "Admission is complimentary for the cardholder and one accompanying caregiver.",
       "Children aged 12 and below enjoy complimentary entry.",
+      // The Eventbrite page's FAQ: the audience ends where its predicate starts.
+      "Complimentary entry for children is subject to event capacity and supervision by a parent.",
       "Children (12 and below) get free entry.",
       "Gallery members enjoy free admission.",
       "Complimentary parking for the first 100 guests.",
@@ -774,17 +817,73 @@ describe("scrapeVisitSG", () => {
       "Free admission for Singaporeans and PRs.",
       "Free admission for Singapore citizens and children.",
       "Free admission for Singapore Citizens, Permanent Residents and visitors aged 6 and below.",
+      // The audience names somebody who comes with everybody, in either
+      // direction around the free admission, so the whole audience enters free.
+      "Free admission for members and the public. Workshop kit $25.",
+      "Free entry for members and the general public.",
+      "Free admission for students, seniors and the general public.",
+      "Free admission for library members and the public. Registration required.",
+      "Free admission for children, seniors and adults.",
+      "Free entry for children, seniors and adults. Catalogue at $15.",
+      "Free admission for children and accompanying adults.",
+      "Free admission for children of all ages and their parents.",
+      "Free entry for children and their caregivers.",
+      "Free admission for children and their grandparents.",
+      "Free entry for all visitors and children.",
+      "Free entry for all visitors and members. Parking $5.",
+      "Free entry for all guests and members.",
+      "Free admission for visitors and members alike.",
+      "Free entry for kids and adults.",
+      "Free entry for kids of all ages!",
+      "Free entry for ladies and gentlemen. Drinks $18.",
+      "Free entry for ladies and guys before midnight.",
+      "Members and non-members enjoy free admission.",
+      "Adults, children and seniors enjoy free entry.",
+      "Everyone, including children and seniors, enjoys free admission.",
+      "Free admission to the museum for students and seniors.",
+      "Admission is complimentary for the cardholder and one accompanying caregiver.",
+      // The apostrophe of "children's shows" as an HTML entity: the audience is
+      // the shows, not the children.
+      "Free admission for children&#39;s shows.",
+      "Free admission for children&rsquo;s shows.",
     ])("is still 0 on a page that says: %s", async (sentence) => {
       expect(await priceOn(`<div>${sentence}</div>`)).toEqual([0, 0]);
     });
+  });
+
+  // #449 review: `FROM_PRICE_RE` kept its `lastIndex` between pages, so the
+  // second page of a run was read from where the first one matched.
+  it("reads the 'from' price of every venue page of one run", async () => {
+    const pages: Record<string, string> = {
+      "https://www.nhb.gov.sg/acm/whats-on/a": "<p>Cost: From $10</p>",
+      "https://www.nhb.gov.sg/acm/whats-on/b": "<p>Tickets from $30</p>",
+    };
+    const listing = makePageHtml(
+      Object.keys(pages).map((ctaUrl) => makeVisitSGCard({ ctaUrl, cardTitle_t: ctaUrl })),
+    );
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      text: async () => (url === PAGE_URL ? listing : pages[url]),
+    }));
+
+    await scrapeVisitSG();
+
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[];
+    expect(rows.map((row) => row.price_min)).toEqual([10, 30]);
   });
 
   it.each([
     ["<p>Adults $20. Concession rate of $5 off for seniors.</p>", 20],
     ["<p>Adults $20.</p><p>Members: $5 off</p>", 20],
     ["<p>Entry $20 off-peak, $25 peak.</p>", 20, 25],
-    ["<p>Set menu S$88++ per person. Corkage S$30.</p>", 88],
+    // A word after "off" is a compound, not a discount.
+    ["<p>Tickets $15 Off-Broadway show.</p>", 15],
+    ["<p>Entry $20 off-site, $25 at the door.</p>", 20, 25],
     ["<p>Tickets $20.</p><p>Minimum spending of $50++ per person at the bar.</p>", null],
+    // A `++` price is a restaurant's, so it is not the event's ticket tier.
+    ["<p>Set menu S$88++ per person. Corkage S$30.</p>", 30, 88],
+    ["<p>Free entry to the light-up. Festive buffet at S$88++ per person.</p>", 0],
+    ["<p>Show ticket $45. Dinner and show S$88++ per person.</p>", 45, 88],
   ])("reads the ticket price in %s", async (html, min, max = min) => {
     serve(
       makePageHtml([makeVisitSGCard({ ctaUrl: "https://www.nhb.gov.sg/acm/whats-on/x" })]),
