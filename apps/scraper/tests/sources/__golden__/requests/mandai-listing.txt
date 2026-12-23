@@ -1,0 +1,42 @@
+=== sends
+
+GET https://www.mandai.com/en/discover-mandai/events.html
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.mandai.com/en/discover-mandai/events.html
+log: [mandai] Found 1 cards (via html-cards)
+row: {source_id:night-safari-run,start_time:2027-03-04T16:00:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.mandai.com/en/discover-mandai/events.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+throws: Error: [mandai] Empty or too-short listing response (0 bytes)
+
+=== HTTP 403
+warn: [mandai] HTTP 403 (likely Cloudflare protected) — skipping
+digest, fetch failure: {"count":1,"source":"mandai","status":403,"urls":["https://www.mandai.com/en/discover-mandai/events.html"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 404
+throws: Error: [mandai] HTTP 404 fetching the events listing
+
+=== HTTP 429
+warn: [mandai] HTTP 429 (likely Cloudflare protected) — skipping
+digest, fetch failure: {"count":1,"source":"mandai","status":429,"urls":["https://www.mandai.com/en/discover-mandai/events.html"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 500
+throws: Error: [mandai] HTTP 500 fetching the events listing
+
+=== no connection
+throws: TypeError: fetch failed
+
+=== no answer in time
+throws: TimeoutError: The operation was aborted due to timeout
+
+=== a body that stops halfway
+throws: TimeoutError: The operation was aborted due to timeout
+

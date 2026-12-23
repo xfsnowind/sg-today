@@ -1984,7 +1984,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 1. 创建 `apps/scraper/src/sources/<source>.ts`。导出 async
    `scrape<Source>(): Promise<{found, created, updated}>`。
 2. 内部抓列表端点，把每条 item 标准化成 `EventInsert`，最后调
-   `upsertEvents(inserts)`。
+   `upsertEvents(inserts)`。每个页面都用 `fetchTextRecorded` 或
+   `fetchJsonRecorded`（`lib/fetch/fetch-recorded.ts`）请求，列表页带上
+   `record: recordListingFailure`：被拒、网络错误、超时、body 中断，在你的
+   代码看到之前就已经记进 digest，拿到 `ok: false` 时只需决定日志怎么写、
+   接下来怎么办。源自己调用 `recordFetchFailure` 会让一个测试变红。记录的
+   url 会随邮件发出，所以 url 里带密钥的请求（eventbrite 的 `?token=`）
+   不能走这两个函数。
 3. **`EventInsert` 必填字段：** `title`、`start_time`、`is_free`、
    `category`（来自 `categorizeEvent()`）、`is_sold_out`、`source`、
    `source_id`（在源内唯一）。源如果有自己的分类标签（标签、genre、
@@ -2003,7 +2009,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    - happy-path scrape（mock fetch → 断言 insert 形状）
    - 分页 / dedup
    - 日期解析边界
-   - 空 / 错误响应
+   - 空 / 错误响应：每个请求在 `PLACES`
+     （`tests/sources/source-requests.test.ts`）里加一行，它会用 200、空
+     body、403、404、429、500、网络错误、超时、中断的 body 各回答一次，
+     记录源发了什么、打了什么日志、报了什么
    - **inline-autofix 覆盖：** 如果你的 scraper 引了
      `applyDateAutoFix` / `applyPriceAutoFix`，mock
      `lib/autofix/inline-autofix.js` 并断言：date / price 流水线漏掉时
