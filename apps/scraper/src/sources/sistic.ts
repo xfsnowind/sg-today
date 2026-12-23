@@ -185,7 +185,7 @@ const PAGE_SIZE = 30;
 // generous cap costs nothing on a normal run; it is only a runaway guard. The
 // alert after the walk fires if upstream ever outgrows this too.
 const MAX_PAGES = 40;
-const DETAIL_BATCH_SIZE = 5;
+const DETAIL_CONCURRENCY = 5;
 // Must stay above MAX_PAGES * PAGE_SIZE (1200) or this becomes the binding
 // ceiling instead. An event past it is still written, from the listing alone:
 // this run reads no start time, release time, public price floor or session
@@ -796,7 +796,7 @@ function keepPageTimes(event: ScraperEvent, read: ScheduleResult | undefined): v
 /**
  * Patch the start_time of events that have no real time or a suspicious
  * early-morning time by fetching the SISTIC detail API.
- * Processes in batches of DETAIL_BATCH_SIZE.
+ * At most DETAIL_CONCURRENCY requests are open at once.
  *
  * @param boundsMap optional alias→bounds map carrying the structured
  *   `start_date`/`end_date` prose so `fetchDetailTime` can mask
@@ -876,76 +876,78 @@ export async function enrichWithDetailTimes(
       `(${forTime} need a start time, ${forOnSale} need a release time)`,
   );
 
-  for (let i = 0; i < candidates.length; i += DETAIL_BATCH_SIZE) {
-    const batch = candidates.slice(i, i + DETAIL_BATCH_SIZE);
-    await Promise.all(
-      batch.map(async ({ idx, alias }) => {
-        const bounds = boundsMap?.get(alias);
-        const rawSink = detailSink ? { detail: null as SisticDetailResponse | null } : undefined;
-        const result = await fetchDetailTime(alias, bounds, rawSink);
-        if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
-        if (!result || !result.start) return;
-        readingSink?.set(alias, result);
+  const enriched = await mapWithConcurrency(
+    candidates,
+    DETAIL_CONCURRENCY,
+    async ({ idx, alias }) => {
+      const bounds = boundsMap?.get(alias);
+      const rawSink = detailSink ? { detail: null as SisticDetailResponse | null } : undefined;
+      const result = await fetchDetailTime(alias, bounds, rawSink);
+      if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
+      if (!result || !result.start) return;
+      readingSink?.set(alias, result);
 
-        const existing = inserts[idx].start_time;
-        const dateObj = new Date(existing);
-        // Extract date in SGT (UTC+8), not UTC — avoids off-by-1-day when timestamp is midnight SGT
-        const existingDateStr = dateObj.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+      const existing = inserts[idx].start_time;
+      const dateObj = new Date(existing);
+      // Extract date in SGT (UTC+8), not UTC — avoids off-by-1-day when timestamp is midnight SGT
+      const existingDateStr = dateObj.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
 
-        // Determine the start date:
-        // - If multi-session/recurring returned a specific date, use it
-        // - But if the event's original date is in the FUTURE, keep it (only apply time)
-        //   This prevents future musicals (CATS Oct 29) from being moved to "next Tuesday"
-        const nowMs = Date.now();
-        let startDate: string;
-        if (result.date) {
-          const originalMs = dateObj.getTime();
-          if (originalMs > nowMs) {
-            // Event hasn't started yet — keep original date, just apply time
-            startDate = existingDateStr;
-          } else {
-            startDate = result.date;
-          }
-        } else {
+      // Determine the start date:
+      // - If multi-session/recurring returned a specific date, use it
+      // - But if the event's original date is in the FUTURE, keep it (only apply time)
+      //   This prevents future musicals (CATS Oct 29) from being moved to "next Tuesday"
+      const nowMs = Date.now();
+      let startDate: string;
+      if (result.date) {
+        const originalMs = dateObj.getTime();
+        if (originalMs > nowMs) {
+          // Event hasn't started yet — keep original date, just apply time
           startDate = existingDateStr;
+        } else {
+          startDate = result.date;
         }
+      } else {
+        startDate = existingDateStr;
+      }
 
-        const { date: normStartDate, time: normStartTime } = normalizeOverflowTime(
-          startDate,
-          result.start,
+      const { date: normStartDate, time: normStartTime } = normalizeOverflowTime(
+        startDate,
+        result.start,
+      );
+      inserts[idx].start_time = `${normStartDate}T${normStartTime}:00+08:00`;
+
+      // Set end_time: use the last session date (or series end) + daily end time
+      if (result.end) {
+        const listedEnd = inserts[idx].end_time;
+        const lastDay =
+          result.endDate ?? (listedEnd ? lastListedDay(existing, listedEnd) : normStartDate);
+        const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
+          result.endDay ?? runEndDay(existingDateStr, lastDay, result.start, result.end),
+          result.end,
         );
-        inserts[idx].start_time = `${normStartDate}T${normStartTime}:00+08:00`;
+        inserts[idx].end_time = `${normEndDate}T${normEndTime}:00+08:00`;
+      }
 
-        // Set end_time: use the last session date (or series end) + daily end time
-        if (result.end) {
-          const listedEnd = inserts[idx].end_time;
-          const lastDay =
-            result.endDate ?? (listedEnd ? lastListedDay(existing, listedEnd) : normStartDate);
-          const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
-            result.endDay ?? runEndDay(existingDateStr, lastDay, result.start, result.end),
-            result.end,
-          );
-          inserts[idx].end_time = `${normEndDate}T${normEndTime}:00+08:00`;
+      // Fix B: If end_time is same-day midnight UTC and now BEFORE start,
+      // it's a date-only marker that's now inverted — clear it
+      if (inserts[idx].end_time) {
+        const newStart = new Date(inserts[idx].start_time).getTime();
+        const newEnd = new Date(inserts[idx].end_time!).getTime();
+        if (newEnd <= newStart) {
+          inserts[idx].end_time = null;
         }
+      }
 
-        // Fix B: If end_time is same-day midnight UTC and now BEFORE start,
-        // it's a date-only marker that's now inverted — clear it
-        if (inserts[idx].end_time) {
-          const newStart = new Date(inserts[idx].start_time).getTime();
-          const newEnd = new Date(inserts[idx].end_time!).getTime();
-          if (newEnd <= newStart) {
-            inserts[idx].end_time = null;
-          }
-        }
-
-        const dateInfo = result.date ? ` [session: ${result.date}]` : "";
-        const endInfo = result.end ? ` (end: ${result.end})` : "";
-        console.log(
-          `[sistic] Enriched "${inserts[idx].title?.slice(0, 40)}" → ${inserts[idx].start_time}${endInfo}${dateInfo}`,
-        );
-      }),
-    );
-  }
+      const dateInfo = result.date ? ` [session: ${result.date}]` : "";
+      const endInfo = result.end ? ` (end: ${result.end})` : "";
+      console.log(
+        `[sistic] Enriched "${inserts[idx].title?.slice(0, 40)}" → ${inserts[idx].start_time}${endInfo}${dateInfo}`,
+      );
+    },
+  );
+  // A failed request is a null. What is thrown is a bug in here, and fails the run.
+  const thrown = enriched.find((result) => result instanceof Error);
+  if (thrown) throw thrown;
 }
 
 /**

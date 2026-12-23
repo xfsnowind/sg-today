@@ -15,6 +15,7 @@
 
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
+import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
@@ -115,28 +116,26 @@ async function processBatch(
   const results: ScraperEvent[] = [];
   const listed = new Set<string>();
   let unread = 0;
-  for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
-    const batch = urls.slice(i, i + FETCH_CONCURRENCY);
-    const pages = await Promise.all(batch.map((url) => fetchText(url)));
-    for (const page of pages) {
-      if (!page.ok) {
-        if (page.status === undefined || !GONE.has(page.status)) unread++;
-        continue;
-      }
-      const id = slugFromUrl(page.finalUrl);
-      if (id) listed.add(id);
-      try {
-        const event = extractEvent(page.body, page.finalUrl);
-        if (event) results.push(event);
-      } catch (err) {
-        recordStructureWarning({
-          source: "natgallery",
-          selector: "event page",
-          detail: "an event page threw while it was parsed",
-          url: page.finalUrl,
-          sample: err instanceof Error ? err.message : String(err),
-        });
-      }
+  const pages = await mapWithConcurrency(urls, FETCH_CONCURRENCY, (url) => fetchText(url));
+  for (const page of pages) {
+    if (page instanceof Error) throw page;
+    if (!page.ok) {
+      if (page.status === undefined || !GONE.has(page.status)) unread++;
+      continue;
+    }
+    const id = slugFromUrl(page.finalUrl);
+    if (id) listed.add(id);
+    try {
+      const event = extractEvent(page.body, page.finalUrl);
+      if (event) results.push(event);
+    } catch (err) {
+      recordStructureWarning({
+        source: "natgallery",
+        selector: "event page",
+        detail: "an event page threw while it was parsed",
+        url: page.finalUrl,
+        sample: err instanceof Error ? err.message : String(err),
+      });
     }
   }
   return { events: results, listed, unread };

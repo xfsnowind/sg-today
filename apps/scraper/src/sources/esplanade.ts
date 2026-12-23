@@ -23,6 +23,7 @@
 
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
+import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
@@ -294,27 +295,19 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
 }
 
 async function processBatch(urls: string[]): Promise<ScraperEvent[]> {
-  const results: ScraperEvent[] = [];
-  for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
-    const batch = urls.slice(i, i + FETCH_CONCURRENCY);
-    const settled = await Promise.allSettled(batch.map((u) => fetchAndExtract(u)));
-    settled.forEach((s, i) => {
-      if (s.status === "fulfilled") {
-        if (s.value) results.push(s.value);
-        return;
-      }
-      // A rejected page used to be skipped without a word.
-      const message = s.reason instanceof Error ? s.reason.message : String(s.reason);
-      console.error(`[esplanade] detail handler threw: ${message} (${batch[i]})`);
-      recordStructureWarning({
-        source: "esplanade",
-        selector: "fetchAndExtract",
-        detail: `detail page handler threw: ${message}`,
-        url: batch[i],
-      });
+  const pages = await mapWithConcurrency(urls, FETCH_CONCURRENCY, fetchAndExtract);
+  return pages.flatMap((page, i) => {
+    if (!(page instanceof Error)) return page ?? [];
+    // A page that threw used to be skipped without a word.
+    console.error(`[esplanade] detail handler threw: ${page.message} (${urls[i]})`);
+    recordStructureWarning({
+      source: "esplanade",
+      selector: "fetchAndExtract",
+      detail: `detail page handler threw: ${page.message}`,
+      url: urls[i],
     });
-  }
-  return results;
+    return [];
+  });
 }
 
 export async function scrapeEsplanade(): Promise<{
