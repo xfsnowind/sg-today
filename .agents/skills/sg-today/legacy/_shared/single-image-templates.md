@@ -395,7 +395,7 @@ Cover templates do NOT follow the `P × S` two-layer model. They have their own 
 - Schedule line IS present on the cover (= the date range, e.g. `周六 16 日 — 周日 17 日 · 5 月 2026` or `Sat 16 — Sun 17 May 2026 · Singapore`). Per-event slides carry the per-event time; the cover carries the carousel-wide window.
 - `sgtoday.sg` in the bottom dark CTA strip with the URL token highlighted (Axis E.3 — accent fill + bigger size + bolder weight).
 
-**Cover selection — dynamic, signal-driven (there is NO default template).** In the weekly batch `social:phase-a` runs this selector as code — `rankCoverTemplates` / `assignCoverTemplates` in `src/social/ps/covers.ts` on the proxies in `src/social/cover-signals.ts` — and de-collides consecutive themes; the agent reads the printed line and overrides only with a reason. Ad hoc, compute the signals below yourself and walk the same list.
+**Cover selection — dynamic, signal-driven (there is NO default template).** In the weekly batch `social:phase-a` runs this selector as code — `rankCoverTemplates` in `src/social/cover-signals.ts`, on the proxies in the same file, and `assignCoverTemplates` in `src/social/ps/covers.ts` — and de-collides consecutive themes; the agent reads the printed line and overrides only with a reason. Ad hoc, compute the signals below yourself and walk the same list.
 
 Do NOT reach for one template out of habit. Every cover picks its C-template *at generation time* by reading the post's own content signals. Compute these first:
 

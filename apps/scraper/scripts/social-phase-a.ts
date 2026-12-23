@@ -20,8 +20,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { coverSignalsFor } from "../src/social/cover-signals.js";
-import { rankCoverTemplates } from "../src/social/ps/covers.js";
+import { coverSignalsFor, rankCoverTemplates } from "../src/social/cover-signals.js";
 import { VARIETY_WINDOW_DAYS, planVariety } from "../src/social/variety.js";
 import { loadPostRecords } from "../src/social/variety-io.js";
 import { join } from "node:path";

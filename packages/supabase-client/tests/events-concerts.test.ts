@@ -10,7 +10,7 @@ import { getEvents } from "../src/events";
  *
  * `getEvents` runs against a real supabase-js client whose `fetch` is a small
  * PostgREST stand-in over two tables. It applies the filters getEvents sends
- * (`eq`, `gt`, `gte`, `lt`, `is`, `not.is`, `cs`, `or`/`and`, the `event.`
+ * (`eq`, `in`, `gt`, `gte`, `lt`, `is`, `not.is`, `cs`, `or`/`and`, the `event.`
  * filters on an embedded parent, the `event_occurrences.` filters on embedded
  * children), `order` and `offset`/`limit`, and clamps every response at 1,000
  * rows as PostgREST's db-max-rows does, so what comes back is what the
@@ -101,6 +101,8 @@ function test(row: Row, column: string, opValue: string): boolean {
       return !test(row, column, value);
     case "eq":
       return v != null && cmp(v, value) === 0;
+    case "in":
+      return v != null && splitTop(value.slice(1, -1)).some((one) => cmp(v, one) === 0);
     case "is":
       return value === "null" ? v == null : String(v) === value;
     case "cs": {
@@ -456,6 +458,134 @@ describe("getEvents concertsOnly with a show whose time is unknown", () => {
     occurrences = [];
     at("2027-01-16T19:00:01");
     expect(await ids()).toEqual([]);
+  });
+});
+
+// A run whose source gives days but no clock is one row, not recurring, from the
+// first day's SGT midnight to the last day's (#461).
+describe("getEvents concertsOnly with a run stored as one row without clock times", () => {
+  const sgt = (day: string, clock = "00:00:00") =>
+    new Date(`${day}T${clock}+08:00`).toISOString().replace(".000Z", "+00:00");
+  const run = (id: string, first: string, last: string, source = "sportshub") =>
+    concert(id, { source, start: sgt(first), end: sgt(last) });
+
+  /** [id, start_time] per row; `count` must agree with the rows. */
+  const days = async () => {
+    const { data, count } = await getEvents(client, { concertsOnly: true });
+    expect(count).toBe(data.length);
+    return data.map((e) => [e.id, e.start_time]);
+  };
+
+  beforeEach(() => {
+    events = [run("jay-chou", "2027-01-08", "2027-01-10")];
+    occurrences = [];
+  });
+
+  it.each([
+    ["before the run", "2027-01-07T12:00:00", "2027-01-08"],
+    ["at the first second of day one", "2027-01-08T00:00:00", "2027-01-08"],
+    ["on day one", "2027-01-08T12:00:00", "2027-01-08"],
+    ["at the last second of day one", "2027-01-08T23:59:59", "2027-01-08"],
+    ["at the first second of day two", "2027-01-09T00:00:00", "2027-01-09"],
+    ["on day two", "2027-01-09T12:00:00", "2027-01-09"],
+    ["at the first second of the last day", "2027-01-10T00:00:00", "2027-01-10"],
+    ["at the last second of the last day", "2027-01-10T23:59:59", "2027-01-10"],
+  ])("lists it once, %s, dated at the day it plays next", async (_when, clock, day) => {
+    at(clock);
+    expect(await days()).toEqual([["jay-chou", `${day}T00:00:00+08:00`]]);
+  });
+
+  it("drops it the day after", async () => {
+    at("2027-01-11T00:00:00");
+    expect(await days()).toEqual([]);
+  });
+
+  it("lists a two-day SISTIC run on its second day", async () => {
+    events = [run("rockin-on-sonic", "2027-01-09", "2027-01-10", "sistic")];
+    at("2027-01-10T18:00:00");
+    expect(await days()).toEqual([["rockin-on-sonic", "2027-01-10T00:00:00+08:00"]]);
+    at("2027-01-11T00:00:00");
+    expect(await days()).toEqual([]);
+  });
+
+  // HTML built on day one is read on day two, and a page stays open past
+  // midnight: `upcomingConcerts` moves the row to the next of these days.
+  it("carries the days still ahead, with no end time", async () => {
+    const ahead = async () => (await getEvents(client, { concertsOnly: true })).data[0];
+    const day = (d: string) => ({ start_time: `${d}T00:00:00+08:00`, end_time: null });
+    at("2027-01-08T03:00:00");
+    expect(await ahead()).toMatchObject({
+      ...day("2027-01-08"),
+      _upcoming_performances: ["2027-01-08", "2027-01-09", "2027-01-10"].map(day),
+    });
+    at("2027-01-09T03:00:00");
+    expect((await ahead())._upcoming_performances).toEqual(["2027-01-09", "2027-01-10"].map(day));
+    at("2027-01-10T03:00:00");
+    expect(await ahead()).toMatchObject(day("2027-01-10"));
+    expect(await ahead()).not.toHaveProperty("_upcoming_performances");
+  });
+
+  it("lists it once when it also has stored occurrences", async () => {
+    // SISTIC's older rows keep one occurrence, on the first day.
+    occurrences = [night("jay-chou", "2027-01-08", null, null)];
+    at("2027-01-09T12:00:00");
+    expect(await days()).toEqual([["jay-chou", "2027-01-09T00:00:00+08:00"]]);
+    occurrences = ["2027-01-08", "2027-01-09", "2027-01-10"].map((d) =>
+      night("jay-chou", d, null, null),
+    );
+    expect(await days()).toEqual([["jay-chou", "2027-01-09T00:00:00+08:00"]]);
+  });
+
+  it("covers a run of a week, and leaves a longer one as stored", async () => {
+    events = [
+      run("week", "2027-01-08", "2027-01-14"),
+      run("eight-days", "2027-01-08", "2027-01-15"),
+      run("season-pass", "2027-01-08", "2027-06-30", "sistic"),
+    ];
+    const stored = sgt("2027-01-08");
+    at("2027-01-08T12:00:00");
+    expect((await days()).sort()).toEqual([
+      ["eight-days", stored],
+      ["season-pass", stored],
+      ["week", "2027-01-08T00:00:00+08:00"],
+    ]);
+    for (const day of ["2027-01-09", "2027-01-11", "2027-01-14"]) {
+      at(`${day}T12:00:00`);
+      expect(await days(), day).toEqual([["week", `${day}T00:00:00+08:00`]]);
+    }
+    at("2027-01-15T00:00:00");
+    expect(await days()).toEqual([]);
+  });
+
+  // Sentosa ends a party of one night at the next day's midnight, and its other
+  // midnights bound an attraction.
+  it("does not read another source's midnights as show days", async () => {
+    events = [run("countdown-party", "2026-12-31", "2027-01-01", "sentosa")];
+    at("2026-12-31T20:00:00");
+    expect(await days()).toEqual([["countdown-party", sgt("2026-12-31")]]);
+    at("2027-01-01T12:00:00");
+    expect(await days()).toEqual([]);
+  });
+
+  // 08:00 SGT is UTC midnight, a date-only marker of some sources (#183).
+  it.each([
+    ["an 08:00 start", sgt("2027-01-08", "08:00:00"), sgt("2027-01-10")],
+    ["an 08:00 end", sgt("2027-01-08"), sgt("2027-01-10", "08:00:00")],
+    ["a clock at both ends", sgt("2027-01-08", "20:00:00"), sgt("2027-01-10", "22:00:00")],
+  ])("leaves a row with %s alone", async (_what, start, end) => {
+    events = [concert("other", { start, end })];
+    at("2027-01-07T12:00:00");
+    expect(await days()).toEqual([["other", start]]);
+    at("2027-01-09T12:00:00");
+    expect(await days()).toEqual([]);
+  });
+
+  it("does not lose a show whose end is stored before its start", async () => {
+    events = [run("bad-end", "2027-01-08", "2027-01-06")];
+    at("2027-01-08T12:00:00");
+    expect(await days()).toEqual([["bad-end", sgt("2027-01-08")]]);
+    at("2027-01-09T12:00:00");
+    expect(await days()).toEqual([]);
   });
 });
 

@@ -19,9 +19,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { lintHtmlSlide, type Finding, type SlideMeasure } from "../src/social/html-gates.js";
-
-const CANVAS = { rednote: { w: 1080, h: 1440 }, instagram: { w: 1080, h: 1920 } } as const;
-type Platform = keyof typeof CANVAS;
+import { CANVAS } from "../src/social/image-lint.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const dirArg = args.find((a) => !a.startsWith("--"));
@@ -37,7 +35,7 @@ if (!platform) {
   console.error(`social:render-html: ${dir} is not under a rednote/ or instagram/ directory`);
   process.exit(2);
 }
-const canvas = CANVAS[platform as Platform];
+const canvas = { w: CANVAS[platform].width, h: CANVAS[platform].height };
 
 const fontsDir = resolve(import.meta.dirname, "..", "fonts");
 const baseCss = join(dir, "base.css");

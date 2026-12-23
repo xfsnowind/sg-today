@@ -1,6 +1,6 @@
 import { supabase } from "./supabase.js";
 import { tagAffiliateUrl } from "./affiliate.js";
-import { categorizeEvent } from "./categorize.js";
+import { categorizeEvent, withOwnFree } from "./categorize.js";
 import { loadCategoryKeywords, touchCategoryKeywords } from "./category-keyword-cache.js";
 import { enqueueSuspicious } from "./category-fix-buffer.js";
 import { isSuspiciousCategory } from "./category-fix.js";
@@ -77,8 +77,10 @@ function toEventInsert(ev: ScraperEvent): EventInsert {
  */
 function mergeCachedCategory(cached: string[], recomputed: string[]): string[] {
   const all = [...new Set([...cached, ...recomputed])];
-  const real = all.filter((c) => c !== "others" && c !== "free");
-  return all.includes("free") ? [...real, "free"] : real;
+  return withOwnFree(
+    all.filter((c) => c !== "others"),
+    recomputed,
+  );
 }
 
 function hasFee(row: { price_min?: number | null; price_max?: number | null }): boolean {
@@ -510,9 +512,10 @@ export async function upsertEvents(
       const { error: updateErr, status } = await supabase
         .from("events")
         .update({
-          category: lifted
-            ? mergeCachedCategory(cached.categories, row.category ?? [])
-            : cached.categories,
+          category: (lifted ? mergeCachedCategory : withOwnFree)(
+            cached.categories,
+            row.category ?? [],
+          ),
         })
         .eq("id", row.id);
       if (updateErr) {
