@@ -12,7 +12,8 @@
 //   `readOnly`, as it would for a user without the right to write there.
 // - `during` writes a file at the first request to a proxy route, or just before
 //   the first call of a file function, as the owner or a second run would while
-//   this run is busy.
+//   this run is busy. With `now` instead of a file it moves the clock, as when
+//   the Mac sleeps through it.
 // - the clock stands at `now`, and sleeps return at once.
 //
 // Each request, notification and refusal is appended to {root}/world.jsonl.
@@ -33,7 +34,8 @@ const record = (entry) => real.appendFileSync(LOG, JSON.stringify(entry) + "\n")
 
 function meanwhile(moment) {
   if (cfg.during?.route !== moment) return;
-  real.writeFileSync(cfg.during.path, cfg.during.text);
+  if (cfg.during.now) NOW = RealDate.parse(cfg.during.now);
+  else real.writeFileSync(cfg.during.path, cfg.during.text);
   cfg.during = undefined;
 }
 
@@ -115,7 +117,7 @@ syncBuiltinESMExports();
 // ---- clock ---------------------------------------------------------------
 
 const RealDate = Date;
-const NOW = RealDate.parse(cfg.now);
+let NOW = RealDate.parse(cfg.now);
 globalThis.Date = class extends RealDate {
   constructor(...args) {
     if (args.length === 0) super(NOW);

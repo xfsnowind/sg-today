@@ -67,8 +67,11 @@ export function removeRuns() {
 export interface RunOptions {
   now: string;
   scenario?: Scenario;
-  /** Someone else saves this file when the run first calls `route`: a proxy route or a file function. */
-  during?: { route: string; week: string; file: string; content: unknown };
+  /**
+   * When the run first calls `route`, a proxy route or a file function, someone
+   * else saves this file, or the clock moves to `now`.
+   */
+  during?: { route: string } & ({ week: string; file: string; content: unknown } | { now: string });
   /** The run cannot write this file, or anything in this week folder. */
   readOnly?: { week: string; file?: string };
   /** Go on in this earlier run's folder. A lock it left is as old as that run. */
@@ -140,11 +143,14 @@ export function runWeeks(
         root,
         now,
         scenario,
-        during: during && {
-          route: during.route,
-          path: path(during.week, during.file),
-          text: text(during.content),
-        },
+        during:
+          during && "file" in during
+            ? {
+                route: during.route,
+                path: path(during.week, during.file),
+                text: text(during.content),
+              }
+            : during,
         readOnly: readOnly && resolve(path(readOnly.week, readOnly.file)),
       }),
     },
