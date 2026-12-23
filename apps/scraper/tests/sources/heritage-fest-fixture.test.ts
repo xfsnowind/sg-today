@@ -25,8 +25,8 @@ import { loadFixture } from "../fixtures/_helpers/load.js";
 // Importing heritage.ts pulls supabase + upsert transitively (festCardToEvent
 // is private, only parseFestCards is exported). Mock both so we don't need
 // live env vars.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn(),
   upsertOccurrences: vi.fn(),
 }));

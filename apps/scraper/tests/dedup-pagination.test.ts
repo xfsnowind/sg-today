@@ -25,7 +25,7 @@ const { inMock, rangeMock } = vi.hoisted(() => ({
   rangeMock: vi.fn(),
 }));
 
-vi.mock("../src/lib/supabase.js", () => ({
+vi.mock("../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn(() => ({
       select: vi.fn(() => ({

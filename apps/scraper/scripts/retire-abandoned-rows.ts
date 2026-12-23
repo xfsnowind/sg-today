@@ -34,7 +34,7 @@ import {
   retireAbandonedRows,
   type AbandonedPair,
   type UpstreamListing,
-} from "../src/lib/abandoned-rows.js";
+} from "../src/lib/store/abandoned-rows.js";
 import { readSportsHubLiveListing } from "../src/sources/sports-hub.js";
 
 const DAY_MS = 86_400_000;

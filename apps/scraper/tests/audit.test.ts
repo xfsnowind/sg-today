@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { partitionSources } from "../src/lib/partition.js";
-import { JSON_LD_AUTHORITATIVE_SOURCES } from "../src/lib/json-ld-authoritative-sources.js";
+import { JSON_LD_AUTHORITATIVE_SOURCES } from "../src/lib/jsonld/json-ld-authoritative-sources.js";
 
 describe("audit", () => {
   describe("JSON_LD_AUTHORITATIVE_SOURCES", () => {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -16,7 +16,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -25,8 +25,11 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { scrapeOnePA, sgtFromUtcSlot, stripOnepaHtml } from "../../src/sources/onepa.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 
 const TOKEN = "anonymous.jwt.token";
 
@@ -574,7 +577,7 @@ describe("onepa Cancelled is a known sold-out state (#404)", () => {
  * section, so an operator could not tell an upstream rejection from a genuinely
  * quiet listing. Every failure path in onepa.ts returned `[]`/`null` after only
  * a console.warn — the exact `catch { return null }` shape that hid heritage's
- * CloudFront 403 for 41 days (see lib/fetch-failure-stats.ts).
+ * CloudFront 403 for 41 days (see lib/health/fetch-failure-stats.ts).
  *
  * A token 503 and a page 403 need OPPOSITE fixes from a selector break, so all
  * four rejection paths must reach `drainFetchFailures()`.

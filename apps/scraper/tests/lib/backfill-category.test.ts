@@ -11,7 +11,7 @@ import {
   computeCategoryDelta,
   filterDeltasByCategory,
   type BackfillRow,
-} from "../../src/lib/backfill-category.js";
+} from "../../src/lib/category/backfill-category.js";
 
 function row(o: Partial<BackfillRow> = {}): BackfillRow {
   return {

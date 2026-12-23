@@ -15,7 +15,7 @@ const db = await vi.hoisted(async () => {
   // Postgres gives rows that tie no fixed order.
   return fakeSupabase({ unstableTies: true });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 const SUNDAY = "2027-01-10"; // the `next-week` post: Mon 11 to Sun 17 January
 const THURSDAY = "2027-01-14"; // the `live-music` post: Mon 18 to Sun 24 January

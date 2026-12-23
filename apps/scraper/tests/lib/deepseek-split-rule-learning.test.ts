@@ -22,7 +22,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const recordCallDetail = vi.fn();
 
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordCallDetail,
   recordDateCall: vi.fn(),
   recordPriceCall: vi.fn(),
@@ -72,7 +72,7 @@ describe("date prompt: rule learning is opt-in", () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
     process.env.DEEPSEEK_MIN_INTERVAL_MS = "0";
     delete process.env.SKIP_DEEPSEEK;
-    const mod = await import("../../src/lib/deepseek.js");
+    const mod = await import("../../src/lib/deepseek/deepseek.js");
     mod._resetDeepSeekThrottle();
   });
 
@@ -80,7 +80,7 @@ describe("date prompt: rule learning is opt-in", () => {
     const mockFetch = vi.fn(async () => okResponse(ANSWER));
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "Sat, 05 Sep 2026 10:00AM - 12:00PM", { title: "Walk" });
 
     const prompt = promptOf(mockFetch);
@@ -98,7 +98,7 @@ describe("date prompt: rule learning is opt-in", () => {
       vi.fn(async () => okResponse(ANSWER)),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeek("sistic", "Sat, 05 Sep 2026 10:00AM - 12:00PM");
 
     expect(out?.extracted.start_date).toBe("2026-09-05");
@@ -110,7 +110,7 @@ describe("date prompt: rule learning is opt-in", () => {
     const mockFetch = vi.fn(async () => okResponse(ANSWER));
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("nparks", "Sat, 05 Sep 2026 10:00AM - 12:00PM", { learnRule: true });
 
     const prompt = promptOf(mockFetch);
@@ -124,7 +124,7 @@ describe("date prompt: rule learning is opt-in", () => {
     const mockFetch = vi.fn(async () => okResponse(ANSWER));
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "raw", { title: "A" });
     await callDeepSeek("eventbrite", "raw", { title: "B" });
     await callDeepSeek("gbtb", "raw", { title: "C", kind: "occurrence" });
@@ -140,7 +140,7 @@ describe("date prompt: rule learning is opt-in", () => {
     async function phase1Prompt(): Promise<string> {
       const mockFetch = vi.fn(async () => okResponse(ANSWER));
       vi.stubGlobal("fetch", mockFetch);
-      const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+      const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
       await callDeepSeek("nparks", "Sat, 05 Sep 2026 10:00AM - 12:00PM", { title: "Walk" });
       return promptOf(mockFetch);
     }

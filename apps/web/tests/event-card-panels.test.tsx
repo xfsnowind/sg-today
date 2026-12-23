@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { makeEvent } from "./helpers/event";
 
@@ -6,12 +6,21 @@ const trackEvent = vi.fn();
 vi.mock("@sg-today/analytics", () => ({
   trackEvent: (name: string, params: Record<string, unknown>) => trackEvent(name, params),
 }));
-vi.mock("next-intl", () => import("./helpers/intl").then((m) => m.nextIntl("en")));
+let locale: "en" | "zh" = "en";
+vi.mock("next-intl", async () => {
+  const { nextIntl } = await import("./helpers/intl");
+  const intl = { en: await nextIntl("en"), zh: await nextIntl("zh") };
+  return {
+    useLocale: () => locale,
+    useTranslations: (namespace?: string) => intl[locale].useTranslations(namespace),
+  };
+});
 vi.mock("next/image", () => ({
   default: (props: { alt?: string }) => <img alt={props.alt ?? ""} />,
 }));
 
 import { EventCard } from "@/components/event-card";
+import { RenderClockOverride } from "@/lib/render-clock";
 
 /**
  * The report modal and the mobile "More actions" sheet open from a card whose
@@ -57,7 +66,15 @@ function follows(link: Element, target: Element, button: 0 | 1): boolean {
   return link.contains(target) && !click.defaultPrevented;
 }
 
-beforeEach(() => trackEvent.mockClear());
+beforeEach(() => {
+  trackEvent.mockClear();
+  localStorage.clear();
+  locale = "en";
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("#290: panels opened from a dimmed card", () => {
   it("the sold-out card is the dimmed element", () => {
@@ -130,13 +147,15 @@ describe("the More actions sheet by keyboard", () => {
     expect(pressTab()).toBe(false);
   });
 
-  it("leaves Tab to the browser when focus is outside, as after a tap on the handle", () => {
+  it("Tab brings back focus that fell to the page, as after a tap on the handle (#556)", () => {
     renderCard();
     openSheet();
     act(() => share().blur());
-    expect(pressTab()).toBe(false);
-    expect(pressTab(true)).toBe(false);
-    expect(document.body).toHaveFocus();
+    expect(pressTab()).toBe(true);
+    expect(share()).toHaveFocus();
+    act(() => share().blur());
+    expect(pressTab(true)).toBe(true);
+    expect(cancel()).toHaveFocus();
   });
 
   it("Escape closes it and focus is back on its button", () => {
@@ -182,7 +201,6 @@ describe("#410: the page behind an open panel does not scroll", () => {
     act(() => void widths.dispatchEvent(new Event("change")));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(scrolls()).toBe(true);
-    vi.unstubAllGlobals();
   });
 });
 
@@ -209,5 +227,298 @@ describe("a click inside an open panel is not a card click", () => {
     renderCard();
     fireEvent.click(screen.getByRole("heading", { name: "Plain gig" }));
     expect(cardClicks()).toHaveLength(1);
+  });
+});
+
+/**
+ * The card's own buttons sit inside its link, so a click on one must neither
+ * open the event's page nor count as a click on the card. `press` checks the
+ * first for every button these tests use, and `sent` is every analytics event
+ * of a test, so a stray `event_card_click` fails it.
+ */
+function press(target: HTMLElement) {
+  // False when a handler prevented the browser's own move.
+  expect(fireEvent.click(target), `"${target.outerHTML}" follows the link`).toBe(false);
+}
+const button = (name: string) => screen.getByRole("button", { name });
+const sent = () => trackEvent.mock.calls;
+
+/** Catches what the card hands to the browser: new tabs and downloaded files. */
+function stubBrowser() {
+  const opened = vi.fn();
+  vi.stubGlobal("open", opened);
+  const downloads: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
+    function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    },
+  );
+  // jsdom has neither.
+  URL.createObjectURL = () => "blob:ics";
+  URL.revokeObjectURL = () => {};
+  return { opened, downloads };
+}
+
+const ABOUT = { event_title: "Plain gig", event_source: "sistic" };
+const CALENDAR_OPEN = ["calendar_open", ABOUT];
+const calendarAdd = (calendar_type: string) => [
+  "calendar_add",
+  { event_title: "Plain gig", calendar_type },
+];
+const shareEvent = (method: string) => [
+  "share_event",
+  { ...ABOUT, event_category: "music", method },
+];
+const SHARED_URL =
+  "https://example.com/event?utm_source=whatsapp_share&utm_medium=social&utm_campaign=share";
+
+describe("Save", () => {
+  // One button in the phone row, one in the desktop row.
+  it.each([0, 1])("button %i saves, then removes", (index) => {
+    renderCard();
+    press(screen.getAllByRole("button", { name: "Save event" })[index]);
+    const saved = screen.getAllByRole("button", { name: "Remove from saved" });
+    expect(saved.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "true"]);
+    press(saved[index]);
+    const unsaved = screen.getAllByRole("button", { name: "Save event" });
+    expect(unsaved.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false"]);
+
+    const about = { ...ABOUT, event_id: "1", event_category: "music" };
+    expect(sent()).toEqual([
+      ["event_save", { ...about, saved_count: 1 }],
+      ["event_unsave", { ...about, saved_count: 0 }],
+    ]);
+  });
+});
+
+describe("Report on desktop", () => {
+  it("opens the modal, and closing it gives focus back to the flag", () => {
+    renderCard();
+    const flag = button("Report event issue");
+    act(() => flag.focus());
+    press(flag);
+    expect(sent()).toEqual([["open_report", ABOUT]]);
+    expect(screen.getByRole("dialog", { name: "Report an issue" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(flag).toHaveFocus();
+  });
+
+  it("names the day by the page's clock", () => {
+    const tomorrow = makeEvent({
+      source: "eventbrite",
+      start_time: "2026-04-15T14:00:00+08:00",
+      end_time: null,
+    });
+    render(
+      <RenderClockOverride now={new Date("2026-04-14T10:00:00+08:00")}>
+        <EventCard event={tomorrow} />
+      </RenderClockOverride>,
+    );
+    expect(openReport()).toHaveTextContent("Wed, 15 Apr · 2:00 pm");
+  });
+
+  it("stays open with what was typed when the list hands the card a new row", () => {
+    const { rerender } = render(<EventCard event={PLAIN} />);
+    const details = () => within(screen.getByRole("dialog")).getByRole("textbox");
+    openReport();
+    fireEvent.change(details(), { target: { value: "typed" } });
+    rerender(<EventCard event={{ ...PLAIN }} />);
+    expect(details()).toHaveValue("typed");
+  });
+});
+
+describe("Add to Calendar on desktop", () => {
+  const isOpen = () => screen.queryByRole("button", { name: "Add to Google Calendar" }) !== null;
+
+  it("its button opens the menu and closes it, and only opening is reported", () => {
+    renderCard();
+    press(button("Add to Calendar"));
+    expect(isOpen()).toBe(true);
+    press(button("Add to Calendar"));
+    expect(isOpen()).toBe(false);
+    expect(sent()).toEqual([CALENDAR_OPEN]);
+    press(button("Add to Calendar"));
+    expect(isOpen()).toBe(true);
+    expect(sent()).toEqual([CALENDAR_OPEN, CALENDAR_OPEN]);
+  });
+
+  it("a press outside closes the menu, a press on it does not", () => {
+    renderCard();
+    press(button("Add to Calendar"));
+    fireEvent.mouseDown(button("Download .ics file"));
+    fireEvent.mouseDown(button("Add to Calendar"));
+    expect(isOpen()).toBe(true);
+    fireEvent.mouseDown(screen.getByRole("heading", { name: "Plain gig" }));
+    expect(isOpen()).toBe(false);
+  });
+
+  it("Google Calendar opens a tab, the .ics file downloads, and each closes the menu", () => {
+    const { opened, downloads } = stubBrowser();
+    renderCard();
+    press(button("Add to Calendar"));
+    press(button("Add to Google Calendar"));
+    expect(isOpen()).toBe(false);
+    expect(opened.mock.calls).toEqual([
+      [expect.stringContaining("https://calendar.google.com/"), "_blank", "noopener"],
+    ]);
+
+    press(button("Add to Calendar"));
+    press(button("Download .ics file"));
+    expect(isOpen()).toBe(false);
+    expect(downloads).toEqual(["Plain-gig.ics"]);
+    expect(sent()).toEqual([
+      CALENDAR_OPEN,
+      calendarAdd("google"),
+      CALENDAR_OPEN,
+      calendarAdd("ics"),
+    ]);
+  });
+});
+
+describe("Share", () => {
+  it("uses the browser's share sheet, and reports a dismissed one", async () => {
+    const share = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("no"));
+    vi.stubGlobal("navigator", { share });
+    renderCard();
+    press(button("Share event"));
+    await act(async () => {});
+    expect(share.mock.calls).toEqual([
+      [{ title: "Plain gig", text: `Plain gig\n${SHARED_URL}`, url: SHARED_URL }],
+    ]);
+    expect(sent()).toEqual([shareEvent("native")]);
+
+    press(button("Share event"));
+    await act(async () => {});
+    expect(sent().slice(1)).toEqual([
+      shareEvent("native"),
+      ["share_cancel", { event_title: "Plain gig", method: "native" }],
+    ]);
+  });
+
+  it("opens WhatsApp in a browser without one", () => {
+    const { opened } = stubBrowser();
+    renderCard();
+    press(button("Share event"));
+    const text = encodeURIComponent(`Plain gig\n${SHARED_URL}`);
+    expect(opened.mock.calls).toEqual([[`https://wa.me/?text=${text}`, "_blank", "noopener"]]);
+    expect(sent()).toEqual([shareEvent("whatsapp")]);
+  });
+
+  it("never shares a script address", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { share });
+    renderCard(makeEvent({ title: "Odd link", source_url: "javascript:alert(1)" }));
+    press(button("Share event"));
+    await act(async () => {});
+    expect(share.mock.calls[0][0].url).toMatch(/^https:/);
+  });
+});
+
+describe("the More actions sheet's own buttons", () => {
+  const more = () => button("More actions");
+  const inSheet = (name: string) => within(sheet()).getByRole("button", { name });
+  /** No panel is open and focus is back on the sheet's button. */
+  const expectClosed = () => {
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(more()).toHaveAttribute("aria-expanded", "false");
+    expect(more()).toHaveFocus();
+  };
+
+  it("its trigger opens it, and nothing is reported", () => {
+    renderCard();
+    expect(more()).toHaveAttribute("aria-expanded", "false");
+    press(more());
+    expect(sheet()).toBeInTheDocument();
+    expect(more()).toHaveAttribute("aria-expanded", "true");
+    expect(sent()).toEqual([]);
+  });
+
+  it("share and both calendar actions do what the desktop ones do, and close the sheet", () => {
+    const { opened, downloads } = stubBrowser();
+    renderCard();
+    for (const name of ["Share event", "Add to Google Calendar", "Download .ics file"]) {
+      press(more());
+      press(inSheet(name));
+      expectClosed();
+    }
+    expect(opened.mock.calls.map(([url]) => new URL(url).hostname)).toEqual([
+      "wa.me",
+      "calendar.google.com",
+    ]);
+    expect(downloads).toEqual(["Plain-gig.ics"]);
+    expect(sent()).toEqual([shareEvent("whatsapp"), calendarAdd("google"), calendarAdd("ics")]);
+  });
+
+  it("Cancel and a click on the dimmed page close it, a click on the sheet does not", () => {
+    renderCard();
+    press(more());
+    press(inSheet("Cancel"));
+    expectClosed();
+
+    press(more());
+    fireEvent.click(inSheet("Cancel").parentElement!);
+    expect(sheet()).toBeInTheDocument();
+    fireEvent.click(sheet().firstElementChild!);
+    expectClosed();
+    expect(sent()).toEqual([]);
+  });
+
+  it("Report leaves only the modal, and closing that gives focus back to the sheet's button", () => {
+    renderCard();
+    press(more());
+    press(inSheet("Report event issue"));
+    expect(screen.getAllByRole("dialog")).toEqual([
+      screen.getByRole("dialog", { name: "Report an issue" }),
+    ]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expectClosed();
+    expect(sent()).toEqual([
+      ["open_report", ABOUT],
+      ["report_event_close", { ...ABOUT, submitted: false }],
+    ]);
+  });
+});
+
+describe("the names a screen reader reads", () => {
+  const names = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll("button"), (b) => b.getAttribute("aria-label") ?? b.innerHTML);
+
+  // "Add to Calendar" is English on /zh too: #69 D10 keeps it.
+  it.each([
+    {
+      language: "en" as const,
+      save: "Save event",
+      more: "More actions",
+      sheetName: "Event actions",
+      report: "Report event issue",
+      calendars: ["Add to Google Calendar", "Download .ics file"],
+      share: "Share event",
+      cancel: "Cancel",
+    },
+    {
+      language: "zh" as const,
+      save: "收藏活动",
+      more: "更多操作",
+      sheetName: "活动操作",
+      report: "反馈错误",
+      calendars: ["添加到 Google 日历", "下载 .ics 文件"],
+      share: "分享活动",
+      cancel: "取消",
+    },
+  ])("in $language", ({ language, save, more, sheetName, report, calendars, share, cancel }) => {
+    locale = language;
+    const card = renderCard();
+    expect(names(card)).toEqual([save, more, save, report, "Add to Calendar", share]);
+    press(button("Add to Calendar"));
+    expect(names(card)).toEqual([save, more, save, report, "Add to Calendar", ...calendars, share]);
+    press(button("Add to Calendar"));
+    press(button(more));
+    expect(names(screen.getByRole("dialog", { name: sheetName }))).toEqual([
+      share,
+      ...calendars,
+      report,
+      cancel,
+    ]);
   });
 });

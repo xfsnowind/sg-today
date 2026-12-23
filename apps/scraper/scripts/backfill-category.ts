@@ -21,14 +21,14 @@
  *   --past         include events that have already ended (default: upcoming only)
  */
 import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
-import { supabase } from "../src/lib/supabase.js";
-import { loadCategoryKeywords } from "../src/lib/category-keyword-cache.js";
+import { supabase } from "../src/lib/store/supabase.js";
+import { loadCategoryKeywords } from "../src/lib/category/category-keyword-cache.js";
 import {
   computeCategoryDelta,
   filterDeltasByCategory,
   type BackfillRow,
   type CategoryDelta,
-} from "../src/lib/backfill-category.js";
+} from "../src/lib/category/backfill-category.js";
 
 const argv = process.argv;
 const flag = (name: string): string | null => {

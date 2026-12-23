@@ -18,7 +18,7 @@ let deleteResult: { data: Array<{ id: string }> | null; error: unknown } = {
   error: null,
 };
 
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   // `selectResult.data` is the whole table of active future rows, in id order.
   // A read honours `count: "exact"`, `head`, `limit` and `range`, and settles
   // whenever it is awaited, like a PostgREST builder.
@@ -96,13 +96,16 @@ vi.stubGlobal("fetch", mockFetch);
 import {
   pruneCancelledEventbriteEvents,
   purgePastEventbriteEvents,
-} from "../../src/lib/cleanup-eventbrite.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+} from "../../src/lib/store/cleanup-eventbrite.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
-import { hasEscalatedHealth } from "../../src/lib/email.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { hasEscalatedHealth } from "../../src/lib/digest/email.js";
 
 /** `n` active rows with distinct /e/ urls. */
 const rows = (n: number) =>

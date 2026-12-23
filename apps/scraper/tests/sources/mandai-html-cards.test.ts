@@ -40,12 +40,12 @@ import { loadFixture } from "../fixtures/_helpers/load.js";
 // mandai.ts pulls in supabase + upsert for the full scrapeMandai flow. This
 // file only exercises pure parsers, so stub the DB edges out (same pattern as
 // tests/sources/mandai-fixture.test.ts).
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn(),
   upsertOccurrences: vi.fn(),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyPriceAutoFix: vi.fn(),
 }));
 import {

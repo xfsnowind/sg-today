@@ -43,13 +43,13 @@ describe("DeepSeek extraction deadline", () => {
   });
 
   it("defaults the extraction deadline to 5 minutes", async () => {
-    const { getExtractTimeoutMs } = await import("../../src/lib/deepseek.js");
+    const { getExtractTimeoutMs } = await import("../../src/lib/deepseek/deepseek.js");
     expect(getExtractTimeoutMs()).toBe(300_000);
   });
 
   it("still honours DEEPSEEK_TIMEOUT_MS as an override", async () => {
     process.env.DEEPSEEK_TIMEOUT_MS = "1234";
-    const { getExtractTimeoutMs } = await import("../../src/lib/deepseek.js");
+    const { getExtractTimeoutMs } = await import("../../src/lib/deepseek/deepseek.js");
     expect(getExtractTimeoutMs()).toBe(1234);
   });
 
@@ -65,7 +65,7 @@ describe("DeepSeek extraction deadline", () => {
     vi.stubGlobal("fetch", mockFetch);
     process.env.DEEPSEEK_TIMEOUT_MS = "20";
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     const result = await callDeepSeek("heritage-fest", "9, 16, 23 May • 03:30pm");
 
     expect(result).toBeNull();
@@ -99,7 +99,7 @@ describe("DeepSeek extraction deadline", () => {
       });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     const result = await callDeepSeek("heritage-fest", "9, 16, 23 May • 03:30pm");
 
     expect(mockFetch).toHaveBeenCalledTimes(2);

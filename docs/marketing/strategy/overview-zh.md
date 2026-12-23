@@ -511,7 +511,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 
 ### 6.2 联盟链接现状 —— 2026-10-05 核查
 
-`tagAffiliateUrl()`（`apps/scraper/src/lib/affiliate.ts`，自 `f4cc008f` 起）在 upsert 时执行，但**目前拿不到任何佣金**。全部 16,200 条 active 记录的核查结果：
+`tagAffiliateUrl()`（`apps/scraper/src/lib/store/affiliate.ts`，自 `f4cc008f` 起）在 upsert 时执行，但**目前拿不到任何佣金**。全部 16,200 条 active 记录的核查结果：
 
 | 外链域名 | 条数 | 写入的参数 | 有佣金吗 |
 |----------|------|-----------|---------|

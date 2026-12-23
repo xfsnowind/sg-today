@@ -14,8 +14,8 @@
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFile, mkdir } from "node:fs/promises";
-import { politeFetch } from "../src/lib/fetch.js";
-import { supabase } from "../src/lib/supabase.js";
+import { politeFetch } from "../src/lib/fetch/fetch.js";
+import { supabase } from "../src/lib/store/supabase.js";
 
 const TODAY = "2026-04-29";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));

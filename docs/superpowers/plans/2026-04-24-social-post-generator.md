@@ -382,7 +382,7 @@ Expected: FAIL — module not found
 // apps/scraper/src/social/query.ts
 import type { Event } from "@sg-today/types";
 import type { SelectedEvent, ThemeConfig } from "./types.js";
-import { supabase } from "../lib/supabase.js";
+import { supabase } from "../lib/store/supabase.js";
 import { getEvents } from "@sg-today/supabase-client";
 
 const WELL_KNOWN_VENUES = new Set([

@@ -50,8 +50,8 @@
  * ────────────────────────────────────────────────────────────────────────────
  */
 import { DateTime } from "luxon";
-import { SGT } from "../sgt-time.js";
-import { recordStructureWarning } from "../structure-warnings.js";
+import { SGT } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 
 const SOURCE = "sportshub";
 

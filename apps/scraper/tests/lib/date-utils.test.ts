@@ -6,7 +6,7 @@ import {
   parseTimeRange,
   parseISODateTime,
   parseDateRangeString,
-} from "../../src/lib/date-utils.js";
+} from "../../src/lib/dates/date-utils.js";
 
 describe("MONTH_MAP", () => {
   it("maps jan to 0 and dec to 11", () => {

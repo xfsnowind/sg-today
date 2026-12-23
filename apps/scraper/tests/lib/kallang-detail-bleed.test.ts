@@ -29,7 +29,7 @@
  * and 0→0 on the three genuinely ticket-less pages. Not one real tier lost.
  */
 import { describe, it, expect } from "vitest";
-import { detailToText, dropPromoCarousels } from "../../src/lib/kallang-detail.js";
+import { detailToText, dropPromoCarousels } from "../../src/lib/handlers/kallang-detail.js";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
 const fx = (name: string) => loadFixture("kallang", name);

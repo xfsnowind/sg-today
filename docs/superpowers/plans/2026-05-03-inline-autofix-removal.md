@@ -60,7 +60,7 @@ Without that loop, no code reads them, no code writes them.
 | onepa | After detail enrichment, `end_time - start_time > 7 days` | inline (existing — unchanged) |
 | Sources that call `extractDateTime` (gbtb, nparks, sportshub, mandai) | `extractDateTime` returns null OR returns incomplete (start_time stays at midnight or original `raw_date_text` was non-empty) | inline (NEW — calls `processAutoFix(source, raw_date_text)` from within the scraper via `applyDateAutoFix`) |
 | Sources with structured-API dates (visitsg, nlb, sentosa, esplanade, natgallery, activesg, meetup) | n/a — these scrapers parse dates from typed API fields (`startDate` / `eventDate.startDateTime` / JSON-LD) and never fall through to the cron's autofix path | no inline DeepSeek for date. Adding it would be net-new feature, not migration. Tracked separately if audits surface gaps. |
-| Category fix | `categorize()` returns `["others"]` only OR sistic/sportshub-only `["arts"]` | inline buffer in `lib/category-fix-buffer.ts`, flushed at batch=20 OR end-of-scrape |
+| Category fix | `categorize()` returns `["others"]` only OR sistic/sportshub-only `["arts"]` | inline buffer in `lib/category/category-fix-buffer.ts`, flushed at batch=20 OR end-of-scrape |
 | Price fix (visitsg + mandai) | hardcoded extractor + `tryPricePatterns` both miss | inline (NEW — calls `processPriceAutoFix(source, snippet)` directly) |
 | Price fix (other sources) | not yet covered | unchanged |
 | Occurrence fallback | `parseOccurrenceText` fails for `is_recurring=true` | inline (NEW — calls DeepSeek single-occurrence inside `generateOccurrences` loop) |
@@ -86,12 +86,12 @@ remediation. Operators read the report and decide what to do.
 
 **Files added:**
 
-- `apps/scraper/src/lib/inline-autofix.ts` — `applyDateAutoFix(event, source)`
+- `apps/scraper/src/lib/autofix/inline-autofix.ts` — `applyDateAutoFix(event, source)`
   helper that wraps `processAutoFix(source, raw_date_text)` and applies
   the result to the in-memory event row. Used by all 14 scrapers
   uniformly (replaces the per-source `review_status = "extraction_fallback"`
   flag-and-forget pattern).
-- `apps/scraper/src/lib/category-fix-buffer.ts` — process-singleton buffer:
+- `apps/scraper/src/lib/category/category-fix-buffer.ts` — process-singleton buffer:
   - `enqueueSuspicious(event, source)` — pushes to buffer; if length ≥ 20,
     triggers async `flush()` (does not block caller).
   - `flushAll()` — drains the buffer, called at end of `runFastScrapers` /
@@ -100,14 +100,14 @@ remediation. Operators read the report and decide what to do.
     `callDeepSeekCategory(batch)` (existing batch endpoint), updates
     `events.category` + writes `category_keywords` rows + clears keyword
     cache.
-- `apps/scraper/src/lib/scrape-session-dedup.ts` — in-memory `Map<string,
+- `apps/scraper/src/lib/run/scrape-session-dedup.ts` — in-memory `Map<string,
   Promise<DeepSeekResponse | null>>` keyed by `${source}:${rawText}`.
   Wraps `callDeepSeek` so 5 parallel events with identical raw_date_text
   share one in-flight promise. Cleared at start of each scrape session.
 
 **Files modified:**
 
-- `apps/scraper/src/lib/category-fix.ts` — extract the "find suspicious
+- `apps/scraper/src/lib/category/category-fix.ts` — extract the "find suspicious
   events + send batch + persist + write keywords" core into a pure
   function `processBatch(events, source)` so both the buffer and any
   legacy caller can use it.
@@ -250,7 +250,7 @@ but processes 0 nparks events (no nparks event is written with
 #### Known issue — dedup-map clear is wired in PR 5 (R7)
 
 PR 3 is the first PR to actually populate
-`apps/scraper/src/lib/scrape-session-dedup.ts`'s module-scoped map
+`apps/scraper/src/lib/run/scrape-session-dedup.ts`'s module-scoped map
 (via `applyDateAutoFix → dedupedDeepSeekCall`). Per Decisions log
 Q3 (row 9 below), dedup scope is *per scrape-group invocation* — i.e.
 `clearScrapeSessionDedup()` should be called at the top of
@@ -418,13 +418,13 @@ semantic from Decisions Q3 actually hold.
 To make this testable without firing the top-level `cron.schedule(...)`
 block in `apps/scraper/src/index.ts`, this PR also extracts
 `runFastScrapers` and `runSlowScrapers` into a new
-`apps/scraper/src/lib/orchestrator.ts` module (pure refactor; index.ts
+`apps/scraper/src/lib/run/orchestrator.ts` module (pure refactor; index.ts
 becomes a thin import-and-schedule wrapper). The audit pipeline already
 follows this "import lib modules instead of index.ts" pattern.
 
 #### Item 2 — Category buffer wiring
 
-After `categorize()` runs in `apps/scraper/src/lib/upsert.ts`, if the
+After `categorize()` runs in `apps/scraper/src/lib/store/upsert.ts`, if the
 event's computed category is "suspicious" (only "others", or
 sistic/sportshub-only "arts"), enqueue it to the
 `category-fix-buffer.ts` buffer (PR 1 infra). The orchestrator drains
@@ -438,15 +438,15 @@ so both call sites use the same predicate.
 
 **Files modified:**
 
-- `apps/scraper/src/lib/orchestrator.ts` (new) — `runFastScrapers` /
+- `apps/scraper/src/lib/run/orchestrator.ts` (new) — `runFastScrapers` /
   `runSlowScrapers` extracted from `index.ts`, plus the two wiring
   calls (`clearScrapeSessionDedup` at top, `flushAll` at end).
 - `apps/scraper/src/index.ts` — `import { runFastScrapers,
-  runSlowScrapers } from "./lib/orchestrator.js"`. Body shrinks.
-- `apps/scraper/src/lib/upsert.ts` — `.select(...)` on the upsert
+  runSlowScrapers } from "./lib/run/orchestrator.js"`. Body shrinks.
+- `apps/scraper/src/lib/store/upsert.ts` — `.select(...)` on the upsert
   chain; loop returned rows; call `enqueueSuspicious` for each
   suspicious event.
-- `apps/scraper/src/lib/category-fix.ts` — extract and export
+- `apps/scraper/src/lib/category/category-fix.ts` — extract and export
   `isSuspiciousCategory(category, source)`. Reuse it inside
   `runCategoryFix`'s filter so both call sites stay in sync.
 
@@ -465,7 +465,7 @@ so both call sites use the same predicate.
 **Acceptance:**
 - `grep -rn "clearScrapeSessionDedup(" apps/scraper/src/` shows the two
   orchestrator call sites + the export — i.e. ≥ 3 lines, with the call
-  sites in `lib/orchestrator.ts`.
+  sites in `lib/run/orchestrator.ts`.
 - Category fixes now happen inline during scrape (sub-batches via
   buffer); no reliance on the 5:00 cron for category. The 5:00 cron's
   `runCategoryFixStep` continues to run until PR 6c removes it but
@@ -497,7 +497,7 @@ price+currency+is_free to event in-memory before upsert.
   `await applyPriceAutoFix(ev, "visitsg", prose)`.
 - `apps/scraper/src/sources/mandai.ts` — same shape at the equivalent
   for-loop tail.
-- `apps/scraper/src/lib/inline-autofix.ts` — adds `applyPriceAutoFix`
+- `apps/scraper/src/lib/autofix/inline-autofix.ts` — adds `applyPriceAutoFix`
   wrapper. Dedup key is namespaced as `price:${source}` to avoid any
   theoretical key collision with the date dedup map (the same
   `dedupedDeepSeekCall` map services both date and price). Internal
@@ -521,7 +521,7 @@ short-circuit → no-op, dedup, isFree-only).
 
 ### PR 6b — Inline occurrence fallback
 
-Move single-occurrence DeepSeek into `lib/upsert.ts:upsertOccurrences`:
+Move single-occurrence DeepSeek into `lib/store/upsert.ts:upsertOccurrences`:
 
 ```ts
 // before
@@ -542,13 +542,13 @@ if (!occurrences || occurrences.length === 0) {
 
 **Files modified:**
 
-- `apps/scraper/src/lib/inline-autofix.ts` — adds `applyOccurrenceAutoFix(event, source)`.
+- `apps/scraper/src/lib/autofix/inline-autofix.ts` — adds `applyOccurrenceAutoFix(event, source)`.
   Calls `callDeepSeek` directly via `dedupedDeepSeekCall` with an
   `occurrence:${source}` namespace prefix (separate from date and
   price namespaces). Threshold ≥ 80 (stricter than date's RESOLVE=70
   per Decisions Q3 — a wrong single occurrence is more visible to
   users than a wrong start_time on the parent row).
-- `apps/scraper/src/lib/upsert.ts` — pre-`supabase.upsert(...)` loop
+- `apps/scraper/src/lib/store/upsert.ts` — pre-`supabase.upsert(...)` loop
   iterates the input events; for any `is_recurring=true` event with
   empty `_pendingOccurrences` and a non-null `raw_date_text`, calls
   `applyOccurrenceAutoFix(ev, ev.source)`. The helper mutates
@@ -587,11 +587,11 @@ will retire it together with the rest of the 5:00 cron.
   `runValidationAndDigest` schedule.
 - `runValidationAndDigest`, `runValidationAndAutoFix`,
   `runCategoryFixStep`, `runPriceFixStep` function bodies: removed.
-- `lib/auto-fix.ts:processAutoFix` stays (called by `applyDateAutoFix`
+- `lib/autofix/auto-fix.ts:processAutoFix` stays (called by `applyDateAutoFix`
   from PR 1).
-- `lib/category-fix.ts:processBatch` stays (called by category buffer's
+- `lib/category/category-fix.ts:processBatch` stays (called by category buffer's
   flush from PR 5).
-- `lib/price-auto-fix.ts:processPriceAutoFix` stays (called by
+- `lib/price/price-auto-fix.ts:processPriceAutoFix` stays (called by
   `applyPriceAutoFix` from PR 6a).
 
 **Email digest reshape (the trigger reschedule):**
@@ -606,7 +606,7 @@ will retire it together with the rest of the 5:00 cron.
 
 - `apps/scraper/src/index.ts` — major surgery (remove cron, add per-run
   digest send)
-- `apps/scraper/src/lib/email.ts` — subject line says "Fast scrape" /
+- `apps/scraper/src/lib/digest/email.ts` — subject line says "Fast scrape" /
   "Slow scrape" instead of generic "Scrape"
 - `.github/workflows/scraper.yml` — if cron expressions reference 5:00 /
   6:00, remove those jobs
@@ -639,7 +639,7 @@ will retire it together with the rest of the 5:00 cron.
 | 5 | Audit findings → fixes | Drop the write-back path entirely; audit is pure observer | Cleaner concept; humans review reports and raise PRs |
 | 6 | Migration strategy | Path B incremental (8 PRs after Q6 split) | Safer than big-bang; each PR is TDD-able; cron stays alive until PR 6c |
 | 7 | Helper naming (Q1) | (a) `applyDateAutoFix` / `applyPriceAutoFix` | Verb-first, intent obvious at call site |
-| 8 | Category buffer module (Q2) | (a) `lib/category-fix-buffer.ts` separate file | Single responsibility — buffer concerns ≠ DeepSeek-call concerns |
+| 8 | Category buffer module (Q2) | (a) `lib/category/category-fix-buffer.ts` separate file | Single responsibility — buffer concerns ≠ DeepSeek-call concerns |
 | 9 | Dedup map scope (Q3) | (a) Per `runFastScrapers` / `runSlowScrapers` invocation | Sources within the same group can share dedup of repeated raw_date_text |
 | 10 | CI email cadence (Q4) | (a) 1 email per scraper-group, same as cron mode | Symmetric with prod cron behaviour |
 | 11 | Migration script execution (Q5) | (a) Operator runs manually after PR 2 merges | One-shot operation needing prod service-role key |
@@ -715,7 +715,7 @@ All six pre-PR-1 questions resolved by user; details captured in
 | # | Question | Resolved |
 |---|----------|----------|
 | Q1 | Helper naming | `applyDateAutoFix` / `applyPriceAutoFix` |
-| Q2 | Category buffer module location | Separate `lib/category-fix-buffer.ts` |
+| Q2 | Category buffer module location | Separate `lib/category/category-fix-buffer.ts` |
 | Q3 | Dedup map scope | Per scrape-group invocation |
 | Q4 | CI email cadence | 1 email per scraper-group (same as cron) |
 | Q5 | Migration script execution | Operator runs manually after PR 2 |

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { extractEventJsonLd } from "../../src/lib/jsonld-extractor.js";
+import { extractEventJsonLd } from "../../src/lib/jsonld/jsonld-extractor.js";
 
 const realWorldFlatArray = `<html>
 <head>

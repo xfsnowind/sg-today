@@ -7,9 +7,9 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase({ unstableTies: true });
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { getActiveRuleCount } from "../../src/lib/active-rules.js";
+import { getActiveRuleCount } from "../../src/lib/rules/active-rules.js";
 
 const rule = (source: string, is_active = true) => ({ source, is_active });
 

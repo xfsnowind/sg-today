@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockRange = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const query = {
     select: () => query,
     eq: () => query,
@@ -22,7 +22,7 @@ vi.mock("../../src/lib/supabase.js", () => {
 import {
   loadCategoryKeywords,
   clearCategoryKeywordCache,
-} from "../../src/lib/category-keyword-cache.js";
+} from "../../src/lib/category/category-keyword-cache.js";
 
 const row = (i: number) => ({
   keyword: `kw-${i}`,

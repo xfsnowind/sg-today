@@ -18,26 +18,32 @@ import { DateTime } from "luxon";
 import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 import { makeScraperEvent } from "../helpers/event.js";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/rule-engine.js", async (orig) => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/rules/rule-engine.js", async (orig) => ({
   ...((await orig()) as object),
   saveRule: vi.fn(),
   isCoveredByActiveRule: async () => false,
 }));
-vi.mock("../../src/lib/rule-validator.js", () => ({ validateRuleBeforePersist: vi.fn() }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/rules/rule-validator.js", () => ({ validateRuleBeforePersist: vi.fn() }));
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn(),
   putCachedDeepSeekDate: vi.fn(),
 }));
 
-import { callDeepSeekWithFailure, _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
-import { processAutoFix } from "../../src/lib/auto-fix.js";
-import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
-import { clearScrapeSessionDedup } from "../../src/lib/scrape-session-dedup.js";
-import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix-buffer.js";
-import { getCachedDeepSeekDate, putCachedDeepSeekDate } from "../../src/lib/deepseek-cache.js";
+import {
+  callDeepSeekWithFailure,
+  _resetDeepSeekThrottle,
+} from "../../src/lib/deepseek/deepseek.js";
+import { processAutoFix } from "../../src/lib/autofix/auto-fix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
+import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
+import {
+  getCachedDeepSeekDate,
+  putCachedDeepSeekDate,
+} from "../../src/lib/deepseek/deepseek-cache.js";
 
-/** A start the rest of the pipeline can read: Luxon is what lib/sgt-time.ts uses. */
+/** A start the rest of the pipeline can read: Luxon is what lib/dates/sgt-time.ts uses. */
 const readable = (iso: string | null) => iso === null || DateTime.fromISO(iso).isValid;
 
 const WELL_FORMED = {

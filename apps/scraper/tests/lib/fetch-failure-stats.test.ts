@@ -6,7 +6,7 @@ import {
   MAX_LISTED_URLS,
   MAX_TRACKED_URLS,
   recordSweepFailures,
-} from "../../src/lib/fetch-failure-stats.js";
+} from "../../src/lib/health/fetch-failure-stats.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 describe("fetch-failure-stats", () => {
@@ -305,15 +305,16 @@ describe("scattered fetch-failure callers", () => {
     const writers = files
       .filter((f) => /scattered:\s*\{\s*checked/.test(f.text))
       .map((f) => f.path);
-    expect(writers).toEqual(["lib/fetch-failure-stats.ts"]);
+    expect(writers).toEqual(["lib/health/fetch-failure-stats.ts"]);
     const callers = files
       .filter(
-        (f) => f.path !== "lib/fetch-failure-stats.ts" && /\brecordSweepFailures\b/.test(f.text),
+        (f) =>
+          f.path !== "lib/health/fetch-failure-stats.ts" && /\brecordSweepFailures\b/.test(f.text),
       )
       .map((f) => f.path)
       .sort();
     expect(callers).toEqual([
-      "lib/cleanup-eventbrite.ts",
+      "lib/store/cleanup-eventbrite.ts",
       "sources/eventbrite.ts",
       "sources/luma.ts",
       "sources/meetup.ts",

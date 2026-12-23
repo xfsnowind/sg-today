@@ -81,11 +81,11 @@ Runs used: 2 of 10. schedule-parser and occurrence-text-parser pass (155 tests).
 ## Coverage gaps
 Each gap was checked with `rg` over apps/scraper/tests and scripts.
 
-1. `src/lib/price-runner.ts` `savePricePattern`. Covered by `price-runner-save-dedup.test.ts` (#84) over a stateful `price_patterns` fake; four other files only mock it.
+1. `src/lib/price/price-runner.ts` `savePricePattern`. Covered by `price-runner-save-dedup.test.ts` (#84) over a stateful `price_patterns` fake; four other files only mock it.
    - It upserts with `onConflict: "source,pattern_name"`. rule-engine dropped that model-chosen key on 2026-08-10 after 71 duplicate rules piled up (rule-engine-save-dedup.test.ts header). price_patterns can drift the same way.
    - `loadPricePatterns` has no created_at tie-break. rule-engine added one on 2026-10-11 to fix nondeterministic rule order.
    - Add a characterization test first (payload, conflict key, throw on error). Changing the key is a MODIFY that needs the four-step audit.
-2. `src/lib/zero-streaks.ts` `getZeroStreaks`. `zero-streaks-pagination.test.ts` (#85) covers the paged read past the 1000-row clamp, tied `started_at` values and a failed page.
+2. `src/lib/health/zero-streaks.ts` `getZeroStreaks`. `zero-streaks-pagination.test.ts` (#85) covers the paged read past the 1000-row clamp, tied `started_at` values and a failed page.
    - It drives the subject-line escalation, CLAUDE.md rule 3.
    - It computes "today" with a manual `Date.now() + 8 * 3600 * 1000` (zero-streaks.ts:38 and :135), which CLAUDE.md forbids.
    - Still untested: the 90-day window and the SGT day boundary.
@@ -93,14 +93,14 @@ Each gap was checked with `rg` over apps/scraper/tests and scripts.
    - The #238 describe feeds it a failing `scraper_runs` chain and asserts `digest.health.zeroStreaks` (`{}`) and `zeroStreaksReadFailure`. No test asserts the streaks of a successful read through the orchestrator.
    - `occurrenceFallbackHits` is never asserted. email-health-summary.test.ts covers only the rendering.
    - Add an `occurrenceFallbackHits` assertion and a successful-read case to orchestrator.test.ts.
-4. `src/lib/occurrence-fallback-stats.ts`. No test.
+4. `src/lib/health/occurrence-fallback-stats.ts`. No test.
    - upsert.test.ts:1696 runs the non-atomic fallback but does not assert that `recordOccurrenceFallback` fires. That counter is what puts the "Occurrence RPC fallback hits" line in the digest (email.ts:907).
    - Add an assertion to the existing fallback test.
 5. sistic detail-budget structure warning (`selector: "detailFetchBudget"`, sistic.ts:805). rg finds 0 test hits. A budget truncation that only reaches stdout is the silent-failure class CLAUDE.md forbids. Fix sistic-on-sale.test.ts:358.
-6. `src/lib/reasoning-usage.ts` `sumReasoning`. No direct test (rg finds 0 hits in tests). It runs inside `deepseek-stats` and the category re-ask; `category-fix-output-ceiling.test.ts:193` (#77) asserts one number-plus-number sum through `getStats()`. CLAUDE.md calls `usage.reasoning` the first thing to read when a bill moves. Add a small unit test covering undefined plus undefined and number plus undefined.
-7. `src/lib/on-sale-tiers-column.ts`. Covered only indirectly through sports-hub-onsale.test.ts:131. Add a unit test like on-sale-column.test.ts. A wrong default loses whole batches.
-8. Sampling query of `src/lib/rule-validator.ts`. Which history rows are replayed (source filter, review_status set, limit, order) is never asserted, because all three files use `mockReturnThis`. Add a contract test with the recorder fake.
-9. Ordering and filtering in `src/lib/price-runner.ts` `loadPricePatterns`. The `is_active` filter and the `priority` order are unasserted (pattern 3). The ReDoS skip in `tryPricePatterns` (`isRegexPatternSafe`) has no price-side test.
+6. `src/lib/deepseek/reasoning-usage.ts` `sumReasoning`. No direct test (rg finds 0 hits in tests). It runs inside `deepseek-stats` and the category re-ask; `category-fix-output-ceiling.test.ts:193` (#77) asserts one number-plus-number sum through `getStats()`. CLAUDE.md calls `usage.reasoning` the first thing to read when a bill moves. Add a small unit test covering undefined plus undefined and number plus undefined.
+7. `src/lib/onsale/on-sale-tiers-column.ts`. Covered only indirectly through sports-hub-onsale.test.ts:131. Add a unit test like on-sale-column.test.ts. A wrong default loses whole batches.
+8. Sampling query of `src/lib/rules/rule-validator.ts`. Which history rows are replayed (source filter, review_status set, limit, order) is never asserted, because all three files use `mockReturnThis`. Add a contract test with the recorder fake.
+9. Ordering and filtering in `src/lib/price/price-runner.ts` `loadPricePatterns`. The `is_active` filter and the `priority` order are unasserted (pattern 3). The ReDoS skip in `tryPricePatterns` (`isRegexPatternSafe`) has no price-side test.
 
 Out of slice but relevant: run-daily and scraper-schedule tests live at tests/run-daily.test.ts and tests/scraper-schedule.test.ts, not in tests/lib. They were not audited here.
 
@@ -124,7 +124,7 @@ These tests break on a pure internal reshape (moved files, renamed exports, merg
   - structure-warnings.test.ts:109 expects exactly `["sources/luma.ts"]`.
   - persist-occurrences.test.ts:93 scans `src/sources`.
   - Renaming `hydratePriceAskState`, `applyPriceAutoFix` or `upsertOccurrences` breaks them.
-- **rule-safety.test.ts:2-3** imports through both `src/lib/rule-safety.js` and `@sg-today/rule-safety`. Collapsing the re-export breaks one of the two import paths.
+- **rule-safety.test.ts:2-3** imports through both `src/lib/rules/rule-safety.js` and `@sg-today/rule-safety`. Collapsing the re-export breaks one of the two import paths.
 
 ## Not opened
 None. All 44 files were read.
