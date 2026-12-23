@@ -570,8 +570,15 @@ describe("categorizeEvent", () => {
       ],
       ["an apostrophe entity", "Story Hour", "The children&rsquo;s corner opens at ten", "family"],
       ["a dash entity", "Open House", "yoga&ndash;all levels", "sports"],
+      ["an entity encoded twice", "Story Hour", "The children&amp;rsquo;s corner", "family"],
     ])("reads the word before %s", (_case, title, description, category) => {
       expect(categorizeEvent(title, description)).toContain(category);
+    });
+
+    it("reads the words on both sides of an &amp; without spaces", () => {
+      expect(categorizeEvent("Open House", "art&amp;yoga for all")).toEqual(
+        expect.arrayContaining(["arts", "sports"]),
+      );
     });
 
     it("reads no category from an email address", () => {
@@ -585,6 +592,22 @@ describe("categorizeEvent", () => {
       expect(categorizeEvent("Ado World Tour", "Ado's first tour, live in Singapore")).toContain(
         "music",
       );
+    });
+
+    it.each([
+      "Meet the otters that live in Singapore&rsquo;s rivers",
+      "Meet the otters that live in Singapore's rivers",
+      "A guided tour in Singapore&rsquo;s oldest temple",
+    ])("reads no music from: %s", (text) => {
+      expect(categorizeEvent("Open House", text)).not.toContain("music");
+    });
+
+    it.each([
+      "The tour stops in Singapore's National Stadium",
+      "Catch them live in Singapore&rsquo;s Capitol Theatre",
+      "The band plays live in Singapore",
+    ])("still reads music from: %s", (text) => {
+      expect(categorizeEvent("Ado", text)).toContain("music");
     });
 
     it("categorizes K!DZ Pop Con as family", () => {

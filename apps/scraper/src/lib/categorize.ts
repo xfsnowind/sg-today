@@ -27,9 +27,7 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "asia tour",
     "unplugged",
     "tribute",
-    "live in singapore",
     "live in sg",
-    "tour in singapore",
     "sing-along",
     "sing along",
     "melodies",
@@ -340,11 +338,16 @@ const STRIPPED_KEYWORD_PATTERNS: Record<string, RegExp[]> = {
 
 // Extra regex patterns per category (for patterns too complex for simple keywords)
 const EXTRA_PATTERNS: Record<string, RegExp[]> = {
-  music: [
-    // "XXX Tour [anything] in Singapore" → music. "In Singapore's WWII history"
-    // names a subject, not the stop of a tour (#468).
-    /\btour\b.*\bin singapore\b(?!['’]s\b)/i,
-  ],
+  // "XXX Tour [anything] in Singapore" and "live in Singapore" → music. "In
+  // Singapore's WWII history" names a subject, not the stop of a tour (#468),
+  // unless a venue follows: "in Singapore's National Stadium".
+  music: ["\\btour\\b.*", "\\blive "].map(
+    (lead) =>
+      new RegExp(
+        `${lead}\\bin singapore\\b(?!['’]s\\b(?!(?: [\\w-]+){0,4} (?:stadium|arena|theatre|theater|hall|esplanade)\\b))`,
+        "i",
+      ),
+  ),
   family: [
     /k.?dz/i, // "K!DZ", "KIDZ" etc. — stylized "kids"
   ],
@@ -426,12 +429,13 @@ const boundaryCache = new Map<string, RegExp>();
  * Drop the punctuation inside a word, so "K!DZ" reads as "KDZ". An "@" or an
  * HTML entity stands between two words, so it must not join them (#468):
  * "Yoga@Bishan" became "YogaBishan", and "Children&rsquo;s" became
- * "Childrenrsquo;s". The "@" of an email address still joins: its parts are
- * names, and "music@example.com" says nothing about the event.
+ * "Childrenrsquo;s". An entity may come encoded twice, as "&amp;rsquo;". The
+ * "@" of an email address still joins: its parts are names, and
+ * "music@example.com" says nothing about the event.
  */
 function foldInWordPunctuation(text: string): string {
   return text
-    .replace(/&amp;/gi, "&")
+    .replace(/&amp;(?=#?\w+;)/gi, "&")
     .replace(/&(?:rsquo|apos|#39|#x27);/gi, "'")
     .replace(/&#?\w+;/g, " ")
     .replace(/(?<=\w)@(?=\w)(?![\w-]+\.\w)/g, " ")
