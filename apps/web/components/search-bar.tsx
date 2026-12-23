@@ -70,7 +70,7 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
       // next/navigation's usePathname includes the locale prefix.
       const localeHome = pathname === "/zh" || pathname.startsWith("/zh/") ? "/zh" : "/";
       const filtersInPlace = SELF_FILTERING_ROUTES.some((r) =>
-        new RegExp(`\\/${r}\\/?$`).test(pathname),
+        new RegExp(`^(?:/zh)?/${r}/?$`).test(pathname),
       );
       const base = filtersInPlace ? pathname.replace(/\/+$/, "") : localeHome;
       const target = base === "/" ? `/${qs ? `?${qs}` : ""}` : `${base}${qs ? `?${qs}` : ""}`;
