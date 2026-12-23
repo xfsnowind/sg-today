@@ -2146,11 +2146,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   day DeepSeek read differently from the panel is left as DeepSeek dated it.
   Until 2026-12-23 such a concert was stored on night 1 only.
 - **An "Event Time" card that dates its clocks gives each night of such a
-  run its own.** Both live shapes are read: the day above the clock (`14
-  November 2026` / `6:15PM`, Mizuho) and the day before a colon (`9 & 10 Jan
-  2027 : 7:30PM`, Jay Chou). A night the card does not name is stored at
-  `00:00`, a bare date. When none of the card's clocks can be tied to a day
-  of the run (`Day 1` / `8PM`), the run is stored without a clock.
+  run its own.** Three live shapes are read (`kallangRunClocks`): the day
+  above the clock (`14 November 2026` / `6:15PM`, Mizuho), the day before a
+  colon (`9 & 10 Jan 2027 : 7:30PM`, Jay Chou), and the day at the bottom of
+  the item before (Mizuho's "Doors Open Time" card). A night the card does
+  not name is stored at `00:00`, a bare date.
+- **A label is read completely, or its clock belongs to no night.** `13th
+  and 14th Nov` is read, and a missing year comes from the run. `Day 1`,
+  `Doors: 6PM` and `13 Nov & 14 Nov 2027` are not. When one clock of the card
+  has no label that is read, the card gives no night its clock. The event
+  then keeps its own clock, the first one on the card: every night gets it
+  when the card has no other clock (`Day 1` / `8PM`, `Day 2` / `8PM`), and
+  otherwise only the first night does and the others are bare dates. Do not
+  read part of a label: `8 - 10 Jan` read as `10 Jan` took the hour off the
+  first night.
 
 #### mandai
 
