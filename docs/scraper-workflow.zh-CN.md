@@ -282,9 +282,10 @@ DeepSeek；调用方决定要不要升级。
 
 返回 `null` 是解锁 DeepSeek 的闸门（见 §2.7）。
 
-**日历上不存在的日子不是日期（#269）。** `parseEventDateExplicit`、
-`parseMultiSessionNotes`、`parseOccurrenceText` 和 visitsg 的卡片日期，对平年的
-29 Feb、31 Apr、大于 12 的月份一律返回 `null`（`date-utils.ts:ymdIfReal`）。
+**日历上不存在的日子不是日期（#269、#594）。** `parseEventDateExplicit`、
+`parseMultiSessionNotes`、`parseOccurrenceText`、mandai 的日期标签和 visitsg 的
+卡片日期，对平年的 29 Feb、31 Apr、大于 12 的月份一律返回 `null`
+（`date-utils.ts:ymdIfReal`）。
 原来两种构造方式各错各的：手拼字符串会留下 `2027-02-29`，而
 `event_occurrences.date` 是 DATE 列、根本不接受它 —— 一个这样的场次会让整个活动的
 场次集合全部写不进去；`Date.UTC` 则一声不吭地顺延，把它变成 1 Mar，把 visitsg 的
@@ -1951,7 +1952,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   - `mandai-filter.ts` —— 在插入前丢弃非事件卡片（PDF、venue
     出租、外部品牌页）
   - `mandai.ts:parseMandaiDateLabels` —— 单日期 / 范围 / 离散 `&`
-    / Daily 格式（SGT 时区），存 `raw_date_text` 给重处理用
+    / Daily 格式（SGT 时区），存 `raw_date_text` 给重处理用。日历上不存在的
+    日子在 Watch 里列出，只丢掉它自己（#594）：`28, 29 & 30 Feb 2027` 是
+    28 Feb 一场，`1 Mar – 31 Apr 2027` 到 30 Apr 结束，和 visitsg 卡片一样。
+    一个真实的日子都没有、范围的第一天不存在，或最后一天哪个月都没有
+    （`32 Jun`、`0 Jun`）时，标签算读不出。读不出标签的卡片不入库，在 Watch
+    里带标题列出；超过一半的卡片读不出时标题升级。它已存的 active 行单独有
+    一条 Watch（#419）
   - `mandai-price.ts` —— 从描述抽 $ 金额和 free-admission 关键词，
     跳过 fee-context 短语
 - **`is_recurring`** 用于 Mandai 每日/每周景点；occurrence 生成
