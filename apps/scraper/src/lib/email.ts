@@ -1126,8 +1126,13 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   const times = (n: number | undefined) => (n != null && n > 1 ? ` ×${n}` : "");
   const blocked = fetchFailures.filter(needsAction);
   const blockedBy = sourcesByCause(blocked);
+  // A listing that loaded and could not be read is the reason, not the 404 of the
+  // older address that sportshub then tries.
+  const unreadable = new Set(structureWarnings.filter(isParserBreak).map((w) => w.source));
   const missingListing = new Set(
-    structureWarnings.filter((w) => w.kind === "listing-404").map((w) => w.source),
+    structureWarnings
+      .filter((w) => w.kind === "listing-404" && !unreadable.has(w.source))
+      .map((w) => w.source),
   );
 
   for (const s of failedSources) {
@@ -1154,10 +1159,10 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     // names the cause and carries the fix, so this line must not send the
     // reader to a parser. The same goes for a listing that answered 404 (#504).
     const cause = blockedBy.find(([, sources]) => sources.includes(s))?.[0];
-    const why = missingListing.has(s)
-      ? " Its listing answered 404 (see its listing line)."
-      : cause
-        ? ` ${FETCH_CAUSES[cause].why} (see its fetch line).`
+    const why = cause
+      ? ` ${FETCH_CAUSES[cause].why} (see its fetch line).`
+      : missingListing.has(s)
+        ? " Its listing answered 404 (see its listing line)."
         : undefined;
     if (d >= ZERO_STREAK_ALERT_DAYS) {
       act.push({

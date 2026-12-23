@@ -22,7 +22,9 @@ const db = await vi.hoisted(async () => {
   return fakeSupabase();
 });
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.stubGlobal("fetch", async () => new Response("Not Found", { status: 404 }));
+const notFound = () => new Response("Not Found", { status: 404 });
+let answer: (url: string) => Response = notFound;
+vi.stubGlobal("fetch", async (url: string | URL) => answer(String(url)));
 
 const { ALL_SOURCES } = await import("../../src/lib/orchestrator.js");
 const { KNOWN_EMPTY_SOURCES } = await import("../../src/lib/zero-streaks.js");
@@ -32,6 +34,7 @@ const { drainStructureWarnings, resetStructureWarnings } =
   await import("../../src/lib/structure-warnings.js");
 
 beforeEach(() => {
+  answer = notFound;
   db.reset();
   resetFetchFailures();
   resetStructureWarnings();
@@ -65,6 +68,7 @@ describe.each([1, 3])("a listing that answers 404, dry for %i day(s)", (daysDry)
 
       expect(subject).toContain("ACTION REQUIRED");
       expect(text).not.toContain("the markup has probably changed");
+      expect(text).not.toContain("Re-read the live listing");
       expect(text).not.toContain("may be a quiet day");
       expect(text).not.toContain("not live");
       if (!threw) {
@@ -75,4 +79,49 @@ describe.each([1, 3])("a listing that answers 404, dry for %i day(s)", (daysDry)
       }
     },
   );
+});
+
+const scrape = (source: string) => ALL_SOURCES.find((s) => s.source === source)!.fn;
+
+describe("a source that asks more than one address", () => {
+  it.each([
+    ["sportshub", ["things-to-do/events.html", "thekallang.com.sg/events"]],
+    ["sentosa", ["v1/eventlisting", "things-to-do/events/"]],
+  ])("%s: names every address that answered 404", async (source, addresses) => {
+    const { text } = await digestOf(source, scrape(source), 1);
+
+    const lines = text.split("\n").filter((l) => l.includes("a page of the listing is missing"));
+    for (const address of addresses) {
+      expect(lines.filter((l) => l.includes(`${address} `))).toHaveLength(1);
+    }
+  });
+
+  // The old /events address of The Kallang is asked only when the listing gave nothing.
+  it.each([
+    [
+      "a listing the parser cannot read",
+      () => new Response("<html><body>new markup</body></html>"),
+      "the markup has probably changed",
+    ],
+    ["a blocked listing", () => new Response("", { status: 403 }), "being refused"],
+  ])("sportshub: a 404 on the fallback does not hide %s", async (_name, listing, reason) => {
+    answer = (url) => (url.endsWith("events.html") ? listing() : notFound());
+
+    const { text } = await digestOf("sportshub", scrape("sportshub"), 3);
+
+    const dry = text.split("\n").find((l) => l.includes("0 events for 3 days running"));
+    expect(dry).toContain(reason);
+    expect(dry).not.toContain("404");
+  });
+
+  it("onepa: tells a missing token address from a missing listing", async () => {
+    const token = await digestOf("onepa", scrape("onepa"), 1);
+    expect(token.text).toMatch(/\(the token request to \S+ answered HTTP 404\)/);
+
+    answer = (url) => (url.includes("token") ? Response.json({ access_token: "t" }) : notFound());
+    const listing = await digestOf("onepa", scrape("onepa"), 1);
+    expect(listing.subject).toContain("ACTION REQUIRED");
+    expect(listing.text).toContain("a page of the listing is missing");
+    expect(listing.text).not.toContain("the token request");
+  });
 });
