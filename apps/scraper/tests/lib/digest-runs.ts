@@ -53,14 +53,15 @@ const EVERY_CALL: DeepSeekStats = {
   occurrence_calls_by_source: { gbtb: 1 },
   learn_calls_by_source: { sistic: 2 },
   price_calls_by_source: { nparks: 1, meetup: 2 },
+  onsale_calls_by_source: { sportshub: 1 },
   date_cache_hits_by_source: { gbtb: 2, sistic: 11 },
   category_cache_hits_by_source: { meetup: 11, luma: 40 },
   // luma's hits all came from its own rows, so it has no entry here.
   category_cache_title_hits_by_source: { gbtb: 1, meetup: 4 },
   category_batches: 2,
   category_events: 4,
-  total_api_calls: 12,
-  total_http_requests: 18,
+  total_api_calls: 13,
+  total_http_requests: 19,
   timed_out_calls: 2,
   timed_out_http_requests: 5,
   total_tokens: { prompt: 9_800, completion: 27_116, total: 36_916, reasoning: 20_044 },
@@ -109,6 +110,7 @@ const EVERY_CALL: DeepSeekStats = {
     },
     { source: "sistic", kind: "learn", title: "Silent Night", outcome: "resolved" },
     { source: "gbtb", kind: "occurrence", title: "Weekend Tram", outcome: "resolved" },
+    { source: "sportshub", kind: "onsale", title: "Mars Live", outcome: "resolved" },
     // Billed, says resolved, and no section below names it.
     { source: "nparks", kind: "price", title: "Mangrove Kayak", outcome: "resolved" },
     {
