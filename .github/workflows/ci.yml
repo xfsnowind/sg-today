@@ -84,8 +84,8 @@ jobs:
       # `--audit-level=high` each one reddened main AND stopped deploy.yml
       # (which runs only on a green CI) until a GHSA was hand-ignored — 5 of
       # 12 CI failures between 2026-09-06 and 10-02. Policy: owner's call, 2026-10-03.
-      - name: Test CI scripts (audit gate, deploy scope, scraper backup guard, E2E skip report)
-        run: node --test scripts/audit-gate.test.mjs scripts/deploy-scope.test.mjs scripts/scraper-run-guard.test.mjs scripts/e2e-skip-report.test.mjs
+      - name: Test CI scripts (audit gate, deploy scope, scraper backup guard, E2E skip report, refactor local Supabase)
+        run: node --test scripts/audit-gate.test.mjs scripts/deploy-scope.test.mjs scripts/scraper-run-guard.test.mjs scripts/e2e-skip-report.test.mjs scripts/refactor/copy-prod-to-local.test.mjs scripts/refactor/write-local-env.test.mjs scripts/refactor/e2e-supabase-guard.test.mjs
 
       - name: Security audit (prod deps; runtime high/critical blocks, toolchain warns)
         run: node scripts/audit-gate.mjs
@@ -108,16 +108,26 @@ jobs:
       # `next build` catches the broad build-breakage class here; the Cloudflare
       # wrapper (build:cf) still runs in deploy.yml. Needs the NEXT_PUBLIC_*
       # values since they are inlined at build time.
+      # A PR into refactor/integration reads no production data. The owner's
+      # rule for the #69 refactor is to send production as few requests as
+      # possible: on 2026-12-22 the refactor's CI and local runs read 3.71 GB
+      # of Supabase in a day (Free plan: 5 GB a month). Such a PR builds
+      # against an address that refuses, so every page prerenders its empty
+      # state and the build itself is still proven. Its E2E is skipped below;
+      # the refactor runs E2E locally against a one-time local copy
+      # (scripts/refactor/local-supabase.sh). PRs into main and pushes to main
+      # build and test against production as before.
       - name: Build (web)
         run: pnpm --filter @sg-today/web exec next build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ github.base_ref == 'refactor/integration' && 'http://127.0.0.1:9' || secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ github.base_ref == 'refactor/integration' && 'no-production-reads' || secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
 
       # No `playwright install` step — the container already has the matching
       # chromium build and its system libraries.
       - name: E2E tests
         id: e2e
+        if: ${{ github.base_ref != 'refactor/integration' }}
         run: pnpm --filter @sg-today/web test:e2e
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
