@@ -374,16 +374,19 @@ export function isMidnightUTC(iso: string): boolean {
 /**
  * Give `event` the start its description names, and the end when it names one.
  *
- * The API lists an event with no clock as 08:00 to 08:00 of one day. That end is
- * the placeholder start again, so it goes when it is not after the start read
- * (#551). `end` can be it too: answers cached before #551 carry it.
+ * The API lists an event with no clock at 08:00 of its first and its last day.
+ * When the start read is on the last day, that 08:00 is no end, so it goes
+ * (#551). `end` can be such an 08:00 too: answers cached before #551 carry it.
  */
 function applyDescribedTimes(event: ScraperEvent, start: string, end: string | null): void {
   const listedStart = event.start_time;
-  const readEnd = end && new Date(end).toISOString();
-  event.start_time = new Date(start).toISOString();
-  if (readEnd) event.end_time = readEnd;
-  if (event.end_time === listedStart && event.end_time <= event.start_time) event.end_time = null;
+  const newStart = new Date(start).toISOString();
+  const readEnd = end && !Number.isNaN(Date.parse(end)) ? new Date(end).toISOString() : null;
+  const isPlaceholder = (time: string) =>
+    time <= newStart &&
+    (time === listedStart || (isMidnightUTC(time) && sgtDate(time) === sgtDate(newStart)));
+  event.start_time = newStart;
+  event.end_time = [readEnd, event.end_time].find((time) => time && !isPlaceholder(time)) ?? null;
 }
 
 export async function scrapeEventbrite(): Promise<{
