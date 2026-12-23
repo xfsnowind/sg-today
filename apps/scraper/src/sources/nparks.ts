@@ -5,6 +5,7 @@ import {
   recordFetchFailure,
   recordSweepFailures,
 } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
@@ -114,7 +115,7 @@ async function fetchPage(page: number): Promise<string | null> {
     });
     if (!res.ok) {
       console.error(`[nparks] HTTP ${res.status} on page ${page}`);
-      recordFetchFailure({ source: "nparks", url: API_URL, status: res.status });
+      recordListingFailure({ source: "nparks", url: API_URL, status: res.status });
       return null;
     }
     raw = await res.text();
