@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@sg-today/supabase-client";
 import type { Event } from "@sg-today/types";
 import { loadPreviousThemeUrls, loadRecentSelectedUrls } from "./post-history.js";
 import type { Audience } from "./score.js";
@@ -12,10 +13,10 @@ export { toSelectedEvent } from "./event-facts.js";
 export type ValueBias = "free" | "value" | "balanced";
 
 /**
- * The best `maxEvents` stored events for one theme, each with the largest image
- * its source page offers. `releaseDate` is the day the post goes out
- * (`YYYY-MM-DD`), never today: the theme's days and the posts that count as
- * recent are both measured from it.
+ * The best `maxEvents` of all the stored events on one theme's days, each with
+ * the largest image its source page offers. `releaseDate` is the day the post
+ * goes out (`YYYY-MM-DD`), never today: the theme's days and the posts that
+ * count as recent are both measured from it.
  */
 export async function queryEvents(
   theme: ThemeConfig,
@@ -28,24 +29,28 @@ export async function queryEvents(
   const window = computeDateWindow(theme, releaseDate);
   const policy = policyOf(theme.key);
 
-  let q = supabase
-    .from("events")
-    .select("*, venue:venues(*)")
-    .eq("status", "active")
-    .order("start_time", { ascending: true })
-    .limit(200)
-    .gte("start_time", window.start);
+  // Read to the end: a limit cuts by start time, so it costs a busy week its Sunday (#548).
+  const { rows } = await fetchAllPages(async (offset, pageSize) => {
+    let q = supabase
+      .from("events")
+      .select("*, venue:venues(*)", { count: "exact" })
+      .eq("status", "active")
+      .gte("start_time", window.start);
 
-  if (!policy.readsPastWindow) q = q.lt("start_time", window.end);
-  if (theme.categoryFilter === "free") {
-    q = q.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
-  } else if (theme.categoryFilter !== "all") {
-    q = q.contains("category", [theme.categoryFilter]);
-  }
+    if (!policy.readsPastWindow) q = q.lt("start_time", window.end);
+    if (theme.categoryFilter === "free") {
+      q = q.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
+    } else if (theme.categoryFilter !== "all") {
+      q = q.contains("category", [theme.categoryFilter]);
+    }
 
-  const { data, error } = await q;
-  if (error) throw error;
-  const rows = (data ?? []) as Event[];
+    const { data, count, error } = await q
+      .order("start_time")
+      .order("id")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    return { rows: (data ?? []) as Event[], total: count };
+  });
 
   // The query already asks for this. It stays checked because the window math
   // drifted once and a post shipped events that were over (2026-05-20).
