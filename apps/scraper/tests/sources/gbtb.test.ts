@@ -917,4 +917,25 @@ describe("scrapeGBTB — occurrence dates", () => {
       start: "2026-04-04T06:00:00+08:00",
     });
   });
+
+  // #399: such a row ends at midnight after its last night, the day after it.
+  it.each([
+    ["Every Thurs", 1, "2026-04-02"],
+    ["27 November 2026 - 3 January 2027", 38, "2027-01-03"],
+  ])("gives '%s' open till midnight no session after its last night", async (day, count, last) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-04-01T04:00:00Z"));
+    listOne(
+      `<span class="gbb-event">${day}</span> <span class="gbb-hours">6.30pm - 12.00am</span> <span class="gbb-location">Bayfront Plaza</span>`,
+    );
+
+    await scrapeGBTB();
+    vi.useRealTimers();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(occurrenceSummary(row)).toMatchObject({
+      count,
+      last: { date: last, start_time: "18:30", end_time: "00:00" },
+    });
+  });
 });

@@ -91,14 +91,14 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
 
 - Categories are auto-assigned by multi-layer matching in `categorizeEvent()`:
   1. **Word-boundary keyword regex** (not substring matching) — keywords use `\b` boundaries to avoid false positives (e.g., "art" should not match "start")
-  2. **EXTRA_PATTERNS** — complex regex per category for multi-word patterns (e.g., `\btour\b.*\bin singapore\b` for music, `k.?dz` for family)
+  2. **EXTRA_PATTERNS** — complex regex per category for multi-word patterns (e.g., "tour … in Singapore" for music, unless it reads "in Singapore's" with no venue after it; `k.?dz` for family)
   3. **TITLE_ONLY_KEYWORDS** — generic words (`walk`, `run`) match only against title to prevent false matches from description phrases like "will walk through a demo"
   4. **FALSE_POSITIVE_PHRASES** — excluded patterns: `storytime`, `singles night`, `jalan jalan`, `cardio dance`, `dance health`, `perfume making`
      - `storytime` is stripped so no other table reads it, but family still reads it from the unstripped text (`STRIPPED_KEYWORD_PATTERNS`). Before #348 it sat only in the family table, which runs after the strip, so a storytime-only event fell to `others`
      - `world-class` / `high-class` (any dash, no-break space or run of whitespace between the words) and `top-class` / `first-class` (dash only) are praise, not a class: without the strip, `\bclass\b` filed rugby and concerts under workshops (#260). A spaced "first class" or "top class" stays, because "your first class is free" and "join our top class" are real classes
   5. **Source-aware defaults** — gbtb/natgallery events default to "arts"; sistic/sportshub events with "tour"/"live" in title get "music" added
   6. **Description price detection** — scans description for `$XX`, `SGD XX`, `fee: $XX` patterns to prevent false "free" tagging
-  7. **Text normalization** — punctuation inside words stripped before matching (`K!DZ` -> `KDZ`)
+  7. **Text normalization** — punctuation inside words stripped before matching (`K!DZ` -> `KDZ`); an `@` or an HTML entity between two words becomes a space or its apostrophe (`Yoga@Bishan`, `Children&rsquo;s`)
 - **DeepSeek category fix** (`category-fix.ts`): post-scrape step detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge. Reduced "others" category by 48%
 - `is_free` field is still set by the categorizer for database queries, but "Free" is not a frontend filter tab
 - `conference`, `summit`, `symposium` are NOT workshop keywords (these are large events, categorized as "others")
