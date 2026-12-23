@@ -29,7 +29,6 @@ import {
   runEndDay,
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
@@ -396,10 +395,7 @@ export function hasCalendarDate(text: string): boolean {
 export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
   const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
   const detail = await fetchJsonRecorded<SisticDetailResponse>("sistic", url, {
-    headers: {
-      Accept: "application/json",
-      "User-Agent": SGTODAY_UA,
-    },
+    headers: { Accept: "application/json" },
     notJson: {
       selector: "detail API JSON",
       detail: "detail answered 200 with a body that is not JSON",
@@ -1112,10 +1108,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       "sistic",
       url,
       {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": SGTODAY_UA,
-        },
+        headers: { Accept: "application/json" },
         record: (failure) => {
           if (failure.status !== 404) return recordListingFailure(failure);
           // A line of its own, not that of `recordListingFailure`: it says how

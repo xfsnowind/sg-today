@@ -3,7 +3,6 @@ import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.onepa.gov.sg";
@@ -144,7 +143,7 @@ async function fetchAnonymousToken(): Promise<string | null> {
     "onepa",
     TOKEN_URL,
     {
-      headers: { "User-Agent": SGTODAY_UA, Accept: "application/json" },
+      headers: { Accept: "application/json" },
       record: (failure) => recordListingFailure(failure, "the token request"),
     },
     async (res) => ((await res.json()) as OnepaTokenResponse).access_token ?? null,
@@ -171,7 +170,6 @@ async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[]
     url,
     {
       headers: {
-        "User-Agent": SGTODAY_UA,
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },

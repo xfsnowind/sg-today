@@ -28,7 +28,6 @@ import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/dates/sgt-time.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import {
@@ -391,11 +390,7 @@ export async function scrapeSportsHub(): Promise<{
 
   const fetchListing = async (url: string, label: string): Promise<string | null> => {
     const page = await fetchTextRecorded("sportshub", url, {
-      headers: {
-        "User-Agent": SGTODAY_UA,
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
+      acceptHtml: true,
       record: recordListingFailure,
     });
     if (page.ok) return page.body;
@@ -600,10 +595,9 @@ export async function scrapeSportsHub(): Promise<{
       await Promise.allSettled(
         batch.map(async (event) => {
           if (!event.source_url) return;
-          const opts = { headers: { "User-Agent": SGTODAY_UA } };
           // The whole reading of the page is inside, so what a parser throws is
           // recorded too instead of being lost in the batch.
-          await fetchRecorded("sportshub", event.source_url, opts, async (res) => {
+          await fetchRecorded("sportshub", event.source_url, {}, async (res) => {
             const html = await res.text();
 
             // 1. Date enrichment (always). The card date sometimes drifts
@@ -1145,13 +1139,7 @@ export async function scrapeSportsHub(): Promise<{
  * A card with no dates yet is seen but not live (`UpstreamListing`).
  */
 export async function readSportsHubLiveListing(): Promise<UpstreamListing> {
-  const res = await politeFetch(EVENTS_URL, {
-    headers: {
-      "User-Agent": SGTODAY_UA,
-      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      "Accept-Language": "en-US,en;q=0.9",
-    },
-  });
+  const res = await politeFetch(EVENTS_URL, { acceptHtml: true });
   if (!res.ok) throw new Error(`upstream listing returned HTTP ${res.status}`);
   const unwritten: string[] = [];
   const events = parseCardListingJson(await res.text(), unwritten);
@@ -1167,9 +1155,7 @@ export async function readSportsHubLiveListing(): Promise<UpstreamListing> {
       batch.map(async (event): Promise<ScraperEvent[]> => {
         if (!event.source_url) return [event];
         try {
-          const detail = await politeFetch(event.source_url, {
-            headers: { "User-Agent": SGTODAY_UA },
-          });
+          const detail = await politeFetch(event.source_url);
           if (!detail.ok) {
             console.warn(
               `[sportshub] detail HTTP ${detail.status} for ${event.source_id} — keeping its listing id`,

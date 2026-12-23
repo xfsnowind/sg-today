@@ -83,7 +83,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout | `politeFetch`, `SGTODAY_UA` | 68 |
+| `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout. Only heritage, luma, meetup's and visitsg's detail pages send their own User-Agent: they use the injected `fetch` | `politeFetch`, `SGTODAY_UA` | 68 |
 | `src/lib/fetch/fetch-recorded.ts` | Ask for a page and record its failure, unless its url holds a secret | `fetchTextRecorded`, `fetchJsonRecorded`, `fetchRecorded` | 100 |
 | `src/lib/fetch/html-utils.ts` | Tag strip, URL resolve, slug | `stripHtmlTags`, `resolveUrl`, `slugFromUrl` | 31 |
 | `src/lib/fetch/sitemap-parser.ts` | `<loc>` extraction, NatGallery URL filter | `parseSitemapXml`, `filterNatGalleryEventUrls` | 38 |
@@ -107,18 +107,18 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 19 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 948 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1540 |
-| `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 294 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1533 |
+| `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 292 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 514 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1045 |
-| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 391 |
-| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | records, throws on sitemap | free detection, placeholder start and end, "When:" prose | 415 |
-| `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 634 |
-| `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | card HTML parser with 12-hour time math | 544 |
-| `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1194 |
-| `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 418 |
-| `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 207 |
-| `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 420 |
+| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 385 |
+| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | records, throws on sitemap | free detection, placeholder start and end, "When:" prose | 414 |
+| `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 631 |
+| `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | card HTML parser with 12-hour time math | 541 |
+| `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1180 |
+| `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 417 |
+| `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 205 |
+| `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 417 |
 | `sources/meetup.ts` | meetup | GraphQL cursor, 5 pages | throws | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 394 |
 | `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 321 |
 | `sources/reddit.ts` | reddit | JSON search (disabled) | swallows | none | 40 |
@@ -168,7 +168,6 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `category-fix.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
 - visitsg and mandai carry the same price-pattern fallback. PIPE-06.
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. PIPE-07.
-- Fourteen sources re-send headers `politeFetch` already sets. PIPE-08.
 - eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/inline-autofix.ts` also implements. PIPE-09.
 - About fifteen HTML strip and entity decode variants. PIPE-10.
 - Hand-built SGT strings and zone math beside `lib/dates/sgt-time.ts`. PIPE-11.
