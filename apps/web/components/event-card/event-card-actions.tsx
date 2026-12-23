@@ -144,8 +144,8 @@ export function EventCardActions({ event }: { event: Event }) {
 
 /**
  * The desktop calendar button and its menu. A press outside them closes the
- * menu, and so does Escape, which puts focus back on the button. It opens a
- * list of buttons, so it is a disclosure, not an ARIA menu (#357).
+ * menu, and so does Escape, which puts focus in the menu back on the button.
+ * It opens a list of buttons, so it is a disclosure, not an ARIA menu (#357).
  */
 function CalendarMenu({
   open,
@@ -176,7 +176,9 @@ function CalendarMenu({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       onClose();
-      buttonRef.current?.focus();
+      // Focus that has moved on to another control stays there.
+      const at = document.activeElement;
+      if (!at || at.contains(ref.current) || ref.current?.contains(at)) buttonRef.current?.focus();
     };
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);

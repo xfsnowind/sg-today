@@ -366,8 +366,28 @@ describe("Add to Calendar on desktop", () => {
     expect(button("Add to Calendar")).toHaveFocus();
   });
 
-  it("Escape with the menu closed does not take focus", () => {
+  it("Escape closes the menu and leaves focus on a control outside it", () => {
     renderCard();
+    press(button("Add to Calendar"));
+    const share = button("Share event");
+    share.focus();
+    fireEvent.keyDown(share, { key: "Escape" });
+    expect(isOpen()).toBe(false);
+    expect(share).toHaveFocus();
+  });
+
+  it("Tab does not close the menu", () => {
+    renderCard();
+    press(button("Add to Calendar"));
+    fireEvent.keyDown(button("Add to Calendar"), { key: "Tab" });
+    expect(isOpen()).toBe(true);
+  });
+
+  it("once the menu is closed, Escape does not move focus", () => {
+    renderCard();
+    press(button("Add to Calendar"));
+    press(button("Add to Calendar"));
+    button("Add to Calendar").blur();
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(document.body).toHaveFocus();
   });
