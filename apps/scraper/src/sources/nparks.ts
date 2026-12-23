@@ -343,6 +343,34 @@ export function parseEventCards(html: string): EventInsert[] {
   return inserts;
 }
 
+/**
+ * Report the detail pages that answered but named neither a fee nor "Free" in
+ * their ticket panel (#441). Every event page has the panel (49 of 49 on
+ * 2026-12-23), so a page without one is a "Page not found" or a maintenance
+ * page served with a 200, and the site keeps what an earlier run stored. A few
+ * are listed under Watch. More than half means that the page changed.
+ */
+function reportPagesWithoutPrice(events: ScraperEvent[], read: number): void {
+  if (events.length === 0) return;
+  const counted = `${events.length} of ${read} detail pages named no fee and no "Free" in a ticket panel`;
+  const changed = events.length * 2 > read;
+  const detail = changed
+    ? `${counted}, more than half, so the page has probably changed`
+    : `${counted}, so the price an earlier run stored stays`;
+  console.error(`[nparks] ${detail}`);
+  recordStructureWarning({
+    source: "nparks",
+    selector: "ticket.png + <strong>",
+    detail,
+    url: events[0].source_url ?? undefined,
+    sample: events
+      .slice(0, 4)
+      .map((e) => e.source_id)
+      .join("; "),
+    ...(changed ? {} : { kind: "unwritten" as const }),
+  });
+}
+
 export async function scrapeNParks(): Promise<{ found: number; created: number; updated: number }> {
   const allInserts: ScraperEvent[] = [];
   const seen = new Set<string>();
@@ -460,9 +488,13 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
     }
     let enrichedCount = 0;
     const failed: Array<Omit<FetchFailure, "count">> = [];
+    const noPrice: ScraperEvent[] = [];
+    const feeUnread = (event: ScraperEvent) => {
+      if (event.price_min == null) event._feeUnread = true;
+    };
     const notRead = (event: ScraperEvent, cause: Pick<FetchFailure, "status" | "error">) => {
       failed.push({ source: "nparks", url: event.source_url ?? undefined, ...cause });
-      if (event.is_free && event.price_min == null) event._freeUnconfirmed = true;
+      feeUnread(event);
     };
     for (let i = 0; i < toEnrich.length; i += DETAIL_BATCH_SIZE) {
       const batch = toEnrich.slice(i, i + DETAIL_BATCH_SIZE);
@@ -486,7 +518,11 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
             return;
           }
           const price = extractNparksDetailPrice(html);
-          if (!price) return;
+          if (!price) {
+            noPrice.push(event);
+            feeUnread(event);
+            return;
+          }
           if (price.is_free) {
             // Confirmed-free — don't stamp price_min/max for a free event
             // (leave them null so the UI doesn't render "$0"); just ensure
@@ -504,6 +540,7 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
       );
     }
     recordSweepFailures(failed, toEnrich.length);
+    reportPagesWithoutPrice(noPrice, toEnrich.length - failed.length);
     console.log(`[nparks] Detail-page price enrichment: ${enrichedCount} events updated`);
   }
 
