@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import {
   MOCK,
+  dialogLayer,
   fixtureEvent,
   mockEvents,
   openWithCard,
@@ -63,6 +64,17 @@ test("E2E-13 report modal: submit, Done, Escape, server error", async ({ page, c
     await expect(dialog).toHaveCount(0);
   });
 
+  // #291: a middle click fires `auxclick`, not `click`, and nothing on the
+  // modal stops it. Only the modal sitting outside the card's <a> does.
+  await test.step("a middle click on the backdrop or the panel opens no tab", async () => {
+    await open();
+    await page.mouse.click(20, 400, { button: "middle" });
+    await dialog.getByRole("heading", { name: "Report an issue" }).click({ button: "middle" });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    expect(tabs).toEqual([]);
+  });
+
   await test.step("a 500 shows the error and keeps the dialog open", async () => {
     await stubApi(page, "/api/report-event", 500);
     await open();
@@ -74,6 +86,32 @@ test("E2E-13 report modal: submit, Done, Escape, server error", async ({ page, c
 
   expect(tabs).toEqual([]);
   await expect(page).toHaveURL((url) => url.pathname === "/");
+});
+
+// #290: a sold-out card carries `opacity-70 grayscale-[30%]`, and the modal
+// opened from it must still cover the viewport, undimmed.
+test("E2E-13 report modal on a sold-out card: covers the viewport, not dimmed", async ({
+  page,
+}) => {
+  const card = await openWithCard(page, { is_sold_out: true, is_sold_out_known: true });
+  const flag = card.getByRole("button", { name: "Report event issue" });
+  const dialog = page.getByRole("dialog", { name: "Report an issue" });
+  const body = page.locator("body");
+  await expect(card).toHaveCSS("opacity", "0.7");
+
+  await card.hover();
+  await flag.click();
+  await expect(dialog).toBeVisible();
+  expect(await dialogLayer(dialog)).toEqual({
+    box: { x: 0, y: 0, ...page.viewportSize()! },
+    dimmedBy: [],
+  });
+  await expect(body).toHaveCSS("overflow", "hidden");
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(flag).toBeFocused();
+  await expect(body).not.toHaveCSS("overflow", "hidden");
 });
 
 // The root's handler closes only when the click target is the root itself, but

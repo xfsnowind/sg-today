@@ -2,10 +2,12 @@ import type { Event } from "@sg-today/types";
 import { httpUrlOrNull } from "./escape-html";
 
 /**
- * Format a Date or ISO string to Google Calendar / ICS format: YYYYMMDDTHHmmssZ
+ * Format an ISO timestamp to Google Calendar / ICS format: YYYYMMDDTHHmmssZ.
+ * Always UTC: RFC 5545 forbids an offset such as the database's "+00:00", and a
+ * calendar that meets one reads the time as local (#432).
  */
 function toCalendarDate(iso: string): string {
-  return iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  return new Date(iso).toISOString().replace(/[-:]|\.\d{3}/g, "");
 }
 
 /**
@@ -32,10 +34,16 @@ function getLocation(event: Event): string {
 }
 
 /**
- * Escape text fields per ICS RFC 5545: backslash-escape commas and semicolons.
+ * Escape text fields per ICS RFC 5545: backslash-escape commas and semicolons,
+ * and write a line break as "\n". A raw one ends the field, and the next line
+ * makes the whole file unreadable.
  */
 function escapeICS(text: string): string {
-  return text.replace(/\\/g, "\\\\").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;")
+    .replace(/\r\n|\r|\n/g, "\\n");
 }
 
 /**

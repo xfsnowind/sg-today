@@ -166,7 +166,7 @@ export async function putCachedDeepSeekCategory(
     last_hit_at: new Date().toISOString(),
   };
 
-  const { error } = await supabase.from("deepseek_category_cache").upsert(
+  const { error, status } = await supabase.from("deepseek_category_cache").upsert(
     {
       ...base,
       // Null when the title carries no reusable signal — see getByTitleKey.
@@ -188,16 +188,18 @@ export async function putCachedDeepSeekCategory(
       "[category-cache] title_key column missing — falling back to exact-key-only write. " +
         "Apply 20260824000000_add_category_cache_title_key.sql to enable title reuse.",
     );
-    const { error: retryErr } = await supabase
+    const { error: retryErr, status: retryStatus } = await supabase
       .from("deepseek_category_cache")
       .upsert(base, { onConflict: "source,source_id" });
     if (retryErr) {
-      throw new Error(`deepseek_category_cache upsert failed: ${retryErr.message}`);
+      throw new Error(
+        `deepseek_category_cache upsert failed: ${retryErr.message || `HTTP ${retryStatus}`}`,
+      );
     }
     return;
   }
 
-  throw new Error(`deepseek_category_cache upsert failed: ${error.message}`);
+  throw new Error(`deepseek_category_cache upsert failed: ${error.message || `HTTP ${status}`}`);
 }
 
 /**
