@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 // EventCard uses next-intl, next/image, analytics, and reads saved-events from
 // localStorage — mock the environment-coupled ones so the component renders in
@@ -30,7 +30,8 @@ vi.mock("next/image", () => ({
     );
   },
 }));
-vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
+const trackEvent = vi.hoisted(() => vi.fn());
+vi.mock("@sg-today/analytics", () => ({ trackEvent }));
 
 import { EventCard } from "@/components/event-card";
 import { cfImageLoader } from "@/lib/image-loader";
@@ -105,6 +106,52 @@ describe("<EventCard> outbound href scheme validation (M7)", () => {
     for (const a of anchors) {
       expect(a.getAttribute("href")?.toLowerCase().startsWith("data:")).toBe(false);
     }
+  });
+});
+
+describe("EventCard — a click on the card", () => {
+  const click = (event: Event) => {
+    trackEvent.mockClear();
+    render(<EventCard event={event} />);
+    fireEvent.click(screen.getByRole("heading"));
+    return trackEvent.mock.calls;
+  };
+
+  it("reports the event and its link, without the link's query", () => {
+    const event = makeEvent({
+      source_url: "https://example.com/event?ref=1",
+      image_url: "https://example.com/a.jpg",
+      is_sold_out: true,
+      price_min: 25,
+    });
+    expect(click(event)).toEqual([
+      [
+        "event_card_click",
+        {
+          event_title: "Some Concert",
+          event_source: "sistic",
+          event_category: "music",
+          is_free: false,
+          is_sold_out: true,
+          has_image: true,
+          price_min: 25,
+          link_url: "https://example.com/event",
+        },
+      ],
+    ]);
+  });
+
+  it("calls an event without a category arts", () => {
+    expect(click(makeEvent({ category: [] }))[0][1]).toMatchObject({
+      event_category: "arts",
+      is_sold_out: false,
+      has_image: false,
+      price_min: null,
+    });
+  });
+
+  it("reports nothing on a card without a link", () => {
+    expect(click(makeEvent({ source_url: null }))).toEqual([]);
   });
 });
 
@@ -188,6 +235,30 @@ describe("EventCard — concert release badge", () => {
     // Two legitimate renders: the image badge and the price text (:359).
     expect(screen.getAllByText("soldOut").length).toBeGreaterThan(0);
     expect(screen.queryByText("ticketsJustOnSale")).toBeNull();
+  });
+
+  it("lets a release badge win over New", () => {
+    render(
+      <EventCard
+        event={makeEvent({
+          created_at: inDays(0),
+          start_time: inDays(60),
+          on_sale_at: inDays(5),
+        })}
+      />,
+    );
+    expect(screen.getByText("ticketsOpenSoon")).toBeTruthy();
+    expect(screen.queryByText("newBadge")).toBeNull();
+  });
+
+  // The card prints the date, so "this week" would repeat it.
+  it("does not badge a concert as this week, which leaves the place to New", () => {
+    const thisWeek = { start_time: inDays(3), on_sale_at: inDays(-90) };
+    const { rerender } = render(<EventCard event={makeEvent(thisWeek)} />);
+    expect(screen.queryByText("thisWeek")).toBeNull();
+    expect(screen.queryByText("ticketsOnSale")).toBeNull();
+    rerender(<EventCard event={makeEvent({ ...thisWeek, created_at: inDays(0) })} />);
+    expect(screen.getByText("newBadge")).toBeTruthy();
   });
 
   it("does not badge a non-concert that happens to carry a release time", () => {

@@ -904,9 +904,11 @@ routes through `applyDateAutoFix`).
 
 #### `fetchDeepSeekJson` — single sink
 
-All four entry points (`callDeepSeek` / `callDeepSeekPrice` /
-`callDeepSeekCategory`) ultimately call `fetchDeepSeekJson` in
-`lib/deepseek/deepseek.ts`. That function is where the cross-cutting
+Every entry point (`callDeepSeek` / `callDeepSeekPrice` /
+`callDeepSeekCategory` / `extractOnSale`) describes its call as a
+`DeepSeekCallSpec` and hands it to `askDeepSeek` in
+`lib/deepseek/deepseek-call.ts`, which ultimately calls `fetchDeepSeekJson`
+in `lib/deepseek/deepseek.ts`. That function is where the cross-cutting
 concerns live:
 
 ```
@@ -996,11 +998,10 @@ Read at every call so tests can override:
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | Exponential backoff base (1s → 2s → 4s) |
 | `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **Process-wide throttle** — chained-promise gate forcing ≥ N ms between successive DeepSeek request *starts*. ≈ 60 RPM at default, comfortably under DeepSeek's free-tier ceiling, and the **only** bound on RPM now that the autofix loops fan out (see Bounded-parallel autofix loops). `vitest.config.ts` pins to `0` for unit tests |
 
-`SKIP_DEEPSEEK=1` is enforced in **four** places (defence in depth):
-`callDeepSeek()`, `callDeepSeekPrice()`, `callDeepSeekCategory()`, and
-`extractOnSale()` (its model fallback only; the free regex pass still runs).
-`fetchDeepSeekJson` itself does **not** check it — any new caller
-that uses `fetchDeepSeekJson` directly must add its own guard.
+`SKIP_DEEPSEEK=1` is enforced in **one** place, `askDeepSeek()`, which makes
+every call (for `extractOnSale()` that is its model fallback only; the free
+regex pass still runs). `fetchDeepSeekJson` itself does **not** check it —
+`tests/lib/deepseek-call-spec.test.ts` fails when any other module calls it.
 
 #### Counting + reporting
 
