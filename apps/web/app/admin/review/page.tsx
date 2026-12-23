@@ -476,7 +476,10 @@ function AdminReviewPageInner() {
       // published two Eventbrite listings for the same slot, one was delisted
       // and correctly marked `cancelled`, and this page showed it anyway.
       .eq("status", "active")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      // One upsert batch shares a created_at, and ties have no stable order
+      // between pages (#466).
+      .order("id");
 
     if (filter !== "all") {
       query = query.eq("review_status", filter);
@@ -523,6 +526,7 @@ function AdminReviewPageInner() {
         .select("event_id, date, start_time, end_time")
         .in("event_id", recurringIds)
         .order("date", { ascending: true })
+        .order("id")
         .range(offset, offset + CHUNK - 1);
       // A failed chunk comes back with data null. Read as an empty batch, it
       // ended the loop and the dates read so far showed as the whole series.
