@@ -17,11 +17,13 @@
 // most ONE due post per run, MIN_GAP_MINUTES after the last one, skips a post
 // whose file changed after arming, records as skipped a post whose group was
 // dropped after arming (and moves on; a re-arm clears the skip), and never
-// retries a post that may have gone up. The Mac is not always on (owner, 2026-11-04): a late post catches
-// up when it comes back, until catchUpUntil (Saturday 12pm of its weekend;
-// for a Monday or Tuesday week list, 12pm the next day), and is missed after
-// that. A run with no browser or no network sends nothing
-// and records nothing, so the post stays due. Every result lands in
+// retries a post that may have gone up: it writes "sending" just before the
+// click on Post, so a run killed after the click counts too. The Mac is not
+// always on (owner, 2026-11-04): a late post catches up when it comes back,
+// until catchUpUntil (Saturday 12pm of its weekend; for a Monday or Tuesday
+// week list, 12pm the next day), and is missed after that. A run with no
+// browser or no network sends nothing and records nothing, so the post stays
+// due. Every result lands in
 // _published.json and in a macOS notification. What --arm schedules and what one
 // --due run does are decided in src/social/fb-publish.ts and carried out here.
 //
@@ -39,7 +41,13 @@ import {
   type ReadyPost,
 } from "../src/social/fb-lint.js";
 import { fridayOfWeek } from "../src/social/fb-groups.js";
-import { armSchedule, disarm, pastWeeks, readOutcomes } from "../src/social/fb-history.js";
+import {
+  armSchedule,
+  disarm,
+  pastWeeks,
+  readOutcomes,
+  recordOutcome,
+} from "../src/social/fb-history.js";
 import type { FbPhoto } from "../src/social/fb-photos.js";
 import { planArm, planDue, sgt, type ArmedWeek } from "../src/social/fb-publish.js";
 import {
@@ -93,8 +101,8 @@ function notify(title: string, msg: string) {
 }
 
 /**
- * Thrown by publish() only before anything was typed into a composer, so
- * nothing can have gone up: the run records nothing and the post stays due.
+ * Thrown by publish() only before Post was clicked, so nothing can have gone
+ * up: the run records nothing and the post stays due.
  */
 class NotSent extends Error {}
 
@@ -220,11 +228,16 @@ type DryRun = { chars: number; images: number; screenshot: string } | { error: s
 
 /**
  * Fill the group's composer with the post and its images and, unless
- * dryRun, click Post. Returns the outcome to record.
+ * dryRun, click Post. Returns the outcome to record, or null when the post
+ * got one meanwhile: then Post was not clicked.
  */
-async function publish(dir: string, post: ReadyPost, dryRun: false): Promise<Outcome>;
+async function publish(dir: string, post: ReadyPost, dryRun: false): Promise<Outcome | null>;
 async function publish(dir: string, post: ReadyPost, dryRun: true): Promise<DryRun>;
-async function publish(dir: string, post: ReadyPost, dryRun: boolean): Promise<Outcome | DryRun> {
+async function publish(
+  dir: string,
+  post: ReadyPost,
+  dryRun: boolean,
+): Promise<Outcome | DryRun | null> {
   const now = () => new Date().toISOString();
   const { group: g, body } = post;
   const files = [post.image, ...post.photos].map((f) => join(dir, f));
@@ -335,6 +348,11 @@ async function publish(dir: string, post: ReadyPost, dryRun: boolean): Promise<O
       tab,
       `(()=>{document.querySelectorAll("[data-sgt]").forEach(x=>x.removeAttribute("data-sgt"));[...document.querySelectorAll("[aria-label=Post][role=button]")].pop().setAttribute("data-sgt","post");return 1})()`,
     );
+    try {
+      if (!recordOutcome(dir, post.file, { status: "sending", at: now() })) return null;
+    } catch (e) {
+      throw new NotSent(errText(e));
+    }
     clickedPost = true;
     await proxy(`/clickAt?target=${tab}`, "[data-sgt=post]");
     let gone = await poll(
@@ -483,7 +501,7 @@ function* armedWeeks(
 }
 
 /** Publish a due post and record what became of it, or hold it when nothing can be sent. */
-async function send(dir: string, a: Armed, now: Date, record: (o: Outcome) => void) {
+async function send(dir: string, a: Armed, now: Date) {
   // Read before the wait for the browser: the text sent is the text whose hash was just checked.
   const md = readPost(dir, a.file);
   const notReady = await ready();
@@ -493,7 +511,7 @@ async function send(dir: string, a: Armed, now: Date, record: (o: Outcome) => vo
     return;
   }
   const post = readyPost(a.file, md);
-  let r: Outcome;
+  let r: Outcome | null;
   if (post) {
     log(`publishing ${a.file} to ${post.group.name}`);
     try {
@@ -509,13 +527,23 @@ async function send(dir: string, a: Armed, now: Date, record: (o: Outcome) => vo
     const lacks = [!group && "group", body === null && "text", !image && "card"].filter(Boolean);
     r = { status: "failed", at: now.toISOString(), error: `the post has no ${lacks.join(", ")}` };
   }
-  record(r);
-  const why = errorOf(r) ? ` — ${errorOf(r)}` : "";
-  log(`${r.status} ${a.file}${why}`);
-  notify(
-    r.status === "failed" ? "FB post FAILED" : "FB post sent",
-    `${post?.group.name ?? a.file}: ${r.status}${why}`,
-  );
+  if (!r) {
+    const why = "it got a result in _published.json during this run";
+    log(`skip ${a.file}: ${why}`);
+    notify("FB post not sent", `${a.file}: ${why}.`);
+    return;
+  }
+  try {
+    recordOutcome(dir, a.file, r);
+  } finally {
+    // Also when it cannot be recorded: the post may be up.
+    const why = errorOf(r) ? ` — ${errorOf(r)}` : "";
+    log(`${r.status} ${a.file}${why}`);
+    notify(
+      r.status === "failed" ? "FB post FAILED" : "FB post sent",
+      `${post?.group.name ?? a.file}: ${r.status}${why}`,
+    );
+  }
 }
 
 async function due() {
@@ -531,25 +559,26 @@ async function due() {
     const outcomes = Object.fromEntries(
       dirs.map((dir) => [dir, readOutcomes(join(dir, "_published.json"))]),
     );
-    const record = (dir: string, file: string, o: Outcome) => {
-      outcomes[dir][file] = o;
-      writeJson(join(dir, "_published.json"), outcomes[dir]);
-    };
     const recent = Object.values(outcomes).flatMap((week) => Object.values(week));
     for (const step of planDue(armedWeeks(dirs, outcomes), recent, now)) {
       const { dir, armed: a } = step;
       switch (step.kind) {
         case "record-missed":
-          record(dir, a.file, step.outcome);
+          recordOutcome(dir, a.file, step.outcome);
           log(`missed ${a.file}`);
           notify("FB post missed", `${a.file} (${sgt(a.at)}) was not posted`);
+          break;
+        case "record-cut-off":
+          recordOutcome(dir, a.file, step.outcome);
+          log(`failed ${a.file} — ${step.outcome.error}`);
+          notify("FB post FAILED", `${a.file}: ${step.outcome.error}`);
           break;
         case "skip-changed":
           log(`skip ${a.file}: edited since arming — re-run --arm`);
           notify("FB post not sent", `${a.file} changed after arming. Re-arm the week.`);
           break;
         case "record-skipped":
-          record(dir, a.file, step.outcome);
+          recordOutcome(dir, a.file, step.outcome);
           log(`skipped ${a.file}: ${step.outcome.error}`);
           notify("FB post skipped", `${a.file}: ${step.outcome.error}`);
           break;
@@ -557,7 +586,7 @@ async function due() {
           log(`hold ${a.file}: less than ${MIN_GAP_MINUTES} min since the last post`);
           break;
         case "send":
-          await send(dir, a, now, (o) => record(dir, a.file, o));
+          await send(dir, a, now);
       }
     }
   } finally {

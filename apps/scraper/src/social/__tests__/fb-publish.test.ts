@@ -221,6 +221,33 @@ describe("planDue", () => {
     expect(brief(plan([week("2026-12-14", posts)]))).toEqual([["send", "a"]]);
   });
 
+  // #530: the Mac went down between the click on Post and the result.
+  it("records a post whose run was cut off as failed, at the time of the click, and goes on", () => {
+    const at = minutesAgo(40);
+    const posts: Array<[string, string]> = [
+      ["cut", DUE],
+      ["cut and expired", EXPIRED],
+      ["a", DUE],
+    ];
+    const sending = { status: "sending", at } as const;
+    const w = week("2026-12-14", posts, {
+      outcomes: { cut: sending, "cut and expired": sending },
+    });
+    const steps = plan([w], [sending]);
+    expect(brief(steps)).toEqual([
+      ["record-cut-off", "cut"],
+      ["record-cut-off", "cut and expired"],
+      ["send", "a"],
+    ]);
+    expect(steps[0]).toMatchObject({
+      outcome: { status: "failed", at, error: expect.stringContaining("MAY be up") },
+    });
+    // It may have gone up, so it counts for the 15 minutes between posts.
+    expect(
+      brief(plan([week("2026-12-14", [["a", DUE]])], [{ ...sending, at: minutesAgo(5) }])),
+    ).toEqual([["wait-gap", "a"]]);
+  });
+
   it("passes over a post edited or deleted since arming, and does not read it", () => {
     const w = week(
       "2026-12-14",
