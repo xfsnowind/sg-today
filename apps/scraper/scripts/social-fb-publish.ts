@@ -435,8 +435,9 @@ function arm(dir: string) {
   console.log(`\n[fb-publish] armed ${armed.length} post(s) in ${join(dir, "_schedule.json")}`);
 }
 
-/** An outcome's error text, if it has one. */
-const errorOf = (o: Outcome | undefined) => (o && "error" in o ? o.error : "");
+/** An outcome's error text, if it has one. An entry written by hand may be a bare word. */
+const errorOf = (o: Outcome | undefined) =>
+  o && typeof o === "object" && "error" in o ? o.error : "";
 
 /** A state as `--status` prints it. A miss reads `missed` before `--due` has recorded it too. */
 function stateLabel(s: PostState): string {
@@ -491,24 +492,29 @@ async function send(dir: string, a: Armed, now: Date, record: (o: Outcome) => vo
     hold(dir, a, notReady, now);
     return;
   }
-  // --arm schedules only complete posts, so only a schedule edited by hand gets here.
   const post = readyPost(a.file, md);
-  if (!post) throw new Error(`${a.file} has no group, text or card`);
-  log(`publishing ${a.file} to ${post.group.name}`);
   let r: Outcome;
-  try {
-    r = await publish(dir, post, false);
-  } catch (e) {
-    if (!(e instanceof NotSent)) throw e;
-    hold(dir, a, e.message, now);
-    return;
+  if (post) {
+    log(`publishing ${a.file} to ${post.group.name}`);
+    try {
+      r = await publish(dir, post, false);
+    } catch (e) {
+      if (!(e instanceof NotSent)) throw e;
+      hold(dir, a, e.message, now);
+      return;
+    }
+  } else {
+    // --arm schedules only complete posts, so only a schedule edited by hand gets here.
+    const { group, body, image } = parseFbPost(md);
+    const lacks = [!group && "group", body === null && "text", !image && "card"].filter(Boolean);
+    r = { status: "failed", at: now.toISOString(), error: `the post has no ${lacks.join(", ")}` };
   }
   record(r);
   const why = errorOf(r) ? ` — ${errorOf(r)}` : "";
   log(`${r.status} ${a.file}${why}`);
   notify(
     r.status === "failed" ? "FB post FAILED" : "FB post sent",
-    `${post.group.name}: ${r.status}${why}`,
+    `${post?.group.name ?? a.file}: ${r.status}${why}`,
   );
 }
 
