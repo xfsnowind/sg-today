@@ -1,51 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { RailHeader } from "./rail-header";
 import { concertBadge } from "@/lib/concert-badge";
-import { selectConcertRail } from "@/lib/concert-rail-rank";
 import { ConcertCard } from "./concert-card";
 import { ConcertEndCard } from "./concert-end-card";
 
 export function ConcertRail({
   events,
   totalCount,
-  mockNow,
+  now,
 }: {
-  /** Future concerts from the `concertsOnly` query — already source-filtered. */
+  /** The concerts to show, in order (`useConcertRail`). */
   events: Event[];
   /** DB total for the "see all" affordance; the rail itself is capped. */
   totalCount: number;
-  mockNow?: Date;
+  /** Null on the first render, as on the server. */
+  now: Date | null;
 }) {
   const t = useTranslations("concertRail");
 
-  // 🚨 `now` MUST start as null and be set in an effect.
-  //
-  // `useState<Date>(() => new Date())` is safe in exhibitions-client because
-  // `now` there only feeds chip COUNTS. Here it decides list MEMBERSHIP: the
-  // server renders with its own clock (which on Cloudflare is the last BUILD
-  // time — there is no ISR), so a start_time between the two values puts a card
-  // in one tree and not the other, and React discards the whole subtree on
-  // hydrate. Null on first render keeps SSR and the first client render
-  // byte-identical; the tick then tightens it.
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    if (mockNow) return;
-    setNow(new Date());
-    const i = setInterval(() => setNow(new Date()), 600_000);
-    return () => clearInterval(i);
-  }, [mockNow]);
-  const clock = mockNow ?? now;
+  if (events.length === 0) return null;
 
-  const railEvents = useMemo(() => selectConcertRail(events, clock), [events, clock]);
-
-  if (railEvents.length === 0) return null;
-
-  const remaining = Math.max(0, totalCount - railEvents.length);
+  const remaining = Math.max(0, totalCount - events.length);
 
   return (
     <section className="mb-6" aria-label={t("ariaLabel")}>
@@ -69,7 +48,7 @@ export function ConcertRail({
         className="flex items-stretch gap-2 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:thin] [-webkit-overflow-scrolling:touch]"
         style={{ scrollPaddingLeft: "16px" }}
       >
-        {railEvents.map((event, i) => (
+        {events.map((event, i) => (
           // The click handler sits on the WRAPPER, not inside ConcertCard, so
           // the `badge` dimension is computed in exactly one place and a
           // bubbled click captures the same interaction. `badge` is the only
@@ -84,12 +63,12 @@ export function ConcertRail({
               trackEvent("concert_card_click", {
                 event_id: event.id,
                 source: event.source,
-                badge: (clock ? concertBadge(event, clock) : null) ?? "none",
+                badge: (now ? concertBadge(event, now) : null) ?? "none",
                 position: i,
               })
             }
           >
-            <ConcertCard event={event} now={clock} priority={i < 3} />
+            <ConcertCard event={event} now={now} priority={i < 3} />
           </div>
         ))}
         {remaining > 0 && (

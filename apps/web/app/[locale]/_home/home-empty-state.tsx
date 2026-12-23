@@ -17,14 +17,10 @@ type EmptyState = { kind: "error" } | { kind: "noMatch"; term: string } | { kind
  * zero events and one concert (2026-09-12). "No matches for jay chou" above a
  * Jay Chou card would contradict the page. With no search the rail is an
  * unrelated shelf, and "Nothing here yet" is still true for the day picked.
- *
- * `concertCount` is what the reads returned, not what the rail shows. The rail
- * also drops a show that began since the read, so in the minutes after its only
- * match starts this says nothing. That costs less than a second copy of the
- * rail's rule.
  */
 export function emptyStateOf(shown: {
   eventCount: number;
+  /** The concerts the rail shows. */
   concertCount: number;
   loading: boolean;
   fetchError: boolean;

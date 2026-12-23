@@ -3065,6 +3065,24 @@ describe("HomeClient — the concert rail follows the search", () => {
     expect(screen.queryByText(/No matches for/)).not.toBeInTheDocument();
   });
 
+  it("shows 'no matches' once the rail has dropped the only match", async () => {
+    mockSearchParams.set("search", "jay chou");
+    splitMock({
+      main: [],
+      concert: [
+        makeEvent({ id: "jc", title: "Jay Chou Carnival", start_time: "2020-01-01T12:00:00Z" }),
+      ],
+    });
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.queryByText("Jay Chou Carnival")).not.toBeInTheDocument();
+    expect(screen.getByText(/No matches for/)).toBeInTheDocument();
+  });
+
   it("still shows 'no matches' when nothing matched anywhere", async () => {
     mockSearchParams.set("search", "zzzzz");
     splitMock({ main: [], concert: [] });

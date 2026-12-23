@@ -48,7 +48,7 @@ interface HomeRows {
    * and kept a "Load more" that only fetched empty pages (M4).
    */
   hasMore: boolean;
-  /** Where the read stopped, which is where the next page starts. */
+  /** Where the read stopped, which is where the next page starts. 0 until a read of the view succeeds. */
   offset: number;
 }
 
@@ -109,6 +109,8 @@ export function useHomeEvents({ filters, search, mockDate, initial }: HomeEvents
       } catch (err) {
         if (isStale()) return;
         console.error("Failed to fetch events:", err);
+        // The rows on screen are not this view's, so its next page is its first (#523).
+        if (mode === "replace") setRows((shown) => ({ ...shown, offset: 0 }));
         setFetchError(true);
         trackEvent("fetch_error", {
           source: "events",
@@ -137,7 +139,7 @@ export function useHomeEvents({ filters, search, mockDate, initial }: HomeEvents
     ...rows,
     loading,
     fetchError,
-    loadMore: () => void read(rows.offset, "append"),
+    loadMore: () => void read(rows.offset, rows.offset === 0 ? "replace" : "append"),
     retry: () => void read(0, "replace"),
   };
 }

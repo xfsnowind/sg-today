@@ -2,7 +2,7 @@ import React, { useLayoutEffect } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import type { Event, EventFilters } from "@sg-today/types";
+import type { DateFilter, Event, EventFilters } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeEvent } from "./helpers/event";
 import { holdSearchParams } from "./helpers/next-navigation";
@@ -40,6 +40,7 @@ vi.mock("@/components/footer", () => ({
   },
 }));
 
+import { RenderClockProvider } from "@/lib/render-clock";
 import HomeClient from "@/app/[locale]/home-client";
 
 // Wednesday 15 April 2026, 14:00 SGT.
@@ -87,7 +88,12 @@ function forget() {
 
 async function openAt(query: string, props: Partial<React.ComponentProps<typeof HomeClient>> = {}) {
   window.history.replaceState(null, "", query ? `/?${query}` : "/");
-  render(<HomeClient initialEvents={[]} initialCount={0} {...props} />);
+  render(
+    // As the layout wraps the page: the clock ticks every ten minutes.
+    <RenderClockProvider renderedAt={Date.now()}>
+      <HomeClient initialEvents={[]} initialCount={0} {...props} />
+    </RenderClockProvider>,
+  );
   await settle();
   forget();
 }
@@ -490,12 +496,87 @@ describe("home reads", () => {
     expect(screen.queryByRole("button", { name: "Show more events ↓" })).toBeNull();
   });
 
+  // The cards on screen are not the first page of the view that failed (#523).
+  it.each([
+    ["the first read of the page", ""],
+    ["the read after a filter click", "Tomorrow"],
+  ])("Load more after %s failed reads the view from its start", async (_name, filter) => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const offline = () => Promise.reject(new Error("offline"));
+    const page = (hasMore: boolean) => () =>
+      Promise.resolve({ data: [jazz], count: 1, hasMore, nextOffset: 200 });
+    answerList(filter ? page(true) : offline);
+    await openAt("", { initialEvents: [jazz], initialHasMore: true });
+    answerList(offline);
+    if (filter) await click(button(filter));
+    forget();
+
+    answerList(page(false));
+    await click(button("Show more events ↓"));
+
+    expect(mainReads().map((f) => f.offset)).toEqual([0]);
+    expect(screen.getAllByText("Jazz Tonight")).toHaveLength(1);
+    consoleError.mockRestore();
+  });
+
+  it("Load more after a failed Load more asks for the same page again", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    answerList(() => Promise.resolve({ data: [jazz], count: 2, hasMore: true, nextOffset: 137 }));
+    await openAt("date=past");
+    answerList(() => Promise.reject(new Error("offline")));
+    await click(button("Show more events ↓"));
+    answerList(() => Promise.resolve({ data: [gig], count: 2, hasMore: false }));
+    await click(button("Show more events ↓"));
+
+    expect(mainReads().map((f) => f.offset)).toEqual([137, 137]);
+    expect(screen.getByText("Jazz Tonight")).toBeInTheDocument();
+    expect(screen.getByText("Late Gig")).toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
   it("strides by the page size when the answer names no next offset", async () => {
     answerList(() => Promise.resolve({ data: [jazz], count: 9, hasMore: true }));
     await openAt("");
     await click(button("Show more events ↓"));
     await click(button("Show more events ↓"));
     expect(mainReads().map((f) => f.offset)).toEqual([200, 400]);
+  });
+});
+
+describe("home rails", () => {
+  // Nine concerts for eight places. The last has no clock time, so it is an
+  // all-day event as well, and the exhibition rail shows it until the concert
+  // rail does (#525).
+  it("move a concert from the exhibition rail when a place in the concert rail gets free", async () => {
+    const concerts = Array.from({ length: 8 }, (_, i) =>
+      makeEvent({ id: `c${i}`, title: `Concert ${i}`, start_time: `2026-04-${16 + i}T12:00:00Z` }),
+    );
+    concerts[0].start_time = "2026-04-15T06:05:00Z"; // five minutes from now
+    const bts = makeEvent({
+      id: "bts",
+      title: "BTS",
+      start_time: "2026-04-29T16:00:00Z",
+      end_time: "2026-04-29T16:00:00Z",
+    });
+    spies.read.mockImplementation((f: EventFilters) =>
+      Promise.resolve({
+        data: f.concertsOnly ? [...concerts, bts] : [bts],
+        count: 9,
+        hasMore: false,
+      }),
+    );
+    await openAt("");
+    const railOf = (name: string) => screen.getByText(name).closest("section");
+    const railBefore = railOf("BTS");
+    expect(railBefore).not.toBe(railOf("Concert 1"));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600_000);
+    });
+
+    expect(screen.queryByText("Concert 0")).toBeNull();
+    expect(screen.getAllByText("BTS")).toHaveLength(1);
+    expect(railOf("BTS")).toBe(railOf("Concert 1"));
   });
 });
 
@@ -599,9 +680,13 @@ describe("home filters on a page opened in full", () => {
    * The build's HTML, which knows no query, hydrated at `query`. `onHydrated`
    * runs once React is attached and before the URL's filters are in.
    */
-  async function hydrateAt(query: string, onHydrated = () => {}) {
+  async function hydrateAt(
+    query: string,
+    onHydrated = () => {},
+    route: { initialDate?: DateFilter } = {},
+  ) {
     window.history.replaceState(null, "", "/");
-    const page = <HomeClient initialEvents={[]} initialCount={0} />;
+    const page = <HomeClient initialEvents={[]} initialCount={0} {...route} />;
     container = document.createElement("div");
     container.innerHTML = renderToString(page);
     document.body.appendChild(container);
@@ -620,9 +705,8 @@ describe("home filters on a page opened in full", () => {
   }
 
   // The page hydrates with the build's defaults and takes the URL's filters on
-  // the render after. A click in between wins for its own axis; the view takes
-  // the other one from the query the page was opened with. The URL written by
-  // that click does not hold it, because the click did not see it yet.
+  // the render after. A click in between wins for its own axis; the view and the
+  // URL keep the other one from the query the page was opened with (#524).
   it("a pill clicked as the page hydrates keeps the URL's category in the view", async () => {
     let atClick: unknown;
     await hydrateAt("category=tech", () => {
@@ -633,7 +717,7 @@ describe("home filters on a page opened in full", () => {
     expect(atClick).toEqual(["true", "false"]);
     expect([pressed("Tomorrow"), pressed(/Tech$/)]).toEqual(["true", "true"]);
     expect(mainReads().map((f) => [f.date, f.category])).toEqual([["tomorrow", "tech"]]);
-    expect(window.location.search).toBe("?date=tomorrow");
+    expect(window.location.search).toBe("?date=tomorrow&category=tech");
   });
 
   // The date pills and the range picker are one axis.
@@ -646,7 +730,37 @@ describe("home filters on a page opened in full", () => {
     expect(mainReads().map((f) => [f.date, f.category, f.from])).toEqual([
       ["tomorrow", "tech", undefined],
     ]);
-    expect(window.location.search).toBe("?date=tomorrow");
+    expect(window.location.search).toBe("?date=tomorrow&category=tech");
+  });
+
+  it("two clicks as the page hydrates are both in the URL, and report what they replaced", async () => {
+    await hydrateAt("date=week&category=tech", () => {
+      forget();
+      fireEvent.click(pill("Tomorrow"));
+      fireEvent.click(categoryButton(/Arts/));
+    });
+
+    expect(named("filter_change").map((c) => [c.old_value, c.new_value])).toEqual([
+      ["week", "tomorrow"],
+      ["tech", "arts"],
+    ]);
+    expect(window.location.search).toBe("?date=tomorrow&category=arts");
+  });
+
+  // Today is the default, so the URL leaves it out, and /events/weekend read
+  // again would answer "weekend".
+  it("a second click as /events/weekend hydrates keeps the first one", async () => {
+    await hydrateAt(
+      "",
+      () => {
+        fireEvent.click(pill("Today"));
+        fireEvent.click(categoryButton(/Arts/));
+      },
+      { initialDate: "weekend" },
+    );
+
+    expect(mainReads().at(-1)).toMatchObject({ date: "today", category: "arts" });
+    expect(window.location.search).toBe("?category=arts");
   });
 
   it("a pill clicked later keeps the category the page was opened with in the URL", async () => {
