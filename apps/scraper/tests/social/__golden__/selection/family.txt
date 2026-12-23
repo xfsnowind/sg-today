@@ -1,0 +1,189 @@
+## rednote, published Mon 2026-03-02: 17 of 17, exit 0
+pool: x-cancelled-text@06 cluster-a@06 ng-adults@06 nparks-open@06 genre-baby@06 ng-families@06 sistic-age-12@06 nparks-open@05 nlb-closed@06 nlb-whoops@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 cluster-c@06 nlb-full@06 nlb-deleted@06 kids-play@06 eb-age-18@02 x-same-activity@02 nlb-closed@02 nlb-cancelled@03 cluster-a@03 cluster-b@04 nlb-deleted@04 ng-families@04 cluster-c@05 nlb-whoops@05 ng-adults@05 nlb-unread@06 x-same-activity@06 nlb-open-kids@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 nparks-open@07 genre-baby@07 x-same-activity@07 nlb-full@07 ng-families@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07 ng-adults@07 genre-baby@08
+dropped:
+  adult: Adults: ng-adults@06 nlb-open-adults@06 ng-adults@05 nlb-open-adults@07 ng-adults@07
+  adult: admits ages 12 and up: sistic-age-12@06
+  full: registration closed: nlb-closed@06 nlb-closed@02 nlb-closed@07
+  gone: libcal 404 page: nlb-whoops@06 nlb-whoops@05 nlb-whoops@07
+  gone: programme cancelled: nlb-cancelled@06 nlb-cancelled@03 nlb-cancelled@07
+  adult: admits ages 18 and up: eb-age-18@06 eb-age-18@02 eb-age-18@07
+  full: no seats available: nlb-full@06 nlb-full@07
+  gone: event not found: nlb-deleted@06 nlb-deleted@04 nlb-deleted@07
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 cluster-c@07 x-cancelled-text@07 nlb-open-kids@07 nparks-open@07 ng-families@07 cluster-a@07 genre-baby@08
+picked: cluster-a@06 nparks-open@06 genre-baby@06 ng-families@06 cluster-b@06 genre-baby@07 nparks-open@05 cluster-c@06 kids-play@06 x-same-activity cluster-a@03 cluster-b@04 ng-families@04 cluster-c@05 nlb-unread@06 nlb-open-kids@06 cluster-b@07
+
+## rednote, published Tue 2026-03-03: 17 of 17, exit 0
+pool: x-cancelled-text@06 cluster-a@06 ng-adults@06 nparks-open@06 genre-baby@06 ng-families@06 sistic-age-12@06 nparks-open@05 nlb-closed@06 nlb-whoops@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 cluster-c@06 nlb-full@06 nlb-deleted@06 kids-play@06 nlb-cancelled@03 cluster-a@03 cluster-b@04 nlb-deleted@04 ng-families@04 cluster-c@05 nlb-whoops@05 ng-adults@05 nlb-unread@06 x-same-activity@06 nlb-open-kids@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 nparks-open@07 genre-baby@07 x-same-activity@07 nlb-full@07 ng-families@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07 ng-adults@07 genre-baby@08 nlb-full@08 x-cancelled-text@08 sistic-age-12@04
+dropped:
+  adult: Adults: ng-adults@06 nlb-open-adults@06 ng-adults@05 nlb-open-adults@07 ng-adults@07
+  adult: admits ages 12 and up: sistic-age-12@06 sistic-age-12@04
+  full: registration closed: nlb-closed@06 nlb-closed@07
+  gone: libcal 404 page: nlb-whoops@06 nlb-whoops@05 nlb-whoops@07
+  gone: programme cancelled: nlb-cancelled@06 nlb-cancelled@03 nlb-cancelled@07
+  adult: admits ages 18 and up: eb-age-18@06 eb-age-18@07
+  full: no seats available: nlb-full@06 nlb-full@07 nlb-full@08
+  gone: event not found: nlb-deleted@06 nlb-deleted@04 nlb-deleted@07
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 cluster-c@07 x-cancelled-text@07 nlb-open-kids@07 nparks-open@07 ng-families@07 cluster-a@07 genre-baby@08 x-cancelled-text@08
+picked: cluster-a@06 nparks-open@06 genre-baby@06 ng-families@06 cluster-b@06 genre-baby@07 nparks-open@05 cluster-c@06 kids-play@06 cluster-a@03 cluster-b@04 ng-families@04 cluster-c@05 nlb-unread@06 x-same-activity nlb-open-kids@06 cluster-b@07
+
+## rednote, published Wed 2026-03-04: 17 of 17, exit 0
+pool: x-cancelled-text@06 cluster-a@06 ng-adults@06 nparks-open@06 genre-baby@06 ng-families@06 sistic-age-12@06 nparks-open@05 nlb-closed@06 nlb-whoops@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 cluster-c@06 nlb-full@06 nlb-deleted@06 kids-play@06 cluster-b@04 nlb-deleted@04 ng-families@04 cluster-c@05 nlb-whoops@05 ng-adults@05 nlb-unread@06 x-same-activity@06 nlb-open-kids@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 nparks-open@07 genre-baby@07 x-same-activity@07 nlb-full@07 ng-families@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07 ng-adults@07 genre-baby@08 nlb-full@08 x-cancelled-text@08 sistic-age-12@04 entity@06 kids-play@07
+dropped:
+  adult: Adults: ng-adults@06 nlb-open-adults@06 ng-adults@05 nlb-open-adults@07 ng-adults@07
+  adult: admits ages 12 and up: sistic-age-12@06 sistic-age-12@04
+  full: registration closed: nlb-closed@06 nlb-closed@07
+  gone: libcal 404 page: nlb-whoops@06 nlb-whoops@05 nlb-whoops@07
+  gone: programme cancelled: nlb-cancelled@06 nlb-cancelled@07
+  adult: admits ages 18 and up: eb-age-18@06 eb-age-18@07
+  full: no seats available: nlb-full@06 nlb-full@07 nlb-full@08
+  gone: event not found: nlb-deleted@06 nlb-deleted@04 nlb-deleted@07
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 x-cancelled-text@07 nlb-open-kids@07 nparks-open@07 ng-families@07 cluster-a@07 genre-baby@08 x-cancelled-text@08 entity@06 kids-play@07
+picked: cluster-a@06 nparks-open@06 genre-baby@06 ng-families@06 cluster-b@06 genre-baby@07 nparks-open@05 cluster-c@06 kids-play@06 cluster-b@04 ng-families@04 cluster-c@05 nlb-unread@06 x-same-activity nlb-open-kids@06 cluster-b@07 cluster-c@07
+
+## rednote, published Thu 2026-03-05: 17 of 17, exit 0
+pool: x-cancelled-text@06 cluster-a@06 ng-adults@06 nparks-open@06 genre-baby@06 ng-families@06 sistic-age-12@06 nparks-open@05 nlb-closed@06 nlb-whoops@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 cluster-c@06 nlb-full@06 nlb-deleted@06 kids-play@06 cluster-c@05 nlb-whoops@05 ng-adults@05 nlb-unread@06 x-same-activity@06 nlb-open-kids@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 nparks-open@07 genre-baby@07 x-same-activity@07 nlb-full@07 ng-families@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07 ng-adults@07 genre-baby@08 nlb-full@08 x-cancelled-text@08 entity@06 kids-play@07 entity@07 sistic-age-12@07
+dropped:
+  adult: Adults: ng-adults@06 nlb-open-adults@06 ng-adults@05 nlb-open-adults@07 ng-adults@07
+  adult: admits ages 12 and up: sistic-age-12@06 sistic-age-12@07
+  full: registration closed: nlb-closed@06 nlb-closed@07
+  gone: libcal 404 page: nlb-whoops@06 nlb-whoops@05 nlb-whoops@07
+  gone: programme cancelled: nlb-cancelled@06 nlb-cancelled@07
+  adult: admits ages 18 and up: eb-age-18@06 eb-age-18@07
+  full: no seats available: nlb-full@06 nlb-full@07 nlb-full@08
+  gone: event not found: nlb-deleted@06 nlb-deleted@07
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 x-cancelled-text@07 nparks-open@07 ng-families@07 cluster-a@07 genre-baby@08 x-cancelled-text@08 entity@06 kids-play@07 entity@07
+picked: cluster-a@06 nparks-open@06 genre-baby@06 ng-families@06 cluster-b@06 genre-baby@07 nparks-open@05 cluster-c@06 kids-play@06 cluster-c@05 nlb-unread@06 x-same-activity nlb-open-kids@06 cluster-b@07 cluster-c@07 nlb-open-kids@07 nlb-unread@07
+
+## rednote, published Fri 2026-03-06: 17 of 17, exit 0
+pool: x-cancelled-text@06 cluster-a@06 ng-adults@06 nparks-open@06 genre-baby@06 ng-families@06 sistic-age-12@06 nparks-open@07 nlb-closed@06 nlb-whoops@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 cluster-c@06 nlb-full@06 nlb-deleted@06 kids-play@06 nlb-unread@06 x-same-activity@06 nlb-open-kids@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 genre-baby@07 x-same-activity@07 nlb-full@07 ng-families@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07 ng-adults@07 genre-baby@08 nlb-full@08 x-cancelled-text@08 entity@06 kids-play@07 entity@07 sistic-age-12@07
+dropped:
+  adult: Adults: ng-adults@06 nlb-open-adults@06 nlb-open-adults@07 ng-adults@07
+  adult: admits ages 12 and up: sistic-age-12@06 sistic-age-12@07
+  full: registration closed: nlb-closed@06 nlb-closed@07
+  gone: libcal 404 page: nlb-whoops@06 nlb-whoops@07
+  gone: programme cancelled: nlb-cancelled@06 nlb-cancelled@07
+  adult: admits ages 18 and up: eb-age-18@06 eb-age-18@07
+  full: no seats available: nlb-full@06 nlb-full@07 nlb-full@08
+  gone: event not found: nlb-deleted@06 nlb-deleted@07
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 x-cancelled-text@07 cluster-a@07 genre-baby@08 x-cancelled-text@08 entity@06 kids-play@07 entity@07
+picked: cluster-a@06 nparks-open@06 genre-baby@06 ng-families@06 cluster-b@06 genre-baby@07 nparks-open@07 cluster-c@06 kids-play@06 nlb-unread@06 x-same-activity nlb-open-kids@06 cluster-b@07 cluster-c@07 nlb-open-kids@07 nlb-unread@07 ng-families@07
+
+## rednote, published Sat 2026-03-07: 12 of 17, exit 0
+pool: cluster-b@07 nlb-cancelled@07 nparks-open@07 genre-baby@07 ng-families@07 ng-adults@07 genre-baby@08 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 x-same-activity@07 nlb-full@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07 nlb-full@08 x-cancelled-text@08 kids-play@07 entity@07 sistic-age-12@07
+dropped:
+  gone: programme cancelled: nlb-cancelled@07
+  adult: Adults: ng-adults@07 nlb-open-adults@07
+  adult: admits ages 18 and up: eb-age-18@07
+  gone: event not found: nlb-deleted@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: no seats available: nlb-full@07 nlb-full@08
+  full: registration closed: nlb-closed@07
+  adult: admits ages 12 and up: sistic-age-12@07
+  availability unreadable, kept, HTTP 503: nlb-unread@07
+  without a word: x-cancelled-text@07 x-cancelled-text@08
+picked: cluster-b@07 nparks-open@07 genre-baby@07 ng-families@07 genre-baby@08 cluster-c@07 nlb-open-kids@07 nlb-unread@07 x-same-activity cluster-a@07 kids-play@07 entity@07
+
+## rednote, published Sun 2026-03-08: 1 of 17, exit 1
+pool: genre-baby@08 nlb-full@08 x-cancelled-text@08
+dropped:
+  full: no seats available: nlb-full@08
+  without a word: x-cancelled-text@08
+picked: genre-baby@08
+
+## instagram, published Mon 2026-03-02: 14 of 14, exit 0
+pool: eb-age-18@02 x-same-activity@02 ng-families@04 nparks-open@05 ng-adults@05 nparks-open@06 genre-baby@06 genre-baby@07 nlb-closed@02 nlb-cancelled@03 cluster-a@03 cluster-b@04 nlb-deleted@04 cluster-c@05 nlb-whoops@05 x-cancelled-text@06 cluster-a@06 nlb-closed@06 nlb-whoops@06 nlb-unread@06 ng-adults@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 x-same-activity@06 cluster-c@06 nlb-open-kids@06 nlb-full@06 nlb-deleted@06 ng-families@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 nparks-open@07 x-same-activity@07
+dropped:
+  adult: admits ages 18 and up: eb-age-18@02 eb-age-18@06 eb-age-18@07
+  adult: Adults: ng-adults@05 ng-adults@06 nlb-open-adults@06
+  full: registration closed: nlb-closed@02 nlb-closed@06
+  gone: programme cancelled: nlb-cancelled@03 nlb-cancelled@06 nlb-cancelled@07
+  gone: event not found: nlb-deleted@04 nlb-deleted@06 nlb-deleted@07
+  gone: libcal 404 page: nlb-whoops@05 nlb-whoops@06 nlb-whoops@07
+  full: no seats available: nlb-full@06
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 ng-families@06 cluster-b@07 cluster-c@07 x-cancelled-text@07 nlb-open-kids@07 nparks-open@07
+picked: x-same-activity ng-families@04 genre-baby@06 genre-baby@07 cluster-a@03 cluster-b@04 nparks-open@05 nparks-open@06 cluster-c@05 cluster-a@06 nlb-unread@06 cluster-b@06 cluster-c@06 nlb-open-kids@06
+
+## instagram, published Tue 2026-03-03: 14 of 14, exit 0
+pool: nlb-cancelled@03 cluster-a@03 ng-families@04 nparks-open@05 ng-adults@05 nparks-open@06 genre-baby@06 genre-baby@07 cluster-b@04 nlb-deleted@04 cluster-c@05 nlb-whoops@05 x-cancelled-text@06 cluster-a@06 nlb-closed@06 nlb-whoops@06 nlb-unread@06 ng-adults@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 x-same-activity@06 cluster-c@06 nlb-open-kids@06 nlb-full@06 nlb-deleted@06 ng-families@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 nparks-open@07 x-same-activity@07 nlb-full@07 ng-families@07 nlb-open-adults@07
+dropped:
+  gone: programme cancelled: nlb-cancelled@03 nlb-cancelled@06 nlb-cancelled@07
+  adult: Adults: ng-adults@05 ng-adults@06 nlb-open-adults@06 nlb-open-adults@07
+  gone: event not found: nlb-deleted@04 nlb-deleted@06 nlb-deleted@07
+  gone: libcal 404 page: nlb-whoops@05 nlb-whoops@06 nlb-whoops@07
+  full: registration closed: nlb-closed@06
+  adult: admits ages 18 and up: eb-age-18@06 eb-age-18@07
+  full: no seats available: nlb-full@06 nlb-full@07
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 ng-families@06 cluster-b@07 cluster-c@07 x-cancelled-text@07 nlb-open-kids@07 nparks-open@07 ng-families@07
+picked: cluster-a@03 ng-families@04 nparks-open@05 genre-baby@06 genre-baby@07 cluster-b@04 nparks-open@06 cluster-c@05 cluster-a@06 nlb-unread@06 cluster-b@06 x-same-activity cluster-c@06 nlb-open-kids@06
+
+## instagram, published Wed 2026-03-04: 14 of 14, exit 0
+pool: cluster-b@04 nlb-deleted@04 ng-families@04 nparks-open@05 ng-adults@05 nparks-open@06 genre-baby@06 genre-baby@07 cluster-c@05 nlb-whoops@05 x-cancelled-text@06 cluster-a@06 nlb-closed@06 nlb-whoops@06 nlb-unread@06 ng-adults@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 x-same-activity@06 cluster-c@06 nlb-open-kids@06 nlb-full@06 nlb-deleted@06 ng-families@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 nparks-open@07 x-same-activity@07 nlb-full@07 ng-families@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07
+dropped:
+  gone: event not found: nlb-deleted@04 nlb-deleted@06 nlb-deleted@07
+  adult: Adults: ng-adults@05 ng-adults@06 nlb-open-adults@06 nlb-open-adults@07
+  gone: libcal 404 page: nlb-whoops@05 nlb-whoops@06 nlb-whoops@07
+  full: registration closed: nlb-closed@06 nlb-closed@07
+  gone: programme cancelled: nlb-cancelled@06 nlb-cancelled@07
+  adult: admits ages 18 and up: eb-age-18@06 eb-age-18@07
+  full: no seats available: nlb-full@06 nlb-full@07
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 cluster-b@07 cluster-c@07 x-cancelled-text@07 nlb-open-kids@07 nparks-open@07 ng-families@07 cluster-a@07
+picked: cluster-b@04 ng-families@04 nparks-open@05 genre-baby@06 genre-baby@07 cluster-c@05 nparks-open@06 cluster-a@06 nlb-unread@06 cluster-b@06 x-same-activity cluster-c@06 nlb-open-kids@06 ng-families@06
+
+## instagram, published Thu 2026-03-05: 14 of 14, exit 0
+pool: nparks-open@05 cluster-c@05 nlb-whoops@05 ng-adults@05 ng-adults@06 nparks-open@06 genre-baby@06 genre-baby@07 x-cancelled-text@06 cluster-a@06 nlb-closed@06 nlb-whoops@06 nlb-unread@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 x-same-activity@06 cluster-c@06 nlb-open-kids@06 nlb-full@06 nlb-deleted@06 ng-families@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 nparks-open@07 x-same-activity@07 nlb-full@07 ng-families@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07 ng-adults@07 genre-baby@08 nlb-full@08
+dropped:
+  gone: libcal 404 page: nlb-whoops@05 nlb-whoops@06 nlb-whoops@07
+  adult: Adults: ng-adults@05 ng-adults@06 nlb-open-adults@06 nlb-open-adults@07 ng-adults@07
+  full: registration closed: nlb-closed@06 nlb-closed@07
+  gone: programme cancelled: nlb-cancelled@06 nlb-cancelled@07
+  adult: admits ages 18 and up: eb-age-18@06 eb-age-18@07
+  full: no seats available: nlb-full@06 nlb-full@07 nlb-full@08
+  gone: event not found: nlb-deleted@06 nlb-deleted@07
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 x-cancelled-text@07 nlb-open-kids@07 nparks-open@07 ng-families@07 cluster-a@07 genre-baby@08
+picked: nparks-open@05 cluster-c@05 nparks-open@06 genre-baby@06 genre-baby@07 cluster-a@06 nlb-unread@06 cluster-b@06 x-same-activity cluster-c@06 nlb-open-kids@06 ng-families@06 cluster-b@07 cluster-c@07
+
+## instagram, published Fri 2026-03-06: 14 of 14, exit 0
+pool: x-cancelled-text@06 cluster-a@06 ng-adults@06 nparks-open@06 genre-baby@06 ng-families@06 nparks-open@07 genre-baby@07 nlb-closed@06 nlb-whoops@06 nlb-unread@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 x-same-activity@06 cluster-c@06 nlb-open-kids@06 nlb-full@06 nlb-deleted@06 cluster-b@07 nlb-cancelled@07 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 x-same-activity@07 nlb-full@07 ng-families@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07 ng-adults@07 genre-baby@08 nlb-full@08 x-cancelled-text@08 sistic-age-12@06 kids-play@06 entity@06
+dropped:
+  adult: Adults: ng-adults@06 nlb-open-adults@06 nlb-open-adults@07 ng-adults@07
+  full: registration closed: nlb-closed@06 nlb-closed@07
+  gone: libcal 404 page: nlb-whoops@06 nlb-whoops@07
+  gone: programme cancelled: nlb-cancelled@06 nlb-cancelled@07
+  adult: admits ages 18 and up: eb-age-18@06 eb-age-18@07
+  full: no seats available: nlb-full@06 nlb-full@07 nlb-full@08
+  gone: event not found: nlb-deleted@06 nlb-deleted@07
+  adult: admits ages 12 and up: sistic-age-12@06
+  availability unreadable, kept, HTTP 503: nlb-unread@06 nlb-unread@07
+  without a word: x-cancelled-text@06 x-cancelled-text@07 ng-families@07 cluster-a@07 genre-baby@08 x-cancelled-text@08 kids-play@06 entity@06
+picked: cluster-a@06 nparks-open@06 genre-baby@06 ng-families@06 genre-baby@07 cluster-b@06 nparks-open@07 nlb-unread@06 x-same-activity cluster-c@06 nlb-open-kids@06 cluster-b@07 cluster-c@07 nlb-open-kids@07
+
+## instagram, published Sat 2026-03-07: 12 of 14, exit 0
+pool: cluster-b@07 nlb-cancelled@07 nparks-open@07 genre-baby@07 ng-families@07 ng-adults@07 genre-baby@08 eb-age-18@07 cluster-c@07 nlb-deleted@07 x-cancelled-text@07 nlb-open-kids@07 nlb-whoops@07 nlb-unread@07 x-same-activity@07 nlb-full@07 nlb-open-adults@07 cluster-a@07 nlb-closed@07 nlb-full@08 x-cancelled-text@08 kids-play@07 entity@07 sistic-age-12@07
+dropped:
+  gone: programme cancelled: nlb-cancelled@07
+  adult: Adults: ng-adults@07 nlb-open-adults@07
+  adult: admits ages 18 and up: eb-age-18@07
+  gone: event not found: nlb-deleted@07
+  gone: libcal 404 page: nlb-whoops@07
+  full: no seats available: nlb-full@07 nlb-full@08
+  full: registration closed: nlb-closed@07
+  adult: admits ages 12 and up: sistic-age-12@07
+  availability unreadable, kept, HTTP 503: nlb-unread@07
+  without a word: x-cancelled-text@07 x-cancelled-text@08
+picked: cluster-b@07 nparks-open@07 genre-baby@07 ng-families@07 genre-baby@08 cluster-c@07 nlb-open-kids@07 nlb-unread@07 x-same-activity cluster-a@07 kids-play@07 entity@07
+
+## instagram, published Sun 2026-03-08: 1 of 14, exit 1
+pool: genre-baby@08 nlb-full@08 x-cancelled-text@08
+dropped:
+  full: no seats available: nlb-full@08
+  without a word: x-cancelled-text@08
+picked: genre-baby@08
