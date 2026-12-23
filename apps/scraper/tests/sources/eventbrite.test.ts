@@ -1914,6 +1914,30 @@ describe("a description only DeepSeek can read", () => {
       {},
       API_START,
     ],
+    [
+      "reads an end of 26:00, which is no time, as no end",
+      { start_time: "22:00", end_date: "2026-05-10", end_time: "26:00" },
+      {},
+      null,
+    ],
+    [
+      "keeps the API's 2am end next to an end of 26:00",
+      { start_time: "22:00", end_date: "2026-05-10", end_time: "26:00" },
+      { end_date: "2026-05-11", end_time: "02:00" },
+      "2026-05-10T18:00:00.000Z",
+    ],
+    [
+      "drops the 08:00 end of a run when the start is on its last day",
+      { start_time: "19:00" },
+      { start_date: "2026-05-08" },
+      null,
+    ],
+    [
+      "keeps the last day of a run when the end it reads is the 08:00 of the first",
+      { start_time: "22:00", end_date: "2026-05-10", end_time: "08:00" },
+      { end_date: "2026-05-31" },
+      "2026-05-31T00:00:00.000Z",
+    ],
   ])("%s, bought or from the cache", async (_, read, listed, end_time) => {
     const reply = answer(95, { start_date: "2026-05-10", ...read });
     const expected = { start_time: toISOTimestamp("2026-05-10", read.start_time), end_time };
@@ -1956,16 +1980,6 @@ describe("a description only DeepSeek can read", () => {
         end_date: "2026-08-30",
         end_time: "10:00",
       },
-    ],
-    [
-      "ends a night at 26:00, which is no time (#551)",
-      answer(95, {
-        start_date: "2026-05-10",
-        start_time: "22:00",
-        end_date: "2026-05-10",
-        end_time: "26:00",
-      }),
-      show,
     ],
     ["answers HTTP 500", 500, show],
   ])("leaves the row as the API gave it when DeepSeek %s", async (_, reply, event) => {

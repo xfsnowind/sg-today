@@ -1726,7 +1726,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `applyDescribedTimes`, which stores no end when the end is still that 08:00
   and not after the start. It used to stay: a 7pm event ended 11 hours before it
   started and read as over from 08:00 of its own day. A run of several days
-  keeps the API's end, and so does any event whose end has a clock.
+  keeps the API's end, unless the start read is on its last day: that day's
+  08:00 is a placeholder too. An event whose end has a clock keeps it. An end
+  that is no time ("26:00") counts as not read.
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
 - **A failed detail request is recorded, not read as "none" (#289).**
