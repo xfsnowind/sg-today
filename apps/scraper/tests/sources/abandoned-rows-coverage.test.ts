@@ -461,7 +461,7 @@ describe("sistic", () => {
     ]);
   });
 
-  // The walk ends at a short page (#446), which does not prove that it read the
+  // The walk ends at an empty page (#446), which does not prove that it read the
   // whole listing: only upstream's count does.
   it.each([
     ["is missing", {}],
