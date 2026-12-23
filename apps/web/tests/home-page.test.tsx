@@ -2191,6 +2191,23 @@ describe("EventCard", () => {
       );
       expect(screen.getByText(/Every Wed/i)).toBeInTheDocument();
     });
+
+    // A pattern with days and no time: the sessions differ in time (#336).
+    it("prints the row's own time when schedule_pattern has none", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            source: "gbtb",
+            is_recurring: true,
+            start_time: "2030-01-05T20:45:00+08:00",
+            end_time: "2030-01-05T21:00:00+08:00",
+            schedule_pattern: { repeatFrequency: "P1W", byDay: ["SU", "MO", "SA"] },
+          })}
+        />,
+      );
+      expect(screen.getByText("Sat, 5 Jan · 8:45 pm – 9:00 pm")).toBeInTheDocument();
+      expect(screen.queryByText(/Every/)).toBeNull();
+    });
   });
 
   describe("image rendering", () => {

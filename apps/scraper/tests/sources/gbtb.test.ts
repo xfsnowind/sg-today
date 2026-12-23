@@ -613,6 +613,28 @@ describe("scrapeGBTB occurrence integration", () => {
     ]);
   });
 
+  // A run is taken as open every day, but not on the day its text calls closed.
+  it.each([
+    ["Monday: Closed Tuesday - Sunday: 10.00am - 6.00pm"],
+    ["10.00am - 6.00pm Closed on Mondays"],
+  ])("gives no session on a closed day: %s", async (hours) => {
+    const item = {
+      title: "Orchid Show",
+      info: `<span class="gbb-event">Sat, 2 May - Tue, 5 May 2026</span> <span class="gbb-hours">${hours}</span>`,
+      url: "/en/things-to-do/calendar-of-events/orchid-show.html",
+    };
+    mockFetch.mockResolvedValue({ ok: true, json: async () => makeGBTBResponse([item]) });
+
+    await scrapeGBTB();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row._pendingOccurrences.map((o: { date: string }) => o.date)).toEqual([
+      "2026-05-02",
+      "2026-05-03",
+      "2026-05-05",
+    ]);
+  });
+
   // The text parser reads weekdays only with a time, so a weekday run with no
   // hours is marked recurring and gets no sessions (persistPendingOccurrences
   // then demotes it). The mocked version of this test had the parser return
