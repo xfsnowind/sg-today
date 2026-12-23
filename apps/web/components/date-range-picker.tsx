@@ -4,30 +4,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations, useLocale } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
-import { isValidIsoDay, sgtDayOf } from "@sg-today/types";
+import { parseDayRange, sgtDayOf, type DayRange, type IsoDay } from "@sg-today/types";
 import { formatMonthDay, localeToBCP47 } from "@/lib/format-date";
 import { computeTrapTarget } from "./report-modal";
 import type { Locale } from "@/i18n/routing";
 import { useRenderClock } from "@/lib/render-clock";
 
-export interface DateRange {
-  from: string | null; // YYYY-MM-DD
-  to: string | null;
-}
+export type DateRange = DayRange;
 
 /**
  * Parse raw `?from=`/`?to=` URL params into a DateRange (issue #45 —
- * "malformed params are ignored on load"). Each bound must be a real
- * calendar day (shape-valid non-dates like "2026-13-01" reach Invalid Date
- * and throw in the calendar's Intl formatters), and an inverted pair
- * (from > to) is dropped whole — it describes an empty window the picker
- * can't even represent.
+ * "malformed params are ignored on load"). Shape-valid non-dates like
+ * "2026-13-01" would throw in the calendar's Intl formatters, and an inverted
+ * pair is a window the picker can't even represent.
  */
 export function parseRangeParams(from: string | null, to: string | null): DateRange {
-  const f = isValidIsoDay(from) ? from : null;
-  const t = isValidIsoDay(to) ? to : null;
-  if (f && t && f > t) return { from: null, to: null };
-  return { from: f, to: t };
+  return parseDayRange(from, to);
 }
 
 // Desktop dialog geometry — POPOVER_WIDTH must match the w-[320px] class on
@@ -35,11 +27,11 @@ export function parseRangeParams(from: string | null, to: string | null): DateRa
 const POPOVER_WIDTH = 320;
 const VIEWPORT_GUTTER = 8;
 
-function fmtIso(d: Date): string {
+function fmtIso(d: Date): IsoDay {
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, "0");
   const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return `${y}-${m}-${day}` as IsoDay;
 }
 
 function addDays(d: Date, n: number): Date {
@@ -80,14 +72,15 @@ function addMonths(ym: string, n: number): string {
  * Month cells as ISO days padded with nulls to full Monday-start weeks
  * (Monday-start matches the site's Mon→Sun "This Week" filter).
  */
-function buildMonthGrid(ym: string): (string | null)[] {
+function buildMonthGrid(ym: string): (IsoDay | null)[] {
   const first = firstOfMonth(ym);
   const daysInMonth = new Date(
     Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
   ).getUTCDate();
   const lead = (first.getUTCDay() + 6) % 7;
-  const cells: (string | null)[] = Array(lead).fill(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(`${ym}-${String(d).padStart(2, "0")}`);
+  const cells: (IsoDay | null)[] = Array(lead).fill(null);
+  for (let d = 1; d <= daysInMonth; d++)
+    cells.push(`${ym}-${String(d).padStart(2, "0")}` as IsoDay);
   while (cells.length % 7 !== 0) cells.push(null);
   return cells;
 }
@@ -378,7 +371,7 @@ export function DateRangePicker({
 
   // Tap start → tap end. Tapping earlier than the pending start restarts the
   // range, so an invalid from > to draft is unrepresentable here.
-  const onDayClick = (iso: string) => {
+  const onDayClick = (iso: IsoDay) => {
     setDraft((d) => {
       // A to-only draft (shared "?to=" URL) keeps its committed upper bound:
       // the first tap fills the missing start when it fits, instead of

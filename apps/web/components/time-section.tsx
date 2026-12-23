@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
-import { TIME_SECTIONS } from "@sg-today/types";
+import { sgtDayOf, sgtParts, startOfSgtDay, TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
@@ -207,12 +207,6 @@ function getDayIcon(dateKey: string, isToday: boolean, isTomorrow: boolean): str
   return DAY_ICONS[weekday] ?? "📅";
 }
 
-function getSGTDateKey(dateStr: string): string {
-  return new Date(dateStr)
-    .toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })
-    .replace(/\//g, "-");
-}
-
 /**
  * For multi-day filters, return the SGT date string (YYYY-MM-DD) that marks
  * the start of the visible range. Events whose start_time falls before this
@@ -224,22 +218,20 @@ export function getRangeStartDateKey(dateFilter: string, mockNow?: Date): string
     return null;
   }
   const now = mockNow ?? new Date();
-  const sgtDateStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
-  const dow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
-  const sod = new Date(sgtDateStr + "T00:00:00+08:00");
+  const sgtDateStr = sgtDayOf(now);
+  const dow = sgtParts(now.getTime()).weekday;
+  const sod = startOfSgtDay(now);
 
   const addDays = (d: Date, n: number) => {
     const c = new Date(d);
     c.setDate(c.getDate() + n);
     return c;
   };
-  const toKey = (d: Date) =>
-    d.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" }).replace(/\//g, "-");
 
   if (dateFilter === "weekend") {
-    if (dow === 0) return toKey(sod); // Sunday: today
-    if (dow === 6) return toKey(sod); // Saturday: today
-    return toKey(addDays(sod, 6 - dow)); // weekday: this Saturday
+    if (dow === 0) return sgtDateStr; // Sunday: today
+    if (dow === 6) return sgtDateStr; // Saturday: today
+    return sgtDayOf(addDays(sod, 6 - dow)); // weekday: this Saturday
   }
   // week / next-week — Mon of (this | next) week, BUT for the current week
   // we clamp to max(today, Monday) so we don't render a "Monday" section on
@@ -247,10 +239,9 @@ export function getRangeStartDateKey(dateFilter: string, mockNow?: Date): string
   // future so no clamp is needed.
   const daysSinceMon = (dow - 1 + 7) % 7;
   const thisMon = addDays(sod, -daysSinceMon);
-  if (dateFilter === "next-week") return toKey(addDays(thisMon, 7));
-  const todayKey = toKey(sod);
-  const monKey = toKey(thisMon);
-  return todayKey > monKey ? todayKey : monKey;
+  if (dateFilter === "next-week") return sgtDayOf(addDays(thisMon, 7));
+  const monKey = sgtDayOf(thisMon);
+  return sgtDateStr > monKey ? sgtDateStr : monKey;
 }
 
 export function TimeSections({
@@ -335,7 +326,7 @@ export function TimeSections({
 
     const grouped = new Map<string, Event[]>();
     for (const e of timedEvents) {
-      const eventKey = getSGTDateKey(e.start_time);
+      const eventKey = sgtDayOf(new Date(e.start_time));
       const key = rangeStart && eventKey < rangeStart ? rangeStart : eventKey;
       const list = grouped.get(key);
       if (list) list.push(e);

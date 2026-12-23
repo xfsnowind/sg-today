@@ -10,6 +10,9 @@
     "typecheck": "tsc --noEmit",
     "queue": "tsx --env-file=../../.env --disable-warning=DEP0205 scripts/ig-queue.ts"
   },
+  "dependencies": {
+    "@sg-today/types": "workspace:*"
+  },
   "devDependencies": {
     "@cloudflare/workers-types": "^4",
     "tsx": "^4",

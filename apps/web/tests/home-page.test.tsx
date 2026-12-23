@@ -1313,6 +1313,18 @@ describe("TimeSections", () => {
       expect(screen.getByRole("heading", { name: /Friday, 17 Apr/ })).toBeInTheDocument();
     });
 
+    it("starts a day section at SGT midnight, 16:00 UTC", () => {
+      const events = [
+        makeEvent({ id: "fri", title: "Last Minute", start_time: "2026-04-17T15:59:59Z" }),
+        makeEvent({ id: "sat", title: "First Minute", start_time: "2026-04-17T16:00:00Z" }),
+      ];
+      render(<TimeSections events={events} dateFilter="range" />);
+
+      const day = (name: RegExp) => within(screen.getByRole("region", { name }));
+      expect(day(/Friday, 17 Apr/).getByText("Last Minute")).toBeInTheDocument();
+      expect(day(/Saturday, 18 Apr/).getByText("First Minute")).toBeInTheDocument();
+    });
+
     it("clamps events starting before rangeStartKey into the first visible day", () => {
       const events = [
         makeEvent({
