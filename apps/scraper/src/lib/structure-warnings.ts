@@ -71,7 +71,8 @@ export interface StructureWarning {
    *
    * "listing-404": a page of the listing itself answered 404, so nothing was
    * parsed and nothing after it was read. As a fetch failure it would read as a
-   * withdrawn event that needs no action (#447). It escalates.
+   * withdrawn event that needs no action (#447). It escalates. Record it with
+   * `recordListingFailure` (#504).
    */
   kind?: "database" | "unwritten" | "listing-404";
 }

@@ -20,6 +20,7 @@ import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
@@ -97,7 +98,7 @@ type Fetched = { text: string; finalUrl: string } | { failure: string; status?: 
  * and need opposite fixes. 2026-10-13 the sitemap failed in CI and the digest
  * could only say "ZERO events found", with no status to act on.
  */
-async function fetchText(url: string): Promise<Fetched> {
+async function fetchText(url: string, recordRejection = recordFetchFailure): Promise<Fetched> {
   try {
     const res = await politeFetch(url, {
       headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
@@ -105,7 +106,7 @@ async function fetchText(url: string): Promise<Fetched> {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) {
-      recordFetchFailure({ source: "natgallery", url, status: res.status });
+      recordRejection({ source: "natgallery", url, status: res.status });
       return { failure: `HTTP ${res.status}`, status: res.status };
     }
     return { text: await res.text(), finalUrl: res.url || url };
@@ -358,7 +359,7 @@ export async function scrapeNatGallery(): Promise<{
   created: number;
   updated: number;
 }> {
-  const sitemap = await fetchText(SITEMAP_URL);
+  const sitemap = await fetchText(SITEMAP_URL, recordListingFailure);
   // The sitemap is the only listing, so without it a zero is never real.
   if ("failure" in sitemap) {
     throw new Error(`[natgallery] Could not fetch sitemap: ${sitemap.failure}`);

@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
@@ -86,7 +87,7 @@ async function fetchPage(
 
     if (!res.ok) {
       console.warn(`[nlb] HTTP ${res.status} for offset=${offset} (${fromDate}–${toDate})`);
-      recordFetchFailure({ source: "nlb", url: API_URL, status: res.status });
+      recordListingFailure({ source: "nlb", url: API_URL, status: res.status });
       return null;
     }
 
