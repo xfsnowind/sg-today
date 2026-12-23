@@ -103,7 +103,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `contact/route.ts` | Contact form to Resend | `POST` | 95 |
 | `feedback/route.ts` | Feedback with attachments to Resend | `POST` | 137 |
 | `report-event/route.ts` | Event issue report to Resend | `POST` | 173 |
-| `md/[[...path]]/route.ts` | Markdown twin dispatcher and data reads | `GET` | 222 |
+| `md/[[...path]]/route.ts` | Markdown twin dispatcher and data reads | `GET` | 205 |
 
 ### Admin (`app/admin/`)
 
@@ -251,7 +251,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `sanitize-untrusted.ts` | Scraped text for LLM prompts | `sanitizeUntrusted` | 25 |
 | `extract-logic.ts` | Strip function wrappers from rule bodies | `normalizeExtractLogic` | 29 |
 | `scraper-schedule.ts` | Re-export of scraper schedules | `getScraperSchedules` | 15 |
-| `markdown/paths.ts` | Markdown-capable paths and rewrite target | `isMarkdownSupportedPath` | 36 |
+| `markdown/paths.ts` | The one table of paths with a markdown twin, for the middleware, `/api/md` and its 404, and the rewrite target | `parseMarkdownRoute`, `MarkdownRoute`, `MARKDOWN_PAGES`, `isMarkdownSupportedPath`, `markdownRewriteTarget` | 56 |
 | `markdown/format.ts` | Event card, price, venue, when lines (`allDay` option prints a run as its span) | `formatEventCard`, `formatPriceLine` | 183 |
 | `markdown/events.ts` | Home and `/events/*` markdown | `renderEventsMarkdown` | 109 |
 | `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |

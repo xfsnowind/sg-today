@@ -14,6 +14,7 @@ import {
 import { renderEventsMarkdown } from "@/lib/markdown/events";
 import { renderExhibitionsMarkdown } from "@/lib/markdown/exhibitions";
 import { renderConcertsMarkdown } from "@/lib/markdown/concerts";
+import { MARKDOWN_PAGES, parseMarkdownRoute, type MarkdownPage } from "@/lib/markdown/paths";
 import { DATE_LABELS, CATEGORY_LABELS, isDateParam, isCategoryParam } from "@/lib/ssg-constants";
 import type { DateParam, CategoryParam } from "@/lib/ssg-constants";
 import { parseDayRange } from "@sg-today/types";
@@ -39,7 +40,10 @@ function markdownResponse(body: string, status = 200): Response {
  * A failed read must not look like a day without events: an assistant would
  * tell its user that nothing is on, and the CDN would repeat it for an hour.
  */
-async function readMarkdown(path: string, render: () => Promise<string>): Promise<Response> {
+async function readMarkdown(
+  path: string,
+  render: () => string | Promise<string>,
+): Promise<Response> {
   try {
     return markdownResponse(await render());
   } catch (error) {
@@ -64,12 +68,7 @@ function notFoundMarkdown(slug: string): Response {
 The path \`${slug}\` doesn't have a markdown view. The HTML site is the source of truth — try [${SITE_URL}](${SITE_URL}) or one of the canonical pages:
 
 - [/](${SITE_URL}/) — today's events
-- [/about](${SITE_URL}/about)
-- [/faq](${SITE_URL}/faq)
-- [/contact](${SITE_URL}/contact)
-- [/privacy](${SITE_URL}/privacy)
-- [/exhibitions](${SITE_URL}/exhibitions)
-- [/concerts](${SITE_URL}/concerts)
+${MARKDOWN_PAGES.map((page) => `- [/${page}](${SITE_URL}/${page})`).join("\n")}
 - [/events/today](${SITE_URL}/events/today)
 - [/events/{date}/{category}](${SITE_URL}/events/today/music) — date ∈ today / tomorrow / weekend / week / next-week, category ∈ music / arts / food / sports / family / workshops / tech / others
 `;
@@ -177,55 +176,30 @@ async function renderEventsPage(date: DateParam, category?: CategoryParam): Prom
   });
 }
 
+const PAGES: Record<MarkdownPage, () => string | Promise<string>> = {
+  about: renderAboutMarkdown,
+  faq: renderFaqMarkdown,
+  contact: renderContactMarkdown,
+  privacy: renderPrivacyMarkdown,
+  exhibitions: async () => renderExhibitionsMarkdown({ events: await fetchExhibitions() }),
+  concerts: async () => renderConcertsMarkdown({ events: await fetchConcerts() }),
+};
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ path?: string[] }> },
 ): Promise<Response> {
-  const { path } = await context.params;
-  const segments = path ?? [];
+  const segments = (await context.params).path ?? [];
   const url = new URL(request.url);
+  const route = parseMarkdownRoute(segments);
+  if (!route) return notFoundMarkdown("/" + segments.join("/"));
 
-  // /api/md or /api/md/  → homepage
-  if (segments.length === 0) {
-    return readMarkdown(url.pathname + url.search, () => renderHomepage(url.searchParams));
+  switch (route.kind) {
+    case "home":
+      return readMarkdown(url.pathname + url.search, () => renderHomepage(url.searchParams));
+    case "page":
+      return readMarkdown(url.pathname, PAGES[route.page]);
+    case "events":
+      return readMarkdown(url.pathname, () => renderEventsPage(route.date, route.category));
   }
-
-  const [first, ...rest] = segments;
-
-  switch (first) {
-    case "about":
-      if (rest.length === 0) return markdownResponse(renderAboutMarkdown());
-      break;
-    case "faq":
-      if (rest.length === 0) return markdownResponse(renderFaqMarkdown());
-      break;
-    case "contact":
-      if (rest.length === 0) return markdownResponse(renderContactMarkdown());
-      break;
-    case "privacy":
-      if (rest.length === 0) return markdownResponse(renderPrivacyMarkdown());
-      break;
-    case "exhibitions":
-      if (rest.length === 0) {
-        return readMarkdown(url.pathname, async () =>
-          renderExhibitionsMarkdown({ events: await fetchExhibitions() }),
-        );
-      }
-      break;
-    case "concerts":
-      if (rest.length === 0) {
-        return readMarkdown(url.pathname, async () =>
-          renderConcertsMarkdown({ events: await fetchConcerts() }),
-        );
-      }
-      break;
-    case "events": {
-      const [dateSeg, categorySeg, ...extra] = rest;
-      if (!dateSeg || !isDateParam(dateSeg) || extra.length > 0) break;
-      if (categorySeg !== undefined && !isCategoryParam(categorySeg)) break;
-      return readMarkdown(url.pathname, () => renderEventsPage(dateSeg, categorySeg));
-    }
-  }
-
-  return notFoundMarkdown("/" + segments.join("/"));
 }
