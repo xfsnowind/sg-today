@@ -853,7 +853,11 @@ export function classifyHealth(health: ScrapeHealth): HealthReport | null {
   };
 }
 
-/** Whether these signals put ACTION REQUIRED in the subject. */
+/**
+ * Whether these signals put ACTION REQUIRED in the subject. Only tests ask for
+ * this alone, and some pass just the lists they are about, so the rest is empty.
+ */
 export function hasEscalatedHealth(health: ScrapeHealth | undefined): boolean {
-  return health ? (classifyHealth(health)?.escalated ?? false) : false;
+  const signals = { failedSources: [], zeroFoundSources: [], occurrenceFallbackHits: 0, ...health };
+  return classifyHealth(signals)?.escalated ?? false;
 }
