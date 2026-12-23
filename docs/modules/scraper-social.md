@@ -164,7 +164,7 @@ Lines are `wc -l` at `d5e0f666`.
 - `JUST_ON_SALE_DAYS` in `query.ts` mirrors `apps/web/lib/concert-badge.ts`. Change both.
 - `availability.ts` keeps a page it cannot read and prints it. Do not turn an unreadable page into a drop or a silence.
 - The selection filters in `phase-a.ts`, `family.ts`, `live-music.ts`, `availability.ts` and `event-facts.ts` are rule tables. Changing or removing one is MODIFY/REMOVE under the four-step audit in the root `CLAUDE.md`.
-- SGT days and instants go through `apps/scraper/src/lib/sgt-time.ts`: `addDays`, `weekdayOf`, `dayDiff` and `sgtMidnightMs` for a `YYYY-MM-DD`. `Date` arithmetic runs in the zone of the host.
+- SGT days and instants go through `apps/scraper/src/lib/sgt-time.ts`: `addDays`, `weekdayOf`, `dayDiff` and `sgtMidnightMs` for a `YYYY-MM-DD`. `Date` arithmetic runs in the zone of the host. `fb-groups.ts` counts the days of a posting week in Luxon's `utc`, which is as safe for dates without a clock.
 - A Facebook post's repost gap is checked twice on purpose: by day in `postDate` and by instant in `repostGapError`.
 - Facebook group posts are English only from `ENGLISH_ONLY_FROM` and the lint keeps earlier weeks valid.
 
