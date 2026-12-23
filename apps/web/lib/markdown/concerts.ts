@@ -1,8 +1,7 @@
 import type { Event } from "@sg-today/types";
 import { byStartAsc } from "@/lib/concert-rail-rank";
 import { formatEventCard } from "./format";
-
-const BASE_URL = "https://sgtoday.sg";
+import { SITE_URL } from "@/lib/page-metadata";
 
 interface RenderOptions {
   events: ReadonlyArray<Event>;
@@ -60,7 +59,7 @@ export function renderConcertsMarkdown(opts: RenderOptions): string {
   if (events.length === 0) {
     lines.push("_No upcoming concerts right now._");
     lines.push("");
-    lines.push(`View on the web: ${BASE_URL}/concerts`);
+    lines.push(`View on the web: ${SITE_URL}/concerts`);
     return lines.join("\n");
   }
 
@@ -92,6 +91,6 @@ export function renderConcertsMarkdown(opts: RenderOptions): string {
 
   lines.push("---");
   lines.push("");
-  lines.push(`View on the web: ${BASE_URL}/concerts`);
+  lines.push(`View on the web: ${SITE_URL}/concerts`);
   return lines.join("\n").trimEnd() + "\n";
 }
