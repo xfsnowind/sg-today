@@ -124,6 +124,23 @@ describe("POST /admin/api/confirm when a write fails", () => {
     expect(db.rows("date_format_rules")).toEqual([]);
   });
 
+  // PostgREST answers an UPDATE that matched no row without an error (#510).
+  it("answers 404 for an event that is gone, and saves no rule", async () => {
+    const res = await confirm({
+      eventId: "deleted-since",
+      startTime: "2026-01-03T20:00:00+08:00",
+      saveRule: true,
+      rule,
+    });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({
+      error: "event not updated: it is no longer in the database",
+    });
+    expect(event()).toMatchObject(untouched);
+    expect(db.rows("date_format_rules")).toEqual([]);
+  });
+
   it("answers 500 saying the event was confirmed but the rule was not, when the INSERT failed", async () => {
     // The same source and pattern name were saved before: a real 23505.
     db.rows("date_format_rules").push({ ...rule, id: "r0", regex_pattern: "older" });

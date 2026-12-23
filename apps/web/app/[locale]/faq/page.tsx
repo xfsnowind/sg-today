@@ -7,6 +7,7 @@ import { FAQ_SECTIONS as FAQ_EN } from "./faq-data.en";
 import { FAQ_SECTIONS as FAQ_ZH } from "./faq-data.zh";
 import { Footer } from "@/components/footer";
 import { BrowseAllNav } from "@/components/browse-all-nav";
+import { FaqAnchor } from "@/components/faq-anchor";
 import { FaqDetails } from "@/components/faq-details";
 import { FAQPageJsonLd, StaticBreadcrumbJsonLd } from "@/components/json-ld";
 
@@ -86,7 +87,7 @@ export default async function FaqPage({ params }: { params: Promise<{ locale: Lo
 
           {FAQ_SECTIONS.map((section) => (
             <section key={section.id} className="mt-12">
-              <h2 id={section.id} className="text-xl font-semibold mb-1">
+              <h2 id={section.id} className="scroll-mt-20 text-xl font-semibold mb-1">
                 {section.title}
               </h2>
               {section.description && (
@@ -114,6 +115,7 @@ export default async function FaqPage({ params }: { params: Promise<{ locale: Lo
           </div>
         </div>
       </div>
+      <FaqAnchor />
       <BrowseAllNav locale={locale} />
       <Footer />
     </div>
