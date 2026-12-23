@@ -10,14 +10,12 @@ import { Nav } from "@/components/nav";
 import { HtmlLang } from "@/components/html-lang";
 import { RenderClockProvider } from "@/lib/render-clock";
 import { localeToBCP47 } from "@/lib/format-date";
-import { absoluteUrl } from "@/lib/page-metadata";
+import { SITE_URL, absoluteUrl } from "@/lib/page-metadata";
 import { routing, buildAlternates, type Locale } from "@/i18n/routing";
 
 // <html>/<body>, fonts, globals.css and the consent-default <script> live in
 // the root layout. This [locale] layer adds public-only chrome (Nav,
 // JSON-LD, NextIntl provider, GA4) on top — admin pages skip all of it.
-
-const BASE_URL = "https://sgtoday.sg";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -32,7 +30,7 @@ export async function generateMetadata({
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "metadata" });
   return {
-    metadataBase: new URL(BASE_URL),
+    metadataBase: new URL(SITE_URL),
     title: { default: t("siteTitle"), template: `%s | ${t("siteShortName")}` },
     description: t("siteDescription"),
     keywords: [
@@ -43,7 +41,7 @@ export async function generateMetadata({
       "Singapore concerts",
       "family events Singapore",
     ],
-    authors: [{ name: "SG Today", url: BASE_URL }],
+    authors: [{ name: "SG Today", url: SITE_URL }],
     creator: "SG Today",
     publisher: "SG Today",
     robots: {

@@ -45,7 +45,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 140 |
+| `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 138 |
 | `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 105 |
 | `home-client.tsx` | Home and `/events/*` client: filters, fetch, sections, rails, hero | `HomeClient` (default) | 819 |
 | `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries, copy from the layout's client provider | default | 17, 29, 10 |
@@ -73,7 +73,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `layout.tsx` | Root `<html>`, fonts, GA consent-default inline script | default | 48 |
+| `layout.tsx` | Root `<html>`, fonts, GA consent-default inline script | default | 49 |
 | `global-error.tsx` | Root error boundary | default | 30 |
 | `not-found.tsx` | 404 page for a path that matches no route; in every page's payload, so no props | `dynamic`, `metadata`, default | 27 |
 | `globals.css` | Tailwind v4 theme tokens, picker keyframes | n/a | 73 |
@@ -84,8 +84,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `opengraph-image.tsx`, `twitter-image.tsx` | Identical 1200x630 share image | `alt`, `size`, default | 153, 149 |
 | `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 229 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
-| `llms.txt/route.ts` | LLM index (English) | `GET` | 74 |
-| `feed.xml/route.ts` | RSS of today's events | `GET` | 37 |
+| `llms.txt/route.ts` | LLM index (English) | `GET` | 73 |
+| `feed.xml/route.ts` | RSS of today's events | `GET` | 36 |
 | `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 82 |
 
 ### API routes (`app/api/`)
@@ -110,13 +110,13 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `category-keywords/page.tsx` | `category_keywords` list | default | 381 |
 | `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1227 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
-| `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 161 |
+| `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
 | `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 161 |
 | `date-range-filter.tsx` | Native date inputs for `/admin/runs` | `AdminDateRangeFilter`, `isInvertedRange` | 114 |
 | `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 137 |
 | `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 93 |
 | `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 59 |
-| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 160 |
+| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 159 |
 | `api/ai-fix/route.ts` | DeepSeek date fix for one run's failed events, unanswered rows reported as `unavailable` | `POST` | 171 |
 | `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 319 |
 | `api/trigger/route.ts` | Dispatch `scraper.yml` via GitHub API | `POST` | 54 |
@@ -154,7 +154,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `faq-details.tsx` | `<details>` item | `FaqDetails` | 39 |
 | `analytics-init.tsx` | GA4 consent, first visit, attribution | `AnalyticsInit` | 102 |
 | `ga4-script.tsx` | Wrapper over `@next/third-parties` GoogleAnalytics | `GA4Script` | 5 |
-| `cookie-notice.tsx` | Consent banner | `CookieNotice` | 73 |
+| `cookie-notice.tsx` | Consent banner | `CookieNotice` | 72 |
 | `html-lang.tsx` | Keeps `<html lang>` on the locale | `HtmlLang` | 19 |
 | `not-found-body.tsx` | 404 copy and link home, for both not-found pages | `NotFoundBody` | 32 |
 | `not-found-page.tsx` | Root 404 page: nav, copy, locale read from the path after hydration | `NotFoundPage` | 64 |
@@ -184,7 +184,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `render-clock.tsx` | Build-time clock, then live | `RenderClockProvider`, `useNow`, `useRenderClock` | 99 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer | `useRenderSearchParams`, `useUrlState`, `useHydrated`, `replaceSearchParams` | 94 |
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
-| `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 73 |
+| `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 75 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
 | `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 119 |
 | `saved-events.ts` | localStorage bookmarks | `toggleSaved`, `subscribeSaved` | 111 |
@@ -195,6 +195,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `image-loader.ts`, `image-variants.ts` | Image proxy loader and allowed widths | `imageLoader`, `CARD_IMAGE_WIDTHS` | 51, 26 |
 | `supabase.ts`, `supabase-server.ts`, `supabase-admin.ts` | Browser singleton, server anon, service-role clients | `getSupabase`, `getServerSupabase`, `getAdminSupabase` | 19, 9, 9 |
 | `require-admin.ts` | Bearer and allow-list guard | `requireAdmin` | 79 |
+| `admin-day-pages.ts` | Days per page of `/admin/runs`, for the page and its route | `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` | 8 |
 | `admin-fetch.ts` | fetch with session token | `adminFetch` | 21 |
 | `read-error.ts` | `readErrorMessage` from `@sg-today/supabase-client`, and the type of a `.single()` read | `readErrorMessage`, `SingleRowRead` | 8 |
 | `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 90 |
@@ -211,9 +212,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `markdown/paths.ts` | Markdown-capable paths and rewrite target | `isMarkdownSupportedPath` | 36 |
 | `markdown/format.ts` | Event card, price, venue, when lines (`allDay` option prints a run as its span) | `formatEventCard`, `formatPriceLine` | 183 |
 | `markdown/events.ts` | Home and `/events/*` markdown | `renderEventsMarkdown` | 109 |
-| `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 97 |
+| `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |
 | `markdown/exhibitions.ts` | `/exhibitions` markdown by type | `renderExhibitionsMarkdown` | 71 |
-| `markdown/static.ts` | About, FAQ, contact, privacy markdown | `renderFaqMarkdown`, 3 more | 139 |
+| `markdown/static.ts` | About, FAQ, contact, privacy markdown | `renderFaqMarkdown`, 3 more | 138 |
 | `markdown/tokens.ts` | `x-markdown-tokens` estimate | `estimateTokens` | 10 |
 
 ### i18n, config, scripts, messages

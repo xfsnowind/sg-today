@@ -120,14 +120,6 @@ export function Pager({
 export const PAGE_SIZE_OPTIONS = [50, 100, 200] as const;
 export const DEFAULT_PAGE_SIZE = 50;
 
-/**
- * Page-size options for `/admin/runs`, whose page unit is a DAY rather than a
- * row — a day of scraper history is 18+ rows, so the row-count options above
- * would be nonsense there.
- */
-export const DAY_PAGE_SIZE_OPTIONS = [3, 7, 14, 30] as const;
-export const DEFAULT_DAY_PAGE_SIZE = 7;
-
 /** The `Per page:` select, so the pages don't drift apart. */
 export function PageSizeSelect({
   pageSize,
