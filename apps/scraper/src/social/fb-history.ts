@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { fromISO } from "../lib/sgt-time.js";
 import { parseFbPost, postFiles, postedOn } from "./fb-lint.js";
 import type { Armed, Outcome, PastWeek } from "./fb-schedule.js";
 
@@ -51,6 +52,21 @@ export function readRecord<T>(path: string): Record<string, T> {
  * would send the whole week again (#528).
  */
 export const readOutcomes = (path: string) => readRecord<Outcome>(path);
+
+const isArmed = (a: Partial<Armed> | null) =>
+  typeof a?.file === "string" &&
+  typeof a.sha === "string" &&
+  typeof a.at === "string" &&
+  fromISO(a.at).isValid;
+
+/** A week's `_schedule.json`, or null when there is none. Edited by hand now and then, so it is checked. */
+function readSchedule(path: string): Armed[] | null {
+  if (!existsSync(path)) return null;
+  const armed = readJson<Armed[]>(path, []);
+  if (!Array.isArray(armed) || !armed.every(isArmed))
+    throw new Error(`${nameOf(path)}: not a list of posts, each with a file, a time and a sha`);
+  return armed;
+}
 
 /**
  * Every click on Post, in one file above the week folders, written just before
@@ -92,7 +108,7 @@ export interface WeekState {
 }
 
 export function readWeekState(dir: string): WeekState {
-  const armed = readJson<Armed[] | null>(join(dir, "_schedule.json"), null);
+  const armed = readSchedule(join(dir, "_schedule.json"));
   const outcomes = readOutcomes(join(dir, "_published.json"));
   const clicks = readClicks(dirname(dir));
   for (const { week, file, at } of clicks)

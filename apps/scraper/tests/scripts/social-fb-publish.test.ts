@@ -545,6 +545,16 @@ describe("social:fb-publish --due when a week is edited, broken or cut off", () 
     expect(pasted(due({}, { now: later(40), after: first }))).toEqual([BODY(5)]);
   });
 
+  // Read as empty, it would send every clicked post without a result again.
+  it("sends nothing, and says so, when the record of clicks cannot be read", () => {
+    const before = due({});
+    mkdirSync(before.path("", CLICKS));
+    const r = due({ [WEEK]: two }, { after: before });
+    expect(r.status).toBe(0);
+    expect(proxyCalls(r, "/new")).toEqual([]);
+    expect(notices(r)).toEqual([expect.stringContaining('with title "FB week broken"')]);
+  });
+
   // Until 2026-12-23 every run crashed on it once a post of that week was overdue.
   it("posts the other weeks when a week's results cannot be written, and says so hourly", () => {
     const early = "2026-12-07T01:00:00.000Z";

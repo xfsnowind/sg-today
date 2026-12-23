@@ -17,17 +17,18 @@
 // most ONE due post per run, MIN_GAP_MINUTES after the last one, skips a post
 // whose file changed after arming, records as skipped a post whose group was
 // dropped after arming (and moves on; a re-arm clears the skip), and never
-// retries a post that may have gone up: it puts each click on Post on record
-// just before it (.fb-publish-clicks.txt), so a run killed after the click, or
-// a result lost from _published.json, counts too. The Mac is not
-// always on (owner, 2026-11-04): a late post catches up when it comes back,
-// until catchUpUntil (Saturday 12pm of its weekend; for a Monday or Tuesday
-// week list, 12pm the next day), and is missed after that. A run with no
-// browser or no network sends nothing and records nothing, so the post stays
-// due. A week whose files cannot be read, or whose folder is not named by a
-// date, sends nothing and notifies; the other weeks go on. Every result lands in
-// _published.json and in a macOS notification. What --arm schedules and what one
-// --due run does are decided in src/social/fb-publish.ts and carried out here.
+// retries a post that may have gone up: just before each click on Post it adds
+// a line to .fb-publish-clicks.txt, so a run killed after the click, or a
+// result lost from _published.json, counts too. The Mac is not always on
+// (owner, 2026-11-04): a late post catches up when it comes back, until
+// catchUpUntil (Saturday 12pm of its weekend; for a Monday or Tuesday week
+// list, 12pm the next day), and is missed after that. A run with no browser or
+// no network sends nothing and records nothing, so the post stays due. A week
+// whose files cannot be read, or whose folder is not named by a Monday, sends
+// nothing and notifies; the other weeks go on. Every result lands in
+// _published.json and in a macOS notification. What --arm schedules and what
+// one --due run does are decided in src/social/fb-publish.ts and carried out
+// here.
 //
 // The browser flow only ever opens its own tab and closes it afterwards.
 import { createHash } from "node:crypto";
@@ -516,6 +517,22 @@ function resultsOf(dir: string): Outcome[] {
   }
 }
 
+/**
+ * Record what became of a post. Returns whether it is on record now for the
+ * first time. A result that cannot be saved is reported and the run goes on:
+ * the click is on record, so nothing goes up twice.
+ */
+function record(dir: string, file: string, o: Outcome, now: Date): boolean {
+  try {
+    return recordOutcome(dir, file, o);
+  } catch (e) {
+    const what = `${basename(dir)}/${file}: ${o.status}, but its result cannot be saved: ${errText(e)}`;
+    log(what);
+    alert(`${basename(dir)}/_published.json`, "FB result not saved", `${what}.`, now);
+    return false;
+  }
+}
+
 /** Publish a due post and record what became of it, or hold it when nothing can be sent. */
 async function send(dir: string, a: Armed, now: Date) {
   // Read before the wait for the browser: the text sent is the text whose hash was just checked.
@@ -549,17 +566,14 @@ async function send(dir: string, a: Armed, now: Date) {
     notify("FB post not sent", `${a.file}: ${why}.`);
     return;
   }
-  try {
-    recordOutcome(dir, a.file, r);
-  } finally {
-    // Also when it cannot be recorded: the post may be up.
-    const why = errorOf(r) ? ` — ${errorOf(r)}` : "";
-    log(`${r.status} ${a.file}${why}`);
-    notify(
-      r.status === "failed" ? "FB post FAILED" : "FB post sent",
-      `${post?.group.name ?? a.file}: ${r.status}${why}`,
-    );
-  }
+  // Whether or not it can be recorded: the post may be up.
+  record(dir, a.file, r, now);
+  const why = errorOf(r) ? ` — ${errorOf(r)}` : "";
+  log(`${r.status} ${a.file}${why}`);
+  notify(
+    r.status === "failed" ? "FB post FAILED" : "FB post sent",
+    `${post?.group.name ?? a.file}: ${r.status}${why}`,
+  );
 }
 
 async function due() {
@@ -580,13 +594,13 @@ async function due() {
         alert(
           week,
           "FB week broken",
-          `${week}: ${why}. Nothing of it goes up until it is repaired. Keep the result of each post that went up, or it goes up again.`,
+          `${week}: ${why}. Nothing of it goes up until this is fixed. Keep every result in _published.json.`,
           now,
         );
         continue;
       }
       if (step.kind === "record-cut-off") {
-        recordOutcome(step.dir, step.file, step.outcome);
+        if (!record(step.dir, step.file, step.outcome, now)) continue;
         log(`failed ${step.file} — ${step.outcome.error}`);
         notify("FB post FAILED", `${step.file}: ${step.outcome.error}`);
         continue;
@@ -594,7 +608,7 @@ async function due() {
       const { dir, armed: a } = step;
       switch (step.kind) {
         case "record-missed":
-          recordOutcome(dir, a.file, step.outcome);
+          if (!record(dir, a.file, step.outcome, now)) break;
           log(`missed ${a.file}`);
           notify("FB post missed", `${a.file} (${sgt(a.at)}) was not posted`);
           break;
@@ -603,7 +617,7 @@ async function due() {
           notify("FB post not sent", `${a.file} changed after arming. Re-arm the week.`);
           break;
         case "record-skipped":
-          recordOutcome(dir, a.file, step.outcome);
+          if (!record(dir, a.file, step.outcome, now)) break;
           log(`skipped ${a.file}: ${step.outcome.error}`);
           notify("FB post skipped", `${a.file}: ${step.outcome.error}`);
           break;

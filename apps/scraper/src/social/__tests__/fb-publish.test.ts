@@ -392,7 +392,7 @@ describe("planDue", () => {
   });
 
   // #529: a copy's due post is the week's own post. Sent from both, it goes up twice.
-  it("never sends from a folder that is not named by a date", () => {
+  it("never sends from a folder that is not named by a Monday", () => {
     const copy = week("2026-12-14 copy", [["a", DUE]]);
     expect(brief(plan([copy, week("2026-12-14", [["a", DUE]])]))).toEqual([
       ["broken-week", "/weeks/2026-12-14 copy"],
@@ -401,7 +401,7 @@ describe("planDue", () => {
   });
 
   // Someone's copy of a week folder must not stop the run.
-  it("does not need the folder to be named by a date while nothing in it is due", () => {
+  it("does not need the folder to be named by a Monday while nothing in it is due", () => {
     const w = week("2026-12-14 copy", [
       ["wait", WAITING],
       ["old", EXPIRED],

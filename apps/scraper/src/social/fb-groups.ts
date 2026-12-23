@@ -414,9 +414,13 @@ export function weekDir(fri: string): string {
 
 /** The Friday of a week folder, which is named by its Monday: the inverse of `weekDir`. */
 export function fridayOfWeek(monday: string): string {
-  const at = Date.parse(`${monday}T00:00:00Z`);
-  if (Number.isNaN(at)) throw new Error(`"${monday}" is not a week folder: its name is not a date`);
-  return new Date(at + 4 * 864e5).toISOString().slice(0, 10);
+  const at = new Date(monday);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(monday) || at.getUTCDay() !== 1)
+    throw new Error(
+      `"${monday}" is not a week folder: its name is not the date of a Monday. ` +
+        "If it is a copy, delete its _schedule.json and do not rename it",
+    );
+  return new Date(at.getTime() + 4 * 864e5).toISOString().slice(0, 10);
 }
 
 /** The landing page for the weekend of `fri`: a week list's weekend page before WEEK_LISTS_FROM. */

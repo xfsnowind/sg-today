@@ -361,12 +361,16 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   The key is the post's full file name. A post you put up by hand is on record
   only there, so save the file with the results that are in it now.
 - **Broken week** (#528, #529): when a week's `_schedule.json` or
-  `_published.json` cannot be read, or a folder with a due post is not named by
-  a date (a copy, `2026-12-14 copy`), nothing of it goes up, the other weeks go
-  on, and "FB week broken" notifies at most hourly. When you repair
-  `_published.json`, keep the entry of every post that was put up by hand: a
-  post without one goes up. Never delete the file or empty it. In a copy, delete the
-  `_schedule.json`, and never name a copy by a date.
+  `_published.json` cannot be read, an entry of `_schedule.json` has no file,
+  time or hash, or a folder with a due post is not named by a Monday (a copy,
+  `2026-12-14 copy`), nothing of it goes up, the other weeks go on, and "FB week
+  broken" notifies at most hourly. When you repair `_published.json`, keep the
+  entry of every post that was put up by hand: a post without one goes up. Never
+  delete the file or empty it. In a copy, delete the `_schedule.json`, and do
+  not rename it.
+- **"FB result not saved"**: `_published.json` could not be written (disk full,
+  folder read-only). The posts still go up, once each. Fix the cause: a post
+  that went up meanwhile is then recorded as `failed`, "it MAY be up".
 - Results go to `_published.json`, macOS notifications and
   `~/Library/Logs/sgtoday-fb-publish.log`.
 
