@@ -8,7 +8,7 @@
  * image_url on any failure so the caller never handles "no image".
  *
  * Does NOT write back to the database — consumed only by social-post
- * generation.
+ * generation. `fetchPhoto` then downloads whichever URL was chosen.
  */
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -150,6 +150,24 @@ export async function resolveBestImage(
 ): Promise<string | null> {
   const enriched = await enrichImageFromDetailPage(source, sourceUrl, fallbackImageUrl);
   return enriched ?? fallbackImageUrl;
+}
+
+/**
+ * Request one event photo. A non-OK answer throws `HTTP {status}`; a caller for
+ * which any failure means "no photo" catches it. The time limit covers reading
+ * the body too. Whether the body IS an image is the caller's to check.
+ */
+export async function fetchPhoto(
+  url: string,
+  opts: { userAgent?: string; timeoutMs: number },
+): Promise<Response> {
+  // Some sources store the URL HTML-escaped (esplanade: "&amp;hash=…" → 404).
+  const res = await fetch(unescapeHtml(url), {
+    signal: AbortSignal.timeout(opts.timeoutMs),
+    headers: { "User-Agent": opts.userAgent ?? UA },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res;
 }
 
 /** Concurrent batch resolver — used by social/query.ts after selectEvents. */

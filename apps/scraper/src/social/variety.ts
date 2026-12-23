@@ -40,14 +40,15 @@ export const SLIDE_TEMPLATES: readonly string[] = [
 ];
 
 /** Cover templates, keyed as Phase A's `cover_template`. */
-export const COVER_TEMPLATES: readonly string[] = [
+export const COVER_TEMPLATES = [
   "C02-grid-overlay",
   "C03-duotone-type",
   "C04-editorial-masthead",
   "C05-programme-listing",
   "C06-photo-grid-stacked",
   "C07-swiss-color-block",
-];
+] as const;
+export type CoverKey = (typeof COVER_TEMPLATES)[number];
 
 /** Designers write either the key or the thumbnail name into selection.json. */
 const COVER_THUMB: Record<string, string> = {
