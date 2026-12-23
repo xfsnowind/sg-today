@@ -1,8 +1,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
   generateOccurrences,
@@ -319,11 +318,13 @@ async function fetchAllEvents(): Promise<MeetupEventNode[]> {
   return allNodes;
 }
 
-export async function scrapeMeetup(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeMeetup = defineSource({
+  source: "meetup",
+  listing: "partial",
+  collect: collectMeetup,
+});
+
+async function collectMeetup(): Promise<PartlyCollected> {
   const rawNodes = await fetchAllEvents();
   console.log(`[meetup] Found ${rawNodes.length} events from gql-ext API`);
 
@@ -377,10 +378,5 @@ export async function scrapeMeetup(): Promise<{
     }
   }
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(allEvents, {
-    afterWrite: (written) => persistPendingOccurrences("meetup", written),
-  });
-
-  return { found: allEvents.length, created, updated };
+  return { events: allEvents };
 }
