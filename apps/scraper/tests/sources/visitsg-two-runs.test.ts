@@ -90,6 +90,10 @@ describe("scrapeVisitSG — an event keeps its row (#453)", () => {
     ["its site gets another address", { ctaUrl: "https://festival-tickets.com/events/" }],
     ["its link gains www.", { ctaUrl: "https://www.a-festival.sg/events/" }],
     ["its title changes", { cardTitle_t: "Kampong Art Parade 2027" }],
+    [
+      "its title changes and its link no longer names the site",
+      { cardTitle_t: "Kampong Art Parade 2027", ctaUrl: "/events/" },
+    ],
   ])("when %s", async (_, change) => {
     await dailyRun([KAMPONG]);
     const [id] = Object.keys(stored());

@@ -307,9 +307,15 @@ function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent | null {
 /** What a card's id is made from. */
 const linkOf = (card: VisitSGCard): string => card.ctaUrl || card.cardTitle_t!;
 
-/** The site of a link, the same with and without `www.`; "" for a title or a path. */
-function siteOf(link: string): string {
-  return /^\s*https?:\/\/(?:www\.)?([^/?#]+)/i.exec(link)?.[1].toLowerCase() ?? "";
+/** The site of a link, the same with and without `www.`; undefined for a title or a bare path. */
+function siteOf(link: string): string | undefined {
+  return /^\s*https?:\/\/(?:www\.)?([^/?#]+)/i.exec(link)?.[1].toLowerCase();
+}
+
+/** Whether both links name a site, and not the same one. */
+function ofTwoSites(a: string, b: string): boolean {
+  const [siteA, siteB] = [siteOf(a), siteOf(b)];
+  return siteA !== undefined && siteB !== undefined && siteA !== siteB;
 }
 
 interface StoredCard {
@@ -351,7 +357,7 @@ function cardSourceIds(cards: VisitSGCard[], stored: Map<string, StoredCard>): s
     const id = toSourceId(link);
     const siteId = siteSourceId(link);
     const row = stored.get(id);
-    if (row && siteOf(row.source_url ?? "") !== siteOf(link) && !sameTitle(row.title, card)) {
+    if (row && ofTwoSites(row.source_url ?? "", link) && !sameTitle(row.title, card)) {
       return siteId;
     }
     const owner = claimedBy.get(id) ?? siteId;
