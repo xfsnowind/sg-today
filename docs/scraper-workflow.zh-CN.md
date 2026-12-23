@@ -273,6 +273,14 @@ DeepSeek；调用方决定要不要升级。
 
 返回 `null` 是解锁 DeepSeek 的闸门（见 §2.7）。
 
+**日历上不存在的日子不是日期（#269）。** 所有共享解析器都经
+`date-utils.ts:ymdIfReal` 构造日期：平年的 29 Feb、31 Apr、大于 12 的
+月份一律得到 `null`。原来两种构造方式各错各的：手拼字符串会留下
+`2027-02-29`，而 `event_occurrences.date` 是 DATE 列、根本不接受它 ——
+一个这样的场次会让整个活动的场次集合全部写不进去；`Date.UTC` 则一声不吭
+地顺延，把它变成 1 Mar，把 visitsg 的 `15-04-2026`（一张 DD-MM-YYYY 卡片
+恰好符合 MM-DD-YYYY 正则）变成 2027 年 3 月 4 日。
+
 > **Layer 1 在 2026-08-10 之前一直是静默失效的。** `runExtractSandboxed` 把每个
 > 学到的函数体包装成 `(function(text){BODY})(text)`，这只适用于**语句列表** ——
 > 但 DeepSeek 绝大多数情况下存的是完整的函数表达式，而把它当语句嵌入会变成一个
@@ -1482,6 +1490,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      `start_date` 设成预售/preview 日，但 `event_date` 散文承载
      权威的首演日。受 `!isScheduleText(event_date_notes)` 闸门保护，
      带宽多月 + 复杂 matinee 散文还是回到第 3 步。
+     没写年份的日子取**最近**那个写了年份的日子的年份，月份更靠后时
+     减一年。SISTIC 只在区间末尾写年份，所以 "Wed, 30 Dec - Sun, 14 Feb
+     2027" 从 2026 年开始；取字符串里最后一个年份会把开始排到结束之后，
+     于是进行中的演出 `start_time` 被挪到演期最后一天（#268），
+     而在 `parseOccurrenceText` 的 RECURRING 边界上，跨年的每周活动
+     一个场次都生成不出来（#267）。年份后面要有词边界、紧凑区间前面也要有，
+     所以 "16 May 2030hrs" 不含年份，"01 Dec 2023 - 31 Dec 2026" 也不会被
+     读成 12 月 23 日到 31 日（#270）。
   3. DeepSeek 内联（当 `isScheduleText` 启发式匹配时）
   4. 从 `event_date` 字段取时间-only fallback
 - **`is_recurring` 保守** —— 只在 `parseOccurrenceText` 成功时设，
@@ -1569,8 +1585,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   所以 200 却读不出任何 `"cardTitle_t":` 卡片（改版、空壳页，或所有卡片都解析失败）
   时，本次运行以 `0 of N cards read from a B-byte listing` 失败，不再静默返回
   `found: 0`。abandoned-row 检查不运行。
-- **读不出开始日期的卡片不入库（#264）。** 缺 `eventStartDate`，或它不是
-  `MM-DD-YYYY` 时，以前会把抓取时间存成开始时间，卡片每次运行都显示为"今天开始"。
+- **读不出开始日期的卡片不入库（#264）。** 缺 `eventStartDate`，它不是
+  `MM-DD-YYYY`，或它指的是日历上不存在的日子（#269）时，以前会把抓取时间存成
+  开始时间，卡片每次运行都显示为"今天开始"。
   `ctaUrl` 命中白名单场馆（`VENUE_PATTERNS`）的卡片先读场馆页，JSON-LD 给出开始
   时间就写入。其余的卡被跳过，并在 Watch 里列出（`N of M cards have no readable
   eventStartDate`，带标题和原始值；不升级主题行）。被跳过的卡超过一半时，说明 STB

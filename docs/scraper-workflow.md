@@ -298,6 +298,15 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 
 A `null` return is the gate that unlocks DeepSeek (see §2.7).
 
+**A day the calendar does not have is no date (#269).** Every shared
+parser builds its day through `date-utils.ts:ymdIfReal`, which answers
+`null` for 29 Feb of a common year, 31 Apr, or a month past 12. The two
+ways of building a day were wrong differently: a hand-built string kept
+`2027-02-29`, which Postgres refuses on `event_occurrences.date` — one
+such session loses the whole event's session set — while `Date.UTC`
+rolled it over without a word, to 1 Mar, and visitsg's `15-04-2026`
+(a DD-MM-YYYY card that fits the MM-DD-YYYY regex) to 4 Mar 2027.
+
 > **Layer 1 was silently DEAD until 2026-08-10.** `runExtractSandboxed` wrapped
 > every learned body as `(function(text){BODY})(text)`, which only works for a
 > STATEMENT LIST — but DeepSeek overwhelmingly stores a complete function
@@ -1680,6 +1689,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      prose carries the canonical first show. Gated on
      `!isScheduleText(event_date_notes)` so wide multi-month ranges
      paired with complex matinee prose still defer to step 3.
+     A day written without a year takes the year of the NEAREST day
+     that has one, one less when its month comes later. SISTIC writes
+     the year only at the end of a range, so "Wed, 30 Dec - Sun, 14 Feb
+     2027" starts in 2026; taking the last year in the string put the
+     start after the end, which moved a running show's `start_time` to
+     the last day of its run (#268) and, on
+     `parseOccurrenceText`'s RECURRING bounds, left a weekly run with
+     no session at all (#267). A year ends on a word boundary and a
+     compact range starts on one, so "16 May 2030hrs" names no year
+     and "01 Dec 2023 - 31 Dec 2026" is not a run from 23 to 31 Dec
+     (#270).
   3. DeepSeek inline (when `isScheduleText` heuristic matches)
   4. Time-only fallback from `event_date` field
 - **`is_recurring` is conservative** — only set when
@@ -1784,7 +1804,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   the run with `0 of N cards read from a B-byte listing` instead of
   returning a quiet `found: 0`. The abandoned-row check does not run.
 - **A card with no readable start date is not written (#264).** A
-  missing `eventStartDate`, or one that is not `MM-DD-YYYY`, used to
+  missing `eventStartDate`, one that is not `MM-DD-YYYY`, or one that
+  names a day the calendar does not have (#269), used to
   be stored as the scrape time, so the card showed as starting today
   on every run. A card whose `ctaUrl` is an allow-listed venue
   (`VENUE_PATTERNS`) is read from that page first and written if its

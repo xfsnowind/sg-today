@@ -26,6 +26,98 @@
     },
     {
       "_categoryHint": "Musical",
+      "_pendingOccurrences": [
+        {
+          "date": "2026-12-04",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-05",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-11",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-12",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-18",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-19",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-25",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-26",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-01",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-02",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-08",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-09",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-15",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-16",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-22",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-23",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-29",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-30",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        }
+      ],
       "category": [
         "music",
         "free"
@@ -34,12 +126,14 @@
       "end_time": "2027-01-30T23:30:00+08:00",
       "image_url": "https://www.sistic.com.sg/sites/default/files/2026-08/Main Cover_436x326px.jpg",
       "is_free": false,
+      "is_recurring": true,
       "is_sold_out": false,
       "is_sold_out_known": true,
       "on_sale_at": "2025-12-01T04:00:00.000Z",
       "price_max": 48,
       "price_min": 28,
       "raw_date_text": "Thu, 04 Dec - Sat, 30 Jan 2027",
+      "recurrence_pattern": "Thu, 04 Dec - Sat, 30 Jan 2027",
       "review_status": null,
       "source": "sistic",
       "source_id": "lite_coolcats12",
@@ -547,6 +641,523 @@
     },
     {
       "_categoryHint": "Musical",
+      "_pendingOccurrences": [
+        {
+          "date": "2026-02-06",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-02-07",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-02-13",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-02-14",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-02-20",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-02-21",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-02-27",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-02-28",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-03-06",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-03-07",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-03-13",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-03-14",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-03-20",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-03-21",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-03-27",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-03-28",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-04-03",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-04-04",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-04-10",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-04-11",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-04-17",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-04-18",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-04-24",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-04-25",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-01",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-02",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-08",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-09",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-15",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-16",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-22",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-23",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-29",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-05-30",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-06-05",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-06-06",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-06-12",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-06-13",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-06-19",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-06-20",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-06-26",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-06-27",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-07-03",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-07-04",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-07-10",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-07-11",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-07-17",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-07-18",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-07-24",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-07-25",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-07-31",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-08-01",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-08-07",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-08-08",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-08-14",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-08-15",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-08-21",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-08-22",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-08-28",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-08-29",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-09-04",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-09-05",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-09-11",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-09-12",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-09-18",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-09-19",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-09-25",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-09-26",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-02",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-03",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-09",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-10",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-16",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-17",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-23",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-24",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-30",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-10-31",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-11-06",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-11-07",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-11-13",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-11-14",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-11-20",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-11-21",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-11-27",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-11-28",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-04",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-05",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-11",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-12",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-18",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-19",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-25",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2026-12-26",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-01",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-02",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-08",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-09",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-15",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-16",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-22",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-23",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        },
+        {
+          "date": "2027-01-29",
+          "end_time": "23:30",
+          "start_time": "21:00"
+        }
+      ],
       "category": [
         "music",
         "free"
@@ -555,12 +1166,14 @@
       "end_time": "2027-01-29T23:30:00+08:00",
       "image_url": "https://www.sistic.com.sg/sites/default/files/2026-07/436x326.png",
       "is_free": false,
+      "is_recurring": true,
       "is_sold_out": false,
       "is_sold_out_known": true,
       "on_sale_at": "2026-01-22T16:00:00.000Z",
       "price_max": 68,
       "price_min": 38,
       "raw_date_text": "Fri, 06 Feb - Fri, 29 Jan 2027",
+      "recurrence_pattern": "Fri, 06 Feb - Fri, 29 Jan 2027",
       "review_status": null,
       "source": "sistic",
       "source_id": "lite_thecapitoljazzclub02",

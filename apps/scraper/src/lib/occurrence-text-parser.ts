@@ -1,4 +1,5 @@
 import type { OccurrenceInsert, SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
+import { ymdIfReal } from "./date-utils.js";
 import { groupedSessionYear } from "./schedule-parser.js";
 import { sgtDate } from "./sgt-time.js";
 
@@ -167,10 +168,10 @@ function parseTimeLoose(t: string): string | null {
 function parseDateStr(dayStr: string, monthStr: string, yearStr: string): string | null {
   const month = MONTHS[monthStr.toLowerCase().slice(0, 3)];
   if (month === undefined) return null;
-  const day = parseInt(dayStr, 10);
-  const year = parseInt(yearStr, 10);
-  if (isNaN(day) || isNaN(year)) return null;
-  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  // The calendar decides: "29 Feb 2027" was written to `event_occurrences.date`,
+  // a DATE column that refuses it, and took the whole event's sessions with
+  // it (#269).
+  return ymdIfReal(parseInt(yearStr, 10), month, parseInt(dayStr, 10));
 }
 
 /** Clean day name: "thursdays" → "thursday", "suns" → "sun" */
@@ -563,7 +564,16 @@ function parseDateRangeFromEventDate(eventDate: string): { startDate?: string; e
   const endDayMatch = eventDate.match(/-\s*\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})/);
 
   if (startDayMatch && endDayMatch) {
-    const startYear = startDayMatch[3] ?? endDayMatch[3];
+    // A start with no year of its own takes the end's, one less when its month
+    // comes later: "Sat, 06 Dec - Sat, 25 Apr 2026" starts on 6 Dec 2025. The
+    // end's year made the window run backwards, and a backwards window has no
+    // weekly session in it at all (#267).
+    const startMonth = MONTHS[startDayMatch[2].toLowerCase().slice(0, 3)];
+    const endMonth = MONTHS[endDayMatch[2].toLowerCase().slice(0, 3)];
+    const crossesNewYear =
+      startMonth !== undefined && endMonth !== undefined && startMonth > endMonth;
+    const startYear =
+      startDayMatch[3] ?? String(parseInt(endDayMatch[3], 10) - (crossesNewYear ? 1 : 0));
     return {
       startDate: parseDateStr(startDayMatch[1], startDayMatch[2], startYear) ?? undefined,
       endDate: parseDateStr(endDayMatch[1], endDayMatch[2], endDayMatch[3]) ?? undefined,

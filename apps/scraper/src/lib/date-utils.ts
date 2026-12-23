@@ -71,6 +71,26 @@ export const MONTH_MAP: Record<string, number> = {
 };
 
 /**
+ * A day as `YYYY-MM-DD`, or null when the calendar has no such day. Month is
+ * 0-11, as MONTH_MAP gives it.
+ *
+ * Both ways of building a date are wrong for a day that does not exist, and
+ * they are wrong differently (#269): a hand-built string keeps "2027-02-29",
+ * which Postgres refuses on `event_occurrences.date`, while `Date.UTC` rolls
+ * it over without a word — to 1 Mar, and "04-31" to 1 May. 29 Feb reaches the
+ * parsers either from a source's typo or from a year-less "29 Feb" put in a
+ * common year by inference.
+ */
+export function ymdIfReal(year: number, month: number, day: number): string | null {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  if (year < 1000 || month < 0 || month > 11) return null;
+  const d = new Date(Date.UTC(year, month, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month || d.getUTCDate() !== day)
+    return null;
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
  * Parse a date string like "30 Nov 2022" or "Wed, 30 Nov 2022" into ISO string.
  * Returns null on failure.
  */
