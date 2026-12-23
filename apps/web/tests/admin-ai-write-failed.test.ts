@@ -16,7 +16,7 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("@/lib/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
 vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 
 import { POST as aiFix } from "@/app/admin/api/ai-fix/route";

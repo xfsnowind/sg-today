@@ -13,7 +13,7 @@
 import { NextResponse } from "next/server";
 import type { ExtractionReport } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
 import { readErrorMessage } from "@/lib/read-error";
 import { askDateAnswer, type UnavailableReason } from "@/lib/admin-deepseek";
 
@@ -22,12 +22,7 @@ export const runtime = "edge";
 const CONFIDENCE_THRESHOLD = 80;
 const BATCH_LIMIT = 20;
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute(async (request) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -168,4 +163,4 @@ export async function POST(request: Request) {
     gone,
     results,
   });
-}
+});

@@ -32,7 +32,7 @@ const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(
 vi.mock("@/lib/supabase", () => ({ getSupabase: () => db.client }));
 vi.mock("@/lib/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
 vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 vi.mock("@/lib/admin-fetch", () => ({
   adminFetch: async (url: string, init: RequestInit) => {

@@ -1,17 +1,12 @@
 import { NextResponse } from "next/server";
 import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
 import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
 import { readErrorMessage } from "@/lib/read-error";
 
 export const runtime = "edge";
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute(async (request) => {
   const supabase = getAdminSupabase();
   const body = await request.json();
   const { eventId, startTime, endTime, saveRule, rule } = body;
@@ -81,4 +76,4 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true });
-}
+});
