@@ -40,7 +40,15 @@ import { reportAbandonedRows } from "../../src/lib/abandoned-rows.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
+  type StructureWarning,
 } from "../../src/lib/structure-warnings.js";
+import {
+  structureWarningSignal,
+  trackHealthHistory,
+  type HealthSignal,
+  type HealthSnapshot,
+} from "../../src/lib/health-history.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 // Only rows that start after now count, so the clock is held at 12:00 SGT on
 // 3 Sep 2026, the day this check was built.
@@ -48,6 +56,33 @@ const NOW = new Date("2026-09-03T04:00:00.000Z");
 const future = "2026-12-17T12:00:00.000Z";
 const DETAIL_TAIL =
   " future active rows are no longer in the upstream listing — they will never be updated again. Likely an upstream id/slug change.";
+
+/**
+ * What a check whose read failed records (#342): a skip, which carries the last
+ * run's warning over, and a database failure, which escalates. Both keep a fixed
+ * `detail`, so a changing reason neither restarts the day count nor puts a
+ * gateway's HTML error page into a health-snapshot key; the reason is the sample.
+ */
+function failedRead(reason: string, count = 1): StructureWarning[] {
+  return [
+    {
+      source: "sportshub",
+      selector: "abandonedRows check",
+      detail: "abandoned-row check skipped (events read failed)",
+      sample: reason,
+      skippedCheck: "abandonedRows",
+      count,
+    },
+    {
+      source: "sportshub",
+      selector: "abandonedRows events read",
+      detail: "stored-row read for the abandoned-row check failed",
+      sample: reason,
+      kind: "database",
+      count,
+    },
+  ];
+}
 
 /** A stored `events` row: an active sportshub event in December unless overridden. */
 function eventRow(source_id: string, overrides: Record<string, unknown> = {}) {
@@ -151,6 +186,7 @@ describe("reportAbandonedRows", () => {
 
   // Best-effort: this is telemetry. A read failure must never fail a scrape
   // that has already succeeded in fetching and upserting its events.
+  // The check that did not run still says so (#342), as a skipped check.
   it("survives a query error", async () => {
     db.reset({ events: [eventRow("a")] });
     db.fault = () => ({ error: { message: "boom" } });
@@ -158,7 +194,7 @@ describe("reportAbandonedRows", () => {
 
     await expect(reportAbandonedRows("sportshub", new Set(["b"]))).resolves.toBeUndefined();
 
-    expect(drainStructureWarnings()).toEqual([]);
+    expect(drainStructureWarnings()).toEqual(failedRead("events read failed: boom, HTTP 500"));
   });
 
   it("survives a throwing client", async () => {
@@ -168,7 +204,7 @@ describe("reportAbandonedRows", () => {
 
     await expect(reportAbandonedRows("sportshub", new Set(["b"]))).resolves.toBeUndefined();
 
-    expect(drainStructureWarnings()).toEqual([]);
+    expect(drainStructureWarnings()).toEqual(failedRead("supabase.from is not a function"));
   });
 
   // #264 review: visitsg stored a card with no readable start at scrape time, so
@@ -319,5 +355,196 @@ describe("reportAbandonedRows", () => {
         count: 1,
       },
     ]);
+  });
+});
+
+/**
+ * #342: a failed read of `events` threw supabase-js's `error`, a plain object,
+ * so the log said "[object Object]", the digest said nothing, and the last
+ * run's abandoned-row warning was listed as cleared.
+ */
+describe("a failed read of events", () => {
+  const TIMEOUT = {
+    code: "57014",
+    message: "canceling statement due to statement timeout",
+    details: null,
+    hint: null,
+  };
+  const REASON =
+    "events read failed: canceling statement due to statement timeout, code 57014, HTTP 500";
+  const SKIP_LINE = "sportshub: abandoned-row check skipped (events read failed)";
+  const DATABASE_LINE = "sportshub: stored-row read for the abandoned-row check failed";
+  /** What a good run reports for the source's abandoned rows. */
+  const ABANDONED: StructureWarning = {
+    source: "sportshub",
+    selector: "abandonedRows",
+    detail: `9${DETAIL_TAIL}`,
+    sample: "old-bts (BTS, 71d stale)",
+    count: 1,
+  };
+
+  beforeEach(() => {
+    db.reset({ events: [eventRow("a")] });
+    db.fault = () => ({ error: TIMEOUT });
+  });
+
+  /** One run's health history, against `snapshots`; also returns what it stored. */
+  async function track(warnings: StructureWarning[], now: string, snapshots: HealthSnapshot[]) {
+    let saved: HealthSignal[] = [];
+    const result = await trackHealthHistory(
+      { fetchFailures: [], structureWarnings: warnings, failedSources: [], now },
+      {
+        load: async () => ({ snapshots }),
+        save: async (signals) => {
+          saved = signals;
+          return null;
+        },
+      },
+    );
+    return { ...result, saved };
+  }
+
+  it("logs the database's message, code and status, not [object Object]", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+
+    const logged = warn.mock.calls.map((c) => c.join(" ")).join("\n");
+    expect(logged).not.toContain("[object Object]");
+    expect(logged).toContain("check failed for sportshub");
+    expect(logged).toContain("canceling statement due to statement timeout");
+    expect(logged).toContain("code 57014");
+    expect(logged).toContain("HTTP 500");
+  });
+
+  // postgrest-js uses a non-JSON error body as the message, so a 503 with an
+  // empty body has message "", and the status is all there is to name.
+  it("names the status when the error has no message", async () => {
+    db.fault = () => ({ error: { message: "" }, status: 503 });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+
+    expect(warn.mock.calls.map((c) => c.join(" ")).join("\n")).toContain("HTTP 503");
+  });
+
+  it("tells the digest the check did not run, once per run", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+
+    expect(drainStructureWarnings()).toEqual(failedRead(REASON, 2));
+  });
+
+  it("does not list the last run's abandoned-row warning as cleared", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const lastRun = {
+      createdAt: "2026-09-02T04:00:00.000Z",
+      signals: [structureWarningSignal(ABANDONED)],
+    };
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    const { warningHistory, saved } = await track(drainStructureWarnings(), NOW.toISOString(), [
+      lastRun,
+    ]);
+
+    expect(warningHistory.cleared).toEqual([]);
+    // Stored again under this run, so its streak does not end here.
+    expect(saved.map((s) => s.key)).toContain(structureWarningSignal(ABANDONED).key);
+  });
+
+  it("keeps the warning's day count going into the next good run", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dayOne = {
+      createdAt: "2026-09-02T04:00:00.000Z",
+      signals: [structureWarningSignal(ABANDONED)],
+    };
+
+    // Day two: the read fails.
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    const failed = await track(drainStructureWarnings(), NOW.toISOString(), [dayOne]);
+    const dayTwo = { createdAt: NOW.toISOString(), signals: failed.saved };
+
+    // Day three: the read works and finds the same rows.
+    const next = await track([ABANDONED], "2026-09-04T04:00:00.000Z", [dayOne, dayTwo]);
+
+    expect(next.structureWarnings[0].history).toMatchObject({ days: 3, isNew: false });
+    // What cleared is the skip itself: the check ran again.
+    // What cleared is the failed read itself: the check ran again.
+    expect([...next.warningHistory.cleared].sort()).toEqual([DATABASE_LINE, SKIP_LINE].sort());
+  });
+
+  it("escalates the digest on the day the read fails, and names the reason", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dayOne = {
+      createdAt: "2026-09-02T04:00:00.000Z",
+      signals: [structureWarningSignal(ABANDONED)],
+    };
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    const failed = await track(drainStructureWarnings(), NOW.toISOString(), [dayOne]);
+    const { subject, text } = await renderHealthDigest({
+      structureWarnings: failed.structureWarnings,
+      warningHistory: failed.warningHistory,
+    });
+
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain("database step failed: sportshub");
+    expect(text).toContain(
+      "sportshub: a database step failed (stored-row read for the abandoned-row check failed). " +
+        'Saw "events read failed: canceling statement due to statement timeout, code 57014',
+    );
+    expect(text).toContain("Check Supabase");
+    expect(text).toContain(
+      `${SKIP_LINE}, so rows the listing no longer names go unreported this run.`,
+    );
+    expect(text).not.toContain("Cleared since the last run");
+  });
+
+  // A gateway's HTML error page becomes postgrest-js's message: it stays out of
+  // the detail, so out of the health-snapshot key and the digest's lines.
+  it("keeps an HTML error page out of the warning's detail", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const page = `<html><body>${"x".repeat(5000)}</body></html>`;
+    db.fault = () => ({ error: { message: page }, status: 502 });
+
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    const warnings = drainStructureWarnings();
+
+    expect(warnings.map((w) => w.detail)).toEqual(failedRead("").map((w) => w.detail));
+    for (const w of warnings) {
+      expect(structureWarningSignal(w).key).not.toContain("html");
+      expect(w.sample!.length).toBeLessThanOrEqual(300);
+    }
+  });
+
+  it("keeps the day count when the reason changes between failed reads", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    // The day before: a good run with nothing to report.
+    const before = { createdAt: "2026-09-01T04:00:00.000Z", signals: [] };
+
+    // Day one: a statement timeout.
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    const dayOne = await track(drainStructureWarnings(), "2026-09-02T04:00:00.000Z", [before]);
+
+    // Day two: the network.
+    db.fault = () => ({ fetchFailed: new TypeError("fetch failed") });
+    await reportAbandonedRows("sportshub", new Set(["b"]));
+    const dayTwo = await track(drainStructureWarnings(), NOW.toISOString(), [
+      before,
+      { createdAt: "2026-09-02T04:00:00.000Z", signals: dayOne.saved },
+    ]);
+    const { text } = await renderHealthDigest({
+      structureWarnings: dayTwo.structureWarnings,
+      warningHistory: dayTwo.warningHistory,
+    });
+
+    expect(dayTwo.warningHistory.cleared).toEqual([]);
+    expect(text).toMatch(
+      /abandoned-row check skipped \(events read failed\)[^\n]*\. 2 days running/,
+    );
+    expect(text).toMatch(/abandoned-row check failed\)[^\n]*\. 2 days running/);
   });
 });

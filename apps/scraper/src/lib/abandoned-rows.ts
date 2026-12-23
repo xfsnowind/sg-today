@@ -154,10 +154,27 @@ export async function reportAbandonedRows(
       sample: excerpt.slice(0, 380),
     });
   } catch (err) {
-    console.warn(
-      `[abandoned-rows] check failed for ${source}:`,
-      err instanceof Error ? err.message : String(err),
-    );
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn(`[abandoned-rows] check failed for ${source}: ${reason}`);
+    // A check that did not run says so, like the partial-listing skip above,
+    // so the last run's warnings carry over instead of reading as cleared (#342).
+    // Unlike that skip, nothing else reports the cause, so the failed read is a
+    // database failure of its own, which escalates. Both details are fixed: the
+    // reason can be a gateway's whole HTML page, and it changes from day to day.
+    recordStructureWarning({
+      source,
+      selector: `${ABANDONED_ROWS_SELECTOR} check`,
+      detail: "abandoned-row check skipped (events read failed)",
+      sample: reason,
+      skippedCheck: ABANDONED_ROWS_SELECTOR,
+    });
+    recordStructureWarning({
+      source,
+      selector: `${ABANDONED_ROWS_SELECTOR} events read`,
+      detail: "stored-row read for the abandoned-row check failed",
+      sample: reason,
+      kind: "database",
+    });
   }
 }
 
@@ -223,7 +240,7 @@ export async function findAbandonedRows(
     // so a fixed stride skips the gap between the clamp and the stride. Same
     // reasoning as category-keyword-cache.ts, which lost 445 of 1,445 rows to
     // exactly this.
-    const { data, count, error } = await supabase
+    const { data, count, error, status } = await supabase
       .from("events")
       .select("source_id, title, start_time, updated_at", { count: "exact" })
       .eq("source", source)
@@ -231,7 +248,14 @@ export async function findAbandonedRows(
       .gt("start_time", nowIso)
       .range(received, received + PAGE_SIZE - 1);
 
-    if (error) throw error;
+    // supabase-js resolves `error` as a plain object, which a log prints as
+    // "[object Object]", and an error with no body has message "" (#342).
+    if (error) {
+      throw new Error(
+        `events read failed: ${error.message || "no message"}` +
+          `${error.code ? `, code ${error.code}` : ""}${status ? `, HTTP ${status}` : ""}`,
+      );
+    }
 
     const batch = (data ?? []) as AbandonedRow[];
     received += batch.length;
