@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MobileFilters } from "@/components/mobile-filters";
+import { RenderClockOverride } from "@/lib/render-clock";
 
 const trackEventMock = vi.fn();
 vi.mock("@sg-today/analytics", () => ({
@@ -15,14 +16,15 @@ const FAKE_NOW = new Date("2026-04-15T06:00:00Z");
 
 function renderFilters(props: Partial<ComponentProps<typeof MobileFilters>> = {}) {
   return render(
-    <MobileFilters
-      date="today"
-      category="all"
-      onDateChange={() => {}}
-      onCategoryChange={() => {}}
-      mockNow={FAKE_NOW}
-      {...props}
-    />,
+    <RenderClockOverride now={FAKE_NOW}>
+      <MobileFilters
+        date="today"
+        category="all"
+        onDateChange={() => {}}
+        onCategoryChange={() => {}}
+        {...props}
+      />
+    </RenderClockOverride>,
   );
 }
 
