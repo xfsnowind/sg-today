@@ -416,6 +416,10 @@ importers:
         version: 5.9.3
 
   workers/ig-publisher:
+    dependencies:
+      '@sg-today/types':
+        specifier: workspace:*
+        version: link:../../packages/types
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^4
@@ -450,6 +454,10 @@ importers:
         version: 4.145.0(@cloudflare/workers-types@4.20260426.1)(@types/node@22.19.17)
 
   workers/scraper-trigger:
+    dependencies:
+      '@sg-today/types':
+        specifier: workspace:*
+        version: link:../../packages/types
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^4
