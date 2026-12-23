@@ -50,7 +50,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 232 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 89 |
 | `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 118 |
-| `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 110 |
+| `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 108 |
 | `_home/use-home-events.ts` | Rows, load more, retry, stale-read guard | `useHomeEvents` | 145 |
 | `_home/use-concert-rail.ts` | The concerts the rail shows, by the page's clock. The exhibition rail leaves the same ones out | `useConcertRail` | 22 |
 | `_home/use-mock-date.ts` | Dev-only `?mockDate=` | `useMockDate` | 20 |
@@ -144,9 +144,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 186 |
 | `mobile-filters.tsx` | Two `<select>` pills under 640 px | `MobileFilters` | 188 |
 | `date-range-picker.tsx` | Range calendar popover (home, exhibitions, concerts) | `DateRangePicker`, `parseRangeParams` | 771 |
-| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 390 |
-| `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 29 |
-| `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 788 |
+| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 372 |
+| `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 30 |
+| `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 792 |
 | `load-more.tsx` | Load-more button | `LoadMore` | 23 |
 | `report-modal.tsx` | Report sheet and `computeTrapTarget` | `ReportModal`, `computeTrapTarget` | 400 |
 | `concert-rail.tsx` | Home concert rail | `ConcertRail` | 82 |
@@ -176,10 +176,10 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 612 |
+| `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 614 |
 | `occurrence-summary.ts` | Summarise occurrences for admin review | `summarizeOccurrences`, `isDateOnlyPlaceholder` | 106 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
-| `schedule-pattern.ts` | Cadence text from `schedule_pattern` | `formatSchedulePattern` | 104 |
+| `schedule-pattern.ts` | Cadence text from `schedule_pattern` | `formatSchedulePattern` | 112 |
 | `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 56 |
 | `exhibition-types.ts` | Exhibition type classifier and metadata | `classify`, `EXHIBITION_TYPE_META` | 125 |
 | `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 118 |
