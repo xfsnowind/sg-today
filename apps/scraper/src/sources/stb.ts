@@ -773,6 +773,9 @@ interface ExtractedPrice {
 const NOISE_PHRASES_RE =
   /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|\bUS\$|usd\s*\$|s\$\d{4,}/i;
 
+/** "$5 off" is a discount. "$20 off-peak" is a price. */
+const DISCOUNT_RE = /(?:S\$|SGD\s*|\$)\s*\d+(?:,\d{3})*(?:\.\d+)?[\s-]*off\b(?![\s-]*peak)/gi;
+
 // P1d — concert/event promoter pages frequently advertise "Priority Entry
 // Add-On: S$30", "Meet & Greet Add-On: S$150", "early-bird add-on", etc.
 // These are extras layered on top of a Standard ticket and must NOT be
@@ -786,7 +789,7 @@ const META_CURRENCY_RE =
   /<meta\s+(?:property|name)=["']product:price:currency["']\s+content=["']([A-Z]{3})["']/i;
 
 const TIER_PRICE_RE =
-  /(?:S\$|\$)\s*(\d+(?:\.\d+)?)\s*(?:for|per|\/\s*)\s*(?:Singaporean|Permanent\s+Resident|PR\b|Foreign|Tourist|Local|Citizen|adult|child|participant|pax|person|head|ticket|group)/gi;
+  /(?:S\$|\$)\s*(\d+(?:\.\d+)?)(?:\+\+)?\s*(?:for|per|\/\s*)\s*(?:Singaporean|Permanent\s+Resident|PR\b|Foreign|Tourist|Local|Citizen|adult|child|participant|pax|person|head|ticket|group)/gi;
 
 // P1d — mirror of TIER_PRICE_RE but with LABEL BEFORE the price. Captures
 // patterns like "Singapore Citizens & PRs: $15", "Tourists and Foreign
@@ -807,6 +810,31 @@ const SOLO_PRICE_RE = /(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/g;
 const FREE_ADMISSION_RE =
   /\b(?:free\s+(?:admission|entry|event)|complimentary|no\s+admission\s+fee)\b/i;
 
+// Wording that is free for some visitors only, or a free extra (#449). It is cut
+// from the page before `FREE_ADMISSION_RE` reads what is left. The patterns run
+// on one block of a page at a time, with single spaces (`plainText`). Three
+// cases still read as free, on purpose: residents ("free admission for
+// Singaporeans", a product question), "free event for children", where the whole
+// audience enters free, and "free admission to talks for students", where the
+// talks are for students.
+const FREE_ENTRY =
+  "(?:free (?:admission|entry)|complimentary(?: (?:admission|entry|tickets?))?|no admission fee)";
+const TO_THE_VENUE = String.raw`(?: to (?:[\w-]+ ){0,2}(?:areas|gallery|galleries|museum|exhibitions?))?`;
+const SOME_VISITORS = String.raw`(?:children|kids|toddlers|infants|members|insiders|cardholders?|students|seniors|senior citizens|ladies)\b(?!['’]| of (?:the )?public)`;
+const EVERYONE = String.raw`(?:everyone|public|adults|parents|family|families|non-members|residents|citizens|singaporeans|prs|locals)\b`;
+const UP_TO_AGE = String.raw`(?:\d+(?: years?(?: old)?)? (?:and|&|or) (?:below|under|younger)|(?:below|under) (?:the age of )?\d+)`;
+const LIMITED_FREE_RES = [
+  // "Free admission to all areas for Gallery insiders", "free entry for visitors aged 6 and below"
+  String.raw`\b${FREE_ENTRY}${TO_THE_VENUE} for (?:(?!${EVERYONE}|including\b)[\w'’-]+ ){0,3}(?:${SOME_VISITORS}(?! (?:and|&) (?:their )?${EVERYONE})|${UP_TO_AGE})`,
+  // "Children aged 12 and below enjoy complimentary entry"
+  String.raw`(?<!\b${EVERYONE} (?:and|&|with) )\b${SOME_VISITORS}(?: (?:aged|under|below) [^.!?;:,"]{1,40}?| \([^)]{1,30}\))? (?:enjoy|get|receive|have) ${FREE_ENTRY}`,
+  // "complimentary 4-hour parking", "complimentary welcome drink"
+  String.raw`\bcomplimentary (?:(?!(?:admission|entry|tickets?|and|for|to|with)\b)[\w'’-]+ ){0,3}(?:parking|car ?park|shuttle|transport(?:ation)?|drinks?|beverages?|refreshments?)\b`,
+].map((source) => new RegExp(source, "gi"));
+
+/** Any tag but an inline one: a sentence ends where its paragraph or list item does. */
+const BLOCK_TAG_RE = /<(?!\/?(?:a|b|em|i|small|span|strong|u)\b)[^>]+>/i;
+
 /**
  * A script that holds code, so not prose: SISTIC's Next.js flight payload names
  * its rows "$1" and "$17", which `SOLO_PRICE_RE` read as SGD 1-17 (#345). JSON
@@ -817,15 +845,28 @@ const FREE_ADMISSION_RE =
 const CODE_SCRIPT_RE =
   /<script\b(?![^>]*\btype\s*=\s*["']?application\/(?:[\w.-]+\+)?json\b)[^>]*>[\s\S]*?<\/script>/gi;
 
-function extractBodyPrice(html: string): ExtractedPrice | null {
-  if (!html) return null;
-  // Strip noise first so it can't poison `SOLO_PRICE_RE`.
-  const text = html
-    .replace(CODE_SCRIPT_RE, " ")
+function plainText(html: string): string {
+  return html
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
+}
+
+function withoutLimitedFree(html: string): string {
+  return html
+    .split(BLOCK_TAG_RE)
+    .map((block) => LIMITED_FREE_RES.reduce((t, re) => t.replace(re, " "), plainText(block)))
+    .join(" ");
+}
+
+function extractBodyPrice(html: string): ExtractedPrice | null {
+  if (!html) return null;
+  // Strip noise first so it can't poison `SOLO_PRICE_RE`.
+  const prose = html.replace(CODE_SCRIPT_RE, " ");
+  const text = plainText(prose).replace(DISCOUNT_RE, " ");
+  const nearNoise = (m: RegExpExecArray) =>
+    NOISE_PHRASES_RE.test(text.slice(Math.max(0, m.index - 60), m.index + 60));
 
   // 1. og:price meta tags
   const meta = META_PRICE_RE.exec(html);
@@ -847,6 +888,8 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
   // distinct tier.
   const tierAmounts: number[] = [];
   for (const m of text.matchAll(TIER_PRICE_RE)) {
+    // "$50++" is a restaurant's price, so it can be a minimum spending.
+    if (m[0].includes("++") && nearNoise(m)) continue;
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) tierAmounts.push(n);
   }
@@ -877,7 +920,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
   }
 
   // 4. Free admission marker
-  if (FREE_ADMISSION_RE.test(text)) {
+  if (FREE_ADMISSION_RE.test(withoutLimitedFree(prose))) {
     return { price_min: 0, price_max: 0, currency: "SGD" };
   }
 
@@ -886,10 +929,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
   //    `permanently_unverifiable` over a wrong number.
   const soloAmounts: number[] = [];
   for (const m of text.matchAll(SOLO_PRICE_RE)) {
-    const start = Math.max(0, (m.index ?? 0) - 60);
-    const end = Math.min(text.length, (m.index ?? 0) + 60);
-    const window = text.slice(start, end);
-    if (NOISE_PHRASES_RE.test(window)) continue;
+    if (nearNoise(m)) continue;
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) soloAmounts.push(n);
   }
