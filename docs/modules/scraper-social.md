@@ -75,7 +75,7 @@ Lines are `wc -l` at `d5e0f666`.
 | `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 430 |
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 134 |
 | `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 188 |
-| `image-enricher.ts` | Larger hero image from the detail page | `resolveBestImage`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 166 |
+| `image-enricher.ts` | Larger hero image from the detail page, and the photo download | `resolveBestImage`, `fetchPhoto`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 184 |
 | `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}` | `parsePostDir` | 25 |
 
 ### Live: gates, reel and stats
@@ -173,7 +173,6 @@ Lines are `wc -l` at `d5e0f666`.
 - Three dead clusters: the `generate.ts` canvas path (SOC-01), the 17 `LAYOUTS` chassis (SOC-02) and the SVG reel harness (SOC-03).
 - The selection pipeline is written out twice, in `social:phase-a` and `social:select` (SOC-04).
 - The Facebook pool runs its own availability drop beside `dropUnavailable`, though both share `closedBeforePost`, and its price string beside `formatEventPrice`, though both share `currencyPrefix` (SOC-05).
-- Event photos are downloaded by two different functions (SOC-06).
 - SGT calendar arithmetic is written six ways (SOC-07).
 - The live cover ranker sits inside the SVG cover renderer, and the cover names are listed twice (SOC-08).
 - Canvas sizes are defined four times and `PLATFORM_DIMENSIONS` is stale for Instagram (SOC-09).

@@ -193,7 +193,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | Finding | Site | Why it is not frozen |
 | --- | --- | --- |
 | OPS-02 | the five `.gitignore` negations, the event-audit `SKILL.md` lines, the five agents in the `files` list of `apps/scraper/tsconfig.scripts.json` (left there, `tsc -p` fails with TS6053) | Edited when the agents go |
-| SOC-01 | `downloadImage` in `image.ts` | Live: `scripts/social-fb-photos.ts` calls it (SOC-06 moves it) |
+| SOC-01 | `downloadImage` in `image.ts` | Live: `scripts/social-fb-photos.ts` calls it. It requests the photo through `fetchPhoto` (SOC-06) |
 | SOC-01 | the `zod@4` override in `pnpm-workspace.yaml`, the lockfile, the docs | Edited when the SDK goes |
 | SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates` in `ps/covers.ts` | Live: Phase A and `social:select` call the ranker (SOC-08 moves it) |
 | SOC-06 | `resolveBestImage` in `image-enricher.ts` | Live |
