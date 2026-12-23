@@ -217,7 +217,7 @@ Each test skips when `/exhibitions` renders no visit-date trigger.
 | `malformed ?from=/?to= are ignored, not fatal` | one step per query (`?from=abc`, `?to=abc`, `?from=2026-13-01`): no error page, H1 renders, trigger reads "Any date" |
 | `cap, links, equal heights, headliner quota` (home concert rail) | `rail is server-rendered, not popped in after load`, `header + see-all → /concerts`, `headliners are present and lead the rail`, `at most 8 event cards`, `end card copy + href when overflowing`, `card content stays inside its slot`, `adjacent cards do not overlap`, `equal card heights` |
 
-When `/concerts` shows its no-concerts state, the chip, search and show-dates tests skip, and the data steps of the first test and of the malformed-range test return early. The rail test skips when the home page has no concert rail.
+Every test here except the rail test opens `/concerts` through `openConcerts`, which fails when the page lists no concert: the no-data gate reads `/` and `/exhibitions` only. The rail test fails when the home page has no concert rail. Three steps still return early on a data shape: the two that need a "Just on sale" or "Tickets available" chip, and `end card copy + href when overflowing` when every concert fits the rail.
 
 ## test13-mobile-concerts (mobile)
 
