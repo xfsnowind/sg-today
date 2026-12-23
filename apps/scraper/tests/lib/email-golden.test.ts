@@ -1,75 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ScrapeDigest } from "../../src/lib/digest/email.js";
-import { renderHealthDigest } from "./render-digest.js";
+import { HEADLINE_RUNS, RUNS, SILENT_RUNS } from "./digest-runs.js";
+import { renderDigest, type DigestRun, type SentDigest } from "./render-digest.js";
 
 /**
  * Golden files for the digest email: the subject, the whole text part and the
- * whole HTML part of three runs, as `lib/digest/email.ts` renders them today. They are
- * the proof that a reshape of `email.ts` (SRUN-01, SRUN-02 in #69) changed no
- * output: any difference in a golden is a change in the email.
- *
- * Recorded before two open defects were fixed, so their fixes update these
- * files on purpose:
- * - #295 (fixed) moved a fetch failure with no HTTP status and a 5xx out from
- *   under the "upstream rejected the request" heading: the fetch-failure
- *   run's esplanade timeout and mandai 503 each sit under their own cause now.
- * - #275 changes the date part's "Active rules in DB" line. These health-only
- *   runs do not set `activeRuleCount`, so the line is absent here and the fix
- *   updates these files only if it renders a line when the count is absent.
+ * whole HTML part of the runs in `digest-runs.ts`, which together reach every
+ * branch that renders. They are the proof that a reshape of the digest changed
+ * no output: any difference in a golden is a change in the email.
  *
  * To re-record after an intended change: `pnpm exec vitest run
  * tests/lib/email-golden.test.ts -u`, then read the diff of every file.
  */
 
-type Health = NonNullable<ScrapeDigest["health"]>;
+/** A UTF-8 file cannot hold half a surrogate pair, so it is written as its escape. */
+const storable = (s: string) =>
+  s.replace(/\p{Surrogate}/gu, (half) => `\\u${half.charCodeAt(0).toString(16)}`);
 
-const days = (n: number, isNew = false) => ({ days: n, atLeast: false, isNew });
-
-/** What every daily run reports when nothing is wrong: activesg is a deliberate stub. */
-const QUIET: Partial<Health> = {
-  expectedEmptySources: ["activesg"],
-  warningHistory: { firstRun: false, cleared: [] },
-  eventbriteCleanup: { deleted: 4, checked: 132, cancelled: 1, failures: [] },
-};
-
-const RUNS: Record<string, Partial<Health>> = {
-  healthy: QUIET,
-  "zero-streak": {
-    ...QUIET,
-    // esplanade is past ZERO_STREAK_ALERT_DAYS (3) and escalates the subject;
-    // mandai's first dry day only watches.
-    zeroFoundSources: ["esplanade", "mandai"],
-    zeroStreaks: { esplanade: 56, mandai: 1 },
-  },
-  "fetch-failure": {
-    ...QUIET,
-    fetchFailures: [
-      {
-        source: "heritage-museum",
-        status: 403,
-        count: 2,
-        urls: ["https://www.heritage.sg/whats-on", "https://www.heritage.sg/whats-on?page=2"],
-        urlCount: 2,
-        history: days(41),
-      },
-      {
-        source: "esplanade",
-        error: "TimeoutError: The operation was aborted due to timeout",
-        count: 3,
-        urls: ["https://www.esplanade.com/whats-on"],
-        urlCount: 1,
-        history: days(1, true),
-      },
-      {
-        source: "mandai",
-        status: 503,
-        count: 1,
-        url: "https://www.mandai.com/en/whats-on.html",
-        history: days(2),
-      },
-    ],
-  },
-};
+async function sent(run: DigestRun): Promise<SentDigest> {
+  const mail = await renderDigest(run);
+  if (!mail) throw new Error("no digest was sent");
+  return mail;
+}
 
 describe("digest golden files", () => {
   beforeEach(() => {
@@ -82,12 +33,34 @@ describe("digest golden files", () => {
     vi.useRealTimers();
   });
 
-  for (const [name, health] of Object.entries(RUNS)) {
+  for (const [name, run] of Object.entries(RUNS)) {
     it(`renders the ${name} run as recorded`, async () => {
-      const { subject, text, html } = await renderHealthDigest(health);
-      await expect(`${subject}\n`).toMatchFileSnapshot(`./__golden__/email/${name}.subject.txt`);
-      await expect(text).toMatchFileSnapshot(`./__golden__/email/${name}.txt`);
-      await expect(html).toMatchFileSnapshot(`./__golden__/email/${name}.html`);
+      const { subject, text, html } = await sent(run);
+      const golden = `./__golden__/email/${name}`;
+      await expect(`${subject}\n`).toMatchFileSnapshot(`${golden}.subject.txt`);
+      await expect(storable(text)).toMatchFileSnapshot(`${golden}.txt`);
+      await expect(storable(html)).toMatchFileSnapshot(`${golden}.html`);
+    });
+  }
+
+  it("names the most urgent cause in the subject, the text and the HTML", async () => {
+    const seen: string[] = [];
+    for (const [run, health] of HEADLINE_RUNS) {
+      const { subject, text, html } = await sent({ digest: { health } });
+      seen.push(
+        `# ${run}`,
+        subject,
+        text.split("\n").find((line) => line.startsWith("  ▸ Health:")) ?? "(no headline)",
+        html.match(/<div style="[^"]*"><strong>.*?<\/div>/s)?.[0] ?? "(no banner)",
+        "",
+      );
+    }
+    await expect(seen.join("\n")).toMatchFileSnapshot("./__golden__/email/headlines.txt");
+  });
+
+  for (const [name, run] of Object.entries(SILENT_RUNS)) {
+    it(`sends nothing for a run with ${name}`, async () => {
+      expect(await renderDigest(run)).toBeNull();
     });
   }
 });
