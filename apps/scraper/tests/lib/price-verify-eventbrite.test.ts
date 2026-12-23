@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// audit-prices.ts indirectly imports supabase (via lib/audit/audit-db etc); mock
-// the supabase module to bypass the env-var requirement at import time.
-vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
-
-// audit-prices.ts uses fetch + EVENTBRITE_API_KEY env. Mock both.
+// observeEvent uses fetch + EVENTBRITE_API_KEY env. Mock both.
 const originalFetch = globalThis.fetch;
 let mockFetch: ReturnType<typeof vi.fn>;
 
@@ -20,7 +16,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-import { extractEventbrite } from "../../scripts/audit-prices.js";
+import { observeEvent } from "../../src/lib/audit/price-verify-io.js";
 
 const baseEvent = {
   id: "evt-1",
@@ -40,7 +36,7 @@ function jsonResp(body: unknown) {
   } as unknown as Response;
 }
 
-describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive bug fix)", () => {
+describe("observeEvent, eventbrite — uses ticket_classes (fee-inclusive bug fix)", () => {
   it("returns cost-only min/max from ticket_classes[].cost.value (cents/100)", async () => {
     mockFetch.mockResolvedValueOnce(
       jsonResp({
@@ -53,7 +49,7 @@ describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive 
       }),
     );
 
-    const observed = await extractEventbrite(baseEvent as never);
+    const observed = await observeEvent(baseEvent as never);
 
     expect(observed).toEqual({
       priceMin: 500,
@@ -86,7 +82,7 @@ describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive 
       }),
     );
 
-    const observed = await extractEventbrite(baseEvent as never);
+    const observed = await observeEvent(baseEvent as never);
     expect(observed?.priceMin).toBe(25);
     expect(observed?.priceMax).toBe(75);
     expect(observed?.isFree).toBe(false);
@@ -100,7 +96,7 @@ describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive 
       }),
     );
 
-    const observed = await extractEventbrite(baseEvent as never);
+    const observed = await observeEvent(baseEvent as never);
     expect(observed?.isFree).toBe(true);
     expect(observed?.priceMin).toBe(0);
     expect(observed?.priceMax).toBe(0);
@@ -114,7 +110,7 @@ describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive 
       }),
     );
 
-    const observed = await extractEventbrite(baseEvent as never);
+    const observed = await observeEvent(baseEvent as never);
     expect(observed?.isFree).toBe(true);
   });
 
@@ -133,7 +129,7 @@ describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive 
       text: async () => htmlWithOffers,
     } as unknown as Response);
 
-    const observed = await extractEventbrite(baseEvent as never);
+    const observed = await observeEvent(baseEvent as never);
     // HTML fallback may produce fee-inclusive prices but at least gives a number.
     // Note in the result tags this caveat.
     expect(observed?.priceMin).toBe(100);
@@ -159,7 +155,7 @@ describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive 
       }),
     );
 
-    const observed = await extractEventbrite(baseEvent as never);
+    const observed = await observeEvent(baseEvent as never);
     expect(observed?.priceMin).toBe(10);
     expect(observed?.priceMax).toBe(50);
     expect(observed?.isFree).toBe(false);
@@ -178,12 +174,21 @@ describe("audit-prices extractEventbrite — uses ticket_classes (fee-inclusive 
       }),
     );
 
-    const observed = await extractEventbrite(baseEvent as never);
+    const observed = await observeEvent(baseEvent as never);
     expect(observed?.priceMin).toBeCloseTo(12.16, 2);
     expect(observed?.priceMax).toBeCloseTo(54.49, 2);
     expect(observed?.currency).toBe("SGD");
     expect(observed?.isFree).toBe(false);
     expect(observed?.notes).toContain("ticket_availability");
     expect(observed?.notes).toContain("fee-inclusive");
+  });
+});
+
+describe("observeEvent, a page that is refused", () => {
+  it("reads no price from the body of a 404", async () => {
+    mockFetch.mockResolvedValue(new Response("<p>Price S$40</p>", { status: 404 }));
+    const event = { ...baseEvent, source: "nlb", source_url: "https://nlb.test/gone" };
+    expect(await observeEvent(event as never)).toBeNull();
+    expect(mockFetch).toHaveBeenCalled();
   });
 });
