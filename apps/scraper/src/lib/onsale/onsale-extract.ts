@@ -72,7 +72,7 @@ import { SGT } from "../dates/sgt-time.js";
  * 10 750-token runaway stays impossible) while making truncation a genuine
  * anomaly rather than a coin flip. A response that still truncates fails JSON
  * parsing, takes the null path, and — unlike before — is now visible as a
- * `failed` outcome in the digest with its tokens attributed.
+ * `truncated` outcome in the digest with its tokens attributed.
  */
 const ONSALE_MAX_TOKENS = 4000;
 
