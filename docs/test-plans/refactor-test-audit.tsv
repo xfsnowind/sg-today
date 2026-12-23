@@ -367,7 +367,6 @@ apps/web/tests/api-rule-mutation.test.ts	13	KEEP	high	Asserts what the service-r
 apps/web/tests/api-runs-paging.test.ts	20	KEEP	high	Records the PostgREST queries the route issues; day-window, probe bounds, scanTruncated pinned with an honest budget fake	none
 apps/web/tests/check-prerender.test.ts	14	KEEP	high	Exercises the build:cf gate script over fake output (CLAUDE.md prerender rule); route list comes from the script, not file paths	none
 apps/web/tests/components/date-range-picker.test.tsx	44	KEEP-TIDY	medium	Draft/apply/bounds/analytics behavior well covered; 3 triggerVariant tests (:186-210) assert Tailwind classes border-dashed/bg-gradient	Expose variant/active state via data-attribute or aria-pressed and assert that
-apps/web/tests/components/event-card.test.ts	23	MERGE	high	Misnamed: subject is lib/event-utils formatTime/isNew, not the EventCard component; many asserts are toBeTruthy + not.toContain(en-dash)	merge into tests/lib/event-utils.test.ts; tighten loose cases to exact strings as event-utils.test.ts:507 does
 apps/web/tests/components/hero-summary.test.tsx	13	KEEP	high	Renders the real component with the real messages	none
 apps/web/tests/components/html-lang.test.tsx	3	KEEP	high	Asserts document.documentElement.lang, the observable effect	none
 apps/web/tests/components/json-ld.test.ts	77	REWRITE	high	Mirror builders at :22 and :35 rebuild the schema in the test; 'WebsiteJsonLd schema' (3 tests) tests a local constant; ItemList-level tests test the mirror, which says ItemList while the real component emits CollectionPage (:563)	Delete the 3 WebsiteJsonLd-mirror tests (real component covered by website-json-ld.test.tsx); rewrite 'basic structure', 'event slicing' and position tests (7) against extractJsonLd(EventListJsonLd(...)); call buildEventSchema directly in the ~45 item tests
@@ -385,7 +384,7 @@ apps/web/tests/concerts-client-url.test.tsx	3	KEEP	high	History-API URL writes o
 apps/web/tests/contact-form.test.tsx	8	KEEP	medium	Prefill from URL, POST body, success/error states; error regex (:172) is broad	none
 apps/web/tests/content-accuracy.test.ts	3	KEEP	medium	Copy guard over app/components/messages; test 3 reads components/json-ld.tsx by path. Not a CLAUDE.md rule; test files are excluded so stale copy survives in mocks	Update the json-ld.tsx path on file moves
 apps/web/tests/cookie-notice.test.tsx	2	KEEP	high	Copy and gtag consent update + storage on dismiss	none
-apps/web/tests/event-card.test.tsx	18	KEEP-TIDY	high	Href scheme, release badge, ended state, image loader are behavior; 3 asserts on className 'grayscale' (:220, :231, :239)	Assert the Ended badge and an aria/data state instead of grayscale; receive home-page.test.tsx EventCard block (:2095-2393)
+apps/web/tests/event-card.test.tsx	23	KEEP-TIDY	high	Href scheme, card click event, badge order, ended state, image loader are behavior; 3 asserts on className 'grayscale' (:220, :231, :239)	Assert the Ended badge and an aria/data state instead of grayscale; receive home-page.test.tsx EventCard block (:2095-2393)
 apps/web/tests/exhibition-card-zh.test.tsx	1	KEEP-TIDY	high	Renders both card variants on /zh with the real zh.json catalogue; asserts the zh free label. Carries a full Event literal.	use the T3 Event builder; its catalogue-backed next-intl mock is a model for the T3 translation helper
 apps/web/tests/exhibition-card.test.tsx	9	KEEP	high	Venue fallback, Free pill, time line, status, real next/image srcset	none
 apps/web/tests/exhibition-rail.test.tsx	6	KEEP-TIDY	high	Ranking tests sound; 'renders up to RAIL_MAX cards' (:110) uses toBeLessThanOrEqual, which passes with 0 cards	Assert exactly RAIL_MAX cards and the '+5' end card; receive home-page.test.tsx ExhibitionRail block (:1891-2090)
@@ -414,7 +413,7 @@ apps/web/tests/lib/concert-seo-surfaces.test.ts	3	KEEP-TIDY	medium	Four-surface 
 apps/web/tests/lib/consent-state.test.ts	6	KEEP	high	Cookie + storage states to derived state	none
 apps/web/tests/lib/dedup-exhibition-events.test.ts	6	KEEP	high	Collapse and parent-window restore with exact values	none
 apps/web/tests/lib/event-sort.test.ts	14	KEEP	high	Comparator tiers, real sort order, comparator validity	none
-apps/web/tests/lib/event-utils.test.ts	51	KEEP	high	isAllDayEvent/isSGTMidnight regression table named after real events	Receive merges from components/event-card.test.ts and time-section getSingaporeHour
+apps/web/tests/lib/event-utils.test.ts	70	KEEP	high	isAllDayEvent/isSGTMidnight regression table named after real events; the exact line a card prints, per source, filter and locale	Receive the time-section getSingaporeHour merge
 apps/web/tests/lib/image-loader.test.ts	10	KEEP	high	Exact proxy URLs and the cf-image opt-in	none
 apps/web/tests/lib/image-variants.test.ts	5	KEEP	medium	Billing-driven srcset contract via Next's getImgProps; imports next/dist internals (breaks on Next upgrade, not on refactor)	none
 apps/web/tests/lib/legacy-redirects.test.ts	4	KEEP	high	Resolves rules with Next's own matcher; real published links	none
