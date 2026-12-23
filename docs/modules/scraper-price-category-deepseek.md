@@ -100,7 +100,7 @@ Line counts from `wc -l` on 2026-12-20.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 169 |
-| `deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 218 |
+| `deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 250 |
 | `deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 167 |
 
 ### Category
@@ -108,9 +108,9 @@ Line counts from `wc -l` on 2026-12-20.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 557 |
-| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 723 |
+| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 857 |
 | `category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
-| `category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 109 |
+| `category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 93 |
 | `category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
 | `backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 106 |
 | `seed-tech-keywords.ts` | Rows for the one-off `tech` seed and its repair rules | `buildTechSeedRules`, `buildRepairRules` | 136 |
@@ -120,7 +120,7 @@ Line counts from `wc -l` on 2026-12-20.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 201 |
-| `price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 268 |
+| `price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 271 |
 | `price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
 | `price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `handlers/_price-base.ts` | Shared fee and free vocabulary, JSON-LD offer reader | `FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `extractJsonLdOffers` | 193 |
@@ -140,7 +140,7 @@ Line counts from `wc -l` on 2026-12-20.
 | --- | --- | --- | --- |
 | `onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText` | 352 |
 | `onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale`, `onSaleInstantFromParts` | 395 |
-| `on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 113 |
+| `on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
 | `on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
 | `on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
 | `upcoming-releases.ts` | Digest section renderer, no database import | `renderUpcomingReleases`, `renderUpcomingReleasesText`, `UPCOMING_RELEASE_DAYS` | 131 |

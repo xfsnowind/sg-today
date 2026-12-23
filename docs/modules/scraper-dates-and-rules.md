@@ -71,9 +71,9 @@ The slice has 43 files and 8,568 lines.
 | `lib/rule-engine.ts` | Load, run, and save `date_format_rules`. Record rule throws (date and price) and failed reads of the three learned-rule tables. `ruleTableReads` is the per-run cached, shared and retried read those tables use | `loadRules`, `tryRules`, `saveRule`, `isCoveredByActiveRule`, `ruleTableReads`, `clearRuleCache`, `recordRuleFailure`, `drainRuleFailures`, `drainRuleReadFailures`, `MAX_RULE_READS`, `hashSuffix` | 386 |
 | `lib/rule-safety.ts` | `node:vm` sandbox for rule bodies and regexes | `runExtractSandboxed`, `safeRegexTest`, `isRuleBodySafe` (re-export) | 189 |
 | `lib/rule-validator.ts` | Self-check and regression check before a rule is saved | `validateRuleBeforePersist` | 277 |
-| `lib/active-rules.ts` | Count active rules for the digest | `getActiveRuleCount` | 30 |
+| `lib/active-rules.ts` | Count active rules for the digest | `getActiveRuleCount` | 51 |
 | `lib/auto-fix.ts` | Two-phase DeepSeek date fix with cache and rule learning | `processAutoFix` | 348 |
-| `lib/inline-autofix.ts` | Mutate an event from the date, price, or occurrence backstop | `applyDateAutoFix`, `applyPriceAutoFix`, `applyOccurrenceAutoFix` | 426 |
+| `lib/inline-autofix.ts` | Mutate an event from the date, price, or occurrence backstop | `applyDateAutoFix`, `applyPriceAutoFix`, `applyOccurrenceAutoFix` | 461 |
 | `lib/inline-rule-learning.ts` | Phase-2 learning for inline call sites. No production caller | `learnRuleFromInlineCall` | 127 |
 | `lib/autofix-buffer.ts` | Per-process buffer of autofix outcomes for the digest | `recordDateAutoResolved`, `recordDateNeedsReview`, `drainAutoFix` | 103 |
 

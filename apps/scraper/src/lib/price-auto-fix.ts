@@ -9,6 +9,7 @@
  *     pattern is still persisted but inactive (admin promotes via
  *     /admin/price-patterns).
  */
+import { readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import {
   callDeepSeekPrice,
@@ -203,7 +204,7 @@ export async function runPriceFix(sources?: Set<string>): Promise<PriceFixResult
       .order("id")
       .range(events.length, events.length + PAGE_SIZE - 1);
     if (error) {
-      const readError = error.message || `HTTP ${status}`;
+      const readError = readErrorMessage(error, status);
       console.error(`\n[price-fix] events could not be read, price fix not run: ${readError}`);
       return { readError };
     }
@@ -241,7 +242,7 @@ export async function runPriceFix(sources?: Set<string>): Promise<PriceFixResult
           failedWrites++;
           console.error(
             `[price-fix] price write failed for ${ev.id} "${ev.title}" (${ev.source}):`,
-            error.message || `HTTP ${status}`,
+            readErrorMessage(error, status),
           );
           continue;
         }

@@ -1,3 +1,4 @@
+import { inChunks } from "@sg-today/supabase-client";
 import { supabase } from "./lib/supabase.js";
 import { areDuplicates, canonicalUrl } from "./lib/dedup-utils.js";
 
@@ -310,14 +311,13 @@ async function writeStatus(ids: string[], status: "active" | "duplicate"): Promi
   // changed since the read, so a row cancelled meanwhile stays cancelled.
   const was = status === "active" ? "duplicate" : "active";
   const CHUNK = 100; // keeps the `in` list inside the request URL limit
-  const errors: string[] = [];
-  for (let i = 0; i < ids.length; i += CHUNK) {
+  const errors = await inChunks(ids, CHUNK, async (chunk) => {
     const { error } = await supabase
       .from("events")
       .update({ status })
       .eq("status", was)
-      .in("id", ids.slice(i, i + CHUNK));
-    if (error) errors.push(`[dedup] Update error (${status}): ${error.message}`);
-  }
-  return errors;
+      .in("id", chunk);
+    return error ? [`[dedup] Update error (${status}): ${error.message}`] : [];
+  });
+  return errors.flat();
 }

@@ -1,3 +1,4 @@
+import { readErrorMessage } from "@sg-today/supabase-client";
 import { LLM_MODEL } from "@sg-today/types";
 import { supabase } from "./supabase.js";
 import { CATEGORY_BATCH_SOURCE, recordCallDetail, recordCategoryCall } from "./deepseek-stats.js";
@@ -556,7 +557,7 @@ async function applyStoredAnswers(
       const { error, status } = await supabase.from("events").update({ category }).eq("id", ev.id);
       if (error) {
         console.error(
-          `[category-fix] stored answer not written for ${ev.id}: ${error.message || `HTTP ${status}`}`,
+          `[category-fix] stored answer not written for ${ev.id}: ${readErrorMessage(error, status)}`,
         );
       } else {
         fixed++;
@@ -819,7 +820,7 @@ export async function processBatch(
       if (kwError) {
         // An empty body (a 5xx from the gateway) leaves `message` as "", which
         // reads as "no error" below and drops the lost rule from the digest.
-        ruleSaveError = kwError.message || `HTTP ${kwStatus}`;
+        ruleSaveError = readErrorMessage(kwError, kwStatus);
         console.error(
           `[category-fix] failed to persist keyword rules for ${original.id}: ${ruleSaveError}`,
         );
@@ -832,7 +833,7 @@ export async function processBatch(
     if (updateError) {
       reportUnwrittenCorrection(
         original,
-        updateError.message || `HTTP ${updateStatus}`,
+        readErrorMessage(updateError, updateStatus),
         ruleSaveError,
       );
       continue;

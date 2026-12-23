@@ -1,7 +1,7 @@
 /**
  * `/admin/rules` paginates its RENDER, mirroring `/admin/category-keywords`.
  *
- * The fetch stays the exhaustive `fetchAllRows` walk — see the note in
+ * The fetch stays the exhaustive `fetchAllPages` walk — see the note in
  * `app/admin/rules/page.tsx`: the table sits at ~244 rows so the walk exits in
  * one round-trip today, and it is there so growth past PostgREST's db-max-rows
  * cap cannot silently hide rules.

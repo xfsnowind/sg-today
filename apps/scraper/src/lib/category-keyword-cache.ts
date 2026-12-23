@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import { ruleTableReads } from "./rule-engine.js";
 
@@ -14,11 +15,6 @@ export interface CategoryKeyword {
   priority: number;
 }
 
-// 1000 matches the default `db-max-rows`, so a table that fits one page still
-// costs one round-trip; the cap allows 50k rules.
-const PAGE_SIZE = 1000;
-const MAX_PAGES = 50;
-
 /**
  * The table holds every source's keywords and is read whole, so it has one
  * cache entry, and a failed read is one digest line for the run.
@@ -33,18 +29,9 @@ const EVERY_SOURCE = "all sources";
  * clamps every response at `db-max-rows` (1000), so the previous single
  * un-ranged query silently dropped 445 of 1,445 active rules, and since every
  * row shares `priority: 5` the surviving set was arbitrary run to run.
- *
- * Exhaustion is driven by the exact `count`, not page fullness: a full-but-
- * clamped page is indistinguishable from a short final page, which is exactly
- * how the original bug hid. Same reasoning as `fetchAllPages` in
- * packages/supabase-client/src/events.ts.
  */
 const keywordReads = ruleTableReads<CategoryKeyword>("category", "category_keywords", async () => {
-  const rows: CategoryKeyword[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
-    // Advance by rows ACTUALLY collected: under a server-side clamp a
-    // PAGE_SIZE stride would skip the rows in between.
-    const offset = rows.length;
+  const { rows } = await fetchAllPages(async (offset, pageSize) => {
     const { data, error, count } = await supabase
       .from("category_keywords")
       .select("keyword, category, source, match_scope, priority", { count: "exact" })
@@ -53,16 +40,10 @@ const keywordReads = ruleTableReads<CategoryKeyword>("category", "category_keywo
       // Nearly every rule has the same priority, and rows that tie have no
       // stable order between pages (#466).
       .order("id")
-      .range(offset, offset + PAGE_SIZE - 1);
-    if (error) return { data: null, error };
-
-    const batch = (data ?? []) as CategoryKeyword[];
-    rows.push(...batch);
-
-    if (batch.length === 0) break;
-    if (count != null && rows.length >= count) break;
-    if (count == null && batch.length < PAGE_SIZE) break;
-  }
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error(error.message);
+    return { rows: (data ?? []) as CategoryKeyword[], total: count };
+  });
   return { data: rows, error: null };
 });
 

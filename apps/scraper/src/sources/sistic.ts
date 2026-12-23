@@ -1,3 +1,4 @@
+import { readErrorMessage } from "@sg-today/supabase-client";
 import { categorizeEvent } from "../lib/categorize.js";
 import {
   floorWhenListingOmitsMin,
@@ -1025,7 +1026,7 @@ async function keepStoredRecurring(
         detail:
           "stored recurring flags not read, so some events past the detail cap were " +
           "not written this run; a stored one keeps its row",
-        sample: error.message || `HTTP ${status}`,
+        sample: readErrorMessage(error, status),
         kind: "database",
       });
       for (const id of ids) unread.add(id);
