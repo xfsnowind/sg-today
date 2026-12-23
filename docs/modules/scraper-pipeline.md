@@ -115,7 +115,7 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 19 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 957 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1558 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1616 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 311 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 514 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1042 |
@@ -185,4 +185,4 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - `audit.ts` runs a validation pass production removed. PIPE-16.
 - Smaller items: meetup's dead strip loop (PIPE-18), three copies of one free regex (PIPE-19).
 - Chunked `.in()` reads and writes by id are written three times, each with its own chunk constant. PIPE-20.
-- The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`", eventbrite's detail requests (#289) a fifth, and nparks' detail pages (#346) a sixth. PIPE-21.
+- The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`", eventbrite's detail requests (#289) a fifth, nparks' detail pages (#346) a sixth, and sistic's 404s (#601) a seventh. PIPE-21.
