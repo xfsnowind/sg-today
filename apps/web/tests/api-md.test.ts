@@ -106,7 +106,7 @@ describe("GET /api/md", () => {
 
   it("asks for more concerts than the catalogue holds (#417)", async () => {
     // "Every upcoming concert" is what the page says. `limit` counts the
-    // recurring runs too, and 200 cut the 272 of 2026-12-23.
+    // recurring runs too, and 200 cut the 276 of 2026-12-23.
     await callGet("/api/md/concerts", ["concerts"]);
     expect(mockedGetEvents.mock.calls[0][1]).toMatchObject({ concertsOnly: true, limit: 400 });
   });
