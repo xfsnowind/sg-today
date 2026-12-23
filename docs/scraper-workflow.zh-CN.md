@@ -670,11 +670,16 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   （`isAllDayEvent`）。
 - *只在一年中某段时间有效的行*（`June Schedule`）放不进 slot：整周仍用第一个
   时间。
-- *休息日*（#334）→ 不会有场次，也不会吃掉旁边的日子。`readClosedDays` 在读
-  时间之前先把它从文本里拿掉。`Closed` 可以写在日子后面（`Monday: Closed`），
-  也可以写在前面（`Closed on Mondays`）；另一侧自己带时间的日子照常开放。只写了
-  时间没写日子的（`10am - 6pm, closed on Mondays`），时间属于其余各天。休息的
-  *日期*（`Closed on 25 Dec`）不会从场次里去掉。
+- *休息日*（#334）→ 放进 `closedDays`，这几天没有场次。解析器不去理解每一句带
+  `closed` 的话。`readClosures` 把文本切成小句，只有整句正好是 `Monday: Closed`、
+  `Mondays are closed` 或 `Closed on Mondays`（星期的列表或范围，可以带 PH）时，
+  才算这几天休息。**其他的一律忽略：既不关掉、也不打开任何一天**（`Closed on the
+  last Monday of the month`、`Good Friday: Closed`、`Closed on Fri, 25 Dec`、
+  `Box office: closed on Sundays`）。写法正好符合、但上面是别的标题的也忽略
+  （`Box office`，下一行 `Closed on Sundays`）。要多认一种写法，就加进
+  `CLOSURE`，不要放宽其他部分。只写了时间没写日子的（`10am - 6pm, closed on
+  Mondays`），时间属于其余各天。滨海湾花园的展期按每天开放算，再减去
+  `closedDays`。
 
 **关键文件。**
 - `lib/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一

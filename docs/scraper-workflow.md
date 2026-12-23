@@ -767,13 +767,17 @@ parseOccurrenceText(raw_date_text)  ← unified parser, all sources
   days from an exhibition (`isAllDayEvent`).
 - *A line that holds for part of the year* ("June Schedule") cannot be a
   slot: the week keeps the first time.
-- *A closed day* (#334) → never a session, and never the end of the days
-  beside it. `readClosedDays` takes it out of the text before any hours are
-  read. "Closed" stands after its days ("Monday: Closed") or before them
-  ("Closed on Mondays"); open days with hours of their own on its other side
-  stay open. Hours with no days ("10am - 6pm, closed on Mondays") are those of
-  all other days. A closed *date* ("Closed on 25 Dec") is not taken out of the
-  sessions.
+- *A closed day* (#334) → `closedDays`, and no session on them. The parser does
+  not try to understand every sentence with "closed" in it. `readClosures`
+  splits the text into clauses, and only a clause that is exactly "Monday:
+  Closed", "Mondays are closed" or "Closed on Mondays" (a list or range of
+  weekdays, with or without PH) closes its days. **Any other one is ignored: it
+  neither closes nor opens a day** ("Closed on the last Monday of the month",
+  "Good Friday: Closed", "Closed on Fri, 25 Dec", "Box office: closed on
+  Sundays"). So is an exact one under a heading ("Box office", next line "Closed
+  on Sundays"). To read a new form, add it to `CLOSURE`; do not loosen the rest.
+  Hours with no days ("10am - 6pm, closed on Mondays") are those of all other
+  days. Gardens by the Bay takes a run as open daily and subtracts `closedDays`.
 
 **Key files.**
 - `lib/occurrence-text-parser.ts` — `parseOccurrenceText` (the
