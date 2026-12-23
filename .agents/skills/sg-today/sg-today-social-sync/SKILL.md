@@ -279,7 +279,12 @@ composed `reel-{date}.mp4`. If a contributor has these in their working tree,
 `cards.json` and `photos.json` are in git; cards, photos and the `_pool.*` files
 are in R2; `_schedule.json`, `_published.json` (and the root-level
 `.fb-publish-clicks.txt`, `.fb-publish-alerts.json`, `.fb-publish.lock`) are
-local only, on the publishing Mac — a wiped disk loses them, and the week must be re-armed by hand.
+local only, on the publishing Mac. A wiped disk loses them, and the week must be
+re-armed by hand. **Before you re-arm**, look in the groups for the posts of that
+week that are already up, and write each one into its `_published.json` as
+`published` (the format is in `/sg-today-fb-groups`, Step 8). `--arm` also
+schedules slots that have passed, so a post without a result goes up a second
+time.
 
 **`slides/*.html` and `base.css` are in neither.** They are gitignored and not
 pushed, so they exist only on the machine that rendered the post. A re-render
