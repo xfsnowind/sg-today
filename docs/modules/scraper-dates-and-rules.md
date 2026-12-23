@@ -60,7 +60,7 @@ The slice has 43 files and 8,568 lines.
 | --- | --- | --- | --- |
 | `lib/occurrence-classifier.ts` | Does this text describe a recurring event | `shouldGenerateOccurrences` | 58 |
 | `lib/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText` | 674 |
-| `lib/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate` | 159 |
+| `lib/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session, day and instant a session past midnight ends | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate`, `sessionEndIso`, `sessionEndDay`, `runEndDay` | 198 |
 | `lib/persist-occurrences.ts` | Per-event fault-isolated write, orphan demotion | `persistPendingOccurrences` | 114 |
 | `lib/occurrence-fallback-stats.ts` | Counter for the non-atomic occurrence write path | `recordOccurrenceFallback`, `getOccurrenceFallbackHits`, `resetOccurrenceFallbackHits` | 22 |
 
@@ -111,7 +111,7 @@ The slice has 43 files and 8,568 lines.
 
 ## Data shapes
 
-- `ScheduleResult` (`lib/schedule-parser.ts:11`) is `{ date, start, endDate, end }`. `date` and `endDate` are SGT `YYYY-MM-DD`. `start` and `end` are SGT `HH:MM`. `RuleResult` in `lib/rule-engine.ts:7` has the same four fields.
+- `ScheduleResult` (`lib/schedule-parser.ts:11`) is `{ date, start, endDate, end, endDay? }`. `date` and `endDate` are SGT `YYYY-MM-DD`. `start` and `end` are SGT `HH:MM`. `endDay` is the day an `end` in the small hours falls on, set only by a parser that knows it (#399). `RuleResult` in `lib/rule-engine.ts:7` has the first four fields.
 - `scheduleToISO` emits `YYYY-MM-DDTHH:MM:SS+08:00`. `processAutoFix` emits the same form by string concatenation.
 - The older range parsers (`parseDateRangeString`, `handlers/nparks.ts`, `handlers/gbtb.ts`, `handlers/sistic.ts`, `handlers/stb.ts`) return UTC midnight ISO (`...T00:00:00.000Z`) for a date with no time. That instant is 08:00 SGT. `needsTimeEnrichment` in `handlers/sportshub.ts` treats it as a "no time" sentinel.
 - `OccurrenceInsert` (`packages/types/src/event.ts:224`) is `{ date, start_time, end_time }`. `start_time` is SGT `HH:MM`, not an instant.
@@ -141,7 +141,7 @@ Tables:
 - `applyDateAutoFix` returns early when an event has more than one pending occurrence. Sports Hub `dates[]` rows depend on it.
 - `tryRules` records a throwing rule as a failure and keeps going. Do not turn it back into a silent skip. A failed `date_format_rules` read is reported too, never cached as "no rules".
 - Changing any parser, regex, table, or handler here is MODIFY in the CLAUDE.md sense and needs the four-step audit.
-- `lib/handlers/` does no I/O. `tests/lib/handlers/no-io.test.ts` walks the runtime imports of every handler and fails on any module outside its pure list (`date-utils`, `jsonld-event-safe`, `schedule-parser`, `sgt-time`, `structure-warnings`, and `luxon`). A fetch or a database call belongs in `sources/`.
+- `lib/handlers/` does no I/O. `tests/lib/handlers/no-io.test.ts` walks the runtime imports of every handler and fails on any module outside its pure list (`date-utils`, `jsonld-event-safe`, `occurrence-generator`, `schedule-parser`, `sgt-time`, `structure-warnings`, and `luxon`). A fetch or a database call belongs in `sources/`.
 - Doc drift: data-pipeline.md section 1, "Generic date / price / occurrence backstops", says all three backstops run inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there. The four sources listed under entry points call `applyDateAutoFix` themselves, as section 2 item 6 says, and visitsg and mandai call `applyPriceAutoFix`.
 
 ## Overlap and duplication
