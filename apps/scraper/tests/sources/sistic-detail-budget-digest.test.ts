@@ -83,7 +83,7 @@ const renderRecorded = () =>
 
 describe("SISTIC detail budget", () => {
   it("puts the skipped count in the digest and escalates its subject", async () => {
-    const detail = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+    const detail = vi.fn(async () => Response.json({ event_date: "" }));
     vi.stubGlobal("fetch", detail);
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
@@ -172,10 +172,7 @@ describe("SISTIC detail budget", () => {
   });
 
   it("says nothing when every event fits the budget", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }),
-    );
+    vi.stubGlobal("fetch", async () => Response.json({ event_date: "" }));
     vi.spyOn(console, "log").mockImplementation(() => {});
     drainStructureWarnings();
 
@@ -233,7 +230,10 @@ describe("SISTIC detail budget over a whole scrape", () => {
           return {
             ok: true,
             status: 200,
-            json: async () => ({ event_date_notes: "<p>Every Saturday, 2PM - 3PM</p>" }),
+            json: async () => ({
+              alias: "saturday-show",
+              event_date_notes: "<p>Every Saturday, 2PM - 3PM</p>",
+            }),
           };
         }
         const page = Number(new URL(url).searchParams.get("first") ?? 0) / 30;
