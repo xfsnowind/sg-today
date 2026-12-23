@@ -173,9 +173,15 @@ interface NextData {
   };
 }
 
-/** Extract and parse the __NEXT_DATA__ JSON blob from a luma.com HTML page. */
+/**
+ * Extract and parse the __NEXT_DATA__ JSON blob from a luma.com HTML page.
+ *
+ * The tag is found by its id alone. On 2026-12-22 luma.com added
+ * crossorigin="anonymous" to it, the exact-tag regex stopped matching, and
+ * every run threw "script not found" with the data still on the page.
+ */
 function parseNextData(html: string): NextData {
-  const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">(.*?)<\/script>/s);
+  const m = html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>(.*?)<\/script>/s);
   if (!m) throw new Error("Luma: __NEXT_DATA__ script not found");
   return JSON.parse(m[1]) as NextData;
 }
