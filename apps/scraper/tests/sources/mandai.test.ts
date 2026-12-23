@@ -21,6 +21,10 @@ import {
   drainFetchFailures,
   resetFetchFailures,
 } from "../../src/lib/health/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { hasEscalatedHealth } from "../../src/lib/digest/health-summary.js";
 import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 import {
@@ -329,6 +333,36 @@ describe("scrapeMandai", () => {
     expect(result.found).toBe(1);
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(insertedEvents[0].title).toBe("Valid Event");
+  });
+
+  // #594: one bad day must not cost the event its other sessions, nor put a
+  // card on a day its label does not name, and the digest names each bad day.
+  it("writes only the days of a date label that are on the calendar", async () => {
+    resetStructureWarnings();
+    const html = makeCardsHtml([
+      makeMandaiCard({ title: "Keeper Talk", dateLabels: "28, 29 &amp; 30 Feb 2027" }),
+      makeMandaiCard({ title: "Night Walk", dateLabels: "31 Feb 2027" }),
+    ]);
+    mockFetch.mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(html) });
+
+    expect((await scrapeMandai()).found).toBe(1);
+
+    expect(vi.mocked(upsertEvents).mock.calls[0][0]).toEqual([
+      expect.objectContaining({
+        title: "Keeper Talk",
+        start_time: "2027-02-27T16:00:00.000Z",
+        end_time: "2027-02-27T16:00:00.000Z",
+        _pendingOccurrences: [{ date: "2027-02-28" }],
+      }),
+    ]);
+    const structureWarnings = drainStructureWarnings();
+    expect(structureWarnings.map((w) => `${w.detail.split(" is ")[0]} in ${w.sample}`)).toEqual([
+      '"29 Feb 2027" in 28, 29 & 30 Feb 2027',
+      '"30 Feb 2027" in 28, 29 & 30 Feb 2027',
+      '"31 Feb 2027" in 31 Feb 2027',
+    ]);
+    const health = { failedSources: [], structureWarnings };
+    expect(hasEscalatedHealth(health as unknown as ScrapeDigest["health"])).toBe(false);
   });
 
   it("handles cards without ctaLink — falls back to events listing page", async () => {

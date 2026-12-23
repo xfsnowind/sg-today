@@ -1,5 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { sgtDate } from "../../../src/lib/dates/sgt-time.js";
 import { parseMandaiDateLabels } from "../../../src/lib/handlers/mandai.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../../src/lib/health/structure-warnings.js";
 
 describe("parseMandaiDateLabels", () => {
   it("parses a single date '3 May 2026' (Leopard Keeper Talk)", () => {
@@ -112,16 +117,6 @@ describe("parseMandaiDateLabels", () => {
     }
   });
 
-  it("rolls a day past the end of its month into the next month", () => {
-    expect(parseMandaiDateLabels(["31 Apr 2026"], ["7:30 PM"])?.start_time).toBe(
-      "2026-05-01T11:30:00.000Z",
-    );
-    expect(parseMandaiDateLabels(["30 – 31 Apr 2026"])).toMatchObject({
-      start_time: "2026-04-29T16:00:00.000Z",
-      end_time: "2026-04-30T16:00:00.000Z",
-    });
-  });
-
   it("'Daily' starts on the SGT day, which changes at 16:00 UTC", () => {
     vi.useFakeTimers();
     try {
@@ -213,5 +208,91 @@ describe("parseMandaiDateLabels — 2026-08 AEM label forms", () => {
     expect(parseMandaiDateLabels(["Every Sat & Sun"])).toBeNull();
     expect(parseMandaiDateLabels(["TBA (Daily)"])).toBeNull();
     expect(parseMandaiDateLabels([", , & 2026"])).toBeNull();
+  });
+});
+
+/**
+ * #594: a label can name a day the calendar does not have. Such a day used to
+ * roll over into the next month ("31 Feb 2027" was 3 Mar) or stay as
+ * "2027-02-29" in a session list, which the DATE column refuses together with
+ * every other session of the event.
+ */
+describe("parseMandaiDateLabels: a day that is not on the calendar", () => {
+  beforeEach(() => resetStructureWarnings());
+
+  /** What the label gives, as SGT days, and the days the digest names. */
+  function read(label: string) {
+    const result = parseMandaiDateLabels([label]);
+    return {
+      result: result && {
+        start: sgtDate(result.start_time),
+        end: result.end_time && sgtDate(result.end_time),
+        sessions: result.occurrences?.map((o) => o.date),
+      },
+      named: drainStructureWarnings().map((w) => {
+        expect(w).toMatchObject({ source: "mandai", sample: label, kind: "unwritten" });
+        return /^"(.+)" is not on the calendar/.exec(w.detail)?.[1];
+      }),
+    };
+  }
+
+  it.each([["31 Feb 2027"], ["29 Feb 2027"], ["31 Apr 2026"], ["32 Jan 2027"], ["0 May 2026"]])(
+    "reads no date from the single day '%s'",
+    (label) => {
+      expect(read(label)).toEqual({ result: null, named: [label] });
+    },
+  );
+
+  it.each([
+    ["28, 29 & 30 Feb 2027", ["2027-02-28"], ["29 Feb 2027", "30 Feb 2027"]],
+    ["30 & 31 Apr 2026", ["2026-04-30"], ["31 Apr 2026"]],
+    ["29 Feb & 6 Mar 2027", ["2027-03-06"], ["29 Feb 2027"]],
+    ["27 – 29 Feb & 6 Mar 2027", ["2027-02-27", "2027-02-28", "2027-03-06"], ["29 Feb 2027"]],
+  ])("keeps the real days of the list '%s'", (label, sessions, named) => {
+    expect(read(label)).toEqual({
+      result: { start: sessions[0], end: sessions.at(-1), sessions },
+      named,
+    });
+  });
+
+  it("reads no date from a list without a real day", () => {
+    expect(read("30 & 31 Feb 2027")).toEqual({
+      result: null,
+      named: ["30 Feb 2027", "31 Feb 2027"],
+    });
+  });
+
+  it.each([
+    ["30 Feb – 5 Mar 2027", ["30 Feb 2027"]],
+    ["30 – 31 Feb 2027", ["30 Feb 2027", "31 Feb 2027"]],
+    ["0 – 5 May 2026", ["0 May 2026"]],
+  ])("reads no date from the range '%s', whose first day does not exist", (label, named) => {
+    expect(read(label)).toEqual({ result: null, named });
+  });
+
+  // With no end, a run of months would be listed on its first day only.
+  it.each([
+    ["1 Mar – 31 Jun 2026", "2026-03-01", "2026-06-30", "31 Jun 2026"],
+    ["1 Feb 2027 – 29 Feb 2027", "2027-02-01", "2027-02-28", "29 Feb 2027"],
+    ["2 – 31 Apr 2026", "2026-04-02", "2026-04-30", "31 Apr 2026"],
+    ["6 Feb – 30 Feb 2028 (Daily)", "2028-02-06", "2028-02-29", "30 Feb 2028"],
+  ])("ends the range '%s' on the last day of that month", (label, start, end, named) => {
+    expect(read(label)).toEqual({ result: { start, end, sessions: undefined }, named: [named] });
+  });
+
+  it.each([
+    ["1 Mar – 45 Jun 2026", "45 Jun 2026"],
+    ["1 Mar – 0 Jun 2026", "0 Jun 2026"],
+  ])("reads no date from the range '%s', whose last day no month has", (label, named) => {
+    expect(read(label)).toEqual({ result: null, named: [named] });
+  });
+
+  it("reads 29 Feb of a leap year in every shape, and names nothing", () => {
+    expect(read("29 Feb 2028").result?.start).toBe("2028-02-29");
+    expect(read("1 – 29 Feb 2028").result?.end).toBe("2028-02-29");
+    expect(read("28 & 29 Feb 2028")).toEqual({
+      result: { start: "2028-02-28", end: "2028-02-29", sessions: ["2028-02-28", "2028-02-29"] },
+      named: [],
+    });
   });
 });
