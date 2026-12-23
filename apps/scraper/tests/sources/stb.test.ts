@@ -1239,3 +1239,105 @@ describe("scrapeVisitSG — a card with no readable start date (#264)", () => {
     ]);
   });
 });
+
+// PR #475 review: an end date the calendar does not have used to roll over a
+// day ("04-31-2026" read 1 May). Read as nothing, it left a months-long show
+// listed on its first day only, and no line in the digest said so.
+describe("scrapeVisitSG — a card with an unreadable end date (#269)", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
+    resetStructureWarnings();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-22T19:05:00.000Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const card = (title: string, eventEndDate: string) =>
+    makeVisitSGCard({
+      cardTitle_t: title,
+      ctaUrl: `/festivals-events/${title.toLowerCase().replace(/ /g, "-")}`,
+      eventStartDate: "01-10-2027",
+      eventEndDate,
+    });
+  const ends = () =>
+    Object.fromEntries(
+      (vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[]).map((r) => [
+        r.title,
+        r.end_time,
+      ]),
+    );
+  const digest = () =>
+    renderHealthDigest({
+      expectedEmptySources: ["activesg"],
+      structureWarnings: drainStructureWarnings(),
+    });
+
+  it("keeps the show on until that month's last day, and names it in the digest", async () => {
+    serve(
+      makePageHtml([
+        card("Good Show", "04-30-2027"),
+        card("Long Show", "04-31-2027"),
+        card("Leap Show", "02-29-2027"),
+        card("Fine Show", "06-20-2027"),
+      ]),
+    );
+
+    await scrapeVisitSG();
+
+    expect(ends()).toEqual({
+      "Good Show": "2027-04-30T00:00:00.000Z",
+      "Long Show": "2027-04-30T00:00:00.000Z",
+      "Leap Show": "2027-02-28T00:00:00.000Z",
+      "Fine Show": "2027-06-20T00:00:00.000Z",
+    });
+    const { subject, text } = await digest();
+    expect(text).toContain(
+      "⚠️ Watch (1):\n" +
+        "  - visitsg: 2 of 4 cards have no readable eventEndDate (expected MM-DD-YYYY), so they " +
+        "end on the last day of that month, or have no end: " +
+        'Long Show (eventEndDate: "04-31-2027"); Leap Show (eventEndDate: "02-29-2027").\n',
+    );
+    expect(subject).not.toContain("ACTION REQUIRED");
+  });
+
+  it("stores no end for one that names no month, and escalates when most cards do", async () => {
+    serve(
+      makePageHtml([
+        card("A", "15-04-2027"),
+        card("B", "2027-04-15T00:00:00+08:00"),
+        card("C", "06-20-2027"),
+      ]),
+    );
+
+    await scrapeVisitSG();
+
+    expect(ends()).toEqual({ A: null, B: null, C: "2027-06-20T00:00:00.000Z" });
+    const { subject, text } = await digest();
+    expect(text).toContain("2 of 3 cards have no readable eventEndDate");
+    expect(subject).toContain("ACTION REQUIRED");
+  });
+
+  it("says nothing about a card with no end date, or one the venue page ends", async () => {
+    serve(
+      makePageHtml([
+        card("No End", ""),
+        makeVisitSGCard({
+          cardTitle_t: "Princes of the Night",
+          eventStartDate: "06-20-2027",
+          eventEndDate: "06-31-2027",
+          ctaUrl: "https://www.sistic.com.sg/events/princes0627",
+        }),
+      ]),
+      `<html><body><script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Event","name":"Princes of the Night",
+         "startDate":"2027-06-20T14:00:00+08:00","endDate":"2027-06-20T16:30:00+08:00"}
+      </script></body></html>`,
+    );
+
+    await scrapeVisitSG();
+
+    expect(ends()["Princes of the Night"]).toBe("2027-06-20T16:30:00+08:00");
+    expect(drainStructureWarnings().filter((w) => w.selector === "eventEndDate")).toEqual([]);
+  });
+});

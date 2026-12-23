@@ -1059,7 +1059,7 @@ export async function scrapeSportsHub(): Promise<{
       event.is_recurring = true;
       event.recurrence_pattern = scheduleText;
 
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
+      const parsed = parseOccurrenceText(scheduleText, scheduleText, "sportshub");
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {

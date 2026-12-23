@@ -11,20 +11,15 @@ import { expect, it, vi } from "vitest";
  * notes path needs a key, and `applyDateAutoFix` returns without a call.
  * `__golden__/sistic.json` is the whole output.
  *
- * Open defects this output shows, pinned as they are:
+ * Open defect this output shows, pinned as it is:
  * - #272: every row carries `review_status: null`.
- * - A start day whose written WEEKDAY belongs to an earlier year, while its
- *   month does not cross New Year, is still read in the end's year: Heritage
- *   in a Cup runs from Sat 06 Sep 2025 and is read as 2026-09-06, a Sunday;
- *   Learn & Taste from Mon 05 Jan 2026 is read as 2027-01-05, a Tuesday.
- *   #267's rule cannot see these — only the weekday gives the year away, and
- *   SISTIC's weekdays are not reliable enough to act on without their own
- *   audit (Live at Cool Cats writes "Thu, 04 Dec" for a Friday run).
  *
- * #267 is fixed here: Live at Cool Cats ("Thu, 04 Dec - Sat, 30 Jan 2027")
- * and The Capitol Jazz Club ("Fri, 06 Feb - Fri, 29 Jan 2027") used to get
- * no occurrence at all, because the start took the END's year and landed
- * after it.
+ * #267 is fixed here. `event_date` has the year of the END only, and the
+ * start's weekday gives its own; each is the listing's `start_date`:
+ * - Live at Cool Cats, from Thu 04 Dec 2025, and The Capitol Jazz Club, from
+ *   Fri 06 Feb 2026, had no session: read in 2027 they began after they ended.
+ * - Learn & Taste, from Mon 05 Jan 2026, had its first session on 5 Jan 2027.
+ * - Heritage in a Cup, from Sat 06 Sep 2025, keeps the sessions it had ahead.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");

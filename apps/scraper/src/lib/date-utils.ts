@@ -1,3 +1,5 @@
+import { recordStructureWarning } from "./structure-warnings.js";
+
 /**
  * Parse ISO-like datetime strings directly from raw_date_text.
  * Handles: "YYYY-MM-DDTHH:MM:SS[+HH:MM]", "YYYY-MM-DD HH:MM[:SS]", "YYYY-MM-DD"
@@ -88,6 +90,33 @@ export function ymdIfReal(year: number, month: number, day: number): string | nu
   if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month || d.getUTCDate() !== day)
     return null;
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * `ymdIfReal` for a day the source listed something on: when there is no such
+ * day the parser drops it, and the digest names it, as nothing else shows that
+ * a listed session or start is missing. Without a `source` it is not named: the
+ * caller re-reads a text that another parse has reported.
+ */
+export function ymdOrReport(
+  year: number,
+  month: number,
+  day: number,
+  text: string,
+  source: string | undefined,
+): string | null {
+  const ymd = ymdIfReal(year, month, day);
+  if (ymd === null && source) {
+    const monthName = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[month];
+    recordStructureWarning({
+      source,
+      selector: "a day on the calendar",
+      detail: `"${day} ${monthName} ${year}" is not on the calendar, so no date was read from it`,
+      sample: text.slice(0, 160),
+      kind: "unwritten",
+    });
+  }
+  return ymd;
 }
 
 /**
