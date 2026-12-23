@@ -78,10 +78,11 @@ export type ListingCoverage = { read: number; total: number | null; unit: string
  * Omitted only when every listed id is always read.
  *
  * `unwritten`: the ids in `seenIds` whose listing entry yielded no event this
- * run (a sportshub card with no dates yet, #294). A stored future row among
- * them is not abandoned, but nothing updated it, so the site keeps its old
- * date. It gets a Watch line of its own, which does not escalate the subject
- * (PR #327 review).
+ * run (a sportshub card with no dates yet, #294; a visitsg card with no
+ * readable start date, #264). A stored active row among them is not
+ * abandoned, but nothing updated it, so the site keeps its old date. It gets a
+ * Watch line of its own, with its stored start whether past or future (PR #391
+ * review), which does not escalate the subject (PR #327 review).
  *
  * Best-effort: this is telemetry, so a read failure must never fail a scrape
  * that has already fetched and upserted its events.
@@ -108,19 +109,21 @@ export async function reportAbandonedRows(
   // fetch-failure-stats and the per-source zero-event alerts — not a mass
   // cancellation.
   try {
-    // Looked up as unseen, so the one read returns their rows with the stale ones.
+    // Only written ids feed the empty-listing guard: a listing of undated
+    // cards alone reports no stale row.
     const written = new Set([...seenIds].filter((id) => !unwritten.has(id)));
-    const rows = await findAbandonedRows(source, written);
-    const stale = rows.filter((r) => !unwritten.has(r.source_id));
-    const held = rows.filter((r) => unwritten.has(r.source_id));
+    const stale = (await findAbandonedRows(source, written)).filter(
+      (r) => !unwritten.has(r.source_id),
+    );
+    const held = await findStoredRows(source, unwritten);
 
     if (held.length > 0) {
       recordStructureWarning({
         source,
         selector: ABANDONED_ROWS_SELECTOR,
         detail:
-          `${held.length} future active rows are still listed but have no dates now, so this ` +
-          `run did not update them and the site keeps showing their stored date`,
+          `${held.length} active rows are still listed, but this run read no start date for ` +
+          `them, so it did not update them and the site keeps their stored start`,
         sample: held
           .slice(0, SAMPLE_LIMIT)
           .map((r) => `${r.source_id} (stored ${sgtDate(r.start_time)})`)
@@ -170,6 +173,24 @@ export async function reportAbandonedRows(
       kind: "database",
     });
   }
+}
+
+/**
+ * The active rows stored under `ids`, whatever their start. A row #264 stored
+ * at scrape time starts in the past, and with a future end the site shows it
+ * as ongoing, so a start filter would hide exactly the rows that need naming.
+ */
+async function findStoredRows(source: string, ids: Set<string>): Promise<AbandonedRow[]> {
+  if (ids.size === 0) return [];
+  const { data, error } = await supabase
+    .from("events")
+    .select("source_id, title, start_time, updated_at")
+    .eq("source", source)
+    .eq("status", "active")
+    .in("source_id", [...ids])
+    .range(0, PAGE_SIZE - 1);
+  if (error) throw error;
+  return ((data ?? []) as AbandonedRow[]).filter((r) => ids.has(r.source_id));
 }
 
 /**

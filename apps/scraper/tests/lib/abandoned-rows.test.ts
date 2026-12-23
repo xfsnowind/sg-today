@@ -200,6 +200,43 @@ describe("reportAbandonedRows", () => {
     expect(drainStructureWarnings()).toEqual(failedRead("supabase.from is not a function"));
   });
 
+  // #264 review: visitsg stored a card with no readable start at scrape time, so
+  // its row starts in the past, and with a future end the site shows it as
+  // ongoing. The card is still listed and this run writes nothing for it, so
+  // the row is named with its stored start whether that is past or future.
+  it("names a listed row this run did not write, past start or future", async () => {
+    db.reset({
+      events: [
+        eventRow("written", { source: "visitsg" }),
+        eventRow("scrape-time-start", {
+          source: "visitsg",
+          start_time: "2026-09-01T19:05:00.000Z",
+          end_time: "2026-10-31T15:59:00.000Z",
+        }),
+        eventRow("tba-show", { source: "visitsg" }),
+        // Not this listing's to report.
+        eventRow("cancelled-undated", { source: "visitsg", status: "cancelled" }),
+        eventRow("scrape-time-start", { source: "sistic", start_time: "2026-09-01T19:05:00.000Z" }),
+      ],
+    });
+    const unwritten = new Set(["scrape-time-start", "tba-show", "cancelled-undated"]);
+
+    await reportAbandonedRows("visitsg", new Set(["written", ...unwritten]), undefined, unwritten);
+
+    expect(drainStructureWarnings()).toEqual([
+      {
+        source: "visitsg",
+        selector: "abandonedRows",
+        detail:
+          "2 active rows are still listed, but this run read no start date for them, so it " +
+          "did not update them and the site keeps their stored start",
+        sample: "scrape-time-start (stored 2026-09-02); tba-show (stored 2026-12-17)",
+        kind: "unwritten",
+        count: 1,
+      },
+    ]);
+  });
+
   it("lists at most a handful of rows but always reports the true count", async () => {
     db.reset({
       events: Array.from({ length: 12 }, (_, i) =>

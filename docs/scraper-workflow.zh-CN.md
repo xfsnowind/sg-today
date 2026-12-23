@@ -1545,6 +1545,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   所以 200 却读不出任何 `"cardTitle_t":` 卡片（改版、空壳页，或所有卡片都解析失败）
   时，本次运行以 `0 of N cards read from a B-byte listing` 失败，不再静默返回
   `found: 0`。abandoned-row 检查不运行。
+- **读不出开始日期的卡片不入库（#264）。** 缺 `eventStartDate`，或它不是
+  `MM-DD-YYYY` 时，以前会把抓取时间存成开始时间，卡片每次运行都显示为"今天开始"。
+  `ctaUrl` 命中白名单场馆（`VENUE_PATTERNS`）的卡片先读场馆页，JSON-LD 给出开始
+  时间就写入。其余的卡被跳过，并在 Watch 里列出（`N of M cards have no readable
+  eventStartDate`，带标题和原始值；不升级主题行）。被跳过的卡超过一半时，说明 STB
+  换了日期格式、只剩少数卡可读，这一行改为升级。它的 id 仍算作 seen，并作为
+  `unwritten` 传入，所以它已存的 active 行会单独有一条 Watch，写明存储的开始日期，
+  无论在过去还是未来：旧代码按抓取时间存的行开始时间在过去，若有未来的
+  `eventEndDate`，网站上显示为进行中。页面上没有任何一张卡能读出开始日期时（STB
+  换了日期格式），本次运行以 `0 of M cards have a readable eventStartDate` 失败。2026-12-22 的线上页面
+  （录制页）用的是 `MM-DD-YYYY`；手写 fixture
+  `listing-embedded-cards-2026-06-21.html` 里的 ISO 日期在线上从未出现过。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 镜像 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
@@ -1650,9 +1662,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **还没有日期的卡片是"仍在列表上"，不是"被遗弃"（#294）。**
   `dates` 为空（"To be announced"）的卡片不产出行，但它的 id 仍算作
   seen，所以库里对应的行不会被误报成 slug 变更。这一行也不会被更新，
-  网站上仍显示旧日期：若它是未来的 active 行，digest 会在 Watch 下
-  点名它并写出库里的日期（`N future active rows are still listed but
-  have no dates now…`），标题不升级。`readSportsHubLiveListing` 把
+  网站上仍显示旧日期：若它是 active 行，digest 会在 Watch 下
+  点名它并写出库里的开始日期（`N active rows are still listed, but
+  this run read no start date for them…`），标题不升级。`readSportsHubLiveListing` 把
   这种卡片算作 seen，但从不交给 `pairAbandonedRows` 配对，所以
   `retire:abandoned` 不会为了一张从未写入的卡片去取消旧行。
 - **两条解析路径是互斥的**，所以上面的问题从来不是"两个解析器都
