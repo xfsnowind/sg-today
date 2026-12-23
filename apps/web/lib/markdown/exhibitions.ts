@@ -1,8 +1,8 @@
 import type { Event } from "@sg-today/types";
 import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
 import { formatEventCard } from "./format";
+import { SITE_URL } from "@/lib/page-metadata";
 
-const BASE_URL = "https://sgtoday.sg";
 const SPARSE_THRESHOLD = 3;
 
 interface RenderOptions {
@@ -20,7 +20,7 @@ export function renderExhibitionsMarkdown(opts: RenderOptions): string {
   if (events.length === 0) {
     lines.push("_No exhibitions match this view right now._");
     lines.push("");
-    lines.push(`View on the web: ${BASE_URL}/exhibitions`);
+    lines.push(`View on the web: ${SITE_URL}/exhibitions`);
     return lines.join("\n");
   }
 
@@ -66,6 +66,6 @@ export function renderExhibitionsMarkdown(opts: RenderOptions): string {
 
   lines.push("---");
   lines.push("");
-  lines.push(`View on the web: ${BASE_URL}/exhibitions`);
+  lines.push(`View on the web: ${SITE_URL}/exhibitions`);
   return lines.join("\n").trimEnd() + "\n";
 }

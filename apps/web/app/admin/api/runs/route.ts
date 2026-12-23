@@ -1,13 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { requireAdmin } from "@/lib/require-admin";
+import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
 import { isValidIsoDay } from "@sg-today/types";
 
 export const runtime = "edge";
-
-/** Days per page. Mirrors `PAGE_SIZE_OPTIONS` on the client. */
-const ALLOWED_PAGE_SIZES = [3, 7, 14, 30];
-const DEFAULT_PAGE_SIZE = 7;
 
 /**
  * How many of the newest `scraper_runs` rows to scan when resolving the distinct
@@ -35,7 +32,9 @@ export async function GET(request: Request) {
 
   const params = new URL(request.url).searchParams;
   const rawSize = Number(params.get("pageSize"));
-  const pageSize = ALLOWED_PAGE_SIZES.includes(rawSize) ? rawSize : DEFAULT_PAGE_SIZE;
+  const pageSize = (DAY_PAGE_SIZE_OPTIONS as readonly number[]).includes(rawSize)
+    ? rawSize
+    : DEFAULT_DAY_PAGE_SIZE;
   const rawPage = Number(params.get("page"));
   const requestedPage = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 0;
 
