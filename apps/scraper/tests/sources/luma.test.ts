@@ -675,3 +675,40 @@ describe("scrapeLuma — category pages + Singapore filter end to end", () => {
     expect(upserted.map((e) => e.source_id)).toEqual(["evt-pop", "evt-ai"]);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The __NEXT_DATA__ tag's attributes (2026-12-23).
+// - luma.com added crossorigin="anonymous" to the tag. The exact-tag regex
+//   stopped matching, and every run from 2026-12-22 19:00 UTC threw
+//   "__NEXT_DATA__ script not found" with the data still on the page.
+// - The tag is found by its id, so extra attributes, or the same ones in
+//   another order, still read. The exact old shape is pinned by the tests
+//   above, which build it with makeListingHtml / makeCategoryHtml.
+// - A page with no __NEXT_DATA__ at all (a challenge page, a rebuilt site)
+//   must still fail loudly.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("luma __NEXT_DATA__ tag attributes", () => {
+  const OLD_TAG = '<script id="__NEXT_DATA__" type="application/json">';
+  const withTag = (html: string, attrs: string) => html.replace(OLD_TAG, `<script ${attrs}>`);
+
+  it("reads the popular and category pages when the tag carries crossorigin (the live shape)", async () => {
+    const live = 'id="__NEXT_DATA__" type="application/json" crossorigin="anonymous"';
+    routeFetch(withTag(makeListingHtml([entryWithId("evt-popular")]), live), {
+      ai: withTag(makeCategoryHtml([entryWithId("evt-ai")]), live),
+    });
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["evt-popular", "evt-ai"]);
+  });
+
+  it("reads the tag whatever order its attributes come in", async () => {
+    const reordered = 'type="application/json" nonce="n0" id="__NEXT_DATA__"';
+    routeFetch(withTag(makeListingHtml([entryWithId("evt-popular")]), reordered));
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["evt-popular"]);
+  });
+
+  it("still throws when the popular page has no __NEXT_DATA__ at all", async () => {
+    routeFetch("<html><body>Checking your browser…</body></html>");
+    await expect(fetchListing()).rejects.toThrow("Luma: __NEXT_DATA__ script not found");
+  });
+});
