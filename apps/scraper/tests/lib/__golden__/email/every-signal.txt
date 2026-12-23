@@ -7,7 +7,7 @@ Total processed: 1482
   ▸ Date:     3 auto-resolved · 2 need review  ⚠️ REVIEW
   ▸ Category: 2 reclassified · 2 rules saved
   ▸ Price:    3 corrected
-  ▸ DeepSeek: 13 calls · 36,916 tok · 64 cache hits saved
+  ▸ DeepSeek: 13 calls · 36,916 tok · 72 cache hits saved
   ▸ Health:   ⛔ FAILED: heritage, reddit
 
 ⚠️  Scraper Health ⚠️
@@ -322,6 +322,8 @@ Price (3 calls) by source:
 - meetup: 2
 - nparks: 1
 
+On-sale cache hits (saved): 8 — sportshub: 6 · sistic: 2
+
 On-sale (1 calls) by source:
 - sportshub: 1
 
@@ -339,10 +341,6 @@ Category cache hits (saved): 51 — luma: 40 · meetup: 11
 Category:
 - Batches: 2
 - Events:  4 (avg 2.0/batch)
-
-Price (3 calls) by source:
-- meetup: 2
-- nparks: 1
 
 Events in category batches (2):
   batch 1 — 3 events, resolved:
