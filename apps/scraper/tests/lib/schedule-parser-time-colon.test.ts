@@ -485,9 +485,20 @@ describe("#332: a number and a colon before an hour", () => {
     vi.useRealTimers();
   });
 
-  // "1:10am" is a time of its own or a label and "10am". Only 10, 11 and 12
-  // leave that open.
+  // "1:10am" is a time of its own or a number and "10am". Only 01 to 12 leave
+  // that open.
   it.each([
+    ["Saturdays, Session 1:09am - 11am", "09:00", "11:00"],
+    ["Saturdays, Session #1:10am - 12pm", "10:00", "12:00"],
+    ["Saturdays, Sessions 1 & 2:10am - 12pm", "10:00", "12:00"],
+    ["Saturdays, Levels 1 to 2:10am - 12pm", "10:00", "12:00"],
+    ["Saturdays, Junior 1:10am - 12pm", "10:00", "12:00"],
+    ["Saturdays, Sunbirds 2:10am - 5pm", "10:00", "17:00"],
+    ["Sat, Dec 26:10am - 5pm", "10:00", "17:00"],
+    ["Sat, December 6:10am - 5pm", "10:00", "17:00"],
+    ["Sat 26.12:10am - 5pm", "10:00", "17:00"],
+    ["Sat 26:10am - 5pm", "10:00", "17:00"],
+    ["Sat 19:10am - 5pm", "10:00", "17:00"],
     ["Saturdays, Session 1:10am - 12pm", "10:00", "12:00"],
     ["Every Sat, Session 2:12pm - 2pm", "12:00", "14:00"],
     ["Sat 26/12:10am - 5pm", "10:00", "17:00"],
@@ -507,8 +518,34 @@ describe("#332: a number and a colon before an hour", () => {
     ["Every Saturday from 7:10pm", "19:10"],
     ["Sat, 26 Dec 2026 7:12pm", "19:12"],
     ["Sat, 26 Dec 7:10pm", "19:10"],
+    ["Sat, 26 December, 7:05pm", "19:05"],
+    ["Saturdays - 7:10pm", "19:10"],
+    ["Saturdays (7:10pm)", "19:10"],
+    ["Saturdays at Studio A, 7:10pm", "19:10"],
+    ["Saturdays 7:00pm", "19:00"],
   ])("'%s' has one time and starts at %s", (line, start) => {
     expect(parseRecurringSchedule(`<p>${line}</p>`)).toMatchObject({ start, date: "2026-12-26" });
+  });
+});
+
+describe("#332: a range whose start has no colon", () => {
+  beforeEach(() => {
+    // Wed 23 Dec 2026, noon SGT.
+    vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Read from the first colon, "30pm" became 42:00.
+  it.each([
+    ["Saturdays 10am - 12:30pm", "2026-12-26", "10:00", "12:30"],
+    ["Saturdays 10am to 12:10pm", "2026-12-26", "10:00", "12:10"],
+    ["Sat & Sun, 7pm - 9:30pm", "2026-12-26", "19:00", "21:30"],
+    ["Mon - Fri 10am - 6:00pm", "2026-12-23", "10:00", "18:00"],
+    ["Saturdays 9.45am – 11:15am", "2026-12-26", "09:45", "11:15"],
+  ])("'%s' starts on %s at %s and ends at %s", (line, date, start, end) => {
+    expect(parseRecurringSchedule(`<p>${line}</p>`)).toMatchObject({ date, start, end });
   });
 });
 
