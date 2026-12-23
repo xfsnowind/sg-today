@@ -125,7 +125,7 @@ export function ConcertsClient({
   }, []);
 
   const upcoming = useMemo(() => {
-    // Before the clock arrives, trust the query's own `start_time > now` bound
+    // Before the clock arrives, trust the query's own `isShowAhead` bound
     // rather than filtering against a value we do not have.
     return dedupConcerts(now ? upcomingConcerts(events, now) : events);
   }, [events, now]);

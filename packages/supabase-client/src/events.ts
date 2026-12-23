@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Event, EventFilters } from "@sg-today/types";
-import { isEventOver, isValidIsoDay, sgtDayOf } from "@sg-today/types";
+import { isEventOver, isShowAhead, isValidIsoDay, sgtDayOf } from "@sg-today/types";
 
 // Issue #31: do NOT reintroduce `client.rpc("now")` to read the database clock.
 // PostgREST exposes only user-defined `public` functions, not Postgres built-ins,
@@ -261,15 +261,15 @@ function endAfterStart(e: Event): string | null {
  * The row /concerts and the concert rail list for one `events` row (#417): a
  * one-night show as stored, a recurring concert at its next performance, with
  * every performance still ahead in `_upcoming_performances` when there is more
- * than one. Null once nothing is ahead. "Ahead" is the start alone: an end
- * stored before its start must not drop a show on its show day.
+ * than one. Null once nothing is ahead. "Ahead" (`isShowAhead`) reads the start
+ * alone: an end stored before its start must not drop a show on its show day.
  */
 function atNextPerformance(row: ConcertRow, nowMs: number): Event | null {
   const { event_occurrences: occurrences = [], ...event } = row;
-  if (!event.is_recurring) return startMs(event) > nowMs ? event : null;
+  if (!event.is_recurring) return isShowAhead(event.start_time, nowMs) ? event : null;
   const ahead = occurrences
     .map((occ) => occurrenceRow(event, occ))
-    .filter((e) => startMs(e) > nowMs)
+    .filter((e) => isShowAhead(e.start_time, nowMs))
     .sort(byStart)
     .map((e) => ({ ...e, end_time: endAfterStart(e) }));
   if (ahead.length < 2) return ahead[0] ?? null;
@@ -370,16 +370,21 @@ export async function getEvents(
       // is an occurrence that has not started. Those are embedded as three
       // small columns: through Query 2 each night would carry the whole event
       // row again, and `limit` and `count` would not cover the runs.
+      //
+      // A start at today's SGT midnight is a show tonight whose time is unknown,
+      // so it is still ahead (#430, `isShowAhead`).
       const today = sgtDayOf(serverNow);
+      const midnight = new Date(`${today}T00:00:00+08:00`).toISOString();
       const clock = extractSGTTime(serverNow.toISOString()) ?? "00:00:00";
       q1 = q1
         .contains("category", ["music"])
         .or(
           `and(is_recurring.eq.false,start_time.gt.${serverNow.toISOString()}),` +
+            `and(is_recurring.eq.false,start_time.eq.${midnight}),` +
             "and(is_recurring.eq.true,event_occurrences.not.is.null)",
         )
         .gte("event_occurrences.date", today)
-        .or(`date.gt.${today},start_time.is.null,start_time.gt.${clock}`, {
+        .or(`date.gt.${today},start_time.is.null,start_time.eq.00:00:00,start_time.gt.${clock}`, {
           referencedTable: "event_occurrences",
         });
       // AND, not replace. This early return skips the shared category filter
@@ -567,8 +572,8 @@ export async function getEvents(
 
   // concertsOnly is Query 1 alone. Query 2's window comes from `date`, which it
   // ignores, and its recurring rows are already in Query 1. The rows are not run
-  // through isEventOver: every one starts after now, so none is over, but an end
-  // stored before its start would make it read so.
+  // through isEventOver: every one is still ahead (`isShowAhead`), so none is
+  // over, but an end stored before its start would make it read so.
   if (concertsOnly) {
     const { rows, dbCount, hasMore, nextOffset } = await fetchQuery1();
     const data = rows.flatMap((row) => atNextPerformance(row, nowMs) ?? []);
