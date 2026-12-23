@@ -23,5 +23,5 @@
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,cjs,json,css}": "oxfmt --write"
   },
-  "packageManager": "pnpm@12.9.0"
+  "packageManager": "pnpm@12.10.0"
 }
