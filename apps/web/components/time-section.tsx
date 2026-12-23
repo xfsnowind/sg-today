@@ -256,13 +256,11 @@ export function getRangeStartDateKey(dateFilter: string, mockNow?: Date): string
 export function TimeSections({
   events,
   dateFilter = "today",
-  mockNow,
   rangeStartKey,
   markEnded = false,
 }: {
   events: Event[];
   dateFilter?: string;
-  mockNow?: Date;
   /**
    * Show events that have already finished as visibly over (greyed, "Ended")
    * instead of assuming every row is attendable. Set when a search is active —
@@ -285,8 +283,7 @@ export function TimeSections({
   // Every "now" below — the current-hour section cut, Today/Tomorrow labels,
   // the weekend/week clamp — reads the render clock: a prerendered page must
   // bucket identically at hydration and in its HTML (lib/render-clock.tsx).
-  const clock = useNow();
-  const now = mockNow ?? clock;
+  const now = useNow();
   const currentHour = getSingaporeHour(now.toISOString());
   const isMultiDay =
     dateFilter === "weekend" ||
