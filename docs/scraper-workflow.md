@@ -1549,6 +1549,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   the subject ACTION REQUIRED (`recordSweepFailures` in
   `lib/fetch-failure-stats.ts`, shared with the luma, meetup and visitsg
   detail-page passes).
+  The sweep HEADs at most 500 rows a run (`PRUNE_LIMIT`). It counts the
+  active future rows first (`count: "exact"`); past 500 it takes them in id
+  order in windows of 500, the next window each SGT day, the last one filled
+  from the start of the order, so every run checks 500 rows. While the total
+  holds, a row waits at most `ceil(total / 500)` days. Ids are random uuids,
+  so a row added or removed ahead of a window edge moves the rows behind it,
+  and a total crossing a multiple of 500 restarts the rotation: then a row
+  can wait a few cycles. The run records a `truncation: "budget"` structure
+  warning ("404 sweep budget of 500 a run: checked 500 of N active future
+  rows"), which escalates but ranks in the digest headline below zero
+  events, since it is on every run while the total is past 500 (#288).
+  Before, it read whichever 500 rows the database returned, mostly the same
+  ones daily, and said nothing about the rest.
   A database call either step could not make (the purge's delete, the
   sweep's read, a cancel write) is not a fetch failure: it is returned as
   an `EventbriteCleanupFailure`, listed under Needs action with its days
