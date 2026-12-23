@@ -15,6 +15,10 @@
  * not "Tickets from $X" prose.
  */
 
+import type { OccurrenceInsert } from "@sg-today/types";
+import { extractTimeFromISO } from "../occurrence-generator.js";
+import { sgtDate } from "../sgt-time.js";
+
 const URL_RE =
   /^https:\/\/www\.esplanade\.com\/whats-on\/(?:festivals-and-series\/[^/]+\/)?\d{4}\/[a-z0-9-]+\/?$/i;
 
@@ -115,6 +119,33 @@ export function parseEsplanadeDate(raw: string | null | undefined): string | nul
 // old date parser stays as the fallback for any page still serving the old
 // shape. The new path simply wins ahead of it.
 
+/** A session longer than this is an exhibition's opening hours, not a show. */
+const MAX_SHOW_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * The shows of a run over two days or more, in order. As one row the run left
+ * /concerts when its first night began (#503). Empty for one day, and for an
+ * exhibition: it lists its days in the same shape, all day or by opening hours,
+ * and stays one row.
+ */
+function showsOf(sessions: EsplanadeSession[]): OccurrenceInsert[] {
+  const shows: OccurrenceInsert[] = [];
+  for (const s of sessions) {
+    const start = parseEsplanadeIsoInstant(s.startDateTime ?? s.startDate);
+    const clock = extractTimeFromISO(start);
+    if (!start || !clock || s.isAllDay) return [];
+    // UTC midnight is a blank end: the 00:30 countdown set "ends" at 08:00.
+    const written = parseEsplanadeIsoInstant(s.endDateTime);
+    const end = written?.endsWith("T00:00:00.000Z") ? null : written;
+    if (end && Date.parse(end) - Date.parse(start) > MAX_SHOW_MS) return [];
+    shows.push({ date: sgtDate(start), start_time: clock, end_time: extractTimeFromISO(end) });
+  }
+  if (new Set(shows.map((show) => show.date)).size < 2) return [];
+  return shows.sort((a, b) =>
+    `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`),
+  );
+}
+
 /** A day's single session as it appears in `DateScheduleByDays`. */
 interface EsplanadeSession {
   startDateTime?: string;
@@ -135,8 +166,8 @@ export interface EsplanadeNextDataEvent {
   venue: string | null;
   /** True when the CMS marks the run as finished — caller may skip these. */
   eventOver: boolean;
-  /** Distinct session days, ascending — feeds occurrence generation. */
-  sessionDays: string[];
+  /** Every show of a run of days (`showsOf`), else empty. */
+  shows: OccurrenceInsert[];
 }
 
 /**
@@ -278,15 +309,11 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
   // Flatten every session across every day, then take the outer bounds.
   const schedule = content.DateScheduleByDays;
   const sessions: EsplanadeSession[] = [];
-  const sessionDays: string[] = [];
   if (schedule && typeof schedule === "object") {
-    for (const [day, rows] of Object.entries(schedule as Record<string, unknown>)) {
-      if (!Array.isArray(rows)) continue;
-      sessionDays.push(day);
-      for (const r of rows) sessions.push(r as EsplanadeSession);
+    for (const rows of Object.values(schedule as Record<string, unknown>)) {
+      if (Array.isArray(rows)) sessions.push(...(rows as EsplanadeSession[]));
     }
   }
-  sessionDays.sort();
 
   const starts = sessions
     .map((s) => parseEsplanadeIsoInstant(s.startDateTime ?? s.startDate))
@@ -324,6 +351,6 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
     priceMax: prices.length > 0 ? Math.max(...prices) : null,
     venue,
     eventOver: content.EventOver === true,
-    sessionDays,
+    shows: showsOf(sessions),
   };
 }
