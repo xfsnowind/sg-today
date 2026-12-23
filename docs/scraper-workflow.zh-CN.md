@@ -1570,9 +1570,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **`source_id` 是 `ctaUrl` 路径的 slug，不含网站域名。** 已存的行
   依赖它，所以保持不变。有两种链接会让不同网站的卡拿到同一个 id，
   第二张随后被 upsert 的批内去重丢掉（#263；2026-12-22 的 D23
-  Asia）：链到网站首页的卡（id 为 `""`）现在用网站域名作 id
-  （`d23asia-com`）；两个网站的卡路径相同时，第一张保留原 slug，
-  后面那张在前面加上域名。没有 `ctaUrl` 的卡用标题。
+  Asia）：链接路径里没有 ASCII 字母或数字的卡，例如链到网站首页的卡
+  （id 为 `""`），现在用网站域名作 id（`d23asia-com`）；两个网站的卡
+  路径相同时，第一张保留原 slug，后面那张在前面加上域名，哪张算第一张
+  取决于当天的列表顺序。没有 `ctaUrl` 的卡用标题。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 镜像 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
