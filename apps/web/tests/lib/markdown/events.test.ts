@@ -121,6 +121,24 @@ describe("renderEventsMarkdown", () => {
     expect(md.indexOf("Day 1 Show")).toBeLessThan(md.indexOf("Day 2 Show"));
   });
 
+  it("starts a day heading at SGT midnight, 16:00 UTC", () => {
+    const md = renderEventsMarkdown({
+      heading: "This week",
+      events: [
+        makeEvent({ id: "a", title: "Last Minute", start_time: "2026-04-24T15:59:59.000Z" }),
+        makeEvent({ id: "b", title: "First Minute", start_time: "2026-04-24T16:00:00.000Z" }),
+      ],
+      groupByDay: true,
+    });
+    const lines = md.split("\n").filter((l) => /^##/.test(l));
+    expect(lines).toEqual([
+      "## Friday 24 Apr",
+      expect.stringContaining("Last Minute"),
+      "## Saturday 25 Apr",
+      expect.stringContaining("First Minute"),
+    ]);
+  });
+
   it("includes a 'View on the web' link when canonicalPath is provided", () => {
     const md = renderEventsMarkdown({
       heading: "Today",
