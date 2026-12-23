@@ -1511,12 +1511,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   调高上限，而不是去修选择器（#340）。listing 那一条只在翻页真的走到
   `MAX_PAGES` 时才出现：在那之前失败的页有自己单独的一行（#447）。
   不管是什么状态码，那一行都会升级邮件标题。listing 页返回 404 时记的是
-  structure warning（selector 为 `events API page`），写明读了多少条，因为
-  共用的 404 规则会把它说成“活动已下架，不用处理”；detail 页的 404 仍按
-  那条规则处理。detail 那一条只数需要抓 detail 却没抓到的行；一行都没有时
-  不告警（#341）。生成场次的那一步也不再请求这些行，所以超过上限的活动只用
-  listing 的数据写入，没有场次日期。已入库的行如果是定期活动，就仍然是定期
-  活动，并保留已入库的场次（`keepStoredRecurring`，#447）。
+  structure warning（selector 为 `events API page`，`kind: "listing-404"`），
+  写明读了多少条，归在 "Listing page missing" 下，因为共用的 404 规则会把它
+  说成“活动已下架，不用处理”；detail 页的 404 仍按那条规则处理。detail 那一条
+  只数需要抓 detail 却没抓到的行；一行都没有时不告警（#341）。生成场次的那一步也不再请求这些行，所以超过上限的活动只用
+  listing 的数据写入，没有场次日期。已入库的行如果是定期活动，而且还有今天
+  （SGT）或以后的场次，就仍然是定期活动，并保留已入库的场次
+  （`keepStoredRecurring`，#447）；一场都不剩时按普通活动写入，否则网站上
+  看不到它。这次读取失败时，所查的活动本轮不写入，因为标记一旦存成 false，
+  以后的运行也找不回来。
 - **`total_records` 不可用**（缺失、不是数字，或小于第 1 页自己的行数，
   比如 30 行却写 0）时翻页不会停：在 `MAX_PAGES` 之内一直读到第一个空页，
   或第一个没有带来新活动的页，并记一条 structure warning（selector 为
