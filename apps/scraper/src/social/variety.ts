@@ -26,6 +26,7 @@
  * caught up (a simulated week put the same 4 on all 7 posts). Recency is what
  * makes consecutive posts differ.
  */
+import { dayDiff } from "../lib/sgt-time.js";
 import { THEMES, type Platform } from "./types.js";
 
 /** Every theme's own words — a title's shape is what is left without them. */
@@ -177,10 +178,6 @@ export function coverKey(t: string): string | null {
   if (COVER_THUMB[t]) return COVER_THUMB[t];
   const m = /^(C0\d)(?:-|$)/.exec(t);
   return m ? (COVER_TEMPLATES.find((c) => c.startsWith(m[1])) ?? null) : null;
-}
-
-function dayDiff(a: string, b: string): number {
-  return Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
 }
 
 const SEPARATORS: Record<string, string> = {
