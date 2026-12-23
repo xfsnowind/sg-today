@@ -423,25 +423,32 @@ function startsAfterRun(event: ScraperEvent, start: string): boolean {
 }
 
 /**
- * Let an event whose description gave one session, the next, run from that one to
- * the last of `sessions` (#612). The daily purge deletes a row by its `end_time`.
- * The next session is the first day of the run when the run has not begun, so the
- * start moves on to the first session.
+ * Let an event whose description gave its next session run from that one to its last
+ * session (#612). The daily purge deletes a row by its `end_time`, and that was the
+ * end of the next session. The start was the first day of the run when the run had
+ * not begun, so it moves on to the first session.
+ *
+ * Without sessions (`raw_date_text` has too little of the description to make them)
+ * only an end after `lastDay`, the run's last day, is moved back to it.
  */
-function spanSessions(event: ScraperEvent, sessions: OccurrenceInsert[]): void {
+function spanRun(event: ScraperEvent, lastDay: string): void {
   const day = sgtDate(event.start_time);
   const clock = extractTimeFromISO(event.start_time) ?? "00:00";
-  const ahead = sessions
+  const ahead = (event._pendingOccurrences ?? [])
     .filter(({ date }) => date >= day)
     .map((session) => ({ ...session, start: session.start_time ?? clock }))
     .sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
   const next = ahead[0];
   const last = ahead.at(-1);
-  if (!next || !last) return;
-  if (next.date > day) {
-    event.start_time = new Date(`${next.date}T${next.start}:00+08:00`).toISOString();
+  if (next && last) {
+    if (next.date > day) {
+      event.start_time = new Date(`${next.date}T${next.start}:00+08:00`).toISOString();
+    }
+    if (last.end_time) event.end_time = sessionEndIso(last.date, last.start, last.end_time);
+  } else if (event.end_time && lastSessionDate(event.start_time, event.end_time) > lastDay) {
+    const endClock = extractTimeFromISO(event.end_time) ?? "00:00";
+    event.end_time = sessionEndIso(lastDay, clock, endClock);
   }
-  if (last.end_time) event.end_time = sessionEndIso(last.date, last.start, last.end_time);
 }
 
 export async function scrapeEventbrite(): Promise<{
@@ -1007,16 +1014,15 @@ export async function scrapeEventbrite(): Promise<{
       event.recurrence_pattern = scheduleText;
 
       const parsed = listed ?? parseOccurrenceText(scheduleText, scheduleText, "eventbrite");
-      const runLastDay = runLastDays.get(event);
-      if (parsed?.occurrences) {
-        const inRun = parsed.occurrences.filter(({ date }) => !runLastDay || date <= runLastDay);
-        if (inRun.length > 0) event._pendingOccurrences = inRun;
-      } else if (parsed?.weekdays) {
+      const lastDay = runLastDays.get(event);
+      let sessions = parsed?.occurrences ?? [];
+      if (!parsed?.occurrences && parsed?.weekdays) {
         const startDate = parsed.startDate ?? sgtDate(event.start_time);
         const endDate =
-          [parsed.endDate, runLastDay].filter((day) => day != null).sort()[0] ??
+          parsed.endDate ??
+          lastDay ??
           (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
+        sessions = generateOccurrences({
           startDate,
           endDate,
           weekdays: parsed.weekdays,
@@ -1024,13 +1030,12 @@ export async function scrapeEventbrite(): Promise<{
           endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
           slots: parsed.slots,
         });
-        if (occs.length > 0) {
-          event._pendingOccurrences = occs;
-        }
       }
-      if (runLastDay && event._pendingOccurrences) spanSessions(event, event._pendingOccurrences);
+      if (lastDay) sessions = sessions.filter(({ date }) => date <= lastDay);
+      if (sessions.length > 0) event._pendingOccurrences = sessions;
     }
   }
+  for (const [event, lastDay] of runLastDays) spanRun(event, lastDay);
 
   // Persist occurrences for recurring events (fault-tolerant per event — H5).
   const { created, updated } = await upsertEvents(allEvents, {
