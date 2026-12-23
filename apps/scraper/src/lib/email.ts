@@ -1126,14 +1126,10 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
   const times = (n: number | undefined) => (n != null && n > 1 ? ` ×${n}` : "");
   const blocked = fetchFailures.filter(needsAction);
   const blockedBy = sourcesByCause(blocked);
-  // A listing that loaded and could not be read is the reason, not the 404 of the
-  // older address that sportshub then tries.
-  const unreadable = new Set(structureWarnings.filter(isParserBreak).map((w) => w.source));
   const missingListing = new Set(
-    structureWarnings
-      .filter((w) => w.kind === "listing-404" && !unreadable.has(w.source))
-      .map((w) => w.source),
+    structureWarnings.filter((w) => w.kind === "listing-404").map((w) => w.source),
   );
+  const unreadable = new Set(structureWarnings.filter(isParserBreak).map((w) => w.source));
 
   for (const s of failedSources) {
     act.push({
@@ -1162,7 +1158,10 @@ function classifyHealth(health: NonNullable<ScrapeDigest["health"]>): {
     const why = cause
       ? ` ${FETCH_CAUSES[cause].why} (see its fetch line).`
       : missingListing.has(s)
-        ? " Its listing answered 404 (see its listing line)."
+        ? // sportshub and sentosa ask a second address, and either can be the broken one.
+          unreadable.has(s)
+          ? " One of its listing addresses answered 404 and another could not be read (see those lines)."
+          : " Its listing answered 404 (see its listing line)."
         : undefined;
     if (d >= ZERO_STREAK_ALERT_DAYS) {
       act.push({
