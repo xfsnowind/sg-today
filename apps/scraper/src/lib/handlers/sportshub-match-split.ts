@@ -228,8 +228,8 @@ export function extractKallangEventTimesByDate(html: string): KallangDayTimes[] 
  * The clocks of each day of a run, from its "Event Time" card. `null` is a day that
  * has the event's own clock, "00:00" is a day without one.
  *
- * A clock belongs to the label before it: above it, in front of its colon ("9 & 10
- * Jan 2027 : 7:30PM", Jay Chou), or at the bottom of the item before (Mizuho's doors
+ * A clock belongs to the label before it: above it, in front of it ("9 & 10 Jan
+ * 2027 : 7:30PM", Jay Chou), or at the bottom of the item before (Mizuho's doors
  * card). When one clock has no label that is read completely, the card gives no day
  * its clock. The event's own clock then holds for every day if the card has no other
  * one, and else for the first day only.
@@ -249,7 +249,7 @@ export function kallangRunClocks(html: string, days: readonly string[]): (string
       }
       for (const value of inner.split("</p>").map(cellText).filter(Boolean)) {
         values.add(parseClock(value) ?? value);
-        for (const text of value.split(/\s*:\s+(.+)/, 2)) {
+        for (const text of value.split(/\s*[:,]\s+(?=[\d.:]+\s*(?:[ap]m)?$)/i)) {
           const clock = parseClock(text);
           if (!clock) open = labelDays(text, days);
           else if (!open) allDated = false;
