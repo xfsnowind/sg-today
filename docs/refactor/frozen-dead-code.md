@@ -158,7 +158,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **PIPE-18** (`docs/refactor/findings/scraper-pipeline.md`)
   - the loop in `scrapeMeetup` (`apps/scraper/src/sources/meetup.ts`) that deletes `_meetupOnline`, with its comment
 - **SWC-16** (`docs/refactor/findings/structure-web-components.md`)
-  - in `ReportModal` (`apps/web/components/report-modal.tsx`): the `open` prop (type and destructure), the reset effect keyed on `open`, the four `if (!open) return;` guards and `open` in those effects' dependency arrays, and `if (!open) return null`
+  - in `ReportModal` (`apps/web/components/report-modal.tsx`): the `open` prop (type and destructure), the reset effect keyed on `open`, the `if (!open) return;` guards and `open` in those effects' dependency arrays, the `open` argument of `useFocusTrap` (it was the fourth guard), and `if (!open) return null`
 - **SWC-17** (`docs/refactor/findings/structure-web-components.md`)
   - in `Nav` (`apps/web/components/nav.tsx`): the `onSearch` and `initialSearch` props, their comment, and their pass-through to `SearchBar`
   - in `SearchBar` (`apps/web/components/search-bar.tsx`): the `onSearch` and `initialValue` props, the two `initialValue ??` fallbacks, the `if (onSearch) return;` guard and `onSearch` dependency of the URL-sync effect, and the `onSearch ??` choice in `emit`

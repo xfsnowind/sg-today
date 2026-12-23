@@ -110,6 +110,44 @@ describe("#351: a click outside the report modal's panel", () => {
   });
 });
 
+describe("the More actions sheet by keyboard", () => {
+  const share = () => within(sheet()).getByRole("button", { name: "Share event" });
+  const cancel = () => within(sheet()).getByRole("button", { name: "Cancel" });
+  /** Press Tab where focus is. Returns whether the sheet took the key. */
+  const pressTab = (shiftKey = false) =>
+    !fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey });
+
+  it("goes round from the last control to the first and back", () => {
+    renderCard();
+    openSheet();
+    expect(share()).toHaveFocus();
+
+    expect(pressTab(true)).toBe(true);
+    expect(cancel()).toHaveFocus();
+    expect(pressTab()).toBe(true);
+    expect(share()).toHaveFocus();
+    // The browser moves focus between the other controls.
+    expect(pressTab()).toBe(false);
+  });
+
+  it("leaves Tab to the browser when focus is outside, as after a tap on the handle", () => {
+    renderCard();
+    openSheet();
+    act(() => share().blur());
+    expect(pressTab()).toBe(false);
+    expect(pressTab(true)).toBe(false);
+    expect(document.body).toHaveFocus();
+  });
+
+  it("Escape closes it and focus is back on its button", () => {
+    renderCard();
+    openSheet();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More actions" })).toHaveFocus();
+  });
+});
+
 describe("#410: the page behind an open panel does not scroll", () => {
   const scrolls = () => document.body.style.overflow !== "hidden";
 

@@ -453,7 +453,8 @@ describe("<DateRangePicker>", () => {
         // 2026-04-18 is announced as the 18th, not NY's 17th.
         expect(screen.getByRole("button", { name: "18 April 2026" })).toBeInTheDocument();
       } finally {
-        process.env.TZ = origTZ;
+        if (origTZ === undefined) delete process.env.TZ;
+        else process.env.TZ = origTZ;
       }
     });
 
