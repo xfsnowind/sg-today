@@ -206,7 +206,7 @@ export interface EventFilters {
    * that can list an exhibition (#79).
    */
   source?: readonly string[];
-  /** Dev-only: override current date for testing (YYYY-MM-DD format, SGT noon) */
+  /** Dev-only: the time to read at instead of now (YYYY-MM-DDTHH:mm:ss, SGT). */
   mockDate?: string;
 }
 
