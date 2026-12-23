@@ -1498,29 +1498,29 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   const autoFixTargets = [...needsAutoFix].filter((event) => validInsertsSet.has(event));
   const undated: ScraperEvent[] = [];
   await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, async (event) => {
-    const placeholder = event.start_time;
     const read = readings.get(event.source_id);
     await applyDateAutoFix(event, "sistic");
-    if (event.raw_date_text && !read?.date && event.start_time === placeholder) undated.push(event);
+    if (event.raw_date_text && !read?.date && event.review_status !== "auto_resolved") {
+      undated.push(event);
+    }
     keepPageTimes(event, read);
   });
   // The placeholder day may start a new row, for review. Over a row the site
-  // still lists it would take the show off the site (#443).
-  const dated =
+  // still lists it would take the show off the site (#443), so none is written
+  // when the stored rows cannot be read.
+  const undatedIds = undated.map((e) => e.source_id);
+  const heldBack =
     undated.length > 0
-      ? await loadUnendedRowIds(
-          "sistic",
-          undated.map((e) => e.source_id),
-        )
+      ? await loadUnendedRowIds("sistic", undatedIds, undatedIds)
       : new Set<string>();
   for (const e of undated) {
-    if (!dated.has(e.source_id)) continue;
+    if (!heldBack.has(e.source_id)) continue;
     recordStructureWarning({
       source: "sistic",
       selector: "listing event_date",
       detail:
-        `${e.source_id}: no date could be read from "${e.raw_date_text}" — stored row left ` +
-        "as it was; check the date parse",
+        `${e.source_id}: no date could be read from "${e.raw_date_text}" — not written, so a ` +
+        "stored row stays as it was; check the date parse",
       url: e.source_url ?? undefined,
     });
   }
@@ -1528,7 +1528,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
   const writable = [...validInserts, ...corrections].filter(
-    (ev) => !storedRecurring.unread.has(ev.source_id) && !dated.has(ev.source_id),
+    (ev) => !storedRecurring.unread.has(ev.source_id) && !heldBack.has(ev.source_id),
   );
   const { created, updated } = await upsertEvents(writable, {
     // It clears `is_recurring` on an event with no pending sessions; those of a

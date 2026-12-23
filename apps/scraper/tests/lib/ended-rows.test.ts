@@ -278,6 +278,16 @@ describe("loadUnendedRowIds", () => {
     expect(warning.sample).toContain("connection reset");
   });
 
+  // An id the caller must not write while its row is unknown (a listing entry
+  // whose date could not be read) counts as shown when nobody could look.
+  it("a DB error returns the ids the caller wants treated as still shown", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    dbError = { message: "connection reset" };
+    const ids = await loadUnendedRowIds("sistic", ["a", "b"], ["b"]);
+    expect([...ids]).toEqual(["b"]);
+    drainStructureWarnings();
+  });
+
   // #248 review: filed as a parser break, the digest told the operator to
   // re-read the page and update the selectors for a failed Supabase read.
   it("a DB error renders in the digest as a database failure that points at Supabase", async () => {
