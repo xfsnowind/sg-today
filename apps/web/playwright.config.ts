@@ -1,38 +1,22 @@
-import { readFileSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
-import { findRepoRootEnv, parseEnvFile } from "./lib/root-env";
+import {
+  productionAllowed,
+  refuseProductionSupabase,
+  refuseRemoteBaseUrl,
+} from "./lib/production-guard";
+import { loadRepoRootEnv } from "./lib/root-env";
 
 const E2E_PORT = Number(process.env.PLAYWRIGHT_PORT ?? 3000);
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${E2E_PORT}`;
 
-// No local E2E run reads production Supabase during the #69 refactor. The
-// owner's rule is to send production as few requests as possible. On
-// 2026-12-22 the parallel refactor runs read 3.71 GB in a day, and the Free
-// plan allows 5 GB a month. Refactor worktrees point at a one-time local copy
-// (scripts/refactor/local-supabase.sh, write-local-env.mjs), so a run that
-// still sees a *.supabase.co URL is refused here. CI and an explicit
-// E2E_ALLOW_PROD_SUPABASE=1 may read production. The URL is the one the dev
-// server will get: the environment's, else the worktree's own .env. Only that
-// one value is read from the file. Pinned by
-// scripts/refactor/e2e-supabase-guard.test.mjs.
-const SUPABASE_URL =
-  process.env.NEXT_PUBLIC_SUPABASE_URL ??
-  (() => {
-    const file = findRepoRootEnv(__dirname);
-    return file ? parseEnvFile(readFileSync(file, "utf8")).NEXT_PUBLIC_SUPABASE_URL : undefined;
-  })();
-if (
-  !process.env.CI &&
-  process.env.E2E_ALLOW_PROD_SUPABASE !== "1" &&
-  /\.supabase\.co\b/.test(SUPABASE_URL ?? "")
-) {
-  throw new Error(
-    "playwright.config.ts refuses production Supabase for a local run during the refactor. " +
-      "Start the local copy (scripts/refactor/local-supabase.sh up) and point this worktree at it " +
-      "(node scripts/refactor/write-local-env.mjs --from <repo>/.env --to <worktree>/.env), " +
-      "or set E2E_ALLOW_PROD_SUPABASE=1 if production is really needed.",
-  );
-}
+// No local E2E run reads production Supabase (lib/production-guard.ts). The
+// check sees what the dev server will get: this environment, with the gaps
+// filled from the repo-root .env. That goes into a copy, so no value of the
+// file reaches the tests. Pinned by scripts/refactor/e2e-supabase-guard.test.mjs.
+const serverEnv = { ...process.env };
+loadRepoRootEnv(__dirname, serverEnv);
+refuseProductionSupabase(serverEnv);
+refuseRemoteBaseUrl(serverEnv);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -121,7 +105,9 @@ export default defineConfig({
     : {
         command: `PORT=${E2E_PORT} pnpm dev`,
         port: E2E_PORT,
-        reuseExistingServer: !process.env.CI,
+        // A server already on the port may be another checkout's, reading
+        // production, so a local run starts its own or fails.
+        reuseExistingServer: !process.env.CI && productionAllowed(serverEnv),
         timeout: 30_000,
       },
 });

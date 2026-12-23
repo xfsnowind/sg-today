@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { refuseProductionSupabase } from "./lib/production-guard";
 import { loadRepoRootEnv } from "./lib/root-env";
 import { CARD_IMAGE_QUALITY, CARD_IMAGE_WIDTHS } from "./lib/image-variants";
 import { LEGACY_REDIRECTS } from "./lib/legacy-redirects";
@@ -26,6 +27,10 @@ if (appliedFromRootEnv.length > 0) {
     `[next.config] loaded ${appliedFromRootEnv.length} var(s) from the repo-root .env: ${appliedFromRootEnv.join(", ")}`,
   );
 }
+
+// `next dev`, `next build` and `build:cf` on a developer's machine. CI and
+// Cloudflare builds pass.
+refuseProductionSupabase(process.env);
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
