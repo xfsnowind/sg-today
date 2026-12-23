@@ -470,8 +470,20 @@ describe("scrapeEsplanade — a page that lists several shows", () => {
       { date: "2026-12-31", start_time: "21:30", end_time: "22:10" },
       { date: "2027-01-01", start_time: "00:30", end_time: null },
     ]);
-    // Not the blank 08:00: the site gives it to a session without an end.
-    expect(e.end_time).toBe("2026-12-31T16:30:00.000Z");
+    // Its last day, without a clock. The site gives a session without an end the
+    // clock of the row's end.
+    expect(e.end_time).toBe("2026-12-31T16:00:00.000Z");
+  });
+
+  it.each([
+    ["the last night", "2027-01-16T08:00:00Z", "2027-01-17T00:00:00Z"],
+    ["the first night", "2027-01-16T00:00:00Z", "2027-01-17T14:00:00Z"],
+  ])("gives the row no end clock when %s has none", async (_name, firstEnd, lastEnd) => {
+    const e = await scrapeSchedule({
+      "2027-01-16": [show("2027-01-16T06:00:00Z", firstEnd)],
+      "2027-01-17": [show("2027-01-17T12:00:00Z", lastEnd)],
+    });
+    expect(e.end_time).toBe("2027-01-16T16:00:00.000Z"); // 17 January, 00:00 SGT
   });
 
   it("stores the shows of one day on a row that is no series", async () => {
