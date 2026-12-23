@@ -145,6 +145,48 @@ describe("GET /api/md", () => {
     expect(args.to).toBeUndefined();
   });
 
+  describe("when the database read fails (#590)", () => {
+    const failed = new Error("canceling statement due to statement timeout");
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedGetEvents.mockRejectedValue(failed);
+      mockedGetConcerts.mockRejectedValue(failed);
+    });
+
+    it.each([
+      ["/", undefined],
+      ["/?search=jazz", undefined],
+      ["/events/today", ["events", "today"]],
+      ["/events/weekend/music", ["events", "weekend", "music"]],
+      ["/exhibitions", ["exhibitions"]],
+      ["/concerts", ["concerts"]],
+    ])("%s says so instead of listing nothing", async (path, segments) => {
+      const res = await callGet(path, segments);
+      expect(res.status).toBe(503);
+      expect(res.headers.get("retry-after")).toBe("60");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("vary")).toBe("Accept");
+      expect(res.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+      const body = await res.text();
+      expect(body).toMatch(/^# Temporarily unavailable/);
+      expect(body).not.toMatch(/no (events|concerts|exhibitions)/i);
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining(path), failed);
+    });
+
+    it("the pages that read nothing still answer", async () => {
+      expect((await callGet("/about", ["about"])).status).toBe(200);
+      expect((await callGet("/nope", ["nope"])).status).toBe(404);
+    });
+  });
+
+  it("an empty list is still an answer that may be cached", async () => {
+    mockedGetEvents.mockResolvedValue({ data: [], hasMore: false });
+    const res = await callGet("/events/today", ["events", "today"]);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=3600, s-maxage=3600");
+    expect(await res.text()).toContain("No events match this view right now");
+  });
+
   it("returns 404 markdown for unknown paths", async () => {
     const res = await callGet("/api/md/totally-bogus", ["totally-bogus"]);
     expect(res.status).toBe(404);
