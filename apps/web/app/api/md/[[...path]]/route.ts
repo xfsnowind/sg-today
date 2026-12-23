@@ -94,12 +94,13 @@ async function fetchConcerts(): Promise<Event[]> {
   try {
     const supabase = getServerSupabase();
     // A bounded server read, since this body is the response. The HTML
-    // page's client refetches; a markdown consumer gets the first 200,
-    // which is the whole catalogue today (211 measured).
+    // page's client refetches; a markdown consumer gets only this, so the
+    // bound sits above the whole catalogue (272 on 2026-12-23, recurring
+    // concerts included).
     const { data } = await getEvents(supabase, {
       concertsOnly: true,
       orderBy: "start_time",
-      limit: 200,
+      limit: 400,
     });
     return data;
   } catch {
