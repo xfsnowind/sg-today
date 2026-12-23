@@ -775,6 +775,37 @@ describe("toSourceId", () => {
     const longValue = "a".repeat(200);
     expect(toSourceId(longValue).length).toBe(120);
   });
+
+  // #263: a home page has no path, so every one of them had the id "".
+  for (const [link, id] of [
+    ["https://christmaswonderland.sg/", "christmaswonderland-sg"],
+    ["https://www.d23asia.com", "d23asia-com"],
+    ["http://d23asia.com/", "d23asia-com"],
+    ["https://www.catch.sg/?utm_source=visitsingapore", "catch-sg-utm-source-visitsingapore"],
+    ["https://www.example.sg/#tickets", "example-sg-tickets"],
+  ]) {
+    it(`names the site of a link to a home page: ${link}`, () => {
+      expect(toSourceId(link)).toBe(id);
+    });
+  }
+
+  // Stored rows (2026-12-23). A changed id would leave the stored row behind
+  // and write a second one, so a path that names anything keeps its bare slug.
+  for (const [link, id] of [
+    ["https://www.d23asia.com/sg", "sg"],
+    ["https://singaporen.sg/ce", "ce"],
+    ["https://afcc.com.sg/2026", "2026"],
+    ["https://www.minecraftexperience.com/singapore/", "singapore"],
+    ["https://destinations.visa.com/singapore/#discover", "singapore-discover"],
+    [
+      "https://sg.mofa.go.kr/sg-en/brd/m_2435/view.do?seq=761601",
+      "sg-en-brd-m-2435-view-do-seq-761601",
+    ],
+  ]) {
+    it(`keeps the stored id of ${link}`, () => {
+      expect(toSourceId(link)).toBe(id);
+    });
+  }
 });
 
 describe("extractCards", () => {
@@ -961,6 +992,80 @@ describe("scrapeVisitSG — venue page fetch budget", () => {
  * card is not written and the digest names it under Watch; a page where no
  * card has a readable start (a format change at STB) fails the run.
  */
+/**
+ * #263: `toSourceId` drops the site, so cards linking to two sites' home pages,
+ * or to the same path on two sites, got one id, and upsert's batch dedupe kept
+ * the first card and dropped the other without a word. On 2026-12-22 Christmas
+ * Wonderland was written and D23 Asia was not.
+ */
+describe("scrapeVisitSG — cards of different sites get different ids (#263)", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
+    resetStructureWarnings();
+  });
+
+  const card = (title: string, ctaUrl: string, overrides = {}) =>
+    makeVisitSGCard({ cardTitle_t: title, ctaUrl, eventStartDate: "01-10-2027", ...overrides });
+  const writtenIds = async (cards: Record<string, unknown>[]) => {
+    serve(makePageHtml(cards));
+    await scrapeVisitSG();
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[];
+    return rows.map((r) => [r.title, r.source_id]);
+  };
+
+  it("two home pages", async () => {
+    expect(
+      await writtenIds([
+        card("Christmas Wonderland", "https://christmaswonderland.sg/"),
+        card("D23 Asia", "https://www.d23asia.com/"),
+      ]),
+    ).toEqual([
+      ["Christmas Wonderland", "christmaswonderland-sg"],
+      ["D23 Asia", "d23asia-com"],
+    ]);
+  });
+
+  it("the same path on two sites: the first card keeps the id it is stored under", async () => {
+    expect(
+      await writtenIds([
+        card("A Festival", "https://a-festival.sg/events/"),
+        card("Another Festival", "https://www.another-festival.com/events/"),
+      ]),
+    ).toEqual([
+      ["A Festival", "events"],
+      ["Another Festival", "another-festival-com-events"],
+    ]);
+  });
+
+  it("an undated card, which is not written, still holds its id", async () => {
+    expect(
+      await writtenIds([
+        card("A Festival", "https://a-festival.sg/events/", { eventStartDate: "" }),
+        card("Another Festival", "https://www.another-festival.com/events/"),
+      ]),
+    ).toEqual([["Another Festival", "another-festival-com-events"]]);
+  });
+
+  it("one page linked twice is one event, as before", async () => {
+    expect(
+      await writtenIds([
+        card("A Festival", "https://a-festival.sg/events/"),
+        card("A Festival", "https://www.a-festival.sg/events"),
+      ]),
+    ).toEqual([
+      ["A Festival", "events"],
+      ["A Festival", "events"],
+    ]);
+  });
+
+  it("an empty ctaUrl falls back to the title, as a missing one does", async () => {
+    expect(await writtenIds([card("Special Event", "")])).toEqual([
+      ["Special Event", "special-event"],
+    ]);
+  });
+});
+
 describe("scrapeVisitSG — a card with no readable start date (#264)", () => {
   const SCRAPE_AT = new Date("2026-12-22T19:05:00.000Z"); // 03:05 SGT, the daily run
 

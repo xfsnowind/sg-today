@@ -1,42 +1,6 @@
 {
   "events": [
     {
-      "_categoryHint": "Attractions",
-      "category": [
-        "others"
-      ],
-      "description": "Christmas Wonderland marks its 13th edition with dazzling new attractions alongside all-time festive favourites, from stunning light displays and Blizzard Time snowfall to carnival games and rides, festive shopping, and more at Gardens by the Bay.",
-      "end_time": "2027-01-03T00:00:00.000Z",
-      "image_url": "https://assets.content.stb.gov.sg/jnca2rro797epu3rz0aa0rnntugd",
-      "is_free": false,
-      "is_sold_out": false,
-      "raw_date_text": null,
-      "source": "visitsg",
-      "source_id": "",
-      "source_url": "https://christmaswonderland.sg/",
-      "start_time": "2026-11-27T00:00:00.000Z",
-      "ticket_url": "https://christmaswonderland.sg/",
-      "title": "Christmas Wonderland"
-    },
-    {
-      "_categoryHint": "Entertainment",
-      "category": [
-        "others"
-      ],
-      "description": "The Ultimate Disney Fan Event is coming to Singapore! Mark your calendars and get ready for an unforgettable celebration of Disney stories and experiences. Tickets go on sale from November 2026. More details to follow.",
-      "end_time": "2027-06-27T00:00:00.000Z",
-      "image_url": null,
-      "is_free": false,
-      "is_sold_out": false,
-      "raw_date_text": null,
-      "source": "visitsg",
-      "source_id": "",
-      "source_url": "https://www.d23asia.com/",
-      "start_time": "2027-06-25T00:00:00.000Z",
-      "ticket_url": "https://www.d23asia.com/",
-      "title": "D23 Asia: The Ultimate Disney Fan Event"
-    },
-    {
       "_categoryHint": "Entertainment",
       "category": [
         "arts"
@@ -56,6 +20,42 @@
       "start_time": "2027-01-19T00:00:00.000Z",
       "ticket_url": "https://lamcpresents.com/against-the-current-live-in-singapore/",
       "title": "AGAINST THE CURRENT: Till Death & Back Tour"
+    },
+    {
+      "_categoryHint": "Attractions",
+      "category": [
+        "others"
+      ],
+      "description": "Christmas Wonderland marks its 13th edition with dazzling new attractions alongside all-time festive favourites, from stunning light displays and Blizzard Time snowfall to carnival games and rides, festive shopping, and more at Gardens by the Bay.",
+      "end_time": "2027-01-03T00:00:00.000Z",
+      "image_url": "https://assets.content.stb.gov.sg/jnca2rro797epu3rz0aa0rnntugd",
+      "is_free": false,
+      "is_sold_out": false,
+      "raw_date_text": null,
+      "source": "visitsg",
+      "source_id": "christmaswonderland-sg",
+      "source_url": "https://christmaswonderland.sg/",
+      "start_time": "2026-11-27T00:00:00.000Z",
+      "ticket_url": "https://christmaswonderland.sg/",
+      "title": "Christmas Wonderland"
+    },
+    {
+      "_categoryHint": "Entertainment",
+      "category": [
+        "others"
+      ],
+      "description": "The Ultimate Disney Fan Event is coming to Singapore! Mark your calendars and get ready for an unforgettable celebration of Disney stories and experiences. Tickets go on sale from November 2026. More details to follow.",
+      "end_time": "2027-06-27T00:00:00.000Z",
+      "image_url": null,
+      "is_free": false,
+      "is_sold_out": false,
+      "raw_date_text": null,
+      "source": "visitsg",
+      "source_id": "d23asia-com",
+      "source_url": "https://www.d23asia.com/",
+      "start_time": "2027-06-25T00:00:00.000Z",
+      "ticket_url": "https://www.d23asia.com/",
+      "title": "D23 Asia: The Ultimate Disney Fan Event"
     },
     {
       "_categoryHint": "Entertainment",
