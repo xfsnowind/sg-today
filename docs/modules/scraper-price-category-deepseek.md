@@ -56,7 +56,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/inline-autofix.ts`, `lib/
 
 1. `upsertEvents` loads every active `category_keywords` row once per batch with `loadCategoryKeywords` (paged, cached for the run through `ruleTableReads` in `rule-engine.ts`). A failed read, or a failed later page, rejects and is recorded for the digest as a `category` rule-read failure. That batch is then categorised with the built-in tables alone, and the next batch reads again, up to `MAX_RULE_READS` failed reads per run.
 2. `categorizeEvent` in `categorize.ts` tries the learned rules first (Step 0). If any fires, the hardcoded tables are skipped. Otherwise it applies `CATEGORY_KEYWORDS`, `TITLE_ONLY_KEYWORDS`, `EXTRA_PATTERNS` and the source rules (`ARTS_SOURCES`, `MUSIC_SOURCES`, `ARENA_VENUES`). It adds `free` and falls back to `others`.
-3. `isSuspiciousCategory` in `category-fix.ts` flags `["others"]`, and `["arts"]` on sistic and sportshub.
+3. `isSuspiciousCategory` in `categorize.ts` flags `["others"]`, and `["arts"]` on sistic and sportshub.
 4. A suspicious event is checked against `getCachedDeepSeekCategory`. On a miss it goes to `enqueueSuspicious`, which flushes a batch of 20 to `processBatch` in the background.
 5. `processBatch` calls `callDeepSeekCategory`, writes changed categories to `events`, caches every answer with `putCachedDeepSeekCategory`, and learns `category_keywords` rows with `buildKeywordRules`. It then calls `clearCategoryKeywordCache`.
 6. `touchCategoryKeywords` stamps `last_used_at` on the learned rules that fired.
@@ -109,8 +109,8 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 619 |
-| `category/category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 796 |
+| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules. Which of its answers are suspicious | `categorizeEvent`, `isSuspiciousCategory`, `withOwnFree`, `CategoryKeywordRule` | 646 |
+| `category/category-fix.ts` | Category prompt and call, apply, cache and learn | `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 774 |
 | `category/category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
 | `category/category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
 | `category/category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
