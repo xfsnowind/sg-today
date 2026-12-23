@@ -45,7 +45,7 @@ export function ConcertRail({
   const clock = mockNow ?? now;
 
   const railEvents = useMemo(() => {
-    // Before the clock arrives, trust the query's own `start_time > now` bound
+    // Before the clock arrives, trust the query's own `isShowAhead` bound
     // rather than filtering on a value we do not have yet.
     const unique = dedupConcerts(clock ? upcomingConcerts(events, clock) : events);
     return fillRailQuota(

@@ -114,12 +114,9 @@ test("E2E-13 report modal on a sold-out card: covers the viewport, not dimmed", 
   await expect(body).not.toHaveCSS("overflow", "hidden");
 });
 
-// The root's handler closes only when the click target is the root itself, but
-// the backdrop is a child that covers it, so no click ever is (inferred from
-// report-modal.tsx:214-226). Defect, reported with this PR. The fix removes
-// `test.fail()`.
+// #351: the backdrop covers the whole layer, so a click outside the panel lands
+// on it and never on the layer itself.
 test("E2E-13 report modal: a click on the backdrop closes it", async ({ page, context }) => {
-  test.fail(true, "a backdrop click lands on the backdrop child, not the root that closes");
   const tabs = await recordTabs(context);
   const card = await openWithCard(page);
   const dialog = page.getByRole("dialog", { name: "Report an issue" });
