@@ -555,7 +555,7 @@ merged with the hint's category rather than overwritten by it.
 Suspicious categorizations (only `"others"`, or sistic/sportshub
 with only `["arts"]`) get pushed into the `category-fix-buffer.ts`
 per-process buffer during `upsertEvents`. At end of group,
-`flushAll()` drains it into `runCategoryFix()` from
+`flushAll()` drains it into `processBatch()` from
 `lib/category-fix.ts`, which:
 
 1. Batches in groups of 20, **partitioned into two lanes** — see the
@@ -788,7 +788,7 @@ post-scrape cron.
 │                                                              │
 │  lib/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category-fix.ts:runCategoryFix()                     │
+│   → lib/category-fix.ts:processBatch()                       │
 │   → batches of 20 → 1 callDeepSeekCategory() per batch       │
 └──────────────────────────────────────────────────────────────┘
 ```

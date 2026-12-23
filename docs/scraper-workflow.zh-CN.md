@@ -489,7 +489,7 @@ upsert，upsert 对 `${hint} ${title}` 分类。#86 之前重算只读裸标题�
 可疑分类（只剩 `"others"`、或者 sistic/sportshub 只剩 `["arts"]`）
 会在 `upsertEvents` 期间被推到 `category-fix-buffer.ts` 的进程级
 buffer。group 末尾，`flushAll()` 把它排到
-`lib/category-fix.ts:runCategoryFix()`：
+`lib/category-fix.ts:processBatch()`：
 
 1. 按 20 一批分组,并**拆成两条 lane** —— 见下面的 anchor 成本说明。
    `partitionAnchorBatches()` 与 `category-fix-buffer.ts` 共用,所以两条
@@ -699,7 +699,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │                                                              │
 │  lib/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category-fix.ts:runCategoryFix()                     │
+│   → lib/category-fix.ts:processBatch()                       │
 │   → 20 一批 → 每批 1 次 callDeepSeekCategory()                │
 └──────────────────────────────────────────────────────────────┘
 ```
