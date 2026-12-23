@@ -299,9 +299,11 @@ DeepSeek；调用方决定要不要升级。
 `parseMultiSessionNotes` 会把 "Sun, 05 Apr & 26 Apr: 2PM" 读成每周日，把
 "19 Dec 2026 - 31 Jan 2027, 10am - 6pm" 读成最后一天。当**整段**文本符合 §2.6 的
 语法时，它写的日期取代这个读法：列表取下一场，区间取第一天到最后一天。多一个词
-（`closed`、`from`）就可能改变意思，所以这样的文本保留原来的读法。星期和日期对不上，
-或区间只有一头写了星期（"Sat, 5 Dec 2026 - 30 Jan 2027" 可能只是其中的周六），也保留
-原来的读法。只有星期和时间的文本，写到的每一天都算（"Tue – Sun 10.30AM - 6PM"）。
+（`closed`、`from`）就可能改变意思，所以这样的文本保留原来的读法。可能有两种意思的
+也保留：星期和日期对不上；区间两头是同一个星期几，或只有一头写了星期（可能是每周一次的
+课）；列表里有日期没写年份，而 `event_date` 和其他日期都定不下来
+（"27 Dec 8pm, 10 Jan 2027 8pm"）。只有星期和时间的文本，写到的每一天都算
+（"Tue – Sun 10.30AM - 6PM"）。Eventbrite 的描述不这样读（见 eventbrite 一节）。
 
 > **Layer 1 在 2026-08-10 之前一直是静默失效的。** `runExtractSandboxed` 把每个
 > 学到的函数体包装成 `(function(text){BODY})(text)`，这只适用于**语句列表** ——
@@ -1454,9 +1456,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   failure：作为 `EventbriteCleanupFailure` 返回，带持续天数列在 Needs action
   里，标题升级（#116）。以前只进运行日志，purge 被数据库拒绝和"没东西可删"
   看起来一样。
-- **描述里写的日期。** `parseDatesOfRun` 先于每周读法读它们，因为每周读法没有
-  最后一天（#266）。描述从来不会只有日程，所以列表或区间的首尾必须正好是 API 的
-  `start_date` 和 `end_date`，其余文字也不能提到星期或 week。
+- **描述里写的日期。** 每周读法或按日期的读法读到东西时，`parseListedSessions`
+  用描述里**逐个列出**的日期取代它，每个日期是一场（#266）。列表必须在描述开头，首尾
+  正好是 API 的 `start_date` 和 `end_date`，标题、摘要和列表后面的文字都不能说活动是
+  每周的。限制：日期**区间**保留原来的读法，即其中的一个周六或最后一天（#420，未修）；
+  前面有标题行的列表也保留。
 - **`eb.timezone` 不一定是 SGT。** `toISOTimestamp(date, time, tz)`
   用 `Intl.DateTimeFormat` 把非 SGT 正确转 UTC。这里出错会以
   60-150 分钟的 wrong_time 形式暴露。

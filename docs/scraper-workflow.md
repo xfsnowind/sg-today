@@ -330,10 +330,13 @@ per-source handlers still build the day with `Date.UTC` and roll over.
 and "19 Dec 2026 - 31 Jan 2027, 10am - 6pm" for its last day. When the WHOLE
 text fits the grammar of §2.6, its dates replace that reading: the next of a
 list, the first to the last day of a run. One word more ("closed", "from")
-can turn a line round, so such a text keeps the old reading. So does one
-with a weekday that is not its date's, or with a weekday at one end of a run
-("Sat, 5 Dec 2026 - 30 Jan 2027" may be its Saturdays). A text that is only
-weekdays and times has every day it names ("Tue – Sun 10.30AM - 6PM").
+can turn a line round, so such a text keeps the old reading. So does one that
+can mean two things: a weekday that is not its date's; a run that begins and
+ends on one weekday, or names a weekday at one end only (a weekly course); a
+list with a year left out that neither `event_date` nor its other dates settle
+("27 Dec 8pm, 10 Jan 2027 8pm"). A text that is only weekdays and times has
+every day it names ("Tue – Sun 10.30AM - 6PM"). Eventbrite descriptions are
+not read this way (§ eventbrite).
 
 > **Layer 1 was silently DEAD until 2026-08-10.** `runExtractSandboxed` wrapped
 > every learned body as `(function(text){BODY})(text)`, which only works for a
@@ -1647,10 +1650,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   an `EventbriteCleanupFailure`, listed under Needs action with its days
   running, and escalates the subject (#116). Before that it only reached
   the run log, and a refused purge read the same as nothing to delete.
-- **A description's own dates.** `parseDatesOfRun` reads them ahead of the
-  weekly reading, which has no last day (#266). A description is never only
-  schedule, so its list or run must begin and end on the API's `start_date`
-  and `end_date`, and the rest must name no weekday or week.
+- **A description's own dates.** Where the weekly or dated reading gives
+  something, `parseListedSessions` puts the dates the description LISTS in its
+  place, each as a session (#266). The list must open the description and begin
+  and end on the API's `start_date` and `end_date`, and neither title, summary
+  nor the lines after it may say that the event is weekly.
+  Limit: a date RANGE keeps the old reading, a Saturday of it or its last day
+  (#420, open), and so does a list under a heading.
 - **`eb.timezone` may not be SGT.** `toISOTimestamp(date, time, tz)`
   uses `Intl.DateTimeFormat` to convert non-SGT to UTC correctly.
   Mistakes here surface as wrong_time off by 60–150 min.
