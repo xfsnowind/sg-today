@@ -82,20 +82,47 @@ export type ConcertScope = {
   to?: string | null;
 };
 
+type ShowTimes = Pick<Event, "start_time" | "end_time">;
+
+/** The SGT day a performance starts on. */
+const dayOf = (p: ShowTimes) => sgtDayOf(new Date(p.start_time));
+
+/**
+ * A run's row dated at one of its performances: the card, the sort and the
+ * calendar export all read `start_time`. The row itself when it already is.
+ */
+function atPerformance(e: Event, p: ShowTimes): Event {
+  if (p.start_time === e.start_time) return e;
+  return { ...e, start_time: p.start_time, end_time: p.end_time, _occurrence_date: dayOf(p) };
+}
+
+/**
+ * The concerts still ahead at `now`, for a page that stays open while its clock
+ * moves (and for HTML built before tonight's show). The query dates a run at its
+ * next night, so once that night starts the row moves to the one after it, and
+ * the nights that started leave `_upcoming_performances`, or a date range would
+ * match them (#417). A concert with nothing ahead is dropped.
+ */
+export function upcomingConcerts(events: Event[], now: Date): Event[] {
+  const isAhead = (p: ShowTimes) => new Date(p.start_time).getTime() > now.getTime();
+  return events.flatMap((e) => {
+    if (isAhead(e)) return e;
+    const ahead = e._upcoming_performances?.filter(isAhead) ?? [];
+    if (ahead.length === 0) return [];
+    return { ...atPerformance(e, ahead[0]), _upcoming_performances: ahead };
+  });
+}
+
 /**
  * The concert at its first performance on a day in the range, null when none is.
- * A run's row is dated at its next night, so its later nights are read too
- * (#417), and the row takes the times of the one that matched: the card, the
- * sort and the calendar export all read `start_time`.
+ * A run's row is dated at its next night, so its later nights are read too.
  */
 function atPerformanceInRange(e: Event, { from, to }: ConcertScope): Event | null {
-  for (const p of e._upcoming_performances ?? [e]) {
-    const day = sgtDayOf(new Date(p.start_time));
-    if ((from && day < from) || (to && day > to)) continue;
-    if (p.start_time === e.start_time) return e;
-    return { ...e, start_time: p.start_time, end_time: p.end_time, _occurrence_date: day };
-  }
-  return null;
+  const match = (e._upcoming_performances ?? [e]).find((p) => {
+    const day = dayOf(p);
+    return !(from && day < from) && !(to && day > to);
+  });
+  return match ? atPerformance(e, match) : null;
 }
 
 /** Apply every axis EXCEPT the chips. Shared so counts and the grid agree. */

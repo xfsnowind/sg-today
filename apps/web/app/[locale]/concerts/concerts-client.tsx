@@ -16,6 +16,7 @@ import {
   concertFilterCounts,
   matchesConcertFilter,
   parseConcertFilter,
+  upcomingConcerts,
   type ConcertFilterKey,
 } from "@/lib/concert-filters";
 import { dedupConcerts, splitStadiumConcerts } from "@/lib/concert-rail-rank";
@@ -126,10 +127,7 @@ export function ConcertsClient({
   const upcoming = useMemo(() => {
     // Before the clock arrives, trust the query's own `start_time > now` bound
     // rather than filtering against a value we do not have.
-    const fresh = now
-      ? events.filter((e) => new Date(e.start_time).getTime() > now.getTime())
-      : events;
-    return dedupConcerts(fresh);
+    return dedupConcerts(now ? upcomingConcerts(events, now) : events);
   }, [events, now]);
 
   // Search + date range, chips NOT applied. Every chip label — including
