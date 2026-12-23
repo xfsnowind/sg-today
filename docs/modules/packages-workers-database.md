@@ -100,7 +100,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `src/graph.ts` | Instagram Graph container flow and token refresh | `createReelContainer`, `getContainerStatus`, `publishContainer`, `resolveIgUserId`, `refreshAccessToken`, `GraphError` | 193 |
 | `src/token-store.ts` | Which token to use, when to refresh | `pickToken`, `needsRefresh`, `daysUntilExpiry`, `StoredToken` | 71 |
 | `src/alert.ts` | Failure and stuck alerts, the stuck test, Resend send | `renderFailureAlert`, `renderStuckAlert`, `stuckPosts`, `publishingTooLong`, `STUCK_GRACE_MS`, `sendAlert`, `formatSgt` | 221 |
-| `src/queue-view.ts` | Text rendering of `/status` | `renderQueue`, `formatSgt`, `StatusPayload`, `QueuePost` | 202 |
+| `src/queue-view.ts` | Text rendering of `/status` | `renderQueue`, `formatSgt`, `StatusPayload`, `QueuePost` | 235 |
 | `src/caption.ts` | Strip markdown emphasis and links | `captionForInstagram` | 35 |
 | `scripts/ig-queue.ts` | CLI shell for `pnpm ig:queue` | none | 83 |
 | `README.md`, `wrangler.toml`, `package.json`, `tsconfig.json` | Operator notes, DO binding, crons, `PUBLISH_ENABLED`, `IG_USER_ID` | none | 140, 46, 19, 16 |

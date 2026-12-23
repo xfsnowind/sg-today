@@ -5,6 +5,9 @@ const { mockExtractDateTime } = vi.hoisted(() => ({
 }));
 
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+// The abandoned-row check reads `events`, which `{}` cannot answer, and a
+// failed read files a skipped-check warning (#342). It has its own tests.
+vi.mock("../../src/lib/abandoned-rows.js", () => ({ reportAbandonedRows: vi.fn() }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
@@ -849,6 +852,41 @@ describe("scrapeSistic", () => {
     expect(sourceArgs.every((s) => s === "sistic")).toBe(true);
     const sourceIds = autoFixMock.mock.calls.map((c) => c[0].source_id);
     expect(sourceIds).toContain("free-community-concert");
+  });
+
+  // Deliberate: the placeholder is the UTC date, yesterday at the 03:00 SGT
+  // scrape, so the site hides a show nobody could date. On the SGT date (#271
+  // did that for nparks) this row would read "tonight 7.30pm" every day.
+  it("writes a row with no readable date on yesterday at 03:00 SGT when its detail names only a time", async () => {
+    vi.setSystemTime(new Date("2026-12-19T19:00:00Z")); // 03:00 SGT, 20 Dec 2026
+    try {
+      const undated = {
+        ...sampleEvents[1],
+        event_date: "Dates to be confirmed",
+        start_date: null,
+        end_date: null,
+      };
+      mockFetch.mockImplementation(async (url: string) => {
+        const urlStr = String(url);
+        if (urlStr.includes("/api/events"))
+          return {
+            ok: true,
+            json: async () => makeListResponse(urlStr.includes("first=0") ? [undated] : [], 1),
+          };
+        return {
+          ok: true,
+          json: async () => makeDetailResponse({ eventDateNotes: "Show starts at 7.30pm" }),
+        };
+      });
+
+      await scrapeSistic();
+
+      const [ev] = vi.mocked(upsertEvents).mock.calls[0][0];
+      expect(ev.start_time).toBe("2026-12-19T19:30:00+08:00");
+      expect(ev.end_time).toBeNull();
+    } finally {
+      vi.setSystemTime(new Date("2026-04-01T00:00:00+08:00"));
+    }
   });
 
   it("does not call applyDateAutoFix when pipeline returns a usable date", async () => {

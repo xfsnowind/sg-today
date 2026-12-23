@@ -4,6 +4,7 @@
 import type { EventbriteCleanup, EventbriteCleanupFailure } from "./cleanup-eventbrite.js";
 import type { DeepSeekCallRecord, DeepSeekStats } from "./deepseek-stats.js";
 import { MAX_LISTED_URLS } from "./fetch-failure-stats.js";
+import { EVENTBRITE_SWEEP_BUDGET_SELECTOR } from "./structure-warnings.js";
 import type { SignalHistory, WarningHistory } from "./health-history.js";
 import type { RuleFailure, RuleReadFailure } from "./rule-engine.js";
 import { fromISO, SGT } from "./sgt-time.js";
@@ -176,7 +177,7 @@ export interface ScrapeDigest {
       skippedCheck?: string;
       /**
        * See `StructureWarning.kind`: "database" = a Supabase step failed, not the
-       * parser; "unwritten" = still listed rows this run did not update.
+       * parser; "unwritten" = still listed entries this run did not write.
        */
       kind?: "database" | "unwritten";
       /** Days running and new since the last run (`health-history.ts`). */
@@ -1615,14 +1616,19 @@ function computeHighlights(
     // Name only the sources whose streak reached the threshold: 2026-10-13 the
     // subject escalated on structure warnings and this line read "dry 3+ days:
     // natgallery" for a 1-day zero. The escalating causes come first, so the
-    // headline always names the reason the subject says ACTION REQUIRED.
+    // headline names the reason the subject says ACTION REQUIRED; the one
+    // exception is the Eventbrite 404 sweep's budget line, below.
     const dry = health.zeroFoundSources.filter(
       (s) => (health.zeroStreaks?.[s] ?? 0) >= ZERO_STREAK_ALERT_DAYS,
     );
     const warnings = health.structureWarnings ?? [];
     const structure = sourcesOf(warnings.filter((w) => isParserBreak(w)));
     const database = sourcesOf(warnings.filter((w) => w.kind === "database"));
-    const overBudget = sourcesOf(warnings.filter((w) => w.truncation === "budget"));
+    const isSweepCap = (w: { selector: string }) => w.selector === EVENTBRITE_SWEEP_BUDGET_SELECTOR;
+    const sweepCap = warnings.find((w) => w.truncation === "budget" && isSweepCap(w));
+    const overBudget = sourcesOf(
+      warnings.filter((w) => w.truncation === "budget" && !isSweepCap(w)),
+    );
     const ceilinged = sourcesOf(warnings.filter((w) => w.truncation === "upstream"));
     if (health.failedSources.length > 0) {
       healthHeadline = `FAILED: ${health.failedSources.join(", ")}`;
@@ -1655,6 +1661,11 @@ function computeHighlights(
       healthHeadline = `learned ${which}rules threw: ${[...sources].join(", ")}`;
     } else if (health.zeroFoundSources.length > 0) {
       healthHeadline = `zero events: ${health.zeroFoundSources.join(", ")}`;
+    } else if (sweepCap) {
+      // It escalates, yet ranks below zero events: past 500 active rows it is
+      // on every run, and above them it hid each new failure behind the same
+      // headline (#393 review). Needs action still lists it.
+      healthHeadline = `${sweepCap.source} ${sweepCap.detail}`;
     } else if (scattered.length > 0) {
       healthHeadline = `a few failed fetches: ${scattered.join(", ")} (too few to be a block)`;
     } else if (ceilinged.length > 0) {
