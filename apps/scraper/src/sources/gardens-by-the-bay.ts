@@ -9,7 +9,11 @@ import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
 import { parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences, extractTimeFromISO } from "../lib/occurrence-generator.js";
+import {
+  generateOccurrences,
+  extractTimeFromISO,
+  lastSessionDate,
+} from "../lib/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/inline-autofix.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
@@ -329,7 +333,15 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         // Determine date range and weekdays
         const hasEveryKeyword = /every/i.test(scheduleText);
         const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate = parsed.endDate ?? (event.end_time ? sgtDate(event.end_time) : startDate);
+        // A session past midnight ends the day after the last night (#399). An
+        // end without a clock time is midnight of the last day itself.
+        let lastDay = startDate;
+        if (event.end_time) {
+          lastDay = parsed.endTime
+            ? lastSessionDate(event.start_time, event.end_time)
+            : sgtDate(event.end_time);
+        }
+        const endDate = parsed.endDate ?? lastDay;
         const weekdays = hasEveryKeyword
           ? (parsed.weekdays ?? [0, 1, 2, 3, 4, 5, 6])
           : [0, 1, 2, 3, 4, 5, 6];
