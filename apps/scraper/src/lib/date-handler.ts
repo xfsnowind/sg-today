@@ -11,7 +11,7 @@
 import { loadRules, tryRules } from "./rule-engine.js";
 import { parseMultiSessionNotes, type ScheduleResult } from "./schedule-parser.js";
 import { parseISODateTime } from "./date-utils.js";
-import { sessionEndDay } from "./occurrence-generator.js";
+import { runEndDay } from "./occurrence-generator.js";
 import { fromSGTWallClock } from "./sgt-time.js";
 import { recordStructureWarning } from "./structure-warnings.js";
 
@@ -174,12 +174,12 @@ export function scheduleToISO(result: ScheduleResult): [string, string | null] |
 
   const startTime = formatSgtIso(result.date, safeStart);
 
-  // #399 — `endDate` is the last day with a session, and "10pm - 2am" ends the
-  // morning after it. No parser gives an end clock for a text that names the
-  // morning itself ("26 Dec, 10pm - 27 Dec, 2am"), so no day is added twice.
   const lastDay = result.endDate ?? result.date;
+  const endDay =
+    result.endDay ??
+    (safeStart && safeEnd ? runEndDay(result.date, lastDay, safeStart, safeEnd) : lastDay);
   const endTime = safeEnd
-    ? formatSgtIso(safeStart ? sessionEndDay(lastDay, safeStart, safeEnd) : lastDay, safeEnd)
+    ? formatSgtIso(endDay, safeEnd)
     : result.endDate
       ? formatSgtIso(result.endDate, null)
       : null;
