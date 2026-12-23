@@ -153,7 +153,6 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "child",
     "parenting",
     "baby",
-    "storytime",
     "pony",
     "pokemon",
     "pokémon",
@@ -320,6 +319,13 @@ const FALSE_POSITIVE_PHRASES = [
   /\b(?:first|top)[\u2010-\u2015-]class\b/gi,
 ];
 
+// Keywords that FALSE_POSITIVE_PHRASES strips, read from the text before the
+// strip. "storytime" used to sit in the family table, where it could never
+// match, so a storytime-only event fell to "others" (#348).
+const STRIPPED_KEYWORD_PATTERNS: Record<string, RegExp[]> = {
+  family: [/\bstorytime\b/i],
+};
+
 // Extra regex patterns per category (for patterns too complex for simple keywords)
 const EXTRA_PATTERNS: Record<string, RegExp[]> = {
   music: [
@@ -445,6 +451,7 @@ export function categorizeEvent(
   let text = `${title} ${description ?? ""}`;
   // Normalize punctuation inside words so "K!DZ" → "KDZ" for matching
   text = text.replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
+  const unstrippedText = text;
   // Strip known false-positive phrases before matching
   for (const re of FALSE_POSITIVE_PHRASES) {
     text = text.replace(re, "");
@@ -489,7 +496,10 @@ export function categorizeEvent(
 
   if (!dbMatched) {
     for (const [category, patterns] of Object.entries(CATEGORY_PATTERNS)) {
-      if (patterns.some((re) => re.test(text))) {
+      if (
+        patterns.some((re) => re.test(text)) ||
+        STRIPPED_KEYWORD_PATTERNS[category]?.some((re) => re.test(unstrippedText))
+      ) {
         categories.push(category);
       }
     }

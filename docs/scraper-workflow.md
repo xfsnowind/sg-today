@@ -292,7 +292,7 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 | 0 | `parseISODateTime` — fast path for `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | Always first |
 | 1 | `loadRules(source)` + `tryRules` — DB rules from `date_format_rules` (regex + JS extract logic) | Always. A failed read skips the rules for that text and is reported in the digest (#134). It is retried on later texts up to `MAX_RULE_READS` (3) failures per source per run, then not read again that run |
 | 2 | `parseMultiSessionNotes` — recurring / multi-session / grouped dates | Skipped when `rawText` already contains an explicit calendar date — let the source handler own those |
-| 3 | Source-specific handler at `lib/handlers/{source}.ts` | When the source has a registered handler |
+| 3 | Source-specific handler at `lib/handlers/{source}.ts` | When the source has a registered handler. A handler that throws is logged and reported in the digest as a parser break, one line per source with a count, and the text carries on to Layer 3.5 (#292). A handler module that fails to import is reported once per run under its own line and not imported again that run |
 | 3.5 | `parseMultiSessionNotes` retry — only for explicit-date text the source handler couldn't parse | When Layer 2 was skipped due to explicit date AND Layer 3 returned `null` |
 | — | Returns `null` | Every layer missed — caller decides whether to escalate to DeepSeek |
 
@@ -529,7 +529,8 @@ always wins over an optimistic `is_free=true` flag — see
    `EXTRA_PATTERNS` (per-category complex regex) →
    `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run` match title
    only) →
-   `FALSE_POSITIVE_PHRASES` (e.g., "storytime", "cardio dance") →
+   `FALSE_POSITIVE_PHRASES` (e.g., "storytime", "cardio dance";
+   family still reads "storytime" from the unstripped text, #348) →
    source-aware defaults (gbtb/natgallery → arts;
    sistic/sportshub tour/live → music) →
    description price detection (`$XX` / `SGD XX` prevents false
@@ -1231,7 +1232,9 @@ upsertEvents recompute → suspicious row?
     ├─ answer CHANGES the categories?
     │     ├─ events.category UPDATE
     │     ├─ category_keywords UPSERT (existing sticky learning)
-    │     └─ deepseek_category_cache UPSERT
+    │     ├─ deepseek_category_cache UPSERT
+    │     └─ UPDATE failed? → both writes above still run; logged +
+    │        "Database step failed" digest line, not counted as a fix
     │
     └─ answer CONFIRMS the categories?
           ├─ no events UPDATE (nothing changed), not counted as a fix
@@ -1279,6 +1282,15 @@ Key properties:
 - **Errors are non-fatal.** Cache read/write errors fall through to
   the buffer; the digest's existing rule-save-failure surfacing
   still reports keyword save errors separately.
+- **A failed `events` UPDATE keeps the answer (#282).** Until
+  2026-12-23 `processBatch` did a bare `continue` on it: no log, no
+  digest line, and the paid answer was neither cached nor learned, so
+  the next run sent the event again and paid again. Now the cache and
+  the keyword rule are still written (neither is keyed on the row, and
+  the cache-hit path in `upsertEvents` never learns a rule), and the
+  failure reaches the digest as a `kind: "database"` warning, one line
+  per source with a count. A keyword rule that failed with it gets its
+  own line, since there is no fix item to carry its error.
 
 ### 2.8 Rule Learning — self-healing loop
 
@@ -1403,7 +1415,8 @@ Resend HTTPS POST.
   + per-source price.
 - Active rules in DB: N across M sources (observability baseline). When
   `date_format_rules` cannot be read, the line says so and gives the error,
-  instead of 0 across 0 sources (#275).
+  instead of 0 across 0 sources (#275). The count pages past PostgREST's
+  1,000-row clamp, so it does not stop at 1,000 rules (#343).
 - ⚠️ Rule Save Failures — surfaces any captured `ruleSaveError`.
 - ⚠️ Scraper Health — failed and dry sources (with dry-day streaks),
   parser breaks, listing truncations, refused fetches, 404s, expected
