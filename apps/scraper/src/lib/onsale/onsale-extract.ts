@@ -184,8 +184,8 @@ const ONSALE_SPEC: DeepSeekCallSpec<OnSaleQuestion, { tiers: OnSaleTier[]; confi
     }
     return { tiers, confidence: typeof obj.confidence === "number" ? obj.confidence : 0 };
   },
-  // A cut-off answer reads `failed` here, not `truncated` as in the other kinds.
-  outcome: (answer) => {
+  outcome: (answer, failure) => {
+    if (failure === "truncated") return "truncated";
     if (!answer) return "failed";
     return answer.tiers.length > 0 ? "resolved" : "low-confidence";
   },
