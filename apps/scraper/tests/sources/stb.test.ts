@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ScraperEvent } from "@sg-today/types";
 
 // The real STB date parser, tag stripping and categorisation run; only the
 // database (the in-memory fake, empty) and the write are stood in for.
@@ -27,6 +28,7 @@ import {
   isVisitSgFree,
 } from "../../src/sources/stb.js";
 import type { VisitSGCard } from "../../src/sources/stb.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 
 function makeVisitSGCard(overrides: Record<string, unknown> = {}) {
   return {
@@ -894,5 +896,175 @@ describe("scrapeVisitSG — venue page fetch budget", () => {
 
     expect(venueRequests()).toHaveLength(ENRICH_FETCH_LIMIT);
     expect(visitsgWarnings()).toHaveLength(0);
+  });
+});
+
+/**
+ * #264: a card whose `eventStartDate` was missing or not MM-DD-YYYY was stored
+ * as starting at scrape time (`startIso ?? new Date().toISOString()`), so it
+ * showed as starting today on every run and the digest said nothing. Such a
+ * card is not written and the digest names it under Watch; a page where no
+ * card has a readable start (a format change at STB) fails the run.
+ */
+describe("scrapeVisitSG — a card with no readable start date (#264)", () => {
+  const SCRAPE_AT = new Date("2026-12-22T19:05:00.000Z"); // 03:05 SGT, the daily run
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.mocked(upsertEvents).mockClear();
+    resetStructureWarnings();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(SCRAPE_AT);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const dated = makeVisitSGCard({ cardTitle_t: "Dated Show", eventStartDate: "01-10-2027" });
+  const writtenRows = () => (vi.mocked(upsertEvents).mock.calls[0]?.[0] ?? []) as ScraperEvent[];
+
+  for (const [label, start, shown] of [
+    ["no eventStartDate", undefined, "none"],
+    // The shape the hand-written fixture listing-embedded-cards-2026-06-21 carries.
+    ["an ISO eventStartDate", "2027-07-26T00:00:00+08:00", '"2027-07-26T00:00:00+08:00"'],
+  ] as const) {
+    it(`${label}: the card is not written, and the digest watches it without escalating`, async () => {
+      const undated: Record<string, unknown> = makeVisitSGCard({
+        cardTitle_t: "Heritage Open House",
+        ctaUrl: "/festivals-events/heritage-open-house",
+      });
+      if (start === undefined) delete undated.eventStartDate;
+      else undated.eventStartDate = start;
+      serve(makePageHtml([dated, undated]));
+
+      expect((await scrapeVisitSG()).found).toBe(1);
+
+      expect(writtenRows().map((r) => r.title)).toEqual(["Dated Show"]);
+      expect(writtenRows().map((r) => r.start_time)).not.toContain(SCRAPE_AT.toISOString());
+      const { subject, text } = await renderHealthDigest({
+        expectedEmptySources: ["activesg"],
+        structureWarnings: drainStructureWarnings(),
+      });
+      expect(text).toContain(
+        "⚠️ Watch (1):\n" +
+          "  - visitsg: 1 of 2 cards have no readable eventStartDate (expected MM-DD-YYYY), so " +
+          `this run did not write them: Heritage Open House (eventStartDate: ${shown}).\n`,
+      );
+      expect(text).not.toContain("Needs action");
+      expect(subject).toBe("[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review");
+    });
+  }
+
+  it("fails the run when no card on the page has a readable start date", async () => {
+    serve(
+      makePageHtml([
+        makeVisitSGCard({ cardTitle_t: "A", eventStartDate: "2027-01-10" }),
+        makeVisitSGCard({ cardTitle_t: "B", eventStartDate: "" }),
+      ]),
+    );
+
+    await expect(scrapeVisitSG()).rejects.toThrow(
+      /0 of 2 cards have a readable eventStartDate \(expected MM-DD-YYYY\).*A \(eventStartDate: "2027-01-10"\)/,
+    );
+    expect(upsertEvents).not.toHaveBeenCalled();
+  });
+
+  // PR #391 review: a format change at STB that leaves one MM-DD-YYYY card read
+  // `found: 1` and a Watch line, so the subject stayed calm while the source
+  // was all but gone. More than half the cards undated is a parse break.
+  const card = (title: string, eventStartDate: string) =>
+    makeVisitSGCard({
+      cardTitle_t: title,
+      ctaUrl: `/festivals-events/${title.toLowerCase().replace(/ /g, "-")}`,
+      eventStartDate,
+    });
+  const mmdd = (title: string) => card(title, "01-10-2027");
+  const iso = (title: string) => card(title, "2027-01-10");
+
+  it("watches half the cards undated without escalating", async () => {
+    serve(makePageHtml([mmdd("Dated A"), iso("Iso A"), mmdd("Dated B"), iso("Iso B")]));
+
+    expect((await scrapeVisitSG()).found).toBe(2);
+
+    const { subject, text } = await renderHealthDigest({
+      expectedEmptySources: ["activesg"],
+      structureWarnings: drainStructureWarnings(),
+    });
+    expect(text).toContain(
+      "⚠️ Watch (1):\n" +
+        "  - visitsg: 2 of 4 cards have no readable eventStartDate (expected MM-DD-YYYY), so " +
+        'this run did not write them: Iso A (eventStartDate: "2027-01-10"); ' +
+        'Iso B (eventStartDate: "2027-01-10").\n',
+    );
+    expect(text).not.toContain("Needs action");
+    expect(subject).not.toContain("ACTION REQUIRED");
+  });
+
+  it("escalates more than half the cards undated as a date format change", async () => {
+    serve(makePageHtml([mmdd("Dated A"), iso("Iso A"), iso("Iso B")]));
+
+    expect((await scrapeVisitSG()).found).toBe(1);
+
+    const warnings = drainStructureWarnings().filter((w) => w.selector === "eventStartDate");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].kind).toBeUndefined();
+    const { subject, text } = await renderHealthDigest({
+      expectedEmptySources: ["activesg"],
+      structureWarnings: warnings,
+    });
+    expect(text).toContain(
+      "⛔ Needs action (1):\n" +
+        "  - visitsg: the page loaded, but the parser could not read it (2 of 3 cards have no " +
+        "readable eventStartDate (expected MM-DD-YYYY), more than half, so the date format " +
+        'likely changed at STB and this run did not write them). Saw "Iso A ' +
+        '(eventStartDate: "2027-01-10"); Iso B (eventStartDate: "2027-01-10")".',
+    );
+    expect(text).not.toContain("⚠️ Watch");
+    expect(subject).toContain("ACTION REQUIRED");
+  });
+
+  // PR #391 review: before #264 the venue page's JSON-LD replaced the made-up
+  // start of a card that links to an allow-listed venue. Such a card is read
+  // from its venue page first, and left out only if that page has no date.
+  const venueCard = makeVisitSGCard({
+    cardTitle_t: "Princes of the Night",
+    eventStartDate: "",
+    eventEndDate: "06-20-2027",
+    ctaUrl: "https://www.sistic.com.sg/events/princes0627",
+  });
+
+  it("writes an undated card whose venue page gives its start", async () => {
+    serve(
+      makePageHtml([dated, venueCard]),
+      `<html><body><script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Event","name":"Princes of the Night",
+         "startDate":"2027-06-20T14:00:00+08:00","endDate":"2027-06-20T16:30:00+08:00"}
+      </script></body></html>`,
+    );
+
+    expect((await scrapeVisitSG()).found).toBe(2);
+
+    expect(venueUrls()).toEqual(["https://www.sistic.com.sg/events/princes0627"]);
+    expect(writtenRows().map((r) => [r.title, r.start_time, r.end_time])).toEqual([
+      ["Dated Show", expect.any(String), expect.any(String)],
+      ["Princes of the Night", "2027-06-20T14:00:00+08:00", "2027-06-20T16:30:00+08:00"],
+    ]);
+    expect(drainStructureWarnings().filter((w) => w.selector === "eventStartDate")).toEqual([]);
+  });
+
+  it("leaves out an undated venue card whose venue page has no date either", async () => {
+    serve(makePageHtml([dated, venueCard]), "<html><body>No JSON-LD here</body></html>");
+
+    expect((await scrapeVisitSG()).found).toBe(1);
+
+    expect(venueUrls()).toEqual(["https://www.sistic.com.sg/events/princes0627"]);
+    expect(writtenRows().map((r) => r.title)).toEqual(["Dated Show"]);
+    expect(drainStructureWarnings().filter((w) => w.selector === "eventStartDate")).toEqual([
+      expect.objectContaining({
+        detail:
+          "1 of 2 cards have no readable eventStartDate (expected MM-DD-YYYY), so this run did " +
+          "not write them",
+        sample: 'Princes of the Night (eventStartDate: "")',
+        kind: "unwritten",
+      }),
+    ]);
   });
 });

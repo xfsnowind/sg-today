@@ -371,6 +371,18 @@ describe("categorizeEvent", () => {
       expect(cats).not.toContain("sports");
     });
 
+    // #348: the strip above ran before the family table, so an event whose
+    // only family word was "storytime" fell to "others".
+    it("tags a storytime-only title as family", () => {
+      expect(categorizeEvent("Storytime at the Library", null, false)).toEqual(["family"]);
+    });
+
+    it("tags storytime in the description as family", () => {
+      expect(categorizeEvent("Weekend Session", "Join our storytime corner", false)).toEqual([
+        "family",
+      ]);
+    });
+
     it("does NOT tag book rangers club as sports", () => {
       const cats = categorizeEvent("BOOK RANGERS CLUB! / புத்தகப் படையினர்");
       expect(cats).not.toContain("sports");
