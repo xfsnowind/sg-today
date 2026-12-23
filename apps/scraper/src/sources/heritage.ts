@@ -19,8 +19,7 @@
  * anti-scraping clause. Tier 🟢 LOW. See docs/legal-compliance-audit.md.
  */
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import {
@@ -169,10 +168,16 @@ function museumCardToEvent(card: MuseumCard, venue: string, now: Date): EventIns
   };
 }
 
-export async function scrapeHeritageMuseum(
+export const scrapeHeritageMuseum = defineSource({
+  source: "heritage-museum",
+  listing: "partial",
+  collect: collectHeritageMuseum,
+});
+
+async function collectHeritageMuseum(
   fetchFn: typeof fetch = fetch,
   now: Date = new Date(),
-): Promise<{ found: number; created: number; updated: number }> {
+): Promise<PartlyCollected | null> {
   const all: ScraperEvent[] = [];
   for (const { slug, venue } of MUSEUMS) {
     const html = await fetchHtml(
@@ -185,9 +190,8 @@ export async function scrapeHeritageMuseum(
     for (const c of cards) all.push(museumCardToEvent(c, venue, now));
   }
   console.log(`[heritage-museum] Found ${all.length} exhibitions`);
-  if (all.length === 0) return { found: 0, created: 0, updated: 0 };
-  const { created, updated } = await upsertEvents(all);
-  return { found: all.length, created, updated };
+  if (all.length === 0) return null;
+  return { events: all };
 }
 
 // ----- Festival programmes -------------------------------------------------
@@ -281,13 +285,19 @@ function festCardToEvent(card: FestCard, now: Date): ScraperEvent {
   return ev;
 }
 
-export async function scrapeHeritageFest(
+export const scrapeHeritageFest = defineSource({
+  source: "heritage-fest",
+  listing: "partial",
+  collect: collectHeritageFest,
+});
+
+async function collectHeritageFest(
   fetchFn: typeof fetch = fetch,
   now: Date = new Date(),
-): Promise<{ found: number; created: number; updated: number }> {
+): Promise<PartlyCollected | null> {
   const base = `${ORIGIN}/sgheritagefest/programmes`;
   const firstHtml = await fetchHtml(base, fetchFn, "heritage-fest");
-  if (!firstHtml) return { found: 0, created: 0, updated: 0 };
+  if (!firstHtml) return null;
 
   const lastPage = Math.min(maxFestPage(firstHtml), MAX_FEST_PAGES);
   const seen = new Set<string>();
@@ -308,14 +318,9 @@ export async function scrapeHeritageFest(
   }
 
   console.log(`[heritage-fest] Found ${all.length} programmes across ${lastPage} page(s)`);
-  if (all.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (all.length === 0) return null;
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(all, {
-    afterWrite: (written) => persistPendingOccurrences("heritage-fest", written),
-  });
-
-  return { found: all.length, created, updated };
+  return { events: all };
 }
 
 export { looksLikeHeritagePlaceholder };

@@ -1,0 +1,18 @@
+=== a good day
+upsertEvents: feeding-time, night-safari-run
+persistPendingOccurrences of mandai: feeding-time (30 sessions)
+reportAbandonedRows of mandai: listed feeding-time, night-safari-run; read all; not written none
+returns {"found":2,"created":2,"updated":0}
+
+=== no event in the listing
+returns {"found":0,"created":0,"updated":0}
+
+=== the listing read in part
+upsertEvents: night-safari-run
+reportAbandonedRows of mandai: listed night-safari-run, zoo-lights; read all; not written zoo-lights
+returns {"found":1,"created":1,"updated":0}
+
+=== the upsert fails
+upsertEvents: feeding-time, night-safari-run
+persistPendingOccurrences of mandai: feeding-time (30 sessions)
+throws UpsertEventsError: upsertEvents failed: no
