@@ -27,10 +27,12 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
 }));
 
 import { scrapeSistic } from "../../src/sources/sistic.js";
+import { upsertEvents } from "../../src/lib/upsert.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/structure-warnings.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 
 /** One listing row shaped like the real API: a date RANGE, never a time. */
 function row(i: number) {
@@ -60,6 +62,7 @@ afterAll(() => {
 
 beforeEach(() => {
   resetStructureWarnings();
+  vi.mocked(upsertEvents).mockClear();
 });
 
 afterEach(() => {
@@ -94,12 +97,27 @@ describe("scrapeSistic — listing pagination cap", () => {
 
     await scrapeSistic();
 
-    const warnings = drainStructureWarnings();
-    const cap = warnings.find((w) => w.selector === "listingPagination");
-    expect(cap).toBeDefined();
-    // The operator needs the size of the gap, not just that there is one.
-    expect(cap!.detail).toContain("1200");
-    expect(cap!.detail).toContain(String(TOTAL));
+    // What the walk did reach is written.
+    const written = vi.mocked(upsertEvents).mock.calls.flatMap(([rows]) => rows);
+    expect(written.map((e) => e.source_id)).toEqual(
+      Array.from({ length: 1200 }, (_, i) => `e${i}`),
+    );
+    // The operator needs the size of the gap, and that our own cap made it:
+    // filed as a parser break, the advice was to fix the selectors (#340).
+    const { subject, text } = await renderHealthDigest({
+      expectedEmptySources: ["activesg"],
+      structureWarnings: drainStructureWarnings(),
+    });
+    expect(text).toContain("Health:   ⛔ listing truncated by our fetch budget: sistic");
+    expect(text).toContain(
+      "⛔ Needs action (1):\n" +
+        "  - sistic: our own fetch cap stopped the read early (MAX_PAGES stops the listing walk " +
+        `at 1200 of ${TOTAL} events — 800 never reached. Raise MAX_PAGES.).\n` +
+        "    → Raise the cap or narrow the candidates.\n",
+    );
+    expect(text).toContain("Listing truncated");
+    expect(text).not.toContain("Parser structure changed");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
   });
 
   // The cap must sit above what upstream actually publishes, or the alert above

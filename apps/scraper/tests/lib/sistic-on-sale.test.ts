@@ -374,6 +374,7 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
         selector: "detailFetchBudget",
         detail,
         url: "https://cms.sistic.com.sg/sistic/docroot/api/event-detail",
+        truncation: "budget",
         count: 1,
       },
     ]);
