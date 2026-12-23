@@ -13,10 +13,18 @@ import { expect, it, vi } from "vitest";
  *
  * Open defects this output shows, pinned as they are:
  * - #272: every row carries `review_status: null`.
- * - #267: the weekly runs that cross a year (Heritage in a Cup, from
- *   06 Sep 2025; Learn & Taste, from 05 Jan 2026) get occurrences from the
- *   start day in the END year (2026-09-06, 2027-01-05), so the sessions
- *   before it are missing.
+ * - A start day whose written WEEKDAY belongs to an earlier year, while its
+ *   month does not cross New Year, is still read in the end's year: Heritage
+ *   in a Cup runs from Sat 06 Sep 2025 and is read as 2026-09-06, a Sunday;
+ *   Learn & Taste from Mon 05 Jan 2026 is read as 2027-01-05, a Tuesday.
+ *   #267's rule cannot see these — only the weekday gives the year away, and
+ *   SISTIC's weekdays are not reliable enough to act on without their own
+ *   audit (Live at Cool Cats writes "Thu, 04 Dec" for a Friday run).
+ *
+ * #267 is fixed here: Live at Cool Cats ("Thu, 04 Dec - Sat, 30 Jan 2027")
+ * and The Capitol Jazz Club ("Fri, 06 Feb - Fri, 29 Jan 2027") used to get
+ * no occurrence at all, because the start took the END's year and landed
+ * after it.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
