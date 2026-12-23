@@ -32,7 +32,8 @@ import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
-import { loadUnendedRowIds } from "../lib/ended-rows.js";
+import { ID_CHUNK, loadUnendedRowIds } from "../lib/ended-rows.js";
+import { supabase } from "../lib/supabase.js";
 import type { ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
@@ -169,8 +170,9 @@ const PAGE_SIZE = 30;
 const MAX_PAGES = 40;
 const DETAIL_BATCH_SIZE = 5;
 // Must stay above MAX_PAGES * PAGE_SIZE (1200) or this becomes the binding
-// ceiling instead — and unlike the listing walk, exhausting it drops events
-// that were already fetched and parsed.
+// ceiling instead. An event past it is still written, from the listing alone:
+// this run reads no start time, release time, public price floor or session
+// dates for it, and a stored recurring event keeps the sessions it has (#447).
 export const MAX_DETAIL_FETCHES = 1250;
 
 interface SisticEvent {
@@ -190,8 +192,18 @@ interface SisticEvent {
 }
 
 interface SisticResponse {
-  total_records: number;
+  /** Declared a number; read through `usableTotal`, never trusted. */
+  total_records?: unknown;
   data: SisticEvent[];
+}
+
+/**
+ * How many events the listing holds, or null when page 1 does not say: the
+ * field is missing, is not a number, or is below the rows page 1 itself has.
+ * Read as 0, a missing count ended the walk after 30 of 346 events (#446).
+ */
+function usableTotal(raw: unknown, rowsOnPage: number): number | null {
+  return typeof raw === "number" && raw >= rowsOnPage ? raw : null;
 }
 
 interface SisticDetailResponse {
@@ -214,6 +226,12 @@ interface SisticDetailResponse {
   /** Discounts (concessions, bundles); read by regularFloorOverPromotion. */
   promotions?: Array<{ title?: string | null }> | null;
 }
+
+/**
+ * Stands in for the detail of an event MAX_DETAIL_FETCHES skipped, so that no
+ * later step requests it. Compared by identity: the API can answer `{}` too.
+ */
+const SKIPPED_DETAIL: SisticDetailResponse = {};
 
 // `fromSGTWallClock` is contracted for strings KNOWN to carry no offset
 // (sgt-time.ts:22-29). Luxon's `{ zone }` is only a DEFAULT: an input that
@@ -754,7 +772,8 @@ export async function enrichWithDetailTimes(
   boundsMap?: Map<string, { startDate?: string | null; endDate?: string | null }>,
   // #60 — when provided, every detail payload fetched here is also recorded
   // (keyed by source_id, same as aliasMap) so the caller can map ticket state
-  // without paying for a second round of requests.
+  // without paying for a second round of requests. An event past
+  // MAX_DETAIL_FETCHES gets SKIPPED_DETAIL.
   detailSink?: Map<string, SisticDetailResponse>,
   // #60 — source_ids whose release time is already stored, from
   // `loadKnownOnSaleIds`. Omit it and this function behaves exactly as it did
@@ -783,6 +802,7 @@ export async function enrichWithDetailTimes(
     // lost nothing, so it is not a skipped event (#341).
     if (candidates.length >= MAX_DETAIL_FETCHES) {
       skippedForBudget += 1;
+      detailSink?.set(alias, SKIPPED_DETAIL);
       continue;
     }
     candidates.push({ idx, alias });
@@ -963,6 +983,51 @@ export async function generateSisticOccurrences(
   }
 }
 
+/**
+ * Mark the events that MAX_DETAIL_FETCHES skipped as recurring where their
+ * stored row is. This run reads no session dates for them, and upsert.ts writes
+ * a missing `is_recurring` as false, so the site would list a Saturday show on
+ * every day of its run. Only a row with a session from today on (`!inner`): the
+ * site shows a recurring event by those alone.
+ *
+ * @returns `kept`: the source_ids it marked. `unread`: those whose stored flag it
+ *   could not read. The caller must not write them: once stored as false, the
+ *   flag is lost for later runs too.
+ */
+async function keepStoredRecurring(
+  skipped: ScraperEvent[],
+): Promise<{ kept: Set<string>; unread: Set<string> }> {
+  const kept = new Set<string>();
+  const unread = new Set<string>();
+  const today = sgtDate(new Date().toISOString());
+  for (let i = 0; i < skipped.length; i += ID_CHUNK) {
+    const ids = skipped.slice(i, i + ID_CHUNK).map((ev) => ev.source_id);
+    const { data, error, status } = await supabase
+      .from("events")
+      .select("source_id, event_occurrences!inner(id)")
+      .eq("source", "sistic")
+      .eq("is_recurring", true)
+      .gte("event_occurrences.date", today)
+      .in("source_id", ids);
+    if (error) {
+      recordStructureWarning({
+        source: "sistic",
+        selector: "stored recurring flags read",
+        detail:
+          "stored recurring flags not read, so some events past the detail cap were " +
+          "not written this run; a stored one keeps its row",
+        sample: error.message || `HTTP ${status}`,
+        kind: "database",
+      });
+      for (const id of ids) unread.add(id);
+      continue;
+    }
+    for (const row of data ?? []) kept.add(row.source_id as string);
+  }
+  for (const ev of skipped) if (kept.has(ev.source_id)) ev.is_recurring = true;
+  return { kept, unread };
+}
+
 export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
   const inserts: ScraperEvent[] = [];
   // PR 6c follow-up — events whose extractDateTime pipeline AND
@@ -986,12 +1051,13 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   const boundsMap = new Map<string, { startDate?: string | null; endDate?: string | null }>();
 
   let page = 0;
-  let totalRecords = Infinity;
+  // null until page 1 gives a usable count, and after it when it gives none.
+  let totalRecords: number | null = null;
   // Records walked, against upstream's total_records: the abandoned-row check
   // runs only when the walk reached it (PR #194 review).
   let recordsRead = 0;
 
-  while (page < MAX_PAGES && page * PAGE_SIZE < totalRecords) {
+  while (page < MAX_PAGES && (totalRecords === null || page * PAGE_SIZE < totalRecords)) {
     const offset = page * PAGE_SIZE;
     const url = `${API_URL}?client=1&first=${offset}&limit=${PAGE_SIZE}`;
 
@@ -1009,7 +1075,21 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         // events per round, Moulin Rouge! never ingested). A console line
         // reaches nobody; the digest has to carry it.
         console.warn(`[sistic] HTTP ${res.status} on page ${page + 1}`);
-        recordFetchFailure({ source: "sistic", url, status: res.status });
+        if (res.status === 404) {
+          // Recorded as a fetch failure, a 404 reads as an event upstream
+          // withdrew and asks for no action. Here it is the listing itself.
+          recordStructureWarning({
+            source: "sistic",
+            selector: "events API page",
+            detail:
+              `listing page ${page + 1} answered HTTP 404 and ended the walk: read ` +
+              `${recordsRead} of ${totalRecords ?? "an unknown number of"} records`,
+            url,
+            kind: "listing-404",
+          });
+        } else {
+          recordFetchFailure({ source: "sistic", url, status: res.status });
+        }
         break;
       }
       data = (await res.json()) as SisticResponse;
@@ -1023,16 +1103,29 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       break;
     }
 
+    const events: SisticEvent[] = data.data ?? [];
     if (page === 0) {
-      totalRecords = data.total_records ?? 0;
-      console.log(`[sistic] Total records reported: ${totalRecords}`);
+      totalRecords = usableTotal(data.total_records, events.length);
+      console.log(`[sistic] Total records reported: ${totalRecords ?? "none usable"}`);
+      if (totalRecords === null) {
+        recordStructureWarning({
+          source: "sistic",
+          selector: "events API total_records",
+          detail:
+            "page 1 has no usable total_records, so the run cannot tell whether it read the " +
+            "whole listing",
+          url,
+          sample:
+            `total_records ${JSON.stringify(data.total_records)} over ${events.length} rows; ` +
+            `fields: ${Object.keys(data).join(", ")}`,
+        });
+      }
     }
 
-    const events: SisticEvent[] = data.data ?? [];
     if (events.length === 0) {
       // Short of total_records, an empty page is a gap in the listing (a
       // transient fault or an error body), not its end.
-      if (offset < totalRecords) {
+      if (totalRecords !== null && offset < totalRecords) {
         recordStructureWarning({
           source: "sistic",
           selector: "events API data",
@@ -1045,6 +1138,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       break;
     }
     recordsRead += events.length;
+    const seenBefore = seen.size;
 
     for (const ev of events) {
       const title = (ev.title ?? "").trim().replace(/\n/g, " ").replace(/\s+/g, " ");
@@ -1153,6 +1247,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     console.log(
       `[sistic] Page ${page + 1}: fetched ${events.length} events (total so far: ${inserts.length})`,
     );
+    // With no count, the listing ends at a page that brings nothing new. A short
+    // page is no end: an upstream can drop a row or cap the page size.
+    if (totalRecords === null && seen.size === seenBefore) break;
     page++;
   }
 
@@ -1166,14 +1263,22 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // reaches the digest email — CLAUDE.md: every failure signal goes in the
   // digest, and a truncation that reports success is the same class of problem
   // as the 60-day silent breakage this telemetry was built for.
+  //
+  // Only when the walk got there: every `break` above leaves `page` short of
+  // MAX_PAGES, and a walk that a failed page ended is not helped by a higher
+  // cap (#447).
   const reachable = MAX_PAGES * PAGE_SIZE;
-  if (Number.isFinite(totalRecords) && totalRecords > reachable) {
+  if (page === MAX_PAGES && (totalRecords === null || totalRecords > reachable)) {
     recordStructureWarning({
       source: "sistic",
       selector: "listingPagination",
       detail:
-        `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
-        `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
+        totalRecords === null
+          ? `MAX_PAGES stops the listing walk at ${recordsRead} events with no total to check ` +
+            `against and no page that showed the end — the rest may never be reached. ` +
+            `Raise MAX_PAGES.`
+          : `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
+            `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
       url: API_URL,
       truncation: "budget",
     });
@@ -1273,6 +1378,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // Generate occurrences for recurring events
   await generateSisticOccurrences(inserts, aliasMap, detailMap);
+  const storedRecurring = await keepStoredRecurring(
+    inserts.filter((ev) => detailMap.get(ev.source_id) === SKIPPED_DETAIL),
+  );
 
   // Filter out expired events (end_time in the past)
   const nowMs = Date.now();
@@ -1331,14 +1439,23 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  const { created, updated } = await upsertEvents([...validInserts, ...corrections], {
-    afterWrite: (written) => persistPendingOccurrences("sistic", written),
+  const writable = [...validInserts, ...corrections].filter(
+    (ev) => !storedRecurring.unread.has(ev.source_id),
+  );
+  const { created, updated } = await upsertEvents(writable, {
+    // It clears `is_recurring` on an event with no pending sessions; those of a
+    // kept event are in the database already.
+    afterWrite: (written) =>
+      persistPendingOccurrences(
+        "sistic",
+        written.filter((ev) => !storedRecurring.kept.has(ev.source_id)),
+      ),
   });
 
   // `seen`, not `validInserts`: an event dropped as expired is still listed.
   await reportAbandonedRows("sistic", seen, {
     read: recordsRead,
-    total: Number.isFinite(totalRecords) && totalRecords > 0 ? totalRecords : null,
+    total: totalRecords,
     unit: "records",
   });
 

@@ -49,6 +49,19 @@ const BRACKET_STRING_ACCESS = /\[[^\]]*["'`]/;
 const REASSEMBLY_PRIMITIVES =
   /\b(fromCharCode|fromCodePoint|atob|unescape|decodeURI|decodeURIComponent)\b/;
 
+// JavaScript reads `\u0063onst` as `const`, and a string literal also decodes
+// `\x63`. The token lists also read the names as the engine does. The bracket rule
+// keeps the text as written: `[\u0022\u201c]` is a character class of quotes.
+const ESCAPED_CHAR = /\\u\{([0-9a-f]+)\}|\\u([0-9a-f]{4})|\\x([0-9a-f]{2})/gi;
+const MAX_CODE_POINT = 0x10ffff;
+
+function decodeEscapes(body: string): string {
+  return body.replace(ESCAPED_CHAR, (escape: string, ...hex: string[]) => {
+    const codePoint = parseInt(hex[0] ?? hex[1] ?? hex[2]!, 16);
+    return codePoint <= MAX_CODE_POINT ? String.fromCodePoint(codePoint) : escape;
+  });
+}
+
 /**
  * Static pre-persist gate against the bypasses documented above. Callers should
  * skip the DB write (and surface it) rather than throw.
@@ -61,8 +74,10 @@ const REASSEMBLY_PRIMITIVES =
 export function isRuleBodySafe(body: unknown): body is string {
   if (typeof body !== "string") return false;
   if (body.length === 0 || body.length > MAX_RULE_BODY_LENGTH) return false;
-  if (FORBIDDEN.test(body)) return false;
-  if (REASSEMBLY_PRIMITIVES.test(body)) return false;
+  for (const text of [body, decodeEscapes(body)]) {
+    if (FORBIDDEN.test(text)) return false;
+    if (REASSEMBLY_PRIMITIVES.test(text)) return false;
+  }
   return !BRACKET_STRING_ACCESS.test(body);
 }
 

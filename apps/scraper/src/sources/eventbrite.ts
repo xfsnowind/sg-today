@@ -533,7 +533,8 @@ export async function scrapeEventbrite(): Promise<{
   const needsImage = rawEvents.filter(({ eb, insert }) => !insert.image_url && eb.image_id);
   if (needsImage.length > 0) {
     console.log(`[eventbrite] Fetching ${needsImage.length} images...`);
-    sweeps.image.requested = needsImage.length;
+    // Events can share an image; the sweep judges pages, not requests.
+    sweeps.image.requested = new Set(needsImage.map(({ eb }) => eb.image_id)).size;
     for (let i = 0; i < needsImage.length; i += 10) {
       const batch = needsImage.slice(i, i + 10);
       const results = await Promise.allSettled(batch.map(({ eb }) => fetchImageUrl(eb.image_id)));
