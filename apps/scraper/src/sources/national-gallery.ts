@@ -27,7 +27,7 @@ import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
 import { extractWhenBlock, whenLineEndsOn } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { parseOccurrenceText, type OccurrenceTextResult } from "../lib/occurrence-text-parser.js";
 import { generateOccurrences } from "../lib/occurrence-generator.js";
 import { DateTime } from "luxon";
 import { SGT, sgtDate } from "../lib/sgt-time.js";
@@ -189,6 +189,17 @@ function endsOnStamp(start: string, end: string): boolean {
   return isOpeningStamp(end) && Date.parse(end) - Date.parse(start) > 86_400_000;
 }
 
+/** A session longer than this is the opening hours of an exhibition, not a tour. */
+const MAX_TOUR_MINUTES = 4 * 60;
+
+function isOpeningHours({ startTime, endTime, occurrences = [] }: OccurrenceTextResult): boolean {
+  const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+  return [{ start_time: startTime, end_time: endTime }, ...occurrences].some(
+    (s) =>
+      s.start_time && s.end_time && minutes(s.end_time) - minutes(s.start_time) > MAX_TOUR_MINUTES,
+  );
+}
+
 /**
  * Apply "When:" prose to an event whose JSON-LD start_time looks like a
  * placeholder (SGT midnight, or SGT 08:00 with start===end). On a successful
@@ -208,6 +219,7 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
 
   const parsed = parseOccurrenceText(prose, prose, "natgallery");
   if (!parsed) return; // keep raw_date_text = JSON-LD ISO (has year)
+  if (isOpeningStamp(event.start_time) && isOpeningHours(parsed)) return;
 
   // Only lift the prose when we recovered a parseable schedule.
   event.raw_date_text = prose;
