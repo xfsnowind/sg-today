@@ -1846,19 +1846,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   solo `$X` (with a noise-phrase guard for "minimum spending of $50").
   Never overrides JSON-LD-supplied price. Two readings are the
   scraper's own, so the audit and the scraper can differ on a page
-  (#449): "$5 off" is a discount, not a price, and a `++` amount is a
-  restaurant's, so "S$88++ per person" is not a ticket tier. Free for
-  some visitors ("Free admission for members", "Children aged 12 and
-  below enjoy complimentary entry") and a free extra ("complimentary
-  parking", a shuttle, a drink) are not a free event, so that wording
-  is cut before the free-admission check. The audience around the word
-  is read in both directions, and the old reading stands unless it
-  names somebody who comes with a limit (children, members, students,
-  an age) and nobody who stands for everybody (the public, all,
-  visitors, guests, adults, non-members, a caregiver). So "Free
-  admission for Singaporeans", "for children and their caregivers",
-  "for members and the public" and an audience the lists do not know
-  ("Friends of the Museum") all still read as 0. Code
+  (#449). "$5 off" and "$5 off your ticket" are discounts, not prices,
+  but "$20 off peak" and "$15 off Broadway" are prices. And a page that
+  says "free" gives its ticket price instead of 0 when all of this
+  holds: one sentence is a bare ticket price ("Tickets: $25"), the
+  sentence before or after it is free for a limited group ("Free entry
+  for children under 3", "Members enjoy free admission") or a free
+  extra ("Complimentary parking"), and no other sentence says "free".
+  Each pattern matches a whole sentence, so "free entry for children
+  and their caregivers", "for the Kids Fest showcase" and every wording
+  the patterns do not know still read as 0. So does a page that names
+  no amount ("Free admission for members" alone). Do not widen this
+  into reading who a sentence is about: that turned free events into
+  paid ones on every new wording. Code
   `<script>` blocks are dropped first: a SISTIC event page shows no
   price, and the RSC references `"$1"` and `"$17"` in its inline
   scripts were stored as SGD 1-17 (#345). JSON data scripts are still

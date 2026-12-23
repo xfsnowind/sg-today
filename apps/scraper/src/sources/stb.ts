@@ -705,15 +705,14 @@ export async function enrichFromVenueJsonLd(
 
       // Roadmap I2 (2026-06-21): a placeholder sentinel (0001-01-01 / 2099+ /
       // midnight far in the future) is not a date, whether the page states the
-      // event directly or inside an `EventSeries`. Only on the ISO branch:
-      // `looksLikePlaceholderInstant` calls every other shape a placeholder,
-      // and an Esplanade page writes its dates in US format.
-      const iso = (value: string | undefined) =>
-        value && !looksLikePlaceholderInstant(value) ? value : undefined;
-      const newStart =
-        venue === "esplanade" ? parseEsplanadeDate(ld.startDate) : parseIsoDate(iso(ld.startDate));
-      const newEnd =
-        venue === "esplanade" ? parseEsplanadeDate(ld.endDate) : parseIsoDate(iso(ld.endDate));
+      // event directly or inside an `EventSeries`. `looksLikePlaceholderInstant`
+      // calls every non-ISO date a placeholder, and an Esplanade page writes
+      // its dates in US format, so it is asked about ISO dates only.
+      const real = (value: string | undefined) =>
+        value && /^\d{4}-/.test(value) && looksLikePlaceholderInstant(value) ? undefined : value;
+      const parse = venue === "esplanade" ? parseEsplanadeDate : parseIsoDate;
+      const newStart = parse(real(ld.startDate));
+      const newEnd = parse(real(ld.endDate));
 
       let touched = false;
       if (newStart) {
@@ -780,13 +779,10 @@ export async function enrichFromVenueJsonLd(
  *   3. Single anchor: `S$12.00` / `From SGD 50` / "Free admission"
  *
  * Skips fee-noise phrases (`minimum spending of $50`) the same way
- * `audit-prices.ts:PRICE_NOISE_PHRASES_RE` does. Three readings are the
- * scraper's own and the audit does not share them, so the two can differ on a
- * page (#449): a discount ("$5 off") and a `++` amount are not prices, and
- * free admission for a named part of the audience is not a free event. On the
- * recorded National Gallery page the audit reads 5, from "$5 off", and the
- * scraper reads 0. ADD-only — appended after the existing JSON-LD `offers`
- * extraction; never overrides a JSON-LD price.
+ * `audit-prices.ts:PRICE_NOISE_PHRASES_RE` does. Two readings are the
+ * scraper's own, so the audit can differ on a page (#449): "$5 off" is a
+ * discount, and `priceBesideFreeForSome`. ADD-only — appended after the
+ * existing JSON-LD `offers` extraction; never overrides a JSON-LD price.
  */
 interface ExtractedPrice {
   price_min: number;
@@ -797,8 +793,12 @@ interface ExtractedPrice {
 const NOISE_PHRASES_RE =
   /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|\bUS\$|usd\s*\$|s\$\d{4,}/i;
 
-/** "$5 off" is a discount. "$20 off-peak", "$15 Off-Broadway" are prices. */
-const DISCOUNT_RE = /(?:S\$|SGD\s*|\$)\s*\d+(?:,\d{3})*(?:\.\d+)?[\s-]*off\b(?!-)/gi;
+/**
+ * What follows the amount in "$5 off", "$5 off your ticket". A closed list:
+ * "$20 off peak", "$15 off Broadway" and "$30 off the menu" are prices.
+ */
+const DISCOUNT_RE =
+  /^[\s-]*off(?=\s*(?:$|[.;!)*]|(?:your|with|when|if|for|on|each|every|all|any|per|tickets?|admission|appl(?:y|ies))\b))/i;
 
 // P1d — concert/event promoter pages frequently advertise "Priority Entry
 // Add-On: S$30", "Meet & Greet Add-On: S$150", "early-bird add-on", etc.
@@ -812,9 +812,6 @@ const META_PRICE_RE =
 const META_CURRENCY_RE =
   /<meta\s+(?:property|name)=["']product:price:currency["']\s+content=["']([A-Z]{3})["']/i;
 
-// A `++` price is a restaurant's (service charge and GST on top), so
-// "S$88++ per person" is a buffet seat, not a ticket tier: it beat both the
-// free-admission check and a cheaper show ticket on the same page.
 const TIER_PRICE_RE =
   /(?:S\$|\$)\s*(\d+(?:\.\d+)?)\s*(?:for|per|\/\s*)\s*(?:Singaporean|Permanent\s+Resident|PR\b|Foreign|Tourist|Local|Citizen|adult|child|participant|pax|person|head|ticket|group)/gi;
 
@@ -838,44 +835,27 @@ const SOLO_PRICE_RE = /(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/g;
 const FREE_ADMISSION_RE =
   /\b(?:free\s+(?:admission|entry|event)|complimentary|no\s+admission\s+fee)\b/i;
 
-// Free admission that is free for a named part of the audience only, or a free
-// extra, is not a free event (#449). That wording is cut from the page before
-// `FREE_ADMISSION_RE` reads what is left, one block at a time with single
-// spaces (`plainText`).
-//
-// The old reading is the default: the wording is cut only when the audience it
-// names is read, holds somebody from `SOME_VISITORS` and nobody from
-// `EVERYONE`. An audience neither list knows ("Friends of the Museum"), and one
-// that names anybody who comes ("children and their caregivers", "members and
-// the public"), stays free. So does "free event for children", where the whole
-// audience enters free, "free admission to the galleries for students", where
-// nothing says the galleries are the ticketed part, and residents ("free
-// admission for Singaporeans"), a product question.
-const FREE_ENTRY =
-  "(?:free (?:admission|entry)|complimentary(?: (?:admission|entry|tickets?))?|no admission fee)";
-const SOME_VISITORS = String.raw`\b(?:child(?:ren)?|kids?|toddlers?|infants?|babies|members|insiders?|cardholders?|students?|seniors?|ladies)\b(?!['’])`;
-const EVERYONE = String.raw`(?:\b(?:all|everyone|public|adults?|parents?|caregivers?|grandparents?|famil(?:y|ies)|guests?|gentlemen|guys|non-members|residents?|singaporeans?|locals?|prs)\b|\b(?<!senior )citizens?\b|\bvisitors?\b(?! (?:aged|under|below)))`;
-const UP_TO_AGE = String.raw`(?:\d+(?: years?(?: old)?)? (?:and|&|or) (?:below|under|younger)|(?:below|under) (?:the age of )?\d+)`;
-/** The age or the bracket a group is named by: "children aged 6 and below". */
-const AGE_CLAUSE = String.raw`(?: (?:aged|under|below|over) [^.!?;:,"]{1,40}?| \([^)]{1,30}\))?`;
-/** "Free admission for Gallery insiders, children aged 6 and below" */
-const FREE_FOR_RE = new RegExp(String.raw`\b${FREE_ENTRY} for ([^.!?;]*)`, "gi");
-/** "Children aged 12 and below enjoy complimentary entry" */
-const ENJOY_FREE_RE = new RegExp(
-  String.raw`([^.!?;]*(?:${SOME_VISITORS}|${EVERYONE})${AGE_CLAUSE}) (?:enjoys?|gets?|receives?|has|have) ${FREE_ENTRY}`,
-  "gi",
+// "Tickets $25. Free entry for children under 3." is a $25 event, not a free
+// one (#449). A rule that reads who a free-admission sentence is about is wrong
+// on the next wording ("for children and their guardians", "for the Kids Fest
+// showcase"), so each pattern here has to match a whole sentence, and a page
+// with a free sentence they do not know stays at 0.
+const AGE = String.raw`(?: \(?(?:aged )?\d+(?: years?(?: old)?)? (?:and|&|or) (?:below|under|above)\)?| (?:below|under) (?:the age of )?\d+(?: years?(?: old)?)?)`;
+const LIMITED_GROUP = `(?:(?:museum |gallery )?members|children|kids|toddlers|infants|students|seniors|(?:senior|singapore) citizens|singaporeans|prs|permanent residents|ladies)${AGE}?`;
+const LIMITED_GROUPS = `${LIMITED_GROUP}(?:(?:, and |, | and | & )${LIMITED_GROUP})*`;
+/** A free extra, up to the end of its sentence: "Complimentary parking after 5pm" */
+const FREE_EXTRA = String.raw`complimentary(?: (?!and |or |admission|entry|tickets?)[\w-]+){0,3} (?:parking|shuttle|transport|drinks?|refreshments?)(?: (?!and |or |admission|entry)[\w-]+){0,8}`;
+const FREE_FOR_SOME_RE = new RegExp(
+  `^(?:(?:free (?:admission|entry)|complimentary (?:admission|entry|tickets)|no admission fee) for ${LIMITED_GROUPS}|${LIMITED_GROUPS} (?:enjoy|get) (?:free|complimentary) (?:admission|entry)|${FREE_EXTRA})$`,
+  "i",
 );
-/** "complimentary 4-hour parking", "complimentary welcome drink" */
-const FREE_EXTRA_RE =
-  /\bcomplimentary (?:(?!(?:admission|entry|tickets?|and|for|to|with)\b)[\w'’-]+ ){0,3}(?:parking|car ?park|shuttle|transport(?:ation)?|drinks?|beverages?|refreshments?)\b/gi;
-/** An audience list ends where the sentence's predicate starts. */
-const PREDICATE_RE = /\b(?:is|are|was|were|will|would|can|may|must|has|have|do|does)\b/;
-const SOME_VISITORS_RE = new RegExp(SOME_VISITORS, "i");
-const EVERYONE_RE = new RegExp(EVERYONE, "i");
-const UP_TO_AGE_RE = new RegExp(UP_TO_AGE, "i");
-
+const SAYS_FREE_RE =
+  /\bfree\b|complimentary|\bgratis\b|\bfoc\b|\bdonation|\bno (?:\w+ )?(?:fees?|charge|cost)\b/i;
+/** The event's own ticket: not "Ride tickets $5", not "Tickets $5 for the ride". */
+const TICKET_PRICE_RE =
+  /^(?:general )?(?:tickets?|entry|entrance|admission)(?: fee| price)?(?: is|:)? ?(?:S\$|SGD|\$) ?(\d+(?:\.\d+)?)(?:\+\+)?(?: per person)?$/i;
 /** Any tag but an inline one: a sentence ends where its paragraph or list item does. */
-const BLOCK_TAG_RE = /<(?!\/?(?:a|b|em|i|small|span|strong|u)\b)[^>]+>/i;
+const BLOCK_TAG_RE = /<(?!\/?(?:a|b|em|i|small|span|strong|u)\b)[^<>]+>/gi;
 
 /**
  * A script that holds code, so not prose: SISTIC's Next.js flight payload names
@@ -887,58 +867,42 @@ const BLOCK_TAG_RE = /<(?!\/?(?:a|b|em|i|small|span|strong|u)\b)[^>]+>/i;
 const CODE_SCRIPT_RE =
   /<script\b(?![^>]*\btype\s*=\s*["']?application\/(?:[\w.-]+\+)?json\b)[^>]*>[\s\S]*?<\/script>/gi;
 
-/** Every spelling of the apostrophe of "children's shows". */
-const APOSTROPHE_RE = /&(?:#0?39|#x27|apos|rsquo|#8217|#x2019);/gi;
-
 function plainText(html: string): string {
   return html
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
-    .replace(APOSTROPHE_RE, "'")
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
 }
 
-/** Free for these visitors and nobody else, so the event itself is not free. */
-function limitedTo(audience: string): boolean {
-  if (EVERYONE_RE.test(audience)) return false;
-  return SOME_VISITORS_RE.test(audience) || UP_TO_AGE_RE.test(audience);
-}
-
-/** The audience a page names after "free admission for", before its predicate. */
-function audienceAfter(text: string): string {
-  return text.split(PREDICATE_RE)[0];
-}
-
-/** The audience it names before "enjoy free admission", after its predicate. */
-function audienceBefore(text: string): string {
-  const clauses = text.split(PREDICATE_RE);
-  return clauses[clauses.length - 1];
-}
-
-function withoutLimitedFree(html: string): string {
-  return html
-    .split(BLOCK_TAG_RE)
-    .map((block) =>
-      plainText(block)
-        .replace(FREE_EXTRA_RE, " ")
-        .replace(FREE_FOR_RE, (match, after: string) =>
-          limitedTo(audienceAfter(after)) ? " " : match,
-        )
-        .replace(ENJOY_FREE_RE, (match, before: string) =>
-          limitedTo(audienceBefore(before)) ? " " : match,
-        ),
-    )
-    .join(" ");
+/**
+ * The ticket price of a page that lets only some visitors in free. Null unless
+ * the page states a bare ticket price, the sentence before or after it is free
+ * for a limited group or a free extra, and no other sentence says "free".
+ */
+function priceBesideFreeForSome(prose: string): number | null {
+  const sentences = plainText(prose.replace(BLOCK_TAG_RE, ". "))
+    .split(/[.!?;](?!\d)/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+  const freeForSome = sentences.map((sentence) => FREE_FOR_SOME_RE.test(sentence));
+  if (sentences.some((sentence, i) => SAYS_FREE_RE.test(sentence) && !freeForSome[i])) return null;
+  for (const [i, sentence] of sentences.entries()) {
+    const ticket = TICKET_PRICE_RE.exec(sentence);
+    if (ticket && (freeForSome[i - 1] || freeForSome[i + 1])) return Number.parseFloat(ticket[1]);
+  }
+  return null;
 }
 
 function extractBodyPrice(html: string): ExtractedPrice | null {
   if (!html) return null;
   // Strip noise first so it can't poison `SOLO_PRICE_RE`.
   const prose = html.replace(CODE_SCRIPT_RE, " ");
-  const text = plainText(prose).replace(DISCOUNT_RE, " ");
-  const nearNoise = (m: RegExpExecArray) =>
-    NOISE_PHRASES_RE.test(text.slice(Math.max(0, m.index - 60), m.index + 60));
+  const text = plainText(prose);
+  const isDiscount = (m: RegExpExecArray) => {
+    const end = m.index + m[0].length;
+    return DISCOUNT_RE.test(text.slice(end, end + 30));
+  };
 
   // 1. og:price meta tags
   const meta = META_PRICE_RE.exec(html);
@@ -968,7 +932,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
     // (e.g. "Priority Entry Add-On: S$30"). Widening to ±60 chars would also
     // strike out legitimate "Standard: S$158" when an unrelated add-on
     // sentence sits in the same paragraph.
-    if (ADDON_PHRASES_RE.test(m[0])) continue;
+    if (ADDON_PHRASES_RE.test(m[0]) || isDiscount(m)) continue;
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) tierAmounts.push(n);
   }
@@ -982,7 +946,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
 
   // 3. "Tickets from $48"
   const from = FROM_PRICE_RE.exec(text);
-  if (from) {
+  if (from && !isDiscount(from)) {
     const n = Number.parseFloat(from[1]);
     if (Number.isFinite(n) && n > 0) {
       return { price_min: n, price_max: n, currency: "SGD" };
@@ -990,8 +954,9 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
   }
 
   // 4. Free admission marker
-  if (FREE_ADMISSION_RE.test(withoutLimitedFree(prose))) {
-    return { price_min: 0, price_max: 0, currency: "SGD" };
+  if (FREE_ADMISSION_RE.test(text)) {
+    const price = priceBesideFreeForSome(prose) ?? 0;
+    return { price_min: price, price_max: price, currency: "SGD" };
   }
 
   // 5. Solo `$X` anywhere in text — only when the surrounding ±60 chars don't
@@ -999,7 +964,10 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
   //    `permanently_unverifiable` over a wrong number.
   const soloAmounts: number[] = [];
   for (const m of text.matchAll(SOLO_PRICE_RE)) {
-    if (nearNoise(m)) continue;
+    const start = Math.max(0, (m.index ?? 0) - 60);
+    const end = Math.min(text.length, (m.index ?? 0) + 60);
+    const window = text.slice(start, end);
+    if (NOISE_PHRASES_RE.test(window) || isDiscount(m)) continue;
     const n = Number.parseFloat(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) soloAmounts.push(n);
   }
