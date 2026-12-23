@@ -780,6 +780,13 @@ describe("isVisitSgFree", () => {
     "Free admission, with free-flow popcorn",
     "Free entry to the fair, with free and ticketed workshops",
     "Admission is free and open to all",
+    "A free-admission concert on the lawn",
+    "This is a free-of-charge event",
+    "Talks that are free-to-attend",
+    "Admission is free and ticketed",
+    "Admission is free and paid parking is available",
+    "The event is ticketed and free to attend",
+    "Ticketed and free of charge",
   ])("still reads as a free event: %s", (cardDescription_t) => {
     expect(isVisitSgFree({ cardTitle_t: "X", cardDescription_t })).toBe(true);
   });
