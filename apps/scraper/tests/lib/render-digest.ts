@@ -1,4 +1,5 @@
-import { sendScrapeDigest, type ScrapeDigest } from "../../src/lib/digest/email.js";
+import { sendScrapeDigest } from "../../src/lib/digest/send.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 
 type Health = NonNullable<ScrapeDigest["health"]>;
 

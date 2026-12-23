@@ -28,7 +28,7 @@ import { isRegexPatternSafe, isRuleBodySafe } from "@sg-today/rule-safety";
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const RULE_ENGINE = new URL("../../src/lib/rules/rule-engine.ts", import.meta.url).href;
-const EMAIL = new URL("../../src/lib/digest/email.ts", import.meta.url).href;
+const EMAIL = new URL("../../src/lib/digest/send.ts", import.meta.url).href;
 
 /** A bound for the child, below the 20 s test timeout. No case loops; this only caps a runaway. */
 const CHILD_TIMEOUT_MS = 15000;
