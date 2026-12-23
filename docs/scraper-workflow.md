@@ -276,6 +276,17 @@ the input DeepSeek sees when the date pipeline misses.
 fields (e.g. `_pendingOccurrences`, `_meetupOnline`, `_categoryHint`).
 `upsertEvents` strips these before DB write.
 
+**One `source_id` twice in a batch.** `upsertEvents` writes the first
+event and drops the later one, since one request cannot write a row
+twice. Until 2026-12-23 it did so without a word, and `afterWrite` still
+got both, so the dropped event's sessions replaced the kept one's (#451;
+mandai's id is the title's slug, which is the likely reason that one
+"Rhino Discovery Booth" had another's sessions). Now `afterWrite` gets only the events written, and
+every drop is logged with its source and id. A drop with another title,
+start, end or sessions is also a Watch line in the digest
+(`kind: "unwritten"`), which does not escalate. An identical repeat is
+only logged: meetup's paging returns some almost daily.
+
 ### 2.3 Date Resolution
 
 **Responsibility.** Convert `raw_date_text` (or structured API
@@ -494,8 +505,14 @@ always wins over an optimistic `is_free=true` flag — see
    next batch reads the table again, and the digest names the read.
 
    Matching requires a **word boundary at each ASCII-alphanumeric edge**
-   of the keyword, and both sides are whitespace-collapsed to mirror
-   `extractCategoryKeyword`. Both were fixed on 2026-08-10: a bare
+   of the keyword, and reads the scraped title and description through
+   `anchorText()` (whitespace collapsed, lower-cased), the function
+   `extractCategoryKeyword` and `chooseAnchor` cut the anchor with. The
+   phrase strip and the punctuation fold of steps 2 and 3 do not apply
+   here: until #406 the title was read after both, so 52 of 3,837 rules
+   (`"board games b.f.f."`, `"resistance band"`, `"spark!lab"`) could
+   not match their own title. The boundary and the whitespace were fixed
+   on 2026-08-10: a bare
    `includes()` let `"chit"` (learned from "Zone 7 Chit Chat") fire on 29
    events, 24 with a different stored category, and `"wec"` on 193 / 165 —
    and because Step 0 short-circuits, those **replaced** a correct
@@ -527,8 +544,8 @@ always wins over an optimistic `is_free=true` flag — see
    scrape whose categories are already committed.
 2. **Fallback:** word-boundary keyword regex →
    `EXTRA_PATTERNS` (per-category complex regex) →
-   `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run` match title
-   only) →
+   `TITLE_ONLY_KEYWORDS` (generic words like `walk`/`run`/`sports`
+   match title only) →
    `FALSE_POSITIVE_PHRASES` (e.g., "storytime", "cardio dance";
    family still reads "storytime" from the unstripped text, #348) →
    source-aware defaults (gbtb/natgallery → arts;
@@ -555,7 +572,7 @@ merged with the hint's category rather than overwritten by it.
 Suspicious categorizations (only `"others"`, or sistic/sportshub
 with only `["arts"]`) get pushed into the `category-fix-buffer.ts`
 per-process buffer during `upsertEvents`. At end of group,
-`flushAll()` drains it into `runCategoryFix()` from
+`flushAll()` drains it into `processBatch()` from
 `lib/category-fix.ts`, which:
 
 1. Batches in groups of 20, **partitioned into two lanes** — see the
@@ -788,7 +805,7 @@ post-scrape cron.
 │                                                              │
 │  lib/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category-fix.ts:runCategoryFix()                     │
+│   → lib/category-fix.ts:processBatch()                       │
 │   → batches of 20 → 1 callDeepSeekCategory() per batch       │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -1225,6 +1242,7 @@ upsertEvents recompute → suspicious row?
     │
     ▼ getCachedDeepSeekCategory(source, source_id)
     │     ├─ row + age ≤ TTL → UPDATE events.category, recordCategoryCacheHit, skip enqueue
+    │     │    └─ UPDATE failed? → "Database step failed" digest line, still skip enqueue
     │     └─ miss / stale / error → enqueueSuspicious as before
     │
     ▼ end-of-group flushAll → processBatch
@@ -1279,9 +1297,15 @@ Key properties:
   call; on next scrape, `categorize()` Step 0 (keywords) runs FIRST
   and may already produce a healthy category, in which case the row
   isn't suspicious and the cache is never consulted.
-- **Errors are non-fatal.** Cache read/write errors fall through to
+- **Errors are non-fatal.** A cache read error falls through to
   the buffer; the digest's existing rule-save-failure surfacing
   still reports keyword save errors separately.
+- **A cache hit whose `events` UPDATE fails is not asked again
+  (#409).** Until 2026-12-23 it fell through to the buffer, so a
+  failing database meant paying again for every cached answer, with
+  only a console line. Now the event keeps its computed category, the
+  failure is a `kind: "database"` warning, and the next run applies the
+  cached answer.
 - **A failed `events` UPDATE keeps the answer (#282).** Until
   2026-12-23 `processBatch` did a bare `continue` on it: no log, no
   digest line, and the paid answer was neither cached nor learned, so
@@ -1920,15 +1944,22 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   wrong ("June School Holiday Programmes", $60-$72), so the scraper
   reads the detail page of every card that says "Free" or shows no
   amount, and `extractNparksDetailPrice` takes the fee from the ticket
-  panel. A page with no panel leaves the card's price as it is.
+  panel.
 - **A detail page that fails to load is recorded (#346)**, as an
   `nparks` fetch failure via `recordSweepFailures`: `scattered` unless
   it is a block (any 403, or more than 10% of the pages). Before, a run
   with every page refused read like a run where no page had a fee. The
   card's "Free" then does not clear a fee an earlier run stored: the
-  row is marked `_freeUnconfirmed`, and `upsertEvents` keeps the stored
+  row is marked `_feeUnread`, and `upsertEvents` keeps the stored
   price, currency and `is_free: false`. An event with no stored fee
   still gets the card's "Free" until its page loads.
+- **A page that answers without a price was not read either (#441).**
+  Every event page has a ticket panel (49 of 49 on 2026-12-23); one
+  without a fee or "Free" in it is a "Page not found" or a maintenance
+  page served with a 200. The row is marked the same way, and a
+  structure warning names the pages under Watch, or escalates when they
+  are more than half: then the page has changed. A stored "free" also
+  holds for a card that shows no price at all.
 - **`parseTime` clamp.** NParks listings occasionally surface
   malformed times like `30:00PM` verbatim. Postgres rejects
   `T30:00:00`; the scraper clamps to `[0, 23]`.

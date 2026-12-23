@@ -30,7 +30,7 @@ vi.mock("../src/lib/supabase.js", () => ({
     from: vi.fn(() => ({
       select: vi.fn(() => ({
         in: vi.fn(() => ({
-          order: vi.fn(() => ({ range: rangeMock })),
+          order: vi.fn(() => ({ order: vi.fn(() => ({ range: rangeMock })) })),
         })),
       })),
       // both status writes match the status read, then batch via .in()
