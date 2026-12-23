@@ -5,6 +5,7 @@ import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
 import type { Locale } from "@/i18n/routing";
 import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
+import { stopDeployOnFailedRead } from "@/lib/prerender-read";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import {
   CollectionPageJsonLd,
@@ -91,7 +92,8 @@ export default async function ConcertsPage({ params }: { params: Promise<{ local
     // Same ranking the client applies, so first paint and post-hydration agree.
     initialEvents = rankConcertList(merged);
     initialCount = main.count;
-  } catch {
+  } catch (error) {
+    stopDeployOnFailedRead(error);
     // Client renders the empty state if the prefetch fails.
   }
 
