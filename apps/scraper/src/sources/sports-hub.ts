@@ -1,8 +1,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { fetchRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { extractKallangDatesPanel } from "../lib/handlers/sportshub-dates-panel.js";
 import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/fetch/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
@@ -28,7 +27,6 @@ import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/dates/sgt-time.js";
-import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import {
   assertSignatureConsistent,
@@ -380,11 +378,13 @@ export function parseEventCards(html: string): ScraperEvent[] {
   return cards;
 }
 
-export async function scrapeSportsHub(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeSportsHub = defineSource({
+  source: "sportshub",
+  listing: "complete",
+  collect: collectSportsHub,
+});
+
+async function collectSportsHub(): Promise<Collected | null> {
   const inserts: ScraperEvent[] = [];
   const seen = new Set<string>();
 
@@ -486,7 +486,7 @@ export async function scrapeSportsHub(): Promise<{
   }
 
   if (inserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
@@ -932,7 +932,7 @@ export async function scrapeSportsHub(): Promise<{
   }
 
   // Replace each split series row with its per-match rows. The series id is
-  // then no longer produced, so `reportAbandonedRows` below flags the row
+  // then no longer produced, so the abandoned-row report flags the row
   // already stored under it, and `scripts/retire-abandoned-rows.ts` can retire
   // it (it reads upstream through `readSportsHubLiveListing`, which applies the
   // same split).
@@ -1091,28 +1091,13 @@ export async function scrapeSportsHub(): Promise<{
     }
   }
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(inserts, {
-    afterWrite: (written) => persistPendingOccurrences("sportshub", written),
-  });
-
-  // Upstream can change how it generates slugs, and `UNIQUE(source, source_id)`
-  // treats a slug as a permanent identity — so such a change orphans the old
-  // rows while they keep `status: "active"` and a future start_time, i.e. they
-  // stay on the site and are never updated again. That happened here on
-  // 2026-08-24 and was found only by accident 71 days later. Runs after the
-  // upsert so this run's ids are already persisted and cannot be flagged.
-  // A run fed by a fallback parser skips it: its href ids would name every
-  // stored row as a slug change (#242).
-  const seenIds = new Set([...inserts.map((e) => e.source_id), ...unwritten]);
-  await reportAbandonedRows(
-    "sportshub",
-    seenIds,
-    { read: fromBlob > 0 ? 1 : 0, total: 1, unit: "AEM cardListing blob" },
-    new Set(unwritten),
-  );
-
-  return { found: inserts.length, created, updated };
+  // A run fed by a fallback parser read nothing of the blob, so the abandoned-row
+  // check is skipped: its href ids would name every stored row as a slug change (#242).
+  return {
+    events: inserts,
+    unwritten: new Set(unwritten),
+    coverage: { read: fromBlob > 0 ? 1 : 0, total: 1, unit: "AEM cardListing blob" },
+  };
 }
 
 /**

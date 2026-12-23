@@ -24,8 +24,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import {
@@ -310,15 +309,17 @@ async function processBatch(urls: string[]): Promise<ScraperEvent[]> {
   });
 }
 
-export async function scrapeEsplanade(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeEsplanade = defineSource({
+  source: "esplanade",
+  listing: "partial",
+  collect: collectEsplanade,
+});
+
+async function collectEsplanade(): Promise<PartlyCollected | null> {
   const sitemap = await fetchText(SITEMAP_URL, recordListingFailure);
   if (!sitemap.ok) {
     console.warn("[esplanade] Could not fetch sitemap");
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
   const allUrls = parseSitemapXml(sitemap.body);
@@ -350,7 +351,7 @@ export async function scrapeEsplanade(): Promise<{
     });
   }
 
-  if (eventUrls.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (eventUrls.length === 0) return null;
 
   const events = await processBatch(eventUrls);
   console.log(`[esplanade] Parsed ${events.length} events from ${eventUrls.length} pages`);
@@ -363,7 +364,7 @@ export async function scrapeEsplanade(): Promise<{
     return true;
   });
 
-  if (unique.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (unique.length === 0) return null;
 
   // Generate occurrences for events whose schedule looks recurring
   for (const event of unique) {
@@ -401,10 +402,5 @@ export async function scrapeEsplanade(): Promise<{
     }
   }
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(unique, {
-    afterWrite: (written) => persistPendingOccurrences("esplanade", written),
-  });
-
-  return { found: unique.length, created, updated };
+  return { events: unique };
 }

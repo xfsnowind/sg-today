@@ -28,7 +28,7 @@ async function stored(
   first: string,
   last: string,
   description: string,
-  about: { name?: string; summary?: string } = {},
+  listed: { name?: string; summary?: string; end_time?: string } = {},
 ) {
   vi.useRealTimers();
   vi.useFakeTimers({ now: new Date(`${now}+08:00`), toFake: ["Date"] });
@@ -36,7 +36,6 @@ async function stored(
     id: "dates-1",
     name: "Saturday Pottery Sessions",
     summary: "Hands-on pottery mornings",
-    ...about,
     start_date: first,
     start_time: "08:00", // UTC midnight: the description is read for a time
     end_date: last,
@@ -45,6 +44,7 @@ async function stored(
     is_free: true,
     image: { url: "https://img.evbuc.com/pottery.jpg" },
     locations: [{ type: "country", name: "Singapore" }],
+    ...listed,
   };
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     const body =
@@ -90,6 +90,19 @@ describe("eventbrite: a description that opens with the dates of its sessions", 
 
   it("during the run the next session is 15 Aug, not the Saturday after today", async () => {
     expect(await stored("2026-08-03T03:00", "2026-08-01", "2026-08-15", LISTED)).toEqual({
+      start: "2026-08-15T09:30",
+      end: "2026-08-15T12:00",
+      recurring: true,
+      sessions,
+    });
+  });
+
+  // The run ends before the session of its last day only when its 00:00 is a time (#581).
+  it("starts on the last day it lists when the API ends that day at 00:00", async () => {
+    const row = await stored("2026-08-03T03:00", "2026-08-01", "2026-08-15", LISTED, {
+      end_time: "00:00",
+    });
+    expect(row).toEqual({
       start: "2026-08-15T09:30",
       end: "2026-08-15T12:00",
       recurring: true,
