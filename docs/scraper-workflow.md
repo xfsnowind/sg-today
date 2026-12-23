@@ -1720,6 +1720,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   land on the start day, 20 hours before the start, and the ToS purge
   right after the scrape (`end_time < now`) deleted the row in the 03:00
   run of the day it happened.
+- **A start read for an event with no clock drops its 08:00 end (#551).** The
+  API gives both times of such an event as 08:00 SGT of one day. A start read
+  from the description, by a parser, DeepSeek or the cache, goes through
+  `applyDescribedTimes`, which stores no end when the end is still that 08:00
+  and not after the start. It used to stay: a 7pm event ended 11 hours before it
+  started and read as over from 08:00 of its own day. A run of several days
+  keeps the API's end, unless the start read is on its last day: that day's
+  08:00 is a placeholder too. An event whose end has a clock keeps it. An end
+  that is no time ("26:00") counts as not read.
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
 - **A failed detail request is recorded, not read as "none" (#289).**
@@ -2309,7 +2318,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 1. Create `apps/scraper/src/sources/<source>.ts`. Export an async
    `scrape<Source>(): Promise<{found, created, updated}>`.
 2. Inside, fetch the listing endpoint, normalize each item to
-   `EventInsert`, call `upsertEvents(inserts)` at the end.
+   `EventInsert`, call `upsertEvents(inserts)` at the end. Ask for every
+   page through `fetchTextRecorded` or `fetchJsonRecorded`
+   (`lib/fetch/fetch-recorded.ts`), the listing with
+   `record: recordListingFailure`: a refusal, a network error, a timeout
+   and a body that breaks off are then in the digest before your code
+   sees them, and `ok: false` only leaves the log line and what to do
+   next to you. A test fails when a source calls `recordFetchFailure`
+   itself. The recorded url is mailed, so a request with a secret in its
+   url (eventbrite's `?token=`) must not go through them.
 3. **Required fields per `EventInsert`:** `title`, `start_time`,
    `is_free`, `category` (from `categorizeEvent()`), `is_sold_out`,
    `source`, `source_id` (unique within the source). If the source
@@ -2331,7 +2348,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    - Happy-path scrape (mock fetch → assert insert shape)
    - Pagination / dedup
    - Date parsing edge cases
-   - Empty / error responses
+   - Empty / error responses: a row for each request in `PLACES`
+     (`tests/sources/source-requests.test.ts`), which answers it with a
+     200, an empty body, 403, 404, 429, 500, a network error, a timeout
+     and a cut body, and records what the source sends, logs and reports
    - **Inline-autofix coverage:** if your scraper imports
      `applyDateAutoFix` / `applyPriceAutoFix`, mock
      `lib/autofix/inline-autofix.js` and assert the helper IS called when

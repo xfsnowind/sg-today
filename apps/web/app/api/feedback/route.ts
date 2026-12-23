@@ -1,6 +1,6 @@
 /**
  * POST /api/feedback
- * Accepts multipart/form-data with fields: name, email, subject, message, files[]
+ * Accepts multipart/form-data: `FeedbackRequest`.
  * Sends email to admin via Resend with any attachments.
  */
 
@@ -8,13 +8,15 @@ import { NextResponse } from "next/server";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isValidEmail } from "@/lib/email-validation";
 import { escapeHtml, safeFilename } from "@/lib/escape-html";
+import type { ApiError, ApiOk } from "@/lib/api-answers";
+import { MAX_FILE_MB, readFeedback } from "@/lib/forms/feedback";
 
 export const runtime = "edge";
 
 // Default sender; overridable via RESEND_FROM (round-5 DOC-1), read at request
 // time below.
 const FROM_EMAIL = "SG Today Feedback <onboarding@resend.dev>";
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
+const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 const MAX_TOTAL_BYTES = 30 * 1024 * 1024; // 30 MB total (Resend limit: 40 MB)
 
 async function fileToBase64(file: File): Promise<string> {
@@ -27,7 +29,7 @@ async function fileToBase64(file: File): Promise<string> {
   return btoa(binary);
 }
 
-export async function POST(request: Request) {
+export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiError>> {
   const apiKey = process.env.RESEND_API_KEY;
   const adminEmail = process.env.ADMIN_EMAIL;
   if (!apiKey || !adminEmail) {
@@ -47,10 +49,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid form data" }, { status: 400 });
   }
 
-  const name = (formData.get("name") as string | null)?.trim() ?? "";
-  const email = (formData.get("email") as string | null)?.trim() ?? "";
-  const subject = (formData.get("subject") as string | null)?.trim() || "Feedback from SG Today";
-  const message = (formData.get("message") as string | null)?.trim() ?? "";
+  const sent = readFeedback(formData);
+  const { name, email, message, files } = sent;
+  const subject = sent.subject || "Feedback from SG Today";
 
   if (!email || !message) {
     return NextResponse.json({ error: "email and message are required" }, { status: 400 });
@@ -66,15 +67,14 @@ export async function POST(request: Request) {
   }
 
   // Collect and validate uploaded files
-  const rawFiles = formData.getAll("files") as File[];
   const validFiles: File[] = [];
   let totalBytes = 0;
 
-  for (const file of rawFiles) {
+  for (const file of files) {
     if (!file.size) continue;
     if (file.size > MAX_FILE_BYTES) {
       return NextResponse.json(
-        { error: `File "${file.name}" exceeds 10 MB limit` },
+        { error: `File "${file.name}" exceeds ${MAX_FILE_MB} MB limit` },
         { status: 400 },
       );
     }

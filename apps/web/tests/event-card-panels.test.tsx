@@ -353,6 +353,58 @@ describe("Add to Calendar on desktop", () => {
     expect(isOpen()).toBe(false);
   });
 
+  // Safari does not focus a button on click, so there the key goes to the page.
+  it.each([
+    ["on the page", () => document.body],
+    ["in the menu", () => button("Add to Google Calendar")],
+  ])("Escape with focus %s closes the menu, and focus is on its button (#565)", (_, focused) => {
+    renderCard();
+    press(button("Add to Calendar"));
+    focused().focus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(isOpen()).toBe(false);
+    expect(button("Add to Calendar")).toHaveFocus();
+  });
+
+  it("Escape closes the menu and leaves focus on a control outside it", () => {
+    renderCard();
+    press(button("Add to Calendar"));
+    const share = button("Share event");
+    share.focus();
+    fireEvent.keyDown(share, { key: "Escape" });
+    expect(isOpen()).toBe(false);
+    expect(share).toHaveFocus();
+  });
+
+  it("Tab does not close the menu", () => {
+    renderCard();
+    press(button("Add to Calendar"));
+    fireEvent.keyDown(button("Add to Calendar"), { key: "Tab" });
+    expect(isOpen()).toBe(true);
+  });
+
+  it("once the menu is closed, Escape does not move focus", () => {
+    renderCard();
+    press(button("Add to Calendar"));
+    press(button("Add to Calendar"));
+    button("Add to Calendar").blur();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(document.body).toHaveFocus();
+  });
+
+  it("its button says whether the menu is open, and names it (#565)", () => {
+    renderCard();
+    const calendar = button("Add to Calendar");
+    expect(calendar).toHaveAttribute("aria-expanded", "false");
+    press(calendar);
+    expect(calendar).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(calendar.getAttribute("aria-controls")!)).toContainElement(
+      button("Add to Google Calendar"),
+    );
+    press(calendar);
+    expect(calendar).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("Google Calendar opens a tab, the .ics file downloads, and each closes the menu", () => {
     const { opened, downloads } = stubBrowser();
     renderCard();

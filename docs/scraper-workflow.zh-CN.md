@@ -1511,6 +1511,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   2am" 的结束放在周六，规则和 `lastSessionDate` 读回它时用的一样：结束早于
   08:00 且早于开始，就是过了午夜。以前结束落在开始那天，比开始早 20 小时，
   抓取之后紧接着的 ToS 清理（`end_time < now`）在活动当天 03:00 那一轮把这一行删掉。
+- **给没有钟点的活动读出开始时，去掉它 08:00 的结束（#551）。** 这种活动的开始和
+  结束，接口给的都是同一天的 SGT 08:00。描述里读出的开始（解析器、DeepSeek 或
+  缓存）都经过 `applyDescribedTimes` 写入；结束仍是这个 08:00、又不晚于开始时，
+  结束存成空。以前它会留下：19:00 的活动在开始前 11 小时就结束，当天 08:00 起就
+  显示为已结束。多日活动保留接口的结束，除非读出的开始就在最后一天：那天的 08:00
+  也是占位。结束带钟点的活动保留它的结束。读出的结束不是时间（"26:00"）时，当作
+  没有读出。
 - **per-event 价格抓取上限。** 250/run（`MAX_PRICE_FETCHES`）；
   截断时打日志。
 - **详情请求失败会被记录，不再读成"没有"（#289）。** 图片
@@ -1984,7 +1991,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 1. 创建 `apps/scraper/src/sources/<source>.ts`。导出 async
    `scrape<Source>(): Promise<{found, created, updated}>`。
 2. 内部抓列表端点，把每条 item 标准化成 `EventInsert`，最后调
-   `upsertEvents(inserts)`。
+   `upsertEvents(inserts)`。每个页面都用 `fetchTextRecorded` 或
+   `fetchJsonRecorded`（`lib/fetch/fetch-recorded.ts`）请求，列表页带上
+   `record: recordListingFailure`：被拒、网络错误、超时、body 中断，在你的
+   代码看到之前就已经记进 digest，拿到 `ok: false` 时只需决定日志怎么写、
+   接下来怎么办。源自己调用 `recordFetchFailure` 会让一个测试变红。记录的
+   url 会随邮件发出，所以 url 里带密钥的请求（eventbrite 的 `?token=`）
+   不能走这两个函数。
 3. **`EventInsert` 必填字段：** `title`、`start_time`、`is_free`、
    `category`（来自 `categorizeEvent()`）、`is_sold_out`、`source`、
    `source_id`（在源内唯一）。源如果有自己的分类标签（标签、genre、
@@ -2003,7 +2016,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    - happy-path scrape（mock fetch → 断言 insert 形状）
    - 分页 / dedup
    - 日期解析边界
-   - 空 / 错误响应
+   - 空 / 错误响应：每个请求在 `PLACES`
+     （`tests/sources/source-requests.test.ts`）里加一行，它会用 200、空
+     body、403、404、429、500、网络错误、超时、中断的 body 各回答一次，
+     记录源发了什么、打了什么日志、报了什么
    - **inline-autofix 覆盖：** 如果你的 scraper 引了
      `applyDateAutoFix` / `applyPriceAutoFix`，mock
      `lib/autofix/inline-autofix.js` 并断言：date / price 流水线漏掉时

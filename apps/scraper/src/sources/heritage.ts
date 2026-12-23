@@ -22,12 +22,12 @@ import { categorizeEvent } from "../lib/category/categorize.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import {
   parseHeritageFestDate,
   looksLikeHeritagePlaceholder,
 } from "../lib/handlers/heritage-fest-date.js";
 import type { EventInsert, ScraperEvent, OccurrenceInsert } from "@sg-today/types";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
 
 const ORIGIN = "https://www.heritage.sg";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -72,23 +72,18 @@ async function fetchHtml(
   fetchFn: typeof fetch,
   source = "heritage",
 ): Promise<string | null> {
-  try {
-    const res = await fetchFn(url, {
-      headers: BROWSER_HEADERS,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      console.warn(`[${source}] HTTP ${res.status} for ${url}`);
-      recordFetchFailure({ source, url, status: res.status });
-      return null;
-    }
-    return await res.text();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.warn(`[${source}] fetch error for ${url}: ${message}`);
-    recordFetchFailure({ source, url, error: message });
-    return null;
-  }
+  const page = await fetchTextRecorded(
+    source,
+    url,
+    { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
+    fetchFn,
+  );
+  if (page.ok) return page.body;
+  const why = page.status
+    ? `HTTP ${page.status} for ${url}`
+    : `fetch error for ${url}: ${page.error}`;
+  console.warn(`[${source}] ${why}`);
+  return null;
 }
 
 // ----- Museum exhibitions --------------------------------------------------
