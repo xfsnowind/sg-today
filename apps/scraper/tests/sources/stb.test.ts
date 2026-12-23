@@ -787,6 +787,7 @@ describe("isVisitSgFree", () => {
     "Admission is free and paid parking is available",
     "The event is ticketed and free to attend",
     "Ticketed and free of charge",
+    "This is a free and ticketed event",
   ])("still reads as a free event: %s", (cardDescription_t) => {
     expect(isVisitSgFree({ cardTitle_t: "X", cardDescription_t })).toBe(true);
   });
