@@ -103,7 +103,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `triage-unverified.ts` | Classify unverified rows into `tmp/audit-triage.md` | live, `sg-today-event-audit` | none | 214 | 2026-05-02 |
 | `generate-audit-report.ts` | Write `docs/audits/event/<date>.md`, with a Permanently Unverifiable occurrence column | live, `sg-today-event-audit` | none | 697 | 2026-12-20 |
 | `diff-audit-reports.ts` | Per-source accuracy delta of two reports | live, `audit:diff`, `docs/scraper-workflow.md` | none | 195 | 2026-05-02 |
-| `audit-prices.ts` | Price verifier CLI and helper library for per-audit `agent-N.ts` | live, `sg-today-event-audit`, `tests/scripts/audit-prices-*.test.ts` | `extractEventbrite`, `extractSistic`, `extractNatGallery`, `extractNparks`, `extractMeetup`, `extractGeneric`, `extractGenericFromHtml`, `findJsonLdOffers` | 972 | 2026-06-21 |
+| `audit-prices.ts` | Price audit: samples rows, writes `docs/audits/prices-<date>.md`. The page reading, the verdict and the report are in `src/lib/audit/price-*.ts`, which the per-audit `agent-N.ts` import | run by path, `tests/scripts/audit-prices.test.ts` | none | 155 | 2026-12-24 |
 | `agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`, `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts` | Phase 4 to 4f retry rounds of the 2026-05-04 audit, subsumed by `agent-retry-comprehensive.ts` | one-off, kept as "reference implementations" by `sg-today-event-audit` | none | 1,585, 892, 569, 948, 715 | 2026-05-05 |
 | `audit-prices-api.ts`, `audit-prices-html-a.ts`, `-html-b.ts`, `-html-c.ts`, `-html-d.ts` | Per-slice price audits, superseded by `audit-prices.ts` | one-off 2026-04-29, results in `docs/audits/prices-2026-04-29-*.md` | none | 677, 721, 701, 646, 554 | 2026-04-29 |
 | `probe-sistic-wrong.ts` | Print SISTIC API and CDP dates for `wrong_date` rows | one-off 2026-05-03, commit `fcc1f1e0`, `docs/audits/event/2026-05-03.md` | none | 143 | 2026-05-03 |
@@ -186,4 +186,4 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
 - The Supabase paging loop is written again in four scripts. See OPS-07.
-- `PRICE_NOISE_PHRASES_RE` exists in `audit-prices.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.
+- `PRICE_NOISE_PHRASES_RE` exists in `src/lib/audit/price-verify.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.

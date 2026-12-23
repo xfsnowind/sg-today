@@ -371,9 +371,9 @@ For larger audits (>1500 events) at the 10-agent cap, push further on host-disti
 
 #### Reuse existing extractors
 
-Per-source price extraction already lives in `apps/scraper/scripts/audit-prices.ts`. Tell agents to read that file and call into its helpers (`extractEventbrite`, `extractSistic`, `extractNatGallery`, `extractNparks`, `extractMeetup`, `extractGenericFromHtml`, `findJsonLdOffers`, etc.) rather than re-implementing the logic. Per-source HTML/API patterns are already encoded there.
+Per-source price extraction already lives in `apps/scraper/src/lib/audit/price-verify.ts`. Tell agents to read that file and call into its helpers rather than re-implementing the logic: `observeEventbriteApi(json)`, `observeSisticHtml(html)`, `observeNatGalleryHtml(html)`, `observeNparksHtml(html)`, `observeMeetupHtml(html)`, `observeGenericHtml(html)`, `findJsonLdOffers(html)` read a page the agent already fetched, and `classifyPrice(row, observed)` gives the verdict. `observeEvent(row)` in `price-verify-io.ts` next to it also does the fetching. Per-source HTML/API patterns are already encoded there.
 
-For SISTIC: prefer the detail API for date/time (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}` → parse `event_date_notes` for EXPLICIT/RECURRING/GROUPED schedules) AND for price (its `ticket_pricing` names every tier). The scraper's price comes from the listing API's `min_price` / `max_price`, with `price_min` raised past wheelchair-only tiers via `ticket_pricing` (`publicPriceFloor`, `src/lib/handlers/sistic-price.ts`, since `ea21d1c4`) — so compare against the cheapest public tier, not the cheapest tier overall. The static HTML reader from `audit-prices.ts` will return UNKNOWN for SISTIC — accept that for price unless you wire in headless rendering.
+For SISTIC: prefer the detail API for date/time (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}` → parse `event_date_notes` for EXPLICIT/RECURRING/GROUPED schedules) AND for price (its `ticket_pricing` names every tier). The scraper's price comes from the listing API's `min_price` / `max_price`, with `price_min` raised past wheelchair-only tiers via `ticket_pricing` (`publicPriceFloor`, `src/lib/handlers/sistic-price.ts`, since `ea21d1c4`) — so compare against the cheapest public tier, not the cheapest tier overall. The static HTML reader `observeSisticHtml` will return UNKNOWN for SISTIC — accept that for price unless you wire in headless rendering.
 
 For OnePA: detail-page inline JSON (`"minPrice":N,"maxPrice":N`) is the trustworthy price signal — the list API returns 0 for everything. The on-event scraper already lifts this; verify the same path.
 
@@ -639,15 +639,15 @@ positives that the reviewer has to triage. Importing from the shared module
 makes that drift impossible by construction.
 
 **Per-source price strategy** (reuse the helpers in
-`apps/scraper/scripts/audit-prices.ts` — do NOT re-implement):
+`apps/scraper/src/lib/audit/price-verify.ts` — do NOT re-implement):
 
-- **Eventbrite** — `extractEventbrite()`: prefers the per-event API
+- **Eventbrite** — `observeEvent()` (`price-verify-io.ts`): prefers the per-event API
   (`https://www.eventbriteapi.com/v3/events/{source_id}/?expand=ticket_availability`,
   `Authorization: Bearer ${EVENTBRITE_API_KEY}`) which returns
   `ticket_availability.minimum_ticket_price` / `maximum_ticket_price`. HTML JSON-LD
   fallback if the API key is missing or the call fails.
-- **Meetup** — `extractMeetup()`: JSON-LD offers first, then `feeSettings` inline JSON.
-- **SISTIC** — the static HTML reader in `extractSistic()` does NOT see the
+- **Meetup** — `observeMeetupHtml()`: JSON-LD offers first, then `feeSettings` inline JSON.
+- **SISTIC** — the static HTML reader `observeSisticHtml()` does NOT see the
   SPA-rendered prices and will return UNKNOWN — expected. The scraper's price
   comes from the listing API's `min_price` / `max_price` (`/api/events`), and
   since `ea21d1c4` `price_min` is raised past wheelchair-only tiers using the
@@ -660,10 +660,10 @@ makes that drift impossible by construction.
 - **OnePA** — fetch source_url and look for inline `"minPrice":N,"maxPrice":N` JSON.
   This is the canonical price; the list API returns 0 for everything. Static HTML
   often returns UNKNOWN — accept that classification when the inline JSON is absent.
-- **NatGallery** — `extractNatGallery()`: parses the visible "Ticket Information:" block.
-- **NParks** — `extractNparks()`: reads the first `event-card-type-cost` pill.
+- **NatGallery** — `observeNatGalleryHtml()`: parses the visible "Ticket Information:" block.
+- **NParks** — `observeNparksHtml()`: reads the first `event-card-type-cost` pill.
 - **GBTB / SportHub / VisitSG / NLB / Mandai / Sentosa / Esplanade / ActiveSG** —
-  `extractGeneric()` → `extractGenericFromHtml()`: JSON-LD `offers` first, then
+  `observeGenericHtml()`: JSON-LD `offers` first, then
   `<meta product:price:amount>`, then context-anchored "$X" / "S$X" matches in body
   text (skipping noise phrases like "minimum spending of $50").
 
@@ -676,7 +676,7 @@ Price classification:
 
 When `is_free` is `true` in DB AND source page has no $ AND no free signal AND
 both DB price fields are null → classify as `price_correct` (both agree there is no fee).
-This matches the existing `audit-prices.ts` `classify()` rule.
+This matches the existing `classifyPrice()` rule in `price-verify.ts`.
 
 > **Critical: never label `price_unverifiable` when ANY signal was observed.**
 > A "Free" pill / ticket-block / EB API `min=0 max=0 free=true` are all
@@ -1017,7 +1017,7 @@ per-request `sleep 5` and applied uniformly by the retry agent.
 4. **Eventbrite "Multiple dates"** — check `raw_date_text` in DB OR call
    `https://www.eventbrite.sg/api/v3/destination/events/?event_ids={id}` —
    the response also enumerates the full session list for the occurrence verdict.
-5. **Eventbrite `price_unverifiable`** — refetch via `extractEventbrite()` with the
+5. **Eventbrite `price_unverifiable`** — refetch via `observeEvent()` with the
    API key to recover `ticket_availability` (search-API responses often drop it).
 6. **`occurrence_empty` for recurring** — re-confirm `is_recurring=true` against
    the source page. If the source clearly is recurring, the occurrence-generation
@@ -1066,7 +1066,7 @@ by curl/fetch alone** — not because the source has no data, but because:
   permanent under rule 8, but a real Chrome with cookies + JS challenge
   resolution gets through immediately).
 - **SPA shells with no static HTML** (sistic ArtScience pages render prices
-  client-side via React; static `extractSistic()` returns UNKNOWN).
+  client-side via React; static `observeSisticHtml()` returns UNKNOWN).
 - **Cloudfront / WAF on venue subdomains** that pattern-match scripted UAs.
 
 The user's local Chrome has legitimate cookies, fingerprint, and a real JS
@@ -1546,7 +1546,7 @@ Print a short summary to the terminal (full detail lives in the Markdown report)
 - **Date/time errors** — usually live in `apps/scraper/src/lib/handlers/{source}.ts` or `apps/scraper/src/sources/{source}.ts`. Investigate per-source.
 - **Occurrence errors** — `parseOccurrenceText()` in `apps/scraper/src/lib/occurrences/occurrence-text-parser.ts` (or the per-source caller) is the first place to look for `occurrence_missing` / `occurrence_wrong_time`. For `occurrence_empty`, verify `shouldGenerateOccurrences()` in `apps/scraper/src/lib/occurrences/occurrence-classifier.ts` and the `runOccurrenceGeneration()` DeepSeek fallback in `apps/scraper/src/index.ts`. The actual session generation lives in `generateOccurrences()` (`apps/scraper/src/lib/occurrences/occurrence-generator.ts`); persistence is `upsertOccurrences()` in `apps/scraper/src/lib/store/upsert.ts`. For `occurrence_extra`, the scraper isn't pruning removed sessions — consider deleting and regenerating on schedule changes.
 - **Category errors** — update keywords in `apps/scraper/src/lib/category/categorize.ts` per the report's "Suggested keyword updates" section.
-- **Price errors** — extend the per-source price extraction in `apps/scraper/src/sources/{source}.ts` and/or add detail-page enrichment matching the patterns in `audit-prices.ts`.
+- **Price errors** — extend the per-source price extraction in `apps/scraper/src/sources/{source}.ts` and/or add detail-page enrichment matching the patterns in `apps/scraper/src/lib/audit/price-verify.ts` (the page reading) and `price-verify-io.ts` (the fetching).
 
 After applying fixes, **re-run this audit** end-to-end to confirm the delta. The local-audit pipeline is fast (~15-30 min) and isolated, so iterating fix → audit → fix is cheap:
 

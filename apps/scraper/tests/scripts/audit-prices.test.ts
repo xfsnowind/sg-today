@@ -2,7 +2,6 @@
  * `audit-prices.ts` from the rows it samples to the report it writes and the
  * summary it prints. The database is a fake, every page a stub.
  */
-import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const db = await vi.hoisted(async () => {
@@ -88,9 +87,7 @@ beforeAll(async () => {
     // The 7th source of the run, nlb.
     request.n === 7 ? { error: { message: "canceling statement due to timeout" } } : undefined;
 
-  const script = resolve(import.meta.dirname, "../../scripts/audit-prices.ts");
-  process.argv[1] = script;
-  await import(script);
+  await import("../../scripts/audit-prices.ts");
   await vi.waitFor(() => expect(out.at(-1)).toMatch(/^Price audit/));
   report = [...written.values()][0];
 });
