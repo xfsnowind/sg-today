@@ -589,7 +589,7 @@ const HOSTILE_NAMES: DigestRun["digest"] = {
     autoResolved: NAMES.map((title) => ({
       title,
       source: "gbtb",
-      time: "2027-01-08",
+      time: "2027-01-08T00:00:00+08:00",
       ruleSaved: false,
     })),
     needsReview: NAMES.map((rawText) => ({

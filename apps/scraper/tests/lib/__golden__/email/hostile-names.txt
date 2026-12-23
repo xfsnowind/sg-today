@@ -205,25 +205,25 @@ Active rules in DB: could not be read from date_format_rules (<!DOCTYPE html>
 <title>502</title>)
 
 Auto-Resolved:
-- "<b style="color:#cf222e">42</b> & "Friends" <img src=x onerror=alert(1)>" (gbtb) -> 2027-01-08 [one-off]
-- "He said "no" (twice) → resolved [music] -> [arts] 1,204 tok" (gbtb) -> 2027-01-08 [one-off]
-- "🎷🇸🇬 Jazz 爵士 \ud83c and \udf77 half an emoji" (gbtb) -> 2027-01-08 [one-off]
-- "Tab	here, TOTAL 12, in 5 / out 6, 3 calls 9, cache hits (saved): 7" (gbtb) -> 2027-01-08 [one-off]
+- "<b style="color:#cf222e">42</b> & "Friends" <img src=x onerror=alert(1)>" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
+- "He said "no" (twice) → resolved [music] -> [arts] 1,204 tok" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
+- "🎷🇸🇬 Jazz 爵士 \ud83c and \udf77 half an emoji" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
+- "Tab	here, TOTAL 12, in 5 / out 6, 3 calls 9, cache hits (saved): 7" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
 - "Two
-lines" (gbtb) -> 2027-01-08 [one-off]
+lines" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
 - "Blank
 
-  indented (gbtb)" (gbtb) -> 2027-01-08 [one-off]
+  indented (gbtb)" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
 - "Bullet
-- item" (gbtb) -> 2027-01-08 [one-off]
+- item" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
 - "Heading
-Rule learning: 1 of 1 saved" (gbtb) -> 2027-01-08 [one-off]
+Rule learning: 1 of 1 saved" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
 - "Rules
 ──── Date ────
 ──── Category ────
 ──── DeepSeek ────
 ──── Price ────
-──── More ────" (gbtb) -> 2027-01-08 [one-off]
+──── More ────" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
 - "Banner
 ====
 SG Today Scraper Report
@@ -231,7 +231,7 @@ SG Today Scraper Report
 ✅ go
 Details (the evidence
 ⚠️ mind
-Needs review: 0" (gbtb) -> 2027-01-08 [one-off]
+Needs review: 0" (gbtb) -> 2027-01-08T00:00:00+08:00 [one-off]
 
 Needs Manual Review:
 - "Raw" (s&<p>) confidence 1, raw="<b style="color:#cf222e">42</b> & "Friends" <img src=x onerr"
