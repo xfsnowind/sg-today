@@ -44,6 +44,8 @@ LOCK TABLE date_format_rules IN SHARE ROW EXCLUSIVE MODE;
 -- Snapshot only the rows about to change, so rollback needs no full-table copy.
 CREATE TABLE IF NOT EXISTS date_format_rules_backup_20260810_dedup AS
 SELECT * FROM date_format_rules WHERE false;
+-- A new table in `public` is open to the site's public key until RLS is on.
+ALTER TABLE date_format_rules_backup_20260810_dedup ENABLE ROW LEVEL SECURITY;
 
 -- DROP first: the Supabase SQL Editor reuses pooled connections, so a TEMP table
 -- from an earlier run can still exist and would fail with "already exists".

@@ -50,12 +50,12 @@ import {
 } from "../../src/lib/health-history.js";
 import { renderHealthDigest } from "./render-digest.js";
 
-// Only rows that start after now count, so the clock is held at 12:00 SGT on
+// Only rows that are not over count, so the clock is held at 12:00 SGT on
 // 3 Sep 2026, the day this check was built.
 const NOW = new Date("2026-09-03T04:00:00.000Z");
 const future = "2026-12-17T12:00:00.000Z";
 const DETAIL_TAIL =
-  " future active rows are no longer in the upstream listing — they will never be updated again. Likely an upstream id/slug change.";
+  " active rows that are not over are no longer in the upstream listing — they will never be updated again. Likely an upstream id/slug change.";
 
 /**
  * What a check whose read failed records (#342): a skip, which carries the last
@@ -176,6 +176,45 @@ describe("reportAbandonedRows", () => {
           start_time: "2026-09-01T12:00:00.000Z",
           updated_at: "2026-08-01T00:00:00.000Z",
         }),
+      ],
+    });
+
+    await reportAbandonedRows("sportshub", new Set(["something-else"]));
+
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  // An exhibition taken down while it runs stays on the site until its last
+  // day, and only rows that had not started were checked (#450).
+  it("reports a running event the listing no longer mentions", async () => {
+    const running = {
+      start_time: "2026-05-22T02:00:00.000Z",
+      end_time: "2026-10-18T11:00:00.000Z",
+    };
+    db.reset({
+      events: [
+        eventRow("still-listed", running),
+        eventRow("after-the-monsoon", { ...running, updated_at: "2026-07-07T21:25:36.000Z" }),
+        eventRow("closed-yesterday", { ...running, end_time: "2026-09-02T11:00:00.000Z" }),
+      ],
+    });
+
+    await reportAbandonedRows("sportshub", new Set(["still-listed"]));
+
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        selector: "abandonedRows",
+        detail: `1${DETAIL_TAIL}`,
+        sample: "after-the-monsoon (AFTER-THE-MONSOON, 57d stale)",
+      }),
+    ]);
+  });
+
+  // Nothing says when it is over, and a recurring row would be named every day.
+  it("does not report a started row that has no end time", async () => {
+    db.reset({
+      events: [
+        eventRow("daily-tour", { start_time: "2026-06-01T02:00:00.000Z", is_recurring: true }),
       ],
     });
 

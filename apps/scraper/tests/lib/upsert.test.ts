@@ -384,7 +384,7 @@ describe("upsertEvents", () => {
     await upsertEvents(events);
 
     expect(mockSelect).toHaveBeenCalledWith(
-      "id, source_id, image_url, review_status, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
+      "id, source_id, image_url, review_status, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
     );
     expect(mockEq).toHaveBeenCalledWith("source", "eventbrite");
     expect(mockIn).toHaveBeenCalledWith("source_id", ["eb-1", "eb-2"]);
@@ -594,7 +594,7 @@ describe("upsertEvents", () => {
       await upsertEvents(events);
 
       expect(mockSelect).toHaveBeenCalledWith(
-        "id, source_id, image_url, review_status, price_min, price_max, currency",
+        "id, source_id, image_url, review_status, is_free, price_min, price_max, currency",
       );
     } finally {
       delete process.env.ON_SALE_COLUMN;

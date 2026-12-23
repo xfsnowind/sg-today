@@ -20,10 +20,15 @@ function addHours(iso: string, hours: number): string {
 }
 
 /**
- * Get the effective end time — uses end_time if present, otherwise start_time + 2 hours.
+ * Get the effective end time — uses end_time if it is later than start_time,
+ * otherwise start_time + 2 hours. RFC 5545 requires DTEND after DTSTART, and a
+ * one-day visitsg event is stored with the two equal (#439).
  */
 function getEndTime(event: Event): string {
-  return event.end_time ?? addHours(event.start_time, 2);
+  const { start_time, end_time } = event;
+  return end_time && Date.parse(end_time) > Date.parse(start_time)
+    ? end_time
+    : addHours(start_time, 2);
 }
 
 /**
@@ -77,7 +82,9 @@ export function generateICS(event: Event): string {
   const start = toCalendarDate(event.start_time);
   const end = toCalendarDate(getEndTime(event));
   const location = getLocation(event);
-  const uid = `${event.id}-${Date.now()}@sgtoday.sg`;
+  // Fixed per session: a calendar knows an entry again by its UID, so a second
+  // download updates the entry instead of adding one (#439).
+  const uid = `${event.id}-${start}@sgtoday.sg`;
   const now = toCalendarDate(new Date().toISOString());
 
   const lines = [
@@ -102,6 +109,15 @@ export function generateICS(event: Event): string {
   return lines.join("\r\n") + "\r\n";
 }
 
+/** File name for an event's ICS file: the title's letters and digits, in any script. */
+function icsFileName(title: string): string {
+  const name = title
+    .replace(/[\uFE00-\uFE0F]/g, "") // an emoji's invisible variation selector is a \p{M}
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
+  return `${name || "event"}.ics`;
+}
+
 /**
  * Download an ICS file for an event (browser-only).
  */
@@ -111,7 +127,7 @@ export function downloadICS(event: Event): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${event.title.replace(/[^a-zA-Z0-9]/g, "-").replace(/-+/g, "-")}.ics`;
+  a.download = icsFileName(event.title);
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

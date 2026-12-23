@@ -339,6 +339,13 @@ describe("upcomingConcerts — a page left open past a night's start (#417)", ()
     expect(upcomingConcerts([run], at("18T19:30:00"))).toEqual([]);
   });
 
+  it("keeps a show whose time is unknown until its day is over (#430)", () => {
+    // SGT midnight, the way a source that names only the day is stored.
+    const dayOnly = ev({ id: "day-only", start_time: "2027-01-15T16:00:00+00:00" });
+    expect(upcomingConcerts([dayOnly], at("16T23:59:59"))).toEqual([dayOnly]);
+    expect(upcomingConcerts([dayOnly], at("17T00:00:00"))).toEqual([]);
+  });
+
   it("leaves a date range the nights ahead, and not the one that started", () => {
     const later = upcomingConcerts([run], at("16T20:00:00"));
     const days = (from: string, to: string) =>

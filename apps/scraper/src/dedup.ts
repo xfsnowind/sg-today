@@ -121,6 +121,9 @@ export async function dedup(): Promise<void> {
       .select("id, title, source, start_time, status, source_url, updated_at", { count: "exact" })
       .in("status", ["active", "duplicate"])
       .order("start_time", { ascending: true })
+      // Breaks ties: many events start at the same moment, and without it a row
+      // could come back on two pages, pair with itself and be hidden (#444).
+      .order("id")
       .range(events.length, events.length + PAGE_SIZE - 1);
 
     if (error) throw new Error(`[dedup] Failed to fetch events: ${error.message}`);

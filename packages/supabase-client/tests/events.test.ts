@@ -1603,15 +1603,16 @@ describe("getEvents", () => {
 //
 // "Future" for a concert read at 12:00 SGT on 15 Apr 2026, for both kinds of
 // row: a one-night show by its start, a recurring one by an occurrence that has
-// not started (#417). It replaced `.gt("start_time", now)`, which only the
-// one-night half can use.
+// not started (#417). A start at today's midnight is an unknown time, so tonight's
+// show is still ahead, stored either way (#430).
 const FUTURE = [
   [
     "and(is_recurring.eq.false,start_time.gt.2026-04-15T04:00:00.000Z)," +
+      "and(is_recurring.eq.false,start_time.eq.2026-04-14T16:00:00.000Z)," +
       "and(is_recurring.eq.true,event_occurrences.not.is.null)",
   ],
   [
-    "date.gt.2026-04-15,start_time.is.null,start_time.gt.12:00:00",
+    "date.gt.2026-04-15,start_time.is.null,start_time.eq.00:00:00,start_time.gt.12:00:00",
     { referencedTable: "event_occurrences" },
   ],
 ];
