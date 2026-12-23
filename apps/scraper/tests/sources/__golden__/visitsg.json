@@ -83,14 +83,11 @@
       "category": [
         "music"
       ],
-      "currency": "SGD",
       "description": "The award-winning period orchestra and chorus of the Bach Collegium Japan bring Handel's Messiah to life in their Singapore debut. Experience the familiar arias, glorious choruses, and that resounding finale of this timeless classic this December!",
       "end_time": "2026-12-27T00:00:00.000Z",
       "image_url": "https://assets.content.stb.gov.sg/events/f22fbb66-7314-4c68-9634-8d3279db26ec/BCJ Key Image (Border).png",
       "is_free": false,
       "is_sold_out": false,
-      "price_max": 17,
-      "price_min": 1,
       "raw_date_text": null,
       "source": "visitsg",
       "source_id": "events-bcj1226",

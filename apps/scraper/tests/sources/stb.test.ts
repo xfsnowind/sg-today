@@ -624,6 +624,61 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].currency).toBe("SGD");
   });
 
+  // #345: the body price reader took the text of inline scripts for prose. A
+  // SISTIC event page is a client-rendered Next.js page with no price in it;
+  // its flight payload names its rows "$1" and "$17".
+  const FLIGHT_SCRIPT =
+    '<script nonce="x">self.__next_f.push([1,"3:[[\\"$\\",\\"$1\\",\\"c\\",{\\"error\\":\\"$17\\"}]]"])</script>';
+  const sisticCard = makeVisitSGCard({
+    cardTitle_t: "Bach Collegium Japan: Handel's Messiah",
+    ctaUrl: "https://www.sistic.com.sg/events/bcj1226",
+  });
+  const writtenPrice = () => {
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[];
+    return [row.price_min ?? null, row.price_max ?? null];
+  };
+
+  it("does not read the $1 and $17 of an inline script as a price", async () => {
+    serve(
+      makePageHtml([sisticCard]),
+      `<html><body><h1>Handel's Messiah</h1>${FLIGHT_SCRIPT}</body></html>`,
+    );
+
+    await scrapeVisitSG();
+
+    expect(writtenPrice()).toEqual([null, null]);
+  });
+
+  it("reads the price a page shows next to such a script", async () => {
+    serve(
+      makePageHtml([sisticCard]),
+      `<html><body>${FLIGHT_SCRIPT}<p>Standard seats S$88, box seats S$128.</p></body></html>`,
+    );
+
+    await scrapeVisitSG();
+
+    expect(writtenPrice()).toEqual([88, 128]);
+  });
+
+  // A Sentosa page shows no text of its own (20 characters on the recorded
+  // events page): its content is the JSON in `__JSS_STATE__`, so that is where
+  // its price is. Dropping every script would lose it.
+  it("still reads a price from a JSON data script", async () => {
+    const state = { fields: { content: { value: "<p>Tickets from $30 per pax.</p>" } } };
+    serve(
+      makePageHtml([
+        makeVisitSGCard({ ctaUrl: "https://www.sentosa.com.sg/en/things-to-do/events/a-party/" }),
+      ]),
+      `<html><body><div id="root"></div>
+        <script type="application/json" id="__JSS_STATE__">${JSON.stringify(state)}</script>
+      </body></html>`,
+    );
+
+    await scrapeVisitSG();
+
+    expect(writtenPrice()).toEqual([30, 30]);
+  });
+
   it("falls back to VisitSG dates when Esplanade fetch fails", async () => {
     const card = makeVisitSGCard({
       cardTitle_t: "Some Esplanade Show",
