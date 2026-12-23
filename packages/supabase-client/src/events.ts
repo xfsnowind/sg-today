@@ -1,27 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DayRange, Event, EventFilters } from "@sg-today/types";
-import { fetchAllPages } from "./paging";
 import {
   isEventOver,
   isSGTMidnight,
   isShowAhead,
   parseDayRange,
   sgtDayOf,
-  sgtParts,
+  type Event,
+  type EventFilters,
 } from "@sg-today/types";
-
-// Issue #31: do NOT reintroduce `client.rpc("now")` to read the database clock.
-// PostgREST exposes only user-defined `public` functions, not Postgres built-ins,
-// so the call always 404'd, the try/catch silently fell back to `new Date()`, and
-// a noisy failed request fired on every getEvents call. The client clock is fine:
-// SGT date bucketing tolerates minutes of drift, and `mockDate` covers dev.
-
-/** An event_occurrences row's times: an SGT day, and clock times when known. */
-interface OccurrenceTimes {
-  date: string;
-  start_time: string | null;
-  end_time: string | null;
-}
+import { DAY_MS, getCustomRange, getDateRange } from "./date-window";
+import { extractSGTTime, occurrenceRow, startMs, type OccurrenceTimes } from "./occurrence-row";
+import { fetchAllPages } from "./paging";
+import { readClock, readPage, readToEnd, searchFilter, type EventPage } from "./query";
 
 /**
  * One row from the recurring-events query (Query 2): an event_occurrences row
@@ -36,84 +26,9 @@ interface OccurrenceJoinRow extends OccurrenceTimes {
 /** One row of the concert read: an `events` row with its occurrences embedded. */
 type ConcertRow = Event & { event_occurrences?: OccurrenceTimes[] };
 
-/**
- * Strip PostgREST filter-grammar metacharacters from a user search string before
- * interpolating it into `.or("title.ilike.%<search>%,...")` (L2). Left raw, a
- * value like `foo),status.eq.x` breaks out of the ilike condition and injects an
- * arbitrary filter. Commas, parens and `*` are structural in the `.or()` grammar,
- * so they are dropped; normal search words are unaffected.
- */
-export function sanitizeSearch(raw: string): string {
-  return raw
-    .replace(/[,()*\\]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/**
- * Extract the SGT time portion (HH:MM:SS) from an ISO timestamp. Null when the
- * timestamp is null/invalid, or midnight — i.e. no meaningful time of day.
- */
-function extractSGTTime(isoTimestamp: string | null): string | null {
-  if (!isoTimestamp) return null;
-  const { hour, minute, second } = sgtParts(new Date(isoTimestamp).getTime());
-  if (Number.isNaN(hour) || isSGTMidnight(isoTimestamp)) return null;
-  return [hour, minute, second].map((n) => String(n).padStart(2, "0")).join(":");
-}
-
 function toSGTDate(isoStr: string): string {
   return sgtDayOf(new Date(isoStr));
 }
-
-function getDateRange(filter: string, serverNow: Date): { start: string; end: string } {
-  // Explicit +08:00 on the SGT YYYY-MM-DD makes both instants independent of the
-  // machine timezone (noon for the day-of-week read, avoiding local-TZ rollover).
-  const sgtDateStr = sgtDayOf(serverNow);
-  const sod = new Date(sgtDateStr + "T00:00:00+08:00");
-  const sgtDow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
-
-  // Day arithmetic is millisecond-based on the +08:00-anchored `sod` instant
-  // (STAB-1, mirroring the getCustomRange F4 fix). getEvents runs in the browser,
-  // where a local `setDate()` "+N days" is 23h/25h on the browser zone's DST
-  // transition days — that shifted the window bound an hour and dropped the
-  // window's last SGT hour for users in DST zones. SGT has no DST, so ms math on
-  // the fixed instant is exact.
-  const day = (n: number) => new Date(sod.getTime() + n * DAY_MS);
-
-  switch (filter) {
-    case "today":
-      return { start: sod.toISOString(), end: day(1).toISOString() };
-    case "tomorrow":
-      return { start: day(1).toISOString(), end: day(2).toISOString() };
-    case "weekend": {
-      const dow = sgtDow;
-      // Sunday: show today only (Sun → Mon). Saturday: show Sat-Sun (Sat → Mon).
-      if (dow === 0) return { start: sod.toISOString(), end: day(1).toISOString() };
-      if (dow === 6) return { start: sod.toISOString(), end: day(2).toISOString() };
-      // Weekday: show this coming Sat-Sun.
-      const daysToSat = 6 - dow;
-      return { start: day(daysToSat).toISOString(), end: day(daysToSat + 2).toISOString() };
-    }
-    case "week": {
-      // Mon-Sun calendar week: this Monday → next Monday.
-      const daysSinceMon = (sgtDow - 1 + 7) % 7; // 0 for Mon, 6 for Sun
-      return { start: day(-daysSinceMon).toISOString(), end: day(-daysSinceMon + 7).toISOString() };
-    }
-    case "next-week": {
-      const daysSinceMon = (sgtDow - 1 + 7) % 7;
-      return {
-        start: day(-daysSinceMon + 7).toISOString(),
-        end: day(-daysSinceMon + 14).toISOString(),
-      };
-    }
-    case "past":
-      return { start: day(-30).toISOString(), end: sod.toISOString() };
-    default:
-      return getDateRange("today", serverNow);
-  }
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const CONCERT_SELECT = "*, venue:venues(*), event_occurrences(date, start_time, end_time)";
 
@@ -126,35 +41,6 @@ const RECURRING_OCCURRENCE_CAP = 1000;
 // Unbounded-loop backstop, far above any real window (M1).
 const RECURRING_MAX_PAGES = 10;
 
-// Page size / safety cap for the `fetchAll` walk over Query 1 (non-recurring);
-// same rationale as the occurrence walk above. The cap allows 10k rows — far
-// above any real ≤31-day window.
-const NONRECURRING_PAGE_SIZE = 1000;
-const NONRECURRING_MAX_PAGES = 10;
-
-/**
- * Issue #45 — arbitrary date-range bounds. `from`/`to` are SGT day strings
- * (YYYY-MM-DD); `to` is inclusive, so the upper bound is to+1d SGT midnight.
- * Missing `from` defaults to today (the home page is a "what's on" surface — an
- * "until X" range shouldn't dredge up long-finished events). Missing `to` caps at
- * from+30d, matching the picker's maxAheadDays: a truly open end let the
- * occurrence query fetch every future occurrence of every recurring event,
- * unordered, past PostgREST's max-rows cap (review F3).
- *
- * Day arithmetic is millisecond-based on the +08:00-anchored instants. SGT has no
- * DST, but getEvents runs in the browser, where a local setDate() "+1 day" is
- * 23h/25h on the browser zone's transition days — that shifted the bound an hour
- * and dropped the last selected day's occurrences (review F4).
- */
-function getCustomRange({ from, to }: DayRange, serverNow: Date): { start: string; end: string } {
-  const sgtToday = sgtDayOf(serverNow);
-  const start = new Date(`${from ?? sgtToday}T00:00:00+08:00`);
-  const end = to
-    ? new Date(new Date(`${to}T00:00:00+08:00`).getTime() + DAY_MS)
-    : new Date(start.getTime() + 31 * DAY_MS);
-  return { start: start.toISOString(), end: end.toISOString() };
-}
-
 /**
  * PostgREST OR-clause: the event's [start_time, end_time] interval overlaps a
  * window starting at `start` — end_time past the window start, or no end_time and
@@ -166,51 +52,7 @@ function overlapsFrom(start: string): string {
   return `end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`;
 }
 
-/**
- * The row of one occurrence of a recurring event: the parent with full ISO
- * timestamps built from the occurrence's date + time.
- * A timeless occurrence borrows the TIME portion of the parent's timestamp so
- * events with known times (e.g. "Every Thursday 9pm") don't render "12:00 AM".
- *
- * end_time never inherits the parent's full timestamp: the parent's end_time is
- * the SERIES boundary (e.g. Dec 29 for a year-long tour), not a per-session end,
- * and carrying it onto one occurrence would defeat isEventOver and let past
- * sessions linger in upcoming-date filters.
- */
-function occurrenceRow(event: Event, occ: OccurrenceTimes): Event {
-  const start = occ.start_time ?? extractSGTTime(event.start_time) ?? "00:00:00";
-  const end = occ.end_time ?? extractSGTTime(event.end_time);
-  const start_time = `${occ.date}T${start}+08:00`;
-  return {
-    ...event,
-    start_time,
-    end_time: endAfterStart({ start_time, end_time: end && `${occ.date}T${end}+08:00` }),
-    _occurrence_date: occ.date,
-    // Preserve the parent series boundaries so consumers (e.g. /exhibitions
-    // dedup) can recover the campaign window after start/end are overwritten
-    // above for time-bucket rendering. Purely additive.
-    _parent_start_time: event.start_time,
-    _parent_end_time: event.end_time ?? null,
-  };
-}
-
-const startMs = (e: { start_time: string }) => new Date(e.start_time).getTime();
 const byStart = (a: Event, b: Event) => startMs(a) - startMs(b);
-
-/**
- * A session's end when the one on its own day is not after its start. An end clock
- * before 08:00 is a show past midnight and moves to the next day, the scraper's
- * rule (`endsPastMidnight` in occurrence-generator.ts). Any other is no end
- * time: 08:00 SGT is UTC midnight, which sources stamp on a date-only end.
- */
-function endAfterStart(e: Pick<Event, "start_time" | "end_time">): string | null {
-  if (!e.end_time) return null;
-  const endMs = new Date(e.end_time).getTime();
-  if (endMs > startMs(e)) return e.end_time;
-  const [day, clock] = e.end_time.split("T");
-  if (endMs === startMs(e) || clock >= "08:00") return null;
-  return `${sgtDayOf(new Date(new Date(`${day}T00:00:00+08:00`).getTime() + DAY_MS))}T${clock}`;
-}
 
 /**
  * The sources that store a run of shows without clock times as ONE row, not
@@ -281,17 +123,10 @@ function atNextPerformance(row: ConcertRow, nowMs: number): Event | null {
   };
 }
 
-/** Parse a mockDate string (YYYY-MM-DDTHH:mm:ss, interpreted as SGT). */
-function parseMockDate(mockDate: string | undefined): Date | null {
-  if (!mockDate) return null;
-  const d = new Date(mockDate + "+08:00");
-  return isNaN(d.getTime()) ? null : d;
-}
-
 export async function getEvents(
   client: SupabaseClient,
   filters: EventFilters = {},
-): Promise<{ data: Event[]; count: number; hasMore: boolean; nextOffset: number }> {
+): Promise<EventPage> {
   const {
     category,
     date = "today",
@@ -307,10 +142,7 @@ export async function getEvents(
     mockDate,
   } = filters;
 
-  // Dev-only override of "now"; ignored in production builds.
-  const mockNow = process.env.NODE_ENV !== "production" ? parseMockDate(mockDate) : null;
-
-  const serverNow = mockNow ?? new Date();
+  const serverNow = readClock(mockDate);
   const nowMs = serverNow.getTime();
 
   // Issue #45: an arbitrary from/to range (either bound) wins over the
@@ -330,7 +162,7 @@ export async function getEvents(
   // throw: a contradictory filter combination is bad input, not a program bug.
   const isPast = !concertsOnly && !hasRange && date === "past";
 
-  const safeSearch = search ? sanitizeSearch(search) : "";
+  const searchOr = searchFilter(search);
 
   // --- Query 1: non-recurring events (under concertsOnly, all concerts) ---
   // `select("*")` flows every `events` column including the I4 `schedule_pattern`,
@@ -400,9 +232,7 @@ export async function getEvents(
       if (category && category !== "all" && category !== "music") {
         q1 = q1.contains("category", [category]);
       }
-      if (safeSearch) {
-        q1 = q1.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`);
-      }
+      if (searchOr) q1 = q1.or(searchOr);
       return q1;
     }
 
@@ -426,9 +256,7 @@ export async function getEvents(
       q1 = q1.contains("category", [category]);
     }
 
-    if (safeSearch) {
-      q1 = q1.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`);
-    }
+    if (searchOr) q1 = q1.or(searchOr);
     return q1;
   };
 
@@ -437,20 +265,11 @@ export async function getEvents(
     // The past archive keeps offset/limit pagination even under `fetchAll`:
     // its query has no lower bound on start_time (the full history), so a
     // whole-window walk would pull every event ever scraped.
-    const r1 = await buildQ1().range(offset, offset + limit - 1);
-    if (r1.error) throw r1.error;
-
-    let filtered = (r1.data ?? []) as Event[];
-    const pastHasMore = (r1.data?.length ?? 0) >= limit;
-    filtered = filtered.filter((e) => isEventOver(e, nowMs));
+    const { rows, count, hasMore, nextOffset } = await readPage(buildQ1(), offset, limit);
+    const data = rows.filter((e) => isEventOver(e, nowMs));
     // H3: the true DB total (not the filtered slice) so past-filter load-more
     // works; the slice length is a fallback only if the driver omitted the count.
-    return {
-      data: filtered,
-      count: r1.count ?? filtered.length,
-      hasMore: pastHasMore,
-      nextOffset: offset + limit,
-    };
+    return { data, count: count ?? data.length, hasMore, nextOffset };
   }
 
   const startDate = toSGTDate(start);
@@ -482,11 +301,7 @@ export async function getEvents(
     if (category && category !== "all") {
       q = q.contains("event.category", [category]);
     }
-    if (safeSearch) {
-      q = q.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`, {
-        referencedTable: "events",
-      });
-    }
+    if (searchOr) q = q.or(searchOr, { referencedTable: "events" });
     return q;
   };
 
@@ -522,71 +337,27 @@ export async function getEvents(
     return { rows, count: rows.length };
   };
 
-  // Query 1 rows for this call: one `limit`-sized page by default, or — under
-  // `fetchAll` — the whole remaining window from `offset`, walked via
-  // fetchAllPages (count-driven, robust to the PostgREST db-max-rows clamp like
-  // the occurrence walk above). fetchAll is what lets the home page render the
-  // full day: Query 1 orders by raw start_time ascending, so ongoing long-runners
-  // monopolise the head of the window and a single fixed-size page cut off
-  // mid-morning once a day outgrew it (353 events on 2026-08-01 vs the old
-  // 200-row client page).
-  const fetchQuery1 = async (): Promise<{
-    rows: Event[];
-    dbCount: number;
-    hasMore: boolean;
-    nextOffset: number;
-  }> => {
-    if (!fetchAll) {
-      const r1 = await buildQ1().range(offset, offset + limit - 1);
-      if (r1.error) throw r1.error;
-      const rows = (r1.data ?? []) as Event[];
-      return {
-        rows,
-        dbCount: r1.count ?? rows.length,
-        // M4: "there is another page" is exactly "Query 1 filled its page" —
-        // see the hasMore note on the return below.
-        hasMore: rows.length >= limit,
-        nextOffset: offset + limit,
-      };
-    }
-    let dbCount: number | null = null;
-    const { rows, truncated } = await fetchAllPages<Event>(
-      async (off, size) => {
-        const { data, count, error } = await buildQ1().range(offset + off, offset + off + size - 1);
-        if (error) throw error;
-        if (count != null) dbCount = count;
-        // count:"exact" is the FULL match total, independent of the range, but
-        // fetchAllPages measures rows collected since our own `offset` — so shift
-        // the exhaustion target accordingly.
-        return { rows: (data ?? []) as Event[], total: count != null ? count - offset : null };
-      },
-      NONRECURRING_PAGE_SIZE,
-      NONRECURRING_MAX_PAGES,
-    );
-    if (truncated) {
-      console.warn(
-        `[getEvents] non-recurring fetchAll hit the ${NONRECURRING_MAX_PAGES}-page safety cap ` +
-          `(>${NONRECURRING_MAX_PAGES * NONRECURRING_PAGE_SIZE} rows); hasMore stays true so the caller can resume from nextOffset.`,
-      );
-    }
-    return {
-      rows,
-      dbCount: dbCount ?? offset + rows.length,
-      hasMore: truncated,
-      nextOffset: offset + rows.length,
-    };
-  };
+  // Query 1 rows for this call: one `limit`-sized page by default, or, under
+  // `fetchAll`, the whole remaining window from `offset`. fetchAll is what lets
+  // the home page render the full day: Query 1 orders by raw start_time
+  // ascending, so ongoing long-runners monopolise the head of the window and a
+  // single fixed-size page cut off mid-morning once a day outgrew it (353 events
+  // on 2026-08-01 vs the old 200-row client page).
+  const fetchQuery1 = () =>
+    fetchAll
+      ? readToEnd("[getEvents] non-recurring", buildQ1, offset)
+      : readPage(buildQ1(), offset, limit);
 
   // concertsOnly is Query 1 alone. Query 2's window comes from `date`, which it
   // ignores, and its recurring rows are already in Query 1. The rows are not run
   // through isEventOver: every one is still ahead (`isShowAhead`), so none is
   // over, but an end stored before its start would make it read so.
   if (concertsOnly) {
-    const { rows, dbCount, hasMore, nextOffset } = await fetchQuery1();
+    const { rows, count, hasMore, nextOffset } = await fetchQuery1();
     const data = rows.flatMap((row) => atNextPerformance(row, nowMs) ?? []);
     // Query 1 sorted a run by the start of its series.
     if (!orderBy || orderBy === "start_time") data.sort(byStart);
-    return { data, count: dbCount, hasMore, nextOffset };
+    return { data, count: count ?? rows.length, hasMore, nextOffset };
   }
 
   // Run Query 1 and the occurrence fetch in parallel.
@@ -626,9 +397,9 @@ export async function getEvents(
   // ended by the time the page was opened. The cards render greyed with an
   // "Ended" badge (EventCard's `markEnded`, threaded from home-client's
   // `search`), so the row is visibly unactionable rather than silently missing.
-  // Keyed off `safeSearch`, not the raw input: a query that sanitizes away to
+  // Keyed off the filter, not the raw input: a query that sanitizes away to
   // nothing never reached the filter, so it must not widen the result set.
-  const keepEnded = (!hasRange && date === "today") || !!safeSearch;
+  const keepEnded = (!hasRange && date === "today") || searchOr !== null;
   const filtered = keepEnded ? allData : allData.filter((e) => !isEventOver(e, nowMs));
 
   // H3: the TRUE match total (non-recurring + occurrence DB counts), not this
@@ -647,7 +418,7 @@ export async function getEvents(
   // a stable "how many rows matched" for diagnostics, and the legacy
   // `initialEvents.length < initialCount` seed for the load-more gate.
   // Pagination must NOT be driven by it either (see hasMore below).
-  const total = r1.dbCount + r2count;
+  const total = (r1.count ?? r1.rows.length) + r2count;
 
   // M4: pagination is driven ONLY by Query 1 — recurring occurrences are fetched
   // in full on the first page and return [] afterwards. Default mode: "there is
