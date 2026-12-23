@@ -1098,6 +1098,30 @@ describe("upsertEvents", () => {
       },
     );
 
+    it("keeps a paid event out of free when the hint lifts it out of suspicious (#496)", async () => {
+      echoUpsertedRows();
+      mockGetCachedCategory.mockResolvedValueOnce({
+        categories: ["workshops", "free"],
+        viaTitleKey: false,
+      });
+
+      await upsertEvents([
+        {
+          ...makeEvent({
+            source: "nlb",
+            source_id: "EVT-1",
+            title: "原来我也很厉害！/ Read Chinese",
+            is_free: false,
+            price_min: 15,
+            price_max: 15,
+          }),
+          _categoryHint: "Storytelling Jurong West Library",
+        },
+      ]);
+
+      expect(mockUpdate).toHaveBeenCalledWith({ category: ["workshops", "family"] });
+    });
+
     it("does not send a row the hint lifted out of suspicious to DeepSeek on a cache miss", async () => {
       echoUpsertedRows();
 
