@@ -15,10 +15,13 @@ import {
 import { sessionEndDay } from "./occurrence-generator.js";
 // That file imports this one too, so nothing here may use these while it loads.
 import {
+  DATED,
+  DATED_REMARK,
   RUN,
   WEEKLY,
   WEEKLY_REMARK,
   extractWeekdaysFromDaysPart,
+  readPureDates,
   readPureLines,
 } from "./occurrence-text-parser.js";
 import { SGT } from "./sgt-time.js";
@@ -332,6 +335,30 @@ const TICKETING_WORDS =
   /\b(?:tickets?|(?:pre-?)?sales?|on[\s-]sale|book(?:ing)?s?|deadline|regist\w*|clos(?:e|es|ed|ing)|early[\s-]?bird|until)\b/i;
 const DAY_MONTH = /\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
 
+interface DatedSession {
+  dateStr: string;
+  start: string;
+  end: string | null;
+}
+
+/**
+ * The next of `sessions`, which are earliest first, or the last when all are over.
+ * Callers write `end` on `endDate`, so it is the last session's end.
+ */
+function nextSession(sessions: DatedSession[], todayYmd: string): ScheduleResult {
+  const last = sessions[sessions.length - 1];
+  const chosen = sessions.find((s) => s.dateStr >= todayYmd) ?? last;
+  return {
+    start: chosen.start,
+    end: last.end,
+    date: chosen.dateStr,
+    endDate: last.dateStr,
+    endDay: last.end
+      ? endDayFor(last.end, sessionEndDay(last.dateStr, last.start, last.end))
+      : undefined,
+  };
+}
+
 /**
  * Notes written one dated line per show day, earliest first:
  * "Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM" is 1 Aug at 09:30. A session
@@ -342,16 +369,9 @@ const DAY_MONTH = /\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|de
  * no second date and no ticketing words ("Ticket sales open", "booking
  * closes"). Notes with any other shape keep the readings that follow.
  */
-function parseDatedSessionLines(
-  html: string,
-): { dateStr: string; start: string; end: string | null }[] {
-  const sessions: { dateStr: string; start: string; end: string | null }[] = [];
-  for (const raw of html.split(/\n|<br\s*\/?>|<\/?(?:p|li|div)\b[^>]*>/i)) {
-    const line = raw
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&nbsp;/g, " ")
-      .trim();
+function parseDatedSessionLines(html: string): DatedSession[] {
+  const sessions: DatedSession[] = [];
+  for (const line of toLines(html)) {
     if (!parseTimeToHHMM(line)) continue;
     const m = DATED_SESSION_LINE.exec(line);
     if (!m || TICKETING_WORDS.test(line) || DAY_MONTH.test(m[4])) return [];
@@ -391,20 +411,15 @@ export function parseMultiSessionNotes(
   // Ahead of the weekly reading below, which takes the "Sat," of a dated
   // line for "every Saturday" and drops the date (#133).
   const dated = parseDatedSessionLines(html);
-  if (dated.length > 0) {
-    const last = dated[dated.length - 1];
-    const chosen = dated.find((s) => s.dateStr >= todayYmd) ?? last;
-    // Callers write `end` on `endDate`, so it is the last session's end.
-    return {
-      start: chosen.start,
-      end: last.end,
-      date: chosen.dateStr,
-      endDate: last.dateStr,
-      endDay: last.end
-        ? endDayFor(last.end, sessionEndDay(last.dateStr, last.start, last.end))
-        : undefined,
-    };
-  }
+  if (dated.length > 0) return nextSession(dated, todayYmd);
+
+  // The readings below take the weekday of a date for "every Sunday", and the last date
+  // of a list for the only one. Where they read a text that is dates and
+  // nothing else, these dates take the place of what they read.
+  const text = toLines(html).join("\n");
+  const yearOf = groupedSessionYear(eventDate, todayYmd);
+  const listed = parseDateList(text, yearOf);
+  const dates = listed && nextSession(listed, todayYmd);
 
   const hasDayNames =
     /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
@@ -413,11 +428,12 @@ export function parseMultiSessionNotes(
   const hasClosedPattern = /closed\s+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(stripped);
   if (hasDayNames || hasClosedPattern) {
     const recurring = parseRecurringSchedule(html);
-    if (recurring) return recurring;
+    if (recurring) return dates ?? recurring;
   }
 
   if (/\d{1,2}\s+[A-Za-z]{3}\s*&\s*\d{1,2}\s+[A-Za-z]{3}\s*:/.test(stripped)) {
-    const grouped = parseGroupedDates(html, groupedSessionYear(eventDate, todayYmd), source);
+    const grouped = parseGroupedDates(html, yearOf, source);
+    if (grouped.length > 0 && dates) return dates;
     if (grouped.length > 0) {
       const upcoming = grouped.filter((s) => s.dateStr >= todayYmd);
       const chosen = upcoming.length > 0 ? upcoming[0] : grouped[grouped.length - 1];
@@ -490,6 +506,7 @@ export function parseMultiSessionNotes(
   }
 
   if (parsed.length === 0) return null;
+  if (dates) return dates;
   const upcoming = parsed.filter((s) => s.dateStr >= todayYmd);
   const chosen = upcoming.length > 0 ? upcoming[0] : parsed[parsed.length - 1];
   const lastDay = parsed[parsed.length - 1].dateStr;
@@ -521,6 +538,47 @@ const OWN_WEEKDAY = new RegExp(
     String.raw`\b(${WEEKDAY_STEM})(?:day)?[.,]?\s*$`,
   "i",
 );
+
+const DAY_WITH_ITS_WEEKDAY = new RegExp(
+  String.raw`\b(${WEEKDAY_STEM})(?:day)?[.,]?\s+(\d{1,2})\b(?:\s+(${MONTH}))?`,
+  "gi",
+);
+
+/**
+ * Every weekday of the text stands right before one of `dates` (YYYY-MM-DD) that falls
+ * on it. "Saturdays, 5 Dec" and "Sat & Sun, 5 Dec" name more than the day.
+ */
+function weekdaysFit(text: string, dates: string[]): boolean {
+  const rest = text.replace(DAY_WITH_ITS_WEEKDAY, (written, weekday, day, month) => {
+    const isIt = (date: string) =>
+      new Date(`${date}T00:00:00Z`).getUTCDay() === DAY_MAP[weekday.slice(0, 3).toLowerCase()] &&
+      Number(date.slice(8)) === Number(day) &&
+      (!month || Number(date.slice(5, 7)) === MONTH_MAP[month.slice(0, 3).toLowerCase()] + 1);
+    return dates.some(isIt) ? " " : written;
+  });
+  return !new RegExp(String.raw`\b${WEEKDAY_STEM}`, "i").test(rest);
+}
+
+/**
+ * The sessions of a text that is dates and times and nothing else, earliest first: the
+ * first of each day. Null for any other text, and when a weekday is not that of its date.
+ */
+function parseDateList(
+  text: string,
+  yearOf: (month: number, day: number) => number,
+): DatedSession[] | null {
+  if (!matchWholeText(text, DATED, DATED_REMARK)) return null;
+  const sessions = readPureDates(text, yearOf)
+    .sessions.map(({ date, start_time, end_time }) => ({
+      dateStr: date,
+      start: start_time!,
+      end: end_time && end_time !== start_time ? end_time : null,
+    }))
+    .sort((a, b) => `${a.dateStr} ${a.start}`.localeCompare(`${b.dateStr} ${b.start}`))
+    .filter((s, i, all) => s.dateStr !== all[i - 1]?.dateStr);
+  const dates = sessions.map((s) => s.dateStr);
+  return dates.length > 0 && weekdaysFit(text, dates) ? sessions : null;
+}
 
 /** The weekday the text gives the day whose digits start at `at`, 0-6 from Sunday. */
 export function weekdayBefore(text: string, at: number): number | null {
