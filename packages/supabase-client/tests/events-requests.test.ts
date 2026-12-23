@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Event } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getConcerts, type ConcertQuery } from "../src/concerts";
 import { getEvents } from "../src/events";
 
 /**
@@ -177,6 +178,29 @@ describe("getEvents when a read fails", () => {
     await expect(getEvents(client, { date: "past" })).rejects.toMatchObject({ code: "57014" });
   });
 
+  it("throws the error of a failed concert read", async () => {
+    fail = () => statementTimeout();
+    await expect(getConcerts(client)).rejects.toMatchObject({
+      code: "57014",
+    });
+  });
+
+  it("throws when a later page of the whole window fails", async () => {
+    let page = 0;
+    fail = (t) => {
+      if (t !== "events") return null;
+      if (++page > 1) return statementTimeout();
+      return new Response(JSON.stringify(ONE_OFF), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Content-Range": "0-1/3" },
+      });
+    };
+    await expect(getEvents(client, { date: "week", fetchAll: true })).rejects.toMatchObject({
+      code: "57014",
+    });
+    expect(page).toBe(2);
+  });
+
   it("throws when the request never reaches the database", async () => {
     fail = () => new TypeError("fetch failed");
     await expect(getEvents(client, { date: "week" })).rejects.toMatchObject({
@@ -191,17 +215,27 @@ describe("getEvents when a read fails", () => {
  * every mode below: its own walk under `fetchAll`, the caller's "load more"
  * (`offset`) otherwise, and always for the occurrences.
  */
-describe("getEvents page order", () => {
+describe("page order", () => {
+  const expectUniqueLastKey = () => {
+    const orders = sent.map((r) => r.params.get("order"));
+    expect(orders.length).toBeGreaterThan(0);
+    for (const order of orders) expect(order).toMatch(/^[a-z_.]+,id\.asc$/);
+  };
+
   it.each<[string, Parameters<typeof getEvents>[1]]>([
     ["one page", { date: "week" }],
     ["the whole window", { date: "week", fetchAll: true }],
     ["the past archive", { date: "past" }],
-    ["concerts", { concertsOnly: true }],
-    ["concerts by release", { concertsOnly: true, orderBy: "on_sale_at" }],
   ])("ends every sort with the unique id: %s", async (_mode, options) => {
     await getEvents(client, options);
-    const orders = sent.map((r) => r.params.get("order"));
-    expect(orders.length).toBeGreaterThan(0);
-    for (const order of orders) expect(order).toMatch(/^[a-z_.]+,id\.asc$/);
+    expectUniqueLastKey();
   });
+
+  it.each<ConcertQuery>([{}, { orderBy: "on_sale_at" }])(
+    "ends every sort with the unique id: concerts %o",
+    async (query) => {
+      await getConcerts(client, query);
+      expectUniqueLastKey();
+    },
+  );
 });

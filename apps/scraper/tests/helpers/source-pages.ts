@@ -14,6 +14,9 @@ export type Body = string | object;
  */
 export function siteWith(pages: Record<string, Body | Answer>): Answer {
   const starts = Object.keys(pages).sort((a, b) => b.length - a.length);
+  // `also` and `fine` stood among the pages once, and their answers never ran.
+  const stray = starts.find((start) => !start.startsWith("https:"));
+  if (stray !== undefined) throw new Error(`"${stray}" is not an address`);
   return (url, limit) => {
     const start = starts.find((s) => url.startsWith(s));
     if (start === undefined) throw new Error(`the test has no page for ${url}`);

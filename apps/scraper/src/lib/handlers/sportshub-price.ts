@@ -24,7 +24,11 @@
  * collapses to "Price S$100" before the regex runs.
  */
 
-import { hasFeeContextBefore as sharedHasFeeContextBefore } from "./_price-base.js";
+import {
+  hasFeeContextBefore as sharedHasFeeContextBefore,
+  stripPriceHtml,
+  toNumber,
+} from "./_price-base.js";
 
 const NUM = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
 const DASH = String.raw`[-–—]`;
@@ -78,21 +82,6 @@ const FROM_RANGE_RE = new RegExp(
 
 const FROM_SINGLE_RE = new RegExp(String.raw`\bFrom\b\s+S\$\s*(${NUM})(?!\s*${TO}\s*S?\$)`, "gi");
 
-function toNumber(raw: string): number {
-  return Number.parseFloat(raw.replace(/,/g, ""));
-}
-
-function stripTags(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function hasFeeContextBefore(text: string, index: number): boolean {
   return sharedHasFeeContextBefore(text, index, 40);
 }
@@ -124,7 +113,7 @@ export function extractKallangPrice(
   html: string,
 ): { min: number; max: number; currency: string } | null {
   if (!html) return null;
-  const text = stripTags(html);
+  const text = stripPriceHtml(html);
   if (!text) return null;
 
   const mins: number[] = [];

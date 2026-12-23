@@ -2,6 +2,7 @@ import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
@@ -292,6 +293,31 @@ export function parseMandaiCards(html: string): MandaiParseResult {
 /** The refusals of bot protection. */
 const isBotBlock = (status: number | undefined) => status === 403 || status === 429;
 
+/**
+ * Name the cards this run did not write, because their date label cannot be read
+ * (#594). A new card has no stored row that would show it. More than half of the
+ * cards is no typo, so that escalates, by the rule visitsg has.
+ */
+function reportUndatedCards(undated: string[], total: number): void {
+  if (undated.length === 0) return;
+  const formatChanged = undated.length * 2 > total;
+  const detail =
+    `${undated.length} of ${total} cards have no readable date label, ` +
+    (formatChanged
+      ? "more than half, so the date format likely changed and this run did not write them"
+      : "so this run did not write them");
+  const sample = undated.join("; ").slice(0, 300);
+  console.error(`[mandai] ${detail}: ${sample}`);
+  recordStructureWarning({
+    source: "mandai",
+    selector: "date label",
+    detail,
+    url: EVENTS_URL,
+    sample,
+    ...(formatChanged ? {} : { kind: "unwritten" as const }),
+  });
+}
+
 export const scrapeMandai = defineSource({
   source: "mandai",
   listing: "complete",
@@ -350,6 +376,7 @@ async function collectMandai(): Promise<Collected | null> {
   // Every card the listing names, taken before the filters below: a card
   // dropped for an unreadable date label is still listed, not a slug change.
   const listed = new Set<string>();
+  const undated: string[] = [];
 
   for (const card of cards) {
     if (card.title?.trim()) listed.add(slugify(card.title.trim()));
@@ -370,7 +397,10 @@ async function collectMandai(): Promise<Collected | null> {
     const sourceUrl = resolveMandaiSourceUrl(card);
 
     const dateResult = parseMandaiDateLabels(card.dateLabels, card.timeLabels);
-    if (!dateResult) continue;
+    if (!dateResult) {
+      undated.push(`${title}: ${JSON.stringify([card.dateLabels].flat()[0] ?? "")}`);
+      continue;
+    }
 
     const priceResult = extractMandaiPrice(description);
 
@@ -397,6 +427,7 @@ async function collectMandai(): Promise<Collected | null> {
     } satisfies ScraperEvent);
   }
 
+  reportUndatedCards(undated, undated.length + inserts.length);
   if (inserts.length === 0) {
     return null;
   }

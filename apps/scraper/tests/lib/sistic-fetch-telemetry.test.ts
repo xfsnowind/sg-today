@@ -15,6 +15,7 @@
  * truncates the page walk. `MAX_PAGES` truncation already lost 16 events per
  * round once (c590b35e); a broken page 3 loses the same way.
  */
+import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
@@ -42,6 +43,7 @@ import {
 } from "../../src/lib/health/structure-warnings.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { fetchDetail, scrapeSistic } from "../../src/sources/sistic.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 describe("sistic detail-API telemetry", () => {
   beforeEach(() => {
@@ -116,6 +118,28 @@ describe("sistic detail-API telemetry", () => {
       expect.objectContaining({ source: "sistic", selector: "detail API JSON" }),
     ]);
     expect(drainFetchFailures()).toEqual([]);
+  });
+
+  // An event can be withdrawn between the listing and its detail. That is no
+  // parse break, so it must not raise the subject (GRAVITY, 2026-11-28).
+  it("counts an event SISTIC no longer has as a withdrawn page", async () => {
+    const gone = readFileSync(
+      new URL(
+        "../../src/social/__tests__/fixtures/availability/sistic-gravity1226-2026-11-28.json",
+        import.meta.url,
+      ),
+    );
+    vi.stubGlobal("fetch", async () => new Response(gone));
+
+    await fetchDetail("gravity1226");
+
+    const fetchFailures = drainFetchFailures();
+    expect(fetchFailures).toMatchObject([{ source: "sistic", status: 404, count: 1 }]);
+    const structureWarnings = drainStructureWarnings();
+    expect(structureWarnings).toEqual([]);
+    const { subject, text } = await renderHealthDigest({ fetchFailures, structureWarnings });
+    expect(text).toContain("sistic: the listing names 1 page that is not live");
+    expect(subject).not.toContain("ACTION REQUIRED");
   });
 });
 

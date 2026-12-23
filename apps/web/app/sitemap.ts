@@ -1,93 +1,31 @@
 import type { MetadataRoute } from "next";
 import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
-import { sgtParts, startOfSgtDay } from "@sg-today/types";
 import { getServerSupabase } from "@/lib/supabase-server";
 import {
-  CATEGORIES,
-  DATES,
-  isCategoryParam,
-  type CategoryParam,
-  type DateParam,
-} from "@/lib/ssg-constants";
+  bucketLastModified,
+  bucketWindow,
+  type CellDates,
+  type CellRow,
+} from "@/lib/sitemap-cells";
+// The SAME lists the /events/[date]/[category] route prerenders from. The
+// sitemap used to keep its own copy, and the Tech category (2026-08-17) went
+// into ssg-constants only: ten prerendered, linked pages never listed.
+import { CATEGORIES, DATES } from "@/lib/ssg-constants";
 import { SITE_URL } from "@/lib/page-metadata";
 
 export const runtime = "edge";
 
-// The SAME lists the /events/[date]/[category] route prerenders from. The
-// sitemap used to keep its own copy, and the Tech category (2026-08-17) went
-// into ssg-constants only — ten prerendered, linked pages never listed.
-type DateKey = DateParam;
-type CategoryKey = CategoryParam;
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-// today through the end of next-week: the span dateKeyForStart can bucket.
-const BUCKET_WINDOW_DAYS = 14;
-
-export function _dateKeyForStartForTest(start: Date, now: Date): DateKey | null {
-  return dateKeyForStart(start, now);
-}
-
-export function _categoryKeyForTest(categories: string[] | null): CategoryKey {
-  return categoryKey(categories);
-}
-
-// Buckets event start_time into the same date keys that
-// `app/events/[date]/page.tsx` queries against. Avoids importing the full
-// supabase-client filter graph here (the sitemap runs in the edge runtime
-// during build + ISR, so we want the smallest possible dependency surface).
-function dateKeyForStart(start: Date, now: Date): DateKey | null {
-  const todayStart = startOfSgtDay(now).getTime();
-  const tomorrowStart = todayStart + 24 * 60 * 60 * 1000;
-  const dayOfWeek = sgtParts(todayStart).weekday; // 0=Sun,6=Sat
-  // Saturday or Sunday window starts: this Saturday 00:00 SGT.
-  const daysUntilSat = (6 - dayOfWeek + 7) % 7;
-  const weekendStart = todayStart + daysUntilSat * 24 * 60 * 60 * 1000;
-  const weekendEnd = weekendStart + 2 * 24 * 60 * 60 * 1000; // Sat + Sun
-  const weekEnd = todayStart + 7 * 24 * 60 * 60 * 1000;
-  const nextWeekStart = weekEnd;
-  const nextWeekEnd = nextWeekStart + 7 * 24 * 60 * 60 * 1000;
-  const t = start.getTime();
-  if (t >= todayStart && t < tomorrowStart) return "today";
-  if (t >= tomorrowStart && t < tomorrowStart + 24 * 60 * 60 * 1000) return "tomorrow";
-  if (t >= weekendStart && t < weekendEnd) return "weekend";
-  if (t >= todayStart && t < weekEnd) return "week";
-  if (t >= nextWeekStart && t < nextWeekEnd) return "next-week";
-  return null;
-}
-
-function categoryKey(categories: string[] | null): CategoryKey {
-  if (!categories || categories.length === 0) return "others";
-  for (const c of categories) {
-    if (isCategoryParam(c)) return c;
-  }
-  return "others";
-}
-
-type CellRow = {
-  category: string[] | null;
-  start_time: string | null;
-  updated_at: string | null;
-};
-
-async function getCellLastModified(): Promise<{
-  global: Date;
-  byDate: Map<DateKey, Date>;
-  byCell: Map<string, Date>;
-}> {
-  const global = new Date();
-  const byDate = new Map<DateKey, Date>();
-  const byCell = new Map<string, Date>();
-  let newest = 0;
+async function getCellLastModified(): Promise<CellDates & { global: Date }> {
+  const requestTime = new Date();
   try {
     const supabase = getServerSupabase();
     const now = new Date();
-    // dateKeyForStart only buckets a start in [today 00:00 SGT, +14 days), so
-    // only those rows are read: ~1,000 of the 24,837 active rows (2026-12-20).
+    // Only a start in this window falls on a listed date, so only those rows are
+    // read: ~1,000 of the 24,837 active rows (2026-12-20).
     // This runs per request on the edge, so a walk of the whole table is too
     // much CPU. Paged because PostgREST clamps each response at db-max-rows
     // (1000) and a single read dropped cells' newest rows (#105).
-    const windowStart = startOfSgtDay(now);
-    const windowEnd = new Date(windowStart.getTime() + BUCKET_WINDOW_DAYS * DAY_MS);
+    const { start, end } = bucketWindow(now);
     // Any read error throws to the catch below. A failed page returns data null,
     // which would otherwise pass as a short last page and leave a partial walk
     // that looks complete.
@@ -98,8 +36,8 @@ async function getCellLastModified(): Promise<{
             .from("events")
             .select("category, start_time, updated_at", { count: "exact" })
             .eq("status", "active")
-            .gte("start_time", windowStart.toISOString())
-            .lt("start_time", windowEnd.toISOString())
+            .gte("start_time", start.toISOString())
+            .lt("start_time", end.toISOString())
             .order("id")
             .range(offset, offset + pageSize - 1);
           if (error) throw error;
@@ -120,32 +58,16 @@ async function getCellLastModified(): Promise<{
     if (newestError) throw newestError;
     if (truncated) console.warn("[sitemap] hit the page-walk safety cap; lastmod may be partial");
     const top = (newestRow?.[0] as CellRow | undefined)?.updated_at;
-    if (top) newest = Date.parse(top) || 0;
-    for (const r of rows) {
-      const t = r.updated_at ? Date.parse(r.updated_at) : NaN;
-      if (Number.isNaN(t)) continue;
-      if (!r.start_time) continue;
-      const start = new Date(r.start_time);
-      if (Number.isNaN(start.getTime())) continue;
-      const dk = dateKeyForStart(start, now);
-      if (!dk) continue;
-      const ck = categoryKey(r.category);
-      const prevDate = byDate.get(dk)?.getTime() ?? 0;
-      if (t > prevDate) byDate.set(dk, new Date(t));
-      const cellKey = `${dk}/${ck}`;
-      const prevCell = byCell.get(cellKey)?.getTime() ?? 0;
-      if (t > prevCell) byCell.set(cellKey, new Date(t));
-    }
+    const newest = Date.parse(top ?? "") || 0;
+    return {
+      global: newest > 0 ? new Date(newest) : requestTime,
+      ...bucketLastModified(rows, now),
+    };
   } catch (err) {
-    // Every read throws before byDate, byCell or newest is written, so all
-    // entries fall back to request time and no partial walk is used.
+    // All entries fall back to request time, and no partial walk is used.
     console.error("[sitemap] lastmod read failed; using request time", err);
+    return { global: requestTime, byDate: new Map(), byCell: new Map() };
   }
-  return {
-    global: newest > 0 ? new Date(newest) : global,
-    byDate,
-    byCell,
-  };
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

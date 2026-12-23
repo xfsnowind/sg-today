@@ -91,7 +91,7 @@ describe("scrapeSistic — listing pagination cap", () => {
       "fetch",
       vi.fn().mockImplementation((url: string) => {
         if (url.includes("event-detail")) {
-          return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+          return Promise.resolve(Response.json({ event_date: "" }));
         }
         const first = Number(new URL(url).searchParams.get("first") ?? 0);
         return Promise.resolve({
@@ -143,7 +143,7 @@ describe("scrapeSistic — listing pagination cap", () => {
       "fetch",
       vi.fn().mockImplementation((url: string) => {
         if (url.includes("event-detail")) {
-          return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+          return Promise.resolve(Response.json({ event_date: "" }));
         }
         const first = Number(new URL(url).searchParams.get("first") ?? 0);
         seenOffsets.push(first);
@@ -176,7 +176,7 @@ describe("scrapeSistic — listing pagination cap", () => {
       "fetch",
       vi.fn().mockImplementation((url: string) => {
         if (url.includes("event-detail")) {
-          return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+          return Promise.resolve(Response.json({ event_date: "" }));
         }
         const first = Number(new URL(url).searchParams.get("first") ?? 0);
         const remaining = Math.max(0, 40 - first);
@@ -204,7 +204,7 @@ describe("scrapeSistic — listing pagination cap", () => {
       "fetch",
       vi.fn().mockImplementation((url: string) => {
         if (url.includes("event-detail")) {
-          return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+          return Promise.resolve(Response.json({ event_date: "" }));
         }
         const first = Number(new URL(url).searchParams.get("first") ?? 0);
         const remaining = Math.max(0, 1200 - first);
@@ -304,7 +304,7 @@ function stubListing(
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      if (url.includes("event-detail")) return answer(detailStatus);
+      if (url.includes("event-detail")) return answer(detailStatus, { event_date: "" });
       const first = Number(new URL(url).searchParams.get("first") ?? 0);
       offsets.push(first);
       return first >= failFrom ? answer(status) : answer(200, { ...count, data: serve(first) });
