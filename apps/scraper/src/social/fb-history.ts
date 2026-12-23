@@ -5,6 +5,7 @@
  * --arm` and, since 2026-12-15, by `social:fb-pool`, which until then read
  * only last week's `- Post on:` lines and so counted a missed post as posted.
  */
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -16,7 +17,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { fromISO } from "../lib/sgt-time.js";
 import { parseFbPost, postFiles, postedOn } from "./fb-lint.js";
-import type { Armed, Outcome, PastWeek } from "./fb-schedule.js";
+import { stateOf, type Armed, type Outcome, type PastWeek } from "./fb-schedule.js";
 
 /** A JSON file, or `fallback` when there is none. An error names the file: its week and name. */
 export function readJson<T>(path: string, fallback: T): T {
@@ -28,6 +29,10 @@ export function readJson<T>(path: string, fallback: T): T {
   }
 }
 const nameOf = (path: string) => join(basename(dirname(path)), basename(path));
+
+/** A file's sha256, by which an armed post's text is known. */
+export const shaOfFile = (path: string) =>
+  createHash("sha256").update(readFileSync(path)).digest("hex");
 
 /** Write a JSON file in one step: a killed run leaves the old text or the new one, never half. */
 export function writeJson(path: string, value: unknown) {
@@ -75,7 +80,7 @@ function readSchedule(path: string): Armed[] | null {
  * click (#530), someone saved an old copy of the file over it, or the week
  * folder was copied. A line is `{time} {sha256 of the post} {week}/{file}`.
  */
-const CLICKS = ".fb-publish-clicks.txt";
+export const CLICKS = ".fb-publish-clicks.txt";
 const CLICK = /(\d{4}-\d{2}-\d{2}T[\d:.]+Z) ([0-9a-f]{64}) ([^/\n]+)\/(.+)/g;
 
 /** One line of CLICKS. */
@@ -86,7 +91,7 @@ export interface Click {
   file: string;
 }
 
-function readClicks(root: string): Click[] {
+export function readClicks(root: string): Click[] {
   const path = join(root, CLICKS);
   if (!existsSync(path)) return [];
   return Array.from(readFileSync(path, "utf8").matchAll(CLICK), ([, at, sha, week, file]) => ({
@@ -117,17 +122,28 @@ export function readWeekState(dir: string): WeekState {
 }
 
 /**
- * Put the coming click on Post on record. Returns false, and the caller must
- * not click, when the post was clicked or got a result since the run began:
- * from the owner (#527), or from a second run while the Mac slept through this
- * one. The line starts with the newline, so it stands alone after any last line.
+ * Decide on the click on Post, and put it on record. Returns null, or why the
+ * caller must not click. The composer takes minutes to fill, and the Mac may
+ * sleep through that, so the week is read again here: the owner may have
+ * recorded, disarmed, moved or edited the post (#527), a second run may have
+ * sent it, or its catch-up may be over. The line starts with the newline, so it
+ * stands alone after any last line.
  */
-export function recordClick(dir: string, file: string, sha: string, at: string): boolean {
-  if (readWeekState(dir).outcomes[file]) return false;
+export function recordClick(dir: string, post: Armed, now: Date): string | null {
+  const { file, at, sha } = post;
+  const { armed, outcomes } = readWeekState(dir);
+  if (outcomes[file]) return "it was sent, or got a result in _published.json, during this run";
+  if (!armed?.some((a) => a.file === file && a.at === at && a.sha === sha))
+    return "it was disarmed or armed anew during this run";
+  if (shaOfFile(join(dir, file)) !== sha)
+    return "its text was edited during this run. Re-arm the week";
+  if (stateOf(post, undefined, now).kind !== "due") return "its catch-up ended during this run";
   const [root, week] = [dirname(dir), basename(dir)];
-  appendFileSync(join(root, CLICKS), `\n${at} ${sha} ${week}/${file}`, { flush: true });
-  // When both runs got past the check, both lines are there, and neither run clicks.
-  return readClicks(root).filter((c) => c.week === week && c.file === file).length === 1;
+  const line = `\n${now.toISOString()} ${sha} ${week}/${file}`;
+  appendFileSync(join(root, CLICKS), line, { flush: true });
+  // When two runs got this far, both lines are there, and neither run clicks.
+  const lines = readClicks(root).filter((c) => c.week === week && c.file === file);
+  return lines.length === 1 ? null : "another run reached the click during this run";
 }
 
 /**

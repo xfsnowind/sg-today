@@ -138,9 +138,15 @@ export function catchUpUntil(at: string): string {
 /** Whether an outcome may have put the post up: all but a miss or a skip. */
 const sent = (o: Outcome) => o.status !== "missed" && o.status !== "skipped";
 
-/** Whether the last post attempt (anything that sent) was under MIN_GAP_MINUTES ago. */
+/**
+ * Whether the last post attempt (anything that sent) was under MIN_GAP_MINUTES
+ * ago. A time further ahead than that is a slip in a result added by hand, and
+ * holds nothing: 10:55 SGT written as 10:55Z stopped every post for 8 hours.
+ */
 export function tooSoon(recent: Outcome[], now: Date): boolean {
-  return recent.some((o) => sent(o) && now.getTime() - Date.parse(o.at) < MIN_GAP_MINUTES * 60e3);
+  return recent.some(
+    (o) => sent(o) && Math.abs(now.getTime() - Date.parse(o.at)) < MIN_GAP_MINUTES * 60e3,
+  );
 }
 
 /**
