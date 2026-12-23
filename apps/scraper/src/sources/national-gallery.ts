@@ -16,9 +16,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
-import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/fetch/sitemap-parser.js";
@@ -360,11 +358,13 @@ function extractEvent(html: string, finalUrl: string): ScraperEvent | null {
   return event;
 }
 
-export async function scrapeNatGallery(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeNatGallery = defineSource({
+  source: "natgallery",
+  listing: "complete",
+  collect: collectNatGallery,
+});
+
+async function collectNatGallery(): Promise<Collected | null> {
   const sitemap = await fetchText(SITEMAP_URL, recordListingFailure);
   // The sitemap is the only listing, so without it a zero is never real.
   if (!sitemap.ok) {
@@ -378,7 +378,7 @@ export async function scrapeNatGallery(): Promise<{
     `[natgallery] Sitemap: ${allUrls.length} total URLs, ${eventUrls.length} event URLs after filter`,
   );
 
-  if (eventUrls.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (eventUrls.length === 0) return null;
 
   const { events, listed, unread } = await processBatch(eventUrls);
   console.log(`[natgallery] Parsed ${events.length} events from ${eventUrls.length} pages`);
@@ -391,23 +391,12 @@ export async function scrapeNatGallery(): Promise<{
     return true;
   });
 
-  if (unique.length === 0) return { found: 0, created: 0, updated: 0 };
-
-  // Persist pending occurrences for events whose "When:" prose parsed into a
-  // recurring schedule (P2 — see lib/handlers/natgallery-when.ts).
-  // Fault-tolerant per event (H5).
-  const { created, updated } = await upsertEvents(unique, {
-    afterWrite: (written) => persistPendingOccurrences("natgallery", written),
-  });
+  if (unique.length === 0) return null;
 
   // A page that loaded but yielded no event is watched, not abandoned (#419).
-  const unwritten = new Set([...listed].filter((id) => !seen.has(id)));
-  await reportAbandonedRows(
-    "natgallery",
-    listed,
-    { read: eventUrls.length - unread, total: eventUrls.length, unit: "event pages" },
-    unwritten,
-  );
-
-  return { found: unique.length, created, updated };
+  return {
+    events: unique,
+    unwritten: new Set([...listed].filter((id) => !seen.has(id))),
+    coverage: { read: eventUrls.length - unread, total: eventUrls.length, unit: "event pages" },
+  };
 }
