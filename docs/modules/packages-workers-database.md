@@ -2,7 +2,7 @@
 
 This slice holds the code that the web app and the scraper share, the three Cloudflare Workers that run outside both apps, and the Supabase schema they all read and write.
 `packages/types` defines the event row shapes, the category list and the SGT day helpers.
-`packages/supabase-client` is the public read path (`getEvents()`), `packages/rule-safety` gates DeepSeek-learned rule bodies, and `packages/analytics` wraps GA4.
+`packages/supabase-client` is the public read path (`getEvents()`, `getConcerts()`), `packages/rule-safety` gates DeepSeek-learned rule bodies, and `packages/analytics` wraps GA4.
 The workers proxy and resize event images (`image-proxy`), publish scheduled Instagram reels (`ig-publisher`, paused since 2026-11-28), and start the daily scrape (`scraper-trigger`).
 `supabase/migrations/` is the only record of the schema. No generated database types exist.
 
@@ -28,7 +28,7 @@ Worker tests live in `apps/scraper/tests/ig-publisher/` and `apps/scraper/tests/
 flowchart LR
   CF[scraper-trigger cron] -->|workflow_dispatch| GH[GitHub Actions scraper.yml]
   GH --> SCR[apps/scraper] -->|service role| DB[(Supabase)]
-  WEB[apps/web] -->|anon, getEvents| DB
+  WEB[apps/web] -->|anon, getEvents, getConcerts| DB
   WEB -->|img src| IMG[image-proxy] -->|anon, known image?| DB
   SKILL[ig-schedule skill] -->|POST /schedule| IG[ig-publisher DO] -->|Graph API| META[Instagram]
   CF & IG -->|alerts| RESEND[Resend]
@@ -37,8 +37,9 @@ flowchart LR
 Read path for the public site.
 1. A page calls `getEvents(client, filters)` in `packages/supabase-client/src/events.ts` with a client from `apps/web/lib/supabase.ts` or `apps/web/lib/supabase-server.ts`.
 2. `getDateRange()` or `getCustomRange()` turns the `DateFilter` or `from`/`to` into an SGT window. `parseDayRange()` and `sgtDayOf()` come from `packages/types/src/time.ts`.
-3. Query 1 reads non-recurring `events` with `venue:venues(*)`. Query 2 reads `event_occurrences` joined to `events`. Both page through `fetchAllPages()` when needed.
-4. Occurrence rows are flattened into `Event` objects with `+08:00` timestamps, merged with Query 1, and filtered by `isEventOver()`. `concertsOnly` runs Query 1 alone, with each recurring concert's upcoming occurrences embedded, and `atNextPerformance()` dates the row at the next one (#417). A run stored as one row without clock times counts every day as a performance (#461).
+3. Query 1 reads non-recurring `events` with `venue:venues(*)`, one page (`readPage()`) or the whole window (`readToEnd()`). Query 2 reads `event_occurrences` joined to `events`. Both walks go through `fetchAllPages()`.
+4. Occurrence rows are flattened into `Event` objects with `+08:00` timestamps, merged with Query 1, and filtered by `isEventOver()`.
+5. Concerts have their own read, `getConcerts(client, query)` in `concerts.ts`, without a date window. It is one query on `events`, with each recurring concert's upcoming occurrences embedded, and `atNextPerformance()` dates the row at the next one (#417). A run stored as one row without clock times counts every day as a performance (#461).
 
 Image path.
 1. `handleRequest()` in `workers/image-proxy/src/index.ts` checks `ALLOWED_HOSTS`, clamps `w`/`q`, and picks a backend (`RESIZER` var or the `r` param).
@@ -60,20 +61,24 @@ Instagram publish.
 
 ## File map
 
-Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 80 files.
+Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 88 files.
 
 ### packages
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `ExtractionReport`, `FailedEvent`, `Category`, `VenueInsert`, `CATEGORIES`, `CATEGORY_IDS`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 440 |
+| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `ExtractionReport`, `FailedEvent`, `Category`, `VenueInsert`, `CATEGORIES`, `CATEGORY_IDS`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 414 |
 | `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 189 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 3 |
-| `packages/supabase-client/src/events.ts` | Public event query with date windows and pagination | `getEvents`, `sanitizeSearch` | 659 |
+| `packages/supabase-client/src/events.ts` | The events of a date window: non-recurring rows and occurrences, merged | `getEvents` | 276 |
+| `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 197 |
+| `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
+| `packages/supabase-client/src/date-window.ts` | The SGT window of a preset or a `from`/`to` range | `getDateRange`, `getCustomRange`, `DAY_MS` | 78 |
+| `packages/supabase-client/src/occurrence-row.ts` | One occurrence of a recurring event as an `Event` row | `occurrenceRow`, `extractSGTTime`, `startMs`, `OccurrenceTimes` | 65 |
 | `packages/supabase-client/src/paging.ts` | The page walk that stops on the exact count, and the split of a long id list | `fetchAllPages`, `inChunks`, `MAX_ROWS_PER_READ` | 59 |
 | `packages/supabase-client/src/read-error.ts` | Text for a failed read, the HTTP status when the message is empty | `readErrorMessage` | 8 |
-| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 3 |
+| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 4 |
 | `packages/rule-safety/src/index.ts` | Static gates for learned rule bodies and regexes | `isRuleBodySafe`, `isRegexPatternSafe`, `MAX_RULE_BODY_LENGTH`, `MAX_REGEX_PATTERN_LENGTH` | 152 |
 | `packages/analytics/src/tracker.ts` | Provider registry, PII scrubbing of params | `setProvider`, `trackEvent`, `trackPageView`, `setUserProperties`, `AnalyticsProvider` | 117 |
 | `packages/analytics/src/ga4.ts` | `window.gtag` provider | `createGA4Provider` | 48 |
@@ -187,7 +192,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 
 - `Event` mirrors every `events` column except `price_asked_at`, plus query-layer fields `_occurrence_date`, `_occurrences`, `_parent_start_time`, `_parent_end_time`.
 - `EventInsert` is the upsert payload. `ScraperEvent` adds `_pendingOccurrences`, `_pendingOnSaleText` and `_categoryHint` (the source's own label, which `upsertEvents` prepends to the title when it categorizes), stripped before upsert.
-- `EventFilters.source` is one source or a list. A list becomes `.in()` on both of `getEvents()`'s queries.
+- `EventFilters.source` is a list, and becomes `.in()` on both of `getEvents()`'s queries. `ConcertQuery.source` is one source.
 - `Event.status` is typed `"active" | "cancelled" | "postponed"`. The scraper also writes `duplicate` and `inactive` (PWD-13).
 - Worker shapes stay local: `WorkflowRun` (GitHub run), `ScheduledPost` (DO storage key `posts`, with `publishingSince` on posts that reached `publishing`), `StoredToken` (key `token`), `ResizeJob`.
 
