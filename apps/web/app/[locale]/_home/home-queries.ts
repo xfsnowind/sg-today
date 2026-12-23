@@ -1,3 +1,4 @@
+import type { ConcertQuery } from "@sg-today/supabase-client";
 import type { DayRange, Event, EventFilters } from "@sg-today/types";
 import { HEADLINER_SOURCE } from "@/lib/concert-rail-rank";
 import type { DateView } from "./home-filters";
@@ -61,7 +62,7 @@ export interface HomeView extends DayRange {
 export function buildHomeQueries(
   view: HomeView,
   offset: number,
-): { list: EventFilters; concerts: EventFilters; headliners: EventFilters } {
+): { list: EventFilters; concerts: ConcertQuery; headliners: ConcertQuery } {
   // "all" means no category filter; passed on, it would match nothing.
   const category = view.category === "all" ? undefined : view.category;
   const search = view.search || undefined;
@@ -83,7 +84,6 @@ export function buildHomeQueries(
       mockDate,
     },
     concerts: {
-      concertsOnly: true,
       orderBy: "on_sale_at",
       category,
       search,
@@ -91,7 +91,6 @@ export function buildHomeQueries(
       mockDate,
     },
     headliners: {
-      concertsOnly: true,
       source: HEADLINER_SOURCE,
       category,
       search,

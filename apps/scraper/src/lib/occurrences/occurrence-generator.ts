@@ -1,4 +1,5 @@
 import type { OccurrenceInsert } from "@sg-today/types";
+import { ymd } from "../dates/date-utils.js";
 import { fromDate, fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "../dates/sgt-time.js";
 
 /**
@@ -97,7 +98,7 @@ export interface OccurrenceInput {
 }
 
 function toDateStr(d: Date): string {
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  return ymd(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
 
 function getNthWeekdayOfMonth(
