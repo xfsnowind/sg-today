@@ -65,6 +65,66 @@ export function extractDaysFromText(text: string): number[] {
   return days;
 }
 
+const WEEKDAY = "(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:days?)?";
+const MONTH =
+  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+
+/**
+ * What stands right before an hour in the sources' texts: a weekday, a date, a
+ * word and a comma, an opening sign, a word such as "from", or the other end of
+ * a time range. Anything else ("Session #", "Level 1 & ", "January ") may be
+ * numbering what comes before the colon.
+ */
+const BEFORE_AN_HOUR = new RegExp(
+  "(?:" +
+    [
+      "^",
+      `\\b(?:${WEEKDAY}|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}|20\\d{2})\\s*[,–-]?`,
+      "[a-z)]\\s*,",
+      "[(|@]",
+      "\\b(?:at|from|daily|weekdays?|weekends?)",
+      "\\d\\s*(?:am|pm)\\s*(?:to|and|[-–&,])",
+    ].join("|") +
+    ")\\s*$",
+  "i",
+);
+
+/**
+ * A start time with no colon and the word that joins it to its end: "10am - "
+ * before "12:30pm". A comma joins nothing: "registration 11am, 12:00pm start".
+ */
+const RANGE_START = /(?<!\d)\d{1,2}(?:\.\d{2})?\s*(?:am|pm)\s*(?:to|and|[-–&])\s*$/i;
+
+/**
+ * Cut a line at its first colon into what comes before the time and the time.
+ * When that colon is inside the time ("Saturdays, 4:15PM"), the time starts at
+ * its own first digit: cut at the colon it read "15PM" as 27:00 (#332).
+ *
+ * "4:15" can only be a time. "1:10am" can also be a number and a time of its own
+ * ("Session 1:10am"), because 01 to 12 are hours too: it is one time only when
+ * what stands before it can precede an hour. "19:10am" never is.
+ *
+ * Null for a line with no colon.
+ */
+function splitAtTime(line: string): { before: string; time: string } | null {
+  const colon = line.indexOf(":");
+  if (colon === -1) return null;
+  const hour = /(?<!\d)\d{1,2}$/.exec(line.slice(0, colon));
+  const minute = /^:(\d{2})(?!\d)(?:\s*(am|pm))?/i.exec(line.slice(colon));
+  if (hour && minute && Number(hour[0]) < 24 && Number(minute[1]) < 60) {
+    const before = line.slice(0, hour.index);
+    const couldBeAnHour = Number(minute[1]) >= 1 && Number(minute[1]) <= 12;
+    const morningPast12 = Number(hour[0]) > 12 && minute[2]?.toLowerCase() === "am";
+    if (!couldBeAnHour || (BEFORE_AN_HOUR.test(before) && !morningPast12)) {
+      // "10am - 12:00 noon": without its own am or pm the end cannot be read as
+      // the end of a range, so the start keeps reading from the end as before.
+      const start = (minute[2] ? RANGE_START.exec(before)?.index : undefined) ?? hour.index;
+      return { before: line.slice(0, start), time: line.slice(start) };
+    }
+  }
+  return { before: line.slice(0, colon), time: line.slice(colon + 1) };
+}
+
 export function parseRecurringSchedule(text: string): ScheduleResult | null {
   const fullText = text
     .replace(/<[^>]+>/g, " ")
@@ -87,11 +147,10 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
     .filter((s) => s.length > 3);
 
   for (const line of lines) {
-    const colonIdx = line.indexOf(":");
-    if (colonIdx !== -1) {
-      const dayPart = line.slice(0, colonIdx);
-      const timePart = line.slice(colonIdx + 1).trim();
-      const days = extractDaysFromText(dayPart);
+    const split = splitAtTime(line);
+    if (split) {
+      const timePart = split.time.trim();
+      const days = extractDaysFromText(split.before);
       if (days.length > 0) {
         const range = parseTimeRange(timePart);
         if (range) {
@@ -560,11 +619,11 @@ export function parseGroupedDates(
     .filter((s) => s.length > 3);
   const results: { dateStr: string; dateMs: number; start: string }[] = [];
   for (const line of lines) {
-    const ci = line.indexOf(":");
-    if (ci === -1) continue;
-    const dateMatches = [...line.slice(0, ci).matchAll(/(\d{1,2})\s+([A-Za-z]{3})/g)];
+    const split = splitAtTime(line);
+    if (!split) continue;
+    const dateMatches = [...split.before.matchAll(/(\d{1,2})\s+([A-Za-z]{3})/g)];
     if (!dateMatches.length) continue;
-    const t = parseTimeToHHMM(line.slice(ci + 1));
+    const t = parseTimeToHHMM(split.time);
     if (!t) continue;
     for (const dm of dateMatches) {
       const mi = MONTH_MAP[dm[2].toLowerCase()];
