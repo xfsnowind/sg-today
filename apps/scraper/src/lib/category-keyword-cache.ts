@@ -1,18 +1,6 @@
 import { supabase } from "./supabase.js";
 import { ruleTableReads } from "./rule-engine.js";
-
-/**
- * One row in `category_keywords` after the SELECT projection used for runtime
- * category matching — the table schema minus admin-only fields.
- */
-export interface CategoryKeyword {
-  keyword: string;
-  category: string;
-  /** null = applies to all sources; otherwise restrict to this source name */
-  source: string | null;
-  match_scope: "title" | "description" | "both";
-  priority: number;
-}
+import type { CategoryKeywordRule } from "./categorize.js";
 
 // 1000 matches the default `db-max-rows`, so a table that fits one page still
 // costs one round-trip; the cap allows 50k rules.
@@ -39,39 +27,43 @@ const EVERY_SOURCE = "all sources";
  * how the original bug hid. Same reasoning as `fetchAllPages` in
  * packages/supabase-client/src/events.ts.
  */
-const keywordReads = ruleTableReads<CategoryKeyword>("category", "category_keywords", async () => {
-  const rows: CategoryKeyword[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
-    // Advance by rows ACTUALLY collected: under a server-side clamp a
-    // PAGE_SIZE stride would skip the rows in between.
-    const offset = rows.length;
-    const { data, error, count } = await supabase
-      .from("category_keywords")
-      .select("keyword, category, source, match_scope, priority", { count: "exact" })
-      .eq("is_active", true)
-      .order("priority", { ascending: false })
-      // Nearly every rule has the same priority, and rows that tie have no
-      // stable order between pages (#466).
-      .order("id")
-      .range(offset, offset + PAGE_SIZE - 1);
-    if (error) return { data: null, error };
+const keywordReads = ruleTableReads<CategoryKeywordRule>(
+  "category",
+  "category_keywords",
+  async () => {
+    const rows: CategoryKeywordRule[] = [];
+    for (let page = 0; page < MAX_PAGES; page++) {
+      // Advance by rows ACTUALLY collected: under a server-side clamp a
+      // PAGE_SIZE stride would skip the rows in between.
+      const offset = rows.length;
+      const { data, error, count } = await supabase
+        .from("category_keywords")
+        .select("keyword, category, source, match_scope, priority", { count: "exact" })
+        .eq("is_active", true)
+        .order("priority", { ascending: false })
+        // Nearly every rule has the same priority, and rows that tie have no
+        // stable order between pages (#466).
+        .order("id")
+        .range(offset, offset + PAGE_SIZE - 1);
+      if (error) return { data: null, error };
 
-    const batch = (data ?? []) as CategoryKeyword[];
-    rows.push(...batch);
+      const batch = (data ?? []) as CategoryKeywordRule[];
+      rows.push(...batch);
 
-    if (batch.length === 0) break;
-    if (count != null && rows.length >= count) break;
-    if (count == null && batch.length < PAGE_SIZE) break;
-  }
-  return { data: rows, error: null };
-});
+      if (batch.length === 0) break;
+      if (count != null && rows.length >= count) break;
+      if (count == null && batch.length < PAGE_SIZE) break;
+    }
+    return { data: rows, error: null };
+  },
+);
 
 /**
  * Every active keyword rule, read once per run and shared; rejects when the
  * read fails (#253). See `ruleTableReads`. Callers that write new keywords call
  * clearCategoryKeywordCache() so the next load picks them up.
  */
-export function loadCategoryKeywords(): Promise<CategoryKeyword[]> {
+export function loadCategoryKeywords(): Promise<CategoryKeywordRule[]> {
   return keywordReads.load(EVERY_SOURCE);
 }
 

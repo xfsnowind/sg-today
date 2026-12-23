@@ -1,17 +1,11 @@
+import { CATEGORY_IDS, type CategoryId } from "@sg-today/types";
+
 export const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
 export type DateParam = (typeof DATES)[number];
 
-export const CATEGORIES = [
-  "music",
-  "arts",
-  "food",
-  "sports",
-  "family",
-  "tech",
-  "workshops",
-  "others",
-] as const;
-export type CategoryParam = (typeof CATEGORIES)[number];
+/** In tab order, which is also the order of the prerendered pages and of the sitemap. */
+export const CATEGORIES = CATEGORY_IDS;
+export type CategoryParam = CategoryId;
 
 /**
  * The key a date param has under the `seo` messages (`seo.dates.*`,
