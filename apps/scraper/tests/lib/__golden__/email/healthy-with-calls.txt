@@ -66,7 +66,7 @@ Calls by event (10):
 - category-batch    "1 event"                                       category    → failed          8,300 tok
 
 ⚠️  Paid calls with no reported outcome: 2
-    (excludes category + occurrence calls, which have no per-event row)
+    (excludes category + occurrence + onsale calls, which have no per-event row)
 - nparks  Mangrove Kayak  price → resolved
 - a-source-name-past-the-cap  Quiz  price → resolved
     Each of these was billed and claimed success while showing nothing.
