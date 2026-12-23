@@ -953,7 +953,8 @@ Pipeline inside the script:
    - all others → CDP probe via `http://localhost:3456` proxy (5s + 4×2s
      hydration) → JSON-LD scan + body-text festival range scanner +
      daily/ongoing marker + tier-anchored body $X price extraction.
-3. **Universal classifier ladder** (apply in order, first match wins):
+3. **Universal classifier ladder** (apply in order, first match wins; the
+   checks are in `apps/scraper/src/lib/audit/audit-retry.ts`):
    - dt: JSON-LD startDate match → range covers DB+today → subEvent[] match
      → festival range scan → daily/ongoing+within-90d → API field match
      → otherwise `permanently_unverifiable`.
@@ -979,7 +980,8 @@ rounds.
 `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts`) remain
 in `apps/scraper/scripts/` as reference implementations. Use them when
 the comprehensive agent doesn't cover a new failure pattern — copy the
-relevant logic into `agent-retry-comprehensive.ts` so the next audit
+relevant logic into `agent-retry-comprehensive.ts` (a probe) or
+`src/lib/audit/audit-retry.ts` (a date or price check) so the next audit
 benefits.
 
 #### Legacy multi-round flow (for reference)

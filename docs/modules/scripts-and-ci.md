@@ -97,8 +97,8 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `dump-audit-sidecars.ts` | Dump `is_recurring` and `event_occurrences` to `tmp/` | live, `audit:dump-sidecars-local`, `audit-local.sh` | none | 78 | 2026-05-01 |
 | `split-sistic.ts` | Split SISTIC ids into two Phase 2 slices | live, `sg-today-event-audit` | none | 20 | 2026-05-01 |
 | `merge-audit-results.ts` | Merge Phase 2 agent results into `PATHS.merged` | live, `sg-today-event-audit` | none | 73 | 2026-05-01 |
-| `list-retry-candidates.ts` | Write Phase 4 retry candidates | live, `sg-today-event-audit` | none | 52 | 2026-05-01 |
-| `agent-retry-comprehensive.ts` | Phase 4 single-round retry (CDP, SISTIC and Eventbrite APIs) | live, `sg-today-event-audit` default | none | 1,012 | 2026-12-20 |
+| `list-retry-candidates.ts` | Write Phase 4 retry candidates | live, `sg-today-event-audit` | none | 54 | 2026-12-24 |
+| `agent-retry-comprehensive.ts` | Phase 4 single-round retry (CDP, SISTIC and Eventbrite APIs). The date checks and the verdict are in `src/lib/audit/audit-retry.ts` | live, `sg-today-event-audit` default | none | 506 | 2026-12-24 |
 | `merge-retry.ts` | Fold `PATHS.retryResult` into `PATHS.merged` | live, `sg-today-event-audit` | none | 56 | 2026-05-01 |
 | `triage-unverified.ts` | Classify unverified rows into `tmp/audit-triage.md` | live, `sg-today-event-audit` | none | 214 | 2026-05-02 |
 | `generate-audit-report.ts` | Write `docs/audits/event/<date>.md`, with a Permanently Unverifiable occurrence column | live, `sg-today-event-audit` | none | 697 | 2026-12-20 |
