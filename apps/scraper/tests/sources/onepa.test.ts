@@ -30,6 +30,10 @@ import {
   drainFetchFailures,
   resetFetchFailures,
 } from "../../src/lib/health/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 
 const TOKEN = "anonymous.jwt.token";
 
@@ -651,6 +655,22 @@ describe("scrapeOnePA — fetch failures must reach the digest", () => {
 
     const [f] = drainFetchFailures();
     expect(f.status).toBe(403);
+  });
+
+  it("keeps the first page when the second holds no list, and says so", async () => {
+    resetStructureWarnings();
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ ID: "PA-Event-keep" })]))
+      .mockResolvedValueOnce(Response.json({ Items: {} }));
+
+    await scrapeOnePA();
+
+    const written = vi.mocked(upsertEvents).mock.calls.flatMap(([rows]) => rows);
+    expect(written.map((e) => e.source_id)).toEqual(["PA-Event-keep"]);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(drainStructureWarnings()).toMatchObject([{ source: "onepa", selector: "Items" }]);
+    expect(drainFetchFailures()).toEqual([]);
   });
 
   it("records nothing on a clean run", async () => {

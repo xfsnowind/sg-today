@@ -67,7 +67,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - `apps/scraper/src/social/` — Social post generator (direct design: model-written HTML rendered by `social:render-html`; P×S SVG library in `src/social/legacy/`)
 - `apps/web/e2e/` — Playwright E2E specs
 - `packages/types` — Shared types: `Event`, `Venue`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `DateFormatRule`, `DeepSeekResponse`
-- `packages/supabase-client` — `getEvents()` dual-path query (see `docs/web-architecture.md`)
+- `packages/supabase-client` — `getEvents()` dual-path query, `getConcerts()` (see `docs/web-architecture.md`)
 - `packages/analytics` — GA4 tracking abstraction (`trackEvent()`)
 - `packages/rule-safety` — Static safety gates for DeepSeek-learned rule bodies and regexes
 - `supabase/migrations/` — DB migrations

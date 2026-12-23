@@ -1,5 +1,5 @@
 /**
- * Tests for the generic HTML price extractor used by audit-prices.ts.
+ * Tests for the generic HTML price observer of the audit verifier.
  *
  * Background (2026-06-21 audit re-run, P1a SportsHub investigation):
  *
@@ -13,7 +13,7 @@
  * filter, so DB rows store the correct tier range (e.g. 178-358 for
  * MAMAMOO).
  *
- * The audit verifier's `extractGenericFromHtml` did NOT have that
+ * The audit verifier's `observeGenericHtml` did NOT have that
  * filter, so the same page yielded `min=10, max=358` and every
  * sportshub row got flagged DB_WRONG — all 19 plus 1 is_free mismatch
  * in the re-run report. This file fixes the verifier to mirror the
@@ -22,15 +22,10 @@
  * `isFree=true`.
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
+import { observeGenericHtml } from "../../src/lib/audit/price-verify.js";
 
-// audit-prices.ts pulls in supabase indirectly; stub it so import doesn't
-// require env vars (same pattern as audit-prices-eventbrite.test.ts).
-vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
-
-import { extractGenericFromHtml } from "../../scripts/audit-prices.js";
-
-describe("extractGenericFromHtml — fee-context filter (P1a sportshub fix)", () => {
+describe("observeGenericHtml — fee-context filter (P1a sportshub fix)", () => {
   it("ignores the Stadium 'non-refundable fee of S$10 per item' boilerplate when Price range is present", () => {
     // Real-world structure from thekallang.com.sg/events/mamamoo-2026-world-tour-singapore:
     //   <div class="detail-block__box-title">Price</div>
@@ -44,7 +39,7 @@ describe("extractGenericFromHtml — fee-context filter (P1a sportshub fix)", ()
         <p>For a non-refundable fee of S$10 per item, the Stadium accepts items at the deposit counter.</p>
       </div>
     `;
-    const result = extractGenericFromHtml(html);
+    const result = observeGenericHtml(html);
     expect(result).not.toBeNull();
     expect(result?.priceMin).toBe(178);
     expect(result?.priceMax).toBe(358);
@@ -63,7 +58,7 @@ describe("extractGenericFromHtml — fee-context filter (P1a sportshub fix)", ()
         <li>$6 booking fee per ticket for tickets priced between $1 and $100</li>
       </ul>
     `;
-    const result = extractGenericFromHtml(html);
+    const result = observeGenericHtml(html);
     expect(result?.priceMin).toBe(248);
     expect(result?.priceMax).toBe(388);
   });
@@ -74,7 +69,7 @@ describe("extractGenericFromHtml — fee-context filter (P1a sportshub fix)", ()
       <div>Price S$50 - S$90</div>
       <p>Deposit S$20 required at counter.</p>
     `;
-    const result = extractGenericFromHtml(html);
+    const result = observeGenericHtml(html);
     expect(result?.priceMin).toBe(50);
     expect(result?.priceMax).toBe(90);
   });
@@ -91,13 +86,13 @@ describe("extractGenericFromHtml — fee-context filter (P1a sportshub fix)", ()
       </table>
       <p>For a non-refundable fee of S$10 per item ...</p>
     `;
-    const result = extractGenericFromHtml(html);
+    const result = observeGenericHtml(html);
     expect(result?.priceMin).toBe(50);
     expect(result?.priceMax).toBe(90);
   });
 });
 
-describe("extractGenericFromHtml — free-keyword tightening (P1a Guns N' Roses fix)", () => {
+describe("observeGenericHtml — free-keyword tightening (P1a Guns N' Roses fix)", () => {
   it("does NOT flag 'free membership sign up' as a free event", () => {
     // Guns N' Roses page body: "visit www.livenation.sg for free membership
     // sign up and pre-sale access." The 2026-06-21 audit re-run flipped this
@@ -109,36 +104,41 @@ describe("extractGenericFromHtml — free-keyword tightening (P1a Guns N' Roses 
         <p>Visit www.livenation.sg for free membership sign up and pre-sale access.</p>
       </body></html>
     `;
-    const result = extractGenericFromHtml(html);
+    const result = observeGenericHtml(html);
     expect(result?.isFree).not.toBe(true);
   });
 
   it("does NOT flag 'free shipping' as a free event", () => {
     const html = `<html><body><p>Free shipping with orders over $50.</p></body></html>`;
-    const result = extractGenericFromHtml(html);
+    const result = observeGenericHtml(html);
     expect(result?.isFree).not.toBe(true);
   });
 
   it("does NOT flag 'feel free to ...' as a free event", () => {
     const html = `<html><body><p>Feel free to reach out with questions.</p></body></html>`;
-    const result = extractGenericFromHtml(html);
+    const result = observeGenericHtml(html);
     expect(result?.isFree).not.toBe(true);
   });
 
   it("still detects 'Free admission' as a free event", () => {
     const html = `<html><body><p>Free admission. No tickets required.</p></body></html>`;
-    const result = extractGenericFromHtml(html);
+    const result = observeGenericHtml(html);
     expect(result?.isFree).toBe(true);
   });
 
   it("still detects 'Complimentary' / 'No charge' / 'FOC' as free", () => {
-    expect(extractGenericFromHtml(`<p>Complimentary entry for all.</p>`)?.isFree).toBe(true);
-    expect(extractGenericFromHtml(`<p>No charge for residents.</p>`)?.isFree).toBe(true);
-    expect(extractGenericFromHtml(`<p>FOC for the first 50 attendees.</p>`)?.isFree).toBe(true);
+    expect(observeGenericHtml(`<p>Complimentary entry for all.</p>`)?.isFree).toBe(true);
+    expect(observeGenericHtml(`<p>No charge for residents.</p>`)?.isFree).toBe(true);
+    expect(observeGenericHtml(`<p>FOC for the first 50 attendees.</p>`)?.isFree).toBe(true);
   });
 
   it("still detects 'free of charge' as a free event", () => {
     const html = `<p>Open to all, free of charge.</p>`;
-    expect(extractGenericFromHtml(html)?.isFree).toBe(true);
+    expect(observeGenericHtml(html)?.isFree).toBe(true);
+  });
+
+  it("reads no price from a page whose only amount is a gift card's", () => {
+    const result = observeGenericHtml(`<p>Buy a gift card for $50</p>`);
+    expect(result).toMatchObject({ priceMin: null, priceMax: null, isFree: null });
   });
 });
