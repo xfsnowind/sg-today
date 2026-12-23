@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { requireAdmin } from "@/lib/require-admin";
 import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
-import { isValidIsoDay } from "@sg-today/types";
+import { isValidIsoDay, sgtDayOf } from "@sg-today/types";
 
 export const runtime = "edge";
 
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
 
   const days: string[] = [];
   for (const row of dayRows ?? []) {
-    const day = sgtDay(row.started_at as string);
+    const day = sgtDayOf(new Date(row.started_at as string));
     if (days[days.length - 1] !== day) days.push(day);
   }
 
@@ -151,9 +151,4 @@ function parseDayRange(rawFrom: string | null, rawTo: string | null) {
   const to = isValidIsoDay(rawTo) ? rawTo : null;
   if (from && to && from > to) return { from: null, to: null };
   return { from, to };
-}
-
-/** The SGT calendar day an instant falls on, as `YYYY-MM-DD`. */
-function sgtDay(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
 }
