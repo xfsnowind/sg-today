@@ -161,8 +161,9 @@ describe("a promise a learned rule leaves rejected (#418)", () => {
     });
   });
 
-  // A newer Node can bring another one. The names are what tells them apart.
-  it("leaves no built-in within reach that makes one", () => {
+  // By name only: one a newer Node adds as `fetchAsync` fails this, one named
+  // like `WebAssembly.compile` passes.
+  it("leaves no built-in within reach whose name says it makes one", () => {
     const walk = `
       var seen = new Set(), found = [], queue = [["", this]];
       while (queue.length) {
