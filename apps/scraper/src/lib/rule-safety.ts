@@ -71,22 +71,30 @@ function buildCallable(body: string): string {
 const RULE_RUN: vm.RunningScriptOptions = { timeout: EXEC_TIMEOUT_MS, displayErrors: false };
 
 /**
- * A fresh context for rule code, with no host globals, in which nothing the
- * body queues can run on the host after the call (#329).
+ * A fresh context for rule code, with no host globals, in which the body can
+ * leave nothing behind for the host to run or report after the call.
  *
- * `timeout` bounds only the synchronous run, and a body gets a promise without
- * the word `Promise` from `Array.fromAsync` or `Atomics.waitAsync(...).value`.
- * With its own microtask queue, the context runs the callbacks a body queues
- * inside `runInContext`, under the timeout; one that becomes due later waits in
- * a queue nothing drains. Two intrinsics call rule code from a host task
- * instead, so they are removed: `WebAssembly.instantiate` calls an imported
- * function as the module's start function, and a `FinalizationRegistry` calls
- * its callback after a collection.
+ * No promises: one left rejected ends the whole scrape with exit code 1, past
+ * any try/catch (#418), and `timeout` bounds only the synchronous run, not a
+ * callback on a promise (#329). The static gate bans the words `Promise`,
+ * `async` and `await`, but built-ins make promises too, so those are deleted,
+ * and no code can be compiled from a string, where the words can be hidden.
+ * The context's own microtask queue is the second line: a callback due at once
+ * runs inside `runInContext`, a later one waits in a queue nothing drains.
+ *
+ * Two more built-ins call rule code from a host task: `WebAssembly.instantiate`
+ * runs an imported function as the module's start function, and a
+ * `FinalizationRegistry` its callback after a collection.
  */
 function ruleContext(): vm.Context {
-  const context = vm.createContext(Object.create(null), { microtaskMode: "afterEvaluate" });
+  const context = vm.createContext(Object.create(null), {
+    microtaskMode: "afterEvaluate",
+    codeGeneration: { strings: false, wasm: false },
+  });
   vm.runInContext(
-    "delete globalThis.FinalizationRegistry; delete globalThis.WebAssembly;",
+    "delete globalThis.Promise; delete Array.fromAsync; delete globalThis.Atomics;" +
+      "delete globalThis.AsyncDisposableStack;" +
+      "delete globalThis.FinalizationRegistry; delete globalThis.WebAssembly;",
     context,
   );
   return context;

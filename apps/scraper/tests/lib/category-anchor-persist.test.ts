@@ -26,7 +26,9 @@ vi.mock("../../src/lib/supabase.js", () => ({
     from: vi.fn((table: string) => ({
       update: () => ({ eq: mockUpdateEq }),
       upsert: (rows: unknown[]) => {
-        if (table === "category_keywords") return mockUpsert(rows);
+        if (table === "category_keywords") {
+          return { select: async () => ({ data: rows, ...(await mockUpsert(rows)) }) };
+        }
         return Promise.resolve({ error: null });
       },
     })),

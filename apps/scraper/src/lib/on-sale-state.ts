@@ -42,6 +42,7 @@
  */
 import { supabase } from "./supabase.js";
 import { onSaleColumnEnabled } from "./on-sale-column.js";
+import { recordStructureWarning } from "./structure-warnings.js";
 
 // 1000 matches the default `db-max-rows`, so a source that fits one page still
 // costs one round-trip; the cap allows 50k events per source.
@@ -60,8 +61,9 @@ const MAX_PAGES = 50;
  * failure must degrade to "fetch everything" rather than kill the scrape of a
  * whole source. Same contract as `price-ask-state.ts`, whose header records
  * that a failure "merely re-asks DeepSeek, so it must never fail the scrape".
- * The failure is logged, never swallowed — a permanently failing lookup shows
- * up as a permanently full detail budget, which the exhaustion alert reports.
+ * The failure goes to the digest as a database warning, because nothing else
+ * shows it: fetching every detail of a few hundred events stays far below
+ * MAX_DETAIL_FETCHES, so the budget alert never fires (#447).
  */
 export async function loadKnownOnSaleIds(source: string): Promise<Set<string>> {
   if (!onSaleColumnEnabled()) return new Set();
@@ -69,10 +71,18 @@ export async function loadKnownOnSaleIds(source: string): Promise<Set<string>> {
   try {
     return await readKnownOnSaleIds(source);
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     console.warn(
       `[on-sale-state] read failed for ${source} — falling back to fetching every detail:`,
-      err instanceof Error ? err.message : String(err),
+      message,
     );
+    recordStructureWarning({
+      source,
+      selector: "on-sale-state stored release times read",
+      detail: "stored release times not read, so this run fetches every event's detail page",
+      sample: message,
+      kind: "database",
+    });
     return new Set();
   }
 }
@@ -88,7 +98,7 @@ async function readKnownOnSaleIds(source: string): Promise<Set<string>> {
   let received = 0;
   for (let page = 0; page < MAX_PAGES; page++) {
     const offset = received;
-    const { data, count, error } = await supabase
+    const { data, count, error, status } = await supabase
       .from("events")
       .select("source_id", { count: "exact" })
       .eq("source", source)
@@ -98,7 +108,8 @@ async function readKnownOnSaleIds(source: string): Promise<Set<string>> {
       .order("id")
       .range(offset, offset + PAGE_SIZE - 1);
 
-    if (error) throw error;
+    // A plain object, not an Error, and its message is "" when the answer had no body.
+    if (error) throw new Error(error.message || `HTTP ${status}`);
 
     const batch = data ?? [];
     for (const row of batch) ids.add(row.source_id as string);

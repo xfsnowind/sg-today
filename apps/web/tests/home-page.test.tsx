@@ -399,6 +399,14 @@ import { Footer } from "@/components/footer";
 import { EventGrid } from "@/components/event-grid";
 import { HeroSummary } from "@/components/hero-summary";
 
+/**
+ * A category filter button, scoped to its bar. The pills are plain toggle
+ * buttons since #412, and a name like "All" is not the bar's alone on a page
+ * that also carries "View all" and "Browse all".
+ */
+const categoryButton = (name: RegExp) =>
+  within(screen.getByRole("group", { name: /categories/i })).getByRole("button", { name });
+
 // ---------------------------------------------------------------------------
 // Fake time: 2026-04-15 14:00 SGT (Wednesday) = 06:00 UTC
 // ---------------------------------------------------------------------------
@@ -561,9 +569,8 @@ describe("HomeClient", () => {
 
     it("uses initialCategory prop when provided", () => {
       render(<HomeClient initialEvents={[]} initialCount={0} initialCategory="music" />);
-      // The music category tab should be active (different styling)
-      const musicTab = screen.getByRole("tab", { name: /Music/i });
-      expect(musicTab).toHaveAttribute("aria-selected", "true");
+      // The music category filter should be active (different styling)
+      expect(categoryButton(/Music/i)).toHaveAttribute("aria-pressed", "true");
     });
   });
 
@@ -689,7 +696,7 @@ describe("HomeClient", () => {
     it("updates URL when category changes", async () => {
       render(<HomeClient initialEvents={[]} initialCount={0} />);
 
-      const musicTab = screen.getByRole("tab", { name: /Music/i });
+      const musicTab = categoryButton(/Music/i);
       await act(async () => {
         fireEvent.click(musicTab);
       });
@@ -827,7 +834,7 @@ describe("HomeClient", () => {
 
       render(<HomeClient initialEvents={[]} initialCount={0} />);
 
-      const foodTab = screen.getByRole("tab", { name: /Food/i });
+      const foodTab = categoryButton(/Food/i);
       await act(async () => {
         fireEvent.click(foodTab);
         await vi.advanceTimersByTimeAsync(100);
@@ -844,7 +851,7 @@ describe("HomeClient", () => {
 
       render(<HomeClient initialEvents={[]} initialCount={0} initialCategory="music" />);
 
-      const allTab = screen.getByRole("tab", { name: /All/i });
+      const allTab = categoryButton(/All/i);
       await act(async () => {
         fireEvent.click(allTab);
         await vi.advanceTimersByTimeAsync(100);
@@ -2518,30 +2525,28 @@ describe("CategoryTabs", () => {
     render(<CategoryTabs active="all" onChange={vi.fn()} />);
 
     for (const cat of CATEGORIES) {
-      expect(screen.getByRole("tab", { name: new RegExp(cat.label) })).toBeInTheDocument();
+      expect(categoryButton(new RegExp(cat.label))).toBeInTheDocument();
     }
   });
 
-  it("has proper ARIA tablist role", () => {
+  it("is a labelled group of filter buttons, not a tablist (#412)", () => {
     render(<CategoryTabs active="all" onChange={vi.fn()} />);
-    expect(screen.getByRole("tablist")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /categories/i })).toBeInTheDocument();
+    expect(screen.queryAllByRole("tab")).toEqual([]);
   });
 
-  it("sets aria-selected correctly on active tab", () => {
+  it("marks the active filter as pressed", () => {
     render(<CategoryTabs active="music" onChange={vi.fn()} />);
 
-    const musicTab = screen.getByRole("tab", { name: /Music/i });
-    const allTab = screen.getByRole("tab", { name: /All/i });
-
-    expect(musicTab).toHaveAttribute("aria-selected", "true");
-    expect(allTab).toHaveAttribute("aria-selected", "false");
+    expect(categoryButton(/Music/i)).toHaveAttribute("aria-pressed", "true");
+    expect(categoryButton(/All/i)).toHaveAttribute("aria-pressed", "false");
   });
 
   it("calls onChange with category id", () => {
     const onChange = vi.fn();
     render(<CategoryTabs active="all" onChange={onChange} />);
 
-    fireEvent.click(screen.getByRole("tab", { name: /Sports/i }));
+    fireEvent.click(categoryButton(/Sports/i));
     expect(onChange).toHaveBeenCalledWith("sports");
   });
 
@@ -2791,7 +2796,7 @@ describe("edge cases", () => {
     render(<HomeClient initialEvents={[]} initialCount={0} />);
 
     expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
-    expect(screen.getByRole("tablist", { name: /categories/i })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /categories/i })).toBeInTheDocument();
     expect(screen.getByText(/© 2026 SG Today/)).toBeInTheDocument();
   });
 });

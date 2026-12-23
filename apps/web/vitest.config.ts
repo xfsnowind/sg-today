@@ -9,6 +9,10 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
     exclude: ["e2e/**", "node_modules/**"],
+    // A page test that takes 2 s alone went past the 5 s default on a busy CI
+    // runner with nothing broken (2026-12-23), and each red run mails the owner.
+    // This still catches a real hang. The scraper suite allows 20 s.
+    testTimeout: 15_000,
     coverage: {
       provider: "v8",
       // M11: measure route handlers, components, and pages — not just lib/ — so

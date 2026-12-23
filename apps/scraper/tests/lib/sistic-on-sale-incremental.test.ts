@@ -46,6 +46,7 @@ vi.mock("../../src/lib/supabase.js", () => {
           data: page.data,
           count: page.count,
           error: page.error ?? null,
+          status: page.error ? 500 : 200,
         });
       }
       return builder;
@@ -63,15 +64,22 @@ vi.mock("../../src/lib/supabase.js", () => {
 });
 
 import { loadKnownOnSaleIds } from "../../src/lib/on-sale-state.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 beforeEach(() => {
   calls.length = 0;
   pageIdx = 0;
   fromThrows = false;
   pages = [{ data: [], count: 0 }];
+  resetStructureWarnings();
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   delete process.env.ON_SALE_COLUMN;
 });
 
@@ -195,5 +203,39 @@ describe("loadKnownOnSaleIds — must never fail the scrape", () => {
   it("returns an empty set when the client itself throws", async () => {
     fromThrows = true;
     await expect(loadKnownOnSaleIds("sistic")).resolves.toEqual(new Set());
+  });
+});
+
+// A failed read makes the run fetch every detail page, and nothing else shows
+// it: a few hundred requests stay far below the detail budget (#447).
+describe("loadKnownOnSaleIds — a failed read reaches the digest", () => {
+  const render = () => renderHealthDigest({ structureWarnings: drainStructureWarnings() });
+
+  // supabase-js answers with a plain object, which String() prints as
+  // "[object Object]", and an error without a body has message "".
+  it.each([
+    ["its message", "canceling statement due to statement timeout", "statement timeout"],
+    ["the HTTP status when it has no message", "", "HTTP 500"],
+  ])("as a failed database step, with %s", async (_, message, reason) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    pages = [{ data: null, count: null, error: { message } }];
+
+    await expect(loadKnownOnSaleIds("sistic")).resolves.toEqual(new Set());
+
+    expect(warn.mock.calls.flat().join(" ")).toContain(reason);
+    const { subject, text } = await render();
+    expect(text).toContain("⛔ Needs action (1):\n  - sistic: a database step failed");
+    expect(text).toContain("Database step failed");
+    expect(text).toContain(reason);
+    expect(text).not.toContain("Parser structure changed");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+
+  it("says nothing when the read succeeds", async () => {
+    pages = [{ data: [{ source_id: "a" }], count: 1 }];
+
+    await loadKnownOnSaleIds("sistic");
+
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });
