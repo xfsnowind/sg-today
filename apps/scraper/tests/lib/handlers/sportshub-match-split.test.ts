@@ -136,7 +136,7 @@ describe("extractKallangEventTimesByDate", () => {
     ]);
   });
 
-  it("returns [] for a single-time Event Time panel with no dates", () => {
+  it("returns [] for a panel that gives no clock (BTS: TBC)", () => {
     expect(extractKallangEventTimesByDate(fx("bts"))).toEqual([]);
   });
 });

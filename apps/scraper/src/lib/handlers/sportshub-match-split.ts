@@ -34,7 +34,7 @@
  */
 import { DateTime } from "luxon";
 import type { ScraperEvent } from "@sg-today/types";
-import type { KallangDatesPanel } from "./sportshub-dates-panel.js";
+import { parseDateLine, type KallangDatesPanel } from "./sportshub-dates-panel.js";
 import { recordStructureWarning } from "../structure-warnings.js";
 
 const SOURCE = "sportshub";
@@ -51,8 +51,8 @@ export interface KallangPriceColumn {
 }
 
 export interface KallangDayTimes {
-  /** `YYYY-MM-DD` (SGT calendar day). */
-  date: string;
+  /** `YYYY-MM-DD` (SGT calendar day), or null when the card does not say which day. */
+  date: string | null;
   /** Every `HH:MM` the Event Time panel lists for that day, in page order. */
   times: string[];
 }
@@ -187,36 +187,54 @@ export function extractKallangPriceColumns(html: string): KallangPriceColumn[] |
 /**
  * Per-day kick-off times from the "Event Time" text card.
  *
- * A dated item opens a day; an UNDATED item that follows is another time on
- * that same day (Mizuho's 17 Nov double header: "17 November 2026 / 6PM",
- * then "9:10PM"). A single-time panel with no dates — the normal concert shape
- * — yields [], leaving `extractKallangTextCardTime` as the reader for it.
+ * A dated item opens its day or days; an UNDATED item that follows is another
+ * time on them (Mizuho's 17 Nov double header: "17 November 2026 / 6PM", then
+ * "9:10PM"). The date may also stand in the value, before a colon (Jay Chou:
+ * "9 & 10 Jan 2027 : 7:30PM"). `panelDates` supplies the year a date leaves out.
+ *
+ * A clock whose day cannot be read comes back with `date: null`, never under a
+ * guessed day: the one clock of a normal concert ("8PM"), or "Day 1 / 8PM".
  */
-export function extractKallangEventTimesByDate(html: string): KallangDayTimes[] {
+export function extractKallangEventTimesByDate(
+  html: string,
+  panelDates: readonly string[] = [],
+): KallangDayTimes[] {
   if (!html) return [];
   const panelRe = /tkg-text-card__title[^>]*>\s*<h4[^>]*>([\s\S]*?)<\/h4>([\s\S]*?)<\/section>/gi;
   for (const panel of html.matchAll(panelRe)) {
     if (!/^(?:event|show)\s+time$/i.test(cellText(panel[1]))) continue;
 
     const days: KallangDayTimes[] = [];
+    // The day or days the next undated clock belongs to.
+    let open: KallangDayTimes[] = [];
     const items = panel[2].split(/class="tkg-text-card__item"/).slice(1);
     for (const item of items) {
       const dateText = item.match(/tkg-text-card__item-desc--top[^>]*>\s*<p[^>]*>([\s\S]*?)<\/p>/i);
       const timeText = item.match(/tkg-text-card__icon-title[^>]*>\s*<p[^>]*>([\s\S]*?)<\/p>/i);
-      const time = timeText ? parseClock(cellText(timeText[1])) : null;
+      const value = timeText ? cellText(timeText[1]) : "";
+      const inline = parseDateLine(value.replace(/\s*:\s+/, ", "));
+      const time = parseClock(value) ?? inline.start;
+      const dates = dateText ? labelDates(cellText(dateText[1]), panelDates) : inline.dates;
 
-      if (dateText) {
-        const d = cellText(dateText[1]).match(DATE_RE);
-        const iso = d ? toIsoDay(d[1], d[2], d[3], []) : null;
-        if (!iso) continue;
-        days.push({ date: iso, times: time ? [time] : [] });
-      } else if (time && days.length > 0) {
-        days[days.length - 1].times.push(time);
+      if (dateText || dates.length > 0 || open.length === 0) {
+        open = (dates.length > 0 ? dates : [null]).map((date) => ({ date, times: [] }));
+        days.push(...open);
       }
+      if (time) for (const day of open) day.times.push(time);
     }
-    if (days.length > 0) return days;
+    const read = days.filter((d) => d.date !== null || d.times.length > 0);
+    if (read.length > 0) return read;
   }
   return [];
+}
+
+/** Every day a card label names: "14 November 2026", "9 & 10 Jan 2027", "14 November". */
+function labelDates(label: string, panelDates: readonly string[]): string[] {
+  const listed = parseDateLine(label).dates;
+  if (listed.length > 0) return listed;
+  const d = label.match(DATE_RE);
+  const iso = d ? toIsoDay(d[1], d[2], d[3], panelDates) : null;
+  return iso ? [iso] : [];
 }
 
 /** Lower-case words only, padded so containment is whole-word. */
