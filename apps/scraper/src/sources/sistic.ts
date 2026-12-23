@@ -11,8 +11,7 @@ import {
   fetchRecorded,
   type RecordFailure,
 } from "../lib/fetch/fetch-recorded.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/dates/date-utils.js";
 import {
   parseMultiSessionNotes,
@@ -33,11 +32,7 @@ import {
   runEndDay,
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
-import {
-  recordFetchFailure,
-  recordSweepFailures,
-  type FetchFailure,
-} from "../lib/health/fetch-failure-stats.js";
+import { recordSweepFailures, type FetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
@@ -52,7 +47,6 @@ import {
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
-import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
@@ -402,8 +396,8 @@ export function hasCalendarDate(text: string): boolean {
  * any number the digest reports. An answer that is not an event is recorded as well,
  * and returned for whatever it still holds.
  *
- * @param record who is told of a failure, `recordFetchFailure` when left out. A
- *   scrape asks through `detailSweep`.
+ * @param record who is told of a failure, the digest when left out. A scrape judges
+ *   its failures together.
  */
 export async function fetchDetail(
   alias: string,
@@ -435,33 +429,6 @@ export async function fetchDetail(
 }
 
 type GetDetail = (alias: string) => Promise<SisticDetailResponse | null>;
-
-/**
- * The detail requests of one scrape. `get` is `fetchDetail`, and `report`, once
- * all of them are made, judges the 404s together: a few are withdrawn events, most
- * of the pages mean that the API moved (#601). Any other failure is recorded at
- * once and escalates by itself, since it costs the show its time and sessions.
- */
-function detailSweep(): { get: GetDetail; report: () => void } {
-  const gone: Array<Omit<FetchFailure, "count">> = [];
-  const answered = new Set<string>();
-  return {
-    async get(alias) {
-      let refused = false;
-      const detail = await fetchDetail(alias, (failure) => {
-        if (failure.status === 404) {
-          gone.push(failure);
-        } else {
-          refused = true;
-          recordFetchFailure(failure);
-        }
-      });
-      if (!refused) answered.add(alias);
-      return detail;
-    },
-    report: () => recordSweepFailures(gone, answered.size),
-  };
-}
 
 /**
  * SISTIC answers `{"data":[],"header":[]}` for an event it no longer has
@@ -1144,7 +1111,29 @@ async function keepStoredRecurring(
   return { kept, unread };
 }
 
-export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
+export const scrapeSistic = defineSource({
+  source: "sistic",
+  listing: "complete",
+  /**
+   * All detail pages of a run are one sweep: a few that answer 404 are withdrawn
+   * events, most of them mean that the API moved (#601). A single page that is refused
+   * or times out escalates too, since its show loses its time and its sessions.
+   */
+  async collect() {
+    const asked = new Set<string>();
+    const failed: Array<Omit<FetchFailure, "count">> = [];
+    try {
+      return await collectSistic((alias) => {
+        asked.add(alias);
+        return fetchDetail(alias, (failure) => failed.push(failure));
+      });
+    } finally {
+      recordSweepFailures(failed, asked.size, { fewEscalate: true });
+    }
+  },
+});
+
+async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   const inserts: ScraperEvent[] = [];
   // PR 6c follow-up — events whose extractDateTime pipeline AND
   // parseDateField BOTH bottomed out (all three of event_date / start_date
@@ -1394,7 +1383,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   if (inserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
   // Enrich events that have midnight-UTC times by fetching the detail API
@@ -1413,7 +1402,6 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   const detailMap = new Map<string, SisticDetailResponse>();
   const readings = new Map<string, ScheduleResult>();
-  const details = detailSweep();
   await enrichWithDetailTimes(
     inserts,
     aliasMap,
@@ -1421,7 +1409,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     detailMap,
     knownOnSaleIds,
     readings,
-    details.get,
+    getDetail,
   );
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
@@ -1504,8 +1492,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   // Generate occurrences for recurring events
-  await generateSisticOccurrences(inserts, aliasMap, detailMap, boundsMap, details.get);
-  details.report();
+  await generateSisticOccurrences(inserts, aliasMap, detailMap, boundsMap, getDetail);
   const storedRecurring = await keepStoredRecurring(
     inserts.filter((ev) => detailMap.get(ev.source_id) === SKIPPED_DETAIL),
   );
@@ -1590,27 +1577,18 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     });
   }
 
-  // Fault-isolated per-event occurrence persistence via the shared helper
-  // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
   const writable = [...validInserts, ...corrections].filter(
     (ev) => !storedRecurring.unread.has(ev.source_id) && !heldBack.has(ev.source_id),
   );
-  const { created, updated } = await upsertEvents(writable, {
-    // It clears `is_recurring` on an event with no pending sessions; those of a
-    // kept event are in the database already.
-    afterWrite: (written) =>
-      persistPendingOccurrences(
-        "sistic",
-        written.filter((ev) => !storedRecurring.kept.has(ev.source_id)),
-      ),
-  });
-
-  // `seen`, not `validInserts`: an event dropped as expired is still listed.
-  await reportAbandonedRows("sistic", seen, {
-    read: recordsRead,
-    total: totalRecords,
-    unit: "records",
-  });
-
-  return { found: validInserts.length, created, updated };
+  return {
+    events: writable,
+    // Not `validInserts`: an event dropped as expired is still listed.
+    listedIds: seen,
+    coverage: { read: recordsRead, total: totalRecords, unit: "records" },
+    // Their sessions are in the database, and none is on the event: persisting them
+    // would clear `is_recurring`.
+    keepSessionsOf: storedRecurring.kept,
+    // A correction takes an ended show off the site. It is no event of this run.
+    found: validInserts.length,
+  };
 }

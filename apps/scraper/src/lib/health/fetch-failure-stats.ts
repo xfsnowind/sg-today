@@ -140,14 +140,20 @@ const pageCount = (failed: Array<Omit<FetchFailure, "count">>): number =>
  * the digest watches without escalating. A 404 is a deleted page with its own
  * no-action section, so it is left out of that judgement, unless most pages that
  * answer say 404: then they are recorded `moved`, which escalates.
+ *
+ * `fewEscalate`: a few failures escalate like a block, for a caller that loses more
+ * than a detail with each page.
  */
 export function recordSweepFailures(
   failed: Array<Omit<FetchFailure, "count">>,
   requested: number,
+  { fewEscalate = false }: { fewEscalate?: boolean } = {},
 ): void {
   const refused = failed.filter((f) => f.status !== 404);
   const blocked =
-    refused.some((f) => f.status === 403) || pageCount(refused) > requested * BLOCK_SHARE;
+    fewEscalate ||
+    refused.some((f) => f.status === 403) ||
+    pageCount(refused) > requested * BLOCK_SHARE;
   const answered = requested - pageCount(refused);
   const moved = pagesMoved(pageCount(failed.filter((f) => f.status === 404)), answered);
   // A marked row an earlier sweep left takes this sweep's pages too, as its

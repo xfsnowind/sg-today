@@ -60,6 +60,7 @@ import { scrapeMandai } from "../../sources/mandai.js";
 import { scrapeActiveSG } from "../../sources/activesg.js";
 import { scrapeLuma } from "../../sources/luma.js";
 import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
+import type { Source } from "./source-run.js";
 import { flushAll as flushCategoryBuffer } from "../category/category-fix-buffer.js";
 import {
   type EventbriteCleanup,
@@ -262,8 +263,11 @@ function summarize(settled: PromiseSettledResult<ScraperRunSummary>[]): ScraperR
  * Order is the array order below, but execution is `Promise.allSettled` so it
  * carries no scheduling meaning — it is grouped API-first then HTML-heavy
  * purely for readability.
+ *
+ * `fn` is a `Source`, not just any function, so what is listed here ends its run the
+ * way `defineSource` does.
  */
-export const ALL_SOURCES: readonly { source: string; fn: Parameters<typeof runScraper>[1] }[] = [
+export const ALL_SOURCES: readonly { source: string; fn: Source }[] = [
   // Paginated APIs / hydration blobs
   { source: "eventbrite", fn: scrapeEventbrite },
   { source: "sistic", fn: scrapeSistic },

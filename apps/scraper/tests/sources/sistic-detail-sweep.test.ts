@@ -102,6 +102,14 @@ describe("sistic detail pages answering 404 in one scrape", () => {
     expect(subject).toContain("ACTION REQUIRED");
   });
 
+  it("records a page that was down when the scrape breaks off after it", async () => {
+    const unreadable = () => Response.json({ alias: "show-1", event_date_notes: 5 });
+
+    await expect(digestWhen([down, unreadable])).rejects.toThrow();
+
+    expect(drainFetchFailures()).toMatchObject([{ source: "sistic", status: 503 }]);
+  });
+
   it("does not count a page that is down among those that answered", async () => {
     const { text } = await digestWhen([...Array(5).fill(gone), down]);
 
