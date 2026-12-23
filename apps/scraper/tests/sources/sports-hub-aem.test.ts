@@ -589,6 +589,100 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
     });
   });
 
+  // One item per clock, the live Mizuho Blue Challenge markup: the day above, the clock below.
+  const datedCard = (
+    ...items: [day: string | null, clock: string][]
+  ) => `<section class="tkg-text-card">
+  <div class="tkg-text-card__title"><h4>Event Time</h4></div>
+  <div class="tkg-text-card__items">${items
+    .map(
+      ([day, clock]) => `<div class="tkg-text-card__item">
+    ${day ? `<div class="tkg-text-card__item-desc--top"><p>${day}</p></div>` : ""}
+    <div class="tkg-text-card__icon-title"><p>${clock}</p></div>
+  </div>`,
+    )
+    .join("")}</div>
+</section>`;
+
+  // Every night used to get the first clock of the card.
+  it.each([
+    {
+      card: "names every night",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November 2027", "8PM"], ["14 November 2027", "6:15PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
+    {
+      card: "leaves out the year",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November", "8PM"], ["14 November", "6:15PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
+    {
+      card: "names several nights at once",
+      days: "12 - 14 Nov 2027",
+      html: datedCard(["12 November 2027", "8PM"], ["13 & 14 November 2027", "6:15PM"]),
+      nights: ["2027-11-12 20:00", "2027-11-13 18:15", "2027-11-14 18:15"],
+    },
+    {
+      card: "gives two clocks for one day",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November 2027", "8PM"], ["14 November 2027", "2PM"], [null, "8PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 14:00", "2027-11-14 20:00"],
+    },
+    {
+      card: "does not name the last night, which stays a bare date",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November 2027", "8PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 00:00"],
+    },
+    {
+      card: "does not name the first night, which stays a bare date",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["14 November 2027", "6:15PM"]),
+      nights: ["2027-11-13 00:00", "2027-11-14 18:15"],
+    },
+  ])("gives each night its own clock when the card $card", async ({ days, html, nights }) => {
+    const event = await firstScraped(panel(days, html));
+    expect(event._pendingOccurrences?.map((o) => `${o.date} ${o.start_time}`)).toEqual(nights);
+    expect(event).toMatchObject({
+      start_time: `${nights[0]!.replace(" ", "T")}:00+08:00`,
+      end_time: null,
+      is_recurring: true,
+    });
+  });
+
+  it("reads the live Jay Chou card, which writes day and clock on one line", async () => {
+    const event = await firstScraped(loadFixture("kallang", "jaychou-detail.html"));
+    expect(event).toMatchObject({
+      start_time: "2027-01-08T20:00:00+08:00",
+      end_time: null,
+      is_recurring: true,
+      _pendingOccurrences: [
+        { date: "2027-01-08", start_time: "20:00" },
+        { date: "2027-01-09", start_time: "19:30" },
+        { date: "2027-01-10", start_time: "19:30" },
+      ],
+    });
+  });
+
+  it.each([
+    [
+      "puts its clocks under labels that are no day",
+      datedCard(["Day 1", "8PM"], ["Day 2", "6:15PM"]),
+    ],
+    ["gives two clocks and no day", datedCard([null, "2PM"], [null, "8PM"])],
+    ["names only days outside the run", datedCard(["13 November 2026", "8PM"])],
+  ])("stores a run without a clock when its card %s", async (_card, html) => {
+    const event = await firstScraped(panel("13 & 14 Nov 2027", html));
+    expect(event).toMatchObject({
+      start_time: "2027-11-13T00:00:00+08:00",
+      end_time: "2027-11-14T00:00:00+08:00",
+      is_recurring: false,
+    });
+    expect(event._pendingOccurrences).toBeUndefined();
+  });
+
   /** The first listed event when DeepSeek answers `start_time` and `end_time` for its text. */
   async function firstScrapedWithAnswer(html: string, start_time: string, end_time?: string) {
     vi.mocked(applyDateAutoFix).mockImplementation(async (event) => {
