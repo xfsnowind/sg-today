@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
-import { ISSUE_CATEGORIES, ISSUE_CATEGORY_VALUES, isValidIssueCategory } from "./issue-categories";
+import type { ApiError } from "@/lib/api-answers";
+import {
+  ISSUE_CATEGORIES,
+  ISSUE_CATEGORY_VALUES,
+  isValidIssueCategory,
+  type ContactRequest,
+} from "./issue-categories";
 
 export function ContactForm() {
   const t = useTranslations("contact.form");
@@ -44,10 +50,10 @@ export function ContactForm() {
           email: email.trim(),
           category,
           message: message.trim(),
-        }),
+        } satisfies ContactRequest),
       });
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        const data = (await res.json().catch(() => ({}))) as Partial<ApiError>;
         throw new Error(data.error ?? "Failed to send");
       }
       setStatus("done");

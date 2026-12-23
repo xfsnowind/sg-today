@@ -1,10 +1,8 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
+import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.onepa.gov.sg";
@@ -138,25 +136,22 @@ export function buildSourceUrl(item: OnepaItem): string | null {
   return `${BASE_URL}/events/${base}`;
 }
 
+// Both requests record a body that is not JSON as a fetch failure, not as the
+// structure warning of `fetchJsonRecorded`.
 async function fetchAnonymousToken(): Promise<string | null> {
-  try {
-    const res = await politeFetch(TOKEN_URL, {
-      headers: { "User-Agent": SGTODAY_UA, Accept: "application/json" },
-    });
-    if (!res.ok) {
-      console.error(`[onepa] anonymous token request failed: HTTP ${res.status}`);
-      const failure = { source: "onepa", url: TOKEN_URL, status: res.status };
-      recordListingFailure(failure, "the token request");
-      return null;
-    }
-    const body = (await res.json()) as OnepaTokenResponse;
-    return body.access_token ?? null;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[onepa] anonymous token fetch error: ${message}`);
-    recordFetchFailure({ source: "onepa", url: TOKEN_URL, error: message });
-    return null;
-  }
+  const token = await fetchRecorded(
+    "onepa",
+    TOKEN_URL,
+    {
+      headers: { Accept: "application/json" },
+      record: (failure) => recordListingFailure(failure, "the token request"),
+    },
+    async (res) => ((await res.json()) as OnepaTokenResponse).access_token ?? null,
+  );
+  if (token.ok) return token.body;
+  const why = token.status ? `request failed: HTTP ${token.status}` : `fetch error: ${token.error}`;
+  console.error(`[onepa] anonymous token ${why}`);
+  return null;
 }
 
 /**
@@ -170,27 +165,24 @@ async function fetchAnonymousToken(): Promise<string | null> {
  */
 async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[] | null> {
   const url = EVENTS_URL.replace("{PAGE}", String(page));
-  try {
-    const res = await politeFetch(url, {
+  const items = await fetchRecorded(
+    "onepa",
+    url,
+    {
       headers: {
-        "User-Agent": SGTODAY_UA,
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
-    });
-    if (!res.ok) {
-      console.error(`[onepa] HTTP ${res.status} on page ${page} (${url})`);
-      recordListingFailure({ source: "onepa", url, status: res.status });
-      return null;
-    }
-    const body = (await res.json()) as OnepaListResponse;
-    return body.Items ?? [];
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[onepa] fetch error on page ${page}: ${message}`);
-    recordFetchFailure({ source: "onepa", url, error: message });
-    return null;
-  }
+      record: recordListingFailure,
+    },
+    async (res) => ((await res.json()) as OnepaListResponse).Items ?? [],
+  );
+  if (items.ok) return items.body;
+  const why = items.status
+    ? `HTTP ${items.status} on page ${page} (${url})`
+    : `fetch error on page ${page}: ${items.error}`;
+  console.error(`[onepa] ${why}`);
+  return null;
 }
 
 /**

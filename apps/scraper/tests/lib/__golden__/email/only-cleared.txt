@@ -1,0 +1,27 @@
+SG Today Scraper Report
+========================
+Total processed: 0
+
+  AT A GLANCE
+  ▸ 0 events processed
+  ▸ Date:     0 auto-resolved · 0 need review
+  ▸ Category: 0 reclassified · 0 rules saved
+  ▸ Price:    0 corrected  ➖
+
+⚠️  Scraper Health ⚠️
+════════════════════
+✅ Cleared since the last run (reported then, not now):
+  - luma: HTTP 503
+
+──── Date / Time ────
+Auto-resolved: 0
+Needs review:  0
+Rules saved:   0
+
+──── Category ────
+Events reclassified: 0
+Rules saved:         0
+
+──── Price ────
+Events corrected: 0
+Rules saved:      0

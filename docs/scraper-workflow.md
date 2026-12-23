@@ -1491,7 +1491,7 @@ job.
 processed, date/category/price corrections, DeepSeek call breakdown,
 active-rule baseline, rule-save failures.
 
-**File.** `lib/digest/email.ts` — `sendScrapeDigest(digest, label)` via
+**File.** `lib/digest/send.ts` — `sendScrapeDigest(digest, label)` via
 Resend HTTPS POST.
 
 **Sections.**
@@ -2318,7 +2318,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 1. Create `apps/scraper/src/sources/<source>.ts`. Export an async
    `scrape<Source>(): Promise<{found, created, updated}>`.
 2. Inside, fetch the listing endpoint, normalize each item to
-   `EventInsert`, call `upsertEvents(inserts)` at the end.
+   `EventInsert`, call `upsertEvents(inserts)` at the end. Ask for every
+   page through `fetchTextRecorded` or `fetchJsonRecorded`
+   (`lib/fetch/fetch-recorded.ts`), the listing with
+   `record: recordListingFailure`: a refusal, a network error, a timeout
+   and a body that breaks off are then in the digest before your code
+   sees them, and `ok: false` only leaves the log line and what to do
+   next to you. A test fails when a source calls `recordFetchFailure`
+   itself. The recorded url is mailed, so a request with a secret in its
+   url (eventbrite's `?token=`) must not go through them.
 3. **Required fields per `EventInsert`:** `title`, `start_time`,
    `is_free`, `category` (from `categorizeEvent()`), `is_sold_out`,
    `source`, `source_id` (unique within the source). If the source
@@ -2340,7 +2348,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    - Happy-path scrape (mock fetch → assert insert shape)
    - Pagination / dedup
    - Date parsing edge cases
-   - Empty / error responses
+   - Empty / error responses: a row for each request in `PLACES`
+     (`tests/sources/source-requests.test.ts`), which answers it with a
+     200, an empty body, 403, 404, 429, 500, a network error, a timeout
+     and a cut body, and records what the source sends, logs and reports
    - **Inline-autofix coverage:** if your scraper imports
      `applyDateAutoFix` / `applyPriceAutoFix`, mock
      `lib/autofix/inline-autofix.js` and assert the helper IS called when

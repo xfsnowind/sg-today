@@ -1,11 +1,8 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
-import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { stripHtmlTags } from "../lib/fetch/html-utils.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_URL = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
@@ -64,53 +61,40 @@ async function fetchPage(
   toDate: string,
   offset: number,
 ): Promise<NLBResponse | null> {
-  try {
-    const res = await politeFetch(API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "User-Agent": SGTODAY_UA,
+  const page = await fetchJsonRecorded<NLBResponse>("nlb", API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      offset,
+      pageSize: PAGE_SIZE,
+      ascending: true,
+      isOnline: false,
+      filter: {
+        Persona: "",
+        FromDate: fromDate,
+        ToDate: toDate,
       },
-      body: JSON.stringify({
-        offset,
-        pageSize: PAGE_SIZE,
-        ascending: true,
-        isOnline: false,
-        filter: {
-          Persona: "",
-          FromDate: fromDate,
-          ToDate: toDate,
-        },
-      }),
-    });
-
-    if (!res.ok) {
-      console.warn(`[nlb] HTTP ${res.status} for offset=${offset} (${fromDate}–${toDate})`);
-      recordListingFailure({ source: "nlb", url: API_URL, status: res.status });
-      return null;
-    }
-
-    return (await res.json()) as NLBResponse;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // Body.json() throws SyntaxError only when the body arrived but is not
-    // JSON (a WAF or maintenance page): a parse break, not an access failure.
-    if (err instanceof SyntaxError) {
-      console.error(`[nlb] offset=${offset} answered 200 with a body that is not JSON: ${message}`);
-      recordStructureWarning({
-        source: "nlb",
-        selector: "events API JSON",
-        detail: "listing answered 200 with a body that is not JSON",
-        url: API_URL,
-        sample: message,
-      });
-      return null;
-    }
-    console.error(`[nlb] Fetch error at offset=${offset}: ${message}`);
-    recordFetchFailure({ source: "nlb", url: API_URL, error: message });
-    return null;
+    }),
+    record: recordListingFailure,
+    notJson: {
+      selector: "events API JSON",
+      detail: "listing answered 200 with a body that is not JSON",
+    },
+  });
+  if (page.ok) return page.body;
+  if (page.status) {
+    console.warn(`[nlb] HTTP ${page.status} for offset=${offset} (${fromDate}–${toDate})`);
+  } else if (page.notJson) {
+    console.error(
+      `[nlb] offset=${offset} answered 200 with a body that is not JSON: ${page.error}`,
+    );
+  } else {
+    console.error(`[nlb] Fetch error at offset=${offset}: ${page.error}`);
   }
+  return null;
 }
 
 export function getMonthRange(year: number, month: number): { fromDate: string; toDate: string } {
