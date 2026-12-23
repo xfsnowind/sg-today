@@ -191,12 +191,14 @@ function endsOnStamp(start: string, end: string): boolean {
 /** A session longer than this is the opening hours of an exhibition, not a tour. */
 const MAX_TOUR_MINUTES = 4 * 60;
 
+/** Whether any session `When:` names is that long. "10am - 12am" is 14 hours. */
 function isOpeningHours({ startTime, endTime, occurrences = [] }: OccurrenceTextResult): boolean {
   const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-  return [{ start_time: startTime, end_time: endTime }, ...occurrences].some(
-    (s) =>
-      s.start_time && s.end_time && minutes(s.end_time) - minutes(s.start_time) > MAX_TOUR_MINUTES,
-  );
+  return [{ start_time: startTime, end_time: endTime }, ...occurrences].some((s) => {
+    if (!s.start_time || !s.end_time) return false;
+    const length = minutes(s.end_time) - minutes(s.start_time);
+    return (length > 0 ? length : length + 24 * 60) > MAX_TOUR_MINUTES;
+  });
 }
 
 /**
@@ -218,7 +220,8 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
 
   const parsed = parseOccurrenceText(prose, prose, "natgallery");
   if (!parsed) return; // keep raw_date_text = JSON-LD ISO (has year)
-  if (isOpeningStamp(event.start_time) && isOpeningHours(parsed)) return;
+  const isRun = event.end_time && endsOnStamp(event.start_time, event.end_time);
+  if (isRun && isOpeningStamp(event.start_time) && isOpeningHours(parsed)) return;
 
   // Only lift the prose when we recovered a parseable schedule.
   event.raw_date_text = prose;
