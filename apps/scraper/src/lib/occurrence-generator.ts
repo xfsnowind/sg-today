@@ -57,7 +57,9 @@ export function sessionEndDay(day: string, start: string, end: string): string {
  *
  * A last day that is the day after the first reads as that morning: "31 Dec -
  * 1 Jan, 10pm - 2am" is one night. Two nights written that way therefore come
- * out one night short; a parser that knows better sets `ScheduleResult.endDay`.
+ * out one night short. Three days or more written up to the morning they end on
+ * ("11 - 13 Dec, 7pm - 7.30am", two nights) come out one day long: it is written
+ * like three nights. A parser that knows better sets `ScheduleResult.endDay`.
  */
 export function runEndDay(firstDay: string, lastDay: string, start: string, end: string): string {
   const morningAfter = fromSGTWallClock(`${firstDay}T00:00`).plus({ days: 1 });
