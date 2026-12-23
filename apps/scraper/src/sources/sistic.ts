@@ -761,10 +761,6 @@ export async function enrichWithDetailTimes(
   // before #60 (time enrichment only), which is how the 78 assertions in
   // tests/sources/sistic.test.ts call it.
   knownOnSaleIds?: Set<string>,
-  // Rows nothing could date (`needsAutoFix`): their start_time is a
-  // placeholder, not a date of their own to keep, so the detail's date wins
-  // at any hour. The placeholder is 08:00 SGT, later than the 03:00 run (#271).
-  undated?: ReadonlySet<ScraperEvent>,
 ): Promise<void> {
   // Collect events that need time enrichment (midnight or suspicious
   // early-morning SGT) or whose release time we have never captured (#60).
@@ -842,7 +838,7 @@ export async function enrichWithDetailTimes(
         let startDate: string;
         if (result.date) {
           const originalMs = dateObj.getTime();
-          if (originalMs > nowMs && !undated?.has(inserts[idx])) {
+          if (originalMs > nowMs) {
             // Event hasn't started yet — keep original date, just apply time
             startDate = existingDateStr;
           } else {
@@ -1094,10 +1090,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       // end_date columns, we pass it through and skip applyDateAutoFix —
       // sending it through DeepSeek would waste tokens and risk
       // overwriting a correct structured date with a less-accurate guess.
-      // Bottom-out events get UTC midnight of today's SGT date as a
-      // placeholder start_time and the autofix loop runs DeepSeek on them
-      // after enrichWithDetailTimes. The UTC date is yesterday at the 03:00
-      // SGT scrape (#271).
+      // Bottom-out events get today's UTC midnight as a placeholder
+      // start_time and the autofix loop runs DeepSeek on them after
+      // enrichWithDetailTimes.
       const pipelineMissed = fromPipeline === null && (fromParse?.[0] ?? null) === null;
       let startTime: string;
       let endTime: string | null;
@@ -1107,7 +1102,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         startTime = fromParse[0];
         endTime = fromParse[1];
       } else {
-        startTime = `${sgtDate(new Date().toISOString())}T00:00:00.000Z`;
+        const fallbackDay = new Date();
+        fallbackDay.setUTCHours(0, 0, 0, 0);
+        startTime = fallbackDay.toISOString();
         endTime = null;
       }
 
@@ -1198,14 +1195,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   );
 
   const detailMap = new Map<string, SisticDetailResponse>();
-  await enrichWithDetailTimes(
-    inserts,
-    aliasMap,
-    boundsMap,
-    detailMap,
-    knownOnSaleIds,
-    needsAutoFix,
-  );
+  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds);
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
