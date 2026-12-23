@@ -1,0 +1,181 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { EventFilters } from "@sg-today/types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeEvent } from "./helpers/event";
+
+/**
+ * The three pages that hand `<HomeClient>` a list read at build time: `/`,
+ * `/events/{date}` and `/events/{date}/{category}`. What each one reads, what
+ * it hands on, and the empty list a failed read leaves. Of these pages,
+ * `scripts/check-prerender.mjs` looks for that list on `/`, `/events/today` and
+ * `/events/week` only. WEB-10 in #69 moves the read.
+ */
+
+const db = vi.hoisted(() => ({
+  read: vi.fn(),
+  lastRun: vi.fn(),
+  connect: vi.fn(),
+}));
+vi.mock("@sg-today/supabase-client", () => ({
+  getEvents: (_client: unknown, filters: EventFilters) => db.read(filters),
+}));
+vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => db.connect() }));
+vi.mock("next-intl/server", () => import("./helpers/intl").then((m) => m.nextIntlServer()));
+// Async server components, which renderToStaticMarkup cannot wait for.
+vi.mock("@/components/browse-all-nav", () => ({ BrowseAllNav: () => null }));
+vi.mock("@/components/related-links", () => ({ RelatedLinks: () => null }));
+const client = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
+vi.mock("@/app/[locale]/home-client", () => ({
+  default: (props: Record<string, unknown>) => {
+    client.props = props;
+    return null;
+  },
+}));
+
+import Home from "@/app/[locale]/page";
+import DatePage from "@/app/[locale]/events/[date]/page";
+import DateCategoryPage from "@/app/[locale]/events/[date]/[category]/page";
+
+const jazz = makeEvent({ id: "jazz", title: "Jazz Tonight" });
+const arena = makeEvent({ id: "arena", title: "Arena Show", source: "sportshub" });
+const RAIL = { initialConcerts: [arena], initialConcertCount: 7 };
+const EMPTY = {
+  initialEvents: [],
+  initialCount: 0,
+  initialConcerts: [],
+  initialConcertCount: 0,
+  initialHasMore: false,
+};
+
+/** A supabase client that answers the home page's one query of its own. */
+const lastRunClient = () => {
+  const query: Record<string, unknown> = { maybeSingle: () => db.lastRun() };
+  for (const step of ["select", "eq", "order", "limit"]) query[step] = () => query;
+  return { from: () => query };
+};
+
+beforeEach(() => {
+  client.props = {};
+  db.connect.mockReset().mockImplementation(lastRunClient);
+  db.lastRun.mockReset().mockResolvedValue({ data: { finished_at: "2026-04-01T19:00:00Z" } });
+  db.read.mockReset().mockImplementation((f: EventFilters) => {
+    if (!f.concertsOnly) return Promise.resolve({ data: [jazz], count: 41, hasMore: true });
+    return Promise.resolve({ data: f.source ? [arena] : [], count: 7, hasMore: false });
+  });
+});
+afterEach(() => vi.restoreAllMocks());
+
+const params = <T extends object>(p: T) => ({ params: Promise.resolve(p) });
+const PAGES = [
+  {
+    path: "/",
+    open: () => Home(params({ locale: "en" as const })),
+    reads: { date: "today" },
+    own: {
+      heroVariant: "home",
+      heroDateLabel: "Today",
+      lastRefreshedISO: "2026-04-01T19:00:00Z",
+    },
+  },
+  {
+    path: "/events/next-week",
+    open: () => DatePage(params({ locale: "en", date: "next-week" })),
+    reads: { date: "next-week" },
+    own: { initialDate: "next-week", heroVariant: "date", heroDateLabel: "Next Week" },
+  },
+  {
+    path: "/events/weekend/family",
+    open: () => DateCategoryPage(params({ locale: "en", date: "weekend", category: "family" })),
+    reads: { date: "weekend", category: "family" },
+    own: {
+      initialDate: "weekend",
+      initialCategory: "family",
+      heroVariant: "date-category",
+      heroDateLabel: "This Weekend",
+      heroCategoryLabel: "Family & Kids",
+    },
+  },
+];
+
+const show = async (page: (typeof PAGES)[number]) => renderToStaticMarkup(await page.open());
+describe.each(PAGES)("$path", (page) => {
+  const { category } = page.reads as { category?: string };
+
+  it("reads its list and the concert rail, each once", async () => {
+    await show(page);
+    expect(db.read.mock.calls.map(([f]) => f)).toEqual([
+      { ...page.reads, limit: 200 },
+      expect.objectContaining({ concertsOnly: true, orderBy: "on_sale_at" }),
+      expect.objectContaining({ concertsOnly: true, source: "sportshub" }),
+    ]);
+    expect(db.read.mock.calls.slice(1).map(([f]) => f.category)).toEqual([category, category]);
+  });
+
+  it("hands the rows to the client, with its own hero", async () => {
+    await show(page);
+    expect(client.props).toEqual({
+      initialEvents: [jazz],
+      initialCount: 41,
+      initialHasMore: true,
+      ...RAIL,
+      ...page.own,
+    });
+  });
+
+  it("lists the rows for crawlers", async () => {
+    const html = await show(page);
+    expect(html).toContain("<h3>Jazz Tonight</h3>");
+    expect(html).toContain('"numberOfItems":1,');
+  });
+
+  const failed =
+    "lastRefreshedISO" in page.own ? { ...page.own, lastRefreshedISO: null } : page.own;
+
+  it.each([
+    ["the list", (f: EventFilters) => !f.concertsOnly],
+    ["the concerts", (f: EventFilters) => !!f.concertsOnly],
+  ])("is empty when the read of %s fails", async (_what, fails) => {
+    const answer = db.read.getMockImplementation()!;
+    db.read.mockImplementation((f: EventFilters) =>
+      fails(f) ? Promise.reject(new Error("down")) : answer(f),
+    );
+    const html = await show(page);
+    expect(client.props).toEqual({ ...EMPTY, ...failed });
+    expect(html).not.toContain("<h3>");
+    expect(html).toContain('"numberOfItems":0,');
+    expect(db.lastRun).not.toHaveBeenCalled();
+  });
+
+  it("is empty when there is no database to read", async () => {
+    db.connect.mockImplementation(() => {
+      throw new Error("Missing required env var");
+    });
+    await show(page);
+    expect(client.props).toEqual({ ...EMPTY, ...failed });
+    expect(db.read).not.toHaveBeenCalled();
+  });
+});
+
+it("/ keeps its list when only the time of the last run cannot be read", async () => {
+  db.lastRun.mockRejectedValue(new Error("down"));
+  await show(PAGES[0]);
+  expect(client.props).toMatchObject({ initialEvents: [jazz], lastRefreshedISO: null });
+});
+
+describe("an address with no page", () => {
+  it.each([
+    ["/events/someday", () => DatePage(params({ locale: "en", date: "someday" }))],
+    [
+      "/events/someday/music",
+      () => DateCategoryPage(params({ locale: "en", date: "someday", category: "music" })),
+    ],
+    [
+      "/events/today/poetry",
+      () => DateCategoryPage(params({ locale: "en", date: "today", category: "poetry" })),
+    ],
+  ])("%s is not found and reads nothing", async (_path, open) => {
+    await expect(open()).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+    expect(db.read).not.toHaveBeenCalled();
+  });
+});

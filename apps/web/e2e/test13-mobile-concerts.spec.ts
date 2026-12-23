@@ -2,12 +2,12 @@
  * Mobile (375×812) — /concerts native-<select> filter pill + rail scroll.
  *
  * Why this is a separate file and not a viewport variant of the desktop spec:
- * `ConcertFiltersMobile` is a genuinely different component, not a CSS
- * variant of `ConcertFilters`. It renders a styled pill with a fully
+ * `ChipFiltersMobile` is a genuinely different component, not a CSS
+ * variant of `ChipFilters`. It renders a styled pill with a fully
  * transparent native `<select>` overlaid at `inset-0`, so a tap opens the OS
  * picker. Nothing about the chip strip's assertions transfers — there are no
  * buttons, no `aria-pressed`, and the element under the tap point is
- * `opacity-0`. Same pattern as `ExhibitionFiltersMobile` and the home
+ * `opacity-0`. `/exhibitions` uses it too. Same pattern as the home
  * `MobileFilters`.
  *
  * Sister: test13-concerts.spec.ts (desktop chip strip).
