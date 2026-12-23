@@ -202,7 +202,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `render-clock.tsx` | Build-time clock, then live, or stopped at a mocked time | `RenderClockProvider`, `RenderClockOverride`, `useNow`, `useRenderClock` | 128 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer | `useRenderSearchParams`, `useUrlState`, `useHydrated`, `replaceSearchParams` | 94 |
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
-| `hooks/use-focus-trap.ts` | Tab stays in an open dialog, Escape calls back | `useFocusTrap` | 60 |
+| `hooks/use-focus-trap.ts` | Tab stays in an open dialog, Escape calls back | `useFocusTrap` | 54 |
 | `hooks/use-fit-count.ts` | How many pills fit in a row, and which go behind "More" | `useFitCount`, `splitForOverflow` | 73 |
 | `hooks/use-latest.ts` | Newest value for a listener that subscribes once | `useLatest` | 14 |
 | `hooks/use-media-query.ts` | Media query as state, false while hydrating | `useMediaQuery` | 24 |
