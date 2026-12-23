@@ -768,6 +768,16 @@ export function needsTimeEnrichment(startTime: string): boolean {
 }
 
 /**
+ * The SGT time of day of a run's start or end, null when the listing gave only
+ * the day. `parseSisticDate` writes a day as UTC midnight, `…T00:00:00.000Z`,
+ * which an SGT clock reads as 08:00. Every time read from a text is written
+ * with `+08:00`, so a real 8am is kept (#438).
+ */
+function clockTime(iso: string | null | undefined): string | null {
+  return iso?.endsWith("T00:00:00.000Z") ? null : extractTimeFromISO(iso);
+}
+
+/**
  * The last day a listing row names. An end with a time of day can be the morning
  * after the last night; SGT midnight is how a bare date is stored.
  */
@@ -986,8 +996,8 @@ export async function generateSisticOccurrences(
         startDate,
         endDate,
         weekdays: parsed.weekdays,
-        startTime: parsed.startTime ?? extractTimeFromISO(ev.start_time) ?? undefined,
-        endTime: parsed.endTime ?? extractTimeFromISO(ev.end_time) ?? undefined,
+        startTime: parsed.startTime ?? clockTime(ev.start_time) ?? undefined,
+        endTime: parsed.endTime ?? clockTime(ev.end_time) ?? undefined,
       });
     }
 

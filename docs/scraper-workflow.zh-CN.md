@@ -1538,6 +1538,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   4. 从 `event_date` 字段取时间-only fallback
 - **`is_recurring` 保守** —— 只在 `parseOccurrenceText` 成功时设，
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
+- **只有日期、没有时间的，不给场次写时间（#438）。** 说明文字没写每周场次的
+  开始或结束时间时，场次用整段展期自己的时间。listing 往往只给展期的日期，而
+  `parseSisticDate` 把日期写成 UTC 零点，也就是新加坡时间 08:00，于是每场 13:00 的
+  Esplanade 导览都存成 08:00 结束。`clockTime` 把这种日期读成“没有时间”。从文字里
+  读到的时间都带 `+08:00`，所以真的 08:00 会保留。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
   occurrence 写失败不会拖死整批。这个写失败，或读该事件行 id 失败，
   记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#273）。
