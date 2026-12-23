@@ -58,7 +58,9 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { parseCardListingJson, EVENTS_URL } from "../../src/sources/sports-hub.js";
+import { EVENTS_URL, parseCardListingJson, scrapeSportsHub } from "../../src/sources/sports-hub.js";
+import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
+import { upsertEvents } from "../../src/lib/upsert.js";
 import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
 
@@ -522,5 +524,73 @@ describe("scrapeSportsHub — a timed contiguous run is a SERIES, not a span", (
     // And each night carries the real hours from the panel.
     expect(ev._pendingOccurrences?.[0]?.start_time).toBe("18:00");
     expect(ev._pendingOccurrences?.[0]?.end_time).toBe("22:00");
+  });
+});
+
+describe("scrapeSportsHub — a run of days without a clock keeps its last day (#499)", () => {
+  // The live Jay Chou, Disney On Ice and marathon shape: "8 - 10 Jan 2027" and no
+  // clock row. Only DeepSeek filled in the last day, so a run without its answer
+  // stored day 1 alone and the site dropped the event on day 2.
+  const panel = (days: string, more = "") => `<!doctype html><html><body>
+<div class="tkg-detail-card__group-info">
+  <p class="group-label">Date</p>
+  <ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>${days}</p></span></li></ul>
+</div>${more}</body></html>`;
+
+  /** The first listed event after a scrape in which every detail page is `html`. */
+  async function firstScraped(html: string) {
+    const listing = loadFixture("sportshub", LISTING);
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        text: async () => (url === EVENTS_URL ? listing : html),
+      })),
+    );
+    await scrapeSportsHub();
+    return vi.mocked(upsertEvents).mock.calls.at(-1)![0][0]!;
+  }
+
+  it.each([
+    ["8 - 10 Jan 2027", "2027-01-08T00:00:00+08:00", "2027-01-10T00:00:00+08:00"],
+    ["30 & 31 Jan 2027", "2027-01-30T00:00:00+08:00", "2027-01-31T00:00:00+08:00"],
+  ])("%s", async (days, start_time, end_time) => {
+    expect(await firstScraped(panel(days))).toMatchObject({
+      start_time,
+      end_time,
+      is_recurring: false,
+    });
+  });
+
+  it("leaves a single day without an end", async () => {
+    const event = await firstScraped(panel("8 Jan 2027"));
+    expect(event.start_time).toBe("2027-01-08T00:00:00+08:00");
+    expect(event.end_time).toBeNull();
+  });
+
+  it("does not end a run at midnight once its page gives a start time", async () => {
+    const eventTime = `<section class="tkg-text-card">
+  <div class="tkg-text-card__title"><h4>Event Time</h4></div>
+  <div class="tkg-text-card__icon-title"><p>8PM</p></div>
+</section>`;
+    const event = await firstScraped(panel("8 - 10 Jan 2027", eventTime));
+    expect(event.start_time).toBe("2027-01-08T20:00:00+08:00");
+    expect(event.end_time).toBeNull();
+  });
+
+  it("keeps the hours DeepSeek reads", async () => {
+    vi.mocked(applyDateAutoFix).mockImplementation(async (event) => {
+      event.start_time = "2027-01-08T10:00:00+08:00";
+      event.end_time = "2027-01-10T22:00:00+08:00";
+    });
+    try {
+      expect(await firstScraped(panel("8 - 10 Jan 2027"))).toMatchObject({
+        start_time: "2027-01-08T10:00:00+08:00",
+        end_time: "2027-01-10T22:00:00+08:00",
+      });
+    } finally {
+      vi.mocked(applyDateAutoFix).mockReset().mockResolvedValue(undefined);
+    }
   });
 });
