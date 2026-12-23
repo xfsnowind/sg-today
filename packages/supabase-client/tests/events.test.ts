@@ -1600,6 +1600,22 @@ describe("getEvents", () => {
 // chain, so `.order()` does not actually sort and `.contains()` does not
 // actually filter. Asserting returned rows would only re-check the fixture.
 // The emitted query is the only thing this layer owns.
+//
+// "Future" for a concert read at 12:00 SGT on 15 Apr 2026, for both kinds of
+// row: a one-night show by its start, a recurring one by an occurrence that has
+// not started (#417). It replaced `.gt("start_time", now)`, which only the
+// one-night half can use.
+const FUTURE = [
+  [
+    "and(is_recurring.eq.false,start_time.gt.2026-04-15T04:00:00.000Z)," +
+      "and(is_recurring.eq.true,event_occurrences.not.is.null)",
+  ],
+  [
+    "date.gt.2026-04-15,start_time.is.null,start_time.gt.12:00:00",
+    { referencedTable: "event_occurrences" },
+  ],
+];
+
 describe("getEvents — concertsOnly (#60)", () => {
   const wednesday = new Date("2026-04-15T12:00:00+08:00");
 
@@ -1608,16 +1624,12 @@ describe("getEvents — concertsOnly (#60)", () => {
 
     await getEvents(client as never, { concertsOnly: true, date: "today" });
 
-    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+    expect(eventsQuery.or.mock.calls).toEqual(FUTURE);
     expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
     // No date window may be applied — bypassing it is the whole point.
-    expect(eventsQuery.or).not.toHaveBeenCalled();
-    // Nor on the occurrence read (#417): every night of a recurring music
-    // event from SGT today on, with no upper bound.
-    expect(occurrencesQuery.gte).toHaveBeenCalledWith("date", "2026-04-15");
-    expect(occurrencesQuery.lt).not.toHaveBeenCalled();
-    expect(occurrencesQuery.eq).toHaveBeenCalledWith("event.is_recurring", true);
-    expect(occurrencesQuery.contains).toHaveBeenCalledWith("event.category", ["music"]);
+    expect(eventsQuery.lt).not.toHaveBeenCalled();
+    // And the occurrence query must not run at all.
+    expect(occurrencesQuery.select).not.toHaveBeenCalled();
   });
 
   // The concert branch returns early, so it skips the shared category filter.
@@ -1672,14 +1684,11 @@ describe("getEvents — concertsOnly (#60)", () => {
     expect(eventsQuery.order).toHaveBeenCalledWith("start_time", { ascending: true });
   });
 
-  // #417 rewrote this test. It asserted that concertsOnly never runs the
-  // occurrence query, on the premise "Concerts are non-recurring in practice"
-  // (360e8199). The premise was false: sportshub stores a multi-night run as
-  // is_recurring with one occurrence per night, so /concerts and the rail
-  // never listed those runs. What the test guarded still holds: the total
-  // must not count occurrence rows. It counts concerts, one per run, however
-  // many nights the run has left.
-  it("counts a recurring concert once, not once per night", async () => {
+  // 🚨 The count must be ZEROED, not merely the rows. createQueryMock defaults
+  // `count` to the row count, so an empty occurrencesData makes
+  // `count === data.length` true whether or not the fix is present. A NON-ZERO
+  // Q2 count makes the zeroing the only reason this can pass.
+  it("does not fold occurrence counts into the total", async () => {
     const futureConcert = {
       id: "c1",
       start_time: "2026-06-01T12:00:00Z",
@@ -1687,31 +1696,17 @@ describe("getEvents — concertsOnly (#60)", () => {
       is_recurring: false,
       category: ["music"],
     };
-    const run = {
-      id: "r1",
-      start_time: "2026-06-05T11:00:00Z",
-      end_time: "2026-06-07T14:00:00Z",
-      is_recurring: true,
-      category: ["music"],
-    };
-    const { client } = createClient({
+    const { client, occurrencesQuery } = createClient({
       serverNow: wednesday,
       eventsData: [futureConcert],
-      occurrencesData: ["2026-06-05", "2026-06-06", "2026-06-07"].map((date) => ({
-        date,
-        start_time: "19:00:00",
-        end_time: null,
-        event: run,
-      })),
+      occurrencesData: [{ date: "2026-04-20", start_time: null, end_time: null, event: {} }],
+      occurrencesCount: 47,
     });
 
     const { data, count } = await getEvents(client as never, { concertsOnly: true });
 
-    expect(data.map((e) => [e.id, e.start_time])).toEqual([
-      ["c1", "2026-06-01T12:00:00Z"],
-      ["r1", "2026-06-05T19:00:00+08:00"],
-    ]);
-    expect(count).toBe(2);
+    expect(count).toBe(data.length);
+    expect(occurrencesQuery.select).not.toHaveBeenCalled();
   });
 
   // 🚨 `date: "past"` is contradictory with a future-only branch. Left alone it
@@ -1725,7 +1720,7 @@ describe("getEvents — concertsOnly (#60)", () => {
     await getEvents(client as never, { concertsOnly: true, date: "past" });
 
     expect(eventsQuery.lt).not.toHaveBeenCalled();
-    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+    expect(eventsQuery.or.mock.calls).toEqual(FUTURE);
   });
 });
 
@@ -1797,7 +1792,7 @@ describe("getEvents — source filter (#60 SSR payload)", () => {
 
     expect(eventsQuery.eq).toHaveBeenCalledWith("source", "sportshub");
     expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
-    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+    expect(eventsQuery.or.mock.calls).toEqual(FUTURE);
   });
 
   it("is not applied when omitted", async () => {
