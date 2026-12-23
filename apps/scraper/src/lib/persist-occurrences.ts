@@ -24,6 +24,11 @@ export async function persistPendingOccurrences(
   source: string,
   events: readonly ScraperEvent[],
 ): Promise<void> {
+  // `upsertEvents` runs the backstop on the first object of each source_id but
+  // passes every object here, so decide per source_id, not per object.
+  const upcomingStored = new Set(
+    events.filter((ev) => ev._hasUpcomingStoredOccurrences).map((ev) => ev.source_id),
+  );
   for (const ev of events) {
     if (!ev.source_id) continue;
     const pending = ev._pendingOccurrences;
@@ -36,14 +41,14 @@ export async function persistPendingOccurrences(
     // ranged event. See `demoteOrphanRecurring` for why demoting beats hiding.
     //
     // An empty list is not an empty schedule (#403). The occurrence backstop
-    // returns early when the event already has stored occurrences, which keep
-    // rendering it through Query 2, and when its read of them failed, which
-    // tells us nothing. Demoting either one turned per-day listings into a
-    // plain range.
+    // returns early when the event already has stored occurrences, and a stored
+    // day from today on keeps rendering it through Query 2. Past days and a
+    // failed read do not, and a flagged event nothing renders is invisible, so
+    // those are demoted.
     if (!pending?.length) {
-      const mayHaveStored =
-        ev._storedOccurrences === "present" || ev._storedOccurrences === "unknown";
-      if (ev.is_recurring && !mayHaveStored) await demoteOrphanRecurring(source, ev);
+      if (ev.is_recurring && !upcomingStored.has(ev.source_id)) {
+        await demoteOrphanRecurring(source, ev);
+      }
       continue;
     }
 

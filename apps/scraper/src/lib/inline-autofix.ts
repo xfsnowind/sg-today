@@ -17,7 +17,7 @@ import { PRICE_ASK_TTL_DAYS, processPriceAutoFix } from "./price-auto-fix.js";
 import { callDeepSeekWithFailure } from "./deepseek.js";
 import { getCachedDeepSeekDate, putCachedDeepSeekDate } from "./deepseek-cache.js";
 import { answerToCache } from "./deepseek-answer-policy.js";
-import { fromISO, SGT } from "./sgt-time.js";
+import { fromISO, SGT, sgtDate } from "./sgt-time.js";
 import { dedupedDeepSeekCall } from "./scrape-session-dedup.js";
 import { supabase } from "./supabase.js";
 import { recordDateAutoResolved, recordDateNeedsReview, recordPriceFix } from "./autofix-buffer.js";
@@ -272,7 +272,6 @@ function sgtClockTime(iso: string | null): string | null {
 
 /** A guard read failed: skip the backstop for this event and report the read. */
 function skipOnFailedRead(event: ScraperEvent, source: string, message: string): void {
-  event._storedOccurrences = "unknown";
   console.warn(
     `[occurrence-autofix] stored-schedule read failed for ${source}/${event.source_id}, backstop skipped: ${message}`,
   );
@@ -315,19 +314,25 @@ export async function applyOccurrenceAutoFix(event: ScraperEvent, source: string
     return skipOnFailedRead(event, source, parentError.message || `HTTP ${parentStatus}`);
   }
   if (parent) {
-    const { count, error, status } = await supabase
+    // The latest stored day rides along with the count. Only a day from today
+    // on still renders the event (the site reads `date >= today`), so only that
+    // keeps persistPendingOccurrences from demoting it (#403).
+    const { data, count, error, status } = await supabase
       .from("event_occurrences")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", parent.id);
-    // A failed HEAD request has no body, so its `message` is "".
+      .select("date", { count: "exact" })
+      .eq("event_id", parent.id)
+      .order("date", { ascending: false })
+      .limit(1);
+    // A failed request can come back with no body, so its `message` is "".
     if (error) return skipOnFailedRead(event, source, error.message || `HTTP ${status}`);
     if (count && count > 0) {
-      // persistPendingOccurrences must not demote it: the stored rows still render it (#403).
-      event._storedOccurrences = "present";
+      const latest: string | undefined = data?.[0]?.date;
+      if (latest && latest >= sgtDate(new Date().toISOString())) {
+        event._hasUpcomingStoredOccurrences = true;
+      }
       return;
     }
   }
-  event._storedOccurrences = "none";
 
   // 🚨 Cross-run answer cache. This path used to call DeepSeek DIRECTLY with no
   // cache at all — `dedupedDeepSeekCall` is in-process only ("Dedup is
