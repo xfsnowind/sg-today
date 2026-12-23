@@ -987,13 +987,19 @@ export async function generateSisticOccurrences(
  * Mark the events that MAX_DETAIL_FETCHES skipped as recurring where their
  * stored row is. This run reads no session dates for them, and upsert.ts writes
  * a missing `is_recurring` as false, so the site would list a Saturday show on
- * every day of its run. Only a row that has sessions (`!inner`): the site shows
- * a recurring event by its sessions alone.
+ * every day of its run. Only a row with a session from today on (`!inner`): the
+ * site shows a recurring event by those alone.
  *
- * @returns the source_ids it marked.
+ * @returns `kept`: the source_ids it marked. `unread`: those whose stored flag it
+ *   could not read. The caller must not write them: once stored as false, the
+ *   flag is lost for later runs too.
  */
-async function keepStoredRecurring(skipped: ScraperEvent[]): Promise<Set<string>> {
-  const recurring = new Set<string>();
+async function keepStoredRecurring(
+  skipped: ScraperEvent[],
+): Promise<{ kept: Set<string>; unread: Set<string> }> {
+  const kept = new Set<string>();
+  const unread = new Set<string>();
+  const today = sgtDate(new Date().toISOString());
   for (let i = 0; i < skipped.length; i += ID_CHUNK) {
     const ids = skipped.slice(i, i + ID_CHUNK).map((ev) => ev.source_id);
     const { data, error, status } = await supabase
@@ -1001,23 +1007,25 @@ async function keepStoredRecurring(skipped: ScraperEvent[]): Promise<Set<string>
       .select("source_id, event_occurrences!inner(id)")
       .eq("source", "sistic")
       .eq("is_recurring", true)
+      .gte("event_occurrences.date", today)
       .in("source_id", ids);
     if (error) {
       recordStructureWarning({
         source: "sistic",
         selector: "stored recurring flags read",
         detail:
-          "stored recurring flags not read, so a recurring event past the detail cap " +
-          "may be listed on every day of its run",
+          "stored recurring flags not read, so some events past the detail cap were " +
+          "not written this run; a stored one keeps its row",
         sample: error.message || `HTTP ${status}`,
         kind: "database",
       });
+      for (const id of ids) unread.add(id);
       continue;
     }
-    for (const row of data ?? []) recurring.add(row.source_id as string);
+    for (const row of data ?? []) kept.add(row.source_id as string);
   }
-  for (const ev of skipped) if (recurring.has(ev.source_id)) ev.is_recurring = true;
-  return recurring;
+  for (const ev of skipped) if (kept.has(ev.source_id)) ev.is_recurring = true;
+  return { kept, unread };
 }
 
 export async function scrapeSistic(): Promise<{ found: number; created: number; updated: number }> {
@@ -1077,6 +1085,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
               `listing page ${page + 1} answered HTTP 404 and ended the walk: read ` +
               `${recordsRead} of ${totalRecords ?? "an unknown number of"} records`,
             url,
+            kind: "listing-404",
           });
         } else {
           recordFetchFailure({ source: "sistic", url, status: res.status });
@@ -1369,7 +1378,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // Generate occurrences for recurring events
   await generateSisticOccurrences(inserts, aliasMap, detailMap);
-  const keptRecurring = await keepStoredRecurring(
+  const storedRecurring = await keepStoredRecurring(
     inserts.filter((ev) => detailMap.get(ev.source_id) === SKIPPED_DETAIL),
   );
 
@@ -1430,13 +1439,16 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  const { created, updated } = await upsertEvents([...validInserts, ...corrections], {
+  const writable = [...validInserts, ...corrections].filter(
+    (ev) => !storedRecurring.unread.has(ev.source_id),
+  );
+  const { created, updated } = await upsertEvents(writable, {
     // It clears `is_recurring` on an event with no pending sessions; those of a
     // kept event are in the database already.
     afterWrite: (written) =>
       persistPendingOccurrences(
         "sistic",
-        written.filter((ev) => !keptRecurring.has(ev.source_id)),
+        written.filter((ev) => !storedRecurring.kept.has(ev.source_id)),
       ),
   });
 
