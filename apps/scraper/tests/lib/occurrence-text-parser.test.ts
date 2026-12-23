@@ -927,5 +927,65 @@ describe("parseOccurrenceText", () => {
       const result = parseOccurrenceText(notes, "Sat, 13 Sep - Sat, 27 Jun 2026");
       expect(result!.schedulePattern?.scheduleTimezone).toBe("Asia/Singapore");
     });
+
+    // SISTIC writes the year only at the end of a range, so for a run that
+    // crosses New Year the one written year belongs to the END. Giving the
+    // start that year put it after the end, and a backwards window holds no
+    // weekly session at all — the event lost every occurrence (#267).
+    describe("a run that crosses New Year", () => {
+      it("starts 'Sat, 06 Dec - Sat, 25 Apr 2026' in Dec 2025", () => {
+        const result = parseOccurrenceText(
+          "Every Saturday : 2PM - 3PM",
+          "Sat, 06 Dec - Sat, 25 Apr 2026",
+        );
+        expect(result).toMatchObject({ startDate: "2025-12-06", endDate: "2026-04-25" });
+      });
+
+      it("starts 'Wed, 30 Dec - Sun, 14 Feb 2027' in Dec 2026", () => {
+        const result = parseOccurrenceText(
+          "Every Wednesday : 8PM",
+          "Wed, 30 Dec - Sun, 14 Feb 2027",
+        );
+        expect(result).toMatchObject({ startDate: "2026-12-30", endDate: "2027-02-14" });
+      });
+
+      it("keeps a start that writes its own year, and a same-year run", () => {
+        expect(
+          parseOccurrenceText("Every Saturday : 2PM - 3PM", "Sat, 06 Dec 2025 - Sat, 25 Apr 2026"),
+        ).toMatchObject({ startDate: "2025-12-06", endDate: "2026-04-25" });
+        expect(
+          parseOccurrenceText("Every Saturday : 2PM - 3PM", "Sat, 18 Apr - Sun, 31 Dec 2026"),
+        ).toMatchObject({ startDate: "2026-04-18", endDate: "2026-12-31" });
+      });
+    });
+  });
+
+  // #269: `event_occurrences.date` is a DATE column and "2027-02-29" is not a
+  // date — Postgres refuses it and the event's whole session set is lost.
+  describe("a day the calendar does not have", () => {
+    it("is not written as an occurrence date", () => {
+      const result = parseOccurrenceText(
+        "<p>Mon, 29 Feb 2027, 2PM</p><p>Wed, 10 Mar 2027, 2PM</p><p>Wed, 17 Mar 2027, 2PM</p>",
+        "Mon, 29 Feb 2027 - Wed, 17 Mar 2027",
+      );
+      expect(result!.occurrences!.map((o) => o.date)).toEqual(["2027-03-10", "2027-03-17"]);
+    });
+
+    it("is read as itself in a leap year", () => {
+      const result = parseOccurrenceText(
+        "<p>Tue, 29 Feb 2028, 2PM</p><p>Fri, 10 Mar 2028, 2PM</p>",
+        "Tue, 29 Feb 2028 - Fri, 10 Mar 2028",
+      );
+      expect(result!.occurrences!.map((o) => o.date)).toEqual(["2028-02-29", "2028-03-10"]);
+    });
+
+    it("is not a RECURRING bound", () => {
+      const result = parseOccurrenceText(
+        "Every Saturday : 2PM - 3PM",
+        "Sun, 29 Feb 2027 - Sat, 25 Apr 2027",
+      );
+      expect(result!.startDate).toBeUndefined();
+      expect(result!.endDate).toBe("2027-04-25");
+    });
   });
 });
