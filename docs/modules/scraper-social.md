@@ -19,7 +19,7 @@ Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scrap
 | `social:variety-lint` | `scripts/social-variety-lint.ts` | `variety`, `variety-io` | Phase D gate |
 | `social:reel` | `scripts/social-reel.ts` | `reel` (which imports `reel-audio`, `repost`, `image-lint`) | Instagram skill step 5 |
 | `social:repost` | `scripts/social-repost.ts` | `repost`, `phase-a` | weekly batch Phase E |
-| `social:run-stats` | `scripts/social-run-stats.ts` | `run-stats-render-re` | ad hoc |
+| `social:run-stats` | `scripts/social-run-stats.ts` | `run-stats` | ad hoc |
 | `social:fb-pool` | `scripts/social-fb-pool.ts` | `fb-pool`, `fb-groups`, `fb-history`, `fb-schedule`, `availability-io` | `/sg-today-fb-groups` |
 | `social:fb-cards` | `scripts/social-fb-cards.ts` | `fb-cards`, `fb-lint` | `/sg-today-fb-groups` |
 | `social:fb-photos` | `scripts/social-fb-photos.ts` | `fb-photos`, `fb-lint`, `image-enricher`, `image` (`downloadImage` only) | `/sg-today-fb-groups` |
@@ -96,7 +96,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `image-lint.ts` | Canvas size per platform, slide count, flat bands, reel audio checks | `CANVAS`, `lintPostImages`, `maxFlatBand`, `geometryFor` | 305 |
 | `reel.ts` | Reel frames, ffmpeg crossfade, audio step | `generateReel`, `collectReelSlides`, `assembleReel`, `padSlideTo916` | 421 |
 | `reel-audio.ts` | Track pick, mux, usage and assignment ledgers | `pickTrack`, `muxAudio`, `resolveTrack`, `recordUsage`, `classifyAudioOutcome` | 504 |
-| `run-stats-render-re.ts` | Regex for "a slide was rendered" in transcripts | `RENDER_RUN_RE` | 16 |
+| `run-stats.ts` | Tokens, reads, edits and renders counted from a sub-agent's transcript | `statsFromTranscript`, `phaseOf`, `sumStats`, `RENDER_RUN_RE` | 89 |
 
 ### Live: Facebook groups
 

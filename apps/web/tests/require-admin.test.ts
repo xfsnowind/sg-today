@@ -23,30 +23,28 @@ function req(headers: Record<string, string> = {}): Request {
   return new Request("https://sgtoday.sg/admin/api/x", { method: "POST", headers });
 }
 
+/** The answer to a caller who is refused. Fails the test when the caller is let in. */
+async function refusal(headers?: Record<string, string>): Promise<Response> {
+  const admin = await requireAdmin(req(headers));
+  if (admin.ok) throw new Error(`let ${admin.email} in`);
+  return admin.response;
+}
+
 describe("requireAdmin", () => {
   it("rejects a request with no Authorization header (401, no token verified)", async () => {
-    await expect(requireAdmin(req())).rejects.toBeInstanceOf(Response);
+    expect((await refusal()).status).toBe(401);
     // getUser must not even be attempted without a bearer token
     expect(getUserMock).not.toHaveBeenCalled();
-    try {
-      await requireAdmin(req());
-    } catch (r) {
-      expect((r as Response).status).toBe(401);
-    }
   });
 
   it("rejects a malformed Authorization header (not Bearer)", async () => {
-    await expect(requireAdmin(req({ authorization: "Basic abc" }))).rejects.toBeInstanceOf(
-      Response,
-    );
+    expect((await refusal({ authorization: "Basic abc" })).status).toBe(401);
     expect(getUserMock).not.toHaveBeenCalled();
   });
 
   it("rejects when getUser reports an invalid/expired token", async () => {
     getUserMock.mockResolvedValue({ data: { user: null }, error: { message: "bad jwt" } });
-    await expect(requireAdmin(req({ authorization: "Bearer deadbeef" }))).rejects.toBeInstanceOf(
-      Response,
-    );
+    expect((await refusal({ authorization: "Bearer deadbeef" })).status).toBe(401);
     expect(getUserMock).toHaveBeenCalledWith("deadbeef");
   });
 
@@ -59,9 +57,7 @@ describe("requireAdmin", () => {
       data: { user: { email: "someone@example.com" } },
       error: null,
     });
-    await expect(requireAdmin(req({ authorization: "Bearer good" }))).rejects.toBeInstanceOf(
-      Response,
-    );
+    expect((await refusal({ authorization: "Bearer good" })).status).toBe(401);
   });
 
   it("resolves for a valid token whose email is in ADMIN_EMAILS", async () => {
@@ -71,6 +67,7 @@ describe("requireAdmin", () => {
       error: null,
     });
     await expect(requireAdmin(req({ authorization: "Bearer good" }))).resolves.toEqual({
+      ok: true,
       email: "owner@example.com",
     });
   });
@@ -81,10 +78,19 @@ describe("requireAdmin", () => {
       data: { user: { email: "attacker@example.com" } },
       error: null,
     });
-    await expect(requireAdmin(req({ authorization: "Bearer good" }))).rejects.toBeInstanceOf(
-      Response,
-    );
+    expect((await refusal({ authorization: "Bearer good" })).status).toBe(401);
   });
+});
+
+/** A deploy without its Supabase variables is broken, which is no verdict on the caller. */
+describe("requireAdmin on a deploy that is not configured", () => {
+  it.each(["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"])(
+    "throws an error that names the unset %s",
+    async (name) => {
+      delete process.env[name];
+      await expect(requireAdmin(req({ authorization: "Bearer good" }))).rejects.toThrow(name);
+    },
+  );
 });
 
 /**
@@ -115,13 +121,13 @@ describe("requireAdmin server-side logging", () => {
   }
 
   it("logs a distinguishable reason when the bearer token is missing", async () => {
-    await requireAdmin(req()).catch(() => {});
+    await refusal();
     expect(logged()).toMatch(/no bearer token/i);
   });
 
   it("logs a distinguishable reason when the token is rejected by GoTrue", async () => {
     getUserMock.mockResolvedValue({ data: { user: null }, error: { message: "bad jwt" } });
-    await requireAdmin(req({ authorization: "Bearer deadbeef" })).catch(() => {});
+    await refusal({ authorization: "Bearer deadbeef" });
     const out = logged();
     expect(out).toMatch(/token/i);
     expect(out).toMatch(/bad jwt/);
@@ -136,7 +142,7 @@ describe("requireAdmin server-side logging", () => {
       error: null,
     });
 
-    await requireAdmin(req({ authorization: "Bearer good" })).catch(() => {});
+    await refusal({ authorization: "Bearer good" });
 
     const out = logged();
     expect(out).toMatch(/xfsnowind@gmail\.com/);
@@ -152,7 +158,7 @@ describe("requireAdmin server-side logging", () => {
       error: null,
     });
 
-    await requireAdmin(req({ authorization: "Bearer good" })).catch(() => {});
+    await refusal({ authorization: "Bearer good" });
     expect(logged()).toMatch(/ADMIN_EMAILS/);
     expect(logged()).toMatch(/unset|empty|not set/i);
   });
@@ -166,7 +172,7 @@ describe("requireAdmin server-side logging", () => {
       error: null,
     });
 
-    await requireAdmin(req({ authorization: "Bearer good" })).catch(() => {});
+    await refusal({ authorization: "Bearer good" });
     expect(logged()).not.toMatch(/secret-admin@internal\.example/);
   });
 
@@ -175,26 +181,21 @@ describe("requireAdmin server-side logging", () => {
     getUserMock.mockResolvedValue({ data: { user: { email: "ok@example.com" } }, error: null });
 
     await expect(requireAdmin(req({ authorization: "Bearer good" }))).resolves.toEqual({
+      ok: true,
       email: "ok@example.com",
     });
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
   it("keeps the response body opaque and identical across all three paths", async () => {
-    const bodies: string[] = [];
-
-    await requireAdmin(req()).catch(async (r) => bodies.push(await (r as Response).text()));
+    const bodies = [await (await refusal()).text()];
 
     getUserMock.mockResolvedValue({ data: { user: null }, error: { message: "bad jwt" } });
-    await requireAdmin(req({ authorization: "Bearer x" })).catch(async (r) =>
-      bodies.push(await (r as Response).text()),
-    );
+    bodies.push(await (await refusal({ authorization: "Bearer x" })).text());
 
     process.env.ADMIN_EMAILS = "someone@else.com";
     getUserMock.mockResolvedValue({ data: { user: { email: "nope@example.com" } }, error: null });
-    await requireAdmin(req({ authorization: "Bearer y" })).catch(async (r) =>
-      bodies.push(await (r as Response).text()),
-    );
+    bodies.push(await (await refusal({ authorization: "Bearer y" })).text());
 
     expect(bodies).toHaveLength(3);
     expect(new Set(bodies).size).toBe(1);
