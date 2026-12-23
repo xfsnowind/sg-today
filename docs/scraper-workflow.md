@@ -784,12 +784,6 @@ post-scrape cron.
 │            OR start_time is midnight UTC                     │
 │   call:    callDeepSeek("eventbrite", title + desc)          │
 │   cap:     MAX_DESC_FETCHES = 20/run                         │
-│                                                              │
-│  sources/onepa.ts (multi-day fallback)                       │
-│   trigger: end_time − start_time > 7d after detail-page      │
-│            enrichment ran                                    │
-│   call:    callDeepSeek("onepa", title + raw + desc)         │
-│   cap:     10/run (hardcoded slice)                          │
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
@@ -797,10 +791,10 @@ post-scrape cron.
 │ Triggered on a per-row "primary path missed" signal.         │
 │                                                              │
 │  applyDateAutoFix(event, source)                             │
-│   called by:  gbtb, nparks, sportshub, onepa, sistic         │
+│   called by:  gbtb, nparks, sportshub, sistic                │
 │   trigger:    extractDateTime returned null (gbtb/nparks/    │
 │               sportshub) OR per-run needsAutoFix Set         │
-│               (onepa/sistic — populated at insertion, pruned │
+│               (sistic — populated at insertion, pruned       │
 │                after detail-page recovery)                   │
 │   short-circuits when raw_date_text is empty                 │
 │   → processAutoFix → callDeepSeek                            │
@@ -834,7 +828,7 @@ post-scrape cron.
 
 #### Why some sources call DeepSeek directly instead of via `applyDateAutoFix`
 
-Three sources (sistic / eventbrite / onepa) own their own inline
+Two sources (sistic / eventbrite) own their own inline
 DeepSeek call sites in `sources/<source>.ts` rather than routing
 through `applyDateAutoFix`. Both styles are inline; the difference is
 context shape:
@@ -844,16 +838,15 @@ context shape:
    call sites pass *correlated* context the helper can't carry —
    sistic glues `event_date` ("Mon, 22 Dec - Thu, 30 Apr 2026") with
    `event_date_notes` ("every second Saturday at 8pm"); eventbrite
-   passes a per-event description fetch; onepa combines title +
-   raw_date_text + description.
+   passes a per-event description fetch.
 2. **Different trigger.** Per-source call sites fire on business
    signals (`isScheduleText(event_date_notes)`, `daysDiff > 2 +
-   RECURRING_PATTERN`, `end - start > 7d`). `applyDateAutoFix`'s only
+   RECURRING_PATTERN`). `applyDateAutoFix`'s only
    gate is `!!event.raw_date_text` — it's a generic "we have raw
    text, try DeepSeek" fallback.
 
-`sistic` and `onepa` use BOTH styles: a per-source call site for
-their primary failure mode, plus `applyDateAutoFix` (via a
+`sistic` uses BOTH styles: a per-source call site for its primary
+failure mode, plus `applyDateAutoFix` (via a
 `needsAutoFix` Set) for rows the primary path didn't recover.
 
 Eventbrite is the one source that owns its inline DeepSeek call site
@@ -1160,8 +1153,9 @@ Tests: `auto-fix.test.ts` (the `rule_feasible` gate),
 
 `lib/deepseek-cache.ts` + `deepseek_date_cache` table — a
 memoization layer that survives across cron invocations. Without it,
-the three bypass call sites (eventbrite / sistic / onepa) re-asked
-DeepSeek the same question every scrape because their prompts mix
+the bypass call sites (eventbrite and sistic, and onepa's until it was
+removed on 2026-05-20) re-asked DeepSeek the same question every scrape
+because their prompts mix
 correlated context (title + description) and `is_reusable` came back
 `false` → no rule saved → no Layer 1 hit next time. Two consecutive
 fast scrapes 3h apart logged identical 19-call breakdowns
@@ -1170,7 +1164,7 @@ fast scrapes 3h apart logged identical 19-call breakdowns
 Mechanism:
 
 ```
-caller (3 bypass sites + processAutoFix)
+caller (2 bypass sites + processAutoFix)
     │
     ▼ getCachedDeepSeekDate(source, rawText)
     │     SELECT … WHERE (source, sha256(source‖NUL‖raw_text))
@@ -1549,7 +1543,7 @@ The 14 active sources fall into 4 ergonomic groups:
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
 | **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each, merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_availability` (cap 250/run) for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
 | **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`) | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
-| **onepa** | API-first multi-session | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail page inline JSON for `"minPrice":N,"maxPrice":N` + sessions array (overrides `start_time`) (cap `MAX_DETAIL_FETCHES=500`) | `item.startDate` + `item.sessionTime` | Detail-page inline JSON (list API always returns 0) | `applyDateAutoFix` inline via per-run `needsAutoFix` Set; entry deleted by each detail-page recovery branch (sessions / explicit-date / weekday-range / "Date & Time:" prose). DeepSeek multi-day fallback cap 10/run, answers memoized to `deepseek_date_cache`. |
+| **onepa** | API-first multi-session | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail page inline JSON for `"minPrice":N,"maxPrice":N` + sessions array (overrides `start_time`) (cap `MAX_DETAIL_FETCHES=500`) | `item.startDate` + `item.sessionTime` | Detail-page inline JSON (list API always returns 0) | None for dates. The occurrence backstop in `upsertEvents` covers a recurring row without sessions. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail page for "Admission From $X" / "Activity Fee $X" prose | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
@@ -1852,8 +1846,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     `parseWeekdayRange` + `expandWeekdayOccurrences`
   - Daily range (`Daily from 1 Jan to 31 Dec 2026`) →
     `parseDailyRange`
-- **DeepSeek fallback** for unparseable multi-day events (cap
-  10/run).
+- **No DeepSeek call for dates.** A recurring row that none of the
+  formats reads still gets the occurrence backstop in `upsertEvents`.
 - **Caps:** `MAX_DETAIL_FETCHES=500`, `MAX_PAGES_PER_KEYWORD=3`.
 - **`xp.Cancelled` is the only sold-out signal (#404).** A cancelled
   event is written `is_sold_out: true, is_sold_out_known: true`, so
@@ -2229,7 +2223,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      OR `applyDateAutoFix` short-circuited because there was no
      `raw_date_text` to send.
    - `auto_resolved` — inline DeepSeek (`applyDateAutoFix` for
-     gbtb/nparks/sportshub/onepa/sistic, or the per-source path
+     gbtb/nparks/sportshub/sistic, or the per-source path
      for eventbrite) resolved the date.
    - `needs_review` — DeepSeek answered but with confidence below
      threshold — admin needs to look.
