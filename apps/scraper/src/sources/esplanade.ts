@@ -230,6 +230,7 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
     source_id: sourceId,
     source_url: finalUrl,
     ...priceFields,
+    ...(nd.shows.length > 0 && { is_recurring: true, _pendingOccurrences: nd.shows }),
   };
 }
 
@@ -387,6 +388,7 @@ export async function scrapeEsplanade(): Promise<{
 
   // Generate occurrences for events whose schedule looks recurring
   for (const event of unique) {
+    if (event._pendingOccurrences) continue; // the page listed its shows
     if (
       shouldGenerateOccurrences({
         source: event.source,
