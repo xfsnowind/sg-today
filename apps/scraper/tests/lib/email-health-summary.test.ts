@@ -409,8 +409,8 @@ describe("digest health summary", () => {
     source: "sportshub",
     selector: "abandonedRows",
     detail:
-      "1 future active rows are still listed but have no dates now, so this run did not " +
-      "update them and the site keeps showing their stored date",
+      "1 active rows are still listed, but this run read no start date for them, so it did " +
+      "not update them and the site keeps their stored start",
     sample: "an-evening-to-be-announced (stored 2027-01-10)",
     kind: "unwritten" as const,
     history: days(3),
@@ -420,8 +420,8 @@ describe("digest health summary", () => {
     const { subject, text } = await send({ structureWarnings: [UNWRITTEN] });
     const watch = tier(healthOf(text), "⚠️ Watch (1)");
     expect(watch).toContain(
-      "  - sportshub: 1 future active rows are still listed but have no dates now, so this run " +
-        "did not update them and the site keeps showing their stored date: " +
+      "  - sportshub: 1 active rows are still listed, but this run read no start date for " +
+        "them, so it did not update them and the site keeps their stored start: " +
         "an-evening-to-be-announced (stored 2027-01-10). 3 days running.",
     );
     expect(subject).not.toContain("ACTION REQUIRED");

@@ -202,70 +202,118 @@ export async function scrapeVisitSG(): Promise<{
     );
   }
 
-  const inserts: ScraperEvent[] = cards
-    .filter((card) => Boolean(card.cardTitle_t))
-    .map((card) => {
-      const title = card.cardTitle_t!;
+  // A card with no readable start is not written: stored at scrape time, it
+  // showed as starting today on every run (#264). One that links to a venue
+  // page is read from that page first, and kept if the page dates it.
+  const built = cards.map((card) => ({ card, event: cardToEvent(card) }));
+  await enrichFromVenueJsonLd(built.flatMap(({ event }) => (event ? [event] : [])));
+  const inserts = built.flatMap(({ event }) => (event?.start_time ? [event] : []));
+  const undated = built.flatMap(({ card, event }) => (event?.start_time ? [] : [card]));
+  reportUndatedCards(undated, cards.length);
 
-      // Resolve image URL
-      let imageUrl: string | null = card.cardImageUrl ?? null;
-      if (imageUrl && imageUrl.startsWith("/")) {
-        imageUrl = `https://www.visitsingapore.com${imageUrl}`;
-      }
-
-      // Parse dates
-      const startIso = card.eventStartDate ? parseDate(card.eventStartDate) : null;
-      const endIso = card.eventEndDate ? parseDate(card.eventEndDate) : null;
-      const startTime = startIso ?? new Date().toISOString();
-
-      // Strip HTML from description
-      const rawDescription = card.cardDescription_t ?? "";
-      const description = rawDescription ? stripTags(rawDescription).slice(0, 500) : null;
-
-      // Source URL / ticket URL
-      const ctaUrl = card.ctaUrl ?? null;
-      const sourceUrl = ctaUrl;
-      const ticketUrl = ctaUrl;
-
-      // Source ID: prefer ctaUrl path, fall back to title
-      const sourceId = toSourceId(ctaUrl ?? title);
-
-      // Extra context for categorization: pill category + title + description
-      const pillCategories = (card.cardPillCategory ?? []).join(" ");
-      const categoryHint = `${pillCategories} ${title}`;
-
-      const isFree = isVisitSgFree(card);
-
-      return {
-        title,
-        description,
-        start_time: startTime,
-        end_time: endIso ?? null,
-        category: categorizeEvent(categoryHint, description, isFree, "visitsg"),
-        _categoryHint: pillCategories,
-        is_free: isFree,
-        is_sold_out: false,
-        ticket_url: ticketUrl,
-        image_url: imageUrl,
-        source: "visitsg",
-        raw_date_text: null,
-        source_id: sourceId,
-        source_url: sourceUrl,
-      } satisfies ScraperEvent;
-    });
-
-  await enrichFromVenueJsonLd(inserts);
   await enrichPriceFromPatterns(inserts);
 
   const { created, updated } = await upsertEvents(inserts);
   // One page holds the whole listing, but a card whose JSON did not parse has
-  // no id we can read, so its row would read as abandoned.
-  await reportAbandonedRows("visitsg", new Set(inserts.map((e) => e.source_id)), {
-    read: cards.length,
-    total: listed,
-    unit: "cards",
-  });
+  // no id we can read, so its row would read as abandoned. An undated card is
+  // still listed, so its stored row is not a slug change but an unwritten one,
+  // which the digest names with its stored date.
+  const written = new Set(inserts.map((e) => e.source_id));
+  const unwritten = new Set(undated.map(cardSourceId).filter((id) => !written.has(id)));
+  await reportAbandonedRows(
+    "visitsg",
+    new Set([...written, ...unwritten]),
+    { read: cards.length, total: listed, unit: "cards" },
+    unwritten,
+  );
   return { found: inserts.length, created, updated };
+}
+
+/**
+ * The event a card describes, or null when it has no readable start and no
+ * venue page to read one from. A card left to its venue page has an empty
+ * `start_time` until `enrichFromVenueJsonLd` fills it.
+ */
+function cardToEvent(card: VisitSGCard): ScraperEvent | null {
+  const startTime = card.eventStartDate ? parseDate(card.eventStartDate) : null;
+  const ctaUrl = card.ctaUrl ?? null;
+  if (!startTime && !(ctaUrl && venueOf(ctaUrl))) return null;
+  const title = card.cardTitle_t!;
+
+  // Resolve image URL
+  let imageUrl: string | null = card.cardImageUrl ?? null;
+  if (imageUrl && imageUrl.startsWith("/")) {
+    imageUrl = `https://www.visitsingapore.com${imageUrl}`;
+  }
+
+  const endIso = card.eventEndDate ? parseDate(card.eventEndDate) : null;
+
+  // Strip HTML from description
+  const rawDescription = card.cardDescription_t ?? "";
+  const description = rawDescription ? stripTags(rawDescription).slice(0, 500) : null;
+
+  // Extra context for categorization: pill category + title + description
+  const pillCategories = (card.cardPillCategory ?? []).join(" ");
+  const categoryHint = `${pillCategories} ${title}`;
+
+  const isFree = isVisitSgFree(card);
+
+  return {
+    title,
+    description,
+    start_time: startTime ?? "",
+    end_time: endIso ?? null,
+    category: categorizeEvent(categoryHint, description, isFree, "visitsg"),
+    _categoryHint: pillCategories,
+    is_free: isFree,
+    is_sold_out: false,
+    ticket_url: ctaUrl,
+    image_url: imageUrl,
+    source: "visitsg",
+    raw_date_text: null,
+    source_id: cardSourceId(card),
+    source_url: ctaUrl,
+  };
+}
+
+/** Prefer the ctaUrl path, fall back to the title. */
+function cardSourceId(card: VisitSGCard): string {
+  return toSourceId(card.ctaUrl ?? card.cardTitle_t!);
+}
+
+/**
+ * Name the cards left out for an unreadable start date. Up to half is a Watch
+ * line. More than half is a date format change at STB that left a few cards
+ * readable, so it escalates; none readable fails the run (CLAUDE.md rule 1),
+ * as a page with no readable card does.
+ */
+function reportUndatedCards(undated: VisitSGCard[], total: number): void {
+  if (undated.length === 0) return;
+  const expected = "eventStartDate (expected MM-DD-YYYY)";
+  const sample = undated
+    .slice(0, 4)
+    .map((c) => {
+      const raw = c.eventStartDate === undefined ? "none" : JSON.stringify(c.eventStartDate);
+      return `${c.cardTitle_t!.trim()} (eventStartDate: ${raw})`;
+    })
+    .join("; ");
+  if (undated.length === total) {
+    throw new Error(`[visitsg] 0 of ${total} cards have a readable ${expected}: ${sample}`);
+  }
+  const counted = `${undated.length} of ${total} cards have no readable ${expected}`;
+  const formatChanged = undated.length * 2 > total;
+  const detail = formatChanged
+    ? `${counted}, more than half, so the date format likely changed at STB and this run did not write them`
+    : `${counted}, so this run did not write them`;
+  console.error(`[visitsg] ${detail}: ${sample}`);
+  recordStructureWarning({
+    source: "visitsg",
+    selector: "eventStartDate",
+    detail,
+    url: PAGE_URL,
+    sample,
+    ...(formatChanged ? {} : { kind: "unwritten" as const }),
+  });
 }
 
 /**

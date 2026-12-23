@@ -495,6 +495,36 @@ describe("visitsg", () => {
     expectStaleRowReported("visitsg");
   });
 
+  // #264: a card with no readable start date is not written. It is still
+  // listed, so its stored row is not a slug change, but nothing updates that
+  // row either: the digest names it with its stored date, as for sportshub.
+  it("watches a stored future row whose card is listed without a readable start", async () => {
+    seed("festivals-events-singapore-food-festival", "festivals-events-light");
+    const undated = {
+      ...FOOD,
+      cardTitle_t: "Light Festival",
+      ctaUrl: "/festivals-events/light",
+      eventStartDate: "",
+    };
+    stubFetch((url) =>
+      url.includes("whats-happening/all-happenings")
+        ? listing(JSON.stringify(FOOD), JSON.stringify(undated))
+        : notFound,
+    );
+
+    expect((await scrapeVisitSG()).found).toBe(1);
+
+    const rows = drainStructureWarnings().filter(
+      (w) => w.source === "visitsg" && w.selector === "abandonedRows",
+    );
+    const abandoned = rows.filter((w) => !w.kind).map((w) => w.sample);
+    expect(abandoned).toEqual([expect.stringContaining(STALE_ID)]);
+    expect(abandoned[0]).not.toContain("festivals-events-light");
+    expect(rows.filter((w) => w.kind === "unwritten").map((w) => w.sample)).toEqual([
+      "festivals-events-light (stored 2027-01-10)",
+    ]);
+  });
+
   // A card whose JSON does not parse has no id we can read, so the run cannot
   // tell its row from an abandoned one.
   it("reports nothing, and says so, when a listed card cannot be read", async () => {
@@ -850,8 +880,8 @@ describe("sportshub", () => {
     });
     expect(text).toContain(
       "⚠️ Watch (1):\n" +
-        "  - sportshub: 1 future active rows are still listed but have no dates now, so this " +
-        "run did not update them and the site keeps showing their stored date: " +
+        "  - sportshub: 1 active rows are still listed, but this run read no start date for " +
+        "them, so it did not update them and the site keeps their stored start: " +
         `${BTS} (stored 2027-02-02).\n`,
     );
     expect(text).not.toContain("Needs action");
