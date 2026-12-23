@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   generateOccurrences,
   extractTimeFromISO,
@@ -8,6 +8,8 @@ import {
 } from "../../src/lib/occurrence-generator.js";
 
 describe("generateOccurrences", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("generates weekly Friday occurrences excluding Labour Day", () => {
     const input: OccurrenceInput = {
       startDate: "2026-04-10",
@@ -179,6 +181,9 @@ describe("generateOccurrences", () => {
   });
 
   it("caps a far-future daily range at ~12 months (mis-parsed end_time guard)", () => {
+    // The capped window starts today once the run has begun, so pin today to
+    // the run's first day.
+    vi.useFakeTimers({ now: new Date("2026-01-01T04:00:00Z"), toFake: ["Date"] });
     // A 2099 sentinel end_time would otherwise generate ~27,000 rows.
     const input: OccurrenceInput = {
       startDate: "2026-01-01",
@@ -260,6 +265,70 @@ describe("generateOccurrences", () => {
       })),
     });
     expect(result.length).toBeLessThanOrEqual(367);
+  });
+
+  // PR #475 review: the cap kept the FIRST 366 days, so a run that began over a
+  // year ago had no session left to attend, and a recurring event with none
+  // ahead is not on the site at all.
+  describe("a run longer than the cap", () => {
+    const FRI_SAT = [5, 6];
+    const at = (iso: string) => vi.useFakeTimers({ now: new Date(iso), toFake: ["Date"] });
+
+    it("keeps every session still ahead (Live at Cool Cats)", () => {
+      at("2026-12-22T04:00:00Z");
+      const dates = generateOccurrences({
+        startDate: "2025-12-04",
+        endDate: "2027-01-30",
+        weekdays: FRI_SAT,
+      }).map((o) => o.date);
+      expect(dates.filter((d) => d >= "2026-12-22")).toEqual([
+        "2026-12-25",
+        "2026-12-26",
+        "2027-01-01",
+        "2027-01-02",
+        "2027-01-08",
+        "2027-01-09",
+        "2027-01-15",
+        "2027-01-16",
+        "2027-01-22",
+        "2027-01-23",
+        "2027-01-29",
+        "2027-01-30",
+      ]);
+      // It moves no further than the cap makes it: 366 days before the end.
+      expect(dates[0]).toBe("2026-01-30");
+    });
+
+    it("starts today when the run ends more than the cap from now", () => {
+      at("2026-12-22T04:00:00Z");
+      const dates = generateOccurrences({
+        startDate: "2025-06-09",
+        endDate: "2030-06-23",
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+      }).map((o) => o.date);
+      expect(dates).toHaveLength(367);
+      expect(dates[0]).toBe("2026-12-22");
+    });
+
+    it("starts on its first day when that is still ahead", () => {
+      at("2026-12-22T04:00:00Z");
+      const dates = generateOccurrences({
+        startDate: "2027-02-05",
+        endDate: "2029-01-01",
+        weekdays: [5],
+      }).map((o) => o.date);
+      expect(dates[0]).toBe("2027-02-05");
+    });
+
+    it("reads today in Singapore", () => {
+      at("2026-12-21T17:00:00Z"); // 22 Dec, 01:00 SGT
+      const [first] = generateOccurrences({
+        startDate: "2025-06-09",
+        endDate: "2030-06-23",
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+      });
+      expect(first.date).toBe("2026-12-22");
+    });
   });
 
   it("does not clamp a normal within-a-year range", () => {

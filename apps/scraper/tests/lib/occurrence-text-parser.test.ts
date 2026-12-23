@@ -1,6 +1,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { parseOccurrenceText } from "../../src/lib/occurrence-text-parser.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/structure-warnings.js";
 
 // All test data sourced from real SISTIC detail API responses (2026-04-18 audit)
 
@@ -959,6 +963,32 @@ describe("parseOccurrenceText", () => {
         expect(result).toMatchObject({ startDate: "2026-12-30", endDate: "2027-02-14" });
       });
 
+      // PR #475 review: one year back is not enough for a run longer than a
+      // year. The weekday of the start says which year it is.
+      it("starts 'Thu, 04 Dec - Sat, 30 Jan 2027' in Dec 2025, when 4 Dec is a Thursday", () => {
+        const result = parseOccurrenceText(
+          "<p>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>",
+          "Thu, 04 Dec - Sat, 30 Jan 2027",
+        );
+        expect(result).toMatchObject({ startDate: "2025-12-04", endDate: "2027-01-30" });
+      });
+
+      it("starts 'Mon, 05 Jan - Sat, 30 Jan 2027' in Jan 2026, though no month is crossed", () => {
+        const result = parseOccurrenceText(
+          "<p>Every Monday - Saturday : 10.45AM</p>",
+          "Mon, 05 Jan - Sat, 30 Jan 2027",
+        );
+        expect(result).toMatchObject({ startDate: "2026-01-05", endDate: "2027-01-30" });
+      });
+
+      it("keeps the nearest year when the end's own weekday contradicts its year", () => {
+        const text = "Sat, 26 Dec - Sun, 27 Dec 2027 10.00am - 6.00pm Australian Garden";
+        expect(parseOccurrenceText(text, text)).toMatchObject({
+          startDate: "2027-12-26",
+          endDate: "2027-12-27",
+        });
+      });
+
       it("keeps a start that writes its own year, and a same-year run", () => {
         expect(
           parseOccurrenceText("Every Saturday : 2PM - 3PM", "Sat, 06 Dec 2025 - Sat, 25 Apr 2026"),
@@ -979,6 +1009,65 @@ describe("parseOccurrenceText", () => {
         "Mon, 29 Feb 2027 - Wed, 17 Mar 2027",
       );
       expect(result!.occurrences!.map((o) => o.date)).toEqual(["2027-03-10", "2027-03-17"]);
+    });
+
+    // PR #475 review: a list needs two sessions to be one, and with the
+    // impossible day gone the real session went too.
+    it("does not take the one real session of a list with it", () => {
+      const result = parseOccurrenceText(
+        "<p>Sun, 28 Feb 2027 8PM</p><p>Mon, 29 Feb 2027 8PM</p>",
+        "Sun, 28 Feb - Mon, 1 Mar 2027",
+      );
+      expect(result!.occurrences).toEqual([
+        { date: "2027-02-28", start_time: "20:00", end_time: null },
+      ]);
+    });
+
+    it("leaves the other date of the only dated line", () => {
+      resetStructureWarnings();
+      const result = parseOccurrenceText("30 &amp; 31 Jun 2027, 7.30pm", "", "sistic");
+      expect(result!.occurrences).toEqual([
+        { date: "2027-06-30", start_time: "19:30", end_time: null },
+      ]);
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({ detail: expect.stringContaining('"31 Jun 2027"'), count: 1 }),
+      ]);
+    });
+
+    it.each([
+      ["a list", "<p>Sun, 28 Feb 2027 8PM</p><p>Mon, 29 Feb 2027 8PM</p>", "29 Feb 2027"],
+      ["a day with its times", "<p>Mon, 29 Feb 2027: 2PM, 8PM</p>", "29 Feb 2027"],
+      ["grouped dates", "30 Apr & 31 Apr : 8PM", "31 Apr 2027"],
+    ])("is named in the digest when it was in %s", (_shape, notes, day) => {
+      resetStructureWarnings();
+      parseOccurrenceText(notes, "Fri, 30 Apr 2027", "sistic");
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          source: "sistic",
+          detail: `"${day}" is not on the calendar, so no date was read from it`,
+          kind: "unwritten",
+        }),
+      ]);
+    });
+
+    // PR #475 review: with its one day dropped, "Saturday (31 Apr)" was read as
+    // every Saturday of the run.
+    it.each([
+      ["in brackets", "Saturday (31 Apr) : 11AM - 12PM"],
+      ["in brackets, two of them", "Sat (31 Apr, 31 Jun) : 11AM - 12PM"],
+      ["behind its weekday", "Sat, 31 Apr & 31 Jun : 11AM - 12PM"],
+      ["with its year and times", "Saturday, 31 Apr 2027: 11AM, 2PM"],
+    ])("does not make its line a weekly rule, %s", (_shape, notes) => {
+      expect(parseOccurrenceText(notes, "Sat, 03 Apr - Wed, 30 Jun 2027")).toBeNull();
+      expect(parseOccurrenceText(notes, notes)).toBeNull();
+    });
+
+    it.each([
+      ["Every Sunday : 2PM - 3PM<br>Saturday (31 Apr) : 11AM - 12PM", [0], "14:00"],
+      ["Mon - Fri : 10AM - 6PM<br>Sat, 31 Apr 2027: 11AM", [1, 2, 3, 4, 5], "10:00"],
+    ])("leaves the weekly rule beside it: %s", (notes, weekdays, startTime) => {
+      const result = parseOccurrenceText(notes, "Sat, 03 Apr - Wed, 30 Jun 2027");
+      expect(result).toMatchObject({ weekdays, startTime });
     });
 
     it("is read as itself in a leap year", () => {
@@ -1045,6 +1134,13 @@ describe("parseOccurrenceText", () => {
         "2026-12-30 20:00",
         "2027-01-02 20:00",
         "2027-01-03 20:00",
+      ]);
+    });
+
+    it("gives every date the one year of a list that is not in order", () => {
+      expect(sessionsOf("<p>Sat, 20 Jun &amp; Sat, 9 May 2026: 7pm</p>")).toEqual([
+        "2026-06-20 19:00",
+        "2026-05-09 19:00",
       ]);
     });
 

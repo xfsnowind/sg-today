@@ -282,13 +282,18 @@ DeepSeek；调用方决定要不要升级。
 
 返回 `null` 是解锁 DeepSeek 的闸门（见 §2.7）。
 
-**日历上不存在的日子不是日期（#269）。** 所有共享解析器都经
-`date-utils.ts:ymdIfReal` 构造日期：平年的 29 Feb、31 Apr、大于 12 的
-月份一律得到 `null`。原来两种构造方式各错各的：手拼字符串会留下
-`2027-02-29`，而 `event_occurrences.date` 是 DATE 列、根本不接受它 ——
-一个这样的场次会让整个活动的场次集合全部写不进去；`Date.UTC` 则一声不吭
-地顺延，把它变成 1 Mar，把 visitsg 的 `15-04-2026`（一张 DD-MM-YYYY 卡片
-恰好符合 MM-DD-YYYY 正则）变成 2027 年 3 月 4 日。
+**日历上不存在的日子不是日期（#269）。** `parseEventDateExplicit`、
+`parseMultiSessionNotes`、`parseOccurrenceText` 和 visitsg 的卡片日期，对平年的
+29 Feb、31 Apr、大于 12 的月份一律返回 `null`（`date-utils.ts:ymdIfReal`）。
+原来两种构造方式各错各的：手拼字符串会留下 `2027-02-29`，而
+`event_occurrences.date` 是 DATE 列、根本不接受它 —— 一个这样的场次会让整个活动的
+场次集合全部写不进去；`Date.UTC` 则一声不吭地顺延，把它变成 1 Mar，把 visitsg 的
+`15-04-2026`（一张 DD-MM-YYYY 卡片恰好符合 MM-DD-YYYY 正则）变成 2027 年 3 月 4 日。
+同一段文本里的其他场次保留，被丢掉的那天在 digest 的 Watch 里列出
+（`"29 Feb 2027" is not on the calendar`）。如果它是 `event_date` 的**第一天**，
+这段文本就不给出日期，以 listing 自己的日期为准。唯一的日子被丢掉的那一行也不是
+每周规律："Saturday (31 Apr) : 11AM" 不是每周六。`parseDayMonthYear`、
+`parseDateRangeString` 和大多数单源 handler 仍用 `Date.UTC` 构造日期，仍会顺延。
 
 > **Layer 1 在 2026-08-10 之前一直是静默失效的。** `runExtractSandboxed` 把每个
 > 学到的函数体包装成 `(function(text){BODY})(text)`，这只适用于**语句列表** ——
@@ -668,7 +673,9 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   解析器）。
 - `lib/occurrence-classifier.ts` —— `shouldGenerateOccurrences`。
 - `lib/occurrence-generator.ts` —— `generateOccurrences`（把
-  schedule 描述符展开成有日期的行）。
+  schedule 描述符展开成有日期的行）。最多展开 366 天：更长的演期取从今天起的
+  日子，而不是最前面的 366 天；否则去年 12 月开始的演期今后一个场次都没有，
+  网站上完全看不到它（#267）。
 
 ### 2.7 LLM 兜底 —— DeepSeek 子系统
 
@@ -1525,14 +1532,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      `start_date` 设成预售/preview 日，但 `event_date` 散文承载
      权威的首演日。受 `!isScheduleText(event_date_notes)` 闸门保护，
      带宽多月 + 复杂 matinee 散文还是回到第 3 步。
-     没写年份的日子取**最近**那个写了年份的日子的年份，月份更靠后时
-     减一年。SISTIC 只在区间末尾写年份，所以 "Wed, 30 Dec - Sun, 14 Feb
-     2027" 从 2026 年开始；取字符串里最后一个年份会把开始排到结束之后，
-     于是进行中的演出 `start_time` 被挪到演期最后一天（#268），
-     而在 `parseOccurrenceText` 的 RECURRING 边界上，跨年的每周活动
-     一个场次都生成不出来（#267）。年份后面要有词边界、紧凑区间前面也要有，
-     所以 "16 May 2030hrs" 不含年份，"01 Dec 2023 - 31 Dec 2026" 也不会被
-     读成 12 月 23 日到 31 日（#270）。
+     没写年份的日子以后面第一个写了年份的日子为参照，后面没有就用前面那个，
+     再由它自己写的**星期**选出年份（`yearBesideDay`）。SISTIC 只在区间末尾
+     写年份："Wed, 30 Dec - Sun, 14 Feb 2027" 从 2026 年开始，"Thu, 04 Dec -
+     Sat, 30 Jan 2027" 从 2025 年开始。2026-12-23 存着的 1,119 个这样的开始日，
+     星期全部选对。区间最多往前找六年；列表里的日子彼此相距不超过一年，顺序不限
+     （"Sat, 20 Jun & Sat, 9 May 2026"）。没写星期，或没有一年对得上时，区间取能保持
+     先后顺序的最近一年，列表取写出的那一年，除非相邻的那一年更近。
+     星期写错会选中另一年（"Thu, 05 Jun - Sun, 14 Jun 2026" 选中 2025 年），所以
+     列表的 `start_date` 也算数：取星期或 `start_date` 指出的最近一年。以前所有日子都取
+     字符串里最后一个年份，会把开始排到结束之后，于是进行中的演出 `start_time`
+     被挪到演期最后一天（#268），而在 `parseOccurrenceText` 的 RECURRING 边界上，
+     跨年的每周活动一个场次都生成不出来（#267）。"16 May 2030hrs" 不含年份，
+     "2026at 8pm" 含年份，"01 Dec 2023 - 31 Dec 2026" 也不会被读成
+     12 月 23 日到 31 日（#270）。
   3. DeepSeek 内联（当 `isScheduleText` 启发式匹配时）
   4. 从 `event_date` 字段取时间-only fallback
 - **`is_recurring` 保守** —— 只在 `parseOccurrenceText` 成功时设，
@@ -1639,9 +1652,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   所以 200 却读不出任何 `"cardTitle_t":` 卡片（改版、空壳页，或所有卡片都解析失败）
   时，本次运行以 `0 of N cards read from a B-byte listing` 失败，不再静默返回
   `found: 0`。abandoned-row 检查不运行。
-- **读不出开始日期的卡片不入库（#264）。** 缺 `eventStartDate`，它不是
-  `MM-DD-YYYY`，或它指的是日历上不存在的日子（#269）时，以前会把抓取时间存成
-  开始时间，卡片每次运行都显示为"今天开始"。
+- **读不出开始日期的卡片不入库（#264）。** 缺 `eventStartDate`，或它不是
+  `MM-DD-YYYY` 时，以前会把抓取时间存成开始时间，卡片每次运行都显示为"今天开始"。
+  它指的是日历上不存在的日子时，也算读不出；以前会顺延到下个月（#269）。
   `ctaUrl` 命中白名单场馆（`VENUE_PATTERNS`）的卡片先读场馆页，JSON-LD 给出开始
   时间就写入。其余的卡被跳过，并在 Watch 里列出（`N of M cards have no readable
   eventStartDate`，带标题和原始值；不升级主题行）。被跳过的卡超过一半时，说明 STB
@@ -1652,6 +1665,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   换了日期格式），本次运行以 `0 of M cards have a readable eventStartDate` 失败。2026-12-22 的线上页面
   （录制页）用的是 `MM-DD-YYYY`；手写 fixture
   `listing-embedded-cards-2026-06-21.html` 里的 ISO 日期在线上从未出现过。
+- **读不出结束日期的卡片照常入库（#269）。** `eventEndDate` 超过当月天数
+  （`04-31-2027`）时取该月最后一天：没有结束日期的话，演几个月的节目只会在第一天列出。
+  连月份都不成立的（`15-04-2026`）没有结束日期。两种都在 Watch 里列出
+  （`N of M cards have no readable eventEndDate`），除非场馆页给出了结束时间；
+  超过一半的卡如此时改为升级。
 - **`source_id` 是 `ctaUrl` 路径的 slug，不含网站域名。** 已存的行
   依赖它，所以保持不变。有两种链接会让不同网站的卡拿到同一个 id，
   第二张随后被 upsert 的批内去重丢掉（#263；2026-12-22 的 D23

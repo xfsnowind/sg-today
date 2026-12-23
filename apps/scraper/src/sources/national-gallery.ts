@@ -197,7 +197,7 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
   if (!looksLikePlaceholderStart(event.start_time, event.end_time)) return;
   if (!prose) return;
 
-  const parsed = parseOccurrenceText(prose, prose);
+  const parsed = parseOccurrenceText(prose, prose, "natgallery");
   if (!parsed) return; // keep raw_date_text = JSON-LD ISO (has year)
 
   // Only lift the prose when we recovered a parseable schedule.
