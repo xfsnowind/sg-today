@@ -373,6 +373,24 @@ export function isMidnightUTC(iso: string): boolean {
   return iso.endsWith("T00:00:00.000Z");
 }
 
+/**
+ * Give `event` the start its description names, and the end when it names one.
+ *
+ * The API lists an event with no clock at 08:00 of its first and its last day.
+ * When the start read is on the last day, that 08:00 is no end, so it goes
+ * (#551). `end` can be such an 08:00 too: answers cached before #551 carry it.
+ */
+function applyDescribedTimes(event: ScraperEvent, start: string, end: string | null): void {
+  const listedStart = event.start_time;
+  const newStart = new Date(start).toISOString();
+  const readEnd = end && !Number.isNaN(Date.parse(end)) ? new Date(end).toISOString() : null;
+  const isPlaceholder = (time: string) =>
+    time <= newStart &&
+    (time === listedStart || (isMidnightUTC(time) && sgtDate(time) === sgtDate(newStart)));
+  event.start_time = newStart;
+  event.end_time = [readEnd, event.end_time].find((time) => time && !isPlaceholder(time)) ?? null;
+}
+
 export async function scrapeEventbrite(): Promise<{
   found: number;
   created: number;
@@ -689,15 +707,16 @@ export async function scrapeEventbrite(): Promise<{
           if (apiDate && baseDate < apiDate) {
             baseDate = apiDate; // Don't go before the series start
           }
-          const newStart = `${baseDate}T${parsedSchedule.start}:00+08:00`;
-          event.start_time = new Date(newStart).toISOString();
-          if (parsedSchedule.end) {
-            event.end_time = sessionEndIso(
-              parsedSchedule.endDate ?? baseDate,
-              parsedSchedule.start,
-              parsedSchedule.end,
-            );
-          }
+          applyDescribedTimes(
+            event,
+            `${baseDate}T${parsedSchedule.start}:00+08:00`,
+            parsedSchedule.end &&
+              sessionEndIso(
+                parsedSchedule.endDate ?? baseDate,
+                parsedSchedule.start,
+                parsedSchedule.end,
+              ),
+          );
           // Append description excerpt to raw_date_text for audit trail
           const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
           event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
@@ -751,10 +770,7 @@ export async function scrapeEventbrite(): Promise<{
           }
           if (cached && cached.startTime) {
             recordDateCacheHit("eventbrite");
-            event.start_time = new Date(cached.startTime).toISOString();
-            if (cached.endTime) {
-              event.end_time = new Date(cached.endTime).toISOString();
-            }
+            applyDescribedTimes(event, cached.startTime, cached.endTime);
             event.review_status = "auto_resolved";
             const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
             event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
@@ -782,15 +798,15 @@ export async function scrapeEventbrite(): Promise<{
           let enrichedStart: string | null = null;
           let enrichedEnd: string | null = null;
           if (ds && ds.confidence >= EVENTBRITE_APPLY_CONFIDENCE && ds.extracted.start_date) {
-            const newStart = ds.extracted.start_time
-              ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
-              : event.start_time;
-            event.start_time = new Date(newStart).toISOString();
-            let endIso: string | null = null;
-            if (ds.extracted.end_time && ds.extracted.end_date) {
-              endIso = `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`;
-              event.end_time = new Date(endIso).toISOString();
-            }
+            applyDescribedTimes(
+              event,
+              ds.extracted.start_time
+                ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
+                : event.start_time,
+              ds.extracted.end_time && ds.extracted.end_date
+                ? `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`
+                : null,
+            );
             event.review_status = "auto_resolved";
             event.deepseek_response = ds as unknown as Record<string, unknown>;
             const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
