@@ -2,8 +2,8 @@
  * How the run of a source ends, once for every source. A source collects its events
  * and says what it read of the listing. `defineSource` does the rest: the upsert, the
  * sessions of the rows that were written, and the abandoned-row report. While every
- * source did that itself, sources left parts of it out: two kept a session loop of
- * their own (round-4 L4), and all but one ran without the report (#75).
+ * source did that itself, two kept a session loop of their own (round-4 L4), and all
+ * but one ran without the report (#75).
  *
  * `ALL_SOURCES` takes only what `defineSource` made, so no source can skip it.
  */
@@ -43,7 +43,8 @@ export interface SourceSpec<Args extends unknown[] = []> {
   /**
    * `complete`: the listing names every event of the source that is not over, so an
    * active row that it no longer names is reported as abandoned. `partial`: it names
-   * only some of them (a search, a feed, the next two months), so nothing is reported.
+   * only some of them (a search, a feed, the next two months), or we read only some of
+   * its pages by design, so nothing is reported.
    */
   listing: "complete" | "partial";
   /**
