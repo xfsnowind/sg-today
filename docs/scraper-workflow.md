@@ -1720,6 +1720,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   land on the start day, 20 hours before the start, and the ToS purge
   right after the scrape (`end_time < now`) deleted the row in the 03:00
   run of the day it happened.
+- **A start read for an event with no clock drops its 08:00 end (#551).** The
+  API gives both times of such an event as 08:00 SGT of one day. A start read
+  from the description, by a parser, DeepSeek or the cache, goes through
+  `applyDescribedTimes`, which stores no end when the end is still that 08:00
+  and not after the start. It used to stay: a 7pm event ended 11 hours before it
+  started and read as over from 08:00 of its own day. A run of several days
+  keeps the API's end, unless the start read is on its last day: that day's
+  08:00 is a placeholder too. An event whose end has a clock keeps it. An end
+  that is no time ("26:00") counts as not read.
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
 - **A failed detail request is recorded, not read as "none" (#289).**
@@ -1998,8 +2007,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   new row, and the old one is reported as abandoned. A card with no
   `ctaUrl` uses its title.
 - **Body-text price fallback** — when the venue page's JSON-LD has
-  no `offers`, `extractBodyPrice()` follows the audit's
-  `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
+  no `offers`, `extractBodyPrice()` follows the patterns of the audit's
+  `observeGenericHtml()` (`lib/audit/price-verify.ts`): og:price meta
   tag → tier-anchored ("$12 for Singaporeans / $25 for Foreign
   Residents") → "Tickets from $48" → free-admission marker →
   solo `$X` (with a noise-phrase guard for "minimum spending of $50").

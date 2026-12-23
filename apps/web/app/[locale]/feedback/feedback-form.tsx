@@ -4,9 +4,10 @@ import { useState, useRef } from "react";
 import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
+import type { ApiError } from "@/lib/api-answers";
+import { MAX_FILE_MB, writeFeedback } from "@/lib/forms/feedback";
 
 const ACCEPTED_TYPES = "image/*,.pdf,.doc,.docx,.txt,.csv";
-const MAX_FILE_MB = 10;
 
 interface AttachedFile {
   file: File;
@@ -66,17 +67,18 @@ export function FeedbackForm() {
     setStatus("sending");
     setErrorMsg("");
 
-    const fd = new FormData();
-    fd.append("name", name.trim());
-    fd.append("email", email.trim());
-    fd.append("subject", subject.trim());
-    fd.append("message", message.trim());
-    for (const af of files) fd.append("files", af.file);
+    const fd = writeFeedback({
+      name: name.trim(),
+      email: email.trim(),
+      subject: subject.trim(),
+      message: message.trim(),
+      files: files.map((af) => af.file),
+    });
 
     try {
       const res = await fetch("/api/feedback", { method: "POST", body: fd });
       if (!res.ok) {
-        const data = (await res.json()) as { error?: string };
+        const data = (await res.json()) as Partial<ApiError>;
         throw new Error(data.error ?? "Send failed");
       }
       setStatus("done");
