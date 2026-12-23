@@ -6,11 +6,10 @@
  * (start_time, end_time, confidence, is_recurring, occurrence_dates).
  *
  * Used by:
- *   - lib/auto-fix.ts:processAutoFix (covers gbtb/nparks/sportshub/onepa/sistic
- *     via applyDateAutoFix)
+ *   - lib/auto-fix.ts:processAutoFix (gbtb/nparks/sportshub/sistic via
+ *     applyDateAutoFix)
  *   - sources/eventbrite.ts (per-event description fetch)
  *   - sources/sistic.ts:fetchDetailTime
- *   - sources/onepa.ts (multi-day fallback)
  *
  * TTL: rows older than CACHE_TTL_DAYS read as miss so the next scrape
  * refreshes them. Physical purge is a separate cleanup job.

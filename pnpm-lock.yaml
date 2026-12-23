@@ -222,6 +222,9 @@ importers:
       '@sg-today/rule-safety':
         specifier: workspace:*
         version: link:../../packages/rule-safety
+      '@sg-today/supabase-client':
+        specifier: workspace:*
+        version: link:../../packages/supabase-client
       '@sg-today/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -389,13 +392,13 @@ importers:
 
   packages/supabase-client:
     dependencies:
+      '@sg-today/types':
+        specifier: workspace:*
+        version: link:../types
       '@supabase/supabase-js':
         specifier: ^2
         version: 2.101.1
     devDependencies:
-      '@sg-today/types':
-        specifier: workspace:*
-        version: link:../types
       '@types/node':
         specifier: ^22
         version: 22.19.17

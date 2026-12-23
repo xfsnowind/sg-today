@@ -1,3 +1,4 @@
+import { inChunks, readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import { tagAffiliateUrl } from "./affiliate.js";
 import { categorizeEvent, withOwnFree } from "./categorize.js";
@@ -7,7 +8,7 @@ import { isSuspiciousCategory } from "./category-fix.js";
 import { getCachedDeepSeekCategory } from "./deepseek-category-cache.js";
 import { recordCategoryCacheHit } from "./deepseek-stats.js";
 import { applyOccurrenceAutoFix } from "./inline-autofix.js";
-import { ENDED_GRACE_DAYS, hasEndedPastGrace } from "./ended-rows.js";
+import { ENDED_GRACE_DAYS, hasEndedPastGrace, ID_CHUNK } from "./ended-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "./map-with-concurrency.js";
 import { onSaleColumnEnabled } from "./on-sale-column.js";
 import { recordOccurrenceFallback } from "./occurrence-fallback-stats.js";
@@ -137,8 +138,6 @@ function keepFirstPerSourceId(events: ScraperEvent[], source: string): ScraperEv
   return [...kept.values()];
 }
 
-const STORED_ROW_READ_CHUNK = 50;
-
 /**
  * `afterWrite` gets the events whose rows were written, so a caller's
  * follow-up writes (`persistPendingOccurrences`) also run for the groups that
@@ -183,25 +182,19 @@ export async function upsertEvents(
   // every stored image_url / on_sale_at / sold-out state and counted every row
   // as created (esplanade 2026-12-07: 964 found, 964 created, 0 updated, though
   // the batch held rows the previous run had updated). Lose the batch loudly.
-  //
-  // The ids travel in the GET URL, so one read naming 964 of them was a ~35 KB
-  // URL, past the usual 8-16 KB URL limits. Read in chunks of STORED_ROW_READ_CHUNK ids:
-  // each URL stays a few KB, and each answer stays under PostgREST's 1000-row
-  // max_rows, which truncates without an error.
-  const existing = [];
-  for (let i = 0; i < dedupedIds.length; i += STORED_ROW_READ_CHUNK) {
-    const { data, error } = await readStoredRows(dedupedIds.slice(i, i + STORED_ROW_READ_CHUNK));
+  const chunks = await inChunks(dedupedIds, ID_CHUNK, async (chunk) => {
+    const { data, error } = await readStoredRows(chunk);
     if (error) {
       throw new UpsertEventsError(
         `upsertEvents failed reading stored rows: ${error.message}`,
         events.length,
       );
     }
-    existing.push(...(data ?? []));
-  }
+    return data ?? [];
+  });
 
   const existingMap = new Map(
-    existing.map((e) => [
+    chunks.flat().map((e) => [
       e.source_id as string,
       e as {
         id: string;
@@ -519,7 +512,7 @@ export async function upsertEvents(
         })
         .eq("id", row.id);
       if (updateErr) {
-        const message = updateErr.message || `HTTP ${status}`;
+        const message = readErrorMessage(updateErr, status);
         console.warn(
           `[upsert] deepseek_category_cache hit applied UPDATE failed for ${row.source}/${row.source_id}: ${message}`,
         );

@@ -13,6 +13,8 @@
  * Sources known to legitimately return 0 are NOT filtered out of the digest —
  * see `KNOWN_EMPTY_SOURCES`.
  */
+import { readErrorMessage } from "@sg-today/supabase-client";
+
 /**
  * Sources that legitimately return 0 events and must NOT be reported as a
  * possible selector break.
@@ -124,7 +126,7 @@ export async function getZeroStreaks(todayIso?: string): Promise<ZeroStreaksRead
       if (error || !data) {
         // postgrest-js gives `{ message: "" }` for a non-OK response with an
         // empty body (a gateway 502/504), so the status names it instead.
-        const readError = error ? error.message || `HTTP ${status}` : "no data";
+        const readError = error ? readErrorMessage(error, status) : "no data";
         console.warn(`[zero-streaks] could not read scraper_runs: ${readError}`);
         return { streaks: {}, readError };
       }

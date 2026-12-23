@@ -14,6 +14,7 @@
 export const runtime = "edge";
 
 import { NextResponse } from "next/server";
+import type { ExtractionReport, FailedEvent } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { requireAdmin } from "@/lib/require-admin";
 import { readErrorMessage } from "@/lib/read-error";
@@ -21,27 +22,6 @@ import { askDateAnswer, type UnavailableReason } from "@/lib/admin-deepseek";
 
 const CONFIDENCE_THRESHOLD = 80;
 const MAX_EVENTS = 120; // cap per call to stay within timeout
-
-interface FailedEvent {
-  id: string;
-  title: string;
-  source_url: string | null;
-  raw_date_text: string | null;
-  issue: string;
-}
-
-interface RunReport {
-  total: number;
-  ok: number;
-  midnight_utc: number;
-  needs_review: number;
-  failed_events: FailedEvent[];
-  ai_resolved?: number;
-  ai_failed?: number;
-  ai_unavailable?: number;
-  ai_write_failed?: number;
-  ai_gone?: number;
-}
 
 export async function POST(request: Request) {
   try {
@@ -86,7 +66,7 @@ export async function POST(request: Request) {
   const workQueue: WorkItem[] = [];
 
   for (const run of runs) {
-    const report = run.extraction_report as RunReport | null;
+    const report = run.extraction_report as ExtractionReport | null;
     if (!report) continue;
     for (const ev of report.failed_events ?? []) {
       if (ev.raw_date_text && ev.issue !== "no_time_in_source") {
@@ -264,7 +244,7 @@ export async function POST(request: Request) {
     // an answer, so its run was audited, and so did a row whose event was gone.
     const answered = stat.resolved + stat.failed + stat.writeFailed + stat.gone;
     if (stat.unavailable > 0 && answered === 0) continue;
-    const existingReport = (run.extraction_report as RunReport) ?? {};
+    const existingReport = (run.extraction_report as ExtractionReport) ?? {};
     const write = await supabase
       .from("scraper_runs")
       .update({
@@ -289,21 +269,24 @@ export async function POST(request: Request) {
 
   // Aggregate stats across all runs
   const totalEvents = runs.reduce(
-    (s, r) => s + ((r.extraction_report as RunReport)?.total ?? 0),
+    (s, r) => s + ((r.extraction_report as ExtractionReport)?.total ?? 0),
     0,
   );
-  const totalByRules = runs.reduce((s, r) => s + ((r.extraction_report as RunReport)?.ok ?? 0), 0);
+  const totalByRules = runs.reduce(
+    (s, r) => s + ((r.extraction_report as ExtractionReport)?.ok ?? 0),
+    0,
+  );
   const totalMidnight = runs.reduce(
-    (s, r) => s + ((r.extraction_report as RunReport)?.midnight_utc ?? 0),
+    (s, r) => s + ((r.extraction_report as ExtractionReport)?.midnight_utc ?? 0),
     0,
   );
   const totalNeedsReview = runs.reduce(
-    (s, r) => s + ((r.extraction_report as RunReport)?.needs_review ?? 0),
+    (s, r) => s + ((r.extraction_report as ExtractionReport)?.needs_review ?? 0),
     0,
   );
 
   const bySource = runs.map((run) => {
-    const report = run.extraction_report as RunReport | null;
+    const report = run.extraction_report as ExtractionReport | null;
     const stat = runResults.get(run.id)!;
     return {
       source: run.source,

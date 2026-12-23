@@ -27,14 +27,12 @@
  * `KNOWN_EMPTY_SOURCES`. Designing that needs measured data on how much the
  * listing actually fluctuates, and this reporting is what produces it.
  */
+import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
 import { ID_CHUNK, notOverFilter } from "./ended-rows.js";
 import { supabase } from "./supabase.js";
 import { sgtDate } from "./sgt-time.js";
 import { recordStructureWarning } from "./structure-warnings.js";
 
-/** 1000 matches the default `db-max-rows`; the cap allows 50k rows per source. */
-const PAGE_SIZE = 1000;
-const MAX_PAGES = 50;
 /** Rows named in the digest excerpt. The count is always the true total. */
 const SAMPLE_LIMIT = 4;
 
@@ -201,22 +199,20 @@ function readFailure(error: { message: string; code?: string }, status: number):
  * starts at its first session.
  */
 async function findStoredRows(source: string, ids: Set<string>): Promise<AbandonedRow[]> {
-  const rows: AbandonedRow[] = [];
-  const idList = [...ids];
   const notOver = `${notOverFilter(new Date().toISOString())},is_recurring.is.true`;
-  for (let i = 0; i < idList.length; i += ID_CHUNK) {
+  const chunks = await inChunks([...ids], ID_CHUNK, async (chunk) => {
     const { data, error, status } = await supabase
       .from("events")
       .select("source_id, title, start_time, updated_at")
       .eq("source", source)
       .eq("status", "active")
-      .in("source_id", idList.slice(i, i + ID_CHUNK))
+      .in("source_id", chunk)
       .or(notOver)
       .range(0, ID_CHUNK - 1);
     if (error) throw readFailure(error, status);
-    rows.push(...((data ?? []) as AbandonedRow[]));
-  }
-  return rows.filter((r) => ids.has(r.source_id));
+    return (data ?? []) as AbandonedRow[];
+  });
+  return chunks.flat().filter((r) => ids.has(r.source_id));
 }
 
 /**
@@ -239,7 +235,6 @@ export async function findAbandonedRows(
   // source on a single upstream 403. Guarded here so neither caller can forget.
   if (seenIds.size === 0) return [];
 
-  const stale: AbandonedRow[] = [];
   // Only rows whose event is not over: not started, or started and still
   // running (#450). A past event legitimately drops out of an upcoming-events
   // listing, and reporting those would bury the real signal under every show
@@ -247,12 +242,7 @@ export async function findAbandonedRows(
   // whether it is over, and a recurring one never would be.
   const nowIso = new Date().toISOString();
 
-  let received = 0;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    // Step by rows RECEIVED: PostgREST clamps every response at db-max-rows,
-    // so a fixed stride skips the gap between the clamp and the stride. Same
-    // reasoning as category-keyword-cache.ts, which lost 445 of 1,445 rows to
-    // exactly this.
+  const { rows } = await fetchAllPages(async (offset, pageSize) => {
     const { data, count, error, status } = await supabase
       .from("events")
       .select("source_id, title, start_time, updated_at", { count: "exact" })
@@ -261,23 +251,11 @@ export async function findAbandonedRows(
       .or(`start_time.gt.${nowIso},end_time.gte.${nowIso}`)
       // A stable order, or a row can come back on two pages (#444).
       .order("id")
-      .range(received, received + PAGE_SIZE - 1);
-
+      .range(offset, offset + pageSize - 1);
     if (error) throw readFailure(error, status);
-
-    const batch = (data ?? []) as AbandonedRow[];
-    received += batch.length;
-    for (const row of batch) {
-      if (!seenIds.has(row.source_id)) stale.push(row);
-    }
-
-    if (batch.length === 0) break;
-    // Count-driven exhaustion: `batch.length < PAGE_SIZE` cannot tell a
-    // full-but-clamped page from a short final page.
-    if (count != null && received >= count) break;
-    if (count == null && batch.length < PAGE_SIZE) break;
-  }
-  return stale;
+    return { rows: (data ?? []) as AbandonedRow[], total: count };
+  });
+  return rows.filter((row) => !seenIds.has(row.source_id));
 }
 
 /**

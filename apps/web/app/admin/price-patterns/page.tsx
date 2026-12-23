@@ -2,10 +2,10 @@
 
 export const runtime = "edge";
 
+import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin-fetch";
-import { fetchAllRows } from "@/lib/fetch-all-rows";
 import { readErrorMessage } from "@/lib/read-error";
 import { ConfirmDialog } from "../confirm-dialog";
 import { RuleResultPreview } from "../rule-result-preview";
@@ -54,20 +54,24 @@ export default function AdminPricePatternsPage() {
       // every response at db-max-rows (1000), and a full-but-clamped page looks
       // identical to a short final page. Empty today, so the walk exits in one
       // round-trip — it's here so growth past the cap can't silently hide patterns.
-      const { rows, truncated } = await fetchAllRows<PricePattern>(async (from, to) => {
-        const { data, count, error, status } = await getSupabase()
-          .from("price_patterns")
-          .select("*", { count: "exact" })
-          .order("source")
-          .order("priority", { ascending: false })
-          // Ties have no stable order between pages (#466).
-          .order("id")
-          .range(from, to);
-        // A failed page resolves with data null, which would end the walk as an
-        // empty last page.
-        if (error) throw new Error(readErrorMessage(error, status));
-        return { rows: (data ?? []) as PricePattern[], count: count ?? null };
-      });
+      const { rows, truncated } = await fetchAllPages(
+        async (offset, pageSize) => {
+          const { data, count, error, status } = await getSupabase()
+            .from("price_patterns")
+            .select("*", { count: "exact" })
+            .order("source")
+            .order("priority", { ascending: false })
+            // Ties have no stable order between pages (#466).
+            .order("id")
+            .range(offset, offset + pageSize - 1);
+          // A failed page resolves with data null, which would end the walk as an
+          // empty last page.
+          if (error) throw new Error(readErrorMessage(error, status));
+          return { rows: (data ?? []) as PricePattern[], total: count };
+        },
+        MAX_ROWS_PER_READ,
+        20,
+      );
       if (truncated) {
         console.warn("[admin/price-patterns] hit the page-walk safety cap; list may be partial");
       }

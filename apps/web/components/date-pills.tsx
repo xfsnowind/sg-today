@@ -27,7 +27,6 @@ interface DatePillsProps {
   /** Active preset — null when a custom from/to range is applied (issue #45), which deselects every pill. */
   active: DateFilter | null;
   onChange: (filter: DateFilter) => void;
-  mockNow?: Date;
   /**
    * Live event count for the currently-active filter combination. When > 0,
    * the active pill shows it as a `· {count}` suffix (e.g. `Today · 78`).
@@ -47,12 +46,12 @@ interface DatePillsProps {
   trailing?: React.ReactNode;
 }
 
-export function DatePills({ active, onChange, mockNow, count, trailing }: DatePillsProps) {
+export function DatePills({ active, onChange, count, trailing }: DatePillsProps) {
   const t = useTranslations("filters");
   // Render clock: the pill labels carry the date ("Today · Wed 3"), and a
   // prerendered page must label them as its HTML did (lib/render-clock.tsx).
-  const clock = useNow();
-  const options = useMemo(() => getDateLabels(mockNow ?? clock, t), [mockNow, clock, t]);
+  const now = useNow();
+  const options = useMemo(() => getDateLabels(now, t), [now, t]);
   const containerRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const trailingRef = useRef<HTMLDivElement>(null);

@@ -4,7 +4,13 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLOCK_TICK_MS, RenderClockProvider, useNow, useRenderClock } from "@/lib/render-clock";
+import {
+  CLOCK_TICK_MS,
+  RenderClockOverride,
+  RenderClockProvider,
+  useNow,
+  useRenderClock,
+} from "@/lib/render-clock";
 
 // Cloudflare Pages has no ISR, so a prerendered page's HTML carries the clock
 // of the BUILD, and a visitor hydrates it hours later. A component that reads
@@ -157,6 +163,55 @@ describe("render clock", () => {
     );
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // The date picker reads the time when it opens, in an effect. A new function
+  // on each tick would run that effect again and move an open calendar.
+  it("read() gives the time at the call and stays one function across ticks", () => {
+    vi.setSystemTime(VISIT);
+    const seen: Array<() => Date> = [];
+    function Spy() {
+      seen.push(useRenderClock().read);
+      return null;
+    }
+    render(
+      <RenderClockProvider renderedAt={BUILD.getTime()}>
+        <Spy />
+      </RenderClockProvider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(CLOCK_TICK_MS);
+    });
+    expect(seen.length).toBeGreaterThan(2);
+    expect(new Set(seen).size).toBe(1);
+
+    vi.setSystemTime(BUILD);
+    expect(seen[0]()).toEqual(BUILD);
+  });
+
+  it("an override stops the clock for what is below it, and only there", () => {
+    vi.setSystemTime(VISIT);
+    const mocked = new Date("2026-04-15T06:00:00Z");
+    const reads: Date[] = [];
+    function Reader() {
+      reads.push(useRenderClock().read());
+      return null;
+    }
+    render(
+      <RenderClockProvider renderedAt={BUILD.getTime()}>
+        <DayLabel />
+        <RenderClockOverride now={mocked}>
+          <Stamp />
+          <Reader />
+        </RenderClockOverride>
+      </RenderClockProvider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(CLOCK_TICK_MS);
+    });
+    expect(screen.getByTestId("stamp")).toHaveTextContent(`${mocked.toISOString()} live`);
+    expect(reads.every((read) => read.getTime() === mocked.getTime())).toBe(true);
+    expect(screen.getByText("2026-12-03")).toBeInTheDocument();
   });
 
   // Admin pages and unit tests render cards with no provider: they get the
