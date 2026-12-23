@@ -1,0 +1,199 @@
+# a source failed, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ FAILED: heritage
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — FAILED: heritage</div>
+
+# a source failed, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ FAILED: heritage
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — FAILED: heritage</div>
+
+# a source is dry, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ dry 3+ days: esplanade
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — dry 3+ days: esplanade</div>
+
+# a source is dry, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ dry 3+ days: esplanade
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — dry 3+ days: esplanade</div>
+
+# fetches need action, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ blocked: eventbrite, onepa; server errors: onepa, sentosa; unreachable: mandai, nlb; pages moved: natgallery, gbtb, visitsg
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — blocked: eventbrite, onepa; server errors: onepa, sentosa; unreachable: mandai, nlb; pages moved: natgallery, gbtb, visitsg</div>
+
+# fetches need action, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ blocked: eventbrite, onepa; server errors: onepa, sentosa; unreachable: mandai, nlb; pages moved: natgallery, gbtb, visitsg
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — blocked: eventbrite, onepa; server errors: onepa, sentosa; unreachable: mandai, nlb; pages moved: natgallery, gbtb, visitsg</div>
+
+# a listing page is missing, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ listing page missing: sistic, meetup
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — listing page missing: sistic, meetup</div>
+
+# a listing page is missing, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ listing page missing: sistic, meetup
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — listing page missing: sistic, meetup</div>
+
+# a parser broke, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ parser structure changed: sportshub, gbtb, sentosa
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — parser structure changed: sportshub, gbtb, sentosa</div>
+
+# a parser broke, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ parser structure changed: sportshub, gbtb, sentosa
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — parser structure changed: sportshub, gbtb, sentosa</div>
+
+# a database step failed, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ database step failed: dedup-read, sentosa
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — database step failed: dedup-read, sentosa</div>
+
+# a database step failed, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ database step failed: dedup-read, sentosa
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — database step failed: dedup-read, sentosa</div>
+
+# our fetch budget cut a listing, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ listing truncated by our fetch budget: esplanade
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — listing truncated by our fetch budget: esplanade</div>
+
+# our fetch budget cut a listing, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ listing truncated by our fetch budget: esplanade
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — listing truncated by our fetch budget: esplanade</div>
+
+# rules of two kinds unread, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ learned rules could not be read: sistic, meetup, all sources
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — learned rules could not be read: sistic, meetup, all sources</div>
+
+# rules of two kinds unread, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ learned rules could not be read: sistic, meetup, all sources
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — learned rules could not be read: sistic, meetup, all sources</div>
+
+# rules of one kind unread, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ learned date rules could not be read: sistic
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — learned date rules could not be read: sistic</div>
+
+# rules of one kind unread, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ learned date rules could not be read: sistic
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — learned date rules could not be read: sistic</div>
+
+# day counts unread, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ dry-day counts could not be read from scraper_runs
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — dry-day counts could not be read from scraper_runs</div>
+
+# day counts unread, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ dry-day counts could not be read from scraper_runs
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — dry-day counts could not be read from scraper_runs</div>
+
+# the Eventbrite cleanup failed, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ Eventbrite cleanup failed: purge, sweep-read, cancel, cancel
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — Eventbrite cleanup failed: purge, sweep-read, cancel, cancel</div>
+
+# the Eventbrite cleanup failed, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ Eventbrite cleanup failed: purge, sweep-read, cancel, cancel
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — Eventbrite cleanup failed: purge, sweep-read, cancel, cancel</div>
+
+# rules of two kinds threw, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ learned rules threw: sistic, nparks, gbtb, meetup
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — learned rules threw: sistic, nparks, gbtb, meetup</div>
+
+# rules of two kinds threw, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ learned rules threw: sistic, nparks, gbtb, meetup
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — learned rules threw: sistic, nparks, gbtb, meetup</div>
+
+# rules of one kind threw, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ learned date rules threw: sistic, nparks
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — learned date rules threw: sistic, nparks</div>
+
+# rules of one kind threw, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ learned date rules threw: sistic, nparks
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — learned date rules threw: sistic, nparks</div>
+
+# a source has no events, and nothing else
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⚠️ zero events: gbtb, nlb
+<div style="background:#fff8e5;border-left:3px solid #9a6700;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⚠️ Health</strong> — zero events: gbtb, nlb</div>
+
+# a source has no events, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ zero events: gbtb, nlb
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — zero events: gbtb, nlb</div>
+
+# the 404 sweep hit its cap, and nothing else
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ eventbrite 404 sweep checked 500 of 731 active rows
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — eventbrite 404 sweep checked 500 of 731 active rows</div>
+
+# the 404 sweep hit its cap, and all that ranks below
+[SG Today] ⛔ ACTION REQUIRED — Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⛔ eventbrite 404 sweep checked 500 of 731 active rows
+<div style="background:#fff1f0;border-left:3px solid #cf222e;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⛔ Action required</strong> — eventbrite 404 sweep checked 500 of 731 active rows</div>
+
+# a few fetches failed, and nothing else
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⚠️ a few failed fetches: sistic, meetup, gbtb (too few to be a block)
+<div style="background:#fff8e5;border-left:3px solid #9a6700;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⚠️ Health</strong> — a few failed fetches: sistic, meetup, gbtb (too few to be a block)</div>
+
+# a few fetches failed, and all that ranks below
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⚠️ a few failed fetches: sistic, meetup, gbtb (too few to be a block)
+<div style="background:#fff8e5;border-left:3px solid #9a6700;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⚠️ Health</strong> — a few failed fetches: sistic, meetup, gbtb (too few to be a block)</div>
+
+# the source caps its listing, and nothing else
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⚠️ listing truncated: luma, meetup (upstream ceiling, no action)
+<div style="background:#fff8e5;border-left:3px solid #9a6700;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⚠️ Health</strong> — listing truncated: luma, meetup (upstream ceiling, no action)</div>
+
+# the source caps its listing, and all that ranks below
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⚠️ listing truncated: luma, meetup (upstream ceiling, no action)
+<div style="background:#fff8e5;border-left:3px solid #9a6700;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⚠️ Health</strong> — listing truncated: luma, meetup (upstream ceiling, no action)</div>
+
+# dead links, and nothing else
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⚠️ 7 dead upstream links (no action)
+<div style="background:#fff8e5;border-left:3px solid #9a6700;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⚠️ Health</strong> — 7 dead upstream links (no action)</div>
+
+# dead links, and all that ranks below
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⚠️ 8 dead upstream links (no action)
+<div style="background:#fff8e5;border-left:3px solid #9a6700;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⚠️ Health</strong> — 8 dead upstream links (no action)</div>
+
+# one dead link, and nothing else
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⚠️ 1 dead upstream link (no action)
+<div style="background:#fff8e5;border-left:3px solid #9a6700;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⚠️ Health</strong> — 1 dead upstream link (no action)</div>
+
+# one dead link, and all that ranks below
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+  ▸ Health:   ⚠️ 1 dead upstream link (no action)
+<div style="background:#fff8e5;border-left:3px solid #9a6700;border-radius:4px;padding:10px 12px;margin:0 0 14px;font:14px/1.45 -apple-system,Segoe UI,sans-serif;color:#1f2328"><strong>⚠️ Health</strong> — 1 dead upstream link (no action)</div>
+
+# nothing with a headline, and nothing else
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+(no headline)
+(no banner)
+
+# nothing with a headline, and all that ranks below
+[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review
+(no headline)
+(no banner)

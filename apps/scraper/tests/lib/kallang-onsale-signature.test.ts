@@ -197,7 +197,7 @@ describe("onsaleSignature", () => {
 /**
  * The consistency guard, and specifically what it must NOT warn about.
  *
- * `recordStructureWarning` → `orchestrator.ts` drain → `email.ts` render →
+ * `recordStructureWarning` → `orchestrator.ts` drain → `render-text.ts` →
  * `hasEscalatedHealth` → the digest SUBJECT LINE. Measured: 3 of the 8
  * captured pages (and 7 of 34 live) legitimately carry no ticketing block at
  * all. Warning on those would pin "parser structure changed: sportshub" into

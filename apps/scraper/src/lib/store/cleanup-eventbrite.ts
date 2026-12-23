@@ -12,6 +12,7 @@
 import { DateTime } from "luxon";
 import { supabase } from "./supabase.js";
 import { politeFetch } from "../fetch/fetch.js";
+import { mapWithConcurrency } from "../fetch/map-with-concurrency.js";
 import {
   type FetchFailure,
   pagesMoved,
@@ -139,36 +140,31 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
   let requested = 0;
   const failed: Array<Omit<FetchFailure, "count">> = [];
   const gone: Array<{ id: string; url: string }> = [];
-  for (let i = 0; i < events.length; i += PRUNE_CONCURRENCY) {
-    const batch = events.slice(i, i + PRUNE_CONCURRENCY);
-    await Promise.all(
-      batch.map(async (e) => {
-        if (!e.source_url) return;
-        // Strip our affiliate / utm querystring before checking — eventbrite
-        // 404s on unknown ?aff= when the underlying event is also missing,
-        // and we want to verify the canonical URL only.
-        const cleanUrl = e.source_url.split("?")[0] ?? e.source_url;
-        requested++;
-        let status: number;
-        try {
-          const res = await politeFetch(cleanUrl, {
-            method: "HEAD",
-            redirect: "follow",
-            signal: AbortSignal.timeout(PRUNE_FETCH_TIMEOUT_MS),
-          });
-          status = res.status;
-        } catch (err) {
-          failed.push({ source: "eventbrite", url: cleanUrl, error: errorText(err) });
-          return;
-        }
-        if (status === 404) {
-          gone.push({ id: e.id, url: cleanUrl });
-        } else if (status < 200 || status > 299) {
-          failed.push({ source: "eventbrite", url: cleanUrl, status });
-        }
-      }),
-    );
-  }
+  await mapWithConcurrency(events, PRUNE_CONCURRENCY, async (e) => {
+    if (!e.source_url) return;
+    // Strip our affiliate / utm querystring before checking — eventbrite
+    // 404s on unknown ?aff= when the underlying event is also missing,
+    // and we want to verify the canonical URL only.
+    const cleanUrl = e.source_url.split("?")[0] ?? e.source_url;
+    requested++;
+    let status: number;
+    try {
+      const res = await politeFetch(cleanUrl, {
+        method: "HEAD",
+        redirect: "follow",
+        signal: AbortSignal.timeout(PRUNE_FETCH_TIMEOUT_MS),
+      });
+      status = res.status;
+    } catch (err) {
+      failed.push({ source: "eventbrite", url: cleanUrl, error: errorText(err) });
+      return;
+    }
+    if (status === 404) {
+      gone.push({ id: e.id, url: cleanUrl });
+    } else if (status < 200 || status > 299) {
+      failed.push({ source: "eventbrite", url: cleanUrl, status });
+    }
+  });
   // Most pages answering 404 is a change of the site, not that many deleted
   // events (#490): nothing is cancelled, and the digest escalates.
   if (pagesMoved(gone.length, requested - failed.length)) {
@@ -176,15 +172,11 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
     gone.length = 0;
   }
   recordSweepFailures(failed, requested);
-  for (let i = 0; i < gone.length; i += PRUNE_CONCURRENCY) {
-    const errors = await Promise.all(
-      gone.slice(i, i + PRUNE_CONCURRENCY).map((e) => markCancelled(e.id)),
-    );
-    for (const error of errors) {
-      if (error === null) cancelled++;
-      else if (cancelFailure) cancelFailure.count++;
-      else cancelFailure = { step: "cancel", error, count: 1 };
-    }
+  const writes = await mapWithConcurrency(gone, PRUNE_CONCURRENCY, (e) => markCancelled(e.id));
+  for (const error of writes) {
+    if (error === null) cancelled++;
+    else if (cancelFailure) cancelFailure.count++;
+    else cancelFailure = { step: "cancel", error: errorText(error), count: 1 };
   }
   return { checked: events.length, cancelled, failures: cancelFailure ? [cancelFailure] : [] };
 }
