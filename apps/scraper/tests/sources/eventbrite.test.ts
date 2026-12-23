@@ -1272,6 +1272,64 @@ describe("scrapeEventbrite", () => {
     expect(row.raw_date_text).toBe("2026-04-01 10:00");
   });
 
+  // #344: the ToS purge runs right after the scrape and deletes every row with
+  // `end_time < now`, so an end written on the start day of a "10pm - 2am"
+  // session deleted the row in the 03:00 SGT run of the day it happened.
+  describe("a description session past midnight", () => {
+    // The daily scrape runs at 03:00 SGT. This one is on a Friday.
+    const RUN = new Date("2027-01-08T03:00:00+08:00");
+
+    async function enrichedRow(description: string) {
+      const party = {
+        id: "ovn1",
+        name: "Friday Night Social",
+        summary: "Every Friday night",
+        start_date: "2027-01-01",
+        start_time: "22:00",
+        end_date: "2027-03-27",
+        end_time: "02:00",
+        is_free: true,
+        ticket_availability: { is_sold_out: false },
+      };
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse([party], null) };
+        }
+        if (typeof url === "string" && url.includes("/events/ovn1/")) {
+          return { ok: true, json: async () => ({ description: { text: description } }) };
+        }
+        return { ok: false, status: 404 };
+      });
+      vi.useFakeTimers({ now: RUN, toFake: ["Date"] });
+      try {
+        await scrapeEventbrite();
+      } finally {
+        vi.useRealTimers();
+      }
+      const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      return row;
+    }
+
+    it("ends a weekly session on the day after it starts", async () => {
+      const row = await enrichedRow(
+        "Every Friday, 10pm - 2am. Free entry before 11pm, DJ all night.",
+      );
+      // Fri 8 Jan 22:00 SGT to Sat 9 Jan 02:00 SGT, after the run that stores it.
+      expect(row.start_time).toBe("2027-01-08T14:00:00.000Z");
+      expect(row.end_time).toBe("2027-01-08T18:00:00.000Z");
+      expect(Date.parse(row.end_time)).toBeGreaterThan(RUN.getTime());
+    });
+
+    it("ends the last dated session on the day after that session starts", async () => {
+      const row = await enrichedRow(
+        "Join us on 8 Jan 2027, 10pm - 2am and again on 15 Jan 2027, 10pm - 2am.",
+      );
+      // Fri 8 Jan 22:00 SGT to the last session's end, Sat 16 Jan 02:00 SGT.
+      expect(row.start_time).toBe("2027-01-08T14:00:00.000Z");
+      expect(row.end_time).toBe("2027-01-15T18:00:00.000Z");
+    });
+  });
+
   // ----------------------------------------------------------------
   // Price extraction. The destination/search API does NOT return
   // ticket_availability by default, so the scraper must either:
@@ -1684,9 +1742,10 @@ describe("scrapeEventbrite occurrence integration", () => {
     expect(pendingDates(row)).toEqual(["2027-01-09"]);
   });
 
-  it("ends a nightly run before it starts, its end cut to the first night (#266, open)", async () => {
-    // Nightly 21:00 to 02:00 SGT, 4-10 Jan. The cut puts the end at 02:00 on
-    // the START day, five hours before the first show, so no night is generated.
+  it("gives a nightly run one night, its end cut to the first (#266, open)", async () => {
+    // Nightly 21:00 to 02:00 SGT, 4-10 Jan. The cut ends it at 02:00 after the
+    // first night. Until #344 that end was 02:00 on the START day, five hours
+    // before the first show, and no night was generated.
     serveWithDescriptions(
       [
         {
@@ -1710,9 +1769,9 @@ describe("scrapeEventbrite occurrence integration", () => {
 
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(row.start_time).toBe("2027-01-04T13:00:00.000Z");
-    expect(row.end_time).toBe("2027-01-03T18:00:00.000Z");
+    expect(row.end_time).toBe("2027-01-04T18:00:00.000Z");
     expect(row.is_recurring).toBe(true);
-    expect(pendingDates(row)).toEqual([]);
+    expect(pendingDates(row)).toEqual(["2027-01-04"]);
   });
 
   // A schedule with a start and no end leaves end_time as the API gave it, so
@@ -1963,18 +2022,30 @@ describe("fetchImageUrl", () => {
     expect(result).toBe("https://img.evbuc.com/small.jpg");
   });
 
-  it("returns null when API returns non-ok", async () => {
+  // #289: a failed request rejects with the failure the run records, named by
+  // its url without the `?token=` that carries the API key.
+  it("rejects with the status when API returns non-ok", async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
 
-    const result = await fetchImageUrl("99999");
-    expect(result).toBeNull();
+    await expect(fetchImageUrl("99999")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/media/99999/",
+        status: 404,
+      },
+    });
   });
 
-  it("returns null when fetch throws", async () => {
+  it("rejects with the error when fetch throws", async () => {
     mockFetch.mockRejectedValueOnce(new Error("Network error"));
 
-    const result = await fetchImageUrl("99999");
-    expect(result).toBeNull();
+    await expect(fetchImageUrl("99999")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/media/99999/",
+        error: "Network error",
+      },
+    });
   });
 
   it("returns null when response has neither url nor image_sizes", async () => {
@@ -2024,18 +2095,28 @@ describe("fetchEventbriteDescription", () => {
     expect(result).toBeNull();
   });
 
-  it("returns null when API returns non-ok", async () => {
+  it("rejects with the status when API returns non-ok", async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
 
-    const result = await fetchEventbriteDescription("evt-003");
-    expect(result).toBeNull();
+    await expect(fetchEventbriteDescription("evt-003")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/events/evt-003/",
+        status: 500,
+      },
+    });
   });
 
-  it("returns null when fetch throws", async () => {
+  it("rejects with the error when fetch throws", async () => {
     mockFetch.mockRejectedValueOnce(new Error("Timeout"));
 
-    const result = await fetchEventbriteDescription("evt-004");
-    expect(result).toBeNull();
+    await expect(fetchEventbriteDescription("evt-004")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/events/evt-004/",
+        error: "Timeout",
+      },
+    });
   });
 
   it("calls the correct API URL with token", async () => {

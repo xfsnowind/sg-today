@@ -384,7 +384,7 @@ describe("upsertEvents", () => {
     await upsertEvents(events);
 
     expect(mockSelect).toHaveBeenCalledWith(
-      "id, source_id, image_url, on_sale_at, is_sold_out, is_sold_out_known",
+      "id, source_id, image_url, review_status, on_sale_at, is_sold_out, is_sold_out_known",
     );
     expect(mockEq).toHaveBeenCalledWith("source", "eventbrite");
     expect(mockIn).toHaveBeenCalledWith("source_id", ["eb-1", "eb-2"]);
@@ -555,8 +555,8 @@ describe("upsertEvents", () => {
 
   // The OLD behaviour, deliberately preserved behind the flag: naming a column
   // the deployed schema lacks fails the WHOLE request (verified in production
-  // 2026-08-11), so a pre-migration deploy must still read only the three
-  // original columns.
+  // 2026-08-11), so a pre-migration deploy must still read none of them.
+  // review_status (#272) predates them.
   it("omits the new columns entirely when ON_SALE_COLUMN is off", async () => {
     process.env.ON_SALE_COLUMN = "0";
     try {
@@ -564,7 +564,7 @@ describe("upsertEvents", () => {
 
       await upsertEvents(events);
 
-      expect(mockSelect).toHaveBeenCalledWith("id, source_id, image_url");
+      expect(mockSelect).toHaveBeenCalledWith("id, source_id, image_url, review_status");
     } finally {
       delete process.env.ON_SALE_COLUMN;
     }
@@ -1448,6 +1448,23 @@ describe("upsertEvents", () => {
       expect(table.get("carried")?.[column]).toEqual(fresh);
     });
 
+    // A price and its currency are one observation. eventbrite leaves the price
+    // keys off a row whose price request failed (#289), and the SGD default
+    // then turned a stored US$50 into S$50 until a later request succeeded.
+    it("keeps a stored currency on a row that carries no price", async () => {
+      store({ ...makeEvent({ source_id: "usd" }), price_min: 50, price_max: 50, currency: "USD" });
+
+      await upsertEvents([
+        makeEvent({ source_id: "usd" }),
+        makeEvent({ source_id: "priced", price_min: 20, price_max: 20 }),
+      ]);
+
+      expect(table.get("usd")).toMatchObject({ price_min: 50, price_max: 50, currency: "USD" });
+      // A price without a currency still gets the default: an explicit null
+      // fails the column's NOT NULL.
+      expect(table.get("priced")).toMatchObject({ price_min: 20, currency: "SGD" });
+    });
+
     // Absent and null are different requests: sistic and onepa send
     // `review_status: null` on purpose, and that must still clear.
     it("still writes a null the row carries", async () => {
@@ -1461,6 +1478,34 @@ describe("upsertEvents", () => {
 
       expect(table.get("cleared")?.review_status).toBeNull();
       expect(table.get("flagged")?.review_status).toBe("needs_review");
+    });
+
+    // #272 — that null is on every sistic and onepa row, and it wrote NULL over
+    // the operator's `confirmed` each day. It clears a flag an earlier run's
+    // autofix left, never a confirmation; a verdict this run still replaces one.
+    it("keeps a stored confirmed on a row that carries a null review_status", async () => {
+      store({ ...makeEvent({ source_id: "confirmed" }), review_status: "confirmed" });
+      store({ ...makeEvent({ source_id: "re-dated" }), review_status: "confirmed" });
+
+      await upsertEvents([
+        makeEvent({ source_id: "confirmed", review_status: null }),
+        makeEvent({ source_id: "re-dated", review_status: "auto_resolved" }),
+      ]);
+
+      expect(table.get("confirmed")?.review_status).toBe("confirmed");
+      expect(table.get("re-dated")?.review_status).toBe("auto_resolved");
+    });
+
+    // The category cache pass reads the status the write returns, so it
+    // skipped the confirmed row only while the write kept it.
+    it("skips the category cache for a confirmed row sent with a null review_status", async () => {
+      const suspicious = { source_id: "confirmed", title: "Random Mystery Gathering" };
+      store({ ...makeEvent(suspicious), review_status: "confirmed" });
+
+      await upsertEvents([makeEvent({ ...suspicious, review_status: null })]);
+
+      expect(mockGetCachedCategory).not.toHaveBeenCalled();
+      expect(mockEnqueueSuspicious).not.toHaveBeenCalled();
     });
 
     // A row judged free this run carries no price keys (nparks: the card says

@@ -118,8 +118,10 @@ export async function upsertEvents(
   const readStoredRows = (ids: string[]) => {
     const base = supabase.from("events");
     const query = onSaleColumnEnabled()
-      ? base.select("id, source_id, image_url, on_sale_at, is_sold_out, is_sold_out_known")
-      : base.select("id, source_id, image_url");
+      ? base.select(
+          "id, source_id, image_url, review_status, on_sale_at, is_sold_out, is_sold_out_known",
+        )
+      : base.select("id, source_id, image_url, review_status");
     return query.eq("source", source).in("source_id", ids);
   };
   // #89 — this read is what the no-clobber fallback below falls back TO. Its
@@ -150,6 +152,7 @@ export async function upsertEvents(
       e as {
         id: string;
         image_url: string | null;
+        review_status: string | null;
         on_sale_at?: string | null;
         is_sold_out?: boolean;
         is_sold_out_known?: boolean;
@@ -233,7 +236,17 @@ export async function upsertEvents(
       // sportshub / natgallery / mandai detail-page price extractors) set
       // price_min/max but leave currency unset; explicit null defeats the
       // column default and fails the constraint. Fall back to SGD.
-      currency: insert.currency ?? "SGD",
+      // Only on a row that carries a price: a price and its currency are one
+      // observation, and a row without price keys keeps the stored price
+      // (#186), so it keeps the stored currency too. eventbrite's failed price
+      // request turned a stored US$50 into S$50 (#289). A new row without the
+      // key gets the column default.
+      ...(("price_min" in insert ||
+        "price_max" in insert ||
+        "currency" in insert ||
+        freePrices) && {
+        currency: insert.currency ?? "SGD",
+      }),
       // Same failure as currency, reached through the batch's SHAPE before
       // the upsert went out one request per key set (#186, below): the column
       // list was the union of every row's keys, and a row missing one was
@@ -255,6 +268,17 @@ export async function upsertEvents(
     const patch: Record<string, unknown> = {};
     if (stored && !row.image_url && stored.image_url) {
       patch.image_url = stored.image_url;
+    }
+    // #272 — sistic and onepa send `review_status: null` on every row. A null
+    // is no verdict: it clears a flag an earlier run's autofix left, never the
+    // operator's `confirmed`. A verdict this run (auto_resolved, needs_review)
+    // still replaces it.
+    if (
+      "review_status" in row &&
+      row.review_status == null &&
+      stored?.review_status === "confirmed"
+    ) {
+      patch.review_status = stored.review_status;
     }
     // #60 — same no-clobber shape as image_url above, for the same reason: a
     // detail fetch can fail (403 / timeout / MAX_DETAIL_FETCHES cutoff), and
