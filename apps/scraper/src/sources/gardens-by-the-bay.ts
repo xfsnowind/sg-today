@@ -4,8 +4,7 @@ import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorde
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { handle, parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
@@ -17,7 +16,6 @@ import {
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
-import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { supabase } from "../lib/store/supabase.js";
 import { SGT, sgtDate, toUtcIso } from "../lib/dates/sgt-time.js";
@@ -68,7 +66,13 @@ export function slugFromUrl(url: string): string {
   );
 }
 
-export async function scrapeGBTB(): Promise<{ found: number; created: number; updated: number }> {
+export const scrapeGBTB = defineSource({
+  source: "gbtb",
+  listing: "complete",
+  collect: collectGBTB,
+});
+
+async function collectGBTB(): Promise<Collected | null> {
   const inserts: ScraperEvent[] = [];
   // Events whose ad-hoc parseDateRange fallback fired; their DeepSeek autofix is
   // deferred until after pagination so it runs with bounded parallelism instead
@@ -268,7 +272,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   }
 
   if (inserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
   // Bounded parallelism for the deferred date autofixes. Runs before detail
@@ -381,17 +385,5 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
     }
   }
 
-  // Fault-isolated per-event occurrence persistence via the shared helper
-  // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
-  const { created, updated } = await upsertEvents(inserts, {
-    afterWrite: (written) => persistPendingOccurrences("gbtb", written),
-  });
-
-  await reportAbandonedRows("gbtb", new Set(inserts.map((e) => e.source_id)), {
-    read: pagesRead,
-    total: totalPages,
-    unit: "pages",
-  });
-
-  return { found: inserts.length, created, updated };
+  return { events: inserts, coverage: { read: pagesRead, total: totalPages, unit: "pages" } };
 }
