@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { parseOccurrenceText } from "../../src/lib/occurrence-text-parser.js";
 import {
@@ -383,16 +384,15 @@ describe("parseOccurrenceText", () => {
 
     // Variant: specific dates (not weekdays) in recurring section
     // Source: north0426
-    it("parses specific date list '8 Apr, 22 Apr & 28 Apr: 7.30pm' as grouped sessions, without 8 Apr today", () => {
+    it("parses specific date list '8 Apr, 22 Apr & 28 Apr: 7.30pm' as grouped sessions", () => {
       const notes = "<p>8 Apr, 22 Apr &amp; 28 Apr: 7.30pm<br>26 Apr: 5pm</p>";
       const result = parseOccurrenceText(
         notes,
         "Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm",
       );
-      // Pinned as the parser returns it today: the first date of the list,
-      // 8 Apr, is not among the sessions.
       expect(result).toEqual({
         occurrences: [
+          { date: "2026-04-08", start_time: "19:30", end_time: null },
           { date: "2026-04-22", start_time: "19:30", end_time: null },
           { date: "2026-04-28", start_time: "19:30", end_time: null },
           { date: "2026-04-26", start_time: "17:00", end_time: null },
@@ -406,18 +406,19 @@ describe("parseOccurrenceText", () => {
       const notes =
         "<p>Sun - Thu: 10am - 7pm<br>(Last Admission: 5pm)<br><br>Fri &amp; Sat: 10am - 9pm<br>(Last Admission: 7pm)</p>";
       const result = parseOccurrenceText(notes, "Daily");
-      // Every day, with the first band's hours (Sun - Thu).
-      expect(result).toEqual({
-        weekdays: [0, 1, 2, 3, 4, 5, 6],
-        startTime: "10:00",
-        endTime: "19:00",
-        schedulePattern: {
-          repeatFrequency: "P1D",
-          scheduleTimezone: "Asia/Singapore",
-          startTime: "10:00",
-          endTime: "19:00",
-        },
-      });
+      expect(result!.weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
+      expect(result!.slots).toEqual([
+        { weekday: 0, start_time: "10:00", end_time: "19:00" },
+        { weekday: 1, start_time: "10:00", end_time: "19:00" },
+        { weekday: 2, start_time: "10:00", end_time: "19:00" },
+        { weekday: 3, start_time: "10:00", end_time: "19:00" },
+        { weekday: 4, start_time: "10:00", end_time: "19:00" },
+        { weekday: 5, start_time: "10:00", end_time: "21:00" },
+        { weekday: 6, start_time: "10:00", end_time: "21:00" },
+      ]);
+      // A pattern holds one start and one end, and the site prints them on
+      // every session: no pattern is better than the wrong hours on Friday.
+      expect(result!.schedulePattern).toBeUndefined();
     });
 
     // Variant: "Every Sat & Sun" with separate time per day
@@ -703,8 +704,9 @@ describe("parseOccurrenceText", () => {
     // EVERY day with two opening-hour bands. The en-dash weekday ranges
     // previously matched only the trailing "Thu:" → byDay ["TH"] ("Every
     // Thu") and the "Fri–Sun & PH" band was dropped entirely. The union of
-    // Mon–Thu and Fri–Sun covers the whole week → canonical cadence is P1D.
-    it("parses en-dash weekday-range opening hours (Mon–Thu / Fri–Sun & PH) as daily", () => {
+    // Mon–Thu and Fri–Sun covers the whole week. The bands close at different
+    // times, so the week is slots and not one P1D pattern (#336).
+    it("parses en-dash weekday-range opening hours (Mon–Thu / Fri–Sun & PH), each with its hours", () => {
       const text =
         "Sun, 26 Apr - Mon, 31 Aug 2026  \n  Mon–Thu: 10.00am - 7.00pm \n Fri–Sun &amp; PH: 10.00am - 08.00pm  \n  IMBA Theatre (West Lawn, beside Bayfront Plaza)";
       const result = parseOccurrenceText(text, text);
@@ -713,8 +715,16 @@ describe("parseOccurrenceText", () => {
       expect(result!.startTime).toBe("10:00");
       expect(result!.startDate).toBe("2026-04-26");
       expect(result!.endDate).toBe("2026-08-31");
-      expect(result!.schedulePattern!.repeatFrequency).toBe("P1D");
-      expect(result!.schedulePattern!.byDay).toBeUndefined();
+      expect(result!.slots!.map((x) => `${x.weekday} ${x.start_time}-${x.end_time}`)).toEqual([
+        "0 10:00-20:00",
+        "1 10:00-19:00",
+        "2 10:00-19:00",
+        "3 10:00-19:00",
+        "4 10:00-19:00",
+        "5 10:00-20:00",
+        "6 10:00-20:00",
+      ]);
+      expect(result!.schedulePattern).toBeUndefined();
     });
 
     // Source: gbtb/Disney Garden of Wonder — plain date range + one daily
@@ -1013,6 +1023,26 @@ describe("parseOccurrenceText", () => {
       ]);
     });
 
+    it("leaves the other date of the only dated line", () => {
+      resetStructureWarnings();
+      const result = parseOccurrenceText("30 &amp; 31 Jun 2027, 7.30pm", "", "sistic");
+      expect(result!.occurrences).toEqual([
+        { date: "2027-06-30", start_time: "19:30", end_time: null },
+      ]);
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({ detail: expect.stringContaining('"31 Jun 2027"'), count: 1 }),
+      ]);
+    });
+
+    it("names a first date of a list that does not exist", () => {
+      resetStructureWarnings();
+      const result = parseOccurrenceText("31 Jun, 5 Jul &amp; 6 Jul 2027: 7pm", "", "sistic");
+      expect(result!.occurrences!.map((o) => o.date)).toEqual(["2027-07-05", "2027-07-06"]);
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({ detail: expect.stringContaining('"31 Jun 2027"') }),
+      ]);
+    });
+
     it.each([
       ["a list", "<p>Sun, 28 Feb 2027 8PM</p><p>Mon, 29 Feb 2027 8PM</p>", "29 Feb 2027"],
       ["a day with its times", "<p>Mon, 29 Feb 2027: 2PM, 8PM</p>", "29 Feb 2027"],
@@ -1065,5 +1095,477 @@ describe("parseOccurrenceText", () => {
       expect(result!.startDate).toBeUndefined();
       expect(result!.endDate).toBe("2027-04-25");
     });
+  });
+
+  // Every session a text names. A dated text reads as "2026-04-08 19:30", a
+  // weekly one as "Sat 10:00-13:00"; `null` leaves the text to the DeepSeek
+  // backstop.
+  const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  function sessionsOf(notes: string, eventDate = ""): string[] | null {
+    const parsed = parseOccurrenceText(notes, eventDate);
+    if (!parsed) return null;
+    const time = (start: string, end?: string | null) => (end ? `${start}-${end}` : start);
+    if (parsed.occurrences) {
+      return parsed.occurrences.map((o) => `${o.date} ${time(o.start_time!, o.end_time)}`);
+    }
+    if (parsed.slots) {
+      return parsed.slots.map(
+        (x) =>
+          `${x.nth ? `${x.nth.join("+")} ` : ""}${DAYS[x.weekday]} ${time(x.start_time, x.end_time)}`,
+      );
+    }
+    return (parsed.weekdays ?? []).map(
+      (d) => `${DAYS[d]} ${time(parsed.startTime!, parsed.endTime)}`,
+    );
+  }
+  const every = (days: string, hours: string) => days.split(" ").map((d) => `${d} ${hours}`);
+  const ALL_WEEK = "Sun Mon Tue Wed Thu Fri Sat";
+
+  describe("a list of dates (#333)", () => {
+    const APRIL = "Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm";
+    const THREE = ["2026-04-08 19:30", "2026-04-22 19:30", "2026-04-28 19:30"];
+
+    it.each([
+      ["commas, then &", "8 Apr, 22 Apr &amp; 28 Apr: 7.30pm"],
+      ["commas only", "8 Apr, 22 Apr, 28 Apr: 7.30pm"],
+      ["& only", "8 Apr &amp; 22 Apr &amp; 28 Apr: 7.30pm"],
+      ["and", "8 Apr, 22 Apr and 28 Apr: 7.30pm"],
+      ["the month written once", "8, 22 &amp; 28 Apr: 7.30pm"],
+      ["a weekday on every date", "Wed, 8 Apr, Wed, 22 Apr &amp; Tue, 28 Apr: 7.30pm"],
+      ["one year at the end", "8 Apr, 22 Apr &amp; 28 Apr 2026: 7.30pm"],
+      ["one year and no colon", "8, 22 &amp; 28 Apr 2026, 7.30pm"],
+    ])("keeps every date: %s", (_name, notes) => {
+      expect(sessionsOf(`<p>${notes}</p>`, APRIL)).toEqual(THREE);
+    });
+
+    it("puts December before the January that carries the year", () => {
+      expect(sessionsOf("<p>30 Dec, 2 Jan &amp; 3 Jan 2027: 8pm</p>")).toEqual([
+        "2026-12-30 20:00",
+        "2027-01-02 20:00",
+        "2027-01-03 20:00",
+      ]);
+    });
+
+    it("gives every date the one year of a list that is not in order", () => {
+      expect(sessionsOf("<p>Sat, 20 Jun &amp; Sat, 9 May 2026: 7pm</p>")).toEqual([
+        "2026-06-20 19:00",
+        "2026-05-09 19:00",
+      ]);
+    });
+
+    it("keeps a list in order that starts more than half a year before its last date", () => {
+      const notes = "<p>6 Jun, 4 Jul, 1 Aug, 5 Sep, 3 Oct, 7 Nov, 5 Dec &amp; 2 Jan 2027: 7pm</p>";
+      expect(sessionsOf(notes)).toEqual([
+        "2026-06-06 19:00",
+        "2026-07-04 19:00",
+        "2026-08-01 19:00",
+        "2026-09-05 19:00",
+        "2026-10-03 19:00",
+        "2026-11-07 19:00",
+        "2026-12-05 19:00",
+        "2027-01-02 19:00",
+      ]);
+    });
+
+    it("puts each date of a list without a year inside the run", () => {
+      expect(sessionsOf("15 May, 26 Feb: 8pm", "Fri, 15 May - Sat, 27 Feb 2027")).toEqual([
+        "2026-05-15 20:00",
+        "2027-02-26 20:00",
+      ]);
+    });
+
+    it("reads a list joined by 'and' when it is the whole text", () => {
+      expect(sessionsOf("4 and 7 Jan 2027 8pm")).toEqual(["2027-01-04 20:00", "2027-01-07 20:00"]);
+    });
+
+    // National Gallery, "Escaped the Art" and "Art for Young Explorers".
+    it("reads a dated line that is the whole text", () => {
+      expect(sessionsOf("4, 11, 18, 25 Jan 2025, 10.30am - 12.30pm")).toEqual([
+        "2025-01-04 10:30-12:30",
+        "2025-01-11 10:30-12:30",
+        "2025-01-18 10:30-12:30",
+        "2025-01-25 10:30-12:30",
+      ]);
+    });
+
+    it("does not take a number that is no date for a day", () => {
+      const rooms = "<p>Level 5, 12 Mar: 2PM</p><p>Room 3, 19 Mar: 2PM</p>";
+      expect(sessionsOf(rooms, "Thu, 12 Mar - Thu, 19 Mar 2026")).toEqual([
+        "2026-03-12 14:00",
+        "2026-03-19 14:00",
+      ]);
+      const inBrackets = "<p>Thursday (Level 5, 12 Mar) : 2PM</p>";
+      expect(sessionsOf(inBrackets, "Thu, 12 Mar - Thu, 19 Mar 2026")).toEqual([
+        "2026-03-12 14:00",
+      ]);
+    });
+
+    it("does not take the date of something else for the first of a list", () => {
+      expect(sessionsOf("Tickets on sale 1 Dec, 5 Jan: 7pm", "Tue, 5 Jan 2027")).toEqual([
+        "2027-01-05 19:00",
+      ]);
+      expect(sessionsOf("Registration closes 20 Dec, 5 Jan 2027 7pm, 6 Jan 2027 7pm")).toEqual([
+        "2027-01-05 19:00",
+        "2027-01-06 19:00",
+      ]);
+      expect(sessionsOf("Tickets: 5 Jan &amp; 6 Jan: 7pm", "Tue, 5 Jan 2027")).toEqual([
+        "2027-01-05 19:00",
+        "2027-01-06 19:00",
+      ]);
+      expect(sessionsOf("Session: 1, 22 Jan 2027: 7pm")).toEqual(["2027-01-22 19:00"]);
+      expect(sessionsOf("Book by 3 Jan, 9 Jan 2027: 7pm")).toEqual(["2027-01-09 19:00"]);
+    });
+
+    it("reads a list after a time", () => {
+      expect(sessionsOf("30 &amp; 31 Dec 2026: 8pm; 2 &amp; 3 Jan 2027: 3pm")).toEqual([
+        "2026-12-30 20:00",
+        "2026-12-31 20:00",
+        "2027-01-02 15:00",
+        "2027-01-03 15:00",
+      ]);
+    });
+
+    // NLB. The title runs straight into the first number, so the list has no
+    // clear start, and half of a list is not an answer.
+    it("leaves a list it can read only in part to the backstop", () => {
+      const notes = "The Legend of the Garfish 21, 22, 28, 29 Aug &amp; 4, 5 Sep 2026 7 pm";
+      expect(sessionsOf(notes)).toBeNull();
+      expect(sessionsOf("21 - 29 Aug &amp; 4, 5 Sep 2026 7pm")).toBeNull();
+    });
+  });
+
+  describe("a range of days right before the time (#335)", () => {
+    it.each([
+      ["Monday to Sunday 9pm - 2am", every(ALL_WEEK, "21:00-02:00")],
+      ["Monday to Sunday: 9pm - 2am", every(ALL_WEEK, "21:00-02:00")],
+      ["Monday to Friday 9am - 5pm", every("Mon Tue Wed Thu Fri", "09:00-17:00")],
+      ["Mon – Fri 9am - 5pm", every("Mon Tue Wed Thu Fri", "09:00-17:00")],
+      ["Mon — Fri 9am - 5pm", every("Mon Tue Wed Thu Fri", "09:00-17:00")],
+      ["Mon-Fri 9am - 5pm", every("Mon Tue Wed Thu Fri", "09:00-17:00")],
+      ["Tuesdays to Sundays 10:30AM - 6PM", every("Sun Tue Wed Thu Fri Sat", "10:30-18:00")],
+      ["Tue - Thu & Sat 7pm", every("Tue Wed Thu Sat", "19:00")],
+    ])("%s", (notes, expected) => {
+      expect(sessionsOf(notes)).toEqual(expected);
+    });
+
+    it("is not a range of dates", () => {
+      expect(sessionsOf("Mon, 05 Jan - Fri, 30 Jan 2027 9am - 5pm")).toEqual([]);
+    });
+  });
+
+  describe("a week with more than one time (#336)", () => {
+    // SISTIC detail of 2026-12-22, lite_heritageinacup2025.
+    it("gives each day its own sessions", () => {
+      const notes =
+        "<p>Tuesday : 7PM - 10PM</p><p>Friday : 10AM - 1PM</p><p>Saturday : 10AM - 1PM, 1PM - 4PM &amp; 4PM - 7PM</p><p>Sunday : 10AM - 1PM &amp; 1PM - 4PM</p>";
+      expect(sessionsOf(notes, "Sat, 06 Sep - Sun, 27 Dec 2026")).toEqual([
+        "Sun 10:00-13:00",
+        "Sun 13:00-16:00",
+        "Tue 19:00-22:00",
+        "Fri 10:00-13:00",
+        "Sat 10:00-13:00",
+        "Sat 13:00-16:00",
+        "Sat 16:00-19:00",
+      ]);
+    });
+
+    it.each([
+      [
+        "Saturdays and Sundays: 1PM &amp; 5PM",
+        ["Sun 13:00", "Sun 17:00", "Sat 13:00", "Sat 17:00"],
+      ],
+      [
+        "Tuesdays &amp; Saturdays : 10AM - 12.30PM or 2PM - 4.30PM",
+        ["Tue 10:00-12:30", "Tue 14:00-16:30", "Sat 10:00-12:30", "Sat 14:00-16:30"],
+      ],
+      ["Sat 8:00PM, Sun: 3PM", ["Sun 15:00", "Sat 20:00"]],
+      ["Sat 8pm, Fri 8pm, Sat 3pm", ["Fri 20:00", "Sat 15:00", "Sat 20:00"]],
+      // National Gallery, "Highlights of the Gallery", "Building Highlights" and a tour of 2025.
+      [
+        "| English: Thu-Fri 11am | Japanese: Every 1st and 3rd Thu 1.30pm",
+        ["Thu 11:00", "1+3 Thu 13:30", "Fri 11:00"],
+      ],
+      ["| English, Sat-Sun 3.30pm | Mandarin, Sun 1.30pm", ["Sun 13:30", "Sun 15:30", "Sat 15:30"]],
+      [
+        "<p>18 Jan-2 Feb 2025, Sat: 2pm, 3.30pm, Sun: 2pm</p>",
+        ["Sun 14:00", "Sat 14:00", "Sat 15:30"],
+      ],
+      // Gardens by the Bay, "SG50 Lattice".
+      [
+        "Ongoing \n  \n  Fri: 4.00pm - 10.00pm \n Sat: 8.00am - 10.00pm  \n  SG50 Lattice",
+        ["Fri 16:00-22:00", "Sat 08:00-22:00"],
+      ],
+    ])("%s", (notes, expected) => {
+      expect(sessionsOf(notes)).toEqual(expected);
+    });
+
+    it.each([", ", "; ", ". ", " | ", " & "])(
+      "reads two schedules of a line joined by %j",
+      (mark) => {
+        expect(sessionsOf(`Sat 3pm${mark}Sun 5pm`)).toEqual(["Sun 17:00", "Sat 15:00"]);
+      },
+    );
+
+    it.each(["p", "li", "div"])("ends a line at </%s>", (tag) => {
+      const notes = ["Fri: 8pm", "Sat: 3pm", "Drama Centre"].map((x) => `<${tag}>${x}</${tag}>`);
+      expect(sessionsOf(notes.join(""))).toEqual(["Fri 20:00", "Sat 15:00"]);
+    });
+
+    it("gives a day that only the last line names the first time, as before", () => {
+      expect(sessionsOf("Tue: 7pm<br>Fri: 10am<br>Sat 5pm (members only)")).toEqual([
+        "Tue 19:00",
+        "Fri 10:00",
+        "Sat 19:00",
+      ]);
+    });
+
+    it("keeps the days of a week without a time", () => {
+      const parsed = parseOccurrenceText("Every 2nd Friday of the month", "");
+      expect(parsed!.weekdays).toEqual([5]);
+      expect(parsed!.slots).toBeUndefined();
+    });
+
+    // `weekdays` and `startTime` alone are the first time on every day: a caller
+    // that leaves `slots` out brings #336 back without an error.
+    it("is passed on by every source that expands a week", () => {
+      const sources = new URL("../../src/sources/", import.meta.url);
+      const expanding = readdirSync(sources)
+        .map((file) => ({ file, code: readFileSync(new URL(file, sources), "utf8") }))
+        .filter(({ code }) => code.includes("parseOccurrenceText("));
+      expect(expanding.length).toBeGreaterThanOrEqual(8);
+      const without = expanding.filter(({ code }) => !code.includes("slots: parsed.slots"));
+      expect(without.map((s) => s.file)).toEqual([]);
+    });
+
+    // PR #487 review: a line that is not schedule alone adds nothing, whatever its
+    // words are. Each of these was read right before #336 let a day have several times.
+    const EVENING = every("Fri Sat", "20:00-22:00");
+
+    it.each([
+      "Early bird sale ends Fri, 6pm",
+      "Booking closes Fri, 6pm",
+      "Sale starts Fri, 10am",
+      "Show ends Fri &amp; Sat, 10pm",
+      "Pre-show talk: Sat, 7.15pm",
+      "Hotline: Fri &amp; Sat 9am - 6pm",
+      "Cafe: Fri &amp; Sat 8am - 6pm",
+      "Doors open Sat 7pm",
+      "Last admission: Fri &amp; Sat 9pm",
+      "Box office<br>Fri &amp; Sat: 9am - 5pm",
+      "Box office<br>Fri: 9am - 5pm<br>Sat: 9am - 1pm",
+      "Qwerty<br>Fri &amp; Sat: 9am - 5pm",
+    ])("adds no session for a line that says anything else: %s", (line) => {
+      for (const mark of ["<br>", "</p><p>", ". ", "; ", " | "]) {
+        expect([mark, sessionsOf(`<p>Every Fri &amp; Sat: 8pm - 10pm${mark}${line}</p>`)]).toEqual([
+          mark,
+          EVENING,
+        ]);
+      }
+    });
+
+    it.each([
+      ["Every Sat 8pm, 7.30pm check in", "20:00"],
+      ["Every Sat 8pm, 10pm end", "20:00"],
+      ["Every Sat 8pm (7pm doors)", "20:00"],
+      ["<p>Every Sat 8pm, 7pm\ndoors open</p>", "20:00"],
+      ["Every Sat 7pm - 9pm, 10pm curfew", "19:00-21:00"],
+      ["Every Sat 7pm - 9pm, 10pm", "19:00-21:00"],
+      ["Every Sat 7pm, 9pm - 10pm", "19:00"],
+      ["Every Sat 7pm - 9pm, 2 - 4pm", "19:00-21:00"],
+      ["Every Sat: 8pm<br>1 Feb - 28 Feb 2027<br>Every Sat: 3pm", "20:00"],
+    ])("adds no session when a line is not clear: %s", (notes, time) => {
+      expect(sessionsOf(notes)).toEqual([`Sat ${time}`]);
+    });
+
+    it("keeps two sessions that differ in the week of the month", () => {
+      expect(sessionsOf("Every 1st Sat 10am - 12pm; every 2nd Sat 11am - 1pm")).toEqual([
+        "1 Sat 10:00-12:00",
+        "2 Sat 11:00-13:00",
+      ]);
+    });
+
+    it.each([
+      "Check-in begins 30 minutes before",
+      "Lunch provided",
+      "Registration fee: $5",
+      "Registration opens on 1 Jul",
+      "Doors open 30 minutes before",
+      "Last entry half an hour before",
+      "- 2 hours including interval",
+      "(Last Admission: 5pm)",
+    ])("keeps the last session of the day before the line: %s", (next) => {
+      expect(sessionsOf(`<p>Sat, 01 Aug 2026: 9.30AM &amp; 2.30PM</p><p>${next}</p>`)).toEqual([
+        "2026-08-01 09:30",
+        "2026-08-01 14:30",
+      ]);
+    });
+
+    // PR #487 review: without a pattern the site takes a Gardens by the Bay
+    // show for an exhibition (`isAllDayEvent`) and lists it once.
+    it.each([
+      [
+        "Every Sat, Sun &amp; Mon 7.45pm - 8.00pm &amp; 8.45pm - 9.00pm",
+        { repeatFrequency: "P1W", byDay: ["SU", "MO", "SA"] },
+      ],
+      [
+        "Wed - Fri: 4.00pm - 10.00pm Sat &amp; Sun: 8.00am - 10.00pm",
+        { repeatFrequency: "P1W", byDay: ["SU", "WE", "TH", "FR", "SA"] },
+      ],
+      ["Every 1st Sat of the month, 2pm &amp; 4pm", { repeatFrequency: "P1M", byDay: ["SA"] }],
+    ])("has a pattern of its days, with no time: %s", (notes, pattern) => {
+      const parsed = parseOccurrenceText(notes, notes)!;
+      expect(parsed.slots!.length).toBeGreaterThan(1);
+      expect(parsed.schedulePattern).toEqual({ ...pattern, scheduleTimezone: "Asia/Singapore" });
+    });
+
+    it("keeps one schedule for the whole week as one pattern", () => {
+      const parsed = parseOccurrenceText("Tue - Fri: 7.30pm", "");
+      expect(parsed!.slots).toBeUndefined();
+      expect(parsed!.schedulePattern!.byDay).toEqual(["TU", "WE", "TH", "FR"]);
+    });
+
+    // lite_make3pastry and lite_botanicalblueprintws0126: the second line holds
+    // for some months only, which a weekly slot cannot say. Read as before.
+    it.each([
+      "<p>Every Monday : 10.45AM - 12.30PM<br><strong>April to June 2026 Sessions</strong><br>Every Monday : 10.30AM - 12.45PM</p>",
+      "<p>Every Monday : 10.45AM - 12.30PM<br><strong>June Schedule</strong><br>Every Monday : 2PM - 4PM</p>",
+      "<p>Every Monday : 10.45AM - 12.30PM<br>School holidays<br>Every Monday : 2PM - 4PM</p>",
+    ])("keeps the first time when a line belongs to a part of the year", (notes) => {
+      expect(sessionsOf(notes)).toEqual(["Mon 10:45-12:30"]);
+    });
+
+    it("keeps the first time when an ordinal belongs to one day of the list", () => {
+      expect(sessionsOf("Every 1st Fri and 3rd Sat, 7pm &amp; 9pm")).toEqual([
+        "Fri 19:00",
+        "Sat 19:00",
+      ]);
+    });
+  });
+
+  describe("several sessions on a dated line (#350)", () => {
+    // SISTIC detail of 2026-12-22, lite_travelsketchingworkshop01.
+    it("keeps the afternoon session of Travel Sketching", () => {
+      const notes =
+        "<p><strong><u>January 2027 Sessions</u></strong><br>Sun, 03 Jan 2027 10AM - 1PM</p>" +
+        "<p>Sun, 24 Jan 2027 10AM - 1PM &amp; 2.30PM - 5.30PM<br><br>" +
+        "<strong><u>February 2027 Sessions</u></strong><br>Sun, 14 Feb 2027 10AM - 1PM</p>";
+      expect(sessionsOf(notes, "Sun, 07 Sep - Sun, 14 Feb 2027")).toEqual([
+        "2027-01-03 10:00-13:00",
+        "2027-01-24 10:00-13:00",
+        "2027-01-24 14:30-17:30",
+        "2027-02-14 10:00-13:00",
+      ]);
+    });
+
+    // Gardens by the Bay, "Marine Band".
+    it("reads two sessions of the only day", () => {
+      expect(sessionsOf("Wed, 1 Jul 2026 2.00pm - 2.45pm &amp; 4.00pm - 4.45pm")).toEqual([
+        "2026-07-01 14:00-14:45",
+        "2026-07-01 16:00-16:45",
+      ]);
+    });
+
+    it("keeps the ends after a colon", () => {
+      expect(sessionsOf("28 Nov 2026: 3pm - 4pm 30 Nov 2026: 1pm - 2pm &amp; 4pm - 5pm")).toEqual([
+        "2026-11-28 15:00-16:00",
+        "2026-11-30 13:00-14:00",
+        "2026-11-30 16:00-17:00",
+      ]);
+    });
+
+    // Gardens by the Bay, "Music in the Gardens": the days, then a line for each.
+    it("keeps the ends after a line of dates", () => {
+      const text =
+        "Sat, 28 Nov 2026 &amp;&nbsp;Mon, 30 Nov 2026 \n  \n  28 Nov 2026: 3.00pm - 4.00pm \n 30 Nov 2026: 1.00pm - 2.00pm  \n  Outside Flower Dome entrance";
+      expect(sessionsOf(text, text)).toEqual(["2026-11-28 15:00-16:00", "2026-11-30 13:00-14:00"]);
+    });
+
+    it("keeps the dates of the lines that say more", () => {
+      const notes =
+        "Sat, 9 Jan 2027: 3pm<br>Sat, 9 Jan 2027: 8pm (in Mandarin)<br>Sun, 10 Jan 2027: 3pm (in Mandarin)";
+      expect(sessionsOf(notes)).toEqual([
+        "2027-01-09 15:00",
+        "2027-01-09 20:00",
+        "2027-01-10 15:00",
+      ]);
+    });
+
+    it("reads the only dated line with its weekdays first", () => {
+      expect(sessionsOf("Sat and Sun, 6 &amp; 7 Jun 2026, 7.30pm")).toEqual([
+        "2026-06-06 19:30",
+        "2026-06-07 19:30",
+      ]);
+    });
+
+    // PR #487 review: the run shrank to the one or two dates of the line.
+    it.each([
+      "Mon, 4 Jan - Sun, 31 Jan 2027<br>Closed on 18 &amp; 19 Jan 2027<br>10.00am - 6.00pm",
+      "Closed on 18 &amp; 19 Jan 2027<br>10.00am - 6.00pm",
+      "Daily<br>10am - 6pm<br>Extended hours: 9 &amp; 10 Jan 2027, 10am - 9pm",
+      "Daily: 10am - 6pm<br>Guided tours: 9 &amp; 10 Jan 2027, 2pm",
+      "9 &amp; 10 Jan 2027, 2pm (guided tours)<br>10am - 6pm",
+      "9 &amp; 10 Jan 2027, 2pm (guided tours). Open daily.",
+      "9 &amp; 10 Jan 2027, 2pm<br>Open daily",
+      "Guided tours: 9 Jan &amp; 10 Jan 2027, 2pm",
+      "Closed on 18 Jan &amp; 19 Jan 2027<br>10am - 6pm",
+    ])("does not shrink a run to the only line with dates: %s", (notes) => {
+      expect(parseOccurrenceText(notes, "")?.occurrences).toBeUndefined();
+    });
+
+    it("gives no list when none of its days exists", () => {
+      expect(sessionsOf("30 &amp; 31 Feb 2027, 7.30pm")).toBeNull();
+    });
+
+    it("leaves one session of one day to the caller", () => {
+      expect(sessionsOf("Sat, 23 Jan 2027 7.30PM - 9.30PM")).toEqual([]);
+    });
+
+    it("does not let one dated line stand for the weekly hours beside it", () => {
+      const notes = "PH: 1 &amp; 2 Jan 2027 10am. Mon - Fri 9am - 5pm";
+      expect(sessionsOf(notes)).toEqual(every("Mon Tue Wed Thu Fri", "09:00-17:00"));
+    });
+  });
+
+  // The parser closes no day (#334 stays open), and a line with "closed" adds nothing.
+  describe("a text with a closed day", () => {
+    const TUE_TO_SUN = every("Sun Tue Wed Thu Fri Sat", "10:00-18:00");
+    const MON_TO_FRI = every("Mon Tue Wed Thu Fri", "09:00-18:00");
+    const DAILY = every(ALL_WEEK, "10:00-18:00");
+    const RUN = "Mon, 4 Jan - Sun, 31 Jan 2027";
+
+    it.each([
+      ["Monday: Closed<br>Tuesday - Sunday: 10am - 6pm", TUE_TO_SUN],
+      ["Monday: Closed Every Tue - Sun: 10am - 6pm", TUE_TO_SUN],
+      ["Mondays closed<br>Tue - Sun: 10am - 6pm<br>Cafe: Tue - Sun 8am - 9pm", TUE_TO_SUN],
+      ["Mon &amp; PH closed<br>Tue - Sun: 10am - 6pm<br>Cafe: Tue - Sun 8am - 9pm", TUE_TO_SUN],
+      ["Public holidays closed<br>Mon - Fri: 9am - 6pm<br>Cafe: Mon - Fri 8am - 9pm", MON_TO_FRI],
+      ["25 Dec: Closed<br>Tue - Sun: 10am - 6pm<br>Cafe: Tue - Sun 8am - 9pm", TUE_TO_SUN],
+      ["Closed Mon, Tue - Sun 10am - 6pm", TUE_TO_SUN],
+      ["Closed on Mondays, Tue - Sun 10am - 6pm", TUE_TO_SUN],
+      ["Closed on Mondays<br>Tue - Sun: 10am - 6pm<br>Cafe: Tue - Sun 8am - 9pm", TUE_TO_SUN],
+      ["Mon - Sun: 10am - 6pm<br>Closed on Mondays", DAILY],
+      ["Mon - Sun: 10am - 6pm<br>Mon: Closed", DAILY],
+      ["Mon - Sun: 10am - 6pm<br>Cafe<br>8am - 6pm<br>Closed on Sundays", DAILY],
+      ["Mon - Sun: 10am - 6pm<br>Box office<br>Sat: Closed<br>Sun: Closed", DAILY],
+      [
+        "Tue - Sun: 10am - 6pm<br>Box office<br>Tue - Fri: 9am - 5pm<br>Sat &amp; Sun: Closed",
+        TUE_TO_SUN,
+      ],
+      ["Mon - Fri 9am - 6pm. Closed on Fridays 12pm - 2pm", MON_TO_FRI],
+      ["Mon - Fri 9am - 6pm. Good Friday: Closed", MON_TO_FRI],
+      ["Behind Closed Doors: Fri &amp; Sat 8pm - 10pm", every("Fri Sat", "20:00-22:00")],
+    ])("reads the open days: %s", (notes, expected) => {
+      expect(sessionsOf(notes, RUN)).toEqual(expected);
+    });
+
+    it.each(["Closed on 18 &amp; 19 Jan 2027<br>10am - 6pm", "10am - 6pm<br>Closed on Mondays"])(
+      "opens no day, and keeps the hours for the caller: %s",
+      (notes) => {
+        const parsed = parseOccurrenceText(notes, RUN)!;
+        expect([parsed.startTime, parsed.endTime]).toEqual(["10:00", "18:00"]);
+        expect(parsed.weekdays).toBeUndefined();
+        expect(parsed.occurrences).toBeUndefined();
+      },
+    );
   });
 });

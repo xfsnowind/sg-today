@@ -593,6 +593,53 @@ describe("scrapeGBTB occurrence integration", () => {
     });
   });
 
+  // Botero and four other IMBA Theatre shows: the weekend closes an hour later,
+  // and showed the hours of Mon–Thu (#336).
+  it("gives the weekend its own opening hours", async () => {
+    const item = {
+      title: "Botero",
+      info: '<span class="gbb-event">Thu, 2 Apr - Sat, 4 Apr 2026</span> <span class="gbb-hours">Mon–Thu: 10.00am - 7.00pm Fri–Sun &amp; PH: 10.00am - 08.00pm</span>',
+      url: "/en/things-to-do/calendar-of-events/botero.html",
+    };
+    mockFetch.mockResolvedValue({ ok: true, json: async () => makeGBTBResponse([item]) });
+
+    await scrapeGBTB();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row._pendingOccurrences).toEqual([
+      { date: "2026-04-02", start_time: "10:00", end_time: "19:00" },
+      { date: "2026-04-03", start_time: "10:00", end_time: "20:00" },
+      { date: "2026-04-04", start_time: "10:00", end_time: "20:00" },
+    ]);
+  });
+
+  // PR #487 review: with "closed" in the text the run opened only on the day it
+  // names, which is the day that is closed.
+  it.each([
+    ["Closed on the last Monday of the month"],
+    ["Flower Dome is closed for maintenance on Monday"],
+    ["Closed for a private event on Sunday"],
+    ["Closed on Mondays"],
+    ["Closed on 3 & 4 May 2026"],
+  ])("keeps a run open every day beside: %s", async (sentence) => {
+    const item = {
+      title: "Orchid Show",
+      info: `<span class="gbb-event">Sat, 2 May - Tue, 5 May 2026</span> <span class="gbb-hours">10.00am - 6.00pm \n ${sentence}</span>`,
+      url: "/en/things-to-do/calendar-of-events/orchid-show.html",
+    };
+    mockFetch.mockResolvedValue({ ok: true, json: async () => makeGBTBResponse([item]) });
+
+    await scrapeGBTB();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row._pendingOccurrences.map((o: { date: string }) => o.date)).toEqual([
+      "2026-05-02",
+      "2026-05-03",
+      "2026-05-04",
+      "2026-05-05",
+    ]);
+  });
+
   // The text parser reads weekdays only with a time, so a weekday run with no
   // hours is marked recurring and gets no sessions (persistPendingOccurrences
   // then demotes it). The mocked version of this test had the parser return
