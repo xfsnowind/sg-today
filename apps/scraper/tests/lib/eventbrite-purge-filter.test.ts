@@ -186,6 +186,20 @@ describe("purgePastEventbriteEvents, rows without an end", () => {
     expect(left()).toEqual(["eb-no-session-end"]);
   });
 
+  // 03:30: a camp that began yesterday at 15:00 and ends today at 10:00 is on.
+  it("keeps a series through a last session that ends late the next morning", async () => {
+    const start = "2026-12-13T07:00:00+00:00";
+    db.reset({
+      events: [endless("eb-camp", start), endless("eb-camp-over", start)],
+      event_occurrences: [
+        session("eb-camp", "2026-12-21", "15:00:00", "10:00:00"),
+        session("eb-camp-over", "2026-12-20", "15:00:00", "10:00:00"),
+      ],
+    });
+    await purgePastEventbriteEvents();
+    expect(left()).toEqual(["eb-camp"]);
+  });
+
   it("keeps a recurring row whose sessions are not stored, since nothing says when the last one is", async () => {
     db.reset({ events: [endless("eb-unknown", "2026-12-01T11:00:00Z", { is_recurring: true })] });
 
@@ -214,6 +228,24 @@ describe("purgePastEventbriteEvents, rows without an end", () => {
 
     expect(await purgePastEventbriteEvents()).toEqual({ deleted: 0, failures: [] });
     expect(left()).toEqual(["eb-edited"]);
+  });
+});
+
+describe("purgePastEventbriteEvents, when a start moves while it runs", () => {
+  it("keeps a row that is moved to ten minutes ago", async () => {
+    at("2026-12-21T19:30:00.000Z");
+    db.reset({
+      events: [{ ...row("eb-moved", "eventbrite", null), start_time: "2026-04-24T11:00:00+00:00" }],
+    });
+    let read = false;
+    db.fault = ({ op }) => {
+      if (op === "delete" && read) db.rows("events")[0].start_time = "2026-12-21T19:20:00+00:00";
+      read ||= op === "select";
+      return undefined;
+    };
+
+    expect(await purgePastEventbriteEvents()).toEqual({ deleted: 0, failures: [] });
+    expect(left()).toEqual(["eb-moved"]);
   });
 });
 
