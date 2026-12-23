@@ -1501,8 +1501,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   丢掉 16 个事件、持续时长未知；而 `first=330&limit=30` 证明它们
   一直可达 —— 打头的是 "Moulin Rouge! The Musical"（实测
   2026-09-03，#60）。两条都归为 **budget** 截断：digest 的建议是
-  调高上限，而不是去修选择器（#340）。detail 那一条只数需要抓
-  detail 却没抓到的行；一行都没有时不告警（#341）。
+  调高上限，而不是去修选择器（#340）。listing 那一条只在翻页真的走到
+  `MAX_PAGES` 时才出现：在那之前失败的页有自己单独的一行（#447）。
+  detail 那一条只数需要抓 detail 却没抓到的行；一行都没有时不告警
+  （#341）。生成场次的那一步也不再请求这些行，所以超过上限的活动只用
+  listing 的数据写入，没有场次日期（#447）。
+- **`total_records` 不可用**（缺失、不是数字，或小于第 1 页自己的行数，
+  比如 30 行却写 0）时翻页不会停：在 `MAX_PAGES` 之内一直读到第一个不满
+  一页或空的页，并记一条 structure warning（selector 为
+  `events API total_records`），写出上游给的值和字段名（#446）。如果是
+  `MAX_PAGES` 让翻页停下，budget 截断也会同时上报。废弃行检查会跳过，因为
+  不满一页并不能证明整个列表都读完了。一行都没有的 0 就是真的 0。
 - **`on_sale_at` / `is_sold_out_known`（#60）。** detail payload
   带 `on_sale_date`（SGT 墙上时间，**无 offset**）与
   `soldout_status` —— 它是唯一真正上报售罄状态、而非硬编码
@@ -1522,7 +1531,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   连续两轮都发出 330 次 detail 请求，而其中 319 个开票时间已入库
   （2026-09-03）。保留该门控是因为机制本身正确；要让它真正生效
   需收窄 `needsTimeEnrichment`，那是对一条已挡住两个真实日期
-  bug 的规则做 MODIFY —— 作为 #60 的后续项跟踪。
+  bug 的规则做 MODIFY —— 作为 #60 的后续项跟踪。读已入库开票时间
+  失败时，本轮会抓每个活动的 detail 页，并记一条 `kind: "database"`
+  警告（#447）。
 
 #### onepa
 

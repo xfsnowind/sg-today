@@ -169,8 +169,9 @@ const PAGE_SIZE = 30;
 const MAX_PAGES = 40;
 const DETAIL_BATCH_SIZE = 5;
 // Must stay above MAX_PAGES * PAGE_SIZE (1200) or this becomes the binding
-// ceiling instead — and unlike the listing walk, exhausting it drops events
-// that were already fetched and parsed.
+// ceiling instead. An event past it is still written, from the listing alone:
+// this run reads no start time, release time, public price floor or session
+// dates for it (#447).
 export const MAX_DETAIL_FETCHES = 1250;
 
 interface SisticEvent {
@@ -190,8 +191,18 @@ interface SisticEvent {
 }
 
 interface SisticResponse {
-  total_records: number;
+  /** Declared a number; read through `usableTotal`, never trusted. */
+  total_records?: unknown;
   data: SisticEvent[];
+}
+
+/**
+ * How many events the listing holds, or null when page 1 does not say: the
+ * field is missing, is not a number, or is below the rows page 1 itself has.
+ * Read as 0, a missing count ended the walk after 30 of 346 events (#446).
+ */
+function usableTotal(raw: unknown, rowsOnPage: number): number | null {
+  return typeof raw === "number" && raw >= rowsOnPage ? raw : null;
 }
 
 interface SisticDetailResponse {
@@ -747,6 +758,8 @@ export function needsTimeEnrichment(startTime: string): boolean {
  * @param boundsMap optional alias→bounds map carrying the structured
  *   `start_date`/`end_date` prose so `fetchDetailTime` can mask
  *   recurring-schedule dates that fall outside the structured run.
+ * @param overBudget filled with the source_ids that wanted a detail page and
+ *   got none, because MAX_DETAIL_FETCHES was spent.
  */
 export async function enrichWithDetailTimes(
   inserts: ScraperEvent[],
@@ -761,11 +774,11 @@ export async function enrichWithDetailTimes(
   // before #60 (time enrichment only), which is how the 78 assertions in
   // tests/sources/sistic.test.ts call it.
   knownOnSaleIds?: Set<string>,
+  overBudget: Set<string> = new Set(),
 ): Promise<void> {
   // Collect events that need time enrichment (midnight or suspicious
   // early-morning SGT) or whose release time we have never captured (#60).
   const candidates: { idx: number; alias: string }[] = [];
-  let skippedForBudget = 0;
   // Split so the log distinguishes the two triggers: this count IS the number
   // of detail requests, and it is the only signal that proves the incremental
   // gate works in production (run twice, the on-sale half should collapse).
@@ -782,7 +795,7 @@ export async function enrichWithDetailTimes(
     // Asked only of rows that want a fetch: a row past the cap that needs none
     // lost nothing, so it is not a skipped event (#341).
     if (candidates.length >= MAX_DETAIL_FETCHES) {
-      skippedForBudget += 1;
+      overBudget.add(alias);
       continue;
     }
     candidates.push({ idx, alias });
@@ -796,10 +809,10 @@ export async function enrichWithDetailTimes(
   // must never be silent. The budget now sits above the listing walk's own
   // ceiling, so this should not fire — which is exactly why it must say so
   // loudly if it ever does.
-  if (skippedForBudget > 0) {
+  if (overBudget.size > 0) {
     const detail =
       `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
-      `${skippedForBudget} events skipped this run`;
+      `${overBudget.size} events skipped this run`;
     console.error(`[sistic] ${detail}`);
     // Same reason as the listing cap above: a ceiling that reports success has
     // to reach the digest, not just stdout.
@@ -901,13 +914,17 @@ export async function enrichWithDetailTimes(
  *   event without one is requested here, including one whose earlier request
  *   failed: a missing `event_date_notes` writes a recurring event to the DB as
  *   non-recurring until the next scrape.
+ * @param overBudget what `enrichWithDetailTimes` skipped: not requested here
+ *   either, and already counted in its detail-budget warning.
  */
 export async function generateSisticOccurrences(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
   details?: ReadonlyMap<string, SisticDetailResponse>,
+  overBudget?: ReadonlySet<string>,
 ): Promise<void> {
   for (const [alias, idx] of aliasMap) {
+    if (overBudget?.has(alias)) continue;
     const ev = inserts[idx];
 
     // Check if this event should have occurrences generated
@@ -986,12 +1003,13 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   const boundsMap = new Map<string, { startDate?: string | null; endDate?: string | null }>();
 
   let page = 0;
-  let totalRecords = Infinity;
+  // null until page 1 gives a usable count, and after it when it gives none.
+  let totalRecords: number | null = null;
   // Records walked, against upstream's total_records: the abandoned-row check
   // runs only when the walk reached it (PR #194 review).
   let recordsRead = 0;
 
-  while (page < MAX_PAGES && page * PAGE_SIZE < totalRecords) {
+  while (page < MAX_PAGES && (totalRecords === null || page * PAGE_SIZE < totalRecords)) {
     const offset = page * PAGE_SIZE;
     const url = `${API_URL}?client=1&first=${offset}&limit=${PAGE_SIZE}`;
 
@@ -1023,16 +1041,29 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
       break;
     }
 
+    const events: SisticEvent[] = data.data ?? [];
     if (page === 0) {
-      totalRecords = data.total_records ?? 0;
-      console.log(`[sistic] Total records reported: ${totalRecords}`);
+      totalRecords = usableTotal(data.total_records, events.length);
+      console.log(`[sistic] Total records reported: ${totalRecords ?? "none usable"}`);
+      if (totalRecords === null) {
+        recordStructureWarning({
+          source: "sistic",
+          selector: "events API total_records",
+          detail:
+            "page 1 has no usable total_records, so the walk reads on to the first short page " +
+            "and cannot tell whether it read the whole listing",
+          url,
+          sample:
+            `total_records ${JSON.stringify(data.total_records)} over ${events.length} rows; ` +
+            `fields: ${Object.keys(data).join(", ")}`,
+        });
+      }
     }
 
-    const events: SisticEvent[] = data.data ?? [];
     if (events.length === 0) {
       // Short of total_records, an empty page is a gap in the listing (a
       // transient fault or an error body), not its end.
-      if (offset < totalRecords) {
+      if (totalRecords !== null && offset < totalRecords) {
         recordStructureWarning({
           source: "sistic",
           selector: "events API data",
@@ -1153,6 +1184,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     console.log(
       `[sistic] Page ${page + 1}: fetched ${events.length} events (total so far: ${inserts.length})`,
     );
+    if (totalRecords === null && events.length < PAGE_SIZE) break;
     page++;
   }
 
@@ -1166,14 +1198,21 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // reaches the digest email — CLAUDE.md: every failure signal goes in the
   // digest, and a truncation that reports success is the same class of problem
   // as the 60-day silent breakage this telemetry was built for.
+  //
+  // Only when the walk got there: every `break` above leaves `page` short of
+  // MAX_PAGES, and a walk that a failed page ended is not helped by a higher
+  // cap (#447).
   const reachable = MAX_PAGES * PAGE_SIZE;
-  if (Number.isFinite(totalRecords) && totalRecords > reachable) {
+  if (page === MAX_PAGES && (totalRecords === null || totalRecords > reachable)) {
     recordStructureWarning({
       source: "sistic",
       selector: "listingPagination",
       detail:
-        `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
-        `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
+        totalRecords === null
+          ? `MAX_PAGES stops the listing walk at ${reachable} events with the last page still ` +
+            `full and no total to check against — the rest may never be reached. Raise MAX_PAGES.`
+          : `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
+            `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
       url: API_URL,
       truncation: "budget",
     });
@@ -1198,7 +1237,8 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   );
 
   const detailMap = new Map<string, SisticDetailResponse>();
-  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds);
+  const overBudget = new Set<string>();
+  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds, overBudget);
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
@@ -1272,7 +1312,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   // Generate occurrences for recurring events
-  await generateSisticOccurrences(inserts, aliasMap, detailMap);
+  await generateSisticOccurrences(inserts, aliasMap, detailMap, overBudget);
 
   // Filter out expired events (end_time in the past)
   const nowMs = Date.now();
@@ -1338,7 +1378,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // `seen`, not `validInserts`: an event dropped as expired is still listed.
   await reportAbandonedRows("sistic", seen, {
     read: recordsRead,
-    total: Number.isFinite(totalRecords) && totalRecords > 0 ? totalRecords : null,
+    total: totalRecords,
     unit: "records",
   });
 
