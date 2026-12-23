@@ -13,6 +13,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 
 /** Unused scripts, left as they are until the last phase of #69 removes them. */
 const FROZEN = new Set([
+  "scripts/audit-natgallery.ts",
   "src/scripts/audit-dates.ts",
   "src/scripts/audit-rules.ts",
   "src/scripts/export-events.ts",

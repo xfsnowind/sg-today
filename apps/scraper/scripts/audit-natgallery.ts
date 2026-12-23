@@ -85,7 +85,6 @@ async function fetchAllRows(): Promise<Row[]> {
       .eq("source", "natgallery")
       .eq("status", "active")
       .order("start_time", { ascending: true })
-      .order("id")
       .range(from, from + PAGE - 1);
     if (error) throw error;
     if (!data || data.length === 0) break;
