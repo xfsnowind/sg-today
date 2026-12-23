@@ -453,6 +453,19 @@ describe("a session", () => {
     expect(lines(table.outerHTML)).toMatchSnapshot();
   });
 
+  it("says nothing of skipped events when none were, and shows a confidence of 0", async () => {
+    const [row] = audit.audit_rows;
+    replies["session-audit"] = json({
+      ...audit,
+      skipped: 0,
+      audit_rows: [{ ...row, title: "Unsure", confidence: 0 }],
+    });
+    await openSession();
+    await click("Run AI Audit");
+    expect(screen.getByText(/^Event detail/).textContent).toBe("Event detail — 1 processed");
+    expect(screen.getByText("Unsure").closest("tr")!.lastElementChild!.textContent).toBe("0%");
+  });
+
   it("with a stored audit", async () => {
     replies.runs = json(answer(mixedRuns(STORED)));
     const markup = await openSession();
@@ -502,6 +515,20 @@ describe("a run card", () => {
     expect(lines(card(source).outerHTML)).toMatchSnapshot();
     fireEvent.click(details);
     expect(card(source).outerHTML).toBe(shut);
+  });
+
+  it("stays open, with the answer of its AI fix, while the session is audited", async () => {
+    replies["ai-fix"] = json({ processed: 0, resolved: 0, message: "No actionable events" });
+    replies["session-audit"] = json(audit);
+    await openSession();
+    await click("Run AI Fix");
+    fireEvent.click([...card("sistic").querySelectorAll("button")].at(-1)!);
+    const open = card("sistic").outerHTML;
+    expect(open).toContain("▲");
+    expect(open).toContain("No actionable events");
+    await click("Run AI Audit");
+    expect(screen.getByText("AI Audit Report")).toBeInTheDocument();
+    expect(card("sistic").outerHTML).toBe(open);
   });
 
   const fixed: AiFixResponse = {
