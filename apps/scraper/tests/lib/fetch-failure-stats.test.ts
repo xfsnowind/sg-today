@@ -282,7 +282,9 @@ describe("a sweep's failures in the digest details", () => {
  *     sweep a run (≤250 price requests, an image per row without one, ≤20
  *     descriptions): one host and one key, so a block fails all of them, #289;
  *   - nparks' detail pages (≤100 a run, one per card that says "Free" or shows
- *     no amount): one host, so a block fails all of them, #346.
+ *     no amount): one host, so a block fails all of them, #346;
+ *   - gbtb's event pages (≤100 a run, one per card that is not free): one host,
+ *     so a block fails all of them, #574.
  * A new caller needs that judgement written down first; then add it here.
  */
 describe("scattered fetch-failure callers", () => {
@@ -316,6 +318,7 @@ describe("scattered fetch-failure callers", () => {
     expect(callers).toEqual([
       "lib/store/cleanup-eventbrite.ts",
       "sources/eventbrite.ts",
+      "sources/gardens-by-the-bay.ts",
       "sources/luma.ts",
       "sources/meetup.ts",
       "sources/nparks.ts",

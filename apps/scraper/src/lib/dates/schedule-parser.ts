@@ -8,8 +8,10 @@ import type { OccurrenceInsert } from "@sg-today/types";
 import { DateTime } from "luxon";
 import {
   MONTH_MAP,
+  MONTH_RE,
   parseTimeToHHMM,
   parseTimeRange,
+  ymd,
   ymdIfReal,
   ymdOrReport,
 } from "./date-utils.js";
@@ -150,17 +152,23 @@ function splitAtTime(line: string): { before: string; time: string } | null {
   return { before: line.slice(0, colon), time: line.slice(colon + 1) };
 }
 
+/**
+ * The text of HTML, trimmed. `parseMultiSessionNotes` has two chains of its own: one
+ * decodes `&nbsp;` before `&amp;`, the other leaves `&amp;` as it is.
+ */
+function toPlainText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .trim();
+}
+
 /** The lines of a text or of HTML, without tags. */
 function toLines(html: string): string[] {
   return html
     .split(/\n|<br\s*\/?>|<\/?(?:p|li|div)\b[^>]*>/i)
-    .map((s) =>
-      s
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&nbsp;/g, " ")
-        .trim(),
-    )
+    .map(toPlainText)
     .filter((s) => s.length > 0);
 }
 
@@ -210,12 +218,7 @@ function parseWholeWeek(html: string): WeeklyEntry[] {
 }
 
 export function parseRecurringSchedule(text: string, source?: string): ScheduleResult | null {
-  const fullText = text
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const fullText = toPlainText(text).replace(/\s+/g, " ");
   const today = DateTime.now().setZone(SGT);
   const todayDow = today.weekday % 7; // Luxon's Sunday is 7
   // Ahead of what the lines below give: the first entry of a day is the one taken.
@@ -223,13 +226,7 @@ export function parseRecurringSchedule(text: string, source?: string): ScheduleR
 
   const lines = text
     .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
-    .map((s) =>
-      s
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&nbsp;/g, " ")
-        .trim(),
-    )
+    .map(toPlainText)
     .filter((s) => s.length > 3);
 
   for (const line of lines) {
@@ -327,7 +324,7 @@ const DATED_SESSION_LINE =
   /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+(\d{1,2})\s+([a-z]{3,9})\s+(\d{4})\s*:\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm).*)$/i;
 const TICKETING_WORDS =
   /\b(?:tickets?|(?:pre-?)?sales?|on[\s-]sale|book(?:ing)?s?|deadline|regist\w*|clos(?:e|es|ed|ing)|early[\s-]?bird|until)\b/i;
-const DAY_MONTH = /\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+const DAY_MONTH = new RegExp(String.raw`\b\d{1,2}\s+(?:${MONTH_RE})`, "i");
 
 interface DatedSession {
   dateStr: string;
@@ -831,14 +828,10 @@ export function parseEventDateExplicit(
   listed?: string,
 ): { firstDate: string; lastDate: string | null; time: string | null } | null {
   if (!eventDate) return null;
-  const text = eventDate
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&nbsp;/g, " ")
+  const text = toPlainText(eventDate)
     // A time with its line break lost: "22 November 202610:30am".
     .replace(/\b20\d{2}(?=\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))/gi, "$& ")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/\s+/g, " ");
   if (!text) return null;
 
   // A four-digit number after a month is a year only inside this window; it
@@ -854,8 +847,7 @@ export function parseEventDateExplicit(
   if (named.some(({ year }) => inYearWindow(year))) {
     for (const { year, month, days } of named) {
       for (const day of days) {
-        const written = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-        uniqueDates.set(written, ymdOrReport(year, month, day, text, source));
+        uniqueDates.set(ymd(year, month, day), ymdOrReport(year, month, day, text, source));
       }
     }
   }
@@ -987,13 +979,7 @@ export function parseGroupedDates(
 ): { dateStr: string; dateMs: number; start: string }[] {
   const lines = html
     .split(/\n|<br\s*\/?>|<\/?p[^>]*>/i)
-    .map((s) =>
-      s
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&nbsp;/g, " ")
-        .trim(),
-    )
+    .map(toPlainText)
     .filter((s) => s.length > 3);
   const results: { dateStr: string; dateMs: number; start: string }[] = [];
   for (const line of lines) {
