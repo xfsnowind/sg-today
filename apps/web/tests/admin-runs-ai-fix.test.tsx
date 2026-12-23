@@ -84,6 +84,14 @@ describe("/admin/runs Run AI Fix when DeepSeek brings back no answer", () => {
     ).toBeTruthy();
   });
 
+  it("shows the route's message when the run has nothing to ask about", async () => {
+    fixReply.body = { processed: 0, resolved: 0, message: "No actionable events" };
+    render(<AdminRunsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run AI Fix" }));
+
+    expect(await screen.findByText("AI fix: No actionable events")).toBeTruthy();
+  });
+
   it("shows the route's error when it refuses to run", async () => {
     fixReply = {
       ok: false,
