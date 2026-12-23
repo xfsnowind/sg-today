@@ -1,7 +1,7 @@
 # Direct design — the model designs every slide
 
 Shared by `/sg-today-rednote`, `/sg-today-instagram` and `/sg-today-weekly-batch`.
-The `-fixed` skills keep the P×S code library (`src/social/legacy/`, plus the cover layer in `src/social/ps/covers.ts` that Phase A also uses); this file does not
+The `-fixed` skills keep the P×S code library (`src/social/legacy/`, plus the cover layer in `src/social/ps/covers.ts`); this file does not
 apply to them, and their rules do not apply here.
 
 **Why this exists.** On 2026-09-30 the 2026-10-02 weekend-essentials post was

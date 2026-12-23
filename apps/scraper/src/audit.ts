@@ -285,14 +285,13 @@ async function main(): Promise<void> {
 
   // Mirror the production cron's post-scrape fixes so --with-deepseek
   // exercises the FULL learning loop (date, category, price, occurrence).
-  // When SKIP_DEEPSEEK=1 each step short-circuits early — same behaviour as
-  // the index.ts cron path — but we still call them so the audit pipeline
-  // structure matches production verbatim.
+  // With SKIP_DEEPSEEK=1 no step asks DeepSeek. The category step still applies
+  // the stored answers, as the daily scrape does under that switch.
   const { runCategoryFix } = await import("./lib/category-fix.js");
-  await runCategoryFix();
+  await runCategoryFix(filter);
 
   const { runPriceFix } = await import("./lib/price-auto-fix.js");
-  const priceFix = await runPriceFix();
+  const priceFix = await runPriceFix(filter);
 
   // PR 6b of inline-autofix-removal: occurrence generation now happens
   // inline during scrape via applyOccurrenceAutoFix (in lib/upsert.ts).
