@@ -1,0 +1,80 @@
+=== sends
+
+GET https://www.esplanade.com/sitemap.xml
+  accept: text/html,application/xml;q=0.9
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  redirect: follow
+  time limit: 15000 ms
+
+GET https://www.esplanade.com/whats-on/2027/show-1
+  accept: text/html,application/xml;q=0.9
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  redirect: follow
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.esplanade.com/sitemap.xml
+GET https://www.esplanade.com/whats-on/2027/show-1
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+log: [esplanade] Parsed 1 events from 1 pages
+row: {source_id:2027-show-one,start_time:2027-03-01T19:30:00.000+08:00,end_time:2027-03-01T21:30:00.000+08:00,source_url:https://www.esplanade.com/whats-on/2027/show-one}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+error: [esplanade] detail page loaded but yielded no event — __NEXT_DATA__: no __NEXT_DATA__ blob; JSON-LD: no Event block (https://www.esplanade.com/whats-on/2027/show-1)
+log: [esplanade] Parsed 0 events from 1 pages
+digest, structure warning: {"count":1,"detail":"detail page loaded but yielded no event — __NEXT_DATA__: no __NEXT_DATA__ blob; JSON-LD: no Event block","selector":"detail __NEXT_DATA__ fields.content (EventTitle + DateScheduleByDays / DateAndTimeItems), else JSON-LD Event","source":"esplanade","url":"https://www.esplanade.com/whats-on/2027/show-1"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 403
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+log: [esplanade] Parsed 0 events from 1 pages
+digest, fetch failure: {"count":1,"source":"esplanade","status":403,"urls":["https://www.esplanade.com/whats-on/2027/show-1"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 404
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+log: [esplanade] Parsed 0 events from 1 pages
+digest, fetch failure: {"count":1,"source":"esplanade","status":404,"urls":["https://www.esplanade.com/whats-on/2027/show-1"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 429
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+log: [esplanade] Parsed 0 events from 1 pages
+digest, fetch failure: {"count":1,"source":"esplanade","status":429,"urls":["https://www.esplanade.com/whats-on/2027/show-1"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 500
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+log: [esplanade] Parsed 0 events from 1 pages
+digest, fetch failure: {"count":1,"source":"esplanade","status":500,"urls":["https://www.esplanade.com/whats-on/2027/show-1"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no connection
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+log: [esplanade] Parsed 0 events from 1 pages
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"esplanade","urls":["https://www.esplanade.com/whats-on/2027/show-1"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no answer in time
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+log: [esplanade] Parsed 0 events from 1 pages
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"esplanade","urls":["https://www.esplanade.com/whats-on/2027/show-1"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== a body that stops halfway
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+log: [esplanade] Parsed 0 events from 1 pages
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"esplanade","urls":["https://www.esplanade.com/whats-on/2027/show-1"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, and the parser throws
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+error: [esplanade] detail handler threw: html.matchAll is not a function or its return value is not iterable (https://www.esplanade.com/whats-on/2027/show-1)
+log: [esplanade] Parsed 0 events from 1 pages
+digest, structure warning: {"count":1,"detail":"detail page handler threw: html.matchAll is not a function or its return value is not iterable","selector":"fetchAndExtract","source":"esplanade","url":"https://www.esplanade.com/whats-on/2027/show-1"}
+returns: {"found":0,"created":0,"updated":0}
+

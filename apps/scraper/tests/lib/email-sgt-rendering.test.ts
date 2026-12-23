@@ -27,7 +27,7 @@
  * line). Formatting has to convert, not slice.
  */
 import { describe, it, expect } from "vitest";
-import { renderDigestTime } from "../../src/lib/digest/email.js";
+import { renderDigestTime } from "../../src/lib/digest/render-html.js";
 
 describe("renderDigestTime", () => {
   it("converts a UTC instant to SGT (the cached-answer shape)", () => {

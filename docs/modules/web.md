@@ -152,7 +152,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 30 |
 | `event-card/index.tsx` | Event row: one link with the time, price, title, venue and categories; the click event | `EventCard` | 212 |
 | `event-card/event-card-image.tsx` | Its picture or category icon, and the badge on it | `EventCardImage` | 80 |
-| `event-card/event-card-actions.tsx` | Its save, report, calendar and share buttons, and which panel is open | `EventCardActions` | 221 |
+| `event-card/event-card-actions.tsx` | Its save, report, calendar and share buttons, and which panel is open | `EventCardActions` | 246 |
 | `event-card/overflow-sheet.tsx` | The phone's sheet with share, calendar and report | `OverflowSheet` | 101 |
 | `event-card/card-action.ts` | Click handler of a control: does not follow the card's link | `cardAction` | 15 |
 | `event-card/icons.tsx` | Icons of the buttons | `BookmarkIcon`, `FlagIcon`, `CalendarIcon`, 2 more | 72 |
@@ -211,7 +211,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
 | `hooks/use-focus-trap.ts` | Tab stays in an open dialog, Escape calls back | `useFocusTrap` | 54 |
 | `hooks/use-fit-count.ts` | How many pills fit in a row, and which go behind "More" | `useFitCount`, `splitForOverflow` | 73 |
-| `hooks/use-latest.ts` | Newest value for a listener that subscribes once | `useLatest` | 14 |
+| `hooks/use-latest.ts` | Newest value for a listener that subscribes once | `useLatest` | 17 |
 | `hooks/use-media-query.ts` | Media query as state, false while hydrating | `useMediaQuery` | 24 |
 | `hooks/use-anchored-position.ts` | Fixed popover position under its trigger | `useAnchoredPosition` | 40 |
 | `breakpoints.ts` | The 640 px breakpoint, for handlers and media queries | `SM_MIN_PX`, `isSmViewport` | 7 |

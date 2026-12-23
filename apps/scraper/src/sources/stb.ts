@@ -1,10 +1,6 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
-import {
-  type FetchFailure,
-  recordFetchFailure,
-  recordSweepFailures,
-} from "../lib/health/fetch-failure-stats.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
@@ -197,21 +193,18 @@ export async function scrapeVisitSG(): Promise<{
   created: number;
   updated: number;
 }> {
-  let html: string;
-  try {
-    const res = await politeFetch(PAGE_URL, { headers: BROWSER_HEADERS });
-    if (!res.ok) {
-      console.error(`[visitsg] HTTP ${res.status} fetching ${PAGE_URL}`);
-      recordListingFailure({ source: "visitsg", url: PAGE_URL, status: res.status });
-      return { found: 0, created: 0, updated: 0 };
-    }
-    html = await res.text();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[visitsg] Failed to fetch page: ${message}`);
-    recordFetchFailure({ source: "visitsg", url: PAGE_URL, error: message });
+  const page = await fetchTextRecorded("visitsg", PAGE_URL, {
+    headers: BROWSER_HEADERS,
+    record: recordListingFailure,
+  });
+  if (!page.ok) {
+    const why = page.status
+      ? `HTTP ${page.status} fetching ${PAGE_URL}`
+      : `Failed to fetch page: ${page.error}`;
+    console.error(`[visitsg] ${why}`);
     return { found: 0, created: 0, updated: 0 };
   }
+  const html = page.body;
 
   const decoded = decodeEntities(html);
   const cards = extractCards(decoded);
@@ -775,23 +768,18 @@ export async function enrichFromVenueJsonLd(
   const toRead = candidates.slice(0, ENRICH_FETCH_LIMIT);
   const failed: Array<Omit<FetchFailure, "count">> = [];
   for (const { ev, venue, fetchUrl } of toRead) {
-    let html: string;
-    try {
-      const res = await fetchFn(fetchUrl, {
+    const page = await fetchTextRecorded(
+      "visitsg",
+      fetchUrl,
+      {
         headers: BROWSER_HEADERS,
         signal: AbortSignal.timeout(ENRICH_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        failed.push({ source: "visitsg", url: fetchUrl, status: res.status });
-        continue;
-      }
-      // The abort timer still runs while the body streams.
-      html = await res.text();
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      failed.push({ source: "visitsg", url: fetchUrl, error });
-      continue;
-    }
+        record: (failure) => failed.push(failure),
+      },
+      fetchFn,
+    );
+    if (!page.ok) continue;
+    const html = page.body;
     try {
       // P1d — try the direct Event first, then fall back to EventSeries →
       // Singapore subEvent for pages like bigliveco.com that wrap each city's

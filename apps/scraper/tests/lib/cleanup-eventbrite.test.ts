@@ -105,7 +105,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
-import { hasEscalatedHealth } from "../../src/lib/digest/email.js";
+import { hasEscalatedHealth } from "../../src/lib/digest/health-summary.js";
 
 /** `n` active rows with distinct /e/ urls. */
 const rows = (n: number) =>
