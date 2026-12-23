@@ -791,7 +791,7 @@ export async function enrichFromVenueJsonLd(
       // best-effort enrichment — skip a page that will not parse
     }
   }
-  recordSweepFailures(failed, toRead.length);
+  recordSweepFailures(failed, new Set(toRead.map(({ fetchUrl }) => fetchUrl)).size);
   if (count > 0) {
     console.log(`[visitsg] Enriched ${count} venue events from JSON-LD`);
   }

@@ -25,7 +25,7 @@
  * nothing saying more existed.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import AdminRunsPage from "@/app/admin/runs/page";
 
 vi.mock("next/navigation", () => ({
@@ -98,7 +98,9 @@ beforeEach(() => {
  * bug, and the disabled-edge test below asserts on all of them.
  */
 function nav(name: RegExp) {
-  return screen.getAllByRole("button", { name })[0];
+  return within(screen.getAllByRole("navigation", { name: "Pagination" })[0]).getByRole("button", {
+    name,
+  });
 }
 
 /**
