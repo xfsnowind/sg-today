@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { Event } from "@sg-today/types";
-import { sgtDayOf, sgtParts, startOfSgtDay, TIME_SECTIONS } from "@sg-today/types";
+import { sgtDayOf, sgtParts, TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
@@ -214,34 +214,16 @@ function getDayIcon(dateKey: string, isToday: boolean, isTomorrow: boolean): str
  * Returns null when no clamp applies (e.g., today, tomorrow, past).
  */
 export function getRangeStartDateKey(dateFilter: string, mockNow?: Date): string | null {
-  if (dateFilter !== "weekend" && dateFilter !== "week" && dateFilter !== "next-week") {
-    return null;
-  }
-  const now = mockNow ?? new Date();
-  const sgtDateStr = sgtDayOf(now);
-  const dow = sgtParts(now.getTime()).weekday;
-  const sod = startOfSgtDay(now);
+  const now = (mockNow ?? new Date()).getTime();
+  const { weekday } = sgtParts(now);
+  // In steps of 24 h: Singapore has no summer time, the visitor's own zone may (#542).
+  const inDays = (n: number) => sgtDayOf(new Date(now + n * 86_400_000));
 
-  const addDays = (d: Date, n: number) => {
-    const c = new Date(d);
-    c.setDate(c.getDate() + n);
-    return c;
-  };
-
-  if (dateFilter === "weekend") {
-    if (dow === 0) return sgtDateStr; // Sunday: today
-    if (dow === 6) return sgtDateStr; // Saturday: today
-    return sgtDayOf(addDays(sod, 6 - dow)); // weekday: this Saturday
-  }
-  // week / next-week — Mon of (this | next) week, BUT for the current week
-  // we clamp to max(today, Monday) so we don't render a "Monday" section on
-  // Wed/Thu/Fri (those days are already past). next-week always lives in the
-  // future so no clamp is needed.
-  const daysSinceMon = (dow - 1 + 7) % 7;
-  const thisMon = addDays(sod, -daysSinceMon);
-  if (dateFilter === "next-week") return sgtDayOf(addDays(thisMon, 7));
-  const monKey = sgtDayOf(thisMon);
-  return sgtDateStr > monKey ? sgtDateStr : monKey;
+  if (dateFilter === "weekend") return inDays(weekday === 0 ? 0 : 6 - weekday); // Sunday: today
+  // Not this week's Monday: the days before today are over and get no section.
+  if (dateFilter === "week") return inDays(0);
+  if (dateFilter === "next-week") return inDays(weekday === 0 ? 1 : 8 - weekday);
+  return null;
 }
 
 export function TimeSections({
