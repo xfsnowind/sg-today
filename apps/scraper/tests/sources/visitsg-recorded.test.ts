@@ -13,9 +13,9 @@ import { expect, it, vi } from "vitest";
  * - #261: a date-only card starts at UTC midnight (08:00 SGT).
  * - #263: Christmas Wonderland and D23 Asia link to bare home pages, so both get
  *   source_id "" and upsert's batch dedupe keeps only the first.
- * - Bach Collegium Japan's SGD 1-17 is not a price: the SISTIC page shows none,
- *   and `extractBodyPrice` reads the RSC references "$1" and "$17" in the
- *   page's inline scripts as one (no ticket yet).
+ *
+ * Bach Collegium Japan has no price: the SISTIC page shows none, only the RSC
+ * references "$1" and "$17" in its inline scripts (#345).
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
