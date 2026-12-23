@@ -1,14 +1,15 @@
 import type { Event } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getConcerts } from "../src/concerts";
 import { getEvents } from "../src/events";
 import { fakePostgrest, MAX_ROWS, type Row } from "./helpers/postgrest";
 
 /**
- * #417: the concert reads (`concertsOnly`: /concerts, its markdown twin, the
- * home concert rail and its Sports Hub headliner read) list a recurring
- * concert, once, at its next performance.
+ * #417: the concert read (/concerts, its markdown twin, the home concert rail
+ * and its Sports Hub headliner read) lists a recurring concert, once, at its
+ * next performance.
  *
- * `getEvents` runs against the PostgREST stand-in of `helpers/postgrest.ts`, so
+ * The reads run against the PostgREST stand-in of `helpers/postgrest.ts`, so
  * what comes back is what the database would return.
  */
 
@@ -80,7 +81,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("getEvents concertsOnly with a recurring concert (#417)", () => {
+describe("getConcerts with a recurring concert (#417)", () => {
   it("leaves the date window's per-night rows as they were", async () => {
     const { data } = await getEvents(client, { from: "2027-01-16", to: "2027-01-17" });
     expect(data.map((e) => e.id).sort()).toEqual([
@@ -93,7 +94,7 @@ describe("getEvents concertsOnly with a recurring concert (#417)", () => {
   });
 
   it("lists the run once, at its first night, beside a one-night show", async () => {
-    const { data, count } = await getEvents(client, { concertsOnly: true, orderBy: "on_sale_at" });
+    const { data, count } = await getConcerts(client, { orderBy: "on_sale_at" });
     expect(listed(data)).toEqual([
       ["one-night", "2027-01-16T11:00:00+00:00"],
       ["two-nights", "2027-01-16T19:00:00+08:00"],
@@ -102,7 +103,7 @@ describe("getEvents concertsOnly with a recurring concert (#417)", () => {
   });
 
   it("lists it in the Sports Hub headliner read", async () => {
-    const { data } = await getEvents(client, { concertsOnly: true, source: "sportshub" });
+    const { data } = await getConcerts(client, { source: "sportshub" });
     expect(listed(data)).toEqual([
       ["one-night", "2027-01-16T11:00:00+00:00"],
       ["two-nights", "2027-01-16T19:00:00+08:00"],
@@ -111,27 +112,27 @@ describe("getEvents concertsOnly with a recurring concert (#417)", () => {
 
   it("moves it to night two once night one has started", async () => {
     at("2027-01-16T20:00:00");
-    const { data, count } = await getEvents(client, { concertsOnly: true });
+    const { data, count } = await getConcerts(client);
     expect(listed(data)).toEqual([["two-nights", "2027-01-17T19:00:00+08:00"]]);
     expect(count).toBe(1);
   });
 
   it("drops it once the last night has started", async () => {
     at("2027-01-17T20:00:00");
-    const { data, count } = await getEvents(client, { concertsOnly: true });
+    const { data, count } = await getConcerts(client);
     expect(data).toEqual([]);
     expect(count).toBe(0);
   });
 
   it("returns a one-night show exactly as the events table holds it", async () => {
-    const { data } = await getEvents(client, { concertsOnly: true });
+    const { data } = await getConcerts(client);
     expect(data.find((e) => e.id === "one-night")).toEqual(ONE_NIGHT);
   });
 
   it("counts a one-night show once when it also has an occurrence row", async () => {
     db.events = [ONE_NIGHT];
     db.occurrences = [night("one-night", "2027-01-16")];
-    const { data, count } = await getEvents(client, { concertsOnly: true });
+    const { data, count } = await getConcerts(client);
     expect(listed(data)).toEqual([["one-night", "2027-01-16T11:00:00+00:00"]]);
     expect(count).toBe(1);
   });
@@ -148,7 +149,7 @@ describe("getEvents concertsOnly with a recurring concert (#417)", () => {
       ),
       night("later", "2030-06-01"),
     ];
-    const { data, count } = await getEvents(client, { concertsOnly: true });
+    const { data, count } = await getConcerts(client);
     expect(listed(data)).toEqual([
       ["later", "2030-06-01T19:00:00+08:00"],
       ["nightly", "2027-01-01T19:00:00+08:00"],
@@ -159,7 +160,7 @@ describe("getEvents concertsOnly with a recurring concert (#417)", () => {
 
   it("borrows the parent's clock for a night stored without one", async () => {
     db.occurrences = [night("two-nights", "2027-01-17", null, null)];
-    const { data } = await getEvents(client, { concertsOnly: true });
+    const { data } = await getConcerts(client);
     const run = data.find((e) => e.id === "two-nights");
     expect(run?.start_time).toBe("2027-01-17T19:00:00+08:00");
     expect(run?.end_time).toBe("2027-01-17T22:00:00+08:00");
@@ -168,7 +169,7 @@ describe("getEvents concertsOnly with a recurring concert (#417)", () => {
 
 // The run is listed at its next performance, and a range filter has to see the
 // others: without them /concerts?from=2027-01-17 loses a run that plays then.
-describe("getEvents concertsOnly: the performances still ahead", () => {
+describe("getConcerts: the performances still ahead", () => {
   it("carries every one, soonest first, and none that has started", async () => {
     db.occurrences = [
       night("two-nights", "2027-01-17", "19:00:00", null),
@@ -176,8 +177,7 @@ describe("getEvents concertsOnly: the performances still ahead", () => {
       night("two-nights", "2027-01-17", "14:00:00", "16:00:00"),
     ];
     const performances = async () =>
-      (await getEvents(client, { concertsOnly: true })).data.find((e) => e.id === "two-nights")
-        ?._upcoming_performances;
+      (await getConcerts(client)).data.find((e) => e.id === "two-nights")?._upcoming_performances;
     const matineeDay = [
       { start_time: "2027-01-17T14:00:00+08:00", end_time: "2027-01-17T16:00:00+08:00" },
       { start_time: "2027-01-17T19:00:00+08:00", end_time: "2027-01-17T22:00:00+08:00" },
@@ -192,7 +192,7 @@ describe("getEvents concertsOnly: the performances still ahead", () => {
 
   it("adds nothing when one performance is left, or to a one-night show", async () => {
     db.occurrences = [night("two-nights", "2027-01-17"), night("one-night", "2027-01-16")];
-    const { data } = await getEvents(client, { concertsOnly: true });
+    const { data } = await getConcerts(client);
     for (const e of data) {
       expect(e).not.toHaveProperty("_upcoming_performances");
       expect(e).not.toHaveProperty("event_occurrences");
@@ -201,7 +201,7 @@ describe("getEvents concertsOnly: the performances still ahead", () => {
 });
 
 // A performance that has not started is never over, whatever its end says.
-describe("getEvents concertsOnly on show day, with an end before the start", () => {
+describe("getConcerts on show day, with an end before the start", () => {
   // sistic's "Hidden Parties": the nights carry a start and no end, and the
   // parent's end is a date-only marker, UTC midnight, which reads 08:00 SGT.
   const HIDDEN = concert("hidden", {
@@ -222,7 +222,7 @@ describe("getEvents concertsOnly on show day, with an end before the start", () 
       night("hidden", d, "12:00:00", null),
     );
     at(`2026-12-26T${clock}`);
-    const { data, count } = await getEvents(client, { concertsOnly: true });
+    const { data, count } = await getConcerts(client);
     expect(data.map((e) => [e.start_time, e.end_time])).toEqual([[`${day}T12:00:00+08:00`, null]]);
     expect(count).toBe(1);
   });
@@ -232,7 +232,7 @@ describe("getEvents concertsOnly on show day, with an end before the start", () 
     db.occurrences = [night("late", "2027-01-16", "22:00:00", "02:00:00")];
     for (const clock of ["01:00:00", "09:00:00", "21:59:00"]) {
       at(`2027-01-16T${clock}`);
-      const { data } = await getEvents(client, { concertsOnly: true });
+      const { data } = await getConcerts(client);
       expect(data.map((e) => [e.start_time, e.end_time])).toEqual([
         ["2027-01-16T22:00:00+08:00", "2027-01-17T02:00:00+08:00"],
       ]);
@@ -246,16 +246,16 @@ describe("getEvents concertsOnly on show day, with an end before the start", () 
     ];
     db.occurrences = [];
     at("2027-01-16T09:00:00");
-    const { data } = await getEvents(client, { concertsOnly: true });
+    const { data } = await getConcerts(client);
     expect(data.map((e) => e.id)).toEqual(["late"]);
   });
 });
 
 // A source that names only the day stores SGT midnight: "time unknown", not a
 // show that starts at midnight (#430).
-describe("getEvents concertsOnly with a show whose time is unknown", () => {
+describe("getConcerts with a show whose time is unknown", () => {
   const ids = async () => {
-    const { data, count } = await getEvents(client, { concertsOnly: true });
+    const { data, count } = await getConcerts(client);
     expect(count).toBe(data.length);
     return data.map((e) => [e.id, e.start_time]);
   };
@@ -307,7 +307,7 @@ describe("getEvents concertsOnly with a show whose time is unknown", () => {
 
 // A run whose source gives days but no clock is one row, not recurring, from the
 // first day's SGT midnight to the last day's (#461).
-describe("getEvents concertsOnly with a run stored as one row without clock times", () => {
+describe("getConcerts with a run stored as one row without clock times", () => {
   const sgt = (day: string, clock = "00:00:00") =>
     new Date(`${day}T${clock}+08:00`).toISOString().replace(".000Z", "+00:00");
   const run = (id: string, first: string, last: string, source = "sportshub") =>
@@ -315,7 +315,7 @@ describe("getEvents concertsOnly with a run stored as one row without clock time
 
   /** [id, start_time] per row; `count` must agree with the rows. */
   const days = async () => {
-    const { data, count } = await getEvents(client, { concertsOnly: true });
+    const { data, count } = await getConcerts(client);
     expect(count).toBe(data.length);
     return data.map((e) => [e.id, e.start_time]);
   };
@@ -355,7 +355,7 @@ describe("getEvents concertsOnly with a run stored as one row without clock time
   // HTML built on day one is read on day two, and a page stays open past
   // midnight: `upcomingConcerts` moves the row to the next of these days.
   it("carries the days still ahead, with no end time", async () => {
-    const ahead = async () => (await getEvents(client, { concertsOnly: true })).data[0];
+    const ahead = async () => (await getConcerts(client)).data[0];
     const day = (d: string) => ({ start_time: `${d}T00:00:00+08:00`, end_time: null });
     at("2027-01-08T03:00:00");
     expect(await ahead()).toMatchObject({
@@ -471,7 +471,7 @@ describe("getEvents by date: a session whose end is not after its start", () => 
 
 // #417 review: the runs came back on top of `limit`, so the rail's 16 + 12 rows
 // were 58, all of them written into the prerendered home page.
-describe("getEvents concertsOnly: limit and paging count the runs", () => {
+describe("getConcerts: limit and paging count the runs", () => {
   // Newest release first: a run, a one-night show, a run, a one-night show.
   const RELEASES = ["2026-12-20", "2026-12-15", "2026-12-10", "2026-12-05"];
   beforeEach(() => {
@@ -488,7 +488,7 @@ describe("getEvents concertsOnly: limit and paging count the runs", () => {
   });
 
   it("returns `limit` rows, the first in the asked order, in one request", async () => {
-    const page = await getEvents(client, { concertsOnly: true, orderBy: "on_sale_at", limit: 3 });
+    const page = await getConcerts(client, { orderBy: "on_sale_at", limit: 3 });
     expect(page.data.map((e) => e.id)).toEqual(["run-0", "single-1", "run-2"]);
     expect(page).toMatchObject({ count: 4, hasMore: true, nextOffset: 3 });
     expect(db.sent.map((r) => r.table)).toEqual(["events"]);
@@ -498,8 +498,7 @@ describe("getEvents concertsOnly: limit and paging count the runs", () => {
     const seen: string[] = [];
     let offset = 0;
     for (;;) {
-      const page = await getEvents(client, {
-        concertsOnly: true,
+      const page = await getConcerts(client, {
         orderBy: "on_sale_at",
         limit: 3,
         offset,
@@ -519,7 +518,7 @@ describe("getEvents concertsOnly: limit and paging count the runs", () => {
       concert("one-night"),
     ];
     db.occurrences = [night("weekly", "2027-01-20")];
-    const { data } = await getEvents(client, { concertsOnly: true });
+    const { data } = await getConcerts(client);
     expect(data.map((e) => e.id)).toEqual(["one-night", "weekly"]);
   });
 });
