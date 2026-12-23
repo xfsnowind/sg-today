@@ -721,10 +721,14 @@ function callsTable(calls: DigestCall[]): string {
   );
 }
 
-/** The words the text log puts at the end of the line. They may wrap: the column is `nowrap`. */
+/**
+ * The words the text log puts at the end of the line. They may wrap in a
+ * `nowrap` column, the space before them too: outside the span it could not
+ * break, and the row was wider than a phone.
+ */
 function callNotes({ notes }: DigestCall): string {
   if (notes.length === 0) return "";
-  return ` <span style="color:${C.muted};white-space:normal">${esc(notes.join(" "))}</span>`;
+  return `<span style="color:${C.muted};white-space:normal"> ${esc(notes.join(" "))}</span>`;
 }
 
 /** `↑` for a ceiling escalation, `×N` for a transport retry: the text log draws the same distinction. */
