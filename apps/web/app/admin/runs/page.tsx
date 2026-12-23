@@ -16,6 +16,7 @@ import {
   ALL_DATES,
   type AdminDateRange,
 } from "@/app/admin/date-range-filter";
+import { ReadErrorAlert } from "@/app/admin/read-error-alert";
 import { SessionDetail } from "./session-detail";
 import { SessionRow } from "./session-row";
 
@@ -124,7 +125,9 @@ function RunsPageContent() {
     [page, pageSize, range],
   );
 
+  const latestLoadRuns = useRef(loadRuns);
   useEffect(() => {
+    latestLoadRuns.current = loadRuns;
     loadRuns();
   }, [loadRuns]);
 
@@ -136,7 +139,8 @@ function RunsPageContent() {
       const body = (await res.json()) as TriggerResponse & Partial<ApiError>;
       if (res.ok) {
         setTriggerState("triggered");
-        setTimeout(() => loadRuns(true), 5000);
+        // By then the page or the dates may be others.
+        setTimeout(() => latestLoadRuns.current(true), 5000);
         setTimeout(() => setTriggerState("idle"), 12000);
       } else {
         setTriggerState("error");
@@ -163,14 +167,7 @@ function RunsPageContent() {
     onPageChange: setPage,
   };
 
-  const loadErrorBanner = loadError && (
-    <p
-      role="alert"
-      className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
-    >
-      Couldn&apos;t load runs: {loadError}
-    </p>
-  );
+  const loadErrorBanner = loadError && <ReadErrorAlert what="runs" message={loadError} />;
 
   if (loading) {
     return <p className="text-[var(--color-text-muted)] text-sm">Loading runs…</p>;
