@@ -17,7 +17,7 @@
 
 import type { OccurrenceInsert } from "@sg-today/types";
 import { extractTimeFromISO } from "../occurrence-generator.js";
-import { sgtDate } from "../sgt-time.js";
+import { sgtDate, sgtInstant, toUtcIso } from "../sgt-time.js";
 
 const URL_RE =
   /^https:\/\/www\.esplanade\.com\/whats-on\/(?:festivals-and-series\/[^/]+\/)?\d{4}\/[a-z0-9-]+\/?$/i;
@@ -146,6 +146,11 @@ function showsOf(sessions: EsplanadeSession[]): Show[] {
     shows.push({ start, end });
   }
   return shows.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/** The SGT midnight that ends an instant's day. */
+function endOfDay(iso: string): string {
+  return toUtcIso(sgtInstant(iso).plus({ days: 1 }).startOf("day"));
 }
 
 /** A day's single session as it appears in `DateScheduleByDays`. */
@@ -328,11 +333,11 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
     .sort();
   const shows = showsOf(sessions);
   const isRun = new Set(shows.map((show) => sgtDate(show.start))).size > 1;
-  // A run ends with its last show, by that show's start when the page gives no
-  // end: the site reads a missing end on the row as "over after the first day".
+  // A run ends with its last show, or with that day when the page gives no end:
+  // the site reads a missing end on the row as "over after the first day".
   const ends = (
     shows.length > 0
-      ? shows.map((show) => show.end ?? (isRun ? show.start : null))
+      ? shows.map((show) => show.end ?? (isRun ? endOfDay(show.start) : null))
       : sessions.map((s) => parseEsplanadeIsoInstant(s.endDateTime))
   )
     .filter((x): x is string => x !== null)
