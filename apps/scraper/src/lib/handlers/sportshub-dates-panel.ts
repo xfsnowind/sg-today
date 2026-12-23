@@ -115,7 +115,7 @@ function parseClock(raw: string): string | null {
  * Handles the four families that cover all 36 date lines observed across the 31
  * pages. Anything else returns [] and the caller reports it.
  */
-function parseDateLine(line: string): {
+export function parseDateLine(line: string): {
   dates: string[];
   start: string | null;
   end: string | null;
