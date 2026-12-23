@@ -130,13 +130,15 @@ describe("the More actions sheet by keyboard", () => {
     expect(pressTab()).toBe(false);
   });
 
-  it("leaves Tab to the browser when focus is outside, as after a tap on the handle", () => {
+  it("Tab brings back focus that fell to the page, as after a tap on the handle (#556)", () => {
     renderCard();
     openSheet();
     act(() => share().blur());
-    expect(pressTab()).toBe(false);
-    expect(pressTab(true)).toBe(false);
-    expect(document.body).toHaveFocus();
+    expect(pressTab()).toBe(true);
+    expect(share()).toHaveFocus();
+    act(() => share().blur());
+    expect(pressTab(true)).toBe(true);
+    expect(cancel()).toHaveFocus();
   });
 
   it("Escape closes it and focus is back on its button", () => {

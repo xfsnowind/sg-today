@@ -63,7 +63,7 @@ export function ConfirmDialog({
     e.preventDefault();
     onCancel();
   };
-  useFocusTrap(panelRef, open, onEscape, { recapture: false });
+  useFocusTrap(panelRef, open, onEscape);
 
   // Lock background scroll while open.
   useEffect(() => {
