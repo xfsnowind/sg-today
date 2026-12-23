@@ -3,13 +3,12 @@
  * audit pipeline persists it to `tmp/deepseek-stats.json` at end-of-run for the
  * report's "DeepSeek Calls" section.
  *
- * No-ops under SKIP_DEEPSEEK — the call sites in `lib/deepseek/deepseek.ts`,
- * `lib/category/category-fix.ts` and `lib/onsale/onsale-extract.ts` short-circuit before
- * reaching these functions.
+ * No-ops under SKIP_DEEPSEEK — `askDeepSeek` in `lib/deepseek/deepseek-call.ts`
+ * short-circuits before reaching these functions.
  */
 import { writeFileSync } from "node:fs";
 
-import { sumReasoning } from "./reasoning-usage.js";
+import { addUsage } from "./reasoning-usage.js";
 
 /**
  * Which pipeline made the call. `category` is per-BATCH (≤20 events), the others
@@ -305,10 +304,11 @@ let learnOutcomes: LearnOutcome[] = [];
  * Log one DeepSeek call with its triggering event and token cost, folding usage
  * into the per-(source, kind) aggregates.
  *
- * Called from the same sites as `recordDateCall` / `recordPriceCall` /
- * `recordCategoryCall` but AFTER the request returns, since outcome and usage are
- * only known then. Those plain counters stay separate so `total_api_calls` (and
- * the audit-report consumer reading it) keep their existing semantics.
+ * `askDeepSeek` calls it AFTER the request returns, since outcome and usage are
+ * only known then. The plain counters (`recordDateCall`, `recordPriceCall`,
+ * `recordCategoryCall`, `recordOnSaleCall`) run before the request and stay
+ * separate, so `total_api_calls` (and the audit-report consumer reading it) also
+ * counts a call that died before it had a row here.
  */
 export function recordCallDetail(record: DeepSeekCallRecord): void {
   calls.push({ ...record, ...(record.usage ? { usage: { ...record.usage } } : {}) });
@@ -327,23 +327,9 @@ export function recordCallDetail(record: DeepSeekCallRecord): void {
   if (!usage) return;
 
   const byKind = (tokenUsageBySource[record.source] ??= {});
-  const bucket = (byKind[record.kind] ??= { calls: 0, prompt: 0, completion: 0, total: 0 });
-  bucket.calls += 1;
-  bucket.prompt += usage.prompt;
-  bucket.completion += usage.completion;
-  bucket.total += usage.total;
-  // `reasoning` must be folded in HERE, not just carried on the call row. The
-  // first cut of this field populated the row and left the aggregation alone,
-  // so `category-fix.ts` and CLAUDE.md both told a reader to "check reasoning
-  // in the digest" against a number the digest never had.
-  Object.assign(bucket, sumReasoning(bucket.reasoning, usage.reasoning));
-
-  totalTokens = {
-    prompt: totalTokens.prompt + usage.prompt,
-    completion: totalTokens.completion + usage.completion,
-    total: totalTokens.total + usage.total,
-    ...sumReasoning(totalTokens.reasoning, usage.reasoning),
-  };
+  const bucket = byKind[record.kind];
+  byKind[record.kind] = { calls: (bucket?.calls ?? 0) + 1, ...addUsage(bucket, usage) };
+  totalTokens = addUsage(totalTokens, usage);
 }
 
 /**

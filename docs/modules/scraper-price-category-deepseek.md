@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 35 tracked files, 7,284 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 36 tracked files, 7,245 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -27,19 +27,20 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/inline-autofix.ts`, `lib/
 
 ### DeepSeek transport
 
-`fetchDeepSeekJsonWithUsage` in `deepseek.ts` is the only place that issues the HTTP request. It serializes every call through `acquireThrottleSlot`, applies the per-attempt deadline (`getExtractTimeoutMs`, `getLearnTimeoutMs`), retries transient statuses, sums `usage` across attempts with `readUsage`, and labels a failed call with a `DeepSeekFailureKind`. Callers build their own request body and pass it in.
+`fetchDeepSeekJsonWithUsage` in `deepseek.ts` is the only place that issues the HTTP request. It serializes every call through `acquireThrottleSlot`, applies the per-attempt deadline (`getExtractTimeoutMs`, `getLearnTimeoutMs`), retries transient statuses, sums `usage` across attempts with `readUsage`, and labels a failed call with a `DeepSeekFailureKind`.
 
-Five call types sit on top of it.
+`askDeepSeek` in `deepseek-call.ts` is the only live caller. It runs a `DeepSeekCallSpec`: the `SKIP_DEEPSEEK` and key gates, the counter, the request body, at most one second question after a cut-off answer, the parse, and one ledger row. Each kind of call is one spec object. `maxTokens` and `thinking` are required, so a spec without them does not compile (`tests/lib/deepseek-call-spec.test.ts`). `tests/lib/deepseek-calls-golden.test.ts` holds what each kind sends and logs.
 
-| Call type | Function | File | `max_tokens` | Thinking |
+| Spec | Asked through | File | `maxTokens` | `thinking` |
 | --- | --- | --- | --- | --- |
-| Date extraction, occurrence backstop | `callDeepSeekWithFailure` | `deepseek.ts` | `DATE_MAX_TOKENS`, one re-ask at `DATE_MAX_TOKENS_ESCALATED` | per text shape, `needsThinkingForCall` in `date-thinking-policy.ts` |
-| Rule learning | same function, `learnRule: true` | `deepseek.ts` | `LEARN_MAX_TOKENS` | on |
-| Price | `callDeepSeekPrice` | `deepseek.ts` | `PRICE_MAX_TOKENS` (4,000), no re-ask | provider default (on) |
-| Category batch | `callDeepSeekCategory` | `category-fix.ts` | `categoryMaxTokens` | `disabled` |
-| Ticket release | inside `extractOnSale` | `onsale-extract.ts` | `ONSALE_MAX_TOKENS` | provider default |
+| `DATE_SPEC` | `callDeepSeekWithFailure` | `deepseek.ts` | `DATE_MAX_TOKENS`, one second question at `DATE_MAX_TOKENS_ESCALATED` | by text shape, `dateTextNeedsThinking` in `date-thinking-policy.ts` |
+| `OCCURRENCE_SPEC` | same function, `kind: "occurrence"` | `deepseek.ts` | as `DATE_SPEC` | on |
+| `LEARN_SPEC` | same function, `learnRule: true` | `deepseek.ts` | `LEARN_MAX_TOKENS` | on |
+| `PRICE_SPEC` | `callDeepSeekPrice` | `deepseek.ts` | `PRICE_MAX_TOKENS` (4,000), no second question | on |
+| `CATEGORY_SPEC` | `callDeepSeekCategory` | `category-fix.ts` | `categoryMaxTokens`, a cut-off anchor batch is asked once more without anchors | off |
+| `ONSALE_SPEC` | `extractOnSale` | `onsale-extract.ts` | `ONSALE_MAX_TOKENS` | on |
 
-Every call type records two things in `deepseek-stats.ts`. A counter (`recordDateCall`, `recordPriceCall`, `recordCategoryCall`, `recordOnSaleCall`) feeds `total_api_calls`. A `recordCallDetail` row feeds the digest's per-call list and the token buckets. `sumReasoning` in `reasoning-usage.ts` is the one rule for adding reasoning-token counts. `sanitizeUntrusted` and `UNTRUSTED_NOTE` wrap scraped text in every prompt.
+`askDeepSeek` records two things per call in `deepseek-stats.ts`. A counter (`recordDateCall`, `recordPriceCall`, `recordCategoryCall`, `recordOnSaleCall`) feeds `total_api_calls`. A `recordCallDetail` row feeds the digest's per-call list and the token buckets. `addUsage` in `reasoning-usage.ts` is the one place that adds token usage up. `sanitizeUntrusted` and `UNTRUSTED_NOTE` wrap scraped text in every prompt.
 
 ### Answer caches
 
@@ -90,10 +91,11 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `deepseek/deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts and their ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 998 |
+| `deepseek/deepseek-call.ts` | What a kind of call is, and the one function that makes a call | `DeepSeekCallSpec`, `askDeepSeek` | 142 |
+| `deepseek/deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. The date, occurrence, learn and price specs with their prompts and ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 904 |
 | `deepseek/deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 120 |
-| `deepseek/deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 483 |
-| `deepseek/reasoning-usage.ts` | Sum two optional reasoning-token counts | `sumReasoning` | 38 |
+| `deepseek/deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 469 |
+| `deepseek/reasoning-usage.ts` | Add up the token usage of two generations | `addUsage`, `sumReasoning` | 52 |
 
 ### Answer caches
 
@@ -108,7 +110,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 619 |
-| `category/category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 849 |
+| `category/category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 796 |
 | `category/category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
 | `category/category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
 | `category/category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
@@ -139,7 +141,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `onsale/onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText`, `onSaleInstantFromParts` | 369 |
-| `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 371 |
+| `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 337 |
 | `onsale/on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
 | `onsale/on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
 | `onsale/on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
@@ -171,7 +173,7 @@ Tables read and written:
 
 ## Invariants and traps
 
-- Every DeepSeek request sets `max_tokens`, and `usage.reasoning` is read before a ceiling is moved. See `CLAUDE.md` and [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
+- Every DeepSeek request sets `max_tokens` (a `DeepSeekCallSpec` without `maxTokens` does not compile), and `usage.reasoning` is read before a ceiling is moved. See `CLAUDE.md` and [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
 - Raising `PRICE_MAX_TOKENS` requires clearing the `price_asked_at` stamps of truncated answers, or the raise waits out `PRICE_ASK_TTL_DAYS` (30). See [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
 - Moving `DATE_MAX_TOKENS` requires deleting the stale truncation rows. The SQL is in the `TRUNCATED_CONFIDENCE` comment and in [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
 - Each cache upsert writes `created_at` explicitly, and confirming answers are cached. All three caches do both today. The category confirmation write is `cacheAnswer` in `processBatch`. The date write gate is `answerToCache`.
@@ -186,9 +188,6 @@ Tables read and written:
 
 ## Overlap and duplication
 
-- The price call sends no thinking choice, so it runs with thinking on. (PCD-01)
-- Five call types each rebuild the request body, the env gates and the call logging. (PCD-02, PCD-03)
-- Usage is summed in four places. (PCD-04)
 - The three caches repeat one get/put skeleton, with a dead TTL re-check and stale comments. (PCD-05)
 - Four copies of the count-driven Supabase pager, two of them in this slice. (PCD-06)
 - Dead code: `onepa-price.ts`, `fetchDeepSeekJson`, `invalidateCachedDeepSeekCategory`. (PCD-07)
