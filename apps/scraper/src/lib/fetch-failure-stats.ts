@@ -120,22 +120,27 @@ const BLOCK_SHARE = 0.1;
 const MOVED_SHARE = 0.5;
 const MOVED_MIN_PAGES = 5;
 
+/** How many pages failed: a page requested twice is one page, as in `urlCount`. */
+const pageCount = (failed: Array<Omit<FetchFailure, "count">>): number =>
+  new Set(failed.map((f) => f.url ?? f)).size;
+
 /**
  * Record the failed fetches of a sweep: a caller that requests many pages per
- * run (`requested`, failures included), where one timeout among them is network
- * weather, not an outage. Any 403, or more than `BLOCK_SHARE` of the pages, is
- * a block and escalates; fewer are recorded `scattered`, which the digest
- * watches without escalating. A 404 is a deleted page with its own no-action
- * section, so it is left out of that judgement, unless most pages answer 404:
- * then they are recorded `moved`, which escalates.
+ * run (`requested` distinct ones, failures included), where one timeout among
+ * them is network weather, not an outage. Any 403, or more than `BLOCK_SHARE`
+ * of the pages, is a block and escalates; fewer are recorded `scattered`, which
+ * the digest watches without escalating. A 404 is a deleted page with its own
+ * no-action section, so it is left out of that judgement, unless most pages
+ * answer 404: then they are recorded `moved`, which escalates.
  */
 export function recordSweepFailures(
   failed: Array<Omit<FetchFailure, "count">>,
   requested: number,
 ): void {
   const refused = failed.filter((f) => f.status !== 404);
-  const blocked = refused.some((f) => f.status === 403) || refused.length > requested * BLOCK_SHARE;
-  const gone = failed.length - refused.length;
+  const blocked =
+    refused.some((f) => f.status === 403) || pageCount(refused) > requested * BLOCK_SHARE;
+  const gone = pageCount(failed.filter((f) => f.status === 404));
   const moved = gone >= MOVED_MIN_PAGES && gone > requested * MOVED_SHARE;
   // A marked row an earlier sweep left takes this sweep's pages too, as its
   // count takes this sweep's failures: eventbrite's detail requests and its

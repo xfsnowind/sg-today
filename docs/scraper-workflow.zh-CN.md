@@ -1442,7 +1442,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   看不到。现在每次失败记成一条 `eventbrite` 的 fetch failure，一次 run
   的三种详情请求各自按一个 `recordSweepFailures` sweep 判断，这样一个
   接口全部被拒时不会被另外两个的请求数稀释：少量失败记 `scattered`，
-  放在 Watch 里；任何 403，或者失败超过这一种请求数的 10%，标题升级。404 进 dead-links 一节；但一轮里超过一半、且至少 5 个页面都是 404 时，说明网址规则变了，标题也升级（#442，所有调用 `recordSweepFailures` 的来源都一样）。记录的 url 不带 `?token=`（API
+  放在 Watch 里；任何 403，或者失败超过这一种页面数的 10%，标题升级。几个活动共用的图片只算一个页面，请求几次都一样。404 进 dead-links 一节；但一轮里超过一半、且至少 5 个页面都是 404 时，说明网址规则变了，标题也升级（#442，所有调用 `recordSweepFailures` 的来源都一样）。记录的 url 不带 `?token=`（API
   key），错误文本里的 key 也会被替换掉。价格请求失败时，这一行不带
   价格字段，`upsertEvents` 因此保留已存的价格和它的币种，不再用 null
   覆盖（不带价格字段的行不再补 `SGD` 默认值）。超过价格上限的行仍然写
@@ -1451,8 +1451,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `description.text` 或 `is_free|ticket_classes`），不记成 fetch
   failure。下载这个 body 时超时或连接断开，说明请求没有通，和响应头
   之前的失败一样记成 fetch failure。多个 sweep（三种请求、404 巡检）里
-  同一错误的 scattered 行会合并，合并后的行把每个 sweep 的请求数都算进
-  pages checked。
+  同一错误的 scattered 行会合并，合并后的行把各个 sweep 的
+  pages checked 相加。
 
 #### sistic
 
