@@ -33,7 +33,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ScrapeDigest } from "../../src/lib/digest/email.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 
 const originalFetch = globalThis.fetch;
 
@@ -58,7 +58,7 @@ async function render(deepseek: Record<string, unknown>): Promise<{ text: string
   }));
   vi.stubGlobal("fetch", mockFetch as never);
 
-  const { sendScrapeDigest } = await import("../../src/lib/digest/email.js");
+  const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
   await sendScrapeDigest({
     totalProcessed: 10,
     date: { autoResolved: [], needsReview: [], rulesSaved: 0 },

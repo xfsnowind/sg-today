@@ -38,7 +38,7 @@ function stats(): DeepSeekStats {
 
 describe("calls-by-source table", () => {
   it("prints every kind, including the category batches", async () => {
-    const { sendScrapeDigest } = await import("../../src/lib/digest/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest({
       totalProcessed: 1752,
       date: {
