@@ -6,22 +6,34 @@
  * only last week's `- Post on:` lines and so counted a missed post as posted.
  */
 import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { parseFbPost, postFiles, postedOn } from "./fb-lint.js";
 import type { Armed, Outcome, PastWeek } from "./fb-schedule.js";
 
-function readJson<T>(path: string, fallback: T): T {
-  return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as T) : fallback;
+/** A JSON file, or `fallback` when there is none. An error names the file: its week and name. */
+export function readJson<T>(path: string, fallback: T): T {
+  if (!existsSync(path)) return fallback;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as T;
+  } catch (e) {
+    throw new Error(`${nameOf(path)}: ${(e as Error).message}`);
+  }
 }
+const nameOf = (path: string) => join(basename(dirname(path)), basename(path));
 
 /**
  * A week's `_published.json`, or `{}` when nothing is recorded. `--due` writes
  * these shapes, and now and then a person adds an entry (a post put up by hand
  * counts as `published`) or takes one out. An entry is passed on as it is,
- * never checked away: `--due` sends a due post that has none.
+ * never checked away: `--due` sends a due post that has none. For the same
+ * reason a file that is no object of entries (`[]`) throws. Read as empty, it
+ * would send the whole week again (#528).
  */
 export function readOutcomes(path: string): Record<string, Outcome> {
-  return readJson<Record<string, Outcome>>(path, {});
+  const outcomes = readJson<Record<string, Outcome>>(path, {});
+  if (!outcomes || typeof outcomes !== "object" || Array.isArray(outcomes))
+    throw new Error(`${nameOf(path)}: not an object of results by file name`);
+  return outcomes;
 }
 
 /**

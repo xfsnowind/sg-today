@@ -170,11 +170,13 @@ describe("planDue", () => {
   const week = (
     dir: string,
     posts: Array<[string, string]>,
-    over: Partial<ArmedWeek> = {},
+    { outcomes = {}, ...over }: Partial<ArmedWeek> & { outcomes?: Record<string, Outcome> } = {},
   ): ArmedWeek => ({
     dir: `/weeks/${dir}`,
-    armed: posts.map(([file, at]) => ({ file, at, sha: `sha of ${file}` })),
-    outcomes: {},
+    read: () => ({
+      armed: posts.map(([file, at]) => ({ file, at, sha: `sha of ${file}` })),
+      outcomes,
+    }),
     shaOf: (file) => `sha of ${file}`,
     postOf: () => live,
     ...over,
@@ -182,7 +184,8 @@ describe("planDue", () => {
   const plan = (weeks: Iterable<ArmedWeek>, recent: Outcome[] = []) => [
     ...planDue(weeks, recent, NOW),
   ];
-  const brief = (steps: DueStep[]) => steps.map((s) => [s.kind, s.armed.file]);
+  const brief = (steps: DueStep[]) =>
+    steps.map((s) => [s.kind, s.kind === "broken-week" ? s.dir : s.armed.file]);
 
   it("records a miss met before the first due post, sends that post, and stops", () => {
     const w = week("2026-12-14", [
@@ -324,6 +327,44 @@ describe("planDue", () => {
       ["send", "a"],
     ]);
     expect(read).toEqual(["first"]);
+  });
+
+  // #528: one damaged file used to stop every week.
+  it("passes over a week that cannot be read, wherever it breaks, and goes on with the next", () => {
+    const fail = () => {
+      throw new Error("damaged");
+    };
+    const next = week("2026-12-21", [["a", DUE]]);
+    const unread = week("2026-12-07", [["x", DUE]], { read: fail });
+    expect(brief(plan([unread, next]))).toEqual([
+      ["broken-week", "/weeks/2026-12-07"],
+      ["send", "a"],
+    ]);
+    const halfway = week(
+      "2026-12-14",
+      [
+        ["old", EXPIRED],
+        ["x", DUE],
+        ["y", DUE],
+      ],
+      { postOf: fail },
+    );
+    const steps = plan([halfway, next]);
+    expect(brief(steps)).toEqual([
+      ["record-missed", "old"],
+      ["broken-week", "/weeks/2026-12-14"],
+      ["send", "a"],
+    ]);
+    expect(steps[1]).toMatchObject({ error: new Error("damaged") });
+  });
+
+  // #529: a copy's due post is the week's own post. Sent from both, it goes up twice.
+  it("never sends from a folder that is not named by a date", () => {
+    const copy = week("2026-12-14 copy", [["a", DUE]]);
+    expect(brief(plan([copy, week("2026-12-14", [["a", DUE]])]))).toEqual([
+      ["broken-week", "/weeks/2026-12-14 copy"],
+      ["send", "a"],
+    ]);
   });
 
   // Someone's copy of a week folder must not stop the run.
