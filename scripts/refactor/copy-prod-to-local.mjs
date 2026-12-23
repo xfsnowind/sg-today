@@ -15,8 +15,9 @@
 //   (gzip) and written with psql in ONE transaction, with triggers and
 //   foreign keys off (session_replication_role = replica), after a TRUNCATE
 //   of every table copied.
-// - Writes copied-from-prod.json next to the local project and refuses to
-//   run again without --force, so the copy stays a one-time read.
+// - Writes copied-from-prod.json next to the local project once every read is
+//   done, before the import, and refuses to run again without --force. So the
+//   copy stays a one-time read, also when the import fails.
 // - Prints any column production has and the local schema lacks. That data
 //   would otherwise be dropped in silence.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -91,7 +92,7 @@ export async function fetchAllRows({ url, key, pageSize = 1000, fetchImpl = fetc
   }
 }
 
-function psql(dbUrl, sql) {
+function runPsql(dbUrl, sql) {
   const r = spawnSync(
     "psql",
     [dbUrl, "-v", "ON_ERROR_STOP=1", "-X", "-q", "-A", "-t", "-F", "\t"],
@@ -105,20 +106,19 @@ function psql(dbUrl, sql) {
   return r.stdout;
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const force = args.includes("--force");
-  const envFile = args[args.indexOf("--env-file") + 1];
-  if (!args.includes("--env-file") || !envFile) {
-    console.error("usage: copy-prod-to-local.mjs --env-file <repo>/.env [--force]");
-    process.exit(2);
-  }
-  const dir =
-    process.env.REFACTOR_SUPABASE_DIR ?? join(homedir(), ".local/share/sg-today/refactor-supabase");
+/** Reads production into the local database, unless the marker in `dir` says it was read before. */
+export async function copyOnce({
+  dir,
+  envFile,
+  force = false,
+  psql,
+  fetchImpl = fetch,
+  log = console.log,
+}) {
   const marker = join(dir, "copied-from-prod.json");
   if (existsSync(marker) && !force) {
-    console.log(`Already copied (${marker}):\n${readFileSync(marker, "utf8")}`);
-    console.log("Not reading production again. Pass --force to copy anew.");
+    log(`Production was already read (${marker}):\n${readFileSync(marker, "utf8")}`);
+    log("Not reading it again. Pass --force to copy anew.");
     return;
   }
   const env = parseEnv(readFileSync(envFile, "utf8"));
@@ -129,12 +129,7 @@ async function main() {
       `${envFile} must hold the production NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY`,
     );
   }
-  const dbUrl =
-    process.env.REFACTOR_SUPABASE_DB_URL ??
-    "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-
   const colRows = psql(
-    dbUrl,
     `select c.table_name, c.column_name, c.is_generated <> 'NEVER'
        from information_schema.columns c join information_schema.tables t
          on t.table_schema = c.table_schema and t.table_name = c.table_name
@@ -142,7 +137,6 @@ async function main() {
       order by c.table_name, c.ordinal_position;`,
   );
   const pkRows = psql(
-    dbUrl,
     `select tc.table_name, kcu.column_name
        from information_schema.table_constraints tc
        join information_schema.key_column_usage kcu
@@ -180,6 +174,7 @@ async function main() {
     const { rows, bytes } = await fetchAllRows({
       url: `${prodUrl}/rest/v1/${t}?select=*&order=${order}`,
       key,
+      fetchImpl,
     });
     totalBytes += bytes;
     const plan = planTable(
@@ -187,7 +182,7 @@ async function main() {
       rows.length ? Object.keys(rows[0]) : columns.get(t).map((c) => c.column),
     );
     report[t] = { rows: rows.length, bytes, prodOnly: plan.prodOnly, localOnly: plan.localOnly };
-    console.log(
+    log(
       `${t}: ${rows.length} rows, ${(bytes / 1e6).toFixed(2)} MB` +
         (plan.prodOnly.length
           ? `  ⚠ production-only columns NOT copied: ${plan.prodOnly.join(", ")}`
@@ -198,8 +193,15 @@ async function main() {
     }
   }
 
+  const summary = {
+    copiedAt: new Date().toISOString(),
+    from: new URL(prodUrl).host,
+    totalBytes,
+    tables: report,
+  };
+  writeFileSync(marker, JSON.stringify(summary, null, 2));
+
   psql(
-    dbUrl,
     [
       "begin;",
       "set local session_replication_role = replica;",
@@ -216,16 +218,29 @@ async function main() {
     ].join("\n"),
   );
 
-  const summary = {
-    copiedAt: new Date().toISOString(),
-    from: new URL(prodUrl).host,
-    totalBytes,
-    tables: report,
-  };
-  writeFileSync(marker, JSON.stringify(summary, null, 2));
-  console.log(
+  log(
     `Copied ${tables.length} tables, ${(totalBytes / 1e6).toFixed(1)} MB read from production. Marker: ${marker}`,
   );
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const envFile = args[args.indexOf("--env-file") + 1];
+  if (!args.includes("--env-file") || !envFile) {
+    console.error("usage: copy-prod-to-local.mjs --env-file <repo>/.env [--force]");
+    process.exit(2);
+  }
+  const dbUrl =
+    process.env.REFACTOR_SUPABASE_DB_URL ??
+    "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+  await copyOnce({
+    dir:
+      process.env.REFACTOR_SUPABASE_DIR ??
+      join(homedir(), ".local/share/sg-today/refactor-supabase"),
+    envFile,
+    force: args.includes("--force"),
+    psql: (sql) => runPsql(dbUrl, sql),
+  });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
