@@ -187,4 +187,31 @@ describe("scrapeSistic — listing pagination cap", () => {
       0,
     );
   });
+
+  // Exactly at the cap nothing is left unread, so a warning would be a false alarm.
+  it("stays silent when the listing is exactly as long as the cap", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes("event-detail")) {
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+        }
+        const first = Number(new URL(url).searchParams.get("first") ?? 0);
+        const remaining = Math.max(0, 1200 - first);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            total_records: 1200,
+            data: Array.from({ length: Math.min(30, remaining) }, (_, k) => row(first + k)),
+          }),
+        });
+      }),
+    );
+
+    const result = await scrapeSistic();
+
+    expect(result.found).toBe(1200);
+    expect(drainStructureWarnings().filter((w) => w.truncation === "budget")).toEqual([]);
+  });
 });
