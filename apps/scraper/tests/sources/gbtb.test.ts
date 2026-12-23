@@ -6,7 +6,7 @@ const existingRowsBySourceId: Record<string, Record<string, unknown>> = {};
 // supabase-js reports a failed query as `{ data: null, error }`; it does not throw.
 let storedRowReadError: { message: string; code: string } | null = null;
 
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const select = () => {
     let lastSourceId: string | null = null;
     const chain = {
@@ -33,27 +33,30 @@ vi.mock("../../src/lib/supabase.js", () => {
     },
   };
 });
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
 // PR 4: mock applyDateAutoFix at the source-test boundary so the gbtb
 // scraper test verifies the call shape, not the inline-autofix
 // behaviour (covered by tests/lib/inline-autofix.test.ts).
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
-import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
 import { scrapeGBTB, slugFromUrl } from "../../src/sources/gardens-by-the-bay.js";
 
 function makeGBTBResponse(

@@ -8,11 +8,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...args: unknown[]) => mockFrom(...args) },
 }));
 
-import { extractOnSale } from "../../src/lib/onsale-extract.js";
+import { extractOnSale } from "../../src/lib/onsale/onsale-extract.js";
 import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 
 // Label-free prose: the regex reads nothing, so this is the shape that would

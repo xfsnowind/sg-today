@@ -23,7 +23,7 @@
  * (see rule-engine-failure-visibility.test.ts).
  */
 import { describe, it, expect } from "vitest";
-import { runExtractSandboxed } from "../../src/lib/rule-safety.js";
+import { runExtractSandboxed } from "../../src/lib/rules/rule-safety.js";
 
 const TEXT = "6/27/2026 8:00:00 AM +08:00";
 const EXPECTED = { start: "08:00", end: null, date: "2026-06-27", endDate: null };

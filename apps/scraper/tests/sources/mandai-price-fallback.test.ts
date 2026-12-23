@@ -17,19 +17,19 @@ const { applyPriceAutoFixMock } = vi.hoisted(() => ({
   applyPriceAutoFixMock: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
   applyPriceAutoFix: applyPriceAutoFixMock,
 }));
 
 import { enrichMandaiPriceFromPatterns } from "../../src/sources/mandai.js";
 import { enrichPriceFromPatterns } from "../../src/sources/stb.js";
-import { clearPricePatternCache } from "../../src/lib/price-runner.js";
+import { clearPricePatternCache } from "../../src/lib/price/price-runner.js";
 
 const SOURCES = [
   {

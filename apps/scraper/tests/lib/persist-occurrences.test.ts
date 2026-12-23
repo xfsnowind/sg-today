@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 
 // Mock the shared upsert + supabase singletons the helper depends on.
 const upsertOccurrencesMock = vi.fn();
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertOccurrences: (...args: unknown[]) => upsertOccurrencesMock(...args),
 }));
 
@@ -19,11 +19,11 @@ const chain: Record<string, unknown> = {
   },
   maybeSingle: () => maybeSingleMock(),
 };
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: vi.fn(() => chain) },
 }));
 
-import { persistPendingOccurrences } from "../../src/lib/persist-occurrences.js";
+import { persistPendingOccurrences } from "../../src/lib/occurrences/persist-occurrences.js";
 
 type TestEvent = { source_id?: string; _pendingOccurrences?: unknown[] };
 

@@ -44,7 +44,7 @@ apps/scraper/output/social/          # Output directory (gitignored)
 - **sharp** — image resizing, compositing, blur, overlay
 - **@napi-rs/canvas** — text rendering with system fonts (Noto Sans CJK for Chinese, Outfit for English)
 - **@anthropic-ai/sdk** — Claude API for dynamic text generation
-- Existing: `@sg-today/types`, Supabase client from `apps/scraper/src/lib/supabase.ts`
+- Existing: `@sg-today/types`, Supabase client from `apps/scraper/src/lib/store/supabase.ts`
 
 ---
 

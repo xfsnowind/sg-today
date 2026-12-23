@@ -15,7 +15,7 @@
 **Post-plan enhancements (completed since initial plan):**
 - DeepSeek integrated into 3 scrapers as inline fallback (SISTIC, Eventbrite, OnePA)
 - 11 source-specific handlers extracted to `lib/handlers/` (sistic, sportshub, gbtb, nparks, onepa + 6 new in handler chain refactor)
-- Shared parsers in `lib/schedule-parser.ts` (6 formats: specific date+range, single time, recurring, closed days, grouped dates, day-name with specific dates)
+- Shared parsers in `lib/dates/schedule-parser.ts` (6 formats: specific date+range, single time, recurring, closed days, grouped dates, day-name with specific dates)
 - Shared `parseDateRangeString()` in `date-utils.ts` consolidates common DD Mon YYYY range pattern
 - `parseISODateTime()` in `date-utils.ts` — Layer 0 ISO fast path; converts non-SGT timezones to SGT
 - Layer 0 added to `date-handler.ts` — ISO formats bypass rule lookup entirely

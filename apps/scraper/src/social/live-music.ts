@@ -7,7 +7,7 @@
  *
  * `live-music` selects `categoryFilter: "music"`, and on the site that
  * category deliberately covers shows generally — comedy and theatre included
- * (owner's call, 2026-09-02; see the sportshub rule in lib/categorize.ts). So a
+ * (owner's call, 2026-09-02; see the sportshub rule in lib/category/categorize.ts). So a
  * dinosaur show and a racing talk are correctly "music" there, and the
  * 2026-10-01 live-music posts carried both. The narrowing belongs to the theme,
  * not the category.
@@ -17,7 +17,7 @@
  * are exactly the titles the category's tour/live hint was written to catch.
  */
 import type { Event } from "@sg-today/types";
-import { sgtMidnightMs } from "../lib/sgt-time.js";
+import { sgtMidnightMs } from "../lib/dates/sgt-time.js";
 import { computeDateWindow } from "./theme-window.js";
 import { THEMES } from "./types.js";
 

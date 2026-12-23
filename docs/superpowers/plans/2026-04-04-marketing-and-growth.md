@@ -1230,14 +1230,14 @@ git commit -m "docs: add SEO keyword map and content calendar"
 **Why:** Zero-effort revenue. Every Eventbrite/Klook link already exists in the database — just append affiliate tracking parameters. This can start generating income from day one of affiliate approval.
 
 **Files:**
-- Create: `apps/scraper/src/lib/affiliate.ts`
-- Modify: `apps/scraper/src/lib/upsert.ts` (call affiliate tagging)
+- Create: `apps/scraper/src/lib/store/affiliate.ts`
+- Modify: `apps/scraper/src/lib/store/upsert.ts` (call affiliate tagging)
 - Modify: `.env.example` (add affiliate env vars)
 
 - [ ] **Step 1: Create affiliate URL tagging utility**
 
 ```ts
-// apps/scraper/src/lib/affiliate.ts
+// apps/scraper/src/lib/store/affiliate.ts
 
 const AFFILIATE_TAGS: Record<string, (url: string) => string> = {
   eventbrite: (url) => {
@@ -1273,7 +1273,7 @@ export function applyAffiliateTag(
 
 - [ ] **Step 2: Read current upsert.ts to understand integration point**
 
-Read `apps/scraper/src/lib/upsert.ts` and add affiliate tagging before the upsert call:
+Read `apps/scraper/src/lib/store/upsert.ts` and add affiliate tagging before the upsert call:
 
 ```ts
 // At top of upsert.ts, add:
@@ -1304,7 +1304,7 @@ Expected: Existing tests still pass (affiliate tagging is a no-op when env vars 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/scraper/src/lib/affiliate.ts apps/scraper/src/lib/upsert.ts .env.example
+git add apps/scraper/src/lib/store/affiliate.ts apps/scraper/src/lib/store/upsert.ts .env.example
 git commit -m "feat: add affiliate link tagging for Eventbrite and Klook"
 ```
 

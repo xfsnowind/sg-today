@@ -26,28 +26,31 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
 const { callDeepSeekWithFailure } = vi.hoisted(() => ({ callDeepSeekWithFailure: vi.fn() }));
-vi.mock("../../src/lib/deepseek.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeekWithFailure,
   // Existing suites set up `callDeepSeek`; keep it delegating so both shapes
   // stay usable from one mock (same adapter trick as category-fix-cache.test.ts).
   callDeepSeek: async (...a: unknown[]) => (await callDeepSeekWithFailure(...a)).response,
 }));
-vi.mock("../../src/lib/rule-engine.js", () => ({
+vi.mock("../../src/lib/rules/rule-engine.js", () => ({
   saveRule: vi.fn(),
   // Not covered: these cases exercise the learning path itself.
   isCoveredByActiveRule: async () => false,
 }));
-vi.mock("../../src/lib/rule-validator.js", () => ({ validateRuleBeforePersist: vi.fn() }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/rules/rule-validator.js", () => ({ validateRuleBeforePersist: vi.fn() }));
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn(),
   putCachedDeepSeekDate: vi.fn(),
 }));
 
-import { processAutoFix } from "../../src/lib/auto-fix.js";
-import { getCachedDeepSeekDate, putCachedDeepSeekDate } from "../../src/lib/deepseek-cache.js";
+import { processAutoFix } from "../../src/lib/autofix/auto-fix.js";
+import {
+  getCachedDeepSeekDate,
+  putCachedDeepSeekDate,
+} from "../../src/lib/deepseek/deepseek-cache.js";
 
 beforeEach(() => {
   vi.clearAllMocks();

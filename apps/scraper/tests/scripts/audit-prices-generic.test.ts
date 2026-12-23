@@ -26,7 +26,7 @@ import { describe, it, expect, vi } from "vitest";
 
 // audit-prices.ts pulls in supabase indirectly; stub it so import doesn't
 // require env vars (same pattern as audit-prices-eventbrite.test.ts).
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
 import { extractGenericFromHtml } from "../../scripts/audit-prices.js";
 

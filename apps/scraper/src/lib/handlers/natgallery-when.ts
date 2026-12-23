@@ -15,7 +15,7 @@
  * separate session. Returns null if no When block is present.
  */
 
-import { fromISO, SGT } from "../sgt-time.js";
+import { fromISO, SGT } from "../dates/sgt-time.js";
 
 const WHEN_BLOCK_RE = /<span[^>]*>\s*<b>\s*When\s*:\s*<\/b>([\s\S]*?)<\/span>/i;
 

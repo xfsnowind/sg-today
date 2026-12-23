@@ -9,8 +9,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { EventInsert } from "@sg-today/types";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -18,7 +18,10 @@ vi.mock("../../src/lib/upsert.js", () => ({
 import { enrichFromDetailJsonLd } from "../../src/sources/luma.js";
 import { enrichOnlineEventTimezones } from "../../src/sources/meetup.js";
 import { enrichFromVenueJsonLd } from "../../src/sources/stb.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 
 type Loop = (events: EventInsert[], fetchFn: typeof fetch) => Promise<number>;
 

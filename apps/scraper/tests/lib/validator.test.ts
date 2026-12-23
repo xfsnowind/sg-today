@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateExtraction } from "../../src/lib/validator.js";
+import { validateExtraction } from "../../src/lib/audit/validator.js";
 
 describe("validateExtraction", () => {
   it("passes valid event with specific time", () => {

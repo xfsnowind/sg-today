@@ -103,7 +103,7 @@ day — started since 2026-12-08 by the Cloudflare worker
 `workers/scraper-trigger`, not by its own cron (see the note below the
 table). It calls the scraper with `--mode all`;
 `apps/scraper/src/index.ts` routes that to the `runScrapeThenDedup`
-sequencer in `lib/run-daily.ts`, which runs both steps in one process.
+sequencer in `lib/run/run-daily.ts`, which runs both steps in one process.
 
 | SGT (Asia/Singapore) | UTC | `--mode` | What runs | Sources |
 |----------------------|-----|----------|-----------|---------|
@@ -138,7 +138,7 @@ sequencer in `lib/run-daily.ts`, which runs both steps in one process.
 > trigger by **7h26m** (starting 02:26 UTC = 10:26 SGT) and then **dropped the
 > 20:00 UTC dedup trigger** — it discards backed-up schedule events — so dedup
 > never ran and the digest said nothing. Sequencing in-process makes ordering
-> structural and removes the reverse race too. `lib/run-daily.ts` still runs
+> structural and removes the reverse race too. `lib/run/run-daily.ts` still runs
 > dedup when scrape throws, and exits 1 so the job goes red
 > (`tests/run-daily.test.ts`). Saves a job's checkout + `pnpm install`.
 >
@@ -168,7 +168,7 @@ read as a broken scraper.
 > Actions workflow. `--cron` is only relevant for
 > local long-lived processes. It runs once at startup and again at each
 > 03:00 SGT tick. A tick that fires while a run is still going is skipped
-> and logged at error level (`startDailyCron` in `lib/run-daily.ts`, #90).
+> and logged at error level (`startDailyCron` in `lib/run/run-daily.ts`, #90).
 > A run still going at the next day's tick is treated as hung: the process
 > logs it at error level and exits 1, so a restart begins with a fresh run.
 
@@ -201,13 +201,13 @@ scrapers in this order, then send the digest."
   scrape|dedup` (single orchestrator step, used by GitHub
   Actions; `fast`/`slow` still accepted as deprecated aliases for
   `scrape`). The `--mode` parsing lives in
-  `lib/parse-step-mode.ts` as a pure function — index.ts itself can't
+  `lib/run/parse-step-mode.ts` as a pure function — index.ts itself can't
   be imported by a test (its top level initialises Supabase and
   registers `cron.schedule`), so the alias behaviour would otherwise
   have had no coverage. Also `--cron` (long-running with internal `node-cron`),
   default = `once` (scrape → dedup, used by `start:local` and
   the `all` workflow choice).
-- `apps/scraper/src/lib/orchestrator.ts` — `runScrapers()`, plus the
+- `apps/scraper/src/lib/run/orchestrator.ts` — `runScrapers()`, plus the
   `ALL_SOURCES` inventory it iterates. In order:
   1. `clearScrapeSessionDedup()` — reset the DeepSeek call dedup map
      for the session (closes R7).
@@ -226,7 +226,7 @@ scrapers in this order, then send the digest."
      email per scrape, and its DeepSeek stats now cover the whole run
      rather than being split into two half-views by `resetStats()`.
 
-  `ALL_SOURCES` is exported so `lib/scraper-schedule.ts` (the inventory
+  `ALL_SOURCES` is exported so `lib/run/scraper-schedule.ts` (the inventory
   behind /admin/scrapers) and `src/audit.ts` can both read from it
   instead of re-listing sources. All three had already drifted: the
   schedule list was missing luma / heritage-museum / heritage-fest, so
@@ -292,7 +292,7 @@ only logged: meetup's paging returns some almost daily.
 **Responsibility.** Convert `raw_date_text` (or structured API
 fields) into a `start_time` / `end_time` ISO timestamp pair.
 
-**Entry point.** `lib/date-handler.ts:extractDateTime(rawText, source)`
+**Entry point.** `lib/dates/date-handler.ts:extractDateTime(rawText, source)`
 returns the first successful `ScheduleResult` or `null`. DeepSeek is
 **not** called here; the caller decides whether to escalate.
 
@@ -325,6 +325,22 @@ own stands. A line whose only day was dropped is no weekly rule either:
 "Saturday (31 Apr) : 11AM" is not every Saturday. `parseDayMonthYear`, `parseDateRangeString` and most
 per-source handlers still build the day with `Date.UTC` and roll over.
 
+**A text that is only schedule gives its own dates (#265, #420, #426).**
+`parseMultiSessionNotes` takes "Sun, 05 Apr & 26 Apr: 2PM" for every Sunday
+and "19 Dec 2026 - 31 Jan 2027, 10am - 6pm" for its last day. When the WHOLE
+text fits the grammar of §2.6, its dates replace that reading: the next of a
+list, the first to the last day of a run. One word more ("closed", "from")
+can turn a line round, so such a text keeps the old reading. So does one that
+can mean two things: a weekday that is not its date's; a run that begins and
+ends on one weekday, or names a weekday at one end only (a weekly course); a
+list with a year left out that neither `event_date` nor its other dates settle
+("27 Dec 8pm, 10 Jan 2027 8pm"). A text that is only weekdays and times has
+every day it names ("Tue – Sun 10.30AM - 6PM"). A run whose ends are the two
+days of a course ("Tue, 5 Jan 2027 - Thu, 28 Jan 2027: 7pm - 9pm", or Saturday
+to Sunday) is read as every day: nothing in the text tells the two apart, and
+the many-day cards of nparks are written so. Eventbrite descriptions are not
+read this way (§ eventbrite).
+
 > **Layer 1 was silently DEAD until 2026-08-10.** `runExtractSandboxed` wrapped
 > every learned body as `(function(text){BODY})(text)`, which only works for a
 > STATEMENT LIST — but DeepSeek overwhelmingly stores a complete function
@@ -356,10 +372,10 @@ per-source handlers still build the day with `Date.UTC` and roll over.
 > row-order roulette. See `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql`.
 
 **Key files.**
-- `lib/date-handler.ts` — chain dispatcher + `scheduleToISO()`.
-- `lib/rule-engine.ts` — `loadRules` (caches only a read that worked), `tryRules`, `saveRule`
+- `lib/dates/date-handler.ts` — chain dispatcher + `scheduleToISO()`.
+- `lib/rules/rule-engine.ts` — `loadRules` (caches only a read that worked), `tryRules`, `saveRule`
   (throws on Supabase error).
-- `lib/schedule-parser.ts`, `lib/date-utils.ts` — shared parsers.
+- `lib/dates/schedule-parser.ts`, `lib/dates/date-utils.ts` — shared parsers.
 - `lib/handlers/{source}.ts` — per-source parsers (gbtb, nparks,
   sistic, sportshub, gbtb, onepa, mandai, sentosa, esplanade,
   natgallery, stb).
@@ -377,16 +393,16 @@ per-source handlers still build the day with `Date.UTC` and roll over.
 | Sticky-learning | visitsg, mandai | Try learned regex first via `tryPricePatterns(source, prose)` from `price-runner.ts`; on miss, save snippet to `events.raw_price_text` for `applyPriceAutoFix` to handle (LLM Backstop §2.7 → Rule Learning §2.8) |
 
 **Key files.**
-- `lib/price-runner.ts` — `loadPricePatterns` (cached) +
+- `lib/price/price-runner.ts` — `loadPricePatterns` (cached) +
   `tryPricePatterns` + `savePricePattern` for the sticky-learning
   loop. A learned price rule whose `extract_logic` throws goes through
   the date rules' `recordRuleFailure` with `kind: "price"` (#130), so it
   reaches the digest's `⛔ Needs action` tier naming the rule and
   `/admin/price-patterns`. It used to be a bare `catch { return null }`,
   identical to "no rule matched".
-- `lib/price-prose.ts` — `extractPriceProse` lifts $/SGD/free
+- `lib/price/price-prose.ts` — `extractPriceProse` lifts $/SGD/free
   snippet from event description.
-- `lib/price-auto-fix.ts` — `processPriceAutoFix` calls DeepSeek
+- `lib/price/price-auto-fix.ts` — `processPriceAutoFix` calls DeepSeek
   via `callDeepSeekPrice`; tiered confidence thresholds (RESOLVE=70 /
   ACTIVATE=80) decide whether to persist a learned `price_patterns`
   row.
@@ -447,7 +463,7 @@ per-source handlers still build the day with `Date.UTC` and roll over.
   so nothing should be silenced.
 
   **The scraper path must HYDRATE the stamp first**
-  (`lib/price-ask-state.ts`) — without it the whole fix is inert, as
+  (`lib/price/price-ask-state.ts`) — without it the whole fix is inert, as
   production proved. `enrichPriceFromPatterns` / 
   `enrichMandaiPriceFromPatterns` run in the SCRAPER, before
   `upsertEvents`, on `EventInsert` objects just built from the source
@@ -504,16 +520,16 @@ per-source handlers still build the day with `Date.UTC` and roll over.
 
 **Upsert-time price-priority correction.** A non-zero `price_min`
 always wins over an optimistic `is_free=true` flag — see
-`lib/upsert.ts`.
+`lib/store/upsert.ts`.
 
 ### 2.5 Category Tagging
 
 **Responsibility.** Assign one or more category labels to each event.
 
-**`categorizeEvent()` in `lib/categorize.ts`.** Multi-layer matching:
+**`categorizeEvent()` in `lib/category/categorize.ts`.** Multi-layer matching:
 
 1. **Step 0 (DB rules)** — if `dbKeywords` is passed (loaded from
-   `category_keywords` via `lib/category-keyword-cache.ts`) and at
+   `category_keywords` via `lib/category/category-keyword-cache.ts`) and at
    least one rule matches, those categories win. The rest of the
    matching block is **skipped entirely** — this is what makes
    DeepSeek corrections survive a recompute. A failed read of the table
@@ -591,7 +607,7 @@ Suspicious categorizations (only `"others"`, or sistic/sportshub
 with only `["arts"]`) get pushed into the `category-fix-buffer.ts`
 per-process buffer during `upsertEvents`. At end of group,
 `flushAll()` drains it into `processBatch()` from
-`lib/category-fix.ts`, which:
+`lib/category/category-fix.ts`, which:
 
 1. Batches in groups of 20, **partitioned into two lanes** — see the
    anchor-cost note below. `partitionAnchorBatches()` is shared with
@@ -649,7 +665,7 @@ per-process buffer during `upsertEvents`. At end of group,
    a plain range, but 8/12 on a comma list (`3, 9, 23 May`) and 0/6 on a
    list-of-ranges. The wrong answers carried confidence 90-95, ABOVE the 80
    apply threshold, so they would have been written and filed the event on the
-   wrong day. `lib/date-thinking-policy.ts` therefore grants the cheap mode
+   wrong day. `lib/deepseek/date-thinking-policy.ts` therefore grants the cheap mode
    per shape and fails safe on anything unrecognised; `occurrence` and `learn`
    always think. Current corpus splits 52 cheap / 43 thinking of 95 calls.
    `reasoning_effort: "low"` is not a middle tier — DeepSeek maps `low -> low`
@@ -783,10 +799,10 @@ exceptions: to read more, add what a real text needs to that grammar.
   then "doors open") is a session.
 
 **Key files.**
-- `lib/occurrence-text-parser.ts` — `parseOccurrenceText` (the
+- `lib/occurrences/occurrence-text-parser.ts` — `parseOccurrenceText` (the
   unified parser).
-- `lib/occurrence-classifier.ts` — `shouldGenerateOccurrences`.
-- `lib/occurrence-generator.ts` — `generateOccurrences` (expands a
+- `lib/occurrences/occurrence-classifier.ts` — `shouldGenerateOccurrences`.
+- `lib/occurrences/occurrence-generator.ts` — `generateOccurrences` (expands a
   schedule descriptor to dated rows). At most 366 days of them: a longer
   run gets the days from today on, not its first 366, or a run that began
   last December has no session ahead and is nowhere on the site (#267).
@@ -820,7 +836,7 @@ post-scrape cron.
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ INLINE — generic wrappers (lib/inline-autofix.ts).           │
+│ INLINE — generic wrappers (lib/autofix/inline-autofix.ts).           │
 │ Triggered on a per-row "primary path missed" signal.         │
 │                                                              │
 │  applyDateAutoFix(event, source)                             │
@@ -842,7 +858,7 @@ post-scrape cron.
 │   → persists confident rules to price_patterns               │
 │                                                              │
 │  applyOccurrenceAutoFix(event, source)                       │
-│   called from: upsertEvents (lib/upsert.ts)                  │
+│   called from: upsertEvents (lib/store/upsert.ts)                  │
 │   trigger:     is_recurring=true AND _pendingOccurrences     │
 │                array is empty                                │
 │   → callDeepSeek single-shot, NO rule save                   │
@@ -852,9 +868,9 @@ post-scrape cron.
 │ END-OF-GROUP — category fix.                                 │
 │ Runs after all scrapers in the group finish, BEFORE digest.  │
 │                                                              │
-│  lib/category-fix-buffer.ts:flushAll()                       │
+│  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category-fix.ts:processBatch()                       │
+│   → lib/category/category-fix.ts:processBatch()                       │
 │   → batches of 20 → 1 callDeepSeekCategory() per batch       │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -888,9 +904,11 @@ routes through `applyDateAutoFix`).
 
 #### `fetchDeepSeekJson` — single sink
 
-All four entry points (`callDeepSeek` / `callDeepSeekPrice` /
-`callDeepSeekCategory`) ultimately call `fetchDeepSeekJson` in
-`lib/deepseek.ts`. That function is where the cross-cutting
+Every entry point (`callDeepSeek` / `callDeepSeekPrice` /
+`callDeepSeekCategory` / `extractOnSale`) describes its call as a
+`DeepSeekCallSpec` and hands it to `askDeepSeek` in
+`lib/deepseek/deepseek-call.ts`, which ultimately calls `fetchDeepSeekJson`
+in `lib/deepseek/deepseek.ts`. That function is where the cross-cutting
 concerns live:
 
 ```
@@ -916,11 +934,11 @@ minutes** of wall clock and emitted **no log output** meanwhile (2026-08-09
 runs). The calls are independent per event, so the ordering bought nothing.
 
 `mapWithConcurrency(items, DEEPSEEK_CONCURRENCY, worker)` in
-`lib/map-with-concurrency.ts` now drives all seven sites:
+`lib/fetch/map-with-concurrency.ts` now drives all seven sites:
 
 | Site | Helper |
 |------|--------|
-| `lib/upsert.ts` | `applyOccurrenceAutoFix` (largest fan-out — every recurring event) |
+| `lib/store/upsert.ts` | `applyOccurrenceAutoFix` (largest fan-out — every recurring event) |
 | `sources/sistic.ts`, `sports-hub.ts`, `nparks.ts`, `gardens-by-the-bay.ts` | `applyDateAutoFix` |
 | `sources/stb.ts`, `mandai.ts` | `applyPriceAutoFix` |
 
@@ -953,7 +971,7 @@ the same-tick ordering the in-loop call guaranteed is preserved.
 
 #### Scrape-session DeepSeek dedup
 
-`lib/scrape-session-dedup.ts` dedups in-flight DeepSeek calls within
+`lib/run/scrape-session-dedup.ts` dedups in-flight DeepSeek calls within
 one scraper-group. Sistic's `Promise.all(batch=5)` and back-to-back
 sources both burn duplicate DeepSeek HTTP requests for events that
 share `raw_date_text`. The dedup map is keyed `(source ‖ rawText)`;
@@ -980,15 +998,14 @@ Read at every call so tests can override:
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | Exponential backoff base (1s → 2s → 4s) |
 | `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **Process-wide throttle** — chained-promise gate forcing ≥ N ms between successive DeepSeek request *starts*. ≈ 60 RPM at default, comfortably under DeepSeek's free-tier ceiling, and the **only** bound on RPM now that the autofix loops fan out (see Bounded-parallel autofix loops). `vitest.config.ts` pins to `0` for unit tests |
 
-`SKIP_DEEPSEEK=1` is enforced in **four** places (defence in depth):
-`callDeepSeek()`, `callDeepSeekPrice()`, `callDeepSeekCategory()`, and
-`extractOnSale()` (its model fallback only; the free regex pass still runs).
-`fetchDeepSeekJson` itself does **not** check it — any new caller
-that uses `fetchDeepSeekJson` directly must add its own guard.
+`SKIP_DEEPSEEK=1` is enforced in **one** place, `askDeepSeek()`, which makes
+every call (for `extractOnSale()` that is its model fallback only; the free
+regex pass still runs). `fetchDeepSeekJson` itself does **not** check it —
+`tests/lib/deepseek-call-spec.test.ts` fails when any other module calls it.
 
 #### Counting + reporting
 
-`lib/deepseek-stats.ts` keeps four in-process counters
+`lib/deepseek/deepseek-stats.ts` keeps four in-process counters
 (`recordDateCall`, `recordPriceCall`, `recordCategoryCall`, plus
 `recordDateCacheHit`). Two consumers read them:
 
@@ -1184,7 +1201,7 @@ Tests: `auto-fix.test.ts` (the `rule_feasible` gate),
 
 #### Cross-cron answer cache (date)
 
-`lib/deepseek-cache.ts` + `deepseek_date_cache` table — a
+`lib/deepseek/deepseek-cache.ts` + `deepseek_date_cache` table — a
 memoization layer that survives across cron invocations. Without it,
 the bypass call sites (eventbrite and sistic, and onepa's until it was
 removed on 2026-05-20) re-asked DeepSeek the same question every scrape
@@ -1266,7 +1283,7 @@ Key properties:
 
 #### Cross-cron answer cache (category)
 
-`lib/deepseek-category-cache.ts` + `deepseek_category_cache` table —
+`lib/deepseek/deepseek-category-cache.ts` + `deepseek_category_cache` table —
 a per-event memoization layer that complements the keyword
 sticky-learning loop described in §2.5 Category Tagging and §2.8
 Rule Learning. Keyword learning catches events whose **title**
@@ -1386,10 +1403,10 @@ source page text
     │     ├─ pipeline succeeds → review_status = null, skip ②
     │     └─ pipeline misses   → ② applyDateAutoFix
     │
-    ▼  ② applyDateAutoFix (lib/inline-autofix.ts)
+    ▼  ② applyDateAutoFix (lib/autofix/inline-autofix.ts)
     │     short-circuits when raw_date_text is empty; otherwise:
     │
-    ▼  ③ processAutoFix (lib/auto-fix.ts)
+    ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
     │     callDeepSeek(source, raw_date_text)
     │     ├─ confidence < 70                     → review_status = "needs_review"
     │     ├─ confidence ≥ 70 + reusable + ≥ 80   → resolve event AND saveRule({ is_active: true })
@@ -1399,7 +1416,7 @@ source page text
     │     └─ deepseekResponse === null (SKIP_DEEPSEEK or no key)
     │                                            → no-op, review_status stays null
     │
-    ▼  ④ saveRule (lib/rule-engine.ts) — throws on DB error,
+    ▼  ④ saveRule (lib/rules/rule-engine.ts) — throws on DB error,
     │     captured by ③ and surfaced via the digest's
     │     "⚠️ Rule Save Failures" section
     │
@@ -1433,7 +1450,7 @@ Step 0 hits on next scrape).
 
 #### Per-process autofix buffer
 
-`lib/autofix-buffer.ts` — process-wide buffer of inline-autofix
+`lib/autofix/autofix-buffer.ts` — process-wide buffer of inline-autofix
 outputs, drained per scraper-group by `buildPerGroupDigest()` so the
 email reflects what actually happened during the group. Each helper
 records on success (`recordDateAutoResolved`,
@@ -1474,7 +1491,7 @@ job.
 processed, date/category/price corrections, DeepSeek call breakdown,
 active-rule baseline, rule-save failures.
 
-**File.** `lib/email.ts` — `sendScrapeDigest(digest, label)` via
+**File.** `lib/digest/email.ts` — `sendScrapeDigest(digest, label)` via
 Resend HTTPS POST.
 
 **Sections.**
@@ -1498,7 +1515,7 @@ Resend HTTPS POST.
   (#134, #243, #253), a failed
   read of the dry-day counts (#238), and the
   Eventbrite cleanup's counts and failed database calls (#116). Since 2026-12-08 every warning line also carries its
-  history (`lib/health-history.ts`, stored in
+  history (`lib/health/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
   running` (since 2026-12-16 a signal back after a clear run says
   `RECURRING: reported on N of the last M days` instead of NEW, so an
@@ -1593,7 +1610,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **heritage-fest** *(disabled)* | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
 
 > **Reddit (disabled).** `apps/scraper/src/sources/reddit.ts` exists
-> but is commented out in `lib/orchestrator.ts:182`. See
+> but is commented out in `lib/run/orchestrator.ts:182`. See
 > `docs/legal-compliance-audit.md` for the ToS context.
 
 ### File map per source
@@ -1620,7 +1637,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   they are recorded `scattered` and listed under Watch without escalating.
   Any 403, or failures on more than 10% of the pages, is a block and makes
   the subject ACTION REQUIRED (`recordSweepFailures` in
-  `lib/fetch-failure-stats.ts`, shared with the luma, meetup and visitsg
+  `lib/health/fetch-failure-stats.ts`, shared with the luma, meetup and visitsg
   detail-page passes).
   The sweep HEADs at most 500 rows a run (`PRUNE_LIMIT`). It counts the
   active future rows first (`count: "exact"`); past 500 it takes them in id
@@ -1643,6 +1660,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   an `EventbriteCleanupFailure`, listed under Needs action with its days
   running, and escalates the subject (#116). Before that it only reached
   the run log, and a refused purge read the same as nothing to delete.
+- **A description's own dates.** Where the weekly or dated reading gives
+  something, `parseListedSessions` puts the dates the description LISTS in its
+  place, each as a session (#266). The list must open the description and begin
+  and end on the API's `start_date` and `end_date`, and neither title, summary
+  nor the lines after it may say that the event is weekly.
+  Limit: a date RANGE keeps the old reading, a Saturday of it or its last day
+  (#420, open), and so does a list under a heading.
 - **`eb.timezone` may not be SGT.** `toISOTimestamp(date, time, tz)`
   uses `Intl.DateTimeFormat` to convert non-SGT to UTC correctly.
   Mistakes here surface as wrong_time off by 60–150 min.
@@ -1690,7 +1714,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   and no flag — there is no structural-validation backstop.
 - **A description session past midnight ends the next day (#344).**
   When the parser path rewrites the row, `sessionEndIso`
-  (`lib/occurrence-generator.ts`) puts the end of "Every Friday, 10pm -
+  (`lib/occurrences/occurrence-generator.ts`) puts the end of "Every Friday, 10pm -
   2am" on Saturday, by the rule `lastSessionDate` reads it back with: an
   end before 08:00 and before the start is past midnight. The end used to
   land on the start day, 20 hours before the start, and the ToS purge
@@ -1740,7 +1764,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   only when every line with a time is such a line, for a real date,
   with no second date and no ticketing words (`Ticket sales open`,
   `booking closes`); notes with any other line keep the RECURRING /
-  GROUPED / EXPLICIT readings. `<li>` and `<div>` break lines, and the
+  GROUPED / EXPLICIT readings, unless all is schedule (§2.3). `<li>` and `<div>` break lines, and the
   end time is the last session's. RECURRING and
   GROUPED cut a line into days or dates and time at its first colon. When
   that colon is inside the time (`Saturdays, 4:15PM`, `3 Jan 7:00pm`) the
@@ -1749,9 +1773,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   01 to 12 the number counts as an hour only after a day, a date, a
   sign or a word like `at`. A range whose start has no colon
   (`10am - 12:30pm`) is read from that start when its end has its own am
-  or pm. Only the time changed; a dated line such as
-  `Sat, 24 Jan 2026 4:15PM` is still read as every Saturday (#426).
-  `730pm` is 19:30 and `13.30PM` is 13:30; an hour past 23 or minutes past
+  or pm. `730pm` is 19:30 and `13.30PM` is 13:30; an hour past 23 or minutes past
   59 is no time. Order:
   1. `parseMultiSessionNotes` (shared parser)
   2. **`parseEventDateExplicit`** on `event_date` — covers preview-day
@@ -2036,7 +2058,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 - **Sitemap + JSON-LD pipeline** (no listing API). Filter
   sitemap.xml to `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html`,
-  then per-detail-page Event JSON-LD via `lib/jsonld-extractor.ts`.
+  then per-detail-page Event JSON-LD via `lib/jsonld/jsonld-extractor.ts`.
 - **JSON-LD has no `offers`/price.**
   `lib/handlers/natgallery-ticket.ts` lifts prices from the
   "Ticket Information:" block (single amount or range, single OR
@@ -2298,11 +2320,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 4. If date parsing isn't trivial, write a handler in
    `lib/handlers/<source>.ts` and have the date-handler chain pick
    it up via `registerHandler` (or the static map in
-   `lib/date-handler.ts:sourceHandlers`).
+   `lib/dates/date-handler.ts:sourceHandlers`).
 5. Set `raw_date_text` on every insert so DeepSeek can see the
    original format if the pipeline fails.
-6. Add an entry to `ALL_SOURCES` in `lib/orchestrator.ts`, AND a row to
-   `SCHEDULES` in `lib/scraper-schedule.ts` — a test pins the two lists
+6. Add an entry to `ALL_SOURCES` in `lib/run/orchestrator.ts`, AND a row to
+   `SCHEDULES` in `lib/run/scraper-schedule.ts` — a test pins the two lists
    together, so omitting the second fails CI rather than silently
    under-reporting the inventory on /admin/scrapers.
 7. **Tests required:**
@@ -2312,7 +2334,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    - Empty / error responses
    - **Inline-autofix coverage:** if your scraper imports
      `applyDateAutoFix` / `applyPriceAutoFix`, mock
-     `lib/inline-autofix.js` and assert the helper IS called when
+     `lib/autofix/inline-autofix.js` and assert the helper IS called when
      the date / price pipeline misses, and is NOT called on the
      happy path (see `tests/sources/onepa.test.ts` and
      `tests/sources/sistic.test.ts` for reference patterns).
@@ -2337,7 +2359,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 4. Run autofix manually:
    ```bash
    cd apps/scraper
-   pnpm tsx -e 'import { processAutoFix } from "./src/lib/auto-fix.js";
+   pnpm tsx -e 'import { processAutoFix } from "./src/lib/autofix/auto-fix.js";
                 console.log(await processAutoFix("sistic", "Sun, 5 Apr 2026, 2pm"))'
    ```
 5. If `confidence < 70`, the format is genuinely ambiguous.

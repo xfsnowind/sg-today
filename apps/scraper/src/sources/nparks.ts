@@ -1,21 +1,21 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
 import {
   type FetchFailure,
   recordFetchFailure,
   recordSweepFailures,
-} from "../lib/fetch-failure-stats.js";
-import { recordListingFailure } from "../lib/listing-failure.js";
+} from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { extractDateTime, scheduleToISO } from "../lib/date-handler.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
-import { applyDateAutoFix } from "../lib/inline-autofix.js";
-import { reportAbandonedRows } from "../lib/abandoned-rows.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
-import { sgtDate } from "../lib/sgt-time.js";
+import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
+import { sgtDate } from "../lib/dates/sgt-time.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.nparks.gov.sg";
@@ -430,7 +430,7 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
   // for events that have raw_date_text. PR 3 of inline-autofix-removal:
   // when the pipeline returns null we hand the event over to
   // `applyDateAutoFix` directly. applyDateAutoFix runs inline before
-  // upsertEvents (in lib/inline-autofix.ts) — DeepSeek runs during the
+  // upsertEvents (in lib/autofix/inline-autofix.ts) — DeepSeek runs during the
   // scrape, subject to throttle + scrape-session dedup, so the row lands
   // in DB with its corrected start_time/end_time on the same scrape tick.
   // Events with no raw_date_text have nothing to feed DeepSeek; skip them.

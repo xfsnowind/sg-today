@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { extractPriceProse } from "../../src/lib/price-prose.js";
+import { extractPriceProse } from "../../src/lib/price/price-prose.js";
 
 describe("extractPriceProse", () => {
   it("returns null for empty / nullish input", () => {

@@ -34,7 +34,7 @@ import { extractKallangDatesPanel } from "../../../src/lib/handlers/sportshub-da
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../../src/lib/structure-warnings.js";
+} from "../../../src/lib/health/structure-warnings.js";
 
 const fixture = (name: string) =>
   readFileSync(resolve(process.cwd(), `tests/fixtures/sportshub/${name}`), "utf8");

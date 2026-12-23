@@ -112,7 +112,7 @@ beforeEach(async () => {
   process.env.DEEPSEEK_MIN_INTERVAL_MS = "0";
   process.env.DEEPSEEK_RETRY_BASE_MS = "1";
   delete process.env.SKIP_DEEPSEEK;
-  const mod = await import("../../src/lib/deepseek.js");
+  const mod = await import("../../src/lib/deepseek/deepseek.js");
   mod._resetDeepSeekThrottle();
 });
 
@@ -135,7 +135,7 @@ describe("DeepSeek failure kinds", () => {
     const fetchMock = vi.fn(async () => response(200, truncatedBody()));
     vi.stubGlobal("fetch", fetchMock);
 
-    const { fetchDeepSeekJsonWithUsage } = await import("../../src/lib/deepseek.js");
+    const { fetchDeepSeekJsonWithUsage } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await fetchDeepSeekJsonWithUsage({}, "test-key", "test");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -156,7 +156,7 @@ describe("DeepSeek failure kinds", () => {
       }),
     );
 
-    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeekWithFailure("nparks", "raw", { title: "Hung" });
 
     expect(out).toEqual({ response: null, failure: "timeout" });
@@ -183,7 +183,7 @@ describe("DeepSeek failure kinds", () => {
       ),
     );
 
-    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeekWithFailure("luma", "raw", { title: "Chatty" });
 
     expect(out).toEqual({ response: null, failure: "unparseable" });
@@ -215,7 +215,7 @@ describe("DeepSeek failure kinds", () => {
       ),
     );
 
-    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeekWithFailure("gbtb", "raw", { title: "Just Fit" });
 
     expect(out).toEqual({ response: { extracted: { start_date: "2026-10-22" }, confidence: 90 } });
@@ -237,7 +237,7 @@ describe("DeepSeek failure kinds", () => {
       vi.fn(async () => response(200, truncatedBody())),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     const res = await callDeepSeek("gbtb", "raw", { title: "Back Compat" });
 
     expect(res).toBeNull();
@@ -253,7 +253,7 @@ describe("truncation escalation", () => {
     });
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeekWithFailure("sistic", "raw prose", { title: "axs-mone-2026" });
 
     // First ask at the normal ceiling, the escalation at 1.5x of it.
@@ -286,7 +286,7 @@ describe("truncation escalation", () => {
     const fetchMock = vi.fn(async () => response(200, truncatedBody()));
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeekWithFailure("gbtb", "Thu, 22 Oct – Sun, 29 Nov 2026", {
       title: "Race to Sustainability! 2026",
       kind: "occurrence",
@@ -314,7 +314,7 @@ describe("truncation escalation", () => {
     const fetchMock = vi.fn(async () => response(403, {}));
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeekWithFailure("esplanade", "raw", { title: "Blocked" });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -328,7 +328,7 @@ describe("truncation escalation", () => {
     const fetchMock = vi.fn(async () => response(200, truncated(3000)));
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeekWithFailure("sistic", "raw", { title: "Learn", learnRule: true });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);

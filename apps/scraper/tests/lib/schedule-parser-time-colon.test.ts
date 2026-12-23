@@ -5,7 +5,7 @@ vi.hoisted(() => {
   vi.stubEnv("EVENTBRITE_API_KEY", "test-api-key");
   vi.stubEnv("DEEPSEEK_API_KEY", "");
 });
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -14,22 +14,22 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/rule-engine.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/lib/rule-engine.js")>()),
+vi.mock("../../src/lib/rules/rule-engine.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/rules/rule-engine.js")>()),
   loadRules: vi.fn().mockResolvedValue([]),
   tryRules: vi.fn().mockReturnValue(null),
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
   putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
   hashRawText: (s: string, t: string) => `${s}:${t}`,
   CACHE_TTL_DAYS: 30,
 }));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   recordDateCall: vi.fn(),
   recordDateCacheHit: vi.fn(),
   recordPriceCall: vi.fn(),
@@ -39,23 +39,23 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
   getStats: vi.fn(),
   resetStats: vi.fn(),
 }));
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-classifier.js", () => ({
   shouldGenerateOccurrences: () => false,
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { parseTimeToHHMM } from "../../src/lib/date-utils.js";
+import { parseTimeToHHMM } from "../../src/lib/dates/date-utils.js";
 import {
   groupedSessionYear,
   parseGroupedDates,
   parseMultiSessionNotes,
   parseRecurringSchedule,
-} from "../../src/lib/schedule-parser.js";
-import { extractDateTime, scheduleToISO } from "../../src/lib/date-handler.js";
+} from "../../src/lib/dates/schedule-parser.js";
+import { extractDateTime, scheduleToISO } from "../../src/lib/dates/date-handler.js";
 import { normalizeOverflowTime } from "../../src/sources/sistic.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 
 // #332: parseRecurringSchedule split a line at its FIRST colon to separate
@@ -117,20 +117,20 @@ describe("#332: a weekday line whose first colon is inside the time", () => {
 });
 
 // SISTIC "Seascape" session notes, as tests/lib/occurrence-text-parser.test.ts:75
-// carries them (audit 2026-04, Group B). The time was 27:00. The date is still
-// the weekly reading's next Saturday, 10 Jan, not the first session, 24 Jan:
-// that reading is #426, and #332 leaves every date alone.
+// carries them (audit 2026-04, Group B). The time was 27:00. The date was the
+// weekly reading's next Saturday, 10 Jan, until #426.
 describe("#332: SISTIC Seascape notes", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("on Sat 10 Jan the weekly reading starts at 16:15, not 27:00", () => {
+  it("on Sat 10 Jan the next session is 24 Jan at 16:15, not 27:00", () => {
     vi.useFakeTimers({ now: sgt("2026-01-10T12:00:00"), toFake: ["Date"] });
     const notes =
       "<p>Sat, 24 Jan 2026 4:15PM - 6:45PM</p><p>Wed, 25 Feb 2026 10AM - 12.30PM</p><p>Thu, 26 Feb 2026 7PM - 9.30PM</p>";
     const r = parseMultiSessionNotes(notes, "Sat, 24 Jan - Thu, 26 Feb 2026");
-    expect(r).toMatchObject({ start: "16:15", end: "18:45", date: "2026-01-10" });
+    // The end is that of the last session, on 26 Feb.
+    expect(r).toMatchObject({ start: "16:15", end: "21:30", date: "2026-01-24" });
   });
 });
 

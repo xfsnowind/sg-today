@@ -21,17 +21,17 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 const notFound = () => new Response("Not Found", { status: 404 });
 let answer: (url: string) => Response = notFound;
 vi.stubGlobal("fetch", async (url: string | URL) => answer(String(url)));
 
-const { ALL_SOURCES } = await import("../../src/lib/orchestrator.js");
-const { KNOWN_EMPTY_SOURCES } = await import("../../src/lib/zero-streaks.js");
+const { ALL_SOURCES } = await import("../../src/lib/run/orchestrator.js");
+const { KNOWN_EMPTY_SOURCES } = await import("../../src/lib/health/zero-streaks.js");
 const { drainFetchFailures, resetFetchFailures } =
-  await import("../../src/lib/fetch-failure-stats.js");
+  await import("../../src/lib/health/fetch-failure-stats.js");
 const { drainStructureWarnings, resetStructureWarnings } =
-  await import("../../src/lib/structure-warnings.js");
+  await import("../../src/lib/health/structure-warnings.js");
 
 beforeEach(() => {
   answer = notFound;

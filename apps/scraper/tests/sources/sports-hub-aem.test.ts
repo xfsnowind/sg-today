@@ -40,27 +40,27 @@
 import { describe, it, expect, vi } from "vitest";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/persist-occurrences.js", () => ({
+vi.mock("../../src/lib/occurrences/persist-occurrences.js", () => ({
   persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
 // The date pipeline and the DeepSeek backstop are exercised in their own
 // suites; here they must not reach the network or invent times.
-vi.mock("../../src/lib/date-handler.js", () => ({
+vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
   scheduleToISO: vi.fn().mockReturnValue(null),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { EVENTS_URL, parseCardListingJson, scrapeSportsHub } from "../../src/sources/sports-hub.js";
-import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
 
@@ -220,7 +220,7 @@ describe("scrapeSportsHub against the AEM pages", () => {
     const detail = loadFixture("sportshub", DETAIL);
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     const fetchMock = vi.fn(async (url: string) => {
       if (url === EVENTS_URL) return { ok: true, text: async () => listing };
       // Every detail page returns the Guns N' Roses capture: doors 6PM,
@@ -275,8 +275,8 @@ describe("scrapeSportsHub against the AEM pages", () => {
       </section></body></html>`;
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
-    const { applyDateAutoFix } = await import("../../src/lib/inline-autofix.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
+    const { applyDateAutoFix } = await import("../../src/lib/autofix/inline-autofix.js");
     vi.mocked(upsertEvents).mockClear();
     vi.mocked(applyDateAutoFix).mockClear();
     vi.stubGlobal(
@@ -321,7 +321,7 @@ describe("scrapeSportsHub — dates[]-derived occurrences survive the late pass"
     const listing = loadFixture("sportshub", LISTING);
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",
@@ -377,7 +377,7 @@ describe("scrapeSportsHub — detail-page Dates panel overrides dates[]", () => 
     const panel = loadFixture("sportshub", "detail-panel-multidate-2026-08-26.html");
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",
@@ -410,8 +410,8 @@ describe("scrapeSportsHub — detail-page Dates panel overrides dates[]", () => 
     // than dropping the event, and the warning goes to the digest instead.
     const listing = loadFixture("sportshub", LISTING);
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
-    const { drainStructureWarnings } = await import("../../src/lib/structure-warnings.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
+    const { drainStructureWarnings } = await import("../../src/lib/health/structure-warnings.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",
@@ -458,7 +458,7 @@ describe("scrapeSportsHub — never invents an end time (2026-09-04)", () => {
     const panel = loadFixture("sportshub", "detail-panel-multinight-no-endtime-2026-09-04.html");
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",
@@ -502,7 +502,7 @@ describe("scrapeSportsHub — a timed contiguous run is a SERIES, not a span", (
     const panel = loadFixture("sportshub", "detail-panel-two-nights-timed-2026-09-04.html");
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",

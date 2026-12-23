@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { categoryTitleKey } from "../../src/lib/category-title-key.js";
+import { categoryTitleKey } from "../../src/lib/category/category-title-key.js";
 
 /**
  * The key is stored in `deepseek_category_cache.title_key`, so its exact text

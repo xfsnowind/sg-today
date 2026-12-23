@@ -1,20 +1,27 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { parseRecurringSchedule, parseMultiSessionNotes } from "../lib/schedule-parser.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
+import {
+  parseListedSessions,
+  parseMultiSessionNotes,
+  parseRecurringSchedule,
+} from "../lib/dates/schedule-parser.js";
+import {
+  parseOccurrenceText,
+  type OccurrenceTextResult,
+} from "../lib/occurrences/occurrence-text-parser.js";
 import {
   generateOccurrences,
   extractTimeFromISO,
   lastSessionDate,
   sessionEndIso,
-} from "../lib/occurrence-generator.js";
-import { sgtDate } from "../lib/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/fetch-failure-stats.js";
-import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
+} from "../lib/occurrences/occurrence-generator.js";
+import { sgtDate } from "../lib/dates/sgt-time.js";
+import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
@@ -594,6 +601,8 @@ export async function scrapeEventbrite(): Promise<{
   }
 
   const allEvents = rawEvents.map(({ insert }) => insert);
+  /** What `raw_date_text` cannot give: it has the first 120 characters of a description. */
+  const listedSessions = new Map<ScraperEvent, OccurrenceTextResult>();
 
   // ── Description-based enrichment ────────────────────────────────────────────
   // For two types of events that need richer date/time context:
@@ -631,23 +640,23 @@ export async function scrapeEventbrite(): Promise<{
       // answer decides whether it may be remembered (a truncation is a fact about
       // the prompt; a 403 is not).
       const { callDeepSeekWithFailure } = process.env.DEEPSEEK_API_KEY
-        ? await import("../lib/deepseek.js")
+        ? await import("../lib/deepseek/deepseek.js")
         : { callDeepSeekWithFailure: null };
       const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
-        await import("../lib/deepseek-cache.js");
+        await import("../lib/deepseek/deepseek-cache.js");
       const { answerToCache, classifyCachedDate } =
-        await import("../lib/deepseek-answer-policy.js");
-      const { recordDateCacheHit } = await import("../lib/deepseek-stats.js");
+        await import("../lib/deepseek/deepseek-answer-policy.js");
+      const { recordDateCacheHit } = await import("../lib/deepseek/deepseek-stats.js");
       // The digest's date section is fed by this buffer, and NOTHING in this file
       // fed it: `recordDateAutoResolved` had exactly one caller
-      // (`lib/inline-autofix.ts`), which eventbrite does not go through. So every
+      // (`lib/autofix/inline-autofix.ts`), which eventbrite does not go through. So every
       // date DeepSeek fixed here was invisible — 2026-09-05 printed
       // "Auto-resolved: 6" (all sportshub) while the call log on the same page
       // showed two eventbrite date calls `resolved`, and the live table holds 29
       // eventbrite rows at review_status = auto_resolved. A report whose count
       // contradicts its own call log on the same page teaches the reader to
       // distrust both.
-      const { recordDateAutoResolved } = await import("../lib/autofix-buffer.js");
+      const { recordDateAutoResolved } = await import("../lib/autofix/autofix-buffer.js");
 
       const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
       sweeps.description.requested = toDescribe.length;
@@ -660,14 +669,26 @@ export async function scrapeEventbrite(): Promise<{
         if (!fullDesc || fullDesc.trim().length < 20) {
           // PR 6c — description unfetchable now. The 5 AM cron that previously
           // retried via the "occurrence_picked" flag is gone; applyOccurrenceAutoFix
-          // (in lib/upsert.ts) re-runs DeepSeek inline post-upsert.
+          // (in lib/store/upsert.ts) re-runs DeepSeek inline post-upsert.
           continue;
         }
 
         // 1. Try schedule parsers first (fast, no API cost)
-        const parsedSchedule =
-          parseRecurringSchedule(fullDesc) ??
+        let parsedSchedule =
+          parseRecurringSchedule(fullDesc, "eventbrite") ??
           parseMultiSessionNotes(fullDesc, undefined, "eventbrite");
+
+        // Where one of them reads something, the dates that the description lists for the
+        // whole run take its place: "Sat, 1 Aug" is not every Saturday (#266).
+        const { start_date: runStart, end_date: runEnd } = rawEvents[idx].eb;
+        if (parsedSchedule && runStart && runEnd && runStart < runEnd) {
+          const about = `${event.title}\n${event.description ?? ""}`;
+          const listed = parseListedSessions(fullDesc, about, runStart, runEnd);
+          if (listed) {
+            parsedSchedule = listed.next;
+            listedSessions.set(event, { occurrences: listed.sessions });
+          }
+        }
 
         if (parsedSchedule?.start) {
           const apiDate = rawEvents[idx].eb.start_date;
@@ -881,7 +902,9 @@ export async function scrapeEventbrite(): Promise<{
 
   // Generate occurrences for recurring events
   for (const event of allEvents) {
+    const listed = listedSessions.get(event);
     if (
+      listed ||
       shouldGenerateOccurrences({
         source: event.source,
         start_time: event.start_time,
@@ -893,7 +916,7 @@ export async function scrapeEventbrite(): Promise<{
       event.is_recurring = true;
       event.recurrence_pattern = scheduleText;
 
-      const parsed = parseOccurrenceText(scheduleText, scheduleText, "eventbrite");
+      const parsed = listed ?? parseOccurrenceText(scheduleText, scheduleText, "eventbrite");
       if (parsed?.occurrences) {
         event._pendingOccurrences = parsed.occurrences;
       } else if (parsed?.weekdays) {

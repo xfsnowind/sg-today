@@ -16,19 +16,19 @@ const isRuleBodySafe = vi.fn();
 const isRegexPatternSafe = vi.fn();
 const validateRuleBeforePersist = vi.fn();
 
-vi.mock("../../src/lib/deepseek.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeek: (...a: unknown[]) => callDeepSeek(...a),
 }));
-vi.mock("../../src/lib/rule-engine.js", () => ({
+vi.mock("../../src/lib/rules/rule-engine.js", () => ({
   saveRule: (...a: unknown[]) => saveRule(...a),
 }));
-vi.mock("../../src/lib/rule-safety.js", () => ({
+vi.mock("../../src/lib/rules/rule-safety.js", () => ({
   isRuleBodySafe: (...a: unknown[]) => isRuleBodySafe(...a),
 }));
 vi.mock("@sg-today/rule-safety", () => ({
   isRegexPatternSafe: (...a: unknown[]) => isRegexPatternSafe(...a),
 }));
-vi.mock("../../src/lib/rule-validator.js", () => ({
+vi.mock("../../src/lib/rules/rule-validator.js", () => ({
   validateRuleBeforePersist: (...a: unknown[]) => validateRuleBeforePersist(...a),
 }));
 

@@ -67,7 +67,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `ExtractionReport`, `FailedEvent`, `Category`, `VenueInsert`, `CATEGORIES`, `CATEGORY_IDS`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 440 |
-| `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 184 |
+| `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 189 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 3 |
 | `packages/supabase-client/src/events.ts` | Public event query with date windows and pagination | `getEvents`, `sanitizeSearch` | 659 |
@@ -193,7 +193,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 
 ## Invariants and traps
 
-- Packages ship TypeScript source. `packages/types` must stay free of runtime dependencies, because the edge runtime and the browser import it. Luxon lives only in the scraper (`apps/scraper/src/lib/sgt-time.ts`).
+- Packages ship TypeScript source. `packages/types` must stay free of runtime dependencies, because the edge runtime and the browser import it. Luxon lives only in the scraper (`apps/scraper/src/lib/dates/sgt-time.ts`).
 - `getEvents()` returns `count` that is not a display count. The reasoning is in the comment above `total` in `events.ts` and in `docs/web-architecture.md` section 2.
 - PostgREST clamps every response at 1000 rows. Page by rows received and stop on the exact count. See `docs/web-architecture.md` section 1.
 - Cache upserts must write `created_at`, and confirming answers must be cached. See `docs/data-pipeline.md` section 3.

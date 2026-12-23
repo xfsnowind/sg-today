@@ -19,9 +19,9 @@ import { describe, it, expect, vi } from "vitest";
 // seed-tech-keywords imports the two pure anchor helpers from category-fix.ts,
 // whose module top level initialises Supabase and throws without credentials.
 // Stub the client rather than the helpers, so the real anchor logic is exercised.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
-import { categorizeEvent } from "../../src/lib/categorize.js";
+import { categorizeEvent } from "../../src/lib/category/categorize.js";
 import { buildTechSeedRules, buildRepairRules } from "../../src/lib/seed-tech-keywords.js";
 
 interface Row {

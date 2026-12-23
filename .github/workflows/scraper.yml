@@ -17,7 +17,7 @@ name: Scraper
 #
 # The fast/slow split merged 2026-08-15; dedup's separate 04:00 slot merged
 # 2026-08-28, after Actions delayed the scrape trigger 7h26m and then dropped
-# the dedup trigger outright. See apps/scraper/src/lib/run-daily.ts.
+# the dedup trigger outright. See apps/scraper/src/lib/run/run-daily.ts.
 #
 # GitHub Actions cron runs in UTC; comments show the SGT equivalent.
 on:

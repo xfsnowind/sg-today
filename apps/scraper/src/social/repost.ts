@@ -24,7 +24,7 @@
  * repost.test.ts pins that.
  */
 import { resolve } from "node:path";
-import { addDays, fromSGTWallClock } from "../lib/sgt-time.js";
+import { addDays, fromSGTWallClock } from "../lib/dates/sgt-time.js";
 import type { Platform, ThemeKey } from "./types.js";
 import { SLOT_LEAD_MS } from "./phase-a.js";
 

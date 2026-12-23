@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { RuleCount } from "../../src/lib/active-rules.js";
+import type { RuleCount } from "../../src/lib/rules/active-rules.js";
 
 // Track call ordering across the lifecycle so we can assert
 // "clear before scrape" and "flush after scrape" without depending on
@@ -96,7 +96,7 @@ const {
   };
 });
 
-vi.mock("../../src/lib/scrape-session-dedup.js", () => ({
+vi.mock("../../src/lib/run/scrape-session-dedup.js", () => ({
   clearScrapeSessionDedup: clearDedupMock,
   // dedupedDeepSeekCall is unused by orchestrator but exported by the
   // module; provide a stub so other code paths (e.g. inline-autofix)
@@ -104,7 +104,7 @@ vi.mock("../../src/lib/scrape-session-dedup.js", () => ({
   dedupedDeepSeekCall: vi.fn(),
 }));
 
-vi.mock("../../src/lib/category-fix-buffer.js", () => ({
+vi.mock("../../src/lib/category/category-fix-buffer.js", () => ({
   flushAll: flushAllMock,
   // The orchestrator only calls flushAll; stub the rest of the buffer's
   // surface so transitive imports work.
@@ -116,16 +116,16 @@ vi.mock("../../src/runner.js", () => ({
   runScraper: runScraperMock,
 }));
 
-vi.mock("../../src/lib/cleanup-eventbrite.js", () => ({
+vi.mock("../../src/lib/store/cleanup-eventbrite.js", () => ({
   purgePastEventbriteEvents: purgePastMock,
   pruneCancelledEventbriteEvents: pruneCancelMock,
 }));
 
-vi.mock("../../src/lib/email.js", () => ({
+vi.mock("../../src/lib/digest/email.js", () => ({
   sendScrapeDigest: sendDigestMock,
 }));
 
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   getStats: getStatsMock,
   resetStats: resetStatsMock,
 }));
@@ -134,18 +134,18 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
 // dependency here rather than mocking `supabase` wholesale: `supabase.ts`
 // throws at IMPORT time without service-role env vars, so an unmocked import
 // fails the whole suite before any test runs.
-vi.mock("../../src/lib/upcoming-releases-query.js", () => ({
+vi.mock("../../src/lib/digest/upcoming-releases-query.js", () => ({
   fetchUpcomingReleases: vi.fn().mockResolvedValue([]),
 }));
-vi.mock("../../src/lib/active-rules.js", () => ({
+vi.mock("../../src/lib/rules/active-rules.js", () => ({
   getActiveRuleCount: getActiveRuleCountMock,
 }));
-vi.mock("../../src/lib/health-history.js", () => ({
+vi.mock("../../src/lib/health/health-history.js", () => ({
   trackHealthHistory: trackHistoryMock,
 }));
 // rule-engine and rule-validator import the service-role client, which throws
 // at import without its env. The rule tests below never reach the DB.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: { from: vi.fn() } }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: { from: vi.fn() } }));
 
 // Source modules — the orchestrator imports each `scrapeXxx` function for
 // the runScraper(name, fn) call. We don't actually run them (runScraper
@@ -170,21 +170,24 @@ vi.mock("../../src/sources/heritage.js", () => ({
   scrapeHeritageFest: stubScrape,
 }));
 
-import { runScrapers, ALL_SOURCES } from "../../src/lib/orchestrator.js";
-import { recordFetchFailure, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { runScrapers, ALL_SOURCES } from "../../src/lib/run/orchestrator.js";
+import {
+  recordFetchFailure,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   recordStructureWarning,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
-import { clearRuleCache, MAX_RULE_READS, tryRules } from "../../src/lib/rule-engine.js";
-import { extractDateTime } from "../../src/lib/date-handler.js";
-import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price-runner.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { clearRuleCache, MAX_RULE_READS, tryRules } from "../../src/lib/rules/rule-engine.js";
+import { extractDateTime } from "../../src/lib/dates/date-handler.js";
+import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price/price-runner.js";
 import {
   clearCategoryKeywordCache,
   loadCategoryKeywords,
-} from "../../src/lib/category-keyword-cache.js";
-import { supabase } from "../../src/lib/supabase.js";
-import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
+} from "../../src/lib/category/category-keyword-cache.js";
+import { supabase } from "../../src/lib/store/supabase.js";
+import { validateRuleBeforePersist } from "../../src/lib/rules/rule-validator.js";
 import type { DateFormatRule } from "@sg-today/types";
 
 /**
@@ -472,7 +475,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
   beforeEach(async () => {
     callOrder.length = 0;
     sendDigestMock.mockClear();
-    const { resetAutoFixBuffer } = await import("../../src/lib/autofix-buffer.js");
+    const { resetAutoFixBuffer } = await import("../../src/lib/autofix/autofix-buffer.js");
     resetAutoFixBuffer();
   });
 
@@ -483,7 +486,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
       recordPriceFix,
       recordTotalProcessed,
       getAutoFixSnapshot,
-    } = await import("../../src/lib/autofix-buffer.js");
+    } = await import("../../src/lib/autofix/autofix-buffer.js");
 
     // Simulate inline-autofix work happening during the scrape — runScraper
     // is mocked so it doesn't push totalProcessed itself; push directly.
@@ -538,7 +541,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
 
   it("collects per-item ruleSaveError from buffered date / category / price items into digest.ruleSaveFailures", async () => {
     const { recordDateAutoResolved, recordCategoryFix, recordPriceFix } =
-      await import("../../src/lib/autofix-buffer.js");
+      await import("../../src/lib/autofix/autofix-buffer.js");
 
     recordDateAutoResolved({
       title: "Quirky Date Show",
@@ -594,7 +597,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
   });
 
   it("digest.ruleSaveFailures is empty when buffered items only carry successful ruleSaved=true", async () => {
-    const { recordDateAutoResolved } = await import("../../src/lib/autofix-buffer.js");
+    const { recordDateAutoResolved } = await import("../../src/lib/autofix/autofix-buffer.js");
     recordDateAutoResolved({
       title: "Healthy Run",
       source: "sistic",
@@ -609,7 +612,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
   });
 
   it("populates digest.date.activeRuleCount + activeSourceCount from getActiveRuleCount() (issue #8 P2.3+P2.4 regression metric)", async () => {
-    const { recordDateAutoResolved } = await import("../../src/lib/autofix-buffer.js");
+    const { recordDateAutoResolved } = await import("../../src/lib/autofix/autofix-buffer.js");
     recordDateAutoResolved({
       title: "Anything",
       source: "sistic",

@@ -1,10 +1,10 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
-import { recordListingFailure } from "../lib/listing-failure.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
+import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.onepa.gov.sg";

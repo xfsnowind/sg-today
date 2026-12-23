@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: (...args: unknown[]) => mockFrom(...args),
   },
@@ -10,8 +10,8 @@ vi.mock("../../src/lib/supabase.js", () => ({
 import {
   loadCategoryKeywords,
   clearCategoryKeywordCache,
-} from "../../src/lib/category-keyword-cache.js";
-import type { CategoryKeywordRule } from "../../src/lib/categorize.js";
+} from "../../src/lib/category/category-keyword-cache.js";
+import type { CategoryKeywordRule } from "../../src/lib/category/categorize.js";
 
 function makeKeyword(overrides: Partial<CategoryKeywordRule> = {}): CategoryKeywordRule {
   return {

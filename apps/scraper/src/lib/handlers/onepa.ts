@@ -3,8 +3,8 @@
  * Handles: date range parsing ("01 Jan 2026 - 31 Dec 2026"), sessionTime combination.
  */
 
-import { MONTH_MAP, parseTimeRange } from "../date-utils.js";
-import { DAY_MAP, type ScheduleResult } from "../schedule-parser.js";
+import { MONTH_MAP, parseTimeRange } from "../dates/date-utils.js";
+import { DAY_MAP, type ScheduleResult } from "../dates/schedule-parser.js";
 
 export function parseOnePADate(raw: string): Date | null {
   const trimmed = raw.trim().replace(/[–—]/g, "-");

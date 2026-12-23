@@ -6,7 +6,7 @@ import {
   areDuplicates,
   stripVenueSuffix,
   canonicalUrl,
-} from "../../src/lib/dedup-utils.js";
+} from "../../src/lib/dedup/dedup-utils.js";
 
 describe("normalise", () => {
   it("lowercases and removes punctuation", () => {

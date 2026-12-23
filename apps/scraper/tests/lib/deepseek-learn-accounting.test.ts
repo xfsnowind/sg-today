@@ -85,7 +85,7 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
       "fetch",
       vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: { pattern_name: "p" } })),
     );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "Every Fri & Sat, 7pm", {
       title: "dollar0926",
@@ -104,7 +104,7 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
 
   it("still logs a plain extraction call as kind 'date'", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(EXTRACTED)));
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "26 Sep 2026, 7pm", { title: "dollar0926" });
 
@@ -119,7 +119,7 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
     // The model answered, and answered confidently — about the DATE. It returned
     // no rule, so this call bought nothing and must not read as a success.
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: null })));
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "one-off prose", { title: "love0926", learnRule: true });
 
@@ -137,7 +137,7 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
           reply({ ...EXTRACTED, rule: { pattern_name: "sistic_weekly", regex_pattern: "Every" } }),
         ),
     );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "Every Fri & Sat, 7pm", { title: "ok", learnRule: true });
 
@@ -154,7 +154,7 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
         .fn()
         .mockResolvedValue(reply({ ...EXTRACTED, confidence: 40, rule: { pattern_name: "p" } })),
     );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "raw", { title: "lowconf", learnRule: true });
 
@@ -177,7 +177,7 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
       "fetch",
       vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: { pattern_name: "p" } })),
     );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "raw", { title: "t", learnRule: true });
 

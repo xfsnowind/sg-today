@@ -1,11 +1,11 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
-import { recordListingFailure } from "../lib/listing-failure.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { stripHtmlTags } from "../lib/html-utils.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
+import { categorizeEvent } from "../lib/category/categorize.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { upsertEvents } from "../lib/store/upsert.js";
+import { stripHtmlTags } from "../lib/fetch/html-utils.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_URL = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
