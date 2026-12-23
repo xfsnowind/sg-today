@@ -1458,14 +1458,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   这种行、日期真实存在、没有第二个日期、也没有票务字样（`Ticket sales
   open`、`booking closes`）时才这样读；只要有别的行，就仍按 RECURRING /
   GROUPED / EXPLICIT 读。`<li>` 和 `<div>` 也算换行，结束时间取最后一场的。
-  RECURRING 在一行里第一个不属于时间的冒号处把星期和时间分开，所以
-  `Sat, 24 Jan 2026 4:15PM - 6:45PM` 仍按带日期的场次读；以前在 `4:15PM`
-  里面切开，开始时间读成 `15PM`，即 27:00（#332）。GROUPED 在同一个冒号处切分；
-  没有这种冒号的行（`3 Jan 7:00pm`）取第一个时间前面的日期，按这个时间读，
-  不再读成 12:00。冒号后面的时间只给冒号前
-  最后一个时间之后的星期：`Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM` 里工作日
-  仍是 09:30。时间前面用 `to`、`-` 或 `–` 连起来的星期范围
-  （`Tue to Sun 10:30AM`）包括范围里的每一天，`Monday to Sunday` 也一样。
+  RECURRING 和 GROUPED 在一行的第一个冒号处把星期（或日期）和时间分开；如果这个冒号
+  在时间里面（`Saturdays, 4:15PM`、`3 Jan 7:00pm`），时间从它自己的第一个数字开始读，
+  所以 `4:15PM` 不再读成 `15PM`，即 27:00（#332）。星期后面紧跟日期的
+  （`Sat, 24 Jan 2026 4:15PM - 6:45PM`）仍按带日期的场次读，不当成每周六。
   带 AM/PM 而小时大于 12、或者分钟大于 59 的不算时间。
   顺序：
   1. `parseMultiSessionNotes`（共享解析器）

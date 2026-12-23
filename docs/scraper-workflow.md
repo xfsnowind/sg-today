@@ -1648,17 +1648,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   with no second date and no ticketing words (`Ticket sales open`,
   `booking closes`); notes with any other line keep the RECURRING /
   GROUPED / EXPLICIT readings. `<li>` and `<div>` break lines, and the
-  end time is the last session's. RECURRING splits a line into days and
-  time at its first colon outside a time, so
-  `Sat, 24 Jan 2026 4:15PM - 6:45PM` stays a dated session; splitting
-  inside `4:15PM` read the start as `15PM`, 27:00 (#332). GROUPED splits
-  at the same colon; a line with none (`3 Jan 7:00pm`) is the dates ahead
-  of its first time, at that time, not 12:00. The colon's
-  time goes only to the days after the last time before it: in
-  `Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM` the weekdays keep 09:30. A day
-  range joined by `to`, `-` or `–` before a time (`Tue to Sun 10:30AM`)
-  is every day of it, `Monday to Sunday` included. A time with AM/PM
-  whose hour is past 12, or with minutes past 59, is no time. Order:
+  end time is the last session's. RECURRING and
+  GROUPED cut a line into days or dates and time at its first colon. When
+  that colon is inside the time (`Saturdays, 4:15PM`, `3 Jan 7:00pm`) the
+  time starts at its own first digit, so `4:15PM` is no longer read as
+  `15PM`, 27:00 (#332). A weekday with its own date
+  (`Sat, 24 Jan 2026 4:15PM - 6:45PM`) stays a dated session, not every
+  Saturday. A time with AM/PM whose hour is past 12, or with minutes past
+  59, is no time. Order:
   1. `parseMultiSessionNotes` (shared parser)
   2. **`parseEventDateExplicit`** on `event_date` — covers preview-day
      vs first-show-day mismatches: SISTIC's listing API often sets
