@@ -273,10 +273,19 @@ const eventbriteEvent = (n: number) => ({
   locations: [{ type: "country", name: "Singapore" }],
 });
 
-/** A page whose text the parser cannot take, so that it throws. */
+/**
+ * A page whose text the parser cannot take: it throws on the first thing done
+ * with it, in the same words whichever call that is.
+ */
 const brokenPage: Answer = (url) => {
+  const unreadable = new Proxy({} as string, {
+    get(_, key) {
+      if (key === "then") return undefined; // `await` asks for it
+      throw new Error("the parser cannot take this page");
+    },
+  });
   const res = page("", url);
-  vi.spyOn(res, "text").mockResolvedValue(42 as unknown as string);
+  vi.spyOn(res, "text").mockResolvedValue(unreadable);
   return res;
 };
 
