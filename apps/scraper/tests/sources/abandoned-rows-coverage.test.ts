@@ -32,7 +32,19 @@ vi.mock("../../src/lib/supabase.js", () => {
   function chain(table: string) {
     const rows = () => (table === "events" ? db.futureActiveRows : []);
     const c: Record<string, unknown> = {};
-    for (const op of ["select", "eq", "neq", "gt", "lt", "not", "in", "is", "order", "update"]) {
+    for (const op of [
+      "select",
+      "eq",
+      "neq",
+      "gt",
+      "lt",
+      "not",
+      "in",
+      "is",
+      "or",
+      "order",
+      "update",
+    ]) {
       c[op] = () => c;
     }
     c.range = () => Promise.resolve({ data: rows(), count: rows().length, error: null });

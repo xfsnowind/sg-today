@@ -112,12 +112,22 @@ async function readEndedRowIds(source: string): Promise<Set<string>> {
   return ids;
 }
 
-// The ids travel in the GET URL: chunked like upsert.ts's stored-row read.
-const ID_CHUNK = 50;
+/** The ids travel in the GET URL: chunked like upsert.ts's stored-row read. */
+export const ID_CHUNK = 50;
 
 /**
- * Of `ids`, those whose stored `source` row the site still lists: end_time not
- * yet passed, or no end_time and not yet started (`getEvents`' window).
+ * The PostgREST `or` filter for a one-off row that is not over at `nowIso`:
+ * end_time not yet passed, or no end_time and not yet started (`getEvents`'
+ * window). It does not hold for a recurring row, which the site lists by its
+ * occurrences.
+ */
+export function notOverFilter(nowIso: string): string {
+  return `end_time.gte.${nowIso},and(end_time.is.null,start_time.gte.${nowIso})`;
+}
+
+/**
+ * Of `ids`, those whose stored `source` row the site still lists
+ * (`notOverFilter`).
  *
  * WHY (#127). sistic drops a listing entry once its end_time passes, so a long
  * closed show never becomes a new row. That also stopped every write to a row
@@ -165,7 +175,7 @@ async function readUnendedRowIds(source: string, ids: readonly string[]): Promis
       .select("source_id")
       .eq("source", source)
       .in("source_id", ids.slice(i, i + ID_CHUNK))
-      .or(`end_time.gte.${now},and(end_time.is.null,start_time.gte.${now})`);
+      .or(notOverFilter(now));
     if (error) throw new Error(error.message);
     for (const row of data ?? []) live.add(row.source_id as string);
   }
