@@ -1758,6 +1758,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`is_recurring` is conservative** — only set when
   `parseOccurrenceText` succeeds, to avoid orphan
   `is_recurring=true` events with no occurrences.
+- **A day without a time gives a session no time (#438).** When the notes
+  name no start or no end for a weekly session, the session takes the run's
+  own. The listing often gives only the run's days, and `parseSisticDate`
+  writes a day as UTC midnight, which is 08:00 SGT: each 1pm Esplanade tour
+  was stored as ending at 8am. `clockTime` reads a day as no time. A time read
+  from a text carries `+08:00`, so a real 8am is kept.
 - **Per-event `upsertOccurrences` is wrapped in try/catch** so one
   event's occurrence-write failure doesn't kill the batch. That failure,
   or a failed read of the event's row id, is a structure warning of
