@@ -1,7 +1,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
   generateOccurrences,
@@ -324,7 +324,7 @@ export const scrapeMeetup = defineSource({
   collect: collectMeetup,
 });
 
-async function collectMeetup(): Promise<Collected> {
+async function collectMeetup(): Promise<PartlyCollected> {
   const rawNodes = await fetchAllEvents();
   console.log(`[meetup] Found ${rawNodes.length} events from gql-ext API`);
 

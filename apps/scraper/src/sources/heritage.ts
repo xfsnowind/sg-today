@@ -19,7 +19,7 @@
  * anti-scraping clause. Tier 🟢 LOW. See docs/legal-compliance-audit.md.
  */
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import {
@@ -177,7 +177,7 @@ export const scrapeHeritageMuseum = defineSource({
 async function collectHeritageMuseum(
   fetchFn: typeof fetch = fetch,
   now: Date = new Date(),
-): Promise<Collected | null> {
+): Promise<PartlyCollected | null> {
   const all: ScraperEvent[] = [];
   for (const { slug, venue } of MUSEUMS) {
     const html = await fetchHtml(
@@ -294,7 +294,7 @@ export const scrapeHeritageFest = defineSource({
 async function collectHeritageFest(
   fetchFn: typeof fetch = fetch,
   now: Date = new Date(),
-): Promise<Collected | null> {
+): Promise<PartlyCollected | null> {
   const base = `${ORIGIN}/sgheritagefest/programmes`;
   const firstHtml = await fetchHtml(base, fetchFn, "heritage-fest");
   if (!firstHtml) return null;

@@ -50,7 +50,7 @@
  * Legal: see docs/legal-compliance-audit.md §8a.
  */
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
   generateOccurrences,
@@ -450,7 +450,7 @@ export const scrapeLuma = defineSource({
   collect: collectLuma,
 });
 
-async function collectLuma(): Promise<Collected | null> {
+async function collectLuma(): Promise<PartlyCollected | null> {
   const rawEntries = await fetchListing();
   const local = filterOutsideSingapore(rawEntries);
   if (local.length < rawEntries.length) {

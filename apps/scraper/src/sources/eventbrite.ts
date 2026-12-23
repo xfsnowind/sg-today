@@ -1,7 +1,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
-import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import {
   parseListedSessions,
   parseMultiSessionNotes,
@@ -396,7 +396,7 @@ export const scrapeEventbrite = defineSource({
   collect: collectEventbrite,
 });
 
-async function collectEventbrite(): Promise<Collected> {
+async function collectEventbrite(): Promise<PartlyCollected> {
   if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
 
   const rawEvents: { eb: any; insert: ScraperEvent }[] = [];

@@ -34,8 +34,8 @@ it("no source file writes rows, stores sessions or reports abandoned rows itself
   const sources = new URL("../../src/sources/", import.meta.url);
   const files = readdirSync(sources).filter((file) => file.endsWith(".ts"));
   const itself = files.filter((file) =>
-    /^import (?!type )[^;]*\/(upsert|persist-occurrences|abandoned-rows)\.js";$/m.test(
-      readFileSync(new URL(file, sources), "utf-8"),
+    /\/(upsert|persist-occurrences|abandoned-rows)\.js"/.test(
+      readFileSync(new URL(file, sources), "utf-8").replace(/^import type [^;]*;/gm, ""),
     ),
   );
 
