@@ -495,7 +495,10 @@ export async function scrapeEventbrite(): Promise<{
         const mm = MONTH_NAMES[titleRange[3].toLowerCase()];
         if (mm) {
           const endDateStr = `${titleRange[4]}-${mm}-${titleRange[2].padStart(2, "0")}`;
-          endTime = toISOTimestamp(endDateStr, eb.end_time ?? "23:59", eb.timezone);
+          // A range before the start names something else, such as last year's cohort (#582).
+          if (endDateStr >= eb.start_date) {
+            endTime = toISOTimestamp(endDateStr, eb.end_time ?? "23:59", eb.timezone);
+          }
         }
       }
     }

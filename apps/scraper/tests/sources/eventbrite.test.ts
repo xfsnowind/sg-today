@@ -1884,6 +1884,42 @@ describe("title-based end_date fix", () => {
     const endSGT = endDate.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
     expect(endSGT).toBe("2026-06-25");
   });
+
+  /** The end stored for a training that the API lists on 22 June 2026, 9am to 5pm. */
+  async function endOf(name: string) {
+    const training = {
+      id: "cohort-1",
+      name,
+      summary: "A training day",
+      start_date: "2026-06-22",
+      start_time: "09:00",
+      end_date: "2026-06-22",
+      end_time: "17:00",
+      is_free: true,
+      ticket_availability: { is_sold_out: false },
+    };
+    serveWithDescriptions([training], {});
+    await scrapeEventbrite();
+    return vi.mocked(upsertEvents).mock.calls[0][0][0].end_time;
+  }
+
+  // #582: a reunion of last year's cohort ended a year before it started, so it was
+  // over the moment it was listed.
+  it.each([
+    ["last year's cohort", "Teacher Training Reunion (22-25 June 2025 cohort)"],
+    ["the days before", "Teacher Training Reunion (18-21 June 2026 cohort)"],
+    ["days that end on the listed one", "Teacher Training (20-22 June 2026)"],
+  ])("keeps the API's end when the title names %s", async (_, name) => {
+    expect(await endOf(name)).toBe("2026-06-22T09:00:00.000Z");
+  });
+
+  it.each([
+    ["the day after", "Teacher Training (22-23 June 2026)", "2026-06-23T09:00:00.000Z"],
+    ["a range that starts later", "Teacher Training (24-25 June 2026)", "2026-06-25T09:00:00.000Z"],
+    ["a range next year", "Teacher Training (4-8 January 2027)", "2027-01-08T09:00:00.000Z"],
+  ])("ends on the last day that the title names: %s", async (_, name, end) => {
+    expect(await endOf(name)).toBe(end);
+  });
 });
 
 /**
