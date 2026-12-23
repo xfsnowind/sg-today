@@ -442,6 +442,15 @@ describe("getEvents concertsOnly with a show whose time is unknown", () => {
     expect(await ids()).toEqual([]);
   });
 
+  it("reads a session stored at 00:00:00 the same way", async () => {
+    events = [concert("jazz", { recurring: true, start: "2027-04-12T16:00:00+00:00" })];
+    occurrences = [night("jazz", "2027-04-13", "00:00:00", null)];
+    at("2027-04-13T18:00:00");
+    expect((await ids()).map(([id]) => id)).toEqual(["jazz"]);
+    at("2027-04-14T00:00:00");
+    expect(await ids()).toEqual([]);
+  });
+
   it("still drops a show with a known time once it has started", async () => {
     events = [ONE_NIGHT]; // 16 Jan 19:00 SGT
     occurrences = [];
