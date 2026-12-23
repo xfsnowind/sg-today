@@ -2706,6 +2706,24 @@ describe("EventGrid", () => {
     expect(screen.getByText("Event C")).toBeInTheDocument();
   });
 
+  // An event has one row per session, so two sessions on a day are two rows
+  // with one id. As the key, the id made React keep a stale card when the list
+  // changed (#336: more events now have a second session).
+  it("keeps one card per session when the list changes", () => {
+    const session = (start_time: string) =>
+      makeEvent({ id: "1", title: "Pottery", start_time, end_time: null });
+    const morning = session("2026-04-01T02:00:00Z");
+    const afternoon = session("2026-04-01T06:00:00Z");
+    const other = makeEvent({ id: "2", title: "Event B" });
+    const { rerender } = render(<EventGrid events={[morning, afternoon, other]} />);
+    expect(screen.getAllByText("Pottery")).toHaveLength(2);
+
+    rerender(<EventGrid events={[other, morning]} />);
+
+    expect(screen.getAllByText("Pottery")).toHaveLength(1);
+    expect(screen.getAllByText("Event B")).toHaveLength(1);
+  });
+
   it("renders empty grid when no events", () => {
     const { container } = render(<EventGrid events={[]} />);
     expect(container.querySelector(".grid")).toBeInTheDocument();

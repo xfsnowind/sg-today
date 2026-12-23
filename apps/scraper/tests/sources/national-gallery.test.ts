@@ -658,6 +658,32 @@ describe('a placeholder-shaped end that the "When:" line states (#429)', () => {
     const dates = (e._pendingOccurrences as { date: string }[]).map((o) => o.date);
     expect(dates).toEqual(["2026-02-21", "2026-02-22", "2026-02-27", "2026-02-28", "2026-03-01"]);
   });
+
+  // "Building Highlights" and its siblings write a line per language (#336).
+  it("writes the tours of every line, two on a day that has two", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-02-20T19:00:00.000Z"));
+
+    const e = await scrapeOne(
+      "2025-01-10T00:00:00.000+08:00",
+      "2026-03-01T23:59:00.000+08:00",
+      "10 Jan 2025 – 1 Mar 2026<br />English: Fri-Sun 3.30pm<br />Mandarin: Sat 1.30pm",
+    );
+
+    const sessions = (e._pendingOccurrences as { date: string; start_time: string }[]).map(
+      (o) => `${o.date} ${o.start_time}`,
+    );
+    expect(sessions).toEqual([
+      "2026-02-21 13:30",
+      "2026-02-21 15:30",
+      "2026-02-22 15:30",
+      "2026-02-27 15:30",
+      "2026-02-28 13:30",
+      "2026-02-28 15:30",
+      "2026-03-01 15:30",
+    ]);
+    expect(e.start_time).toBe("2026-02-21T13:30+08:00");
+  });
 });
 
 describe("Ticket Information block (price extraction)", () => {

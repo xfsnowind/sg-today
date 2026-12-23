@@ -593,6 +593,26 @@ describe("scrapeGBTB occurrence integration", () => {
     });
   });
 
+  // Botero and four other IMBA Theatre shows: the weekend closes an hour later,
+  // and showed the hours of Mon–Thu (#336).
+  it("gives the weekend its own opening hours", async () => {
+    const item = {
+      title: "Botero",
+      info: '<span class="gbb-event">Thu, 2 Apr - Sat, 4 Apr 2026</span> <span class="gbb-hours">Mon–Thu: 10.00am - 7.00pm Fri–Sun &amp; PH: 10.00am - 08.00pm</span>',
+      url: "/en/things-to-do/calendar-of-events/botero.html",
+    };
+    mockFetch.mockResolvedValue({ ok: true, json: async () => makeGBTBResponse([item]) });
+
+    await scrapeGBTB();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row._pendingOccurrences).toEqual([
+      { date: "2026-04-02", start_time: "10:00", end_time: "19:00" },
+      { date: "2026-04-03", start_time: "10:00", end_time: "20:00" },
+      { date: "2026-04-04", start_time: "10:00", end_time: "20:00" },
+    ]);
+  });
+
   // The text parser reads weekdays only with a time, so a weekday run with no
   // hours is marked recurring and gets no sessions (persistPendingOccurrences
   // then demotes it). The mocked version of this test had the parser return
