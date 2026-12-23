@@ -3,6 +3,7 @@
  * the runs of one source in it as a single run, and the labels of both.
  */
 import type { ScraperRun } from "@sg-today/types";
+import type { AuditRow, SessionAuditResponse } from "@/lib/admin/contracts";
 
 export interface Session {
   /** `started_at` of its first run. The page address names a session by it. */
@@ -79,6 +80,67 @@ export function mergeRunsBySource(runs: ScraperRun[]): MergedRun[] {
     .sort((a, b) => a.source.localeCompare(b.source));
 }
 
+// ── AI audit ─────────────────────────────────────────────────────────────────
+
+/** One AI audit of a session, from the route's answer or from the stored reports. */
+export interface AuditSummary {
+  total: number;
+  byRules: number;
+  midnight: number;
+  needsReview: number;
+  aiResolved: number;
+  aiFailed: number;
+  aiUnavailable: number;
+  aiWriteFailed: number;
+  aiGone: number;
+  // The page shows these for the route's answer only. For a stored audit they are null.
+  auditedAt: string | null;
+  bySource: SessionAuditResponse["by_source"] | null;
+  rows: AuditRow[] | null;
+  reportWriteErrors: SessionAuditResponse["report_write_errors"] | null;
+}
+
+export function toAuditSummary(res: SessionAuditResponse): AuditSummary {
+  return {
+    total: res.total,
+    byRules: res.by_rules,
+    midnight: res.midnight_utc,
+    needsReview: res.needs_review,
+    aiResolved: res.ai_resolved,
+    aiFailed: res.ai_failed,
+    aiUnavailable: res.ai_unavailable,
+    aiWriteFailed: res.ai_write_failed,
+    aiGone: res.ai_gone,
+    auditedAt: res.audited_at,
+    bySource: res.by_source,
+    rows: res.audit_rows,
+    reportWriteErrors: res.report_write_errors,
+  };
+}
+
+/** The audit that the reports of a session keep, or null when no run of it was audited. */
+export function storedAuditSummary(session: Session): AuditSummary | null {
+  const { runs } = session;
+  if (!runs.some((run) => run.extraction_report?.ai_audited_at)) return null;
+  return {
+    total: session.totalEvents,
+    byRules: session.totalOk,
+    midnight: session.totalMidnight,
+    needsReview: session.totalNeeds,
+    aiResolved: sum(runs, (run) => run.extraction_report?.ai_resolved ?? 0),
+    aiFailed: sum(runs, (run) => run.extraction_report?.ai_failed ?? 0),
+    aiUnavailable: sum(runs, (run) => run.extraction_report?.ai_unavailable ?? 0),
+    aiWriteFailed: sum(runs, (run) => run.extraction_report?.ai_write_failed ?? 0),
+    aiGone: sum(runs, (run) => run.extraction_report?.ai_gone ?? 0),
+    auditedAt: null,
+    bySource: null,
+    rows: null,
+    reportWriteErrors: null,
+  };
+}
+
+// ── Labels ───────────────────────────────────────────────────────────────────
+
 /** null for a run that has not finished. */
 export function durationLabel(start: string, end: string | null): string | null {
   if (!end) return null;
@@ -92,9 +154,7 @@ export function pct(n: number, total: number): string {
   return `${Math.round((n / total) * 100)}%`;
 }
 
-// ── Singapore times ──────────────────────────────────────────────────────────
-
-/** "13 Aug, 03:00 am" */
+/** Singapore time: "13 Aug, 03:00 am" */
 export function dayTimeLabel(iso: string): string {
   return new Date(iso).toLocaleString("en-SG", {
     timeZone: "Asia/Singapore",
@@ -105,7 +165,7 @@ export function dayTimeLabel(iso: string): string {
   });
 }
 
-/** "Thu, 13 Aug" */
+/** The day in Singapore: "Thu, 13 Aug" */
 export function dayLabel(iso: string): string {
   return new Date(iso).toLocaleDateString("en-SG", {
     timeZone: "Asia/Singapore",
@@ -115,7 +175,7 @@ export function dayLabel(iso: string): string {
   });
 }
 
-/** "03:00 am" */
+/** Singapore time: "03:00 am" */
 export function timeLabel(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-SG", {
     timeZone: "Asia/Singapore",
