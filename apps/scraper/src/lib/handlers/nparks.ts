@@ -6,10 +6,12 @@
 import { MONTH_MAP } from "../date-utils.js";
 import type { ScheduleResult } from "../schedule-parser.js";
 
-export function parseDateRange(raw: string): [string, string | null] {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const fallback = today.toISOString();
+/**
+ * The card's start and end dates, each as UTC midnight of its calendar date,
+ * or null when the text names no date this reads. Null, not a stand-in date:
+ * `handle()` could not tell today's date from a card that starts on it (#271).
+ */
+export function parseDateRange(raw: string): [string, string | null] | null {
   const normalised = raw
     .replace(/[–—]/g, "-")
     // Strip weekday prefixes ("Mon, ", "Sat, ", "Sunday, " etc.) so the
@@ -50,15 +52,13 @@ export function parseDateRange(raw: string): [string, string | null] {
     }
   }
 
-  return [fallback, null];
+  return null;
 }
 
 export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
-  const [startISO, endISO] = parseDateRange(rawText);
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  // Reject fallback (today's date used when no date found)
-  if (!startISO || startISO === today.toISOString()) return null;
+  const range = parseDateRange(rawText);
+  if (!range) return null;
+  const [startISO, endISO] = range;
 
   const dateStr = new Date(startISO).toISOString().slice(0, 10);
   const endDateStr = endISO ? new Date(endISO).toISOString().slice(0, 10) : dateStr;

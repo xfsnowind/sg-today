@@ -157,17 +157,17 @@ describe("scrapeNParks", () => {
     expect(ev2.end_time).toBe("2026-06-30T18:00:00+08:00");
   });
 
-  // #271, open: the nparks date handler takes a start date equal to today's
-  // UTC date for "no date read", so on the day a range opens the pipeline
-  // falls back and the row starts on the range's LAST day. Pinned as it is.
-  it("starts a range that opens today on its last day (#271, open)", async () => {
+  // #271: the nparks date handler took a start date equal to today's UTC date
+  // for "no date read", so on the day a range opened the pipeline fell back
+  // and the row started on the range's last day, 30 Jun 08:00.
+  it("keeps the whole run of a range that opens today (#271)", async () => {
     vi.setSystemTime(new Date("2026-04-10T04:00:00Z"));
     serve({ pages: [makeNParksPage([sampleCards[1]])] }); // 10 Apr 2026 - 30 Jun 2026
 
     await scrapeNParks();
 
     const [ev] = upserted();
-    expect(ev.start_time).toBe("2026-06-30T08:00:00+08:00");
+    expect(ev.start_time).toBe("2026-04-10T08:00:00+08:00");
     expect(ev.end_time).toBe("2026-06-30T18:00:00+08:00");
   });
 
@@ -438,8 +438,8 @@ describe("scrapeNParks", () => {
   it("skips applyDateAutoFix when raw_date_text is null", async () => {
     // parseEventCards normally populates raw_date_text from the
     // event-card-particular div. To simulate a card with NO date text, we
-    // construct one with an empty particular div — `parseDateRange("")`
-    // falls back to today's ISO and `raw_date_text` becomes null.
+    // construct one with an empty particular div — the card parser puts it
+    // on the run's clock and `raw_date_text` becomes null.
     const noDateCard = `
       <div class="card-wrapper event-card">
         <img class="event-card-img" src="/img.jpg" alt="No Date">
@@ -455,6 +455,59 @@ describe("scrapeNParks", () => {
     const inserted = upserted();
     expect(inserted[0].raw_date_text ?? null).toBeNull();
     expect(inserted[0].review_status ?? null).toBeNull();
+  });
+});
+
+// #271: the daily scrape runs at 03:00 SGT, when the UTC date is still
+// yesterday.
+describe("scrapeNParks at the 03:00 SGT scrape (#271)", () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2026-12-19T19:00:00Z")); // 03:00 SGT, Sun 20 Dec 2026
+  });
+
+  function winterWalk(date: string): string {
+    return makeNParksPage([
+      makeNParksCard({
+        href: "/visit/events/winter-walk",
+        title: "Winter Walk",
+        date,
+        imageUrl: "/images/events/winter-walk.jpg",
+      }),
+    ]);
+  }
+
+  // A run that began yesterday (SGT). The handler took its start for "no date
+  // read", and the shared parser after it read the text as weekly, cut at the
+  // first colon. A whole-hour start came out as 00:00 there, which the scraper
+  // refuses, so that row stayed right only until #332 fixed the cut: it then
+  // got the run's last day, 31 Jan 10:00 to 18:00.
+  it.each([
+    ["10:30AM - 12:00PM", "10:30", "12:00"], // was 20 Dec 23:00 to 20 Dec 12:00
+    ["10:00AM - 06:00PM", "10:00", "18:00"], // the row #332 alone moves to 31 Jan
+    ["07:00PM - 10:00PM", "19:00", "22:00"], // was 20 Dec 12:00 to 20 Dec 22:00
+  ])(
+    "keeps the whole run of 'Sat, 19 Dec 2026 - Sun, 31 Jan 2027 %s'",
+    async (times, open, close) => {
+      serve({ pages: [winterWalk(`Sat, 19 Dec 2026 - Sun, 31 Jan 2027 ${times}`)] });
+
+      await scrapeNParks();
+
+      const [ev] = upserted();
+      expect(ev.start_time).toBe(`2026-12-19T${open}:00+08:00`);
+      expect(ev.end_time).toBe(`2027-01-31T${close}:00+08:00`);
+    },
+  );
+
+  // It was held on 19 Dec, already over, so the site hid it until the
+  // backstop answered.
+  it("holds a card with no readable date on today's SGT date for the backstop", async () => {
+    serve({ pages: [winterWalk("Ongoing 09:00AM - 05:00PM")] });
+
+    await scrapeNParks();
+
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    const [ev] = upserted();
+    expect(ev.start_time).toBe("2026-12-20T09:00:00+08:00");
   });
 });
 
