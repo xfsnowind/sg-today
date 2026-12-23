@@ -91,7 +91,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
 
 - Categories are auto-assigned by multi-layer matching in `categorizeEvent()`:
   1. **Word-boundary keyword regex** (not substring matching) — keywords use `\b` boundaries to avoid false positives (e.g., "art" should not match "start")
-  2. **EXTRA_PATTERNS** — complex regex per category for multi-word patterns (e.g., `\btour\b.*\bin singapore\b` for music, `k.?dz` for family)
+  2. **EXTRA_PATTERNS** — complex regex per category for multi-word patterns (e.g., "tour … in Singapore" for music, unless it reads "in Singapore's" with no venue after it; `k.?dz` for family)
   3. **TITLE_ONLY_KEYWORDS** — generic words (`walk`, `run`) match only against title to prevent false matches from description phrases like "will walk through a demo"
   4. **FALSE_POSITIVE_PHRASES** — excluded patterns: `storytime`, `singles night`, `jalan jalan`, `cardio dance`, `dance health`, `perfume making`
      - `storytime` is stripped so no other table reads it, but family still reads it from the unstripped text (`STRIPPED_KEYWORD_PATTERNS`). Before #348 it sat only in the family table, which runs after the strip, so a storytime-only event fell to `others`
