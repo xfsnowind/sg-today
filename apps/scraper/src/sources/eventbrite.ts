@@ -904,6 +904,7 @@ export async function scrapeEventbrite(): Promise<{
           weekdays: parsed.weekdays,
           startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
           endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
+          slots: parsed.slots,
         });
         if (occs.length > 0) {
           event._pendingOccurrences = occs;

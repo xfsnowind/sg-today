@@ -223,6 +223,7 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
       weekdays: parsed.weekdays,
       startTime: parsed.startTime ?? undefined,
       endTime: parsed.endTime ?? undefined,
+      slots: parsed.slots,
     });
     if (occs.length > 0) {
       const first = occs[0];
