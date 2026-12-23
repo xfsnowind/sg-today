@@ -292,7 +292,7 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 | 0 | `parseISODateTime` — fast path for `YYYY-MM-DDTHH:MM` / `YYYY-MM-DD HH:MM` | Always first |
 | 1 | `loadRules(source)` + `tryRules` — DB rules from `date_format_rules` (regex + JS extract logic) | Always. A failed read skips the rules for that text and is reported in the digest (#134). It is retried on later texts up to `MAX_RULE_READS` (3) failures per source per run, then not read again that run |
 | 2 | `parseMultiSessionNotes` — recurring / multi-session / grouped dates | Skipped when `rawText` already contains an explicit calendar date — let the source handler own those |
-| 3 | Source-specific handler at `lib/handlers/{source}.ts` | When the source has a registered handler |
+| 3 | Source-specific handler at `lib/handlers/{source}.ts` | When the source has a registered handler. A handler that throws is logged and reported in the digest as a parser break, one line per source with a count, and the text carries on to Layer 3.5 (#292). A handler module that fails to import is reported once per run under its own line and not imported again that run |
 | 3.5 | `parseMultiSessionNotes` retry — only for explicit-date text the source handler couldn't parse | When Layer 2 was skipped due to explicit date AND Layer 3 returned `null` |
 | — | Returns `null` | Every layer missed — caller decides whether to escalate to DeepSeek |
 
