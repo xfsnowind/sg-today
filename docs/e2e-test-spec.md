@@ -126,6 +126,7 @@ One test per route, `<path> loads with correct filters`: `/events/today/music`, 
 | Test | Asserts |
 | --- | --- |
 | `FAQ renders sections + takedown link → /contact?category=data-source` | Steps `renders heading + sections + details` (visitor, publisher, partner sections, at least 9 `details`) and `takedown link deep-links with category preselected` |
+| `/faq#takedown opens the takedown answer and shows it` | The answer the link names is open, and its question is in the viewport (#507) |
 | `contact ?category= preselects valid value, falls back to general for bogus` | Steps `?category=partnership → preselected` and `?category=bogus → general` |
 
 ## test8-exhibitions (desktop)
