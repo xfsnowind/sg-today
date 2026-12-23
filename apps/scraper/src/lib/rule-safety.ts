@@ -132,6 +132,13 @@ const UNREADABLE_RESULT =
   "extract_logic returned a value that could not be turned into plain data within the sandbox timeout";
 
 /**
+ * Characters of field names and string values a copied result may hold in all
+ * (#400). A date rule's result is about 40 and a price rule's about 30, while
+ * a body can return millions, which the copy would hand the host whole.
+ */
+export const MAX_RESULT_TEXT = 1000;
+
+/**
  * Checks the value a body returned and writes it as JSON, `{"value":…}`, or
  * `{"rejected":"<why>"}`. Run by `stringFrom`, so every getter or Proxy trap it
  * reaches runs under the timeout, and the host parses the text into data of its
@@ -147,27 +154,42 @@ const UNREADABLE_RESULT =
  * object or function field is rejected. Reading a descriptor never invokes a
  * getter, and own-ness avoids matching the inherited toString/valueOf every
  * plain object has. Symbol keys count, for a Symbol.toPrimitive accessor.
+ *
+ * #400: what is copied stops at MAX_RESULT_TEXT characters, so an oversized
+ * value is rejected here and never reaches the host; a reason quotes at most
+ * the first 100 characters of a field name.
  */
 const TO_PLAIN_DATA = `"use strict"; (function (r) {
+  var MAX = ${MAX_RESULT_TEXT};
   function reject(why) { return JSON.stringify({ rejected: why }); }
+  function name(key) { var s = String(key); return s.length > 100 ? s.slice(0, 100) + "..." : s; }
+  function tooLong(what) { return reject("extract_logic " + what + " over the " + MAX + "-character cap on a result"); }
   if (r != null && typeof r.then === "function") {
     return reject("extract_logic returned a thenable; async bodies are not allowed");
   }
   if (typeof r === "function") return "{}";
-  if (r === null || typeof r !== "object") return JSON.stringify({ value: r });
+  if (r === null || typeof r !== "object") {
+    if (typeof r === "string" && r.length > MAX) return tooLong("returned a string of " + r.length + " characters,");
+    return JSON.stringify({ value: r });
+  }
   var copy = Object.create(null);
+  var left = MAX;
   var keys = Object.getOwnPropertyNames(r).concat(Object.getOwnPropertySymbols(r));
   for (var i = 0; i < keys.length; i++) {
     var d = Object.getOwnPropertyDescriptor(r, keys[i]);
     if (!d) continue;
     if (d.get || d.set) {
-      return reject('extract_logic result has an accessor property "' + String(keys[i]) + '"; only plain data is allowed');
+      return reject('extract_logic result has an accessor property "' + name(keys[i]) + '"; only plain data is allowed');
     }
     var v = d.value;
     if (v !== null && (typeof v === "object" || typeof v === "function")) {
-      return reject('extract_logic result field "' + String(keys[i]) + '" is not a primitive; only plain data is allowed');
+      return reject('extract_logic result field "' + name(keys[i]) + '" is not a primitive; only plain data is allowed');
     }
-    if (d.enumerable && typeof keys[i] === "string") copy[keys[i]] = v;
+    if (d.enumerable && typeof keys[i] === "string") {
+      left -= keys[i].length + (typeof v === "string" ? v.length : 0);
+      if (left < 0) return tooLong('result field "' + name(keys[i]) + '" takes it');
+      copy[keys[i]] = v;
+    }
   }
   return JSON.stringify({ value: copy });
 })(value)`;
