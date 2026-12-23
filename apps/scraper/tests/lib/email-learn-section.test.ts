@@ -12,7 +12,7 @@
  * Cost without outcome is the original bug wearing a new label.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { ScrapeDigest } from "../../src/lib/digest/email.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 import type { DeepSeekStats, LearnOutcome } from "../../src/lib/deepseek/deepseek-stats.js";
 
 describe("digest rule-learning section", () => {
@@ -70,7 +70,7 @@ describe("digest rule-learning section", () => {
       deepseek,
     };
 
-    const { sendScrapeDigest } = await import("../../src/lib/digest/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(digest);
 
     expect(mockFetch).toHaveBeenCalled();
