@@ -65,26 +65,41 @@ export function extractDaysFromText(text: string): number[] {
   return days;
 }
 
-/** What may stand right before an hour: a day, a month, a year, a small word, a sign or nothing. */
+const WEEKDAY = "(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:days?)?";
+const MONTH =
+  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+
+/**
+ * What stands right before an hour in the sources' texts: a weekday, a date, a
+ * word and a comma, an opening sign, a word such as "from", or the other end of
+ * a time range. Anything else ("Session #", "Level 1 & ", "January ") may be
+ * numbering what comes before the colon.
+ */
 const BEFORE_AN_HOUR = new RegExp(
-  [
-    "(?:^|[^a-z\\d/\\s]",
-    "\\b\\d{4}",
-    "\\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*",
-    "\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*",
-    "\\b(?:at|from|to|till|until|and|daily|weekdays?|weekends?))\\s*$",
-  ].join("|"),
+  "(?:" +
+    [
+      "^",
+      `\\b(?:${WEEKDAY}|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}|20\\d{2})\\s*[,–-]?`,
+      "[a-z)]\\s*,",
+      "[(|@]",
+      "\\b(?:at|from|daily|weekdays?|weekends?)",
+      "\\d\\s*(?:am|pm)\\s*(?:to|and|[-–&,])",
+    ].join("|") +
+    ")\\s*$",
   "i",
 );
+
+/** A start time with no colon and the word that joins it to its end: "10am - " before "12:30pm". */
+const RANGE_START = /(?<!\d)\d{1,2}(?:\.\d{2})?\s*(?:am|pm)\s*(?:to|and|[-–&,])\s*$/i;
 
 /**
  * Cut a line at its first colon into what comes before the time and the time.
  * When that colon is inside the time ("Saturdays, 4:15PM"), the time starts at
  * its own first digit: cut at the colon it read "15PM" as 27:00 (#332).
  *
- * "4:15" can only be a time. "1:10am" can also be a label and its time
- * ("Session 1:10am"), because 10, 11 and 12 are hours too: it is one time only
- * when what stands before it can precede an hour.
+ * "4:15" can only be a time. "1:10am" can also be a number and a time of its own
+ * ("Session 1:10am"), because 01 to 12 are hours too: it is one time only when
+ * what stands before it can precede an hour. "19:10am" never is.
  *
  * Null for a line with no colon.
  */
@@ -92,11 +107,14 @@ function splitAtTime(line: string): { before: string; time: string } | null {
   const colon = line.indexOf(":");
   if (colon === -1) return null;
   const hour = /(?<!\d)\d{1,2}$/.exec(line.slice(0, colon));
-  const minute = /^:(\d{2})(?!\d)/.exec(line.slice(colon));
+  const minute = /^:(\d{2})(?!\d)(?:\s*(am|pm))?/i.exec(line.slice(colon));
   if (hour && minute && Number(hour[0]) < 24 && Number(minute[1]) < 60) {
     const before = line.slice(0, hour.index);
-    if (!/^1[0-2]$/.test(minute[1]) || BEFORE_AN_HOUR.test(before)) {
-      return { before, time: line.slice(hour.index) };
+    const couldBeAnHour = Number(minute[1]) >= 1 && Number(minute[1]) <= 12;
+    const morningPast12 = Number(hour[0]) > 12 && minute[2]?.toLowerCase() === "am";
+    if (!couldBeAnHour || (BEFORE_AN_HOUR.test(before) && !morningPast12)) {
+      const start = RANGE_START.exec(before)?.index ?? hour.index;
+      return { before: line.slice(0, start), time: line.slice(start) };
     }
   }
   return { before: line.slice(0, colon), time: line.slice(colon + 1) };
