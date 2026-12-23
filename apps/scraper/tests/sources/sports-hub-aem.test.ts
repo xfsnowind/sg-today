@@ -527,7 +527,7 @@ describe("scrapeSportsHub — a timed contiguous run is a SERIES, not a span", (
   });
 });
 
-describe("scrapeSportsHub — a run of days without a clock keeps its last day (#499)", () => {
+describe("scrapeSportsHub — a run of days without a clock in its panel (#499, #516)", () => {
   // The live Jay Chou, Disney On Ice and marathon shape: "8 - 10 Jan 2027" and no
   // clock row. Only DeepSeek filled in the last day, so a run without its answer
   // stored day 1 alone and the site dropped the event on day 2.
@@ -569,14 +569,40 @@ describe("scrapeSportsHub — a run of days without a clock keeps its last day (
     expect(event.end_time).toBeNull();
   });
 
-  it("does not end a run at midnight once its page gives a start time", async () => {
-    const eventTime = `<section class="tkg-text-card">
+  const eventTime = `<section class="tkg-text-card">
   <div class="tkg-text-card__title"><h4>Event Time</h4></div>
   <div class="tkg-text-card__icon-title"><p>8PM</p></div>
 </section>`;
-    const event = await firstScraped(panel("8 - 10 Jan 2027", eventTime));
-    expect(event.start_time).toBe("2027-01-08T20:00:00+08:00");
-    expect(event.end_time).toBeNull();
+
+  // Kenshi Yonezu's "29 & 30 Jan 2027": the hour is not in the Dates panel, so the
+  // run stayed one event on night 1 and night 2 was never listed.
+  it("lists every night of a run whose Event Time card gives the hour", async () => {
+    const event = await firstScraped(panel("29 & 30 Jan 2027", eventTime));
+    expect(event).toMatchObject({
+      start_time: "2027-01-29T20:00:00+08:00",
+      end_time: null,
+      is_recurring: true,
+      _pendingOccurrences: [
+        { date: "2027-01-29", start_time: "20:00" },
+        { date: "2027-01-30", start_time: "20:00" },
+      ],
+    });
+  });
+
+  it("lists every night of a run whose hour DeepSeek reads", async () => {
+    vi.mocked(applyDateAutoFix).mockImplementation(async (event) => {
+      event.start_time = "2027-01-29T19:30:00+08:00";
+    });
+    try {
+      const event = await firstScraped(panel("29 & 30 Jan 2027"));
+      expect(event.is_recurring).toBe(true);
+      expect(event._pendingOccurrences).toEqual([
+        { date: "2027-01-29", start_time: "19:30" },
+        { date: "2027-01-30", start_time: "19:30" },
+      ]);
+    } finally {
+      vi.mocked(applyDateAutoFix).mockReset().mockResolvedValue(undefined);
+    }
   });
 
   it("keeps the hours DeepSeek reads", async () => {
@@ -588,6 +614,7 @@ describe("scrapeSportsHub — a run of days without a clock keeps its last day (
       expect(await firstScraped(panel("8 - 10 Jan 2027"))).toMatchObject({
         start_time: "2027-01-08T10:00:00+08:00",
         end_time: "2027-01-10T22:00:00+08:00",
+        is_recurring: false,
       });
     } finally {
       vi.mocked(applyDateAutoFix).mockReset().mockResolvedValue(undefined);
