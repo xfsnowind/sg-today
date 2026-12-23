@@ -1364,7 +1364,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 |----|------|----------|-------------------|--------------|----------|--------------|
 | **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50，按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
 | **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
-| **onepa** | API-first 多会话 | `onepa.gov.sg/pacesapi/eventsearch/searchjson` | Detail 页内联 JSON 拿 `"minPrice":N,"maxPrice":N` + sessions 数组（覆盖 `start_time`）（cap `MAX_DETAIL_FETCHES=500`） | `item.startDate` + `item.sessionTime` | Detail 页内联 JSON（list API 永远返回 0） | 日期没有。recurring 行没有场次时，由 `upsertEvents` 里的 occurrence 兜底处理。 |
+| **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，6 页 × 48） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文 | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
@@ -1598,21 +1598,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 #### onepa
 
-- **List API 永远返回 `price=0`。** Detail 页内联 JSON
-  （`"minPrice":N,"maxPrice":N`）是唯一可信价格信号。
-- **List API 把 `startDate` 滚到下一会话** 对 recurring 事件来说。
-  Detail 页 `sessions[].dateText` 才是真实运行窗口的权威 ——
-  覆盖发生在 detail 页 enrichment 循环里。
-- **描述驱动的 occurrence 解析。** 处理三种格式：
-  - 显式日期列表（`9, 16, 23 May; 6 Jun 2026`）→
-    `parseExplicitDateList`
-  - 工作日范围带例外 →
-    `parseWeekdayRange` + `expandWeekdayOccurrences`
-  - Daily 范围（`Daily from 1 Jan to 31 Dec 2026`）→
-    `parseDailyRange`
-- **日期不调用 DeepSeek。** 三种格式都读不出的 recurring 行，仍由
-  `upsertEvents` 里的 occurrence 兜底处理。
-- **上限：** `MAX_DETAIL_FETCHES=500`、`MAX_PAGES_PER_KEYWORD=3`。
+- **只有一个 API，不读 detail 页。** 先取匿名 token，再从
+  `/-api/carousels/recommendation-commerce-tile` 读最多 `MAX_PAGES=6`
+  页，每页 48 条。它是推荐轮播，活动可能在举办前就从里面消失，所以本次
+  没看到的行不报为 abandoned。
+- **时间是 SGT 钟点，却带 `+00:00`。** `sgtFromUtcSlot` 把偏移改成
+  `+08:00`，钟点不变。
+- **价格就是 API 的 `MinPrice` / `MaxPrice`。** 两个都是 0 表示免费。
+- **日期不调用 DeepSeek。** `start_time` 和 `end_time` 就是 API 的
+  `StartDate` / `EndDate`。没有行会标成 recurring，所以 occurrence
+  兜底也不会运行。`lib/handlers/onepa-sessions.ts` 里的三个描述解析
+  函数从 2026-05-20 起没有调用方。
 - **`xp.Cancelled` 是唯一的售罄信号（#404）。** 取消的活动写成
   `is_sold_out: true, is_sold_out_known: true`，于是 JSON-LD、静态
   列表和 markdown 跟卡片一样显示 "Sold out"。未取消保持未知（不声称
