@@ -1,5 +1,6 @@
 import type { OccurrenceInsert, SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
-import { groupedSessionYear } from "./schedule-parser.js";
+import { ymdOrReport } from "./date-utils.js";
+import { groupedSessionYear, weekdayBefore, yearBesideDay } from "./schedule-parser.js";
 import { sgtDate } from "./sgt-time.js";
 
 const MONTHS: Record<string, number> = {
@@ -164,13 +165,30 @@ function parseTimeLoose(t: string): string | null {
   return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
 }
 
-function parseDateStr(dayStr: string, monthStr: string, yearStr: string): string | null {
+/** Where a day stands. */
+interface DayPlace {
+  /** The whole text and the scraper that read it, for the digest. */
+  text: string;
+  source?: string;
+  /** The day's own line, times included. It joins `dropped` when there is no such day. */
+  line?: string;
+  dropped?: string[];
+}
+
+function parseDateStr(
+  dayStr: string,
+  monthStr: string,
+  yearStr: string,
+  { text, source, line, dropped }: DayPlace,
+): string | null {
   const month = MONTHS[monthStr.toLowerCase().slice(0, 3)];
   if (month === undefined) return null;
-  const day = parseInt(dayStr, 10);
-  const year = parseInt(yearStr, 10);
-  if (isNaN(day) || isNaN(year)) return null;
-  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  // The calendar decides: "29 Feb 2027" was written to `event_occurrences.date`,
+  // a DATE column that refuses it, and took the whole event's sessions with
+  // it (#269).
+  const date = ymdOrReport(+yearStr, month, +dayStr, text, source);
+  if (!date && line) dropped?.push(line);
+  return date;
 }
 
 /** Clean day name: "thursdays" → "thursday", "suns" → "sun" */
@@ -189,7 +207,11 @@ const DAY_NAME_RE = String.raw`mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu
  * own set. Must run before tryParseExplicit because the colon between year
  * and time list would otherwise prevent that branch from matching.
  */
-function tryParseExplicitWithTimeList(text: string): OccurrenceInsert[] | null {
+function tryParseExplicitWithTimeList(
+  text: string,
+  dropped: string[],
+  source?: string,
+): OccurrenceInsert[] | null {
   // Match "[Day,] DD Mon YYYY: TIME[, TIME, & TIME ...]" — the colon
   // distinguishes this from the bare-time EXPLICIT branch. Single-time
   // entries are allowed so a mixed schedule like
@@ -204,7 +226,7 @@ function tryParseExplicitWithTimeList(text: string): OccurrenceInsert[] | null {
   const results: OccurrenceInsert[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
-    const date = parseDateStr(m[1], m[2], m[3]);
+    const date = parseDateStr(m[1], m[2], m[3], { text, source, line: m[0], dropped });
     if (!date) continue;
     const timesPart = m[4];
     const timeRe = new RegExp(TIME_TOKEN, "gi");
@@ -223,22 +245,26 @@ function tryParseExplicitWithTimeList(text: string): OccurrenceInsert[] | null {
  * Handles: separate <p>, <br>-separated, with/without comma, "to"/"-"/"–" separators,
  * &nbsp; entities, colon times (4:15PM), dot times (2.30PM), start-only times.
  */
-function tryParseExplicit(text: string): OccurrenceInsert[] | null {
+function tryParseExplicit(text: string, source?: string): OccurrenceInsert[] | null {
   const re = new RegExp(
     String.raw`(?:\w{3},?\s+)?(\d{1,2})\s+(\w{3})\s+(\d{4}),?\s*(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
     "gi",
   );
   const results: OccurrenceInsert[] = [];
+  let listed = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
-    const date = parseDateStr(m[1], m[2], m[3]);
-    if (!date) continue;
     const start = parseTimeToHHMM(m[4]);
     const end = m[5] ? parseTimeToHHMM(m[5]) : null;
-    if (!start) continue;
+    if (!start || MONTHS[m[2].toLowerCase()] === undefined) continue;
+    listed++;
+    const date = parseDateStr(m[1], m[2], m[3], { text, source });
+    if (!date) continue;
     results.push({ date, start_time: start, end_time: end });
   }
-  return results.length >= 2 ? results : null;
+  // Two sessions make a list, counting one on a day that does not exist: the
+  // other is still real ("Sun, 28 Feb 2027 8PM, Mon, 29 Feb 2027 8PM").
+  return listed >= 2 && results.length > 0 ? results : null;
 }
 
 /**
@@ -491,12 +517,15 @@ function tryParseRecurring(
 function tryParseGrouped(
   text: string,
   yearOf: (month: number, day: number) => number,
+  dropped: string[],
+  source?: string,
 ): OccurrenceInsert[] | null {
   const results: OccurrenceInsert[] = [];
-  const dateOf = (dayStr: string, monthStr: string): string | null => {
+  const dateOf = (dayStr: string, monthStr: string, line: string): string | null => {
     const month = MONTHS[monthStr.toLowerCase().slice(0, 3)];
     if (month === undefined) return null;
-    return parseDateStr(dayStr, monthStr, String(yearOf(month, parseInt(dayStr, 10))));
+    const year = String(yearOf(month, parseInt(dayStr, 10)));
+    return parseDateStr(dayStr, monthStr, year, { text, source, line, dropped });
   };
 
   // Pattern 1: "Day, DD Mon & DD Mon : TIME [- TIME]"
@@ -515,7 +544,7 @@ function tryParseGrouped(
     for (const d of dates) {
       const dm = d.trim().match(/(\d{1,2})\s+(\w{3})/);
       if (dm) {
-        const date = dateOf(dm[1], dm[2]);
+        const date = dateOf(dm[1], dm[2], m[0]);
         if (date) results.push({ date, start_time: start, end_time: end });
       }
     }
@@ -538,7 +567,7 @@ function tryParseGrouped(
       // Match "DD Mon" or "DDMon" (no space, like "22Apr")
       const dm = d.trim().match(/(\d{1,2})\s*(\w{3})/);
       if (dm) {
-        const date = dateOf(dm[1], dm[2]);
+        const date = dateOf(dm[1], dm[2], m[0]);
         if (date) results.push({ date, start_time: start, end_time: end });
       }
     }
@@ -557,16 +586,31 @@ function tryParseGrouped(
  *   "Apr & May 2026"                               (month-only)
  *   "Daily"                                        (no date range)
  */
-function parseDateRangeFromEventDate(eventDate: string): { startDate?: string; endDate?: string } {
+function parseDateRangeFromEventDate(
+  eventDate: string,
+  source?: string,
+  listed?: string,
+): { startDate?: string; endDate?: string } {
   // Standard: "Day, DD Mon [YYYY] - Day, DD Mon YYYY"
   const startDayMatch = eventDate.match(/\w{3},\s+(\d{1,2})\s+(\w{3})(?:\s+(\d{4}))?/);
   const endDayMatch = eventDate.match(/-\s*\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})/);
 
   if (startDayMatch && endDayMatch) {
-    const startYear = startDayMatch[3] ?? endDayMatch[3];
+    // SISTIC writes the year only at the end. The start's weekday says how far
+    // before it the run began ("Thu, 04 Dec - Sat, 30 Jan 2027": 2025); the
+    // end's own year put a run across New Year backwards, with no session (#267).
+    const written = (m: RegExpMatchArray) => ({
+      month: MONTHS[m[2].toLowerCase()],
+      day: parseInt(m[1], 10),
+      weekday: weekdayBefore(eventDate, m.index! + m[0].search(/\d/)),
+    });
+    const end = { ...written(endDayMatch), year: parseInt(endDayMatch[3], 10) };
+    const startYear =
+      startDayMatch[3] ?? String(yearBesideDay(written(startDayMatch), end, "before", "-", listed));
+    const from = { text: eventDate, source };
     return {
-      startDate: parseDateStr(startDayMatch[1], startDayMatch[2], startYear) ?? undefined,
-      endDate: parseDateStr(endDayMatch[1], endDayMatch[2], endDayMatch[3]) ?? undefined,
+      startDate: parseDateStr(startDayMatch[1], startDayMatch[2], startYear, from) ?? undefined,
+      endDate: parseDateStr(endDayMatch[1], endDayMatch[2], endDayMatch[3], from) ?? undefined,
     };
   }
 
@@ -587,7 +631,16 @@ function parseDateRangeFromEventDate(eventDate: string): { startDate?: string; e
   return {};
 }
 
-export function parseOccurrenceText(notes: string, eventDate: string): OccurrenceTextResult | null {
+/**
+ * `source` names the scraper whose digest line a day not on the calendar goes on.
+ * `listed` is the first day of the run `eventDate` writes, for `yearBesideDay`.
+ */
+export function parseOccurrenceText(
+  notes: string,
+  eventDate: string,
+  source?: string,
+  listed?: string,
+): OccurrenceTextResult | null {
   if (!notes || notes.trim().length === 0) return null;
 
   // Normalize HTML: strip tags, decode entities, collapse whitespace
@@ -604,24 +657,29 @@ export function parseOccurrenceText(notes: string, eventDate: string): Occurrenc
 
   // Try EXPLICIT-WITH-TIME-LIST (date followed by ":" and a list of times)
   // before EXPLICIT so the colon + time-list pattern is captured intact.
-  const explicitTimeList = tryParseExplicitWithTimeList(plain);
+  const dropped: string[] = [];
+  const explicitTimeList = tryParseExplicitWithTimeList(plain, dropped, source);
   if (explicitTimeList) return { occurrences: explicitTimeList };
 
   // Try EXPLICIT (individual date+time per session)
-  const explicit = tryParseExplicit(plain);
+  const explicit = tryParseExplicit(plain, source);
   if (explicit) return { occurrences: explicit };
 
   // Try GROUPED (specific dates grouped with shared times)
   const grouped = tryParseGrouped(
     plain,
     groupedSessionYear(eventDate, sgtDate(new Date().toISOString())),
+    dropped,
+    source,
   );
   if (grouped) return { occurrences: grouped };
 
-  // Try RECURRING (weekday patterns)
-  const recurring = tryParseRecurring(plain);
+  // Try RECURRING (weekday patterns) on what is left. A line whose only day does
+  // not exist gave no session, and its weekday is no weekly rule either:
+  // "Saturday (31 Apr) : 11AM" is not every Saturday. A rule beside it stands.
+  const recurring = tryParseRecurring(dropped.reduce((t, line) => t.replace(line, " "), plain));
   if (recurring) {
-    const { startDate, endDate } = parseDateRangeFromEventDate(eventDate);
+    const { startDate, endDate } = parseDateRangeFromEventDate(eventDate, source, listed);
     let weekdays = recurring.weekdays;
 
     // If no weekdays found in notes, try extracting from eventDate

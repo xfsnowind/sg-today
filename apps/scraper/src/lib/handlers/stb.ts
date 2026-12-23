@@ -3,6 +3,7 @@
  * Parses MM-DD-YYYY format from VisitSingapore API.
  */
 
+import { ymdIfReal } from "../date-utils.js";
 import type { ScheduleResult } from "../schedule-parser.js";
 
 /** Parse Visit Singapore date format: "MM-DD-YYYY" */
@@ -10,8 +11,11 @@ export function parseDate(raw: string): string | null {
   const match = raw.match(/^(\d{2})-(\d{2})-(\d{4})$/);
   if (!match) return null;
   const [, mm, dd, yyyy] = match;
-  const date = new Date(Date.UTC(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10)));
-  return isNaN(date.getTime()) ? null : date.toISOString();
+  // `Date.UTC` has no invalid date to report: it rolls a day the calendar
+  // does not have into the next month ("04-31-2026" → 1 May), and a month
+  // past 12 into the next year ("15-04-2026" → 4 Mar 2027) (#269).
+  const ymd = ymdIfReal(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10));
+  return ymd === null ? null : `${ymd}T00:00:00.000Z`;
 }
 
 export function handle(

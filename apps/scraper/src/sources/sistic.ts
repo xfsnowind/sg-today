@@ -129,6 +129,11 @@ export function contradictsStructuredStartYear(
   return date.slice(5, 10) === start.slice(5, 10) && date.slice(0, 4) !== start.slice(0, 4);
 }
 
+/** The listing's own first day of a run, as YYYY-MM-DD. */
+function listedStart(bounds: { startDate?: string | null } | undefined): string | undefined {
+  return bounds?.startDate ? parseSisticDate(bounds.startDate)?.slice(0, 10) : undefined;
+}
+
 /**
  * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
  * date/time pair fetchDetailTime returns. Used when restoring a
@@ -450,6 +455,7 @@ export async function fetchDetailTime(
       const multiSession = parseMultiSessionNotes(
         detail.event_date_notes,
         detail.event_date ?? undefined,
+        "sistic",
       );
       if (multiSession) {
         // Reject dates that fall outside the structured run window — they're
@@ -498,7 +504,7 @@ export async function fetchDetailTime(
       return isScheduleText(stripped);
     })();
     if (detail.event_date && !notesAreScheduleLike) {
-      const explicit = parseEventDateExplicit(detail.event_date);
+      const explicit = parseEventDateExplicit(detail.event_date, "sistic", listedStart(bounds));
       if (explicit && explicit.firstDate) {
         // Pull a time from event_date (preferred — same string as the date)
         // or from event_date_notes if present.
@@ -930,11 +936,14 @@ export async function enrichWithDetailTimes(
  *   event without one is requested here, including one whose earlier request
  *   failed: a missing `event_date_notes` writes a recurring event to the DB as
  *   non-recurring until the next scrape.
+ * @param boundsMap the listing's own start and end of each run, as for
+ *   `enrichWithDetailTimes`.
  */
 export async function generateSisticOccurrences(
   inserts: ScraperEvent[],
   aliasMap: Map<string, number>,
   details?: ReadonlyMap<string, SisticDetailResponse>,
+  boundsMap?: ReadonlyMap<string, { startDate?: string | null; endDate?: string | null }>,
 ): Promise<void> {
   for (const [alias, idx] of aliasMap) {
     const ev = inserts[idx];
@@ -957,7 +966,8 @@ export async function generateSisticOccurrences(
     if (!notes) continue;
 
     const eventDate = ev.raw_date_text ?? "";
-    const parsed = parseOccurrenceText(notes, eventDate);
+    const start = listedStart(boundsMap?.get(alias));
+    const parsed = parseOccurrenceText(notes, eventDate, "sistic", start);
     if (!parsed) continue;
 
     let occurrences: OccurrenceInsert[] | undefined;
@@ -1386,7 +1396,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   }
 
   // Generate occurrences for recurring events
-  await generateSisticOccurrences(inserts, aliasMap, detailMap);
+  await generateSisticOccurrences(inserts, aliasMap, detailMap, boundsMap);
   const storedRecurring = await keepStoredRecurring(
     inserts.filter((ev) => detailMap.get(ev.source_id) === SKIPPED_DETAIL),
   );
