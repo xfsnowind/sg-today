@@ -164,7 +164,7 @@ export async function pruneCancelledEventbriteEvents(): Promise<{
   }
   // Most pages answering 404 is a change of the site, not that many deleted
   // events (#490): nothing is cancelled, and the digest escalates.
-  if (pagesMoved(gone.length, requested)) {
+  if (pagesMoved(gone.length, requested - failed.length)) {
     failed.push(...gone.map(({ url }) => ({ source: "eventbrite", url, status: 404 })));
     gone.length = 0;
   }
