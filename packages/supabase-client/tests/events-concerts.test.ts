@@ -589,8 +589,6 @@ describe("getEvents concertsOnly with a run stored as one row without clock time
   });
 });
 
-// #417 review: the runs came back on top of `limit`, so the rail's 16 + 12 rows
-// were 58, all of them written into the prerendered home page.
 describe("getEvents by date: a session whose end is not after its start", () => {
   // The run of a recurring event ends 17 Jan 2027 at the clock given.
   const run = (endClock: string) =>
@@ -627,6 +625,8 @@ describe("getEvents by date: a session whose end is not after its start", () => 
   });
 });
 
+// #417 review: the runs came back on top of `limit`, so the rail's 16 + 12 rows
+// were 58, all of them written into the prerendered home page.
 describe("getEvents concertsOnly: limit and paging count the runs", () => {
   // Newest release first: a run, a one-night show, a run, a one-night show.
   const RELEASES = ["2026-12-20", "2026-12-15", "2026-12-10", "2026-12-05"];
