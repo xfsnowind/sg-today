@@ -14,7 +14,11 @@ import {
 } from "../lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
-import { splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
+import {
+  extractKallangEventTimesByDate,
+  splitKallangSeries,
+  type KallangDayTimes,
+} from "../lib/handlers/sportshub-match-split.js";
 import type { LiveListing, UpstreamListing } from "../lib/abandoned-rows.js";
 import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
 import {
@@ -593,9 +597,9 @@ export async function scrapeSportsHub(): Promise<{
   // Series pages split into one row per match (see step 2b). Collected here
   // and applied after the loop, so `inserts` is not reshaped mid-iteration.
   const matchSplits = new Map<ScraperEvent, ScraperEvent[]>();
-  // The days of each run whose panel gives no clock. Settled after the last step
-  // that can read one.
-  const clocklessRuns = new Map<ScraperEvent, string[]>();
+  // The days of each run whose panel gives no clock, and the clocks on its Event
+  // Time card. Settled after the last step that can read an hour.
+  const clocklessRuns = new Map<ScraperEvent, { days: string[]; card: KallangDayTimes[] }>();
 
   if (toEnrich.length > 0) {
     console.log(`[sportshub] Fetching detail pages for ${toEnrich.length} events...`);
@@ -739,7 +743,10 @@ export async function scrapeSportsHub(): Promise<{
                 // occurrence list so the two cannot disagree.
                 event.is_recurring = false;
                 delete event._pendingOccurrences;
-                clocklessRuns.set(event, panel.dates);
+                clocklessRuns.set(event, {
+                  days: panel.dates,
+                  card: extractKallangEventTimesByDate(html, panel.dates),
+                });
               }
             }
 
@@ -993,20 +1000,29 @@ export async function scrapeSportsHub(): Promise<{
   // another card or DeepSeek, each day is its own show, as `timedRun` above has it
   // for the panel's own hour (#516). Without one it is a single run that ends on
   // its last day, at SGT midnight, how a bare date is stored (#499).
-  for (const [event, days] of clocklessRuns) {
+  for (const [event, { days, card }] of clocklessRuns) {
     const lastDay = days[days.length - 1];
     const end = event.end_time;
     // DeepSeek ends a run on its last day at midnight. That is a bare date, not an hour.
     const noEndHour = !end || (extractTimeFromISO(end) === null && sgtDate(end) === lastDay);
     if (!noEndHour || sgtDate(event.start_time) !== days[0]) continue;
 
-    const start_time = extractTimeFromISO(event.start_time);
-    if (start_time === null) {
+    // One clock without a day holds for every night. A card that says more gives a
+    // night only the clocks under its own date, and "00:00" stands for a bare date.
+    const clocks = card.flatMap(({ date, times }) => times.map((time) => ({ date, time })));
+    const oneForAll = clocks.length === 0 || (clocks.length === 1 && clocks[0].date === null);
+    const hour = (oneForAll && extractTimeFromISO(event.start_time)) || "00:00";
+    const shows = days.flatMap((date) => {
+      const own = clocks.filter((c) => c.date === date).map((c) => c.time);
+      return (own.length > 0 ? own : [hour]).map((start_time) => ({ date, start_time }));
+    });
+    event.start_time = `${days[0]}T${shows[0].start_time}:00+08:00`;
+    if (shows.every((show) => show.start_time === "00:00")) {
       event.end_time = `${lastDay}T00:00:00+08:00`;
     } else {
       event.end_time = null;
       event.is_recurring = true;
-      event._pendingOccurrences = days.map((date) => ({ date, start_time }));
+      event._pendingOccurrences = shows;
     }
   }
 

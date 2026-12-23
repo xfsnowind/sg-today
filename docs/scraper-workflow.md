@@ -2145,6 +2145,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   is a bare date, so it does not count as an end. A run whose first or last
   day DeepSeek read differently from the panel is left as DeepSeek dated it.
   Until 2026-12-23 such a concert was stored on night 1 only.
+- **An "Event Time" card that dates its clocks gives each night of such a
+  run its own.** Both live shapes are read: the day above the clock (`14
+  November 2026` / `6:15PM`, Mizuho) and the day before a colon (`9 & 10 Jan
+  2027 : 7:30PM`, Jay Chou). A night the card does not name is stored at
+  `00:00`, a bare date. When none of the card's clocks can be tied to a day
+  of the run (`Day 1` / `8PM`), the run is stored without a clock.
 
 #### mandai
 
