@@ -568,7 +568,9 @@ always wins over an optimistic `is_free=true` flag — see
    sistic/sportshub tour/live → music) →
    description price detection (`$XX` / `SGD XX` prevents false
    "free").
-3. Text normalization strips in-word punctuation (`K!DZ` → `KDZ`).
+3. Text normalization strips in-word punctuation (`K!DZ` → `KDZ`). An `@` or an HTML
+   entity stands between two words, so it becomes a space, or an apostrophe for `&rsquo;`
+   (`Yoga@Bishan`, `Children&rsquo;s`). The `@` of an email address is stripped (#468).
 4. No-keyword events get `["others"]`.
 
 Recategorization runs on every upsert with full price context **and**
@@ -598,8 +600,10 @@ per-process buffer during `upsertEvents`. At end of group,
 2. Calls `callDeepSeekCategory()` (one HTTP call per batch).
 3. Updates `events.category[]`.
 4. `buildKeywordRules()` picks the anchor via `chooseAnchor()` and
-   upserts into `category_keywords` so the next scrape's Step 0
-   reproduces the correction without re-calling DeepSeek.
+   inserts into `category_keywords` so the next scrape's Step 0
+   reproduces the correction without re-calling DeepSeek. An answer that
+   also says `others` saves no rule, and a stored rule is never
+   overwritten, so one switched off in the admin panel stays off (#467).
    **The anchor comes from DeepSeek itself** (2026-08-11): the batch
    prompt asks for an `"anchor"` per event — the shortest title phrase
    justifying the category, excluding dates/venues/names, or `null` for
@@ -1621,6 +1625,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   events, since it is on every run while the total is past 500 (#288).
   Before, it read whichever 500 rows the database returned, mostly the same
   ones daily, and said nothing about the rest.
+  When more than half of the pages, and at least 5, answer 404, the site has
+  changed rather than that many events been deleted: the sweep cancels nothing
+  and the digest escalates, by the same rule as a sweep of detail pages (#490).
   A database call either step could not make (the purge's delete, the
   sweep's read, a cancel write) is not a fetch failure: it is returned as
   an `EventbriteCleanupFailure`, listed under Needs action with its days
@@ -1882,7 +1889,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   2. Venue JSON-LD via `ctaUrl` allow-list (Esplanade, GBTB,
      NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage,
      NHB — Asian Civilisations Museum / Peranakan Museum,
-     Eventbrite, SISTIC)
+     Eventbrite, SISTIC). Its one node of a schema.org subtype counts
+     as the event too, such as Eventbrite's `SocialEvent` (#448).
+     Several subtype nodes are a run or a tour, so none is read. An
+     `EventSeries` gives its Singapore `subEvent`.
   3. Labelled "Date:" prose only as last resort
 - **`ENRICH_FETCH_LIMIT = 50`** venue pages read per run, failed
   pages included, with 10s timeout; failures silently skipped. Pages
@@ -1929,19 +1939,27 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   site in front. Which one is first depends on that day's listing. A
   card with no `ctaUrl` uses its title.
 - **Body-text price fallback** — when the venue page's JSON-LD has
-  no `offers`, `extractBodyPrice()` mirrors the audit's
+  no `offers`, `extractBodyPrice()` follows the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
   tag → tier-anchored ("$12 for Singaporeans / $25 for Foreign
   Residents") → "Tickets from $48" → free-admission marker →
-  solo `$X` (with a noise-phrase guard for "minimum spending of $50"
-  / "$5 off"). Never overrides JSON-LD-supplied price. Code
-  `<script>` blocks are dropped first: a SISTIC event page shows no
+  solo `$X` (with a noise-phrase guard for "minimum spending of $50").
+  Never overrides JSON-LD-supplied price. "$5 off" and
+  "$5 off your ticket" are discounts, not prices, but "$20 off peak" and
+  "$15 off Broadway" are prices. That reading is the scraper's own, so the
+  audit can differ on a page (#449). "Free admission" anywhere on the page is
+  0, also when only children or members enter free or only the parking is
+  free (#449, open). Do not add a rule that reads who a free sentence is
+  about: each one tried turned free events into paid ones on the next
+  wording. Code `<script>` blocks are dropped first: a SISTIC event page shows no
   price, and the RSC references `"$1"` and `"$17"` in its inline
   scripts were stored as SGD 1-17 (#345). JSON data scripts are still
   read: Sentosa's recorded page has no text outside `__JSS_STATE__`.
 - **`isVisitSgFree()`** uses 3 signals in priority order:
   1. `cardPillCategory` containing `Free Programmes` / `Free Events`
-  2. Keyword regex (`free`, `complimentary`, `no charge`, `foc`)
+  2. Keyword regex (`free`, `complimentary`, `no charge`, `foc`). Not
+     `free-roaming` or `free-flow`, and not "free and ticketed
+     programmes", where only some are free (#478)
   3. **Negative short-circuit** when title or description has
      explicit `S$X` / `SGD X` / `$X` → return `false`
 - **Upsert price-priority correction.** A non-zero price in DB

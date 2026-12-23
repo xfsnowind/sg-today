@@ -96,10 +96,10 @@ export default async function LocaleLayout({
   // server components they render. A prerendered page has no request, so an
   // implicit next-intl call cannot read the locale the middleware sets and
   // falls back to English — every /zh page built at build time had English
-  // chrome (production /zh/events/today, 2026-12-02). setRequestLocale is not
-  // enough: Next renders loading.tsx before this segment's params resolve, its
-  // implicit getTranslations caches English for the request first, and
-  // getLocale() still said "en" right after setRequestLocale("zh").
+  // chrome (production /zh/events/today, 2026-12-02). setRequestLocale was not
+  // enough: Next renders loading.tsx before this segment's params resolve, the
+  // implicit getTranslations it made until #356 cached English for the request
+  // first, and getLocale() still said "en" right after setRequestLocale("zh").
   // scripts/check-prerender.mjs fails the build if a /zh page regresses.
   const messages = await getMessages({ locale });
   const tSeo = await getTranslations({ locale, namespace: "seo" });
@@ -122,7 +122,7 @@ export default async function LocaleLayout({
         <WebsiteJsonLd locale={locale as Locale} description={tSeo("websiteDescription")} />
         {/* Nav lives in the layout so Next.js Suspense fallback
           (loading.tsx) only replaces page content, not the chrome —
-          issue #30. Nav self-skips on /admin* via usePathname.
+          issue #30. Admin pages are outside [locale] and get no Nav.
           The Suspense wrapper is required because <SearchBar> reads
           useSearchParams(); without it Next.js fails to prerender
           static pages like /_not-found. */}

@@ -63,6 +63,8 @@ export default function AdminCategoryKeywordsPage() {
           .select("*", { count: "exact" })
           .order("source")
           .order("priority", { ascending: false })
+          // Ties have no stable order between pages (#466).
+          .order("id")
           .range(from, to);
         // A failed page resolves with data null, which would end the walk as an
         // empty last page.
