@@ -1744,7 +1744,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   兜底），按需从 STB 的 `ctaUrl` allow-list（指向 Esplanade 时）触发
   enrichment。每次 run 跳过已结束的行、年份新的优先；旧的 200 页上限为什么
   藏掉了 2027 和 festival 页，见 `docs/data-pipeline.md`（"Esplanade's
-  detail budget"）。
+  detail budget"）。页面列出两天以上的演出时，存成系列活动，每一场各有
+  日期和钟点（`showsOf`，#503）。展览也按天列出，但是全天，或每天超过
+  6 小时，仍存成一行。
 
 #### nparks
 
