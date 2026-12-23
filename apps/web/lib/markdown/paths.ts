@@ -1,15 +1,43 @@
-import { DATES, CATEGORIES } from "@/lib/ssg-constants";
+import {
+  isCategoryParam,
+  isDateParam,
+  type CategoryParam,
+  type DateParam,
+} from "@/lib/ssg-constants";
 
-const STATIC_PAGES = new Set([
-  "/about",
-  "/faq",
-  "/contact",
-  "/privacy",
-  "/exhibitions",
-  "/concerts",
-]);
-const DATE_SET = new Set<string>(DATES);
-const CATEGORY_SET = new Set<string>(CATEGORIES);
+/** The pages with a markdown twin besides the event lists, in the order the 404 names them. */
+export const MARKDOWN_PAGES = [
+  "about",
+  "faq",
+  "contact",
+  "privacy",
+  "exhibitions",
+  "concerts",
+] as const;
+export type MarkdownPage = (typeof MARKDOWN_PAGES)[number];
+
+export type MarkdownRoute =
+  | { kind: "home" }
+  | { kind: "page"; page: MarkdownPage }
+  | { kind: "events"; date: DateParam; category?: CategoryParam };
+
+/**
+ * The page a path's segments name, or null when it has no markdown twin. The
+ * middleware asks what to rewrite and `/api/md` what to render, so neither can
+ * know a path that the other does not. This file is in the middleware bundle:
+ * import no renderer here.
+ */
+export function parseMarkdownRoute(segments: readonly string[]): MarkdownRoute | null {
+  const [first, date, category] = segments;
+  if (first === undefined) return { kind: "home" };
+  if (first === "events") {
+    if (segments.length > 3 || date === undefined || !isDateParam(date)) return null;
+    if (category === undefined) return { kind: "events", date };
+    return isCategoryParam(category) ? { kind: "events", date, category } : null;
+  }
+  const page = MARKDOWN_PAGES.find((name) => name === first);
+  return page && segments.length === 1 ? { kind: "page", page } : null;
+}
 
 function normalize(pathname: string): string {
   if (pathname.length > 1 && pathname.endsWith("/")) return pathname.slice(0, -1);
@@ -17,16 +45,8 @@ function normalize(pathname: string): string {
 }
 
 export function isMarkdownSupportedPath(pathname: string): boolean {
-  const p = normalize(pathname);
-  if (p === "" || p === "/") return true;
-  if (STATIC_PAGES.has(p)) return true;
-  if (p.startsWith("/events/")) {
-    const segs = p.split("/").slice(2); // ["today"] or ["today", "music"]
-    if (segs.length === 1) return DATE_SET.has(segs[0]);
-    if (segs.length === 2) return DATE_SET.has(segs[0]) && CATEGORY_SET.has(segs[1]);
-    return false;
-  }
-  return false;
+  const path = normalize(pathname).slice(1);
+  return parseMarkdownRoute(path === "" ? [] : path.split("/")) !== null;
 }
 
 export function markdownRewriteTarget(pathname: string): string {
