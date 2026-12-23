@@ -384,7 +384,7 @@ export async function getEvents(
             "and(is_recurring.eq.true,event_occurrences.not.is.null)",
         )
         .gte("event_occurrences.date", today)
-        .or(`date.gt.${today},start_time.is.null,start_time.gt.${clock}`, {
+        .or(`date.gt.${today},start_time.is.null,start_time.eq.00:00:00,start_time.gt.${clock}`, {
           referencedTable: "event_occurrences",
         });
       // AND, not replace. This early return skips the shared category filter
@@ -572,8 +572,8 @@ export async function getEvents(
 
   // concertsOnly is Query 1 alone. Query 2's window comes from `date`, which it
   // ignores, and its recurring rows are already in Query 1. The rows are not run
-  // through isEventOver: every one starts after now, so none is over, but an end
-  // stored before its start would make it read so.
+  // through isEventOver: every one is still ahead (`isShowAhead`), so none is
+  // over, but an end stored before its start would make it read so.
   if (concertsOnly) {
     const { rows, dbCount, hasMore, nextOffset } = await fetchQuery1();
     const data = rows.flatMap((row) => atNextPerformance(row, nowMs) ?? []);
