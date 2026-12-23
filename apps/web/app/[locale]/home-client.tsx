@@ -118,7 +118,7 @@ function HomeClientInner({
 
   const empty = emptyStateOf({
     eventCount: events.length,
-    concertCount: concerts.length,
+    concertCount: concertRail.shown.length,
     loading,
     fetchError,
     search,
