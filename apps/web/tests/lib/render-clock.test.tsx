@@ -1,5 +1,5 @@
 import React from "react";
-import { act } from "react";
+import { act, Suspense } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { render, screen } from "@testing-library/react";
@@ -65,6 +65,52 @@ describe("render clock", () => {
     expect(onRecoverableError).not.toHaveBeenCalled();
     // …and the label then moves to the visitor's day.
     expect(container.textContent).toBe("2026-12-03");
+    container.remove();
+  });
+
+  // Next streams a page as a shell plus content in a hidden <div>, and swaps
+  // the content in on the next animation frames. Hydration can win that race:
+  // the provider mounts while the swap is still queued ("<!--$~-->", React's
+  // marker). When the first tick then reached the queued block, React gave up
+  // on its server HTML, rendered it again on the client and left the server
+  // copy in the page until the swap ran: two <h1>s, and four flaky E2E tests.
+  it("keeps the server HTML of a block that is still waiting to be shown", async () => {
+    vi.setSystemTime(BUILD);
+    const content = renderToString(
+      <RenderClockProvider renderedAt={BUILD.getTime()}>
+        <DayLabel />
+      </RenderClockProvider>,
+    );
+
+    vi.setSystemTime(VISIT);
+    const container = document.createElement("div");
+    container.innerHTML = "<!--$~--><p>Loading</p><!--/$-->";
+    document.body.appendChild(container);
+    const onRecoverableError = vi.fn();
+    await act(async () => {
+      hydrateRoot(
+        container,
+        <RenderClockProvider renderedAt={BUILD.getTime()}>
+          <Suspense fallback={<p>Loading</p>}>
+            <DayLabel />
+          </Suspense>
+        </RenderClockProvider>,
+        { onRecoverableError },
+      );
+    });
+    expect(container.textContent).toBe("Loading");
+
+    // The swap, as the inline script of the page does it.
+    const marker = container.firstChild as Comment & { _reactRetry?: () => void };
+    container.querySelector("p")!.outerHTML = content;
+    const serverNode = container.querySelector("span");
+    marker.data = "$";
+    await act(async () => marker._reactRetry?.());
+
+    expect(container.querySelectorAll("span")).toHaveLength(1);
+    expect(container.querySelector("span")).toBe(serverNode);
+    expect(container.textContent).toBe("2026-12-03");
+    expect(onRecoverableError).not.toHaveBeenCalled();
     container.remove();
   });
 
