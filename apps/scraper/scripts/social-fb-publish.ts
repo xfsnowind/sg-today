@@ -34,22 +34,19 @@ import {
   findingLine,
   parseFbPost,
   postFiles,
-  postedOn,
   readyPost,
   type ReadyPost,
 } from "../src/social/fb-lint.js";
-import { fridayOfWeek, postByError } from "../src/social/fb-groups.js";
+import { fridayOfWeek } from "../src/social/fb-groups.js";
 import { armSchedule, disarm, pastWeeks, readOutcomes } from "../src/social/fb-history.js";
 import type { FbPhoto } from "../src/social/fb-photos.js";
+import { planArm } from "../src/social/fb-publish.js";
 import {
   MIN_GAP_MINUTES,
   catchUpUntil,
   dueTarget,
   holdAlertDue,
-  lastPostAt,
   lateness,
-  publishAtAfterGap,
-  repostGapError,
   stateOf,
   tooSoon,
   type Armed,
@@ -421,43 +418,23 @@ function arm(dir: string) {
     console.log(`\n[fb-publish] not armed: ${findings.length} problem(s)`);
     process.exit(1);
   }
-  const armed: Armed[] = [];
-  const weeks = pastWeeks(ROOT);
-  for (const { file, group: g, md } of posts) {
-    if (g.manual) {
-      console.log(`  − ${file}: not armed, post by hand — ${g.manual}`);
-      continue;
-    }
-    const day = postedOn(md, basename(dir));
-    if (!day) {
-      console.log(`  ✗ ${file}: no '- Post on:' date`);
-      process.exit(1);
-    }
-    const late = postByError(g, day, fridayOfWeek(basename(dir)));
-    if (late) {
-      console.log(`  ✗ ${file}: ${late}`);
+  const plan = planArm(posts, basename(dir), pastWeeks(ROOT), (f) => sha(join(dir, f)));
+  for (const { file, why } of plan.byHand)
+    console.log(`  − ${file}: not armed, post by hand — ${why}`);
+  if (!plan.ok) {
+    for (const f of plan.findings) console.log(`  ✗ ${findingLine(f)}`);
+    const [{ rule }] = plan.findings;
+    if (rule === "post-by")
       console.log(
         `\n[fb-publish] not armed: move its '- Post on:' date, or take it out of the week`,
       );
-      process.exit(1);
-    }
-    // A post whose repost gap ends after its slot goes up just after the gap, same day.
-    const at = publishAtAfterGap(g, day, lastPostAt(weeks, g, basename(dir)));
-    armed.push({ file, at, sha: sha(join(dir, file)) });
-  }
-  armed.sort((a, b) => a.at.localeCompare(b.at));
-  const gapErrs = armed.flatMap((a) => {
-    const g = posts.find((p) => p.file === a.file)!.group;
-    const e = repostGapError(g, a.at, lastPostAt(weeks, g, basename(dir)));
-    return e ? [`${a.file}: ${e}`] : [];
-  });
-  if (gapErrs.length) {
-    for (const e of gapErrs) console.log(`  ✗ ${e}`);
-    console.log(
-      `\n[fb-publish] not armed: move the '- Post on:' date of ${gapErrs.length} post(s), or take them out of the week`,
-    );
+    if (rule === "repost-gap")
+      console.log(
+        `\n[fb-publish] not armed: move the '- Post on:' date of ${plan.findings.length} post(s), or take them out of the week`,
+      );
     process.exit(1);
   }
+  const { armed } = plan;
   const past = armed.filter((a) => Date.parse(a.at) < Date.now());
   const unskipped = armSchedule(dir, armed);
   for (const a of armed)

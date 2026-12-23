@@ -36,6 +36,9 @@ export type FbRule =
   | "missing-card"
   | "missing-photo"
   | "photos"
+  | "no-post-on"
+  | "post-by"
+  | "repost-gap"
   | "duplicate-group"
   | "near-duplicate"
   | "repost-not-rewritten";
