@@ -117,14 +117,14 @@ async function main(): Promise<void> {
 
   if (matched === 0) {
     console.log(
-      `[retire-abandoned] nothing abandoned — every future ${source} row is still listed`,
+      `[retire-abandoned] nothing abandoned — every ${source} row that is not over is still listed`,
     );
     return;
   }
 
   console.log(
-    `\n[retire-abandoned] ${matched} future active rows are no longer upstream:` +
-      `\n  (they keep status="active" and a future start_time, so they still show on the site)\n`,
+    `\n[retire-abandoned] ${matched} active rows that are not over are no longer upstream:` +
+      `\n  (they keep status="active", so they still show on the site)\n`,
   );
   printPairs(pairs);
 
