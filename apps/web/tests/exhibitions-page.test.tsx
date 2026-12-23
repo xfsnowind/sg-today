@@ -195,6 +195,11 @@ describe("<ExhibitionsClient>", () => {
     // Reset URL params between tests (snapshot keys before deleting —
     // mutating while iterating skips entries).
     for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
+    // `makeEvent` runs through 2026. In its last week each card is in the "Last chance" rail too.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00+08:00") });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   // Nav search on /exhibitions filters IN PLACE via ?search= — it must not
