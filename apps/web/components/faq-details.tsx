@@ -15,7 +15,7 @@ export function FaqDetails({
   return (
     <details
       id={id}
-      className="group bg-white rounded-xl border border-[var(--color-border)] open:border-[var(--color-orange)]/40 transition-colors"
+      className="group scroll-mt-20 bg-white rounded-xl border border-[var(--color-border)] open:border-[var(--color-orange)]/40 transition-colors"
       onToggle={(e) => {
         if (e.currentTarget.open) {
           trackEvent("faq_expand", { question_id: id });
