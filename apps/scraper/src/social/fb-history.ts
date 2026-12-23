@@ -5,7 +5,14 @@
  * --arm` and, since 2026-12-15, by `social:fb-pool`, which until then read
  * only last week's `- Post on:` lines and so counted a missed post as posted.
  */
-import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseFbPost, postFiles, postedOn } from "./fb-lint.js";
 import type { Armed, Outcome, PastWeek } from "./fb-schedule.js";
@@ -46,16 +53,76 @@ export function readRecord<T>(path: string): Record<string, T> {
 export const readOutcomes = (path: string) => readRecord<Outcome>(path);
 
 /**
+ * Every click on Post, in one file above the week folders, written just before
+ * the click and never changed after. It is what keeps a post from going up
+ * twice when its result is not in `_published.json`: the run was killed at the
+ * click (#530), someone saved an old copy of the file over it, or the week
+ * folder was copied. A line is `{time} {sha256 of the post} {week}/{file}`.
+ */
+const CLICKS = ".fb-publish-clicks.txt";
+const CLICK = /(\d{4}-\d{2}-\d{2}T[\d:.]+Z) ([0-9a-f]{64}) ([^/\n]+)\/(.+)/g;
+
+/** One line of CLICKS. */
+export interface Click {
+  at: string;
+  sha: string;
+  week: string;
+  file: string;
+}
+
+function readClicks(root: string): Click[] {
+  const path = join(root, CLICKS);
+  if (!existsSync(path)) return [];
+  return Array.from(readFileSync(path, "utf8").matchAll(CLICK), ([, at, sha, week, file]) => ({
+    at,
+    sha,
+    week,
+    file,
+  }));
+}
+
+/** A week folder as the publisher left it. */
+export interface WeekState {
+  /** `_schedule.json`, or null for a week that was never armed. */
+  armed: Armed[] | null;
+  /** `_published.json`, plus `sending` for each post that was clicked and has no result there. */
+  outcomes: Record<string, Outcome>;
+  /** The clicks of every week. */
+  clicks: Click[];
+}
+
+export function readWeekState(dir: string): WeekState {
+  const armed = readJson<Armed[] | null>(join(dir, "_schedule.json"), null);
+  const outcomes = readOutcomes(join(dir, "_published.json"));
+  const clicks = readClicks(dirname(dir));
+  for (const { week, file, at } of clicks)
+    if (week === basename(dir)) outcomes[file] ||= { status: "sending", at };
+  return { armed, outcomes, clicks };
+}
+
+/**
+ * Put the coming click on Post on record. Returns false, and the caller must
+ * not click, when the post was clicked or got a result since the run began:
+ * from the owner (#527), or from a second run while the Mac slept through this
+ * one. The line starts with the newline, so it stands alone after any last line.
+ */
+export function recordClick(dir: string, file: string, sha: string, at: string): boolean {
+  if (readWeekState(dir).outcomes[file]) return false;
+  const line = `\n${at} ${sha} ${basename(dir)}/${file}`;
+  appendFileSync(join(dirname(dir), CLICKS), line, { flush: true });
+  return true;
+}
+
+/**
  * Put one post's outcome in the week's `_published.json`. The file is read
  * again here, not carried over from the start of the run: the owner may have
- * added an entry since (#527). An outcome already there stays, except that
- * `sending` gives way to what became of it. Returns whether `o` was written.
+ * added an entry since (#527), and an outcome already there stays. Returns
+ * whether `o` was written.
  */
 export function recordOutcome(dir: string, file: string, o: Outcome): boolean {
   const path = join(dir, "_published.json");
   const outcomes = readOutcomes(path);
-  const known = outcomes[file];
-  if (known && (known.status !== "sending" || o.status === "sending")) return false;
+  if (outcomes[file]) return false;
   writeJson(path, { ...outcomes, [file]: o });
   return true;
 }
@@ -72,12 +139,12 @@ export function pastWeeks(root: string): PastWeek[] {
         if (group)
           posts.push({ file: basename(f), slug: group.slug, postOn: postedOn(md, d.name) });
       }
-      const armed = readJson<Armed[] | null>(join(dir, "_schedule.json"), null);
+      const { armed, outcomes } = readWeekState(dir);
       return {
         week: d.name,
         posts,
         schedule: armed ? { kind: "armed", armed } : { kind: "none" },
-        outcomes: readOutcomes(join(dir, "_published.json")),
+        outcomes,
       };
     });
 }

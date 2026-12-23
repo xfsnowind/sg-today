@@ -17,8 +17,9 @@
 // most ONE due post per run, MIN_GAP_MINUTES after the last one, skips a post
 // whose file changed after arming, records as skipped a post whose group was
 // dropped after arming (and moves on; a re-arm clears the skip), and never
-// retries a post that may have gone up: it writes "sending" just before the
-// click on Post, so a run killed after the click counts too. The Mac is not
+// retries a post that may have gone up: it puts each click on Post on record
+// just before it (.fb-publish-clicks.txt), so a run killed after the click, or
+// a result lost from _published.json, counts too. The Mac is not
 // always on (owner, 2026-11-04): a late post catches up when it comes back,
 // until catchUpUntil (Saturday 12pm of its weekend; for a Monday or Tuesday
 // week list, 12pm the next day), and is missed after that. A run with no
@@ -47,8 +48,9 @@ import {
   disarm,
   pastWeeks,
   readJson,
-  readOutcomes,
   readRecord,
+  readWeekState,
+  recordClick,
   recordOutcome,
   writeJson,
 } from "../src/social/fb-history.js";
@@ -86,7 +88,8 @@ const args = process.argv.slice(2).filter((a) => a !== "--");
 const mode = args.find((a) => a.startsWith("--"));
 const rest = args.filter((a) => !a.startsWith("--"));
 
-const sha = (f: string) => createHash("sha256").update(readFileSync(f)).digest("hex");
+const hash = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
+const sha = (f: string) => hash(readFileSync(f));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`[fb-publish ${new Date().toISOString()}] ${s}`);
 
@@ -242,7 +245,7 @@ type DryRun = { chars: number; images: number; screenshot: string } | { error: s
 /**
  * Fill the group's composer with the post and its images and, unless
  * dryRun, click Post. Returns the outcome to record, or null when the post
- * got one meanwhile: then Post was not clicked.
+ * was clicked or got one meanwhile (recordClick): then Post was not clicked.
  */
 async function publish(dir: string, post: ReadyPost, dryRun: false): Promise<Outcome | null>;
 async function publish(dir: string, post: ReadyPost, dryRun: true): Promise<DryRun>;
@@ -362,7 +365,7 @@ async function publish(
       `(()=>{document.querySelectorAll("[data-sgt]").forEach(x=>x.removeAttribute("data-sgt"));[...document.querySelectorAll("[aria-label=Post][role=button]")].pop().setAttribute("data-sgt","post");return 1})()`,
     );
     try {
-      if (!recordOutcome(dir, post.file, { status: "sending", at: now() })) return null;
+      if (!recordClick(dir, post.file, hash(post.md), now())) return null;
     } catch (e) {
       throw new NotSent(errText(e));
     }
@@ -481,10 +484,9 @@ function stateLabel(s: PostState): string {
 function status(dirs: string[]) {
   const now = new Date();
   for (const dir of dirs) {
-    const armed = readJson<Armed[]>(join(dir, "_schedule.json"), []);
-    const done = readOutcomes(join(dir, "_published.json"));
-    console.log(`${basename(dir)}${armed.length ? "" : " — not armed"}`);
-    for (const a of armed) {
+    const { armed, outcomes: done } = readWeekState(dir);
+    console.log(`${basename(dir)}${armed?.length ? "" : " — not armed"}`);
+    for (const a of armed ?? []) {
       const s = stateOf(a, done[a.file], now);
       const why = errorOf(done[a.file]);
       const changed =
@@ -500,10 +502,7 @@ function status(dirs: string[]) {
 
 const armedWeek = (dir: string): ArmedWeek => ({
   dir,
-  read: () => ({
-    armed: readJson<Armed[]>(join(dir, "_schedule.json"), []),
-    outcomes: readOutcomes(join(dir, "_published.json")),
-  }),
+  read: () => readWeekState(dir),
   shaOf: (file) => (existsSync(join(dir, file)) ? sha(join(dir, file)) : null),
   postOf: (file) => parseFbPost(readPost(dir, file)),
 });
@@ -511,7 +510,7 @@ const armedWeek = (dir: string): ArmedWeek => ({
 /** A week's results for the gap between posts. One that cannot be read is reported by planDue. */
 function resultsOf(dir: string): Outcome[] {
   try {
-    return Object.values(readOutcomes(join(dir, "_published.json"))).filter(Boolean);
+    return Object.values(readWeekState(dir).outcomes).filter(Boolean);
   } catch {
     return [];
   }
@@ -545,7 +544,7 @@ async function send(dir: string, a: Armed, now: Date) {
     r = { status: "failed", at: now.toISOString(), error: `the post has no ${lacks.join(", ")}` };
   }
   if (!r) {
-    const why = "it got a result in _published.json during this run";
+    const why = "it was sent, or got a result in _published.json, during this run";
     log(`skip ${a.file}: ${why}`);
     notify("FB post not sent", `${a.file}: ${why}.`);
     return;
@@ -586,17 +585,18 @@ async function due() {
         );
         continue;
       }
+      if (step.kind === "record-cut-off") {
+        recordOutcome(step.dir, step.file, step.outcome);
+        log(`failed ${step.file} — ${step.outcome.error}`);
+        notify("FB post FAILED", `${step.file}: ${step.outcome.error}`);
+        continue;
+      }
       const { dir, armed: a } = step;
       switch (step.kind) {
         case "record-missed":
           recordOutcome(dir, a.file, step.outcome);
           log(`missed ${a.file}`);
           notify("FB post missed", `${a.file} (${sgt(a.at)}) was not posted`);
-          break;
-        case "record-cut-off":
-          recordOutcome(dir, a.file, step.outcome);
-          log(`failed ${a.file} — ${step.outcome.error}`);
-          notify("FB post FAILED", `${a.file}: ${step.outcome.error}`);
           break;
         case "skip-changed":
           log(`skip ${a.file}: edited since arming — re-run --arm`);

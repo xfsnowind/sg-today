@@ -6,6 +6,7 @@
  */
 import { basename } from "node:path";
 import { fridayOfWeek, postByError, type FbGroup } from "./fb-groups.js";
+import type { WeekState } from "./fb-history.js";
 import { postedOn, type FbFinding, type FbPost, type ReadyPost } from "./fb-lint.js";
 import {
   catchUpUntil,
@@ -86,8 +87,8 @@ export const sgt = (iso: string) =>
 export interface ArmedWeek {
   /** Its path. The folder is named by the week's Monday. */
   dir: string;
-  /** Its schedule and results. Throws when one of the two files cannot be read. */
-  read: () => { armed: Armed[]; outcomes: Record<string, Outcome> };
+  /** Its schedule and results. Throws when one of the files cannot be read. */
+  read: () => WeekState;
   /** The post file's sha256 now, or null when the file is gone. */
   shaOf: (file: string) => string | null;
   postOf: (file: string) => FbPost;
@@ -96,8 +97,6 @@ export interface ArmedWeek {
 /** One thing a `--due` run does about one armed post. */
 type PostStep = { dir: string; armed: Armed } & (
   | { kind: "record-missed"; outcome: Extract<Outcome, { status: "missed" }> }
-  /** An earlier run was killed at the click on Post: the post may be up (#530). */
-  | { kind: "record-cut-off"; outcome: Extract<Outcome, { status: "failed" }> }
   /** The file changed after arming: nothing is recorded, so the post stays due. */
   | { kind: "skip-changed" }
   | { kind: "record-skipped"; outcome: Extract<Outcome, { status: "skipped" }> }
@@ -108,6 +107,17 @@ type PostStep = { dir: string; armed: Armed } & (
 
 export type DueStep =
   | PostStep
+  /**
+   * Post was clicked and no result is on record, so the post may be up: the run
+   * was killed at the click (#530), or the result was lost since. The post may
+   * have left the schedule.
+   */
+  | {
+      kind: "record-cut-off";
+      dir: string;
+      file: string;
+      outcome: Extract<Outcome, { status: "failed" }>;
+    }
   /** The week cannot be read, or its folder is not named by a date: nothing more of it goes up. */
   | { kind: "broken-week"; dir: string; error: unknown };
 
@@ -115,7 +125,8 @@ export type DueStep =
  * The steps of one `--due` run, in order. At most one is `wait-gap` or `send`,
  * and it is the last: a run never sends two posts. A post whose group was
  * dropped after arming is recorded as skipped even when the last post was too
- * recent, since a skip sends nothing.
+ * recent, since a skip sends nothing. So is a post that was already sent from
+ * another folder: one of the two is a copy (#529).
  *
  * The steps come one at a time and each week is read when the run reaches it,
  * so what a run has decided is on record before it looks further. A week that
@@ -142,17 +153,16 @@ function* planWeek(
   { dir, read, shaOf, postOf }: ArmedWeek,
   recent: Outcome[],
   now: Date,
-): Generator<PostStep, boolean> {
-  const { armed: posts, outcomes } = read();
-  for (const armed of posts) {
+): Generator<DueStep, boolean> {
+  const { armed: posts, outcomes, clicks } = read();
+  for (const [file, o] of Object.entries(outcomes)) {
+    if (o?.status !== "sending") continue;
+    // One run at a time, so the run that clicked is gone.
+    const error = `Post was clicked ${sgt(o.at)} and no result is on record: it MAY be up — check the group`;
+    yield { kind: "record-cut-off", dir, file, outcome: { status: "failed", at: o.at, error } };
+  }
+  for (const armed of posts ?? []) {
     const state = stateOf(armed, outcomes[armed.file], now);
-    if (state.kind === "sending") {
-      // One run at a time, so the run that wrote it is gone.
-      const error = "the run was cut off at the click on Post: it MAY be up — check the group";
-      const outcome = { status: "failed", at: state.at, error } as const;
-      yield { kind: "record-cut-off", dir, armed, outcome };
-      continue;
-    }
     if (state.kind === "expired") {
       const error = `not posted by ${sgt(catchUpUntil(armed.at))} (slot ${sgt(armed.at)}): the Mac was off or asleep`;
       const outcome = { status: "missed", at: now.toISOString(), error } as const;
@@ -167,6 +177,13 @@ function* planWeek(
     const to = dueTarget(postOf(armed.file), fridayOfWeek(basename(dir)), now);
     if ("skipped" in to) {
       yield { kind: "record-skipped", dir, armed, outcome: to.skipped };
+      continue;
+    }
+    const twin = clicks.find((c) => c.sha === armed.sha);
+    if (twin) {
+      const error = `the same post was sent from ${twin.week}/${twin.file} (${sgt(twin.at)})`;
+      const outcome = { status: "skipped", at: now.toISOString(), error } as const;
+      yield { kind: "record-skipped", dir, armed, outcome };
       continue;
     }
     yield { kind: tooSoon(recent, now) ? "wait-gap" : "send", dir, armed };
