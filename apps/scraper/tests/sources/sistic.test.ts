@@ -1086,6 +1086,47 @@ describe("scrapeSistic", () => {
     // End date should also be preserved
     expect(ev.end_time).toContain("2026-06-28");
   });
+
+  // #438: the listing gives the run's days without times. A day is held as UTC
+  // midnight, 08:00 on an SGT clock, so each 1pm tour was written as ending at 8am.
+  describe("a weekly session's times when the notes leave them out", () => {
+    const run = {
+      ...sampleEvents[0],
+      alias: "weekly-run",
+      event_date: "Tue, 02 Nov - Tue, 28 Dec 2027",
+      start_date: "Tue, 02 Nov 2027",
+      end_date: "Tue, 28 Dec 2027",
+    };
+    /** The distinct "start to end" of the sessions written. */
+    const sessionTimes = async (listing: Record<string, unknown>, notes: string) => {
+      const ev = await scrapeOne(listing, { event_date: null, event_date_notes: notes });
+      const sessions = ev._pendingOccurrences as { start_time: string; end_time: string }[];
+      return [...new Set(sessions.map((o) => `${o.start_time} to ${o.end_time}`))];
+    };
+
+    it("has no end when the run's end is a date only", async () => {
+      expect(await sessionTimes(run, "Every Mon & Tue: 1pm")).toEqual(["13:00 to null"]);
+    });
+
+    it("has no start when the run's start is a date only", async () => {
+      expect(await sessionTimes(run, "Every last Saturday of the month")).toEqual(["null to null"]);
+    });
+
+    it.each([
+      ["ends", "6am - 8am", ["06:00", "08:00"], "Every Saturday: 6am"],
+      ["starts", "8am - 10am", ["08:00", "10:00"], "Every last Saturday of the month"],
+    ])("keeps the run's own 8am when it %s then", async (_, times, [start, end], notes) => {
+      mockExtractDateTime.mockResolvedValue({
+        date: "2027-11-06",
+        start,
+        endDate: "2027-12-25",
+        end,
+      });
+      const listing = { ...run, event_date: `Sat, 06 Nov - Sat, 25 Dec 2027, ${times}` };
+
+      expect(await sessionTimes(listing, notes)).toEqual([`${start} to ${end}`]);
+    });
+  });
 });
 
 describe("fetchDetailTime", () => {
