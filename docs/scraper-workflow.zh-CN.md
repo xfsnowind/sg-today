@@ -1511,6 +1511,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   2am" 的结束放在周六，规则和 `lastSessionDate` 读回它时用的一样：结束早于
   08:00 且早于开始，就是过了午夜。以前结束落在开始那天，比开始早 20 小时，
   抓取之后紧接着的 ToS 清理（`end_time < now`）在活动当天 03:00 那一轮把这一行删掉。
+- **给没有钟点的活动读出开始时，去掉它 08:00 的结束（#551）。** 这种活动的开始和
+  结束，接口给的都是同一天的 SGT 08:00。描述里读出的开始（解析器、DeepSeek 或
+  缓存）都经过 `applyDescribedTimes` 写入；结束仍是这个 08:00、又不晚于开始时，
+  结束存成空。以前它会留下：19:00 的活动在开始前 11 小时就结束，当天 08:00 起就
+  显示为已结束。多日活动保留接口的结束，除非读出的开始就在最后一天：那天的 08:00
+  也是占位。结束带钟点的活动保留它的结束。读出的结束不是时间（"26:00"）时，当作
+  没有读出。
 - **per-event 价格抓取上限。** 250/run（`MAX_PRICE_FETCHES`）；
   截断时打日志。
 - **详情请求失败会被记录，不再读成"没有"（#289）。** 图片
@@ -1727,8 +1734,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   （`b-com-events`）只要网站不变就沿用这个 id；换了网站会新建一行，旧行按
   “被弃用的行”报出。没有 `ctaUrl` 的卡用标题。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
-  `extractBodyPrice()` 沿用 audit 的
-  `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
+  `extractBodyPrice()` 沿用 audit 的 `observeGenericHtml()`
+  （`lib/audit/price-verify.ts`）模式：og:price meta tag
   → tier-anchored（"$12 for Singaporeans / $25 for Foreign
   Residents"）→ "Tickets from $48" → free-admission 标记 →
   孤立 `$X`（带 noise-phrase guard 排除 "minimum spending of $50"）。
