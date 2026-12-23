@@ -1314,7 +1314,7 @@ dedup cron 的工作。
 date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 规则保存失败。
 
-**文件。** `lib/digest/email.ts` —— `sendScrapeDigest(digest, label)`，
+**文件。** `lib/digest/send.ts` —— `sendScrapeDigest(digest, label)`，
 通过 Resend HTTPS POST。
 
 **章节。**
