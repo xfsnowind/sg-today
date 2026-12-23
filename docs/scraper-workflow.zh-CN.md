@@ -1377,6 +1377,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   列在 Watch 里，不升级标题。只要有一个 403，或失败超过已检查页面的 10%，
   就当作被封，标题变成 ACTION REQUIRED（`lib/fetch-failure-stats.ts` 的
   `recordSweepFailures`，luma、meetup、visitsg 的详情页校正也用它）。
+  巡检每轮最多 HEAD 500 行（`PRUNE_LIMIT`）。它先数 active 的未来行
+  （`count: "exact"`）；超过 500 时按 id 排序、每 500 行一个窗口，每个
+  新加坡日历日查下一个窗口，最后一个窗口不满时从排序开头补满，所以每轮都查
+  500 行。总数不变时，一行最多等 `ceil(总数 / 500)` 天。id 是随机 uuid，
+  窗口边界前面增删一行会让后面的行整体移位；总数跨过 500 的整数倍时轮转会
+  重新开始：这时一行可能要多等几轮。这一轮还会记一条 `truncation: "budget"`
+  结构警告（"404 sweep budget of 500 a run: checked 500 of N active future
+  rows"），标题升级，但在 digest 标题行里排在 zero events 之后，因为总数超过
+  500 时它每轮都在（#288）。以前读的是数据库随便给的 500 行，每天大多是
+  同一批，其余的行一句不提。
   两步里数据库调用失败（purge 的删除、巡检的读取、取消写入）不算 fetch
   failure：作为 `EventbriteCleanupFailure` 返回，带持续天数列在 Needs action
   里，标题升级（#116）。以前只进运行日志，purge 被数据库拒绝和"没东西可删"
