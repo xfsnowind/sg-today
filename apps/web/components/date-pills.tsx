@@ -175,6 +175,8 @@ export function DatePills({ active, onChange, mockNow, count, trailing }: DatePi
           return (
             <button
               key={opt.value}
+              type="button"
+              aria-pressed={isActive}
               onClick={() => onChange(opt.value)}
               className={pillClass(isActive)}
             >
@@ -212,6 +214,8 @@ export function DatePills({ active, onChange, mockNow, count, trailing }: DatePi
                     return (
                       <button
                         key={opt.value}
+                        type="button"
+                        aria-pressed={isActive}
                         onClick={() => {
                           onChange(opt.value);
                           setOverflowOpen(false);

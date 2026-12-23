@@ -38,11 +38,11 @@ describe("category-fix", () => {
   });
 
   describe("buildKeywordRules", () => {
-    it("creates one row per category, source-scoped, skipping 'others' and 'free'", async () => {
+    it("creates one row per category, source-scoped, skipping 'free'", async () => {
       const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
       const rules = buildKeywordRules(
         { title: "Toastmasters Public Speaking Club @ Bishan CC", source: "meetup" },
-        ["workshops", "others", "free"],
+        ["workshops", "free"],
       );
       expect(rules).toHaveLength(1);
       expect(rules[0]).toEqual({
@@ -73,6 +73,13 @@ describe("category-fix", () => {
       // Pathological — only venue suffix
       const rules = buildKeywordRules({ title: "@ Bishan CC", source: "meetup" }, ["workshops"]);
       expect(rules).toEqual([]);
+    });
+
+    it("learns nothing from an answer that also says 'others' (#467)", async () => {
+      const { buildKeywordRules } = await import("../../src/lib/category-fix.js");
+      const ev = { title: "Board Games for Seniors", source: "onepa" };
+      expect(buildKeywordRules(ev, ["family", "others"])).toEqual([]);
+      expect(buildKeywordRules(ev, ["family"])).toHaveLength(1);
     });
 
     it("returns empty array when DeepSeek result is only 'others'/'free'", async () => {
