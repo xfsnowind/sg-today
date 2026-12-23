@@ -16,6 +16,7 @@ import {
   renderQueue,
   type StatusPayload,
 } from "../../../../workers/ig-publisher/src/queue-view.js";
+import type { ScheduledPost } from "../../../../workers/ig-publisher/src/schedule.js";
 
 // Mon 2026-08-31 08:00 SGT
 const SLOT = 1_788_134_400_000;
@@ -271,6 +272,70 @@ describe("renderQueue", () => {
         SLOT + HOUR,
       );
       expect(out).toContain("container EXPIRED");
+    });
+  });
+
+  // #279: a run that dies after writing `publishing` leaves the post there for
+  // good (#106). The worker's sweep counts it as stuck; this view used to show
+  // it as "?" with no note and no warning.
+  describe("renderQueue publishing and unknown states (#279)", () => {
+    const row = (out: string, id: string) => out.split("\n").find((l) => l.includes(id)) ?? "";
+    const one = (post: Partial<StatusPayload["posts"][number]>) =>
+      payload({
+        nextAlarmAt: null,
+        posts: [
+          {
+            id: "x/week-preview",
+            theme: "week-preview",
+            publishAt: SLOT,
+            state: "pending",
+            attempts: 1,
+            ...post,
+          },
+        ],
+      });
+
+    it("warns about a post stuck in publishing three hours past its slot", () => {
+      const out = renderQueue(one({ state: "publishing" }), SLOT + 3 * HOUR);
+      expect(out).toMatch(/⚠ .*publishing/i);
+      expect(row(out, "x/week-preview")).toMatch(/STUCK/);
+    });
+
+    it("measures a stuck publish from publishingSince, as the worker's sweep does", () => {
+      // The alarm fired hours late but started publishing a minute ago: healthy.
+      const fresh = renderQueue(
+        one({ state: "publishing", publishingSince: SLOT + 3 * HOUR - 60_000 }),
+        SLOT + 3 * HOUR,
+      );
+      expect(fresh).not.toMatch(/⚠ /);
+      expect(row(fresh, "x/week-preview")).not.toMatch(/STUCK/);
+
+      const stuck = renderQueue(
+        one({ state: "publishing", publishingSince: SLOT + HOUR }),
+        SLOT + 3 * HOUR,
+      );
+      expect(stuck).toMatch(/⚠ .*publishing/i);
+    });
+
+    it("gives every state the worker can store its own mark, never '?'", () => {
+      // Keyed by the worker's own state type: a new state there fails to compile here.
+      const states: Record<ScheduledPost["state"], true> = {
+        pending: true,
+        publishing: true,
+        published: true,
+        failed: true,
+      };
+      for (const state of Object.keys(states)) {
+        const out = renderQueue(one({ state }), SLOT - HOUR);
+        expect(row(out, "x/week-preview"), state).not.toMatch(/^\s*\?/);
+      }
+    });
+
+    it("prints an unknown state as itself with a warning, never '?'", () => {
+      const out = renderQueue(one({ state: "queued" }), SLOT - HOUR);
+      expect(row(out, "x/week-preview")).not.toMatch(/^\s*\?/);
+      expect(row(out, "x/week-preview")).toContain("queued");
+      expect(out).toMatch(/⚠ .*queued/);
     });
   });
 });

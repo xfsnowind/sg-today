@@ -229,8 +229,10 @@ When a reel changes after it was queued:
    unchanged (a higher `total` means a new id was added, not replaced).
 
 `pnpm ig:queue` reads `/status` and prints slot (SGT) / post / attempts, pulling
-warnings to the top: a pending post past its slot, pending posts with no alarm
-armed, dry-run mode, and a token near expiry. Captions are omitted by default —
+warnings to the top: a pending post past its slot, a post stuck in
+`publishing` (same 30-minute test as the worker's `publishingTooLong`), a state
+the view does not know (printed as itself, marked `!`), pending posts with no
+alarm armed, dry-run mode, and a token near expiry. Captions are omitted by default —
 they are ~740 chars each and three quarters of why raw `/status` is unreadable.
 
 `--detail` adds the caption and reel URL per slot, i.e. what that slot will

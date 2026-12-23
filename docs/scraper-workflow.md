@@ -1873,6 +1873,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`extractNparksCostPrice`** reads the first
   `event-card-type-cost` pill — preserves `$55.05` style amounts
   before `normalizeEventType` strips them.
+- **A card with no date `parseDateRange` reads** ("Ongoing 09:00AM -
+  05:00PM"): `parseDateRange` returns null, `handle()` returns null,
+  and the row goes to `applyDateAutoFix`. Until that answers, it sits
+  on today's SGT date with the card's hours. Before #271 the parser
+  returned today's UTC date and `handle()` took a start equal to it
+  for "no date". At the 03:00 SGT scrape the UTC date is yesterday,
+  so a run that began the day before went to the shared parser and was
+  written as a weekly reading, and a dateless card sat on yesterday,
+  already over.
 
 #### sportshub
 

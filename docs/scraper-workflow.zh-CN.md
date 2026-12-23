@@ -1647,6 +1647,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `[0, 23]`。
 - **`extractNparksCostPrice`** 读第一个 `event-card-type-cost`
   pill —— 在 `normalizeEventType` 剥掉之前保留 `$55.05` 风格金额。
+- **`parseDateRange` 读不出日期的卡片**（"Ongoing 09:00AM -
+  05:00PM"）：`parseDateRange` 返回 null，`handle()` 返回 null，条目
+  进 `applyDateAutoFix`。在它给出答案之前，行落在 SGT 今天，带上卡片
+  的时间。#271 之前解析器返回 UTC 今天，`handle()` 把开始日等于它的
+  当成“没有日期”。03:00 SGT 抓取时 UTC 日期还是昨天，所以前一天开始
+  的活动被交给共享解析器，按每周读法写坏；读不出日期的卡片落在昨天，
+  已经结束。
 
 #### sportshub
 
