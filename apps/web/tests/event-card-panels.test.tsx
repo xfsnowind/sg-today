@@ -131,11 +131,14 @@ describe("#410: the page behind an open panel does not scroll", () => {
     expect(scrolls()).toBe(true);
   });
 
-  // The sheet is hidden from 640px up, so a phone turned to landscape would
-  // leave the page locked with nothing on screen to close.
+  // The sheet has `sm:hidden`, so a phone turned to landscape would leave the
+  // page locked with nothing on screen to close. `sm` is 40rem: a px query
+  // changes at another width when the browser font size is not 16px.
   it("scrolls again once the screen is too wide for the sheet", () => {
     const widths = new EventTarget();
-    vi.stubGlobal("matchMedia", () => widths);
+    vi.stubGlobal("matchMedia", (query: string) =>
+      query === "(min-width: 40rem)" ? widths : new EventTarget(),
+    );
     renderCard();
     openSheet();
     act(() => void widths.dispatchEvent(new Event("change")));
