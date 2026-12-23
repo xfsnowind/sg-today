@@ -90,7 +90,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `icon.tsx`, `icon1.tsx`, `icon2.tsx`, `apple-icon.tsx` | Generated logo at 32, 192, 512, 180 px | `size`, `contentType`, default | 43, 41, 41, 43 |
 | `manifest.ts` | Web manifest pointing at the icons | default | 26 |
 | `opengraph-image.tsx`, `twitter-image.tsx` | Identical 1200x630 share image | `alt`, `size`, default | 153, 149 |
-| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 228 |
+| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 150 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
 | `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
 | `feed.xml/route.ts` | RSS of today's events | `GET` | 36 |
@@ -204,6 +204,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `fetch-home-concerts.ts` | Rail reads: main and headliners | `fetchHomeConcerts` | 35 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
 | `ssg-constants.ts` | Prerendered dates, categories, labels, and the guards of a date or category param | `DATES`, `CATEGORIES`, `DATE_LABELS`, `isDateParam`, `isCategoryParam` | 55 |
+| `sitemap-cells.ts` | The newest event of each `/events` page: rows by SGT date view and first known category | `bucketLastModified`, `bucketWindow` | 75 |
 | `ssg-utils.ts` | Related-cell links | `generateRelatedLinks` | 51 |
 | `page-metadata.ts` | Canonical, hreflang, openGraph | `pageMetadata`, `absoluteUrl`, `SITE_URL` | 50 |
 | `render-clock.tsx` | Build-time clock, then live, or stopped at a mocked time | `RenderClockProvider`, `RenderClockOverride`, `useNow`, `useRenderClock` | 128 |
