@@ -46,7 +46,11 @@ test.describe("Test 7: FAQ page + contact querystring deep-link", () => {
     await openPage(page, "/faq#takedown");
     const answer = page.locator('details#takedown a[href*="category=data-source"]').first();
     await expect(answer).toBeVisible();
-    await expect(page.locator("details#takedown summary")).toBeInViewport();
+    const question = page.locator("details#takedown summary");
+    await expect(question).toBeInViewport();
+    // The nav is sticky, and `toBeInViewport` passes for a question under it.
+    const nav = (await page.locator("nav").first().boundingBox())!;
+    expect((await question.boundingBox())!.y).toBeGreaterThanOrEqual(nav.y + nav.height);
   });
 
   // Group B: /contact ?category= query parsing. Two URLs, share form layout.
