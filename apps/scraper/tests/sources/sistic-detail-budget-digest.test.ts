@@ -8,7 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
-  return fakeSupabase({ schema: { events: { unique: [["source", "source_id"]] } } });
+  return fakeSupabase({
+    schema: {
+      events: {
+        unique: [["source", "source_id"]],
+        children: { event_occurrences: "event_id" },
+      },
+    },
+  });
 });
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => ({
@@ -262,11 +269,13 @@ describe("SISTIC detail budget over a whole scrape", () => {
       source_id,
       is_recurring,
     });
-    const saturdays = ["2026-09-05", "2026-09-12"].map((day) => ({
-      id: day,
-      event_id: "id-e1279",
-      start_time: `${day}T14:00:00+08:00`,
-    }));
+    const session = (source_id: string, date: string) => ({
+      id: `${source_id} ${date}`,
+      event_id: `id-${source_id}`,
+      date,
+      start_time: "14:00:00",
+    });
+    const saturdays = [session("e1279", "2026-09-05"), session("e1279", "2026-09-12")];
     const flagOf = (id: string) => db.rows("events").find((r) => r.source_id === id)?.is_recurring;
 
     beforeEach(async () => {
@@ -276,9 +285,12 @@ describe("SISTIC detail budget over a whole scrape", () => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       db.reset({
         events: [stored("e1278", false), stored("e1279", true)],
-        event_occurrences: saturdays,
+        // Many plain rows still have sessions from when they were recurring.
+        event_occurrences: [...saturdays, session("e1278", "2026-09-05")],
       });
     });
+    const sessionsOf = (id: string) =>
+      db.rows("event_occurrences").filter((o) => o.event_id === `id-${id}`);
 
     // Written as not recurring, a Saturday show is listed on every day of its run.
     it("keeps a stored recurring event past the cap recurring, with its sessions", async () => {
@@ -289,7 +301,7 @@ describe("SISTIC detail budget over a whole scrape", () => {
       expect(detailUrls).toHaveLength(MAX_DETAIL_FETCHES);
       expect(db.rows("events")).toHaveLength(LISTED);
       expect(flagOf("e1279")).toBe(true);
-      expect(db.rows("event_occurrences")).toEqual(saturdays);
+      expect(sessionsOf("e1279")).toEqual(saturdays);
       // Neither a row stored as a plain run nor a new one becomes recurring.
       expect(flagOf("e1278")).toBe(false);
       expect(flagOf("e1277")).toBe(false);
@@ -297,7 +309,33 @@ describe("SISTIC detail budget over a whole scrape", () => {
       expect(text).toContain("⛔ Needs action (1):");
     });
 
-    it("reports a failed read of the stored flags", async () => {
+    // The site shows a recurring event by its sessions from today on. One that has
+    // none left would be on no page, though its run is still listed.
+    it("keeps the flag only for a session from today on, in Singapore time", async () => {
+      // When the daily job runs: 3 Sep in Singapore, still 2 Sep in UTC.
+      vi.setSystemTime(new Date("2026-09-03T03:00:00+08:00"));
+      db.reset({
+        events: [stored("e1276", true), stored("e1277", true), stored("e1278", true)],
+        event_occurrences: [
+          session("e1276", "2026-08-29"),
+          session("e1276", "2026-09-02"),
+          session("e1277", "2026-08-29"),
+          session("e1277", "2026-09-03"),
+          // e1278 has none at all.
+        ],
+      });
+      stubSaturdayShows();
+
+      await scrapeSistic();
+
+      expect(flagOf("e1276")).toBe(false);
+      expect(flagOf("e1277")).toBe(true);
+      expect(flagOf("e1278")).toBe(false);
+    });
+
+    // Written without its stored flag, a recurring event becomes a plain run that
+    // no later run can tell from the others.
+    it("writes no event whose stored flag it could not read, and the next run recovers", async () => {
       stubSaturdayShows();
       // Reads of `events` before the upsert: stored release times, then the flags.
       let reads = 0;
@@ -308,9 +346,21 @@ describe("SISTIC detail budget over a whole scrape", () => {
 
       await scrapeSistic();
 
+      expect(flagOf("e1279")).toBe(true);
+      expect(db.rows("events")).toHaveLength(MAX_DETAIL_FETCHES + 2); // and the two stored
+      const { subject, text } = await renderRecorded();
+      expect(text).toMatch(
+        /sistic: a database step failed \(.*recurring.*not written this run.*statement timeout/,
+      );
+      expect(subject).toContain("⛔ ACTION REQUIRED");
+
+      db.fault = undefined;
+      await scrapeSistic();
+
+      expect(flagOf("e1279")).toBe(true);
+      expect(flagOf("e1278")).toBe(false);
+      expect(sessionsOf("e1279")).toEqual(saturdays);
       expect(db.rows("events")).toHaveLength(LISTED);
-      const { text } = await renderRecorded();
-      expect(text).toMatch(/sistic: a database step failed \(.*recurring.*statement timeout/);
     });
   });
 });
