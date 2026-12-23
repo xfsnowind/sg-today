@@ -1957,6 +1957,16 @@ describe("a description only DeepSeek can read", () => {
         end_time: "10:00",
       },
     ],
+    [
+      "ends a night at 26:00, which is no time (#551)",
+      answer(95, {
+        start_date: "2026-05-10",
+        start_time: "22:00",
+        end_date: "2026-05-10",
+        end_time: "26:00",
+      }),
+      show,
+    ],
     ["answers HTTP 500", 500, show],
   ])("leaves the row as the API gave it when DeepSeek %s", async (_, reply, event) => {
     const row = await scrape(reply, event);
