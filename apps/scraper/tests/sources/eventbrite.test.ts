@@ -1384,6 +1384,35 @@ describe("scrapeEventbrite occurrence integration", () => {
     ]);
   });
 
+  it("gives no end to an event the API lists with no clock when its schedule names only the start (#551)", async () => {
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-clockless-1",
+          name: "Sunday Sundowner",
+          summary: "Drinks by the bay",
+          start_date: "2026-05-10",
+          start_time: "08:00",
+          end_date: "2026-05-10",
+          end_time: "08:00",
+          is_free: true,
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-clockless-1": "Every Sunday, 7pm. Meet us at the bar by the bay." },
+    );
+    vi.setSystemTime(new Date("2026-05-08T19:00:00Z"));
+
+    await scrapeEventbrite();
+
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(row.start_time).toBe("2026-05-10T11:00:00.000Z");
+    expect(row.end_time).toBeNull();
+    expect(row._pendingOccurrences).toEqual([
+      { date: "2026-05-10", start_time: "19:00", end_time: null },
+    ]);
+  });
+
   it("does not set is_recurring for a single evening", async () => {
     serveWithDescriptions(
       [
@@ -1845,6 +1874,89 @@ describe("a description only DeepSeek can read", () => {
 
     expect(row.start_time).toBe("2026-05-10T02:00:00.000Z");
     expect(row.end_time).toBe("2026-05-11T09:00:00.000Z");
+  });
+
+  /**
+   * #551: the API gives an event with no clock one instant for both times. A 7pm
+   * start read here left that 08:00 as the end, 11 hours before it, and
+   * `isEventOver` read the event as over from 08:00 of its own day.
+   */
+  it.each([
+    ["drops the 08:00 end before a start of 7pm", { start_time: "19:00" }, {}, null],
+    ["drops the 08:00 end of a start that really is 8am", { start_time: "08:00" }, {}, null],
+    [
+      "keeps the last day of a run",
+      { start_time: "19:00" },
+      { end_date: "2026-05-12" },
+      "2026-05-12T00:00:00.000Z",
+    ],
+    [
+      "keeps an end the API gives a clock",
+      { start_time: "19:00" },
+      { end_time: "22:00" },
+      "2026-05-10T14:00:00.000Z",
+    ],
+    [
+      "leaves an end with a clock alone, even one before the start it reads",
+      { start_time: "19:00" },
+      { end_time: "10:00" },
+      "2026-05-10T02:00:00.000Z",
+    ],
+    [
+      "keeps the API's 2am end of a night that starts at 10pm",
+      { start_time: "22:00" },
+      { end_date: "2026-05-11", end_time: "02:00" },
+      "2026-05-10T18:00:00.000Z",
+    ],
+    [
+      "keeps an 08:00 end that it reads after a 6am start",
+      { start_time: "06:00", end_date: "2026-05-10", end_time: "08:00" },
+      {},
+      API_START,
+    ],
+    [
+      "reads an end of 26:00, which is no time, as no end",
+      { start_time: "22:00", end_date: "2026-05-10", end_time: "26:00" },
+      {},
+      null,
+    ],
+    [
+      "keeps the API's 2am end next to an end of 26:00",
+      { start_time: "22:00", end_date: "2026-05-10", end_time: "26:00" },
+      { end_date: "2026-05-11", end_time: "02:00" },
+      "2026-05-10T18:00:00.000Z",
+    ],
+    [
+      "drops the 08:00 end of a run when the start is on its last day",
+      { start_time: "19:00" },
+      { start_date: "2026-05-08" },
+      null,
+    ],
+    [
+      "keeps the last day of a run when the end it reads is the 08:00 of the first",
+      { start_time: "22:00", end_date: "2026-05-10", end_time: "08:00" },
+      { end_date: "2026-05-31" },
+      "2026-05-31T00:00:00.000Z",
+    ],
+  ])("%s, bought or from the cache", async (_, read, listed, end_time) => {
+    const reply = answer(95, { start_date: "2026-05-10", ...read });
+    const expected = { start_time: toISOTimestamp("2026-05-10", read.start_time), end_time };
+
+    expect(await scrape(reply, { ...show, ...listed })).toMatchObject(expected);
+    expect(await scrape(reply, { ...show, ...listed })).toMatchObject(expected);
+    expect(asked).toBe(1);
+  });
+
+  it("drops the 08:00 end that an answer cached before #551 carries", async () => {
+    const reply = answer(95, { start_date: "2026-05-10", start_time: "19:00" });
+    await scrape(reply);
+    db.rows("deepseek_date_cache")[0].end_time = "2026-05-10T00:00:00+00:00";
+
+    const row = await scrape(reply);
+
+    expect(asked).toBe(1);
+    expect(row.start_time).toBe("2026-05-10T11:00:00.000Z");
+    expect(row.end_time).toBeNull();
   });
 
   it("keeps the API's start_time when it reads a date without a time", async () => {

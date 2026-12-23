@@ -31,9 +31,9 @@ flowchart TD
 1. `index.ts` parses `--mode` and calls `runScrapeThenDedup({ scrape: runScrapers, dedup })` from `lib/run/run-daily.ts`. It exits 1 when either step threw or any source failed.
 2. `runScrapers` (`lib/run/orchestrator.ts`) clears the session DeepSeek dedup map (`lib/run/scrape-session-dedup.ts`), the occurrence-fallback counter, and the caches of the three learned-rule tables (`clearRuleCache`, `clearPricePatternCache`, `clearCategoryKeywordCache`), so each run of a `--cron` process reads `date_format_rules`, `price_patterns` and `category_keywords` afresh. It then runs `runScraper(source, fn)` for each entry in `ALL_SOURCES`.
 3. `runScraper` (`runner.ts`) inserts a `scraper_runs` row with `status: "running"`, calls the source, builds an `ExtractionReport` (`lib/health/extraction-report.ts`), and updates the row to `success` or `failed`. An `UpsertEventsError` keeps the fetched count, and the created and updated counts of the batches that landed, on a failed row. It never throws.
-4. A source (`sources/<name>.ts`) fetches with `politeFetch` (`lib/fetch/fetch.ts`: identifying User-Agent, 15 s default timeout), maps items to `ScraperEvent`, calls date, price and category helpers from other modules, then calls `upsertEvents`. Sources with recurring events pass `persistPendingOccurrences` as the `afterWrite` callback. Seven sources call `reportAbandonedRows` after the upsert (gbtb, mandai, natgallery, nparks, sistic, sportshub, visitsg). All but mandai pass a `ListingCoverage`. When the run read only part of the listing, or (sportshub) a fallback parser whose ids never match the stored rows fed the run, the check is skipped with a structure warning that names what was read.
+4. A source (`sources/<name>.ts`) fetches with `fetchTextRecorded` or `fetchJsonRecorded` (`lib/fetch/fetch-recorded.ts`), which record a failed request and call `politeFetch` (`lib/fetch/fetch.ts`: identifying User-Agent, 15 s default timeout), maps items to `ScraperEvent`, calls date, price and category helpers from other modules, then calls `upsertEvents`. Sources with recurring events pass `persistPendingOccurrences` as the `afterWrite` callback. Seven sources call `reportAbandonedRows` after the upsert (gbtb, mandai, natgallery, nparks, sistic, sportshub, visitsg). All but mandai pass a `ListingCoverage`. When the run read only part of the listing, or (sportshub) a fallback parser whose ids never match the stored rows fed the run, the check is skipped with a structure warning that names what was read.
 5. `upsertEvents` (`lib/store/upsert.ts`) dedups by `source_id`, reads stored rows for no-clobber fallbacks (`image_url`, `on_sale_at`, sold-out state, a `confirmed` review status the row would clear with null, and the stored fee, or the stored "free", of a row marked `_feeUnread`) in chunks of 50 ids and throws on a read error, strips `_`-prefixed fields, makes strings well-formed UTF-16 (`lib/store/well-formed-text.ts`), recomputes `is_free` and `category` (categorizing `${_categoryHint} ${title}` when the source passes a label, and writing explicit null prices on free rows), tags URLs (`lib/store/affiliate.ts`), runs the occurrence backstop for recurring rows, upserts on `(source, source_id)` in one request per key set, and queues suspicious categories for DeepSeek. An optional `afterWrite` callback gets the rows that landed. When a batch fails, the others are still written and it throws an `UpsertEventsError` that carries the written counts.
-6. Sources report trouble into process-wide buffers. `recordFetchFailure` (`lib/health/fetch-failure-stats.ts`) is for a refused fetch. A listing request goes through `recordListingFailure` (`lib/health/listing-failure.ts`), which files a 404 as a missing listing: as a fetch failure it would read as a withdrawn event page. A detail-page or URL sweep reports through `recordSweepFailures`, which escalates the run when any request got a 403 or more than 10% were refused, and otherwise files the failures as `scattered` (a Watch line, listed in the digest details under its own heading, apart from the block heading). `recordStructureWarning` (`lib/health/structure-warnings.ts`) is for missing markup, a truncated listing (meetup's online-timezone pages past `ONLINE_TZ_FETCH_LIMIT` are a `budget` truncation), a check the run skipped (`skippedCheck`), or a Supabase step that failed after the page parsed (`kind: "database"`: sentosa's stale-row sweep, the `ended-rows.ts` and `on-sale-state.ts` reads), which the digest files under its own heading with a check-Supabase fix.
+6. Sources report trouble into process-wide buffers. `recordFetchFailure` (`lib/health/fetch-failure-stats.ts`) is for a refused fetch, and `fetch-recorded.ts` calls it for the source. A listing request passes `record: recordListingFailure` (`lib/health/listing-failure.ts`), which files a 404 as a missing listing: as a fetch failure it would read as a withdrawn event page. A detail-page or URL sweep reports through `recordSweepFailures`, which escalates the run when any request got a 403 or more than 10% were refused, and otherwise files the failures as `scattered` (a Watch line, listed in the digest details under its own heading, apart from the block heading). `recordStructureWarning` (`lib/health/structure-warnings.ts`) is for missing markup, a truncated listing (meetup's online-timezone pages past `ONLINE_TZ_FETCH_LIMIT` are a `budget` truncation), a check the run skipped (`skippedCheck`), or a Supabase step that failed after the page parsed (`kind: "database"`: sentosa's stale-row sweep, the `ended-rows.ts` and `on-sale-state.ts` reads), which the digest files under its own heading with a check-Supabase fix.
 7. After every source settles, `runScrapers` calls `purgePastEventbriteEvents` and `pruneCancelledEventbriteEvents` (`lib/store/cleanup-eventbrite.ts`) and flushes the category buffer. The two cleanup steps return an `EventbriteCleanup`: counts, with `null` for a step whose DB call failed, and one failure per failed step (`purge`, `sweep-read`, `cancel`). The 404 sweep's refused HEADs go through `recordSweepFailures`.
 8. `buildScrapeDigest` drains the autofix buffer and DeepSeek stats. `buildHealth` splits zero-found sources against `KNOWN_EMPTY_SOURCES`, adds dry-day streaks from `getZeroStreaks` (`lib/health/zero-streaks.ts`, which returns `{ streaks, readError }`; a failed `scraper_runs` read becomes `zeroStreaksReadFailure`, and no dry source is then called a quiet day), and passes fetch failures, structure warnings, learned rules that threw (`drainRuleFailures`), failed reads of the three learned-rule tables (`drainRuleReadFailures`, by `kind` date, price or category), the failed `scraper_runs` read and Eventbrite cleanup failures through `trackHealthHistory` (`lib/health/health-history.ts`), which reads and writes `scrape_health_snapshots`. A signal from a check or cleanup step this run skipped is carried forward from the last snapshot, so it neither clears nor restarts at day 1. `sendScrapeDigest` (`lib/digest/send.ts`) hands the result to `buildDigestReport` (`lib/digest/report.ts`), which makes every sum, sort and decision of the email once and returns null for a run with nothing to say. Its health part comes from `classifyHealth` (`lib/digest/health-summary.ts`): the tier of each signal, the headline and the subject's ACTION REQUIRED are one result. `renderText` and `renderHtml` print that report, and the email goes to Resend.
 9. `dedup()` (`dedup.ts`) pages through every `active` and `duplicate` event and throws on a read error. It picks cross-source duplicates by canonical URL and by same-day title match (`lib/dedup/dedup-utils.ts`), and same-source venue variants, keeping the row with the newer `updated_at`, else the one that is already `active`. It then writes the difference: newly hidden rows become `duplicate`, and only when every hide succeeded do rows no longer picked return to `active`. Each write is guarded by the status it expects. A failed batch does not stop the others, and the run throws one combined error.
@@ -52,7 +52,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/run/orchestrator.ts` | Source inventory, run loop, digest assembly | `ALL_SOURCES`, `runScrapers` | 344 |
 | `src/lib/run/scraper-schedule.ts` | Cron strings and the `/admin/scrapers` inventory | `SCHEDULE_GROUPS`, `getScraperSchedules` | 158 |
 | `src/lib/run/scrape-session-dedup.ts` | Share in-flight DeepSeek promises within one run | `dedupedDeepSeekCall`, `clearScrapeSessionDedup` | 60 |
-| `src/lib/fetch/map-with-concurrency.ts` | Bounded-parallel map that returns errors | `mapWithConcurrency`, `DEEPSEEK_CONCURRENCY` | 67 |
+| `src/lib/fetch/map-with-concurrency.ts` | Bounded-parallel map that returns errors: detail pages, the 404 sweep, inline DeepSeek | `mapWithConcurrency`, `DEEPSEEK_CONCURRENCY` | 68 |
 
 ### Storage
 
@@ -63,7 +63,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/store/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
 | `src/lib/store/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
 | `src/lib/store/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |
-| `src/lib/store/cleanup-eventbrite.ts` | ToS purge of past rows, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 263 |
+| `src/lib/store/cleanup-eventbrite.ts` | ToS purge of past rows, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 255 |
 | `src/lib/store/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 174 |
 
 ### Health reporting
@@ -87,7 +87,8 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout | `politeFetch`, `SGTODAY_UA` | 68 |
+| `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout. Only heritage, luma, meetup's and visitsg's detail pages send their own User-Agent: they use the injected `fetch` | `politeFetch`, `SGTODAY_UA` | 68 |
+| `src/lib/fetch/fetch-recorded.ts` | Ask for a page and record its failure, unless its url holds a secret | `fetchTextRecorded`, `fetchJsonRecorded`, `fetchRecorded` | 100 |
 | `src/lib/fetch/html-utils.ts` | Tag strip, URL resolve, slug | `stripHtmlTags`, `resolveUrl`, `slugFromUrl` | 31 |
 | `src/lib/fetch/sitemap-parser.ts` | `<loc>` extraction, NatGallery URL filter | `parseSitemapXml`, `filterNatGalleryEventUrls` | 38 |
 
@@ -109,21 +110,21 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 | File | Source key | Listing | Listing failure | Parsing in file | Lines |
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 19 |
-| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 948 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1565 |
-| `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 300 |
-| `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 519 |
-| `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1052 |
-| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 402 |
-| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | records, throws on sitemap | free detection, placeholder start and end, "When:" prose | 434 |
-| `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 653 |
-| `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | card HTML parser with 12-hour time math | 552 |
-| `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1222 |
-| `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 438 |
-| `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 221 |
-| `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 428 |
-| `sources/meetup.ts` | meetup | GraphQL cursor, 5 pages | throws | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 394 |
-| `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 326 |
+| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 957 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1535 |
+| `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 292 |
+| `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 514 |
+| `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1040 |
+| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 380 |
+| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | records, throws on sitemap | free detection, placeholder start and end, "When:" prose | 413 |
+| `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 631 |
+| `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | card HTML parser with 12-hour time math | 522 |
+| `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1174 |
+| `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 410 |
+| `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 205 |
+| `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 417 |
+| `sources/meetup.ts` | meetup | GraphQL cursor, 5 pages | throws | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 386 |
+| `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 321 |
 | `sources/reddit.ts` | reddit | JSON search (disabled) | swallows | none | 40 |
 
 ### Scripts
@@ -165,14 +166,11 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 
 ## Overlap and duplication
 
-- The same fetch-and-record helper is written in thirteen source files. eventbrite and meetup throw instead. PIPE-01.
 - The recurring-occurrence block is pasted into six sources. PIPE-02.
 - Each source re-implements the tail (upsert, occurrences, abandoned rows). Seven report abandoned rows, six of them with a listing-coverage gate. PIPE-03.
-- Ten chunked `Promise.allSettled` loops sit beside `mapWithConcurrency`. PIPE-04.
 - Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `category-fix.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
 - visitsg and mandai carry the same price-pattern fallback. PIPE-06.
-- luma and meetup carry the same detail-page JSON-LD override, stb a third variant. PIPE-07.
-- Fourteen sources re-send headers `politeFetch` already sets. PIPE-08.
+- luma and meetup carry the same detail-page JSON-LD override, stb a third variant. meetup, stb and nparks ask for the page through `fetchTextRecorded` and collect the failures with `record`; luma's loop waits for #280. PIPE-07.
 - eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/inline-autofix.ts` also implements. PIPE-09.
 - About fifteen HTML strip and entity decode variants. PIPE-10.
 - Hand-built SGT strings and zone math beside `lib/dates/sgt-time.ts`. PIPE-11.

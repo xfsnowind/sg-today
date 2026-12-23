@@ -6,6 +6,16 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { parseDayRange, type FailedEvent, type ScraperRun } from "@sg-today/types";
 import { adminFetch } from "@/lib/admin-fetch";
+import type {
+  AiFixRequest,
+  AiFixResponse,
+  RunsQuery,
+  RunsResponse,
+  SessionAuditRequest,
+  SessionAuditResponse,
+  TriggerResponse,
+} from "@/lib/admin/contracts";
+import type { ApiError } from "@/lib/api-answers";
 import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
 import { Pager, PageSizeSelect } from "@/app/admin/pager";
 import {
@@ -13,45 +23,6 @@ import {
   ALL_DATES,
   type AdminDateRange,
 } from "@/app/admin/date-range-filter";
-
-interface AuditRow {
-  source: string;
-  title: string;
-  source_url: string | null;
-  raw_date_text: string | null;
-  issue: string;
-  ai_result: "resolved" | "failed" | "unavailable" | "write_failed" | "gone";
-  unavailable_reason?: string;
-  write_error?: string;
-  extracted_start: string | null;
-  confidence: number | null;
-}
-
-interface SessionAuditResult {
-  audited_at: string;
-  total: number;
-  by_rules: number;
-  midnight_utc: number;
-  needs_review: number;
-  ai_resolved: number;
-  ai_failed: number;
-  still_failed: number;
-  ai_unavailable: number;
-  ai_write_failed: number;
-  ai_gone?: number;
-  skipped: number;
-  by_source: {
-    source: string;
-    total: number;
-    by_rules: number;
-    midnight_utc: number;
-    needs_review: number;
-    ai_resolved: number;
-    ai_failed: number;
-  }[];
-  audit_rows: AuditRow[];
-  report_write_errors?: { source: string; error: string }[];
-}
 
 interface Session {
   key: string; // first run's started_at
@@ -309,32 +280,27 @@ function RunCard({ run }: { run: MergedRun }) {
       const res = await adminFetch("/admin/api/ai-fix", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run_id: run.id }),
+        body: JSON.stringify({ run_id: run.id } satisfies AiFixRequest),
       });
-      const data = (await res.json()) as {
-        processed: number;
-        resolved: number;
-        unavailable?: number;
-        write_failed?: number;
-        gone?: number;
-        results?: { status: string; reason?: string; error?: string }[];
-        message?: string;
-        error?: string;
-      };
+      const data = (await res.json()) as AiFixResponse & Partial<ApiError>;
       if (!res.ok) {
         setFixResult(data.error ?? `HTTP ${res.status}`);
         return;
       }
+      if ("message" in data) {
+        setFixResult(data.message);
+        return;
+      }
       // A row that got no answer was left alone, so it is neither resolved nor failed.
       const reasons = [
-        ...new Set((data.results ?? []).flatMap((r) => (r.reason ? [r.reason] : []))),
+        ...new Set((data.results ?? []).flatMap((r) => ("reason" in r ? [r.reason] : []))),
       ];
       const unanswered = data.unavailable
         ? `, ${data.unavailable} unavailable (${reasons.join(", ")})`
         : "";
       // A row whose event write failed was not changed, so it is not resolved either (#287).
       const writeErrors = [
-        ...new Set((data.results ?? []).flatMap((r) => (r.error ? [r.error] : []))),
+        ...new Set((data.results ?? []).flatMap((r) => ("error" in r ? [r.error] : []))),
       ];
       const unwritten = data.write_failed
         ? `, ${data.write_failed} write failed (${writeErrors.join(", ")})`
@@ -342,8 +308,7 @@ function RunCard({ run }: { run: MergedRun }) {
       // A row whose event was deleted since the run was not changed either (#362).
       const vanished = data.gone ? `, ${data.gone} skipped (event no longer exists)` : "";
       setFixResult(
-        data.message ??
-          `Processed ${data.processed} — ${data.resolved} resolved${unanswered}${unwritten}${vanished}`,
+        `Processed ${data.processed} — ${data.resolved} resolved${unanswered}${unwritten}${vanished}`,
       );
     } catch {
       setFixResult("Request failed");
@@ -542,7 +507,7 @@ function pct(n: number, total: number) {
 
 function SessionDetail({ session, onBack }: { session: Session; onBack: () => void }) {
   const [auditState, setAuditState] = useState<"idle" | "running" | "done" | "error">("idle");
-  const [auditResult, setAuditResult] = useState<SessionAuditResult | null>(null);
+  const [auditResult, setAuditResult] = useState<SessionAuditResponse | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
 
   const failCount = session.totalMidnight + session.totalNeeds;
@@ -557,9 +522,11 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
       const res = await adminFetch("/admin/api/session-audit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run_ids: session.runs.map((r) => r.id) }),
+        body: JSON.stringify({
+          run_ids: session.runs.map((r) => r.id),
+        } satisfies SessionAuditRequest),
       });
-      const data = (await res.json()) as SessionAuditResult & { error?: string };
+      const data = (await res.json()) as SessionAuditResponse & Partial<ApiError>;
       if (!res.ok) {
         setAuditError(data.error ?? `HTTP ${res.status}`);
         setAuditState("error");
@@ -604,8 +571,8 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           ai_unavailable: storedAiUnavailable,
           ai_write_failed: storedAiWriteFailed,
           ai_gone: storedAiGone,
-          by_source: undefined as SessionAuditResult["by_source"] | undefined,
-          audit_rows: undefined as SessionAuditResult["audit_rows"] | undefined,
+          by_source: undefined as SessionAuditResponse["by_source"] | undefined,
+          audit_rows: undefined as SessionAuditResponse["audit_rows"] | undefined,
         }
       : null);
 
@@ -990,23 +957,19 @@ function RunsPageContent() {
       // Replaces a bare `/admin/api/runs`, which returned whatever the route's
       // `.limit(200)` happened to cover — about four days out of four months of
       // history, with nothing on the page saying the rest existed.
-      const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      const q: RunsQuery = { page: String(page), pageSize: String(pageSize) };
       // Omitted entirely when null — an empty `from=` would be a value the
       // route then has to interpret, rather than an absent bound.
-      if (range.from) q.set("from", range.from);
-      if (range.to) q.set("to", range.to);
-      const query = q.toString();
+      if (range.from) q.from = range.from;
+      if (range.to) q.to = range.to;
+      const query = new URLSearchParams(q).toString();
       try {
         const res = await adminFetch(`/admin/api/runs?${query}`);
         if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          const body = (await res.json().catch(() => null)) as Partial<ApiError> | null;
           throw new Error(body?.error ? `HTTP ${res.status}: ${body.error}` : `HTTP ${res.status}`);
         }
-        const d = (await res.json()) as {
-          runs: ScraperRun[];
-          totalDays?: number;
-          scanTruncated?: boolean;
-        };
+        const d = (await res.json()) as RunsResponse;
         setRuns(d.runs ?? []);
         setTotalDays(d.totalDays ?? 0);
         setScanTruncated(d.scanTruncated ?? false);
@@ -1038,7 +1001,7 @@ function RunsPageContent() {
     setTriggerError(null);
     try {
       const res = await adminFetch("/admin/api/trigger", { method: "POST" });
-      const body = (await res.json()) as { success?: boolean; error?: string };
+      const body = (await res.json()) as TriggerResponse & Partial<ApiError>;
       if (res.ok) {
         setTriggerState("triggered");
         setTimeout(() => loadRuns(true), 5000);

@@ -47,7 +47,7 @@ ledger total_http_requests 1
 returned {"cached":false,"onSaleAt":null,"tiers":[]}
 ledger onsale_calls_by_source {"sportshub":1}
 ledger total_api_calls 1
-ledger calls [{"attempts":1,"kind":"onsale","outcome":"failed","source":"sportshub","timed_out":false,"title":"Mars Live","usage":{"completion":210,"prompt":493,"reasoning":150,"total":703}}]
+ledger calls [{"attempts":1,"kind":"onsale","outcome":"truncated","source":"sportshub","timed_out":false,"title":"Mars Live","usage":{"completion":210,"prompt":493,"reasoning":150,"total":703}}]
 ledger token_usage_by_source {"sportshub":{"onsale":{"calls":1,"completion":210,"prompt":493,"reasoning":150,"total":703}}}
 ledger total_tokens {"completion":210,"prompt":493,"reasoning":150,"total":703}
 ledger total_http_requests 1
@@ -57,7 +57,7 @@ ledger total_http_requests 1
 returned {"cached":false,"onSaleAt":null,"tiers":[]}
 ledger onsale_calls_by_source {"sportshub":1}
 ledger total_api_calls 1
-ledger calls [{"attempts":1,"kind":"onsale","outcome":"failed","source":"sportshub","timed_out":false,"title":"Mars Live","usage":{"completion":210,"prompt":493,"reasoning":150,"total":703}}]
+ledger calls [{"attempts":1,"kind":"onsale","outcome":"truncated","source":"sportshub","timed_out":false,"title":"Mars Live","usage":{"completion":210,"prompt":493,"reasoning":150,"total":703}}]
 ledger token_usage_by_source {"sportshub":{"onsale":{"calls":1,"completion":210,"prompt":493,"reasoning":150,"total":703}}}
 ledger total_tokens {"completion":210,"prompt":493,"reasoning":150,"total":703}
 ledger total_http_requests 1
