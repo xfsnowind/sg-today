@@ -22,8 +22,8 @@ import { expect, it, vi } from "vitest";
  * references "$1" and "$17" in its inline scripts (#345).
  *
  * Open defect this output also shows: Lai Foong Moi: Crossings is 0 although
- * the National Gallery page sells a ticket. Its free-admission sentence names
- * five groups and ends with "and their caregiver", so #449 leaves it as it is.
+ * the National Gallery page sells a ticket. The page names no amount to read
+ * instead, so #449 stays open for it.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
