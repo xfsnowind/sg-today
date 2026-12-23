@@ -147,6 +147,11 @@ describe("extractEventJsonLd", () => {
       expect(extractEventJsonLd(html)).toBeNull();
     });
 
+    // A CMS writes an empty list for an event without shows of its own.
+    it("reads a Festival whose subEvent list is empty", () => {
+      expect(extractEventJsonLd(ld({ ...node("Festival"), subEvent: [] }))?.name).toBe("X");
+    });
+
     // A tour's own node carries the dates and the currency of the whole tour;
     // visitsg reads the Singapore `subEvent` itself once this returns null.
     it.each(["MusicEvent", "Festival"])("does not read a %s that wraps subEvent[]", (type) => {

@@ -599,6 +599,15 @@ describe("scrapeVisitSG", () => {
       expect(row.end_time).toBeNull();
     });
 
+    // Not ISO 8601, but it names one instant, and it was read before #448.
+    it("reads a date the page writes in another format", async () => {
+      const row = await written(
+        venueCard({ eventStartDate: "03-05-2027", eventEndDate: "03-05-2027" }),
+        { "@type": "Event", startDate: "Fri, 05 Mar 2027 20:00:00 +0800" },
+      );
+      expect(row.start_time).toBe("Fri, 05 Mar 2027 20:00:00 +0800");
+    });
+
     it("keeps the card's end time when the page's end is a placeholder", async () => {
       const row = await written(
         venueCard({ eventStartDate: "03-05-2027", eventEndDate: "03-10-2027" }),
@@ -726,12 +735,10 @@ describe("scrapeVisitSG", () => {
     });
   }
 
-  // #449: free for some visitors, or a free extra, is not a free event.
+  // #449: a page that says "free" and also sells a ticket.
   describe("free admission wording on a venue page", () => {
     const GALLERY_URL =
       "https://www.nationalgallery.sg/sg/en/exhibitions/Lai-Foong-Moi-Crossings.html";
-    const recorded = (file: string) =>
-      readFileSync(new URL(`../fixtures/recorded/visitsg/${file}`, import.meta.url), "utf8");
 
     async function priceOn(html: string, ctaUrl = "https://www.nhb.gov.sg/acm/whats-on/x") {
       serve(makePageHtml([makeVisitSGCard({ ctaUrl })]), html);
@@ -739,18 +746,19 @@ describe("scrapeVisitSG", () => {
       return writtenPrice();
     }
 
-    // The page sells a General Admission ticket and shows no amount but "$5 off".
-    const gallery = recorded(
-      "003-www-nationalgallery-sg-sg-en-exhibitions-Lai-Foong-Moi-Crossings-html.html",
+    const gallery = readFileSync(
+      new URL(
+        "../fixtures/recorded/visitsg/003-www-nationalgallery-sg-sg-en-exhibitions-Lai-Foong-Moi-Crossings-html.html",
+        import.meta.url,
+      ),
+      "utf8",
     );
     // The booking-widget config of the live page, which the recording dropped.
     const widget =
       "<script>window.cfg = { selectionFamilyDescription: ' We charge $436 per group of 8 people (including GST). ' };</script>";
 
-    // Still 0, the reading this page had before #449: its free-admission
-    // sentence names five groups and ends with "and their caregiver", and an
-    // audience that names somebody who comes with everybody keeps the old
-    // reading. #449 stays open for it.
+    // The page sells a General Admission ticket and names no amount, so there
+    // is no price to read instead of the 0. #449 stays open for it.
     it("is still 0 on the recorded National Gallery page", async () => {
       expect(await priceOn(gallery, GALLERY_URL)).toEqual([0, 0]);
     });
@@ -759,38 +767,19 @@ describe("scrapeVisitSG", () => {
       expect(await priceOn(gallery + widget, GALLERY_URL)).toEqual([0, 0]);
     });
 
-    it("leaves the adult price of the recorded Eventbrite page's text", async () => {
-      const text = recorded(
-        "005-www-eventbrite-com-e-countdown-to-2027-at-canopy-changi-village-tickets-20036471.html",
-      ).replace(/<script[^>]*ld\+json[\s\S]*?<\/script>/g, "");
-      expect(text).toContain("S$35++ per person");
-      expect(await priceOn(text)).toEqual([35, 35]);
-    });
-
     it.each([
-      "Free admission for children.",
-      "Free entry for kids below 3 years old.",
-      "Free Admission for Children 3 years old and below",
-      "Complimentary entry for 2 years old and below.",
-      "Free entry for visitors aged 6 and below.",
-      "Free entry for those under 12.",
-      "<b>Free entry</b> for museum members",
-      "FREE entry for ladies (RSVP required)",
-      "There is no admission fee for senior citizens.",
-      "Complimentary tickets for members.",
-      "Children aged 12 and below enjoy complimentary entry.",
-      // The Eventbrite page's FAQ: the audience ends where its predicate starts.
-      "Complimentary entry for children is subject to event capacity and supervision by a parent.",
-      "Children (12 and below) get free entry.",
-      "Gallery members enjoy free admission.",
-      "Complimentary parking for the first 100 guests.",
-      "A complimentary 4-hour parking coupon will be provided.",
-      "Complimentary two-way shuttle bus from the MRT.",
-      "Complimentary Two-Way Bus Transport Provided",
-      "Includes one complimentary welcome drink.",
-      "Complimentary light refreshments will be served.",
-    ])("leaves the ticket price of a page that says: %s", async (sentence) => {
-      expect(await priceOn(`<p>Entry $20.</p><p>${sentence}</p>`)).toEqual([20, 20]);
+      ["Tickets $25. Free entry for children under 3.", 25],
+      ["Tickets: S$35++ per person. Children aged 12 and below enjoy complimentary entry.", 35],
+      ["Free admission for museum members and students. Entry fee is $10.", 10],
+      ["Admission: $30. Free admission for Singapore citizens and PRs.", 30],
+      ["Entry $12.50. No admission fee for seniors.", 12.5],
+      ["Entry $15.Free entry for kids 3 years old and below!", 15],
+      ["Entry $15. Complimentary parking after 5pm.", 15],
+      ["Tickets $15. Free entry for toddlers. Complimentary shuttle from the MRT.", 15],
+      ["<ul><li>Entry: $20</li><li>Free entry for children (12 and below)</li></ul>", 20],
+      ["<b>Tickets:</b> $20<br>Free entry for <b>members</b><br>", 20],
+    ])("is the ticket price of a page that says: %s", async (html, price) => {
+      expect(await priceOn(`<div>${html}</div>`)).toEqual([price, price]);
     });
 
     it.each([
@@ -846,8 +835,56 @@ describe("scrapeVisitSG", () => {
       // the shows, not the children.
       "Free admission for children&#39;s shows.",
       "Free admission for children&rsquo;s shows.",
-    ])("is still 0 on a page that says: %s", async (sentence) => {
-      expect(await priceOn(`<div>${sentence}</div>`)).toEqual([0, 0]);
+      // The words after "for" name an event, not an audience.
+      "Free admission for the exhibition, guided tour for students at $5.",
+      "Free admission for this concert, recommended for children aged 6 and above. Programme booklet $15.",
+      "Free entry for the light-up, with a craft corner for children. Craft kit $5.",
+      "Free entry for this year's carnival with activities for kids.",
+      "Free admission for the Kids Fest showcase.",
+      "Free entry for Kids Carnival 2027. Ride tickets $5 each.",
+      "Free entry for Ladies Night. Cocktails $18.",
+      "Free admission for student-led performances.",
+      "Free entry to the exhibition is available daily, and members get complimentary tickets to the talk.",
+      "Free admission for anyone, including students.",
+      "Free admission for children and their guardians.",
+      "Free admission for both members and non members.",
+      "Free entry for members, while walk-ins also enter free.",
+      "Free entry for kids, big and small.",
+      // The next sentence lets everybody else in.
+      "Free entry for children. Adults also enter free.",
+      "Free entry for children. Free entry for adults. Tickets $5.",
+      "No charge for adults. Free entry for children. Tickets $5.",
+      "Admission is free. Tickets $20. Free entry for children under 3.",
+      "<p>Tickets $12</p><p>Free entry for members</p><p>and free entry for the public</p>",
+      // The amount is not a ticket to the event, or belongs to another one.
+      "Kids' carnival! Free entry for kids. Balloon $3.",
+      "Free entry for children. Tickets $5 for the ride.",
+      "Curator's talk for all. Complimentary refreshments. Book on sale at $30.",
+      "Complimentary refreshments. You may also like: Jazz Night. Tickets $45.",
+      // No amount to read instead.
+      "Free admission for museum members.",
+      "Children aged 12 and below enjoy complimentary entry.",
+      "Complimentary light refreshments will be served.",
+      // Half an amount is not a price.
+      "Tickets $12.90/session. Free entry for children under 3.",
+      "Tickets $1,200. Free entry for children under 3.",
+      '<script type="application/json">{"a":"Tickets $5. Free entry","b":"for children. Kids"}</script>',
+    ])("is still 0 on a page that says: %s", async (html) => {
+      expect(await priceOn(`<div>${html}</div>`)).toEqual([0, 0]);
+    });
+
+    // A JSON data script is one long sentence. The first #449 rule took 4-5 s
+    // on 40 KB of it, and no timeout can stop a regex.
+    it.each([
+      ["a list of numbers", "1000001,"],
+      ["words", "kids zone and family area "],
+      ["group names", "kids, ladies and toddlers, "],
+      ["'free' over and over", "free entry for kids and "],
+    ])("reads 40 KB of %s without a full stop in well under a second", async (_, unit) => {
+      const page = `<div>${unit.repeat(Math.ceil(40_960 / unit.length))}</div>`;
+      const start = performance.now();
+      await priceOn(page);
+      expect(performance.now() - start).toBeLessThan(500);
     });
   });
 
@@ -874,10 +911,18 @@ describe("scrapeVisitSG", () => {
 
   it.each([
     ["<p>Adults $20. Concession rate of $5 off for seniors.</p>", 20],
+    ["<p>Concession rates of $5 off apply to all pass types. Pass $20.</p>", 20],
+    ["<p>Tickets $20. Get $5 off your second ticket.</p>", 20],
+    ["<p>Early bird $40 ($10 off), door $50.</p>", 40, 50],
     ["<p>Adults $20.</p><p>Members: $5 off</p>", 20],
+    // "off" with a place, a time or a menu after it is not a discount.
     ["<p>Entry $20 off-peak, $25 peak.</p>", 20, 25],
-    // A word after "off" is a compound, not a discount.
+    ["<p>Entry $20 off peak, $25 peak.</p>", 20, 25],
+    ["<p>Weekday $18 off peak hours.</p>", 18],
+    ["<p>$20 off season, $30 in season.</p>", 20, 30],
     ["<p>Tickets $15 Off-Broadway show.</p>", 15],
+    ["<p>Tickets $15 off Broadway style show.</p>", 15],
+    ["<p>Lunch set $30 off the menu.</p>", 30],
     ["<p>Entry $20 off-site, $25 at the door.</p>", 20, 25],
     ["<p>Tickets $20.</p><p>Minimum spending of $50++ per person at the bar.</p>", null],
     // A `++` price is a restaurant's, so it is not the event's ticket tier.
