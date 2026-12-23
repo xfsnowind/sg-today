@@ -5,9 +5,12 @@ import {
   recordFetchFailure,
   recordSweepFailures,
 } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { ID_CHUNK } from "../lib/ended-rows.js";
+import { supabase } from "../lib/supabase.js";
 import { stripHtmlTags } from "../lib/html-utils.js";
 import { parseDate } from "../lib/handlers/stb.js";
 import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
@@ -199,7 +202,7 @@ export async function scrapeVisitSG(): Promise<{
     const res = await politeFetch(PAGE_URL, { headers: BROWSER_HEADERS });
     if (!res.ok) {
       console.error(`[visitsg] HTTP ${res.status} fetching ${PAGE_URL}`);
-      recordFetchFailure({ source: "visitsg", url: PAGE_URL, status: res.status });
+      recordListingFailure({ source: "visitsg", url: PAGE_URL, status: res.status });
       return { found: 0, created: 0, updated: 0 };
     }
     html = await res.text();
@@ -227,13 +230,19 @@ export async function scrapeVisitSG(): Promise<{
   // A card with no readable start is not written: stored at scrape time, it
   // showed as starting today on every run (#264). One that links to a venue
   // page is read from that page first, and kept if the page dates it.
-  const ids = cardSourceIds(cards);
+  const ids = cardSourceIds(cards, await storedCards(cards.map(linkOf)));
   const built = cards.map((card, i) => ({ card, id: ids[i], event: cardToEvent(card, ids[i]) }));
   await enrichFromVenueJsonLd(built.flatMap(({ event }) => (event ? [event] : [])));
   const inserts = built.flatMap(({ event }) => (event?.start_time ? [event] : []));
   const undated = built.filter(({ event }) => !event?.start_time);
   reportUndatedCards(
     undated.map(({ card }) => card),
+    cards.length,
+  );
+  reportUnreadableEnds(
+    built.flatMap(({ card, event }) =>
+      event?.start_time && hasUnreadableEnd(card) && event.end_time === cardEnd(card) ? [card] : [],
+    ),
     cards.length,
   );
 
@@ -272,7 +281,7 @@ function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent | null {
     imageUrl = `https://www.visitsingapore.com${imageUrl}`;
   }
 
-  const endIso = card.eventEndDate ? parseDate(card.eventEndDate) : null;
+  const endIso = cardEnd(card);
 
   // Strip HTML from description
   const rawDescription = card.cardDescription_t ?? "";
@@ -302,22 +311,104 @@ function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent | null {
   };
 }
 
+/** What a card's id is made from. */
+const linkOf = (card: VisitSGCard): string => card.ctaUrl || card.cardTitle_t!;
+
+/** The site of a link, the same with and without `www.`; undefined for a title or a bare path. */
+function siteOf(link: string): string | undefined {
+  return /^\s*https?:\/\/(?:www\.)?([^/?#]+)/i.exec(link)?.[1].toLowerCase();
+}
+
+/** Whether both links name a site, and not the same one. */
+function ofTwoSites(a: string, b: string): boolean {
+  const [siteA, siteB] = [siteOf(a), siteOf(b)];
+  return siteA !== undefined && siteB !== undefined && siteA !== siteB;
+}
+
+interface StoredCard {
+  source_url: string | null;
+  title: string;
+}
+
+/** The rows stored under the ids these links can have. Throws when they cannot be read: written blind, a card could take another event's row. */
+async function storedCards(links: string[]): Promise<Map<string, StoredCard>> {
+  const stored = new Map<string, StoredCard>();
+  const ids = [...new Set(links.flatMap((link) => [toSourceId(link), siteSourceId(link)]))];
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    const { data, error, status } = await supabase
+      .from("events")
+      .select("source_id, source_url, title")
+      .eq("source", "visitsg")
+      .in("source_id", ids.slice(i, i + ID_CHUNK));
+    if (error) {
+      throw new Error(
+        `[visitsg] reading the stored ids failed: ${error.message || `HTTP ${status}`}`,
+      );
+    }
+    for (const row of data) stored.set(row.source_id, row);
+  }
+  return stored;
+}
+
+const hasUnreadableEnd = (card: VisitSGCard): boolean =>
+  !!card.eventEndDate && parseDate(card.eventEndDate) === null;
+
+/**
+ * The end a card gives. A day its month does not have ("04-31-2027") is that
+ * month's last day: with no end, a show that runs for months is listed on its
+ * first day only. Null for one that names no month.
+ */
+function cardEnd({ eventEndDate }: VisitSGCard): string | null {
+  if (!eventEndDate) return null;
+  const pastMonthEnd = /^(\d{2})-(?:29|30|31)-(\d{4})$/.exec(eventEndDate);
+  const days = pastMonthEnd
+    ? ["30", "29", "28"].map((dd) => `${pastMonthEnd[1]}-${dd}-${pastMonthEnd[2]}`)
+    : [];
+  return [eventEndDate, ...days].map(parseDate).find((iso) => iso !== null) ?? null;
+}
+
 /**
  * Each card's id, in order: from its ctaUrl, or its title when it has none.
- * Two sites' pages at the same path have the same `toSourceId`, and upsert's
- * batch dedupe keeps only the first card of an id. So the first card keeps it,
- * as before, and a later one from another site gets its site in front (#263).
+ * Two sites' pages at the same path have the same `toSourceId`, and an id is one
+ * row, so one card owns it and the others get their site in front. The owner is
+ * the card of the site the stored row links to, whatever the order of the day's
+ * listing (#453). With no such card it is one with the row's title, an event
+ * that moved to another site; with no row, the first card (#263). A card that
+ * has a row under its site's name keeps that one.
  */
-function cardSourceIds(cards: VisitSGCard[]): string[] {
-  const claimedBy = new Map<string, string>();
-  return cards.map((card) => {
-    const link = card.ctaUrl || card.cardTitle_t!;
-    const id = toSourceId(link);
-    const siteId = siteSourceId(link);
-    const owner = claimedBy.get(id) ?? siteId;
-    claimedBy.set(id, owner);
-    return owner === siteId ? id : siteId;
+function cardSourceIds(cards: VisitSGCard[], stored: Map<string, StoredCard>): string[] {
+  const named = cards.map((card) => {
+    const link = linkOf(card);
+    return { card, link, id: toSourceId(link), siteId: siteSourceId(link) };
   });
+  const ownerOf = (id: string): string | undefined => {
+    const row = stored.get(id);
+    const rowUrl = row?.source_url ?? "";
+    const claims = named.filter((c) => c.id === id);
+    const newcomers = claims.filter((c) => !stored.has(c.siteId));
+    const owner = row
+      ? (claims.find((c) => siteOf(c.link) === siteOf(rowUrl)) ??
+        claims.find((c) => !ofTwoSites(rowUrl, c.link)) ??
+        newcomers.find((c) => sameTitle(row.title, c.card)))
+      : newcomers[0];
+    return owner?.siteId;
+  };
+  const owners = new Map([...new Set(named.map((c) => c.id))].map((id) => [id, ownerOf(id)]));
+  return named.map(({ id, siteId }) => (owners.get(id) === siteId ? id : siteId));
+}
+
+const sameTitle = (title: string, card: VisitSGCard): boolean =>
+  title.trim().toLowerCase() === card.cardTitle_t!.trim().toLowerCase();
+
+/** Up to four cards, each with its title and the date it gives in `field`. */
+function sampleCards(cards: VisitSGCard[], field: "eventStartDate" | "eventEndDate"): string {
+  return cards
+    .slice(0, 4)
+    .map((c) => {
+      const raw = c[field] === undefined ? "none" : JSON.stringify(c[field]);
+      return `${c.cardTitle_t!.trim()} (${field}: ${raw})`;
+    })
+    .join("; ");
 }
 
 /**
@@ -329,13 +420,7 @@ function cardSourceIds(cards: VisitSGCard[]): string[] {
 function reportUndatedCards(undated: VisitSGCard[], total: number): void {
   if (undated.length === 0) return;
   const expected = "eventStartDate (expected MM-DD-YYYY)";
-  const sample = undated
-    .slice(0, 4)
-    .map((c) => {
-      const raw = c.eventStartDate === undefined ? "none" : JSON.stringify(c.eventStartDate);
-      return `${c.cardTitle_t!.trim()} (eventStartDate: ${raw})`;
-    })
-    .join("; ");
+  const sample = sampleCards(undated, "eventStartDate");
   if (undated.length === total) {
     throw new Error(`[visitsg] 0 of ${total} cards have a readable ${expected}: ${sample}`);
   }
@@ -344,10 +429,30 @@ function reportUndatedCards(undated: VisitSGCard[], total: number): void {
   const detail = formatChanged
     ? `${counted}, more than half, so the date format likely changed at STB and this run did not write them`
     : `${counted}, so this run did not write them`;
+  recordUnreadableDates("eventStartDate", detail, sample, formatChanged);
+}
+
+/** Name the cards written with an end that is not the one STB gave (#269), by the same rule. */
+function reportUnreadableEnds(cards: VisitSGCard[], total: number): void {
+  if (cards.length === 0) return;
+  const counted = `${cards.length} of ${total} cards have no readable eventEndDate (expected MM-DD-YYYY)`;
+  const formatChanged = cards.length * 2 > total;
+  const detail =
+    `${counted}, ${formatChanged ? "more than half, so the date format likely changed at STB and" : "so"} ` +
+    "they end on the last day of that month, or have no end";
+  recordUnreadableDates("eventEndDate", detail, sampleCards(cards, "eventEndDate"), formatChanged);
+}
+
+function recordUnreadableDates(
+  selector: "eventStartDate" | "eventEndDate",
+  detail: string,
+  sample: string,
+  formatChanged: boolean,
+): void {
   console.error(`[visitsg] ${detail}: ${sample}`);
   recordStructureWarning({
     source: "visitsg",
-    selector: "eventStartDate",
+    selector,
     detail,
     url: PAGE_URL,
     sample,

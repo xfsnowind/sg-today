@@ -1,11 +1,10 @@
 import type { MetadataRoute } from "next";
-import { fetchAllRows } from "@/lib/fetch-all-rows";
+import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { CATEGORIES, DATES, type CategoryParam, type DateParam } from "@/lib/ssg-constants";
+import { SITE_URL } from "@/lib/page-metadata";
 
 export const runtime = "edge";
-
-const BASE_URL = "https://sgtoday.sg";
 
 // The SAME lists the /events/[date]/[category] route prerenders from. The
 // sitemap used to keep its own copy, and the Tech category (2026-08-17) went
@@ -93,18 +92,22 @@ async function getCellLastModified(): Promise<{
     // which would otherwise pass as a short last page and leave a partial walk
     // that looks complete.
     const [{ rows, truncated }, { data: newestRow, error: newestError }] = await Promise.all([
-      fetchAllRows<CellRow>(async (from, to) => {
-        const { data, count, error } = await supabase
-          .from("events")
-          .select("category, start_time, updated_at", { count: "exact" })
-          .eq("status", "active")
-          .gte("start_time", windowStart.toISOString())
-          .lt("start_time", windowEnd.toISOString())
-          .order("id")
-          .range(from, to);
-        if (error) throw error;
-        return { rows: (data ?? []) as CellRow[], count: count ?? null };
-      }),
+      fetchAllPages(
+        async (offset, pageSize) => {
+          const { data, count, error } = await supabase
+            .from("events")
+            .select("category, start_time, updated_at", { count: "exact" })
+            .eq("status", "active")
+            .gte("start_time", windowStart.toISOString())
+            .lt("start_time", windowEnd.toISOString())
+            .order("id")
+            .range(offset, offset + pageSize - 1);
+          if (error) throw error;
+          return { rows: (data ?? []) as CellRow[], total: count };
+        },
+        MAX_ROWS_PER_READ,
+        20,
+      ),
       // The global newest may be outside the window (an exhibition that opened
       // last month); it dates the home page and every empty cell.
       supabase
@@ -150,34 +153,34 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticInfo = new Date("2026-04-28");
 
   const entries: MetadataRoute.Sitemap = [
-    { url: BASE_URL, lastModified, changeFrequency: "daily", priority: 1.0 },
+    { url: SITE_URL, lastModified, changeFrequency: "daily", priority: 1.0 },
     {
-      url: `${BASE_URL}/exhibitions`,
+      url: `${SITE_URL}/exhibitions`,
       lastModified,
       changeFrequency: "daily",
       priority: 0.8,
     },
     {
-      url: `${BASE_URL}/concerts`,
+      url: `${SITE_URL}/concerts`,
       lastModified,
       changeFrequency: "daily",
       priority: 0.8,
     },
     {
-      url: `${BASE_URL}/about`,
+      url: `${SITE_URL}/about`,
       lastModified: staticInfo,
       changeFrequency: "monthly",
       priority: 0.5,
     },
-    { url: `${BASE_URL}/faq`, lastModified: staticInfo, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${SITE_URL}/faq`, lastModified: staticInfo, changeFrequency: "monthly", priority: 0.5 },
     {
-      url: `${BASE_URL}/contact`,
+      url: `${SITE_URL}/contact`,
       lastModified: staticInfo,
       changeFrequency: "monthly",
       priority: 0.4,
     },
     {
-      url: `${BASE_URL}/privacy`,
+      url: `${SITE_URL}/privacy`,
       lastModified: staticInfo,
       changeFrequency: "yearly",
       priority: 0.3,
@@ -187,7 +190,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const date of DATES) {
     const isDaily = date === "today" || date === "tomorrow";
     entries.push({
-      url: `${BASE_URL}/events/${date}`,
+      url: `${SITE_URL}/events/${date}`,
       lastModified: byDate.get(date) ?? lastModified,
       changeFrequency: isDaily ? "daily" : "weekly",
       priority: 0.9,
@@ -198,7 +201,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const isDaily = date === "today" || date === "tomorrow";
     for (const category of CATEGORIES) {
       entries.push({
-        url: `${BASE_URL}/events/${date}/${category}`,
+        url: `${SITE_URL}/events/${date}/${category}`,
         // Per-cell MAX(updated_at) (#86) — falls back to the global
         // newest-event timestamp when a cell currently has zero events.
         lastModified: byCell.get(`${date}/${category}`) ?? lastModified,
@@ -209,9 +212,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const expanded: MetadataRoute.Sitemap = entries.flatMap((entry) => {
-    const path = entry.url.replace(BASE_URL, "") || "/";
-    const enUrl = `${BASE_URL}${path === "/" ? "" : path}`;
-    const zhUrl = path === "/" ? `${BASE_URL}/zh` : `${BASE_URL}/zh${path}`;
+    const path = entry.url.replace(SITE_URL, "") || "/";
+    const enUrl = `${SITE_URL}${path === "/" ? "" : path}`;
+    const zhUrl = path === "/" ? `${SITE_URL}/zh` : `${SITE_URL}/zh${path}`;
     // x-default → English URL, matching buildAlternates() in i18n/routing.ts
     // so the sitemap and every page's <head> agree on the alternates shape (#11).
     const langs = { en: enUrl, "zh-Hans": zhUrl, "x-default": enUrl };

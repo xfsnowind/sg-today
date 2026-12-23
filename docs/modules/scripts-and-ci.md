@@ -143,7 +143,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 147 |
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
-| `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 10 |
+| `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 18 |
 | `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 27 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
@@ -186,5 +186,5 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
 - `social-select.ts` repeats the per-post selection in `social-phase-a.ts`, and the copies have already drifted once. See OPS-04.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
-- The Supabase paging loop is written again in five scripts. See OPS-07.
+- The Supabase paging loop is written again in four scripts. See OPS-07.
 - `PRICE_NOISE_PHRASES_RE` exists in `audit-prices.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.

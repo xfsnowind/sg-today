@@ -19,8 +19,10 @@
  * Errors: get/put both throw on Supabase error so callers decide whether to
  * swallow (the upsert path swallows and falls through to enqueueSuspicious).
  */
+import { inChunks, readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import { categoryTitleKey } from "./category-title-key.js";
+import { ID_CHUNK } from "./ended-rows.js";
 
 export const CATEGORY_CACHE_TTL_DAYS = 365;
 
@@ -103,24 +105,22 @@ export async function getCachedCategoriesBySourceId(
   source: string,
   sourceIds: string[],
 ): Promise<Map<string, string[]>> {
-  const CHUNK = 50;
   const cutoff = new Date(Date.now() - CATEGORY_CACHE_TTL_DAYS * 86_400_000).toISOString();
-  const answers = new Map<string, string[]>();
-  for (let i = 0; i < sourceIds.length; i += CHUNK) {
+  const chunks = await inChunks(sourceIds, ID_CHUNK, async (chunk) => {
     const { data, error, status } = await supabase
       .from("deepseek_category_cache")
       .select("source_id, categories")
       .eq("source", source)
-      .in("source_id", sourceIds.slice(i, i + CHUNK))
+      .in("source_id", chunk)
       .gte("created_at", cutoff);
     if (error) {
-      throw new Error(
-        `deepseek_category_cache select failed: ${error.message || `HTTP ${status}`}`,
-      );
+      throw new Error(`deepseek_category_cache select failed: ${readErrorMessage(error, status)}`);
     }
-    for (const row of data) {
-      if (row.categories?.length) answers.set(row.source_id, row.categories);
-    }
+    return data;
+  });
+  const answers = new Map<string, string[]>();
+  for (const row of chunks.flat()) {
+    if (row.categories?.length) answers.set(row.source_id, row.categories);
   }
   return answers;
 }
@@ -223,13 +223,13 @@ export async function putCachedDeepSeekCategory(
       .upsert(base, { onConflict: "source,source_id" });
     if (retryErr) {
       throw new Error(
-        `deepseek_category_cache upsert failed: ${retryErr.message || `HTTP ${retryStatus}`}`,
+        `deepseek_category_cache upsert failed: ${readErrorMessage(retryErr, retryStatus)}`,
       );
     }
     return;
   }
 
-  throw new Error(`deepseek_category_cache upsert failed: ${error.message || `HTTP ${status}`}`);
+  throw new Error(`deepseek_category_cache upsert failed: ${readErrorMessage(error, status)}`);
 }
 
 /**

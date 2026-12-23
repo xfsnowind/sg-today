@@ -1,5 +1,5 @@
 import type { OccurrenceInsert } from "@sg-today/types";
-import { fromSGTWallClock, sgtInstant, toUtcIso } from "./sgt-time.js";
+import { fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "./sgt-time.js";
 
 /**
  * Extract the SGT time portion (HH:MM) from an ISO timestamp.
@@ -134,9 +134,9 @@ export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] 
   // The cap is hoisted above every branch so it is an INVARIANT, not a
   // weekday/nthWeekday special-case: the explicitDates branch (used by gbtb)
   // must be capped too, otherwise a bad endDate slips straight through (H4).
-  const MAX_SPAN_DAYS = 366;
-  const start = new Date(startDate + "T00:00:00Z");
-  const maxEnd = new Date(start.getTime() + MAX_SPAN_DAYS * 24 * 60 * 60 * 1000);
+  const MAX_SPAN_MS = 366 * 24 * 60 * 60 * 1000;
+  let start = new Date(startDate + "T00:00:00Z");
+  let maxEnd = new Date(start.getTime() + MAX_SPAN_MS);
 
   if (explicitDates && explicitDates.length > 0) {
     for (const ed of explicitDates) {
@@ -148,7 +148,17 @@ export function generateOccurrences(input: OccurrenceInput): OccurrenceInsert[] 
   }
 
   const rawEnd = new Date(endDate + "T00:00:00Z");
-  const end = rawEnd.getTime() > maxEnd.getTime() ? maxEnd : rawEnd;
+  if (rawEnd > maxEnd) {
+    // A run longer than the cap keeps what is still ahead. Its first 366 days
+    // left "Thu, 04 Dec - Sat, 30 Jan 2027" with no session from 6 Dec 2026 on,
+    // and a recurring event with none ahead is nowhere on the site (#267). The
+    // window ends with the run, or 366 days from today when the run goes on.
+    const today = new Date(sgtDate(new Date().toISOString()) + "T00:00:00Z");
+    const latestStart = Math.min(today.getTime(), rawEnd.getTime() - MAX_SPAN_MS);
+    start = new Date(Math.max(start.getTime(), latestStart));
+    maxEnd = new Date(start.getTime() + MAX_SPAN_MS);
+  }
+  const end = rawEnd > maxEnd ? maxEnd : rawEnd;
 
   if (input.nthWeekday) {
     const { n: nths, weekday } = input.nthWeekday;

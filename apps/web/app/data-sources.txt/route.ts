@@ -54,9 +54,9 @@ already gathered may still appear until their dates pass.
 
 ## Re-running and freshness
 
-GitHub Actions cron runs daily (apps/scraper) and POSTs to a Cloudflare
-Pages deploy hook on success, so SSG snapshots (homepage, /events/[date],
-sitemap.xml, llms.txt, JSON-LD) refresh within ~5 minutes of new data landing.
+The scraper (apps/scraper) runs once a day in GitHub Actions and starts a
+rebuild of the site when it is done, so the static pages (homepage,
+/events/[date], sitemap.xml, llms.txt, JSON-LD) carry the new data soon after.
 
 ## Citation, takedown, partnerships
 

@@ -15,6 +15,7 @@
  */
 
 import type { Event } from "@sg-today/types";
+import { addDays, fromSGTWallClock, weekdayOf } from "../lib/sgt-time.js";
 import type { Audience } from "./query.js";
 import { BATCH_THEMES, eventTarget, type Platform, type ThemeKey } from "./types.js";
 import { isNonSingapore } from "./event-facts.js";
@@ -58,23 +59,7 @@ export interface PhaseAJob {
   max: number;
 }
 
-function addDays(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function weekdayOf(dateIso: string): number {
-  return new Date(`${dateIso}T00:00:00Z`).getUTCDay();
-}
-
-/**
- * Is this SGT calendar date a Sunday?
- *
- * Parse as UTC midnight, NOT `T00:00:00+08:00`: SGT midnight is 16:00 UTC the
- * PREVIOUS day, so the +08:00 form reports the wrong weekday and rejects every
- * valid anchor. Same off-by-one-day trap as the computeDateWindow incidents.
- */
+/** Is this SGT calendar date a Sunday? False for a string that is no date. */
 export function isSunday(dateIso: string): boolean {
   return weekdayOf(dateIso) === 0;
 }
@@ -161,7 +146,7 @@ export function availabilityOpts(
 export function slotCutoff(theme: string, platform: Platform, releaseDate: string): number | null {
   if (platform !== "rednote" || theme !== "weekend-essentials" || weekdayOf(releaseDate) !== 6)
     return null;
-  return Date.parse(`${releaseDate}T09:00:00+08:00`);
+  return fromSGTWallClock(`${releaseDate}T09:00`).toMillis();
 }
 
 /**

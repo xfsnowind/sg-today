@@ -4,9 +4,9 @@
  * extractKallangDate (DD Mon YYYY from detail page JSON-LD or labelled prose).
  * Detail page enrichment (DOORS OPEN, exhibition hours) stays in scraper (async fetch).
  *
- * Roadmap I2 (2026-06-21): JSON-LD nodes are now sanitised via
- * `safeParseEvent` before any date string is read, so 0001-01-01 / 2099+ /
- * midnight-far-future sentinels can never reach the scraper output.
+ * Every JSON-LD date is checked with `looksLikePlaceholderInstant` before it is
+ * read, so 0001-01-01 / 2099+ / midnight-far-future sentinels can never reach
+ * the scraper output.
  */
 
 import { DateTime } from "luxon";

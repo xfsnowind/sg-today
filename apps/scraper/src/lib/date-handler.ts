@@ -5,7 +5,7 @@
  * 1. DB rules (rule-engine.ts)
  * 2. Shared parsers (schedule-parser.ts)
  * 3. Source-specific handler (handlers/{source}.ts)
- * 4. Returns null → triggers DeepSeek auto-fix post-scrape
+ * 4. Returns null → `applyDateAutoFix` asks DeepSeek during the same run
  */
 
 import { loadRules, tryRules } from "./rule-engine.js";
@@ -106,7 +106,7 @@ export async function extractDateTime(
     /\d{4}-\d{2}-\d{2}/.test(rawText); // "2026-05-16"
   if (!hasExplicitDate) {
     const eventDate = context?.eventDate as string | undefined;
-    const sharedResult = parseMultiSessionNotes(rawText, eventDate);
+    const sharedResult = parseMultiSessionNotes(rawText, eventDate, source);
     if (sharedResult?.date) return sharedResult;
   }
 
@@ -135,7 +135,7 @@ export async function extractDateTime(
   // Layer 3.5: Shared parsers for explicit-date text that source handler couldn't parse
   if (hasExplicitDate) {
     const eventDate = context?.eventDate as string | undefined;
-    const sharedResult = parseMultiSessionNotes(rawText, eventDate);
+    const sharedResult = parseMultiSessionNotes(rawText, eventDate, source);
     if (sharedResult?.date) return sharedResult;
   }
 

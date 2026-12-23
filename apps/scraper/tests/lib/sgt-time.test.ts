@@ -10,12 +10,16 @@
 import { describe, expect, it } from "vitest";
 import { DateTime } from "luxon";
 import {
+  addDays,
+  dayDiff,
   fromISO,
   fromSGTWallClock,
   sgtDate,
   sgtDateParts,
   SGT,
+  sgtMidnightMs,
   toUtcIso,
+  weekdayOf,
 } from "../../src/lib/sgt-time.js";
 
 describe("fromSGTWallClock", () => {
@@ -121,5 +125,37 @@ describe("sgtDateParts", () => {
     // return the 1st of the new month, not the 30th/31st of the prior one.
     const d = fromISO("2026-07-01T00:00:00+08:00");
     expect(sgtDateParts(d)).toEqual({ yyyy: "2026", mm: "07", dd: "01" });
+  });
+});
+
+describe("arithmetic on SGT days", () => {
+  it("adds days across a month, a year and a leap day", () => {
+    expect(addDays("2026-10-30", 1)).toBe("2026-10-31");
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
+    expect(addDays("2026-12-23", 0)).toBe("2026-12-23");
+  });
+
+  it("numbers the weekdays from Sunday = 0", () => {
+    // 2026-12-20 is a Sunday.
+    expect([0, 1, 2, 3, 4, 5, 6].map((n) => weekdayOf(addDays("2026-12-20", n)))).toEqual([
+      0, 1, 2, 3, 4, 5, 6,
+    ]);
+  });
+
+  it("starts a day at 16:00 UTC of the day before", () => {
+    expect(new Date(sgtMidnightMs("2026-12-23")).toISOString()).toBe("2026-12-22T16:00:00.000Z");
+  });
+
+  it("counts whole days, negative when the first is earlier", () => {
+    expect(dayDiff("2027-01-02", "2026-12-30")).toBe(3);
+    expect(dayDiff("2026-12-30", "2027-01-02")).toBe(-3);
+  });
+
+  it.each(["", "soon", "2026-13-01"])("does not turn %j into a day", (day) => {
+    expect(() => addDays(day, 1)).toThrow(RangeError);
+    expect(weekdayOf(day)).toBeNaN();
+    expect(sgtMidnightMs(day)).toBeNaN();
+    expect(dayDiff(day, "2026-12-23")).toBeNaN();
   });
 });
