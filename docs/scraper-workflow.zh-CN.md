@@ -1574,13 +1574,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   换了日期格式），本次运行以 `0 of M cards have a readable eventStartDate` 失败。2026-12-22 的线上页面
   （录制页）用的是 `MM-DD-YYYY`；手写 fixture
   `listing-embedded-cards-2026-06-21.html` 里的 ISO 日期在线上从未出现过。
+- **`source_id` 是 `ctaUrl` 路径的 slug，不含网站域名。** 已存的行
+  依赖它，所以保持不变。有两种链接会让不同网站的卡拿到同一个 id，
+  第二张随后被 upsert 的批内去重丢掉（#263；2026-12-22 的 D23
+  Asia）：链接路径里没有 ASCII 字母或数字的卡，例如链到网站首页的卡
+  （id 为 `""`），现在用网站域名作 id（`d23asia-com`）；两个网站的卡
+  路径相同时，第一张保留原 slug，后面那张在前面加上域名，哪张算第一张
+  取决于当天的列表顺序。没有 `ctaUrl` 的卡用标题。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
   `extractBodyPrice()` 镜像 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
   → tier-anchored（"$12 for Singaporeans / $25 for Foreign
   Residents"）→ "Tickets from $48" → free-admission 标记 →
   孤立 `$X`（带 noise-phrase guard 排除 "minimum spending of $50"
-  / "$5 off"）。永远不覆盖 JSON-LD 给出的价格。
+  / "$5 off"）。永远不覆盖 JSON-LD 给出的价格。代码类 `<script>`
+  先去掉：SISTIC 活动页不显示价格，内联脚本里的 RSC 引用 `"$1"`、
+  `"$17"` 曾被存成 SGD 1-17（#345）。JSON 数据脚本仍然读：录制的
+  Sentosa 页面在 `__JSS_STATE__` 之外没有正文。
 - **`isVisitSgFree()`** 用 3 个信号按优先级：
   1. `cardPillCategory` 含 `Free Programmes` / `Free Events`
   2. 关键词 regex（`free`、`complimentary`、`no charge`、`foc`）

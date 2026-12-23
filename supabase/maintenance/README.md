@@ -47,3 +47,4 @@ knows whether it is still pending.
 | ------ | ------- | ----- |
 | `20260810-backfill-date-cache-created-at.sql` | pending | Revives DeepSeek date-cache rows whose `created_at` was frozen by an upsert that omitted it. Live rows 13 → 27. |
 | `20260810-deactivate-redundant-date-rules.sql` | pending | 244 active `date_format_rules` → 45. The rest were regex-spelling clones of one another (esplanade held 27 rules for a single format) or produced wrong dates. |
+| `20261223-visitsg-home-page-source-ids.sql` | pending | #263. **Run it between the old code's last scrape and the fixed code's first one**, at the merge of `refactor/integration` into `main`. Renames 2 visitsg rows; without it both events show twice. |
