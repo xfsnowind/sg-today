@@ -41,6 +41,7 @@ interface ExtractionReport {
   ai_failed?: number;
   ai_unavailable?: number;
   ai_write_failed?: number;
+  ai_gone?: number;
   ai_audited_at?: string;
 }
 
@@ -50,7 +51,7 @@ interface AuditRow {
   source_url: string | null;
   raw_date_text: string | null;
   issue: string;
-  ai_result: "resolved" | "failed" | "unavailable" | "write_failed";
+  ai_result: "resolved" | "failed" | "unavailable" | "write_failed" | "gone";
   unavailable_reason?: string;
   write_error?: string;
   extracted_start: string | null;
@@ -68,6 +69,7 @@ interface SessionAuditResult {
   still_failed: number;
   ai_unavailable: number;
   ai_write_failed: number;
+  ai_gone?: number;
   skipped: number;
   by_source: {
     source: string;
@@ -358,6 +360,7 @@ function RunCard({ run }: { run: MergedRun }) {
         resolved: number;
         unavailable?: number;
         write_failed?: number;
+        gone?: number;
         results?: { status: string; reason?: string; error?: string }[];
         message?: string;
         error?: string;
@@ -380,9 +383,11 @@ function RunCard({ run }: { run: MergedRun }) {
       const unwritten = data.write_failed
         ? `, ${data.write_failed} write failed (${writeErrors.join(", ")})`
         : "";
+      // A row whose event was deleted since the run was not changed either (#362).
+      const vanished = data.gone ? `, ${data.gone} skipped (event no longer exists)` : "";
       setFixResult(
         data.message ??
-          `Processed ${data.processed} — ${data.resolved} resolved${unanswered}${unwritten}`,
+          `Processed ${data.processed} — ${data.resolved} resolved${unanswered}${unwritten}${vanished}`,
       );
     } catch {
       setFixResult("Request failed");
@@ -629,6 +634,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
     (s, r) => s + (r.extraction_report?.ai_write_failed ?? 0),
     0,
   );
+  const storedAiGone = session.runs.reduce((s, r) => s + (r.extraction_report?.ai_gone ?? 0), 0);
   const displayAudit =
     auditResult ??
     (alreadyAudited
@@ -641,6 +647,7 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
           ai_failed: storedAiFailed,
           ai_unavailable: storedAiUnavailable,
           ai_write_failed: storedAiWriteFailed,
+          ai_gone: storedAiGone,
           by_source: undefined as SessionAuditResult["by_source"] | undefined,
           audit_rows: undefined as SessionAuditResult["audit_rows"] | undefined,
         }
@@ -819,6 +826,15 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                       },
                     ]
                   : []),
+                ...(displayAudit.ai_gone
+                  ? [
+                      {
+                        label: "Skipped (event no longer exists)",
+                        value: displayAudit.ai_gone,
+                        color: "text-gray-600",
+                      },
+                    ]
+                  : []),
               ].map(({ label, value, color }) => (
                 <tr key={label} className="border-b border-[var(--color-border)] last:border-0">
                   <td className="px-4 py-2 text-[var(--color-text-secondary)]">{label}</td>
@@ -919,7 +935,9 @@ function SessionDetail({ session, onBack }: { session: Session; onBack: () => vo
                               ? "failed"
                               : row.ai_result === "write_failed"
                                 ? `write failed (${row.write_error})`
-                                : `unavailable (${row.unavailable_reason})`}
+                                : row.ai_result === "gone"
+                                  ? "skipped: event no longer exists"
+                                  : `unavailable (${row.unavailable_reason})`}
                         </span>
                       </td>
                       <td className="px-4 py-1.5 text-right text-[var(--color-text-muted)]">
