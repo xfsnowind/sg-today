@@ -1542,7 +1542,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | Source | Group | Listing endpoint | Detail enrichment | Primary date signal | Price signal | Notable risk-tags |
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
 | **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each, merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_availability` (cap 250/run) for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
-| **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`) | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
+| **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`) | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out and the detail page does not give both a date and a time. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile` (anonymous token, 6 pages × 48) | None | `xp.StartDate` / `xp.EndDate` (SGT wall clock sent as `+00:00`) | `xp.MinPrice` / `xp.MaxPrice` | None for dates. No row is marked recurring. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail page for "Admission From $X" / "Activity Fee $X" prose | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
@@ -1752,6 +1752,25 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`is_recurring` is conservative** — only set when
   `parseOccurrenceText` succeeds, to avoid orphan
   `is_recurring=true` events with no occurrences.
+- **A day without a time gives a session no time (#438).** When the notes
+  name no start or no end for a weekly session, the session takes the run's
+  own. The listing often gives only the run's days, and `parseSisticDate`
+  writes a day as UTC midnight, which is 08:00 SGT: each 1pm Esplanade tour
+  was stored as ending at 8am. `clockTime` reads a day as no time. A time read
+  from a text carries `+08:00`, so a real 8am is kept.
+- **A detail page that names only a time does not date the row (#443).** A
+  row whose listing has no readable date is held on a placeholder, the UTC
+  day of the run, and goes on `needsAutoFix`. `enrichWithDetailTimes` records
+  what each page gave, and the row leaves the list only when its page gave
+  the date. Before, 7.30pm on the placeholder day looked like a real start:
+  the row was stored on that day, and DeepSeek was not asked. The times
+  survive the answer: when DeepSeek names only a day, `keepPageTimes` puts
+  them on it. Until then the row has no `end_time`, because an end on the
+  placeholder day reads as expired. A lone day on the page ("Sun, 10 Jan
+  2027") does not count as its date: only a list or "From …" does. When
+  DeepSeek reads no date either, a new row is written on the placeholder day,
+  for review. A stored row the site still lists is left as it was, with a
+  structure warning.
 - **Per-event `upsertOccurrences` is wrapped in try/catch** so one
   event's occurrence-write failure doesn't kill the batch. That failure,
   or a failed read of the event's row id, is a structure warning of

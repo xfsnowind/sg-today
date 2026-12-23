@@ -1363,7 +1363,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
 | **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50，按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
-| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
+| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`） | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
 | **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，6 页 × 48） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文 | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
@@ -1532,6 +1532,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   4. 从 `event_date` 字段取时间-only fallback
 - **`is_recurring` 保守** —— 只在 `parseOccurrenceText` 成功时设，
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
+- **只有日期、没有时间的，不给场次写时间（#438）。** 说明文字没写每周场次的
+  开始或结束时间时，场次用整段展期自己的时间。listing 往往只给展期的日期，而
+  `parseSisticDate` 把日期写成 UTC 零点，也就是新加坡时间 08:00，于是每场 13:00 的
+  Esplanade 导览都存成 08:00 结束。`clockTime` 把这种日期读成“没有时间”。从文字里
+  读到的时间都带 `+08:00`，所以真的 08:00 会保留。
+- **详情页只写了时间，不等于读到了日期（#443）。** listing 读不出日期的行先放在占位日期
+  （抓取当天的 UTC 日期）上，并进入 `needsAutoFix`。`enrichWithDetailTimes` 记下每个
+  详情页给出的内容，只有详情页给了日期，这一行才移出名单。以前占位日期加上 19:30
+  看起来像真的开始时间，这一行就写在占位日期上，也不问 DeepSeek。读到的时间不会被
+  回答冲掉：DeepSeek 只答日期时，`keepPageTimes` 把时间放到那一天上。在那之前这一行
+  没有 `end_time`，因为占位日期上的结束时间会被当成已过期。详情页只写一个单独的日期
+  （"Sun, 10 Jan 2027"）不算给了日期，日期列表或 "From …" 才算。DeepSeek 也读不出
+  日期时，新的行写在占位日期上等人审核；库里已有、网站还列着的行保持原样，并记一条
+  结构警告。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
   occurrence 写失败不会拖死整批。这个写失败，或读该事件行 id 失败，
   记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#273）。

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterAll, beforeAll } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll, beforeAll } from "vitest";
 
 const { mockExtractDateTime } = vi.hoisted(() => ({
   mockExtractDateTime: vi.fn(),
@@ -893,6 +893,132 @@ describe("scrapeSistic", () => {
     }
   });
 
+  // #443: with the detail page's time on it, the placeholder day no longer looked
+  // like one, so the row was stored on that day and DeepSeek was never asked.
+  describe("a row with no readable date whose detail names a time", () => {
+    const LISTED = "10th January 2027"; // no parser reads this date
+    beforeEach(() => {
+      vi.setSystemTime(new Date("2026-12-19T19:00:00Z")); // 03:00 SGT, 20 Dec 2026
+    });
+    afterEach(() => {
+      vi.setSystemTime(new Date("2026-04-01T00:00:00+08:00"));
+    });
+
+    const scrapeUndated = (
+      notes: string,
+      answer?: { start_time: string; end_time?: string },
+      { listed = LISTED, detailDate = listed } = {},
+    ) => {
+      if (answer) {
+        vi.mocked(applyDateAutoFix).mockImplementationOnce(async (event) => {
+          Object.assign(event, answer, { review_status: "auto_resolved" });
+        });
+      }
+      return scrapeOne(
+        { ...sampleEvents[1], event_date: listed, start_date: null, end_date: null },
+        { event_date: detailDate, event_date_notes: notes },
+      );
+    };
+
+    it("takes the date and time of DeepSeek's answer", async () => {
+      const ev = await scrapeUndated("Doors open at 7.30pm", {
+        start_time: "2027-01-10T20:00:00+08:00",
+      });
+      expect(ev).toMatchObject({ start_time: "2027-01-10T20:00:00+08:00", end_time: null });
+    });
+
+    // An answer without a time is SGT midnight.
+    it.each([
+      {
+        name: "a start",
+        notes: "Show starts at 7.30pm",
+        answer: { start_time: "2027-01-10T00:00:00+08:00", end_time: "2027-01-10T00:00:00+08:00" },
+        row: { start_time: "2027-01-10T19:30:00+08:00", end_time: null },
+      },
+      {
+        name: "a start, on an answer from the cache,",
+        notes: "Show starts at 7.30pm",
+        answer: { start_time: "2027-01-09T16:00:00+00:00" },
+        row: { start_time: "2027-01-10T19:30:00+08:00", end_time: null },
+      },
+      {
+        name: "a start and an end",
+        notes: "7.30pm - 9.30pm",
+        answer: { start_time: "2027-01-10T00:00:00+08:00" },
+        row: { start_time: "2027-01-10T19:30:00+08:00", end_time: "2027-01-10T21:30:00+08:00" },
+      },
+      {
+        name: "an end past midnight",
+        notes: "10pm - 2am",
+        answer: { start_time: "2027-01-10T00:00:00+08:00" },
+        row: { start_time: "2027-01-10T22:00:00+08:00", end_time: "2027-01-11T02:00:00+08:00" },
+      },
+      {
+        name: "the end of a run",
+        notes: "7.30pm - 9.30pm",
+        answer: { start_time: "2027-01-10T00:00:00+08:00", end_time: "2027-01-12T00:00:00+08:00" },
+        row: { start_time: "2027-01-10T19:30:00+08:00", end_time: "2027-01-12T21:30:00+08:00" },
+      },
+    ])("keeps $name from the page when DeepSeek answers with days only", async (c) => {
+      expect(await scrapeUndated(c.notes, c.answer)).toMatchObject(c.row);
+    });
+
+    it("keeps a 6.30am start when the page gives the date as well", async () => {
+      const ev = await scrapeUndated(
+        "Flag-off at 6.30am",
+        { start_time: "2027-01-10T00:00:00+08:00" },
+        { detailDate: "From Sun, 10 Jan 2027" },
+      );
+      expect(ev).toMatchObject({ start_time: "2027-01-10T06:30:00+08:00", end_time: null });
+    });
+
+    it("is not asked about when the page gives the date and the time", async () => {
+      const ev = await scrapeUndated("7.30pm - 9.30pm", undefined, {
+        detailDate: "From Sun, 10 Jan 2027",
+      });
+      expect(applyDateAutoFix).not.toHaveBeenCalled();
+      expect(ev).toMatchObject({ start_time: "2027-01-10T19:30:00+08:00" });
+    });
+
+    it("drops an end that comes before the start of DeepSeek's answer", async () => {
+      const ev = await scrapeUndated("Doors open at 7.30pm", {
+        start_time: "2027-01-10T20:00:00+08:00",
+        end_time: "2027-01-10T00:00:00+08:00",
+      });
+      expect(ev).toMatchObject({ start_time: "2027-01-10T20:00:00+08:00", end_time: null });
+    });
+
+    // A day or two earlier DeepSeek gave the date, and this run it did not.
+    it.each(["7.30pm - 9.30pm", "Show starts at 7.30pm"])(
+      "leaves the row the site still lists alone when DeepSeek reads no date: %s",
+      async (notes) => {
+        mockLoadUnendedRowIds.mockImplementation(async (_source: string, ids: string[]) => {
+          return new Set(ids);
+        });
+
+        expect(await scrapeUndated(notes)).toBeUndefined();
+
+        expect(drainStructureWarnings()).toMatchObject([
+          {
+            source: "sistic",
+            detail: expect.stringContaining(`no date could be read from "${LISTED}"`),
+          },
+        ]);
+      },
+    );
+
+    it("is written on the placeholder day, without an end, when DeepSeek reads no date", async () => {
+      const ev = await scrapeUndated("7.30pm - 9.30pm");
+      expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+      expect(ev).toMatchObject({ start_time: "2026-12-19T19:30:00+08:00", end_time: null });
+    });
+
+    it("is dropped as ended when it has no date text to ask about", async () => {
+      expect(await scrapeUndated("7.30pm - 9.30pm", undefined, { listed: "" })).toBeUndefined();
+      expect(applyDateAutoFix).not.toHaveBeenCalled();
+    });
+  });
+
   it("does not call applyDateAutoFix when pipeline returns a usable date", async () => {
     mockExtractDateTime.mockResolvedValue({
       date: "2026-04-25",
@@ -1085,6 +1211,47 @@ describe("scrapeSistic", () => {
     expect(ev.start_time).toContain("2025-12-28");
     // End date should also be preserved
     expect(ev.end_time).toContain("2026-06-28");
+  });
+
+  // #438: the listing gives the run's days without times. A day is held as UTC
+  // midnight, 08:00 on an SGT clock, so each 1pm tour was written as ending at 8am.
+  describe("a weekly session's times when the notes leave them out", () => {
+    const run = {
+      ...sampleEvents[0],
+      alias: "weekly-run",
+      event_date: "Tue, 02 Nov - Tue, 28 Dec 2027",
+      start_date: "Tue, 02 Nov 2027",
+      end_date: "Tue, 28 Dec 2027",
+    };
+    /** The distinct "start to end" of the sessions written. */
+    const sessionTimes = async (listing: Record<string, unknown>, notes: string) => {
+      const ev = await scrapeOne(listing, { event_date: null, event_date_notes: notes });
+      const sessions = ev._pendingOccurrences as { start_time: string; end_time: string }[];
+      return [...new Set(sessions.map((o) => `${o.start_time} to ${o.end_time}`))];
+    };
+
+    it("has no end when the run's end is a date only", async () => {
+      expect(await sessionTimes(run, "Every Mon & Tue: 1pm")).toEqual(["13:00 to null"]);
+    });
+
+    it("has no start when the run's start is a date only", async () => {
+      expect(await sessionTimes(run, "Every last Saturday of the month")).toEqual(["null to null"]);
+    });
+
+    it.each([
+      ["ends", "6am - 8am", ["06:00", "08:00"], "Every Saturday: 6am"],
+      ["starts", "8am - 10am", ["08:00", "10:00"], "Every last Saturday of the month"],
+    ])("keeps the run's own 8am when it %s then", async (_, times, [start, end], notes) => {
+      mockExtractDateTime.mockResolvedValue({
+        date: "2027-11-06",
+        start,
+        endDate: "2027-12-25",
+        end,
+      });
+      const listing = { ...run, event_date: `Sat, 06 Nov - Sat, 25 Dec 2027, ${times}` };
+
+      expect(await sessionTimes(listing, notes)).toEqual([`${start} to ${end}`]);
+    });
   });
 });
 
