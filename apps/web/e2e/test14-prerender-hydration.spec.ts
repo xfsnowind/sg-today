@@ -254,7 +254,8 @@ async function runErrorBoundaryScriptWhileReactWaits(page: Page) {
     await route.continue();
   });
   await page.addInitScript((script) => {
-    const w = window as unknown as { __releaseScript: () => void; __reactHeld?: boolean };
+    const w = window as unknown as { __releaseScript: () => void; __scriptRanInHold?: boolean };
+    let held = false;
     // React stores its fiber on a DOM node once that element is done. The
     // layout's second JSON-LD script is the element right before the <div>.
     const reactIsPastJsonLd = () => {
@@ -264,13 +265,14 @@ async function runErrorBoundaryScriptWhileReactWaits(page: Page) {
     // React's scheduler posts a message to itself for each next task.
     const post = MessagePort.prototype.postMessage as (this: MessagePort, message: unknown) => void;
     MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
-      if (w.__reactHeld || !reactIsPastJsonLd()) return post.call(this, message);
-      w.__reactHeld = true;
+      if (held || !reactIsPastJsonLd()) return post.call(this, message);
+      held = true;
       const onLoad = (e: globalThis.Event) => {
         if (!(e.target instanceof HTMLScriptElement) || !new RegExp(script).test(e.target.src)) {
           return;
         }
         document.removeEventListener("load", onLoad, true);
+        w.__scriptRanInHold = true;
         setTimeout(() => post.call(this, message));
       };
       document.addEventListener("load", onLoad, true);
@@ -287,12 +289,14 @@ test.describe("Test 14: the layout hydrates when its error boundary arrives late
     await installHydrationProbe(page);
     await runErrorBoundaryScriptWhileReactWaits(page);
 
-    await page.goto("/concerts");
-
+    // Not the load event: the page never gets there when a renamed script or a
+    // changed React leaves the hold without an end.
+    await page.goto("/concerts", { waitUntil: "commit" });
+    await page.waitForFunction(
+      () => (window as unknown as { __scriptRanInHold?: boolean }).__scriptRanInHold,
+      null,
+      { timeout: 20_000 },
+    );
     await expectCleanHydration(page);
-    // Without this the test would pass on a build where the hold never happened.
-    expect(
-      await page.evaluate(() => (window as unknown as { __reactHeld?: boolean }).__reactHeld),
-    ).toBe(true);
   });
 });
