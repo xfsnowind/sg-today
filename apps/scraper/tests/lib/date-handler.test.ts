@@ -293,6 +293,65 @@ describe("scheduleToISO", () => {
     expect(result).toEqual(["2026-06-15T14:30:00+08:00", "2026-06-15T16:00:00+08:00"]);
   });
 
+  // #399 — the end clock belongs to the morning after the last night.
+  it.each([
+    ["one night", "2026-12-26", null, "22:00", "02:00", "2026-12-27T02:00:00+08:00"],
+    [
+      "one night, end date given",
+      "2026-12-26",
+      "2026-12-26",
+      "22:00",
+      "02:00",
+      "2026-12-27T02:00:00+08:00",
+    ],
+    [
+      "nights 26 to 28 Dec",
+      "2026-12-26",
+      "2026-12-28",
+      "22:00",
+      "02:00",
+      "2026-12-29T02:00:00+08:00",
+    ],
+    ["until midnight", "2026-12-31", null, "21:00", "00:00", "2027-01-01T00:00:00+08:00"],
+    [
+      "one night, end date already the next morning",
+      "2026-12-31",
+      "2027-01-01",
+      "22:00",
+      "02:00",
+      "2027-01-01T02:00:00+08:00",
+    ],
+  ])("ends past midnight on the next day: %s", (_case, date, endDate, start, end, expected) => {
+    expect(scheduleToISO({ date, start, end, endDate })).toEqual([
+      `${date}T${start}:00+08:00`,
+      expected,
+    ]);
+  });
+
+  it("reads an nparks night that names its next morning as one night", async () => {
+    const parsed = await extractDateTime(
+      "Thu, 31 Dec 2026 - Fri, 01 Jan 2027 10:00PM - 02:00AM",
+      "nparks",
+    );
+    expect(scheduleToISO(parsed!)).toEqual([
+      "2026-12-31T22:00:00+08:00",
+      "2027-01-01T02:00:00+08:00",
+    ]);
+  });
+
+  it("takes the end day a parser knows as it is", () => {
+    const two = { date: "2026-12-26", start: "22:00", end: "02:00", endDate: "2026-12-27" };
+    expect(scheduleToISO({ ...two, endDay: "2026-12-28" })?.[1]).toBe("2026-12-28T02:00:00+08:00");
+  });
+
+  it.each([
+    ["an end at 08:00 or later", "22:00", "09:00", "2026-12-26T09:00:00+08:00"],
+    ["no start clock", null, "02:00", "2026-12-26T02:00:00+08:00"],
+    ["midnight to midnight", "00:00", "00:00", "2026-12-26T00:00:00+08:00"],
+  ])("keeps the end on its own day: %s", (_case, start, end, expected) => {
+    expect(scheduleToISO({ date: "2026-12-26", start, end, endDate: null })?.[1]).toBe(expected);
+  });
+
   it("returns null when date is null", () => {
     const result = scheduleToISO({
       date: null,
