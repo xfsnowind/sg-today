@@ -261,7 +261,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `i18n/navigation.ts` | Locale-aware `Link`, `usePathname`, `useRouter` | re-exports | 15 |
 | `i18n/request.ts` | next-intl request config | default | 13 |
 | `middleware.ts` | Admin redirect, markdown rewrite, intl, headers, consent cookie | `middleware`, `config` | 133 |
-| `next.config.ts` | Root env, production guard, image loader, redirects, next-intl plugin | default | 84 |
+| `next.config.ts` | Root env, production guard, image loader, redirects, next-intl plugin | default | 85 |
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
 | `playwright.config.ts` | E2E projects (the `gate` no-data check and `prewarm` run first), base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 113 |
 | `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 198 |

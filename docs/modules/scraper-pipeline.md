@@ -81,7 +81,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/digest/health-summary.ts` | Health signals, classified once: tier (Needs action, Watch, No action needed) and wording of each line, headline, escalation of the subject | `classifyHealth`, `ScrapeHealth`, `HealthReport`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 864 |
 | `src/lib/digest/render-text.ts` | Subject and text part of the email, from the report | `renderSubject`, `renderText` | 745 |
 | `src/lib/digest/render-html.ts` | HTML part, from the report: tiles, tables, and the counters the text part prints | `renderHtml`, `renderDigestTime` | 856 |
-| `src/lib/digest/send.ts` | Read the mail settings from the environment, post to Resend | `sendScrapeDigest` | 76 |
+| `src/lib/digest/send.ts` | Read the mail settings from the environment, post to Resend | `sendScrapeDigest` | 77 |
 
 ### Fetch and text helpers
 

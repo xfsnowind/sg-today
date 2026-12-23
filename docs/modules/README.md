@@ -36,7 +36,7 @@ flowchart LR
   web --> proxy[workers/image-proxy]
 ```
 
-`packages/types` holds the shapes that the scraper, the web app, and the workers share. `packages/rule-safety` holds the static safety checks for rule code that DeepSeek writes.
+`packages/types` holds the shapes that the scraper, the web app, and the workers share. `packages/rule-safety` holds the static safety checks for rule code that DeepSeek writes. `packages/integrations` holds the one Resend send that both apps and two workers use.
 
 ## Baseline numbers
 

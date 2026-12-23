@@ -11,6 +11,7 @@
     "queue": "tsx --env-file=../../.env --disable-warning=DEP0205 scripts/ig-queue.ts"
   },
   "dependencies": {
+    "@sg-today/integrations": "workspace:*",
     "@sg-today/types": "workspace:*"
   },
   "devDependencies": {
