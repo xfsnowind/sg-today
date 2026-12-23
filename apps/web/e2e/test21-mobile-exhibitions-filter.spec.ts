@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openPage } from "./gate";
 
 /**
  * The `/exhibitions` filter `<select>` on mobile. E2E-21 of
@@ -17,7 +18,7 @@ const TYPE_SECTIONS =
 test("E2E-21 the filter select writes ?filter=, counts matches, All clears it", async ({
   page,
 }) => {
-  await page.goto("/exhibitions");
+  await openPage(page, "/exhibitions");
   const select = page.getByRole("combobox", { name: "Filter exhibitions" });
   await expect(select).toBeVisible();
   const values = await select
