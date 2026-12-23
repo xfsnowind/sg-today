@@ -160,7 +160,7 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 | `date_format_rules` rows | `audit-seed-rules.ts` (local only, after a delete-all) | `audit-dump-rules.ts` |
 | `/tmp/{platform}-{theme}.json` `{events, dateRange, releaseDate, cover_template, variety}` | `social-phase-a.ts`, `social-select.ts` | `social-prep.ts` |
 | `output/social/{date}/{platform}/{theme}/post.json`, `_persist.json`, `_render.json`, `caption.md` | phase-a, select, prep, render-html, the designer | lints, `social-repost.ts`, R2 scripts |
-| `output/social/fb-groups/{monday}/` `_pool.json`, `cards.json`, `photos.json`, `_schedule.json`, `_published.json` | `social-fb-pool.ts`, the skill, `social-fb-publish.ts` | fb cards, photos, lint, publish |
+| `output/social/fb-groups/{monday}/` `_pool.json`, `cards.json`, `photos.json`, `_schedule.json`, `_published.json`, and `.fb-publish-clicks.txt` beside the weeks | `social-fb-pool.ts`, the skill, `social-fb-publish.ts` | fb cards, photos, lint, publish |
 | `tmp/` audit artifacts named in `PATHS` (`audit.db`, `audit-merged.json`, `audit-result-retry.json`, and others) | audit scripts and Phase 2 agents | audit scripts |
 | GitHub `workflow_runs` API objects (`id`, `event`, `status`, `created_at`) | GitHub | `scraper-run-guard.mjs` |
 | `pnpm audit --prod --json` advisories | pnpm | `audit-gate.mjs` |

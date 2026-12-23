@@ -86,8 +86,9 @@ belong to the one Mac whose launchd job publishes: `social:fb-publish -- --due`
 arms every week `_schedule.json` it finds, so a pulled copy would arm a week
 without the owner's go-ahead, and a `--force` pull of an older `_published.json`
 would make posts that already went up look due again (a double post in a public
-group). `.fb-publish-alerts.json` and `.fb-publish.lock` sit at the
-`fb-groups/` root, outside any week, and are never walked either.
+group). `.fb-publish-clicks.txt` (every click on Post),
+`.fb-publish-alerts.json` and `.fb-publish.lock` sit at the `fb-groups/` root,
+outside any week, and are never walked either.
 
 **Flags:**
 
@@ -277,8 +278,8 @@ composed `reel-{date}.mp4`. If a contributor has these in their working tree,
 **FB group weeks** (`fb-groups/{monday}/`): the post `*.md`, `README.md`,
 `cards.json` and `photos.json` are in git; cards, photos and the `_pool.*` files
 are in R2; `_schedule.json`, `_published.json` (and the root-level
-`.fb-publish-alerts.json`, `.fb-publish.lock`) are local only, on the
-publishing Mac — a wiped disk loses them, and the week must be re-armed by hand.
+`.fb-publish-clicks.txt`, `.fb-publish-alerts.json`, `.fb-publish.lock`) are
+local only, on the publishing Mac — a wiped disk loses them, and the week must be re-armed by hand.
 
 **`slides/*.html` and `base.css` are in neither.** They are gitignored and not
 pushed, so they exist only on the machine that rendered the post. A re-render

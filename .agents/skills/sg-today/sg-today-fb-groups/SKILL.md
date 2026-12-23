@@ -344,17 +344,28 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   silence and went up 21h44m late.
 - A failure is never retried automatically; if Post was clicked, the result
   says the post MAY be up — look before re-posting. `_failed-{n}.png` is the
-  screenshot. The run writes `sending` into `_published.json` just before the
-  click. If the Mac goes down before the result is in, the next run records the
-  post as `failed` with the same warning and does not send it again (#530).
-- You can add a result to `_published.json` by hand at any time. A run in
-  progress keeps it, and does not click Post for a post that has one (#527).
+  screenshot.
+- **A post goes up once** (#527, #529, #530). Just before each click on Post
+  the run adds a line to `output/social/fb-groups/.fb-publish-clicks.txt`: the
+  time, the post's hash and `{week}/{file}`. A post with a line there is never
+  clicked again, even when `_published.json` has no result for it: the Mac went
+  down at the click, an editor saved an old copy of the file over the result, or
+  the week folder was copied. The next run records such a post as `failed`, "it
+  MAY be up", also when it was disarmed or taken out of the week, and as
+  `skipped` when the click came from another folder. If you looked and the post
+  is not in the group, delete its line there and its entry in
+  `_published.json`, and it goes up again. Never delete the whole file.
+- You can add a result to `_published.json` by hand at any time, also during a
+  run:
+  `"5-great-activities-for-kids.md": { "status": "published", "at": "2026-12-16T02:07:00Z" }`.
+  The key is the post's full file name. A post you put up by hand is on record
+  only there, so save the file with the results that are in it now.
 - **Broken week** (#528, #529): when a week's `_schedule.json` or
   `_published.json` cannot be read, or a folder with a due post is not named by
   a date (a copy, `2026-12-14 copy`), nothing of it goes up, the other weeks go
-  on, and "FB week broken" notifies at most hourly. Before you repair
-  `_published.json`, check the groups: a post that went up and has no entry goes
-  up again. Never delete the file or empty it. In a copy, delete the
+  on, and "FB week broken" notifies at most hourly. When you repair
+  `_published.json`, keep the entry of every post that was put up by hand: a
+  post without one goes up. Never delete the file or empty it. In a copy, delete the
   `_schedule.json`, and never name a copy by a date.
 - Results go to `_published.json`, macOS notifications and
   `~/Library/Logs/sgtoday-fb-publish.log`.
