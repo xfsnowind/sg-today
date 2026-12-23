@@ -1555,6 +1555,20 @@ describe("a described session after the listing's last day", () => {
       ["2026-06-26T22:00", "2026-06-27T02:00"],
     ],
     [
+      "one on the only day of an event the API gives no closing time",
+      "2026-05-10T03:00",
+      "Every Sunday, 7pm - 9pm",
+      { ...ONE_DAY, end_time: null },
+      ["2026-05-10T19:00", "2026-05-10T21:00"],
+    ],
+    [
+      "one on the last day of a run listed without times",
+      "2026-06-30T03:00",
+      "Every Tuesday, 7pm - 9pm",
+      { start_time: "00:00", end_time: "00:00" },
+      ["2026-06-30T19:00", "2026-06-30T21:00"],
+    ],
+    [
       "one on the only day",
       "2026-05-10T03:00",
       "Every Sunday, 7pm - 9pm",
@@ -1912,6 +1926,14 @@ describe("title-based end_date fix", () => {
   ])("keeps the API's end when the title names %s", async (_, name) => {
     expect(await endOf(name)).toBe("2026-06-22T09:00:00.000Z");
   });
+
+  // #611: the day was put into a date as it stood, which threw and lost every event of the run.
+  it.each(["Training (25-35 June 2026)", "Networking, Ages 30-45 June 2026"])(
+    "keeps the API's end when the title names a day the month does not have: %s",
+    async (name) => {
+      expect(await endOf(name)).toBe("2026-06-22T09:00:00.000Z");
+    },
+  );
 
   it.each([
     ["the day after", "Teacher Training (22-23 June 2026)", "2026-06-23T09:00:00.000Z"],
