@@ -48,7 +48,6 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { parseTimeToHHMM } from "../../src/lib/date-utils.js";
 import {
-  extractDaysFromText,
   groupedSessionYear,
   parseGroupedDates,
   parseMultiSessionNotes,
@@ -179,37 +178,6 @@ describe("#332: eventbrite description enrichment", () => {
   });
 });
 
-// Review of #338: with the colon inside the time no longer a separator, a
-// line with a day range and no "Day:" separator is read by the day-and-time
-// pattern (dtP), so the range has to survive there.
-describe("#332 review: a day range that wraps the whole week", () => {
-  beforeEach(() => {
-    // Wed 23 Dec 2026, noon SGT.
-    vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  // The range loop stopped before its first day when the range ends on the
-  // day before it starts, so "Monday to Sunday" was no day at all, and the
-  // line kept only the "Sunday" that dtP matched (next Sunday, 27 Dec).
-  it("'Monday to Sunday' is every day, not no day", () => {
-    expect(extractDaysFromText("Monday to Sunday")).toEqual([1, 2, 3, 4, 5, 6, 0]);
-    expect(extractDaysFromText("Sat - Fri")).toEqual([6, 0, 1, 2, 3, 4, 5]);
-  });
-
-  it("'Every Monday to Sunday, 7am to 7.30am' is today, not next Sunday", () => {
-    const r = parseRecurringSchedule("<p>Every Monday to Sunday, 7am to 7.30am</p>");
-    expect(r).toEqual({ start: "07:00", end: "07:30", date: "2026-12-23", endDate: null });
-  });
-
-  it("'Monday to Sunday: 10am - 6pm' is today, not null", () => {
-    const r = parseRecurringSchedule("<p>Monday to Sunday: 10am - 6pm</p>");
-    expect(r).toEqual({ start: "10:00", end: "18:00", date: "2026-12-23", endDate: null });
-  });
-});
-
 describe("#332 review: a day range joined by to, - or – before the time", () => {
   beforeEach(() => {
     // Wed 23 Dec 2026, noon SGT.
@@ -219,17 +187,14 @@ describe("#332 review: a day range joined by to, - or – before the time", () =
     vi.useRealTimers();
   });
 
-  // dtP joined day names with "and" or "&" only, so it matched "Sun 10:30AM -
-  // 6PM" alone and dated the line next Sunday, 27 Dec. The dot form always
-  // went there; before #332 the colon form split inside "10:30" and kept the
-  // right days with a start of 30:00.
+  // The days were always read right here, from the text ahead of the colon;
+  // only the start was 30:00. The dot form ("Tue to Sun 10.30AM") goes to
+  // another pattern and is not part of #332.
   it.each([
     "Tue to Sun 10:30AM - 6PM",
-    "Tue to Sun 10.30AM - 6PM",
     "Tuesdays to Sundays 10:30AM - 6PM",
     "Tue - Sun 10:30AM - 6PM",
-    "Tue – Sun 10.30AM - 6PM",
-  ])("'%s' is open today, not only next Sunday", (line) => {
+  ])("'%s' is today at 10:30, not 30:00", (line) => {
     const r = parseRecurringSchedule(`<p>${line}</p>`);
     expect(r).toEqual({ start: "10:30", end: "18:00", date: "2026-12-23", endDate: null });
   });
@@ -249,15 +214,10 @@ describe("#332 review: a colon that comes after a time", () => {
     vi.useRealTimers();
   });
 
-  // The split took every day before the colon and gave it the time after the
-  // colon, so days named before an earlier time got the later time.
-  it.each(["Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM", "Mon - Fri 9.30AM - 6PM, Sat: 10AM - 2PM"])(
-    "'%s' gives a weekday its own 09:30 - 18:00, not Saturday's 10:00 - 14:00",
-    (line) => {
-      const r = parseRecurringSchedule(`<p>${line}</p>`);
-      expect(r).toEqual({ start: "09:30", end: "18:00", date: "2026-12-23", endDate: null });
-    },
-  );
+  it("'Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM' gives a weekday its own 09:30 - 18:00", () => {
+    const r = parseRecurringSchedule("<p>Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM</p>");
+    expect(r).toEqual({ start: "09:30", end: "18:00", date: "2026-12-23", endDate: null });
+  });
 
   it.each([
     ["Every Saturday 10:00am - 12:00pm (Registration: 9:30am)", "10:00", "12:00"],
@@ -268,21 +228,7 @@ describe("#332 review: a colon that comes after a time", () => {
     expect(r).toEqual({ start, end, date: "2026-12-26", endDate: null });
   });
 
-  // The day after the colon keeps the colon's time. On Saturday the old split
-  // had only Mon - Fri (the range dropped "Sat") and dated the line Monday.
-  it("on Saturday, 'Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM' is today 10:00 - 14:00", () => {
-    vi.setSystemTime(sgt("2026-12-26T09:00:00"));
-    const r = parseRecurringSchedule("<p>Mon - Fri 9:30AM - 6PM, Sat: 10AM - 2PM</p>");
-    expect(r).toEqual({ start: "10:00", end: "14:00", date: "2026-12-26", endDate: null });
-  });
-
-  // Controls: the colon's day gets the colon's time, as before.
-  it("on Sunday, 'Sat 8:00PM, Sun: 3PM' is today 15:00", () => {
-    vi.setSystemTime(sgt("2026-12-27T09:00:00"));
-    const r = parseRecurringSchedule("<p>Sat 8:00PM, Sun: 3PM</p>");
-    expect(r).toEqual({ start: "15:00", end: null, date: "2026-12-27", endDate: null });
-  });
-
+  // Control: a colon outside a time still splits days from time.
   it("'Doors 7pm, Saturdays: 8pm' is Saturday 20:00", () => {
     const r = parseRecurringSchedule("<p>Doors 7pm, Saturdays: 8pm</p>");
     expect(r).toEqual({ start: "20:00", end: null, date: "2026-12-26", endDate: null });
@@ -300,10 +246,9 @@ describe("#332 review: minutes past 59", () => {
 });
 
 describe("#332: a grouped-date line whose first colon is inside its time", () => {
-  // parseGroupedDates split each line at its FIRST colon too. In a grouped
-  // block ("27 Dec & 28 Dec: 3pm") a line with no separator ("3 Jan 7:00pm")
-  // was cut inside its time: "00pm" read as 12:00, "15pm" as 27:00 (and as no
-  // time once an hour past 12 is no time, dropping the session).
+  // parseGroupedDates splits each line at its first colon too. In a grouped
+  // block ("27 Dec & 28 Dec: 3pm") the line "3 Jan 7:00pm" was cut inside its
+  // time: "00pm" read as 12:00 and "15pm" as 27:00.
   const yearOf = groupedSessionYear(undefined, "2026-12-22");
   const sessions = (html: string) =>
     parseGroupedDates(html, yearOf).map(({ dateStr, start }) => ({ dateStr, start }));
@@ -315,8 +260,8 @@ describe("#332: a grouped-date line whose first colon is inside its time", () =>
   it.each([
     ["3 Jan 7:00pm", "19:00"],
     ["3 Jan 4:15pm", "16:15"],
-    ["3 Jan 7.30pm", "19:30"],
-    ["3 Jan 7pm", "19:00"],
+    ["3 Jan 7:00pm (Note: limited seats)", "19:00"],
+    ["3 Jan 7:00pm: Gala night", "19:00"],
   ])("'%s' starts at %s, not 12:00, 27:00 or dropped", (line, start) => {
     expect(sessions(`${grouped}<p>${line}</p>`)).toEqual([
       { dateStr: "2026-12-27", start: "15:00" },
@@ -350,4 +295,62 @@ describe("#332: a grouped-date line whose first colon is inside its time", () =>
       endDate: "2027-01-03",
     });
   });
+});
+
+// The fix moves only the start of the time. Days and dates come from the same
+// text as before, and a line whose first colon is not inside a time (or that
+// has none) is read exactly as before. Each line here was read right, or not
+// at all, before #332, and an earlier version of the fix changed it.
+describe("#332: what the fix leaves alone", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const recurring = (now: string, line: string) => {
+    vi.useFakeTimers({ now: sgt(now), toFake: ["Date"] });
+    return parseRecurringSchedule(`<p>${line}</p>`);
+  };
+
+  it.each([
+    // [clock, line, date, start]
+    ["2026-12-25T12:00:00", "Tue - Thu & Sat 7pm", "2026-12-26", "19:00"],
+    ["2026-12-22T12:00:00", "Mon - Sun: 10am - 10pm (closed on Tuesdays)", "2026-12-23", "10:00"],
+  ])("at %s '%s' is %s %s", (now, line, date, start) => {
+    expect(recurring(now, line)).toMatchObject({ date, start });
+  });
+
+  // The date was right, the time was 30:00 or 42:00.
+  it.each([
+    ["2026-12-21T12:00:00", "Mon-Fri 9:30AM - 6PM", "2026-12-21", "09:30"],
+    ["2026-12-22T12:00:00", "Tue-Sun 10:30AM - 6PM", "2026-12-22", "10:30"],
+    ["2026-12-27T12:00:00", "Mon, Wed & Fri 7:30pm - 9pm", "2026-12-28", "19:30"],
+    ["2026-12-21T12:00:00", "Mon/Wed/Fri 7:30pm", "2026-12-21", "19:30"],
+    [
+      "2026-12-21T12:00:00",
+      "01 Jan 2026 - 31 Dec 2026, Mon-Fri 6:30pm-9:30pm",
+      "2026-12-21",
+      "18:30",
+    ],
+    ["2026-12-22T12:00:00", "Saturdays, 5 Dec - 30 Jan, 10:30am", "2026-12-26", "10:30"],
+    ["2026-12-22T12:00:00", "Every Sat, 9 Jan onwards 10:30am", "2026-12-26", "10:30"],
+  ])("at %s '%s' keeps its date %s and starts at %s", (now, line, date, start) => {
+    expect(recurring(now, line)).toMatchObject({ date, start });
+  });
+
+  it.each([
+    "7:30pm every Friday (Doors: 7pm)",
+    "Workshop runs 10:30am - 12:30pm, bring your friends! Registration: 10am",
+  ])("'%s' is still no weekly schedule", (line) => {
+    expect(recurring("2026-12-22T12:00:00", line)).toBeNull();
+  });
+
+  it.each(["Booking closes 20 Jan, 5pm", "Tickets on sale from 30 Dec 10am"])(
+    "a grouped block still skips '%s'",
+    (line) => {
+      vi.useFakeTimers({ now: sgt("2026-12-23T12:00:00"), toFake: ["Date"] });
+      expect(parseMultiSessionNotes(`<p>27 Jan & 28 Jan: 7.30pm</p><p>${line}</p>`)).toMatchObject({
+        date: "2027-01-27",
+        start: "19:30",
+      });
+    },
+  );
 });

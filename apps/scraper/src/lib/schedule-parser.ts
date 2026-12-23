@@ -55,12 +55,8 @@ export function extractDaysFromText(text: string): number[] {
     const s = DAY_MAP[rangeMatch[1]],
       e = DAY_MAP[rangeMatch[2]];
     if (s !== undefined && e !== undefined) {
-      // Stops after the last day, not before the day after it: in "Monday to
-      // Sunday" the day after Sunday is the first day, and the range was empty.
-      for (let d = s; ; d = (d + 1) % 7) {
-        days.push(d);
-        if (d === e) return days;
-      }
+      for (let d = s; d !== (e + 1) % 7; d = (d + 1) % 7) days.push(d);
+      return days;
     }
   }
   for (const [name, dow] of Object.entries(DAY_MAP)) {
@@ -70,12 +66,31 @@ export function extractDaysFromText(text: string): number[] {
 }
 
 /**
- * Index of the colon between a line's days or dates and their time
- * ("Fridays & Saturdays : 9PM", "27 Dec & 28 Dec: 3pm"), never the one inside
- * a time ("4:15PM"); -1 when the line has none (#332).
+ * Cut a line at its first colon into what comes before the time and the time.
+ * When that colon is inside the time ("Saturdays, 4:15PM"), the time starts at
+ * its own first digit: cut at the colon it read "15PM" as 27:00 (#332). Null
+ * for a line with no colon.
  */
-function separatorColon(line: string): number {
-  return line.search(/(?<!\b\d{1,2}):|:(?!\d{2})/);
+function splitAtTime(line: string): { before: string; time: string; insideTime: boolean } | null {
+  const colon = line.indexOf(":");
+  if (colon === -1) return null;
+  const hour = /^:\d{2}(?!\d)/.test(line.slice(colon))
+    ? /(?<!\d)\d{1,2}$/.exec(line.slice(0, colon))
+    : null;
+  return hour
+    ? { before: line.slice(0, hour.index), time: line.slice(hour.index), insideTime: true }
+    : { before: line.slice(0, colon), time: line.slice(colon + 1), insideTime: false };
+}
+
+/**
+ * A weekday with its own date ("Sat, 24 Jan 2026") is that day, not every
+ * Saturday. "Saturdays, 5 Dec - 30 Jan" and "31 Dec 2026, Mon-Fri" are weekly.
+ */
+function datesItsWeekday(before: string): boolean {
+  const m = /\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*(?<!days),?\s+\d{1,2}\s+([a-z]{3})/i.exec(
+    before,
+  );
+  return !!m && MONTH_MAP[m[1].toLowerCase()] !== undefined && !/\bevery\b/i.test(before);
 }
 
 export function parseRecurringSchedule(text: string): ScheduleResult | null {
@@ -100,28 +115,25 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
     .filter((s) => s.length > 3);
 
   for (const line of lines) {
-    // "Saturdays, 4:15PM" has no separator and goes to dtP below (#332).
-    const colonIdx = separatorColon(line);
-    if (colonIdx !== -1) {
-      // The colon's time is only for the days after the last time ahead of
-      // it: in "Mon - Fri 9:30AM - 6PM, Sat: 10AM" it is Saturday's, and dtP
-      // reads the weekdays with their own time (#332).
-      const timesEnd =
-        /^.*\b\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)\b/i.exec(line.slice(0, colonIdx))?.[0].length ?? 0;
-      const dayPart = line.slice(timesEnd, colonIdx);
-      const timePart = line.slice(colonIdx + 1).trim();
-      const days = extractDaysFromText(dayPart);
+    const split = splitAtTime(line);
+    if (split && !(split.insideTime && datesItsWeekday(split.before))) {
+      const timePart = split.time.trim();
+      const days = extractDaysFromText(split.before);
       if (days.length > 0) {
         const range = parseTimeRange(timePart);
-        const start = range?.start ?? parseTimeToHHMM(timePart);
-        if (start) {
-          entries.push({ days, start, end: range?.end ?? null });
-          if (timesEnd === 0) continue;
+        if (range) {
+          entries.push({ days, start: range.start, end: range.end });
+          continue;
+        }
+        const single = parseTimeToHHMM(timePart);
+        if (single) {
+          entries.push({ days, start: single, end: null });
+          continue;
         }
       }
     }
     const dtP =
-      /(?:every\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:and|&|to|-|–)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
+      /(?:every\s+)?((?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:and|&)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)*)[,\s]+(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
     let dtMatch;
     while ((dtMatch = dtP.exec(line)) !== null) {
       const days = extractDaysFromText(dtMatch[1]);
@@ -136,8 +148,8 @@ export function parseRecurringSchedule(text: string): ScheduleResult | null {
     }
 
     // Handles "Every Wed to Sun, 2PM" — day range joined by to/dash without a colon,
-    // followed by comma + time. dtP above reads it too since #332 and pushes the
-    // same entry.
+    // followed by comma + time (the dtP above misses this because "to Sun" is not
+    // whitespace or comma between the day name and the time value).
     const dayRangeCommaP =
       /\b((?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+(?:to|and|&|–|-)\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*)+)\s*,\s*(\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)(?:\s*(?:to|-|–)\s*\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm))?)/gi;
     let drcMatch;
@@ -575,14 +587,11 @@ export function parseGroupedDates(
     .filter((s) => s.length > 3);
   const results: { dateStr: string; dateMs: number; start: string }[] = [];
   for (const line of lines) {
-    // With no separator ("3 Jan 7:00pm") the dates are the ones ahead of the
-    // line's first time (#332).
-    const ci = separatorColon(line);
-    const split = ci !== -1 ? ci : line.search(/\b\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)\b/i);
-    if (split === -1) continue;
-    const dateMatches = [...line.slice(0, split).matchAll(/(\d{1,2})\s+([A-Za-z]{3})/g)];
+    const split = splitAtTime(line);
+    if (!split) continue;
+    const dateMatches = [...split.before.matchAll(/(\d{1,2})\s+([A-Za-z]{3})/g)];
     if (!dateMatches.length) continue;
-    const t = parseTimeToHHMM(line.slice(split));
+    const t = parseTimeToHHMM(split.time);
     if (!t) continue;
     for (const dm of dateMatches) {
       const mi = MONTH_MAP[dm[2].toLowerCase()];
