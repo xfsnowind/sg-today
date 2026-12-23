@@ -126,14 +126,16 @@ export function notOverFilter(nowIso: string): string {
  * future end_time and the site kept listing the event as ongoing. The scraper
  * writes the ended entries this returns, and only those.
  *
- * BEST-EFFORT: a failed read returns an empty set, and the caller writes no
- * ended entry this run, which is what it did before. Unlike `loadEndedRowIds`
+ * BEST-EFFORT: a failed read returns `ifUnread`, by default an empty set, and the
+ * caller writes no ended entry this run, which is what it did before. A caller
+ * that would write over a row it was not told about passes its ids. Unlike `loadEndedRowIds`
  * nothing downstream shows a read that keeps failing, so the failure goes to
  * the digest as a structure warning.
  */
 export async function loadUnendedRowIds(
   source: string,
   ids: readonly string[],
+  ifUnread: readonly string[] = [],
 ): Promise<Set<string>> {
   try {
     return await readUnendedRowIds(source, ids);
@@ -152,7 +154,7 @@ export async function loadUnendedRowIds(
       sample: message,
       kind: "database",
     });
-    return new Set();
+    return new Set(ifUnread);
   }
 }
 
