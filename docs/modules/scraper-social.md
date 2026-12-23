@@ -67,7 +67,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput`, `PLATFORM_DIMENSIONS` | 311 |
 | `theme-policy.ts` | The one table of what a theme does that the others do not | `policyOf`, `ThemePolicy` | 77 |
 | `phase-a-io.ts` | Selects one post, and writes the list Phase B reads | `selectPost`, `writePhaseAList`, `ListedEvent` | 135 |
-| `query.ts` | Reads all of a theme's events from Supabase and ranks them | `queryEvents` | 77 |
+| `query.ts` | Reads all of a theme's events from Supabase and ranks them | `queryEvents` | 82 |
 | `score.ts` | The points of one event | `scoreEvent`, `Audience` | 136 |
 | `select.ts` | Fills a post by score, within the category cap and a theme's quota | `selectEvents` | 87 |
 | `theme-window.ts` | The days a theme covers, the future-events guard, a post's date range | `computeDateWindow`, `assertEventsAreFuture`, `dateRangeOf` | 131 |
