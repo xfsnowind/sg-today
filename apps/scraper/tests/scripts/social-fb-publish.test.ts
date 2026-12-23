@@ -5,7 +5,7 @@
  * src/social/__tests__/. fb-week-run.ts says how a run is kept away from the
  * real Chrome, network and week folders.
  */
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { FB_GROUPS, groupLink } from "../../src/social/fb-groups.js";
 import {
@@ -63,6 +63,9 @@ const md = (n: N) =>
     BODY(n),
     "",
   ].join("\n");
+
+/** Where a run puts each click on Post on record, at the root of the week folders. */
+const CLICKS = ".fb-publish-clicks.txt";
 
 type Published = Record<string, { status: string; at: string; error?: string }>;
 
@@ -359,13 +362,16 @@ describe("social:fb-publish --due when a week is edited, broken or cut off", () 
   it("still says that a post went up when its results file breaks after the click", () => {
     const first = due({ [WEEK]: two }, saved("{ half", "/clickAt"));
 
-    expect(first.status).toBe(1);
+    expect(first.status).toBe(0);
     expect(notices(first)).toEqual([
+      expect.stringMatching(/2026-12-14\/_published\.json.*with title "FB result not saved"/),
       expect.stringContaining('published" with title "FB post sent"'),
-      expect.stringMatching(/2026-12-14\/_published\.json.*with title "FB publisher crashed"/),
     ]);
     const second = due({}, { now: later(20), after: first });
     expect(pasted(second)).toEqual([]);
+    // Repaired without the result that was never saved: #1 is not sent again.
+    const third = due({ [WEEK]: { "_published.json": {} } }, { now: later(40), after: second });
+    expect(pasted(third)).toEqual([BODY(5)]);
   });
 
   it.each([
@@ -417,7 +423,9 @@ describe("social:fb-publish --due when a week is edited, broken or cut off", () 
     expect(pasted(first)).toEqual([BODY(1)]);
     expect(published(first)).toEqual({ [fileOf(1)]: { status: "published", at: NOW } });
     expect(notices(first)).toEqual([
-      expect.stringMatching(/2026-12-14 copy.*with title "FB week broken"/),
+      expect.stringMatching(
+        /2026-12-14 copy.*delete its _schedule\.json.*do not rename it.*with title "FB week broken"/,
+      ),
       expect.stringContaining('with title "FB post sent"'),
     ]);
 
@@ -449,6 +457,169 @@ describe("social:fb-publish --due when a week is edited, broken or cut off", () 
       expect.stringMatching(/1-group-1\.md: .*MAY be up.*with title "FB post FAILED"/),
       expect.stringContaining('with title "FB post sent"'),
     ]);
+  });
+
+  // An editor that opened the file before the run saves its old text after it.
+  it("does not send a post again when an old copy of the results is saved over its result", () => {
+    const first = due({ [WEEK]: two });
+    expect(published(first)).toEqual({ [fileOf(1)]: { status: "published", at: NOW } });
+
+    const old = { [WEEK]: { "_published.json": { [fileOf(5)]: byHand } } };
+    const second = due(old, { now: later(20), after: first });
+    expect(second.status).toBe(0);
+    expectContained(second);
+    expect(pasted(second)).toEqual([]);
+    expect(published(second)).toEqual({
+      [fileOf(5)]: byHand,
+      [fileOf(1)]: { status: "failed", at: NOW, error: expect.stringMatching(/MAY be up/) },
+    });
+    expect(notices(second)).toEqual([
+      expect.stringMatching(/1-group-1\.md: .*MAY be up.*with title "FB post FAILED"/),
+    ]);
+  });
+
+  // The post left the schedule after the click, so no run would look at it.
+  it.each([
+    ["armed again", ["--arm", WEEK], {}],
+    ["disarmed", ["--disarm", WEEK], {}],
+    ["armed again without that post", ["--due"], { "_schedule.json": [] }],
+  ])(
+    "reports a post cut off at the click once the week is %s, and never sends it",
+    (_, args, files) => {
+      const week = armedWeek([[fileOf(1), post(1), DUE]]);
+      const killed = due({ [WEEK]: { ...week, "card-1.png": "" } }, { scenario: "killed" });
+      expect(pasted(killed)).toHaveLength(1);
+
+      const run = (a: string[], w: WeekFiles, minutes: number) =>
+        runWeeks("social-fb-publish.ts", a, { [WEEK]: w }, { now: later(minutes), after: killed });
+      expect(run(args, files, 5).status).toBe(0);
+      const next = run(["--due"], {}, 40);
+      expect(next.status).toBe(0);
+      expect(pasted(next)).toEqual([]);
+      expect(published(next)).toEqual({
+        [fileOf(1)]: { status: "failed", at: NOW, error: expect.stringMatching(/MAY be up/) },
+      });
+      expect(notices(next)).toEqual([
+        expect.stringMatching(/1-group-1\.md: .*MAY be up.*with title "FB post FAILED"/),
+      ]);
+      // Once.
+      expect(notices(run(["--due"], {}, 60))).toEqual([]);
+    },
+  );
+
+  // The copy was given the name of another week, so its posts are due there too.
+  it("sends a post once when its week folder also exists under another date", () => {
+    const week = armedWeek([[fileOf(1), md(1), DUE]]);
+    const first = due({ [EARLIER]: week, [WEEK]: week });
+    expect(pasted(first)).toEqual([BODY(1)]);
+    expect(published(first, EARLIER)).toEqual({ [fileOf(1)]: { status: "published", at: NOW } });
+
+    const second = due({}, { now: later(20), after: first });
+    expect(second.status).toBe(0);
+    expectContained(second);
+    expect(pasted(second)).toEqual([]);
+    const error = expect.stringMatching(/2026-12-07\/1-group-1\.md/);
+    expect(published(second)).toEqual({ [fileOf(1)]: { status: "skipped", at: later(20), error } });
+    expect(notices(second)).toEqual([expect.stringContaining('with title "FB post skipped"')]);
+  });
+
+  /** Make a path read-only for the runs of `during`, then writable again for the clean-up. */
+  const readOnly = (path: string, during: () => void) => {
+    chmodSync(path, 0o555);
+    try {
+      during();
+    } finally {
+      chmodSync(path, 0o755);
+    }
+  };
+
+  it("holds the post, unclicked, when the click cannot be put on record", () => {
+    const first = due({ [WEEK]: two });
+    readOnly(first.path("", CLICKS), () => {
+      const second = due({}, { now: later(20), after: first });
+      expect(second.status).toBe(0);
+      expect(pasted(second)).toEqual([BODY(5)]);
+      expect(proxyCalls(second, "/clickAt")).toEqual([]);
+      expect(notices(second)).toEqual([expect.stringContaining('with title "FB post held"')]);
+    });
+    expect(pasted(due({}, { now: later(40), after: first }))).toEqual([BODY(5)]);
+  });
+
+  // Until 2026-12-23 every run crashed on it once a post of that week was overdue.
+  it("posts the other weeks when a week's results cannot be written, and says so hourly", () => {
+    const early = "2026-12-07T01:00:00.000Z";
+    const weeks = {
+      [EARLIER]: armedWeek([[fileOf(7), md(7), LONG_GONE]]),
+      [WEEK]: armedWeek([[fileOf(1), md(1), DUE]]),
+    };
+    const before = due(weeks, { now: early });
+    readOnly(before.path(EARLIER), () => {
+      const first = due({}, { after: before });
+      expect(first.status).toBe(0);
+      expectContained(first);
+      expect(pasted(first)).toEqual([BODY(1)]);
+      expect(notices(first)).toEqual([
+        expect.stringMatching(
+          /2026-12-07\/7-group-7\.md: missed.*with title "FB result not saved"/,
+        ),
+        expect.stringContaining('with title "FB post sent"'),
+      ]);
+      expect(notices(due({}, { now: later(50), after: first }))).toEqual([]);
+      expect(notices(due({}, { now: later(60), after: first }))).toHaveLength(1);
+    });
+  });
+
+  it.each([
+    ["no list", {}],
+    ["an entry with no fields", [{}]],
+    ["an empty entry", [null]],
+    ["a time nobody can read", [{ file: fileOf(5), at: "Wed 10am", sha: sha(md(5)) }]],
+    ["an entry with no hash", [{ file: fileOf(5), at: DUE }]],
+  ])("treats a week whose schedule is %s as broken, and records nothing for it", (_, schedule) => {
+    const broken = { [fileOf(5)]: md(5), "_schedule.json": schedule };
+    const r = due({ [EARLIER]: broken, [WEEK]: armedWeek([[fileOf(1), md(1), DUE]]) });
+
+    expect(r.status).toBe(0);
+    expect(published(r, EARLIER)).toBeNull();
+    expect(pasted(r)).toEqual([BODY(1)]);
+    expect(notices(r)).toEqual([
+      expect.stringMatching(/2026-12-07\/_schedule\.json.*with title "FB week broken"/),
+      expect.stringContaining('with title "FB post sent"'),
+    ]);
+  });
+
+  // The file only spaces the notices out. Until 2026-12-23 a damaged one crashed every run
+  // that had to notify, so the good weeks did not post either.
+  describe("with a damaged notice record", () => {
+    const ALERTS = ".fb-publish-alerts.json";
+    const weeks = {
+      [EARLIER]: { ...armedWeek([[fileOf(5), md(5), DUE]]), "_published.json": "{ half" },
+      [WEEK]: armedWeek([[fileOf(1), md(1), DUE]]),
+    };
+    const broken = expect.stringContaining('with title "FB week broken"');
+    const sent = expect.stringContaining('with title "FB post sent"');
+
+    it.each(["", "{ half", "null", "[]", `{ "${EARLIER}": "soon" }`])(
+      "%j: notifies, posts the good week, and repairs the record",
+      (text) => {
+        const first = due({ "": { [ALERTS]: text }, ...weeks });
+        expect(first.status).toBe(0);
+        expectContained(first);
+        expect(pasted(first)).toEqual([BODY(1)]);
+        expect(notices(first)).toEqual([broken, sent]);
+        expect(first.alerts).toEqual({ [EARLIER]: NOW });
+        expect(notices(due({}, { now: later(50), after: first }))).toEqual([]);
+      },
+    );
+
+    it("notifies and posts when the record cannot be written", () => {
+      const before = due({});
+      mkdirSync(before.path("", `${ALERTS}.tmp`));
+      const r = due(weeks, { after: before });
+      expect(r.status).toBe(0);
+      expect(pasted(r)).toEqual([BODY(1)]);
+      expect(notices(r)).toEqual([broken, sent]);
+    });
   });
 });
 
@@ -627,6 +798,7 @@ describe("social:fb-publish --status", () => {
       ["6-pending.md", md(1), DUE],
       ["7-failed.md", md(1), DUE],
       ["8-skipped.md", md(1), DUE],
+      ["9-cut-off.md", md(1), DUE],
     ];
     const week = armedWeek(states, {
       "4-missed.md": { status: "missed", at: NOW, error: "not posted" },
@@ -639,7 +811,12 @@ describe("social:fb-publish --status", () => {
     const r = runWeeks(
       "social-fb-publish.ts",
       ["--status"],
-      { [WEEK]: week, [NEXT_WEEK]: armedWeek([]), "2026-12-28": { [fileOf(1)]: md(1) } },
+      {
+        "": { [CLICKS]: `${NOW} ${sha(md(1))} ${WEEK}/9-cut-off.md\n` },
+        [WEEK]: week,
+        [NEXT_WEEK]: armedWeek([]),
+        "2026-12-28": { [fileOf(1)]: md(1) },
+      },
       { now: NOW },
     );
 
@@ -657,6 +834,7 @@ describe("social:fb-publish --status", () => {
       line("done", DUE, "6-pending.md"),
       line("failed", DUE, "7-failed.md  — the composer did not open"),
       line("skipped", DUE, `8-skipped.md  — ${DROPPED.reason}`),
+      line("sending", DUE, "9-cut-off.md"),
       `${NEXT_WEEK} — not armed`,
       "",
     ]);
