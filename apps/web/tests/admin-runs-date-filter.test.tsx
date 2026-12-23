@@ -215,6 +215,19 @@ describe("/admin/runs date-range filter", () => {
     expect(requested.length).toBe(before + 1); // only the `from` edit, not the inverted pair
   });
 
+  it("asks nothing while a year is being typed", async () => {
+    render(<AdminRunsPage />);
+    await waitFor(() => expect(dayShown(/13 Aug/)).toBe(true));
+    const before = requested.length;
+
+    // What Chromium's day input holds, key by key, while 2026 is typed into it.
+    for (const year of ["0002", "0020", "0202", "2026"])
+      fireEvent.change(screen.getByLabelText(/^to$/i), { target: { value: `${year}-08-12` } });
+
+    await waitFor(() => expect(dayShown(/13 Aug/)).toBe(false));
+    expect(requested.slice(before)).toEqual([expect.stringContaining("to=2026-08-12")]);
+  });
+
   it("says so when the day scan hit its budget, and points at the filter", async () => {
     scanTruncated = true;
     render(<AdminRunsPage />);
