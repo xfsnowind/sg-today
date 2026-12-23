@@ -658,28 +658,23 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 **解析器返回什么。**
 - *写明日期*（`8 Apr, 22 Apr & 28 Apr: 7.30pm`、`Sun, 24 Jan 2027 10AM -
   1PM & 2.30PM - 5.30PM`）→ `occurrences`，每个日期、每个时间一条。只能读懂
-  一部分的列表只留最后一个日期，或者返回 `null`。
+  一部分的列表只留最后一个或几个日期，或者返回 `null`。没有冒号的单独一行，只有在文本
+  开头、并且其他地方没有别的日程时才算。
 - *一周只有一个时间*（`Tue - Fri: 7.30pm`）→ `weekdays` + `startTime` /
   `endTime` + `schedulePattern`。
-- *一周有多个时间*（各天时间不同，或者一天几场）→ 另外给出 `slots`，每场
-  一个 `{weekday, nth?, start_time, end_time}`。**调用方必须把 `slots`
-  传给 `generateOccurrences`**：只传 `weekdays` + `startTime`，每一天都会
-  变成第一个时间（#336）。这时 `schedulePattern` 只有星期、**没有时间**，因为
-  它只装得下一个开始和一个结束时间；活动卡片改为显示这一场自己的时间。一周
-  七天都开的没有 pattern。网站靠这些星期区分滨海湾花园固定日子的演出和展览
-  （`isAllDayEvent`）。
-- *只在一年中某段时间有效的行*（`June Schedule`）放不进 slot：整周仍用第一个
-  时间。
-- *休息日*（#334）→ 放进 `closedDays`，这几天没有场次。解析器不去理解每一句带
-  `closed` 的话。`readClosures` 把文本切成小句，只有整句正好是 `Monday: Closed`、
-  `Mondays are closed` 或 `Closed on Mondays`（星期的列表或范围，可以带 PH）时，
-  才算这几天休息。**其他的一律忽略：既不关掉、也不打开任何一天**（`Closed on the
-  last Monday of the month`、`Good Friday: Closed`、`Closed on Fri, 25 Dec`、
-  `Box office: closed on Sundays`）。写法正好符合、但上面是别的标题的也忽略
-  （`Box office`，下一行 `Closed on Sundays`）。要多认一种写法，就加进
-  `CLOSURE`，不要放宽其他部分。只写了时间没写日子的（`10am - 6pm, closed on
-  Mondays`），时间属于其余各天。滨海湾花园的展期按每天开放算，再减去
-  `closedDays`。
+- *一周有多个时间* → 另外给出 `slots`，每场一个 `{weekday, nth?, start_time,
+  end_time}`。**调用方必须把 `slots` 传给 `generateOccurrences`**，否则每一天
+  都是第一个时间（#336）。这时 `schedulePattern` 只有星期、**没有时间**，活动卡片
+  显示这一场自己的时间。一周七天都开的没有 pattern：`isAllDayEvent` 靠它区分
+  滨海湾花园固定日子的演出和展览。
+- *不算场次*：和当天已有时间重叠的时间；当天有别的时间时，带标签的时间（doors、
+  registration、check in、reporting time、box office、tickets、enquiries、last
+  admission、break）；只在一年中某段时间有效的行（`June Schedule`）。
+- *休息日*在这里不关掉任何一天（#334）：`Closed on Mondays` 这几个字不产生场次，
+  其他日子照常读，就当没有这句话。
+- **已知限制。** 说的是别的事、又没有上面这些标签的行，时间不重叠时会多出一场：
+  22:00 的演出旁边写 `Cafe: Mon - Sun 8am - 9pm`，20:00 的演出旁边写
+  `Early bird sale ends Fri, 6pm`。
 
 **关键文件。**
 - `lib/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一
