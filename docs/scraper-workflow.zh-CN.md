@@ -251,6 +251,15 @@ DeepSeek 看到的输入。
 （如 `_pendingOccurrences`、`_meetupOnline`、`_categoryHint`）。
 `upsertEvents` 在写 DB 之前会剥掉这些字段。
 
+**同一批里 `source_id` 重复。** `upsertEvents` 只写第一条，后面那条
+丢掉，因为一个请求不能把同一行写两次。2026-12-23 之前丢掉时没有任何
+提示，而且 `afterWrite` 仍然拿到两条，于是被丢掉那条的场次覆盖了留下
+那条的场次（#451；mandai 的 id 是标题的 slug，"Rhino Discovery Booth"
+带着别场的日期，最可能就是这个原因）。现在 `afterWrite` 只拿到真正写入的活动，每次
+丢弃都打日志，写明来源和 id。标题、开始、结束或场次和留下那条不同的，
+还会在 digest 的 Watch 下记一行（`kind: "unwritten"`），不升级标题。
+内容相同的重复只打日志：meetup 翻页时几乎每天都会重复返回几条。
+
 ### 2.3 日期解析
 
 **职责。** 把 `raw_date_text`（或结构化 API 字段）转换成 `start_time`
@@ -438,9 +447,14 @@ DeepSeek；调用方决定要不要升级。
    规则」(#253):这一批事件不带这些规则分类,下一批重新读表,digest
    会写明这次读取失败。
 
-   匹配要求关键词**每个 ASCII 字母数字边缘都有词边界**,并且两侧都做
-   空白归一化以对齐 `extractCategoryKeyword`。两者都在 2026-08-10 修
-   复:裸 `includes()` 让 `"chit"`(学自 "Zone 7 Chit Chat")命中 29
+   匹配要求关键词**每个 ASCII 字母数字边缘都有词边界**,读的是抓取到的
+   标题和描述原文,只经过 `anchorText()`(折叠空白、转小写)——
+   `extractCategoryKeyword` 和 `chooseAnchor` 截取 anchor 用的也是这个
+   函数。第 2、3 步的误报短语删减和标点归一不作用于这里:#406 之前标题
+   是两者处理完再读的,3,837 条规则里有 52 条(`"board games b.f.f."`、
+   `"resistance band"`、`"spark!lab"`)匹配不上自己的标题。词边界和空白
+   两处在 2026-08-10 修复:裸 `includes()` 让 `"chit"`(学自
+   "Zone 7 Chit Chat")命中 29
    个事件、其中 24 个库里分类不同,`"wec"` 命中 193 / 165 —— 而由于
    Step 0 会短路,这些是**顶替**了本来正确的硬编码答案,不是附加标签。
    另外 anchor 做了空白归一化但 haystack 没做,导致 13 个标题含双空格
@@ -465,7 +479,7 @@ DeepSeek；调用方决定要不要升级。
    并吞掉,绝不让一次分类已提交的 scrape 失败。
 2. **回退：** 词边界关键词 regex →
    `EXTRA_PATTERNS`（每个分类的复杂 regex）→
-   `TITLE_ONLY_KEYWORDS`（`walk` / `run` 这类通用词只匹配标题）→
+   `TITLE_ONLY_KEYWORDS`（`walk` / `run` / `sports` 这类通用词只匹配标题）→
    `FALSE_POSITIVE_PHRASES`（如 "storytime"、"cardio dance"；
    family 仍从未删减的文本里读 "storytime"，#348）→
    源感知默认值（gbtb/natgallery → arts；sistic/sportshub tour/live
@@ -489,7 +503,7 @@ upsert，upsert 对 `${hint} ${title}` 分类。#86 之前重算只读裸标题�
 可疑分类（只剩 `"others"`、或者 sistic/sportshub 只剩 `["arts"]`）
 会在 `upsertEvents` 期间被推到 `category-fix-buffer.ts` 的进程级
 buffer。group 末尾，`flushAll()` 把它排到
-`lib/category-fix.ts:runCategoryFix()`：
+`lib/category-fix.ts:processBatch()`：
 
 1. 按 20 一批分组,并**拆成两条 lane** —— 见下面的 anchor 成本说明。
    `partitionAnchorBatches()` 与 `category-fix-buffer.ts` 共用,所以两条
@@ -699,7 +713,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │                                                              │
 │  lib/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category-fix.ts:runCategoryFix()                     │
+│   → lib/category-fix.ts:processBatch()                       │
 │   → 20 一批 → 每批 1 次 callDeepSeekCategory()                │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -1085,6 +1099,7 @@ upsertEvents recompute → suspicious 行？
     │
     ▼ getCachedDeepSeekCategory(source, source_id)
     │     ├─ 行存在 + age ≤ TTL → UPDATE events.category，recordCategoryCacheHit，跳过 enqueue
+    │     │    └─ UPDATE 失败？→ digest 里一行 "Database step failed"，同样跳过 enqueue
     │     └─ 未命中 / 过期 / 错误 → 像往常一样 enqueueSuspicious
     │
     ▼ end-of-group flushAll → processBatch
@@ -1132,8 +1147,12 @@ upsertEvents recompute → suspicious 行？
   title token 泛化，缓存按事件身份。两者由同一次 `processBatch`
   写入；下次 scrape 时 `categorize()` Step 0（关键词）先跑，可能
   已经能产生健康分类，那这行不算可疑，缓存也不会被查。
-- **错误不致命。** 缓存读/写错误回退到 buffer 路径；摘要邮件中
+- **错误不致命。** 缓存读错误回退到 buffer 路径；摘要邮件中
   既有的 keyword 保存失败警示与之独立。
+- **缓存命中后 `events` UPDATE 失败，不再重新提问（#409）。**
+  2026-12-23 之前它会落到 buffer，数据库出问题时每个已缓存的答案都要
+  再付一次钱，而且只有一行 console 日志。现在事件保留计算出的分类，
+  失败记为 `kind: "database"` 告警，下一轮再应用缓存里的答案。
 - **`events` UPDATE 失败时答案照样保留（#282）。** 2026-12-23 之前
   `processBatch` 遇到它直接 `continue`：不打日志、digest 里没有，
   已付费的答案既不缓存也不学成关键词，下一轮同一事件再发一次、再付一次。
@@ -1680,14 +1699,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **detail 页纠正价格。** 卡片上的 "Free" 有时是错的（"June School
   Holiday Programmes" 实际 $60-$72），所以卡片写 "Free" 或没有金额的
   活动都会读 detail 页，由 `extractNparksDetailPrice` 从票价栏取费用。
-  页面没有票价栏时，保留卡片的价格。
 - **detail 页加载失败会被记录（#346）**，经 `recordSweepFailures` 记为
   `nparks` 的 fetch failure：除非是被封（有 403，或失败超过页面的
   10%），否则记为 `scattered`。以前详情页全部被拒的一轮，看起来和“没有
   一页写着费用”一样。这时卡片的 "Free" 也不会清掉之前存下的费用：行带
-  `_freeUnconfirmed` 标记，`upsertEvents` 保留已存的价格、币种和
+  `_feeUnread` 标记，`upsertEvents` 保留已存的价格、币种和
   `is_free: false`。没有存过费用的活动，在页面加载成功之前仍然写卡片的
   "Free"。
+- **页面打开了但没有票价，同样算没读到（#441）。** 每个活动页都有票价栏
+  （2026-12-23 实测 49 页全有）；票价栏里既没有费用也没有 "Free" 的，是
+  用 200 返回的 "Page not found" 或维护页。这一行同样打标记，结构警告在
+  Watch 里列出这些页面；超过一半时升级标题，因为那说明页面改版了。卡片
+  完全没写价格时，之前存下的“免费”也会保留。
 - **`parseTime` clamp。** NParks 列表偶尔会浮出 `30:00PM` 这类
   畸形时间。Postgres 拒收 `T30:00:00`；scraper 把它 clamp 到
   `[0, 23]`。

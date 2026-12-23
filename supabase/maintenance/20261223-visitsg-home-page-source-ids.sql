@@ -32,6 +32,8 @@ BEGIN;
 
 CREATE TABLE IF NOT EXISTS events_backup_20261223_visitsg_ids AS
 SELECT * FROM events WHERE false;
+-- A new table in `public` is open to the site's public key until RLS is on.
+ALTER TABLE events_backup_20261223_visitsg_ids ENABLE ROW LEVEL SECURITY;
 
 INSERT INTO events_backup_20261223_visitsg_ids
 SELECT * FROM events WHERE source = 'visitsg' AND source_id IN ('', 'sg');
