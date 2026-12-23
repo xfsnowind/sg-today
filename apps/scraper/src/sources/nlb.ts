@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { stripHtmlTags } from "../lib/fetch/html-utils.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -84,7 +85,14 @@ async function fetchPage(
       detail: "listing answered 200 with a body that is not JSON",
     },
   });
-  if (page.ok) return page.body;
+  if (page.ok) {
+    if (Array.isArray(page.body?.Results) || page.body?.Total === 0) return page.body;
+    const detail = "listing answered 200 without Results";
+    const sample = `offset=${offset} (${fromDate}–${toDate})`;
+    console.error(`[nlb] ${detail}: ${sample}`);
+    recordStructureWarning({ source: "nlb", selector: "Results", detail, url: API_URL, sample });
+    return null;
+  }
   if (page.status) {
     console.warn(`[nlb] HTTP ${page.status} for offset=${offset} (${fromDate}–${toDate})`);
   } else if (page.notJson) {
