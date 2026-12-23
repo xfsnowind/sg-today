@@ -9,7 +9,7 @@
  */
 import { writeFileSync } from "node:fs";
 
-import { sumReasoning } from "./reasoning-usage.js";
+import { addUsage } from "./reasoning-usage.js";
 
 /**
  * Which pipeline made the call. `category` is per-BATCH (≤20 events), the others
@@ -327,23 +327,9 @@ export function recordCallDetail(record: DeepSeekCallRecord): void {
   if (!usage) return;
 
   const byKind = (tokenUsageBySource[record.source] ??= {});
-  const bucket = (byKind[record.kind] ??= { calls: 0, prompt: 0, completion: 0, total: 0 });
-  bucket.calls += 1;
-  bucket.prompt += usage.prompt;
-  bucket.completion += usage.completion;
-  bucket.total += usage.total;
-  // `reasoning` must be folded in HERE, not just carried on the call row. The
-  // first cut of this field populated the row and left the aggregation alone,
-  // so `category-fix.ts` and CLAUDE.md both told a reader to "check reasoning
-  // in the digest" against a number the digest never had.
-  Object.assign(bucket, sumReasoning(bucket.reasoning, usage.reasoning));
-
-  totalTokens = {
-    prompt: totalTokens.prompt + usage.prompt,
-    completion: totalTokens.completion + usage.completion,
-    total: totalTokens.total + usage.total,
-    ...sumReasoning(totalTokens.reasoning, usage.reasoning),
-  };
+  const bucket = byKind[record.kind];
+  byKind[record.kind] = { calls: (bucket?.calls ?? 0) + 1, ...addUsage(bucket, usage) };
+  totalTokens = addUsage(totalTokens, usage);
 }
 
 /**

@@ -9,7 +9,7 @@ import {
   type DeepSeekTokenUsage,
 } from "./deepseek-stats.js";
 import { needsThinkingForCall } from "./date-thinking-policy.js";
-import { sumReasoning } from "./reasoning-usage.js";
+import { addUsage } from "./reasoning-usage.js";
 
 // URL + model are imported from @sg-today/types/llm-config so a future
 // provider swap (step 3) only changes that one file. Active default is
@@ -200,23 +200,6 @@ export async function fetchDeepSeekJson(
 /** Normalise the provider's `usage` block. Returns undefined when the
  * response omitted it (or reported it in an unusable shape) so the digest can
  * render "? tok" instead of NaN. */
-/** Sum two optional usage blocks. The escalation path spans two calls to
- * `fetchDeepSeekJsonWithUsage`, each with its own internal retry accounting, so
- * the totals have to be folded together outside it. */
-function addUsageTotals(
-  a: DeepSeekTokenUsage | undefined,
-  b: DeepSeekTokenUsage | undefined,
-): DeepSeekTokenUsage | undefined {
-  if (!a) return b;
-  if (!b) return a;
-  return {
-    prompt: a.prompt + b.prompt,
-    completion: a.completion + b.completion,
-    total: a.total + b.total,
-    ...sumReasoning(a.reasoning, b.reasoning),
-  };
-}
-
 function readUsage(raw: unknown): DeepSeekTokenUsage | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const u = raw as Record<string, unknown>;
@@ -286,17 +269,6 @@ export async function fetchDeepSeekJsonWithUsage(
   let timeoutsSeen = 0;
   // Accumulated across attempts so a retried call reports what it really cost.
   let usageTotal: DeepSeekTokenUsage | undefined;
-  const addUsage = (u: DeepSeekTokenUsage | undefined) => {
-    if (!u) return;
-    usageTotal = usageTotal
-      ? {
-          prompt: usageTotal.prompt + u.prompt,
-          completion: usageTotal.completion + u.completion,
-          total: usageTotal.total + u.total,
-          ...sumReasoning(usageTotal.reasoning, u.reasoning),
-        }
-      : { ...u };
-  };
   // Attempts issued so far, and whether every one of them was a timeout. Any
   // non-timeout failure (HTTP status, network error) clears the flag — those are
   // cheap failures, unlike a 30s abort that burned a full generation.
@@ -332,7 +304,7 @@ export async function fetchDeepSeekJsonWithUsage(
         // would misclassify a permanent 4xx as a retryable network error.
         try {
           const errBody = (await res.json?.()) as { usage?: unknown } | undefined;
-          addUsage(readUsage(errBody?.usage));
+          usageTotal = addUsage(usageTotal, readUsage(errBody?.usage));
         } catch {
           // No parseable body — nothing to account for.
         }
@@ -350,7 +322,7 @@ export async function fetchDeepSeekJsonWithUsage(
       };
       // Read usage even when the content is missing/unparseable — the tokens
       // were spent regardless, and hiding them would understate the run's cost.
-      addUsage(readUsage(data.usage));
+      usageTotal = addUsage(usageTotal, readUsage(data.usage));
       const content = data.choices?.[0]?.message?.content;
       // `length` is the provider's word for "I hit your max_tokens". It is the
       // ONLY signal that separates a ceiling cut-off from prompt/schema drift,
@@ -837,7 +809,7 @@ export async function callDeepSeekWithFailure(
     // same reason `fetchDeepSeekJsonWithUsage` sums usage across retries.
     first = {
       ...second,
-      usage: addUsageTotals(first.usage, second.usage),
+      usage: addUsage(first.usage, second.usage),
       attempts: first.attempts + second.attempts,
     };
   }
