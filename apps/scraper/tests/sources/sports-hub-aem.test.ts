@@ -589,35 +589,65 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
     });
   });
 
-  it("lists every night of a run whose hour DeepSeek reads", async () => {
+  /** The first listed event when DeepSeek answers `start_time` and `end_time` for its text. */
+  async function firstScrapedWithAnswer(html: string, start_time: string, end_time?: string) {
     vi.mocked(applyDateAutoFix).mockImplementation(async (event) => {
-      event.start_time = "2027-01-29T19:30:00+08:00";
+      event.start_time = start_time;
+      if (end_time) event.end_time = end_time;
     });
     try {
-      const event = await firstScraped(panel("29 & 30 Jan 2027"));
-      expect(event.is_recurring).toBe(true);
-      expect(event._pendingOccurrences).toEqual([
-        { date: "2027-01-29", start_time: "19:30" },
-        { date: "2027-01-30", start_time: "19:30" },
-      ]);
+      return await firstScraped(html);
     } finally {
       vi.mocked(applyDateAutoFix).mockReset().mockResolvedValue(undefined);
     }
+  }
+
+  // Every stored answer for a run of days ends on its last day, and a bare date comes
+  // back from the cache as SGT midnight in UTC.
+  it.each([
+    ["and the last day", "2027-01-29T16:00:00+00:00"],
+    ["and no end", undefined],
+  ])("lists every night of a run when DeepSeek reads an hour %s", async (_answer, end_time) => {
+    const start_time = "2027-01-29T11:30:00+00:00";
+    const event = await firstScrapedWithAnswer(panel("29 & 30 Jan 2027"), start_time, end_time);
+    expect(Date.parse(event.start_time)).toBe(Date.parse(start_time));
+    expect(event).toMatchObject({
+      end_time: null,
+      is_recurring: true,
+      _pendingOccurrences: [
+        { date: "2027-01-29", start_time: "19:30" },
+        { date: "2027-01-30", start_time: "19:30" },
+      ],
+    });
+  });
+
+  // The listing text and the panel disagree, and an end taken from the panel could lie
+  // before the start.
+  it.each([
+    ["start day", "2027-02-19T16:00:00+00:00", undefined],
+    ["start day and hour", "2027-02-20T11:30:00+00:00", undefined],
+    ["last day", "2027-01-16T11:30:00+00:00", "2027-01-17T16:00:00+00:00"],
+  ])("leaves a run alone when DeepSeek reads another %s", async (_answer, start, end) => {
+    const event = await firstScrapedWithAnswer(panel("16 - 17 Jan 2027"), start, end);
+    expect(event).toMatchObject({
+      start_time: start,
+      end_time: end ?? null,
+      is_recurring: false,
+    });
+    expect(event._pendingOccurrences).toBeUndefined();
   });
 
   it("keeps the hours DeepSeek reads", async () => {
-    vi.mocked(applyDateAutoFix).mockImplementation(async (event) => {
-      event.start_time = "2027-01-08T10:00:00+08:00";
-      event.end_time = "2027-01-10T22:00:00+08:00";
+    expect(
+      await firstScrapedWithAnswer(
+        panel("8 - 10 Jan 2027"),
+        "2027-01-08T10:00:00+08:00",
+        "2027-01-10T22:00:00+08:00",
+      ),
+    ).toMatchObject({
+      start_time: "2027-01-08T10:00:00+08:00",
+      end_time: "2027-01-10T22:00:00+08:00",
+      is_recurring: false,
     });
-    try {
-      expect(await firstScraped(panel("8 - 10 Jan 2027"))).toMatchObject({
-        start_time: "2027-01-08T10:00:00+08:00",
-        end_time: "2027-01-10T22:00:00+08:00",
-        is_recurring: false,
-      });
-    } finally {
-      vi.mocked(applyDateAutoFix).mockReset().mockResolvedValue(undefined);
-    }
   });
 });
