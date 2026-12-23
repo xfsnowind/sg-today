@@ -12,7 +12,11 @@
  */
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
@@ -28,6 +32,7 @@ vi.mock("../../src/lib/inline-autofix.js", () => ({
 
 import { scrapeSistic } from "../../src/sources/sistic.js";
 import { upsertEvents } from "../../src/lib/upsert.js";
+import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
@@ -61,6 +66,8 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  db.reset();
+  resetFetchFailures();
   resetStructureWarnings();
   vi.mocked(upsertEvents).mockClear();
 });
@@ -213,5 +220,133 @@ describe("scrapeSistic — listing pagination cap", () => {
 
     expect(result.found).toBe(1200);
     expect(drainStructureWarnings().filter((w) => w.truncation === "budget")).toEqual([]);
+  });
+
+  // The cap did not stop this walk, so raising it would bring back none of the
+  // 1,880 events the run did not read (#447).
+  it("blames the page that failed, not the cap, when a longer listing breaks off early", async () => {
+    stubListing(2000, { total_records: 2000 }, { failFrom: 120 });
+
+    expect((await scrapeSistic()).found).toBe(120);
+
+    const { subject, text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (1):\n  - sistic: the site failed with a server error");
+    expect(text).toContain("abandoned-row check skipped (read 120 of 2000 records)");
+    expect(text).not.toContain("MAX_PAGES");
+    expect(text).not.toContain("Listing truncated");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+});
+
+/**
+ * Serve a listing of `rows` entries, 30 a page, with `count` as the fields that
+ * say how many there are. Returns the offsets the walk asks for.
+ */
+function stubListing(
+  rows: number,
+  count: Record<string, unknown>,
+  { failFrom = Infinity }: { failFrom?: number } = {},
+): number[] {
+  const offsets: number[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.includes("event-detail")) return { ok: true, status: 200, json: async () => ({}) };
+      const first = Number(new URL(url).searchParams.get("first") ?? 0);
+      offsets.push(first);
+      if (first >= failFrom) return { ok: false, status: 503, json: async () => ({}) };
+      const onPage = Math.min(30, Math.max(0, rows - first));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ...count,
+          data: Array.from({ length: onPage }, (_, k) => row(first + k)),
+        }),
+      };
+    }),
+  );
+  return offsets;
+}
+
+const writtenIds = () =>
+  vi
+    .mocked(upsertEvents)
+    .mock.calls.flatMap(([rows]) => rows)
+    .map((e) => e.source_id);
+
+const renderRecorded = () =>
+  renderHealthDigest({
+    expectedEmptySources: ["activesg"],
+    fetchFailures: drainFetchFailures(),
+    structureWarnings: drainStructureWarnings(),
+  });
+
+// #446: a missing count was read as 0, so the walk stopped after page 1 and
+// wrote 30 of 346 events, and the email's subject did not escalate.
+describe("scrapeSistic — a listing without a usable total_records", () => {
+  it.each([
+    ["is missing", { totalRecords: 346 }],
+    ["is not a number", { total_records: null }],
+    // 30 rows on the page say the count is wrong, not that the listing is empty.
+    ["says 0 over a full page", { total_records: 0 }],
+    ["is below the rows page 1 holds", { total_records: 29 }],
+  ])("reads every page and names the field when it %s", async (_, count) => {
+    const offsets = stubListing(346, count);
+
+    expect((await scrapeSistic()).found).toBe(346);
+
+    expect(writtenIds()).toEqual(Array.from({ length: 346 }, (_, i) => `e${i}`));
+    expect(offsets.at(-1)).toBe(330); // page 12 is short, so nothing follows it
+    const { subject, text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (1):\n  - sistic: the page loaded, but the parser");
+    expect(text).toMatch(/no usable total_records/);
+    expect(text).toContain(Object.keys(count)[0]); // the name upstream uses now
+    expect(text).toContain("Parser structure changed");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+
+  it("takes an empty page after a full one as the end of the listing", async () => {
+    const offsets = stubListing(60, {});
+
+    expect((await scrapeSistic()).found).toBe(60);
+
+    expect(offsets).toEqual([0, 30, 60]);
+    const { text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (1):");
+    expect(text).not.toContain("came back empty");
+  });
+
+  it("reports the truncation when MAX_PAGES stops the walk", async () => {
+    stubListing(2000, {});
+
+    expect((await scrapeSistic()).found).toBe(1200);
+
+    const { subject, text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (2):");
+    expect(text).toMatch(
+      /our own fetch cap stopped the read early \(MAX_PAGES stops the listing walk at 1200 events/,
+    );
+    expect(text).toContain("Listing truncated");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+
+  it("reports no truncation when the listing ends on the last page the cap allows", async () => {
+    stubListing(1190, {});
+
+    expect((await scrapeSistic()).found).toBe(1190);
+
+    const { text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (1):");
+    expect(text).not.toContain("MAX_PAGES");
+  });
+
+  it("trusts a total of 0 when the page is empty too", async () => {
+    const offsets = stubListing(0, { total_records: 0 });
+
+    expect((await scrapeSistic()).found).toBe(0);
+
+    expect(offsets).toEqual([0]);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });

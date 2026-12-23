@@ -4,16 +4,24 @@
  * must reach the digest email, not just stdout (CLAUDE.md: scraper failures
  * must never be silent).
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// sistic.ts pulls in the persistence layer at import time; enrichWithDetailTimes needs none of it.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
 
-import { enrichWithDetailTimes, MAX_DETAIL_FETCHES } from "../../src/sources/sistic.js";
+import {
+  enrichWithDetailTimes,
+  MAX_DETAIL_FETCHES,
+  scrapeSistic,
+} from "../../src/sources/sistic.js";
+import { upsertEvents } from "../../src/lib/upsert.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
@@ -168,5 +176,75 @@ describe("SISTIC detail budget", () => {
     await enrichWithDetailTimes(inserts as never, aliasMap);
 
     expect(drainStructureWarnings()).toEqual([]);
+  });
+});
+
+describe("SISTIC detail budget over a whole scrape", () => {
+  beforeEach(() => {
+    db.reset();
+    // The file's afterEach restores every mock, this one's answer included.
+    vi.mocked(upsertEvents).mockResolvedValue({ created: 0, updated: 0 });
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+    // Inside the listed run: scrapeSistic drops events that are over.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-03T12:00:00+08:00") });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  // The session-date step asked again, one by one, for every event the budget
+  // had skipped, so the cap capped nothing for a listing of recurring runs (#447).
+  it("fetches no detail page past the cap for session dates either", async () => {
+    // 32 rows a page: the 40 pages the walk may read then hold more than the cap.
+    const PER_PAGE = 32;
+    const listed = 40 * PER_PAGE;
+    const detailUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("event-detail")) {
+          detailUrls.push(url);
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ event_date_notes: "<p>Every Saturday, 2PM - 3PM</p>" }),
+          };
+        }
+        const page = Number(new URL(url).searchParams.get("first") ?? 0) / 30;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            total_records: 1200,
+            data: Array.from({ length: PER_PAGE }, (_, k) => ({
+              alias: `e${page * PER_PAGE + k}`,
+              title: `Saturday Show ${page * PER_PAGE + k}`,
+              event_date: "Tue, 01 Sep - Wed, 30 Sep 2026",
+              start_date: "Tue, 01 Sep 2026",
+              end_date: "Wed, 30 Sep 2026",
+              primary_genre: "Concerts",
+            })),
+          }),
+        };
+      }),
+    );
+
+    await scrapeSistic();
+
+    expect(detailUrls).toHaveLength(MAX_DETAIL_FETCHES);
+    // Every event is still written. The ones past the cap get no session dates.
+    const written = vi.mocked(upsertEvents).mock.calls.flatMap(([rows]) => rows);
+    expect(written).toHaveLength(listed);
+    expect(written.filter((e) => e.is_recurring)).toHaveLength(MAX_DETAIL_FETCHES);
+    const { subject, text } = await renderRecorded();
+    expect(text).toContain("⛔ Needs action (1):");
+    expect(text).toContain(
+      `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
+        `${listed - MAX_DETAIL_FETCHES} events skipped this run`,
+    );
+    expect(subject).toContain("⛔ ACTION REQUIRED");
   });
 });
