@@ -7,25 +7,25 @@
  * — anon writes silently match 0 rows and the optimistic UI lies. This route
  * runs the write with getAdminSupabase() (service role) so it actually lands.
  *
- * Body: { table, action, id, active? }
- *   table:  date_format_rules | category_keywords | price_patterns (allow-listed)
- *   action: "setActive" (needs `active: boolean`) | "delete"
+ * Body: `RuleMutationRequest`.
  */
 
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
+import { RULE_TABLES, type RuleMutationRequest, type RuleTable } from "@/lib/admin/contracts";
+import type { ApiOk } from "@/lib/api-answers";
 import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
 
 export const runtime = "edge";
 
-const ALLOWED_TABLES = new Set(["date_format_rules", "category_keywords", "price_patterns"]);
+const ALLOWED_TABLES = new Set<RuleTable>(RULE_TABLES);
 // Tables whose rows carry executable learned code (regex_pattern + extract_logic).
 // category_keywords holds only plain keyword strings, so it needs no re-check.
-const CODE_TABLES = new Set(["date_format_rules", "price_patterns"]);
+const CODE_TABLES = new Set<RuleTable>(["date_format_rules", "price_patterns"]);
 
-export const POST = adminRoute(async (request) => {
-  let body: { table?: string; action?: string; id?: string; active?: boolean };
+export const POST = adminRoute<ApiOk>(async (request) => {
+  let body: Partial<RuleMutationRequest>;
   try {
     body = await request.json();
   } catch {

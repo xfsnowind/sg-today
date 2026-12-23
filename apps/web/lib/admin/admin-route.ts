@@ -1,13 +1,17 @@
+import type { NextResponse } from "next/server";
+import type { ApiError } from "@/lib/api-answers";
 import { requireAdmin } from "@/lib/require-admin";
 
 /**
  * Makes an /admin/api/* handler, which runs only for a caller that
  * `requireAdmin` lets in. Every handler there is made with this:
- * `export const POST = adminRoute(async (request) => ...)`. Without the wrapper
- * the route answers anyone, and tests/api-answers.test.ts fails.
+ * `export const POST = adminRoute<ApiOk>(async (request) => ...)`. Without the
+ * wrapper the route answers anyone, and tests/api-answers.test.ts fails.
+ *
+ * `Answer` is what the route answers when it succeeds (lib/admin/contracts.ts).
  */
-export function adminRoute(
-  handler: (request: Request) => Promise<Response>,
+export function adminRoute<Answer>(
+  handler: (request: Request) => Promise<NextResponse<Answer | ApiError>>,
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     const admin = await requireAdmin(request);

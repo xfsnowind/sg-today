@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
+import type { RunsQuery, RunsResponse } from "@/lib/admin/contracts";
 import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
 import { parseDayRange, sgtDayOf } from "@sg-today/types";
 
@@ -22,15 +23,16 @@ export const runtime = "edge";
  */
 const DAY_SCAN_ROWS = 900;
 
-export const GET = adminRoute(async (request) => {
+export const GET = adminRoute<RunsResponse>(async (request) => {
   const supabase = getAdminSupabase();
 
-  const params = new URL(request.url).searchParams;
-  const rawSize = Number(params.get("pageSize"));
+  const { searchParams } = new URL(request.url);
+  const param = (name: keyof RunsQuery) => searchParams.get(name);
+  const rawSize = Number(param("pageSize"));
   const pageSize = (DAY_PAGE_SIZE_OPTIONS as readonly number[]).includes(rawSize)
     ? rawSize
     : DEFAULT_DAY_PAGE_SIZE;
-  const rawPage = Number(params.get("page"));
+  const rawPage = Number(param("page"));
   const requestedPage = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 0;
 
   // Optional date filter. Absent (the default) means ALL data — no bound at all,
@@ -38,7 +40,7 @@ export const GET = adminRoute(async (request) => {
   // the old `.limit(200)` did with a friendlier-looking cause. Checked here, not
   // passed through: a junk value reaching PostgREST as a timestamp fails the whole
   // request, so the page would show an error where it should show everything.
-  const { from, to } = parseDayRange(params.get("from"), params.get("to"));
+  const { from, to } = parseDayRange(param("from"), param("to"));
 
   // Resolve the window from DISTINCT DAYS, not a row offset. The client clusters
   // rows into sessions by a 30-minute `started_at` gap, and a row-offset window
