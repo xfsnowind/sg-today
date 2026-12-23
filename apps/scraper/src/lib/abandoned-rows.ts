@@ -27,6 +27,7 @@
  * `KNOWN_EMPTY_SOURCES`. Designing that needs measured data on how much the
  * listing actually fluctuates, and this reporting is what produces it.
  */
+import { ID_CHUNK, notOverFilter } from "./ended-rows.js";
 import { supabase } from "./supabase.js";
 import { sgtDate } from "./sgt-time.js";
 import { recordStructureWarning } from "./structure-warnings.js";
@@ -81,9 +82,10 @@ export type ListingCoverage = { read: number; total: number | null; unit: string
  * run (a sportshub card with no dates yet, #294; a visitsg card with no
  * readable start date, #264; a mandai card or natgallery page dropped, mostly
  * for its date, #419). A stored active row among them is not abandoned, but
- * nothing updated it, so the site keeps its old date. It gets a Watch line of
- * its own, with its stored start whether past or future (PR #391 review),
- * which does not escalate the subject (PR #327 review).
+ * nothing updated it, so the site keeps its old date. Until its event is over
+ * (PR #424 review) it gets a Watch line of its own, with its stored start
+ * whether past or future (PR #391 review), which does not escalate the subject
+ * (PR #327 review).
  *
  * Best-effort: this is telemetry, so a read failure must never fail a scrape
  * that has already fetched and upserted its events.
@@ -160,21 +162,33 @@ export async function reportAbandonedRows(
 }
 
 /**
- * The active rows stored under `ids`, whatever their start. A row #264 stored
- * at scrape time starts in the past, and with a future end the site shows it
- * as ongoing, so a start filter would hide exactly the rows that need naming.
+ * The active rows stored under `ids` whose event is not over, whatever their
+ * start. A row #264 stored at scrape time starts in the past, and with a future
+ * end the site shows it as ongoing, so a start filter would hide exactly the
+ * rows that need naming. A row that is over is left out: natgallery's sitemap
+ * keeps the pages of ended events, and each would be named on every run.
+ *
+ * A recurring row is always kept. The site lists it by its occurrences, so its
+ * own window cannot say it is over: a mandai "Daily" row has no end_time and
+ * starts at its first session.
  */
 async function findStoredRows(source: string, ids: Set<string>): Promise<AbandonedRow[]> {
-  if (ids.size === 0) return [];
-  const { data, error } = await supabase
-    .from("events")
-    .select("source_id, title, start_time, updated_at")
-    .eq("source", source)
-    .eq("status", "active")
-    .in("source_id", [...ids])
-    .range(0, PAGE_SIZE - 1);
-  if (error) throw error;
-  return ((data ?? []) as AbandonedRow[]).filter((r) => ids.has(r.source_id));
+  const rows: AbandonedRow[] = [];
+  const idList = [...ids];
+  const notOver = `${notOverFilter(new Date().toISOString())},is_recurring.is.true`;
+  for (let i = 0; i < idList.length; i += ID_CHUNK) {
+    const { data, error } = await supabase
+      .from("events")
+      .select("source_id, title, start_time, updated_at")
+      .eq("source", source)
+      .eq("status", "active")
+      .in("source_id", idList.slice(i, i + ID_CHUNK))
+      .or(notOver)
+      .range(0, ID_CHUNK - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as AbandonedRow[]));
+  }
+  return rows.filter((r) => ids.has(r.source_id));
 }
 
 /**
