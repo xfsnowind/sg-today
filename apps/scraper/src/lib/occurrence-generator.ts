@@ -1,5 +1,5 @@
 import type { OccurrenceInsert } from "@sg-today/types";
-import { fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "./sgt-time.js";
+import { fromDate, fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "./sgt-time.js";
 
 /**
  * Extract the SGT time portion (HH:MM) from an ISO timestamp.
@@ -7,15 +7,9 @@ import { fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "./sgt-time.js";
  */
 export function extractTimeFromISO(isoTimestamp: string | null | undefined): string | null {
   if (!isoTimestamp) return null;
-  const d = new Date(isoTimestamp);
-  if (isNaN(d.getTime())) return null;
-  // Convert to SGT (UTC+8) using UTC arithmetic
-  const sgtMs = d.getTime() + 8 * 60 * 60 * 1000;
-  const sgt = new Date(sgtMs);
-  const h = sgt.getUTCHours();
-  const m = sgt.getUTCMinutes();
-  if (h === 0 && m === 0) return null;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  const sgt = fromDate(new Date(isoTimestamp));
+  if (!sgt.isValid || (sgt.hour === 0 && sgt.minute === 0)) return null;
+  return sgt.toFormat("HH:mm");
 }
 
 /**
