@@ -27,7 +27,7 @@ vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({}) }));
 vi.mock("@sg-today/supabase-client", () => ({
-  getEvents: () => new Promise(() => {}), // the mount refresh never lands
+  getConcerts: () => new Promise(() => {}), // the mount refresh never lands
 }));
 vi.mock("@/components/footer", () => ({ Footer: () => null }));
 

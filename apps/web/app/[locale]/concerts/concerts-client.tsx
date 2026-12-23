@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type { Event } from "@sg-today/types";
-import { getEvents } from "@sg-today/supabase-client";
+import { getConcerts } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import { ChipFilters, ChipFiltersMobile } from "@/components/chip-filters";
 import { Footer } from "@/components/footer";
@@ -92,15 +92,14 @@ export function ConcertsClient({
   const search = (useRenderSearchParams().get("search") ?? "").trim().toLowerCase();
 
   // The server fetch is capped (its payload ships in the HTML), so pull the
-  // complete set once mounted. `fetchAll` is count-driven inside getEvents —
+  // complete set once mounted. `fetchAll` is count-driven inside getConcerts —
   // never a `batch.length < pageSize` heuristic, which has silently truncated
   // this codebase twice.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await getEvents(await loadSupabase(), {
-          concertsOnly: true,
+        const { data } = await getConcerts(await loadSupabase(), {
           orderBy: "on_sale_at",
           fetchAll: true,
         });

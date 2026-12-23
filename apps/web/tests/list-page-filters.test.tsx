@@ -22,7 +22,7 @@ vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@/components/footer", () => ({ Footer: () => null }));
 vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({}) }));
 vi.mock("@sg-today/supabase-client", () => ({
-  getEvents: () => new Promise(() => {}), // the /concerts refresh never lands
+  getConcerts: () => new Promise(() => {}), // the /concerts refresh never lands
 }));
 const track = vi.hoisted(() => vi.fn());
 vi.mock("@sg-today/analytics", () => ({ trackEvent: track }));

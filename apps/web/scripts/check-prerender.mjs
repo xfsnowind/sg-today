@@ -16,9 +16,9 @@
 //    production /zh/events/* had English chrome until 2026-12-02. Two markers,
 //    because there are two paths: the nav's label comes from the layout's
 //    client messages, the browse-all hub's from the page's own server call.
-// 3. A data page built while Supabase was unreachable. The pages catch the
-//    error and render an empty list; per-request SSR made that one bad
-//    response, a prerender makes it the page until the next build.
+// 3. A data page with no events, on the pages that always have some. A read
+//    that fails stops `build:cf` before this (lib/prerender-read.ts, #567); this
+//    is for reads that succeed with nothing. A category page may be empty.
 // 4. A page whose SEO head is wrong: a canonical outside <head> (ignored by
 //    Google; /contact's was streamed into <body> until 2026-12-07), or in the
 //    wrong locale: a canonical that is not the page's own URL (every /zh page

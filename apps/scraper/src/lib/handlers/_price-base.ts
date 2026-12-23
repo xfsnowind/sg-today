@@ -74,6 +74,38 @@ export function hasFeeContextBefore(text: string, matchIndex: number, windowChar
   return FEE_CONTEXT_RE.test(window);
 }
 
+/* ---------------- Text and numbers ---------------- */
+
+/** An amount above this is not a ticket price. */
+export const MAX_REASONABLE_PRICE = 5000;
+
+/** The text of a page, without its scripts and styles, on one line. */
+export function stripPriceHtml(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** "1,288.50" → 1288.5 */
+export function toNumber(raw: string): number {
+  return Number.parseFloat(raw.replace(/,/g, ""));
+}
+
+/** A JSON-LD price, which is a number or a string. */
+export function asNumber(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string") {
+    const n = Number.parseFloat(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
 /* ---------------- JSON-LD Event.offers ---------------- */
 
 export interface JsonLdOffers {
@@ -81,15 +113,6 @@ export interface JsonLdOffers {
   max: number;
   currency: string;
   isFree: boolean;
-}
-
-function asNumber(v: unknown): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v === "string") {
-    const n = Number.parseFloat(v);
-    return Number.isFinite(n) ? n : null;
-  }
-  return null;
 }
 
 function readOfferPrice(
