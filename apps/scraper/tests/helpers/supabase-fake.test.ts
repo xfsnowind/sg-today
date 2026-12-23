@@ -305,6 +305,42 @@ describe("fakeSupabase reads", () => {
   });
 });
 
+describe("fakeSupabase embeds", () => {
+  const db = fakeSupabase({
+    schema: { events: { children: { event_occurrences: "event_id" } } },
+  });
+  const LATER = { id: "o2", event_id: "a", date: "2026-09-05" };
+  const read = async (columns: string) => {
+    db.reset({
+      events: [{ id: "a" }, { id: "b" }, { id: "c" }],
+      event_occurrences: [
+        { id: "o1", event_id: "a", date: "2026-08-29" },
+        LATER,
+        { id: "o3", event_id: "b", date: "2026-08-29" },
+      ],
+    });
+    const { data } = await db.client
+      .from("events")
+      .select(columns)
+      .gte("event_occurrences.date", "2026-09-03");
+    return data;
+  };
+
+  it("drops a parent with no matching child under !inner", async () => {
+    expect(await read("id, event_occurrences!inner(id)")).toEqual([
+      { id: "a", event_occurrences: [LATER] },
+    ]);
+  });
+
+  it("keeps every parent without !inner, whatever the child filter matches", async () => {
+    expect(await read("id, event_occurrences(id)")).toEqual([
+      { id: "a", event_occurrences: [LATER] },
+      { id: "b", event_occurrences: [] },
+      { id: "c", event_occurrences: [] },
+    ]);
+  });
+});
+
 describe("fakeSupabase faults", () => {
   it("answers fetchFailed the way postgrest-js reports a fetch that throws", async () => {
     const db = fakeSupabase();

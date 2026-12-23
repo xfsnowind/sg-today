@@ -88,8 +88,14 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
         : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-gray-200"
     }`;
 
+  // A labelled group of toggle buttons, not a tablist (#412): these filter the
+  // list below, which is no tabpanel, and a declared tab owes the reader arrow
+  // keys, a roving tabindex and an aria-controls panel — none of which this bar
+  // had, so screen readers announced "tab 1 of 9" and the arrow keys did
+  // nothing. A group also legitimately holds the More disclosure, which a
+  // tablist may not. Same shape as the /concerts and /exhibitions filter chips.
   return (
-    <div className="relative" role="tablist" aria-label={t("eventCategoriesAriaLabel")}>
+    <div className="relative" role="group" aria-label={t("eventCategoriesAriaLabel")}>
       {/* 0×0 overflow-hidden wrapper so the measurement ghost's natural width
           doesn't leak into the document's horizontal scrollable overflow. The
           ghost's children still report correct offsetWidth for the layout
@@ -115,8 +121,8 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
           return (
             <button
               key={cat.id}
-              role="tab"
-              aria-selected={isActive}
+              type="button"
+              aria-pressed={isActive}
               onClick={() => onChange(cat.id)}
               className={pillClass(isActive)}
             >
@@ -149,6 +155,11 @@ export function CategoryTabs({ active, onChange }: CategoryTabsProps) {
                     return (
                       <button
                         key={cat.id}
+                        type="button"
+                        // The same filter, just relocated: the active category
+                        // is swapped into the visible row above, so this is
+                        // false unless the row holds nothing at all.
+                        aria-pressed={isActive}
                         onClick={() => {
                           onChange(cat.id);
                           setOverflowOpen(false);

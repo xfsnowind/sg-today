@@ -20,7 +20,7 @@
  * LOOKED like it worked while still hiding the backlog.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import AdminReviewPage from "@/app/admin/review/page";
 
 const TOTAL = 512;
@@ -95,7 +95,9 @@ async function renderLoaded() {
 }
 
 function nav(name: RegExp): HTMLButtonElement {
-  return screen.getAllByRole("button", { name })[0] as HTMLButtonElement;
+  return within(screen.getAllByRole("navigation", { name: "Pagination" })[0]).getByRole("button", {
+    name,
+  }) as HTMLButtonElement;
 }
 
 describe("/admin/review server-side pagination", () => {
