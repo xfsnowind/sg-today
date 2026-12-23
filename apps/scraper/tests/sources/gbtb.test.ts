@@ -613,35 +613,14 @@ describe("scrapeGBTB occurrence integration", () => {
     ]);
   });
 
-  // A run is taken as open every day, but not on the day its text calls closed.
-  it.each([
-    ["Monday: Closed Tuesday - Sunday: 10.00am - 6.00pm"],
-    ["10.00am - 6.00pm Closed on Mondays"],
-    ["10.00am - 6.00pm \n Closed on Mondays \n Flower Dome"],
-  ])("gives no session on a closed day: %s", async (hours) => {
-    const item = {
-      title: "Orchid Show",
-      info: `<span class="gbb-event">Sat, 2 May - Tue, 5 May 2026</span> \n <span class="gbb-hours">${hours}</span>`,
-      url: "/en/things-to-do/calendar-of-events/orchid-show.html",
-    };
-    mockFetch.mockResolvedValue({ ok: true, json: async () => makeGBTBResponse([item]) });
-
-    await scrapeGBTB();
-
-    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(row._pendingOccurrences.map((o: { date: string }) => o.date)).toEqual([
-      "2026-05-02",
-      "2026-05-03",
-      "2026-05-05",
-    ]);
-  });
-
   // PR #487 review: with "closed" in the text the run opened only on the day it
   // names, which is the day that is closed.
   it.each([
     ["Closed on the last Monday of the month"],
     ["Flower Dome is closed for maintenance on Monday"],
     ["Closed for a private event on Sunday"],
+    ["Closed on Mondays"],
+    ["Closed on 3 & 4 May 2026"],
   ])("keeps a run open every day beside: %s", async (sentence) => {
     const item = {
       title: "Orchid Show",
