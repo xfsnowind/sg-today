@@ -78,6 +78,20 @@ log: [sistic] Total records reported: 31
 log: [sistic] Page 1: fetched 1 events (total so far: 1)
 throws: TypeError: Cannot read properties of null (reading 'data')
 
+=== 200, {}
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, structure warning: {"count":1,"detail":"page 2 came back empty at record 30 of 31, before the listing's last page","selector":"events API data","source":"sistic","url":"https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
 === HTTP 403
 GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
 GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30

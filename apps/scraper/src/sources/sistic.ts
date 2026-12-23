@@ -401,6 +401,14 @@ export async function fetchDetail(alias: string): Promise<SisticDetailResponse |
       detail: "detail answered 200 with a body that is not JSON",
     },
   });
+  if (detail.ok && detail.body === null) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "detail API JSON",
+      detail: "detail answered 200 with null",
+      url,
+    });
+  }
   return detail.ok ? detail.body : null;
 }
 

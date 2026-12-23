@@ -70,6 +70,18 @@ log: [sentosa] No events found via API or JSS fallback
 digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code undefined)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
 returns: {"found":0,"created":0,"updated":0}
 
+=== 200, {}
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code undefined)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code undefined)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+warn: [sentosa] JSS fallback — __JSS_STATE__ script not found
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code undefined)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+returns: {"found":0,"created":0,"updated":0}
+
 === HTTP 403
 POST https://apim.sentosa.com.sg/event/v1/eventlisting
 POST https://apim.sentosa.com.sg/event/v1/eventlisting

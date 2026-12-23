@@ -1,7 +1,7 @@
 import { DateTime } from "luxon";
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
-import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
+import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
@@ -104,6 +104,12 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
     pagesRead = page;
     if (data.totalPages !== undefined) totalPages = data.totalPages;
+
+    if (!data.items && !data.searchResults && data.totalPages !== 0) {
+      const detail = "listing answered 200 with neither items nor searchResults";
+      console.error(`[gbtb] Page ${page}: ${detail}`);
+      recordStructureWarning({ source: "gbtb", selector: "items", detail, url });
+    }
 
     // Prefer items (has detail/date) over searchResults (fallback)
     const results = data.items?.length ? data.items : (data.searchResults ?? []);
@@ -269,26 +275,26 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   // so we fetch each event's detail HTML and look for labelled fee prose
   // ("Admission From $12", "Activity Fee $15", etc.). Free events keep their
   // is_free=true from the existing keyword regex; non-free events with no
-  // labelled fee on the page just stay null (not all events have prices).
+  // labelled fee on the page just stay null (not all events have prices). A page
+  // that fails to load is recorded through `recordSweepFailures`, so a block
+  // reaches the digest (#574).
   const toEnrich = inserts.filter((e) => !e.is_free && e.source_url).slice(0, MAX_DETAIL_FETCHES);
   if (toEnrich.length > 0) {
     console.log(`[gbtb] Fetching detail pages for ${toEnrich.length} events for price...`);
+    const failed: Array<Omit<FetchFailure, "count">> = [];
     await mapWithConcurrency(toEnrich, DETAIL_CONCURRENCY, async (event) => {
       if (!event.source_url) return;
-      try {
-        const res = await politeFetch(event.source_url);
-        if (!res.ok) return;
-        const html = await res.text();
-        const price = extractGbtbPrice(html);
-        if (price) {
-          event.price_min = price.min;
-          event.price_max = price.max;
-          event.currency = price.currency;
-        }
-      } catch {
-        // ignore individual fetch failures
+      const page = await fetchTextRecorded("gbtb", event.source_url, {
+        record: (failure) => failed.push(failure),
+      });
+      const price = page.ok ? extractGbtbPrice(page.body) : null;
+      if (price) {
+        event.price_min = price.min;
+        event.price_max = price.max;
+        event.currency = price.currency;
       }
     });
+    recordSweepFailures(failed, new Set(toEnrich.map((e) => e.source_url)).size);
   }
 
   // Generate occurrences for recurring events
