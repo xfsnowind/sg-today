@@ -354,7 +354,8 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   MAY be up", also when it was disarmed or taken out of the week, and as
   `skipped` when the click came from another folder. If you looked and the post
   is not in the group, delete its line there and its entry in
-  `_published.json`, and it goes up again. Never delete the whole file.
+  `_published.json`: the next run sends it, unless its catch-up has ended.
+  Never delete the whole file.
 - You can add a result to `_published.json` by hand at any time, also during a
   run:
   `"5-great-activities-for-kids.md": { "status": "published", "at": "2026-12-16T02:07:00Z" }`.
@@ -368,9 +369,11 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   entry of every post that was put up by hand: a post without one goes up. Never
   delete the file or empty it. In a copy, delete the `_schedule.json`, and do
   not rename it.
-- **"FB result not saved"**: `_published.json` could not be written (disk full,
-  folder read-only). The posts still go up, once each. Fix the cause: a post
-  that went up meanwhile is then recorded as `failed`, "it MAY be up".
+- **"FB result not saved"**: `_published.json` could not be written, for
+  example in a read-only week folder. The posts still go up, once each. Once the
+  cause is fixed, a post that went up meanwhile is recorded as `failed`, "it MAY
+  be up". When the click itself cannot be put on record (disk full), the post is
+  held.
 - Results go to `_published.json`, macOS notifications and
   `~/Library/Logs/sgtoday-fb-publish.log`.
 
