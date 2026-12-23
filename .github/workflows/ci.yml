@@ -46,6 +46,19 @@ jobs:
     # runner (run 51096077748 hit the limit inside "E2E tests").
     timeout-minutes: 40
 
+    # The one place that decides whether this run may read production Supabase:
+    # a push to main, or a PR into main. Every other base branch, also one that
+    # does not exist yet, builds against an address that refuses and skips E2E.
+    # The owner's rule for the #69 refactor is to send production as few
+    # requests as possible: on 2026-12-22 its CI and local runs read 3.71 GB of
+    # Supabase in a day (Free plan: 5 GB a month). The refactor runs E2E locally
+    # against a one-time copy (scripts/refactor/local-supabase.sh). A step that
+    # needs a production secret must ask PROD_DATA; pinned by
+    # scripts/ci-prod-data.test.mjs. Never re-run a CI run older than this rule:
+    # a re-run uses the workflow file of its own commit.
+    env:
+      PROD_DATA: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
+
     # Run inside Playwright's official image: it ships the browsers AND their
     # system libraries pre-installed, matched to @playwright/test. This avoids
     # `playwright install --with-deps`, whose apt/system-deps phase regressed
@@ -84,8 +97,8 @@ jobs:
       # `--audit-level=high` each one reddened main AND stopped deploy.yml
       # (which runs only on a green CI) until a GHSA was hand-ignored — 5 of
       # 12 CI failures between 2026-09-06 and 10-02. Policy: owner's call, 2026-10-03.
-      - name: Test CI scripts (audit gate, deploy scope, scraper backup guard, E2E skip report)
-        run: node --test scripts/audit-gate.test.mjs scripts/deploy-scope.test.mjs scripts/scraper-run-guard.test.mjs scripts/e2e-skip-report.test.mjs
+      - name: Test CI scripts (audit gate, deploy scope, scraper backup guard, E2E skip report, production data rule, refactor local Supabase)
+        run: node --test scripts/audit-gate.test.mjs scripts/deploy-scope.test.mjs scripts/scraper-run-guard.test.mjs scripts/e2e-skip-report.test.mjs scripts/ci-prod-data.test.mjs scripts/refactor/copy-prod-to-local.test.mjs scripts/refactor/write-local-env.test.mjs scripts/refactor/e2e-supabase-guard.test.mjs
 
       - name: Security audit (prod deps; runtime high/critical blocks, toolchain warns)
         run: node scripts/audit-gate.mjs
@@ -108,16 +121,19 @@ jobs:
       # `next build` catches the broad build-breakage class here; the Cloudflare
       # wrapper (build:cf) still runs in deploy.yml. Needs the NEXT_PUBLIC_*
       # values since they are inlined at build time.
+      # Without PROD_DATA it builds against an address that refuses, so every
+      # page prerenders its empty state and the build itself is still proven.
       - name: Build (web)
         run: pnpm --filter @sg-today/web exec next build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.PROD_DATA == 'true' && secrets.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:9' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.PROD_DATA == 'true' && secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'no-production-reads' }}
 
       # No `playwright install` step — the container already has the matching
       # chromium build and its system libraries.
       - name: E2E tests
         id: e2e
+        if: ${{ env.PROD_DATA == 'true' }}
         run: pnpm --filter @sg-today/web test:e2e
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
