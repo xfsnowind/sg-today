@@ -12,6 +12,7 @@ import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import { stripHtmlTags } from "../lib/fetch/html-utils.js";
+import { MAX_REASONABLE_PRICE } from "../lib/handlers/_price-base.js";
 import { parseDate } from "../lib/handlers/stb.js";
 import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
@@ -636,7 +637,7 @@ function extractOfferPrice(offers: unknown): {
     for (const key of ["price", "lowPrice", "highPrice"] as const) {
       const v = o[key];
       const n = typeof v === "number" ? v : typeof v === "string" ? Number.parseFloat(v) : NaN;
-      if (Number.isFinite(n) && n >= 0 && n <= 5000) numbers.push(n);
+      if (Number.isFinite(n) && n >= 0 && n <= MAX_REASONABLE_PRICE) numbers.push(n);
     }
   }
 

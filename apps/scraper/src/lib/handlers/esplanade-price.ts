@@ -25,27 +25,17 @@
  * with `price_min=null` despite the page showing a Price table.
  */
 
-import { FREE_ADMISSION_RE as SHARED_FREE_ADMISSION_RE } from "./_price-base.js";
+import {
+  asNumber,
+  FREE_ADMISSION_RE as SHARED_FREE_ADMISSION_RE,
+  MAX_REASONABLE_PRICE,
+  stripPriceHtml,
+  toNumber,
+} from "./_price-base.js";
 
 const NUM = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
-const MAX_REASONABLE_PRICE = 5000;
 
 type Price = { min: number; max: number; currency: string; isFree: boolean };
-
-function toNumber(raw: string): number {
-  return Number.parseFloat(raw.replace(/,/g, ""));
-}
-
-function stripTags(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 /**
  * Parse every application/ld+json block, silently skipping ones that don't
@@ -64,15 +54,6 @@ function extractJsonLdBlocks(html: string): unknown[] {
     }
   }
   return out;
-}
-
-function asNumber(v: unknown): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v === "string") {
-    const n = Number.parseFloat(v);
-    return Number.isFinite(n) ? n : null;
-  }
-  return null;
 }
 
 function readOfferPrice(offer: unknown): Price | null {
@@ -180,7 +161,7 @@ export function extractEsplanadePrice(html: string): Price | null {
   const ld = fromJsonLd(html);
   if (ld) return ld;
 
-  const text = stripTags(html);
+  const text = stripPriceHtml(html);
   if (!text) return null;
 
   const table = fromPriceTable(text);
