@@ -6,12 +6,9 @@ import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { RailHeader } from "./rail-header";
 import { concertBadge } from "@/lib/concert-badge";
-import { upcomingConcerts } from "@/lib/concert-filters";
-import { dedupConcerts, fillRailQuota, HEADLINER_SOURCE } from "@/lib/concert-rail-rank";
+import { selectConcertRail } from "@/lib/concert-rail-rank";
 import { ConcertCard } from "./concert-card";
 import { ConcertEndCard } from "./concert-end-card";
-
-export const CONCERT_RAIL_MAX = 8;
 
 export function ConcertRail({
   events,
@@ -44,16 +41,7 @@ export function ConcertRail({
   }, [mockNow]);
   const clock = mockNow ?? now;
 
-  const railEvents = useMemo(() => {
-    // Before the clock arrives, trust the query's own `isShowAhead` bound
-    // rather than filtering on a value we do not have yet.
-    const unique = dedupConcerts(clock ? upcomingConcerts(events, clock) : events);
-    return fillRailQuota(
-      unique.filter((e) => e.source === HEADLINER_SOURCE),
-      unique.filter((e) => e.source !== HEADLINER_SOURCE),
-      CONCERT_RAIL_MAX,
-    );
-  }, [events, clock]);
+  const railEvents = useMemo(() => selectConcertRail(events, clock), [events, clock]);
 
   if (railEvents.length === 0) return null;
 
