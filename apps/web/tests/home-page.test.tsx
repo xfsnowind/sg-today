@@ -1367,6 +1367,27 @@ describe("TimeSections", () => {
     });
   });
 
+  // SISTIC's PLAYtime! series: 9:30 am, no end. The hero counted it, and neither
+  // this list nor the exhibition rail showed it.
+  it("lists a morning session of a series that has no end time", () => {
+    const events = [
+      {
+        ...makeEvent({
+          id: "playtime",
+          title: "PLAYtime!",
+          source: "sistic",
+          start_time: "2026-04-15T09:30:00+08:00",
+        }),
+        end_time: null,
+        is_recurring: true,
+        _parent_start_time: "2026-04-14T01:30:00Z",
+        _parent_end_time: "2026-04-18T16:00:00Z",
+      },
+    ];
+    render(<TimeSections events={events} dateFilter="today" />);
+    expect(within(screen.getByLabelText("Early Birds")).getByText("PLAYtime!")).toBeInTheDocument();
+  });
+
   describe("all-day event filtering", () => {
     it("excludes midnight UTC events from NO_TIME_SOURCES", () => {
       const events = [
