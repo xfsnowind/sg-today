@@ -309,10 +309,10 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 
 A `null` return is the gate that unlocks DeepSeek (see §2.7).
 
-**A day the calendar does not have is no date (#269).**
-`parseEventDateExplicit`, `parseMultiSessionNotes`, `parseOccurrenceText`
-and visitsg's card dates answer `null` for 29 Feb of a common year,
-31 Apr, or a month past 12 (`date-utils.ts:ymdIfReal`). The two ways of
+**A day the calendar does not have is no date (#269, #594).**
+`parseEventDateExplicit`, `parseMultiSessionNotes`, `parseOccurrenceText`,
+mandai's date labels and visitsg's card dates answer `null` for 29 Feb of
+a common year, 31 Apr, or a month past 12 (`date-utils.ts:ymdIfReal`). The two ways of
 building a day were wrong differently: a hand-built string kept
 `2027-02-29`, which Postgres refuses on `event_occurrences.date` — one
 such session loses the whole event's session set — while `Date.UTC`
@@ -2262,7 +2262,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     rentals, external brand pages) before insert
   - `mandai.ts:parseMandaiDateLabels` — single date / range /
     discrete `&` / Daily forms in SGT, stores `raw_date_text` for
-    re-processing
+    re-processing. A day the calendar does not have is named under
+    Watch and costs only itself (#594): `28, 29 & 30 Feb 2027` is one
+    session on 28 Feb, and `1 Mar – 31 Apr 2027` ends on 30 Apr, as a
+    visitsg card does. With no real day, or no real first day of a
+    range, the label is unreadable: the card is not written, and an
+    active row stored for it gets its own Watch line (#419)
   - `mandai-price.ts` — extracts $ amounts and free-admission
     keywords from descriptions while skipping fee-context phrases
 - **`is_recurring`** for Mandai's daily/weekly attractions;
