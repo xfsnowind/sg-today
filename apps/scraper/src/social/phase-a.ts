@@ -73,17 +73,37 @@ export function isSunday(dateIso: string): boolean {
  *   longer be generated, reviewed and armed before 17:30, so it is skipped and
  *   the batch starts at Monday — the previous run already covered today.
  * - Monday–Thursday: refused. The batch is a Friday-to-Sunday job; run on a
- *   weekday it would schedule posts days away from any review window. Pass an
- *   explicit Sunday with --date to override.
+ *   weekday it would schedule posts days away from any review window.
+ *
+ * `explicitDate` is the operator's own Sunday (`--date`), today or later, and it
+ * is taken on any day.
  */
 export function resolveBatchAnchor(
   today: string,
   nowHHMM: string,
+  explicitDate?: string,
 ): { anchor: string; skipNextWeek: boolean } {
+  const batchFrom = (anchor: string) => ({
+    anchor,
+    skipNextWeek: anchor === today && nowHHMM > SUNDAY_NEXT_WEEK_CUTOFF,
+  });
+  if (explicitDate) {
+    if (!isSunday(explicitDate)) {
+      throw new Error(
+        `--date ${explicitDate} is not a Sunday. weekly-batch anchors on the Sunday its\n` +
+          `  next-week post goes out (then Mon–Fri of the week after); pass a Sunday.`,
+      );
+    }
+    if (explicitDate < today) {
+      throw new Error(`--date ${explicitDate} is in the past (today is ${today} SGT).`);
+    }
+    return batchFrom(explicitDate);
+  }
+
   const dow = weekdayOf(today);
-  if (dow === 5) return { anchor: addDays(today, 2), skipNextWeek: false };
-  if (dow === 6) return { anchor: addDays(today, 1), skipNextWeek: false };
-  if (dow === 0) return { anchor: today, skipNextWeek: nowHHMM > SUNDAY_NEXT_WEEK_CUTOFF };
+  if (dow === 5) return batchFrom(addDays(today, 2));
+  if (dow === 6) return batchFrom(addDays(today, 1));
+  if (dow === 0) return batchFrom(today);
   const name = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][dow];
   throw new Error(
     `weekly-batch runs Friday evening to Sunday; today (${today}) is a ${name}. ` +
