@@ -45,6 +45,8 @@ interface NLBResponse {
   Offset?: number;
   hasNextPage?: boolean;
   Results?: NLBResult[];
+  /** How the call went. */
+  Message?: string | null;
 }
 
 const stripHtml = stripHtmlTags;
@@ -86,9 +88,15 @@ async function fetchPage(
     },
   });
   if (page.ok) {
-    if (Array.isArray(page.body?.Results) || page.body?.Total === 0) return page.body;
+    const { Results, Total, Message } = page.body ?? {};
+    const isList = Array.isArray(Results);
+    if (isList && Results.length > 0) return page.body;
+    // Both recorded answers carry this message. A failed call may leave its total
+    // at zero as well, so without events any other message counts as a failure.
+    const succeeded = Message == null || Message === "API call success";
+    if ((isList || Total === 0) && succeeded) return page.body;
     const detail = "listing answered 200 without Results";
-    const sample = `offset=${offset} (${fromDate}–${toDate})`;
+    const sample = `offset=${offset} (${fromDate}–${toDate})${Message ? `: ${Message}` : ""}`;
     console.error(`[nlb] ${detail}: ${sample}`);
     recordStructureWarning({ source: "nlb", selector: "Results", detail, url: API_URL, sample });
     return null;

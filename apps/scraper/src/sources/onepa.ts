@@ -169,10 +169,11 @@ async function fetchAnonymousToken(): Promise<string | null> {
  * Fetch one listing page.
  *
  * Returns `null` when the upstream REJECTED the request (non-OK status or a
- * network/timeout error) and `[]` only when the page genuinely carried no
- * items. The caller must not treat the two alike: an empty page means
- * end-of-listing, whereas a rejection means our remaining pages are unknown —
- * reporting that as a quiet day is what let heritage sit dead for 41 days.
+ * network/timeout error) or answered with something else than a list, and `[]`
+ * only when the page genuinely carried no items. The caller must not treat the
+ * two alike: an empty page means end-of-listing, whereas a rejection means our
+ * remaining pages are unknown — reporting that as a quiet day is what let
+ * heritage sit dead for 41 days.
  */
 async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[] | null> {
   const url = EVENTS_URL.replace("{PAGE}", String(page));
@@ -188,11 +189,11 @@ async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[]
     },
     async (res) => {
       const list = (await res.json()) as OnepaListResponse;
+      if (Array.isArray(list.Items)) return list.Items;
       // The page after the last one may leave the list out.
-      if (!list.Items && page <= (list.Meta?.TotalPages ?? page)) {
-        reportWrongShape("Items", "listing answered 200 without Items", url);
-      }
-      return list.Items ?? [];
+      if (page > (list.Meta?.TotalPages ?? page)) return [];
+      reportWrongShape("Items", "listing answered 200 without Items", url);
+      return null;
     },
   );
   if (items.ok) return items.body;

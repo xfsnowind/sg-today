@@ -45,6 +45,8 @@ export interface RecordedFetchOptions extends PoliteFetchOptions {
    * page): a parse break, not an access failure. Without it that is a failure too.
    */
   notJson?: Pick<StructureWarning, "selector" | "detail">;
+  /** Whether a 200 says in its body that there is no such page. It counts as a 404. */
+  isGone?: (body: unknown) => boolean;
 }
 
 /** `politeFetch`, or the `fetch` a test hands to the source. */
@@ -58,7 +60,7 @@ type FetchFn = (url: string, init: PoliteFetchOptions) => Promise<Response>;
 export async function fetchRecorded<T>(
   source: string,
   url: string,
-  { record = recordFetchFailure, notJson, ...init }: RecordedFetchOptions,
+  { record = recordFetchFailure, notJson, isGone, ...init }: RecordedFetchOptions,
   read: (res: Response) => Promise<T>,
   fetchFn: FetchFn = politeFetch,
 ): Promise<Fetched<T>> {
@@ -68,7 +70,12 @@ export async function fetchRecorded<T>(
       record({ source, url, status: res.status });
       return { ok: false, status: res.status };
     }
-    return { ok: true, body: await read(res), finalUrl: res.url || url };
+    const body = await read(res);
+    if (isGone?.(body)) {
+      record({ source, url, status: 404 });
+      return { ok: false, status: 404 };
+    }
+    return { ok: true, body, finalUrl: res.url || url };
   } catch (cause) {
     const error = cause instanceof Error ? cause.message : String(cause);
     // Body.json() throws SyntaxError only when the whole body arrived.
