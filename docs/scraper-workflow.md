@@ -1782,9 +1782,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   a date format change at STB that left a few cards readable, so the
   same line escalates instead. Its id still counts as seen and is
   passed as `unwritten`, so a stored active row for it gets its own
-  Watch line with its stored start, past or future: a row the old
-  code stored at scrape time starts in the past and, with a future
-  `eventEndDate`, shows as ongoing. If no card on the page has a
+  Watch line with its stored start, past or future, until its event is
+  over: a row the old code stored at scrape time starts in the past
+  and, with a future `eventEndDate`, shows as ongoing. If no card on the page has a
   readable start (a date format change at STB), the run fails with
   `0 of M cards have a readable eventStartDate`. The live page served
   `MM-DD-YYYY` on 2026-12-22 (recorded pages); the ISO dates in the
@@ -1919,9 +1919,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   card whose `dates` is empty ("To be announced") yields no row, but
   its id still counts as seen, so its stored row is not reported as a
   slug change. Nothing updates that row either, so the site keeps its
-  old date: an active one is named under Watch with its stored
-  start (`N active rows are still listed, but this run read no start
-  date for them…`), and the subject does not escalate.
+  old date: an active one whose event is not over is named under
+  Watch with its stored start (`N active rows are still listed, but
+  this run read no start date for them…`), and the subject does not
+  escalate.
   `readSportsHubLiveListing` counts the card as seen but never offers
   it to `pairAbandonedRows`, so `retire:abandoned` cannot cancel a
   stale row in favour of a card that was never written.
