@@ -2,7 +2,7 @@ import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { upsertEvents } from "../lib/store/upsert.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { stripHtmlTags } from "../lib/fetch/html-utils.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -192,7 +192,13 @@ async function scrapeMonth(
   }
 }
 
-export async function scrapeNLB(): Promise<{ found: number; created: number; updated: number }> {
+export const scrapeNLB = defineSource({
+  source: "nlb",
+  listing: "partial",
+  collect: collectNLB,
+});
+
+async function collectNLB(): Promise<PartlyCollected | null> {
   const seen = new Set<string>();
   const inserts: ScraperEvent[] = [];
 
@@ -213,9 +219,8 @@ export async function scrapeNLB(): Promise<{ found: number; created: number; upd
   console.log(`[nlb] Total unique events collected: ${inserts.length}`);
 
   if (inserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
-  const { created, updated } = await upsertEvents(inserts);
-  return { found: inserts.length, created, updated };
+  return { events: inserts };
 }

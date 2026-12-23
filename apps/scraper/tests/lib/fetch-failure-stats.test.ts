@@ -285,8 +285,8 @@ describe("a sweep's failures in the digest details", () => {
  *     no amount): one host, so a block fails all of them, #346;
  *   - gbtb's event pages (≤100 a run, one per card that is not free): one host,
  *     so a block fails all of them, #574;
- *   - sistic's detail API (≤1250 requests a run), its 404s only, so that a moved
- *     API escalates. Any other failure is never `scattered` there, #601.
+ *   - sistic's detail API (≤1250 requests a run), so that a moved API escalates. It
+ *     passes `fewEscalate`: no failure is `scattered` there, #601.
  * A new caller needs that judgement written down first; then add it here.
  */
 describe("scattered fetch-failure callers", () => {
