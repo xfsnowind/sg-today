@@ -171,12 +171,12 @@ describe.each(Object.keys(PAGES) as Path[])("the filters of %s", (path) => {
   });
 
   it("a chip sets the filter, and the same chip takes it off", () => {
-    open(path, "?search=a&filter=bogus");
+    open(path, "?search=release&filter=bogus");
     const total = Number(chips()[0].textContent!.split("· ")[1]);
     fireEvent.click(chips()[1]);
-    expect(here()).toBe(`${path}?search=a&filter=${firstKey}`);
+    expect(here()).toBe(`${path}?search=release&filter=${firstKey}`);
     fireEvent.click(chips()[1]);
-    expect(here()).toBe(`${path}?search=a`);
+    expect(here()).toBe(`${path}?search=release`);
     expect(track.mock.calls).toEqual([
       [event, { old_value: "all", new_value: firstKey, total_count: total }],
       [event, { old_value: firstKey, new_value: "all", total_count: total }],

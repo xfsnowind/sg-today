@@ -134,7 +134,8 @@ export function classify(e: ClassifyInput): ExhibitionClassification {
 
 /**
  * The sections of /exhibitions and of its markdown twin, in order. A sparse
- * type's rows go to the end of "Other Experiences", type by type in `foldOrder`.
+ * type's rows go to the end of "Other Experiences", type by type in `foldOrder`:
+ * the page folds in section order, the markdown in the order the types come.
  */
 export function groupByExhibitionType(
   events: ReadonlyArray<Event>,
