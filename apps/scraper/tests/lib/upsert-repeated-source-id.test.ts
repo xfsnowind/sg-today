@@ -103,7 +103,7 @@ describe("two mandai cards with one title (#451)", () => {
     const { subject, text } = await digest();
     const watch = watchLines(text);
     expect(watch).toHaveLength(1);
-    expect(watch[0]).toContain("mandai: 1 listed event(s) not written");
+    expect(watch[0]).toContain("mandai: a listed event was not written");
     expect(watch[0]).toContain("rhino-discovery-booth");
     expect(watch[0]).toMatch(/kept .*2027-09-19.*19 & 20 Sep 2027.*dropped .*2027-09-26/);
     expect(text).not.toContain("Needs action");
@@ -156,25 +156,29 @@ describe("events that share a source_id in one batch (#451)", () => {
     expect(storedDates()).toEqual(["2027-09-18", "2027-09-25"]);
     const watch = watchLines((await digest()).text);
     expect(watch).toHaveLength(1);
-    expect(watch[0]).toContain("meetup: 1 listed event(s) not written");
+    expect(watch[0]).toContain("meetup: a listed event was not written");
     expect(watch[0]).toContain(named);
   });
 
-  it("counts the drops of one source on one line, and logs each", async () => {
+  it("names every drop on a line of its own, and logs each", async () => {
     const other = event({ source_id: "310000002", title: "Sunday Swing" });
 
     await write([
       event(),
       other,
-      event({ title: "Saturday Blues Jam" }),
+      event({ title: "Saturday\nBlues  Jam", raw_date_text: "18 Sep\n7pm" }),
+      event({ title: "Saturday Funk Jam" }),
       { ...other, title: "Sunday Samba" },
       { ...other },
     ]);
 
     const watch = watchLines((await digest()).text);
-    expect(watch).toHaveLength(1);
-    expect(watch[0]).toContain("meetup: 2 listed event(s) not written");
-    expect(logged.filter((l) => l.includes("[meetup]") && l.includes("310000001"))).toHaveLength(1);
+    expect(watch.map((l) => /dropped "([^"]+)"/.exec(l)?.[1]).sort()).toEqual([
+      "Saturday Blues Jam",
+      "Saturday Funk Jam",
+      "Sunday Samba",
+    ]);
+    expect(logged.filter((l) => l.includes("[meetup]") && l.includes("310000001"))).toHaveLength(2);
     expect(logged.filter((l) => l.includes("[meetup]") && l.includes("310000002"))).toHaveLength(2);
   });
 

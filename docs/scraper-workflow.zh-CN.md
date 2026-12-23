@@ -254,8 +254,8 @@ DeepSeek 看到的输入。
 **同一批里 `source_id` 重复。** `upsertEvents` 只写第一条，后面那条
 丢掉，因为一个请求不能把同一行写两次。2026-12-23 之前丢掉时没有任何
 提示，而且 `afterWrite` 仍然拿到两条，于是被丢掉那条的场次覆盖了留下
-那条的场次（#451；mandai 的 id 是标题的 slug，两张 "Rhino Discovery
-Booth" 卡片日期不同）。现在 `afterWrite` 只拿到真正写入的活动，每次
+那条的场次（#451；mandai 的 id 是标题的 slug，"Rhino Discovery Booth"
+带着别场的日期，最可能就是这个原因）。现在 `afterWrite` 只拿到真正写入的活动，每次
 丢弃都打日志，写明来源和 id。标题、开始、结束或场次和留下那条不同的，
 还会在 digest 的 Watch 下记一行（`kind: "unwritten"`），不升级标题。
 内容相同的重复只打日志：meetup 翻页时几乎每天都会重复返回几条。

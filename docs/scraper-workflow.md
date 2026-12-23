@@ -280,8 +280,8 @@ fields (e.g. `_pendingOccurrences`, `_meetupOnline`, `_categoryHint`).
 event and drops the later one, since one request cannot write a row
 twice. Until 2026-12-23 it did so without a word, and `afterWrite` still
 got both, so the dropped event's sessions replaced the kept one's (#451;
-mandai's id is the title's slug, and two "Rhino Discovery Booth" cards
-had different dates). Now `afterWrite` gets only the events written, and
+mandai's id is the title's slug, which is the likely reason that one
+"Rhino Discovery Booth" had another's sessions). Now `afterWrite` gets only the events written, and
 every drop is logged with its source and id. A drop with another title,
 start, end or sessions is also a Watch line in the digest
 (`kind: "unwritten"`), which does not escalate. An identical repeat is
