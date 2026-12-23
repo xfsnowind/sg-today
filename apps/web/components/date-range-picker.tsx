@@ -6,7 +6,11 @@ import { useTranslations, useLocale } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import { parseDayRange, sgtDayOf, type DayRange, type IsoDay } from "@sg-today/types";
 import { formatMonthDay, localeToBCP47 } from "@/lib/format-date";
+import { SM_MIN_PX } from "@/lib/breakpoints";
+import { useAnchoredPosition } from "@/lib/hooks/use-anchored-position";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
+import { useLatest } from "@/lib/hooks/use-latest";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import type { Locale } from "@/i18n/routing";
 import { useRenderClock } from "@/lib/render-clock";
 
@@ -22,10 +26,8 @@ export function parseRangeParams(from: string | null, to: string | null): DateRa
   return parseDayRange(from, to);
 }
 
-// Desktop dialog geometry — POPOVER_WIDTH must match the w-[320px] class on
-// the dialog. Used to clamp the fixed-position anchor to the viewport.
-const POPOVER_WIDTH = 320;
-const VIEWPORT_GUTTER = 8;
+/** The dialog's `w-[320px]`. */
+const DIALOG_WIDTH = 320;
 
 function fmtIso(d: Date): IsoDay {
   const y = d.getUTCFullYear();
@@ -185,132 +187,38 @@ export function DateRangePicker({
   ) => string;
   const locale = useLocale() as Locale;
 
+  const { now: renderNow, read: readClock } = useRenderClock();
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<DateRange>(value);
+  const [clockNow, setClockNow] = useState(renderNow);
+  const [draft, setDraft] = useState(value);
+  // The `value` the draft started from.
+  const [draftedFrom, setDraftedFrom] = useState(value);
+  // Which month is on screen, and the hovered day for the live range preview
+  // between "start picked" and "end picked".
+  const [viewMonth, setViewMonth] = useState(() => monthOf(value.from ?? sgtDayOf(clockNow)));
+  const [hoverIso, setHoverIso] = useState<string | null>(null);
+
+  const startDraft = (now: Date) => {
+    setDraft(value);
+    setDraftedFrom(value);
+    setViewMonth(monthOf(value.from ?? sgtDayOf(now)));
+    setHoverIso(null);
+  };
+  // The page can take another range under an open picker: a click that React
+  // replays while it hydrates comes before the page has read its URL.
+  if (open && draftedFrom !== value) startDraft(clockNow);
+
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(false);
-  const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
+  const isDesktop = useMediaQuery(`(min-width: ${SM_MIN_PX}px)`);
+  const anchor = useAnchoredPosition(triggerRef, open && isDesktop, DIALOG_WIDTH);
 
-  useEffect(() => {
-    setMounted(true);
-    // matchMedia is not implemented in JSDOM; gate the listener so tests
-    // don't blow up while still working in real browsers.
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(min-width: 640px)");
-    const handler = () => setIsDesktop(mq.matches);
-    handler();
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
-
-  useEffect(() => {
-    if (!open || !isDesktop) return;
-    const update = () => {
-      if (!triggerRef.current) return;
-      const r = triggerRef.current.getBoundingClientRect();
-      // Clamp to the right viewport edge (review F7): the home trigger sits
-      // at the END of a non-wrapping pill row, so at 640–930px viewports a
-      // raw r.left pushes the dialog off-screen — fixed-position overflow
-      // creates no scrollbar, leaving the far columns unreachable.
-      const left = Math.max(
-        VIEWPORT_GUTTER,
-        Math.min(r.left, window.innerWidth - POPOVER_WIDTH - VIEWPORT_GUTTER),
-      );
-      setAnchor({ top: r.bottom + 8, left });
-    };
-    update();
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
-    return () => {
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
-    };
-  }, [open, isDesktop]);
-
-  useEffect(() => {
-    if (open) setDraft(value);
-  }, [open, value]);
-
-  useFocusTrap(dialogRef, open, () => setOpen(false));
-
-  useEffect(() => {
-    if (!open) return;
-    function onDocPointerDown(e: PointerEvent) {
-      const target = e.target as Element | null;
-      if (!target) return;
-      // Inside the trigger button or the portalled dialog → keep open
-      if (rootRef.current?.contains(target)) return;
-      if (target.closest("[data-date-range-popover]")) return;
-      setOpen(false);
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Enter") {
-        // #131 keyboard fast-commit, re-created at dialog level now that the
-        // calendar replaced the two native inputs (review F10). Non-day
-        // buttons (Apply / Clear / Cancel / month nav / trigger) keep their
-        // native Enter activation; a focused day cell cedes Enter to the
-        // fast-commit — Space still toggles it.
-        const btn = (e.target as HTMLElement | null)?.closest?.("button");
-        if (btn && !btn.hasAttribute("data-day-cell")) return;
-        if (enterApplyRef.current()) e.preventDefault();
-      }
-    }
-    document.addEventListener("pointerdown", onDocPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onDocPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  // FE-1 (round-7): move focus INTO the dialog when it opens (so the screen
-  // reader enters it and Tab is trapped there, not on the page behind the
-  // sheet), and restore focus to the trigger on close.
-  useEffect(() => {
-    if (!open) return;
-    const trigger = triggerRef.current;
-    // Defer to the tick after the portal mounts so dialogRef is populated.
-    const id = setTimeout(() => dialogRef.current?.focus(), 0);
-    return () => {
-      clearTimeout(id);
-      trigger?.focus?.();
-    };
-  }, [open]);
-
-  // The document-level keydown above registers once per open; the ref keeps
-  // its view of the draft fresh without re-subscribing on every keystroke.
-  const enterApplyRef = useRef<() => boolean>(() => false);
-
-  // Clock snapshot — re-derived every time the popover opens (review F11):
-  // taken once at mount, it froze todayIso/presets, so a tab left open across
-  // SGT midnight kept yesterday as the disablePast floor (yesterday stayed
-  // pickable, the today-ring sat on the wrong cell).
-  // Seeded from the render clock so the first render matches prerendered HTML
-  // (lib/render-clock.tsx); the open effect below reads the time at that moment.
-  const { now: renderNow, read: readClock } = useRenderClock();
-  const [clockNow, setClockNow] = useState(renderNow);
-  useEffect(() => {
-    if (open) setClockNow(readClock());
-  }, [open, readClock]);
   const presets = useMemo(() => buildPresets(clockNow), [clockNow]);
   const todayIso = useMemo(() => sgtDayOf(clockNow), [clockNow]);
   const minDateIso = disablePast ? todayIso : fmtIso(addDays(isoToDate(todayIso), -30));
   const maxDateIso =
     maxAheadDays != null ? fmtIso(addDays(isoToDate(todayIso), maxAheadDays)) : undefined;
-
-  // Calendar state — which month is on screen, and the hovered day for the
-  // live range preview between "start picked" and "end picked".
-  const [viewMonth, setViewMonth] = useState(() => monthOf(value.from ?? todayIso));
-  const [hoverIso, setHoverIso] = useState<string | null>(null);
-  useEffect(() => {
-    if (open) {
-      setViewMonth(monthOf(value.from ?? todayIso));
-      setHoverIso(null);
-    }
-  }, [open, value, todayIso]);
 
   const fmtDisplay = (iso: string) => formatMonthDay(isoToDate(iso), locale);
 
@@ -388,47 +296,81 @@ export function DateRangePicker({
     (p) => p.build().from === draft.from && p.build().to === draft.to,
   )?.key;
 
+  const canApply = isDirty && draftValid;
+
+  const close = () => setOpen(false);
+  const toggle = () => {
+    if (open) return close();
+    trackEvent(`${analyticsPrefix}_open`, {});
+    // The time of the click, not of the mount: a tab left open past SGT
+    // midnight kept yesterday as the first day to pick (review F11).
+    const now = readClock();
+    setClockNow(now);
+    startDraft(now);
+    setOpen(true);
+  };
   const apply = () => {
-    if (isDirty && draftValid) {
-      trackEvent(`${analyticsPrefix}_apply`, {
-        from: draft.from ?? "",
-        to: draft.to ?? "",
-        nights: draftNights,
-        preset: matchingPreset ?? "custom",
-      });
-      onChange(draft);
-    }
-    setOpen(false);
+    trackEvent(`${analyticsPrefix}_apply`, {
+      from: draft.from ?? "",
+      to: draft.to ?? "",
+      nights: draftNights,
+      preset: matchingPreset ?? "custom",
+    });
+    onChange(draft);
+    close();
   };
   const clear = () => {
     trackEvent(`${analyticsPrefix}_clear`, {});
-    setDraft({ from: null, to: null });
     onChange({ from: null, to: null });
-    setOpen(false);
+    close();
   };
   const cancel = () => {
     trackEvent(`${analyticsPrefix}_cancel`, {});
-    setOpen(false);
-  };
-  const openPicker = () => {
-    setOpen((o) => {
-      const next = !o;
-      if (next) trackEvent(`${analyticsPrefix}_open`, {});
-      return next;
-    });
+    close();
   };
 
-  // Refresh the Enter fast-commit's view of the draft on every render (the
-  // keydown listener itself only re-registers when `open` flips).
-  useEffect(() => {
-    enterApplyRef.current = () => {
-      if (isDirty && draftValid) {
-        apply();
-        return true;
-      }
-      return false;
-    };
+  useFocusTrap(dialogRef, open, close);
+
+  // Enter applies the draft (#131). It is heard on the document, not on the
+  // dialog, because focus can be outside: a month button that disables itself
+  // drops it to the body, and "/" moves it to the search box. A focused button
+  // keeps its own Enter, except a day, where Space is the tap.
+  const onEnter = useLatest((e: KeyboardEvent) => {
+    const button = (e.target as Element).closest?.("button");
+    if (button && !button.hasAttribute("data-day-cell")) return;
+    if (!canApply) return;
+    e.preventDefault();
+    apply();
   });
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter") onEnter.current(e);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (rootRef.current?.contains(target) || dialogRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open, onEnter]);
+
+  // Focus goes into the dialog when it opens, so a screen reader enters it, and
+  // back to the trigger when it closes (FE-1).
+  useEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    const id = setTimeout(() => dialogRef.current?.focus(), 0);
+    return () => {
+      clearTimeout(id);
+      trigger?.focus();
+    };
+  }, [open]);
 
   const triggerClass =
     triggerVariant === "pill"
@@ -448,7 +390,7 @@ export function DateRangePicker({
       <button
         ref={triggerRef}
         type="button"
-        onClick={openPicker}
+        onClick={toggle}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={t("ariaLabel")}
@@ -470,31 +412,22 @@ export function DateRangePicker({
       </button>
 
       {open &&
-        mounted &&
         createPortal(
           <>
             {/* Mobile-only backdrop — taps dismiss the sheet */}
             <div
               aria-hidden
-              onClick={() => setOpen(false)}
+              onClick={close}
               className="fixed inset-0 z-[60] bg-black/40 sm:hidden motion-safe:animate-[picker-fade_200ms_ease-out_both]"
             />
             <div
-              ref={(el) => {
-                dialogRef.current = el;
-                // Allow outside-click handler to recognize the portalled dialog
-                // as "inside" by mirroring it onto rootRef's data attribute.
-                if (el) el.setAttribute("data-date-range-popover", "");
-              }}
+              ref={dialogRef}
+              data-date-range-popover=""
               role="dialog"
               aria-modal="true"
               tabIndex={-1}
               aria-label={t("ariaDialog")}
-              style={
-                isDesktop && anchor
-                  ? { top: `${anchor.top}px`, left: `${anchor.left}px` }
-                  : undefined
-              }
+              style={anchor ?? undefined}
               className={`bg-white border border-[var(--color-border)] shadow-2xl fixed z-[70] flex flex-col ${
                 isDesktop
                   ? "w-[320px] max-h-none rounded-2xl overflow-hidden origin-top-left motion-safe:animate-[picker-pop_220ms_cubic-bezier(0.16,1,0.3,1)_both]"
@@ -728,7 +661,7 @@ export function DateRangePicker({
                     type="button"
                     className="w-full text-sm font-semibold px-4 py-2.5 rounded-full bg-gradient-to-r from-[var(--color-orange)] to-[var(--color-orange-light)] text-white shadow-lg shadow-[var(--color-orange)]/30 hover:shadow-xl hover:shadow-[var(--color-orange)]/35 hover:brightness-105 active:scale-[0.98] disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed transition-all"
                     onClick={apply}
-                    disabled={!isDirty || !draftValid}
+                    disabled={!canApply}
                   >
                     {t("apply")}
                   </button>
