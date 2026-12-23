@@ -5,9 +5,10 @@
 
 import type { OccurrenceInsert } from "@sg-today/types";
 import { DateTime } from "luxon";
-import { ymdOrReport } from "../dates/date-utils.js";
+import { ymdIfReal, ymdOrReport } from "../dates/date-utils.js";
 import type { ScheduleResult } from "../dates/schedule-parser.js";
 import { SGT, toUtcIso } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 
 const MONTHS: Record<string, number> = {
   jan: 0,
@@ -87,9 +88,9 @@ function parseRange(label: string): {
 
 type DateAtom = { y: number; m: number; d: number };
 
-/** Whether the calendar has this day of the label. The digest names one it lacks (#594). */
-function isReal({ y, m, d }: DateAtom, label: string): boolean {
-  return ymdOrReport(y, m, d, label, "mandai") !== null;
+/** Whether the calendar has this day of the label (#594). */
+function isReal({ y, m, d }: DateAtom): boolean {
+  return ymdIfReal(y, m, d) !== null;
 }
 
 /**
@@ -98,9 +99,18 @@ function isReal({ y, m, d }: DateAtom, label: string): boolean {
  * is listed on its first day only. Null for one that no month has, "45 Apr".
  */
 function rangeEnd(end: DateAtom, label: string): DateAtom | null {
-  if (isReal(end, label)) return end;
+  if (isReal(end)) return end;
   if (end.d < 1 || end.d > 31) return null;
-  return { ...end, d: DateTime.utc(end.y, end.m + 1).daysInMonth! };
+  const month = DateTime.utc(end.y, end.m + 1);
+  const last = { ...end, d: month.daysInMonth! };
+  recordStructureWarning({
+    source: "mandai",
+    selector: "a day on the calendar",
+    detail: `"${end.d} ${month.toFormat("LLL yyyy")}" is not on the calendar, so the event ends on ${isoDate(last)}`,
+    sample: label,
+    kind: "unwritten",
+  });
+  return last;
 }
 
 /** Expand "<segments separated by '&'> <Year>" into a flat list of dates.
@@ -247,7 +257,7 @@ export function parseMandaiDateLabels(
 
   const single = parseSingleDate(trimmed);
   if (single) {
-    if (!isReal(single, label)) return null;
+    if (!isReal(single)) return null;
     const time = timeLabels && timeLabels.length > 0 ? parseClockTime(timeLabels[0]) : null;
     return {
       start_time: sgtIso(single.y, single.m, single.d, time?.h ?? 0, time?.m ?? 0),
@@ -259,9 +269,8 @@ export function parseMandaiDateLabels(
 
   const range = parseRange(trimmed);
   if (range) {
-    const startIsReal = isReal(range.start, label);
-    const end = rangeEnd(range.end, label);
-    if (!startIsReal || !end) return null;
+    const end = isReal(range.start) && rangeEnd(range.end, label);
+    if (!end) return null;
     // Date ranges represent continuous campaigns (a single event spanning many
     // days), not periodic events. is_recurring=false lets the web's Q1 overlap
     // logic surface them via [start_time, end_time]; is_recurring=true would
@@ -276,8 +285,10 @@ export function parseMandaiDateLabels(
 
   // A day the calendar does not have costs only itself: the label names the
   // others in full, and one session on it fails the insert of them all.
-  const atoms = expandAmpersand(trimmed)?.filter((day) => isReal(day, label));
-  if (atoms?.length) {
+  const listed = expandAmpersand(trimmed) ?? [];
+  const atoms = listed.filter(isReal);
+  if (atoms.length > 0) {
+    for (const { y, m, d } of listed) ymdOrReport(y, m, d, label, "mandai"); // names the others
     const sorted = [...atoms].sort((a, b) => Date.UTC(a.y, a.m, a.d) - Date.UTC(b.y, b.m, b.d));
     return {
       start_time: sgtIso(sorted[0].y, sorted[0].m, sorted[0].d),

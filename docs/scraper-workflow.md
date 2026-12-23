@@ -2265,9 +2265,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     re-processing. A day the calendar does not have is named under
     Watch and costs only itself (#594): `28, 29 & 30 Feb 2027` is one
     session on 28 Feb, and `1 Mar – 31 Apr 2027` ends on 30 Apr, as a
-    visitsg card does. With no real day, or no real first day of a
-    range, the label is unreadable: the card is not written, and an
-    active row stored for it gets its own Watch line (#419)
+    visitsg card does. With no real day, no real first day of a range,
+    or a last day that no month has (`32 Jun`, `0 Jun`), the label is
+    unreadable. A card with an unreadable label is not written and is
+    named under Watch with its title; more than half of the cards
+    escalate the subject. An active row stored for it gets its own
+    Watch line (#419)
   - `mandai-price.ts` — extracts $ amounts and free-admission
     keywords from descriptions while skipping fee-context phrases
 - **`is_recurring`** for Mandai's daily/weekly attractions;
