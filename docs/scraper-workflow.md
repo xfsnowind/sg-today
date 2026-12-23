@@ -1673,7 +1673,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   their own `recordSweepFailures` sweep, so one endpoint refused on every
   request cannot hide behind the other two: a few failures are
   `scattered` and listed under Watch; any 403, or failures on more than
-  10% of that kind's requests, escalates the subject. A 404 goes to the dead-links section.
+  10% of that kind's pages, escalates the subject. An image that several
+  events share is one page, however often it is requested. A 404 goes to the
+  dead-links section, unless more than half of a sweep's pages, and at
+  least 5, answer 404: then their address has changed, and the subject
+  escalates too (#442; every source that calls `recordSweepFailures`).
   The recorded url carries no `?token=` (the API key), and the key is
   scrubbed from error text. A failed price request leaves the price keys
   off the row, so `upsertEvents` keeps the stored price, and its
@@ -1685,7 +1689,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   dropped connection while that body downloads did not get through, so it
   is a fetch failure like one before the headers. Scattered rows of the
   same error from several sweeps (the kinds, the 404 sweep) merge, and
-  the merged row counts every one's requests as pages checked.
+  the merged row adds up their pages checked.
 
 #### sistic
 
@@ -1768,9 +1772,33 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   unknown length of time, and `first=330&limit=30` proved they were
   reachable all along — led by "Moulin Rouge! The Musical" (measured
   2026-09-03, #60). Both are **budget** truncations: the digest says
-  to raise the cap, not to fix the selectors (#340). The detail line
+  to raise the cap, not to fix the selectors (#340). The listing line
+  appears only when the walk reached `MAX_PAGES`: a page that failed
+  before it has a line of its own (#447). That line escalates the
+  subject whatever the status. A 404 on a listing page is a structure
+  warning (selector `events API page`, `kind: "listing-404"`) that says
+  how much was read, filed under "Listing page missing", because the
+  shared 404 rule reads as "a withdrawn event, no action needed"; on a
+  detail page that rule still applies. The detail line
   counts only rows that wanted a detail fetch and got none; with no
-  such row there is no warning (#341).
+  such row there is no warning (#341). The occurrence pass does not
+  request those rows either, so an event past the cap is written with
+  the listing's data and no session dates. One whose stored row is
+  recurring and has a session from today (SGT) on stays recurring and
+  keeps its stored sessions (`keepStoredRecurring`, #447); with none
+  left it is written as a plain run, or the site would not show it. If
+  that read fails, the events it asked about are not written this run,
+  because a flag stored as false is lost for later runs too.
+- **No usable `total_records`** (missing, not a number, or below the
+  rows page 1 holds, such as 0 over 30 rows) does not end the walk: it
+  reads on to the first page that is empty or brings no new event,
+  within `MAX_PAGES`, and a structure warning (selector `events API
+  total_records`) shows the value and the field names upstream sent
+  (#446). A short page does not end it: more can follow. If
+  `MAX_PAGES` ends that walk, the budget truncation is reported too.
+  The abandoned-row check is skipped, because without a count nothing
+  proves that the walk read the whole listing. A 0 with no rows is a
+  real 0.
 - **`on_sale_at` / `is_sold_out_known` (#60).** The detail payload
   carries `on_sale_date` (SGT wall-clock, **no offset**) and
   `soldout_status` — the only source that reports real sold-out
@@ -1794,7 +1822,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   with 319 release times already stored (2026-09-03). The gate is
   kept as the correct mechanism; making it bite requires narrowing
   `needsTimeEnrichment`, a MODIFY of a rule that has guarded two
-  real date bugs — tracked as follow-up on #60.
+  real date bugs — tracked as follow-up on #60. When its read of the
+  stored release times fails, the run fetches every detail page and
+  records a `kind: "database"` warning (#447).
 
 #### onepa
 

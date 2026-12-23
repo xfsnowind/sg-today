@@ -91,7 +91,7 @@ Test `mobile layout, dropdowns, sticky, section toggle, scroll-to-top`.
 | Step | Asserts |
 | --- | --- |
 | `hero stat sits on H1 last-line baseline` | Stat within 10px of the H1's last line |
-| `mobile <select> dropdowns replace desktop pills` | Category tablist hidden. Date and category selects start at today / all. Changing them sets `date=tomorrow`, `category=music` |
+| `mobile <select> dropdowns replace desktop pills` | Category filter group hidden. Date and category selects start at today / all. Changing them sets `date=tomorrow`, `category=music` |
 | `sticky filter clamps under nav after scroll` | After a 1000px scroll the date select sits under the nav (56–100px) |
 | `section bottom toggle (collapse from end of section)` | "View all N" present. Bottom "Show N more" expands, "Collapse …" collapses, "View all" returns |
 | `scroll-to-top on mobile` | Opacity 0 at the top, 1 at 800px, click returns to the top and it hides |
@@ -111,7 +111,7 @@ Test `mobile layout, dropdowns, sticky, section toggle, scroll-to-top`.
 
 ## test5-ssg-routes (desktop)
 
-One test per route, `<path> loads with correct filters`: `/events/today/music`, `/events/tomorrow/arts`, `/events/weekend/food`, `/events/week/sports`, `/events/next-week/family`, `/events/today/workshops`, `/events/today/others`. Each is 200, the H1 names the date, nav and footer render, and the selected category tab matches the route.
+One test per route, `<path> loads with correct filters`: `/events/today/music`, `/events/tomorrow/arts`, `/events/weekend/food`, `/events/week/sports`, `/events/next-week/family`, `/events/today/workshops`, `/events/today/others`. Each is 200, the H1 names the date, nav and footer render, and the pressed category filter matches the route.
 
 ## test6-about-contact (desktop)
 

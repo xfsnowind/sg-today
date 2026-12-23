@@ -68,8 +68,12 @@ export interface StructureWarning {
    * session on a day the calendar does not have, "29 Feb 2027" (#269). Filed
    * under Watch and never escalates: a show postponed to "To be announced" can
    * stay so for weeks (PR #327 review).
+   *
+   * "listing-404": a page of the listing itself answered 404, so nothing was
+   * parsed and nothing after it was read. As a fetch failure it would read as a
+   * withdrawn event that needs no action (#447). It escalates.
    */
-  kind?: "database" | "unwritten";
+  kind?: "database" | "unwritten" | "listing-404";
 }
 
 /**

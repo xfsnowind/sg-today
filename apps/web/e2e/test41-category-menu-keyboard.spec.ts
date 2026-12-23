@@ -34,11 +34,9 @@ async function openMoreByKeyboard(page: Page, strip: "categories" | "dates" = "c
   await hydrated;
   const more =
     strip === "categories"
-      ? page
-          .getByRole("tablist", { name: "Event categories" })
-          .getByRole("button", { name: /^More/ })
-      : // The date pills' More: the one outside the category tablist.
-        page.locator('button:not([role="tablist"] button)', { hasText: /^More/ });
+      ? page.getByRole("group", { name: "Event categories" }).getByRole("button", { name: /^More/ })
+      : // The date pills' More: the one outside the category group.
+        page.locator('button:not([role="group"] button)', { hasText: /^More/ });
   await expect(more).toBeVisible();
   await more.focus();
   await page.keyboard.press("Enter");
@@ -60,7 +58,9 @@ test.describe("category More menu by keyboard", () => {
 
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`[?&]category=${id}(&|$)`));
-    await expect(page.getByRole("tab", { selected: true })).toContainText(label);
+    await expect(
+      page.getByRole("group", { name: "Event categories" }).getByRole("button", { pressed: true }),
+    ).toContainText(label);
     await expect(more).toHaveAttribute("aria-expanded", "false");
   });
 
