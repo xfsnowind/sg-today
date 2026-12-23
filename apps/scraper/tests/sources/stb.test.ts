@@ -755,6 +755,42 @@ describe("isVisitSgFree", () => {
     expect(isVisitSgFree({ cardTitle_t: "X", cardPillCategory: [" free events "] })).toBe(true);
     expect(isVisitSgFree({ cardTitle_t: "X", cardPillCategory: ["FREE PROGRAMME"] })).toBe(true);
   });
+
+  // #478 — 3 of the 10 stored rows marked free were ticketed events.
+  it.each([
+    "360° spatial projection, free-roaming VR adventure and hands-on wow moments",
+    "An evening of free-flow drinks and canapés",
+    "An exciting range of free and ticketed programmes for families",
+    "This includes free and ticketed family-friendly programmes",
+    "A mix of ticketed and free performances",
+    "Free & paid workshops all weekend",
+    "Free &amp; paid workshops all weekend",
+  ])("does not read as a free event: %s", (cardDescription_t) => {
+    expect(isVisitSgFree({ cardTitle_t: "X", cardDescription_t })).toBe(false);
+  });
+
+  it.each([
+    "Join the orchestra for free pop-up performances at the Botanic Gardens",
+    "this free programme blends contemporary dance with pop culture",
+    "raising funds for the Breast Cancer Foundation. Free entry.",
+    "homegrown brand booths. Free admission, fun for all ages!",
+    "a vibrant programme of free live performances.",
+    "a series of talks, workshops, and free public programmes.",
+    "Free four-day event to explore Singapore's history",
+    "Free admission, with free-flow popcorn",
+    "Free entry to the fair, with free and ticketed workshops",
+    "Admission is free and open to all",
+    "A free-admission concert on the lawn",
+    "This is a free-of-charge event",
+    "Talks that are free-to-attend",
+    "Admission is free and ticketed",
+    "Admission is free and paid parking is available",
+    "The event is ticketed and free to attend",
+    "Ticketed and free of charge",
+    "This is a free and ticketed event",
+  ])("still reads as a free event: %s", (cardDescription_t) => {
+    expect(isVisitSgFree({ cardTitle_t: "X", cardDescription_t })).toBe(true);
+  });
 });
 
 describe("decodeEntities", () => {

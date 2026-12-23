@@ -1640,7 +1640,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   Sentosa 页面在 `__JSS_STATE__` 之外没有正文。
 - **`isVisitSgFree()`** 用 3 个信号按优先级：
   1. `cardPillCategory` 含 `Free Programmes` / `Free Events`
-  2. 关键词 regex（`free`、`complimentary`、`no charge`、`foc`）
+  2. 关键词 regex（`free`、`complimentary`、`no charge`、`foc`）。
+     `free-roaming`、`free-flow` 不算；"free and ticketed programmes"
+     只有一部分免费，也不算（#478）
   3. **负向短路** 当标题或描述显式含 `S$X` / `SGD X` / `$X` →
      返回 `false`
 - **Upsert 价格优先矫正。** DB 中非零价格永远战胜乐观的 free flag。
