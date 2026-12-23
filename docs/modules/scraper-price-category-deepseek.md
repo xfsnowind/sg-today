@@ -141,7 +141,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `onsale/onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText`, `onSaleInstantFromParts` | 355 |
-| `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 337 |
+| `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 341 |
 | `onsale/on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
 | `onsale/on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
 | `onsale/on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
