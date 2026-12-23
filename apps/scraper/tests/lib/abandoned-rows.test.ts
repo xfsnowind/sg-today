@@ -417,6 +417,16 @@ describe("a failed read of events", () => {
     expect(logged).toContain("HTTP 500");
   });
 
+  // The listed rows this run did not write are read by id, after the paged read.
+  it("names the reason when only the read of the unwritten rows fails", async () => {
+    db.fault = (req) => (req.n === 2 ? { error: TIMEOUT } : undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await reportAbandonedRows("sportshub", new Set(["a", "tba"]), undefined, new Set(["tba"]));
+
+    expect(drainStructureWarnings()).toEqual(failedRead(REASON));
+  });
+
   // postgrest-js uses a non-JSON error body as the message, so a 503 with an
   // empty body has message "", and the status is all there is to name.
   it("names the status when the error has no message", async () => {

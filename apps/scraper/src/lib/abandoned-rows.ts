@@ -179,6 +179,17 @@ export async function reportAbandonedRows(
 }
 
 /**
+ * supabase-js resolves `error` as a plain object, which a log prints as
+ * "[object Object]", and an error with no body has message "" (#342).
+ */
+function readFailure(error: { message: string; code?: string }, status: number): Error {
+  return new Error(
+    `events read failed: ${error.message || "no message"}` +
+      `${error.code ? `, code ${error.code}` : ""}${status ? `, HTTP ${status}` : ""}`,
+  );
+}
+
+/**
  * The active rows stored under `ids` whose event is not over, whatever their
  * start. A row #264 stored at scrape time starts in the past, and with a future
  * end the site shows it as ongoing, so a start filter would hide exactly the
@@ -194,7 +205,7 @@ async function findStoredRows(source: string, ids: Set<string>): Promise<Abandon
   const idList = [...ids];
   const notOver = `${notOverFilter(new Date().toISOString())},is_recurring.is.true`;
   for (let i = 0; i < idList.length; i += ID_CHUNK) {
-    const { data, error } = await supabase
+    const { data, error, status } = await supabase
       .from("events")
       .select("source_id, title, start_time, updated_at")
       .eq("source", source)
@@ -202,7 +213,7 @@ async function findStoredRows(source: string, ids: Set<string>): Promise<Abandon
       .in("source_id", idList.slice(i, i + ID_CHUNK))
       .or(notOver)
       .range(0, ID_CHUNK - 1);
-    if (error) throw error;
+    if (error) throw readFailure(error, status);
     rows.push(...((data ?? []) as AbandonedRow[]));
   }
   return rows.filter((r) => ids.has(r.source_id));
@@ -248,14 +259,7 @@ export async function findAbandonedRows(
       .gt("start_time", nowIso)
       .range(received, received + PAGE_SIZE - 1);
 
-    // supabase-js resolves `error` as a plain object, which a log prints as
-    // "[object Object]", and an error with no body has message "" (#342).
-    if (error) {
-      throw new Error(
-        `events read failed: ${error.message || "no message"}` +
-          `${error.code ? `, code ${error.code}` : ""}${status ? `, HTTP ${status}` : ""}`,
-      );
-    }
+    if (error) throw readFailure(error, status);
 
     const batch = (data ?? []) as AbandonedRow[];
     received += batch.length;
