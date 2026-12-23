@@ -664,11 +664,17 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 - *一周有多个时间*（各天时间不同，或者一天几场）→ 另外给出 `slots`，每场
   一个 `{weekday, nth?, start_time, end_time}`。**调用方必须把 `slots`
   传给 `generateOccurrences`**：只传 `weekdays` + `startTime`，每一天都会
-  变成第一个时间（#336）。这时没有 `schedulePattern`，因为它只装得下一个
-  开始和一个结束时间，而活动卡片会把它印在每一场上。
+  变成第一个时间（#336）。这时 `schedulePattern` 只有星期、**没有时间**，因为
+  它只装得下一个开始和一个结束时间；活动卡片改为显示这一场自己的时间。一周
+  七天都开的没有 pattern。网站靠这些星期区分滨海湾花园固定日子的演出和展览
+  （`isAllDayEvent`）。
 - *只在一年中某段时间有效的行*（`June Schedule`）放不进 slot：整周仍用第一个
   时间。
-- *`Closed on Mondays 10am - 6pm`* → 没有点名的那些天（#334）。
+- *休息日*（#334）→ 不会有场次，也不会吃掉旁边的日子。`readClosedDays` 在读
+  时间之前先把它从文本里拿掉。`Closed` 可以写在日子后面（`Monday: Closed`），
+  也可以写在前面（`Closed on Mondays`）；另一侧自己带时间的日子照常开放。只写了
+  时间没写日子的（`10am - 6pm, closed on Mondays`），时间属于其余各天。休息的
+  *日期*（`Closed on 25 Dec`）不会从场次里去掉。
 
 **关键文件。**
 - `lib/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一
