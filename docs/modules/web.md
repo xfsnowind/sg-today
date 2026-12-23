@@ -116,10 +116,10 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rules/page.tsx` | `date_format_rules`: the names, tags and card body for `RuleListPage` | default | 28 |
 | `price-patterns/page.tsx` | The same for `price_patterns`, with hit counts and no pager | default | 37 |
 | `category-keywords/page.tsx` | The same for `category_keywords`, where a rule without a source is listed under "(any)" | default | 64 |
-| `rule-list-page.tsx` | The learned-rule list of all three pages: one read, filters, counters, on and off, delete with a dialog, and an optional pager slot | `RuleListPage`, `RuleTag`, `LearnedRule` | 455 |
+| `rule-list-page.tsx` | The learned-rule list of all three pages: one read, filters, counters, on and off, delete with a dialog, and an optional pager slot | `RuleListPage`, `RuleTag`, `LearnedRule` | 452 |
 | `regex-rule-body.tsx` | Card body of a date rule and of a price pattern | `RegexRuleBody` | 31 |
 | `read-error-alert.tsx` | "Couldn't load …" for a failed read | `ReadErrorAlert` | 18 |
-| `runs/page.tsx` | Session list by day, day paging, Run Scraper button, load-error banner | default | 317 |
+| `runs/page.tsx` | Session list by day, day paging, Run Scraper button, load-error banner | default | 314 |
 | `runs/session-row.tsx`, `runs/session-detail.tsx` | A session in the list, and open with its AI audit button | `SessionRow`, `SessionDetail` | 75, 158 |
 | `runs/run-card.tsx` | One source's run in a session, with its AI fix button | `RunCard` | 246 |
 | `runs/audit-report.tsx`, `runs/extraction-bar.tsx` | The AI audit tables, and the green, yellow and red bar | `AuditReport`, `ExtractionBar` | 199, 31 |
@@ -132,7 +132,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 81 |
 | `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 134 |
 | `api/ai-fix/route.ts` | DeepSeek date fix for one run's failed events, unanswered rows reported as `unavailable` | `POST` | 161 |
-| `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 303 |
+| `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 309 |
 | `api/trigger/route.ts` | Dispatch `scraper.yml` via GitHub API | `POST` | 50 |
 
 ### Components (`components/`)
@@ -236,7 +236,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `require-admin.ts` | Bearer and allow-list guard | `requireAdmin`, `AdminCheck` | 85 |
 | `admin/admin-route.ts` | Makes an admin handler that runs only for an admin | `adminRoute` | 20 |
 | `admin/contracts.ts` | What each admin route takes and answers, for the route and its page | `ConfirmRequest`, `RuleMutationRequest`, `AiFixResponse`, `SessionAuditResponse`, `RunsResponse`, 8 more | 133 |
-| `admin/run-sessions.ts` | The model of `/admin/runs`: runs grouped into sessions and merged by source, one shape for a live or stored AI audit, labels | `groupSessions`, `mergeRunsBySource`, `AuditSummary`, 9 more | 185 |
+| `admin/run-sessions.ts` | The model of `/admin/runs`: runs grouped into sessions and merged by source, one shape for a live or stored AI audit, labels | `groupSessions`, `mergeRunsBySource`, `AuditSummary`, 9 more | 198 |
 | `api-answers.ts` | What the admin and mail routes answer when done or refusing | `ApiOk`, `ApiError` | 9 |
 | `admin-day-pages.ts` | Days per page of `/admin/runs`, for the page and its route | `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` | 8 |
 | `admin-fetch.ts` | fetch with session token, and the rule change the three rule pages send | `adminFetch`, `mutateRule` | 31 |
