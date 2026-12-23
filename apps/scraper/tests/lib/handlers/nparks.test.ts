@@ -1,5 +1,9 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { parseDateRange, handle } from "../../../src/lib/handlers/nparks.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../../src/lib/health/structure-warnings.js";
 
 describe("nparks handler", () => {
   describe("parseDateRange", () => {
@@ -192,5 +196,62 @@ describe("nparks handler", () => {
         end: "11:30",
       });
     });
+  });
+});
+
+/** #598: a day the calendar does not have rolled over into the next month: "31 Feb 2027" was 3 Mar. */
+describe("nparks: a day that is not on the calendar", () => {
+  beforeEach(() => resetStructureWarnings());
+
+  function read(text: string) {
+    const days = parseDateRange(text, "Heritage Walk");
+    return {
+      days: days && days.map((d) => d && d.slice(0, 10)),
+      named: drainStructureWarnings().map((w) => {
+        expect(w).toMatchObject({
+          source: "nparks",
+          sample: `Heritage Walk: ${text}`,
+          kind: "unwritten",
+        });
+        return w.detail.replace(" is not on the calendar, so", ":");
+      }),
+    };
+  }
+
+  it.each([
+    ["Sun, 31 Feb 2027 09:00AM - 10:00AM", "31 Feb 2027"],
+    ["Sat, 00 May 2027", "0 May 2027"],
+    // Not 5 Mar, the only day in it that exists: that is the end.
+    ["Tue, 30 Feb 2027 - Fri, 05 Mar 2027 09:00AM - 10:00AM", "30 Feb 2027"],
+    ["Mon, 01 Mar 2027 - Tue, 32 Jun 2027", "32 Jun 2027"],
+  ])("reads no date from '%s'", (text, day) => {
+    expect(read(text)).toEqual({ days: null, named: [`"${day}": no date was read from it`] });
+  });
+
+  it("ends a range on the last day of a month that lacks its last day", () => {
+    expect(read("Mon, 01 Mar 2027 - Sat, 31 Apr 2027 09:00AM - 06:00PM")).toEqual({
+      days: ["2027-03-01", "2027-04-30"],
+      named: ['"31 Apr 2027": the event ends on 2027-04-30'],
+    });
+  });
+
+  it("reads 29 Feb of a leap year, and names nothing", () => {
+    expect(read("Tue, 29 Feb 2028")).toEqual({ days: ["2028-02-29", null], named: [] });
+    expect(read("Tue, 01 Feb 2028 - Tue, 29 Feb 2028").days).toEqual(["2028-02-01", "2028-02-29"]);
+  });
+
+  // Null would hand the text to the shared parser: it reads "Wed, 31 Feb 2027
+  // 09:00AM" as every Wednesday, and a range's last day as its start.
+  it("gives the pipeline no date, and nothing to look for one in", () => {
+    const noDate = { date: null, start: null, endDate: null, end: null };
+    for (const text of [
+      "Wed, 31 Feb 2027 09:00AM - 10:00AM",
+      "Tue, 30 Feb 2027 - Fri, 05 Mar 2027 09:00AM - 10:00AM",
+    ]) {
+      expect(handle(text)).toEqual(noDate);
+    }
+    // Still null for a text this parser does not know.
+    expect(handle("16 June 2027")).toBeNull();
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });
