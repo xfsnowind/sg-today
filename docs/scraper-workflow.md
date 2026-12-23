@@ -1927,15 +1927,22 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   wrong ("June School Holiday Programmes", $60-$72), so the scraper
   reads the detail page of every card that says "Free" or shows no
   amount, and `extractNparksDetailPrice` takes the fee from the ticket
-  panel. A page with no panel leaves the card's price as it is.
+  panel.
 - **A detail page that fails to load is recorded (#346)**, as an
   `nparks` fetch failure via `recordSweepFailures`: `scattered` unless
   it is a block (any 403, or more than 10% of the pages). Before, a run
   with every page refused read like a run where no page had a fee. The
   card's "Free" then does not clear a fee an earlier run stored: the
-  row is marked `_freeUnconfirmed`, and `upsertEvents` keeps the stored
+  row is marked `_feeUnread`, and `upsertEvents` keeps the stored
   price, currency and `is_free: false`. An event with no stored fee
   still gets the card's "Free" until its page loads.
+- **A page that answers without a price was not read either (#441).**
+  Every event page has a ticket panel (49 of 49 on 2026-12-23); one
+  without a fee or "Free" in it is a "Page not found" or a maintenance
+  page served with a 200. The row is marked the same way, and a
+  structure warning names the pages under Watch, or escalates when they
+  are more than half: then the page has changed. A stored "free" also
+  holds for a card that shows no price at all.
 - **`parseTime` clamp.** NParks listings occasionally surface
   malformed times like `30:00PM` verbatim. Postgres rejects
   `T30:00:00`; the scraper clamps to `[0, 23]`.
