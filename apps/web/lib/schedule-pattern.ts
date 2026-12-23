@@ -32,6 +32,14 @@ function weekdayShort(day: SchedulePatternByDay, locale: "en" | "zh"): string {
   return ref.toLocaleDateString(tag, { weekday: "short", timeZone: "Asia/Singapore" });
 }
 
+/**
+ * Whether the pattern leaves the time to each row: fixed days, but no one time
+ * for all their sessions ("Sat 8pm, Sun 3pm", two sessions a day).
+ */
+export function timesAreOnRows(pattern: SchedulePattern | null | undefined): boolean {
+  return !!pattern?.byDay?.length && !pattern.startTime;
+}
+
 /** Convert "HH:MM" to a locale-aware short time string ("7 PM", "19:00"). */
 function fmtTime(hhmm: string, locale: "en" | "zh"): string {
   const m = hhmm.match(/^(\d{1,2}):(\d{2})$/);

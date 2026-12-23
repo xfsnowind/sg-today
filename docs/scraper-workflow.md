@@ -747,7 +747,34 @@ parseOccurrenceText(raw_date_text)  ← unified parser, all sources
 **Tables.**
 - `events.is_recurring` — boolean flag.
 - `event_occurrences` — `{event_id, date, start_time?, end_time?}`,
-  `UNIQUE(event_id, date)`, FK to events with `ON DELETE CASCADE`.
+  `UNIQUE(event_id, date, start_time)`, so a day can hold several
+  sessions; FK to events with `ON DELETE CASCADE`.
+
+**What the parser returns.**
+- *Dated text* ("8 Apr, 22 Apr & 28 Apr: 7.30pm", "Sun, 24 Jan 2027 10AM -
+  1PM & 2.30PM - 5.30PM") → `occurrences`, one per date and time.
+- *One time for the week* ("Tue - Fri: 7.30pm") → `weekdays` + `startTime` /
+  `endTime` + `schedulePattern`.
+- *More than one time in the week* → also `slots`, one `{weekday, nth?,
+  start_time, end_time}` per session. **A caller must pass `slots` to
+  `generateOccurrences`**, or every day gets the first time (#336).
+  `schedulePattern` then has the days and **no time**, and the event card prints
+  the session's own. A week open all seven days has no pattern: `isAllDayEvent`
+  tells a gbtb show on fixed days from an exhibition by it.
+
+**What it reads.** The patterns take the first time of the week and the last date
+of a list, from any text. The rest (other times, earlier dates, a day range right
+before its time) comes only from **lines that are schedule and nothing else**: days,
+dates, times, what joins them, `every`, `1st`-`4th`, `of the month`, `PH`, and four
+phrases of our sources (`Ongoing`, `(Last Admission: 5pm)`, `January 2027
+Sessions`, `English:` and the other tour languages). The first line with any other
+word ends it, as it can be the heading of the lines below. There is no list of
+exceptions: to read more, add what a real text needs to that grammar.
+- *A closed day* closes nothing here (#334). A line with "closed" is not schedule
+  alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
+  Monday too.
+- **Known limit.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
+  then "doors open") is a session.
 
 **Key files.**
 - `lib/occurrence-text-parser.ts` — `parseOccurrenceText` (the

@@ -1024,6 +1024,7 @@ export async function generateSisticOccurrences(
         weekdays: parsed.weekdays,
         startTime: parsed.startTime ?? clockTime(ev.start_time) ?? undefined,
         endTime: parsed.endTime ?? clockTime(ev.end_time) ?? undefined,
+        slots: parsed.slots,
       });
     }
 

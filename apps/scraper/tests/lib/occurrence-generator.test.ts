@@ -220,6 +220,56 @@ describe("generateOccurrences", () => {
     expect(result[result.length - 1].date <= "2027-01-02").toBe(true);
   });
 
+  // #336: a week whose days have their own times, or several a day.
+  it("generates every slot of a week, each with its own time", () => {
+    const result = generateOccurrences({
+      startDate: "2026-12-25",
+      endDate: "2026-12-29",
+      weekdays: [2, 6],
+      startTime: "19:00",
+      endTime: "22:00",
+      excludeDates: ["2026-12-27"],
+      slots: [
+        { weekday: 0, start_time: "10:00", end_time: "13:00" },
+        { weekday: 2, start_time: "19:00", end_time: "22:00" },
+        { weekday: 6, start_time: "10:00", end_time: "13:00" },
+        { weekday: 6, start_time: "13:00", end_time: null },
+      ],
+    });
+    expect(result).toEqual([
+      { date: "2026-12-26", start_time: "10:00", end_time: "13:00" },
+      { date: "2026-12-26", start_time: "13:00", end_time: null },
+      { date: "2026-12-29", start_time: "19:00", end_time: "22:00" },
+    ]);
+  });
+
+  it("keeps a slot with ordinals to those weeks of the month", () => {
+    const result = generateOccurrences({
+      startDate: "2027-01-01",
+      endDate: "2027-02-28",
+      slots: [{ weekday: 4, nth: [1, 3], start_time: "13:30", end_time: null }],
+    });
+    expect(result.map((o) => o.date)).toEqual([
+      "2027-01-07",
+      "2027-01-21",
+      "2027-02-04",
+      "2027-02-18",
+    ]);
+  });
+
+  it("caps slots at ~12 months like every other branch", () => {
+    const result = generateOccurrences({
+      startDate: "2026-01-01",
+      endDate: "2099-01-01",
+      slots: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+        weekday,
+        start_time: "10:00",
+        end_time: null,
+      })),
+    });
+    expect(result.length).toBeLessThanOrEqual(367);
+  });
+
   // PR #475 review: the cap kept the FIRST 366 days, so a run that began over a
   // year ago had no session left to attend, and a recurring event with none
   // ahead is not on the site at all.
