@@ -772,21 +772,22 @@ export async function enrichWithDetailTimes(
   let forTime = 0;
   let forOnSale = 0;
   for (const [alias, idx] of aliasMap) {
-    if (candidates.length >= MAX_DETAIL_FETCHES) {
-      skippedForBudget += 1;
-      continue;
-    }
     const ev = inserts[idx];
     // `alias` IS the source_id — aliasMap is built with `aliasMap.set(sourceId, …)`
     // and the parameter name is historical. Time enrichment stays the first
     // condition so its behaviour is unchanged when no known-id set is passed.
     const needsTime = needsTimeEnrichment(ev.start_time);
     const needsOnSale = knownOnSaleIds != null && !knownOnSaleIds.has(alias);
-    if (needsTime || needsOnSale) {
-      candidates.push({ idx, alias });
-      if (needsTime) forTime += 1;
-      else forOnSale += 1;
+    if (!needsTime && !needsOnSale) continue;
+    // Asked only of rows that want a fetch: a row past the cap that needs none
+    // lost nothing, so it is not a skipped event (#341).
+    if (candidates.length >= MAX_DETAIL_FETCHES) {
+      skippedForBudget += 1;
+      continue;
     }
+    candidates.push({ idx, alias });
+    if (needsTime) forTime += 1;
+    else forOnSale += 1;
   }
 
   // 🚨 A silent truncation here is indistinguishable from "that's all there
@@ -807,6 +808,7 @@ export async function enrichWithDetailTimes(
       selector: "detailFetchBudget",
       detail,
       url: DETAIL_API_URL,
+      truncation: "budget",
     });
   }
 
@@ -1173,6 +1175,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
         `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
       url: API_URL,
+      truncation: "budget",
     });
   }
 

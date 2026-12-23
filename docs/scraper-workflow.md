@@ -1698,7 +1698,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `total_records: 346`, so 16 events were dropped every run for an
   unknown length of time, and `first=330&limit=30` proved they were
   reachable all along — led by "Moulin Rouge! The Musical" (measured
-  2026-09-03, #60).
+  2026-09-03, #60). Both are **budget** truncations: the digest says
+  to raise the cap, not to fix the selectors (#340). The detail line
+  counts only rows that wanted a detail fetch and got none; with no
+  such row there is no warning (#341).
 - **`on_sale_at` / `is_sold_out_known` (#60).** The detail payload
   carries `on_sale_date` (SGT wall-clock, **no offset**) and
   `soldout_status` — the only source that reports real sold-out
