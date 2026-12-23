@@ -1239,7 +1239,7 @@ describe("getEvents", () => {
     });
 
     it("does NOT keep them when the search sanitizes away to nothing", async () => {
-      // sanitizeSearch strips the PostgREST metacharacters; `search: "***"`
+      // searchFilter strips the PostgREST metacharacters; `search: "***"`
       // leaves an empty string, which means no search clause reached the query.
       // Keying the carve-out off the RAW input would widen the result set for
       // a query that was never applied.
