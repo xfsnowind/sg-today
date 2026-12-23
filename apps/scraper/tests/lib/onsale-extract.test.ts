@@ -42,7 +42,8 @@ vi.mock("../../src/lib/deepseek.js", async (orig) => {
   return { ...actual, fetchDeepSeekJsonWithUsage };
 });
 
-import { extractOnSale, onSaleInstantFromParts } from "../../src/lib/onsale-extract.js";
+import { extractOnSale } from "../../src/lib/onsale-extract.js";
+import { onSaleInstantFromParts } from "../../src/lib/onsale-parse.js";
 import { getStats, resetStats } from "../../src/lib/deepseek-stats.js";
 
 // A labelled ladder — the regex path handles this with no API call.
