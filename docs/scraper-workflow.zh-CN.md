@@ -1626,7 +1626,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   tier 词汇，让无关的 `$5 off` 优惠券不会污染价格。
 - **占位范围。** 很多事件 JSON-LD 给出年级长范围（"ongoing"）。
   审计检测 `endDate − startDate ≥ 365d` 并标 `unverifiable` 而
-  不是 `wrong_date`。
+  不是 `wrong_date`。爬虫会清空这种 `end_time`
+  （`looksLikePlaceholderEnd`），除非页面自己的 "When:" 一栏把日期
+  范围收在同一个 SGT 日（"9 Jan – 14 Mar 2027"）：那就是真实展期，
+  保留结束时间（#429）。结束时间被清空的行，开展第二天起就从网站上
+  消失。年份 ≥ 2099 的，即使写在 "When:" 里也照样清空。
 
 #### sentosa / esplanade / nlb / activesg
 
