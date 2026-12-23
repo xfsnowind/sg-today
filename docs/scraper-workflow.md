@@ -752,32 +752,26 @@ parseOccurrenceText(raw_date_text)  ← unified parser, all sources
 
 **What the parser returns.**
 - *Dated text* ("8 Apr, 22 Apr & 28 Apr: 7.30pm", "Sun, 24 Jan 2027 10AM -
-  1PM & 2.30PM - 5.30PM") → `occurrences`, one per date and time. A list
-  it can read only in part keeps its last date, or gives `null`.
-- *One time for the week* ("Tue - Fri: 7.30pm") → `weekdays` +
-  `startTime` / `endTime` + `schedulePattern`.
-- *More than one time in the week* (hours that differ by day, several
-  sessions on a day) → also `slots`, one `{weekday, nth?, start_time,
-  end_time}` per session. **A caller must pass `slots` to
-  `generateOccurrences`**: `weekdays` + `startTime` alone put the first
-  time on every day (#336). `schedulePattern` then has the days and **no
-  time**, because it holds one start and one end; the event card prints the
-  session's own time instead. A week that is open all seven days has no
-  pattern. The site reads the days to tell a Gardens by the Bay show on fixed
-  days from an exhibition (`isAllDayEvent`).
-- *A line that holds for part of the year* ("June Schedule") cannot be a
-  slot: the week keeps the first time.
-- *A closed day* (#334) → `closedDays`, and no session on them. The parser does
-  not try to understand every sentence with "closed" in it. `readClosures`
-  splits the text into clauses, and only a clause that is exactly "Monday:
-  Closed", "Mondays are closed" or "Closed on Mondays" (a list or range of
-  weekdays, with or without PH) closes its days. **Any other one is ignored: it
-  neither closes nor opens a day** ("Closed on the last Monday of the month",
-  "Good Friday: Closed", "Closed on Fri, 25 Dec", "Box office: closed on
-  Sundays"). So is an exact one under a heading ("Box office", next line "Closed
-  on Sundays"). To read a new form, add it to `CLOSURE`; do not loosen the rest.
-  Hours with no days ("10am - 6pm, closed on Mondays") are those of all other
-  days. Gardens by the Bay takes a run as open daily and subtracts `closedDays`.
+  1PM & 2.30PM - 5.30PM") → `occurrences`, one per date and time. Of a list it can
+  read only in part it keeps the last date or dates, or gives `null`. One line without
+  a colon counts only at the start of a text with no other schedule in it.
+- *One time for the week* ("Tue - Fri: 7.30pm") → `weekdays` + `startTime` /
+  `endTime` + `schedulePattern`.
+- *More than one time in the week* → also `slots`, one `{weekday, nth?,
+  start_time, end_time}` per session. **A caller must pass `slots` to
+  `generateOccurrences`**, or every day gets the first time (#336).
+  `schedulePattern` then has the days and **no time**, and the event card prints
+  the session's own. A week open all seven days has no pattern: `isAllDayEvent`
+  tells a gbtb show on fixed days from an exhibition by it.
+- *No session*: a time that overlaps one the day already has; hours with a label
+  (doors, registration, check in, reporting time, box office, tickets, enquiries,
+  last admission, a break) on a day that has others; a line for part of the year
+  ("June Schedule").
+- *A closed day* closes nothing here (#334): the words "Closed on Mondays" open
+  no session, and the other days are read as if they were not there.
+- **Known limits.** A line about something else without such a label adds a
+  session when it does not overlap: "Cafe: Mon - Sun 8am - 9pm" beside a show at
+  10pm, "Early bird sale ends Fri, 6pm" beside one at 8pm.
 
 **Key files.**
 - `lib/occurrence-text-parser.ts` — `parseOccurrenceText` (the

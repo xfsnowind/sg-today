@@ -234,7 +234,7 @@ const TIME_LABEL =
 
 /** The sessions of one day: "10AM - 1PM & 2.30PM - 5.30PM", "1PM, 3PM & 5PM". */
 const TIME_LIST =
-  String.raw`${TIME_RANGE}(?:${JOIN}${TIME_RANGE}(?![a-z])(?!\s*(?:to|[-–—])\s*\d)` +
+  String.raw`${TIME_RANGE}(?:${JOIN}${TIME_RANGE}(?!\s*(?:to|[-–—])\s*\d)` +
   String.raw`(?!\s*\(?${TIME_LABEL}))*`;
 
 const DATE_WEEKDAY = String.raw`\b(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?,?\s+`;
@@ -246,7 +246,7 @@ const DATE_WEEKDAY = String.raw`\b(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?
  * "Level 5, 22 Apr" is one date.
  */
 const EARLIER_DATES =
-  String.raw`(?:(?<![\d.:])(?:(?:${DATE_WEEKDAY})?\d{1,2}\s+${MONTH_RE}|${DATE_WEEKDAY}\d{1,2}|(?<=^|[ap]m\W+)\d{1,2})${JOIN}` +
+  String.raw`(?:(?:\d{1,2}\s+${MONTH_RE}|${DATE_WEEKDAY}\d{1,2}|(?<=^|[ap]m\W+)\d{1,2})${JOIN}` +
   String.raw`(?:(?:${DATE_WEEKDAY})?\d{1,2}(?:\s+${MONTH_RE})?${JOIN})*)?`;
 
 interface Session {
@@ -366,10 +366,6 @@ function datedLines(
     String.raw`(${EARLIER_DATES})(?:${DATE_WEEKDAY})?(\d{1,2})\s+(\w{3})\s+(\d{4})${separator}(${TIME_LIST})`,
     "gi",
   );
-  const unread = new RegExp(
-    String.raw`(?:[-–—]|\b(?:to|till|until)|\b\d{1,2}(?:\s+${MONTH_RE}(?:\s+\d{4})?)?${JOIN})\s*$`,
-    "i",
-  );
   const lines: DatedLine[] = [];
   // A weekday before a list can be any of its days' ("Fri & Sat, 28 & 29 Aug").
   const written = (day: string, month: string) => ({
@@ -381,10 +377,8 @@ function datedLines(
     const [line, earlier, day, month, year, timesPart] = m;
     if (MONTHS[month.toLowerCase()] === undefined) continue;
     const before = text.slice(0, m.index);
-    // More dates stand right before it, in a form that is not read (a run, an odd list), or
-    // the list starts with the date of something else ("Tickets on sale 1 Dec, 5 Jan 2027").
-    const partial = unread.test(before) || SIDE_HOURS.test(before);
-    const days = readDates(partial ? `${day} ${month}` : `${earlier}${day} ${month}`);
+    // "Tickets on sale 1 Dec, 5 Jan 2027 7pm": the first date is not of the list.
+    const days = readDates(`${SIDE_HOURS.test(before) ? "" : earlier}${day} ${month}`);
     const times = readTimes(timesPart);
     const sessions: OccurrenceInsert[] = [];
     let next = { ...written(day, month), year: Number(year) };
@@ -398,7 +392,7 @@ function datedLines(
     lines.push({
       sessions,
       named: days.length * times.length,
-      first: new RegExp(String.raw`^(?:${DAY_NAME_RE}|and|to|\W)*$`, "i").test(before),
+      first: new RegExp(String.raw`^(?:${DAY_NAME_RE}|and|\W)*$`, "i").test(before),
       to: m.index + line.length,
     });
   }
@@ -575,7 +569,7 @@ const CLOSED = String.raw`(?<!(?:\b(?:${DAY_NAME_RE}|PH|holidays?)|:)\W*)\bclose
 const CLOSED_DAYS = new RegExp(String.raw`(?:${CLOSED}|\bclosed\s+(on))\s+$`, "i");
 /** The end of a text whose last words say that the next hours are no session: "Box office:", "Last admission on". */
 const SIDE_HOURS = new RegExp(
-  String.raw`(?:${CLOSED}|\b(?:closed\s+on|office|counter|ticket(?:s|ing)?|enquir(?:y|ies)|${SIDE_TIME}))\b` +
+  String.raw`(?:${CLOSED}|\b(?:office|counter|ticket(?:s|ing)?|enquir(?:y|ies)|${SIDE_TIME}))\b` +
     String.raw`(?:(?!\.\s|${TIME_TOKEN}|\b(?:${DAY_NAME_RE})\b)[^;|)])*$`,
   "i",
 );

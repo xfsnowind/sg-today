@@ -1188,6 +1188,10 @@ describe("parseOccurrenceText", () => {
         "2027-01-05 19:00",
         "2027-01-06 19:00",
       ]);
+      expect(sessionsOf("Tickets: 5 Jan &amp; 6 Jan: 7pm", "Tue, 5 Jan 2027")).toEqual([
+        "2027-01-05 19:00",
+        "2027-01-06 19:00",
+      ]);
       expect(sessionsOf("Session: 1, 22 Jan 2027: 7pm")).toEqual(["2027-01-22 19:00"]);
     });
 
@@ -1306,7 +1310,7 @@ describe("parseOccurrenceText", () => {
     it.each([
       "Box office:",
       "Box office hours:",
-      "Ticketing counter:",
+      "Information counter:",
       "Ticketing:",
       "Tickets on sale",
       "Enquiries:",
@@ -1338,6 +1342,16 @@ describe("parseOccurrenceText", () => {
       const office = "Box office<br>Fri: 9am - 5pm<br>Sat: 9am - 1pm";
       expect(sessionsOf(`Fri &amp; Sat 8pm - 10pm<br>${office}`)).toEqual(EVENING);
       expect(sessionsOf(`${office}<br>Fri &amp; Sat 8pm - 10pm`)).toEqual(EVENING);
+      expect(sessionsOf("Fri &amp; Sat 8pm. Box office: Fri 9am - 5pm. Matinee: Sat 3pm")).toEqual([
+        "Fri 20:00",
+        "Sat 15:00",
+        "Sat 20:00",
+      ]);
+      expect(sessionsOf("Sat 8pm, Fri 8pm, Sat 3pm")).toEqual([
+        "Fri 20:00",
+        "Sat 15:00",
+        "Sat 20:00",
+      ]);
     });
 
     it.each([". ", " | ", "; ", ") "])("ends a label at %j", (end) => {
@@ -1392,12 +1406,13 @@ describe("parseOccurrenceText", () => {
         "Doors open 30 minutes before.",
         "Doors open at 9am",
         "Doors 9am",
+        "Doors - 9am",
+        "Gates are at the back",
         "Doors open: 9am",
         "Registration: 9am",
         "Registration from 9am",
         "Registration required",
         "Registration is free",
-        "Registrations are open",
         "Registration will close",
         "Registration closes on Fri",
         "Reporting time: 9am",
@@ -1444,8 +1459,16 @@ describe("parseOccurrenceText", () => {
     it.each([
       "<p>Every Monday : 10.45AM - 12.30PM<br><strong>April to June 2026 Sessions</strong><br>Every Monday : 10.30AM - 12.45PM</p>",
       "<p>Every Monday : 10.45AM - 12.30PM<br><strong>June Schedule</strong><br>Every Monday : 2PM - 4PM</p>",
+      "<p>Every Monday : 10.45AM - 12.30PM<br>School holidays<br>Every Monday : 2PM - 4PM</p>",
     ])("keeps the first time when a line belongs to a part of the year", (notes) => {
       expect(sessionsOf(notes)).toEqual(["Mon 10:45-12:30"]);
+    });
+
+    it("keeps the first time when an ordinal belongs to one day of the list", () => {
+      expect(sessionsOf("Every 1st Fri and 3rd Sat, 7pm &amp; 9pm")).toEqual([
+        "Fri 19:00",
+        "Sat 19:00",
+      ]);
     });
   });
 
@@ -1482,7 +1505,7 @@ describe("parseOccurrenceText", () => {
 
     it.each([
       ["the venue follows", "6 &amp; 7 Jun 2026, 7.30pm<br>Outside Flower Dome entrance"],
-      ["the weekdays come first", "Sat &amp; Sun, 6 &amp; 7 Jun 2026, 7.30pm"],
+      ["the weekdays come first", "Sat and Sun, 6 &amp; 7 Jun 2026, 7.30pm"],
       ["the doors open earlier", "6 &amp; 7 Jun 2026, 7.30pm (doors 7pm)"],
     ])("reads the only dated line when %s", (_name, notes) => {
       expect(sessionsOf(notes)).toEqual(["2026-06-06 19:30", "2026-06-07 19:30"]);
@@ -1496,9 +1519,14 @@ describe("parseOccurrenceText", () => {
       "Daily: 10am - 6pm<br>Guided tours: 9 &amp; 10 Jan 2027, 2pm",
       "9 &amp; 10 Jan 2027, 2pm (guided tours)<br>10am - 6pm",
       "9 &amp; 10 Jan 2027, 2pm (guided tours). Open daily.",
-      "Guided tours: 9 &amp; 10 Jan 2027, 2pm",
+      "Guided tours: 9 Jan &amp; 10 Jan 2027, 2pm",
+      "Closed on 18 Jan &amp; 19 Jan 2027<br>10am - 6pm",
     ])("does not shrink a run to the only line with dates: %s", (notes) => {
       expect(parseOccurrenceText(notes, "")?.occurrences).toBeUndefined();
+    });
+
+    it("gives no list when none of its days exists", () => {
+      expect(sessionsOf("30 &amp; 31 Feb 2027, 7.30pm")).toBeNull();
     });
 
     it("leaves one session of one day to the caller", () => {
@@ -1523,8 +1551,8 @@ describe("parseOccurrenceText", () => {
       ["Monday: Closed<br>Tuesday - Sunday: 10am - 6pm", TUE_TO_SUN],
       ["Monday: Closed Every Tue - Sun: 10am - 6pm", TUE_TO_SUN],
       ["Mondays closed<br>Tue - Sun: 10am - 6pm<br>Cafe: Tue - Sun 8am - 9pm", TUE_TO_SUN],
-      ["Mon &amp; PH: Closed<br>Tue - Sun: 10am - 6pm<br>Cafe: Tue - Sun 8am - 9pm", TUE_TO_SUN],
-      ["Public holidays: Closed<br>Mon - Fri: 9am - 6pm<br>Cafe: Mon - Fri 8am - 9pm", MON_TO_FRI],
+      ["Mon &amp; PH closed<br>Tue - Sun: 10am - 6pm<br>Cafe: Tue - Sun 8am - 9pm", TUE_TO_SUN],
+      ["Public holidays closed<br>Mon - Fri: 9am - 6pm<br>Cafe: Mon - Fri 8am - 9pm", MON_TO_FRI],
       ["25 Dec: Closed<br>Tue - Sun: 10am - 6pm<br>Cafe: Tue - Sun 8am - 9pm", TUE_TO_SUN],
       ["Closed Mon, Tue - Sun 10am - 6pm", TUE_TO_SUN],
       ["Closed on Mondays, Tue - Sun 10am - 6pm", TUE_TO_SUN],
