@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime } from "@/lib/event-utils";
+import { useScrollLock } from "@/lib/use-scroll-lock";
 import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "@/i18n/routing";
 
@@ -126,14 +127,7 @@ export function ReportModal({
     return () => window.removeEventListener("keydown", handler);
   }, [open, closeWithTracking]);
 
-  // Lock body scroll
-  useEffect(() => {
-    if (!open) return;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [open]);
+  useScrollLock(open);
 
   // Focus management (M9): move focus into the dialog on open so the screen
   // reader enters it, and restore focus to the trigger (the flag button) on
@@ -220,11 +214,11 @@ export function ReportModal({
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (e.target === e.currentTarget) closeWithTracking();
       }}
     >
-      {/* Backdrop */}
+      {/* Backdrop: it covers the layer, so every click outside the panel lands here (#351). */}
       <div
+        onClick={closeWithTracking}
         className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
         style={{ animation: "fadeIn 200ms ease-out" }}
       />

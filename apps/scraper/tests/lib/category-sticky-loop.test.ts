@@ -105,6 +105,25 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
     expect(cats).toEqual(["workshops"]);
   });
 
+  // #406: the anchor is taken from the scraped title, but Step 0 read the title
+  // after the false-positive phrases and in-word punctuation were removed, so
+  // these anchors never matched the event they were learned from.
+  it.each([
+    ["Board Games Night", "workshops"],
+    ["Card Games Social", "workshops"],
+    ["Photo Walk Chinatown", "arts"],
+    ["Resistance Band Exercises", "sports"],
+    ["Walk-in Clinic for Cyclists", "sports"],
+    ["Jalan Jalan with Friends", "sports"],
+    ["Storytime in the Garden", "arts"],
+    ["Spark!Lab", "workshops"],
+    ["R&B Day Party", "music"],
+  ])("a rule learned from %j fires on that title", (title, category) => {
+    const learnedRules = buildKeywordRules({ title, source: "onepa" }, [category]);
+    const cats = categorizeEvent(title, null, false, "onepa", 0, 0, learnedRules);
+    expect(cats).toEqual([category]);
+  });
+
   it("source-scoped rules don't bleed across sources", () => {
     // Rule learned for meetup:
     const learnedRules = buildKeywordRules(
