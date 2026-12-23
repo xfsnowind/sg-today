@@ -1007,6 +1007,25 @@ describe("scrapeSistic", () => {
       },
     );
 
+    it("is not written when the stored rows cannot be read", async () => {
+      mockLoadUnendedRowIds.mockImplementation(
+        async (_source: string, _ids: string[], ifUnread: string[] = []) => new Set(ifUnread),
+      );
+      expect(await scrapeUndated("7.30pm - 9.30pm")).toBeUndefined();
+    });
+
+    // At noon the placeholder day is today, and the show can be tonight.
+    it("takes an answer that is the placeholder's own day and time", async () => {
+      vi.setSystemTime(new Date("2026-12-20T12:00:00+08:00"));
+      mockLoadUnendedRowIds.mockImplementation(
+        async (_source: string, ids: string[]) => new Set(ids),
+      );
+      const ev = await scrapeUndated("Show starts at 7.30pm", {
+        start_time: "2026-12-20T19:30:00+08:00",
+      });
+      expect(ev).toMatchObject({ start_time: "2026-12-20T19:30:00+08:00" });
+    });
+
     it("is written on the placeholder day, without an end, when DeepSeek reads no date", async () => {
       const ev = await scrapeUndated("7.30pm - 9.30pm");
       expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
