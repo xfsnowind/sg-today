@@ -279,7 +279,7 @@ function tryParseExplicit(text: string, source?: string): OccurrenceInsert[] | n
  * Handles lists ("Mon, Thu & Fri"), ranges ("Tue - Fri", "Wed to Sun"),
  * and "and" connectors ("Friday and Saturday").
  */
-function extractWeekdaysFromDaysPart(daysPart: string): number[] {
+export function extractWeekdaysFromDaysPart(daysPart: string): number[] {
   const weekdays: number[] = [];
   const lower = daysPart.toLowerCase();
 
@@ -607,28 +607,28 @@ const DATE = dateWith(String.raw`\s+${MONTH}\b`);
 const EARLIER_DATE = dateWith(String.raw`(?:\s+${MONTH}\b)?`);
 
 /** "Every 1st and 3rd Thu 1.30pm", "Fri–Sun & PH: 10.00am - 8.00pm". */
-const WEEKLY = new RegExp(
+export const WEEKLY = new RegExp(
   String.raw`\b(?:every\s+)?(${listOf("[1-4](?:st|nd|rd|th)")}\s+)?(${DAYS})` +
     String.raw`(?:\s+of\s+the\s+month)?(?:\s*&\s*PH)?\s*[,:]?\s*(${TIMES})`,
   "gi",
 );
 /** "8 Apr, 22 Apr & 28 Apr: 7.30pm", "Sun, 24 Jan 2027 10AM - 1PM & 2.30PM - 5.30PM". */
-const DATED = new RegExp(
+export const DATED = new RegExp(
   String.raw`\b((?:${EARLIER_DATE}${JOIN})*${DATE})\s*[,:]?\s*(${TIMES})`,
   "gi",
 );
 /** What can stand before a schedule: the run, or its dates on a line of their own. */
-const RUN = new RegExp(
+export const RUN = new RegExp(
   String.raw`^\s*(?:ongoing|${DATE}${DASH}${DATE}|${listOf(DATE)}(?=\s*\n))`,
   "i",
 );
 /** National Gallery's languages, and what ArtScience Museum writes under each line. */
-const WEEKLY_REMARK = new RegExp(
+export const WEEKLY_REMARK = new RegExp(
   String.raw`\b(?:English|Mandarin|Japanese)[,:]|\(last admission: ${TIME_TOKEN}\)`,
   "gi",
 );
 /** A heading of SISTIC's: "January 2027 Sessions". */
-const DATED_REMARK = new RegExp(String.raw`\b${MONTH}[a-z]*\s+\d{4}\s+sessions\b`, "gi");
+export const DATED_REMARK = new RegExp(String.raw`\b${MONTH}[a-z]*\s+\d{4}\s+sessions\b`, "gi");
 
 const LONG_MONTH =
   /\b(?:january|february|march|april|june|july|august|sept(?:ember)?|october|november|december)\b/gi;
@@ -667,7 +667,7 @@ function spellDates(text: string): string {
 }
 
 /** The matches of `grammar` in the lines before the first that says anything else. */
-function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
+export function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
   const found: RegExpMatchArray[] = [];
   for (const line of text.replace(RUN, "").split("\n")) {
     const rest = line.replace(grammar, "").replace(remark, "");
@@ -688,7 +688,7 @@ function readTimes(list: string): { start_time: string; end_time: string | null 
  * The sessions of the dated lines. A date without a month or a year has those of the
  * date after it. In a list without any year it is `yearOf`, as in `tryParseGrouped`.
  */
-function readPureDates(
+export function readPureDates(
   text: string,
   yearOf: (month: number, day: number) => number,
   source?: string,
