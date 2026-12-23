@@ -273,6 +273,12 @@ export interface ScraperEvent extends EventInsert {
    * Never stored.
    */
   _soldOutObserved?: boolean;
+  /**
+   * `is_free: true` came from a listing card alone: the page that names the fee
+   * failed to load this run (#346). `upsertEvents` then keeps a fee an earlier
+   * run stored, instead of clearing it on the card's word. Never stored.
+   */
+  _freeUnconfirmed?: boolean;
 }
 
 /**
