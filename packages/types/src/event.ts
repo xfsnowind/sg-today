@@ -164,10 +164,11 @@ export interface EventFilters {
   fetchAll?: boolean;
   /**
    * Future concerts regardless of the `date` window (#60): category contains
-   * music AND start_time > now. Deliberately bypasses every `date` branch —
+   * music AND still ahead (`isShowAhead`: not started, or on today at an
+   * unknown time). Deliberately bypasses every `date` branch —
    * the point of the concert section is that it is NOT bound to "today".
    * A recurring concert (a multi-night run) comes back as ONE row, at its
-   * next performance that has not started, with the others in
+   * next performance still ahead, with the others in
    * `_upcoming_performances`. It takes one slot of `limit` and counts once
    * (#417).
    *
