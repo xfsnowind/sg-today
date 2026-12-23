@@ -51,14 +51,17 @@ const timedOut = () =>
 
 /** What the database answers the nth read of a page with. */
 let answer: (nth: number) => Response;
-let reads: number;
+/** The table of every read, in order. */
+let reads: string[];
 
 beforeEach(() => {
   answer = noRows;
-  reads = 0;
+  reads = [];
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://db.test");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
-  vi.stubGlobal("fetch", async () => answer(++reads));
+  vi.stubGlobal("fetch", async (url: string) =>
+    answer(reads.push(new URL(url).pathname.split("/").at(-1)!)),
+  );
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -67,16 +70,20 @@ afterEach(() => {
 
 const inTheDeployBuild = () => vi.stubEnv("PRERENDER_READS_MUST_SUCCEED", "1");
 
+/** Only the "Updated NN min ago" of the home page: it goes, and the events stay. */
+const TIME_OF_LAST_SCRAPE = "scraper_runs";
+
 describe.each(PAGES)("$route", ({ open }) => {
-  it("stops the deploy build, whichever of its reads fails", async () => {
+  it("stops the deploy build, whichever of its reads of events fails", async () => {
     inTheDeployBuild();
     await open();
-    const total = reads;
-    expect(total).toBeGreaterThan(0);
-    for (let failing = 1; failing <= total; failing++) {
-      reads = 0;
-      answer = (nth) => (nth === failing ? timedOut() : noRows());
-      await expect(open(), `read ${failing} of ${total}`).rejects.toThrow(
+    const all = reads;
+    expect(all).toContain("events");
+    for (const [i, table] of all.entries()) {
+      if (table === TIME_OF_LAST_SCRAPE) continue;
+      reads = [];
+      answer = (nth) => (nth === i + 1 ? timedOut() : noRows());
+      await expect(open(), `read ${i + 1} of ${all.length}, ${table}`).rejects.toThrow(
         "57014 canceling statement due to statement timeout",
       );
     }
@@ -91,6 +98,13 @@ describe.each(PAGES)("$route", ({ open }) => {
     answer = timedOut;
     expect(renderToStaticMarkup(await open())).toContain('"numberOfItems":0,');
   });
+});
+
+it("builds the home page when only the time of the last scrape cannot be read", async () => {
+  inTheDeployBuild();
+  answer = (nth) => (reads[nth - 1] === TIME_OF_LAST_SCRAPE ? timedOut() : noRows());
+  await expect(PAGES[0].open()).resolves.toBeTruthy();
+  expect(reads).toContain(TIME_OF_LAST_SCRAPE);
 });
 
 // The log of a deploy is public, and what a driver adds to an error names hosts.
