@@ -8,20 +8,9 @@ import { formatTime } from "@/lib/event-utils";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import { useNow } from "@/lib/render-clock";
 import { useScrollLock } from "@/lib/use-scroll-lock";
+import { REPORT_ISSUES, type ReportIssueId, type ReportPayload } from "@/lib/forms/report-issues";
 import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "@/i18n/routing";
-
-const ISSUE_TYPES = [
-  { id: "wrong_date", labelKey: "wrongDate", icon: "📅" },
-  { id: "wrong_time", labelKey: "wrongTime", icon: "🕐" },
-  { id: "wrong_venue", labelKey: "wrongVenue", icon: "📍" },
-  { id: "wrong_price", labelKey: "wrongPrice", icon: "💰" },
-  { id: "cancelled", labelKey: "cancelled", icon: "🚫" },
-  { id: "sold_out", labelKey: "soldOutOption", icon: "🎟️" },
-  { id: "other", labelKey: "other", icon: "💬" },
-] as const;
-
-type IssueType = (typeof ISSUE_TYPES)[number]["id"];
 
 export function ReportModal({
   event,
@@ -35,7 +24,7 @@ export function ReportModal({
   const t = useTranslations("report");
   const locale = useLocale() as Locale;
   const now = useNow();
-  const [selected, setSelected] = useState<Set<IssueType>>(new Set());
+  const [selected, setSelected] = useState<Set<ReportIssueId>>(new Set());
   const [details, setDetails] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const panelRef = useRef<HTMLDivElement>(null);
@@ -84,7 +73,7 @@ export function ReportModal({
     if (panel && !panel.contains(document.activeElement)) panel.focus();
   }, [open, status]);
 
-  const toggle = useCallback((id: IssueType) => {
+  const toggle = useCallback((id: ReportIssueId) => {
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -110,7 +99,7 @@ export function ReportModal({
           event_venue: event.venue?.name ?? null,
           issues: [...selected],
           details: details.trim() || null,
-        }),
+        } satisfies ReportPayload),
       });
       if (!res.ok) throw new Error("Failed");
       trackEvent("report_event_submit", {
@@ -245,7 +234,7 @@ export function ReportModal({
                 {t("whatsWrong")}
               </p>
               <div className="flex flex-wrap gap-2">
-                {ISSUE_TYPES.map((issue) => {
+                {REPORT_ISSUES.map((issue) => {
                   const active = selected.has(issue.id);
                   return (
                     <button

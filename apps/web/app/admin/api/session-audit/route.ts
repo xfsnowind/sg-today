@@ -16,19 +16,15 @@ export const runtime = "edge";
 import { NextResponse } from "next/server";
 import type { ExtractionReport, FailedEvent } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
+import type { AuditRow, SessionAuditRequest, SessionAuditResponse } from "@/lib/admin/contracts";
 import { readErrorMessage } from "@/lib/read-error";
-import { askDateAnswer, type UnavailableReason } from "@/lib/admin-deepseek";
+import { askDateAnswer } from "@/lib/admin-deepseek";
 
 const CONFIDENCE_THRESHOLD = 80;
 const MAX_EVENTS = 120; // cap per call to stay within timeout
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute<SessionAuditResponse>(async (request) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -36,8 +32,7 @@ export async function POST(request: Request) {
       { status: 503 },
     );
   }
-  const body = (await request.json()) as { run_ids: string[] };
-  const { run_ids } = body;
+  const { run_ids } = (await request.json()) as Partial<SessionAuditRequest>;
   if (!run_ids?.length) {
     return NextResponse.json({ error: "run_ids required" }, { status: 400 });
   }
@@ -102,18 +97,7 @@ export async function POST(request: Request) {
   }
 
   // Track per-event audit outcomes for the detail table
-  const auditRows: {
-    source: string;
-    title: string;
-    source_url: string | null;
-    raw_date_text: string | null;
-    issue: string;
-    ai_result: "resolved" | "failed" | "unavailable" | "write_failed" | "gone";
-    unavailable_reason?: UnavailableReason;
-    write_error?: string;
-    extracted_start: string | null;
-    confidence: number | null;
-  }[] = [];
+  const auditRows: AuditRow[] = [];
 
   let totalAiResolved = 0;
   let totalAiFailed = 0;
@@ -235,7 +219,7 @@ export async function POST(request: Request) {
 
   // Patch each run's extraction_report with ai stats
   const auditedAt = new Date().toISOString();
-  const reportWriteErrors: { source: string; error: string }[] = [];
+  const reportWriteErrors: SessionAuditResponse["report_write_errors"] = [];
   for (const run of runs) {
     const stat = runResults.get(run.id);
     if (!stat) continue;
@@ -316,4 +300,4 @@ export async function POST(request: Request) {
     audit_rows: auditRows,
     report_write_errors: reportWriteErrors,
   });
-}
+});

@@ -22,9 +22,14 @@ import { getServerSupabase } from "./supabase-server";
  * signup enabled, an anonymous attacker could self-register and reach the
  * service-role-backed /admin/api/* endpoints. The allow-list is now required.
  *
- * Throws a 401 `Response` on failure so callers can `return` it directly:
- *   try { await requireAdmin(request); } catch (r) { return r as Response; }
+ * It returns its verdict and stops nothing by itself. A route handler gets it
+ * through `adminRoute` (lib/admin/admin-route.ts), which cannot ignore it.
+ * An unset Supabase variable is no verdict: `requireEnv` throws, and Next
+ * answers 500.
  */
+
+/** Who the admin is, or the 401 to answer. */
+export type AdminCheck = { ok: true; email: string } | { ok: false; response: Response };
 
 function adminAllowlist(): string[] {
   return (process.env.ADMIN_EMAILS ?? "")
@@ -33,19 +38,20 @@ function adminAllowlist(): string[] {
     .filter(Boolean);
 }
 
-function unauthorized(): Response {
-  return new Response(JSON.stringify({ error: "unauthorized" }), {
+function unauthorized(): AdminCheck {
+  const response = new Response(JSON.stringify({ error: "unauthorized" }), {
     status: 401,
     headers: { "content-type": "application/json" },
   });
+  return { ok: false, response };
 }
 
-export async function requireAdmin(request: Request): Promise<{ email: string }> {
+export async function requireAdmin(request: Request): Promise<AdminCheck> {
   const header = request.headers.get("authorization") ?? "";
   const token = /^bearer\s+/i.test(header) ? header.replace(/^bearer\s+/i, "").trim() : "";
   if (!token) {
     console.warn("[require-admin] rejected: no bearer token on the request");
-    throw unauthorized();
+    return unauthorized();
   }
 
   const { data, error } = await getServerSupabase().auth.getUser(token);
@@ -54,7 +60,7 @@ export async function requireAdmin(request: Request): Promise<{ email: string }>
     console.warn(
       `[require-admin] rejected: token not accepted by GoTrue (${error?.message ?? "no email on user"})`,
     );
-    throw unauthorized();
+    return unauthorized();
   }
 
   const allowlist = adminAllowlist();
@@ -62,7 +68,7 @@ export async function requireAdmin(request: Request): Promise<{ email: string }>
     console.warn(
       `[require-admin] rejected: ADMIN_EMAILS is unset or empty, so every request is refused (fail-closed). Signed-in account: ${email}`,
     );
-    throw unauthorized();
+    return unauthorized();
   }
   if (!allowlist.includes(email)) {
     // The email is logged because it is the one fact that resolves the
@@ -72,8 +78,8 @@ export async function requireAdmin(request: Request): Promise<{ email: string }>
     console.warn(
       `[require-admin] rejected: ${email} is not in ADMIN_EMAILS (${allowlist.length} ${allowlist.length === 1 ? "entry" : "entries"} configured)`,
     );
-    throw unauthorized();
+    return unauthorized();
   }
 
-  return { email };
+  return { ok: true, email };
 }

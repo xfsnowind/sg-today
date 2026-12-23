@@ -7,7 +7,8 @@
 export const runtime = "edge";
 
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/require-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
+import type { TriggerResponse } from "@/lib/admin/contracts";
 
 const GITHUB_REPO = "xfsnowind/sg-today";
 const WORKFLOW_FILE = "scraper.yml";
@@ -21,12 +22,7 @@ const headers = (token: string) => ({
   "Content-Type": "application/json",
 });
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute<TriggerResponse>(async () => {
   const token = process.env.GITHUB_TOKEN;
   console.log("[trigger] GITHUB_TOKEN present:", !!token);
   if (!token) {
@@ -51,4 +47,4 @@ export async function POST(request: Request) {
 
   const text = await res.text();
   return NextResponse.json({ error: text }, { status: res.status });
-}
+});
