@@ -1,6 +1,6 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
-import { upsertEvents } from "../lib/store/upsert.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -277,11 +277,17 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   };
 }
 
-export async function scrapeOnePA(): Promise<{ found: number; created: number; updated: number }> {
+export const scrapeOnePA = defineSource({
+  source: "onepa",
+  listing: "partial",
+  collect: collectOnePA,
+});
+
+async function collectOnePA(): Promise<Collected | null> {
   const token = await fetchAnonymousToken();
   if (!token) {
     console.warn("[onepa] no token — skipping run");
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
   const seen = new Set<string>();
@@ -304,8 +310,7 @@ export async function scrapeOnePA(): Promise<{ found: number; created: number; u
     }
   }
 
-  if (inserts.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (inserts.length === 0) return null;
 
-  const { created, updated } = await upsertEvents(inserts);
-  return { found: inserts.length, created, updated };
+  return { events: inserts };
 }
