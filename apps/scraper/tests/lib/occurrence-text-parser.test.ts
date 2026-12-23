@@ -1580,6 +1580,17 @@ describe("parseOccurrenceText", () => {
       expect(sessionsOf(notes)).toEqual(["2027-05-01 20:00", "2027-05-02 20:00"]);
     });
 
+    it("reports a last day that does not exist", () => {
+      resetStructureWarnings();
+      const notes = "28 February &amp; 29 February 2027, 2pm";
+      expect(parseOccurrenceText(notes, "", "natgallery")?.occurrences).toEqual([
+        expect.objectContaining({ date: "2027-02-28" }),
+      ]);
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({ detail: expect.stringContaining('"29 Feb 2027"'), count: 1 }),
+      ]);
+    });
+
     it("does not take another word for a month", () => {
       expect(sessionsOf("8 Marina &amp; 10 Marina 2027, 8pm")).toBeNull();
     });
@@ -1600,6 +1611,17 @@ describe("parseOccurrenceText", () => {
       expect(sessionsOf(notes)).toEqual(expected);
     });
 
+    it("is not two shows when the one time is after midnight", () => {
+      expect(sessionsOf("Sat, 9 Jan - Sun, 10 Jan 2027: 1am")).toEqual(["2027-01-10 01:00"]);
+    });
+
+    it("is a show on each from 6am on", () => {
+      expect(sessionsOf("Sat, 9 Jan - Sun, 10 Jan 2027, 6am")).toEqual([
+        "2027-01-09 06:00",
+        "2027-01-10 06:00",
+      ]);
+    });
+
     it("is the run of the lines beside it", () => {
       const run = "Sat, 9 Jan - Sun, 10 Jan 2027, 10am - 6pm";
       const shows = "Sat, 9 Jan 2027: 2pm<br>Sun, 10 Jan 2027: 3pm";
@@ -1616,6 +1638,9 @@ describe("parseOccurrenceText", () => {
       ["a year and a day, by its weekday", "Thu, 8 Jan - Sat, 9 Jan 2027, 8pm"],
       ["one night", "Sat, 9 Jan - Sun, 10 Jan 2027, 10pm - 2am"],
       ["what can be one night", "Sat, 9 Jan - Sun, 10 Jan 2027, 9pm"],
+      ["one night, by its start after midnight", "Sat, 9 Jan 2027 - Sun, 10 Jan 2027, 12.30am"],
+      ["one night, by both its times", "9 Jan - 10 Jan 2027, 1am - 4am"],
+      ["one day and night", "Sat, 9 Jan - Sun, 10 Jan 2027, 6pm - 6pm"],
       // SISTIC lists the "Bollywood New Year Countdown Event" as 31 Dec - 1 Jan.
       ["New Year's Eve", "Thu, 31 Dec 2026 - Fri, 1 Jan 2027, 7.30pm"],
       ["New Year's Eve with one year", "Thu, 31 Dec - Fri, 1 Jan 2027, 7.30pm"],
