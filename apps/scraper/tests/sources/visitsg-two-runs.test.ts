@@ -23,7 +23,6 @@ import { scrapeVisitSG, type VisitSGCard } from "../../src/sources/stb.js";
 const KAMPONG: VisitSGCard = {
   cardTitle_t: "Kampong Art Parade",
   cardDescription_t: "Art along the river",
-  cardImageUrl: "https://a-festival.sg/parade.jpg",
   eventStartDate: "02-10-2027",
   eventEndDate: "02-10-2027",
   ctaUrl: "https://a-festival.sg/events/",
@@ -42,9 +41,9 @@ async function dailyRun(cards: VisitSGCard[]) {
   return scrapeVisitSG();
 }
 
-/** The event each row holds, by its database id. */
+/** The event each row holds, by its database id, with its link before our utm tags. */
 const stored = () =>
-  Object.fromEntries(db.rows("events").map((r) => [r.id, `${r.title} | ${r.image_url}`]));
+  Object.fromEntries(db.rows("events").map((r) => [r.id, `${r.title} | ${String(r.source_url).split("?")[0]}`]));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T03:00:00+08:00") });
@@ -75,12 +74,50 @@ describe("scrapeVisitSG — two sites with the same path keep their own rows (#4
     expect(stored()).toEqual(before);
   });
 
+  it.each([
+    ["is listed alone", [RIVER]],
+    ["is listed before the other site's event", [RIVER, KAMPONG]],
+  ])("when an event stored under its site's name %s and the plain id is free", async (_, next) => {
+    // KAMPONG takes the plain id but has no readable date, so no row is written for it.
+    await dailyRun([{ ...KAMPONG, eventStartDate: "soon" }, RIVER]);
+    const before = stored();
+    expect(Object.values(before)).toEqual([
+      "River Lantern Nights | https://b-festival.com/events/",
+    ]);
+    await dailyRun(next);
+    expect(stored()).toMatchObject(before);
+    expect(Object.keys(stored())).toHaveLength(next.length);
+  });
+
+  describe("and both events have the same title", () => {
+    const TWIN: VisitSGCard = { ...RIVER, cardTitle_t: KAMPONG.cardTitle_t };
+
+    it.each([
+      ["the two cards swap places", [TWIN, KAMPONG]],
+      ["only the second one is listed", [TWIN]],
+    ])("when %s", async (_, nextDay) => {
+      await dailyRun([KAMPONG, TWIN]);
+      const before = stored();
+      expect(Object.values(before)).toHaveLength(2);
+      await dailyRun(nextDay);
+      expect(stored()).toEqual(before);
+    });
+
+    it("when the second one is new and listed first", async () => {
+      await dailyRun([KAMPONG]);
+      const [[row, kampong]] = Object.entries(stored());
+      await dailyRun([TWIN, KAMPONG]);
+      expect(stored()[row]).toBe(kampong);
+      expect(Object.keys(stored())).toHaveLength(2);
+    });
+  });
+
   it("when the second site's event is listed only after the first one has gone", async () => {
     await dailyRun([KAMPONG]);
     await dailyRun([RIVER]);
     expect(Object.values(stored())).toEqual([
-      "Kampong Art Parade | https://a-festival.sg/parade.jpg",
-      "River Lantern Nights | null",
+      "Kampong Art Parade | https://a-festival.sg/events/",
+      "River Lantern Nights | https://b-festival.com/events/",
     ]);
   });
 });
