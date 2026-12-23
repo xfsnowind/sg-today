@@ -1,12 +1,18 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
-import { upsertEvents } from "../lib/store/upsert.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import type { EventInsert } from "@sg-today/types";
 
 const SUBREDDITS = ["singapore", "askSingapore"];
 const KEYWORDS = "event+OR+festival+OR+concert+OR+exhibition+OR+workshop+OR+happening";
 
-export async function scrapeReddit(): Promise<{ found: number; created: number; updated: number }> {
+export const scrapeReddit = defineSource({
+  source: "reddit",
+  listing: "partial",
+  collect: collectReddit,
+});
+
+async function collectReddit(): Promise<Collected> {
   const allEvents: EventInsert[] = [];
 
   for (const sub of SUBREDDITS) {
@@ -35,6 +41,5 @@ export async function scrapeReddit(): Promise<{ found: number; created: number; 
     }
   }
 
-  const { created, updated } = await upsertEvents(allEvents);
-  return { found: allEvents.length, created, updated };
+  return { events: allEvents };
 }
