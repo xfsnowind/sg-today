@@ -11,6 +11,7 @@
  */
 
 import { NextResponse } from "next/server";
+import type { ExtractionReport } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { requireAdmin } from "@/lib/require-admin";
 import { readErrorMessage } from "@/lib/read-error";
@@ -60,9 +61,7 @@ export async function POST(request: Request) {
   }
   if (!run) return NextResponse.json({ error: "Run not found" }, { status: 404 });
 
-  const report = run.extraction_report as {
-    failed_events: { id: string; raw_date_text: string | null; issue: string }[];
-  } | null;
+  const report = run.extraction_report as ExtractionReport | null;
 
   const failedEvents = report?.failed_events ?? [];
   const toProcess = failedEvents
