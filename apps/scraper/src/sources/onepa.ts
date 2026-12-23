@@ -145,7 +145,8 @@ async function fetchAnonymousToken(): Promise<string | null> {
     });
     if (!res.ok) {
       console.error(`[onepa] anonymous token request failed: HTTP ${res.status}`);
-      recordListingFailure({ source: "onepa", url: TOKEN_URL, status: res.status });
+      const failure = { source: "onepa", url: TOKEN_URL, status: res.status };
+      recordListingFailure(failure, "the token request");
       return null;
     }
     const body = (await res.json()) as OnepaTokenResponse;
