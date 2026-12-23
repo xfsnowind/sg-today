@@ -797,8 +797,10 @@ Eventbrite 是唯一一个完全自己拥有内联 DeepSeek 调用点的源
 
 #### `fetchDeepSeekJson` —— 单一汇聚点
 
-四个入口（`callDeepSeek` / `callDeepSeekPrice` /
-`callDeepSeekCategory`）最终都会调 `lib/deepseek/deepseek.ts` 里的
+每个入口（`callDeepSeek` / `callDeepSeekPrice` /
+`callDeepSeekCategory` / `extractOnSale`）都把自己的调用写成一个
+`DeepSeekCallSpec`，交给 `lib/deepseek/deepseek-call.ts` 里的
+`askDeepSeek`，后者最终调 `lib/deepseek/deepseek.ts` 里的
 `fetchDeepSeekJson`。这个函数是横切关注点的居所：
 
 ```
@@ -880,11 +882,10 @@ throttle 的指数退避已经处理过瞬时错误）。
 | `DEEPSEEK_RETRY_BASE_MS` | `1000` | 指数退避基数（1s → 2s → 4s） |
 | `DEEPSEEK_MIN_INTERVAL_MS` | `1000` | **进程级限流** —— 链式 promise 闸门，强制相邻 DeepSeek 请求**发起**间隔 ≥ N ms。默认 ≈ 60 RPM，安全低于 DeepSeek 免费层上限；在 autofix 循环扇出之后，它是 RPM 的**唯一**约束（见「有界并行的 autofix 循环」）。`vitest.config.ts` 锁定 `0` 给单测 |
 
-`SKIP_DEEPSEEK=1` 在 **四个** 地方强制（纵深防御）：
-`callDeepSeek()`、`callDeepSeekPrice()`、`callDeepSeekCategory()`，以及
-`extractOnSale()`（只拦模型兜底；免费的正则那一步照常跑）。
-`fetchDeepSeekJson` 自身**不**检查 —— 任何直接用
-`fetchDeepSeekJson` 的新调用方必须自己加 guard。
+`SKIP_DEEPSEEK=1` 只在 **一个** 地方强制：发出每一次调用的
+`askDeepSeek()`（对 `extractOnSale()` 只拦模型兜底；免费的正则那一步
+照常跑）。`fetchDeepSeekJson` 自身**不**检查 —— 别的模块一旦直接调它，
+`tests/lib/deepseek-call-spec.test.ts` 就会失败。
 
 #### 计数 + 报告
 
@@ -1314,7 +1315,7 @@ dedup cron 的工作。
 date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 规则保存失败。
 
-**文件。** `lib/digest/email.ts` —— `sendScrapeDigest(digest, label)`，
+**文件。** `lib/digest/send.ts` —— `sendScrapeDigest(digest, label)`，
 通过 Resend HTTPS POST。
 
 **章节。**
@@ -1983,7 +1984,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 1. 创建 `apps/scraper/src/sources/<source>.ts`。导出 async
    `scrape<Source>(): Promise<{found, created, updated}>`。
 2. 内部抓列表端点，把每条 item 标准化成 `EventInsert`，最后调
-   `upsertEvents(inserts)`。
+   `upsertEvents(inserts)`。每个页面都用 `fetchTextRecorded` 或
+   `fetchJsonRecorded`（`lib/fetch/fetch-recorded.ts`）请求，列表页带上
+   `record: recordListingFailure`：被拒、网络错误、超时、body 中断，在你的
+   代码看到之前就已经记进 digest，拿到 `ok: false` 时只需决定日志怎么写、
+   接下来怎么办。源自己调用 `recordFetchFailure` 会让一个测试变红。记录的
+   url 会随邮件发出，所以 url 里带密钥的请求（eventbrite 的 `?token=`）
+   不能走这两个函数。
 3. **`EventInsert` 必填字段：** `title`、`start_time`、`is_free`、
    `category`（来自 `categorizeEvent()`）、`is_sold_out`、`source`、
    `source_id`（在源内唯一）。源如果有自己的分类标签（标签、genre、
@@ -2002,7 +2009,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    - happy-path scrape（mock fetch → 断言 insert 形状）
    - 分页 / dedup
    - 日期解析边界
-   - 空 / 错误响应
+   - 空 / 错误响应：每个请求在 `PLACES`
+     （`tests/sources/source-requests.test.ts`）里加一行，它会用 200、空
+     body、403、404、429、500、网络错误、超时、中断的 body 各回答一次，
+     记录源发了什么、打了什么日志、报了什么
    - **inline-autofix 覆盖：** 如果你的 scraper 引了
      `applyDateAutoFix` / `applyPriceAutoFix`，mock
      `lib/autofix/inline-autofix.js` 并断言：date / price 流水线漏掉时

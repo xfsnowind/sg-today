@@ -1,0 +1,50 @@
+=== sends
+
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+
+=== 200, an empty body
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+
+=== HTTP 403
+warn: [sportshub] detail HTTP 403 for show-1 — keeping its listing id
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+
+=== HTTP 404
+warn: [sportshub] detail HTTP 404 for show-1 — keeping its listing id
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+
+=== HTTP 429
+warn: [sportshub] detail HTTP 429 for show-1 — keeping its listing id
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+
+=== HTTP 500
+warn: [sportshub] detail HTTP 500 for show-1 — keeping its listing id
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+
+=== no connection
+warn: [sportshub] detail fetch failed for show-1 — keeping its listing id: fetch failed
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+
+=== no answer in time
+warn: [sportshub] detail fetch failed for show-1 — keeping its listing id: The operation was aborted due to timeout
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+
+=== a body that stops halfway
+warn: [sportshub] detail fetch failed for show-1 — keeping its listing id: The operation was aborted due to timeout
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+

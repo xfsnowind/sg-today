@@ -131,7 +131,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `apps/scraper/src/lib/handlers/onepa-price.ts` (whole file)
   - `fetchDeepSeekJson` in `apps/scraper/src/lib/deepseek/deepseek.ts`
   - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`
-  - the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/digest/upcoming-releases.ts`. The constant is live inside its file.
+  - no longer: the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/digest/upcoming-releases.ts`. `render-html.ts` imports it since #157.
 - **WEB-01** (`docs/refactor/findings/web.md`)
   - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), like the live editor in `admin/review/page.tsx`.
 - **WEB-09** (`docs/refactor/findings/web.md`)

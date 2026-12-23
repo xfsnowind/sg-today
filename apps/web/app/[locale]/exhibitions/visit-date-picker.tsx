@@ -3,8 +3,6 @@
 import { DateRangePicker } from "@/components/date-range-picker";
 import type { DateRange } from "@/lib/date-range";
 
-export type VisitRange = DateRange;
-
 /**
  * Exhibitions visit-date picker — thin wrapper around the shared
  * <DateRangePicker> (extracted for issue #45 so the home page reuses the
@@ -26,8 +24,8 @@ export function VisitDatePicker({
   value,
   onChange,
 }: {
-  value: VisitRange;
-  onChange: (r: VisitRange) => void;
+  value: DateRange;
+  onChange: (r: DateRange) => void;
 }) {
   return (
     <DateRangePicker

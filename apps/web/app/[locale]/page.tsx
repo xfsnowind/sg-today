@@ -1,8 +1,6 @@
-import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
-import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
+import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
-import type { Event } from "@sg-today/types";
 import { getTranslations } from "next-intl/server";
 import HomeClient from "./home-client";
 import { DatasetJsonLd, EventListJsonLd } from "@/components/json-ld";
@@ -47,28 +45,12 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
   const heroDateLabel = tFilters("today");
   const tSeo = await getTranslations({ locale, namespace: "seo" });
 
-  let initialEvents: Event[] = [];
-  let initialCount = 0;
-  let initialConcerts: Event[] = [];
-  let initialConcertCount = 0;
-  let initialHasMore = false;
+  let prefetched = EMPTY_PREFETCH;
   let lastRefreshedISO: string | null = null;
 
   try {
     const supabase = getServerSupabase();
-    // Concerts run months out, so the rail needs its OWN read — the main
-    // query is date-windowed and contains none of them. Prefetched here so
-    // the rail is on the first paint instead of appearing after the client
-    // query resolves.
-    const [{ data, count, hasMore }, concertResult] = await Promise.all([
-      getEvents(supabase, { date: "today", limit: 200 }),
-      fetchHomeConcerts(supabase),
-    ]);
-    initialConcerts = concertResult.concerts;
-    initialConcertCount = concertResult.count;
-    initialEvents = data;
-    initialCount = count;
-    initialHasMore = hasMore;
+    prefetched = await prefetchHome(supabase, { date: "today" });
     // Most recent successful scraper run's finished_at — wired through to
     // <HeroSummary> for the inline "Updated NNm ago" tail (#108-MIN). Best
     // effort: any error keeps lastRefreshedISO null and the tail hides.
@@ -86,15 +68,15 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
 
   return (
     <>
-      <EventListJsonLd events={initialEvents} pageTitle={tSeo("home.ogTitle")} locale={locale} />
+      <EventListJsonLd
+        events={prefetched.initialEvents}
+        pageTitle={tSeo("home.ogTitle")}
+        locale={locale}
+      />
       <DatasetJsonLd />
-      <StaticEventsForCrawlers events={initialEvents} />
+      <StaticEventsForCrawlers events={prefetched.initialEvents} />
       <HomeClient
-        initialEvents={initialEvents}
-        initialCount={initialCount}
-        initialConcerts={initialConcerts}
-        initialConcertCount={initialConcertCount}
-        initialHasMore={initialHasMore}
+        {...prefetched}
         heroVariant="home"
         heroDateLabel={heroDateLabel}
         lastRefreshedISO={lastRefreshedISO}

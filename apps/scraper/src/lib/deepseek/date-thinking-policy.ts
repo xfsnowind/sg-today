@@ -30,10 +30,8 @@
  * nothing.
  *
  * Occurrence calls keep thinking regardless of text shape — see
- * `needsThinkingForCall`.
+ * `OCCURRENCE_SPEC` in `deepseek.ts`.
  */
-
-import type { DeepSeekCallKind } from "./deepseek-stats.js";
 
 /** A comma or ampersand joining date components — "10, 24 May", "30 & 31 May". */
 const LIST_SEPARATOR = /[,&]/;
@@ -145,37 +143,4 @@ export function dateTextNeedsThinking(rawText: string): boolean {
   // Text with no recognisable date token at all — prose, an ID, an empty
   // placeholder. Let the model reason about it.
   return true;
-}
-
-/**
- * Does this CALL need thinking mode, accounting for what the caller is asking
- * for as well as the text?
- *
- * `occurrence` always keeps thinking. It shares this endpoint and prompt
- * verbatim (`buildUserPrompt` never receives the kind), but it is only invoked
- * when a source flagged an event as recurring AND its own `parseOccurrenceText`
- * produced no sessions at all (`upsert.ts`) — so by construction these are the
- * hard multi-session cases, the group that needs deliberation most, regardless
- * of how simple the raw text happens to look.
- *
- * `learn` likewise: phase-2 rule generation emits a regex and a JS function
- * body, which is code generation rather than extraction, and its ceiling
- * (`LEARN_MAX_TOKENS`) is already a deliberate one-shot bet.
- */
-export function needsThinkingForCall(opts: {
-  rawText: string;
-  /**
-   * Typed off `DeepSeekCallKind` rather than re-listing its members. The
-   * literal union was hand-copied here, so #61 adding an `onsale` kind broke
-   * this signature at the call site in `deepseek.ts` while every test stayed
-   * green — a duplicated union only fails where it is passed, not where it is
-   * declared. Importing the type makes a new kind a no-op here, which is the
-   * correct behaviour: only `occurrence` and `learnRule` force thinking.
-   */
-  kind?: DeepSeekCallKind;
-  learnRule?: boolean;
-}): boolean {
-  if (opts.learnRule) return true;
-  if (opts.kind === "occurrence") return true;
-  return dateTextNeedsThinking(opts.rawText);
 }

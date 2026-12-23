@@ -1,0 +1,118 @@
+=== sends
+
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  content-type: application/json
+  ocp-apim-subscription-key: 32 characters
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+  body: {"pageNumber":1,"pageSize":9,"language":"en","month":12,"featuredEventID":""}
+
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  content-type: application/json
+  ocp-apim-subscription-key: 32 characters
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+  body: {"pageNumber":1,"pageSize":9,"language":"en","month":1,"featuredEventID":""}
+
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+log: [sentosa] JSS fallback — found 1 events (total: 1)
+log: [sentosa] Total events collected (JSS fallback): 1
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+row: {source_id:sen-1,start_time:2026-12-23T16:00:00.000Z,end_time:2026-12-23T16:00:00.000Z,source_url:https://www.sentosa.com.sg/en/things-to-do/events/beach-party/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+warn: [sentosa] JSS fallback — __JSS_STATE__ script not found
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 403
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+warn: [sentosa] JSS fallback — HTTP 403
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, fetch failure: {"count":1,"source":"sentosa","status":403,"urls":["https://www.sentosa.com.sg/en/things-to-do/events/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 404
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+warn: [sentosa] JSS fallback — HTTP 404
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"www.sentosa.com.sg/en/things-to-do/events/ answered HTTP 404","kind":"listing-404","selector":"listing request","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 429
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+warn: [sentosa] JSS fallback — HTTP 429
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, fetch failure: {"count":1,"source":"sentosa","status":429,"urls":["https://www.sentosa.com.sg/en/things-to-do/events/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 500
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+warn: [sentosa] JSS fallback — HTTP 500
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, fetch failure: {"count":1,"source":"sentosa","status":500,"urls":["https://www.sentosa.com.sg/en/things-to-do/events/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no connection
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] JSS fallback fetch error: fetch failed
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"sentosa","urls":["https://www.sentosa.com.sg/en/things-to-do/events/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no answer in time
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] JSS fallback fetch error: The operation was aborted due to timeout
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sentosa","urls":["https://www.sentosa.com.sg/en/things-to-do/events/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== a body that stops halfway
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] JSS fallback fetch error: The operation was aborted due to timeout
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sentosa","urls":["https://www.sentosa.com.sg/en/things-to-do/events/"]}
+returns: {"found":0,"created":0,"updated":0}
+
