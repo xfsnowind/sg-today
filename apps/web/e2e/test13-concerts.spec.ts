@@ -166,7 +166,8 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
           .evaluateAll((els) => els.map((el) => new URL((el as HTMLAnchorElement).href).hostname));
       const isSportsHub = (h: string) => /thekallang|sportshub/i.test(h);
 
-      // Every Sports Hub show is in the first section, and only those.
+      // The first section lists Sports Hub shows only, the second none. That no
+      // show is lost between them is concert-rail-rank.test.ts's to assert.
       await expect(stadium.getByRole("heading", { level: 2 })).toBeVisible();
       const stadiumHosts = await hostsIn(stadium);
       expect(stadiumHosts.length).toBeGreaterThan(0);

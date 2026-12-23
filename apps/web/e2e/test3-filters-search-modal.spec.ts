@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { refetched } from "./gate";
 
 /**
@@ -16,6 +16,16 @@ import { refetched } from "./gate";
 const MOCK = "2026-04-24T14:00:00"; // Fri 2pm SGT
 const SAT_MOCK = "2026-04-25T14:00:00";
 const SUN_MOCK = "2026-04-26T14:00:00";
+
+/**
+ * The day sections in page order: "Today", "Tomorrow", else "Sunday, 26 Apr". A
+ * row that began before the window sits under its first day, so a window that is
+ * too early shows that one day alone, and only the full list proves the window.
+ */
+const daySections = (page: Page) =>
+  page
+    .getByRole("region", { name: /^(?:Today|Tomorrow|\w+day, \d+ \w+)$/ })
+    .evaluateAll((els) => els.map((el) => el.ariaLabel));
 
 test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
   // Group A: weekday flows. Each step reloads its own URL but shares the
@@ -52,24 +62,13 @@ test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
       // Weekend + multi-day grouping
       await refetched(page, () => pillBtn("This Weekend").click());
       await expect(page).toHaveURL(/date=weekend/);
-      // The list regroups by day, so it has a Saturday or Sunday section (on a
-      // Friday, Saturday itself is headed "Tomorrow"). The absence of other
-      // weekdays is not asserted: the pre-window clamp is unit-tested
-      // (getRangeStartDateKey in tests/components/time-section.test.ts), and
-      // year-long recurring events legitimately render many weekdays.
-      await expect(
-        page.getByRole("heading", { level: 2, name: /Saturday|Sunday/ }).first(),
-      ).toBeVisible();
+      // On a Friday, Saturday is headed "Tomorrow".
+      expect(await daySections(page)).toEqual(["Tomorrow", "Sunday, 26 Apr"]);
 
-      // Week + multi-day grouping: the list regroups by day, and on a Friday
-      // the first day section is headed "Today". The time-of-day view has no
-      // such heading. The "past weekdays are clamped out" invariant (on Fri,
-      // Mon–Thu are past) is unit-tested via getRangeStartDateKey
-      // (tests/components/time-section.test.ts); against live prod data (M8)
-      // year-long recurring events would violate an absence check here.
+      // Week + multi-day grouping: today to Sunday, the past weekdays clamped out.
       await refetched(page, () => pillBtn("This Week").click());
       await expect(page).toHaveURL(/date=week/);
-      await expect(page.getByRole("heading", { level: 2, name: /Today/ })).toBeVisible();
+      expect(await daySections(page)).toEqual(["Today", "Tomorrow", "Sunday, 26 Apr"]);
 
       // Past
       await refetched(page, () => pillBtn("Past Events").click());
@@ -184,12 +183,15 @@ test.describe("Test 3: Desktop — Filters, search, multi-day", () => {
       await refetched(page, () => nextWeekPill.click());
       await expect(page).toHaveURL(/date=next-week/);
 
-      // There are day sections, and all fall in 27 Apr – 3 May.
-      const days = await page
-        .getByRole("heading", { level: 2, name: /day, \d+ / })
-        .allTextContents();
-      expect(days).not.toEqual([]);
-      expect(days.filter((d) => !/day, (?:(?:27|28|29|30) Apr|[123] May)/.test(d))).toEqual([]);
+      expect(await daySections(page)).toEqual([
+        "Monday, 27 Apr",
+        "Tuesday, 28 Apr",
+        "Wednesday, 29 Apr",
+        "Thursday, 30 Apr",
+        "Friday, 1 May",
+        "Saturday, 2 May",
+        "Sunday, 3 May",
+      ]);
     });
 
     // Sunday: same Next-Week-vs-This-Week pill swap.
