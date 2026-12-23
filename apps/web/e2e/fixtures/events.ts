@@ -19,7 +19,7 @@
  * `offset` and `limit` are honoured, and `content-range` is set, the way
  * PostgREST answers a paged `count: "exact"` read. `getEvents` pages on it.
  */
-import { expect, type BrowserContext, type Page, type Route } from "@playwright/test";
+import { expect, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import type { Event } from "@sg-today/types";
 
 const CORS = {
@@ -330,14 +330,36 @@ export async function recordTabs(context: BrowserContext): Promise<string[]> {
   return opened;
 }
 
-/** The home page with one card, CARD, on screen. Returns the card link. */
-export async function openWithCard(page: Page) {
+/** The home page with one card, CARD with `overrides`, on screen. Returns the card link. */
+export async function openWithCard(page: Page, overrides: Partial<Event> = {}) {
   await dismissCookieNotice(page);
-  await mockEvents(page, { rows: [CARD] });
+  await mockEvents(page, { rows: [{ ...CARD, ...overrides }] });
   await page.goto(`/?mockDate=${MOCK}`);
   const card = page.getByRole("link", { name: /E2E card concert/ });
   await expect(card).toBeVisible();
   return card;
+}
+
+/**
+ * How an open dialog is painted: the box of its `position: fixed` layer (the
+ * dialog or its nearest fixed ancestor), and the tag of every ancestor that
+ * fades or filters it. A fixed layer inside a filtered ancestor is laid out
+ * against that ancestor instead of the viewport (#290).
+ */
+export function dialogLayer(dialog: Locator) {
+  return dialog.evaluate((el) => {
+    let layer: Element = el;
+    while (getComputedStyle(layer).position !== "fixed" && layer.parentElement) {
+      layer = layer.parentElement;
+    }
+    const { x, y, width, height } = layer.getBoundingClientRect();
+    const dimmedBy: string[] = [];
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const style = getComputedStyle(a);
+      if (style.filter !== "none" || Number(style.opacity) < 1) dimmedBy.push(a.tagName);
+    }
+    return { box: { x, y, width, height }, dimmedBy };
+  });
 }
 
 /** navigator.share records what it is handed and resolves, as if shared. */

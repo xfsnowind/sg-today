@@ -1508,7 +1508,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json` | Detail page for "Admission From $X" / "Activity Fee $X" prose | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
 | **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, or a missing/non-numeric `resultCount` (API or JSS) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
-| **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form) | Card-level only — no detail enrichment | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free") | `applyDateAutoFix` inline when card has no parseable date |
+| **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form) | Price only: the detail page of every card that says "Free" or shows no amount, or whose title is a donation, at most `MAX_DETAIL_FETCHES` = 100 a run; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346) | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail page for "Price S$NN - S$MM" panel + Event JSON-LD for show times | Card text → `parseDateString` → JSON-LD if midnight | `extractKallangPrice` (anchored on "Price" label) | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST) | None — API gives canonical fields | API `eventStartDate` | `eventCharges` numeric | none |
@@ -1709,7 +1709,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `total_records: 346`, so 16 events were dropped every run for an
   unknown length of time, and `first=330&limit=30` proved they were
   reachable all along — led by "Moulin Rouge! The Musical" (measured
-  2026-09-03, #60).
+  2026-09-03, #60). Both are **budget** truncations: the digest says
+  to raise the cap, not to fix the selectors (#340). The detail line
+  counts only rows that wanted a detail fetch and got none; with no
+  such row there is no warning (#341).
 - **`on_sale_at` / `is_sold_out_known` (#60).** The detail payload
   carries `on_sale_date` (SGT wall-clock, **no offset**) and
   `soldout_status` — the only source that reports real sold-out
@@ -1753,6 +1756,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **DeepSeek fallback** for unparseable multi-day events (cap
   10/run).
 - **Caps:** `MAX_DETAIL_FETCHES=500`, `MAX_PAGES_PER_KEYWORD=3`.
+- **`xp.Cancelled` is the only sold-out signal (#404).** A cancelled
+  event is written `is_sold_out: true, is_sold_out_known: true`, so
+  JSON-LD, the static list and the markdown say "Sold out" like the
+  card. Not cancelled stays unknown (no InStock claim: the listing
+  says nothing about places left), but the row carries
+  `_soldOutObserved`, so `upsertEvents` clears a stored cancellation
+  instead of keeping it.
 
 #### visitsg (STB)
 
@@ -1792,13 +1802,26 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `MM-DD-YYYY` on 2026-12-22 (recorded pages); the ISO dates in the
   hand-written `listing-embedded-cards-2026-06-21.html` fixture were
   never seen on it.
+- **`source_id` is the slug of the `ctaUrl` path, without the site.**
+  Stored rows depend on it, so it stays. Two shapes gave cards of
+  different sites one id, and upsert's batch dedupe then dropped the
+  second card (#263; D23 Asia on 2026-12-22): a link whose path has no
+  ASCII letter or digit, such as a home page (id `""`), now gets the
+  site as its id (`d23asia-com`), and when two sites' cards have the
+  same path, the first keeps the bare slug and the later one gets its
+  site in front. Which one is first depends on that day's listing. A
+  card with no `ctaUrl` uses its title.
 - **Body-text price fallback** — when the venue page's JSON-LD has
   no `offers`, `extractBodyPrice()` mirrors the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
   tag → tier-anchored ("$12 for Singaporeans / $25 for Foreign
   Residents") → "Tickets from $48" → free-admission marker →
   solo `$X` (with a noise-phrase guard for "minimum spending of $50"
-  / "$5 off"). Never overrides JSON-LD-supplied price.
+  / "$5 off"). Never overrides JSON-LD-supplied price. Code
+  `<script>` blocks are dropped first: a SISTIC event page shows no
+  price, and the RSC references `"$1"` and `"$17"` in its inline
+  scripts were stored as SGD 1-17 (#345). JSON data scripts are still
+  read: Sentosa's recorded page has no text outside `__JSS_STATE__`.
 - **`isVisitSgFree()`** uses 3 signals in priority order:
   1. `cardPillCategory` containing `Free Programmes` / `Free Events`
   2. Keyword regex (`free`, `complimentary`, `no charge`, `foc`)
@@ -1874,8 +1897,21 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 - **Form-encoded paginated POST.** `X-SF-ANTIFORGERY-REQUEST: 1`
   header required.
-- **Card-level only** — no detail-page enrichment. Date + time both
-  come from `event-card-particular` block.
+- **Date + time are card-level only**: both come from the
+  `event-card-particular` block.
+- **The detail page corrects the price.** A card's "Free" is sometimes
+  wrong ("June School Holiday Programmes", $60-$72), so the scraper
+  reads the detail page of every card that says "Free" or shows no
+  amount, and `extractNparksDetailPrice` takes the fee from the ticket
+  panel. A page with no panel leaves the card's price as it is.
+- **A detail page that fails to load is recorded (#346)**, as an
+  `nparks` fetch failure via `recordSweepFailures`: `scattered` unless
+  it is a block (any 403, or more than 10% of the pages). Before, a run
+  with every page refused read like a run where no page had a fee. The
+  card's "Free" then does not clear a fee an earlier run stored: the
+  row is marked `_freeUnconfirmed`, and `upsertEvents` keeps the stored
+  price, currency and `is_free: false`. An event with no stored fee
+  still gets the card's "Free" until its page loads.
 - **`parseTime` clamp.** NParks listings occasionally surface
   malformed times like `30:00PM` verbatim. Postgres rejects
   `T30:00:00`; the scraper clamps to `[0, 23]`.

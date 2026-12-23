@@ -54,9 +54,7 @@ export function ContactForm() {
       trackEvent("contact_submit", { issue_category: category, has_name: !!name.trim() });
     } catch (err) {
       console.error("Failed to send contact message:", err);
-      setErrorMsg(
-        t("errorBody") ?? "Something didn't go through. Try again or email ops@sgtoday.sg.",
-      );
+      setErrorMsg(t("errorBody"));
       setStatus("error");
     }
   }

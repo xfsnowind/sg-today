@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { formatTime } from "@/lib/event-utils";
@@ -210,7 +211,10 @@ export function ReportModal({
     locale,
   );
 
-  return (
+  // Portalled out of the card's link: a dimmed card's filter would pin this
+  // fixed layer to the card and fade it (#290), and a middle click would open
+  // the event (#291). React still bubbles its events to the card.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
       onClick={(e) => {
@@ -396,6 +400,7 @@ export function ReportModal({
           to { opacity: 1; transform: translateY(0); }
         }
       `}</style>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -43,11 +43,13 @@ const run = {
 };
 
 // Minimal PostgREST chain. A filter (`.eq()`, `.in()`) ends the query: awaiting
-// it yields a list, and `.maybeSingle()` on it yields one run.
+// it yields a list, `.maybeSingle()` on it yields one run, and `.select()` on
+// it (an event update returning the row it matched, #362) yields the list.
 function chain() {
   const filtered = () =>
     Object.assign(Promise.resolve({ data: [run], error: null }), {
       maybeSingle: () => Promise.resolve({ data: run, error: null }),
+      select: () => Promise.resolve({ data: [run], error: null }),
     });
   const builder = { select: () => builder, update: () => builder, eq: filtered, in: filtered };
   return builder;
