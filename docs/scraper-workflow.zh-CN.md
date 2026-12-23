@@ -1584,17 +1584,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   路径相同时，第一张保留原 slug，后面那张在前面加上域名，哪张算第一张
   取决于当天的列表顺序。没有 `ctaUrl` 的卡用标题。
 - **Body 文本价格 fallback** —— 当 venue 页 JSON-LD 没 `offers` 时，
-  `extractBodyPrice()` 镜像 audit 的
+  `extractBodyPrice()` 沿用 audit 的
   `audit-prices.ts:extractGenericFromHtml` 模式：og:price meta tag
   → tier-anchored（"$12 for Singaporeans / $25 for Foreign
   Residents"）→ "Tickets from $48" → free-admission 标记 →
-  孤立 `$X`（带 noise-phrase guard 排除 "minimum spending of $50"
-  / "$5 off"）。"S$35++ per person" 也算分档票价。永远不覆盖 JSON-LD
-  给出的价格。只对部分人免费（"Free admission for members"、"Children
-  aged 12 and below enjoy complimentary entry"）和免费的附带服务
-  （"complimentary parking"、接驳车、饮料）都不等于整场免费，所以先去掉
-  这些文字，再做 free-admission 判断（#449）。"Free admission for
-  Singaporeans" 仍读成 0。代码类 `<script>`
+  孤立 `$X`（带 noise-phrase guard 排除 "minimum spending of $50"）。
+  永远不覆盖 JSON-LD 给出的价格。有两条读法只属于抓取，所以同一个页面
+  审计脚本和抓取可能不一致（#449）："$5 off" 是折扣不是价格；带 `++`
+  的金额是餐厅价，所以 "S$88++ per person" 不算票价分档。只对部分人免费
+  （"Free admission for members"、"Children aged 12 and below enjoy
+  complimentary entry"）和免费的附带服务（"complimentary parking"、
+  接驳车、饮料）都不等于整场免费，所以先去掉这些文字，再做
+  free-admission 判断。免费那个词两边的人群一起读：除非里面点名了有限定的
+  人（儿童、会员、学生、年龄）且没有任何代表所有人的词（the public、all、
+  visitors、guests、adults、non-members、陪同的 caregiver），否则维持旧读法。
+  所以 "Free admission for Singaporeans"、"for children and their
+  caregivers"、"for members and the public"，以及两张名单都不认识的人群
+  （"Friends of the Museum"），都仍读成 0。代码类 `<script>`
   先去掉：SISTIC 活动页不显示价格，内联脚本里的 RSC 引用 `"$1"`、
   `"$17"` 曾被存成 SGD 1-17（#345）。JSON 数据脚本仍然读：录制的
   Sentosa 页面在 `__JSS_STATE__` 之外没有正文。
