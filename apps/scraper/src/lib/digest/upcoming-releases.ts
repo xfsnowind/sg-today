@@ -20,7 +20,7 @@
  * exactly the "day 1 and day 60 render the same line" failure CLAUDE.md rule 3
  * describes.
  *
- * 🚨 NO SUPABASE IMPORT HERE, deliberately. `email.ts` imports this module,
+ * 🚨 NO SUPABASE IMPORT HERE, deliberately. `render-text.ts` and `render-html.ts` import this module,
  * and `lib/store/supabase.ts` THROWS at import time when the service-role env vars
  * are absent — so pulling the client in here broke every existing email test
  * at module load. The query lives in `upcoming-releases-query.ts`, which only
@@ -85,7 +85,7 @@ function openingTier(row: UpcomingRelease): string | null {
 
 /**
  * The HTML list for the section, or null when there is nothing to report.
- * The heading is not part of it: `renderHtml` in email.ts draws every section's
+ * The heading is not part of it: `render-html.ts` draws every section's
  * title bar itself, from the text section's ruled heading.
  *
  * Titles are escaped: they are upstream text and this is HTML email.
