@@ -149,7 +149,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 103 |
 
-Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `audit-prices.ts`, `migrate-residual-flags.ts`).
+Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `social-run-stats.ts`, `audit-prices.ts`, `agent-retry-comprehensive.ts`, `migrate-residual-flags.ts`).
 
 ## Data shapes
 
