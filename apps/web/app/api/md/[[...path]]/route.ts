@@ -13,7 +13,7 @@ import {
 import { renderEventsMarkdown } from "@/lib/markdown/events";
 import { renderExhibitionsMarkdown } from "@/lib/markdown/exhibitions";
 import { renderConcertsMarkdown } from "@/lib/markdown/concerts";
-import { DATES, CATEGORIES, DATE_LABELS, CATEGORY_LABELS } from "@/lib/ssg-constants";
+import { DATE_LABELS, CATEGORY_LABELS, isDateParam, isCategoryParam } from "@/lib/ssg-constants";
 import type { DateParam, CategoryParam } from "@/lib/ssg-constants";
 import { parseDayRange } from "@sg-today/types";
 import type { DayRange, Event } from "@sg-today/types";
@@ -21,13 +21,6 @@ import type { DayRange, Event } from "@sg-today/types";
 export const runtime = "edge";
 
 const CACHE_HEADER = "public, max-age=3600, s-maxage=3600";
-
-function isDate(s: string): s is DateParam {
-  return (DATES as readonly string[]).includes(s);
-}
-function isCategory(s: string): s is CategoryParam {
-  return (CATEGORIES as readonly string[]).includes(s);
-}
 
 function markdownResponse(body: string, status = 200): Response {
   return new Response(body, {
@@ -113,8 +106,8 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
   const dateParam = searchParams.get("date");
   const categoryParam = searchParams.get("category");
   const search = searchParams.get("search") ?? undefined;
-  const date = dateParam && isDate(dateParam) ? dateParam : "today";
-  const category = categoryParam && isCategory(categoryParam) ? categoryParam : undefined;
+  const date = dateParam && isDateParam(dateParam) ? dateParam : "today";
+  const category = categoryParam && isCategoryParam(categoryParam) ? categoryParam : undefined;
   // Review F12: the markdown twin honours ?from=/?to= like the HTML page
   // (the middleware rewrite preserves the query).
   const { from, to } = parseDayRange(searchParams.get("from"), searchParams.get("to"));
@@ -219,8 +212,8 @@ export async function GET(
       break;
     case "events": {
       const [dateSeg, categorySeg, ...extra] = rest;
-      if (!dateSeg || !isDate(dateSeg) || extra.length > 0) break;
-      if (categorySeg !== undefined && !isCategory(categorySeg)) break;
+      if (!dateSeg || !isDateParam(dateSeg) || extra.length > 0) break;
+      if (categorySeg !== undefined && !isCategoryParam(categorySeg)) break;
       const body = await renderEventsPage(dateSeg, categorySeg);
       return markdownResponse(body);
     }

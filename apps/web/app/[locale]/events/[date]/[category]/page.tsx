@@ -1,8 +1,6 @@
-import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
-import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
+import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
-import type { Event } from "@sg-today/types";
 import HomeClient from "@/app/[locale]/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
@@ -16,6 +14,8 @@ import {
   DATE_LABELS,
   DATE_MESSAGE_KEYS,
   CATEGORY_LABELS,
+  isDateParam,
+  isCategoryParam,
   type DateParam,
   type CategoryParam,
 } from "@/lib/ssg-constants";
@@ -26,14 +26,6 @@ import { pageMetadata } from "@/lib/page-metadata";
 // (no serverless ISR function) that next-on-pages can serve as static assets.
 export const dynamic = "force-static";
 export const revalidate = 1800;
-
-function isValidDate(d: string): d is DateParam {
-  return DATES.includes(d as DateParam);
-}
-
-function isValidCategory(c: string): c is CategoryParam {
-  return CATEGORIES.includes(c as CategoryParam);
-}
 
 export function generateStaticParams() {
   // Include locale so next-on-pages recognises all [locale]/events/[date]/[category] paths
@@ -75,7 +67,7 @@ export async function generateMetadata({
   params: Promise<{ locale: Locale; date: string; category: string }>;
 }): Promise<Metadata> {
   const { locale, date, category } = await params;
-  if (!isValidDate(date) || !isValidCategory(category)) return {};
+  if (!isDateParam(date) || !isCategoryParam(category)) return {};
 
   const { title, description } = await cellCopy(locale, date, category);
   return pageMetadata({ locale, path: `/events/${date}/${category}`, title, description });
@@ -87,32 +79,11 @@ export default async function DateCategoryPage({
   params: Promise<{ locale: string; date: string; category: string }>;
 }) {
   const { locale, date, category } = await params;
-  if (!isValidDate(date) || !isValidCategory(category)) notFound();
+  if (!isDateParam(date) || !isCategoryParam(category)) notFound();
 
-  let initialEvents: Event[] = [];
-  let initialCount = 0;
-  let initialConcerts: Event[] = [];
-  let initialConcertCount = 0;
-  let initialHasMore = false;
-
+  let prefetched = EMPTY_PREFETCH;
   try {
-    const supabase = getServerSupabase();
-    // The rail needs its own read: the main query is date-windowed and
-    // concerts run months out, so none of them appear in it. `category` is
-    // inherited so a category page does not show an unrelated rail.
-    const [{ data, count, hasMore }, concertResult] = await Promise.all([
-      getEvents(supabase, {
-        date,
-        category,
-        limit: 200,
-      }),
-      fetchHomeConcerts(supabase, { category }),
-    ]);
-    initialEvents = data;
-    initialCount = count;
-    initialHasMore = hasMore;
-    initialConcerts = concertResult.concerts;
-    initialConcertCount = concertResult.count;
+    prefetched = await prefetchHome(getServerSupabase(), { date, category });
   } catch {
     // Client will fetch on mount if server-side prefetch fails
   }
@@ -122,7 +93,11 @@ export default async function DateCategoryPage({
 
   return (
     <>
-      <EventListJsonLd events={initialEvents} pageTitle={copy.title} locale={locale as Locale} />
+      <EventListJsonLd
+        events={prefetched.initialEvents}
+        pageTitle={copy.title}
+        locale={locale as Locale}
+      />
       <BreadcrumbListJsonLd
         date={date}
         category={category}
@@ -135,15 +110,11 @@ export default async function DateCategoryPage({
       />
       {/* English on every locale by design (i18n spec, Decision 7.4). */}
       <StaticEventsForCrawlers
-        events={initialEvents}
+        events={prefetched.initialEvents}
         heading={`${CATEGORY_LABELS[category]} Events in Singapore ${DATE_LABELS[date]}`}
       />
       <HomeClient
-        initialEvents={initialEvents}
-        initialCount={initialCount}
-        initialConcerts={initialConcerts}
-        initialConcertCount={initialConcertCount}
-        initialHasMore={initialHasMore}
+        {...prefetched}
         initialDate={date}
         initialCategory={category}
         heroVariant="date-category"

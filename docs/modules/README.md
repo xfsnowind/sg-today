@@ -29,7 +29,7 @@ flowchart LR
   extract --> upsert[lib/store/upsert.ts]
   upsert --> db[(Supabase)]
   run --> dedup[src/dedup.ts] --> db
-  run --> digest[lib/digest/email.ts digest]
+  run --> digest[lib/digest/ digest]
   db --> client[packages/supabase-client<br/>getEvents]
   client --> web[apps/web on Cloudflare Pages]
   db --> social[src/social + scripts/social-*]
@@ -85,9 +85,8 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | --- | --- | --- |
 | One function does several jobs in sequence with shared mutable locals | `scrapeSportsHub` (718 lines, 128 branches), `scrapeEventbrite` (493), `upsertEvents` (382), `getEvents` (373), `processAutoFix` (288), `dedup` (217) | SSRC-03 to SSRC-08, SWL-01, SEXT-02, SRUN-04, SRUN-05 |
 | One component holds URL state, derived values, effects, and markup | `HomeClientInner` (696 lines, 27 hooks), `DateRangePicker` (629, 26), `EventCard` (592, 21) | SWC-01 to SWC-11 |
-| A rule every caller must remember and nothing enforces | The end of a scrape (upsert, occurrences, abandoned rows, failure record), a `max_tokens` on every DeepSeek call, a fetch cap that reports nothing | SSRC-01, SSRC-02, SEXT-01, SEXT-14 |
+| A rule every caller must remember and nothing enforces | The end of a scrape (upsert, occurrences, abandoned rows, failure record), a `max_tokens` on every DeepSeek call (until SEXT-01 made it a required field), a fetch cap that reports nothing | SSRC-01, SSRC-02, SEXT-01, SEXT-14 |
 | State kept in module-level variables or in several booleans | Seven per-run stores with different reset points, four copies of the home URL filters, three booleans for one open panel | SRUN-03, SWC-01, SWC-10 |
-| Output built by re-reading other output | The HTML digest re-parses the text digest | SRUN-01, SRUN-02 |
 | Branch chains that are a table or a state machine | the Facebook publish flow kept in two JSON files, the date handler chain | SSOC-02, SEXT-06 |
 | External data used without a parse step | DeepSeek answers, JSON-LD, upstream API JSON, admin request bodies | SEXT-04, SSRC-09, SWL-09 |
 | Logic in the wrong layer | Parsing inside source files, decisions inside `main()` of scripts, session models inside admin page files | SSRC-03 to SSRC-10, SSOC-06, SSOC-09, SWL-04 to SWL-07 |
@@ -102,7 +101,6 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Page through a Supabase table until the count is reached | One walk, `fetchAllPages` in `packages/supabase-client`, for the admin lists, the sitemap, the social event pool and the scraper's caches and row checks (#147). `dedup.ts`, `audit.ts`, `category-fix.ts`, `zero-streaks.ts` and a few scripts keep a loop of their own | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
 | Convert between SGT and UTC, or get the SGT day | The web app, the packages and the workers share `packages/types/src/time.ts`. The scraper's `lib/` and the social scripts use `lib/dates/sgt-time.ts`, but its sources and `lib/health/zero-streaks.ts` still have hand-written copies | PIPE-11 |
 | Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and a fifth in `apps/web/lib/admin-deepseek.ts` for the two admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
-| Fetch a page and record the failure | Thirteen source files each carry a copy, and detail-page sweeps add `recordSweepFailures`. eventbrite and meetup throw instead | PIPE-01, PIPE-07, PIPE-08 |
 | Expand a recurring schedule into occurrences | Pasted into six to eight sources | PIPE-02, DATE-02 |
 | Render a learned-rule admin list | Three pages | WEB-03 |
 
@@ -111,7 +109,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 **Docs that the code contradicts.** These statements in `CLAUDE.md` and `docs/` do not match the code:
 
 - "Scrapers are thin (fetch only)". Four of 17 sources are thin. `sports-hub.ts`, `sistic.ts`, and `eventbrite.ts` hold most of their own parsing (PIPE-14), and `stb.ts` is 905 lines.
-- "Route non-OK statuses and network errors through `recordFetchFailure`". On a listing failure eventbrite and meetup throw instead, which the run does see (PIPE-01). Every other enabled source records it.
+- "Route non-OK statuses and network errors through `recordFetchFailure`". On a listing failure eventbrite and meetup throw instead, which the run does see. Every other enabled source records it.
 - `docs/web-architecture.md` says the three rule pages share `<Pager>`. `admin/price-patterns/page.tsx` does not use it (WEB-03).
 - `docs/data-pipeline.md` §1 ("Generic date / price / occurrence backstops") says `applyDateAutoFix` and `applyPriceAutoFix` run inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there. §2 item 6 says correctly that four sources call `applyDateAutoFix`, and `applyPriceAutoFix` is called from `sources/stb.ts` and `sources/mandai.ts`.
 
