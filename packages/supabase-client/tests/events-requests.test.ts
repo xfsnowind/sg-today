@@ -177,6 +177,29 @@ describe("getEvents when a read fails", () => {
     await expect(getEvents(client, { date: "past" })).rejects.toMatchObject({ code: "57014" });
   });
 
+  it("throws the error of a failed concert read", async () => {
+    fail = () => statementTimeout();
+    await expect(getEvents(client, { concertsOnly: true })).rejects.toMatchObject({
+      code: "57014",
+    });
+  });
+
+  it("throws when a later page of the whole window fails", async () => {
+    let page = 0;
+    fail = (t) => {
+      if (t !== "events") return null;
+      if (++page > 1) return statementTimeout();
+      return new Response(JSON.stringify(ONE_OFF), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Content-Range": "0-1/3" },
+      });
+    };
+    await expect(getEvents(client, { date: "week", fetchAll: true })).rejects.toMatchObject({
+      code: "57014",
+    });
+    expect(page).toBe(2);
+  });
+
   it("throws when the request never reaches the database", async () => {
     fail = () => new TypeError("fetch failed");
     await expect(getEvents(client, { date: "week" })).rejects.toMatchObject({
