@@ -107,6 +107,12 @@ describe("parseDayRange", () => {
     expect(parseDayRange(null, undefined)).toEqual({ from: null, to: null });
   });
 
+  it("drops a bound before the year 1000 (#555)", () => {
+    expect(parseDayRange("0999-12-31", "2026-12-26")).toEqual({ from: null, to: "2026-12-26" });
+    expect(parseDayRange("2026-12-24", "0050-01-01")).toEqual({ from: "2026-12-24", to: null });
+    expect(parseDayRange("1000-01-01", null)).toEqual({ from: "1000-01-01", to: null });
+  });
+
   it("drops an inverted pair whole", () => {
     expect(parseDayRange("2026-12-26", "2026-12-24")).toEqual({ from: null, to: null });
   });
