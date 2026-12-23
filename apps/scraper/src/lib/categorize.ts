@@ -341,7 +341,9 @@ const STRIPPED_KEYWORD_PATTERNS: Record<string, RegExp[]> = {
 // Extra regex patterns per category (for patterns too complex for simple keywords)
 const EXTRA_PATTERNS: Record<string, RegExp[]> = {
   music: [
-    /\btour\b.*\bin singapore\b/i, // "XXX Tour [anything] in Singapore" → music
+    // "XXX Tour [anything] in Singapore" → music. "In Singapore's WWII history"
+    // names a subject, not the stop of a tour (#468).
+    /\btour\b.*\bin singapore\b(?!['’]s\b)/i,
   ],
   family: [
     /k.?dz/i, // "K!DZ", "KIDZ" etc. — stylized "kids"
@@ -421,6 +423,22 @@ const ALNUM = "A-Za-z0-9";
 const boundaryCache = new Map<string, RegExp>();
 
 /**
+ * Drop the punctuation inside a word, so "K!DZ" reads as "KDZ". An "@" or an
+ * HTML entity stands between two words, so it must not join them (#468):
+ * "Yoga@Bishan" became "YogaBishan", and "Children&rsquo;s" became
+ * "Childrenrsquo;s". The "@" of an email address still joins: its parts are
+ * names, and "music@example.com" says nothing about the event.
+ */
+function foldInWordPunctuation(text: string): string {
+  return text
+    .replace(/&amp;/gi, "&")
+    .replace(/&(?:rsquo|apos|#39|#x27);/gi, "'")
+    .replace(/&#?\w+;/g, " ")
+    .replace(/(?<=\w)@(?=\w)(?![\w-]+\.\w)/g, " ")
+    .replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
+}
+
+/**
  * Match a learned keyword against a haystack, requiring a word boundary at each
  * ASCII-alphanumeric edge of the keyword.
  *
@@ -464,9 +482,7 @@ export function categorizeEvent(
    */
   firedKeywords?: Set<string>,
 ): string[] {
-  let text = `${title} ${description ?? ""}`;
-  // Normalize punctuation inside words so "K!DZ" → "KDZ" for matching
-  text = text.replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
+  let text = foldInWordPunctuation(`${title} ${description ?? ""}`);
   const unstrippedText = text;
   // Strip known false-positive phrases before matching
   for (const re of FALSE_POSITIVE_PHRASES) {
@@ -474,8 +490,7 @@ export function categorizeEvent(
   }
 
   // Also prepare title-only text with same preprocessing
-  let titleText = title;
-  titleText = titleText.replace(/(?<=\w)[!@#$%^&*](?=\w)/g, "");
+  let titleText = foldInWordPunctuation(title);
   for (const re of FALSE_POSITIVE_PHRASES) {
     titleText = titleText.replace(re, "");
   }
