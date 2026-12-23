@@ -250,20 +250,26 @@ scrapers in this order, then send the digest."
 
 **Responsibility.** For one source, fetch the listing, normalize each
 item to `EventInsert`, enrich with detail-page calls if needed, and
-hand the array to `upsertEvents`.
+write the rows.
 
 **Common shape.** Every source under `apps/scraper/src/sources/<source>.ts`
-exports an async `scrape<Source>()` that returns
-`{ found, created, updated }`. Inside:
+exports `scrape<Source>`, which `defineSource` (`lib/run/source-run.ts`)
+makes from the source's key, its `listing` (`"complete"` or `"partial"`)
+and its `collect` function. `collect` does A to C and returns the events.
+`defineSource` does D to F for every source and returns
+`{ found, created, updated }`:
 
 ```
 A. fetch listing                 → normalize cards → EventInsert[]
 B. detail-page enrichment        → mutate inserts in-place
 C. per-source inline autofix     → applyDateAutoFix / applyPriceAutoFix
                                    for rows the primary path missed
-D. upsertEvents(inserts)         → DB write + recategorize +
+D. upsertEvents(events)          → DB write + recategorize +
                                    applyOccurrenceAutoFix +
                                    buffer suspicious categories
+E. persistPendingOccurrences     → sessions of the rows that were written
+F. reportAbandonedRows           → only for a complete listing: active
+                                   rows that it no longer names
 ```
 
 **EventInsert** (`packages/types/src/event.ts`) — DB write contract;
@@ -1742,6 +1748,27 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   keeps the API's end, unless the start read is on its last day: that day's
   08:00 is a placeholder too. An event whose end has a clock keeps it. An end
   that is no time ("26:00") counts as not read.
+- **A start read after the listing's run is not used (#581).** A schedule names
+  its next session by the clock. In the last days of a run "Every Saturday" was
+  a Saturday after it, and an event that was over came back as one still to
+  come. When the start read, by a parser, DeepSeek or the cache, is after the
+  run's last day, the event keeps the API's start and end and gets no new
+  sessions; stored ones stay (#612).
+  The last day is the one the last session starts on (`lastSessionDate`): the
+  last evening of a run that ends on Saturday at 02:00 or 00:00 is Friday's. An
+  end before the start sets no limit, since the API sends 00:00 when it has no
+  closing time, and a run listed 00:00 to 00:00 lasts through its last day. A
+  DeepSeek answer at 80 or more that is dropped here is cached, so it is bought
+  once, and the digest lists it under "Needs review" on the run that bought it.
+  A day before the run's first is still taken from DeepSeek: there the API can
+  be the one that is wrong.
+- **A range in the title that ends before the start is not the event's (#582).**
+  When the API gives one day, the last day comes from a title such as "(22-25
+  June 2026)". "(22-25 June 2025 cohort)" on an event of 2026 names something
+  else. It used to end that event a year before it started, and the ToS purge
+  then deleted the row after every scrape. The API's end is kept instead, also
+  when the month has no such day: "Ages 25-35 June 2026" threw, and no event of
+  that scrape was written (#611).
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
 - **A failed detail request is recorded, not read as "none" (#289).**
@@ -2336,10 +2363,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 ### 4.1 Adding a new source
 
-1. Create `apps/scraper/src/sources/<source>.ts`. Export an async
-   `scrape<Source>(): Promise<{found, created, updated}>`.
-2. Inside, fetch the listing endpoint, normalize each item to
-   `EventInsert`, call `upsertEvents(inserts)` at the end. Ask for every
+1. Create `apps/scraper/src/sources/<source>.ts`. Export
+   `scrape<Source> = defineSource({ source, listing, collect })`
+   (`lib/run/source-run.ts`). `listing: "complete"` when the listing names
+   every event that is not over: a stored row it no longer names is then
+   reported as abandoned. `"partial"` for a search, a feed or a window of
+   months. Add the source to the table in `docs/data-pipeline.md` §5.
+2. In `collect`, fetch the listing endpoint, normalize each item to
+   `EventInsert` and return `{ events }`, or `null` when there is nothing
+   to write. A complete listing also returns `coverage` when it has more
+   than one page, and `unwritten`, the ids it names and you do not write.
+   Do not call `upsertEvents` yourself, a test fails on it. Ask for every
    page through `fetchTextRecorded` or `fetchJsonRecorded`
    (`lib/fetch/fetch-recorded.ts`), the listing with
    `record: recordListingFailure`: a refusal, a network error, a timeout
@@ -2373,6 +2407,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      (`tests/sources/source-requests.test.ts`), which answers it with a
      200, an empty body, 403, 404, 429, 500, a network error, a timeout
      and a cut body, and records what the source sends, logs and reports
+   - How the run ends: a row in `SOURCES`
+     (`tests/sources/source-wrap-up.test.ts`)
    - **Inline-autofix coverage:** if your scraper imports
      `applyDateAutoFix` / `applyPriceAutoFix`, mock
      `lib/autofix/inline-autofix.js` and assert the helper IS called when
