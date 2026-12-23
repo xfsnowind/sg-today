@@ -48,15 +48,16 @@ export const partThinking: Spec = {
 
 const SRC = join(import.meta.dirname, "../../src");
 
-/** The files under `src/` whose code matches. Comment lines do not count. */
+/** The lines of a file under `src/` that match. Comment lines do not count. */
+const linesWith = (file: string, pattern: RegExp): string[] =>
+  readFileSync(join(SRC, file), "utf8")
+    .split("\n")
+    .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line) && pattern.test(line));
+
+/** The files under `src/` whose code matches. */
 function filesWith(pattern: RegExp): string[] {
   return readdirSync(SRC, { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(".ts"))
-    .filter((file) =>
-      readFileSync(join(SRC, file), "utf8")
-        .split("\n")
-        .some((line) => !/^\s*(\/\/|\/?\*)/.test(line) && pattern.test(line)),
-    )
+    .filter((file) => file.endsWith(".ts") && linesWith(file, pattern).length > 0)
     .sort();
 }
 
@@ -69,5 +70,10 @@ describe("DeepSeek requests", () => {
       "lib/deepseek/deepseek.ts",
     ]);
     expect(filesWith(/\bLLM_API_URL\b|api\.deepseek\.com/)).toEqual(["lib/deepseek/deepseek.ts"]);
+    // The two definitions, and the call inside the dead one. A fourth line is a
+    // request without a spec, as `callDeepSeekPrice` was when it had no ceiling (#72).
+    expect(
+      linesWith("lib/deepseek/deepseek.ts", /\bfetchDeepSeekJson(WithUsage)?\s*[(<]/),
+    ).toHaveLength(3);
   });
 });
