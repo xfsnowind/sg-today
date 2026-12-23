@@ -770,6 +770,12 @@ phrases of our sources (`Ongoing`, `(Last Admission: 5pm)`, `January 2027
 Sessions`, `English:` and the other tour languages). The first line with any other
 word ends it, as it can be the heading of the lines below. There is no list of
 exceptions: to read more, add what a real text needs to that grammar.
+- *A text of dated shows alone* may also write the month in full ("Fri, 02 April 2027
+  8PM - 9PM"), and two days in a row with one time are a show on each ("Fri, 8 Jan -
+  Sat 9 Jan 2027, 8pm", #531). A longer run gives no session, like `Daily`: the days
+  between its ends are not named. Two days that can be one night give none either:
+  the end is after midnight, the start is 9pm or later or before 6am, or it is New
+  Year's Eve.
 - *A closed day* closes nothing here (#334). A line with "closed" is not schedule
   alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
   Monday too.
@@ -1779,6 +1785,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`is_recurring` is conservative** — only set when
   `parseOccurrenceText` succeeds, to avoid orphan
   `is_recurring=true` events with no occurrences.
+- **A page without notes has its shows in `event_date` (#531).**
+  `parseDatedSchedule` reads the detail's `event_date` then, and only when it is
+  dated shows and nothing else. The field also holds runs ("Wed, 8 Apr 2026, 7.30pm -
+  Tue, 28 Apr 2026, 7.30pm"), which `parseOccurrenceText` takes for two shows.
 - **A day without a time gives a session no time (#438).** When the notes
   name no start or no end for a weekly session, the session takes the run's
   own. The listing often gives only the run's days, and `parseSisticDate`
