@@ -282,10 +282,10 @@ DeepSeek；调用方决定要不要升级。
 
 返回 `null` 是解锁 DeepSeek 的闸门（见 §2.7）。
 
-**日历上不存在的日子不是日期（#269、#594）。** `parseEventDateExplicit`、
-`parseMultiSessionNotes`、`parseOccurrenceText`、mandai 的日期标签和 visitsg 的
-卡片日期，对平年的 29 Feb、31 Apr、大于 12 的月份一律返回 `null`
-（`date-utils.ts:ymdIfReal`）。
+**日历上不存在的日子不是日期（#269、#594、#598）。** `parseEventDateExplicit`、
+`parseMultiSessionNotes`、`parseOccurrenceText`、visitsg 的卡片日期，以及 mandai、
+gbtb、nparks、sistic、esplanade、sentosa 的日期解析，对平年的 29 Feb、31 Apr、
+大于 12 的月份一律返回 `null`（`date-utils.ts:ymdIfReal`）。
 原来两种构造方式各错各的：手拼字符串会留下 `2027-02-29`，而
 `event_occurrences.date` 是 DATE 列、根本不接受它 —— 一个这样的场次会让整个活动的
 场次集合全部写不进去；`Date.UTC` 则一声不吭地顺延，把它变成 1 Mar，把 visitsg 的
@@ -293,8 +293,23 @@ DeepSeek；调用方决定要不要升级。
 同一段文本里的其他场次保留，被丢掉的那天在 digest 的 Watch 里列出
 （`"29 Feb 2027" is not on the calendar`）。如果它是 `event_date` 的**第一天**，
 这段文本就不给出日期，以 listing 自己的日期为准。唯一的日子被丢掉的那一行也不是
-每周规律："Saturday (31 Apr) : 11AM" 不是每周六。`parseDayMonthYear`、
-`parseDateRangeString` 和大多数单源 handler 仍用 `Date.UTC` 构造日期，仍会顺延。
+每周规律："Saturday (31 Apr) : 11AM" 不是每周六。
+
+范围的**最后一天**不存在时，取那个月的最后一天（`rangeEndOrReport`，ISO 文本用
+`isoEndOrReport`）："1 Mar - 31 Apr 2027" 到 30 Apr 结束，因为没有结束日的话，
+跨几个月的活动只在第一天出现在网站上。"32 Jun" 哪个月都没有，仍算读不出，整个范围
+也读不出。范围的**第一天**不存在时，整个范围都不读：它的最后一天不是开始日。gbtb 和
+nparks 的 handler 用 `NO_DATE`（一个什么都没有的结果）表达这一点。返回 `null` 的话，
+Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的最后一天读成开始日。
+`parseDayMonthYear`、`parseDateRangeString`，以及现在没有来源用来读日期的 handler
+（heritage-fest、natgallery、onepa）仍用 `Date.UTC` 构造日期，仍会顺延。
+
+**范围只写一次年份（#599）。** `schedule-parser.ts` 的 `readRange` 读 gbtb 和 mandai 的
+"28 Dec - 3 Jan 2027"：第一天取最后一天的年份，如果因此排到最后一天之后，就取前一年
+（`yearOfFirstDay`，sistic 也用它）。以前直接取最后一天的年份，活动在结束之后将近一年
+才开始。到目前为止，两个网站的这类标签都写了两个年份。这条规则不看星期，和
+`yearBesideDay` 不同：gbtb 会把星期写错（"Sat, 26 Dec - Sun, 27 Dec 2027" 写的是
+2026 年的星期）。
 
 **整段文本只有日程时，用它自己写的日期（#265、#420、#426）。**
 `parseMultiSessionNotes` 会把 "Sun, 05 Apr & 26 Apr: 2PM" 读成每周日，把
@@ -1768,6 +1783,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **全称月份。** 每种语法（range、until、from、single）都能读
   "31 March 2026"，也能读 "31 Mar 2026"。读不出时文本会落到共享
   解析器，它把区间或 "Until" 的结束日当成开始日。
+- **日历上不存在的日子（#598）** 从文本里去掉，在 Watch 里列出，再读文本里的下一个
+  日期。没有别的日期时，行留在今天等 `applyDateAutoFix`，不生成场次：否则场次会从
+  今天开始。这种文本，以及从所写年份的前一年开始的范围（#599），由 scraper 直接问
+  `handle()`，不走 pipeline（`GbtbDateResult.settled`）：为 gbtb 学到的规则排在
+  前面，其中一条会把最后一天的年份给第一天。
 - **`info` 里没有日期**（"Ongoing 9.00am - 9.00pm Cloud Forest"，
   kind `"fallback"`）：`handle()` 把它放在抓取当天的 SGT 日期，带上
   营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
@@ -1819,12 +1839,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   detail budget"）。页面列出的每一场都存成场次，各有日期和
   钟点；两天以上的，这一行就是系列活动（`showsOf`，#503）。只有一天的也写场次，
   这样取消的那晚会从网站上消失。展览也按天列出，但是全天，或每天超过 6 小时，
-  仍存成一行，不写场次。
+  仍存成一行，不写场次。某一场的日子在日历上不存在时，只丢掉那一场；页面没有别的
+  开始时间时，这一页不入库，在 Watch 里列出（#598）。
+- sentosa：没有后备会再读它的日期，所以 `startDate` 在日历上不存在的活动不入库，在
+  Watch 里带标题列出（#598）。它的 id 仍算见过，清理旧行时不动已存的行。
 
 #### nparks
 
 - **表单编码分页 POST。** 需要 `X-SF-ANTIFORGERY-REQUEST: 1` 头。
-- **日期 + 时间只看卡片**：都来自 `event-card-particular` 块。
+- **日期 + 时间只看卡片**：都来自 `event-card-particular` 块。日子在日历上不存在的
+  卡片和读不出的一样，留在今天等 `applyDateAutoFix`（#598）。
 - **detail 页纠正价格。** 卡片上的 "Free" 有时是错的（"June School
   Holiday Programmes" 实际 $60-$72），所以卡片写 "Free" 或没有金额的
   活动都会读 detail 页，由 `extractNparksDetailPrice` 从票价栏取费用。

@@ -7,7 +7,7 @@ import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { upsertEvents } from "../lib/store/upsert.js";
 import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
-import { parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
+import { handle, parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
@@ -74,6 +74,8 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
   // deferred until after pagination so it runs with bounded parallelism instead
   // of blocking the parse loop one event at a time.
   const autoFixTargets: ScraperEvent[] = [];
+  // Those among them whose own day is not on the calendar (#598).
+  const undated = new Set<ScraperEvent>();
   // How far the walk got against upstream's own page count: the abandoned-row
   // check runs only when it reached the end (PR #194 review).
   let pagesRead = 0;
@@ -137,7 +139,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       // parsers can't tell that there's no real start, so they happily
       // return today + extracted time and we'd overwrite the historical
       // start on every re-scrape.
-      const detailed = parseDateRangeDetailed(infoText);
+      const detailed = parseDateRangeDetailed(infoText, title);
 
       let resolvedStartTime: string;
       let resolvedEndTime: string | null;
@@ -177,7 +179,9 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
         resolvedEndTime = detailed.end;
       } else {
         // Try extractDateTime (DB rules → shared parsers → source handler).
-        const extracted = await extractDateTime(infoText, "gbtb");
+        const extracted = detailed.settled
+          ? handle(infoText)
+          : await extractDateTime(infoText, "gbtb");
         const fromPipeline = extracted ? scheduleToISO(extracted) : null;
 
         if (fromPipeline) {
@@ -236,6 +240,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       // remaining pages behind it).
       if (needsAutoFix) {
         autoFixTargets.push(event);
+        if (detailed.settled) undated.add(event);
       }
       inserts.push(event);
     }
@@ -303,6 +308,8 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
 
   // Generate occurrences for recurring events
   for (const event of inserts) {
+    // Its first session would be today, where the row waits for the backstop.
+    if (undated.has(event) && event.review_status !== "auto_resolved") continue;
     if (
       shouldGenerateOccurrences({
         source: event.source,
